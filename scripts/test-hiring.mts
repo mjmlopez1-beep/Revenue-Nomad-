@@ -262,6 +262,44 @@ async function main() {
     check("counts: none of the function fits, so its view is lifted and lists every role of it", hr.lifted && hr.mine.length === 0 && hr.listedMine.length === 1 && H.listedCount(hr) === 1);
     check("…and every function stays the ideal client's 2 roles, said as such", hr.all.length === 2 && H.rolesWords(hr.all.length, { view: "all", myFn: "RevOps", icpOn: hr.icpOn, lifted: false }) === "2 open roles in your ideal client");
     check("…the lifted count says it is outside the ideal client, so 1 RevOps role beside 2 in all never reads as a contradiction", H.rolesWords(hr.listedMine.length, { view: "mine", myFn: "RevOps", icpOn: hr.icpOn, lifted: hr.lifted }) === "1 open RevOps role, none in your ideal client");
+    /* QA audit FUNC-6: each view applies its own scope first, then the quick filters. A tab's count is its own list,
+       the same whichever tab is open; with a filter on, the rows are a part of that list and every row has the tab's property. */
+    {
+      const views = ["mine", "all", "pitched", "closed"] as const;
+      const chipsOf = ["fresh", "rate", "path", "icp"] as const;
+      const pitchedRow = (r: { i: { c: { id: string } } }) => r.i.c.id === (northwind as { c: { id: string } }).c.id;
+      for (const [who, m, h] of [["Sales", me, hs], ["RevOps (lifted)", rev, hr]] as const) {
+        const closedRows = H.closedLately(rowsE as never);
+        const pitchedN = h.all.filter(pitchedRow as never).length;
+        const tabs = H.viewCounts(h, { fitOnly: false, pitched: pitchedN, closed: closedRows.length });
+        const liftOn = h.lifted;
+        const baseOf = (v: (typeof views)[number]) => (v === "closed" ? closedRows : v === "mine" && liftOn ? h.everyone.mine : H.inView(h.all, v, h.fn, pitchedRow as never));
+        const has: Record<(typeof views)[number], (r: never) => boolean> = {
+          mine: (r: never) => H.fnOf((r as { e: never }).e) === h.fn,
+          all: () => true,
+          pitched: pitchedRow as never,
+          closed: (r: never) => !!(r as { e: { closed?: string } }).e.closed,
+        };
+        const bad: string[] = [];
+        for (const v of views) {
+          if (baseOf(v).length !== tabs[v]) bad.push(`${v}: the tab says ${tabs[v]}, its list has ${baseOf(v).length}`);
+          for (const k of [null, ...chipsOf]) {
+            const rows = H.chipRows(baseOf(v) as never, k ? [k] : [], { ways: null, me: m });
+            if (!k && rows.length !== tabs[v]) bad.push(`${v}: ${rows.length} rows, tab ${tabs[v]}`);
+            if (rows.length > tabs[v]) bad.push(`${v}+${k}: more rows than the tab`);
+            if (!rows.every((r) => baseOf(v).includes(r) && has[v](r as never))) bad.push(`${v}+${k}: a row is not the tab's`);
+            if (k && !rows.every((r) => H.chipTest(k, r as never, { ways: null, me: m }))) bad.push(`${v}+${k}: a row fails the filter`);
+          }
+        }
+        check(`FUNC-6 ${who}: for every view and quick filter, the rows are the tab's own, and with no filter they are the tab's count`, bad.length === 0, bad);
+        check(`FUNC-6 ${who}: a tab's count does not depend on the open tab (one function of the counts, no view in it)`, H.viewCounts.length === 2 && tabs.mine === H.listedCount(h));
+      }
+      const pageSrc = readFileSync(new URL("../app/post/hiring/HiringNow.tsx", import.meta.url), "utf8");
+      check("FUNC-6: the page's view tabs read viewCounts, never the open view", /const viewN = \(v: HireView\) => tabN\[v\];/.test(pageSrc) && /const tabN = viewCounts\(hc,/.test(pageSrc) && !/view === "mine" \? listedMine : open\.length/.test(pageSrc));
+      check("FUNC-6: with a quick filter on, the bottom tabs say a part of their own count", H.partOf(3, 17) === "3 of 17" && /ofWords\(rows\.length, openN\)/.test(pageSrc));
+      check("FUNC-6: an empty list caused by a quick filter says how many it hides and offers to clear it, on Closed too", /None of the 4 roles that closed in the last 30 days match these filters\./.test(H.emptyWords({ view: "closed", myFn: "Sales", filtered: true, all: 4 })) && H.emptyWords({ view: "closed", myFn: "Sales", filtered: false, all: 0 }) === "No role closed in the last 30 days." && /Clear them to see all 17/.test(H.emptyWords({ view: "mine", myFn: "Sales", filtered: true, all: 17 })) && /chips\.size > 0 && base\.length > 0 \?/.test(pageSrc) && !/view !== "closed" && \(\s*<button[^>]*>\s*Clear filters/.test(pageSrc));
+      check("FUNC-6: the lifted function's tab and All functions count different things, and the second says which", /liftOn && hc\.icpOn \? "All functions, in your ideal client" : "All functions"/.test(pageSrc));
+    }
     const P2 = await import("../app/post/place");
     const place = (m: Me) => ({ t: "engagements" as const, v: "hiring" as const, s: null, f: fIcp as never, q: "", c: null, p: null, all: false, sig: null, home: false });
     const side = (m: Me) => P2.placeRows(infos as never, m, place(m) as never, new Set()).length;

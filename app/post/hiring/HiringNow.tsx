@@ -65,6 +65,9 @@ import {
   hiringColumns, hoursOf, inView, listedOf, pastHires, pitchedAt, rateOf, roleLists, rolesWords, sizeHq, sortRoles, statusOf, wayOf,
   type HireChip, type HireSort, type HireView, type PipeMap, type WayMap,
   emptyWords,
+  chipRows,
+  partOf,
+  viewCounts,
   scanLine,
 } from "./hiringModel";
 import { cappedCount } from "@/lib/priceWords";
@@ -159,15 +162,14 @@ export function HiringNow() {
   const open = hc.all;
   const mineN = hc.mine.length;
   // None of the member's function fits the ideal client: every role of the function, with a line that says so (as the table does).
-  const lift = view === "mine" && hc.lifted && !fitOnly ? hc.everyone.mine : null;
-  /** What the member's function's view lists: its roles, or all of them with the ideal client lifted. */
-  const listedMine = lift ? lift.length : mineN;
-  const words = (k: number, v: HireView = view) => rolesWords(k, { view: v, myFn, icpOn: hc.icpOn && !(v === "mine" && lift), lifted: v === "mine" && !!lift });
+  const liftOn = hc.lifted && !fitOnly;
+  const lift = view === "mine" && liftOn ? hc.everyone.mine : null;
+  const words = (k: number, v: HireView = view) => rolesWords(k, { view: v, myFn, icpOn: hc.icpOn && !(v === "mine" && liftOn), lifted: v === "mine" && liftOn });
   const closed = useMemo(() => applyFilters(closedLately(all), { ...t.filters, roleState: [] }, "all", "", me, true).rows, [all, t.filters, me]);
   const pitched = (r: Row) => !!pitchedAt(r, pipe);
   const base = view === "closed" ? closed : lift ?? inView(open, view, myFn, pitched);
   const chipCtx = { ways, me };
-  const rows = useMemo(() => sortRoles(base.filter((r) => [...chips].every((k) => chipTest(k, r, chipCtx))), sort, me), [base, chips, sort, me, ways]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => sortRoles(chipRows(base, chips, chipCtx), sort, me), [base, chips, sort, me, ways]); // eslint-disable-line react-hooks/exhaustive-deps
   const colCtx = { me, ways, status: statusCtx, first };
   const allCols = hiringColumns(colCtx);
   const cols = allCols.filter((x) => HIRING_DEFAULT_COLS.includes(x.id) || extras.includes(x.id));
@@ -192,7 +194,10 @@ export function HiringNow() {
   colSortRef.current = colSort.clear;
   const shownRows = colSort.rows.slice(0, limit);
   const pitchedN = useMemo(() => open.filter(pitched).length, [open, pipe]); // eslint-disable-line react-hooks/exhaustive-deps
-  const freshMine = useMemo(() => (lift ?? (myFn ? hc.mine : open)).filter((r) => r.e && newThisWeek(r.e)).length, [lift, hc, myFn, open]);
+  // What each view's tab counts: the view's own list before any quick filter, the same whichever tab is open (QA audit FUNC-6).
+  const tabN = viewCounts(hc, { fitOnly, pitched: pitchedN, closed: closed.length });
+  const listedMine = tabN.mine;
+  const freshMine = useMemo(() => (liftOn ? hc.everyone.mine : myFn ? hc.mine : open).filter((r) => r.e && newThisWeek(r.e)).length, [liftOn, hc, myFn, open]);
   useEffect(() => setSelected(new Set()), [t.filters, view]);
 
   /* ----- the drawer ----- */
@@ -434,22 +439,25 @@ export function HiringNow() {
     .filter(Boolean)
     .join(" · ");
   // The tabs count what the list shows: with a quick filter on, the roles, companies and people in it (never 36 beside an empty list).
-  const chipped = chips.size > 0 && view !== "closed";
-  const chipCos = chipped ? [...new Map(rows.map((r) => [r.i.c.id, r.i])).values()] : [];
+  // A quick filter never changes a tab's own count: the tab says "3 of 17" while one is on (QA audit FUNC-6).
+  const chipped = chips.size > 0;
+  const chipCos = chipped && view !== "closed" ? [...new Map(rows.map((r) => [r.i.c.id, r.i])).values()] : [];
+  const openN = view === "closed" ? (myFn ? tabN.mine : tabN.all) : tabN[view];
+  const ofWords = (shown: number, own: number) => (chipped && view !== "closed" ? partOf(shown, own) : n(own));
   const bottom = (
     <div className="wb-bottom">
       <div role="tablist" aria-label="Lists with these filters" className="wb-bottom-tabs">
         <button type="button" role="tab" aria-selected={view !== "closed"} className={`wb-btab${view !== "closed" ? " on" : ""}`} onClick={() => view === "closed" && setView(myFn ? "mine" : "all")}>
-          Open roles · <span className="num">{n(chipped ? rows.length : view === "mine" ? listedMine : open.length)}</span>
+          Open roles · <span className="num">{ofWords(rows.length, openN)}</span>
         </button>
         <button type="button" role="tab" aria-selected={false} className="wb-btab" onClick={() => t.setRecordType("companies")}>
-          Companies hiring · <span className="num">{n(chipped ? chipCos.length : t.typeCounts.companies)}</span>
+          Companies hiring · <span className="num">{ofWords(chipCos.length, t.typeCounts.companies)}</span>
         </button>
         <button type="button" role="tab" aria-selected={false} className="wb-btab" onClick={() => t.setRecordType("people")}>
-          People at these companies · <span className="num">{n(chipped ? chipCos.reduce((k, i) => k + i.people.length, 0) : t.typeCounts.people)}</span>
+          People at these companies · <span className="num">{ofWords(chipCos.reduce((k, i) => k + i.people.length, 0), t.typeCounts.people)}</span>
         </button>
         <button type="button" role="tab" aria-selected={view === "closed"} className={`wb-btab${view === "closed" ? " on" : ""}`} onClick={() => setView("closed")}>
-          Closed in the last 30 days · <span className="num">{n(closed.length)}</span>
+          Closed in the last 30 days · <span className="num">{chipped && view === "closed" ? partOf(rows.length, closed.length) : n(closed.length)}</span>
         </button>
       </div>
       <span className="wb-status" aria-live="polite">
@@ -591,8 +599,9 @@ export function HiringNow() {
 
   /* ----- wider screens: the workbench ----- */
   const views: HireView[] = [...(myFn ? (["mine"] as HireView[]) : []), "all", ...(pitchedN || view === "pitched" ? (["pitched"] as HireView[]) : [])];
-  const viewN = (v: HireView) => (v === "mine" ? listedMine : v === "all" ? open.length : pitchedN);
-  const viewLabel = (v: HireView) => (v === "mine" ? `${myFn} for me` : v === "all" ? "All functions" : "Pitched");
+  const viewN = (v: HireView) => tabN[v];
+  // With the member's function lifted out of the ideal client, the two tabs count different things: the second one says which.
+  const viewLabel = (v: HireView) => (v === "mine" ? `${myFn} for me` : v === "all" ? (liftOn && hc.icpOn ? "All functions, in your ideal client" : "All functions") : "Pitched");
   const pill = (on: boolean) => `hn-pill${on ? " on" : ""}`;
   const icpParts = hasIcp ? icpLabel(me.icp).split(" · ") : [];
   // The ideal client's line: how many of every open role fit it, the same count whether its filter is on or off.
@@ -647,7 +656,7 @@ export function HiringNow() {
         <div className="wb-toolbar hn-toolbar" role="toolbar" aria-label="Table">
           <div role="tablist" aria-label="Views" className="hn-views">
             {views.map((v) => (
-              <button key={v} type="button" role="tab" aria-selected={view === v} className={`hn-vtab${view === v ? " on" : ""}`} onClick={() => setView(v)}>
+              <button key={v} type="button" role="tab" data-view={v} data-count={viewN(v)} aria-selected={view === v} className={`hn-vtab${view === v ? " on" : ""}`} onClick={() => setView(v)}>
                 {viewLabel(v)} · <span className="num">{n(viewN(v))}</span>
               </button>
             ))}
@@ -829,10 +838,16 @@ export function HiringNow() {
             ) : (
               <div className="wb-empty-list">
                 <strong>{emptyWords({ view, myFn, filtered: filterN > 0 || chips.size > 0, all: base.length })}</strong>
-                {(filterN > 0 || chips.size > 0) && view !== "closed" && (
-                  <button type="button" className="tp-flink" onClick={() => footGo("clear")}>
-                    Clear filters
+                {chips.size > 0 && base.length > 0 ? (
+                  <button type="button" className="tp-flink" onClick={() => setChips(new Set())}>
+                    Clear {chips.size === 1 ? "filter" : "filters"}
                   </button>
+                ) : (
+                  filterN > 0 && (
+                    <button type="button" className="tp-flink" onClick={() => footGo("clear")}>
+                      Clear filters
+                    </button>
+                  )
                 )}
                 {canAlert && !alertOn && (
                   <button type="button" className="tp-flink" onClick={openAlert}>

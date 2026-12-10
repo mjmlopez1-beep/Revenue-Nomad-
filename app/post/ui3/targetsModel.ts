@@ -10,7 +10,7 @@ import { hiringOf } from "@/lib/countRules";
 import { ownCompanyIds } from "@/lib/matchRules";
 import { raisedWithin } from "@/lib/funding/types";
 import { icpFitCount, namedFn, type CoInfo } from "../model";
-import { fit7, isGoodFit, isWarm, openRole, type Fit7, type OpenRole } from "./model";
+import { fit7, isGoodFit, isWarm, numWord, openRole, type Fit7, type OpenRole } from "./model";
 
 export interface TRow {
   i: CoInfo;
@@ -90,18 +90,33 @@ export function targetLists(rows: TRow[]) {
    */
   const opps = visible
     // The member's own client is not an opportunity to win: it shows under All companies, marked as theirs.
-    .filter((r) => !r.fit.client && !r.own && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay))))
+    .filter(TAB_HAS.opps)
     // Best fit first, then hiring in the member's own function (owner audit 2026-12-03: the top row is a top fit).
     .sort((a, b) => b.fit.order - a.fit.order || Number(b.hire) - Number(a.hire) || (b.ways?.n ?? 0) - (a.ways?.n ?? 0) || a.i.c.name.localeCompare(b.i.c.name));
   const all = [...visible].sort((a, b) => b.fit.order - a.fit.order || Number(!!b.role) - Number(!!a.role) || a.i.c.name.localeCompare(b.i.c.name));
   // Saved is folded into the pipeline (competitive audit section 7: one "keep this" list): the In pipeline tab lists the
   // pipeline's companies and any saved before the fold (Profile ui3Saved is kept as it was, nothing is moved or lost).
-  const saved = rows.filter((r) => r.inPipe || r.saved);
+  const saved = rows.filter(TAB_HAS.saved);
   // Watching: the companies the member follows (the table's "following" view), hidden from the lists or not.
-  const watching = rows.filter((r) => r.i.c.following);
+  const watching = rows.filter(TAB_HAS.watching);
   return { rows, opps, all, saved, watching, hiddenN: rows.length - visible.length };
 }
 export type TargetLists = ReturnType<typeof targetLists>;
+
+/**
+ * What every row of a tab has, whatever chip, question or search is on (QA audit FUNC-6): a tab applies its own scope
+ * first, then the filters, so no filter can put a row under a tab it does not belong to.
+ *   opps      not the member's own, and hiring for their expertise or a good fit with a way in
+ *   all       not hidden from the lists
+ *   saved     in the pipeline (or saved before Saved was folded into it)
+ *   watching  the member follows it
+ */
+export const TAB_HAS: Record<TabK, (r: TRow) => boolean> = {
+  opps: (r) => !r.hidden && !r.fit.client && !r.own && (r.hire || (isGoodFit(r.fit) && (!!r.ways?.n || isWarm(r.warm) || r.lockedWay))),
+  all: (r) => !r.hidden,
+  saved: (r) => r.inPipe || r.saved,
+  watching: (r) => !!r.i.c.following,
+};
 
 export type TabK = "opps" | "all" | "saved" | "watching";
 export type Tile = "all" | "hiring" | "ideal";
@@ -152,6 +167,73 @@ export function idealTileWords(most: number, fit: number | null): string {
 }
 
 export const askKey = (a: TargetsAsk) => JSON.stringify([a.tab, a.tile, a.q, a.qf]);
+/** The ask a key stands for (the list an answer is of), or null for a key that is none. */
+export function askOfKey(key: string): TargetsAsk | null {
+  try {
+    const [tab, tile, q, qf] = JSON.parse(key) as [string, string, string, string | null];
+    return targetsAsk({ tab, tile, q, qf });
+  } catch {
+    return null;
+  }
+}
+
+/** The quick filters' words: the chip's label, and how a sentence says a company passes it ("are hiring now"). */
+export const QF_WORDS: Record<QF, { l: string; is: string; are: string }> = {
+  fit: { l: "Matches most of your ideal client", is: "matches most of your ideal client", are: "match most of your ideal client" },
+  hiring: { l: "Hiring now", is: "is hiring now", are: "are hiring now" },
+  warm: { l: "Warm ways in", is: "has a warm way in", are: "have a warm way in" },
+  new: { l: "New this week", is: "has a new role this week", are: "have a new role this week" },
+  raised12: { l: "Raised in 12 months", is: "raised money in the last 12 months", are: "raised money in the last 12 months" },
+  raised36: { l: "Raised in 3 years", is: "raised money in the last 3 years", are: "raised money in the last 3 years" },
+};
+
+const num = (n: number) => n.toLocaleString("en-US");
+
+/** A tab's own companies in a sentence: "your 7 watched companies", "the 3 companies in your pipeline". */
+export function tabOwnWords(tab: TabK, own: number): string {
+  const cos = own === 1 ? "company" : "companies";
+  if (tab === "watching") return `your ${num(own)} watched ${cos}`;
+  if (tab === "saved") return `the ${num(own)} ${cos} in your pipeline`;
+  if (tab === "opps") return `your ${num(own)} ${own === 1 ? "opportunity" : "opportunities"}`;
+  return `the ${num(own)} ${cos}`;
+}
+
+/**
+ * The list's heading and its empty state, from the ask and the server's counts (QA audit FUNC-6). A tab's own count
+ * (`own`, TargetsCounts.tabs) never moves with a chip, a question or a search; `n` is the rows listed with them on.
+ * An empty list caused by a filter says which filter and how many companies the tab still holds, and offers to clear
+ * it ("None of your 7 watched companies are hiring now. Clear filter"), never the words of a tab that holds nothing.
+ */
+export function targetsWords(a: TargetsAsk, x: { n: number; own: number; hasIcp: boolean; savedOnly?: number }): { head: string; empty: { kind: "icp" | "filter" | "tab"; b: string; s: string; l: string } | null; filters: string[] } {
+  const { n, own } = x;
+  const chip = a.qf ? QF_WORDS[a.qf] : null;
+  // Every filter on, as a sentence says it of several companies.
+  const filters = [a.tile === "hiring" ? "are hiring for your expertise" : a.tile === "ideal" ? "fit your ideal client" : "", chip ? chip.are : "", a.q ? `match \u201c${a.q}\u201d` : ""].filter(Boolean);
+  const filtered = filters.length > 0;
+  const join = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
+  const tail = chip ? `, ${chip.l.toLowerCase()}` : "";
+  let head: string;
+  if (a.tile === "ideal" && !x.hasIcp) head = "Say who your ideal client is first.";
+  else if (!n && filtered && own > 0) head = `None of ${tabOwnWords(a.tab, own)} ${join(filters)}.`;
+  else if (a.tab === "saved") head = n ? `${numWord(n)} ${n === 1 ? "company" : "companies"} in your pipeline${tail}.` : "Nothing in your pipeline yet.";
+  else if (a.tab === "watching") head = n ? `Watching ${numWord(n).toLowerCase()} ${n === 1 ? "company" : "companies"}${tail}. Merlin tells you when ${n === 1 ? "it moves" : "one moves"}.` : "You're not watching any companies yet.";
+  else if (a.tab === "all") head = n ? `${num(n)} ${n === 1 ? "company" : "companies"} you could talk to${tail}.` : "No companies match this yet.";
+  else head = n ? `${n === 1 ? "One company is" : `${numWord(n)} companies are`} hiring for your expertise or ${n === 1 ? "fits" : "fit"} well with a way in${tail}.` : "No opportunities yet.";
+  if (n) return { head, empty: null, filters };
+  const empty: { kind: "icp" | "filter" | "tab"; b: string; s: string; l: string } =
+    a.tile === "ideal" && !x.hasIcp
+      ? { kind: "icp", b: "No ideal client yet.", s: "Say who you want as clients and Merlin finds the companies that match.", l: "Set your ideal client" }
+      : filtered && own > 0
+        ? { kind: "filter", b: `No match with ${filters.length === 1 ? "this filter" : "these filters"} on.`, s: `${own === 1 ? "The 1 company here is" : `All ${num(own)} companies here are`} still on this tab. Clear the ${filters.length === 1 ? "filter" : "filters"} to see ${own === 1 ? "it" : "them"}.`, l: filters.length === 1 ? "Clear filter" : "Clear filters" }
+        : a.tab === "saved"
+          ? { kind: "tab", b: "Nothing in your pipeline yet.", s: "Tap Add to pipeline on a company's row, and it waits for you here.", l: "See all companies" }
+          : a.tab === "watching"
+            ? { kind: "tab", b: "Not watching any companies yet.", s: "Watch a company with the \u2026 menu on its row, and Merlin tells you when it hires or changes.", l: "See all companies" }
+            : a.tab === "opps"
+              ? { kind: "tab", b: "No opportunities yet.", s: "See every company, or bring in who you know so more of them have a way in.", l: "See all companies" }
+              : { kind: "tab", b: "No companies yet.", s: "Add a company you know, and Merlin keeps it here.", l: "Add a company" };
+  return { head, empty, filters };
+}
 
 /** The list before the quick filter (the chips count on it), and with it. */
 export function targetsList(l: TargetLists, a: TargetsAsk, nowMs = Date.now()) {
@@ -182,6 +264,8 @@ export interface TargetsCounts {
   hiddenN: number;
   /** Rows in the list on screen. */
   n: number;
+  /** Companies under In pipeline that were saved before Saved was folded into the pipeline and are not in it. */
+  savedOnly?: number;
 }
 
 export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: readonly CoInfo[], me: MeLike, nowMs = Date.now()): TargetsCounts {
@@ -195,5 +279,6 @@ export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: re
     hiring: hiringOf(infos, me).companies,
     hiddenN: l.hiddenN,
     n,
+    savedOnly: l.saved.filter((r) => !r.inPipe).length,
   };
 }

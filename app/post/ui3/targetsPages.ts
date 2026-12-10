@@ -16,7 +16,7 @@ import { unpackCompany } from "@/lib/viewWire";
 import type { TargetsAnswer, TargetsRowWire } from "@/lib/targetsPage";
 import { deriveAll, namedFn, type CoInfo } from "../model";
 import { fit7, openRole } from "./model";
-import { askKey, type TargetsAsk, type TargetsCounts, type TRow } from "./targetsModel";
+import { askKey, askOfKey, type TargetsAsk, type TargetsCounts, type TRow } from "./targetsModel";
 
 /** Rows a page asks for (lib/targetsPage.ts TARGETS_PAGE). */
 export const TARGETS_PAGE = 50;
@@ -167,19 +167,31 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
   }, [s, o.byId, o.me, o.inPipe, hidden, saved, myFn]);
 
   const ready = s.key === key;
+  /**
+   * The rows on screen may stay while the next answer is on its way only when it is the same tab, question and quick
+   * filter with other search words (typing narrows the list in place). A new tab, question or quick filter never
+   * shows the last list's rows under its own name (QA audit FUNC-6: "16 companies in your pipeline, hiring now" over
+   * All Companies' rows, for as long as the read took, and for good when it failed).
+   */
+  const was = ready ? null : askOfKey(s.key);
+  const sameList = ready || (!!was && was.tab === ask.tab && was.tile === ask.tile && was.qf === ask.qf);
   return {
-    rows,
+    rows: sameList ? rows : [],
+    /** The tabs' and the question tiles' counts are of every company, whatever list is on screen: they stay. */
     counts: s.counts,
-    /** Every row of the list, on the server. */
-    total: s.counts?.n ?? null,
+    /** Every row of the list on screen, on the server. Null until that list's own answer is here. */
+    total: ready ? (s.counts?.n ?? null) : null,
     next: ready ? s.next : null,
     more,
-    /** Nothing to draw for this list yet. */
-    loading: !s.counts,
+    /** Nothing to draw for this list yet: no answer at all, or the answer on screen is of another list. */
+    loading: !s.counts || !sameList,
+    /** This list's own answer is here (its rows, its count and its quick filters' counts are its own). */
+    ready,
     /** A newer list is on its way (the rows on screen are the last one's until it lands). */
     stale: !ready || busy,
     busy,
-    failed: failed && !s.counts,
+    /** The read of the list on screen failed: the page says so with Try again, never the last list's rows. */
+    failed: failed && (!s.counts || !ready),
     retry: () => load(Math.max(loaded.current, TARGETS_PAGE)),
     pathsOn: s.pathsOn,
   };

@@ -236,6 +236,23 @@ export function chipTest(chip: HireChip, r: Row, x: { ways: WayMap | null; me: P
   return icpMatch(x.me.icp, r.i.c) === "match";
 }
 
+/** A view's rows with the quick filters on: the view's own list first (inView, or the closed roles), then every chosen chip. */
+export function chipRows(base: readonly Row[], chips: Iterable<HireChip>, x: Parameters<typeof chipTest>[2]): Row[] {
+  const ks = [...chips];
+  return ks.length ? base.filter((r) => ks.every((k) => chipTest(k, r, x))) : [...base];
+}
+
+/**
+ * What each view's tab counts: the view's own list before any quick filter, the same whichever tab is open
+ * (QA audit FUNC-6: "Sales for me" read 17 on its own tab and 0 from the next one).
+ */
+export function viewCounts(hc: Pick<HireCounts, "all" | "mine" | "lifted" | "everyone">, x: { fitOnly: boolean; pitched: number; closed: number }): Record<HireView, number> {
+  return { mine: hc.lifted && !x.fitOnly ? hc.everyone.mine.length : hc.mine.length, all: hc.all.length, pitched: x.pitched, closed: x.closed };
+}
+
+/** A tab's count while a quick filter is on: "3 of 17", so the tab's own number never changes without saying why. */
+export const partOf = (shown: number, own: number) => `${shown.toLocaleString("en-US")} of ${own.toLocaleString("en-US")}`;
+
 export const HIRE_SORTS: { key: HireSort; label: string }[] = [
   { key: "newest", label: "Newest first" },
   { key: "best", label: "Best fit first" },
@@ -395,8 +412,10 @@ export const listedCount = (h: Pick<HireCounts, "fn" | "all" | "listedMine">) =>
  * filter and how many it hides ("Clear filters" sits beside it); the foot then says nothing more.
  */
 export function emptyWords(x: { view: HireView; myFn: string | null; filtered: boolean; all: number }): string {
-  if (x.view === "closed") return "No role came down in the last 30 days with these filters.";
-  if (x.view === "pitched") return "Nothing pitched yet.";
+  const all = x.all.toLocaleString("en-US");
+  if (x.view === "closed")
+    return x.filtered ? (x.all > 0 ? `None of the ${all} ${x.all === 1 ? "role" : "roles"} that closed in the last 30 days ${x.all === 1 ? "matches" : "match"} these filters.` : "No role closed in the last 30 days with these filters.") : "No role closed in the last 30 days.";
+  if (x.view === "pitched") return x.filtered && x.all > 0 ? `None of the ${all} ${x.all === 1 ? "role" : "roles"} you pitched ${x.all === 1 ? "matches" : "match"} these filters.` : "Nothing pitched yet.";
   const fn = x.myFn && x.view === "mine" ? `${x.myFn} ` : "";
   if (x.filtered) return x.all > 0 ? `No open ${fn}roles match these filters. Clear them to see all ${x.all.toLocaleString("en-US")}.` : `No open ${fn}roles match these filters.`;
   return `No open ${fn}roles right now.`;

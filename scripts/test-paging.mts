@@ -55,6 +55,20 @@ const TM = await import("../app/post/ui3/targetsModel");
   const a = TM.targetsAsk({ tab: "nope", tile: "ideal", q: "  ACME  ", qf: "warm" });
   check("the ask keeps only what the page has (an unknown tab reads Opportunities)", a.tab === "opps" && a.tile === "ideal" && a.q === "acme" && a.qf === "warm", a);
   check("an unknown quick filter is none", TM.targetsAsk({ qf: "x" }).qf === null);
+  // QA audit FUNC-6: the words over a list come from the tab's own count and the list's, never from another tab's rows.
+  {
+    const W = (o: Parameters<typeof TM.targetsAsk>[0], x: { n: number; own: number; savedOnly?: number }) => TM.targetsWords(TM.targetsAsk(o), { hasIcp: true, ...x });
+    const e = W({ tab: "watching", qf: "hiring" }, { n: 0, own: 7 });
+    check("FUNC-6 words: a quick filter that empties a tab says so and offers to clear it", e.head === "None of your 7 watched companies are hiring now." && e.empty?.kind === "filter" && e.empty.l === "Clear filter" && /All 7 companies/.test(e.empty.s), e);
+    const z = W({ tab: "watching", qf: "hiring" }, { n: 0, own: 0 });
+    check("FUNC-6 words: an empty tab says the tab is empty, with or without a filter", z.empty?.kind === "tab" && z.head === W({ tab: "watching" }, { n: 0, own: 0 }).head && !/filter/i.test(z.head + z.empty.b + z.empty.s + z.empty.l), z);
+    const p = W({ tab: "saved", qf: "hiring" }, { n: 0, own: 3 });
+    check("FUNC-6 words: In pipeline with a filter on never reads as an empty pipeline", /^None of the 3 companies in your pipeline are hiring now\.$/.test(p.head) && p.empty?.kind === "filter" && !/Nothing in your pipeline/.test(p.head + p.empty.b + p.empty.s), p);
+    check("FUNC-6 words: no em dash, no exclamation mark", ![e, z, p, W({ tab: "all", qf: "warm" }, { n: 2, own: 90 })].some((x) => /[\u2014!]/.test(JSON.stringify(x))));
+    const hook = read("app/post/ui3/targetsPages.ts");
+    check("FUNC-6: rows of the tab the member left are never drawn under the new tab's words", /rows: sameList \? rows : \[\]/.test(hook) && /data-list-head/.test(tg) && /targetsWords\(/.test(tg));
+    check("FUNC-6: a list that did not load says so, with a way to try again", /pg\.failed/.test(tg) && /This list didn't load\./.test(tg));
+  }
   check("Targets draws its rows from the server's pages (no whole-table list on the page)", /useTargetsPages\(ask/.test(tg) && !/useTargets\(\)/.test(tg) && /rows\.map\(\(r, at\) =>/.test(tg));
   check("Show more and scrolling ask for the next 50", /onClick=\{pg\.more\}/.test(tg) && /IntersectionObserver/.test(tg) && /Show \$\{Math\.min\(PAGE, n - rows\.length\)\} more/.test(tg));
   check("the count is the whole list's, from the server", /const n = pg\.total \?\? rows\.length;/.test(tg) && /\{rows\.length\.toLocaleString\("en-US"\)\} of \{n\.toLocaleString\("en-US"\)\}/.test(tg));
@@ -330,6 +344,38 @@ for (const [label, who] of [["Pro-like", PRO], ["Free", FREE]] as const) {
     check(`${label} ${name}: the counts are every company's (tabs, quick filters, tiles, the list)`, JSON.stringify(w.counts) === JSON.stringify(wc), { got: w.counts, want: wc });
     const same = w.cos.every((co) => JSON.stringify(unpackCompany(co as never)) === JSON.stringify(c.byId.get((co as { id: string }).id)));
     check(`${label} ${name}: each row's company is exactly the full view's (every lock as it was)`, same);
+  }
+  /* QA audit FUNC-6: each tab applies its own scope first, then the quick filter. For every tab and quick filter the
+     server's rows are the count it gives, no row lacks the tab's property, and the tab counts never move. */
+  {
+    const bad: string[] = [];
+    let tabs0: string | null = null;
+    let pairs = 0;
+    for (const tab of TM.TABS) {
+      const own = TM.targetsList(c.lists, TM.targetsAsk({ tab })).rows;
+      const ownIds = new Set(own.map((r) => r.i.c.id));
+      const rowOf = new Map(own.map((r) => [r.i.c.id, r]));
+      for (const qf of [null, ...TM.QFS_KEYS]) {
+        pairs++;
+        const w = await walk(who, `tab=${tab}${qf ? `&qf=${qf}` : ""}`);
+        const k = w.counts as { tabs: Record<string, number>; qf: Record<string, number>; n: number } | null;
+        if (w.error || !k) {
+          bad.push(`${tab}+${qf}: ${w.error}`);
+          continue;
+        }
+        tabs0 ??= JSON.stringify(k.tabs);
+        if (JSON.stringify(k.tabs) !== tabs0) bad.push(`${tab}+${qf}: the tab counts moved (${JSON.stringify(k.tabs)} was ${tabs0})`);
+        if (k.tabs[tab] !== own.length) bad.push(`${tab}+${qf}: the tab says ${k.tabs[tab]}, its list has ${own.length}`);
+        if (w.ids.length !== k.n) bad.push(`${tab}+${qf}: ${w.ids.length} rows, the count says ${k.n}`);
+        if (qf ? k.qf[qf] !== w.ids.length : w.ids.length !== k.tabs[tab]) bad.push(`${tab}+${qf}: ${w.ids.length} rows, the ${qf ? "quick filter" : "tab"} shows ${qf ? k.qf[qf] : k.tabs[tab]}`);
+        const stray = w.ids.filter((id) => !ownIds.has(id) || !TM.TAB_HAS[tab](rowOf.get(id)!));
+        if (stray.length) bad.push(`${tab}+${qf}: ${stray.length} rows are not the tab's`);
+        const words = TM.targetsWords(TM.targetsAsk({ tab, qf }), { n: w.ids.length, own: own.length, hasIcp: true });
+        if (qf && !w.ids.length && own.length && !(words.empty?.kind === "filter" && words.empty.l === "Clear filter" && /^None of (your|the) /.test(words.head))) bad.push(`${tab}+${qf}: the empty list does not say the filter hides ${own.length}: ${words.head}`);
+        if (!w.ids.length && !own.length && words.empty?.kind === "filter") bad.push(`${tab}+${qf}: an empty tab blames the filter`);
+      }
+    }
+    check(`${label} FUNC-6: ${pairs} tab and quick filter pairs, rows equal the count shown, every row is the tab's, tab counts never move`, bad.length === 0 && pairs === TM.TABS.length * (TM.QFS_KEYS.length + 1), bad);
   }
   if (label === "Free") {
     const w = await walk(who, "tab=all");

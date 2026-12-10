@@ -34,7 +34,7 @@ import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
 import { markOpened, useFlashRow } from "../keepOpened";
 import { icpEmpty } from "../model";
-import { FIT_TIP, coLine, coName, coTitle, isGoodFit, keepPlace, numWord, plural, predicted } from "./model";
+import { FIT_TIP, coLine, coName, coTitle, isGoodFit, keepPlace, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
 import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
@@ -50,7 +50,7 @@ import { shown } from "../model";
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
 
-import { idealTileWords, type QF, type TabK, type Tile } from "./targetsModel";
+import { idealTileWords, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   // The same fit as the page's headline count ("54 companies match most of your ideal client"): one definition
@@ -157,7 +157,6 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   const hiringN = { companies: counts?.hiring ?? 0 };
   // The member's own companies (seats, clients, wins) are never an ideal-client pick.
   const ideal = { length: counts?.ideal ?? 0 };
-  const chip = QFS.find((x) => x.k === qf);
   // A company opened from this list keeps its row (and is marked) until the list itself changes, back from its page too.
   const listKey = JSON.stringify([tab, tile, q, qf]);
   const [pinned, setPinnedRaw] = useState<Map<string, number>>(() => (pinStore.key === listKey ? pinStore.m : new Map()));
@@ -191,40 +190,18 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   // Back from a company opened here, or one just opened in its row: the row scrolls into view and is highlighted for a moment (keepOpened.ts).
   const { flashId, flash } = useFlashRow("targets", rows.length > 0);
 
-  const head = t.loading
-    ? "Loading your companies."
-    : tab === "saved"
-      ? n
-        ? `${numWord(n)} ${n === 1 ? "company" : "companies"} in your pipeline${chip ? `, ${chip.l.toLowerCase()}` : ""}.`
-        : "Nothing in your pipeline yet."
-      : tab === "watching"
-        ? n
-          ? `Watching ${numWord(n).toLowerCase()} ${n === 1 ? "company" : "companies"}${chip ? `, ${chip.l.toLowerCase()}` : ""}. Merlin tells you when ${n === 1 ? "it moves" : "one moves"}.`
-          : "You're not watching any companies yet."
-      : tab === "all"
-        ? n
-          ? `${plural(n, "company", "companies")} you could talk to${chip ? `, ${chip.l.toLowerCase()}` : ""}.`
-          : tile === "ideal" && !hasIcp
-            ? "Say who your ideal client is first."
-            : "No companies match this yet."
-        : n
-          ? `${n === 1 ? "One company is" : `${numWord(n)} companies are`} hiring for your expertise or ${n === 1 ? "fits" : "fit"} well with a way in.`
-          : "No opportunities yet.";
-
-  // Every empty list says why and gives the one button that fixes it.
+  // The heading and the empty state, from the ask and the server's counts (targetsModel.ts targetsWords): a tab's own
+  // count never moves with a chip, and an empty list a filter caused says so and offers to clear it (QA audit FUNC-6).
+  const own = counts?.tabs[tab] ?? 0;
+  const words = targetsWords(ask, { n, own, hasIcp });
+  const head = pg.failed ? "This list didn't load." : !pg.ready ? "Loading this list." : words.head;
   const clearAll = () => (setTile("all"), setQf(null), c.table.setQuery(""));
-  const empty: { b: string; s: string; l: string; go: () => void } =
-    tile === "ideal" && !hasIcp
-      ? { b: "No ideal client yet.", s: "Say who you want as clients and Merlin finds the companies that match.", l: "Set your ideal client", go: openIcp }
-      : q || chip || tile !== "all"
-        ? { b: "Nothing matches.", s: "Take a filter off to see more.", l: "Clear filters", go: clearAll }
-        : tab === "saved"
-          ? { b: "Nothing in your pipeline yet.", s: "Tap Add to pipeline on a company's row, and it waits for you here.", l: "See all companies", go: () => setTab("all") }
-          : tab === "watching"
-            ? { b: "Not watching any companies yet.", s: "Watch a company with the … menu on its row, and Merlin tells you when it hires or changes.", l: "See all companies", go: () => setTab("all") }
-            : tab === "opps"
-              ? { b: "No opportunities yet.", s: "See every company, or bring in who you know so more of them have a way in.", l: "See all companies", go: () => setTab("all") }
-              : { b: "No companies yet.", s: "Add a company you know, and Merlin keeps it here.", l: "Add a company", go: () => ui.openAdd() };
+  const empty = words.empty && {
+    ...words.empty,
+    go: words.empty.kind === "icp" ? openIcp : words.empty.kind === "filter" ? clearAll : tab === "all" ? () => ui.openAdd() : () => setTab("all"),
+  };
+  // In pipeline also holds the companies saved before Saved was folded into it: the tab then says both.
+  const pipeLabel = (counts?.savedOnly ?? 0) > 0 ? "In pipeline and saved" : "In pipeline";
 
   const addPipe = async (r: TRow) => {
     const res = await acts.addPipe(r.i.c.id);
@@ -283,13 +260,14 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
               [
                 ["opps", "Opportunities", counts?.tabs.opps ?? 0],
                 ["all", "All Companies", counts?.tabs.all ?? 0],
-                ["saved", "In pipeline", counts?.tabs.saved ?? 0],
+                ["saved", pipeLabel, counts?.tabs.saved ?? 0],
                 ["watching", "Watching", counts?.tabs.watching ?? 0],
               ] as const
             ).map(([k, l, cnt]) => (
-              <button key={k} type="button" className="m-tab" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+              <button key={k} type="button" className="m-tab" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-tab={k} data-count={counts ? cnt : undefined}>
                 {/* Until every company is here a count would read low: a skeleton, never a number (trust audit, 2026-12-04). */}
-                {l} <Count n={t.loading ? null : cnt} className="m-tc" />
+                {/* A tab's count is of every company it holds: it never moves with the tab picked, a chip or a search. */}
+                {l} <Count n={counts ? cnt : null} className="m-tc" />
               </button>
             ))}
           </div>
@@ -317,12 +295,13 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
 
         <div className="m-fchips tg-qf" role="group" aria-label="Quick filters">
           {QFS.map((x) => {
-            const cnt = counts?.qf[x.k] ?? 0;
+            // A chip counts the companies of the tab on screen that pass it: its own answer, never the last list's.
+            const cnt = pg.ready ? (counts?.qf[x.k] ?? 0) : 0;
             return (
-              <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={(t.loading || !cnt) && qf !== x.k} onClick={() => setQf(qf === x.k ? null : x.k)}>
+              <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={(!pg.ready || !cnt) && qf !== x.k} onClick={() => setQf(qf === x.k ? null : x.k)} data-qf={x.k} data-count={pg.ready ? cnt : undefined}>
                 <Ic n={x.ic} />
                 <span>
-                  {x.l} (<Count n={t.loading ? null : cnt} />)
+                  {x.l} (<Count n={pg.ready ? cnt : null} />)
                 </span>
               </button>
             );
@@ -340,17 +319,27 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           </button>
         </div>
         <p className="m-eyebrow" style={{ marginTop: 22 }}>
-          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : "In pipeline"} · <Count n={t.loading ? null : n} />
+          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : pipeLabel} ·{" "}
+          {/* With a filter on, the rows listed of the tab's own count: none of the tab's seven, say. */}
+          {pg.ready && words.filters.length > 0 && own !== n ? (
+            <span data-list-n={n} data-list-own={own}>
+              {n.toLocaleString("en-US")} of {own.toLocaleString("en-US")}
+            </span>
+          ) : (
+            <span data-list-n={pg.ready ? n : undefined} data-list-own={pg.ready ? own : undefined}>
+              <Count n={pg.ready ? n : null} />
+            </span>
+          )}
         </p>
-        <h2 className="m-h2 tg-h">{head}</h2>
+        <h2 className="m-h2 tg-h" data-list-head>{head}</h2>
         {tab === "opps" && !counts?.tabs.opps && !t.loading && (
           <p className="m-sub tg-why">Opportunities are companies hiring in your function, or a good fit for your practice with a way in. {c.me.icp ? "Widen your ideal client, or" : "Set your ideal client, or"} bring in who you know on Warm Paths.</p>
         )}
 
-        {t.loading && pg.failed ? (
+        {pg.failed ? (
           <ListFailed what="Your companies" retry={pg.retry} />
         ) : t.loading ? (
-          <Wait line="Loading every company" />
+          <Wait line={counts ? "Loading this list" : "Loading every company"} />
         ) : (
           // A table to assistive technology (table, rows, column headers, cells), laid out by the grid as before.
           // #tp-results: the shell's first Tab stop ("Skip to the page") lands on the companies themselves, so the first row's
@@ -389,9 +378,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
                   onOpened={(away) => (away ? markOpened("targets", r.i.c.id) : flash(r.i.c.id))}
                 />
               ))
-            ) : (
+            ) : empty ? (
               <div className="empty" role="row">
-                <span role="cell" className="tg-empty">
+                <span role="cell" className="tg-empty" data-empty={empty.kind}>
                   <b>{empty.b}</b>
                   <span className="m-sub">{empty.s}</span>
                   <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={empty.go}>
@@ -399,7 +388,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
                   </button>
                 </span>
               </div>
-            )}
+            ) : null}
           </div>
         )}
         {!t.loading && hasMore && (
