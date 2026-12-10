@@ -99,9 +99,11 @@ console.log("\n4. Target Companies: Watching, empty states, the grid");
 {
   const tg = read("app/post/ui3/Targets.tsx");
   check("a Watching tab, and ?v=following opens it", /"watching"/.test(tg) && /c\.table\.tab === "following"/.test(tg) && /setTab\("following"\)/.test(tg));
-  check("the watched list comes from following", /watching = rows\.filter\(\(r\) => r\.i\.c\.following\)/.test(read("app/post/ui3/targetsModel.ts")));
-  const empties = (tg.match(/\{ b: "[^"]+", s: "[^"]+", l: "[^"]+", go: /g) ?? []).length;
-  check("every empty case has words and a button (6 cases)", empties >= 6, empties);
+  // The tabs' scopes and the empty states live in the model since the QA audit's FUNC-6 fix (targetsWords): same rule, new home.
+  const tm = read("app/post/ui3/targetsModel.ts");
+  check("the watched list comes from following", /watching: \(r\) => !!r\.i\.c\.following/.test(tm));
+  const empties = (tm.match(/\{ kind: "(?:icp|filter|tab)", b: [^,]+, s: .+, l: [^}]+\}/g) ?? []).length;
+  check("every empty case has words and a button (6 cases)", empties >= 6 && /go: words\.empty\.kind === "icp" \? openIcp/.test(tg), empties);
   check("no ideal client: the tile opens the profile at its ideal client section", /function openIcp\(\)|const openIcp = /.test(tg) && /hunt-icp/.test(tg) && /id="hunt-icp"/.test(read("app/post/Hunt.tsx")));
   check("no run-together words (Nothing here yet.Try)", !/yet\.Try/.test(tg));
   const css = read("app/post/ui3/auditPages.css");
