@@ -1000,9 +1000,15 @@ export interface RateStat {
    */
   withoutYours?: boolean;
 }
+/**
+ * The benchmark row for rates whose client's revenue is not on file (QA audit DATA-8: By company size listed 19 people
+ * in one band and none in six, under a total of 76, with nothing saying where the rest were). Sent only for a function
+ * that has such rates. Never a size a member can pick.
+ */
+export const SIZE_NOT_ON_FILE = "Size not on file";
 export interface BenchmarkRow {
   function: string;
-  /** Client revenue band at the time of the seat (RN_REVENUE), or "All". */
+  /** Client revenue band at the time of the seat (RN_REVENUE), "All", or SIZE_NOT_ON_FILE. */
   revenue: string;
   /** Either figure on the row is `indexed` (see RateStat). A group with a few survey rows and no figure counting them is not. */
   indexed: boolean;

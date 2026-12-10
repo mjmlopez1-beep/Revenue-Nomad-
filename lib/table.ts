@@ -89,7 +89,7 @@ import type {
   Action, ActionResult, AdminStats, BenchRate, BenchmarkRow, Benchmarks, PublicBench, Cell, RateStat, CompanyRec, EngagementRec, Friendly, LedgerRow, Me, OnboardDraft, PartnersView, PersonRec,
   ScanSummary, View,
 } from "./tableTypes";
-import { BEFORE_MAX, CLIENT_COUNTS, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
+import { BEFORE_MAX, CLIENT_COUNTS, SIZE_NOT_ON_FILE, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
 import { followsHires, hireMonth, startMs } from "./hired";
 import { messageStats, reportedMessages, unreadCount, type MessagingState, type StoredConversation } from "./messageState";
@@ -7019,6 +7019,9 @@ function benchmarks(seed: Seed, g: Graph, s: State, viewerId?: string): Benchmar
     };
     rows.push(row("All", inFn, myFn));
     for (const revenue of RN_REVENUE) rows.push(row(revenue, inFn.filter((p) => p.revenue === revenue), myFn.filter((p) => p.revenue === revenue)));
+    // The rest: rates at a client whose revenue is not on file. Every rate is in one size row or this one.
+    const none = inFn.filter((p) => !p.revenue);
+    if (none.length) rows.push(row(SIZE_NOT_ON_FILE, none, myFn.filter((p) => !p.revenue)));
   }
   const b = { minN: BENCHMARK_MIN_N, rangeN: BENCHMARK_RANGE_N, total, rows };
   if (!mine.length && s === stateCache) benchCache = { seed, s, b };
@@ -7049,7 +7052,7 @@ export function publicBenchFrom(b: Benchmarks, at: string, min = PUBLIC_BENCH_MI
 /** One function's public figure, from its All row, by the rules above. */
 function publicBenchRow(b: Benchmarks, best: BenchmarkRow, at: string, min: number): PublicBench {
   const h = best.hourly;
-  const bands = b.rows.filter((r) => r.function === best.function && r.revenue !== "All" && r.monthly.n > 0 && r.monthly.n < min).sort((x, y) => y.monthly.n - x.monthly.n);
+  const bands = b.rows.filter((r) => r.function === best.function && r.revenue !== "All" && r.revenue !== SIZE_NOT_ON_FILE && r.monthly.n > 0 && r.monthly.n < min).sort((x, y) => y.monthly.n - x.monthly.n);
   return {
     function: best.function,
     pricing: "Monthly retainer",

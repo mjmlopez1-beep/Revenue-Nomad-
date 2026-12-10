@@ -513,6 +513,11 @@ console.log("\nYour rates against the market");
       { name: "Cedar and Pine", revenue: null },
     ],
   );
+  // QA audit DATA-8: a question about a client size is offered only where that size shows a figure.
+  const withData = askChips("Sales", { industries: [], employees: [], revenue: ["$1M–$5M"], countries: [] }, [{ name: "Northwind Clinics", revenue: "$20M–$50M" }], (fn, band) => fn === "Sales" && band === "$20M–$50M");
+  check("DATA-8: no starting question for a size with no figure; the ones with data stay", withData.map((x) => x.id).join() === "co:Northwind Clinics,mine,hour", withData);
+  check("DATA-8: with no size figures at all, the questions are the function and by the hour", askChips("Sales", { industries: [], employees: [], revenue: ["$1M–$5M"], countries: [] }, [{ name: "Northwind Clinics", revenue: "$20M–$50M" }], () => false).map((x) => x.id).join() === "mine,hour");
+  check("DATA-8: By company size has the Size not on file row and says how the rows add up", /SIZE_NOT_ON_FILE, name: SIZE_NOT_ON_FILE, row: noSize/.test(readFileSync("app/post/rates/RatesPage.tsx", "utf8")) && /data-size-note/.test(readFileSync("app/post/rates/RatesPage.tsx", "utf8")));
   check(
     "starting questions: the ideal client, a seat's company with a known revenue, any client, by the hour",
     chips.map((x) => x.id).join() === "icp,co:Northwind Clinics,mine,hour",

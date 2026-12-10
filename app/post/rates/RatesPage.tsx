@@ -23,6 +23,7 @@
  *
  * There is no export or download here: members cannot export data.
  */
+import { SIZE_NOT_ON_FILE } from "@/lib/tableTypes";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BenchmarkRow, Benchmarks, RateStat } from "@/lib/tableTypes";
 import { FUNCTIONS, RN_REVENUE } from "@/lib/tableFields";
@@ -321,7 +322,8 @@ export function RatesPage() {
         .map((s) => ({ name: s.company, revenue: s.revenue })),
     [seatsIn],
   );
-  const chips = askChips(myFn, me.icp, seatCos);
+  // A question about a client size only where that size shows a figure (never on Free, where sizes are Pro).
+  const chips = askChips(myFn, me.icp, seatCos, (f0, bd) => !!b && b.rows.some((r) => (!f0 || r.function === f0) && r.revenue === bd && (r.monthly.median !== undefined || r.hourly.median !== undefined)));
 
   // Seats with a rate: the seats on file with a rate (shown or locked), the picked function's first unless All functions.
   const seatRows = useMemo(() => {
@@ -1278,16 +1280,29 @@ export function RatesPage() {
       </span>
     ) : null;
   } else if (tab === "size") {
-    tableBody = statTable(
-      ["All", ...RN_REVENUE].map((bd) => ({
-        key: bd,
-        name: bandName(bd),
-        row: rowAt(fn, bd) ?? null,
-        on: bd === band,
-        go: () =>
-          b.limited && bd !== "All" ? onPro() : setGroup({ band: bd }),
-      })),
-      `Company size, ${fn}`,
+    // Rates at a client whose revenue is not on file: their own row, so the sizes account for everyone in All sizes.
+    const noSize = b.limited ? undefined : b.rows.find((r) => r.function === fn && r.revenue === SIZE_NOT_ON_FILE);
+    tableBody = (
+      <>
+        {statTable(
+          [
+            ...["All", ...RN_REVENUE].map((bd) => ({
+              key: bd,
+              name: bandName(bd),
+              row: rowAt(fn, bd) ?? null,
+              on: bd === band,
+              go: () => (b.limited && bd !== "All" ? onPro() : setGroup({ band: bd })),
+            })),
+            ...(noSize ? [{ key: SIZE_NOT_ON_FILE, name: SIZE_NOT_ON_FILE, row: noSize, on: false, go: () => setGroup({ band: "All" }) }] : []),
+          ],
+          `Company size, ${fn}`,
+        )}
+        {!b.limited && (
+          <p className="rt-muted rt-size-note" role="note" data-size-note>
+            All sizes counts each person once. Every rate is in one size row{noSize ? `, or in ${SIZE_NOT_ON_FILE} when the client's revenue is not on Merlin yet` : ""}. Someone with clients of two sizes is in both rows.
+          </p>
+        )}
+      </>
     );
     rowsText = `${fn} at ${RN_REVENUE.length + 1} company sizes`;
   } else {

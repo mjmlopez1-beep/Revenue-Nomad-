@@ -80,6 +80,9 @@ const seed = {
     ...index("RevOps", "$20M–$50M", SURVEY.revops),
     ...index("Customer Success", "$1M–$5M", SURVEY.cs),
     ...index("Partnerships", "$20M–$50M", SURVEY.partnerships),
+    // Finance: 16 survey rows at one client size, 21 with no client size on file (QA audit DATA-8).
+    ...index("Finance", "$1M–$5M", span(16, 150, 5)),
+    ...index("Finance", null, span(21, 160, 5)),
   ],
 };
 writeFileSync(path.join(dir, "seed.json"), JSON.stringify(seed));
@@ -149,6 +152,19 @@ async function madeUpSeat(token, fn, revenue, extra = {}, top = {}) {
 {
   const v = await view(ONLOOKER);
   const b = v.benchmarks;
+  /* QA audit DATA-8: By company size listed 19 people in one size and none in six under a total of 76, with nothing
+     saying where the rest were. Rates at a client whose revenue is not on file have their own row, so the rows add up. */
+  {
+    const NONE = "Size not on file";
+    const fin = b.rows.filter((r) => r.function === "Finance");
+    const allF = fin.find((r) => r.revenue === "All");
+    const parts = fin.filter((r) => r.revenue !== "All");
+    const noneF = fin.find((r) => r.revenue === NONE);
+    check("DATA-8: rates with no client size on file have their own row, with its figure", !!noneF && noneF.hourly.n === 21 && noneF.hourly.median != null, noneF);
+    check("DATA-8: the size rows and Size not on file sum to All sizes (16 + 21 = 37 people)", allF.hourly.n === 37 && parts.reduce((k, r) => k + r.hourly.n, 0) === allF.hourly.n, { all: allF.hourly.n, parts: parts.map((r) => [r.revenue, r.hourly.n]) });
+    check("DATA-8: a function with every size on file has no such row", !b.rows.some((r) => r.function === "Sales" && r.revenue === NONE) && b.rows.filter((r) => r.function === "Sales" && r.revenue !== "All").reduce((k, r) => k + r.hourly.n, 0) === rowOf(v, "Sales", "All").hourly.n);
+    check("DATA-8: the landing page's bands never list Size not on file", !JSON.stringify((await table.buildView(null)).publicBench ?? {}).includes(NONE));
+  }
   check("the benchmarks say when the range shows (rangeN 10) and keep minN 5", b.rangeN === 10 && b.minN === 5, { rangeN: b.rangeN, minN: b.minN });
   const sales = rowOf(v, "Sales", "$1M–$5M").hourly;
   check(

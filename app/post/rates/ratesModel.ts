@@ -135,11 +135,16 @@ export function askChips(
   fn: string | null,
   icp: Icp | null | undefined,
   seatCos: { name: string; revenue: string | null }[],
+  /**
+   * Whether the benchmark shows a figure for this function at this client size. A question about a size is offered
+   * only when it does (QA audit DATA-8: the first question was for a size with no data).
+   */
+  has: (fn: string | null, band: string) => boolean = () => true,
 ): AskChip[] {
   const out: AskChip[] = [];
   const f = fn && FUNCTIONS.includes(fn) ? fn : null;
   const rev = icp?.revenue?.find((r) => RN_REVENUE.includes(r));
-  if (rev)
+  if (rev && has(f, rev))
     out.push({
       id: "icp",
       label: `Your ideal client, ${rev}, 2 days a week`,
@@ -151,7 +156,8 @@ export function askChips(
       out.length >= 3 ||
       seen.has(c.name) ||
       !c.revenue ||
-      !RN_REVENUE.includes(c.revenue)
+      !RN_REVENUE.includes(c.revenue) ||
+      !has(f, c.revenue)
     )
       continue;
     seen.add(c.name);
