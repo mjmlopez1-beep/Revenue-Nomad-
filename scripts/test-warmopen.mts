@@ -20,7 +20,7 @@
  *  6. When the path goes, the company locks again: the person set aside, the file deleted, the contacts file deleted,
  *     the connection gone. What they paid for stays. The paged list follows each time.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -305,6 +305,16 @@ async function main() {
   process.env.RN_PATHS = "off";
   check("with ways in switched off (RN_PATHS=off) no warm path opens anything", O.warmOpenIds(sd, await t.loadState(), jo).size === 0);
   delete process.env.RN_PATHS;
+
+  /* ---------- 7. the words ---------- */
+  console.log("\nThe incentive, said on Free where it applies");
+  const src = (f: string) => readFileSync(path.join(import.meta.dirname, "..", f), "utf8");
+  const words = [...Object.values(PT.WARM_OPENS), ...Object.values(PT.WARM_OPEN_WORDS), PT.LOCKED_WAYS_WHY];
+  check("every line is plain: no em dash, no \"we\", no source named, and each says free or why", words.every((w) => !/[\u2014\u2013]|\bwe\b|\bour\b|linkedin|\bAI\b/i.test(w)) && Object.values(PT.WARM_OPENS).every((w) => /free/.test(w)), words);
+  check("Warm Paths says it before the work, and why a matched company is still locked, on Free only", /freePlan && \([\s\S]{0,80}data-warm-opens[\s\S]{0,40}WARM_OPENS\.line/.test(src("app/post/ui3/Warm.tsx")) && /!free && \([\s\S]{0,60}data-locked-why[\s\S]{0,40}LOCKED_WAYS_WHY/.test(src("app/post/ui3/Warm.tsx")) && /const freePlan = !c\.me\.openAll && !c\.me\.proOpens;/.test(src("app/post/ui3/Warm.tsx")));
+  check("the connect prompts say it (the picker and the panel)", /WARM_OPENS\.line/.test(src("app/post/ui3/ImportPicker.tsx")) && /src === "google" \? WARM_OPENS\.google : WARM_OPENS\.file/.test(src("app/post/network/ConnectPanel.tsx")));
+  check("the invite prompts say it", /WARM_OPENS\.invite/.test(src("app/post/ui3/InviteKnown.tsx")) && /WARM_OPENS\.invite/.test(src("app/post/ui3/JourneyInvite.tsx")));
+  check("a company opened this way says why on its page", /!i\.c\.hidden && i\.c\.warm && \([\s\S]{0,120}WARM_OPEN_WORDS\[i\.c\.warm\]/.test(src("app/post/ui3/Company.tsx")));
 }
 
 main()
