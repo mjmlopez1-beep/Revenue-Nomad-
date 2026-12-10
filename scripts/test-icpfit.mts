@@ -199,7 +199,7 @@ async function main() {
     check("ordering puts a strong fit over a good one over a thin one", ic.fitOrder(full) > ic.fitOrder(ic.practiceFit(icp, { industries: ["SaaS"], employees: ["1–10"] })) && ic.fitOrder(thin) > ic.fitOrder(miss));
     check("no copy holds a percentage", ![u3.FIT_TIP, u3.FIT_FOOT, ...Object.values(u3.SIGNAL_WORDS)].some((x) => /%|percent/i.test(x)));
     // Changed (owner audit 2026-12-03): the count is out of every criterion asked, so a fact not on file is "not matched yet", never a miss.
-    check("the tooltip says a fact not on file is not matched yet, never a miss, and that it is not a chance of winning", /not on file is not matched yet, never a miss/i.test(u3.FIT_TIP) && /not a chance of winning/.test(u3.FIT_TIP));
+    check("the tooltip says a fact not on file is not matched yet, never a miss, and that it is not a chance of winning", /not on file is neither a match nor a miss/i.test(u3.FIT_TIP) && /out of the parts on file/.test(u3.FIT_TIP) && /not a chance of winning/.test(u3.FIT_TIP));
   }
 
   /* ---------- 3. the new facts and lists ---------- */
@@ -337,12 +337,14 @@ async function main() {
     check("a target that matches reads Strong, with every criterion named", !full.client && full.band === "Strong opportunity" && full.n >= 4 && full.traits.find((x) => x.key === "sellsTo")?.on === true, { n: full.n, of: full.of, traits: full.traits });
     const thin = u3.fitFor(by("c_thin"), av.me!);
     const nof = thin.traits.filter((x) => x.unknown);
+    // Changed again (owner QA audit DATA-2): the count reads "1 of 1 known part matches, 8 not on file": out of the parts on
+    // file, with the missing ones counted apart, so a part not on file is neither a match nor a miss. `of` is the parts on file.
     // Changed (owner audit 2026-12-03: nearly every Crystal Ball company read 3 of 3): the count is out of every criterion the
     // ideal client names, so a thin record reads 1 of 9, not 1 of 1. Its band still reads only what is on file.
-    check("a thin record: what is not on file is Not on file, with the fact to add, counted as not matched yet", thin.of === thin.asked && thin.n === 1 && thin.asked > 1 && nof.length === thin.asked - 1 && nof.every((x) => x.value === u3.NOT_ON_FILE && !!x.fact && !x.on) && thin.band === "Good opportunity", thin);
-    check("its count says so in words", u3.fitCount(thin) === `1 of ${thin.asked} match` && u3.fitCount(u3.fitFor(by("c_empty"), av.me!)) === "Nothing on file to compare yet");
+    check("a thin record: what is not on file is Not on file, with the fact to add, counted as not matched yet", thin.of === 1 && thin.n === 1 && thin.asked > 1 && nof.length === thin.asked - 1 && nof.every((x) => x.value === u3.NOT_ON_FILE && !!x.fact && !x.on) && thin.band === "Good opportunity", thin);
+    check("its count says so in words", u3.fitCount(thin) === `1 of 1 known part matches, ${thin.asked - 1} not on file` && u3.fitCount(u3.fitFor(by("c_empty"), av.me!)) === "Nothing on file to compare yet");
     const miss = u3.fitFor(by("c_miss"), av.me!);
-    check("a company that conflicts on what is known is Worth watching", miss.band === "Worth watching" && miss.n === 1 && miss.of === miss.asked && miss.traits.find((x) => x.key === "countries")?.on === true, miss);
+    check("a company that conflicts on what is known is Worth watching", miss.band === "Worth watching" && miss.n === 1 && miss.of < miss.asked && miss.of === miss.traits.filter((x) => !x.unknown).length && miss.traits.find((x) => x.key === "countries")?.on === true, miss);
     check("the list orders strong over thin over a miss, and a client is never ranked as a fit", full.order > thin.order && thin.order > miss.order && own.order < miss.order);
     check("buying signals are apart from the count", full.signals.length === 4 && full.signals.find((g) => g.key === "repeat")?.on === true && full.signals.find((g) => g.key === "yourFn")?.on === true && !full.traits.some((x) => /hire|repeat/i.test(x.label)), full.signals);
     check("the older name still reads the same fit", eq(u3.fit7(by("c_full"), av.me!).n, full.n));

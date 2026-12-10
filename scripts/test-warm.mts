@@ -212,7 +212,8 @@ async function main() {
   check("Warm intros counts only routes with an introducer: a direct connection as warm is not one", typed.warmIntro === 1, typed);
   check("the band filter: Warm intros counts companies whose best way in is a Warm intro, never a percentage threshold", banded.warmIntro === 1 && /\{ k: "warm", label: "Warm intros", n: wc\.warmIntro \}/.test(wsrc) && /!f\.warm \|\| \(r\.wayType \?\? r\.way\) === "Warm intro"/.test(wsrc) && !/35% or more/.test(wsrc), banded);
   check("a cold note to who decides is the weakest way in, and says so", v.rows.filter((r) => r.src === "direct").every((r) => !r.locked ? /^A cold note to /.test(r.via ?? "") : true) && v.rows.some((r) => r.src === "direct"), v.rows.filter((r) => r.src === "direct").map((r) => r.via));
-  check("fit is the one ideal-client fit: matched of the criteria asked, and says which", v.rows.every((r) => r.fit >= 0 && r.fit <= r.fitOf && r.fitOf === 3 && r.fit === r.fitWords.length && r.fitWords.every((x) => ["industry", "size", "sales motion"].includes(x))) && v.rows.some((r) => r.fit === 3) && v.rows.some((r) => r.fit === 2), v.rows.map((r) => [r.fit, r.fitOf, r.fitWords]));
+  // Changed (owner QA audit DATA-2): fitOf is the parts on file (a part not on file is neither a match nor a miss); fitAsked is the criteria asked.
+  check("fit is the one ideal-client fit: matched of the parts on file, of the criteria asked, and says which", v.rows.every((r) => r.fit >= 0 && r.fit <= r.fitOf && r.fitOf <= 3 && r.fitAsked === 3 && r.fit === r.fitWords.length && r.fitWords.every((x) => ["industry", "size", "sales motion"].includes(x))) && v.rows.some((r) => r.fit === 3) && v.rows.some((r) => r.fit === 2), v.rows.map((r) => [r.fit, r.fitOf, r.fitWords]));
   const all = JSON.stringify(v);
   check("a fellow who keeps out of the directory is never on a route and never named", !all.includes("Hugo") && !all.includes("Hiddenqa"));
   const locked = v.rows.filter((r) => r.locked);

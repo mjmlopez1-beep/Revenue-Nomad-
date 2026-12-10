@@ -206,7 +206,8 @@ async function main() {
     const bv = await t.buildView("tok-icps-plg");
     const i = model.deriveAll(bv.companies).find((x) => x.c.id === P("c_plgs"))!;
     const f = u3.fitFor(i, bv.me!);
-    check("the record's count names them: 3 of 3 match (B2B, PLG and sales)", u3.fitCountWhy(f) === "3 of 3 match (B2B, PLG and sales)", u3.fitCountWhy(f));
+    // Changed (owner QA audit DATA-2): the one wording is "N of M parts match".
+    check("the record's count names them: 3 of 3 parts match (B2B, PLG and sales)", u3.fitCountWhy(f) === "3 of 3 parts match (B2B, PLG and sales)", u3.fitCountWhy(f));
     check("the record and Crystal Ball's panel use it", /fitCountWhy\(fit3\)/.test(src("app/post/company/CompanyPage.tsx")) && /fitCountWhy\(fit\)/.test(src("app/post/ui3/Crystal.tsx")) && /fitCountWhy\(fit\)/.test(src("app/post/ui3/Company.tsx")));
     check("the connector's fits_your_practice names them too", /how_it_sells_matched: f\.sells\.join\(", "\)/.test(src("lib/mcp/tools.ts")));
   }

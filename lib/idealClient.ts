@@ -249,11 +249,24 @@ export type FitBand = "Strong opportunity" | "Good opportunity" | "Worth watchin
  * The band, from the share of known criteria matched (never shown as a number): Strong when at
  * least three in four match and three or more are known, Good from half, else Worth watching.
  * Nothing known is Worth watching: there is nothing to go on yet.
+ * DATA-2: Strong also needs the matches to be at least 5 in 9 of everything the ideal client names
+ * (`asked`), so a company with most of its parts not on file is never called strong on the few it has.
  */
-export function fitBand(matched: number, known: number): FitBand {
+export function fitBand(matched: number, known: number, asked: number = known): FitBand {
   if (known <= 0) return "Worth watching";
-  if (matched * 4 >= known * 3 && known >= 3) return "Strong opportunity";
+  if (matched * 4 >= known * 3 && known >= 3 && matched * 9 >= Math.max(asked, known) * 5) return "Strong opportunity";
   return matched * 2 >= known ? "Good opportunity" : "Worth watching";
+}
+/**
+ * The one wording for a fit's count (DATA-2), used by every list, table, ring and hover text: the matches out of
+ * the parts on file, and the parts not on file said apart, neither a match nor a miss.
+ * "4 of 5 known parts match, 4 not on file"; with everything on file, "7 of 9 parts match".
+ */
+export function fitCountWords(f: { matched: number; known: number; asked: number }): string {
+  if (!f.asked) return "Set your ideal client to see fit";
+  if (!f.known) return "Nothing on file to compare yet";
+  const missing = Math.max(0, f.asked - f.known);
+  return missing ? `${f.matched} of ${f.known} known ${f.known === 1 ? "part matches" : "parts match"}, ${missing} not on file` : `${f.matched} of ${f.known} ${f.known === 1 ? "part matches" : "parts match"}`;
 }
 export const BAND_RANK: Record<FitBand, number> = { "Strong opportunity": 2, "Good opportunity": 1, "Worth watching": 0 };
 
@@ -275,7 +288,7 @@ export function practiceFit(icp: Icp | null | undefined, facts: FitFacts): Pract
   const unknown = asked.filter((k) => parts[k] === null);
   const matched = asked.filter((k) => parts[k] === true).length;
   const known = asked.length - unknown.length;
-  return { matched, known, asked: asked.length, unknown, band: fitBand(matched, known), parts };
+  return { matched, known, asked: asked.length, unknown, band: fitBand(matched, known, asked.length), parts };
 }
 /** For ordering only (never shown): the band first, then how many criteria match, then fewer misses. */
 export const fitOrder = (f: Pick<PracticeFit, "matched" | "known" | "band">) => BAND_RANK[f.band] * 10_000 + f.matched * 100 - (f.known - f.matched);
