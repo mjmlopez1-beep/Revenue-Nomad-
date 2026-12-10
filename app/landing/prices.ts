@@ -5,7 +5,7 @@
  */
 import * as FIELDS from "@/lib/tableFields";
 import { GROUPS, type Entity } from "@/lib/tableFields";
-import { COMPANY_SAY } from "@/lib/priceWords";
+import { COMPANY_SAY, CREDIT_RULES } from "@/lib/priceWords";
 
 /**
  * lib/tableFields SEAT_SCAN_ROLE_FREE, the owner's switch: true when the role of a seat Revenue
@@ -54,7 +54,7 @@ export function priceMatrix(scanRoleFree = SCAN_ROLE_FREE, peersFree = FIELDS.PE
       label: "The company",
       lockedFirst: ["Name and website"],
       price: COMPANY_SAY,
-      note: `Every company's name, website and profile links are locked until you unlock it. Its logo and About show (the About without its name, web address or links). ${COMPANY_SAY} show the company and the job posting of each open role there, with the posted rate and hours when the posting gave them. Who held its seats then shows free, and its people open after it. Type a company's full name or website in search to find one you already know. The preview on this page names a few hiring companies as a sample.`,
+      note: `Every company's name, website and profile links are locked until you unlock it. Its logo and About show (the About without its name, web address or links). ${COMPANY_SAY} show the company and the job posting of each open role there, with the posted rate and hours when the posting gave them. Who held its seats then shows free, and its people open after it. ${CREDIT_RULES.warm} Type a company's full name or website in search to find one you already know. The preview on this page names a few hiring companies as a sample.`,
     },
     {
       entity: "engagement",

@@ -282,6 +282,12 @@ export interface CompanyRec {
    */
   unlocked?: boolean;
   /**
+   * Open to the viewer only because of a warm path (lib/paths/opens.ts), at no credit: "know" (someone they know is on
+   * Merlin's record there, or in their connected Google), "fellow" (a fractional they are connected with held a seat
+   * there). Left out when it is locked, theirs for another reason, or open by their plan. The record says why it is open.
+   */
+  warm?: "know" | "fellow";
+  /**
    * Named for one answer only: the viewer looked this company up by its exact name or website
    * (GET ?find=), and the tables still lock it. The page shows it in that search and in the record
    * opened from it, never in a table. Unlock company keeps it named there.

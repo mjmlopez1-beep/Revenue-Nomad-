@@ -656,7 +656,10 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
       about: lockedAbout(T.live(c, s, "industry"), T.live(c, s, "employees")),
       target: targets.has(id) || targets.has(pub),
       layer: x.layer,
-      via: x.links.map((m) => T.pubId(m)),
+      // A fractional is never joined to a company still locked to the member (the seat rule, lib/fractionals.ts wireSeats):
+      // there the map counts the way and names nobody. A company a warm path opens (lib/paths/opens.ts) shows who.
+      via: hidden ? [] : x.links.map((m) => T.pubId(m)),
+      ...(hidden && x.links.length ? { viaN: x.links.length } : {}),
       sight: x.sight.map((m) => T.pubId(m)),
       know: x.keys.length,
       since: x.since,

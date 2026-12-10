@@ -16,6 +16,7 @@ import { COLD_STOP, INVITE_CONSENT, inviteButton, roomWords, sentWords } from "@
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadKnownInvite, offerSeen, sendInvites } from "../growStore";
 import { takeOpenedGrow, useApp } from "../shell/pages";
+import { WARM_OPENS } from "@/lib/paths/types";
 import { Ic } from "./icons";
 import { Av } from "./parts";
 import { useDialog } from "./work/parts";
@@ -108,7 +109,7 @@ export function InviteKnown({ onClose, preload }: { onClose: () => void; preload
               <Ic n="check" />
             </span>
             <p className="gw-big">
-              When they join, every company they held a seat at shows on your map as a warm path.
+              When they join, every company they held a seat at shows on your map as a warm path.{!c.me.openAll && !c.me.proOpens ? " Each one opens for you, free." : ""}
             </p>
             {sw.more && <p className="gw-note">{sw.more}</p>}
             <p className="gw-note">Each invite is open for 7 days, with one reminder. You both get {REFERRAL_BONUS} credits when they add their first fact.</p>
@@ -139,6 +140,11 @@ export function InviteKnown({ onClose, preload }: { onClose: () => void; preload
             <p className="gw-big">
               {people.length === 1 ? "1 person in your contacts works as a fractional" : `${people.length.toLocaleString("en-US")} people in your contacts work as fractionals`} and {people.length === 1 ? "isn't" : "aren't"} on Merlin yet. {COLD_STOP} When they join, the companies they held seats at become warm paths for you.
             </p>
+            {!c.me.openAll && !c.me.proOpens && (
+              <p className="gw-note" data-warm-opens>
+                {WARM_OPENS.invite}
+              </p>
+            )}
             <p className="jri-reward gw-reward">
               <Ic n="spark" />
               <span>

@@ -19,7 +19,7 @@ import { PageShell } from "./frames";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import type { RadarRow } from "@/lib/radar/types";
-import type { RouteView } from "@/lib/paths/types";
+import { WARM_OPEN_WORDS, type RouteView } from "@/lib/paths/types";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { useKnown } from "../network/usePaths";
@@ -317,6 +317,11 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
                   ))}
             </p>
             {i.c.hidden && <p className="m-small">{lockedLine(!!i.c.shownName)}</p>}
+            {!i.c.hidden && i.c.warm && (
+              <p className="m-small" data-warm-open={i.c.warm}>
+                {WARM_OPEN_WORDS[i.c.warm]}
+              </p>
+            )}
             {checkedWords(i.c.checkedAt) ? (
               <p className="m-small" data-checked>
                 {checkedWords(i.c.checkedAt)}

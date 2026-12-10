@@ -473,6 +473,8 @@ export interface MapCoIn {
   layer: WarmLayer;
   /** Layer 2: the fractionals (public ids) the member is connected with who open it. */
   via: string[];
+  /** At a company still locked to the member `via` is empty (nobody is joined to a locked company): how many there are, for the count of ways. */
+  viaN?: number;
   /** Layer 3: connected fractionals (public ids) who can reach someone there. Never who. */
   sight: string[];
   /** People the member knows there from their own sources: a count, never who here. */
@@ -555,7 +557,7 @@ export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, h
   const fresh = (iso: string | null | undefined) => !!iso && nowMs - Date.parse(iso) < NEW_DAYS * DAY && Date.parse(iso) <= nowMs + DAY;
   const all: MapCo[] = cosIn
     .filter((c) => !own.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: c.via.length + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, sight: c.sight, know: c.know }));
+    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, sight: c.sight, know: c.know }));
   // DATA-9: by fit first (a company outside the ideal client's size last), then the strength of the path (its layer),
   // then how many ways in. Never by the number of people known there alone, which put the biggest companies first.
   const fitOf = new Map(cosIn.map((c) => [c.id, { fit: c.fit ?? 0, miss: !!c.sizeMiss }]));

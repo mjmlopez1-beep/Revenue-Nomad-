@@ -331,6 +331,8 @@ run paths3 npx tsx scripts/test-paths3.mts
 run noodds npx tsx scripts/test-noodds.mts
 # Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.
 run warm npx tsx scripts/test-warm.mts
+# On Free a company the member has a real warm path into is open, at no credit, and locks again when the path goes (owner decision 2026-12-10).
+run warmopen npx tsx scripts/test-warmopen.mts
 # The outside audit's warm path and slow start (scripts/test-warmfix.mts): the route in words (who, how you know them, who decides, one action) before the drawing and while it is slow or failed, Home's ready claim from the same row, reads that never hang, the Crystal Ball passes worked out once a load, and the startup times under the measured level (scripts/bench-startup.mts, a made-up seed of real size). In process.
 run warmfix npx tsx scripts/test-warmfix.mts
 # Numbers and names that agree across screens (branch consist): a person shown with one company, never another company's title beside the one they decide at (lib/paths find, words, ways, intro). Pure, a made-up world.

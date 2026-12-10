@@ -125,6 +125,26 @@ export const fromFile = (src: readonly PathSource[]) => src.includes("linkedin")
  * company's ways in from the files shown by its facts and id). Anything else, or unset, is counts only.
  */
 export const lockedMatchesHidden = () => (typeof process !== "undefined" ? process.env.RN_LOCKED_MATCHES ?? "" : "").trim().toLowerCase() !== "show";
+/** Why a warm path opens a company (lib/paths/opens.ts): someone the member knows is there, or a fractional they are connected with held a seat there. */
+export type WarmOpenWhy = "know" | "fellow";
+/** The line on a company only a warm path opened. */
+export const WARM_OPEN_WORDS: Record<WarmOpenWhy, string> = { know: "Open because you know someone here", fellow: "Open because a fractional you know worked here" };
+/**
+ * The payoff before the work, on Free (the owner's decision, 2026-12-10: a warm path opens the company). Said on Warm
+ * Paths and at each prompt that brings a path in. Each line is true by the rule in lib/paths/opens.ts.
+ */
+export const WARM_OPENS = {
+  /** Warm Paths and My Network, on Free. */
+  line: "Know someone at a company? It opens for you, free.",
+  /** The connections file and the contacts file. */
+  file: "Upload your connections. Every company where Merlin has someone you know on record opens, free.",
+  /** Connect Google. */
+  google: "Connect Google. Every company where you know someone opens, free.",
+  /** Invite a fractional. */
+  invite: "Invite a fractional you know. When they join, every company they worked with opens for you, free.",
+} as const;
+/** Why the ways in that wait at locked companies did not open them: the limit, said where it applies. */
+export const LOCKED_WAYS_WHY = "A company opens free when someone you know is on Merlin's record there. These don't have that yet, so they stay locked.";
 /** The count line for matches held back at locked companies, or null for none. */
 export const lockedKnowWords = (n: number) => (n > 0 ? `You know someone at ${n} locked ${n === 1 ? "company" : "companies"}. Open ${n === 1 ? "it" : "them"} to see who.` : null);
 /** The same for ways in held back at locked companies. */

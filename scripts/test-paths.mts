@@ -271,9 +271,9 @@ async function main() {
   check("Dana's best way to Acme is through Acme's lead now (Brightloop, 2023), not through an Acme seat that ended in 2022", /fractional RevOps lead at /.test(acme.find((p) => p.via.name === "Dana Reyes")!.line), acme.find((p) => p.via.name === "Dana Reyes")!.line);
 
   const cedar = await at("c_cedar");
-  check("seat: Pat Sample (\"Sample, CPA\" on LinkedIn) holds Cedar's Finance seat now", cedar.some((p) => p.kind === "seat" && p.via.name === "Pat Sample" && /holds this company's fractional Finance seat now/.test(p.line)), cedar.map((p) => p.line));
+  check("seat: Pat Sample (\"Sample, CPA\" on LinkedIn) holds Cedar's Finance seat now", cedar.some((p) => p.kind === "seat" && p.via.name === "Pat Sample" && /holds Cedar Health's fractional Finance seat now/.test(p.line)), cedar.map((p) => p.line));
   const dune = await at("c_dune");
-  check("hired: Morgan Blake hired Dune's fractional Marketing lead (the same LinkedIn profile as the person on file)", dune.some((p) => p.kind === "hired" && p.via.name === "Morgan Blake" && /hired this company's fractional Marketing lead/.test(p.line)), dune.map((p) => p.line));
+  check("hired: Morgan Blake hired Dune's fractional Marketing lead (the same LinkedIn profile as the person on file)", dune.some((p) => p.kind === "hired" && p.via.name === "Morgan Blake" && /hired Dune Analytics' fractional Marketing lead/.test(p.line)), dune.map((p) => p.line));
   const gale = await at("c_gale");
   const client = gale.find((p) => p.kind === "client");
   check("client: Sam Ortiz (Fractionals directory) and Ana both worked with Elm; Sam holds Gale's Marketing seat", !!client && client.via.name === "Sam Ortiz" && /^You and Sam Ortiz both worked with .+\. Sam holds this company's fractional Marketing seat now\.$/.test(client.line) && client.action === "Message Sam on Merlin. You share a client.", client);
@@ -349,8 +349,10 @@ async function main() {
   check("at a company Ana can't see yet, the seat holder stays unnamed", rae!.targets.some((x) => x.how === "Rae works at Northwind Labs, where the person who held this company's fractional Sales seat holds a seat now."), rae!.targets.map((x) => x.how));
   const pat = await planOf("l:pat-sample-fake");
   const patCedar = pat?.targets.find((x) => x.id === pub("c_cedar"));
-  check("Pat holds the seat at Cedar, in Ana's Crystal Ball: locked, so it says what opening it costs and never its name", !!patCedar && patCedar.name === null && patCedar.open === "Open it for 2 credits" && patCedar.inWords === "In your Crystal Ball" && patCedar.how === "Pat holds this company's fractional Finance seat now." && !JSON.stringify(pat).includes("Cedar Health"), patCedar);
-  check("with nothing it may name, the note asks generally (no specific ask)", pat!.ask === null && pat!.locked >= 1);
+  // Owner decision 2026-12-10 (lib/paths/opens.ts): Pat, in Ana's own file by profile link, holds Cedar's seat, so Cedar is open to
+  // Ana at no credit. Before the decision it was locked here ("Open it for 2 credits", never named).
+  check("Pat holds the seat at Cedar, in Ana's Crystal Ball: her warm path opens it, so it is named and nothing is asked to open it", !!patCedar && patCedar.name === "Cedar Health" && patCedar.open === null && patCedar.inWords === "In your Crystal Ball" && patCedar.how === "Pat holds Cedar Health's fractional Finance seat now.", patCedar);
+  check("with a company it may name, the note has something specific to ask", pat!.ask !== null && pat!.locked === 0, { ask: pat!.ask, locked: pat!.locked });
   check("only companies in her own list: never a filler, never her own clients (Elm, a past seat; Ivy Works, now)", (await plans()).every((x) => x.targets.every((t) => ![pub("c_elm"), pub("c_ivy"), pub("c_fill0")].includes(t.id))));
   check("best first: within a person, by the way in times the fit (a Crystal Ball company above a saved view's)", (await plans()).every((x) => x.targets.every((t, i) => i === 0 || x.targets[i - 1].score >= t.score)) && (await plans())[0].targets[0].inWords === "In your Crystal Ball");
   // Ana opens who holds Acme's RevOps seat: now Riley is named, in the page and in the note.

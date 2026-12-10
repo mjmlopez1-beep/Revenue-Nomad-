@@ -446,8 +446,10 @@ async function main() {
     const names = v!.frs.map((f) => f.name);
     // Members see each other by first name and initial (lib/memberName.ts).
     check("the fractionals Ivy knows: in both contacts and joined from her invite", ["Ann M.", "Cy N.", "Dee L.", "Quinn R."].every((n) => names.includes(n)) && !names.some((n) => n.startsWith("Bo")), names);
-    const lock = v!.cos.find((c) => c.locked);
-    check("Dee's seats open companies; the locked one is described, never named", v!.counts.paths >= 2 && !!lock && lock.name === null && lock.about.startsWith("SaaS") && !JSON.stringify(v).includes("Secretive Analytics"), v!.cos);
+    // Owner decision 2026-12-10 (lib/paths/opens.ts): Ivy and Dee have each other in their contacts, so the company Dee held a
+    // seat at, which Ivy never paid for, is open to Ivy at no credit. Before the decision it was described and never named.
+    const lock = v!.cos.find((c) => c.name === "Secretive Analytics");
+    check("Dee's seats open companies; the one Ivy never opened herself is open through Dee, and named", v!.counts.paths >= 2 && !!lock && !lock.locked && lock.about.startsWith("SaaS") && !v!.cos.some((c) => c.locked), v!.cos);
     check("2 ways in where Ann and Dee both held seats", v!.cos.some((c) => c.ways >= 2 && c.name === "Twoways Health"), v!.cos.map((c) => [c.name, c.ways]));
     const tile = await G.growTile("tok-mem_ivy");
     check("Home's tile: the same counts", tile!.counts.fractionals === v!.counts.fractionals && tile!.counts.paths === v!.counts.paths && tile!.words.line.startsWith("Your map: "));

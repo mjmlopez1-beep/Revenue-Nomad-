@@ -29,7 +29,7 @@ import { useAppMaybe } from "../shell/pages";
 import {
   CONTACTS_PROBLEM_WORDS, CSV_PROBLEM_WORDS, looksLikeConnections, mapProblem, parseConnections, pickColumns, readContacts, type ColumnMap, type ContactField, type ContactsFile,
 } from "@/lib/paths/csv";
-import { EXPORT_STEPS, FILE_MAX_BYTES, NEWER_LI, linkedInInWords, namesOnlyShort, namesOnlyWords, type KnownPersonView, type LinkedInInfo, type PathsView } from "@/lib/paths/types";
+import { WARM_OPENS, EXPORT_STEPS, FILE_MAX_BYTES, NEWER_LI, linkedInInWords, namesOnlyShort, namesOnlyWords, type KnownPersonView, type LinkedInInfo, type PathsView } from "@/lib/paths/types";
 import type { Warmth } from "@/lib/google/types";
 import { GoogleG, GooglePolicyLink, startGoogle } from "./Network";
 import { useNetwork } from "./useNetwork";
@@ -134,6 +134,9 @@ export function ConnectPanel({
   const net = useNetwork();
   const known = useKnown();
   const toast = useToast();
+  const me = useAppMaybe()?.me;
+  // On Free a company the member has a warm path into opens with no credit (owner decision 2026-12-10).
+  const freePlan = !!me && !me.openAll && !me.proOpens;
   const g = net.view?.google ?? null;
   const google = {
     on: !net.off && !!net.view,
@@ -165,6 +168,11 @@ export function ConnectPanel({
       )}
       <strong className="cp-title">Connect your network</strong>
       <span className="cp-lead">Merlin matches them to the people on file. Each one you know becomes a warm path. Only you see them.</span>
+      {freePlan && (
+        <span className="cp-lead" data-warm-opens>
+          {src === "google" ? WARM_OPENS.google : WARM_OPENS.file}
+        </span>
+      )}
       <div className="cp-body">
         <div role="radiogroup" aria-label="Where from" className="cp-sources">
           {(["google", "linkedin", "csv"] as SourceKey[]).map((k) => {

@@ -16,9 +16,8 @@ import { ownTitle } from "../memberName";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
-import { matchDomain, matchOrg } from "../google/compute";
 import { googleConfigured } from "../google/config";
-import { networkOn, whenWords, workDomain, type MemberNetwork, type Warmth } from "../google/types";
+import { networkOn, whenWords, type MemberNetwork, type Warmth } from "../google/types";
 import { crystalCompanyIds, crystalRowsOf } from "../radar";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts } from "../radar/signals";
@@ -33,7 +32,7 @@ import { styleOf, type VoiceProfile } from "../voice";
 import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WORDS } from "./csv";
 import { findAll, leadersOfContact, type Contact, type ContactTarget, type Me, type World } from "./find";
 import { firstWord, personKey } from "./match";
-import { cleanPersonName } from "../personName";
+import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
 import { directoryOf, worldOf } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
 import { forgetSource } from "./plan";
@@ -46,12 +45,7 @@ import {
 } from "./types";
 import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
 
-/**
- * People you know and ways in are on (RN_PATHS, on unless set to "off"). They need no Google: the
- * member's LinkedIn file and contacts CSV are sources of their own. Google's part is Your network's
- * (networkOn, RN_GOOGLE=1).
- */
-export const pathsOn = () => process.env.RN_PATHS !== "off";
+export { pathsOn, shownName, linkMatch };
 const OFF = "Ways in aren't on for Merlin yet.";
 
 const DAY = 86_400_000;
@@ -199,12 +193,6 @@ export async function deleteConnections(token: string | null): Promise<PathsAnsw
 
 /* ---------- the member's own people ---------- */
 
-/** A name as it reads: pronouns, nicknames and credentials out ("Pat Sample, CPA" is Pat Sample). */
-export const shownName = (raw: string) => {
-  const c = cleanPersonName(raw);
-  // Never a stray quote or possessive from a page around what is left ("Tosh'", owner beta 2026-12-04).
-  return "name" in c ? c.name : raw.replace(/\s+/g, " ").trim().replace(/^['‘’"“”`]+/u, "").replace(/['’]s$/iu, "").replace(/['‘’"“”`]+$/u, "");
-};
 const linkedinUrl = (slug: string) => `https://www.linkedin.com/in/${encodeURIComponent(slug)}`;
 const lastWords = (iso: string | undefined, nowMs: number) => (iso ? whenWords(iso.slice(0, 10), nowMs) : null);
 
@@ -218,9 +206,7 @@ function messageWarmth(lastIso: string, nowMs: number): Warmth {
 export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): { contacts: Contact[]; matched: number; csvMatched: number; byLink: number } {
   const w = worldOf(seed, s, nowMs);
   const dir = directoryOf(seed, s);
-  const own = new Set<string>();
-  const myDomain = (m.email.split("@")[1] ?? "").toLowerCase();
-  if (myDomain && workDomain(m.email, new Set())) own.add(myDomain);
+  const own = ownDomains(m.email);
   const idx = T.memberIndex(seed, s);
   const out = new Map<string, Contact>();
   const byNameCo = new Map<string, string>();
@@ -321,17 +307,8 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
   let matched = 0;
   let byLink = 0;
   for (const r of rows) {
-    const name = shownName(`${r.f} ${r.l}`);
-    const email = r.e ?? null;
-    const dom = email ? workDomain(email, own) : null;
-    let companyId = (dom ? matchDomain(dir, dom) : null) ?? matchOrg(dir, r.c);
-    let member = email ? (w.memberByEmail.get(email) ?? null) : null;
-    const link = !r.c && !email && r.u ? linkMatch(w, r.u, m.id, personKey(name) ?? undefined) : null;
-    if (link) {
-      companyId = link.companyId;
-      member = link.member;
-      byLink++;
-    }
+    const { name, email, companyId, member, link, key } = placeConnection(w, dir, own, m.id, r);
+    if (link) byLink++;
     if (companyId) matched++;
     // Someone at no company on Merlin and not a member is no way in: kept in the file, left out here.
     // One matched by their profile link to people on file at more than one company stays in: their records give the ways in.
@@ -340,7 +317,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
     const vf = vouchOf(r);
     const tie = tieWords(lw, vf, nowMs);
     put({
-      key: `l:${r.u ?? `${name}|${r.c ?? ""}`}`, name, first: firstWord(name), nameKey: personKey(name), title: r.p ?? null, companyId, email, slug: r.u ?? null,
+      key, name, first: firstWord(name), nameKey: personKey(name), title: r.p ?? null, companyId, email, slug: r.u ?? null,
       linkedin: r.u ? linkedinUrl(r.u) : null, src: ["linkedin"], warmth: tieWarmth(lw, vf, nowMs), why: tie ?? (r.d ? `LinkedIn connection since ${r.d.slice(0, 4)}` : "LinkedIn connection"), met: false,
       connected: r.d ?? null, member,
       ...(lw ? { liMsg: { sent: lw.sent, received: lw.received, first: lw.first, last: lw.last } } : {}),
@@ -371,45 +348,15 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
   const crows: ContactRow[] = pathsOf(s, m.id)?.csv?.rows ?? [];
   let csvMatched = 0;
   for (const r of crows) {
-    const name = shownName(r.n);
-    const email = r.e ?? null;
-    const dom = email ? workDomain(email, own) : null;
-    const companyId = (dom ? matchDomain(dir, dom) : null) ?? (r.c ? matchOrg(dir, r.c) : null);
+    const { name, email, companyId, member, key } = placeContact(w, dir, own, r);
     if (companyId) csvMatched++;
-    const member = email ? (w.memberByEmail.get(email) ?? null) : null;
     if (!companyId && !member) continue;
     put({
-      key: `c:${email ?? `${name.toLowerCase()}|${(r.c ?? "").toLowerCase()}`}`, name, first: firstWord(name), nameKey: personKey(name), title: r.t ?? null, companyId, email, slug: null,
+      key, name, first: firstWord(name), nameKey: personKey(name), title: r.t ?? null, companyId, email, slug: null,
       linkedin: null, src: ["csv"], warmth: null, why: "In your contacts file", met: false, connected: null, member,
     });
   }
   return { contacts: [...out.values()], matched, csvMatched, byLink };
-}
-
-/**
- * Where a connection with no company and no email is, by their profile link alone (never their
- * name): the same LinkedIn profile as person records on file (a leader, a decision maker, who hired
- * for a seat) or as a member's own profile. Their company when those records are at exactly one
- * company, else none (the records still give their ways in, lib/paths/find.ts leadersOfContact);
- * the member when the profile is a member's. Nobody in California by their own location (the
- * world leaves their links out), never the member themself. Only the place is taken from the
- * records: their name, title, email and LinkedIn cells keep their own locks, and the contact keeps
- * the member's own words (the name in their file, and no title).
- */
-export function linkMatch(w: World, slug: string, selfId: string, nameKey?: string): { companyId: string | null; member: string | null } | null {
-  if (w.caSlugs.has(slug)) return null;
-  const recs = w.leadersBySlug.get(slug) ?? [];
-  const mem = w.memberBySlug.get(slug) ?? null;
-  const member = mem && mem !== selfId ? mem : null;
-  if (!recs.length && !member) return null;
-  const at = new Set(recs.map((l) => l.companyId));
-  // The same profile link on records at more than one company: the file's name settles it when it is the name on exactly one of them.
-  // Never the name alone: a row is placed only through its profile link.
-  if (at.size > 1 && nameKey) {
-    const named = new Set(recs.filter((l) => l.nameKey === nameKey).map((l) => l.companyId));
-    if (named.size === 1) return { companyId: [...named][0], member };
-  }
-  return { companyId: at.size === 1 ? [...at][0] : null, member };
 }
 
 /** The member's "Not a relationship" keys. */

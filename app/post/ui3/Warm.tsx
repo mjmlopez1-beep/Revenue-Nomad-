@@ -22,7 +22,7 @@ import { useSkinArt } from "./skinArt";
 import { TerraceDoor } from "./terrace";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import { routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
+import { LOCKED_WAYS_WHY, WARM_OPENS, routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
 import { PATH_LEVEL_HINT, PATH_LEVEL_WORDS, routeLabel, routeLevel, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
@@ -242,6 +242,8 @@ export function Ui3Warm() {
   // None of the member's own contacts are in (fresh-eyes new-cmo-warm-intro-2): an introduction needs someone they know,
   // so the page says that first, and what they can do meanwhile. Never a promise of ways in that end in a cold note.
   const own = warm.data?.own;
+  // On Free a company the member has a warm path into opens with no credit (owner decision 2026-12-10): said before the work.
+  const freePlan = !c.me.openAll && !c.me.proOpens;
   const noOwn = !!warm.data && !own?.google && !own?.linkedin && !own?.csv && !lockedN;
   const title = noOwn && (!route || cold) ? NO_OWN_TITLE : !route ? "You're closer than you think." : cold ? "Start with a direct note." : direct ? "One note away." : "You're closer than you think.";
   const whoAt = target?.company || target?.locked ? name : `${target?.label}${target?.sub && !target.sub.startsWith("Decides") ? `, ${target.sub.replace(/ · decides$/, "").replace(/^decides$/, "")}` : ""}`.replace(/, $/, "");
@@ -361,6 +363,11 @@ export function Ui3Warm() {
                 {pastRoutes.length ? "Your own contacts aren't here yet." : "Merlin doesn't know who you know yet."}
               </h2>
               <p className="m-sub">See who can introduce you. Only you see them.</p>
+              {freePlan && (
+                <p className="m-sub" data-warm-opens>
+                  {WARM_OPENS.line}
+                </p>
+              )}
               <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
                 <Ic n="plus" />
                 Connect your network
@@ -381,7 +388,7 @@ export function Ui3Warm() {
               {lockedN ? (
                 <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
               ) : (
-                <span className="m-sub">See who can introduce you. Only you see them.</span>
+                <span className="m-sub">See who can introduce you. Only you see them.{freePlan ? ` ${WARM_OPENS.line}` : ""}</span>
               )}
               <div className="nm-acts">
                 <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>
@@ -854,6 +861,11 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
   return (
     <>
       <span className="m-sub">Someone you know is at {cos.length === 1 ? "this company" : "these companies"}. Open {cos.length === 1 ? "it" : "them"} to see who can introduce you.</span>
+      {!free && (
+        <span className="m-small" data-locked-why>
+          {LOCKED_WAYS_WHY}
+        </span>
+      )}
       {short && limit > 0 ? (
         <span className="m-small wp-pick-limit" data-pick-limit={limit}>
           {pickWords(limit)}

@@ -135,7 +135,8 @@ export function TermsView({ support, starter }: { support: string | null; starte
           </ul>
           <p className="cl-p">
             {OPEN_LINE} On Free, seeing a locked fact costs 1 credit and unlocking a company costs 2. When a trial ends without a paid plan, or a paid plan
-            ends, the companies it opened lock again, except ones you paid credits for, added to or held a seat at. Merlin shows the cost before you spend. Credits are a way to use Merlin. They have no cash value,
+            ends, the companies it opened lock again, except ones you paid credits for, added to or held a seat at. On Free a company where you know someone on Merlin&apos;s record, or where a
+            fractional you are connected with on Merlin worked, is open with no credit while that stays true. Merlin shows the cost before you spend. Credits are a way to use Merlin. They have no cash value,
             and can&apos;t be sold, transferred or exchanged for money. Credits you earned for a fact that turns out not to be true, or that you take back, can be taken back.
             Invite credits ({REFERRAL_BONUS} each) are paid as Merlin describes when you invite someone.
           </p>

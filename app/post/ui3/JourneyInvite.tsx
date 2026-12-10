@@ -25,6 +25,7 @@ import { gmailLink } from "@/lib/moveNote";
 import { useToast } from "../../ui/shared";
 import { noEmailWords } from "../NoEmail";
 import { useApp } from "../shell/pages";
+import { WARM_OPENS } from "@/lib/paths/types";
 import { copyText } from "../hooks";
 import { inviteMessage, inviteUrl } from "../earnBack";
 import { findToInvite, loadJoinInvite } from "../peersStore";
@@ -117,6 +118,11 @@ export function JourneyInvite() {
           When a fractional joins with your link and adds their first fact, you both get <b>{REFERRAL_BONUS} credits</b>.
         </span>
       </p>
+      {!c.me.openAll && !c.me.proOpens && (
+        <p className="jri-muted" data-warm-opens>
+          {WARM_OPENS.invite}
+        </p>
+      )}
 
       <section className="jri-part" aria-labelledby={`${mailId}-h`} data-invite-email>
         <h3 className="jri-h" id={`${mailId}-h`}>

@@ -141,6 +141,8 @@ import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
+import { warmOpensOf } from "./paths/opens";
+import type { WarmOpenWhy } from "./paths/types";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
@@ -4493,6 +4495,18 @@ function identityHidden(g: Graph, s: State, idx: MemberIndex, _tracks: Tracks, m
 
 /** knownCompanies for the committed state, by member (a new state starts a new map). */
 const knownKept = new WeakMap<State, Map<string, Set<string>>>();
+/** The companies only a warm path opens for a member (lib/paths/opens.ts), and why, kept with knownCompanies' answer. */
+const warmWhyKept = new WeakMap<State, Map<string, Map<string, WarmOpenWhy>>>();
+/**
+ * Why this company is open to the member when only a warm path opens it ("know": someone they know is there; "fellow":
+ * a fractional they are connected with held a seat there), else null: locked, theirs for another reason (added to,
+ * held a seat, paid), or open by their plan. The record says it ("Open because you know someone here").
+ */
+function warmOpenFor(g: Graph, s: State, idx: MemberIndex, me: Member | null, companyId: string): WarmOpenWhy | null {
+  if (!me || !served(s) || accessFor(s, me.id) === "open") return null;
+  if (!knownCompanies(g, s, idx, me).has(companyId)) return null;
+  return warmWhyKept.get(s)?.get(me.id)?.get(companyId) ?? null;
+}
 /**
  * The companies a member already knows, so their identity is never locked for them:
  *  - one they added to Merlin, or a seat, a person or a fact they added at it;
@@ -4555,10 +4569,31 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   for (const b of s.benchRates) if (b.by === me.id) own(b.engagementId);
   for (const c of s.names?.claims ?? []) if (c.memberId === me.id && c.status === "approved") add(c.engagementId);
   for (const e of g.engagements.values()) if (!out.has(e.companyId) && !blind.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
-  // [google network] someone they really know there (Calendar, Contacts, Gmail, or saved from their own Claude). RN_GOOGLE=1 only.
-  for (const id of networkKnown(s, me.id)) if (g.companies.has(id)) out.add(id);
   // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
   for (const id of wonCompanyIds(s, me.id)) if (g.companies.has(id)) out.add(id);
+  // A warm path opens the company (lib/paths/opens.ts says what counts), with no credit, for as long as the path is there:
+  //  - [google network] someone they really know there (Calendar, Contacts, Gmail, or saved from their own Claude). RN_GOOGLE=1 only.
+  //  - someone in their own file who is a person on Merlin's record there, or a fractional they are connected with who held a seat there.
+  // Kept apart (warmWhy) for the companies nothing else opens, so the record can say why it is open.
+  const why = new Map<string, WarmOpenWhy>();
+  const warm = (id: string, w: WarmOpenWhy) => {
+    if (out.has(id) || !g.companies.has(id)) return;
+    out.add(id);
+    why.set(id, w);
+  };
+  for (const id of networkKnown(s, me.id)) warm(id, "know");
+  const seedOf = graphSeeds.get(g);
+  if (seedOf) {
+    const o = warmOpensOf(seedOf, s, me);
+    for (const id of o.files) warm(id, "know");
+    for (const id of o.links.keys()) warm(id, "fellow");
+  }
+  if (served(s)) {
+    let whys = warmWhyKept.get(s);
+    if (!whys) warmWhyKept.set(s, (whys = new Map()));
+    if (whys.size > 5000) whys.clear();
+    whys.set(me.id, why);
+  }
   if (served(s)) {
     let byMember = knownKept.get(s);
     if (!byMember) knownKept.set(s, (byMember = new Map()));
@@ -4590,6 +4625,9 @@ function knowsCompany(g: Graph, s: State, idx: MemberIndex, me: Member, companyI
   if (s.engagements.some((e) => e.companyId === companyId && e.by === me.id)) return true;
   if (networkKnown(s, me.id).has(companyId)) return true; // [google network]
   if (wonCompanyIds(s, me.id).has(companyId)) return true;
+  // A warm path (lib/paths/opens.ts): read from the served state, which is what the member was shown.
+  const seedOf = graphSeeds.get(g);
+  if (seedOf && ((o) => o.files.has(companyId) || o.links.has(companyId))(warmOpensOf(seedOf, s, me))) return true;
   const engs = [...g.engagements.values()].filter((e) => e.companyId === companyId);
   const ids = new Set<string>([companyId, ...engs.map((e) => e.id)]);
   for (const p of g.contacts.values()) if (p.companyId === companyId) ids.add(p.id);
@@ -5995,6 +6033,7 @@ async function fullView(
     const leads = leadsOf(s, c.id, hidden, me?.id);
     const raised = raisesBy.get(c.id);
     const funding = raised ? companyFunding(raised, hidden) : undefined;
+    const warmWhy = !hidden && me && !(isAdmin(me) && !asMember) ? warmOpenFor(g, s, idx, me, c.id) : null;
     const rec: CompanyRec = {
       id: pubId(c.id),
       name: hidden ? HIDDEN_COMPANY : c.name,
@@ -6021,6 +6060,8 @@ async function fullView(
       // Paid to see it while it was hidden (Unlock company, or its open role's title or posting: one purchase, recorded on the company).
       ...(me && (s.unlocks[fkey(c.id, "identity")] ?? []).includes(me.id) ? { unlocked: true } : {}),
       ...(addedByMe.has(c.id) ? { added: true } : {}),
+      // Open only because of a warm path (lib/paths/opens.ts): the record says why.
+      ...(warmWhy ? { warm: warmWhy } : {}),
       ...(foundNow ? { found: true as const } : {}),
       // Who leads each function, from the company's own website: about roles, not people, so free wherever the company's basics show.
       ...(leads ? { leads } : {}),

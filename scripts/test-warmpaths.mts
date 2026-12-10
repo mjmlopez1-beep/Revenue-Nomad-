@@ -266,16 +266,20 @@ async function main() {
     const sl = fay!.cos.find((c) => c.id === pub("c_sight"));
     check("layer 3 at a locked company: described by its free facts, never named", !!sl && sl.layer === 3 && sl.name === null && sl.locked && sl.about === "SaaS, 51–200 people", sl);
     const bw = fay!.cos.find((c) => c.id === pub("c_bob"));
-    check("layer 2 at a locked company: described, never named", !!bw && bw.name === null && bw.locked);
+    // Owner decision 2026-12-10 (lib/paths/opens.ts): on Free a warm path opens the company. Fay is connected both ways with Bob,
+    // who holds Bobworks' seat, and Pat, Quin and Rae in her own file are the named seat holders at their companies, so those
+    // are open to her at no credit, Pacifica through Cali too (the California rule goes by a person's own location, never
+    // the company's state: lib/california.ts). Sightline (a connection's line of sight only) stays locked.
+    check("layer 2 where a fractional she is connected with holds the seat: open to her, named (it was locked before the decision)", !!bw && bw.name === "Bobworks Freight" && !bw.locked, bw);
     const json = JSON.stringify(fay);
-    check("no locked company's name anywhere in Fay's map", !["Patfield", "Quinward", "Bobworks", "Sightline", "Raeburn", "Pacifica"].some((w) => json.includes(w)));
-    check("ways in from her own file at locked companies wait: counted (held), never listed", fay!.counts.held >= 2 && !fay!.cos.some((c) => c.id === pub("c_pat") || c.id === pub("c_rae")) && fay!.nudges.length === 0, fay!.counts);
+    check("no locked company's name anywhere in Fay's map (a connection's line of sight alone opens nothing)", !json.includes("Sightline") && fay!.cos.filter((c) => c.locked).length === 1 && fay!.cos.every((c) => c.locked === (c.name === null)), fay!.cos.map((c) => [c.name, c.layer, c.locked]));
+    check("ways in from her own file through a named seat holder open the company: listed by name, nothing held back", fay!.counts.held === 0 && [["c_pat", "Patfield Robotics"], ["c_rae", "Raeburn Energy"]].every(([id, name]) => fay!.cos.some((c) => c.id === pub(id) && c.name === name && !c.locked && c.layer === 1)), { counts: fay!.counts, nudges: fay!.nudges.length });
     // Bob can also reach someone at Patfield: for Fay it stays held (her own file, layer 1), never layer 3.
     await T.mutate((s) => void (s.paths as Record<string, { linkedin: { rows: unknown[] } }>).mem_bob.linkedin.rows.push(row("Pat Outsider", "Patfield Robotics")));
     await T.mutate((s) => void ((s.unlocks["c_pat.identity"] ??= []).push("mem_bob")));
     L.forgetSights();
     const fay2 = await G.growMap("tok-mem_fay");
-    check("a company held from her own file and in a connection's line of sight counts once, as held (layer 1 ranks above 3)", fay2!.counts.held === fay!.counts.held && fay2!.counts.paths === fay!.counts.paths && !fay2!.cos.some((c) => c.id === pub("c_pat")), [fay!.counts, fay2!.counts]);
+    check("a company from her own file and in a connection's line of sight counts once, as her own (layer 1 ranks above 3)", fay2!.counts.held === fay!.counts.held && fay2!.counts.paths === fay!.counts.paths && fay2!.cos.find((c) => c.id === pub("c_pat"))?.layer === 1, [fay!.counts, fay2!.counts]);
     const ann3 = await layersOf("mem_ann");
     check("and for Ann (open) Patfield stays layer 1, with Bob's line of sight beside it", ann3.cos.get("c_pat")?.layer === 1 && ann3.cos.get("c_pat")!.sight.includes("mem_bob"));
     const fv = await P.pathsView("tok-mem_fay");
@@ -452,7 +456,8 @@ async function main() {
     check("someone she knows at an open company outside any ideal client: the company is a warm path she can act on, by name", !!dotm && !dotm.locked && dotm.name === "Dotmark Retail" && UM.isWarm(dotm) && /Eve Insider/.test(dotm.via ?? "") && UM.warmList(annWv).some((r) => r.id === pub("c_dot")), dotm);
     check("...and the one number moved with it, on every screen", annWv.warmCount!.companies === before + 1 && annView && "warm" in annView && annView.warm!.paths === before + 1, { before, now: annWv.warmCount });
     const fayWv = (await W.warmView("tok-mem_fay")) as import("../lib/paths/types.ts").WarmView;
-    check("Fay (Free, nothing open): none is named in the list, all wait locked", UM.warmList(fayWv).length === 0 && fayWv.warmCount!.open === 0 && fayWv.warmCount!.locked === fayWv.warmCount!.companies && !JSON.stringify(fayWv).includes("Patfield"), fayWv.warmCount);
+    // Owner decision 2026-12-10: the companies her warm paths open are named; only Sightline (line of sight alone) waits locked.
+    check("Fay (Free, nothing paid for): the companies her warm paths open are named, the one without a real path waits locked", fayWv.warmCount!.locked === 1 && fayWv.warmCount!.open === fayWv.warmCount!.companies - 1 && JSON.stringify(fayWv).includes("Patfield") && !JSON.stringify(fayWv).includes("Sightline"), { n: fayWv.warmCount, list: UM.warmList(fayWv).length });
     const ways = read("lib/paths/ways.ts");
     check("the count is worked out from the layers, never from the list's own rows", /const warmCount = warmCountOf\(layers, cx\.f\.me\.visible, cores\.length\);/.test(ways) && /coresOf\(cx, L, layers\.cos\.keys\(\)\)/.test(ways));
   }

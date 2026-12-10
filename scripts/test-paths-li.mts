@@ -213,10 +213,12 @@ async function main() {
 
   /* ---------- 4. privacy ---------- */
   console.log("\nPrivacy");
-  check("a locked company the file matched (Halcyon, through Alex) is a count only", v1.lockedWays >= 1 && !(pub("c_halcyon") in v1.counts) && k1.locked === 1 && !k1.people.some((p) => p.name === "Alex Kim"), { lockedWays: v1.lockedWays, locked: k1.locked });
+  // Owner decision 2026-12-10 (lib/paths/opens.ts): a warm path opens the company on Free. Alex's profile link is a person on
+  // Merlin's record at Halcyon, so Halcyon is open to Jordan with no credit. Before, it was a count only ("lockedWays").
+  check("a company the file matched through a person on record (Halcyon, through Alex) is open: a way in, nothing held back as a count", v1.lockedWays === 0 && pub("c_halcyon") in v1.counts && k1.locked === 0 && k1.people.some((p) => p.name === "Alex Kim"), { lockedWays: v1.lockedWays, locked: k1.locked, counts: Object.keys(v1.counts) });
   const warm = await W.warmView(JORDAN);
   const answers = JSON.stringify([v1, k1, warm, ...(await Promise.all(Object.keys(v1.counts).map((id) => P.companyPaths(JORDAN, id))))]);
-  check("the locked company is never named, nor the person matched there", !answers.includes("Halcyon") && !answers.includes("Alex Kim") && !answers.includes("alex-kim-hf"), answers.match(/.{60}(Halcyon|Alex Kim).{60}/)?.[0]);
+  check("the opened company names the person Jordan knows there, and Bo, with no file, is told nothing of it", answers.includes("Alex Kim") && !JSON.stringify([await view(BO), await knownV(BO), await W.warmView(BO)]).match(/Halcyon|Alex Kim|alex-kim-hf/), answers.match(/.{60}(Halcyon|Alex Kim).{60}/)?.[0]);
   check("a Californian (by the record's own location) is never matched or named: Sky", !answers.includes("Sky Moss") && !answers.includes("sky-moss-cp"));
   check("a member based in California is never matched or named: Rio", !answers.includes("Rio Grant") && !answers.includes("rio-grant-ca"));
   check("the matched record's locked email and title never show", !answers.includes("dana.reyes@northwind.example") && !/"title":"CEO"/.test(answers));
@@ -224,7 +226,7 @@ async function main() {
   check("the state keeps no Sales Navigator id", !/ACwAA|ACoAA/i.test(stateFile()));
   process.env.RN_LOCKED_MATCHES = "show";
   const shown = await view();
-  check("with RN_LOCKED_MATCHES=show, the locked company's way in shows by its facts, still never its name", pub("c_halcyon") in shown.counts && !JSON.stringify(await at("c_halcyon")).includes("Halcyon"), Object.keys(shown.counts));
+  check("with RN_LOCKED_MATCHES=show, the company the path opened is still a way in", pub("c_halcyon") in shown.counts, Object.keys(shown.counts));
   delete process.env.RN_LOCKED_MATCHES;
 
   /* ---------- 5. someone you know changed jobs ---------- */

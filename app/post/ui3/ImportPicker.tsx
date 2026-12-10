@@ -20,6 +20,7 @@ import { useApp } from "../shell/pages";
 import { Ic } from "./icons";
 import { useDialog } from "./work/parts";
 import { IMPORT_SOURCES, importStatus } from "./importModel";
+import { WARM_OPENS } from "@/lib/paths/types";
 
 export function ImportPicker({ onClose, title = "Connect your network", lede, assistant, backLabel = "Back to My Network" }: { onClose: () => void; title?: string; lede?: string; /** Also offer the member's own Claude or ChatGPT (the Agent access page), so their assistant helps find who they know. */ assistant?: boolean; backLabel?: string }) {
   const c = useApp();
@@ -62,6 +63,11 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
         {!pick ? (
           <>
             <p className="m-sub">{lede ?? "Merlin shows how to use your network to get connected to companies."}</p>
+            {!c.me.openAll && !c.me.proOpens && (
+              <p className="m-sub" data-warm-opens>
+                {WARM_OPENS.line}
+              </p>
+            )}
             <ul className="u3-imp-list" data-picker="import">
               {IMPORT_SOURCES.map((x) => (
                 <li key={x.k}>

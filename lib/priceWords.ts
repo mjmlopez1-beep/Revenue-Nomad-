@@ -43,6 +43,8 @@ export const CREDIT_RULES = {
   pro: `Pro and Close open everything. Only a person's ${PAID_DETAILS_SAY} cost ${creditsSay(CONTACT_PRICE)} each.`,
   trial: `The trial is the same for ${TRIAL_OPENS_SAY}, each opened in full for 0 credits. Past that, more open tomorrow and nothing is spent.`,
   freeCompany: `On Free, opening a company costs ${COMPANY_SAY}.`,
+  /** A warm path opens the company (lib/paths/opens.ts). No source is named: the landing page reads this too. */
+  warm: "A company where you know someone opens with no credit: a person in your own connections who is on Merlin's record there, or a fractional you are connected with on Merlin who worked there.",
   freeFact: `On Free, a locked fact costs ${FACT_SAY}.`,
   contact: `An email or phone number costs ${creditsSay(CONTACT_PRICE)} on every plan.`,
   earn: `Adding a missing fact, or confirming one another member added, earns 1 credit, ${EARN_CAP_SAY}.`,
