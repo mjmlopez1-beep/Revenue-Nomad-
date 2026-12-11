@@ -476,7 +476,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               {step ? `${step}. ` : ""}
               {guesses.length
                 ? `Merlin found ${plural(guesses.length, "seat")} that may be yours: ${guesses.some((g) => g.kind === "name") ? "seats on file under your name" : ""}${guesses.some((g) => g.kind === "name") && guesses.some((g) => g.kind === "cal") ? ", and " : ""}${guesses.some((g) => g.kind === "cal") ? "companies your calendar shows you met with for months" : ""}. Confirm the ones that were, in one tap. Each earns credits and opens ways in.`
-                : "Merlin has no guesses for you yet. Add a seat in the row under the table, or search the seats Merlin found at a client you worked with. Each fact you add earns 1 credit."}
+                : "Merlin has no guesses for you yet."}
             </>
           ) : me.nameHidden ? (
             <>
@@ -593,7 +593,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               Add this seat
             </button>
             <span className={`sp-add-hint${addErr ? " err" : ""}`} role={addErr ? "alert" : undefined}>
-              {addErr ? "Type the company first. Its name or its website." : "Each fact you add earns 1 credit."}
+              {addErr ? "Type the company first. Its name or its website." : null}
             </span>
           </form>
           {finding && (
