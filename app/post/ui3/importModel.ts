@@ -63,9 +63,9 @@ export function warmSourceLine(src: { google: boolean; linkedin: number | null; 
     const t = n.total.paths, h = n.total.held;
     const lead = t ? `${num(t)} ${t === 1 ? "company has" : "companies have"} a warm path${where}` : `No warm paths yet${where}`;
     const wait = t && h ? ` ${h === t ? (t === 1 ? "It waits" : "They all wait") : `${num(h)} of them ${h === 1 ? "waits" : "wait"}`} until you open ${h === 1 ? "it" : "them"}.` : "";
-    const allT = n.knownCos && n.knownCos > t ? ` My Network lists all ${num(n.knownCos)} companies where you know someone.` : "";
+    const allT = n.knownCos && n.knownCos > t ? ` You know someone at ${num(n.knownCos)} companies in all.` : "";
     return { line: `${lead}${wait}${more}${allT}`, missing };
   }
-  const all = n.knownCos && n.knownCos > n.fit + locked ? ` My Network lists all ${num(n.knownCos)} companies where you know someone.` : "";
+  const all = n.knownCos && n.knownCos > n.fit + locked ? ` You know someone at ${num(n.knownCos)} companies in all.` : "";
   return { line: `${head}${where}${more}${all}`, missing };
 }
