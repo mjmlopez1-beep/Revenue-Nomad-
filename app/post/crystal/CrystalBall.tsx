@@ -66,6 +66,7 @@ import { dateWords, sigLine, stillWords, groupCounts, kindLabel, latestAt, moveO
 import "../workbench/workbench.css";
 import "./crystal.css";
 import { withCommas } from "@/lib/withCommas";
+import { CO_ACT_WORDS, IN_PIPELINE } from "../ui3/coActs";
 
 let openedSent = false;
 const signal = (name: "radar_opened" | "radar_clicked", where: string) => void post({ action: { type: "signal", name, where } });
@@ -521,7 +522,7 @@ export function CrystalBallPage() {
                 </button>
               )}
               <button type="button" className="wb-sel-btn" onClick={() => void toPipeline(pickedRows.map((r) => r.i.c.id))}>
-                Add to pipeline
+                {CO_ACT_WORDS.pipeline}
               </button>
               <button type="button" className="wb-sel-btn" onClick={() => void follow(pickedRows.filter((r) => !r.i.c.hidden).map((r) => r.i.c.id))} disabled={pickedRows.every((r) => r.i.c.hidden)}>
                 Follow
@@ -934,10 +935,10 @@ function WhyPanel({
             {m.goText}
           </button>
           {inPipe ? (
-            <span className="cb-chip">In your pipeline</span>
+            <span className="cb-chip">{IN_PIPELINE}</span>
           ) : (
             <button type="button" className="btn btn-outline" onClick={onPipe}>
-              Add to pipeline
+              {CO_ACT_WORDS.pipeline}
             </button>
           )}
         </div>

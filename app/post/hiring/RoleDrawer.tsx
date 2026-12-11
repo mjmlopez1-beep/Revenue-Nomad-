@@ -35,6 +35,7 @@ import { useAppMaybe } from "../shell/pages";
 import { plural } from "../hooks";
 import { coLine } from "../find/findModel";
 import { withCommas } from "@/lib/withCommas";
+import { CO_ACT_WORDS, IN_PIPELINE } from "../ui3/coActs";
 
 /**
  * The member's Evidence Bank case most like this company (GET /api/evidence/closest), with why: it
@@ -272,7 +273,7 @@ export function RoleDrawer({
             Draft a note
           </button>
           <button type="button" className={btn("pipe", inPipe)} aria-pressed={inPipe} onClick={onPipeline}>
-            {inPipe ? (status.k === "pitched" ? "In pipeline · Reached out" : "In pipeline · Target") : "Add to pipeline"}
+            {inPipe ? (status.k === "pitched" ? `${IN_PIPELINE} · Reached out` : IN_PIPELINE) : CO_ACT_WORDS.pipeline}
           </button>
           <button type="button" className={`${btn("pass")} hn-wide`} onClick={onPass}>
             Refer it to a peer who fits better

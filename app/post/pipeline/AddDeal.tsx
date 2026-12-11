@@ -342,7 +342,7 @@ export function AddFromList({ first, inPipeline, onClose, onAdded }: { first: bo
         {saved.length > 0 && (
           <section className="pl2-sec" aria-label="Your saved lists">
             <h3>Your saved lists</h3>
-            <span className="pl2-small">Open one, tick the companies you want, and use Add to pipeline.</span>
+            <span className="pl2-small">Open one, tick the companies you want, and use Add to targets.</span>
             <span className="pl2-acts">
               {saved.slice(0, 6).map((v) => (
                 <button key={v.id} type="button" className="pl2-mini" onClick={() => c.table.openView(v)}>

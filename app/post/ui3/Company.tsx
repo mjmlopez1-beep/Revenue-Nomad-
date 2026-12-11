@@ -31,7 +31,7 @@ import { SIGNAL_FULL_DAYS } from "@/lib/radar/types";
 import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
-import { Av, Chip, CoLogo, FitRing, RelChip, Traits, Wait } from "./parts";
+import { Av, Chip, CoLogo, FitRing, RelChip, RowMenu, Traits, Wait, type MenuItem } from "./parts";
 import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCount, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
 import { Graph, GraphLegend } from "./Graph";
 import { fundingOf } from "../company/sections/Funding";
@@ -53,7 +53,7 @@ import { ICP_FACT } from "@/lib/idealClient";
 import { FactTap } from "./FactTap";
 import { PeerSection } from "../company/sections/Record";
 import { HowThis } from "../HowThis";
-import { ShareButton } from "./ShareButton";
+import { useShareCompany } from "./ShareButton";
 import { checkedWords } from "@/lib/provenance";
 import "./company.css";
 import { withCommas } from "@/lib/withCommas";
@@ -288,16 +288,50 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
     ...(stage && !line.includes(stage) ? [{ text: stage, field: "revenue" }] : []),
   ];
 
+  // The next step toward breaking in, once the company is in the member's targets: an intro when someone stands in
+  // between, a word with the person they know when that person decides, else a note to who decides.
+  const next: { kind: "intro" | "talk" | "draft"; label: string } =
+    (best && best.between > 0) || (!best && warm)
+      ? { kind: "intro", label: "Request an intro" }
+      : best && best.src !== "direct"
+        ? { kind: "talk", label: role ? "Discuss opportunity" : RECONNECT_SAY }
+        : { kind: "draft", label: sentHere ? (draftFirst ? `Follow up with ${draftFirst}` : "Draft a follow-up") : draftFirst ? `Draft a note to ${draftFirst}` : "Draft a note" };
+  const inLime = !tileLocked && !!row?.inPipe;
+  const [referOpen, setReferOpen] = useState(false);
+  const shareLink = useShareCompany(id);
+  // Everything that is not the one lime button, in the one order (coActs.ts): Draft a note, Request an intro, Refer it;
+  // then Watch and Copy link. The lime button's own move is not repeated here.
+  const moreItems: MenuItem[] = [
+    ...(!tileLocked && !(inLime && next.kind === "draft") ? [{ icon: "mail" as const, label: CO_ACT_WORDS.draft, act: "draft", onClick: openDraft }] : []),
+    ...(!tileLocked && next.kind === "intro" && !inLime ? [{ icon: "route" as const, label: "Request an intro", sub: "Who can introduce you, on Warm Paths", onClick: ask }] : []),
+    ...(!tileLocked && next.kind === "talk" && !inLime ? [{ icon: "send" as const, label: next.label, onClick: ask }] : []),
+    ...(!i.c.hidden ? [{ icon: "send" as const, label: "Refer it to a fractional", sub: "Not your fit? Free for them", act: "refer", onClick: () => setReferOpen(true) }] : []),
+    { icon: i.c.following ? "check" : "bell", label: i.c.following ? "Stop watching" : "Watch it", sub: i.c.following ? "You are watching it" : "Merlin tells you when it moves", onClick: () => void acts.follow(id, !i.c.following) },
+    { icon: "link", label: "Copy link", sub: "Whoever opens it sees the company described, never named", disabled: shareLink.busy, onClick: () => void shareLink.share() },
+  ];
+
   if (!fit) return <Wait line="Loading the company" shape="record" />;
   return (
     <PageShell template="record">
       <div className="u3-wrap">
+        {/* The header (owner 2026-12-11, Figma "Company page" 16:5, 16:273, 16:247): logo, name, one line of facts, ONE
+            lime button and everything else in the More menu. Step 1 toward breaking in is Add to targets; once it is
+            in the member's targets the header says so and the lime button is the next step. */}
         <header className="cv-h">
           <CoLogo i={i} s={64} />
           <div className="cv-t">
-            <h1 className="m-display" tabIndex={-1}>
-              {coName(i)}
-            </h1>
+            <div className="cv-name">
+              <h1 className="m-display" tabIndex={-1}>
+                {coName(i)}
+              </h1>
+              {role && !tileLocked ? (
+                <span className="cv-hire" data-hiring-now>
+                  <Chip kind="gold" sm>
+                    Hiring now
+                  </Chip>
+                </span>
+              ) : null}
+            </div>
             <p className="m-sub" data-head-facts>
               {/* Each fact under the name (industry, headquarters, size, revenue) opens its fact sheet: confirm it, fix it or
                   report it right where the member sees it (fresh-eyes fix-company-fact-1). */}
@@ -315,6 +349,12 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
                       )}
                     </span>
                   ))}
+              {checkedWords(i.c.checkedAt) ? (
+                <span className="cv-checked" data-checked>
+                  {" · "}
+                  {checkedWords(i.c.checkedAt)}
+                </span>
+              ) : null}
             </p>
             {i.c.hidden && <p className="m-small">{lockedLine(!!i.c.shownName)}</p>}
             {!i.c.hidden && i.c.warm && (
@@ -322,80 +362,50 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
                 {WARM_OPEN_WORDS[i.c.warm]}
               </p>
             )}
-            {checkedWords(i.c.checkedAt) ? (
-              <p className="m-small" data-checked>
-                {checkedWords(i.c.checkedAt)}
-              </p>
-            ) : null}
           </div>
           <div className="cv-acts">
-            {i.c.hidden || (i.c.found && !i.c.unlocked) ? (
+            {tileLocked ? (
               <button type="button" className="m-btn m-btn-primary" onClick={onRecord}>
                 <Ic n="lock" />
                 See what opens it
               </button>
-            ) : (best && best.between > 0) || (!best && warm) ? (
-              <button type="button" className="m-btn m-btn-primary" onClick={ask}>
-                <Ic n="send" />
-                Request an intro
+            ) : !row?.inPipe ? (
+              // Step 1: the company goes into the member's targets (the pipeline's first stage, Target).
+              <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" onClick={() => void addPipe()}>
+                <Ic n="target" />
+                {CO_ACT_WORDS.pipeline}
               </button>
-            ) : best && best.src !== "direct" ? (
-              // The person the member knows decides: talk to them, never an intro to themself.
-              <button type="button" className="m-btn m-btn-primary" onClick={ask}>
-                <Ic n={role ? "cal" : "send"} />
-                {/* The old one-word label said nothing of what the button does (fix3 #10): it opens the drafted catch-up note. */}
-                {role ? "Discuss opportunity" : RECONNECT_SAY}
-              </button>
-            ) : best ? (
-              // A cold note, nobody in between: the note opens here, at once (never a trip to Warm Paths to find it).
-              <button type="button" className="m-btn m-btn-primary" onClick={openDraft} data-draft-note>
-                <Ic n="send" />
-                {sentHere ? (draftFirst ? `Follow up with ${draftFirst}` : "Draft a follow-up") : draftFirst ? `Draft a note to ${draftFirst}` : "Draft a note"}
-              </button>
-            ) : row?.inPipe ? (
-              <span className="m-btn m-btn-done">
-                <Ic n="check" />
-                In pipeline
-              </span>
             ) : (
-              <button type="button" className="m-btn m-btn-primary" onClick={() => void addPipe()}>
-                <Ic n="plus" />
-                Add to pipeline
-              </button>
-            )}
-            {/* After the page's one main step, the one action set in its one order (coActs.ts): Add to pipeline, Draft a note, Refer it; then Watch. */}
-            <div className="cv-sec">
-              {(i.c.hidden || best || warm) &&
-                (row?.inPipe ? (
-                  <span data-co-act="pipeline">
-                    <Chip kind="forest" icon="check">
-                      {IN_PIPELINE}
-                    </Chip>
-                  </span>
-                ) : (
-                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-co-act="pipeline" onClick={() => void addPipe()}>
-                    <Ic n="plus" />
-                    {CO_ACT_WORDS.pipeline}
-                  </button>
-                ))}
-              {!i.c.hidden && !(i.c.found && !i.c.unlocked) && (best ? best.between > 0 || best.src !== "direct" : !!warm) && (
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-co-act="draft" onClick={openDraft}>
-                  <Ic n="send" />
-                  {CO_ACT_WORDS.draft}
-                </button>
-              )}
-              {!i.c.hidden && (
-                <span data-co-act="refer">
-                  <PassButton company={id} from="record" className="m-btn m-btn-ghost m-btn-sm" />
+              <>
+                <span className="m-btn m-btn-done" data-co-act="pipeline" data-in-targets>
+                  <Ic n="check" />
+                  {IN_PIPELINE}
                 </span>
-              )}
-              <button type="button" className="m-iconbtn" onClick={() => void acts.follow(id, !i.c.following)} aria-pressed={i.c.following} aria-label={i.c.following ? "Watching" : "Watch"} title={i.c.following ? "Watching. Merlin tells you when it moves." : "Watch: tell me when it moves"}>
-                <Ic n={i.c.following ? "check" : "eye"} />
-              </button>
-              <ShareButton companyId={id} />
-            </div>
+                {next.kind === "intro" ? (
+                  <button type="button" className="m-btn m-btn-primary" onClick={ask}>
+                    <Ic n="send" />
+                    Request an intro
+                  </button>
+                ) : next.kind === "talk" ? (
+                  // The person the member knows decides: talk to them, never an intro to themself.
+                  <button type="button" className="m-btn m-btn-primary" onClick={ask}>
+                    <Ic n={role ? "cal" : "send"} />
+                    {/* The old one-word label said nothing of what the button does (fix3 #10): it opens the drafted catch-up note. */}
+                    {next.label}
+                  </button>
+                ) : (
+                  // A cold note, nobody in between, or no path yet: the note opens here, at once (never a trip to Warm Paths).
+                  <button type="button" className="m-btn m-btn-primary" onClick={openDraft} data-draft-note>
+                    <Ic n="mail" />
+                    {next.label}
+                  </button>
+                )}
+              </>
+            )}
+            <RowMenu label={`More for ${coName(i)}`} className="cv-more" items={moreItems} />
           </div>
         </header>
+        {referOpen && <PassButton company={id} from="record" open onClose={() => setReferOpen(false)} />}
         {pair && <LockedPair id={id} />}
 
         <div className="cv-sum">

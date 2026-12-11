@@ -5,7 +5,9 @@
  * "More" menu.
  *
  *   open      Open: a locked company opens first (its price, or free on the plan)
- *   pipeline  Add to pipeline, or In pipeline once it is there (the one verb: never Save, Target or target list)
+ *   pipeline  Add to targets, or In your targets once it is there: the company goes into the pipeline's first stage,
+ *             Target, and shows under Target Companies' Your targets (owner 2026-12-11: "add to target ... I'm actively
+ *             moving into the targeting stage of pipeline"). The one verb: never Save, Add to pipeline or target list.
  *   draft     Draft a note
  *   refer     Refer it (to a peer)
  *
@@ -14,8 +16,8 @@
  */
 export const CO_ACTS = ["open", "pipeline", "draft", "refer"] as const;
 export type CoAct = (typeof CO_ACTS)[number];
-export const CO_ACT_WORDS: Record<CoAct, string> = { open: "Open", pipeline: "Add to pipeline", draft: "Draft a note", refer: "Refer it" };
-/** The state once added, in the same place as Add to pipeline. */
-export const IN_PIPELINE = "In pipeline";
+export const CO_ACT_WORDS: Record<CoAct, string> = { open: "Open", pipeline: "Add to targets", draft: "Draft a note", refer: "Refer it" };
+/** The state once added, in the same place as Add to targets. */
+export const IN_PIPELINE = "In your targets";
 /** True when the keys read in CO_ACTS order (gaps allowed, no repeats). */
 export const inActOrder = (keys: string[]) => keys.every((k, n) => CO_ACTS.indexOf(k as CoAct) >= 0 && (n === 0 || CO_ACTS.indexOf(k as CoAct) > CO_ACTS.indexOf(keys[n - 1] as CoAct)));

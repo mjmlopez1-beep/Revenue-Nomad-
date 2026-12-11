@@ -188,7 +188,7 @@ async function inProcess() {
   check("the shared card's words are the free facts", SW.shareHead({ industry: "Logistics", region: "Oklahoma" }) === "A Logistics company in Oklahoma" && SW.shareFacts(card.company!).join(" | ") === "201–500 people | Revenue $20M–$50M | Hired fractional Sales | No open roles now", SW.shareFacts(card.company!));
   const robots = readFileSync("app/robots.ts", "utf8");
   check("shared links stay out of search (robots.txt and the page's noindex)", robots.includes('"/s/"') && readFileSync("app/s/[token]/page.tsx", "utf8").includes("index: false"));
-  check("the company page has the one-tap Share button", readFileSync("app/post/ui3/Company.tsx", "utf8").includes("<ShareButton companyId={id} />"));
+  check("the company page has the one-tap share, as Copy link in its More menu", /useShareCompany\(id\)/.test(readFileSync("app/post/ui3/Company.tsx", "utf8")) && /label: "Copy link"[^\n]*shareLink\.share\(\)/.test(readFileSync("app/post/ui3/Company.tsx", "utf8")));
 
   /* ---------- 3. public rate pages ---------- */
   console.log("3. Public rate pages");

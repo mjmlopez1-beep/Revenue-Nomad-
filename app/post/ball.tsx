@@ -30,7 +30,7 @@ export function BallArt({ size = 160, className, still }: { /** Its width in px 
           <path className="cb-draw" d={PATH} pathLength={100} stroke="#fff" strokeWidth="8" />
         </mask>
       </defs>
-      <path d="M30 247H210" stroke="#dfd9ca" strokeWidth="1.5" />
+      <path d="M30 247H210" stroke="#dde2df" strokeWidth="1.5" />
       <g transform="rotate(-16 120 104)">
         <path d="M18 104A102 24 0 0 1 222 104" stroke="#f2b63a" strokeWidth="1.5" strokeDasharray="1 6" opacity="0.7" />
       </g>

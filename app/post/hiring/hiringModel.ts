@@ -34,6 +34,7 @@ import {
 import { withCommas } from "@/lib/withCommas";
 import { TRIAL_OPENS_SAY } from "@/lib/priceWords";
 import { COMPANY_PRICE } from "@/lib/tableFields";
+import { IN_PIPELINE } from "../ui3/coActs";
 
 export type HireView = "mine" | "all" | "pitched" | "closed";
 export type HireChip = "fresh" | "rate" | "path" | "icp";
@@ -219,7 +220,7 @@ export function statusOf(r: Row, x: StatusCtx): Status {
   const p = x.pipe.get(r.i.c.id);
   const passed = x.passed?.get(e.id);
   if (p && WROTE.has(p.stage)) return { k: "pitched", label: "Pitched", sub: passed ? `Referred to ${passed}` : p.sent ? dayOf(p.sent).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "" };
-  const sub = passed ? `Referred to ${passed}` : p ? "In pipeline" : "";
+  const sub = passed ? `Referred to ${passed}` : p ? IN_PIPELINE : "";
   const firstSeen = e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : null);
   const fresh = !x.seen.has(e.id) && (!x.since || (!!firstSeen && firstSeen > x.since));
   return fresh ? { k: "new", label: "New to you", sub } : { k: "seen", label: "Seen", sub };

@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/test-copyfix.mts      exits 1 on any failure
  *
- *   - one action set in one order on every company surface (app/post/ui3/coActs.ts): Open, Add to pipeline,
+ *   - one action set in one order on every company surface (app/post/ui3/coActs.ts): Open, Add to targets,
  *     Draft a note, Refer it, read off each surface's data-co-act;
  *   - the pipeline's "Write your note" opens the note in place (the drawer and the board), never a page change;
  *   - nothing sold that can't be bought: the alerts' status line and the agent's words without Close or proposal
@@ -29,21 +29,25 @@ const read = (f: string) => readFileSync(path.join(import.meta.dirname, "..", f)
 console.log("\n1. One action set, one order, on every company surface");
 {
   const A = await import("../app/post/ui3/coActs.ts");
-  check("the set: Open, Add to pipeline, Draft a note, Refer it", A.CO_ACTS.join() === "open,pipeline,draft,refer" && A.CO_ACT_WORDS.pipeline === "Add to pipeline" && A.CO_ACT_WORDS.open === "Open" && A.IN_PIPELINE === "In pipeline");
+  check("the set: Open, Add to targets, Draft a note, Refer it (owner 2026-12-11: the add names where it lands, the pipeline's Target stage)", A.CO_ACTS.join() === "open,pipeline,draft,refer" && A.CO_ACT_WORDS.pipeline === "Add to targets" && A.CO_ACT_WORDS.open === "Open" && A.IN_PIPELINE === "In your targets");
   check("inActOrder: in order with gaps passes, out of order fails", A.inActOrder(["open", "draft", "refer"]) && !A.inActOrder(["draft", "pipeline"]) && !A.inActOrder(["refer", "refer"]));
   for (const f of ["Crystal", "Targets", "Lookalikes", "ActNow", "Company"]) {
     const src = read(`app/post/ui3/${f}.tsx`);
-    const keys = [...src.matchAll(/data-co-act="([a-z]+)"/g)].map((m) => m[1]);
+    // The company page's header (owner 2026-12-11) has one lime button (Add to targets) and puts the rest in its More
+    // menu, whose items carry act: "draft" and act: "refer": read the header's button first, then the menu, as on screen.
+    const head = [...src.matchAll(/data-co-act="([a-z]+)"/g)].map((m) => m[1]);
+    const menu = [...src.matchAll(/\bact: "([a-z]+)"/g)].map((m) => m[1]);
+    const keys = f === "Company" ? [...head, ...menu] : head;
     // Open and Add to pipeline are alternatives in some rows (a locked company opens, an open one is added), so the
     // order is read as: every open/pipeline before Draft a note, Draft a note before Refer it.
     const lastHead = Math.max(keys.lastIndexOf("open"), keys.lastIndexOf("pipeline"));
     const d = keys.indexOf("draft");
     const r = keys.indexOf("refer");
-    check(`${f}: Add to pipeline and Refer it are there, in order`, keys.includes("pipeline") && r > lastHead && (d < 0 || (d > lastHead && d < r)), keys);
-    check(`${f}: the words come from coActs, never Save or Target as the add verb`, /CO_ACT_WORDS\.pipeline/.test(src) && !/>\s*(Save to targets|Add to targets|Target it|Save company)\s*</.test(src));
+    check(`${f}: Add to targets and Refer it are there, in order`, keys.includes("pipeline") && r > lastHead && (d < 0 || (d > lastHead && d < r)), keys);
+    check(`${f}: the words come from coActs, never Save, Add to pipeline or target list as the add verb`, /CO_ACT_WORDS\.pipeline/.test(src) && !/>\s*(Save to targets|Add to pipeline|Add to target list|Target it|Save company)\s*</.test(src));
   }
   const cb = read("app/post/ui3/Crystal.tsx");
-  check("Crystal Ball: Open comes before Add to pipeline; no Explore", cb.indexOf('data-co-act="open"') < cb.indexOf('data-co-act="pipeline"') && !/"Explore"/.test(cb));
+  check("Crystal Ball: Open comes before Add to targets; no Explore", cb.indexOf('data-co-act="open"') < cb.indexOf('data-co-act="pipeline"') && !/"Explore"/.test(cb));
 }
 
 console.log("\n2. Write your note opens in place on the pipeline");

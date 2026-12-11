@@ -38,6 +38,7 @@ import { warmWord } from "./network/ConnectPanel";
 import { leadTitle, levelLine } from "./fractionalsModel";
 import { useAppMaybe } from "./shell/pages";
 import "./personBubble.css";
+import { CO_ACT_WORDS } from "./ui3/coActs";
 
 const val = (c: Cell | undefined) => (c?.s === "value" && c.v ? c.v : null);
 
@@ -319,7 +320,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
             onAddPipeline &&
             !coLocked && (
               <button type="button" className="btn btn-sm" onClick={onAddPipeline}>
-                Add to pipeline
+                {CO_ACT_WORDS.pipeline}
               </button>
             )
           )}

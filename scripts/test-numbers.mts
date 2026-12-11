@@ -238,7 +238,7 @@ async function main() {
       empty: (document.querySelector("[data-empty]") as HTMLElement | null)?.dataset.empty ?? null,
       emptyText: (document.querySelector("[data-empty]") as HTMLElement | null)?.innerText.replace(/\s+/g, " ") ?? "",
       rows: document.querySelectorAll(".opps .m-row[data-co], .opps [data-row]").length,
-      adds: [...document.querySelectorAll("button")].filter((b) => b.innerText.trim() === "Add to pipeline").length,
+      adds: [...document.querySelectorAll("button")].filter((b) => b.innerText.trim() === "Add to targets").length,
     }));
   const settle = async () => {
     await tg.waitForFunction(() => !!document.querySelector("[data-list-n]")?.getAttribute("data-list-n"), null, { timeout: 15_000 }).catch(() => {});
@@ -256,7 +256,7 @@ async function main() {
     if (JSON.stringify(s.tabs) !== JSON.stringify(first.tabs)) bad.push(`${tab}+${qf}: the tab counts moved to ${JSON.stringify(s.tabs)}`);
     if (s.own !== s.tabs[tab]) bad.push(`${tab}+${qf}: the list says it is of ${s.own}, the tab says ${s.tabs[tab]}`);
     if (qf ? chipN !== null && chipN !== "" && chipN !== s.n : s.n !== s.tabs[tab]) bad.push(`${tab}+${qf}: ${s.n} listed, the ${qf ? `filter shows ${chipN}` : `tab shows ${s.tabs[tab]}`}`);
-    if (tab === "saved" && s.adds > 0) bad.push(`${tab}+${qf}: ${s.adds} rows under In pipeline offer Add to pipeline`);
+    if (tab === "saved" && s.adds > 0) bad.push(`${tab}+${qf}: ${s.adds} rows under Your targets offer Add to targets`);
     if (qf && s.n === "0" && Number(s.own) > 0) {
       emptied++;
       if (!(s.empty === "filter" && /^None of /.test(s.head) && /Clear filter/.test(s.emptyText))) bad.push(`${tab}+${qf}: emptied by the filter, but it says "${s.head}" / "${s.emptyText}"`);

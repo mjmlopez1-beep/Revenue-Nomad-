@@ -1420,37 +1420,39 @@ html[data-skin="merlin"] {
   --volt-hover: #d5f56e;
   --volt-soft: #e7ede8;
   --volt-ink: #3f6b5a;
-  --bg: #f3efe6;
-  --surface: #fffdf9;
-  --surface-2: #ebe5d8;
-  --line: #d6cfbe;
-  --line-strong: #bfb6a2;
+  /* Cool neutrals (the brand refresh, 2026-12-11, docs/brand.md): paper ground, white cards, cool lines. */
+  --bg: #fbf9f4;
+  --surface: #ffffff;
+  --surface-2: #ecefed;
+  --line: #dde2df;
+  --line-strong: #86938d;
   --ink: #0b1d18;
-  --body-ink: #3c4b43;
-  --muted: #55655c;
+  --body-ink: #26352f;
+  --muted: #5b6a64;
   --focus: #0b1d18;
-  --row-hover: #f7f4ec;
+  --row-hover: #f5f7f6;
   --row-on: #e7ede8;
   --r-btn: 10px;
-  /* The quietest text, 4.5:1 on paper, bone and the evergreen wash. */
-  --faint: #5a6a61;
+  /* The quietest text, 4.5:1 or better on white, paper, #ECEFED and the evergreen wash. */
+  --faint: #5b6a64;
   --ink-6: rgba(11, 29, 24, 0.06);
   /* Illustration only (Fractions): the brand's sand, bone and gold stand in for sand and saffron. */
-  --sand: #f3efe6;
+  --sand: #ecefed;
   --sand-deep: #e9d6a8;
   --saffron: #f2b63a;
   --saffron-hi: #f8d594;
-  /* Hiring now and a follow-up due today: the brand's coral (3.4:1 as a mark), its ink 8.5:1 on paper. */
-  --ember: #d0694a;
-  --ember-ink: #7a3420;
-  --ember-on-pine: #f0a58a;
+  /* Coral is retired (the brand refresh, 2026-12-11): the old ember mark is gold (hiring now is discovery), its ink
+   * is the danger state (errors; warnings restate it as the warning ink in skin.css), 5.7:1 on its wash. */
+  --ember: #f2b63a;
+  --ember-ink: #b3261e;
+  --ember-on-pine: #f2b63a;
 }
 /* Fractions under the brand (the in-app pictures, art.tsx): the mint family becomes the brand's mint (#B9C7BF) and
  * bone, the cloak the brand's gold-ink amber, so lime stays on buttons (the emails' icons use the same set,
  * app/ui/fractions/icons.ts BRAND_HEX). The quiet register's tints, per surface, from paper, bone and evergreen. */
 html[data-skin="merlin"] .fx {
   --volt: #b9c7bf;
-  --volt-soft: #f3efe6;
+  --volt-soft: #ecefed;
   --volt-hover: #93a89f;
   --ember: #c98a1e;
   --pine-hover: #183329;
@@ -1459,15 +1461,15 @@ html[data-skin="merlin"] .fx {
 html[data-skin="merlin"] :is(.fx-on-white, .fx-on-bg, .fx-on-mint) {
   --fxq-ink: #93a89f;
   --fxq-ink2: #cfd8d2;
-  --fxq-tone: #f3efe6;
+  --fxq-tone: #ecefed;
   --fxq-hill: #e7ede8;
-  --fxq-light: #f3efe6;
-  --fxq-b: #f3efe6;
+  --fxq-light: #ecefed;
+  --fxq-b: #ecefed;
   --fxq-pop: #e9d6a8;
 }
-html[data-skin="merlin"] .fx-on-white { --fxq-bg: #fffdf9; }
-html[data-skin="merlin"] .fx-on-bg { --fxq-bg: #f3efe6; --fxq-tone: #ebe5d8; }
-html[data-skin="merlin"] .fx-on-mint { --fxq-bg: #e7ede8; --fxq-hill: #d4ded8; --fxq-light: #fffdf9; }
+html[data-skin="merlin"] .fx-on-white { --fxq-bg: #ffffff; }
+html[data-skin="merlin"] .fx-on-bg { --fxq-bg: #fbf9f4; --fxq-tone: #ecefed; }
+html[data-skin="merlin"] .fx-on-mint { --fxq-bg: #e7ede8; --fxq-hill: #d4ded8; --fxq-light: #ffffff; }
 html[data-skin="merlin"] .fx-on-pine {
   --fxq-bg: #0b1d18;
   --fxq-ink: #3f6b5a;
@@ -1701,7 +1703,7 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
 /* A +1 credit the member hasn't ticked yet (the add-confirm sheet's row): the coin, hollow and quiet. */
 .ac-plus.off {
   background: transparent;
-  box-shadow: inset 0 0 0 1.25px var(--line-strong, #bfb6a2);
+  box-shadow: inset 0 0 0 1.25px var(--line-strong, #86938d);
   color: var(--muted);
 }
 /* ---------- spend marks: a price that spends credits (owner audit 2026-12-07) ----------

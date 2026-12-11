@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Share a company card with someone who isn't on Merlin (the company page's header): one tap makes
+ * Share a company card with someone who isn't on Merlin (the company page's More menu, Copy link): one tap makes
  * the link (POST /api/share, lib/table.ts shareCompany) and copies it. Whoever opens it sees the
  * company described by its free facts, never named, never a person or a rate, and joining from it
  * counts as the member's invite. Nothing is sent: the member pastes the link where they choose.
@@ -13,7 +13,8 @@ import { Ic } from "./icons";
 /** The toast once the link is copied: what the other person sees. */
 export const SHARE_COPIED = "Link copied. Whoever opens it sees this company described, never named, for 30 days.";
 
-export function ShareButton({ companyId }: { companyId: string }) {
+/** Make the company's share link and copy it (the header's More menu says "Copy link"). */
+export function useShareCompany(companyId: string) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const share = async () => {
@@ -35,6 +36,11 @@ export function ShareButton({ companyId }: { companyId: string }) {
       setBusy(false);
     }
   };
+  return { share, busy };
+}
+
+export function ShareButton({ companyId }: { companyId: string }) {
+  const { share, busy } = useShareCompany(companyId);
   return (
     <button type="button" className="m-iconbtn" onClick={() => void share()} disabled={busy} aria-label="Share this company" title="Share this company: a link that shows it described, never named" data-share>
       <Ic n="link" />

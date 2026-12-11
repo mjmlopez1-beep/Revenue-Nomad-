@@ -177,7 +177,7 @@ async function main() {
   const since = isoAgo(10);
   check("since the last visit: a role first seen after it is New, one before it Seen", H.statusOf(rNw, { ...ctx0, since }).k === "new" && H.statusOf(rHf, { ...ctx0, since }).k === "seen");
   check("written to (pipeline Sent): Pitched, with the day", H.statusOf(rCp, { ...ctx0, pipe }).label === "Pitched" && H.statusOf(rCp, { ...ctx0, pipe }).sub !== "");
-  check("a target in the pipeline: not pitched, says In pipeline", H.statusOf(rNw, { ...ctx0, pipe }).k === "new" && H.statusOf(rNw, { ...ctx0, pipe }).sub === "In pipeline");
+  check("a target in the pipeline: not pitched, says In pipeline", H.statusOf(rNw, { ...ctx0, pipe }).k === "new" && H.statusOf(rNw, { ...ctx0, pipe }).sub === "In your targets");
 
   /* ----- chips and sorts ----- */
   const x = { ways: null, me };
