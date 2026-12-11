@@ -356,6 +356,13 @@ async function opened(br: any, seed: any, plans: [string, string | null][], add:
     const pg = await ctx.newPage();
     const go = async (p: string) => {
       await pg.goto(`${BASE}${p}`, { waitUntil: "networkidle", timeout: 30000 }).catch(() => {});
+      // A page that tidies its own address (closing the plans dialog drops ?plans=1) can cancel a jump made in the same moment: go again.
+      const want = new URL(`${BASE}${p}`);
+      const here = new URL(pg.url());
+      if (here.pathname !== want.pathname || here.searchParams.get("p") !== want.searchParams.get("p")) {
+        await pg.waitForTimeout(500);
+        await pg.goto(`${BASE}${p}`, { waitUntil: "networkidle", timeout: 30000 }).catch(() => {});
+      }
       await pg.waitForTimeout(1000);
     };
     await go("/");
