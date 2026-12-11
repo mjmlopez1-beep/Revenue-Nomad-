@@ -75,7 +75,7 @@ interface Path {
   /** The person in the middle: their name (null where Merlin names nobody, a locked company's way) and initials. */
   mid: string | null;
   via: string;
-  act: { label: string; aria: string; run: () => void; ask?: boolean; nudge?: boolean };
+  act: { label: string; short?: string; aria: string; run: () => void; ask?: boolean; nudge?: boolean };
 }
 
 export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; who?: WhoAt; onDraft?: (companyId: string) => void; onConnect?: () => void }) {
@@ -116,21 +116,21 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
     if (co.layer === 2) {
       const f = co.via.map((id) => frById.get(id)).find((x): x is MapFr => !!x);
       if (f)
-        return { co, name, mid: f.name, via: `via ${f.name}, a fractional you're connected with`, act: { label: `Ask ${firstOf(f.name)}`, aria: `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: linkAsk(f.name, co.name, co.about) }) } };
+        return { co, name, mid: f.name, via: `via ${f.name}, who has worked with them`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: linkAsk(f.name, co.name, co.about) }) } };
       return { co, name, mid: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
     }
     if (co.layer === 3) {
       const f = co.sight.map((id) => frById.get(id)).find((x): x is MapFr => !!x);
       if (f)
-        return { co, name, mid: f.name, via: `via ${f.name}, who can reach someone there`, act: { label: `Ask ${firstOf(f.name)}`, aria: sightWords(f.name).ask, run: () => setFr({ f, say: sightAsk(f.name, co.name, co.about) }), ask: true } };
+        return { co, name, mid: f.name, via: `via ${f.name}, who can reach someone there`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: sightWords(f.name).ask, run: () => setFr({ f, say: sightAsk(f.name, co.name, co.about) }), ask: true } };
       return { co, name, mid: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
     }
     const p = co.locked ? null : who?.(co.id) ?? null;
     if (p)
-      return { co, name, mid: p.name, via: `via ${p.name}${p.how ? `, ${p.how}` : ""}`, act: { label: "Draft a note", aria: `Draft a note to ${p.name}`, run: () => (onDraft ? onDraft(co.id) : openCo(co)) } };
+      return { co, name, mid: p.name, via: `via ${p.name}${p.how ? `, ${p.how}` : ""}`, act: { label: "Draft a note", short: "Draft", aria: `Draft a note to ${p.name}`, run: () => (onDraft ? onDraft(co.id) : openCo(co)) } };
     // Someone they know there who isn't on Merlin yet: invite them and the path gets stronger (the single invite).
     const x = m.nudges.find((y) => y.co === co.id);
-    if (x) return { co, name, mid: x.first, via: `via ${x.first}, someone you know there`, act: { label: `Invite ${x.first}`, aria: nudgeWords(x.first), run: () => setNudge(x), nudge: true } };
+    if (x) return { co, name, mid: x.first, via: `via ${x.first}, someone you know there`, act: { label: `Invite ${x.first}`, short: "Invite", aria: nudgeWords(x.first), run: () => setNudge(x), nudge: true } };
     return { co, name, mid: null, via: co.know > 1 ? `via ${n(co.know)} people you know there` : "via someone you know there", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
   });
   const more = Math.max(0, k.paths - paths.length);
@@ -194,7 +194,8 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
                     </button>
                     <span className={`gp-chip l${p.co.layer}`}>{LAYER_WORDS[p.co.layer]}</span>
                     <button type="button" className="m-btn m-btn-secondary gp-act" onClick={p.act.run} aria-label={p.act.aria} {...(p.act.ask ? { "data-ask-intro": true } : {})} {...(p.act.nudge ? { "data-nudge": true } : {})}>
-                      {p.act.label}
+                      <span className="gp-long">{p.act.label}</span>
+                      {p.act.short && <span className="gp-short">{p.act.short}</span>}
                     </button>
                   </li>
                 ))}
@@ -225,7 +226,7 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
               </span>
             )}
             <ul className="gp-legend">
-              {LAYERS.map((l) => (
+              {LAYERS.filter((l) => paths.some((p) => p.co.layer === l)).map((l) => (
                 <li key={l}>
                   <i className={`gp-ln l${l}`} />
                   {LAYER_WORDS[l]}

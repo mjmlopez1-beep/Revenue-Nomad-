@@ -313,13 +313,16 @@ export function Ui3Network() {
           lede={people.length ? <span data-nw-summary>{netSummaryOf(people, cos.length, googleAdded(net), k.known?.count ?? null)}</span> : "The relationships that can grow your practice."}
           extra={
             // One action in the head (Figma "Relationship map" 20:7). It is the page's lime only while nothing else is:
-            // with nobody here yet the empty state's own Connect your network leads, and so does an empty list's.
-            <div className="nw-head1">
-              <button type="button" className={`m-btn ${headLime ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} onClick={() => setImporting(true)}>
-                <Ic n="plus" />
-                Connect your network
-              </button>
-            </div>
+            // with nobody here yet the empty state's own Connect your network leads, and so does an empty list's. With no
+            // warm path and nobody yet, Your strongest warm paths says it once, so the head says nothing.
+            !people.length && noPaths ? undefined : (
+              <div className="nw-head1">
+                <button type="button" className={`m-btn ${headLime ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} onClick={() => setImporting(true)}>
+                  <Ic n="plus" />
+                  Connect your network
+                </button>
+              </div>
+            )
           }
         />
 
