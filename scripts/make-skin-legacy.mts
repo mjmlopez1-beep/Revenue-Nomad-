@@ -20,7 +20,7 @@ const OUT = join(ROOT, "app/post/ui3/skin-legacy.css");
 const require = createRequire(join(ROOT, "package.json"));
 const postcss = require("postcss");
 
-/** Old literal -> the brand's colour (Figma BG13; the contrast pairs of BG15 hold: inks stay 4.5:1 on paper and bone). */
+/** Old literal -> the brand's colour (Figma BG13; the contrast pairs of BG15 hold: inks stay 4.5:1 on paper and white). */
 export const LEGACY_MAP: Record<string, string> = {
   "#073f2f": "#0b1d18", // pine -> evergreen
   "#0e5640": "#183329", // pine hover -> canopy
@@ -33,52 +33,52 @@ export const LEGACY_MAP: Record<string, string> = {
   "#d9fbea": "#e7ede8",
   "#e8f3ee": "#e7ede8", // mint wash
   "#b9d9ca": "#b9c7bf", // mint line -> brand mint
-  "#ff5a1f": "#d0694a", // ember -> the brand's coral (hiring now, due today)
-  "#b23a0a": "#7a3420", // ember ink -> coral ink
-  "#fff4ef": "#fbe7e1", // ember wash -> coral wash
+  "#ff5a1f": "#f2b63a", // ember -> gold: hiring now is discovery (coral retired, brand refresh 2026-12-11)
+  "#b23a0a": "#b3261e", // ember ink (errors) -> danger
+  "#fff4ef": "#fcebe9", // ember wash -> danger wash
   "#0a1a13": "#0b1d18", // old ink
   "#15211b": "#0b1d18",
-  "#28322d": "#3c4b43", // body ink
-  "#5b6661": "#55655c", // muted
-  "#68716c": "#5a6a61", // faint
-  "#e2e6e3": "#d6cfbe", // line
-  "#cdd4d0": "#bfb6a2", // line strong
-  "#f3f5f4": "#ebe5d8", // surface 2 -> bone deep
-  "#f1f3f2": "#ebe5d8",
-  "#eef1ef": "#ebe5d8",
-  "#f6f8f7": "#f7f4ec", // row hover
+  "#28322d": "#26352f", // body ink
+  "#5b6661": "#5b6a64", // muted
+  "#68716c": "#5b6a64", // faint
+  "#e2e6e3": "#dde2df", // line
+  "#cdd4d0": "#86938d", // line strong
+  "#f3f5f4": "#ecefed", // surface 2 -> the quiet fill
+  "#f1f3f2": "#ecefed",
+  "#eef1ef": "#ecefed",
+  "#f6f8f7": "#f5f7f6", // row hover
   "#fafaf7": "#fbf9f4", // page -> paper
   "#f7f3ec": "#fbf9f4", // the old design's ground
   // brand pass 2026-12-11: the greys and tints the sweep still found
-  "#808a85": "#7d8a83", // the grey outline of inputs and checks -> the brand's faint line, 3.5:1 on paper
-  "#f7f8f7": "#f7f4ec", // a grey panel -> paper deep
-  "#fbfcfb": "#fffdf9",
-  "#fcfcfb": "#fffdf9",
+  "#808a85": "#86938d", // the grey outline of inputs and checks -> the brand's faint line, 3.5:1 on paper
+  "#f7f8f7": "#f5f7f6", // a grey panel -> the table header grey
+  "#fbfcfb": "#ffffff",
+  "#fcfcfb": "#ffffff",
   "#f1f8f4": "#e7ede8", // a chosen row -> evergreen wash
   "#f7fbf9": "#e7ede8",
-  "#e3e7e5": "#dfd9ca", // a step dot not reached -> the line
-  "#c9d1cc": "#cfc8b6", // a switch's off track -> pip off (Figma pip/off-light)
-  "#e8eee9": "#f3efe6", // an app's lettered tile -> bone
+  "#e3e7e5": "#dde2df", // a step dot not reached -> the line
+  "#c9d1cc": "#86938d", // a switch's off track -> pip off (Figma pip/off-light)
+  "#e8eee9": "#ecefed", // an app's lettered tile -> the quiet fill
   "#9fb5ad": "#93ab9f", // a chart's middle band -> sage
-  "#ffe7a8": "#fcf1d8", // a butter pill -> gold wash
+  "#ffe7a8": "#fdf3dc", // a butter pill -> gold wash
   "#2a2218": "#0b1d18", // the old warm-brown initials -> evergreen
   "#6b4a0a": "#7a540c", // gold ink
-  "#b8a888": "#b9b2a0", // a stage's line -> line strong (Figma line/strong-on-light)
+  "#b8a888": "#86938d", // a stage's line -> line strong (Figma line/strong-on-light)
   "#2c8a8a": "#4e7f3f", // teal -> leaf (docs/brand.md supporting tokens)
   // purples and blues: neither is in the palette or the illustration tones (BG13, BG16)
   "#7856b5": "#4b5a33", // the old amethyst as a fill (a workflow group, a stage number) -> sand ink, paper words 7.6:1
   "#5b3f94": "#183329", // the deep panel's violet gradient -> hedge to evergreen
   "#3b2768": "#0b1d18",
-  "#f5f0fd": "#f3efe6",
+  "#f5f0fd": "#ecefed",
   "#6b4da8": "#2c5346", // a card's scene in violets -> the night tones
   "#7c5db8": "#356255",
   "#4a3384": "#213f35",
   "#2b1d4f": "#0b1d18",
-  "#efe6fb": "#f3efe6",
+  "#efe6fb": "#ecefed",
   "#b59be6": "#93ab9f",
   "#7ea3ee": "#b9c7bf",
-  "#f3e8f5": "#ebe5d8", // lilac tile -> bone deep
-  "#efe4f7": "#ebe5d8",
+  "#f3e8f5": "#ecefed", // lilac tile -> the quiet fill
+  "#efe4f7": "#ecefed",
   "#e3e8f7": "#e7ede8", // blue tiles -> evergreen wash
   "#ddf0f7": "#e7ede8",
   "#e8effc": "#e9efeb",
@@ -86,11 +86,11 @@ export const LEGACY_MAP: Record<string, string> = {
   "#e8eefb": "#e9efeb",
   "#1f53b3": "#3a5449", // blue words -> stone ink
   "#23408e": "#3a5449",
-  "#1f4fbf": "#0b1d18", // a blue text link -> evergreen (links on light are evergreen and underlined)
+  "#1f4fbf": "#1d6a7a", // a blue text link -> Tide (links on light are Tide)
   "#3d6cc7": "#5e7a6e", // a blue group -> stone
   "#c58a2e": "#c98a1e", // an old amber -> door light gold
   "#9c6a1c": "#8c7f35",
-  "#5c6a63": "#55655c", // a grey group -> moss
+  "#5c6a63": "#5b6a64", // a grey group -> moss
   "#b76143": "#3f6b5a", // a rust group (not hiring now) -> sage ink
   "#a5543a": "#3f6b5a",
 };

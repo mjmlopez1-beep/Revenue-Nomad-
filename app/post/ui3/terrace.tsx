@@ -3,19 +3,19 @@
  * decoration in the product (RN_SKIN), drawn as flat planes in inline SVG. No outlines, no gradients,
  * no pictures, no motion.
  *
- *   TerraceArches  the arches cut into the lower edge of the bone band a page header stands on
+ *   TerraceArches  the arches cut into the lower edge of the quiet band a page header stands on
  *                  (Figma "Decor/Terrace arches"): each a shaded reveal (line) and its face (paper),
  *                  the last one lit in gold-light when the page has something Merlin found.
  *   TerraceDoor    an empty state: three flat terraces climbing to a door that is not open yet
  *                  (Figma "Decor/Terraces, door not yet open"). Never lit.
  *   TerraceSteps   Pipeline's empty state: small steps (Figma "Decor/Terrace steps").
  *
- * Colours are the Figma variables (Kit): ground/bone #f3efe6, line/on-light #dfd9ca, ground/paper
- * #fbf9f4, illustration/gold-light #f8d584. Every piece is aria-hidden: it says nothing the page's
+ * Colours are the brand's cool neutrals (the brand refresh, 2026-12-11, docs/brand.md): the quiet band #ecefed,
+ * the line #dde2df, paper #fbf9f4 and illustration/gold-light #f8d584. Every piece is aria-hidden: it says nothing the page's
  * words don't. Where it shows, and the band itself, is app/post/ui3/skin.css (html:not([data-art])).
  */
-export const T_BONE = "#f3efe6";
-export const T_LINE = "#dfd9ca";
+export const T_BAND = "#ecefed";
+export const T_LINE = "#dde2df";
 export const T_PAPER = "#fbf9f4";
 export const T_GOLD_LIGHT = "#f8d584";
 
@@ -52,7 +52,7 @@ export function TerraceArches({ lit = false, arches = 4 }: { lit?: boolean; arch
   );
 }
 
-/** The band behind a page header: a bone plane, its arches at the lower right (skin.css places both). */
+/** The band behind a page header: a quiet cool plane, its arches at the lower right (skin.css places both). */
 export function TerraceBand({ lit = false, arches = 4 }: { lit?: boolean; arches?: number }) {
   return (
     <span className="m-terrace" aria-hidden="true" data-lit={lit ? "1" : "0"}>
