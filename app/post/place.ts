@@ -180,8 +180,9 @@ export function parsePlace(me: Me, search: string, off: Set<string>, from?: stri
         : PLACE_PAGES.find((x) => x === asked) ?? (ui2 ? UI2_PAGES.find((x) => x === asked) : undefined) ?? null;
   // The Fractionals directory (and Referral partners before it) lives in Peers now: their old addresses open Peers' Every fractional.
   const p1: PlacePage | Ui2Page | null = p0 === "fractionals" || p0 === "partners" ? "peers" : p0;
-  // The new design (RN_UI3) has its own My Network: ?p=network stays there instead of opening Warm paths.
-  const p: PlacePage | Ui2Page | null = ui2 && p1 ? (opts?.ui3 && p1 === "network" ? p1 : ui2PageOf(p1)) : p1;
+  // ?p=network (My Network, its emails and bells) is Warm Paths in the new look and the new design alike (owner, 2026-12-11:
+  // one page). The "you already know each other" links keep their &hi= and &seats= (shell/pages.tsx takeOpenedGrow).
+  const p: PlacePage | Ui2Page | null = ui2 && p1 ? ui2PageOf(p1) : p1;
   const pt = p === "peers" && (p0 !== "peers" || q.get("pt") === "all");
   // The radar's range the member picked (?p=radar&range=7d); a day (?sig=) wins.
   const range = p === "radar" && !sig ? radarRangeOf(q.get("range")) : null;

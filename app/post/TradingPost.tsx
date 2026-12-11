@@ -256,7 +256,8 @@ type Page = ShellPage;
 /** The page an old page key opens with the new look off (a new page's old home). */
 const OLD_PAGE: Partial<Record<Page, Page>> = { warm: "getin", alerts: "notifications", agent: "integrations", settings: "integrations", find: "table", evidence: "today", contracts: "proposals" };
 /** The page `p` opens in the look on screen (`ui2`: the new look). A page whose new one isn't built yet and stands in for the table (Find, for now) opens the table. */
-const pageFor = (p: Page, ui2: boolean, ui3 = false): Page => (ui3 && p === "network" ? p : ui2 ? (opensTable(p) ? "table" : ui2PageOf(p)) : OLD_PAGE[p] ?? p);
+// ?p=network is Warm Paths in the new look and the new design (owner, 2026-12-11: My Network is part of Warm Paths).
+const pageFor = (p: Page, ui2: boolean): Page => (ui2 ? (opensTable(p) ? "table" : ui2PageOf(p)) : OLD_PAGE[p] ?? p);
 
 /* ---------- the place in the address bar ---------- */
 
@@ -295,7 +296,7 @@ const PAGE_TITLE: Record<Page, string> = {
  */
 const UI2_TITLE: Partial<Record<Page, string>> = { today: "Home", radar: "Crystal Ball", peers: "Fractionals", fractionals: "Fractionals", partners: "Fractionals", credits: "Credits and usage", billing: "Plan and billing", pipeline: "Pipeline" };
 /** The new design's names, the same as its sidebar's labels (ui3/Shell.tsx UI3_LABEL): Workflows at ?p=alerts, My Network, Warm Paths. */
-const UI3_TITLE: Partial<Record<Page, string>> = { alerts: "Workflows", notifications: "Workflows", network: "My Network", warm: "Warm Paths", getin: "Warm Paths" };
+const UI3_TITLE: Partial<Record<Page, string>> = { alerts: "Workflows", notifications: "Workflows", network: "Warm Paths", warm: "Warm Paths", getin: "Warm Paths" };
 const pageTitle = (p: Page, ui2: boolean, ui3 = false) => (ui3 ? UI3_TITLE[p] ?? UI2_TITLE[p] ?? PAGE_TITLE[p] : ui2 ? UI2_TITLE[p] ?? PAGE_TITLE[p] : PAGE_TITLE[p]);
 const TYPE_TITLE: Record<RecordType, string> = { companies: "Companies", engagements: "Seats", people: "Decision makers" };
 /** The lists' names in the new look's rail: Decision makers is People there. */
@@ -476,7 +477,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    */
   const [deepRadar] = useState(() => place0.p === "radar" && !!place0.c && start !== "seats" && view.companies.some((c) => c.id === place0.c));
   const [page, setPageRaw] = useState<Page>(() =>
-    pageFor(start === "seats" ? "seats" : deepRadar ? "table" : place0.p === "metrics" && !view.admin ? "table" : place0.p ?? (place0.home ? "today" : "table"), !!me.ui2, !!me.ui3 && !!me.ui2),
+    pageFor(start === "seats" ? "seats" : deepRadar ? "table" : place0.p === "metrics" && !view.admin ? "table" : place0.p ?? (place0.home ? "today" : "table"), !!me.ui2),
   );
   /** The new look is on (Me.ui2, RN_UI2): its shell, and old pages open their new home. */
   const ui2 = !!me.ui2;
@@ -484,8 +485,6 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   ui2Ref.current = ui2;
   /** The new design is on (Me.ui3, RN_UI3; it rides on the new look): its shell, and its own Home, Crystal Ball and Find pages. */
   const ui3 = ui2 && !!me.ui3;
-  const ui3Ref = useRef(ui3);
-  ui3Ref.current = ui3;
   // The new look's own pages (Home, Find, the workbench) load on their own, once the first page is drawn and the whole
   // table is here (the idle preload below): fetched at once, their hundred-odd files queued ahead of the page on screen
   // and took a slow phone a minute to draw it (features audit #19).
@@ -496,10 +495,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     for (const f of preloadUi2()) void f().catch(() => {});
   };
   /** Every page change goes through here: with the new look an old page opens its new home (place.ts ui2PageOf), without it a new page its old one. */
-  const setPage = useCallback((p: Page) => setPageRaw(pageFor(p, ui2Ref.current, ui3Ref.current)), []);
+  const setPage = useCallback((p: Page) => setPageRaw(pageFor(p, ui2Ref.current)), []);
   // The member switched the look (the member menu): the page on screen moves to its home in the other look.
   useEffect(() => {
-    setPageRaw((p) => pageFor(p, ui2, ui3));
+    setPageRaw((p) => pageFor(p, ui2));
   }, [ui2, ui3]);
   /** Where you can get in shows one company's way in: ?p=getin&w=<company>. Home, the pipeline and a record open it (openWay). */
   const [wayCo, setWayCo] = useState<string | null>(() => (typeof window !== "undefined" && (place0.p === "getin" || place0.p === "warm") ? new URLSearchParams(window.location.search).get("w") : null));
@@ -3422,7 +3421,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const hrefOf = (p: ShellPage) => (p === "table" ? placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns }) : pageOnlyHref(p as Page));
   /** Pages and actions the top bar's search finds ("settings", "invite"): the rail's places, in the design's own names. */
   const searchPages = useMemo(
-    () => nav2.filter((it) => !it.gated && (!it.admin || view.admin)).map((it) => ({ key: it.key, label: ui3 && UI3_LABEL[it.key] ? UI3_LABEL[it.key] : it.label })),
+    // My Network is part of Warm Paths in the new design (owner, 2026-12-11): search finds Warm Paths once.
+    () => nav2.filter((it) => !it.gated && (!it.admin || view.admin) && !(ui3 && it.key === "network")).map((it) => ({ key: it.key, label: ui3 && UI3_LABEL[it.key] ? UI3_LABEL[it.key] : it.label })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [nav2.map((it) => `${it.key}:${it.label}:${it.gated ? 1 : 0}`).join(","), ui3, view.admin],
   );
@@ -3647,9 +3647,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         ? "home"
         : onScreen === "radar"
           ? "crystal"
-          : onScreen === "network"
-            ? "network"
-            : (onScreen === "warm" || onScreen === "getin")
+          : (onScreen === "warm" || onScreen === "getin" || onScreen === "network")
               ? "warm"
               : onScreen === "table" && recordType === "companies" && tab !== "hiring" && !!Companies2
                 ? "targets"

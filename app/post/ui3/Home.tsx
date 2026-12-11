@@ -490,7 +490,7 @@ export function Ui3Home() {
                   ))}
                 </ul>
                 <div className="findx">
-                  <button type="button" onClick={() => c.openPage("network")}>
+                  <button type="button" onClick={() => c.openPage("warm")}>
                     <span className="m-bignum" style={{ color: "var(--m-forest-ink)" }}>
                       {knownN ?? "·"}
                     </span>

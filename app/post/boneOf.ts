@@ -16,7 +16,7 @@ const BY_PAGE: Record<string, AddressWait> = {
   companies: { shape: "table", head: "Target Companies", pills: true },
   radar: { shape: "list", head: "Crystal Ball" },
   find: { shape: "cards", head: "Find", pills: true },
-  network: { shape: "cards", head: "My Network" },
+  network: { shape: "cards", head: "Warm Paths" },
   warm: { shape: "list", head: "Warm Paths" },
   people: { shape: "table", head: "People" },
   seats: { shape: "table", head: "Seats" },

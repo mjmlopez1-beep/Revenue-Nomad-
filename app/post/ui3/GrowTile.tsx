@@ -73,7 +73,7 @@ export function GrowTile({ preload }: { preload?: Tile }) {
         </p>
       )}
       <div className="gt-acts">
-        <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("network")} data-see-map>
+        <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("warm")} data-see-map>
           See your map
         </button>
         <button type="button" className="m-btn m-btn-secondary" onClick={openInviteKnown} data-invite-more>
