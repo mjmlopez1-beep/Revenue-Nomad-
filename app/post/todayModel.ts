@@ -158,13 +158,14 @@ export function roleTermsLine(cells: Record<string, { s: string; v?: unknown } |
  * `crystal` the companies in the member's Crystal Ball, said in its own sentence so the two numbers
  * never read as one. The plans' full sentence (OPENS_RULE) stays under the plans.
  */
-export function trialCardLine(daysLeft: number | null, opens: { left: number; of: number } | null | undefined, crystal = 0): string {
+export function trialCardLine(daysLeft: number | null, opens: { left: number; of: number } | null | undefined, crystal = 0, endLine?: string | null): string {
   const days = daysLeft && daysLeft > 0 ? daysLeft : TRIAL_DAYS;
   const of = opens?.of ?? TRIAL_OPENS_DAILY;
   const left = opens ? (opens.left <= 0 ? ` You have identified today's ${of}. ${of} more tomorrow.` : opens.left < of ? ` ${opens.left} left today.` : "") : "";
   const ball = crystal > 0 ? ` ${FEATURE_NAME} has found ${crystal === 1 ? "1 target company" : `${crystal.toLocaleString("en-US")} target companies`} for you.` : "";
   // Said once, plainly (the heading says the trial is on): days left only once some have passed.
-  const ends = days >= TRIAL_DAYS ? "" : days === 1 ? "It ends tomorrow. " : `${days} days left. `;
+  // With the trial's own end sentence (lib/trialEnd.ts trialEndLine), the one every screen says.
+  const ends = days >= TRIAL_DAYS ? "" : endLine ? `${endLine} ` : days === 1 ? "It ends tomorrow. " : `${days} days left. `;
   return `${ends}Identify up to ${of} target companies a day.${left}${ball}`;
 }
 /** The trial on Home, for a phone (the top bar's pill is in its More sheet there): "Close trial · 18 days left". Null off the trial. */

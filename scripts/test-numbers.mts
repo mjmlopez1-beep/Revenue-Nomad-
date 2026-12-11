@@ -189,10 +189,15 @@ async function main() {
   console.log("\n4. The trial's end (it ends today, a minute before midnight in the member's time)");
   const trialLines = (t: string) => t.split("\n").filter((l) => /trial/i.test(l) && /\b(ends?|left|last day|tomorrow)\b/i.test(l));
   const all = [...trialLines(homeT), ...trialLines(planT), ...trialLines(creditsT), ...trialLines(connT)];
-  check("Home says it ends today", /Your Close trial ends today\./.test(homeT), trialLines(homeT));
+  check("Home says it ends today, in the one sentence (lib/trialEnd.ts trialEndLine)", /Your Close trial ends today, [A-Z][a-z]+ \d+\./.test(homeT), trialLines(homeT));
   check("the menu says last day", /Close trial · last day/.test(connT), trialLines(connT));
-  check("Plan and billing says last day, ends today, and a plan chosen now is charged today", /last day/.test(planT) && /It ends today, [A-Z][a-z]+ \d+\./.test(planT) && /Your trial ends today, so a plan you choose now is charged today\./.test(planT), trialLines(planT));
-  check("Credits says Last day, ends today", /Last day\n/.test(creditsT) && /Ends today, [A-Z][a-z]+ \d+\. No card is asked/.test(creditsT), trialLines(creditsT));
+  check("Plan and billing says last day, ends today, and a plan chosen now is charged today", /last day/.test(planT) && /Your Close trial ends today, [A-Z][a-z]+ \d+\./.test(planT) && /Your Close trial ends today, [A-Z][a-z]+ \d+\. A plan you choose now is charged today/.test(planT), trialLines(planT));
+  check("Credits says Last day, ends today", /Last day\n/.test(creditsT) && /Your Close trial ends today, [A-Z][a-z]+ \d+\. No card is asked/.test(creditsT), trialLines(creditsT));
+  {
+    const one = (t: string) => t.match(/Your Close trial ends [^.]*\./)?.[0] ?? null;
+    const said = [one(homeT), one(planT), one(creditsT)];
+    check("Home, Plan and billing and Credits say the trial's end in the same sentence, day and date format", !!said[0] && said.every((x) => x === said[0]), said);
+  }
   check("no page says the trial ends tomorrow, on a later day or has a day left", !all.some((l) => /trial[^.]*\btomorrow\b|1 day left|\d+ days left|first charge is today/i.test(l)), all);
 
   console.log("\n5. Credits");

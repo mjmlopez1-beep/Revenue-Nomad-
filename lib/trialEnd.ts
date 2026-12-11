@@ -71,3 +71,22 @@ export function trialEnd(plan: { name?: string | null; trialEndsAt?: string | nu
   if (!n || n < 1) return null;
   return n === 1 ? { ...words(1, ""), left: "last day" } : words(n, "");
 }
+
+/**
+ * The one sentence for a trial's end (owner screenshot audit, 2026-12-11: Home said "ends in 3 days", Plan and billing
+ * "It ends on December 14", Credits "Ends on December 14", the plans sheet "ends on December 14"). Every screen that
+ * says when the trial ends in a sentence says it this way, with the day and how long is left:
+ *
+ *   "Your Close trial ends today, December 11."
+ *   "Your Close trial ends tomorrow, December 12."
+ *   "Your Close trial ends on December 14, in 3 days."
+ *
+ * `name` is the trial's name (lib/billing/rules.ts TRIAL_NAME). Null off the trial.
+ */
+export function trialEndLine(plan: Parameters<typeof trialEnd>[0], name: string, nowMs: number = Date.now(), tz: string = memberTimeZone()): string | null {
+  const e = trialEnd(plan, nowMs, tz);
+  if (!e) return null;
+  return `Your ${name} ends ${endsClause(e)}.`;
+}
+/** The part after "ends" in trialEndLine: "today, December 11", "tomorrow, December 12", "on December 14, in 3 days". */
+export const endsClause = (e: EndWords): string => (e.days <= 1 || !e.day ? e.whenDay : `${e.whenDay}, in ${e.days} days`);

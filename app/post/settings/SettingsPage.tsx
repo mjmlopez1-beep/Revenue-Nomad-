@@ -46,7 +46,7 @@ import { useGranola } from "../granolaClient";
 import { VOICE_PROMPT, VoicePrompt } from "../Voice";
 import { MySignature, useMySignature } from "../MySignature";
 import { CloseAccount, SignInActions, SignInLink } from "../Settings";
-import { openPlans } from "../Billing";
+import { endLine, openPlans } from "../Billing";
 import { alertOn } from "../getStarted";
 import { planLine } from "../navModel";
 import { CARD_LINE_MAX, CARD_CITY_MAX } from "../fractionalsModel";
@@ -1281,6 +1281,7 @@ function PlanSec() {
   return (
     <div className="st-body">
       <div className="st-col">
+        {p.name === "trial" && <p className="st-plan-end" data-trial-end>{endLine(p)}</p>}
         <div className="st-plans">
           {plans.map((x) => (
             <div key={x.k} className={`st-plan${cur === x.k ? " on" : ""}`}>

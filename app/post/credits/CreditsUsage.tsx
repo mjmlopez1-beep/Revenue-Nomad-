@@ -62,6 +62,7 @@ import {
   aiLeftShown,
   buyTopup,
   planDay,
+  endLine,
   useStripeReturn,
 } from "../Billing";
 import { useApp, stripGone } from "../shell/pages";
@@ -475,8 +476,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
                 )}
               </span>
               <span className="cnu-s">
-                Ends {trialEnd(plan)?.whenDay ?? planDay(plan.trialEndsAt)}. No card is asked. After that
-                you are on Free, unless you choose a plan.
+                {endLine(plan)} No card is asked. After that you are on Free, unless you choose a plan.
               </span>
             </>
           ) : plan.name === "pro" ? (
@@ -1071,7 +1071,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       </div>
       <p className="cnu-note">
         {plan.name === "trial"
-          ? `Your trial is the ${closeHidden() ? "Pro plan, Contracts" : planShow().soon.includes("proposals") ? "Close plan, Contracts" : "Close plan, proposals"} included. It ends on ${planDay(plan.trialEndsAt)}. Nothing to do: when it ends you are on Free, and no card is asked.`
+          ? `${endLine(plan)} Your trial is the ${closeHidden() ? "Pro plan, Contracts" : planShow().soon.includes("proposals") ? "Close plan, Contracts" : "Close plan, proposals"} included. Nothing to do: when it ends you are on Free, and no card is asked.`
           : plan.name === "pro"
             ? `${OPEN_LINE} ${plan.prices.proCredits} credits come with each paid month.`
             : "Free keeps earning, 1 list with the weekly email, median rates by function, and one Crystal Ball company a day."}

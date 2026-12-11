@@ -253,7 +253,7 @@ async function main() {
     check("trial end: further out, the day and the days left agree", far.days === 5 && far.when === "on December 14" && far.ends === "ends in 5 days" && far.left === "5 days left", far);
     check("trial end: off the trial there is none; without an end's time the server's count stands", TE.trialEnd({ name: "pro", trialEndsAt: end }, now, LA) === null && TE.trialEnd({ name: "trial", trialEndsAt: null, trialDaysLeft: 9 }, now, LA)?.left === "9 days left" && TE.trialEnd({ name: "trial", trialEndsAt: end, trialDaysLeft: 1 }, now, LA)?.ends === "ends today");
     const sites = ["app/post/Billing.tsx", "app/post/nudges.ts", "app/post/navModel.ts", "app/post/todayModel.ts", "app/post/credits/CreditsUsage.tsx", "app/post/settings/SettingsPage.tsx", "app/post/contracts/ContractsPage.tsx", "app/post/proposalsPage/ProposalsHome.tsx", "app/post/proposalsPage/EditorFrame.tsx"];
-    const own = sites.filter((f) => /trialDaysLeft (===|<=) 1 \?/.test(rd(f)) || !/trialEnd\(/.test(rd(f)));
+    const own = sites.filter((f) => /trialDaysLeft (===|<=) 1 \?/.test(rd(f)) || !/trialEnd(Line)?\(/.test(rd(f)));
     check("trial end: every screen takes its words from lib/trialEnd.ts (no screen words the day count itself)", own.length === 0, own);
     check("trial end: Plan and billing no longer says 'the first charge is today' beside another day", !/first charge is today/.test(rd("app/post/Billing.tsx")));
   }

@@ -25,7 +25,7 @@ import { resultsLine, resultsOf, resultsRec } from "@/lib/results";
 import { useKnown } from "../network/usePaths";
 import { TrialStarted } from "../Home";
 import { TrialEnded } from "../Today";
-import { ProWelcome, TrialSummaryCard } from "../Billing";
+import { ProWelcome, TrialSummaryCard, endLine } from "../Billing";
 import { kindLabel } from "../crystal/crystalModel";
 import { useCrystalClick } from "../CrystalOpen";
 import { useUi3Head } from "./head";
@@ -249,7 +249,7 @@ export function Ui3Home() {
         <Firsts me={me} pipe={pipe} />
 
         <TrialSummaryCard plan={me.plan} />
-        {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted m days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={data?.total || newN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
+        {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted m days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={data?.total || newN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         {hp.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={hp.onProSeen} /> : null}
 

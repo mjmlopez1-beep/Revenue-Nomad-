@@ -472,13 +472,13 @@ export function HomePage(p: HomeProps) {
  * Once, when the trial starts: how many target companies it identifies a day, what Crystal Ball has
  * found for them, and the way there. `m`: the new design's buttons (ui3 Home), the app's one button system there.
  */
-export function TrialStarted({ days, opens, crystal, radar, onSeen, m = false }: { days: number | null; opens?: { left: number; of: number }; crystal: number; radar: Go; onSeen: () => void; m?: boolean }) {
+export function TrialStarted({ days, opens, crystal, radar, onSeen, m = false, ends }: { days: number | null; opens?: { left: number; of: number }; crystal: number; radar: Go; onSeen: () => void; m?: boolean; ends?: string | null }) {
   return (
     <section className="td-trial hm-trialcard" aria-labelledby="hm-trialcard-h">
       <p className="td-trial-h" id="hm-trialcard-h">
         Your {TRIAL_DAYS}-day trial is on.
       </p>
-      <p>{trialCardLine(days, opens, crystal)}</p>
+      <p>{trialCardLine(days, opens, crystal, ends)}</p>
       <div className="td-acts">
         <GoLink to={{ href: radar.href, go: () => (onSeen(), radar.go()) }} className={m ? "m-btn m-btn-primary m-btn-sm" : "btn btn-pine"}>
           {crystal > 0 ? `See ${crystal === 1 ? "it" : "them"} in ${FEATURE_NAME}` : `Open ${FEATURE_NAME}`}
