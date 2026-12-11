@@ -1,18 +1,19 @@
 "use client";
 
 /**
- * Your strongest warm paths, first on My Network (lib/grow.ts growMap; owner, 2026-12-11: "the relationship map is
+ * Your strongest warm paths, the body of Warm Paths (lib/grow.ts growMap; owner, 2026-12-11: "the relationship map is
  * very ugly. It's just a long scroll of companies. We need to clean that up and only show the stuff that's important").
+ * My Network and Warm Paths are one page now (owner, 2026-12-11: "why are there two pages doing the same thing?"): the
+ * counts and the invite moved up into the page's network strip (Network.tsx NetStrip), so this is the list alone.
  *
- *   - One line of real counts: warm paths (the one number the sidebar, Home's tile, Warm Paths and the weekly email show,
- *     lib/paths/layers.ts) and the fractionals you know on Merlin. People you know is the page's own line above it.
  *   - The top STRONG_MAX warm paths, ranked by the strength of the path first (Connected on Merlin, then You know them,
  *     then Their line of sight), then by how well the company fits the member's ideal client (lib/growCore.ts buildMap).
- *     Each row: the company's tile and name, "via <person>, <how>", one strength chip and one secondary action. Fewer
- *     paths show what exists, never empty slots. See all N warm paths goes to Warm Paths, which lists every one.
- *   - Beside the list on a wide screen, those same few drawn small: you in the middle, the person in between, the company
+ *     Each row: the company's tile and name, "via <person>, <how>", one strength chip and one action. The first row's
+ *     action is the page's one lime button: the next thing to do. Fewer paths show what exists, never empty slots.
+ *   - See all N warm paths opens every one in place, in the same order and the same rows, with a filter by strength
+ *     and a sort. Under it, every company that fits, warm or not (Every way in, the old Warm Paths list).
+ *   - Beside the list on a wide screen, the top few drawn small: you in the middle, the person in between, the company
  *     outside, solid for Connected on Merlin, light for You know them, dashed for Their line of sight. A phone drops it.
- *   - Invite a fractional: the people they know become warm paths once they join and connect.
  *
  * Nothing sends by itself: Ask <First> opens a message the member edits and sends with their own tap; a line-of-sight
  * ask never says who. A company still locked is described (industry, size), never named. Invite <First> to make this
@@ -22,8 +23,10 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { MapView } from "@/lib/grow";
 import { SIGHT_MAP_LINE, linkAsk, linkHow, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
 import type { GrowNote } from "@/lib/grow";
-import { LAYER_WORDS, type WarmLayer } from "@/lib/paths/types";
-import { loadGrowMap, loadGrowNote, openInviteKnown, sendInvite } from "../growStore";
+import { LAYER_WORDS, WARM_OPENS, type WarmLayer } from "@/lib/paths/types";
+import { everyWayWords } from "@/lib/countRules";
+import { loadGrowMap, loadGrowNote, sendInvite } from "../growStore";
+import { onPathsChanged } from "../network/usePaths";
 import { FavorCard } from "./JourneyInvite";
 import { takeOpenedGrow, useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
@@ -49,20 +52,24 @@ export interface GrowMapRead {
  * Your map's read, started by the page that shows the map (My Network) together with its own, so the page draws once,
  * the map in its place, when both are here: never the page without the map and then the map pushing it down.
  */
-export function useGrowMap(): GrowMapRead {
+export function useGrowMap(): GrowMapRead & { refresh: () => void } {
   const [s, setS] = useState<{ m: MapView | null; err: string | null }>({ m: null, err: null });
   const [ask, setAsk] = useState(0);
   useEffect(() => {
     let live = true;
     void loadGrowMap().then((r) => {
       if (!live) return;
-      setS("error" in r ? { m: null, err: r.error } : { m: r, err: null });
+      // A quiet read again (a source added on the page) keeps the map on screen if it fails: never a map that is there and then gone.
+      setS((was) => ("error" in r ? (was.m && ask > 0 ? was : { m: null, err: r.error }) : { m: r, err: null }));
     });
     return () => {
       live = false;
     };
   }, [ask]);
-  return useMemo(() => ({ ...s, retry: () => (setS({ m: null, err: null }), setAsk((n) => n + 1)) }), [s]);
+  // A file brought in or removed on this page (the network strip's Connect): the warm paths are read again at once, the
+  // list staying on screen until the new one is here (journey step 2: the payoff shows where the work was done).
+  useEffect(() => onPathsChanged(() => setAsk((n) => n + 1)), []);
+  return useMemo(() => ({ ...s, retry: () => (setS({ m: null, err: null }), setAsk((n) => n + 1)), refresh: () => setAsk((n) => n + 1) }), [s]);
 }
 
 /** Someone the member knows at a company (My Network's own list): their name and how, e.g. "decision maker there". */
@@ -78,9 +85,16 @@ interface Path {
   act: { label: string; short?: string; aria: string; run: () => void; ask?: boolean; nudge?: boolean };
 }
 
-export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; who?: WhoAt; onDraft?: (companyId: string) => void; onConnect?: () => void }) {
+/** Filter the full list by the strength of the path; sort it strongest first (the map's own order) or by name. */
+type LayerPick = WarmLayer | "all";
+type SortPick = "strong" | "name";
+
+export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { read: GrowMapRead; who?: WhoAt; onDraft?: (companyId: string) => void; onConnect?: () => void; /** Every company that fits, warm or not (Every way in). */ onEvery?: () => void; /** How many that is, for its button. */ every?: number | null }) {
   const c = useApp();
   const { m, err } = read;
+  const [all, setAll] = useState(false);
+  const [layer, setLayer] = useState<LayerPick>("all");
+  const [sort, setSort] = useState<SortPick>("strong");
   const [fr, setFr] = useState<{ f: MapFr; say?: string } | null>(null);
   const [nudge, setNudge] = useState<MapNudge | null>(null);
   useEffect(() => {
@@ -109,9 +123,8 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
   const frById = new Map(m.frs.map((x) => [x.id, x]));
   const byId = new Map(m.cos.map((x) => [x.id, x]));
   const openCo = (co: MapCo) => c.openCompany(co.id);
-  const goWarm = () => c.openPage("warm");
 
-  const paths: Path[] = strongest(m.cos).map((co) => {
+  const pathOf = (co: MapCo): Path => {
     const name = co.name ?? co.about;
     if (co.layer === 2) {
       const f = co.via.map((id) => frById.get(id)).find((x): x is MapFr => !!x);
@@ -132,7 +145,8 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
     const x = m.nudges.find((y) => y.co === co.id);
     if (x) return { co, name, mid: x.first, via: `via ${x.first}, someone you know there`, act: { label: `Invite ${x.first}`, short: "Invite", aria: nudgeWords(x.first), run: () => setNudge(x), nudge: true } };
     return { co, name, mid: null, via: co.know > 1 ? `via ${n(co.know)} people you know there` : "via someone you know there", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
-  });
+  };
+  const paths: Path[] = strongest(m.cos).map(pathOf);
   const more = Math.max(0, k.paths - paths.length);
 
   // Nothing yet: one clear next step.
@@ -143,63 +157,106 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
           No warm paths yet
         </h2>
         <p className="gw-note">Connect Google or upload your LinkedIn connections to see who you know.</p>
-        {onConnect && (
-          <button type="button" className="m-btn m-btn-primary gp-go" onClick={onConnect} data-empty-connect>
-            <Ic n="plus" />
-            Connect your network
-          </button>
+        {/* On Free, the payoff before the work: a company you have a warm path into opens with no credit. */}
+        {!c.me.openAll && !c.me.proOpens && (
+          <p className="gw-note" data-warm-opens>
+            {WARM_OPENS.line}
+          </p>
         )}
+        <div className="nm-acts">
+          {onConnect && (
+            <button type="button" className="m-btn m-btn-primary gp-go" onClick={onConnect} data-empty-connect>
+              <Ic n="plus" />
+              Connect your network
+            </button>
+          )}
+          {onEvery && (
+            <button type="button" className="m-btn m-btn-ghost gp-every" onClick={onEvery}>
+              <span data-every-way={every ?? undefined}>{every != null ? everyWayWords(every) : "Every way in"}</span>
+              <Ic n="arrow" />
+            </button>
+          )}
+        </div>
       </section>
     );
 
+  // Every warm path, in the map's own order (strongest path first, then fit), filtered by strength and sorted as picked.
+  const layersHere = LAYERS.filter((l) => m.cos.some((x) => x.layer === l));
+  const full = all
+    ? m.cos
+        .filter((x) => layer === "all" || x.layer === layer)
+        .slice()
+        .sort((a, b) => (sort === "name" ? (a.name ?? a.about).localeCompare(b.name ?? b.about) : 0))
+        .map(pathOf)
+    : [];
+  const shown = all ? full : paths;
+  const row = (p: Path, i: number) => (
+    <li key={p.co.id} className="gp-row" data-path-row data-layer={p.co.layer}>
+      <span className="gp-rank" aria-hidden="true">
+        {i + 1}
+      </span>
+      <button type="button" className="gp-co" onClick={() => openCo(p.co)} data-co-row={p.co.locked ? "locked" : "named"}>
+        <CoTile co={p.co} />
+        <span className="gp-t">
+          <b>
+            <span className="gp-name">{p.name}</span>
+            {p.co.isNew && <span className="gm-new">New</span>}
+          </b>
+          <span className="gp-via">{p.via}</span>
+        </span>
+      </button>
+      <span className={`gp-chip l${p.co.layer}`}>{LAYER_WORDS[p.co.layer]}</span>
+      {/* The first row's action is the page's one main action (lime): the strongest way in, the next thing to do. */}
+      <button type="button" className={`m-btn ${i === 0 ? "m-btn-primary" : "m-btn-secondary"} gp-act`} onClick={p.act.run} aria-label={p.act.aria} {...(p.act.ask ? { "data-ask-intro": true } : {})} {...(p.act.nudge ? { "data-nudge": true } : {})}>
+        <span className="gp-long">{p.act.label}</span>
+        {p.act.short && <span className="gp-short">{p.act.short}</span>}
+      </button>
+    </li>
+  );
+
   return (
     <section className="gp" aria-labelledby="gp-h" data-grow-map="ready">
-      <p className="gp-sum" data-map-counts>
-        <span>
-          <b data-n="paths">{n(k.paths)}</b> {k.paths === 1 ? "warm path" : "warm paths"}
-        </span>
-        <span>
-          <b data-n="fractionals">{n(k.fractionals)}</b> {k.fractionals === 1 ? "fractional you know on Merlin" : "fractionals you know on Merlin"}
-        </span>
-        {k.newWeek > 0 && (
-          <span className="gp-up">
-            <b data-n="week">+{n(k.newWeek)}</b> this week
-          </span>
-        )}
-      </p>
-
       <div className={`gp-grid${paths.length ? "" : " one"}`}>
         <div className="m-panel gp-panel gp-list">
           <h2 className="m-h2" id="gp-h">
-            Your strongest warm paths
+            {all ? `All your warm paths (${n(k.paths)})` : "Your strongest warm paths"}
           </h2>
           {paths.length ? (
             <>
-              <p className="gp-why">Strongest path first, then the companies that fit you best.</p>
-              <ol className="gp-rows" data-strong-rows={paths.length}>
-                {paths.map((p, i) => (
-                  <li key={p.co.id} className="gp-row" data-path-row data-layer={p.co.layer}>
-                    <span className="gp-rank" aria-hidden="true">
-                      {i + 1}
-                    </span>
-                    <button type="button" className="gp-co" onClick={() => openCo(p.co)} data-co-row={p.co.locked ? "locked" : "named"}>
-                      <CoTile co={p.co} />
-                      <span className="gp-t">
-                        <b>
-                          <span className="gp-name">{p.name}</span>
-                          {p.co.isNew && <span className="gm-new">New</span>}
-                        </b>
-                        <span className="gp-via">{p.via}</span>
-                      </span>
-                    </button>
-                    <span className={`gp-chip l${p.co.layer}`}>{LAYER_WORDS[p.co.layer]}</span>
-                    <button type="button" className="m-btn m-btn-secondary gp-act" onClick={p.act.run} aria-label={p.act.aria} {...(p.act.ask ? { "data-ask-intro": true } : {})} {...(p.act.nudge ? { "data-nudge": true } : {})}>
-                      <span className="gp-long">{p.act.label}</span>
-                      {p.act.short && <span className="gp-short">{p.act.short}</span>}
-                    </button>
-                  </li>
-                ))}
+              {all ? (
+                <div className="gp-tools" data-all-paths={full.length}>
+                  <div className="m-fchips" role="group" aria-label="Show">
+                    {(["all", ...layersHere] as LayerPick[]).map((l) => (
+                      <button key={l} type="button" className="m-fchip" aria-pressed={layer === l} onClick={() => setLayer(l)}>
+                        {l === "all" ? "All" : LAYER_WORDS[l]} ({n(l === "all" ? m.cos.length : m.cos.filter((x) => x.layer === l).length)})
+                      </button>
+                    ))}
+                  </div>
+                  <label className="m-select gp-sort">
+                    Sort:
+                    <select value={sort} onChange={(e) => setSort(e.target.value as SortPick)} aria-label="Sort">
+                      <option value="strong">Strongest first</option>
+                      <option value="name">Company name</option>
+                    </select>
+                  </label>
+                </div>
+              ) : (
+                <p className="gp-why">Strongest path first, then the companies that fit you best.</p>
+              )}
+              <ol className="gp-rows" {...(all ? {} : { "data-strong-rows": paths.length })}>
+                {shown.map(row)}
               </ol>
+              {all && m.more > 0 && (
+                <p className="gp-why" data-more-paths={m.more}>
+                  Plus {n(m.more)} more, counted above. These are your strongest {n(m.cos.length)}.
+                </p>
+              )}
+              {/* The rest of the count: warm paths at companies still locked for the member, never listed by name. */}
+              {all && k.held > 0 && (
+                <p className="gp-why" data-held-more={k.held}>
+                  {k.held === 1 ? "1 more is at a company you haven't opened yet." : `${n(k.held)} more are at companies you haven't opened yet.`}
+                </p>
+              )}
             </>
           ) : (
             <p className="gw-note" data-held>
@@ -211,9 +268,18 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
               Some lines of sight are still coming in. Look again soon.
             </p>
           )}
-          <button type="button" className="m-btn m-btn-secondary gp-all" onClick={goWarm} data-see-all>
-            {seeAllWords(k.paths)}
-          </button>
+          {paths.length > 0 && k.paths > paths.length && (
+            <button type="button" className="m-btn m-btn-secondary gp-all" onClick={() => (setAll(!all), setLayer("all"))} aria-expanded={all} data-see-all>
+              {all ? `Show your top ${paths.length}` : seeAllWords(k.paths)}
+            </button>
+          )}
+          {onEvery && (
+            <button type="button" className="m-btn m-btn-ghost gp-every" onClick={onEvery}>
+              {/* Every company that fits, warm or not: a different count from the warm paths, and the button says so (QA audit DATA-6). */}
+              <span data-every-way={every ?? undefined}>{every != null ? everyWayWords(every) : "Every way in"}</span>
+              <Ic n="arrow" />
+            </button>
+          )}
         </div>
 
         {paths.length > 0 && (
@@ -236,23 +302,6 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
             {paths.some((p) => p.co.layer === 3) && <p className="gp-why" data-sight-line>{LAYER_WORDS[3]}: {SIGHT_MAP_LINE}</p>}
           </div>
         )}
-      </div>
-
-      <div className="m-panel gp-invite" data-invite-strip>
-        {m.frs.length > 0 && (
-          <span className="gp-avs" aria-hidden="true">
-            {m.frs.slice(0, 5).map((f) => (
-              <Av key={f.id} name={f.name} s={36} />
-            ))}
-          </span>
-        )}
-        <span className="gp-inv-t">
-          <b>{k.fractionals ? `${n(k.fractionals)} ${k.fractionals === 1 ? "fractional you know is" : "fractionals you know are"} on Merlin` : "Invite the fractionals you know"}</b>
-          <span>Each one who joins adds the companies they've worked with to your warm paths.</span>
-        </span>
-        <button type="button" className="m-btn m-btn-secondary gp-inv-go" onClick={openInviteKnown} data-invite-more>
-          Invite a fractional
-        </button>
       </div>
 
       {fr && <FrSheet f={fr.f} say0={fr.say} cos={byId} onClose={() => setFr(null)} onCo={(co) => (setFr(null), openCo(co))} />}

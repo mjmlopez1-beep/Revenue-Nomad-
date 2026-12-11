@@ -3,23 +3,25 @@
 import { PageShell } from "./frames";
 
 /**
- * My Network in the new design (find-design/v5, rounds 7 to 9): "Your network in motion." The four
- * summary cards are filters (business opportunities, decision makers, former clients, fellow
- * fractionals); Opportunities, All contacts and Companies; quick filters (Hiring now in gold,
- * Emerging demand in purple, Strong, Fading) and the sources menu; one row a person with the
- * evidence of how the member knows them and when they last connected (only facts Merlin has: their
- * own imported contacts, their mail and calendar metadata when Google is connected, messages on
- * Merlin, a fellow member, their own seats), the company and its demand, and one action chosen by
- * the situation (Request an intro, Discuss opportunity, Reconnect). Every action opens the drafted
- * note in the member's own voice (MoveNote's NoteSheet: who, why now, the shared history); nothing
- * goes out without their tap. Beside it, the relationships worth nurturing. Both sit in one quiet section under
- * Your strongest warm paths, closed until the member opens it (owner, 2026-12-11: only what matters on this page; the
- * counts line and the ranked list say what the four cards and the next move said, and Home has the next move).
+ * Warm Paths' first view (owner, 2026-12-11: "why are there two pages doing the same thing?"). My Network and Warm Paths
+ * are one page, Warm Paths, with one outcome: the member picks a company they can get into and acts on it. Their
+ * network is the means, not a place of its own. Top to bottom:
+ *
+ *   1. The network strip (NetStrip): one or two lines. How many warm paths and people they know, each source (Google,
+ *      the LinkedIn connections file, a contacts file, fractionals on Merlin) connected or with its Connect, and Invite a
+ *      fractional. Adding a source reads the warm paths again on this page, so the count moves where the work was done.
+ *   2. Your strongest warm paths (GrowMap.tsx): the top five, ranked, one action a row, the first one lime; See all N
+ *      warm paths opens every one in place; Every way in (every company that fits, warm or not) under it.
+ *   3. What Warm.tsx hands in: the warm paths at locked companies (LockedWays) and, with no warm path yet, the past
+ *      fractionals Merlin knows at companies that fit.
+ *   4. People you know (N), closed until opened: the people list (Opportunities, People you know, Companies on Merlin,
+ *      quick filters, sources, one action a person: Request an intro, Discuss opportunity, Reconnect) and the
+ *      relationships worth nurturing. Every action opens the drafted note in the member's own voice (MoveNote's
+ *      NoteSheet: who, why now, the shared history); nothing goes out without their tap.
  *
  * The relationship band shows only where Merlin derives one (Google or messages); nothing is shown
  * for a contacts file alone. Never another member's network: only the member's own sources.
  */
-import { HowThis } from "../HowThis";
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLayer } from "../ui";
 import dynamic from "next/dynamic";
@@ -29,15 +31,17 @@ import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
-import { awayAct, loadKnown, useKnown } from "../network/usePaths";
+import { awayAct, loadKnown, useKnown, usePaths } from "../network/usePaths";
+import { openInviteKnown } from "../growStore";
+import { startGoogle } from "../network/Network";
+import type { SourceKey } from "../network/ConnectPanel";
 import { ListFailed } from "../loadState";
 import { loadPipeline, markAsSent, pipelineAct } from "../pipelineStore";
 import { defaultSeeds } from "../find/lookalikes";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
-import { knownCount, setWarmFocus, useTargets, useWarmShared, warmPathCount, type TRow } from "./data";
+import { knownCount, setWarmFocus, useTargets, useWarmShared, type TRow } from "./data";
 import { knownLine, type PeopleCount } from "@/lib/countRules";
-import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, RowMenu, Wait } from "./parts";
 import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, relOfWarmth, tintOf, type RelBand } from "./model";
@@ -139,23 +143,39 @@ export function oppLine(n: number, fn: string | null): string {
   return `No opportunities yet: none of the people you know is at a company hiring${fn ? ` in ${fn}` : ""} now or showing demand. One shows here when a company they work at posts a fractional role or starts to show demand.`;
 }
 
-export function Ui3Network() {
+/** What Warm Paths hands its first view: the way to every company that fits, and its own parts for this page. */
+export interface WarmHomeProps {
+  /** Every way in: every company that fits, warm or not (the old Warm Paths list), and how many. */
+  onEvery: () => void;
+  every: number | null;
+  /** The warm paths at locked companies (Warm.tsx LockedWays); `lime` says whether its open button is the page's one lime. */
+  locked?: (lime: boolean) => ReactNode;
+  /** With no warm path yet: the past fractionals Merlin knows at companies that fit (Warm.tsx). */
+  past?: ReactNode;
+  lede?: ReactNode;
+}
+
+export function WarmHome({ onEvery, every, locked, past, lede }: WarmHomeProps) {
   const c = useApp();
   const me = c.me;
-  useUi3Head([{ label: "Explore" }], "My Network");
+  useUi3Head([{ label: "Explore" }], "Warm Paths");
   useClayBack();
   const toast = useToast();
   const k = useKnown();
-  const net = useNetwork().view;
+  const netS = useNetwork();
+  const net = netS.view;
   const t = useTargets();
-  const warm = useWarmShared().data;
+  const warmS = useWarmShared();
+  const warm = warmS.data;
+  const pathsNow = usePaths();
   // Your map's read starts with the page's own and the page waits for both (see the loading below).
   const map = useGrowMap();
   const [grp, setGrp] = useState<Grp | null>(null);
   const [tabSet, setTab] = useState<Tab | null>(null);
   const [qf, setQf] = useState<QF | null>(null);
   const [src, setSrc] = useState<Src | null>(null);
-  const [importing, setImporting] = useState(false);
+  // Connect your network, at one source when the strip named it (Google goes straight to its consent screen where it can).
+  const [importing, setImporting] = useState<SourceKey | true | false>(false);
   const [sort, setSort] = useState<"due" | "recent" | "name">("due");
   const [sel, setSel] = useState<string | null>(null);
   // The people list and the nurture list start closed under Your strongest warm paths (owner, 2026-12-11).
@@ -280,91 +300,65 @@ export function Ui3Network() {
   };
   const popP = pop ? people.find((x) => x.p.key === pop.key) ?? null : null;
 
-  const importer = importing ? <ImportPicker onClose={() => setImporting(false)} /> : null;
+  const importer = importing ? <ImportPicker onClose={() => setImporting(false)} start={importing === true ? undefined : importing} backLabel="Back to Warm Paths" /> : null;
   // Loading, error, empty and ready kept apart (trust audit, 2026-12-04): its counts match people to the whole table, so
   // they wait for it too; a failed read says so with Try again, never "Your contacts aren't here yet".
   // Your map waits with them (owner, 2026-12-11: "the page loads, there's like 4 tiles with numbers and a bunch of text, and
   // then it disappears and turns into a relationship map"): the page draws once, the map first, in the shape the bones drew.
   // Nobody brought in and no warm path either: Your strongest warm paths says the one next step (Connect your network).
   const noPaths = !!map.m && !map.m.counts.paths;
-  // The head's Connect your network is the page's lime while people are here and Your strongest warm paths has none of
-  // its own (no warm path yet: its empty card leads). Nothing in the folded section is lime.
-  const headLime = people.length > 0 && !noPaths;
   const knownWait = (!k.known && !k.off && !k.failed) || c.waiting;
   const mapWait = !map.m && !map.err;
-  if (knownWait || mapWait)
+  // Warm Paths' own list (the locked companies, the past fractionals) and the warm-path count wait with them: the page
+  // draws once, in the shape the bones drew, never a strip that fills in or a panel that pushes the list down.
+  const warmWait = (!warm && !warmS.off && !warmS.failed) || !pathsNow.ready;
+  if (knownWait || mapWait || warmWait)
     return (
       <PageShell template="list">
-        {c.waiting && c.fullFailed ? <ListFailed what="Your network" retry={c.fullFailed} /> : <Wait big line="Reading who you know" shape="network" head="My Network" retry={knownWait ? null : map.retry} />}
+        {c.waiting && c.fullFailed ? <ListFailed what="Your warm paths" retry={c.fullFailed} /> : <Wait big line="Finding your warm paths" shape="network" head="Warm Paths" retry={knownWait || warmWait ? null : map.retry} />}
       </PageShell>
     );
   if (k.failed && !k.known)
     return (
       <PageShell template="list">
-        <ListFailed what="Your network" retry={() => void loadKnown(true)} />
+        <ListFailed what="Who you know" retry={() => void loadKnown(true)} />
       </PageShell>
     );
+  // The one lime on the page: the strongest path's own action while there is one to act on, else the locked companies' Open.
+  const rowLime = !!map.m && map.m.cos.length > 0;
+  const peopleN = knownCount(k.known) ?? people.length;
+  const goo = net?.google ?? null;
+  const openFold = () => {
+    setFolded(false);
+    setTimeout(() => document.getElementById("nw-fold")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+  };
 
   return (
     <PageShell template="list" className="u3-nw" onClick={() => pop && setPop(null)}>
       {importer}
       <div className="u3-wrap">
-        <Band
-          title="My Network"
-          lede={people.length ? <span data-nw-summary>{netSummaryOf(people, cos.length, googleAdded(net), k.known?.count ?? null)}</span> : "The relationships that can grow your practice."}
-          extra={
-            // One action in the head (Figma "Relationship map" 20:7). It is the page's lime only while nothing else is:
-            // with nobody here yet the empty state's own Connect your network leads, and so does an empty list's. With no
-            // warm path and nobody yet, Your strongest warm paths says it once, so the head says nothing.
-            !people.length && noPaths ? undefined : (
-              <div className="nw-head1">
-                <button type="button" className={`m-btn ${headLime ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} onClick={() => setImporting(true)}>
-                  <Ic n="plus" />
-                  Connect your network
-                </button>
-              </div>
-            )
-          }
+        <Band title="Warm Paths" lede={lede ?? (noPaths ? "See which companies you can get into through people you know." : "Pick a company you can get into, then ask for the intro.")} />
+
+        <NetStrip
+          paths={pathsNow.view?.warm?.paths ?? map.m?.counts.paths ?? 0}
+          week={map.m?.counts.newWeek ?? 0}
+          people={peopleN}
+          fractionals={map.m?.counts.fractionals ?? 0}
+          google={netS.off || !net ? null : !goo ? "off" : goo.status === "reconnect" ? "reconnect" : "on"}
+          googleReady={!!net?.configured}
+          linkedin={!!pathsNow.view?.linkedin}
+          csv={!!pathsNow.view?.csv}
+          onPeople={peopleN > 0 && people.length > 0 ? openFold : undefined}
+          onConnect={(x) => (x === "google" && net?.configured && (!goo || goo.status === "reconnect") ? startGoogle() : setImporting(x))}
         />
 
-        <GrowMap read={map} who={whoAt} onDraft={draftAt} onConnect={() => setImporting(true)} />
+        <GrowMap read={map} who={whoAt} onDraft={draftAt} onConnect={() => setImporting(true)} onEvery={onEvery} every={every} />
 
-        {!people.length && noPaths ? null : !people.length ? (
-          <section className="m-panel nw-empty-p">
-            <div className="nw-empty-art">
-              <Art name="bridgeCamps" />
-            </div>
-            <div>
-              {k.known?.locked && warmPathCount(warm, k.known.locked) ? (
-                // Everyone the member brought in is at a company still locked for them (owner beta 2026-12-04): said so, never "aren't here yet".
-                <>
-                  <h2 className="m-h3" data-nw-locked={warmPathCount(warm, k.known.locked)} data-warm-count={warmPathCount(warm, k.known.locked)}>
-                    {/* The one warm-path count (model.ts warmPathCount: Home, the nav, Warm Paths and the import show it too). */}
-                    {warmPathCount(warm, k.known.locked) === 1 ? "You have a warm way in at 1 company through people you know." : `You have a warm way in at ${warmPathCount(warm, k.known.locked).toLocaleString("en-US")} companies through people you know.`}
-                  </h2>
-                  <p className="m-sub">Open {warmPathCount(warm, k.known.locked) === 1 ? "it" : "them"} on Warm Paths to see who.</p>
-                </>
-              ) : (
-                <>
-                  <h2 className="m-h3">Your contacts aren't here yet.</h2>
-                  <p className="m-sub">See who you know at each company. Only you see it.</p>
-                  <HowThis>Connect your Google contacts and calendar, or add a contacts file. Merlin shows who you know at each company, how you know them, and when you last spoke.</HowThis>
-                </>
-              )}
-              <div className="nm-acts">
-                <button type="button" className={`m-btn ${k.known?.locked ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => setImporting(true)}>
-                  <Ic n="plus" />
-                  Connect your network
-                </button>
-                <button type="button" className={`m-btn ${k.known?.locked ? "m-btn-primary" : "m-btn-ghost"}`} onClick={() => c.openPage("warm")}>
-                  {k.known?.locked ? "Open them on Warm Paths" : "Warm Paths"}
-                  <Ic n="arrow" />
-                </button>
-              </div>
-            </div>
-          </section>
-        ) : (
-          <section className="nw-fold" data-nw-fold={folded ? "closed" : "open"}>
+        {locked?.(!rowLime)}
+        {noPaths && past}
+
+        {people.length > 0 && (
+          <section className="nw-fold" id="nw-fold" data-nw-fold={folded ? "closed" : "open"}>
             <button type="button" className="m-btn m-btn-secondary nw-fold-t" aria-expanded={!folded} aria-controls="nw-fold-b" onClick={() => setFolded(!folded)} data-nw-fold-toggle>
               People you know ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
               <Ic n="down" />
@@ -372,6 +366,9 @@ export function Ui3Network() {
             {!folded && (
             <div className="nw-grid" id="nw-fold-b">
               <section className="nw-main">
+                <p className="m-sub nw-sum" data-nw-summary>
+                  {netSummaryOf(people, cos.length, googleAdded(net), k.known?.count ?? null)}
+                </p>
                 <div className="tg-bar">
                   <div className="m-tabs" role="tablist" aria-label="Lists">
                     {(
@@ -739,3 +736,90 @@ function RelPop({ x, at, clientCos, byId, onClose }: { x: Person; at: { x: numbe
   );
 }
 
+
+/**
+ * The network strip: the means to more warm paths, in one or two lines, never a panel of numbers. The counts (the one
+ * warm-path number the sidebar shows, the people the member knows, new this week), each source connected or with its
+ * Connect, and Invite a fractional. Nothing here is lime: the page's one main action is the strongest path's.
+ */
+export function NetStrip({
+  paths,
+  week,
+  people,
+  fractionals,
+  google,
+  googleReady,
+  linkedin,
+  csv,
+  onPeople,
+  onConnect,
+}: {
+  paths: number;
+  week: number;
+  people: number;
+  fractionals: number;
+  /** Google on this Merlin: connected, needs a reconnect, not connected; null where Google is not on for Merlin. */
+  google: "on" | "reconnect" | "off" | null;
+  googleReady: boolean;
+  linkedin: boolean;
+  csv: boolean;
+  onPeople?: () => void;
+  onConnect: (k: SourceKey) => void;
+}) {
+  const num = (x: number) => x.toLocaleString("en-US");
+  const src: { k: SourceKey; name: string; on: boolean; add: string }[] = [
+    // Google only where it can be connected on this Merlin (or already is).
+    ...(google && (google !== "off" || googleReady) ? [{ k: "google" as const, name: "Google", on: google === "on", add: google === "reconnect" ? "Reconnect Google" : "Connect Google" }] : []),
+    { k: "linkedin", name: "LinkedIn connections", on: linkedin, add: "Add your LinkedIn connections" },
+    { k: "csv", name: "Contacts file", on: csv, add: "Add a contacts file" },
+  ];
+  return (
+    <section className="m-panel ws-strip" aria-label="Your network" data-net-strip data-map-counts data-warm-count={paths}>
+      <p className="ws-l1">
+        <span>
+          <b data-n="paths">{num(paths)}</b> {paths === 1 ? "warm path" : "warm paths"}
+        </span>
+        {onPeople ? (
+          <button type="button" className="ws-link" onClick={onPeople} data-strip-people>
+            <b data-n="people">{num(people)}</b> {people === 1 ? "person you know" : "people you know"}
+          </button>
+        ) : (
+          <span>
+            <b data-n="people">{num(people)}</b> {people === 1 ? "person you know" : "people you know"}
+          </span>
+        )}
+        <span>
+          <b data-n="fractionals">{num(fractionals)}</b> {fractionals === 1 ? "fractional you know on Merlin" : "fractionals you know on Merlin"}
+        </span>
+        {week > 0 && (
+          <span className="gp-up">
+            <b data-n="week">+{num(week)}</b> this week
+          </span>
+        )}
+      </p>
+      <ul className="ws-src" aria-label="Where your warm paths come from">
+        {src.map((x) => (
+          <li key={x.k} data-src={x.k} data-on={x.on ? "1" : "0"}>
+            {x.on ? (
+              <span className="ws-on">
+                <Ic n="check" />
+                {x.name}
+              </span>
+            ) : (
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => onConnect(x.k)}>
+                <Ic n="plus" />
+                {x.add}
+              </button>
+            )}
+          </li>
+        ))}
+        <li data-src="fractionals">
+          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={openInviteKnown} data-invite-more>
+            <Ic n="team" />
+            Invite a fractional
+          </button>
+        </li>
+      </ul>
+    </section>
+  );
+}

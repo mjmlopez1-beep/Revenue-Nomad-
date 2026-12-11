@@ -566,7 +566,7 @@ html[data-skin="merlin"], html[data-skin="merlin"] .ui3 { --earn: #8db04b; }
 .ui3[data-skin="merlin"] :is(.u3-acts .ws-add, :is(.op, .m-rowact) .m-btn-primary, .u3p .nw-hacts .m-btn-primary):hover { background: var(--m-quiet-hover); }
 .ui3[data-skin="merlin"] :is(
   .intro-ask .m-btn-primary,                                   /* every "Find X on LinkedIn" and its Copy, a row's action */
-  .u3p .wp-locked .m-btn-primary, .u3p .wp-sum-acts .m-btn-primary, /* Warm Paths: the selected path's draft is the one */
+  .u3p .wp-sum-acts .m-btn-primary,                            /* Warm Paths: the selected path's draft is the one (its locked companies' Open is lime only when it is the view's one: Warm.tsx LockedWays) */
   .u3p .gt .gt-acts .m-btn-primary,                            /* Home: your map; the next step owns the view */
   .u3p:has(.h-first .nm-acts .m-btn-primary) .nextmove .nm-acts .m-btn-primary,
   .w3-gate .m-btn-primary,                                     /* Contracts: the plan gate; the page's own step is the one */
@@ -574,7 +574,7 @@ html[data-skin="merlin"], html[data-skin="merlin"] .ui3 { --earn: #8db04b; }
 ), html[data-skin="merlin"] :is(
   .intro-ask .btn.btn-pine, .rt-ask-form .btn.btn-pine, .al-d-acts .btn.btn-pine, .ui3 .w3 .al-d-acts .btn.btn-pine, .pz-bar .btn.btn-pine
 ) { background: var(--m-quiet); color: #0b1d18; border: 1px solid transparent; box-shadow: none; }
-.ui3[data-skin="merlin"] :is(.intro-ask .m-btn-primary, .u3p .wp-locked .m-btn-primary, .u3p .wp-sum-acts .m-btn-primary, .u3p .gt .gt-acts .m-btn-primary, .u3p:has(.h-first .nm-acts .m-btn-primary) .nextmove .nm-acts .m-btn-primary, .w3-gate .m-btn-primary, .tp-main:has(.pl3-first-add) .pl-head-add):hover,
+.ui3[data-skin="merlin"] :is(.intro-ask .m-btn-primary, .u3p .wp-sum-acts .m-btn-primary, .u3p .gt .gt-acts .m-btn-primary, .u3p:has(.h-first .nm-acts .m-btn-primary) .nextmove .nm-acts .m-btn-primary, .w3-gate .m-btn-primary, .tp-main:has(.pl3-first-add) .pl-head-add):hover,
 html[data-skin="merlin"] :is(.intro-ask .btn.btn-pine, .rt-ask-form .btn.btn-pine, .al-d-acts .btn.btn-pine, .ui3 .w3 .al-d-acts .btn.btn-pine, .pz-bar .btn.btn-pine):hover:not(:disabled) { background: var(--m-quiet-hover); border-color: transparent; }
 /* Cards are flat on light (BG22: one soft shadow, for raised panels only); controls carry no shadow. */
 .ui3[data-skin="merlin"] { --m-r-lg: 16px; }
