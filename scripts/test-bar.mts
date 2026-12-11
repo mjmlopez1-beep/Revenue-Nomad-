@@ -106,8 +106,9 @@ const NOT_BUTTONS = [
 ];
 /** Heights of a system button: 36 (.m-btn-sm, .btn-sm), 44 (the default, and every button on a phone), 48 (.btn-lg). */
 const BTN_HEIGHTS = [36, 44, 48];
-/** Corners: 10px for the app's buttons; the landing page's .mk-btn keeps the landing's 12px. */
-const BTN_RADIUS = (cls: string) => (/\bmk-btn\b/.test(cls) ? "12px" : "10px");
+/** Corners: 12px for every button with the brand on (Figma BG22: buttons 12); without it, 10px for the app's buttons
+ * and the landing page's .mk-btn keeps the landing's 12px. */
+const BTN_RADIUS = (cls: string) => (BRAND_ON || /\bmk-btn\b/.test(cls) ? "12px" : "10px");
 
 /**
  * The legal pages (Privacy, Terms, Where your data goes) are Revenue Nomad's disclosures: they name the model provider
