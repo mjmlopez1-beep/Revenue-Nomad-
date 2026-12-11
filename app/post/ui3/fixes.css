@@ -107,6 +107,10 @@
 @media (max-width: 1100px) { .tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) { padding-left: var(--m-sp-4) !important; padding-right: var(--m-sp-4) !important; } }
 .tp-app.ui3.tp-phone .tp-main-page.lt.wb-host:not(.u3p), .tp-app.ui3.tp-tablet.tp-navbar .tp-main-page.lt.wb-host:not(.u3p) { padding-left: var(--m-sp-2) !important; padding-right: var(--m-sp-2) !important; }
 .tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) .lt-title-own { padding-left: 0; padding-right: 0; }
+/* A page that draws the top bar inside its own main (Hiring now): the bar keeps the app's edges, not a second gutter. */
+.tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) > .m-top { margin-left: calc(-1 * var(--m-sp-5)); margin-right: calc(-1 * var(--m-sp-5)); }
+@media (max-width: 1100px) { .tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) > .m-top { margin-left: calc(-1 * var(--m-sp-4)); margin-right: calc(-1 * var(--m-sp-4)); } }
+.tp-app.ui3.tp-phone .tp-main-page.lt.wb-host:not(.u3p) > .m-top { margin-left: calc(-1 * var(--m-sp-2)); margin-right: calc(-1 * var(--m-sp-2)); }
 /* Hiring now's phone list keeps the page's gutter only, not a second one of its own. */
 .tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) .hn-phone { padding-left: 0; padding-right: 0; }
 /* Seats and Hiring now on a phone: room under the list for the floating add button, so the last lines can be
