@@ -141,7 +141,7 @@ export function oppLine(n: number, fn: string | null): string {
 export function Ui3Network() {
   const c = useApp();
   const me = c.me;
-  useUi3Head([{ label: "Find" }], "My Network");
+  useUi3Head([{ label: "Explore" }], "My Network");
   useClayBack();
   const toast = useToast();
   const k = useKnown();

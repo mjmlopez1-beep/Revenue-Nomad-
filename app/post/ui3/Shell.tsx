@@ -331,7 +331,7 @@ export function Ui3Nav({
         {groups.top.map((it) => (
           <NavLink key={it.key} it={it} onNav={onNav} cls="m-nav-item" />
         ))}
-        {sec("Find", groups.find)}
+        {sec("Explore", groups.find)}
         {sec("Work", groups.work)}
         {sec("Community", groups.community)}
         {groups.soon.length > 0 && (
@@ -618,7 +618,7 @@ export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U
   return (
     <div className="m-scrim u3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="m-sheet u3-more" role="dialog" aria-modal="true" aria-label="More" ref={ref}>
-        {sec("Find", find)}
+        {sec("Explore", find)}
         {sec("Work", groups.work)}
         {sec("Community", groups.community)}
         {sec("Account", groups.more)}

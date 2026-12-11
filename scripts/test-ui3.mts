@@ -185,7 +185,9 @@ async function main() {
   const head = read("app/post/ui3/head.ts");
   for (const k of ["home", "crystal", "targets", "company", "network", "warm"]) check(`the new design's ${k} page is built`, new RegExp(`UI3_BUILT[^\\n]*"${k}"`).test(head));
   const shell = read("app/post/ui3/Shell.tsx");
-  for (const w of ["Find", "Work", "Community"]) check(`the nav has its ${w} group`, new RegExp(`sec\\("${w}"`).test(shell));
+  // Owner audit 2026-12-11: the group is Explore, so "Find" is a page in the menu and never also a heading.
+  for (const w of ["Explore", "Work", "Community"]) check(`the nav has its ${w} group`, new RegExp(`sec\\("${w}"`).test(shell));
+  check("the nav has no Find heading beside its Find page", !/sec\("Find"/.test(shell));
   for (const k of ["pipeline", "alerts", "proposals", "contracts", "evidence", "fractionals", "messages", "people", "engagements", "hiring", "settings", "credits", "rates", "agent", "metrics", "find"])
     check(`every page stays reachable: ${k}`, new RegExp(`"${k}"`).test(read("app/post/ui3/navGroups.ts").split("UI3_GROUP_KEYS")[1] ?? "") && /group\(UI3_GROUP_KEYS\./.test(shell));
   const css = read("app/post/ui3/ui3.css") + read("app/post/ui3/shell.css") + read("app/post/ui3/pages.css");
@@ -342,7 +344,7 @@ async function main() {
     check("audit: Hiring now says its name on a phone, and Your seats says it once", /<div className="hn-phone">\s*\{\/\*[^*]*\*\/\}\s*<h1 className="lt-title lt-title-own">Hiring now/.test(read("app/post/hiring/HiringNow.tsx")) && /\{tab !== "mine" && <h1 className="lt-title lt-title-own">Seats/.test(read("app/post/seatsPage/SeatsPage.tsx")));
     check("audit: on a phone a dialog's round buttons, a company's Watch and Share, and set-up's chips are 44 by 44", /\.tp-app\.ui3\.tp-phone \.m-sheet button\.m-iconbtn, \.tp-app\.ui3\.tp-phone \[role="dialog"\] button\.m-iconbtn, \.tp-app\.ui3\.tp-phone \.cv-sec button\.m-iconbtn \{ width: 44px; height: 44px; min-width: 44px; \}/.test(fx) && /@media \(max-width: 720px\) \{\s*\.su-chip, \.su-sell-b \.hunt-chip, \.su-sells-b \.hunt-chip \{ min-height: 44px; \}/.test(read("app/onboard/setup.css")));
     const shell = read("app/post/ui3/Shell.tsx");
-    check("P2.1 the shell draws its groups from UI3_GROUP_KEYS (sidebar, gear and More)", /group\(UI3_GROUP_KEYS\.find\)/.test(shell) && /group\(UI3_GROUP_KEYS\.work\)/.test(shell) && /group\(UI3_GROUP_KEYS\.more\)/.test(shell) && /sec\("Find", find\)/.test(shell) && /sec\("Account", groups\.more\)/.test(shell));
+    check("P2.1 the shell draws its groups from UI3_GROUP_KEYS (sidebar, gear and More)", /group\(UI3_GROUP_KEYS\.find\)/.test(shell) && /group\(UI3_GROUP_KEYS\.work\)/.test(shell) && /group\(UI3_GROUP_KEYS\.more\)/.test(shell) && /sec\("Explore", find\)/.test(shell) && /sec\("Account", groups\.more\)/.test(shell));
     check("P2.1 the phone keeps four tabs and More (the rest of Find, Work, Community, the gear's items)", /const TABS = \["today", "radar", "companies", "warm"\] as const/.test(shell) && /\[\.\.\.groups\.top, \.\.\.groups\.find\]\.filter\(\(x\) => !\(TABS as readonly string\[\]\)\.includes\(x\.key\)\)/.test(shell));
     check("P2.1 Plan and billing is listed only while billing is live", /if \(key === "billing" && !billing\) return null/.test(shell) && /useUi3Groups\(p\.nav2 \?\? \[\], p\.current \?\? null, hrefOf, !!c\.me\.plan\)/.test(read("app/post/ui3/Frame.tsx")));
     const tp = read("app/post/TradingPost.tsx");

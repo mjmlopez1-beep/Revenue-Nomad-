@@ -172,7 +172,7 @@ export function Ui3Warm() {
   const name = known ?? "this company";
   // The picker while the company loads says so (owner audit 2026-12-03), never a lowercase "this company".
   const pickName = known ?? (id && !way.off && !way.failed ? "Loading the company" : "Pick a company");
-  useUi3Head([{ label: "Find" }], view === "all" ? "Warm Paths · Every way in" : view === "plan" ? `Warm Paths · ${name}` : "Warm Paths");
+  useUi3Head([{ label: "Explore" }], view === "all" ? "Warm Paths · Every way in" : view === "plan" ? `Warm Paths · ${name}` : "Warm Paths");
   useClayBack();
   /** A person on the path, for their card: someone at the company is the target; anyone in between is found by name in the member's own contacts. */
   const nodeRef = (n: RouteNode): PersonRef => ({ companyId: n.role === "target" && !n.company ? id : null, label: n.label, named: !n.locked && !n.company, sub: n.sub, how: route ? [route.chain] : [] });

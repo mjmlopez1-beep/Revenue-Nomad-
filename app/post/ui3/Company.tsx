@@ -77,9 +77,9 @@ export function Ui3Company() {
   // Opened from a list of companies: it sits under Target Companies. From another page (Crystal Ball, Warm Paths, Pipeline...): under that page.
   const from = rec.crumbs.filter((x) => x.label !== "Home");
   const pageCrumb = from.length === 1 && !/compan|ideal client|lookalike/i.test(from[0].label);
-  const crumbs = pageCrumb ? from : [{ label: "Find" }, { label: "Target Companies", href: from[from.length - 1]?.href, go: rec.onClose }];
+  const crumbs = pageCrumb ? from : [{ label: "Explore" }, { label: "Target Companies", href: from[from.length - 1]?.href, go: rec.onClose }];
   const api = useUi3Header();
-  useUi3Head(crumbs.length ? crumbs : [{ label: "Find" }, { label: "Target Companies" }], coName(i));
+  useUi3Head(crumbs.length ? crumbs : [{ label: "Explore" }, { label: "Target Companies" }], coName(i));
   // A locked company: See what opens it shows the offer (what opens, the price, Unlock) at the top of the record, then goes to it.
   const [gateFor, setGateFor] = useState<string | null>(null);
   const locked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);

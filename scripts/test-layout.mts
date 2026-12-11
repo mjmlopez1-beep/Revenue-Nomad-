@@ -70,8 +70,8 @@ console.log("\n2. The menu and the breadcrumbs");
   check("Find is in the main menu", g.top.includes("find"));
   check("Contracts is in the main menu (Work)", g.work.includes("contracts") && !g.more.includes("contracts"));
   check("the gear holds account items only", g.more.every((k) => ["settings", "billing", "credits", "agent", "metrics"].includes(k)), g.more);
-  const mc = N.menuCrumbs("people", [{ label: "Find" }, { label: "People" }], "All people", (k: string) => N.UI3_LABEL[k] ?? k);
-  check("breadcrumbs follow the menu: Find > People > the view", mc.crumbs.map((x: { label: string }) => x.label).join(">") === "Find>People" && mc.title === "All people", mc);
+  const mc = N.menuCrumbs("people", [{ label: "Explore" }, { label: "People" }], "All people", (k: string) => N.UI3_LABEL[k] ?? k);
+  check("breadcrumbs follow the menu: Explore > People > the view", mc.crumbs.map((x: { label: string }) => x.label).join(">") === "Explore>People" && mc.title === "All people", mc);
   check("the top bar applies the menu's breadcrumbs", /menuCrumbs\(/.test(read("app/post/ui3/Frame.tsx")));
 }
 

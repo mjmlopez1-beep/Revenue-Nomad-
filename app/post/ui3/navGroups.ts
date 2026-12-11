@@ -49,7 +49,7 @@ export const crumbParents = <C extends { label: string }>(crumbs: C[], title: st
 export const showCrumb = (crumbs: unknown[], title: string) => !(title === "Home" && !crumbs.length);
 
 /** The name a menu group's crumb shows (the top group has none: Home, Crystal Ball and Find stand alone). */
-export const GROUP_CRUMB: Record<string, string | null> = { top: null, find: "Find", work: "Work", community: "Community", more: "Account" };
+export const GROUP_CRUMB: Record<string, string | null> = { top: null, find: "Explore", work: "Work", community: "Community", more: "Account" };
 /** The group a menu item sits in, or null for a page with no item. */
 export const groupOf = (key: string | null): string | null => (key ? (Object.keys(UI3_GROUP_KEYS) as (keyof typeof UI3_GROUP_KEYS)[]).find((g) => (UI3_GROUP_KEYS[g] as readonly string[]).includes(key)) ?? null : null);
 

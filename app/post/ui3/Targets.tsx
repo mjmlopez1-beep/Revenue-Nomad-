@@ -90,7 +90,7 @@ export function Ui3Targets() {
 }
 
 function TableHead({ onBack }: { onBack: () => void }) {
-  useUi3Head([{ label: "Find" }, { label: "Target Companies", go: onBack, href: "#" }], "Full table");
+  useUi3Head([{ label: "Explore" }, { label: "Target Companies", go: onBack, href: "#" }], "Full table");
   return (
     <div className="u3 u3-backbar">
       <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={onBack}>
@@ -102,7 +102,7 @@ function TableHead({ onBack }: { onBack: () => void }) {
 }
 
 function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: () => void; onLike: () => void }) {
-  useUi3Head([{ label: "Find" }], "Target Companies");
+  useUi3Head([{ label: "Explore" }], "Target Companies");
   useClayBack();
   // The list from the server, 50 rows at a time (targetsPages.ts): sorted, filtered, searched and counted there.
   const inPipe = useTargetIds(true);

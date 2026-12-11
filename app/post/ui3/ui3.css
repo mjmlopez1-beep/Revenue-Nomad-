@@ -399,7 +399,7 @@
 /* ---------- phone shell: top bar and tab bar ---------- */
 .ui3 .m-mtop, .ui3 .m-tabbar { display: none; }
 @media (max-width: 1100px) {
-  .ui3 { --m-nav-w: 212px; }
+  .ui3 { --m-nav-w: 232px; }
   .ui3 .m-top, .ui3 .m-page { padding-left: 32px; padding-right: 32px; }
   .ui3 .m-search { width: 280px; }
   .ui3 .m-band-art { width: 42%; }

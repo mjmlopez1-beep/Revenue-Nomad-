@@ -212,3 +212,13 @@ html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background:
 .ui3 .m-nav .m-nav-item .u3-nl { flex: 1 1 auto; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; line-height: 20px; overflow-wrap: break-word; }
 .ui3 .u3-rail .m-nav-item { padding-top: 0; padding-bottom: 0; }
 .ui3 .m-tabbar > :is(a, button) { min-height: var(--m-tap); }
+
+/* Every page's name on one line at every sidebar width: "Target Companies" never wraps beside its count
+   (owner audit 2026-12-11). A tighter icon gap and inset leave the label room; the narrow sidebar under
+   1,100px is 232px (ui3.css) with 15px labels. A label that still runs out wraps (the rule above), never cut. */
+.ui3 .m-nav:not(.u3-rail) { padding-left: 12px; padding-right: 12px; }
+.ui3 .m-nav:not(.u3-rail) .m-nav-item { gap: 12px; padding-left: 10px; padding-right: 10px; }
+.ui3 .m-nav:not(.u3-rail) .m-nav-sec { padding-left: 10px; padding-right: 10px; }
+@media (max-width: 1100px) {
+  .ui3 .m-nav:not(.u3-rail) .m-nav-item, .ui3 .m-nav:not(.u3-rail) button.m-nav-item { font-size: 15px; }
+}
