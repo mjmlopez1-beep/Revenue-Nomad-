@@ -255,12 +255,11 @@ async function rules() {
   const mine = RM.myRates(undefined, [{ id: "br1", function: "Sales", kind: "hourly", amount: 300, engagementId: null } as never], [{ company: "Qaco57", engagementId: "e1", fn: "Sales", rate: "$300/hr", pricing: null, revenue: null }]);
   check("a private rate and a seat's rate of the same function and amount are listed once", mine.length === 1 && mine[0].source === "private", mine);
 
-  console.log("\nFUNC-5: a mark for every signal");
+  // Changed (owner, 2026-12-11): the timeline's lanes are gone; every signal still says when, in the top row's one line.
+  console.log("\nFUNC-5: every signal says when");
   const d = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
-  const lm = CM.laneMarks([{ at: d(3) }, { at: d(400) }, { at: null }], d(0), 182);
-  check("dated signals inside the window are dots; the rest is one labelled mark at the left edge", lm.dots.length === 1 && lm.edge?.why === "before" && lm.edge.n === 2);
-  check("a lane with any signal always has a mark", [[{ at: d(400) }], [{ at: null }], [{ at: null, ongoing: true }], [{ at: d(1) }]].every((s) => ((m) => m.dots.length + (m.edge ? 1 : 0) > 0)(CM.laneMarks(s, d(0), 182))) && /data-edge-mark/.test(src("app/post/ui3/Crystal.tsx")));
-  check("what happened wraps to two lines, never cut on one", /-webkit-line-clamp: 2/.test(src("app/post/ui3/crystal.css")));
+  check("a signal of any age says when it was, or that its date is not known", [{ at: d(3) }, { at: d(400) }, {}, { ongoing: true as const }].every((g) => / (on|in|today|yesterday)\b|, (date not known|still true)$/.test(CM.whyLine({ kind: "seat", line: "Fractional Sales seat ended", ...g }, d(0)))));
+  check("the top row's line wraps, never cut", !/cb-top-why[^}]*(nowrap|line-clamp)/.test(src("app/post/ui3/crystal.css")));
 
   console.log("\nFUNC-8, FUNC-11, FUNC-12: wiring");
   const DF = await import("../app/post/ui3/dealFocus");

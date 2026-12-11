@@ -381,7 +381,8 @@ async function main() {
   check("Warm Paths' empty arches have live labels, readable (12px or more)", /wp-g-lab you">You</.test(read("app/post/ui3/Warm.tsx")) && /\.wp-g-lab \{[^}]*font: 600 clamp\(12px,/.test(skcss));
   check("the painted pieces ship at 1x and 2x WebP, with the page's art boxes sized in CSS", ["crystal", "home", "warm"].every((k) => { try { return readFileSync(path.join(root, `public/brand/skin/art/${k}.webp`)).length > 5000 && readFileSync(path.join(root, `public/brand/skin/art/${k}@2x.webp`)).length > 20000; } catch { return false; } }) && /image-set\(url\("\/brand\/skin\/art\/crystal\.webp"\) 1x, url\("\/brand\/skin\/art\/crystal@2x\.webp"\) 2x\)/.test(skcss));
   const cb = read("app/post/ui3/Crystal.tsx");
-  check("Crystal Ball (all): phones get a list, not the timeline; month labels keep clear of Now", /\{phone \? \(\s*\/\/ Phones: a list/.test(cb) && /xx < rx - \(phone \? 58 : 64\)/.test(cb));
+  // Changed (owner, 2026-12-11): the timeline is gone at every width, so nothing can collide with Now; one list, the same on a phone.
+  check("Crystal Ball (all): one list at every width, no timeline", !/<svg|rv-tl|months\.push/.test(cb) && /function Strongest/.test(cb) && /@media \(max-width: 620px\) \{\s*\.u3p \.cb-top-l/.test(read("app/post/ui3/crystal.css")));
   const fx = read("app/post/ui3/fixes.css");
   check("phones (all): tab rows and filter chips fade at the clipped edge and snap", /mask-image: linear-gradient\(90deg, #000 calc\(100% - 40px\), transparent\)/.test(fx) && /scroll-snap-type: x proximity/.test(fx));
   const pp = read("app/post/ui3/work/pipeline/PipelinePage.tsx");

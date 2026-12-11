@@ -4,9 +4,9 @@ import { PageShell } from "./frames";
 
 /**
  * Crystal Ball in the new design (find-design/v5 flagship): the editorial top with the count, the
- * new ones and the ideal client; Demand over six months (each company's dated signals on one lane,
- * gold when this week; hover a dot for what it was and when, click a lane to show only that
- * company); tabs by the kind of signal; and one row a company with the opening its strongest signal
+ * new ones and the ideal client; Your strongest companies right now (owner, 2026-12-11: one plain row a
+ * company, its strength, why now with its date in words, and Add to targets; the timeline of dots beside
+ * it "doesn't add any value"); tabs by the kind of signal; and one row a company with the opening its strongest signal
  * points at, how it fits the member's practice (and the buying signals, apart), Explore (Crystal Ball's own open: free on Trial and Pro, one a
  * day on Free, else the record with its price), Watch (follow) and Why it matters (every signal,
  * dated, why now, where Merlin found it, and how it fits).
@@ -17,14 +17,13 @@ import { PageShell } from "./frames";
 import { HowThis } from "../HowThis";
 import { Count } from "../loadState";
 import { BallArt } from "../ball";
-import { useSkinArt } from "./skinArt";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { NO_SIGNALS_TODAY, RADAR_RANGES, RANGE_RULE, STRENGTH_LEGEND, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
+import { NO_SIGNALS_TODAY, RADAR_RANGES, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
-import { DATE_NOT_ON_FILE, dateWords, kindLabel, laneMarks, latestAt, sigLine, sigParts, sigWhen, sourcesLine, stillWords, strengthOf, todayOnly } from "../crystal/crystalModel";
+import { kindLabel, leadSig, sigLine, sigParts, sigWhen, sourcesLine, strengthOf, todayOnly, whyLine } from "../crystal/crystalModel";
 import { crystalButton, pipeAddable } from "../todayModel";
 import { useUi } from "../ui";
 import { shown, type CoInfo } from "../model";
@@ -35,7 +34,6 @@ import { useTargetIds } from "../pipelineStore";
 import { useToast } from "../../ui/shared";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Traits, Wait } from "./parts";
-import { isNoLogo, logoFailed, logoSrc } from "../../ui/shared";
 import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCountWhy, openRole, plural } from "./model";
 import { oppTitle } from "./Home";
 import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
@@ -52,10 +50,8 @@ const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.Crys
 
 /** Each tab in a sentence, for its tooltip: what puts a company under it, and why it matters (signalWords.ts). */
 const GROUP_TIP: Record<TuneGroup, string> = Object.fromEntries(TUNE_GROUPS.map((g) => [g.key, GROUP_HELP[g.key]])) as Record<TuneGroup, string>;
-const DAY = 86_400_000;
 /** Cards drawn at first, and added by each Show more (owner audit 2026-12-03: 167 cards at once made a 210,000 character page). */
 export const CB_PAGE = 20;
-const dayMs = (d: string) => Date.parse(`${d}T12:00:00Z`);
 let tableMode = false;
 
 interface CRow {
@@ -88,11 +84,9 @@ export function Ui3Crystal() {
       feed
         .map((row) => ({ row, i: c.byId.get(row.id) }))
         .filter((x): x is { row: RadarRow; i: CoInfo } => !!x.i)
-        // New this week: the signal HAPPENED this week (its own day), not the day Merlin noticed it.
-        .map(({ row, i }) => {
-          const at = latestAt(row.sigs ?? []);
-          return { row, i, fresh: !!at && dayMs(today) - dayMs(at) < 7 * DAY && dayMs(at) <= dayMs(today), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]) };
-        }),
+        // New this week: a signal that happened this week (its own day), or, with no day of its own, one Merlin first saw this
+        // week (lib/radar/types.ts sigIsNew). One Merlin doesn't know the age of is never new.
+        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]) })),
     [feed, c.byId, today],
   );
   // Today means today: only the companies with a signal dated today, or the latest with that said plainly.
@@ -117,12 +111,11 @@ export function Ui3Crystal() {
   useEffect(() => {
     if (signals && takeOpenedActNow()) setKind("actnow");
   }, [signals]);
-  const [only, setOnly] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const list = rows.filter((r) => (!only || r.row.id === only) && (kind === "all" || (kind === "new" ? r.fresh : r.group === kind)));
+  const list = rows.filter((r) => kind === "all" || (kind === "new" ? r.fresh : r.group === kind));
   // The first CB_PAGE cards, then CB_PAGE more a tap: a new tab, company or range starts again from the first.
   const [showN, setShowN] = useState(CB_PAGE);
-  useEffect(() => setShowN(CB_PAGE), [kind, only, view?.range]);
+  useEffect(() => setShowN(CB_PAGE), [kind, view?.range]);
   const page = list.slice(0, showN);
   const groups = TUNE_GROUPS.map((g) => ({ k: g.key, n: rows.filter((r) => r.group === g.key).length })).filter((g) => g.n > 0);
   // Act now is the part of All that passes the member's signal rules: counted from the same companies All lists.
@@ -193,8 +186,9 @@ export function Ui3Crystal() {
         <Band
           title="Crystal Ball"
           lede={
+            // The owner's line (test-crystal-beta). Any company: the same, one line; the chip beside it sets the ideal client.
             anyCo
-              ? "Any company, ranked by its signals: where they show it may be planning or ready for its next fractional hire. Set your ideal client to see the ones that fit you."
+              ? "Any company, where signals show it may be planning or ready for its next fractional hire."
               : "Companies that fit your ideal client profile, where signals show they may be planning or ready for their next fractional hire."
           }
           // The terrace band (RN_SKIN): a door lit while there are signals.
@@ -257,7 +251,7 @@ export function Ui3Crystal() {
                 </button>
               </p>
             )}
-            {rows.length > 0 && <River rows={rows} today={today} fn={fn} any={anyCo} only={only} setOnly={setOnly} />}
+            {rows.length > 0 && <Strongest rows={rows} today={today} fn={fn} onOpen={explore} />}
 
             <div className="cb-tabs">
               <div className="m-tabs" role="tablist" aria-label="Kind of signal">
@@ -279,11 +273,6 @@ export function Ui3Crystal() {
                 ))}
               </div>
               <div className="m-toolbar">
-                {only && (
-                  <button type="button" className="m-chip am" onClick={() => setOnly(null)}>
-                    {((x) => x.row.name ?? coTitle(x.i))(rows.find((r) => r.row.id === only)!)} only <Ic n="x" />
-                  </button>
-                )}
                 {kind !== "actnow" && (
                   <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => flip(true)}>
                     <Ic n="sliders" />
@@ -325,7 +314,7 @@ export function Ui3Crystal() {
                   <b>{rows.length ? "Nothing here this week." : "No early signals yet."}</b>
                   <span className="m-sub">{rows.length ? "Merlin shows it the week it appears." : "A wider ideal client brings more companies in."}</span>
                   {rows.length ? (
-                    <button type="button" className="m-btn m-btn-secondary" data-empty-fix onClick={() => (setOnly(null), setKind("all"))}>
+                    <button type="button" className="m-btn m-btn-secondary" data-empty-fix onClick={() => setKind("all")}>
                       See every company
                     </button>
                   ) : (
@@ -363,6 +352,119 @@ function Tab({ on, n, onClick, children, tip }: { on: boolean; n: number | null;
   );
 }
 
+/* ---------- Your strongest companies right now ---------- */
+
+/** Companies in the top list: the first of the ranked list (the server ranks them, lib/radar radarView). */
+const TOP_N = 8;
+
+/**
+ * Add to targets from a row (the one verb, on every surface, coActs.ts): a company the member can see goes in; a locked one
+ * that opens free for the member (the trial below its cap, Free's one a day) opens, then goes in, in one tap (Getting
+ * started's step 1, journey.ts: "Crystal Ball lists them. Add one to your pipeline").
+ */
+function usePipeAdd(i: CoInfo) {
+  const c = useApp();
+  const inPipe = useTargetIds().has(i.c.id);
+  const acts = useCoActs();
+  const toast = useToast();
+  const ui = useUi();
+  const addPipe = async () => pipeAddedToast(toast, await acts.addPipe(i.c.id), { id: i.c.id, openCompany: c.openCompany });
+  const lockedAdd = i.c.hidden && pipeAddable(c.me);
+  const [opening, setOpening] = useState(false);
+  const openAndAdd = async () => {
+    if (opening) return;
+    setOpening(true);
+    try {
+      const ok = await ui.unlock({ entity: "company", id: i.c.id, field: "identity" }, { from: "crystal" });
+      if (ok === false) return;
+      await addPipe();
+    } finally {
+      setOpening(false);
+    }
+  };
+  return { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts };
+}
+
+/**
+ * The top of the page: the strongest companies, each in one plain row (owner, 2026-12-11): its logo and name, its strength,
+ * New when a signal there is new this week, why now in one line with its date in words, and one action, Add to targets.
+ * The row buttons are the quiet kind: no lime here (one primary a view, docs/brand.md).
+ */
+function Strongest({ rows, today, fn, onOpen }: { rows: CRow[]; today: string; fn: string | null; onOpen: (r: CRow) => void }) {
+  const top = rows.slice(0, TOP_N);
+  return (
+    <section className="m-panel m-tabbed cb-top" aria-labelledby="cb-top-h">
+      <div className="m-panel-h">
+        <div>
+          <p className="m-eyebrow tab">Your strongest companies right now</p>
+          <h2 className="m-h3" id="cb-top-h" style={{ marginTop: 8 }}>
+            {topLine(fn)}
+          </h2>
+          <HowThis>{STRENGTH_LEGEND}</HowThis>
+        </div>
+      </div>
+      <ul className="cb-top-l">
+        {top.map((r) => (
+          <TopRow key={r.row.id} r={r} today={today} onOpen={() => onOpen(r)} />
+        ))}
+      </ul>
+      {rows.length > TOP_N && (
+        <p className="m-small cb-top-more">
+          The first {TOP_N} of {rows.length}. Every company is in the list below.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function TopRow({ r, today, onOpen }: { r: CRow; today: string; onOpen: () => void }) {
+  const { row, i } = r;
+  const sigs: RadarSigView[] = row.sigs?.length ? row.sigs : row.lines.map((line, k) => ({ kind: row.kinds[k] ?? row.kinds[0], line }));
+  const lead = leadSig(sigs, today);
+  const st = strengthOf(row, today);
+  const name = row.name ?? coTitle(i);
+  const { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
+  return (
+    <li className="cb-top-r" data-top-row={row.id} data-new={r.fresh || undefined}>
+      <CoLogo i={i} s={44} name={row.name} />
+      <div className="cb-top-b">
+        <span className="cb-top-h">
+          <button type="button" className="cb-top-name" onClick={onOpen}>
+            {name}
+          </button>
+          <span className={`cbs cbs-st cbs-${st.word.toLowerCase()}`} title={STRENGTH_HELP[st.word]} data-sig-chip={st.word}>
+            <span className="cbs-b">{st.word}</span>
+          </span>
+          {r.fresh && (
+            <span className="cb-new" data-new-tag>
+              New
+            </span>
+          )}
+        </span>
+        <span className="cb-top-why">{lead ? whyLine(lead, today) : GROUP_WORD[r.group]}</span>
+      </div>
+      <div className="cb-top-act">
+        {i.c.hidden && !lockedAdd && !inPipe ? (
+          // Locked, and nothing opens free today: Open says what it costs (Crystal Ball's own open, CrystalOpen).
+          <button type="button" className="m-btn m-btn-secondary" data-co-act="open" onClick={onOpen}>
+            {CO_ACT_WORDS.open}
+          </button>
+        ) : inPipe ? (
+          <span className="m-btn m-btn-done" data-in-pipe data-co-act="pipeline">
+            <Ic n="check" />
+            {IN_PIPELINE}
+          </span>
+        ) : (
+          <button type="button" className="m-btn m-btn-secondary" data-co-act="pipeline" disabled={opening || acts.busy === i.c.id} onClick={() => void (i.c.hidden ? openAndAdd() : addPipe())}>
+            <Ic n="plus" />
+            {CO_ACT_WORDS.pipeline}
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
 function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn: string | null; today: string; open: boolean; onWhy: () => void; onExplore: () => void; onWatch: () => void }) {
   const c = useApp();
   const { row, i } = r;
@@ -378,27 +480,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   // Who the member can reach there: people they know first, else who decides, by name only where the member sees it.
   const known = useKnown().known;
   const mine = (known?.people ?? []).filter((p) => p.company === i.c.id && !p.away).slice(0, 2);
-  // Add to pipeline from the row (the one verb, on every surface): a company the member can see; a locked one opens first.
-  const inPipe = useTargetIds().has(i.c.id);
-  const acts = useCoActs();
-  const toast = useToast();
-  const addPipe = async () => pipeAddedToast(toast, await acts.addPipe(i.c.id), { id: i.c.id, openCompany: c.openCompany });
-  // Getting started's step 1 is done here (journey.ts: "Crystal Ball lists them. Add one to your pipeline"): a locked company
-  // that opens free for the member (the trial below its cap, Free's one a day) opens, then goes in, in one tap.
-  const ui = useUi();
-  const lockedAdd = i.c.hidden && pipeAddable(c.me);
-  const [opening, setOpening] = useState(false);
-  const openAndAdd = async () => {
-    if (opening) return;
-    setOpening(true);
-    try {
-      const ok = await ui.unlock({ entity: "company", id: i.c.id, field: "identity" }, { from: "crystal" });
-      if (ok === false) return;
-      await addPipe();
-    } finally {
-      setOpening(false);
-    }
-  };
+  const { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
   const dec = i.c.hidden || mine.length ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring/i.test(x.p.cells.relationship?.s === "value" ? x.p.cells.relationship.v : "")) ?? null;
   // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then
   // who decides, then the fractional who held a seat there (named only where the record shows the name).
@@ -504,8 +586,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
             <p className="m-eyebrow">What Merlin sees</p>
             <ul className="sigs">
               {sigs.map((g, k) => {
-                const at = g.at;
-                const fresh = !!at && dayMs(today) - dayMs(at) < 7 * DAY;
+                const fresh = sigIsNew(g, today);
                 const { what, more } = sigParts(g.line);
                 return (
                   <li key={k} className={fresh ? "new" : ""}>
@@ -559,251 +640,6 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
         </div>
       )}
     </div>
-  );
-}
-
-/* ---------- Demand over six months ---------- */
-
-const LANES = 8;
-/** One row of the timeline's list beside it, and one lane (the brand's split): the same height, so each company lines up. */
-/** A lane beside the list: room for the name, two lines of what happened (FUNC-5: it wraps, never cut mid sentence) and when. */
-const RV_ROW = 96;
-function River({ rows, today, fn, any, only, setOnly }: { rows: CRow[]; today: string; fn: string | null; any: boolean; only: string | null; setOnly: (id: string | null) => void }) {
-  const c = useApp();
-  // The brand (RN_SKIN, the owner's reference): on a desktop, the companies as a list beside a narrower timeline.
-  const skin = useSkinArt();
-  const box = useRef<HTMLDivElement>(null);
-  const [tip, setTip] = useState<{ x: number; y: number; t: string; s: string } | null>(null);
-  const lanes = rows.slice(0, LANES);
-  // Drawn at the width it has, so its words stay their size on a phone.
-  const [BW, setW] = useState(1000);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const on = () => setW(Math.max(300, Math.round(el.clientWidth) || 1000));
-    on();
-    const ro = new ResizeObserver(on);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const phone = BW < 620;
-  const split = skin && !phone;
-  // Split: the timeline is drawn at its own column's width (1:1), and each lane is exactly one row of the list beside it,
-  // so a company's dots sit level with its name (owner beta 2026-12-03: "the formatting's all messed up").
-  const tlBox = useRef<HTMLDivElement>(null);
-  const [TW, setTW] = useState(0);
-  useEffect(() => {
-    const el = tlBox.current;
-    if (!el) return;
-    const on = () => setTW(Math.round(el.clientWidth));
-    on();
-    const ro = new ResizeObserver(on);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [split]);
-  const W = split ? Math.max(300, TW || Math.round(BW * 0.5)) : BW;
-  const LH = phone ? 44 : split ? RV_ROW : 50;
-  const top = 28;
-  const H = top + lanes.length * LH + 6;
-  const lx = phone ? 46 : split ? 16 : 270;
-  const rx = W - 20;
-  const span = 182 * DAY;
-  const now = dayMs(today);
-  const x = (at: string) => lx + ((dayMs(at) - (now - span)) / span) * (rx - lx);
-  const months: { m: string; x: number }[] = [];
-  for (let k = 5; k >= 0; k--) {
-    const d = new Date(now);
-    d.setUTCDate(1);
-    d.setUTCMonth(d.getUTCMonth() - k);
-    const iso = d.toISOString().slice(0, 10);
-    const xx = x(iso);
-    // Clear of "Now" (anchored at the right edge): a month label never meets it at any width.
-    if (xx > lx + 20 && xx < rx - (phone ? 58 : 64)) months.push({ m: d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }), x: xx });
-  }
-  const list = (
-    <ul className="rv-list" style={split ? ({ "--rv-row": `${RV_ROW}px`, "--rv-top": `${top}px` } as React.CSSProperties) : undefined}>
-      {lanes.map((r) => {
-        const sigs = (r.row.sigs ?? []).filter((g) => g.at && dayMs(g.at) <= now).sort((a, b) => dayMs(b.at!) - dayMs(a.at!));
-        // The newest dated signal, else a state still true (a leadership gap): said as what it is and when Merlin last saw it.
-        const last = sigs[0] ?? (r.row.sigs ?? []).find((g) => g.ongoing) ?? null;
-        const name = r.row.name ?? coTitle(r.i);
-        const hot = !!last?.at && now - dayMs(last.at) < 7 * DAY;
-        return (
-          <li key={r.row.id} className={`${hot ? "hot" : ""}${only === r.row.id ? " sel" : ""}`}>
-            <button type="button" aria-pressed={only === r.row.id} onClick={() => setOnly(only === r.row.id ? null : r.row.id)}>
-              <CoLogo i={r.i} s={32} name={r.row.name} />
-              <span className="rv-li-b">
-                <span className="rv-li-h">
-                  <b>{name}</b>
-                  <Strength row={r.row} today={today} plain />
-                </span>
-                <span>{last ? sigParts(last.line).what : GROUP_WORD[r.group]}</span>
-                <small>
-                  {hot && <i className="rv-live" aria-hidden="true" />}
-                  {last ? sigWhen(last, today) : ""}
-                </small>
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-  const show = (e: React.MouseEvent | React.FocusEvent, t: string, s: string) => {
-    const b = box.current!.getBoundingClientRect();
-    const r = (e.target as Element).getBoundingClientRect();
-    setTip({ x: r.left - b.left + r.width / 2, y: r.top - b.top, t, s });
-  };
-  return (
-    <section className="m-panel m-tabbed river" aria-labelledby="rv-h">
-      <div className="m-panel-h">
-        <div>
-          <p className="m-eyebrow tab">Your strongest companies right now</p>
-          <h2 className="m-h3" id="rv-h" style={{ marginTop: 8 }}>
-            {topLine(fn)}
-          </h2>
-          <p className="m-sub rv-how">{topSub(any)}</p>
-          <HowThis>{STRENGTH_LEGEND} Each dot is a signal, placed on the day it happened.</HowThis>
-        </div>
-        <ul className="rv-leg">
-          <li>
-            <i className="new" />
-            <span className="rv-live" aria-hidden="true" />
-            New this week
-          </li>
-          <li>
-            <i className="old" />
-            Earlier signal
-          </li>
-          <li className="m-ph-hide">
-            <span className="m-small">Point at or tap a signal for detail. Tap a company to filter.</span>
-          </li>
-        </ul>
-      </div>
-      <div className="rv" ref={box} style={{ position: "relative" }}>
-        {phone ? (
-          // Phones: a list, not the timeline (owner, 2026-12-01): each company as described, what changed, and when in words.
-          list
-        ) : (
-        <div className={split ? "rv-split" : undefined}>
-        {split ? list : null}
-        <div ref={tlBox} className="rv-tl">
-        <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Signals for each company over six months" style={split ? { width: W, height: H } : undefined}>
-          {months.map((m) => (
-            <text key={m.m} className="rv-m" x={m.x.toFixed(1)} y="14" textAnchor="middle">
-              {m.m}
-            </text>
-          ))}
-          <rect x={(rx - 28).toFixed(1)} y="22" width="40" height={H - 24} rx="12" className="rv-band" />
-          <text className="rv-m now" x={rx} y="14" textAnchor="end">
-            Now
-          </text>
-          {lanes.map((r, li) => {
-            const y = top + li * LH + LH / 2;
-            // Every dated signal inside the six months, at its own day. One from before them is no dot (owner audit
-            // 2026-12-03: a Dec 2025 dot sat at the left edge as if it were July): a lane with nothing newer says when it was.
-            // A state with no date (a leadership gap) is no dot: the lane reads Still true as of its last check, never a dot at Now.
-            // FUNC-5: every signal is a mark (crystalModel.ts laneMarks). A dated one inside the six months is a dot on its
-            // day; anything else is one mark at the left edge with words (from before the six months, still true with
-            // no date, or no date on file), so a company with signals never has an empty lane.
-            const marks = laneMarks(r.row.sigs ?? [], today, 182);
-            const sigs = marks.dots;
-            const edge = marks.edge;
-            const edgeWords = !edge
-              ? ""
-              : edge.why === "before"
-                ? `${kindLabel(edge.sig.kind, null)} in ${new Date(dayMs(edge.sig.at!)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })}`
-                : edge.why === "ongoing"
-                  ? stillWords(edge.sig.checked, today)
-                  : `${kindLabel(edge.sig.kind, null)} · ${DATE_NOT_ON_FILE}`;
-            const name = r.row.name ?? coTitle(r.i);
-            const facts = r.i.c.hidden && !r.row.name ? coFacts(r.i) : "";
-            const hot = sigs.some((g) => now - dayMs(g.at!) < 7 * DAY);
-            return (
-              <g
-                key={r.row.id}
-                className={`rv-lane${hot ? " hot" : ""}${only && only !== r.row.id ? " dim" : ""}${only === r.row.id ? " sel" : ""}`}
-                tabIndex={0}
-                role="button"
-                aria-label={only === r.row.id ? `Show every company` : `Show only ${name}`}
-                onClick={() => setOnly(only === r.row.id ? null : r.row.id)}
-                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOnly(only === r.row.id ? null : r.row.id))}
-              >
-                <rect x="0" y={y - LH / 2 + 2} width={W} height={LH - 4} rx="12" className="rv-hit" />
-                <line x1={lx} x2={rx} y1={y} y2={y} className="rv-base" />
-                {edge && (
-                  <g data-edge-mark={edge.why}>
-                    <circle cx={lx + 8} cy={y} r="5" className="rv-dot old" onMouseEnter={(e) => show(e, edge.sig.line, edgeWords)} onMouseLeave={() => setTip(null)}>
-                      <title>{`${edge.sig.line}. ${edgeWords}`}</title>
-                    </circle>
-                    {/* Its words sit above the lane, clear of the dots; with dots on the lane the mark's tooltip says them. */}
-                    {!sigs.length && (
-                      <text className="rv-on" x={lx + 8} y={y - 10} {...(edge.why === "before" ? { "data-before": true } : {})}>
-                        {edgeWords}
-                      </text>
-                    )}
-                  </g>
-                )}
-                {sigs.map((g, k) => {
-                  const fresh = now - dayMs(g.at!) < 7 * DAY;
-                  const cx = Math.max(lx + 8, Math.min(rx - 8, x(g.at!)));
-                  const words = `${dateWords(g.at, today)} · ${kindLabel(g.kind, null)}`;
-                  return (
-                    <g key={k}>
-                      {fresh && <circle cx={cx.toFixed(1)} cy={y} r="17" className="rv-glow" />}
-                      {/* Live: a lime pulse around a signal from this week (the brand's one lime accent here; gold stays what Merlin found). */}
-                      {fresh && <circle cx={cx.toFixed(1)} cy={y} r="12" className="rv-pulse" />}
-                      <circle
-                        cx={cx.toFixed(1)}
-                        cy={y}
-                        r={fresh ? 9 : 6.5}
-                        className={`rv-dot ${fresh ? "new" : "old"}`}
-                        onMouseEnter={(e) => show(e, g.line, words)}
-                        onMouseLeave={() => setTip(null)}
-                      >
-                        <title>{`${g.line}. ${words}`}</title>
-                      </circle>
-                    </g>
-                  );
-                })}
-                {/* The company's own logo (the same one as every list), its lettered tile under it. Split: the list beside it
-                    carries the logo and the name, level with this lane, so the lane draws only its dots. */}
-                {!split && (
-                  <>
-                    <rect x={phone ? 6 : 2} y={y - 14} width="28" height="28" rx="7" fill={r.i.c.hidden && !r.row.name ? "var(--m-line-2)" : "var(--m-am-soft)"} />
-                    <text x={phone ? 20 : 16} y={y + 5} textAnchor="middle" className="rv-ini">
-                      {r.i.c.hidden && !r.row.name ? "" : name.slice(0, 1)}
-                    </text>
-                    {(!r.i.c.hidden || r.row.name) && <SvgLogo id={r.i.c.id} x={phone ? 6 : 2} y={y - 14} />}
-                  </>
-                )}
-                {!phone && !split && (
-                  <>
-                    <text className="rv-t" x="42" y={y - 1}>
-                      {name.length > 28 ? `${name.slice(0, 27)}…` : name}
-                    </text>
-                    <text className="rv-s" x="42" y={y + 15}>
-                      {facts ? `${facts.length > 30 ? `${facts.slice(0, 29)}…` : facts}` : GROUP_WORD[r.group]}
-                      {hot ? " · new this week" : edge?.why === "ongoing" && !sigs.length ? " · still true" : ""}
-                    </text>
-                  </>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-        </div>
-        </div>
-        )}
-        {tip && (
-          <div className="m-tip" style={{ left: tip.x, top: tip.y, transform: "translate(-50%, calc(-100% - 10px))" }}>
-            <b>{tip.t}</b>
-            <small>{tip.s}</small>
-          </div>
-        )}
-      </div>
-      {rows.length > LANES && <p className="m-small rv-more">The first {LANES} of {rows.length} here. Every company is in the list below.</p>}
-    </section>
   );
 }
 
@@ -889,36 +725,6 @@ function SignalKey({ groups }: { groups: TuneGroup[] }) {
 
 /** The top section's purpose in one plain sentence. */
 const topLine = (fn: string | null) => `These show the most signs of needing a fractional${fn && fn !== "Other" && fn !== "Executive" ? ` ${fn} leader` : ""} soon`;
-/** The one line under it: which companies, in what order. */
-const topSub = (any = false) => (any ? "Any company, strongest first." : "Companies that fit your ideal client, strongest first.");
-
-/** A company's logo inside the timeline's SVG: /api/logo/<public id>, over the lettered tile; a company with no logo keeps its tile. */
-function SvgLogo({ id, x, y }: { id: string; x: number; y: number }) {
-  const src = `/api/logo/${encodeURIComponent(id)}`;
-  const [bad, setBad] = useState(false);
-  // A busy answer (the server is still reading the company's site) is asked again, as every other logo is (logoFailed).
-  const [n, setN] = useState(0);
-  if (bad || isNoLogo(src) || !/^c_[\w-]{6,40}$/.test(id)) return null;
-  return (
-    <g>
-      <clipPath id={`rvc-${id}`}>
-        <rect x={x} y={y} width="28" height="28" rx="7" />
-      </clipPath>
-      <image
-        key={n}
-        href={logoSrc(src, n)}
-        x={x}
-        y={y}
-        width="28"
-        height="28"
-        clipPath={`url(#rvc-${id})`}
-        preserveAspectRatio="xMidYMid slice"
-        className="rv-logo"
-        onError={() => (setBad(true), logoFailed(src, (k) => (setN(k), setBad(false))))}
-      />
-    </g>
-  );
-}
 
 /**
  * Under a short list, what Crystal Ball watches for the member, kind by kind, with how many companies in All each has

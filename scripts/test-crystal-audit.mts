@@ -185,11 +185,10 @@ async function main() {
   const tl = CM.timeline([{ at: ago(0) }, { at: ago(400) }], ago(0));
   check("the side panel's timeline leaves out a dot older than 12 months", tl.dots[0] !== null && tl.dots[1] === null, tl);
   const cb = src("app/post/ui3/Crystal.tsx");
-  // FUNC-5 (owner QA audit): the lane's marks moved to crystalModel.ts laneMarks, so this reads what it returns, not
-  // the page's source. Still only dots inside the six months, and an older one said by its month at the left edge.
-  const lm = CM.laneMarks([{ at: ago(3) }, { at: ago(400) }], ago(0), 182);
-  check("the page's timeline draws only the dots inside its six months, and says when an older one was", lm.dots.length === 1 && lm.dots[0].at === ago(3) && lm.edge?.why === "before" && lm.edge.sig.at === ago(400) && /laneMarks\(/.test(cb) && /data-before/.test(cb), lm);
-  check("FUNC-5: a company with only an older, an undated or a still-true signal still has a mark", CM.laneMarks([{ at: ago(400) }], ago(0), 182).edge?.why === "before" && CM.laneMarks([{ at: null }], ago(0), 182).edge?.why === "undated" && CM.laneMarks([{ at: null, ongoing: true }], ago(0), 182).edge?.why === "ongoing" && CM.laneMarks([], ago(0), 182).edge === null);
+  // Changed (owner, 2026-12-11): the overview's timeline of dots is gone ("doesn't add any value"). Its intent, every signal
+  // said with when it was, never placed or dated where it wasn't: each top row says why now with its date in words.
+  check("the top list has no timeline: no dots, no lanes, no key", !/laneMarks|<svg|rv-dot|rv-leg|Earlier signal/.test(cb.slice(cb.indexOf("function Strongest"), cb.indexOf("function TopRow"))) && /whyLine\(lead, today\)/.test(cb));
+  check("an older signal says its month, an undated one says date not known, never a guessed date", /in (January|February|March|April|May|June|July|August|September|October|November|December)/.test(CM.whyLine({ kind: "seat", line: "Fractional Sales seat ended", at: ago(400).slice(0, 7) + "-01" }, ago(0))) && CM.whyLine({ kind: "seat", line: "Fractional Sales seat ended" }, ago(0)) === "Fractional Sales seat ended, date not known" && CM.whyLine({ kind: "gap", line: "No Sales leader on their team page", ongoing: true }, ago(0)) === "No Sales leader on their team page, still true");
 
   console.log("\nTwenty cards, then Show more");
   check("the page draws the first 20 and adds 20 a tap", /export const CB_PAGE = 20/.test(cb) && /list\.slice\(0, showN\)/.test(cb) && /page\.map\(\(r\) =>/.test(cb) && /Show \{Math\.min\(CB_PAGE, list\.length - page\.length\)\} more/.test(cb));

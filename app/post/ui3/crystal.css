@@ -96,30 +96,34 @@
   .u3p .op-acts .m-iconbtn.sm::after { content: none; }
 }
 
-/* ---------- the strongest companies: the list and its timeline, row for row ---------- */
-.u3p .rv-split { grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); gap: 0; align-items: start; }
-.u3p .rv-split ul.rv-list { border: 0; border-radius: 0; padding: var(--rv-top, 28px) 0 0; background: none; }
-/* the list's chip keeps its own ink and size (the list's line rule would grey it) */
-.u3p .rv-list .rv-li-b .cbs-b { color: var(--sg-ink); font-size: var(--m-fs-12); }
-.u3p .rv-split .rv-list li { height: var(--rv-row, 76px); box-sizing: border-box; display: flex; }
-.u3p .rv-split .rv-list li + li { border-top: 1px solid var(--m-line); }
-.u3p .rv-split .rv-list button { align-items: center; padding: 0 12px 0 4px; height: 100%; border-radius: 10px; }
-.u3p .rv-split .rv-li-b { min-width: 0; flex: 1; }
-.u3p .rv-split .rv-li-h { flex-wrap: nowrap; min-width: 0; }
-.u3p .rv-split .rv-li-h b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* FUNC-5: what happened wraps to two lines instead of being cut mid sentence; when it happened stays on one. */
-.u3p .rv-split .rv-li-b > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.u3p .rv-split .rv-li-b > small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.u3p .rv-split .rv-tl { min-width: 0; }
-.u3p .rv-split .rv-tl svg { width: 100%; height: auto; }
-.u3p .rv-split .rv-hit { rx: 0; }
+
+/* ---------- Your strongest companies right now: one plain row a company (Crystal.tsx Strongest) ---------- */
+.u3p .cb-top-l { display: flex; flex-direction: column; padding: 0 24px 8px; }
+.u3p .cb-top-r { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 16px 0; }
+.u3p .cb-top-r + .cb-top-r { border-top: 1px solid var(--m-line); }
+.u3p .cb-top-b { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.u3p .cb-top-h { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; min-width: 0; }
+.u3p .cb-top-name { font-size: var(--m-fs-20); font-weight: 650; color: var(--m-ink); text-align: left; padding: 0; background: none; border: 0; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.u3p .cb-top-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.u3p .cb-top-name:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; border-radius: 6px; }
+.u3p .cb-top-h .cbs-b { color: var(--sg-ink); font-size: var(--m-fs-14); }
+.u3p .cb-top-why { font-size: var(--m-fs-16); color: var(--m-ink-2); }
+.u3p .cb-new { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 99px; font-size: var(--m-fs-14); font-weight: 650; color: var(--m-gold-ink, #6b4a00); background: color-mix(in srgb, var(--m-gold, #f2b63a) 22%, transparent); }
+.u3p .cb-top-act .m-btn { white-space: nowrap; }
+.u3p .cb-top-more { padding: 0 24px 16px; }
+@media (max-width: 620px) {
+  .u3p .cb-top-l { padding: 0 16px 4px; }
+  .u3p .cb-top-r { grid-template-columns: 44px minmax(0, 1fr); align-items: start; }
+  .u3p .cb-top-act { grid-column: 1 / -1; }
+  .u3p .cb-top-act .m-btn { width: 100%; justify-content: center; min-height: 44px; }
+  .u3p .cb-top-more { padding: 0 16px 16px; }
+}
 
 /* The page's list under its band. The older Crystal Ball's stylesheet has a .cb-body of its own (a row of table and side
    panel, app/post/crystal/crystal.css): here it is a plain block, so the cards, tabs and list stack as the page lays them out. */
 .u3p .cb-body { display: block; flex: none; min-height: auto; }
 
 /* Another range on its way (Crystal.tsx pend): the last list stays, dimmed and out of reach, until the answer lands. */
-.u3p .cb-body[data-pending] :is(.m-table.opps, .rv-split, .m-panel, .cb-more, .cb-outside, .cb-today-none) { opacity: 0.45; pointer-events: none; transition: opacity 120ms ease-out; }
 @media (prefers-reduced-motion: reduce) {
-  .u3p .cb-body[data-pending] :is(.m-table.opps, .rv-split, .m-panel, .cb-more, .cb-outside, .cb-today-none) { transition: none; }
+  .u3p .cb-body[data-pending] :is(.m-table.opps, .m-panel, .cb-more, .cb-outside, .cb-today-none) { transition: none; }
 }

@@ -116,7 +116,6 @@
 .ui3[data-skin="merlin"] .u3p .rv-glow { r: 21px; opacity: .3; }
 /* New this week: a gold left edge on the row or card. */
 .ui3[data-skin="merlin"] .u3p .op.fresh { box-shadow: inset 4px 0 0 #f2b63a; }
-.ui3[data-skin="merlin"] .u3p .rv-list li.hot { box-shadow: inset 3px 0 0 #f2b63a; }
 
 /* ===== locked companies: a quiet cool tile with an ink lock ===== */
 .ui3[data-skin="merlin"] .m-logo.locked { background: var(--m-quiet); color: #0b1d18; box-shadow: none; }

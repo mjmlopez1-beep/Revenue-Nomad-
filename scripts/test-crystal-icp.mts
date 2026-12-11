@@ -225,11 +225,12 @@ async function main() {
   // The words moved to signalWords.ts with their sentences (owner beta 2026-12-03); Crystal.tsx reads them from there.
   const swords = src("app/post/ui3/signalWords.ts");
   check("the tabs in plain words", /adj: "Hired a fractional recently"/.test(swords) && /rep: "Hired fractionals before"/.test(swords) && /from ".\/signalWords"/.test(cs) && !/"Fractional hires"/.test(cs + swords));
-  check("the top section says why these are at the top, in one sentence, and shows Strong / Building / Early", /show the most signs of needing a fractional/.test(cs) && /<Strength row=\{r\.row\}/.test(cs) && !/Signals pile up before a role is posted/.test(cs));
+  check("the top section says why these are at the top, in one sentence, and shows Strong / Building / Early", /show the most signs of needing a fractional/.test(cs) && /const st = strengthOf\(row, today\)/.test(cs) && !/Signals pile up before a role is posted/.test(cs));
   check("a short list fills the page with what Merlin watches, not blank space", /list\.length < 6 && <Watching/.test(cs));
   // Owner, 2026-12-11: the first load is the page's name and its list in bones, filling the page. It was the big centered drawing.
   check("the page's first load: its name and its list in bones, filling the page", /<Wait big line="Reading your Crystal Ball" shape="list" head="Crystal Ball" \/>/.test(cs) && /\.u3-wait\.big \{ min-height/.test(src("app/post/ui3/loader.css")));
-  check("a live accent for live signals (leaf under the skin, so gold and lime never touch), gold kept for what Merlin found", /rv-pulse/.test(cs) && /--m-live: #4e7f3f/.test(src("app/post/ui3/skin.css")) && /\.rv-dot\.new \{ fill: var\(--m-gold\)/.test(src("app/post/ui3/pages.css")));
+  // Changed (owner, 2026-12-11): the pulse and the yellow and green dots "looked broken". New this week is the word New, in gold (what Merlin found).
+  check("New this week is said as New, in gold, with no pulsing dots", /data-new-tag/.test(cs) && !/rv-pulse|rv-live/.test(cs) && /\.cb-new \{[^}]*--m-gold/.test(src("app/post/ui3/crystal.css")));
   const sameText = (s: string) => /—/.test(s);
   check("no em dashes in the new words", !sameText(cs.slice(cs.indexOf("function Strength"))) && !sameText(M.ENRICH_TIP));
 
@@ -281,8 +282,8 @@ async function main() {
   const LOGO = /\b(CompanyLogo|CoLogo|CoMark|TileLogo)\b/;
   const missing = surfaces.filter(([, f]) => !LOGO.test(src(f))).map(([n]) => n);
   check(`every surface draws companies with the one logo component (${surfaces.length} walked)`, missing.length === 0, missing);
-  const river = cs.slice(cs.indexOf("function River"));
-  check("Crystal Ball's top section shows logos: the list beside the timeline and the timeline's own tiles", /<CoLogo i=\{r\.i\} s=\{32\} name=\{r\.row\.name\}/.test(river) && /<SvgLogo id=\{r\.i\.c\.id\}/.test(river) && /\/api\/logo\//.test(cs));
+  const top = cs.slice(cs.indexOf("function TopRow"));
+  check("Crystal Ball's top section shows each company's logo, through the one logo component", /<CoLogo i=\{i\} s=\{44\} name=\{row\.name\}/.test(top));
 }
 
 main()

@@ -11,19 +11,6 @@
   .ui3 .m-tabs > *, .ui3 .m-fchips > *, .ui3 .w3 .w-chiprow > * { scroll-snap-align: start; flex: none; }
 }
 
-/* Crystal Ball on a phone: the demand list in place of the timeline (Crystal.tsx River). */
-.u3p .rv-list { display: flex; flex-direction: column; }
-.u3p .rv-list li + li { border-top: 1px solid var(--m-line); }
-.u3p .rv-list button { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 12px 4px; text-align: left; border-radius: 10px; }
-.u3p .rv-list li.sel button { background: color-mix(in srgb, var(--m-gold) 12%, transparent); }
-.u3p .rv-list i { width: 11px; height: 11px; margin-top: 5px; border-radius: 99px; flex: none; }
-.u3p .rv-list i.new { background: var(--m-gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--m-gold) 25%, transparent); }
-.u3p .rv-list i.old { background: var(--m-panel); box-shadow: inset 0 0 0 2px var(--m-amethyst); }
-.u3p .rv-li-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.u3p .rv-li-b b { font-size: var(--m-fs-16); font-weight: 600; color: var(--m-ink); }
-.u3p .rv-li-b span { font-size: var(--m-fs-14); color: var(--m-ink-2); }
-.u3p .rv-li-b small { font-size: var(--m-fs-14); color: var(--m-muted); }
-
 /* Pipeline with no money in it yet: "Add a deal" beside the title, the totals in one compact row. */
 .ui3 .w3 .pl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
 .ui3 .w3 .pl-head > :first-child { flex: 1 1 320px; min-width: 0; }
@@ -42,10 +29,6 @@
   .ui3 .w3 .pl-mini > span { padding: 10px 12px; }
   .ui3 .w3 .pl-mini b { font-size: var(--m-fs-20); }
 }
-
-/* Crystal Ball with the brand on a desktop: the company list beside the timeline. */
-.u3p .rv-split { display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); gap: 24px; align-items: start; }
-.u3p .rv-split .rv-list { border: 1px solid var(--m-line); border-radius: 14px; padding: 4px 12px; background: var(--m-panel); }
 
 /* A table cell's wrapper that takes no place in the grid (Targets' Your way in): the row's grid lays out what is inside. */
 .ui3 .u3-cellc { display: contents; }

@@ -7,7 +7,7 @@
  */
 import { WAY_IN_WORDS, wayInKind } from "@/lib/wayIn";
 import type { Icp } from "@/lib/tableTypes";
-import { STRENGTH_WORD, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
+import { STRENGTH_WORD, sigAge, sigIsNew, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
 import { withCommas } from "@/lib/withCommas";
 import { sentenceParts } from "@/lib/matchRules";
@@ -278,39 +278,40 @@ export function timeline(sigs: readonly Pick<RadarSigView, "at">[], today: strin
   return { dots };
 }
 
-/**
- * FUNC-5: what one company's lane on the overview timeline draws. Every dated signal inside the window is a dot on
- * its own day. Anything else on file is one mark at the left edge, with words that say what it is: a signal from
- * before the window ("Open role in Dec 2025", never a dot placed as if it were inside), a state still true with no
- * date ("Still true as of ..."), or a signal with no date at all ("Date not on file"). So a company with any signal
- * always has at least one mark.
+/*
+ * Crystal Ball's top list (owner, 2026-12-11: the dots and the timeline beside the list "don't add any value"): each company
+ * in one line, why now, with its date in plain words. Never a date Merlin doesn't have: "date not known".
  */
-export interface LaneMarks<S> {
-  /** Dated inside the window, newest first. */
-  dots: S[];
-  /** The one mark at the left edge, or null when there is nothing outside the window. */
-  edge: { why: "before" | "ongoing" | "undated"; sig: S; n: number } | null;
+/** No day on file for a signal: said plainly, never a guessed date. */
+export const DATE_NOT_KNOWN = "date not known";
+/**
+ * The signal a company's line says: one new this week first (its row reads New), else its strongest, then the youngest
+ * (types.ts sigAge: its own day, else the day Merlin first saw it); unknown age last.
+ */
+export function leadSig<S extends Pick<RadarSigView, "band" | "at" | "seen">>(sigs: readonly S[], today: string): S | null {
+  const rank = { High: 0, Medium: 1, Low: 2 } as const;
+  const age = (g: S) => ((a) => (a === null || a < 0 ? Infinity : a))(sigAge(g, today));
+  return [...sigs].sort((a, b) => Number(sigIsNew(b, today)) - Number(sigIsNew(a, today)) || rank[a.band ?? "Low"] - rank[b.band ?? "Low"] || age(a) - age(b))[0] ?? null;
 }
-export function laneMarks<S extends Pick<RadarSigView, "at"> & { ongoing?: boolean }>(sigs: readonly S[], today: string, spanDays: number): LaneMarks<S> {
-  const ms = (d: string) => Date.parse(`${d}T12:00:00Z`);
-  const now = ms(today);
-  const from = now - spanDays * 86_400_000;
-  const dated = sigs.filter((g) => !!g.at && ms(g.at!) <= now).sort((a, b) => ms(b.at!) - ms(a.at!));
-  const dots = dated.filter((g) => ms(g.at!) >= from);
-  const before = dated.filter((g) => ms(g.at!) < from);
-  const loose = sigs.filter((g) => !g.at || ms(g.at) > now);
-  const ongoing = loose.filter((g) => g.ongoing);
-  const edge = before.length
-    ? { why: "before" as const, sig: before[0], n: before.length + loose.length }
-    : ongoing.length
-      ? { why: "ongoing" as const, sig: ongoing[0], n: loose.length }
-      : loose.length
-        ? { why: "undated" as const, sig: loose[0], n: loose.length }
-        : null;
-  return { dots, edge };
+/**
+ * Why now, in one line with its date in plain words: "Fractional Sales seat ended in November", "Hired a fractional CFO on
+ * Dec 9", "Raised $4M today"; an open role "open now"; a state still true "still true"; no day on file "date not known".
+ * A line that already says when keeps its own date.
+ */
+export function whyLine(g: Pick<RadarSigView, "line" | "at" | "ongoing" | "kind">, today: string): string {
+  const what = cleanLead(sigParts(g.line).what);
+  if (SAYS_WHEN.test(what)) return what;
+  if (g.kind === "role") return `${what}, open now`;
+  if (g.at) {
+    const w = happenedWords(g.at, today);
+    if (!w) return `${what}, ${DATE_NOT_KNOWN}`;
+    if (w === "Today" || w === "Yesterday") return `${what} ${w.toLowerCase()}`;
+    if (w.startsWith("In ")) return `${what} in ${w.slice(3)}`;
+    // "Nov 20" this year (kept on one line), "Oct 2025" before it.
+    return /^\w{3} \d{4}$/.test(w) ? `${what} in ${w}` : `${what} on ${w.replace(" ", "\u00a0")}`;
+  }
+  return g.ongoing ? `${what}, still true` : `${what}, ${DATE_NOT_KNOWN}`;
 }
-/** A signal with no date on file, as the timeline's left-edge mark says it. */
-export const DATE_NOT_ON_FILE = "Date not on file";
 
 /** How many rows each tuning group is behind ("Behind 4 of 16 companies"). */
 export function groupCounts(rows: readonly Pick<RadarRow, "kinds">[]): Record<TuneGroup, number> {

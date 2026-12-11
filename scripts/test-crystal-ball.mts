@@ -406,11 +406,9 @@ async function main() {
   check("the gap is not new this week (the page's own count)", !isNew("h"));
   check("the table's When column says Still true (as of the day Merlin checked) for a gap, and an old hire's month for a hire", /^(Still true|Checked .+)$/.test(CM.whenWords(null, rowOf("h")?.sigs ?? [], vn!.today) ?? "") && CM.whenWords(null, [{ at: "2023-02-01" }], vn!.today) === "Signal Feb 2023");
   const ui3Src = readFileSync(new URL("../app/post/ui3/Crystal.tsx", import.meta.url), "utf8");
-  // Changed (owner QA audit FUNC-5): the lane's marks moved to crystalModel.ts laneMarks, so this reads what it returns.
-  {
-    const lm = CM.laneMarks([{ at: null, ongoing: true }, { at: "2023-02-01" }], vn!.today, 182);
-    check("the timeline never puts an undated signal at Now (it is a mark at the left edge) and keeps an old one at its left edge", lm.dots.length === 0 && lm.edge?.why === "before" && CM.laneMarks([{ at: null, ongoing: true }], vn!.today, 182).edge?.why === "ongoing" && /laneMarks\(/.test(ui3Src) && /cx=\{lx \+ 8\}/.test(ui3Src), lm);
-  }
+  // Changed (owner, 2026-12-11): the overview's timeline is gone. Its intent stays: an undated signal is never said as now
+  // or today, and an old one keeps its own date, in the top row's one line (crystalModel.ts whyLine).
+  check("an undated state never reads as today, and an old signal keeps its month", CM.whyLine({ kind: "gap", line: "No Sales leader on their team page", ongoing: true }, vn!.today) === "No Sales leader on their team page, still true" && CM.whyLine({ kind: "adjacent", line: "Hired a fractional CMO", at: "2023-02-01" }, vn!.today) === "Hired a fractional CMO in February 2023" && /whyLine\(lead, today\)/.test(ui3Src));
 
   // Phase 2 (p2nav): one strength scale everywhere, Today means today.
   {

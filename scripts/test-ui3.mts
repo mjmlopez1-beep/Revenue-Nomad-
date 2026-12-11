@@ -297,11 +297,12 @@ async function main() {
     const home = read("app/post/ui3/Home.tsx");
     check("F8: Home lists one open-the-company move a day, with the company's facts", /if \(opens\+\+ && me\.crystal !== "all"\) continue;/.test(home) && /coFacts\(i\)/.test(home) && /coTitle\(i\)/.test(home));
     const cb = read("app/post/ui3/Crystal.tsx");
-    check("F8: Crystal Ball's lanes and rows say a locked company's facts", /coTitle\(r\.i\)/.test(cb) && /coFacts\(r\.i\)/.test(cb));
+    // Changed (owner, 2026-12-11): the lanes are gone; the top rows and the cards still describe a locked company by its facts.
+    check("F8: Crystal Ball's top rows and cards say a locked company's facts", /const name = row\.name \?\? coTitle\(i\)/.test(cb) && /coFacts\(i\)/.test(cb));
     // F9, F23, F5 on Crystal Ball.
     check("F9: Explore on Free says it spends the day's free open (Open free · 1 left today)", /crystalButton\(c\.me\)/.test(cb) && /c\.me\.crystal === "one" \? cb\.label : CO_ACT_WORDS\.open/.test(cb));
     check("F23: no 'by how likely' anywhere in the new design", !/how likely/i.test(["Crystal.tsx", "Home.tsx", "Network.tsx", "Warm.tsx", "Targets.tsx", "Company.tsx"].map((f) => read(`app/post/ui3/${f}`)).join("\n")));
-    check("F5: New this week is when a signal happened (its own day), never the day Merlin listed it", /latestAt\(row\.sigs/.test(cb) && !/fresh: !!row\.day/.test(cb) && !/whenLong/.test(cb));
+    check("F5: New this week is when a signal happened (its own day), never the day Merlin listed it", /fresh: \(row\.sigs \?\? \[\]\)\.some\(\(g\) => sigIsNew\(g, today\)\)/.test(cb) && !/fresh: !!row\.day/.test(cb) && !/whenLong/.test(cb));
     const co = read("app/post/ui3/Company.tsx");
     check("F5: the company's timeline draws a hire or a posting once (the seat's own date, Crystal Ball's same event skipped)", /kinds\.some\(\(x\) => x\.k === k && near\(/.test(co));
     // F17: one hiring count: the card, the chip, the tile and Opportunities read TRow.hire (the member's function).
@@ -375,7 +376,7 @@ async function main() {
     const rt = await import("../lib/radar/types");
     const cm = await import("../app/post/crystal/crystalModel");
     // The messaging audit (2026-12-06, item 4): the one scale is "Likely: High / Medium / Low".
-    check("P2.5 the legend, word for word", rt.STRENGTH_LEGEND === "Likely: High, soon. Medium, signs adding up. Low, one sign so far." && read("app/post/ui3/Crystal.tsx").includes("{STRENGTH_LEGEND} Each dot is a signal"));
+    check("P2.5 the legend, word for word", rt.STRENGTH_LEGEND === "Likely: High, soon. Medium, signs adding up. Low, one sign so far." && read("app/post/ui3/Crystal.tsx").includes("<HowThis>{STRENGTH_LEGEND}</HowThis>"));
     check("P2.5 one scale: High, Medium, Low, said \"Likely: High\"", rt.STRENGTH_WORD.High === "High" && rt.STRENGTH_WORD.Medium === "Medium" && rt.STRENGTH_WORD.Low === "Low" && rt.likelyWord("Medium") === "Likely: Medium" && cm.strengthOf({ band: "Medium", sigs: [] }, "2026-12-02").word === "Medium");
     check("P2.5 the chip and the old table say the one scale, never likelihood", /\{LIKELIHOOD_WORD\[band\]\}/.test(read("app/ui/system.tsx")) && !/\$\{band\} likelihood/.test(read("app/ui/system.tsx")) && /You get an email when a High or Medium company moves\./.test(read("app/post/crystal/CrystalBall.tsx")) && !/Hiring odds/.test(read("app/post/network/Ways.tsx")));
     check("P2.5 emails too: no 'likelihood', the scale's word", !/likelihood</.test(read("lib/radar/format.ts")) && /likelyWord\(c\.band\)/.test(read("lib/radar/format.ts")));
