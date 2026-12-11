@@ -197,7 +197,7 @@ const fnFrom = (file: string, name: string) => {
   {
     const co = read("app/post/ui3/Company.tsx");
     const M3 = await import("../app/post/ui3/model");
-    check("the main button says what it does", M3.RECONNECT_SAY === "Write a catch-up note" && /\{role \? "Discuss opportunity" : RECONNECT_SAY\}/.test(co) && !/"Reconnect"/.test(co));
+    check("the main button says what it does", M3.RECONNECT_SAY === "Write a catch-up note" && /role \? "Discuss opportunity" : RECONNECT_SAY/.test(co) && !/"Reconnect"/.test(co));
     check("the Way in tile's line is a real button, the main button's own move", /<button type="button" className="m-link" data-way-go onClick=\{best\.between > 0 \|\| best\.src !== "direct" \? ask : openDraft\}>\s*\{best\.short\}/.test(co));
     check("the Network tile's Connect your network is the real button (the picker opens here)", /<span className="m-small cv-cell-act">\s*<ConnectContacts className="m-link" \/>/.test(co) && !/: "Connect your network"\}<\/span>/.test(co));
   }

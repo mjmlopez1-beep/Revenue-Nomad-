@@ -142,7 +142,7 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
         <h2 className="m-h2" id="gp-h">
           No warm paths yet
         </h2>
-        <p className="gw-note">Connect Google or upload your LinkedIn connections. Merlin shows who you know at each company.</p>
+        <p className="gw-note">Connect Google or upload your LinkedIn connections to see who you know.</p>
         {onConnect && (
           <button type="button" className="m-btn m-btn-primary gp-go" onClick={onConnect} data-empty-connect>
             <Ic n="plus" />
