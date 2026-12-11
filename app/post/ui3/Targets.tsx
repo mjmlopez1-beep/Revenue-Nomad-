@@ -251,7 +251,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <button type="button" className="m-qcard co" aria-pressed={hasIcp ? tile === "ideal" : undefined} onClick={() => (hasIcp ? (setTile(tile === "ideal" ? "all" : "ideal"), setTab("all")) : openIcp())}>
             <Ic n="star" className="m-qi" />
             <h3 className="m-h3">Who fits my ideal client?</h3>
-            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length && !t.loading ? idealTileWords(ideal.length, counts?.fit ?? null) : "Companies that match most of your ideal client, from the facts on file."}</p>
+            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length && !t.loading ? idealTileWords(ideal.length, counts?.fit ?? null, counts?.tabs.all ?? null) : "Companies that match most of your ideal client, from the facts on file."}</p>
             <Art name="summit" className="m-qart" />
             <span className="m-iconbtn m-go" aria-hidden="true">
               <Ic n="arrow" />

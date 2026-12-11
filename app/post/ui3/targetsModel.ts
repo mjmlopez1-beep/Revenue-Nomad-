@@ -160,9 +160,12 @@ export function targetsAsk(o: { tab?: string | null; tile?: string | null; q?: s
  * "Who fits my ideal client?" in one line: how many match most of it, and how many of those fit every part (the
  * number set-up and Find call "fit"). Two different counts, each named for what it is.
  */
-export function idealTileWords(most: number, fit: number | null): string {
+export function idealTileWords(most: number, fit: number | null, all?: number | null): string {
   const n = (x: number) => x.toLocaleString("en-US");
-  const a = `${n(most)} ${most === 1 ? "company matches" : "companies match"} most of your ideal client, from the facts on file.`;
+  // With every company's count: the tile's scope said, so it never reads as the tab's own chip ("Matches most of your
+  // ideal client (23)" under Opportunities) with another number (owner screenshot audit, 2026-12-11).
+  const of = all != null && all >= most ? `${n(most)} of all ${n(all)} companies ${most === 1 && all === 1 ? "matches" : "match"}` : `${n(most)} ${most === 1 ? "company matches" : "companies match"}`;
+  const a = `${of} most of your ideal client, from the facts on file.`;
   return fit == null ? a : `${a} ${fit === 0 ? "None fits" : fit === 1 ? "1 fits" : `${n(fit)} fit`} every part.`;
 }
 
