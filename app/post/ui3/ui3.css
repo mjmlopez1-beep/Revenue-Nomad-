@@ -22,7 +22,7 @@
   --m-forest: #103e32; --m-forest-2: #1d5a47; --m-forest-3: #2f7a5f; --m-forest-wash: #e6efe9; --m-forest-ink: #155240;
   --m-amethyst: #7856b5; --m-am-2: #5e3f9b; --m-am-wash: #efe8f8; --m-am-soft: #d9ccef; --m-am-ink: #5b3c99;
   --m-cobalt: #3d6cc7; --m-co-wash: #e8eefa; --m-co-soft: #c9d7f3; --m-co-ink: #2a54a5;
-  --m-gold: #d6a04d; --m-gold-wash: #fbefdb; --m-gold-soft: #f1d7a8; --m-gold-ink: #8a5f17;
+  --m-gold: #f2b63a; --m-gold-wash: #fdf3dc; --m-gold-soft: #f9e1a6; --m-gold-ink: #7a540c;
   --m-peach-wash: #fbeee2;
   /* navigation */
   --m-nav-focus: #2ee59d; /* the volt: the focus ring on the dark sidebar and phone top bar */
@@ -109,7 +109,7 @@
    (.gold, .am). The card (.m-tabbed) makes room for it above and squares its own top-left corner under it. */
 .ui3 .m-tabbed { position: relative; margin-top: 32px !important; border-top-left-radius: 0 !important; }
 .ui3 .m-eyebrow.tab { position: absolute; left: -1px; bottom: 100%; z-index: 1; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% + 2px); margin: 0; padding: 7px 16px; border-radius: 10px 10px 0 0; background: #103e32; color: #f7f3ec; font: 600 var(--m-fs-14)/16px var(--m-f-text); letter-spacing: 0; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ui3 .m-eyebrow.tab.gold, .ui3 .m-eyebrow.tab.am { background: #d6a04d; color: #15211b; }
+.ui3 .m-eyebrow.tab.gold, .ui3 .m-eyebrow.tab.am { background: #f2b63a; color: #0b1d18; }
 .ui3 .m-eyebrow.tab svg { width: 14px; height: 14px; flex: none; }
 /* A card with no border (.deep) or a thick left edge (Home's first move) lines its tab up with its outer left edge. A card
    that clipped its corners (overflow: hidden) lets the tab out and rounds its own colored parts instead. */
