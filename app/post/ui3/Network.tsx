@@ -12,8 +12,9 @@ import { PageShell } from "./frames";
  * Merlin, a fellow member, their own seats), the company and its demand, and one action chosen by
  * the situation (Request an intro, Discuss opportunity, Reconnect). Every action opens the drafted
  * note in the member's own voice (MoveNote's NoteSheet: who, why now, the shared history); nothing
- * goes out without their tap. The right column is the next move (the real warm path, drawn) and
- * the relationships worth nurturing.
+ * goes out without their tap. Beside it, the relationships worth nurturing. Both sit in one quiet section under
+ * Your strongest warm paths, closed until the member opens it (owner, 2026-12-11: only what matters on this page; the
+ * counts line and the ranked list say what the four cards and the next move said, and Home has the next move).
  *
  * The relationship band shows only where Merlin derives one (Google or messages); nothing is shown
  * for a contacts file alone. Never another member's network: only the member's own sources.
@@ -30,12 +31,11 @@ import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { awayAct, loadKnown, useKnown } from "../network/usePaths";
 import { ListFailed } from "../loadState";
-import { useWayIn } from "../network/useWays";
 import { loadPipeline, markAsSent, pipelineAct } from "../pipelineStore";
 import { defaultSeeds } from "../find/lookalikes";
 import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
-import { askOf, knownCount, setWarmFocus, useTargets, useWarmShared, warmList, warmPathCount, type TRow } from "./data";
+import { knownCount, setWarmFocus, useTargets, useWarmShared, warmPathCount, type TRow } from "./data";
 import { knownLine, type PeopleCount } from "@/lib/countRules";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
@@ -48,8 +48,8 @@ import { personGives } from "./personModel";
 import { GOOGLE_FILTER, googleAdded, knownWords, type KnownCounts } from "../network/googleAdded";
 import { useNetwork } from "../network/useNetwork";
 import { onePerKey, ownCompanyIds, roleKey } from "@/lib/matchRules";
-// Your map comes first (lib/grow.ts): you, the fractionals you know, the companies they open for you. In this page's own
-// code, never loaded after it: a map that arrives late pushes the page's cards and lists off the screen.
+// Your strongest warm paths come first (lib/grow.ts, GrowMap.tsx): the top five, a small map of them and See all. In this
+// page's own code, never loaded after it: a section that arrives late pushes the page's cards and lists off the screen.
 import { GrowMap, useGrowMap } from "./GrowMap";
 import "./auditPages.css";
 
@@ -158,6 +158,8 @@ export function Ui3Network() {
   const [importing, setImporting] = useState(false);
   const [sort, setSort] = useState<"due" | "recent" | "name">("due");
   const [sel, setSel] = useState<string | null>(null);
+  // The people list and the nurture list start closed under Your strongest warm paths (owner, 2026-12-11).
+  const [folded, setFolded] = useState(true);
   const [draft, setDraft] = useState<{ m: Move; row: RadarRow; intro: boolean; first: string; strength: string | null } | null>(null);
   const [pop, setPop] = useState<{ key: string; x: number; y: number } | null>(null);
 
@@ -254,7 +256,28 @@ export function Ui3Network() {
   const nurture = people.filter((x) => (x.band === "Fading" || x.band === "Cold") && x.i && !x.i.c.hidden && (!!x.demand || (!!x.t && isGoodFit(x.t.fit)) || !!x.t?.saved)).sort((a, b) => Number(!!b.demand) - Number(!!a.demand) || lastMs(b) - lastMs(a)).slice(0, 4);
   // New this week: a role posted, or a signal that happened, in the last seven days (its own day, never the day Merlin saw it).
   const hot = people.filter((x) => (x.demand?.k === "hire" && !!x.t?.role?.fresh) || (x.demand?.k === "emerge" && !!x.i && ((at) => !!at && Date.now() - Date.parse(`${at}T12:00:00Z`) < 7 * 86_400_000)(latestAt(radarOf.get(x.i.c.id)?.sigs ?? [])))).length;
-  const next = warmList(warm)[0] ?? null;
+  // The person on a strongest warm path at each company (GrowMap's rows): someone who decides first, then the strongest
+  // relationship, then the latest touch. "via Priya Raman, decision maker there".
+  const bestAt = useMemo(() => {
+    const BAND: Record<string, number> = { Strong: 3, Good: 2, Fading: 1, Cold: 0 };
+    const beats = (a: Person, b: Person) => Number(a.dm) - Number(b.dm) || (BAND[a.band ?? ""] ?? -1) - (BAND[b.band ?? ""] ?? -1) || lastMs(a) - lastMs(b);
+    const out = new Map<string, Person>();
+    for (const x of people) {
+      if (!x.i || x.client) continue;
+      const was = out.get(x.i.c.id);
+      if (!was || beats(x, was) > 0) out.set(x.i.c.id, x);
+    }
+    return out;
+  }, [people]); // eslint-disable-line react-hooks/exhaustive-deps
+  const whoAt = (id: string) => {
+    const x = bestAt.get(id);
+    return x ? { name: x.p.name, how: x.dm ? "decision maker there" : x.p.title } : null;
+  };
+  const draftAt = (id: string) => {
+    const x = bestAt.get(id);
+    if (x) act(x, actionOf(x));
+    else c.openCompany(id);
+  };
   const popP = pop ? people.find((x) => x.p.key === pop.key) ?? null : null;
 
   const importer = importing ? <ImportPicker onClose={() => setImporting(false)} /> : null;
@@ -262,6 +285,11 @@ export function Ui3Network() {
   // they wait for it too; a failed read says so with Try again, never "Your contacts aren't here yet".
   // Your map waits with them (owner, 2026-12-11: "the page loads, there's like 4 tiles with numbers and a bunch of text, and
   // then it disappears and turns into a relationship map"): the page draws once, the map first, in the shape the bones drew.
+  // Nobody brought in and no warm path either: Your strongest warm paths says the one next step (Connect your network).
+  const noPaths = !!map.m && !map.m.counts.paths;
+  // The head's Connect your network is the page's lime while people are here and Your strongest warm paths has none of
+  // its own (no warm path yet: its empty card leads). Nothing in the folded section is lime.
+  const headLime = people.length > 0 && !noPaths;
   const knownWait = (!k.known && !k.off && !k.failed) || c.waiting;
   const mapWait = !map.m && !map.err;
   if (knownWait || mapWait)
@@ -285,21 +313,23 @@ export function Ui3Network() {
           title="My Network"
           lede={people.length ? <span data-nw-summary>{netSummaryOf(people, cos.length, googleAdded(net), k.known?.count ?? null)}</span> : "The relationships that can grow your practice."}
           extra={
-            <div className="nw-hacts">
-              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setImporting(true)}>
-                <Ic n="plus" />
-                Connect your network
-              </button>
-              <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => (setTab("all"), setGrp(null), setQf(null), setSrc(null))}>
-                People you know ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
-              </button>
-            </div>
+            // One action in the head (Figma "Relationship map" 20:7). It is the page's lime only while nothing else is:
+            // with nobody here yet the empty state's own Connect your network leads, and so does an empty list's. With no
+            // warm path and nobody yet, Your strongest warm paths says it once, so the head says nothing.
+            !people.length && noPaths ? undefined : (
+              <div className="nw-head1">
+                <button type="button" className={`m-btn ${headLime ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} onClick={() => setImporting(true)}>
+                  <Ic n="plus" />
+                  Connect your network
+                </button>
+              </div>
+            )
           }
         />
 
-        <GrowMap read={map} />
+        <GrowMap read={map} who={whoAt} onDraft={draftAt} onConnect={() => setImporting(true)} />
 
-        {!people.length ? (
+        {!people.length && noPaths ? null : !people.length ? (
           <section className="m-panel nw-empty-p">
             <div className="nw-empty-art">
               <Art name="bridgeCamps" />
@@ -334,24 +364,13 @@ export function Ui3Network() {
             </div>
           </section>
         ) : (
-          <>
-            <div className="m-kpis">
-              {GRP.map((x) => (
-                <button key={x.k} type="button" className="m-kpi" aria-pressed={grp === x.k} onClick={() => setGrp(grp === x.k ? null : x.k)}>
-                  <span className="m-ki">
-                    <Ic n={x.ic} />
-                  </span>
-                  <span>
-                    <b>{x.l}</b>
-                    <small>{x.s}</small>
-                  </span>
-                  <span className="m-bignum">{people.filter(x.f).length}</span>
-                  <Ic n="right" />
-                </button>
-              ))}
-            </div>
-
-            <div className="nw-grid">
+          <section className="nw-fold" data-nw-fold={folded ? "closed" : "open"}>
+            <button type="button" className="m-btn m-btn-secondary nw-fold-t" aria-expanded={!folded} aria-controls="nw-fold-b" onClick={() => setFolded(!folded)} data-nw-fold-toggle>
+              People you know ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
+              <Ic n="down" />
+            </button>
+            {!folded && (
+            <div className="nw-grid" id="nw-fold-b">
               <section className="nw-main">
                 <div className="tg-bar">
                   <div className="m-tabs" role="tablist" aria-label="Lists">
@@ -502,7 +521,7 @@ export function Ui3Network() {
                               <span className="nw-co m-small">{x.p.member ? "A member of Merlin" : "No company on Merlin"}</span>
                             )}
                             <div className="m-rowact" onClick={(e) => e.stopPropagation()}>
-                              <button type="button" className={`m-btn ${rec ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => act(x, a)} title={x.i && !x.i.c.hidden ? "Opens a drafted note in your voice. Nothing goes out until you send it." : "The company is locked: open it first"}>
+                              <button type="button" className="m-btn m-btn-secondary" onClick={() => act(x, a)} title={x.i && !x.i.c.hidden ? "Opens a drafted note in your voice. Nothing goes out until you send it." : "The company is locked: open it first"}>
                                 <Ic n={a.ic} />
                                 {a.l}
                               </button>
@@ -543,7 +562,7 @@ export function Ui3Network() {
                       {/* Why it is empty is said once, above the list (oppLine). */}
                       <b>{tab === "opps" && people.length ? "No opportunities yet." : "Your contacts aren't here yet."}</b>
                       <div className="nm-acts">
-                        <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => setImporting(true)}>
+                        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setImporting(true)}>
                           <Ic n="plus" />
                           Connect your network
                         </button>
@@ -559,7 +578,6 @@ export function Ui3Network() {
               </section>
 
               <div className="nw-side">
-                <NextMove next={next} me={me} i={next ? c.byId.get(next.id) ?? null : null} onAsk={(id) => (setWarmFocus(id, true), c.openPage("warm"))} />
                 <section className="m-panel nw-nurture">
                   <div className="m-panel-h">
                     <div>
@@ -630,7 +648,8 @@ export function Ui3Network() {
                 </section>
               </div>
             </div>
-          </>
+            )}
+          </section>
         )}
       </div>
 
@@ -720,67 +739,3 @@ function RelPop({ x, at, clientCos, byId, onClose }: { x: Person; at: { x: numbe
   );
 }
 
-/** The next move: the warmest real path, drawn small, and the ask. */
-function NextMove({ next, me, onAsk, i }: { next: import("@/lib/paths/types").WarmRow | null; me: Me; onAsk: (id: string) => void; i?: CoInfo | null }) {
-  const way = useWayIn(next?.id ?? null);
-  const r = way.data?.routes[0] ?? null;
-  if (!next) return null;
-  const nodes = (r?.nodes ?? []).slice(0, 4);
-  const via = nodes.find((n) => n.role === "person");
-  // Someone the member knows who decides: Discuss opportunity or Reconnect, never an intro to themself.
-  const ask = askOf(next, via ? via.label.split(" ")[0] : null);
-  const W = 300;
-  const xs = nodes.map((_, i) => 22 + (i * (W - 44)) / Math.max(1, nodes.length - 1));
-  return (
-    <section className="m-panel m-tabbed nw-next">
-      <p className="m-eyebrow tab forest">Your next move</p>
-      {/* The company's logo, the same one every list shows (CoLogo). */}
-      {i ? (
-        <span className="nw-next-logo">
-          <CoLogo i={i} s={36} />
-        </span>
-      ) : null}
-      <h2 className="m-h2">{next.direct ? `Who decides at ${next.name} is in your network.` : `A warm path to ${next.name}.`}</h2>
-      <p className="m-sub">
-        {next.via}.{next.hiringNow ? " They're hiring for your expertise." : ""}
-      </p>
-      {nodes.length > 1 && (
-        <svg className="nw-mini" viewBox={`0 0 ${W} 104`} role="img" aria-label={r?.chain ?? ""}>
-          {nodes.slice(1).map((_, i) => (
-            <line key={i} x1={xs[i] + 18} x2={xs[i + 1] - 18} y1="32" y2="32" className={`nm-e ${r?.links[i]?.rel === "Strong" || r?.links[i]?.rel === "Good" ? "strong" : "inf"}`} />
-          ))}
-          {via && nodes.length > 2 && (
-            <>
-              <text x={(xs[1] + xs[2]) / 2} y="8" textAnchor="middle" className="nm-l">
-                Can introduce
-              </text>
-              <path d={`M${xs[2] - 26} 27l6 5-6 5`} className="nm-arr" />
-            </>
-          )}
-          {nodes.map((n, i) => (
-            <g key={i}>
-              <circle cx={xs[i]} cy="32" r="18" fill={n.role === "you" ? "#2f7a5f" : n.locked ? "#cfc8bb" : tintOf(n.label)} />
-              <text x={xs[i]} y="37" textAnchor="middle" className="nm-i" fill={n.role === "you" ? "#fff" : "#2a2218"}>
-                {n.role === "you" ? initialsOf(me.name) : n.locked ? "?" : n.initials}
-              </text>
-              <text x={xs[i]} y="72" textAnchor="middle" className="nm-n">
-                {n.role === "you" ? "You" : n.label.split(" ")[0]}
-              </text>
-              {n.sub && n.role !== "you" && (
-                <text x={xs[i]} y="89" textAnchor="middle" className="nm-r">
-                  {n.sub.length > 18 ? `${n.sub.slice(0, 17)}…` : n.sub}
-                </text>
-              )}
-            </g>
-          ))}
-        </svg>
-      )}
-      <div className="m-rowact nw-next-a">
-        <button type="button" className="m-btn m-btn-primary" onClick={() => onAsk(next.id)}>
-          <Ic n={ask.k === "discuss" || ask.k === "reconnect" ? "cal" : "send"} />
-          {ask.l}
-        </button>
-      </div>
-    </section>
-  );
-}

@@ -270,14 +270,16 @@ async function main() {
     // F4: the next move favours a company that needs the member (hiring, then odds, then fit) over a warmer path to a quiet one.
     check("F4: the next move is the company hiring for the member, ahead of a warmer path to one with no sign of need", wl[0].id === "b");
     // The sidebar reads the one layered number instead (rel21, lib/paths/types.ts warmPathsTotal): checked in test-warmpaths.
-    for (const f of ["app/post/ui3/Home.tsx", "app/post/ui3/Network.tsx", "app/post/ui3/Warm.tsx"])
+    for (const f of ["app/post/ui3/Home.tsx", "app/post/ui3/Warm.tsx"])
       check(`F7: ${f} reads the one warm list (warmList, or warmTotal built on it), never its own filter`, /warm(List|Total)\(/.test(read(f)) && !/rows\.filter\(isWarm\)|\.filter\(\(r\) => isWarm\(r\) && !r\.locked/.test(read(f)));
+    // My Network's next move is gone (owner, 2026-12-11: Home has it); it still never filters warm paths its own way.
+    check("F7: app/post/ui3/Network.tsx never filters warm paths its own way (its next move is Home's)", !/rows\.filter\(isWarm\)|\.filter\(\(r\) => isWarm\(r\) && !r\.locked/.test(read("app/post/ui3/Network.tsx")) && !/function NextMove\(/.test(read("app/post/ui3/Network.tsx")));
     // F19: the person the member knows who decides is never asked for an intro to themself.
     check("F19: someone in between: Request an intro", M.askOf({ direct: false, hiringNow: true, src: "google" }, "Tess").l === "Request an intro from Tess");
     check("F19: the member knows who decides: Discuss opportunity when hiring, else Reconnect, never an intro", M.askOf({ direct: true, hiringNow: true, src: "linkedin" }).l === "Discuss opportunity" && M.askOf({ direct: true, hiringNow: false, src: "google" }).l === "Reconnect");
     check("F19: a cold note is Write to them", M.askOf({ direct: true, hiringNow: true, src: "direct" }, "Dana").l === "Write to Dana");
     const net = read("app/post/ui3/Network.tsx");
-    check("F19: My Network's action for someone who decides is Discuss opportunity or Reconnect, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ k: "discuss"/.test(net) && /a\.k !== "intro" && x\.demand && !x\.dm/.test(net) && /const ask = askOf\(next,/.test(net));
+    check("F19: My Network's action for someone who decides is Discuss opportunity or Reconnect, and its menu never offers them an intro", /if \(x\.dm\) return x\.demand \? \{ k: "discuss"/.test(net) && /a\.k !== "intro" && x\.demand && !x\.dm/.test(net));
     // F6: Crystal Ball's purple feed has no posted role; a row with only a role is not in it.
     const rows = [
       { id: "r1", kinds: ["role"], lines: ["New open role: VP Sales"], sigs: [{ kind: "role", line: "New open role: VP Sales" }], h: [0, 1] },

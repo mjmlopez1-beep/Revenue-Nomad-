@@ -39,6 +39,8 @@ export interface CoLayer {
   keys: string[];
   /** Layer 2: fractionals the member is connected with who hold or held a seat there, or are the contact (internal ids). */
   links: string[];
+  /** Of `links`, those who hold or held a seat there themselves (their own seats): "who worked there". */
+  seated?: string[];
   /** Fractionals the member is connected with who can reach someone there and turned it on (internal ids). Never who. */
   sight: string[];
   /** When its strongest way opened (ISO), for "new this week": a link's date or the seat's, whichever is later. Null for layer 1. */
@@ -156,7 +158,7 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
   const at = (id: string): CoLayer | null => {
     if (own.has(id) || !g.companies.has(id)) return null;
     let x = cos.get(id);
-    if (!x) cos.set(id, (x = { layer: 3, keys: [], links: [], sight: [], since: null }));
+    if (!x) cos.set(id, (x = { layer: 3, keys: [], links: [], seated: [], sight: [], since: null }));
     return x;
   };
   const lift = (x: CoLayer, layer: WarmLayer) => {
@@ -192,6 +194,7 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
       const x = at(e.companyId);
       if (!x) continue;
       if (!x.links.includes(id)) x.links.push(id);
+      if (!(x.seated ??= []).includes(id)) x.seated.push(id);
       toTwo(x, later(k.since, s.values[`${e.id}.operator`]?.at ?? null));
     }
   }

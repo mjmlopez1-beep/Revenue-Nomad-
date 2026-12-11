@@ -1,15 +1,11 @@
 /* Owner audit 2026-12-03: the app pages at a laptop window (1,024 to 1,040px wide).
    Scoped with two classes on the page's own main, so these win over pages.css whatever the load order. */
 
-/* My Network: the four cards two by two until there is room for four (never a label under its number),
-   and the list takes the full width under 1,280px with the side cards below it (the tab row never clipped). */
-@media (max-width: 1440px) and (min-width: 761px) {
-  .u3p.u3-nw .m-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+/* My Network: the list takes the full width under 1,280px with the side cards below it (the tab row never clipped).
+   The four cards are gone (owner, 2026-12-11): the counts line of Your strongest warm paths says them. */
 @media (max-width: 1280px) and (min-width: 761px) {
   .u3p.u3-nw .nw-grid { grid-template-columns: minmax(0, 1fr); }
 }
-.u3p.u3-nw .m-kpi > span:nth-child(2) { min-width: 0; }
 .u3p.u3-nw .nw-main .tg-bar { flex-wrap: wrap; row-gap: 8px; }
 .u3p.u3-nw .nw-main .m-tabs { flex-wrap: wrap; min-width: 0; }
 .u3p.u3-nw .nw-main .m-tab { flex: none; }

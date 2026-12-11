@@ -660,6 +660,7 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
       // there the map counts the way and names nobody. A company a warm path opens (lib/paths/opens.ts) shows who.
       via: hidden ? [] : x.links.map((m) => T.pubId(m)),
       ...(hidden && x.links.length ? { viaN: x.links.length } : {}),
+      seated: hidden ? [] : (x.seated ?? []).map((m) => T.pubId(m)),
       sight: x.sight.map((m) => T.pubId(m)),
       know: x.keys.length,
       since: x.since,

@@ -449,6 +449,10 @@ export const KNOW_WORDS: Record<KnowWhy, string> = { mutual: "In both your conta
 
 /** Companies the map lists, at most (strongest first); every count is over all of them. */
 export const MAP_COS_MAX = 200;
+/** The strongest warm paths My Network shows (owner, 2026-12-11): the rest are on Warm Paths, behind See all. */
+export const STRONG_MAX = 5;
+/** How a fractional opens a Connected on Merlin path: they held a seat there, or they are the member's contact there. */
+export const linkHow = (seated: boolean) => (seated ? "who worked there" : "who can introduce you");
 /** People the map offers to invite ("Invite Pat to make this path stronger"), at most. */
 export const NUDGE_MAX = 12;
 
@@ -475,6 +479,8 @@ export interface MapCoIn {
   via: string[];
   /** At a company still locked to the member `via` is empty (nobody is joined to a locked company): how many there are, for the count of ways. */
   viaN?: number;
+  /** Of `via`, those who hold or held a seat there themselves (public ids): "who worked there". Else they are the contact. */
+  seated?: string[];
   /** Layer 3: connected fractionals (public ids) who can reach someone there. Never who. */
   sight: string[];
   /** People the member knows there from their own sources: a count, never who here. */
@@ -512,6 +518,8 @@ export interface MapCo {
   target: boolean;
   /** The fractionals who open it (their ids). */
   via: string[];
+  /** Of `via`, those who held a seat there (their ids). */
+  seated: string[];
   /** Connected fractionals who can reach someone there (their ids). */
   sight: string[];
   know: number;
@@ -557,12 +565,14 @@ export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, h
   const fresh = (iso: string | null | undefined) => !!iso && nowMs - Date.parse(iso) < NEW_DAYS * DAY && Date.parse(iso) <= nowMs + DAY;
   const all: MapCo[] = cosIn
     .filter((c) => !own.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, sight: c.sight, know: c.know }));
-  // DATA-9: by fit first (a company outside the ideal client's size last), then the strength of the path (its layer),
-  // then how many ways in. Never by the number of people known there alone, which put the biggest companies first.
+    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, seated: c.seated ?? [], sight: c.sight, know: c.know }));
+  // Owner decision 2026-12-11 (My Network's strongest warm paths): by the strength of the path first, Connected on
+  // Merlin, then You know them, then Their line of sight; within a layer by fit (DATA-9: a company outside the ideal
+  // client's size last); then how many ways in. Never by the number of people known there alone, which put the biggest
+  // companies first.
   const fitOf = new Map(cosIn.map((c) => [c.id, { fit: c.fit ?? 0, miss: !!c.sizeMiss }]));
   const fitCmp = (a: MapCo, b: MapCo) => Number(fitOf.get(a.id)?.miss ?? false) - Number(fitOf.get(b.id)?.miss ?? false) || (fitOf.get(b.id)?.fit ?? 0) - (fitOf.get(a.id)?.fit ?? 0);
-  all.sort((a, b) => fitCmp(a, b) || LAYER_RANK[b.layer] - LAYER_RANK[a.layer] || b.ways - a.ways || Number(b.isNew) - Number(a.isNew) || Number(b.target) - Number(a.target) || (a.name ?? a.about).localeCompare(b.name ?? b.about) || a.id.localeCompare(b.id));
+  all.sort((a, b) => LAYER_RANK[b.layer] - LAYER_RANK[a.layer] || fitCmp(a, b) || b.ways - a.ways || Number(b.isNew) - Number(a.isNew) || Number(b.target) - Number(a.target) || (a.name ?? a.about).localeCompare(b.name ?? b.about) || a.id.localeCompare(b.id));
   const frs: MapFr[] = frsIn.map((f) => ({
     id: f.id,
     name: f.name,
@@ -619,6 +629,17 @@ export const sightWords = (first: string) => ({ line: `${firstOf(first)} can rea
 export function sightAsk(first: string, company: string | null, about: string): string {
   const where = company ?? (about === "A company on Merlin" ? "a company I'm looking at" : `a company I'm looking at (${about})`);
   return `Hi ${firstOf(first)}, Merlin shows you can reach someone at ${where}. Would you be open to introducing me?`;
+}
+/** My Network's strongest warm paths: the first STRONG_MAX of the map's list (buildMap's order), never empty slots. */
+export const strongest = <T>(cos: readonly T[]): T[] => cos.slice(0, STRONG_MAX);
+/** The button under them, to Warm Paths: the one warm-paths number (lib/paths/layers.ts). */
+export const seeAllWords = (paths: number) => (paths === 1 ? "See your warm path" : `See all ${num(paths)} warm paths`);
+/** The drawing's heading beside them: "Your top five, at a glance". */
+export const topWords = (k: number) => (k <= 1 ? "Your strongest path, at a glance" : `Your top ${["two", "three", "four", "five"][Math.min(k, 5) - 2]}, at a glance`);
+/** Layer 2, on a company: the note to the fractional the member is connected with there (Messages; sent only on their tap). */
+export function linkAsk(first: string, company: string | null, about: string): string {
+  const where = company ?? (about === "A company on Merlin" ? "a company I'm looking at" : `a company I'm looking at (${about})`);
+  return `Hi ${firstOf(first)}, Merlin shows you know ${where}. Would you be open to introducing me to the decision maker there?`;
 }
 /** Layer 1, someone not on Merlin yet: "Invite Pat to make this path stronger". */
 export const nudgeWords = (first: string) => `Invite ${firstOf(first)} to make this path stronger`;
