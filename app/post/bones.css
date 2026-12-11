@@ -119,15 +119,26 @@
 .bn-tile-shape { gap: 0; }
 .bn-tilecard { gap: 12px; padding: 20px 24px; min-height: 265px; align-content: start; }
 
-/* Your map (ui3/GrowMap.tsx .gm): the counts in a row of tiles, the drawing at its own size, two rings round you. */
-.bn-map { gap: 16px; justify-items: stretch; }
-.bn-mapstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
-.bn-mapstat { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--bn-line); background: var(--bn-hair); }
-.bn-mapdraw { position: relative; display: grid; place-items: center; width: min(560px, 100%); aspect-ratio: 1; margin: 0 auto; }
+/* Your strongest warm paths (ui3/GrowMap.tsx .gp): the counts, the list beside the small map, the invite strip. */
+.bn-map { display: grid; gap: 16px; margin-bottom: 20px; }
+.bn-mapsum { display: flex; gap: 24px; }
+.bn-mapgrid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
+.bn-maplist, .bn-mapside { display: grid; gap: 12px; justify-items: start; }
+.bn-maplist > .bn-b:last-child { justify-self: stretch; }
+.bn-maprow { width: 100%; padding: 12px 0; border-bottom: 1px solid var(--bn-hair); }
+.bn-mapdraw { position: relative; display: grid; place-items: center; width: min(300px, 100%); aspect-ratio: 1; margin: 0 auto; justify-self: center; }
 .bn-orbit { position: absolute; border-radius: 50%; border: 1px dashed var(--bn-line); }
-.bn-o1 { width: 43.7%; height: 43.7%; }
-.bn-o2 { width: 84.4%; height: 84.4%; }
-.bn-maprow { padding: 4px 0; }
+.bn-o1 { width: 41%; height: 41%; }
+.bn-o2 { width: 79%; height: 79%; }
+.bn-mapstrip { display: flex; align-items: center; gap: 16px; padding: 16px 24px; }
+@media (max-width: 1100px) {
+  .bn-mapgrid { grid-template-columns: minmax(0, 1fr); }
+  .bn-mapside { display: none; }
+}
+@media (max-width: 760px) {
+  .bn-maprow .bn-end { display: none; }
+  .bn-mapstrip { flex-wrap: wrap; }
+}
 
 /* My Network's four cards, two by two. */
 .bn-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

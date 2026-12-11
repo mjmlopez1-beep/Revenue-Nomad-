@@ -7,7 +7,7 @@
  *
  *   Bone     one bar, circle or pill
  *   Bones    a page's shape, made of bones: a table, a grid of cards, a list, a record (a company), Home, a board,
- *            a side panel, a form (Settings), a few lines where only a little is coming, Your map (ui3/GrowMap.tsx),
+ *            a side panel, a form (Settings), a few lines where only a little is coming, Your strongest warm paths (ui3/GrowMap.tsx),
  *            Home's map tile (ui3/GrowTile.tsx), or My Network (the map, then its four cards, then its list)
  *
  * Every bone is decoration (aria-hidden). The region that holds them says what is loading (states.tsx Loading:
@@ -185,46 +185,54 @@ function TileCard() {
 }
 
 /**
- * Your map (ui3/GrowMap.tsx): its name and line with Invite at the right, the row of counts, the drawing (you in the
- * middle of two rings, at the drawing's own size) and the first rows of the lists under it.
+ * Your strongest warm paths (ui3/GrowMap.tsx): the line of counts, the list of the top five (a tile, a name and its way
+ * in, a chip and a button each) with See all under it, the small map beside it on a wide screen, then the invite strip.
  */
 function MapShape() {
   return (
-    <div className="bn-card bn-pad bn-map">
-      <span className="bn-split">
+    <div className="bn-map">
+      <span className="bn-mapsum">
+        {seq(2).map((k) => (
+          <Bone key={k} w={at([150, 230], k)} h={16} />
+        ))}
+      </span>
+      <div className="bn-mapgrid">
+        <div className="bn-card bn-pad bn-maplist">
+          <Bone w={260} h={24} />
+          <Bone w={300} h={10} soft />
+          {seq(5).map((k) => (
+            <span key={k} className="bn-rowhead bn-maprow">
+              <Bone w={44} h={44} />
+              <span className="bn-two">
+                <Bone w={at(NAME, k)} h={14} />
+                <Bone w={at(SUB, k) + 150} h={10} soft />
+              </span>
+              <Bone r="pill" w={at(PILL, k) + 40} h={26} soft className="bn-end" />
+              <Bone r="pill" w={96} h={44} />
+            </span>
+          ))}
+          <Bone r="pill" w="100%" h={48} />
+        </div>
+        <div className="bn-card bn-pad bn-mapside">
+          <Bone w={220} h={20} />
+          <div className="bn-mapdraw">
+            <span className="bn-orbit bn-o2" />
+            <span className="bn-orbit bn-o1" />
+            <Bone r="circle" w={64} h={64} />
+          </div>
+          {seq(3).map((k) => (
+            <Bone key={k} w={at(COL, k) + 60} h={10} soft />
+          ))}
+        </div>
+      </div>
+      <div className="bn-card bn-mapstrip">
+        <Bone r="circle" w={36} h={36} />
         <span className="bn-two">
-          <Bone w={150} h={28} />
-          <Bone w={380} h={12} soft />
+          <Bone w={260} h={14} />
+          <Bone w={340} h={10} soft />
         </span>
-        <Bone r="pill" w={230} h={44} className="bn-end" />
-      </span>
-      <div className="bn-mapstats">
-        {seq(5).map((k) => (
-          <span key={k} className="bn-mapstat">
-            <Bone w={at([56, 72, 48, 64, 40], k)} h={28} />
-            <Bone w={at(SUB, k) + 20} h={10} soft />
-          </span>
-        ))}
+        <Bone r="pill" w={150} h={44} className="bn-end" />
       </div>
-      <div className="bn-mapdraw">
-        <span className="bn-orbit bn-o2" />
-        <span className="bn-orbit bn-o1" />
-        <Bone r="circle" w={66} h={66} />
-      </div>
-      <span className="bn-pair">
-        {seq(4).map((k) => (
-          <Bone key={k} w={at(COL, k) + 20} h={10} soft />
-        ))}
-      </span>
-      {seq(2).map((k) => (
-        <span key={k} className="bn-rowhead bn-maprow">
-          <Bone r="circle" w={36} h={36} />
-          <span className="bn-two">
-            <Bone w={at(NAME, k)} h={12} />
-            <Bone w={at(SUB, k) + 140} h={10} soft />
-          </span>
-        </span>
-      ))}
     </div>
   );
 }

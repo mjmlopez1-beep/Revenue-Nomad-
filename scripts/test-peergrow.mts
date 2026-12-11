@@ -439,6 +439,15 @@ async function main() {
     check("a fractional who leaves: the counts go down", m2.counts.fractionals === 1 && m2.counts.twoWays === 0 && m3.counts.paths === 0 && m3.counts.fractionals === 0, [m2.counts, m3.counts]);
     check("described: industry and size", C.lockedAbout("SaaS", "51–200") === "SaaS, 51–200 people" && C.lockedAbout(null, null) === "A company on Merlin");
     check("the tile's line", C.tileWords({ fractionals: 9, paths: 40, newWeek: 6 }).line === "Your map: 9 fractionals you know on Merlin, 40 warm paths, +6 this week");
+    // Owner decision 2026-12-11: the strongest warm paths rank by the strength of the path first (Connected on Merlin, then
+    // You know them, then Their line of sight), then, within a layer, by fit to the ideal client, then the old tie-breaks.
+    const rk = (id: string, layer: 1 | 2 | 3, fit: number, sizeMiss = false) => ({ id, name: id, about: "", target: false, layer, via: layer === 2 ? ["f1"] : [], sight: layer === 3 ? ["f1"] : [], know: layer === 1 ? 1 : 0, since: null, fit, sizeMiss });
+    const ranked = C.buildMap(frs.slice(0, 1), [rk("sight-fits", 3, 90_000), rk("know-poor", 1, 10), rk("linked-poor", 2, 5), rk("know-fits", 1, 50_000), rk("linked-fits", 2, 40_000), rk("know-small", 1, 90_000, true), rk("sight-poor", 3, 0)], new Set(), 0, n0);
+    check("ranking: the strength of the path first, then fit within it (a size outside the ideal client last)", ranked.cos.map((c) => c.id).join() === "linked-fits,linked-poor,know-fits,know-poor,know-small,sight-fits,sight-poor", ranked.cos.map((c) => c.id));
+    check("the strongest: the first 5 of that order, and fewer when fewer exist (never empty slots)", C.strongest(ranked.cos).map((c) => c.id).join() === "linked-fits,linked-poor,know-fits,know-poor,know-small" && C.strongest(ranked.cos.slice(0, 2)).length === 2 && C.strongest([]).length === 0);
+    check("See all says the one warm-paths number", C.seeAllWords(63) === "See all 63 warm paths" && C.seeAllWords(1_204) === "See all 1,204 warm paths" && C.seeAllWords(1) === "See your warm path");
+    check("the drawing's heading counts what is drawn", C.topWords(5) === "Your top five, at a glance" && C.topWords(2) === "Your top two, at a glance" && C.topWords(1) === "Your strongest path, at a glance");
+    check("Ask <First> on a Connected on Merlin path: a note the member edits, naming the company only as they may see it", C.linkAsk("Dana K.", "Fernhill", "x") === "Hi Dana, Merlin shows you know Fernhill. Would you be open to introducing me to the decision maker there?" && /a company I'm looking at \(SaaS, 11–50 people\)/.test(C.linkAsk("Dana K.", null, "SaaS, 11–50 people")));
     check("the bell's line", C.mapBellLine("Priya Nair", 6, 2, true) === "Priya Nair joined Merlin. 6 new warm paths opened for you. 2 are on your target list.");
 
     // On the server: Ivy's map from the pairs above (Ann, Cy, Dee) and Quinn, who joined from her invite.
@@ -475,7 +484,11 @@ async function main() {
     check("then N invites sent, with See your map", /sentWords/.test(ik) && /See your map/.test(ik));
     check("it opens after Google or the LinkedIn file, and later from My Network and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowMap.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
     const nw = read("app/post/ui3/Network.tsx");
-    check("My Network: the map comes first", nw.indexOf("<GrowMap read={map} />") > 0 && nw.indexOf("<GrowMap read={map} />") < nw.indexOf("m-kpis"));
+    check("My Network: the strongest warm paths come first", nw.indexOf("<GrowMap read={map}") > 0 && nw.indexOf("<GrowMap read={map}") < nw.indexOf("m-kpis"));
+    // Owner, 2026-12-11: "It's just a long scroll of companies." The top STRONG_MAX rows, then See all to Warm Paths; no list of every company.
+    const gm = read("app/post/ui3/GrowMap.tsx");
+    check("My Network: at most 5 rows, then See all N warm paths, never the long list", C.STRONG_MAX === 5 && /const paths: Path\[\] = strongest\(m\.cos\)/.test(gm) && /data-see-all>\s*\{seeAllWords\(k\.paths\)\}/.test(gm) && !/data-layer-list/.test(gm) && !/byLayer\(/.test(gm));
+    check("every action on it is the secondary: lime stays the page's one main action", !/gp-act[^"]*m-btn-primary|m-btn-primary[^"]*gp-(act|all|inv-go)/.test(gm) && /m-btn m-btn-secondary gp-act/.test(gm) && /m-btn m-btn-secondary gp-all/.test(gm) && /m-btn m-btn-secondary gp-inv-go/.test(gm));
     check("Home: the tile with See your map and Invite more fractionals", /<GrowTile \/>/.test(read("app/post/ui3/Home.tsx")) && /See your map/.test(read("app/post/ui3/GrowTile.tsx")) && /Invite more fractionals/.test(read("app/post/ui3/GrowTile.tsx")));
     const ji = read("app/post/ui3/JourneyInvite.tsx");
     check("the one-person invite: the note first, then Send", /<FavorCard/.test(ji) && /data-invite-send/.test(ji) && /how: "send"/.test(ji) && /Copy invite/.test(ji) && /Open in Gmail/.test(ji));
@@ -533,7 +546,8 @@ async function main() {
     // 7d. The story: stop cold pitching, warm paths through fractionals you know, where it fits.
     check("the story's words", C.COLD_LINE === "Stop cold pitching. A warm path through a fractional you know beats cold outreach.");
     check("the growth emails tell it: the invite, the reminder, you already know each other", [inv, rem, kn].every((m) => /cold pitch/i.test(m.text) && /warm path/i.test(m.text)));
-    check("the invite screen, the map and Home's tile tell it", /\{COLD_STOP\}/.test(read("app/post/ui3/InviteKnown.tsx")) && /\{COLD_STOP\}/.test(read("app/post/ui3/GrowMap.tsx")) && /t\.words\.why/.test(read("app/post/ui3/GrowTile.tsx")) && C.tileWords({ fractionals: 1, paths: 1, newWeek: 0 }).why === "Stop cold pitching. Go in warm through fractionals you know.");
+    // My Network's strongest warm paths say what they are and stop there (owner, 2026-12-11): the invite screen and Home's tile tell the story.
+    check("the invite screen and Home's tile tell it", /\{COLD_STOP\}/.test(read("app/post/ui3/InviteKnown.tsx")) && /t\.words\.why/.test(read("app/post/ui3/GrowTile.tsx")) && C.tileWords({ fractionals: 1, paths: 1, newWeek: 0 }).why === "Stop cold pitching. Go in warm through fractionals you know.");
     const owner = ["The fractional world. Connected.", "Your next Fractional client is looking for you.", "More operators move into fractional work every year. Cut through noise and stand out.", "Real rates, shared."];
     const landing = ["app/landing/Landing.tsx", "app/landing/skin/SkinLanding.tsx"].map((p) => { try { return read(p); } catch { return ""; } }).join("\n");
     check("the owner's lines stand as written wherever they are", owner.every((l) => !landing.includes(l.slice(0, 20)) || landing.includes(l)));

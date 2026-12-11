@@ -48,8 +48,8 @@ import { personGives } from "./personModel";
 import { GOOGLE_FILTER, googleAdded, knownWords, type KnownCounts } from "../network/googleAdded";
 import { useNetwork } from "../network/useNetwork";
 import { onePerKey, ownCompanyIds, roleKey } from "@/lib/matchRules";
-// Your map comes first (lib/grow.ts): you, the fractionals you know, the companies they open for you. In this page's own
-// code, never loaded after it: a map that arrives late pushes the page's cards and lists off the screen.
+// Your strongest warm paths come first (lib/grow.ts, GrowMap.tsx): the top five, a small map of them and See all. In this
+// page's own code, never loaded after it: a section that arrives late pushes the page's cards and lists off the screen.
 import { GrowMap, useGrowMap } from "./GrowMap";
 import "./auditPages.css";
 
@@ -255,6 +255,28 @@ export function Ui3Network() {
   // New this week: a role posted, or a signal that happened, in the last seven days (its own day, never the day Merlin saw it).
   const hot = people.filter((x) => (x.demand?.k === "hire" && !!x.t?.role?.fresh) || (x.demand?.k === "emerge" && !!x.i && ((at) => !!at && Date.now() - Date.parse(`${at}T12:00:00Z`) < 7 * 86_400_000)(latestAt(radarOf.get(x.i.c.id)?.sigs ?? [])))).length;
   const next = warmList(warm)[0] ?? null;
+  // The person on a strongest warm path at each company (GrowMap's rows): someone who decides first, then the strongest
+  // relationship, then the latest touch. "via Priya Raman, decision maker there".
+  const bestAt = useMemo(() => {
+    const BAND: Record<string, number> = { Strong: 3, Good: 2, Fading: 1, Cold: 0 };
+    const beats = (a: Person, b: Person) => Number(a.dm) - Number(b.dm) || (BAND[a.band ?? ""] ?? -1) - (BAND[b.band ?? ""] ?? -1) || lastMs(a) - lastMs(b);
+    const out = new Map<string, Person>();
+    for (const x of people) {
+      if (!x.i || x.client) continue;
+      const was = out.get(x.i.c.id);
+      if (!was || beats(x, was) > 0) out.set(x.i.c.id, x);
+    }
+    return out;
+  }, [people]); // eslint-disable-line react-hooks/exhaustive-deps
+  const whoAt = (id: string) => {
+    const x = bestAt.get(id);
+    return x ? { name: x.p.name, how: x.dm ? "decision maker there" : x.p.title } : null;
+  };
+  const draftAt = (id: string) => {
+    const x = bestAt.get(id);
+    if (x) act(x, actionOf(x));
+    else c.openCompany(id);
+  };
   const popP = pop ? people.find((x) => x.p.key === pop.key) ?? null : null;
 
   const importer = importing ? <ImportPicker onClose={() => setImporting(false)} /> : null;
@@ -262,6 +284,11 @@ export function Ui3Network() {
   // they wait for it too; a failed read says so with Try again, never "Your contacts aren't here yet".
   // Your map waits with them (owner, 2026-12-11: "the page loads, there's like 4 tiles with numbers and a bunch of text, and
   // then it disappears and turns into a relationship map"): the page draws once, the map first, in the shape the bones drew.
+  // Nobody brought in and no warm path either: Your strongest warm paths says the one next step (Connect your network).
+  const noPaths = !!map.m && !map.m.counts.paths;
+  // An empty list with no filter on has its own Connect your network (below): then the head's waits.
+  const listEmpty = tab !== "cos" && !list.length && !filtered;
+  const headLime = people.length > 0 && !listEmpty;
   const knownWait = (!k.known && !k.off && !k.failed) || c.waiting;
   const mapWait = !map.m && !map.err;
   if (knownWait || mapWait)
@@ -285,21 +312,20 @@ export function Ui3Network() {
           title="My Network"
           lede={people.length ? <span data-nw-summary>{netSummaryOf(people, cos.length, googleAdded(net), k.known?.count ?? null)}</span> : "The relationships that can grow your practice."}
           extra={
-            <div className="nw-hacts">
-              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setImporting(true)}>
+            // One action in the head (Figma "Relationship map" 20:7). It is the page's lime only while nothing else is:
+            // with nobody here yet the empty state's own Connect your network leads, and so does an empty list's.
+            <div className="nw-head1">
+              <button type="button" className={`m-btn ${headLime ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} onClick={() => setImporting(true)}>
                 <Ic n="plus" />
                 Connect your network
-              </button>
-              <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => (setTab("all"), setGrp(null), setQf(null), setSrc(null))}>
-                People you know ({(knownCount(k.known) ?? people.length).toLocaleString("en-US")})
               </button>
             </div>
           }
         />
 
-        <GrowMap read={map} />
+        <GrowMap read={map} who={whoAt} onDraft={draftAt} onConnect={() => setImporting(true)} />
 
-        {!people.length ? (
+        {!people.length && noPaths ? null : !people.length ? (
           <section className="m-panel nw-empty-p">
             <div className="nw-empty-art">
               <Art name="bridgeCamps" />
