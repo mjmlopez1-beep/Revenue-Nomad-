@@ -8,6 +8,7 @@ import type { PathBand, Zone } from "@/lib/paths/rank";
 import { routeTypeOf, wayBandOf } from "@/lib/paths/rank";
 import type { RouteView, WarmRow, WaySource } from "@/lib/paths/types";
 import { example, type Example } from "../examples";
+import { fitBand } from "@/lib/idealClient";
 
 type Spec = [name: string, facts: string, zone: Zone, x: number, y: number, fit: number, best: number | null, band: PathBand | null, src: WaySource | null, via: string | null, person: string | null, sub: string | null, hiring?: boolean];
 
@@ -42,7 +43,7 @@ export const EXAMPLE_ROWS: Example<WarmRow>[] = SPECS.map(([name, facts, zone, x
     fit,
     fitWords: WORDS.slice(0, fit),
     fitOf: 5,
-    fitBand: fit >= 4 ? "Strong opportunity" : fit >= 3 ? "Good opportunity" : "Worth watching",
+    fitBand: fitBand(fit, 5, 5),
     fitOrder: fit * 100,
     odds: fit >= 4 ? "High" : fit >= 2 ? "Medium" : "Low",
     hiringNow: !!hiring,

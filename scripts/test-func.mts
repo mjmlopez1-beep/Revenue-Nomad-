@@ -189,7 +189,16 @@ async function rules() {
   const IC = await import("../lib/idealClient");
   const under: string[] = [];
   for (let asked = 1; asked <= 10; asked++) for (let known = 0; known <= asked; known++) for (let m = 0; m <= known; m++) if (IC.fitBand(m, known, asked) === "Strong opportunity" && m * 9 < asked * 5) under.push(`${m}/${known}/${asked}`);
-  check('never "strong" under 5 of 9 of what the ideal client names', under.length === 0 && IC.fitBand(3, 3, 9) !== "Strong opportunity" && IC.fitBand(7, 9, 9) === "Strong opportunity" && IC.fitBand(5, 5, 9) === "Strong opportunity", under.slice(0, 6));
+  check('never "strong" under 5 of 9 of what the ideal client names', under.length === 0 && IC.fitBand(3, 3, 9) !== "Strong opportunity" && IC.fitBand(7, 9, 9) === "Strong opportunity" && IC.fitBand(5, 5, 9) === "Good opportunity", under.slice(0, 6));
+  // Owner screenshot audit 2026-12-11: the label agrees with the count shown (matched of asked), whatever is on file.
+  {
+    const off: string[] = [];
+    for (let asked = 1; asked <= 10; asked++) for (let known = 0; known <= asked; known++) for (let m = 0; m <= known; m++) {
+      const b = IC.fitBand(m, known, asked);
+      if ((b === "Strong opportunity" && m * 4 < asked * 3) || (b === "Good opportunity" && m * 2 < asked)) off.push(`${m} of ${asked} (${known} on file): ${b}`);
+    }
+    check("fit labels agree with the count: Strong from 3 in 4 of the parts asked, Good from half, never 4 of 9 Strong or 1 of 9 Good", off.length === 0 && IC.fitBand(4, 4, 9) === "Worth watching" && IC.fitBand(4, 9, 9) === "Worth watching" && IC.fitBand(1, 1, 9) === "Worth watching" && IC.fitBand(3, 4, 4) === "Strong opportunity", off.slice(0, 6));
+  }
   check("one wording, out of every part asked (owner decision 2026-12-10)", IC.fitCountWords({ matched: 4, known: 5, asked: 9 }) === "4 of 9 parts match" && IC.fitCountWords({ matched: 7, known: 9, asked: 9 }) === "7 of 9 parts match" && IC.fitCountWords({ matched: 1, known: 1, asked: 1 }) === "1 of 1 part matches" && IC.fitCountWords({ matched: 0, known: 0, asked: 9 }) === "Nothing on file to compare yet" && IC.fitCountWords({ matched: 0, known: 0, asked: 0 }) === "Set your ideal client to see fit");
   const UM = await import("../app/post/ui3/model");
   {

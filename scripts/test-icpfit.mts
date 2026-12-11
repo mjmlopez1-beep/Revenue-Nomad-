@@ -339,8 +339,9 @@ async function main() {
     const nof = thin.traits.filter((x) => x.unknown);
     // DATA-2 (owner decision 2026-12-10): the rule below stands; only the words changed ("1 of 9 parts match").
     // Changed (owner audit 2026-12-03: nearly every Crystal Ball company read 3 of 3): the count is out of every criterion the
-    // ideal client names, so a thin record reads 1 of 9, not 1 of 1. Its band still reads only what is on file.
-    check("a thin record: what is not on file is Not on file, with the fact to add, counted as not matched yet", thin.of === thin.asked && thin.n === 1 && thin.asked > 1 && nof.length === thin.asked - 1 && nof.every((x) => x.value === u3.NOT_ON_FILE && !!x.fact && !x.on) && thin.band === "Good opportunity", thin);
+    // ideal client names, so a thin record reads 1 of 9, not 1 of 1. Owner screenshot audit 2026-12-11: its band reads the
+    // same count (lib/idealClient.ts fitBand), so 1 of 9 is Worth watching, never a Good fit on the one part on file.
+    check("a thin record: what is not on file is Not on file, with the fact to add, counted as not matched yet", thin.of === thin.asked && thin.n === 1 && thin.asked > 1 && nof.length === thin.asked - 1 && nof.every((x) => x.value === u3.NOT_ON_FILE && !!x.fact && !x.on) && thin.band === "Worth watching", thin);
     check("its count says so in words", u3.fitCount(thin) === `1 of ${thin.asked} parts match` && u3.fitCount(u3.fitFor(by("c_empty"), av.me!)) === "Nothing on file to compare yet");
     const miss = u3.fitFor(by("c_miss"), av.me!);
     check("a company that conflicts on what is known is Worth watching", miss.band === "Worth watching" && miss.n === 1 && miss.of === miss.asked && miss.traits.find((x) => x.key === "countries")?.on === true, miss);

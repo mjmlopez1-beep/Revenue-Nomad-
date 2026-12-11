@@ -246,16 +246,21 @@ export function dayOneCounts(fn: string | null | undefined, icp: Icp | null | un
 
 export type FitBand = "Strong opportunity" | "Good opportunity" | "Worth watching";
 /**
- * The band, from the share of known criteria matched (never shown as a number): Strong when at
- * least three in four match and three or more are known, Good from half, else Worth watching.
- * Nothing known is Worth watching: there is nothing to go on yet.
- * DATA-2: Strong also needs the matches to be at least 5 in 9 of everything the ideal client names
- * (`asked`), so a company with most of its parts not on file is never called strong on the few it has.
+ * The band, read from the same count every screen shows: the parts matched out of every part the ideal client names
+ * (`asked`, fitCountWords "4 of 9 parts match"). Owner screenshot audit, 2026-12-11: the label must agree with the count
+ * beside it, so a "4 of 9" is never Strong, and a "1 of 9" is never a Good fit because only one part was on file.
+ *
+ *   Strong   at least three in four of the parts asked match, and at least three do  (3 of 4, 7 of 9, 3 of 3)
+ *   Good     at least half of the parts asked match                                   (2 of 4, 5 of 9, 1 of 2)
+ *   else     Worth watching, and always while nothing asked is on file
+ *
+ * `known` (the parts on file) never lifts a band: a part not on file is not a match. Without `asked`, it is `known`.
  */
 export function fitBand(matched: number, known: number, asked: number = known): FitBand {
   if (known <= 0) return "Worth watching";
-  if (matched * 4 >= known * 3 && known >= 3 && matched * 9 >= Math.max(asked, known) * 5) return "Strong opportunity";
-  return matched * 2 >= known ? "Good opportunity" : "Worth watching";
+  const of = Math.max(asked, known);
+  if (matched >= 3 && matched * 4 >= of * 3) return "Strong opportunity";
+  return matched * 2 >= of ? "Good opportunity" : "Worth watching";
 }
 /**
  * The one wording for a fit's count (DATA-2), used by every list, table, ring, hover text and the connector: the
