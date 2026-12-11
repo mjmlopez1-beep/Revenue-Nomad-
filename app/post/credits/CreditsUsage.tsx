@@ -89,7 +89,7 @@ import {
   type Line,
   type Way,
 } from "./creditsModel";
-import { CreditsMeterBar } from "./Meter";
+import { CreditsMeterBar, meterPeriodWords } from "./Meter";
 import { SortHeader, useSort, type SortCol, type Sorter } from "../../ui/sortable";
 import "./credits.css";
 import { withCommas } from "@/lib/withCommas";
@@ -521,7 +521,10 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         <span className="cnu-sub">
           {first
             ? `You start at ${starter}`
-            : `Since you joined: earned ${sums.earned.toLocaleString("en-US")}, spent ${sums.spent.toLocaleString("en-US")} in ${plural(ledger.length, "line")}`}
+            : me.meter
+              ? // The meter's own period and numbers (Me.meter): the band above says the same spent, never a second count.
+                `${((w) => w[0].toUpperCase() + w.slice(1))(meterPeriodWords(me.meter))}: earned ${me.meter.earned.toLocaleString("en-US")}, spent ${me.meter.spent.toLocaleString("en-US")}`
+              : `Since you joined: earned ${sums.earned.toLocaleString("en-US")}, spent ${sums.spent.toLocaleString("en-US")} in ${plural(ledger.length, "line")}`}
         </span>
         <span className="cnu-sp" />
         <span className="cnu-legend">

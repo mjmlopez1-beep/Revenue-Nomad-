@@ -280,7 +280,7 @@ async function main() {
     // Credits: the meter says its period, the ledger says its own.
     const meter = rd("app/post/credits/Meter.tsx");
     const cu = rd("app/post/credits/CreditsUsage.tsx");
-    check("credits: 'none spent' says since when, and the ledger says since you joined", /none spent yet \{meterPeriodWords\(m\)\}/.test(meter) && /Since you joined: earned/.test(cu) && /noneSpent\(me\.meter\) \? `, none spent/.test(rd("app/post/TopBar.tsx")));
+    check("credits: 'none spent' says since when, and the chart says the meter's own period and spent (one number)", /none spent yet \{meterPeriodWords\(m\)\}/.test(meter) && /meterPeriodWords\(me\.meter\)\)\}: earned \$\{me\.meter\.earned/.test(cu) && /spent \$\{me\.meter\.spent/.test(cu) && /noneSpent\(me\.meter\) \? `, none spent/.test(rd("app/post/TopBar.tsx")));
     check("credits: free ledger lines are not all called companies opened", !/companies opened free\)/.test(cu) && /opened: "Open to you"/.test(rd("app/post/pipeline/AddDeal.tsx")));
   }
   {

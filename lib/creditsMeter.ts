@@ -42,6 +42,11 @@ export interface CreditsMeter {
   balance: number;
   /** Credits spent in the period (unlocks, less refunds). */
   spent: number;
+  /**
+   * Credits earned in the period (every credit in, but a refund, which the spent count nets out). Credits and usage's
+   * chart says this beside `spent`, for the same period, so the page's two numbers are one (owner audit 2026-12-11).
+   */
+  earned: number;
   /** When the period started. */
   since: string;
   /** "plan": since the latest monthly grant; "month": since the start of the UTC month. */
@@ -91,6 +96,17 @@ export function spentSince(rows: readonly MeterRow[], memberId: string, sinceIso
   return Math.max(0, n);
 }
 
+/** Credits earned since `since`: every credit in but a refund (spentSince nets refunds out of spent). */
+export function earnedSince(rows: readonly MeterRow[], memberId: string, sinceIso: string, nowMs: number): number {
+  const from = Date.parse(sinceIso);
+  let n = 0;
+  for (const l of rows) {
+    if (l.memberId !== memberId || l.delta <= 0 || l.reason === "refund") continue;
+    const at = Date.parse(l.at);
+    if (at >= from && at <= nowMs) n += l.delta;
+  }
+  return n;
+}
 /** balance / (balance + spent), a whole percent: 0 at no balance, 100 when nothing was spent, else 1 to 99. */
 export function leftPctOf(balance: number, spent: number): number {
   if (balance <= 0) return 0;
@@ -135,11 +151,12 @@ export function nextGrantOf(rec: GrantPlan | undefined, nowMs: number): string |
 export function creditsMeterOf(o: { rows: readonly MeterRow[]; memberId: string; balance: number; nowMs: number; onPaidPlan: boolean; plan?: GrantPlan }): CreditsMeter {
   const { since, basis } = meterPeriod(o.rows, o.memberId, o.nowMs, o.onPaidPlan);
   const spent = spentSince(o.rows, o.memberId, since, o.nowMs);
+  const earned = earnedSince(o.rows, o.memberId, since, o.nowMs);
   const balance = Math.max(0, o.balance);
   const leftPct = leftPctOf(balance, spent);
   const nextGrantAt = o.onPaidPlan ? nextGrantOf(o.plan, o.nowMs) : null;
   const resetsAt = nextGrantAt ?? (basis === "plan" ? addMonths(since, 1) : new Date(nextMonthStart(o.nowMs)).toISOString());
-  return { leftPct, balance, spent, since, basis, resetsAt, nextGrantAt, low: balance <= 0 || leftPct <= LOW_PCT };
+  return { leftPct, balance, spent, earned, since, basis, resetsAt, nextGrantAt, low: balance <= 0 || leftPct <= LOW_PCT };
 }
 
 /* ---------- the words ---------- */

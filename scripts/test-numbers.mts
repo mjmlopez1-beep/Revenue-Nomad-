@@ -202,8 +202,9 @@ async function main() {
 
   console.log("\n5. Credits");
   const none = /([\d,]+) credits, none spent yet (this month|since [A-Z][a-z]+ \d+)/.exec(creditsT);
-  const led = /Since you joined: earned ([\d,]+), spent ([\d,]+) in ([\d,]+) lines?/.exec(creditsT);
-  check("the meter says since when nothing was spent, the ledger says since you joined", !!none && !!led && num(led[2])! > 0, { none: none?.[0], led: led?.[0] });
+  const led = /(This month|Since [A-Z][a-z]+ \d+): earned ([\d,]+), spent ([\d,]+)/.exec(creditsT);
+  // Owner audit 2026-12-11: the band and the chart under it are one number for one period (Me.meter), never "none spent" beside "spent 9".
+  check("the meter and the chart say the same period and the same spent", !!none && !!led && led[1].toLowerCase() === none[2].toLowerCase() && num(led[3]) === 0, { none: none?.[0], led: led?.[0] });
   check("free ledger lines are not all called companies opened", /with \d+ lines? that cost nothing\./.test(creditsT) && !/companies opened free\)/.test(creditsT));
 
   console.log("\n6. Seats");
