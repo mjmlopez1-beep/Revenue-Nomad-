@@ -578,7 +578,6 @@
 
 /* ---------- the app's own additions ---------- */
 .u3p { position: relative; }
-.u3p .u3-wait { padding: 64px 0; text-align: center; }
 .u3p .m-fit.low { --c: var(--m-faint); }
 .u3p button.m-fit { cursor: pointer; }
 .u3p .u3-menu-t { padding: 8px 10px 6px; font: 600 var(--m-fs-12)/1 var(--m-f-text); color: var(--m-muted); }
@@ -1016,9 +1015,26 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .wp-past-list small { color: var(--m-muted); }
 .u3p .wp-past-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; flex: none; }
 .u3p .wp-past-foot { margin: 10px 0 0; }
-@media (max-width: 640px) {
+/* Every row's buttons sit in the same three columns, whatever the name on them (owner 2026-12-11: "buttons line up").
+   Columns from the right: the way in (or what opens it), the ask, the person on LinkedIn or Merlin. A wider name grows
+   its button rather than cutting the name. */
+.u3p .wp-past-acts { flex-wrap: nowrap; align-items: flex-start; }
+.u3p .wp-past-acts > .m-btn,
+.u3p .wp-past-acts .intro-ask-acts > * { justify-content: center; text-align: center; min-height: 44px; }
+.u3p .wp-past-acts > .m-btn:last-child { min-width: 168px; }
+.u3p .wp-past-acts .intro-ask-acts { flex-wrap: nowrap; }
+.u3p .wp-past-acts .intro-ask-acts > :first-child,
+.u3p .wp-past-acts > .m-btn:not(:last-child) { min-width: 232px; }
+.u3p .wp-past-acts .intro-ask-acts > :nth-child(2) { min-width: 222px; }
+@media (max-width: 1280px) {
   .u3p .wp-past-list li { flex-wrap: wrap; }
-  .u3p .wp-past-acts { margin-left: 48px; width: calc(100% - 46px); justify-content: flex-start; }
+  .u3p .wp-past-acts { margin-left: 46px; width: calc(100% - 46px); justify-content: flex-end; flex-wrap: wrap; }
+  .u3p .wp-past-acts .intro-ask-acts { flex-wrap: wrap; justify-content: flex-end; }
+}
+@media (max-width: 640px) {
+  .u3p .wp-past-acts > .m-btn,
+  .u3p .wp-past-acts .intro-ask-acts > * { min-width: 0; flex: 1 1 auto; }
+  .u3p .wp-past-acts .intro-ask, .u3p .wp-past-acts .intro-ask-acts { width: 100%; }
 }
 .ui3 .u3-imp-row > svg { width: 18px; height: 18px; flex: none; color: var(--m-muted); }
 .ui3 .u3-imp-row > :first-child { flex: none; }

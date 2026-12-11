@@ -3,6 +3,7 @@
 /** The new design's small parts, shared by its pages: the title band, a company's logo, the fit ring, chips, the row menu. */
 import "./loader.css";
 import "./fixes.css";
+import type { BoneShape } from "../bones";
 import { Loading } from "../states";
 import { PageHead } from "./frames";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -376,7 +377,7 @@ export function RowMenu({ label, items, title }: { label: string; items: MenuIte
   );
 }
 
-/** The new design's loading state is the app's one (states.tsx Loading): the garden drawing and a line. `big`: a page's own first load. */
-export function Wait({ line = "Loading", big, retry }: { line?: string; big?: boolean; retry?: (() => void) | null }) {
-  return <Loading line={line} big={big} retry={retry} />;
+/** The new design's loading state is the app's one (states.tsx Loading): the page's shape in bones, named by `line`. `big`: a page's own first load. */
+export function Wait({ line = "Loading", big, retry, shape, rows, head, pills }: { line?: string; big?: boolean; retry?: (() => void) | null; shape?: BoneShape; rows?: number; head?: string | boolean; pills?: boolean }) {
+  return <Loading line={line} big={big} retry={retry} shape={shape} rows={rows} head={head} pills={pills} />;
 }

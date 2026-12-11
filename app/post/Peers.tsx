@@ -16,6 +16,7 @@
  * file is a tap away (the directory, Fractionals.tsx). The art: one page-head prop and the quiet
  * empty-state spots, never by a data row.
  */
+import { Loading } from "./states";
 import { NotForMe } from "./NotForMe";
 import { useEffect, useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
@@ -37,8 +38,8 @@ import { withCommas } from "@/lib/withCommas";
 const FractionalsPage = dynamic(() => import("./fractionals/FractionalsPage").then((m) => m.FractionalsPage), {
   ssr: false,
   loading: () => (
-    <div className="tp-allwait" role="status" aria-busy>
-      <p className="tp-allwait-t">Loading…</p>
+    <div className="tp-allwait">
+      <Loading line="Loading fractionals" shape="table" head="Fractionals" />
     </div>
   ),
 });

@@ -232,7 +232,7 @@ function Bank() {
     return (
       <>
         <Band art="evidence" title="Evidence Bank" sub="Your proof, private to you." />
-        {loadErr ? <Failed what="Your case studies" error={loadErr} retry={() => void load()} /> : <Skel rows={4} />}
+        {loadErr ? <Failed what="Your case studies" error={loadErr} retry={() => void load()} /> : <Skel rows={4} line="Loading your case studies" />}
       </>
     );
 

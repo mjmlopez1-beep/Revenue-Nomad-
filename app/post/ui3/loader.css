@@ -1,20 +1,4 @@
-/* The new design's loading state (parts.tsx Wait): the garden's gold path drawing itself, on a loop. */
-.ui3 .u3-wait { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.ui3 .u3-loader { width: 140px; height: 120px; overflow: visible; }
-.ui3 .u3-loader path, .ui3 .u3-loader circle { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.ui3 .u3-ld-ground { stroke: var(--m-line-2); stroke-width: 1; }
-.ui3 .u3-ld-line { stroke: var(--m-ink); stroke-opacity: .55; stroke-width: 1.1; fill: var(--m-bg) !important; }
-.ui3 .u3-ld-path { stroke: var(--m-gold); stroke-width: 3; stroke-dasharray: 100; stroke-dashoffset: 100; animation: u3-ld-draw 2.4s cubic-bezier(.4, 0, .2, 1) infinite; }
-.ui3 .u3-ld-you { fill: var(--m-action) !important; stroke: var(--m-ink); stroke-width: 1.2; }
-.ui3 .u3-ld-end { fill: var(--m-gold) !important; opacity: 0; animation: u3-ld-end 2.4s ease infinite; }
-@keyframes u3-ld-draw { 0% { stroke-dashoffset: 100; } 62% { stroke-dashoffset: 0; } 88% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes u3-ld-end { 0%, 55% { opacity: 0; } 65%, 88% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .ui3 .u3-ld-path { animation: none; stroke-dashoffset: 0; }
-  .ui3 .u3-ld-end { animation: none; opacity: 1; }
-}
-/* A page's own first load (Crystal Ball): centered in the page, about twice the size, the line under it larger. */
-.ui3 .u3-wait.big { min-height: calc(100vh - 160px); min-height: calc(100dvh - 160px); justify-content: center; gap: 16px; padding: 0 16px; }
-.ui3 .u3-wait.big .u3-loader { width: 280px; height: 240px; }
-.ui3 .u3-wait.big .m-small { font-size: var(--m-fs-16); color: var(--m-ink-2); }
-@media (max-width: 760px) { .ui3 .u3-wait.big { min-height: calc(100dvh - 140px); } .ui3 .u3-wait.big .u3-loader { width: 220px; height: 188px; } }
+/* The new design's wait (parts.tsx Wait) is the app's one (post/states.tsx Loading): the page's shape in bones (post/bones.css). */
+/* `big`: a page's own first load fills the page, so the frame stays put when the content lands. */
+.ui3 .u3-wait.big { min-height: calc(100vh - 160px); min-height: calc(100dvh - 160px); }
+@media (max-width: 760px) { .ui3 .u3-wait.big { min-height: calc(100dvh - 140px); } }

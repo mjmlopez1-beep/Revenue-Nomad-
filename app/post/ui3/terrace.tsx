@@ -61,27 +61,6 @@ export function TerraceBand({ lit = false, arches = 4 }: { lit?: boolean; arches
   );
 }
 
-/** Empty state: flat terraces climbing to a door not open yet. 440 by 134 (Figma's 1032 by 170 frame, cropped to the drawing). */
-export function TerraceDoor() {
-  // Each terrace: its plane, then a 4px paper cap on its top edge (light from above).
-  const t = (x: number, y: number, fill: string) => (
-    <>
-      <rect x={x} y={y} width={400 - x} height={170 - y} fill={fill} />
-      <rect x={x} y={y} width={400 - x} height={4} fill={T_PAPER} />
-    </>
-  );
-  return (
-    <svg className="m-terrace-door" viewBox="0 36 440 134" width="440" height="134" aria-hidden="true" focusable="false">
-      {t(40, 127.5, T_BONE)}
-      {t(126.4, 85, T_LINE)}
-      {t(212.8, 37.4, T_BONE)}
-      <path d={arch(283.4, 100, 46, 170)} fill={T_LINE} />
-      <path d={arch(288.4, 103, 41, 170)} fill={T_PAPER} />
-      <path d="M0 169.5H440" stroke={T_LINE} strokeWidth="1" />
-    </svg>
-  );
-}
-
 /** Pipeline's empty state: three small steps up to the right. 96 by 64. */
 export function TerraceSteps() {
   return (

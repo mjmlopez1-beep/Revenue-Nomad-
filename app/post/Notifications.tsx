@@ -16,6 +16,7 @@
  * Each change saves at once. The admin's own switches stay above all of this: with Crystal Ball
  * off in Pilot metrics, or email not set up, nothing goes out whatever is picked here.
  */
+import { Loading } from "./states";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconChevron, useToast, errorText } from "../ui/shared";
 import { useUi } from "./ui";
@@ -198,7 +199,7 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
         {slackFailed ? (
           <p className="in-problem">Merlin couldn&apos;t load your Slack alerts. Refresh the page to try again.</p>
         ) : !slackView ? (
-          <p className="cr-note">Loading your Slack alerts…</p>
+          <Loading line="Loading your Slack alerts" shape="lines" />
         ) : !slackView.allowed ? (
           <section className="tp-card nt-card">
             <p className="cr-note">Alerts in Slack aren&apos;t part of your plan.</p>

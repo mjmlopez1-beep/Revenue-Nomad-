@@ -42,7 +42,7 @@ import { noEmailWords } from "../NoEmail";
 import { emailOnFile } from "../company/sections/env";
 import { Art } from "./illustrations";
 import { useSkinArt } from "./skinArt";
-import { TerraceDoor } from "./terrace";
+import { BallArt } from "../ball";
 import { Ic } from "./icons";
 import { Av, Chip } from "./parts";
 import { coName, plural } from "./model";
@@ -745,7 +745,7 @@ function directFacts(i: CoInfo, me: ReturnType<typeof useApp>["me"], row: RadarR
   };
 }
 
-/** No warm path: the terraces up to a door not open yet, and the next three steps, each one tap. */
+/** No warm path: Merlin's crystal ball (the path up to a door not open yet), and the next three steps, each one tap. */
 export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPathSteps; line: ReportLine | null; fn: string | null; /** The page's one Draft a note (Company.tsx openDraft): the same note its top button opens. */ onDraft: () => void }) {
   const c = useApp();
   myTitle = c.me.title ?? null;
@@ -760,7 +760,7 @@ export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPa
   const looks = [steps.page, steps.site].filter((x): x is { href: string; label: string } => !!x).filter((x, n, a) => a.findIndex((y) => y.href === x.href) === n).slice(0, 2);
   return (
     <div className="m-panel-b nopath cvn" data-nopath>
-      <div className={`np-art${skin ? " np-door" : ""}`}>{skin ? <TerraceDoor /> : <Art name="trailhead" />}</div>
+      <div className={`np-art${skin ? " np-door" : ""}`}>{skin ? <BallArt size={200} /> : <Art name="trailhead" />}</div>
       <div className="cvn-b">
         <ol className="cvn-steps">
           <li data-step="leader">

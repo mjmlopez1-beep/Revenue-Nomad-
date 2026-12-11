@@ -12,6 +12,7 @@
  * member can name. The three are kept apart, so an unlock or a closed lookup never shows the text
  * from before.
  */
+import { Loading } from "./states";
 import { useEffect, useState } from "react";
 import type { Cell } from "@/lib/tableTypes";
 
@@ -111,9 +112,9 @@ export function AboutText({ id, cell, as = "open" }: { id: string; cell: Cell | 
   const a = useAbout(id, cell, as);
   if (a.state === "loading")
     return (
-      <p className="tp-about tp-faint" aria-busy="true">
-        Loading…
-      </p>
+      <div className="tp-about">
+        <Loading line="Loading what this company does" shape="lines" />
+      </div>
     );
   if (a.state === "failed")
     return (

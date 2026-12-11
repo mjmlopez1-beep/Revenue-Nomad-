@@ -5,6 +5,7 @@
  * Claude Code, Cursor), when each connected and was last used, and Disconnect. Disconnecting asks
  * once, inline, then the app's tokens stop working at once. Reads /api/oauth/apps.
  */
+import { Loading } from "./states";
 import { useEffect, useState } from "react";
 import { timeAgo, useToast, errorText } from "../ui/shared";
 import "./connect.css";
@@ -62,7 +63,7 @@ export function ConnectedApps({ onHowTo, onApps }: { onHowTo?: () => void; onApp
         Connected apps
       </h2>
       {apps === null ? (
-        <p className="cr-note">Loading your apps…</p>
+        <Loading line="Loading your apps" shape="lines" />
       ) : apps.length === 0 ? (
         <p className="cr-note">
           No apps connected yet. Connect Claude or ChatGPT and ask the table questions in your own words.{" "}

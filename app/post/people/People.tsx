@@ -517,7 +517,7 @@ export function PeoplePage() {
             <ConnectPanel variant="inline" start={src} step={first ? netStep : null} onSeeKnown={() => setView("known")} onNext={() => t.setRecordType("companies")} />
           ) : (
             <>
-              {listLoading && tableFailed ? <ListFailed what="People" retry={tableFailed} /> : listLoading ? <ListLoading line="Loading people" rows={3} /> : !listed.length ? (
+              {listLoading && tableFailed ? <ListFailed what="People" retry={tableFailed} /> : listLoading ? <ListLoading line="Loading people" rows={3} shape="list" /> : !listed.length ? (
                 <>
                   {emptyList}
                   {/* The same way forward a wide screen shows beside its table: bring in who you know. */}

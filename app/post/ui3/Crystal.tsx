@@ -16,6 +16,7 @@ import { PageShell } from "./frames";
  */
 import { HowThis } from "../HowThis";
 import { Count } from "../loadState";
+import { BallArt } from "../ball";
 import { useSkinArt } from "./skinArt";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
@@ -47,7 +48,7 @@ import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, type Strength as StrengthWord } from "./signalWords";
 import "./crystal.css";
 
-const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait /> });
+const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
 
 /** Each tab in a sentence, for its tooltip: what puts a company under it, and why it matters (signalWords.ts). */
 const GROUP_TIP: Record<TuneGroup, string> = Object.fromEntries(TUNE_GROUPS.map((g) => [g.key, GROUP_HELP[g.key]])) as Record<TuneGroup, string>;
@@ -173,7 +174,7 @@ export function Ui3Crystal() {
             </button>
           </div>
         ) : (
-          <Wait big line="Reading your Crystal Ball" />
+          <Wait big line="Reading your Crystal Ball" shape="list" head="Crystal Ball" />
         )}
       </PageShell>
     );
@@ -316,9 +317,11 @@ export function Ui3Crystal() {
                   />
                 ))
               ) : pend ? (
-                <Wait line="Reading your Crystal Ball" retry={s.radar.reload} />
+                <Wait line="Reading your Crystal Ball" retry={s.radar.reload} shape="list" rows={4} />
               ) : (
                 <div className="empty">
+                  {/* Merlin speaks: its crystal ball over the words (../ball.tsx). */}
+                  <BallArt size={144} />
                   <b>{rows.length ? "Nothing here this week." : "No early signals yet."}</b>
                   <span className="m-sub">{rows.length ? "Merlin shows it the week it appears." : "A wider ideal client brings more companies in."}</span>
                   {rows.length ? (

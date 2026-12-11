@@ -44,69 +44,15 @@
 .st-failed {
   border-color: var(--m-gold-soft, #f1d7a8);
 }
-/* Loading: the garden's gold path drawing itself, on a loop. */
-.st-loading .u3-loader {
-  width: 140px;
-  height: 120px;
-  overflow: visible;
-}
-.st-loading .u3-loader :is(path, circle) {
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.st-loading .u3-ld-ground {
-  stroke: var(--m-line-2, #d9d0c1);
-  stroke-width: 1;
-}
-.st-loading .u3-ld-line {
-  stroke: var(--m-ink, #15211b);
-  stroke-opacity: 0.55;
-  stroke-width: 1.1;
-  fill: var(--m-bg, #f7f3ec) !important;
-}
-.st-loading .u3-ld-path {
-  stroke: var(--m-gold, #d6a04d);
-  stroke-width: 3;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation: u3-ld-draw 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-.st-loading .u3-ld-you {
-  fill: var(--m-action, #103e32) !important;
-  stroke: var(--m-ink, #15211b);
-  stroke-width: 1.2;
-}
-.st-loading .u3-ld-end {
-  fill: var(--m-gold, #d6a04d) !important;
-  opacity: 0;
-  animation: u3-ld-end 2.4s ease infinite;
-}
+/* Loading: the page's own shape in bones (bones.css). Past its patience the bones give way to Merlin's crystal ball. */
 .st-loading.big {
   min-height: calc(100dvh - 160px);
 }
-.st-loading.big .u3-loader {
-  width: 280px;
-  height: 240px;
-}
-@keyframes u3-ld-draw {
-  0% { stroke-dashoffset: 100; }
-  62% { stroke-dashoffset: 0; }
-  88% { stroke-dashoffset: 0; opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 0; }
-}
-@keyframes u3-ld-end {
-  0%, 55% { opacity: 0; }
-  65%, 88% { opacity: 1; }
-  100% { opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .st-loading .u3-ld-path { animation: none; stroke-dashoffset: 0; }
-  .st-loading .u3-ld-end { animation: none; opacity: 1; }
+.st-loading.st-state.big {
+  justify-content: center;
 }
 @media (max-width: 760px) {
   .st-state { min-height: 200px; padding: var(--m-sp-4, 32px) var(--m-sp-2, 16px); }
-  .st-loading.big .u3-loader { width: 220px; height: 188px; }
 }
 /* A loader that has waited past its patience (states.tsx LOADING_PATIENCE_MS): the line and Try again, stacked under it. */
 .st-loading .st-slow {

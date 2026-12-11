@@ -4,7 +4,7 @@
  * The app's three states, one design each, used everywhere a page or a list waits, has nothing, or failed
  * (owner, production audit 2026-12-07):
  *
- *   Loading   the garden drawing with one line under it (role="status")
+ *   Loading   the page's own shape in bones with a light sweep (bones.tsx), named for a screen reader (role="status")
  *   Empty     a heading that says what is missing, at most one line, and the one action that fixes it
  *   Failed    what didn't load, a line, and Try again. Always: a failed state without a way to retry is not allowed
  *
@@ -13,52 +13,73 @@
  * No loader stays for good (owner audit 2026-12-10, REL-2: "Loading your companies" for over a minute, nothing to tap).
  * A Loading still on screen after LOADING_PATIENCE_MS says so and offers Try again: `retry` asks for what it waits on
  * again (a tap is never held back by the page's read guard, app/ui/netGuard.ts), and without one the page is read again.
+ * That is a moment Merlin speaks, so the bones give way to the crystal ball (ball.tsx), the words and the button.
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { BallArt } from "./ball";
+import { Bones, type BoneShape } from "./bones";
 import "./states.css";
 
 /** How long a loader may stay before it offers Try again. Longer than any honest read on a slow connection. */
 export const LOADING_PATIENCE_MS = 12_000;
 export const LOADING_SLOW_WORDS = "This is taking longer than it should.";
 
-export function Loading({ line = "Loading", big, mark, retry }: { line?: string; big?: boolean; mark?: string; retry?: (() => void) | null }) {
+export function Loading({
+  line = "Loading",
+  big,
+  mark,
+  retry,
+  shape = "list",
+  rows,
+  head,
+  pills,
+}: {
+  /** What is loading, for a screen reader ("Loading your companies"). Never drawn. */
+  line?: string;
+  /** A whole page's first load: the wait fills the page. */
+  big?: boolean;
+  mark?: string;
+  retry?: (() => void) | null;
+  /** The shape of what is coming (bones.tsx). */
+  shape?: BoneShape;
+  rows?: number;
+  /** The page's name above the bones, where the page is not here to draw its own (true: a bar in its place). */
+  head?: string | boolean;
+  /** A list's row of filters above it. */
+  pills?: boolean;
+}) {
   const [slow, setSlow] = useState(false);
+  // Each ask gets its own patience: Try again starts the wait over.
+  const [asks, setAsks] = useState(0);
   useEffect(() => {
     const t = setTimeout(() => setSlow(true), LOADING_PATIENCE_MS);
     return () => clearTimeout(t);
-  }, []);
+  }, [asks]);
   return (
-    <div className={`st-state st-loading u3-wait${big ? " big" : ""}`} role="status" aria-busy data-state="loading" data-loading={mark} data-slow={slow || undefined}>
-      <svg className="u3-loader" viewBox="0 0 140 120" width="140" height="120" aria-hidden="true" focusable="false">
-        <path className="u3-ld-ground" d="M8 112H132" />
-        <path className="u3-ld-line" d="M70 112V96A30 8 0 0 0 130 96V112M70 96A30 8 0 0 1 130 96" />
-        <path className="u3-ld-line" d="M78 92V80A22 6 0 0 0 122 80V92" />
-        <path className="u3-ld-line" d="M78 80A22 6 0 0 1 122 80" />
-        <path className="u3-ld-line" d="M88 76V54A12 12 0 0 1 112 54V76" />
-        <path className="u3-ld-line" d="M94 76V58A6 6 0 0 1 106 58V76" />
-        <path className="u3-ld-line" d="M28 112C26 98 28 86 32 78C36 86 38 98 36 112Z" />
-        <path className="u3-ld-line" d="M44 112C43 102 44 94 47 88C50 94 51 102 50 112Z" />
-        <path className="u3-ld-path" pathLength="100" d="M16 110C34 110 48 106 64 104S84 98 86 92S92 86 100 84L100 70" />
-        <circle className="u3-ld-you" cx="16" cy="110" r="4" />
-        <circle className="u3-ld-end" cx="100" cy="68" r="3" />
-      </svg>
-      <span className="st-line m-small">{line}</span>
-      {slow && (
-        <div className="st-acts st-slow">
-          <span className="st-line m-small">{LOADING_SLOW_WORDS}</span>
-          <button
-            type="button"
-            className="m-btn m-btn-secondary m-btn-sm st-retry"
-            data-retry
-            onClick={() => {
-              // The wait starts again with the new ask.
-              setSlow(false);
-              (retry ?? reloadPage)();
-            }}
-          >
-            Try again
-          </button>
-        </div>
+    <div className={`st-loading u3-wait bn${slow ? " st-state" : ""}${big ? " big" : ""}`} role="status" aria-busy data-state="loading" data-shape={shape} data-loading={mark} data-slow={slow || undefined}>
+      <span className="sr-only">{line}</span>
+      {slow ? (
+        <>
+          <BallArt size={big ? 200 : 144} />
+          <div className="st-acts st-slow">
+            <span className="st-line m-small">{LOADING_SLOW_WORDS}</span>
+            <button
+              type="button"
+              className="m-btn m-btn-secondary m-btn-sm st-retry"
+              data-retry
+              onClick={() => {
+                // The wait starts again with the new ask.
+                setSlow(false);
+                setAsks((n) => n + 1);
+                (retry ?? reloadPage)();
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        </>
+      ) : (
+        <Bones shape={shape} rows={rows} head={head} pills={pills} />
       )}
     </div>
   );

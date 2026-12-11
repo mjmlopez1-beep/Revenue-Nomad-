@@ -36,6 +36,7 @@ import { keepSent } from "./landing/sent";
 import { SKIN_COOKIE } from "@/lib/skin";
 import { Problem } from "./ui/Problem";
 import { Loading } from "./post/states";
+import { addressWait } from "./post/boneOf";
 import type { RootLook, RootStart } from "@/lib/rootStart";
 import { LandingCtx } from "./landing/skin/landingCtx";
 import { consentPath, takeConnect } from "./oauth/consent/connectReturn";
@@ -148,7 +149,7 @@ const SKELETON_CSS = `
 }
 @media (max-width:640px){.sk-lpbar{height:56px}.sk-lpbar-in{padding:0 16px}.sk-lpbar .logo-svg{height:40px!important;width:auto!important}}
 .sk-u3{background:#f7f3ec}
-.sk-u3s{background:#f3efe6}
+.sk-u3s{background:#fbf9f4}
 .sk-u3 .sk-rail{width:252px;border-right:0;background:#0f3a2f}
 .sk-u3s .sk-rail{background:#0b1d18}
 .sk-u3 .sk-rail-top{height:auto;padding:22px 24px 26px}
@@ -158,6 +159,8 @@ const SKELETON_CSS = `
 .sk-u3 .sk-top{height:64px;padding:0 40px;background:transparent;border-bottom:0}
 .sk-u3 .sk-search{flex:0 1 340px;margin-left:auto;border-radius:99px;background:rgba(15,58,47,.07)}
 .sk-u3 .sk-main{padding:12px 40px}
+.sk-u3 .sk-main-u3{padding-top:0}
+.sk .st-retry{min-height:44px;padding:0 16px;border:1px solid #dfd9ca;border-radius:12px;background:#fff;color:#0b1d18;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .sk-u3 .sk-line{background:rgba(15,58,47,.1)}
 .sk-u3 .sk-frame{border-color:rgba(15,58,47,.12);border-radius:16px;background:#fffdf9}
 .sk-u3 .sk-row{border-top-color:rgba(15,58,47,.08)}
@@ -170,6 +173,7 @@ const SKELETON_CSS = `
   .sk-u3:not(.sk-u3s) .sk-frame{background:#161d1a;border-color:#26302b}
   .sk-u3:not(.sk-u3s) .sk-row{border-top-color:#26302b}
   .sk-u3:not(.sk-u3s) .sk-search{background:rgba(246,242,232,.07)}
+  .sk-u3:not(.sk-u3s) .bn{--m-bone:rgba(246,242,232,.1);--m-bone-2:rgba(246,242,232,.06);--m-panel:#161d1a;--m-line:#26302b;--m-bg-2:#26302b;--m-ink:#eef0ea}
 }
 `;
 
@@ -179,13 +183,16 @@ const SKELETON_CSS = `
  * same frame, so a retry that works changes nothing around it.
  */
 const noSubscribe = () => () => {};
-function Skeleton({ member, problem, look = null }: { member?: boolean; problem?: React.ReactNode; look?: RootLook }) {
+const readSearch = () => (typeof window === "undefined" ? "" : window.location.search);
+function Skeleton({ member, problem, look = null, where = "" }: { member?: boolean; problem?: React.ReactNode; look?: RootLook; /** The address's query as the server read it, so its HTML is the same page's shape. */ where?: string }) {
   // The server's HTML can't read the hint, so it draws the landing's bar; the browser corrects it as it hydrates.
   const hinted = useSyncExternalStore(noSubscribe, likelyMember, () => false);
   const app = member ?? hinted;
   // The look: this browser's memory of the last one drawn, else what the server's switches say (lib/rootStart.ts rootLook).
   const seen = useSyncExternalStore(noSubscribe, readLook, () => null);
   const u3 = seen === "u3" || seen === "u3s" ? seen : seen === "-" ? null : look;
+  // The page the address names: its shape and its name (the server hands over the query it read: app/page.tsx).
+  const at = addressWait(useSyncExternalStore(noSubscribe, readSearch, () => where));
   const bars = (n: number, cls: string) =>
     Array.from({ length: n }, (_, k) => (
       <div key={k} className={cls}>
@@ -234,11 +241,11 @@ function Skeleton({ member, problem, look = null }: { member?: boolean; problem?
             <span className="sk-search" aria-hidden />
           </div>
           {problem ?? (u3 ? (
-            // The new design waits with one look on every page (owner audit 2026-12-10, UX-5): the same drawing the page
-            // itself waits with next (post/states.tsx Loading), so a full load is one loader, then the page. It was gray
-            // table rows, then the drawing, then the page.
+            // The new design waits with one look on every page (owner audit 2026-12-10, UX-5): the bones the page itself
+            // waits with next (post/states.tsx Loading), in the shape of the page the address names (post/boneOf.ts),
+            // so a full load is one look, then the page.
             <div className="sk-main sk-main-u3">
-              <Loading big line="Opening Merlin" />
+              <Loading big line="Opening Merlin" shape={at.shape} head={at.head} pills={at.pills} />
             </div>
           ) : (
             <div className="sk-main">
@@ -482,7 +489,7 @@ function reuse(prev: View | null, next: View): View {
   return { ...next, me, companies: same ? prev.companies : companies };
 }
 
-function App({ start: drawn = null, beta = false, landing = null, look = null }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode; look?: RootLook }) {
+function App({ start: drawn = null, beta = false, landing = null, look = null, where = "" }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode; look?: RootLook; where?: string }) {
   const [view, setView] = useState<View | null>(null);
   /** Why the first load failed (nothing on screen yet). */
   const [failed, setFailed] = useState<{ text: string; status: number } | null>(null);
@@ -1041,11 +1048,11 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
     return <LandingCtx.Provider value={{ view: view ?? null, onSignedIn: joined, signInError: view ? signInError : null, signInNote: linkNote, beta, hydrate }}>{landing}</LandingCtx.Provider>;
   if (!view)
     return failed ? (
-      <Skeleton member={member} look={look} problem={loadProblem(failed, load)} />
+      <Skeleton member={member} look={look} where={where} problem={loadProblem(failed, load)} />
     ) : guest ? (
       <Land view={null} onSignedIn={joined} signInNote={linkNote} beta={beta} hydrate={hydrate} />
     ) : (
-      <Skeleton member={member} look={look} />
+      <Skeleton member={member} look={look} where={where} />
     );
   if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} beta={beta} hydrate={hydrate} />;
   if (onboarding) {
@@ -1068,14 +1075,14 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
   return <Post view={view} act={act} refresh={refresh} signOut={signOut} start={start} partial={partial} onDrawn={partial ? onDrawn : undefined} fullFailed={partial && fullFailed ? retryFull : null} />;
 }
 
-export default function Root({ start = null, beta = false, landing = null, look = null }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode; look?: RootLook }) {
+export default function Root({ start = null, beta = false, landing = null, look = null, where = "" }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode; look?: RootLook; where?: string }) {
   // A first visit in this browser: the server's switches say the new design is on (rootLook), so its page starts now too.
   useEffect(() => {
     if (look && likelyMember() && readLook() == null) prefetchUi3Page();
   }, [look]);
   return (
     <ToastProvider>
-      <App start={start} beta={beta} landing={landing} look={look} />
+      <App start={start} beta={beta} landing={landing} look={look} where={where} />
     </ToastProvider>
   );
 }

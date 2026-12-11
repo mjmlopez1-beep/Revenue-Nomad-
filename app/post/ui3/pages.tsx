@@ -1,6 +1,7 @@
 "use client";
 
-import { PageShell } from "./frames";
+import type { BoneShape } from "../bones";
+import { PageShell, type Template } from "./frames";
 
 /** The new design's own pages, by key (head.ts UI3_BUILT lists the ones built). Each loads on its own. */
 import dynamic from "next/dynamic";
@@ -10,18 +11,22 @@ import "./pages.css";
 import { isUi3WorkKey } from "./work/pages";
 export type { Ui3PageKey };
 
-const wait = () => (
-  <PageShell template="list">
-    <Wait />
-  </PageShell>
-);
-const Home = dynamic(() => import("./Home").then((m) => m.Ui3Home), { ssr: false, loading: wait });
-const Targets = dynamic(() => import("./Targets").then((m) => m.Ui3Targets), { ssr: false, loading: wait });
-const Company = dynamic(() => import("./Company").then((m) => m.Ui3Company), { ssr: false, loading: wait });
-const Network = dynamic(() => import("./Network").then((m) => m.Ui3Network), { ssr: false, loading: wait });
-const Warm = dynamic(() => import("./Warm").then((m) => m.Ui3Warm), { ssr: false, loading: wait });
-const WorkPage = dynamic(() => import("./work/WorkPage").then((m) => m.WorkPage), { ssr: false, loading: wait });
-const Crystal = dynamic(() => import("./Crystal").then((m) => m.Ui3Crystal), { ssr: false, loading: wait });
+/** A page whose code is on its way: its name (the menu's) at once, and its own shape in bones (../bones.tsx). */
+const waitOf = (template: Template, shape: BoneShape, head: string | boolean, line: string, pills = false) => {
+  const W = () => (
+    <PageShell template={template}>
+      <Wait big line={line} shape={shape} head={head} pills={pills} />
+    </PageShell>
+  );
+  return W;
+};
+const Home = dynamic(() => import("./Home").then((m) => m.Ui3Home), { ssr: false, loading: waitOf("summary", "home", true, "Loading Home") });
+const Targets = dynamic(() => import("./Targets").then((m) => m.Ui3Targets), { ssr: false, loading: waitOf("list", "table", "Target Companies", "Loading your companies", true) });
+const Company = dynamic(() => import("./Company").then((m) => m.Ui3Company), { ssr: false, loading: waitOf("record", "record", false, "Loading the company") });
+const Network = dynamic(() => import("./Network").then((m) => m.Ui3Network), { ssr: false, loading: waitOf("list", "cards", "My Network", "Loading your network") });
+const Warm = dynamic(() => import("./Warm").then((m) => m.Ui3Warm), { ssr: false, loading: waitOf("list", "list", "Warm Paths", "Loading your warm paths") });
+const WorkPage = dynamic(() => import("./work/WorkPage").then((m) => m.WorkPage), { ssr: false, loading: waitOf("list", "list", true, "Loading the page") });
+const Crystal = dynamic(() => import("./Crystal").then((m) => m.Ui3Crystal), { ssr: false, loading: waitOf("list", "list", "Crystal Ball", "Reading your Crystal Ball") });
 
 /**
  * Fetch every page's code once the whole table is here and the page is idle (TradingPost), so a sidebar

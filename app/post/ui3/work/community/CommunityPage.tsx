@@ -290,7 +290,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
         failed ? (
           <Failed what="Fellow fractionals" error="Merlin couldn't be reached. Check your connection and try again." retry={() => void load()} />
         ) : (
-          <Skel rows={3} />
+          <Skel rows={3} line="Loading fellow fractionals" />
         )
       ) : !rows.length ? (
         <div className="pr3-empty">

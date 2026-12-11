@@ -10,6 +10,7 @@
  * pastes. Either way the URL is sent a test message before it's saved, and the page only ever
  * gets it back masked. Reads and writes /api/integrations.
  */
+import { Loading } from "./states";
 import { SLACK } from "@/lib/externalSteps";
 import { ServiceIcon } from "../ui/ServiceIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -490,7 +491,7 @@ export function Integrations({
         {failed ? (
           <p className="in-problem">Merlin couldn&apos;t load your alerts. Refresh the page to try again.</p>
         ) : !view ? (
-          <p className="cr-note">Loading your alerts…</p>
+          <Loading line="Loading your alerts" shape="lines" />
         ) : !view.allowed ? (
           <section className="tp-card">
             <p className="cr-note">Alerts in Slack aren&apos;t part of your plan.</p>

@@ -1,0 +1,36 @@
+/* Merlin's crystal ball (ball.tsx): the gold path draws from the bottom of the glass up to the door, the stars blink softly. */
+.cb-ball {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.cb-ball .cb-draw {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: cb-draw 3.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.cb-ball .cb-star {
+  animation: cb-blink 3.2s ease-in-out infinite;
+}
+@keyframes cb-draw {
+  0% { stroke-dashoffset: 100; }
+  55%, 100% { stroke-dashoffset: 0; }
+}
+@keyframes cb-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.cb-ball.cb-still :is(.cb-draw, .cb-star) {
+  animation: none;
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb-ball :is(.cb-draw, .cb-star) {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}

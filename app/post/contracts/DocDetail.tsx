@@ -11,6 +11,7 @@
  * signer's own link; it still asks for the code emailed to them. Cancel: the links stop and each
  * signer who had one gets a short email.
  */
+import { Loading } from "../states";
 import { useEffect, useState } from "react";
 import type { DocEvent, DocumentRec } from "@/lib/documents/types";
 import { IconChevron } from "../../ui/shared";
@@ -121,7 +122,7 @@ export function DocDetail({ id, canClose, phone, onBack, onContinue, onAgain, to
     </button>
   );
   if (err) return <div className="c2-page">{back}<p className="c2-err">{err}</p></div>;
-  if (!d) return <div className="c2-page" aria-busy="true">{back}<div className="c2-skel" /></div>;
+  if (!d) return <div className="c2-page">{back}<Loading line="Loading the document" shape="record" /></div>;
 
   const st = statusOfDoc(d);
   const theirsTurn = (() => {

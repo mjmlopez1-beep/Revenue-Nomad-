@@ -235,7 +235,7 @@ export function Ui3Workflows() {
       {err && !list ? (
         <p className="w3-err">{err}</p>
       ) : !list ? (
-        <Skel rows={4} />
+        <Skel rows={4} line="Loading your workflows" />
       ) : tab === "templates" ? (
         <Templates list={list} onMade={async (nid) => (await load(), setId(nid), setTab("editor"))} />
       ) : tab === "mine" ? (

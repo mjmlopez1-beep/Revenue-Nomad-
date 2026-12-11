@@ -13,6 +13,7 @@
  * Runs (rate, end month, a holder out of the directory, companies) are the workbench's: one quote,
  * one confirm, one button.
  */
+import { Loading } from "../states";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AskVocab } from "@/lib/ask";
 import { bestBuyer, buyerNoteMove, moveSent } from "@/lib/moves";
@@ -357,9 +358,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
       <div className="wb-body">
         <section aria-label={listName} className="wb-main">
           {t.listWaits ? (
-            <div className="wb-empty-list" role="status">
-              <strong>Loading every seat</strong>
-            </div>
+            <Loading line="Loading every seat" mark="list" shape="table" />
           ) : sorted.length ? (
             <Workbench
               type="engagements"

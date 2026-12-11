@@ -103,7 +103,7 @@ export function ActNowPanel({ onSettings, inBall }: { onSettings: () => void; in
     return a.failed ? (
       <Failed what="Act now" retry={() => void a.reload()} />
     ) : (
-      <Wait line="Reading your signals" />
+      <Wait line="Reading your signals" shape="cards" />
     );
   const pre = presetName(v.prefs.preset);
   const on = SIGNAL_KINDS.filter((k) => v.prefs.kinds[k].on).length;
@@ -385,7 +385,7 @@ export function MySignalsSheet({ onClose }: { onClose: () => void }) {
         }
       >
         {!p ? (
-          <Wait line="Reading your signals" />
+          <Wait line="Reading your signals" shape="lines" rows={4} />
         ) : (
           <div className="an-set">
             <p className="m-small">Fit says which companies suit you. Signals say which of them to approach now. Pick the ones that count for you and how long each stays fresh.</p>

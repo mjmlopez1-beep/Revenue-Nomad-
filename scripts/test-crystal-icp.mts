@@ -227,7 +227,8 @@ async function main() {
   check("the tabs in plain words", /adj: "Hired a fractional recently"/.test(swords) && /rep: "Hired fractionals before"/.test(swords) && /from ".\/signalWords"/.test(cs) && !/"Fractional hires"/.test(cs + swords));
   check("the top section says why these are at the top, in one sentence, and shows Strong / Building / Early", /show the most signs of needing a fractional/.test(cs) && /<Strength row=\{r\.row\}/.test(cs) && !/Signals pile up before a role is posted/.test(cs));
   check("a short list fills the page with what Merlin watches, not blank space", /list\.length < 6 && <Watching/.test(cs));
-  check("the page's first load: the big centered loader", /<Wait big line="Reading your Crystal Ball" \/>/.test(cs) && /\.u3-wait\.big \{ min-height/.test(src("app/post/ui3/loader.css")));
+  // Owner, 2026-12-11: the first load is the page's name and its list in bones, filling the page. It was the big centered drawing.
+  check("the page's first load: its name and its list in bones, filling the page", /<Wait big line="Reading your Crystal Ball" shape="list" head="Crystal Ball" \/>/.test(cs) && /\.u3-wait\.big \{ min-height/.test(src("app/post/ui3/loader.css")));
   check("one lime accent for live signals (the brand volt, lime under the skin), gold kept for what Merlin found", /rv-pulse/.test(cs) && /--m-live: #c9f24d/.test(src("app/post/ui3/pages.css")) && /\.rv-dot\.new \{ fill: var\(--m-gold\)/.test(src("app/post/ui3/pages.css")));
   const sameText = (s: string) => /—/.test(s);
   check("no em dashes in the new words", !sameText(cs.slice(cs.indexOf("function Strength"))) && !sameText(M.ENRICH_TIP));

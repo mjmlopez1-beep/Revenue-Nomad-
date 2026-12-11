@@ -1,5 +1,6 @@
 "use client";
 
+import { Loading } from "../states";
 import { PageShell } from "../ui3/frames";
 
 /**
@@ -803,9 +804,7 @@ export function HiringNow() {
         <div className="wb-body">
           <section aria-label="Open roles" className="wb-main">
             {t.listWaits ? (
-              <div className="wb-empty-list" role="status">
-                <strong>Loading every open role</strong>
-              </div>
+              <Loading line="Loading every open role" mark="list" shape="table" />
             ) : rows.length ? (
               <Workbench
                 type="engagements"

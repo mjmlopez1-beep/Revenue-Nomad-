@@ -56,7 +56,7 @@ check("1. a count on its way reads Loading, never 0", LS.countText(null) === "Lo
 {
   const ppl = src("app/post/people/People.tsx");
   check("1. People: the view counts wait for the whole table and for who you know", /const tableLoading = c\.waiting;/.test(ppl) && /countFor = \(v: PeopleView\): number \| null => \(tableLoading \|\| \(knownLoading/.test(ppl) && /<Count n=\{countFor\(v\.key\)\}/.test(ppl) && !/\{n\(counts\[v\.key\]\)\}/.test(ppl));
-  check("1. People: loading and failed come before any empty message", /listLoading && tableFailed \? \(\s*<ListFailed what="People"/.test(ppl) && /\) : listLoading \? \(\s*<ListLoading/.test(ppl) && ppl.indexOf("<ListLoading line={tableLoading") < ppl.lastIndexOf("emptyList") && /listLoading \? <ListLoading line="Loading people" rows=\{3\} \/> : !listed\.length \? \(/.test(ppl));
+  check("1. People: loading and failed come before any empty message", /listLoading && tableFailed \? \(\s*<ListFailed what="People"/.test(ppl) && /\) : listLoading \? \(\s*<ListLoading/.test(ppl) && ppl.indexOf("<ListLoading line={tableLoading") < ppl.lastIndexOf("emptyList") && /listLoading \? <ListLoading line="Loading people" rows=\{3\} shape="list" \/> : !listed\.length \? \(/.test(ppl));
   check("1. People: clear-the-filters advice only with a filter on", /filterNames\.length\s*\?\s*`Clear the filters, or /.test(ppl));
   const hn = src("app/post/hiring/HiringNow.tsx");
   check("1. Hiring now waits for the whole table: Loading, never a count", /if \(c\.waiting\)\s*return \(/.test(hn) && /<ListLoading line="Loading open roles" \/>/.test(hn) && /<ListFailed what="Open roles" retry=\{c\.fullFailed\} \/>/.test(hn));

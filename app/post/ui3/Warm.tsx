@@ -19,7 +19,7 @@ import { Failed } from "../states";
 import { cappedCount } from "@/lib/priceWords";
 import { HowThis } from "../HowThis";
 import { useSkinArt } from "./skinArt";
-import { TerraceDoor } from "./terrace";
+import { BallArt } from "../ball";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { LOCKED_WAYS_WHY, WARM_OPENS, routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
@@ -53,8 +53,8 @@ import { Graph, GraphLegend } from "./Graph";
 import { PersonBtn, PersonDraftSheet, useClayBack, type PersonRef } from "./PersonCard";
 import type { RouteNode } from "@/lib/paths/types";
 
-const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait /> });
-const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait /> });
+const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait line="Loading every way in" shape="table" /> });
+const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait line="Loading your way in" shape="list" /> });
 
 let lastCo: string | null = null;
 
@@ -217,7 +217,7 @@ export function Ui3Warm() {
   if (!warm.data && !warm.off && !warm.failed)
     return (
       <PageShell template="list">
-        <Wait line="Finding your warm paths" />
+        <Wait big line="Finding your warm paths" shape="list" head="Warm Paths" />
       </PageShell>
     );
 
@@ -329,7 +329,7 @@ export function Ui3Warm() {
                   </span>
                   <span className="wp-past-acts">
                     {!locked && <HolderAct i={pi} w={pw} onRecord={() => c.openCompany(pi.c.id)} />}
-                    <button type="button" className={`m-btn ${locked ? "m-btn-secondary" : "m-btn-ghost"} m-btn-sm`} onClick={() => c.openCompany(pi.c.id)}>
+                    <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(pi.c.id)}>
                       {locked ? "See what opens it" : "See the way in"}
                     </button>
                   </span>
@@ -348,9 +348,9 @@ export function Ui3Warm() {
               <span className="wp-g-lab mid">Mutual contact</span>
               <span className="wp-g-lab top">Introduction</span>
             </div>
-            {/* "Terraces in daylight" (the default): flat terraces up to a door not open yet, then the story as chips. */}
-            <span className="wp-g-door" aria-hidden="true">
-              <TerraceDoor />
+            {/* Merlin speaks here (owner, 2026-12-11): the crystal ball, its gold path up to the door, then the story as chips. */}
+            <span className="wp-g-door wp-g-ball" aria-hidden="true">
+              <BallArt size={160} />
             </span>
             {/* The story as UI: shown by default and in most treatments (?art=a and c label the picture instead). */}
             <ol className="wp-g-steps" aria-label="How a warm introduction works">
@@ -687,7 +687,7 @@ export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow"
           <span className="m-sub">The drawing shows here when it is ready.</span>
         </div>
       ) : (
-        <Wait line="Drawing your way in" />
+        <Wait line="Drawing your way in" shape="lines" rows={4} />
       )}
     </section>
   );

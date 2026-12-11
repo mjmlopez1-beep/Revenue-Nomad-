@@ -128,7 +128,7 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
         {tab === "mine" ? (
           <Seats seats={seats} infos={c.infos} focus={c.shell.seatFocus} search={c.shell.seatSearch} back={c.shell.seatBack} />
         ) : (
-          c.waiting ? <ListLoading line="Loading every seat" rows={3} /> : <PhoneList ended={tab === "ended"} />
+          c.waiting ? <ListLoading line="Loading every seat" rows={3} shape="list" /> : <PhoneList ended={tab === "ended"} />
         )}
         {/* The main action in thumb reach, as on today's phone table. Not over Your seats' empty card, whose own field adds the first seat. */}
         {!(tab === "mine" && !seats.length) && (

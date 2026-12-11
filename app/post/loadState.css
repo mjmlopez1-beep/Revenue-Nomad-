@@ -10,7 +10,7 @@
   width: 100%;
   height: 100%;
   border-radius: 6px;
-  background: var(--m-line, var(--line, #e4ddd0));
+  background: var(--m-bone, var(--m-line, var(--line, #e4ddd0)));
   animation: ld-pulse 1.6s ease-in-out infinite;
 }
 .ld-list {
@@ -29,7 +29,7 @@
   display: block;
   height: 14px;
   border-radius: 7px;
-  background: var(--m-line, var(--line, #e4ddd0));
+  background: var(--m-bone, var(--m-line, var(--line, #e4ddd0)));
   animation: ld-pulse 1.6s ease-in-out infinite;
 }
 .ld-failed {

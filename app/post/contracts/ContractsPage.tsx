@@ -19,6 +19,7 @@
  * No export: nothing here downloads Merlin's data. A signed contract's own copy opens on its signed
  * copy page, as both sides were emailed it.
  */
+import { Loading } from "../states";
 import { trialEnd } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProposalsView } from "@/lib/proposals/types";
@@ -565,8 +566,8 @@ export function ContractsPage() {
     return (
       <>
         {header}
-        <div className="ct-page" aria-busy="true">
-          <div className="ct-skel" />
+        <div className="ct-page">
+          <Loading line="Loading your contracts" shape="list" />
         </div>
       </>
     );
