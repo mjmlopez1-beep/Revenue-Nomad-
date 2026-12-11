@@ -933,10 +933,12 @@ async function personaClose(r, device) {
   r.valued("a proposal drafted from the deal, with its value");
   // Fill what is missing, from the blanks it lists.
   for (let i = 0; i < 6; i++) {
-    const chips = p.locator("main").getByRole("button").filter({ hasText: /^(Signer name|Pains \(4-6, each with a fact\)|Hours per month or days per week|Governing law \(state\))$/ });
+    const chips = p.locator("main").getByRole("button").filter({ hasText: /^(Signer name|Pains( \(4-6, each with a fact\))?|Hours per month or days per week|Governing law( \(state\))?)$/ });
     if (!(await chips.filter({ visible: true }).count())) break;
-    const label = (await chips.filter({ visible: true }).first().innerText()).trim();
-    await r.tap(chips, `the blank "${label}"`);
+    // A chip names the part without its sub-fields ("Pains"); the field keeps its full label.
+    const chipText = (await chips.filter({ visible: true }).first().innerText()).trim();
+    const label = Object.keys(PROPOSAL_FILL).find((k) => k === chipText || k.startsWith(`${chipText} (`)) ?? chipText;
+    await r.tap(chips, `the blank "${chipText}"`);
     if (/^Hours/.test(label)) {
       // Desktop: the rate panel's day chips. A phone: the blank's own field in its section.
       const days = p.getByRole("button", { name: /^2 days\s*a week/ });

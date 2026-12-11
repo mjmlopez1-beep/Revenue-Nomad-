@@ -1035,7 +1035,7 @@ export function Status({ plan }: { plan: PlanView }) {
           {TRIAL_NAME} <span className="bl-days num">{trialEnd(plan)?.left}</span>
         </p>
         <p className="bl-status-p">
-          {endLine(plan)} {closeHidden() ? "Your trial is Pro, Contracts included." : planShow().soon.includes("proposals") ? "Your trial is Close, Contracts included." : "Your trial is Close, proposals included."}
+          {endLine(plan)} {closeHidden() ? "Contracts included." : planShow().soon.includes("proposals") ? "Close, with Contracts." : "Close, with proposals."}
         </p>
         <HowThis label="When it ends">
           Nothing to do: when it ends you&apos;re on Free, and no card is asked.
