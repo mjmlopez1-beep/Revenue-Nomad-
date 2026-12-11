@@ -115,6 +115,25 @@
 .bn-nums { display: flex; gap: 32px; }
 .bn-step { display: flex; gap: 16px; align-items: flex-start; width: 100%; padding: 16px 0 0; border-top: 1px solid var(--bn-hair); }
 
+/* Home's map tile (ui3/grow.css .gt): its padding, its rhythm and its height, so the tile takes the bones' place with no jump. */
+.bn-tile-shape { gap: 0; }
+.bn-tilecard { gap: 12px; padding: 20px 24px; min-height: 265px; align-content: start; }
+
+/* Your map (ui3/GrowMap.tsx .gm): the counts in a row of tiles, the drawing at its own size, two rings round you. */
+.bn-map { gap: 16px; justify-items: stretch; }
+.bn-mapstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.bn-mapstat { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--bn-line); background: var(--bn-hair); }
+.bn-mapdraw { position: relative; display: grid; place-items: center; width: min(560px, 100%); aspect-ratio: 1; margin: 0 auto; }
+.bn-orbit { position: absolute; border-radius: 50%; border: 1px dashed var(--bn-line); }
+.bn-o1 { width: 43.7%; height: 43.7%; }
+.bn-o2 { width: 84.4%; height: 84.4%; }
+.bn-maprow { padding: 4px 0; }
+
+/* My Network's four cards, two by two. */
+.bn-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.bn-kpi { display: flex; gap: 16px; align-items: center; min-height: 76px; padding: 16px 24px; }
+.bn-kpi > .bn-two { flex: 1 1 auto; }
+
 /* A board: the totals, then columns of cards. */
 .bn-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .bn-totals > .bn-two { padding: 20px 16px; border-left: 1px solid var(--bn-line); }
@@ -161,4 +180,9 @@
   .bn-row, .bn-pad, .bn-tile, .bn-panel { padding: 16px; }
   .bn-row > .bn-end, .bn-rec-head > .bn-end { display: none; }
   .bn-nums { gap: 16px; }
+  .bn-map .bn-split { flex-wrap: wrap; }
+  .bn-mapstats { grid-template-columns: 1fr 1fr; }
+  .bn-kpis { gap: 10px; }
+  .bn-kpi { padding: 12px; gap: 10px; }
+  .bn-kpi > .bn-circle { display: none; }
 }

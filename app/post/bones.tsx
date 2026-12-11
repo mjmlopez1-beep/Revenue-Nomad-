@@ -7,7 +7,8 @@
  *
  *   Bone     one bar, circle or pill
  *   Bones    a page's shape, made of bones: a table, a grid of cards, a list, a record (a company), Home, a board,
- *            a side panel, a form (Settings), or a few lines where only a little is coming
+ *            a side panel, a form (Settings), a few lines where only a little is coming, Your map (ui3/GrowMap.tsx),
+ *            Home's map tile (ui3/GrowTile.tsx), or My Network (the map, then its four cards, then its list)
  *
  * Every bone is decoration (aria-hidden). The region that holds them says what is loading (states.tsx Loading:
  * role="status", aria-busy and a label only a screen reader gets). The sweep stands still for reduced motion (bones.css).
@@ -15,7 +16,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import "./bones.css";
 
-export type BoneShape = "table" | "cards" | "list" | "record" | "home" | "board" | "panel" | "form" | "lines";
+export type BoneShape = "table" | "cards" | "list" | "record" | "home" | "board" | "panel" | "form" | "lines" | "map" | "tile" | "network";
 
 type Size = number | string;
 const px = (v: Size | undefined) => (typeof v === "number" ? `${v}px` : v);
@@ -160,26 +161,97 @@ function Record() {
   );
 }
 
+/** Home's map tile (ui3/GrowTile.tsx): its name, its line, two numbers, the layers line and its two buttons. */
+function TileCard() {
+  return (
+    <div className="bn-card bn-pad bn-tilecard">
+      <Bone w={84} h={10} soft />
+      <Bone w={380} h={14} />
+      <span className="bn-nums">
+        {[0, 1].map((k) => (
+          <span key={k} className="bn-two">
+            <Bone w={k ? 92 : 40} h={36} />
+            <Bone w={k ? 78 : 190} h={10} soft />
+          </span>
+        ))}
+      </span>
+      <Bone w={120} h={12} soft />
+      <span className="bn-pair">
+        <Bone r="pill" w={150} h={44} />
+        <Bone r="pill" w={220} h={44} soft />
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Your map (ui3/GrowMap.tsx): its name and line with Invite at the right, the row of counts, the drawing (you in the
+ * middle of two rings, at the drawing's own size) and the first rows of the lists under it.
+ */
+function MapShape() {
+  return (
+    <div className="bn-card bn-pad bn-map">
+      <span className="bn-split">
+        <span className="bn-two">
+          <Bone w={150} h={28} />
+          <Bone w={380} h={12} soft />
+        </span>
+        <Bone r="pill" w={230} h={44} className="bn-end" />
+      </span>
+      <div className="bn-mapstats">
+        {seq(5).map((k) => (
+          <span key={k} className="bn-mapstat">
+            <Bone w={at([56, 72, 48, 64, 40], k)} h={28} />
+            <Bone w={at(SUB, k) + 20} h={10} soft />
+          </span>
+        ))}
+      </div>
+      <div className="bn-mapdraw">
+        <span className="bn-orbit bn-o2" />
+        <span className="bn-orbit bn-o1" />
+        <Bone r="circle" w={66} h={66} />
+      </div>
+      <span className="bn-pair">
+        {seq(4).map((k) => (
+          <Bone key={k} w={at(COL, k) + 20} h={10} soft />
+        ))}
+      </span>
+      {seq(2).map((k) => (
+        <span key={k} className="bn-rowhead bn-maprow">
+          <Bone r="circle" w={36} h={36} />
+          <span className="bn-two">
+            <Bone w={at(NAME, k)} h={12} />
+            <Bone w={at(SUB, k) + 140} h={10} soft />
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** My Network's four cards (the filters): an icon, a name and a line, and the number at the right. */
+function Kpis() {
+  return (
+    <div className="bn-kpis">
+      {seq(4).map((k) => (
+        <div key={k} className="bn-card bn-kpi">
+          <Bone r="circle" w={36} h={36} soft />
+          <span className="bn-two">
+            <Bone w={at(NAME, k)} h={14} />
+            <Bone w={at(SUB, k) + 100} h={10} soft />
+          </span>
+          <Bone w={32} h={36} className="bn-end" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Home: the day's numbers in one panel, then the next steps. */
 function HomeShape() {
   return (
     <div className="bn-stack bn-home">
-      <div className="bn-card bn-pad">
-        <Bone w={84} h={10} soft />
-        <Bone w={380} h={14} />
-        <span className="bn-nums">
-          {[0, 1].map((k) => (
-            <span key={k} className="bn-two">
-              <Bone w={k ? 92 : 40} h={36} />
-              <Bone w={k ? 78 : 190} h={10} soft />
-            </span>
-          ))}
-        </span>
-        <span className="bn-pair">
-          <Bone r="pill" w={150} h={44} />
-          <Bone r="pill" w={220} h={44} soft />
-        </span>
-      </div>
+      <TileCard />
       <div className="bn-card bn-pad">
         <span className="bn-split">
           <span className="bn-two">
@@ -287,7 +359,7 @@ function Form({ rows }: { rows: number }) {
   );
 }
 
-const ROWS: Record<BoneShape, number> = { table: 9, cards: 3, list: 5, record: 1, home: 1, board: 3, panel: 2, form: 5, lines: 3 };
+const ROWS: Record<BoneShape, number> = { table: 9, cards: 3, list: 5, record: 1, home: 1, board: 3, panel: 2, form: 5, lines: 3, map: 1, tile: 1, network: 3 };
 
 /**
  * A page's shape in bones. `head`: the page's own name above them when the page that draws it is not here yet (its
@@ -304,6 +376,16 @@ export function Bones({ shape = "list", rows, head, pills }: { shape?: BoneShape
   else if (shape === "panel") body = <Panel rows={n} />;
   else if (shape === "form") body = <Form rows={n} />;
   else if (shape === "lines") body = <Lines n={n} />;
+  else if (shape === "map") body = <MapShape />;
+  else if (shape === "tile") body = <TileCard />;
+  else if (shape === "network")
+    body = (
+      <>
+        <MapShape />
+        <Kpis />
+        <List rows={n} />
+      </>
+    );
   else body = <List rows={n} />;
   return (
     <>

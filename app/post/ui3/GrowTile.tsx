@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { loadGrowTile, openInviteKnown } from "../growStore";
 import { useApp } from "../shell/pages";
+import { Failed, Loading } from "../states";
 import "./grow.css";
 
 type Tile = Exclude<Awaited<ReturnType<typeof loadGrowTile>>, { error: string }>;
@@ -16,15 +17,35 @@ type Tile = Exclude<Awaited<ReturnType<typeof loadGrowTile>>, { error: string }>
 export function GrowTile({ preload }: { preload?: Tile }) {
   const c = useApp();
   const [t, setT] = useState<Tile | null>(preload ?? null);
+  const [failed, setFailed] = useState(false);
+  const [ask, setAsk] = useState(0);
   useEffect(() => {
     if (preload) return;
     let live = true;
-    void loadGrowTile().then((r) => live && !("error" in r) && setT(r));
+    void loadGrowTile().then((r) => {
+      if (!live) return;
+      if ("error" in r) setFailed(true);
+      else setT(r);
+    });
     return () => {
       live = false;
     };
-  }, [preload]);
-  if (!t) return null;
+  }, [preload, ask]);
+  const retry = () => (setFailed(false), setT(null), setAsk((n) => n + 1));
+  // Its place on Home is held from the first draw (owner, 2026-12-11): the tile in bones while it loads, the same size,
+  // so Home never draws without it and then pushes everything under it down. A failed read says so, with Try again.
+  if (failed)
+    return (
+      <section className="m-panel gt" data-grow-tile="failed">
+        <Failed what="Your map" retry={retry} />
+      </section>
+    );
+  if (!t)
+    return (
+      <div className="gt-wait" data-grow-tile="loading">
+        <Loading line="Loading your map" shape="tile" retry={retry} />
+      </div>
+    );
   const k = t.counts;
   return (
     <section className="m-panel gt" aria-label={t.words.line} data-grow-tile>
