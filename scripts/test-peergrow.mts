@@ -475,7 +475,7 @@ async function main() {
     check("then N invites sent, with See your map", /sentWords/.test(ik) && /See your map/.test(ik));
     check("it opens after Google or the LinkedIn file, and later from My Network and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowMap.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
     const nw = read("app/post/ui3/Network.tsx");
-    check("My Network: the map comes first", nw.indexOf("<GrowMap />") > 0 && nw.indexOf("<GrowMap />") < nw.indexOf("m-kpis"));
+    check("My Network: the map comes first", nw.indexOf("<GrowMap read={map} />") > 0 && nw.indexOf("<GrowMap read={map} />") < nw.indexOf("m-kpis"));
     check("Home: the tile with See your map and Invite more fractionals", /<GrowTile \/>/.test(read("app/post/ui3/Home.tsx")) && /See your map/.test(read("app/post/ui3/GrowTile.tsx")) && /Invite more fractionals/.test(read("app/post/ui3/GrowTile.tsx")));
     const ji = read("app/post/ui3/JourneyInvite.tsx");
     check("the one-person invite: the note first, then Send", /<FavorCard/.test(ji) && /data-invite-send/.test(ji) && /how: "send"/.test(ji) && /Copy invite/.test(ji) && /Open in Gmail/.test(ji));

@@ -25,6 +25,7 @@ import { useToast } from "../../ui/shared";
 import { Ic } from "./icons";
 import { Av } from "./parts";
 import { useDialog } from "./work/parts";
+import { Failed, Loading } from "../states";
 import "./grow.css";
 
 const R1 = 118;
@@ -71,36 +72,60 @@ type FrSeen = ReturnType<typeof withSeen>[number];
 const LAYERS: WarmLayer[] = [2, 1, 3];
 const n = (x: number) => x.toLocaleString("en-US");
 
-export function GrowMap({ preload }: { preload?: MapView }) {
-  const c = useApp();
-  const [m, setM] = useState<MapView | null>(preload ?? null);
-  const [err, setErr] = useState<string | null>(null);
-  const [fr, setFr] = useState<{ f: MapFr; say?: string } | null>(null);
-  const [nudge, setNudge] = useState<MapNudge | null>(null);
+/** Your map's read, as the page that shows it holds it: the map, or what went wrong, and Try again. */
+export interface GrowMapRead {
+  m: MapView | null;
+  err: string | null;
+  retry: () => void;
+}
+
+/**
+ * Your map's read, started by the page that shows the map (My Network) together with its own, so the page draws once,
+ * the map in its place, when both are here: never the page without the map and then the map pushing it down.
+ */
+export function useGrowMap(): GrowMapRead {
+  const [s, setS] = useState<{ m: MapView | null; err: string | null }>({ m: null, err: null });
+  const [ask, setAsk] = useState(0);
   useEffect(() => {
-    if (preload) return;
     let live = true;
     void loadGrowMap().then((r) => {
       if (!live) return;
-      if ("error" in r) return setErr(r.error);
-      setM(r);
-      // From a "you already know each other" email: their card opens (Say hi, or their seats).
-      const hi = takeOpenedGrow("hi");
-      const seats = takeOpenedGrow("seats");
-      const f = r.frs.find((x) => x.id === (hi || seats));
-      if (f) setFr({ f, say: hi ? `Hi ${f.name.split(" ")[0] || f.name}, good to see you on Merlin. ` : undefined });
+      setS("error" in r ? { m: null, err: r.error } : { m: r, err: null });
     });
     return () => {
       live = false;
     };
-  }, [preload]);
+  }, [ask]);
+  return useMemo(() => ({ ...s, retry: () => (setS({ m: null, err: null }), setAsk((n) => n + 1)) }), [s]);
+}
+
+export function GrowMap({ read }: { read: GrowMapRead }) {
+  const c = useApp();
+  const { m, err } = read;
+  const [fr, setFr] = useState<{ f: MapFr; say?: string } | null>(null);
+  const [nudge, setNudge] = useState<MapNudge | null>(null);
+  useEffect(() => {
+    if (!m) return;
+    // From a "you already know each other" email: their card opens (Say hi, or their seats).
+    const hi = takeOpenedGrow("hi");
+    const seats = takeOpenedGrow("seats");
+    const f = m.frs.find((x) => x.id === (hi || seats));
+    if (f) setFr({ f, say: hi ? `Hi ${f.name.split(" ")[0] || f.name}, good to see you on Merlin. ` : undefined });
+  }, [m]);
   const L = useMemo(() => (m ? layout({ ...m, frs: withSeen(m) }) : null), [m]);
-  if (err) return null;
+  // A failed read says so in the map's place, with Try again (states.tsx): never a map that is there and then gone.
+  if (err)
+    return (
+      <section className="m-panel gm" data-grow-map="failed">
+        <Failed what="Your map" retry={read.retry} />
+      </section>
+    );
+  // While it is on its way (Try again), the map's own shape in bones, at its size.
   if (!m || !L)
     return (
-      <section className="m-panel gm" aria-busy="true" data-grow-map>
-        <p className="gw-note">Drawing your map…</p>
-      </section>
+      <div data-grow-map="loading">
+        <Loading line="Drawing your map" shape="map" retry={read.retry} />
+      </div>
     );
   const k = m.counts;
   const openCo = (co: MapCo) => c.openCompany(co.id);

@@ -48,13 +48,14 @@ import { personGives } from "./personModel";
 import { GOOGLE_FILTER, googleAdded, knownWords, type KnownCounts } from "../network/googleAdded";
 import { useNetwork } from "../network/useNetwork";
 import { onePerKey, ownCompanyIds, roleKey } from "@/lib/matchRules";
+// Your map comes first (lib/grow.ts): you, the fractionals you know, the companies they open for you. In this page's own
+// code, never loaded after it: a map that arrives late pushes the page's cards and lists off the screen.
+import { GrowMap, useGrowMap } from "./GrowMap";
 import "./auditPages.css";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 // Import contacts: the three sources, each started in place (ImportPicker.tsx), never the whole Settings table.
 const ImportPicker = dynamic(() => import("./ImportPicker").then((m) => m.ImportPicker), { ssr: false });
-// Your map comes first (lib/grow.ts): you, the fractionals you know, the companies they open for you.
-const GrowMap = dynamic(() => import("./GrowMap").then((m) => m.GrowMap), { ssr: false });
 
 type Grp = "opps" | "dm" | "clients" | "fellows";
 type Tab = "opps" | "all" | "cos";
@@ -148,6 +149,8 @@ export function Ui3Network() {
   const net = useNetwork().view;
   const t = useTargets();
   const warm = useWarmShared().data;
+  // Your map's read starts with the page's own and the page waits for both (see the loading below).
+  const map = useGrowMap();
   const [grp, setGrp] = useState<Grp | null>(null);
   const [tabSet, setTab] = useState<Tab | null>(null);
   const [qf, setQf] = useState<QF | null>(null);
@@ -257,10 +260,14 @@ export function Ui3Network() {
   const importer = importing ? <ImportPicker onClose={() => setImporting(false)} /> : null;
   // Loading, error, empty and ready kept apart (trust audit, 2026-12-04): its counts match people to the whole table, so
   // they wait for it too; a failed read says so with Try again, never "Your contacts aren't here yet".
-  if ((!k.known && !k.off && !k.failed) || c.waiting)
+  // Your map waits with them (owner, 2026-12-11: "the page loads, there's like 4 tiles with numbers and a bunch of text, and
+  // then it disappears and turns into a relationship map"): the page draws once, the map first, in the shape the bones drew.
+  const knownWait = (!k.known && !k.off && !k.failed) || c.waiting;
+  const mapWait = !map.m && !map.err;
+  if (knownWait || mapWait)
     return (
       <PageShell template="list">
-        {c.waiting && c.fullFailed ? <ListFailed what="Your network" retry={c.fullFailed} /> : <Wait big line="Reading who you know" shape="cards" rows={5} head="My Network" />}
+        {c.waiting && c.fullFailed ? <ListFailed what="Your network" retry={c.fullFailed} /> : <Wait big line="Reading who you know" shape="network" head="My Network" retry={knownWait ? null : map.retry} />}
       </PageShell>
     );
   if (k.failed && !k.known)
@@ -290,7 +297,7 @@ export function Ui3Network() {
           }
         />
 
-        <GrowMap />
+        <GrowMap read={map} />
 
         {!people.length ? (
           <section className="m-panel nw-empty-p">

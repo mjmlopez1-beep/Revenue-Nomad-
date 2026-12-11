@@ -19,6 +19,9 @@
  *     tapped is pressed), dims the list, and never swaps the page for the whole-page loader.
  *   - UX-5: a full load shows one loading look (the page in bones: app/post/states.tsx Loading), never gray rows or skeleton lines before it; the
  *     sidebar's badge is there on a reload before its own read lands; logo tiles carry their initials.
+ *   - One layout from the first draw (owner, 2026-12-11): with Your map's and Home's tile's reads held back, My Network
+ *     draws once with the map above its four cards (never the cards first and the map pushing them away), and Home's
+ *     tile holds its place in bones at the tile's height until it lands.
  *
  * Skipped with a note when Playwright isn't there.
  */
@@ -239,6 +242,65 @@ try {
       ok("REL-2 Try again loads the list", done);
     }
     await page.evaluate(() => Object.assign(window, { __hid: false, __noact: false }));
+  }
+
+  // ---- One layout from the first draw (owner, 2026-12-11) ----
+  // "The page loads, there's like 4 tiles with numbers and a bunch of text, and then it disappears and turns into a
+  // relationship map." My Network drew its four cards and lists, then Your map (loaded after the page, on a read of its
+  // own) landed above them and pushed them off the screen; Home drew without its map tile and then pushed down for it.
+  // With the map's and the tile's reads held back, sampled every 100 ms: once the page's own content is drawn its
+  // layout never changes kind. My Network: the map is there, above the four cards, from the first draw, and the cards
+  // never move. Home: the tile's place (in bones, then the tile) is there from the first draw, at one height.
+  {
+    type Frame = { t: number; drawn: boolean; kids: string; map: string | null; kpisTop: number | null; tile: string | null; tileH: number | null };
+    const PROBE = `(function () {
+      var main = document.querySelector("main");
+      if (!main) return null;
+      var vis = function (e) { return !!e && e.offsetParent !== null; };
+      var wait = Array.prototype.some.call(main.querySelectorAll(".st-loading.big"), vis);
+      var wrap = main.querySelector(".u3-wrap");
+      var kids = wrap ? Array.prototype.map.call(wrap.children, function (e) { return e.matches("[data-grow-map]") ? "map" : e.matches(".m-kpis") ? "kpis" : e.matches("[data-grow-tile]") ? "tile" : ""; }).filter(Boolean).join(",") : "";
+      var gm = main.querySelector("[data-grow-map]"), kp = main.querySelector(".m-kpis"), gt = main.querySelector("[data-grow-tile]");
+      return {
+        drawn: !!wrap && !wait,
+        kids: kids,
+        map: gm ? (gm.querySelector("svg.gm-svg") ? "drawn" : gm.getAttribute("data-grow-map") || "?") : null,
+        kpisTop: kp ? Math.round(kp.getBoundingClientRect().top + window.scrollY) : null,
+        tile: gt ? (/^(loading|failed)$/.test(gt.getAttribute("data-grow-tile") || "") ? gt.getAttribute("data-grow-tile") : "ready") : null,
+        tileH: gt ? Math.round(gt.getBoundingClientRect().height) : null
+      };
+    })()`;
+    const watch = async (url: string, held: RegExp, done: (f: Frame) => boolean) => {
+      const free = await hold(held, 2500);
+      await page.goto(srv.base + url, { waitUntil: "commit" });
+      const out: Frame[] = [];
+      const t0 = Date.now();
+      let doneAt = 0;
+      while (Date.now() - t0 < 20_000) {
+        const f = (await page.evaluate(PROBE).catch(() => null)) as Omit<Frame, "t"> | null;
+        if (f) out.push({ t: Date.now() - t0, ...f });
+        if (f && !doneAt && done({ t: 0, ...f })) doneAt = Date.now();
+        if (doneAt && Date.now() - doneAt > 1200) break;
+        await page.waitForTimeout(100);
+      }
+      await free();
+      return out.filter((f) => f.drawn);
+    };
+    const show = (fs: Frame[]) => fs.map((f) => `${f.t}ms ${f.kids || "-"} map:${f.map} kpis@${f.kpisTop} tile:${f.tile}/${f.tileH}`).slice(0, 8).join(" ; ");
+
+    const nw = await watch("/?p=network", /\/api\/table\?grow=map/, (f) => f.map === "drawn" && f.kpisTop !== null);
+    ok("one layout: My Network draws its content", nw.length > 0 && nw.some((f) => f.map === "drawn"), show(nw));
+    ok("one layout: My Network's first draw already has Your map, above the four cards", nw.length > 0 && nw[0].map !== null && /^map(,|$)/.test(nw[0].kids), show(nw));
+    ok("one layout: My Network never shows the four cards without the map", nw.every((f) => f.kpisTop === null || f.map !== null), show(nw));
+    const tops = nw.map((f) => f.kpisTop).filter((x): x is number => x !== null);
+    ok("one layout: My Network's four cards never move once drawn", tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 8, show(nw));
+    ok("one layout: Your map, once drawn, stays drawn", nw.findIndex((f) => f.map === "drawn") >= 0 && nw.slice(nw.findIndex((f) => f.map === "drawn")).every((f) => f.map === "drawn"), show(nw));
+
+    const hm = await watch("/", /\/api\/table\?grow=tile/, (f) => f.tile === "ready");
+    ok("one layout: Home draws its map tile", hm.some((f) => f.tile === "ready"), show(hm));
+    ok("one layout: Home's tile has its place from the first draw (in bones, then the tile)", hm.length > 0 && hm.every((f) => f.tile !== null), show(hm));
+    const hs = hm.map((f) => f.tileH).filter((x): x is number => x !== null);
+    ok("one layout: Home's tile keeps its height from bones to the tile", hs.length > 0 && Math.max(...hs) - Math.min(...hs) <= 8, show(hm));
   }
 
   ok("no script error on any page", errors.length === 0, errors.slice(0, 3).join(" | "));
