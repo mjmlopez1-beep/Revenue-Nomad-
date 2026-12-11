@@ -11,6 +11,7 @@
  * isn't. Without drafting switched on for Merlin (ProposalsView.ai "off"), the panel says so in a
  * line and the sections stay editable as always.
  */
+import { Loading } from "./states";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProposalRec, ProposalVersion, ProposalsView } from "@/lib/proposals/types";
 import type { ChangeProposal } from "@/lib/proposals/changeShape";
@@ -301,7 +302,7 @@ export function VersionsSheet({ p, onClose, onRestored }: { p: ProposalRec; onCl
     >
       <div className="pp-start-body ci-versions">
         {err && <p className="pp-err">{err}</p>}
-        {!list && !err && <div className="pp-skel" aria-busy="true" />}
+        {!list && !err && <Loading line="Loading" shape="list" rows={3} />}
         {list && list.length === 0 && <p className="pp-muted">No earlier versions yet. Each change you accept keeps the one before here.</p>}
         {list && list.length > 0 && (
           <div className="ci-vpick" role="radiogroup" aria-label="Version">
@@ -409,7 +410,7 @@ export function VersionsList({ p, onRestored }: { p: ProposalRec; onRestored: (r
             </span>
             {open === v.version && (
               <div className="pz-diff">
-                {!rows && <div className="pp-skel" aria-busy="true" />}
+                {!rows && <Loading line="Loading" shape="lines" />}
                 {rows && rows.length === 0 && <span className="pz-note">Nothing changed from the version you have now.</span>}
                 {rows?.map((r, i) => (
                   <div key={i} className="pz-diff-row">

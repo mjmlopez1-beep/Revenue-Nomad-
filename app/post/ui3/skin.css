@@ -22,6 +22,8 @@
   /* ground and ink */
   --m-bg: #fbf9f4; --m-bg-2: #f3efe6; --m-panel: #ffffff; --m-panel-2: #f7f4ec;
   --m-line: #dfd9ca; --m-line-2: #cfc8b6;
+  /* what is on its way (post/bones.css): the bars a page waits with, and their lighter tone */
+  --m-bone: #ebe5d8; --m-bone-2: #f1ece1;
   --m-ink: #0b1d18; --m-ink-2: #3c4b43; --m-muted: #55655c; --m-faint: #7d8a83;
   /* meaning: evergreen acts and relates; gold is what Merlin found (predictions included); sage connects */
   --m-forest: #0b1d18; --m-forest-2: #183329; --m-forest-3: #3f6b5a; --m-forest-wash: #e7ede8; --m-forest-ink: #183329;
@@ -364,6 +366,8 @@ html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl-head:has(.m-terraced) + * 
 /* Warm Paths, empty: terraces climbing to a door not open yet, then the story as quiet chips (nothing lit, no lime). */
 html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-garden { padding-top: 40px; }
 html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-door { display: block; width: min(440px, 100% - 32px); margin: 0 0 16px; }
+/* The drawing there is Merlin's crystal ball (post/ball.tsx), at its own size. */
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-door.wp-g-ball { width: 160px; }
 html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-door svg { display: block; width: 100%; height: auto; }
 html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { padding: 6px 16px 6px 32px; font: 500 var(--m-fs-14)/1.25 var(--m-f-text); color: #3c4b43; box-shadow: none;
   background: radial-gradient(circle at 16px 50%, transparent 2.6px, #b9b2a0 3px 4px, transparent 4.4px), #f3efe6; }

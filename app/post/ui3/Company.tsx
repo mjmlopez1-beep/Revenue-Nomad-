@@ -62,7 +62,7 @@ import { withCommas } from "@/lib/withCommas";
 const FIT_HEAD = FITS_IDEAL;
 const NOT_SCORED = NOT_IN_FIT;
 
-const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait /> });
+const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait line="Loading the company" shape="record" /> });
 const SRC_WORDS: Record<string, string> = { google: "your Google contacts and calendar", messages: "your messages on Merlin", linkedin: "your LinkedIn file", csv: "your contacts file" };
 const DAY = 86_400_000;
 
@@ -288,7 +288,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
     ...(stage && !line.includes(stage) ? [{ text: stage, field: "revenue" }] : []),
   ];
 
-  if (!fit) return <Wait />;
+  if (!fit) return <Wait line="Loading the company" shape="record" />;
   return (
     <PageShell template="record">
       <div className="u3-wrap">
@@ -692,7 +692,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               )}
             </div>
             {way.data === null && !way.off && !way.failed && !i.c.hidden ? (
-              <Wait line="Finding your way in" />
+              <Wait line="Finding your way in" shape="lines" rows={4} />
             ) : best ? (
               <>
                 <Graph routes={routes} act={alt} onPick={setAlt} compact youInitials={initialsOf(me.name)} youSub={me.title || "You"} />

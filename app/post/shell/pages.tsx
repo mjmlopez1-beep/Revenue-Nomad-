@@ -1,5 +1,7 @@
 "use client";
 
+import type { BoneShape } from "../bones";
+import { Loading } from "../states";
 import { PageShell } from "../ui3/frames";
 
 /**
@@ -292,11 +294,16 @@ export interface PageDef {
  * Pages a member opens now and then load on their own: Home and the table paint without them, and
  * they are fetched once the whole table is here (preloadPages, from TradingPost).
  */
-const pageWait = () => (
-  <div className="tp-allwait" role="status" aria-busy>
-    <p className="tp-allwait-t">Loading…</p>
-  </div>
-);
+const pageWaitOf = (shape: BoneShape, head: string | boolean = true, pills = false) => {
+  const W = () => (
+    <div className="tp-allwait">
+      <Loading line={typeof head === "string" ? `Loading ${head}` : "Loading the page"} shape={shape} head={head} pills={pills} />
+    </div>
+  );
+  return W;
+};
+/** A page whose code is on its way: its name where it is known, and its shape in bones (bones.tsx). */
+const pageWait = pageWaitOf("list");
 const loadIntegrations = () => import("../Integrations");
 const loadNotifications = () => import("../Notifications");
 const loadBenchmarks = () => import("../Benchmarks");
@@ -307,10 +314,10 @@ const Integrations = dynamic(() => loadIntegrations().then((m) => m.Integrations
 const Notifications = dynamic(() => loadNotifications().then((m) => m.Notifications), { ssr: false, loading: pageWait });
 const Benchmarks = dynamic(() => loadBenchmarks().then((m) => m.Benchmarks), { ssr: false, loading: pageWait });
 // Peers (Peers.tsx): fellow fractionals to work with; the Fractionals directory is its Every fractional view.
-const PeersPage = dynamic(() => loadPeers().then((m) => m.PeersPage), { ssr: false, loading: pageWait });
+const PeersPage = dynamic(() => loadPeers().then((m) => m.PeersPage), { ssr: false, loading: pageWaitOf("table", "Fractionals") });
 const Admin = dynamic(() => loadAdmin().then((m) => m.Admin), { ssr: false, loading: pageWait });
 // Proposals (Proposals.tsx), loaded when opened.
-const ProposalsPage = dynamic(() => import("../Proposals").then((m) => m.ProposalsPage), { ssr: false, loading: pageWait });
+const ProposalsPage = dynamic(() => import("../Proposals").then((m) => m.ProposalsPage), { ssr: false, loading: pageWaitOf("list", "Proposals") });
 /*
  * The new look's own pages load on their own too, so the old look's first paint carries none of
  * their code. A member in the new look fetches them once the whole table is here (preloadPages).
@@ -329,18 +336,18 @@ const loadEvidence = () => import("../evidence/Evidence");
 const loadAlerts = () => import("../alerts/Alerts");
 const loadAgent = () => import("../agent/AgentAccess");
 const loadSettings = () => import("../settings/SettingsPage");
-const Home2 = dynamic(() => loadHome2().then((m) => m.Home2), { ssr: false, loading: pageWait });
-const Find = dynamic(() => loadFind().then((m) => m.Find), { ssr: false, loading: pageWait });
-const WorkbenchPage = dynamic(() => loadWorkbench().then((m) => m.WorkbenchPage), { ssr: false, loading: pageWait });
+const Home2 = dynamic(() => loadHome2().then((m) => m.Home2), { ssr: false, loading: pageWaitOf("home") });
+const Find = dynamic(() => loadFind().then((m) => m.Find), { ssr: false, loading: pageWaitOf("cards", "Find", true) });
+const WorkbenchPage = dynamic(() => loadWorkbench().then((m) => m.WorkbenchPage), { ssr: false, loading: pageWaitOf("table", true, true) });
 // The company record as a page (company/CompanyPage.tsx), in place of the list while a record is open.
-const CompanyPage = dynamic(() => loadCompany().then((m) => m.CompanyPage), { ssr: false, loading: pageWait });
-const SeatsPage = dynamic(() => loadSeatsPage().then((m) => m.SeatsPage), { ssr: false, loading: pageWait });
-const PeoplePage = dynamic(() => loadPeople().then((m) => m.PeoplePage), { ssr: false, loading: pageWait });
+const CompanyPage = dynamic(() => loadCompany().then((m) => m.CompanyPage), { ssr: false, loading: pageWaitOf("record", false) });
+const SeatsPage = dynamic(() => loadSeatsPage().then((m) => m.SeatsPage), { ssr: false, loading: pageWaitOf("table", "Seats") });
+const PeoplePage = dynamic(() => loadPeople().then((m) => m.PeoplePage), { ssr: false, loading: pageWaitOf("table", "People") });
 // Crystal Ball in the new look (crystal/CrystalBall.tsx); the old look keeps Radar.tsx.
-const CrystalBall = dynamic(() => loadCrystal().then((m) => m.CrystalBallPage), { ssr: false, loading: pageWait });
-const HiringNowPage = dynamic(() => loadHiring().then((m) => m.HiringNow), { ssr: false, loading: pageWait });
+const CrystalBall = dynamic(() => loadCrystal().then((m) => m.CrystalBallPage), { ssr: false, loading: pageWaitOf("list", "Crystal Ball") });
+const HiringNowPage = dynamic(() => loadHiring().then((m) => m.HiringNow), { ssr: false, loading: pageWaitOf("table", "Hiring now") });
 // Warm paths (network/WarmPaths.tsx): the map, the list, the path and the sources.
-const WarmPathsPage = dynamic(() => loadWarm().then((m) => m.WarmPaths), { ssr: false, loading: pageWait });
+const WarmPathsPage = dynamic(() => loadWarm().then((m) => m.WarmPaths), { ssr: false, loading: pageWaitOf("list", "Warm Paths") });
 // Contracts (contracts/ContractsPage.tsx): drop a PDF, the flow, the table and saved contracts.
 const ContractsPageL = dynamic(() => loadContracts().then((m) => m.ContractsPage), { ssr: false, loading: pageWait });
 // Contracts rebuilt (contracts/Contracts2.tsx, RN_CONTRACTS2): the list, the four-step send flow and the detail. Off: the page above, as before.
@@ -385,11 +392,11 @@ const AlertsPageL = dynamic(() => loadAlerts().then((m) => m.AlertsPage), { ssr:
 // Agent access (agent/AgentAccess.tsx): the member's agents, the tools' switches, the daily spend limit and the log.
 const AgentAccessL = dynamic(() => loadAgent().then((m) => m.AgentAccess), { ssr: false, loading: pageWait });
 // Settings (settings/SettingsPage.tsx): the section list with Your setup, Connections, Notifications and the rest.
-const SettingsL = dynamic(() => loadSettings().then((m) => m.SettingsPage), { ssr: false, loading: pageWait });
+const SettingsL = dynamic(() => loadSettings().then((m) => m.SettingsPage), { ssr: false, loading: pageWaitOf("form", false) });
 // Rate benchmarks (rates/RatesPage.tsx) and Credits and usage (credits/CreditsUsage.tsx), each with its tabs. The old look keeps Benchmarks, Your credits and Plan and billing.
 const loadRates2 = () => import("../rates/RatesPage");
 const loadCredits2 = () => import("../credits/CreditsUsage");
-const RatesPageL = dynamic(() => loadRates2().then((m) => m.RatesPage), { ssr: false, loading: pageWait });
+const RatesPageL = dynamic(() => loadRates2().then((m) => m.RatesPage), { ssr: false, loading: pageWaitOf("table", "Rate benchmarks") });
 const CreditsUsageL = dynamic(() => loadCredits2().then((m) => m.CreditsUsage), { ssr: false, loading: pageWait });
 /** The new look's pages, fetched while the member reads. */
 export const preloadUi2 = () => [loadHome2, loadFind, loadWorkbench, loadCompany, loadPeople, loadSeatsPage, loadCrystal, loadHiring, loadWarm, loadContracts, loadEvidence, loadRates2, loadCredits2, loadSettings, loadAlerts, loadAgent];
@@ -627,7 +634,7 @@ function ContractsP() {
   useEffect(() => {
     if (on === null) void probeContracts2().then(setOn);
   }, [on]);
-  if (on === null) return pageWait();
+  if (on === null) return pageWaitOf("list", "Contracts")();
   return on === false ? <ContractsPageL /> : <Contracts2L />;
 }
 

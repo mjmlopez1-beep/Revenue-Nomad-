@@ -9,6 +9,7 @@
  * by hand, on every plan), and asks "Did they reply by email?" where Merlin can't see a reply. The
  * page says what Merlin can see for this member, and what connecting Gmail would add.
  */
+import { Loading } from "./states";
 import { useMemo, useState } from "react";
 import { RouteLine } from "./network/Ways";
 import dynamic from "next/dynamic";
@@ -27,7 +28,7 @@ import "./pipeline.css";
 const FollowUpSheet = dynamic(() => import("./FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 const WonSheet = dynamic(() => import("./WonSheet").then((m) => m.WonSheet), { ssr: false });
 // The new look's board: its own chunk, so the old look's page carries none of it.
-const PipelineBoard = dynamic(() => import("./pipeline/Board").then((m) => m.PipelineBoard), { ssr: false, loading: () => <p className="pl-empty">Loading your pipeline</p> });
+const PipelineBoard = dynamic(() => import("./pipeline/Board").then((m) => m.PipelineBoard), { ssr: false, loading: () => <Loading line="Loading your pipeline" shape="board" /> });
 
 const CLOSED: Stage[] = ["quiet", "lost", "notnow"];
 const EMPTY_WORDS: Partial<Record<Stage, string>> = {
@@ -74,7 +75,7 @@ function PipelineOld({ infos, openCompany, onIntegrations }: { infos: CoInfo[]; 
             Reload the page to try again.
           </EmptyState>
         ) : (
-          <p className="pl-empty">Loading your pipeline</p>
+          <Loading line="Loading your pipeline" shape="board" />
         )
       ) : (
         <>

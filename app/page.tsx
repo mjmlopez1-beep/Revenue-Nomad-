@@ -14,6 +14,9 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
  */
 export default async function Home({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const jar = await cookies();
-  const start = rootStart(await searchParams, (n) => jar.get(n)?.value);
-  return <Root start={start} look={start === "member" ? rootLook() : null} landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} /> : undefined} />;
+  const sp = await searchParams;
+  const start = rootStart(sp, (n) => jar.get(n)?.value);
+  // The query, for a member's frame: it waits in the shape of the page the address names (app/post/boneOf.ts).
+  const where = start === "member" ? `?${new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : []))).toString()}` : "";
+  return <Root start={start} look={start === "member" ? rootLook() : null} where={where} landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} /> : undefined} />;
 }

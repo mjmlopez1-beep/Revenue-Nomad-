@@ -6,6 +6,7 @@
  * Claude prompt, onboarding's prompt and Pilot metrics' counts. Each renders nothing with RN_GOOGLE
  * off. Everything here is the signed-in member's own: the server never sends anyone else's.
  */
+import { Loading } from "../states";
 import { ServiceIcon } from "../../ui/ServiceIcon";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconChevron, initials, timeAgo, useToast } from "../../ui/shared";
@@ -272,9 +273,13 @@ export function NetworkPage({
       {/* "Google is connected" is the moment's own first line. */}
       <Notice n={inMoment && notice === "connected" ? null : notice} onClose={() => setNotice(null)} />
       {!view ? (
-        <p className="cr-note" role="status">
-          {failed ? "Merlin couldn't load your network. Refresh the page to try again." : "Loading your network…"}
-        </p>
+        failed ? (
+          <p className="cr-note" role="status">
+            Merlin couldn&apos;t load your network. Refresh the page to try again.
+          </p>
+        ) : (
+          <Loading line="Loading your network" shape="cards" />
+        )
       ) : !g && !view.claude ? (
         <>
           <ConnectHero view={view} onClaude={onClaude} />

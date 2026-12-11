@@ -25,6 +25,10 @@
   background: #fff;
   min-height: 100%;
 }
+/* The wait sits where the start row will: same inset, with room for its heading line. */
+.pz > .st-loading {
+  padding: 48px 18px 16px;
+}
 .pz *,
 .pz-ed * {
   box-sizing: border-box;

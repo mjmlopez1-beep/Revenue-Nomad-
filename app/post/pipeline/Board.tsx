@@ -192,7 +192,7 @@ export function PipelineBoard() {
   if (!view) {
     return (
       <div className="pl2">
-        {failed ? <Failed what="Your pipeline" retry={reloadPage} /> : <Loading line="Loading your pipeline" />}
+        {failed ? <Failed what="Your pipeline" retry={reloadPage} /> : <Loading line="Loading your pipeline" shape="board" />}
       </div>
     );
   }
@@ -711,7 +711,7 @@ function DealTable({
         No deals yet. The 2 cards marked Example on the board show how one works. Add a deal, or pick companies from your lists.
       </div>
     );
-  if (waiting && !rows.length) return <p className="pl2-wait">Loading your companies</p>;
+  if (waiting && !rows.length) return <Loading line="Loading your companies" shape="lines" />;
   return (
     <div className="pl2-table">
       {sel.length > 0 && (

@@ -22,6 +22,7 @@
  * cannot do, and four rows labelled Example in the log (never sent, never counted).
  * Data: GET and POST /api/agent, POST /api/oauth/apps { revoke }.
  */
+import { Loading } from "../states";
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
 import { ConnToggle } from "../../ui/ConnToggle";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
@@ -241,8 +242,8 @@ export function AgentAccess() {
     );
   if (!view || first === null)
     return (
-      <div className="tp-allwait" role="status" aria-busy>
-        <p className="tp-allwait-t">Loading your agents…</p>
+      <div className="tp-allwait">
+        <Loading line="Loading your agents" shape="list" rows={3} />
       </div>
     );
   // Free: agent access is on Pro and Close, so the upgrade instead of the steps (an assistant signed in on Free is told the same).

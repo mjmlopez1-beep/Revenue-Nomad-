@@ -17,6 +17,7 @@
  * Google moved here from Your network (connect, Read again, Gmail, what your agent saved, delete).
  * Google stays private to the member: only they see what it brings in (Google's Limited Use rules).
  */
+import { Loading } from "../states";
 import { GOOGLE, GRANOLA } from "@/lib/externalSteps";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { IntegrationsView } from "@/lib/notify/types";
@@ -292,7 +293,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
       setBusy(null);
       flash(r.error ?? r.message ?? "Done.", !!r.error);
     };
-    if (!v) return <p className="st-faint">Loading Google…</p>;
+    if (!v) return <Loading line="Loading Google" shape="lines" />;
     if (!g)
       return (
         <div className="st-detail">
@@ -453,7 +454,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
       if (r.message && r.message !== "Saved.") flash(r.message);
       return null;
     };
-    if (!integ) return <p className="st-faint">Loading…</p>;
+    if (!integ) return <Loading line="Loading" shape="lines" />;
     return (
       <div className="st-detail">
         <div className="st-detail-main">

@@ -47,8 +47,8 @@ import { FactTap } from "./FactTap";
 import { factTappable } from "../company/sections/Facts";
 import { shown } from "../model";
 
-const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait /> });
-const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait /> });
+const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait line="Loading the full table" shape="table" pills /> });
+const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait line="Loading lookalikes" shape="cards" /> });
 
 import { idealTileWords, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
@@ -342,7 +342,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <ListFailed what="Your companies" retry={pg.retry} />
         ) : t.loading ? (
           // Tied to the read it waits on: it ends when the answer lands or fails, and past its patience offers Try again (REL-2).
-          <Wait line={counts ? "Loading this list" : "Loading every company"} retry={pg.retry} />
+          <Wait line={counts ? "Loading this list" : "Loading every company"} retry={pg.retry} shape="table" />
         ) : (
           // A table to assistive technology (table, rows, column headers, cells), laid out by the grid as before.
           // #tp-results: the shell's first Tab stop ("Skip to the page") lands on the companies themselves, so the first row's

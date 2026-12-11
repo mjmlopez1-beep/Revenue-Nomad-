@@ -14,6 +14,7 @@
  * sections (model.ts templateMarkdown, POST /api/proposals/template), named as they choose. It costs
  * no credits and none of the Merlin allowance. Editing one of theirs renames it and saves the voice.
  */
+import { Loading } from "../states";
 import { useEffect, useMemo, useState } from "react";
 import type { TemplateChoice } from "@/lib/proposals/types";
 import { styleOf, type VoiceFormality, type VoiceGreeting, type VoiceLength } from "@/lib/voice";
@@ -146,7 +147,7 @@ export function TemplateMaker({ start, first, onSaved, onUse, onAnother }: { sta
                 </div>
               </div>
             )}
-            {step === 2 && (sig.loaded ? <MySignature value={sig.sig} name={sig.name} title={sig.title} onChange={setSig} /> : <div className="pp-skel" aria-busy="true" />)}
+            {step === 2 && (sig.loaded ? <MySignature value={sig.sig} name={sig.name} title={sig.title} onChange={setSig} /> : <Loading line="Loading your signature" shape="lines" />)}
             <label className="pz-name">
               <span className="pz-k">Name your template</span>
               <input className="input" maxLength={120} value={name} onChange={(e) => (setName(e.target.value), setNamed(true))} />

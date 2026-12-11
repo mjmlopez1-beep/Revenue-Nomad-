@@ -238,7 +238,7 @@ async function main() {
   check("step 3: a direct note, to nobody named (no name invented)", st.draftTo === null && /to=\{null\}/.test(people) && /kind: "buyer",\s*company: i\.c\.name,\s*to: null/.test(people));
   const st2 = CI.noPathSteps(tx, txLine);
   check("with a leader on file: step 1 names them, step 3 drafts to them", st2.leader?.name === "Cara Chiefqa" && st2.draftTo?.name === "Cara Chiefqa");
-  check("the illustration: the terraces up to a door not open yet with the brand on, the trailhead with it off; three numbered steps, each one tap", /skin \? <TerraceDoor \/> : <Art name="trailhead" \/>/.test(people) && /data-step="leader"/.test(people) && /data-step="look"/.test(people) && /data-step="draft"/.test(people) && /<NoPath i=\{i\}/.test(company) && !/Start with a direct note\./.test(company));
+  check("the illustration: Merlin's crystal ball with the brand on (owner, 2026-12-11; it was the terraces' door), the trailhead with it off; three numbered steps, each one tap", /skin \? <BallArt size=\{200\} \/> : <Art name="trailhead" \/>/.test(people) && /data-step="leader"/.test(people) && /data-step="look"/.test(people) && /data-step="draft"/.test(people) && /<NoPath i=\{i\}/.test(company) && !/Start with a direct note\./.test(company));
 
   /* ---------- 6. the words ---------- */
   console.log("\nThe words");

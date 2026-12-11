@@ -15,6 +15,7 @@
  * Close only (canClose; the trial counts): off it, the panel is the upgrade prompt and Home shows nothing.
  * Everything comes from GET/POST /api/activity.
  */
+import { Loading } from "./states";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ActivityView, CloseInboxView, ReminderRow } from "@/lib/close/types";
 import { ALERT_ROWS, CHANNELS, NO_END_WORDS, type Channel } from "@/lib/close/types";
@@ -117,7 +118,7 @@ export function ActivityPanel({ kind, id, version, onOpen, quiet }: { kind: "pro
   }, [v]);
 
   if (err && !v) return <p className="pp-err">{err}</p>;
-  if (!v) return <div className="ac-skel" aria-busy="true" />;
+  if (!v) return <Loading line="Loading your activity" shape="list" rows={3} />;
   if (!v.open)
     return (
       <section className="pp-card ac-gate" data-plan="free" aria-label="Activity">
@@ -414,7 +415,7 @@ export function ProposalAlerts() {
     void api<CloseInboxView>().then((r) => ("error" in r ? setErr(r.error) : setV(r)));
   }, []);
   if (err) return <p className="in-problem">{err}</p>;
-  if (!v) return <p className="cr-note">Loading your proposal alerts…</p>;
+  if (!v) return <Loading line="Loading your proposal alerts" shape="lines" />;
   if (!v.open)
     return (
       <section className="tp-card nt-card ac-gate" data-plan="free">

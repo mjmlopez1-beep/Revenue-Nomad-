@@ -17,7 +17,7 @@
  *     list's count: it says it is loading until the answer is here.
  *   - UX-17: with the answer held back, another range on Crystal Ball keeps the page (the range buttons stay, the one
  *     tapped is pressed), dims the list, and never swaps the page for the whole-page loader.
- *   - UX-5: a full load shows one loading look (the drawing), never gray rows or skeleton lines before it; the
+ *   - UX-5: a full load shows one loading look (the page in bones: app/post/states.tsx Loading), never gray rows or skeleton lines before it; the
  *     sidebar's badge is there on a reload before its own read lands; logo tiles carry their initials.
  *
  * Skipped with a note when Playwright isn't there.
@@ -121,13 +121,13 @@ try {
       if (s) {
         if (s.rows) looks.add("gray rows");
         if (s.lines) looks.add("skeleton lines");
-        if (s.drawing) looks.add("the drawing");
+        if (s.drawing) looks.add("the bones");
         if (s.range && drawnAt < 0) drawnAt = Date.now() - t0;
       }
       await page.waitForTimeout(40);
     }
     ok("PERF-1 Crystal Ball draws before the whole table is here", drawnAt >= 0, "still waiting 3.5 s in, the whole table held for 4 s");
-    ok("UX-5 a full load has one loading look", looks.size === 1 && looks.has("the drawing"), `saw: ${[...looks].join(", ") || "none"}`);
+    ok("UX-5 a full load has one loading look", looks.size === 1 && looks.has("the bones"), `saw: ${[...looks].join(", ") || "none"}`);
     await free();
     await whenReady(page, PAGES[1].ready, 60_000).catch(() => null);
     await api.settle(1000, 20_000);

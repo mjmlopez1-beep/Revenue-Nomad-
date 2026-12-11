@@ -18,6 +18,7 @@
  * Everything comes from what Proposals.tsx loads (GET /api/proposals) and GET /api/activity. Nothing
  * here spends a credit. Without Close (after the trial) the page is read only with the Close prompt.
  */
+import { Loading } from "../states";
 import { trialEnd } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ProposalRec, ProposalsView, TemplateChoice } from "@/lib/proposals/types";
@@ -910,7 +911,7 @@ function OneActivity({ p, row, act, onAct, onOpen, onPreview }: { p: ProposalRec
           )}
         </>
       )}
-      {sent && !act && <div className="pp-skel" aria-busy="true" />}
+      {sent && !act && <Loading line="Loading your proposals" shape="list" rows={3} />}
       <div className="pz-one-acts">
         <button type="button" className="btn btn-sm btn-pine" onClick={onOpen}>
           {p.status === "client_signed" ? "Countersign" : "Open the proposal"}

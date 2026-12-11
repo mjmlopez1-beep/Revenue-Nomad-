@@ -177,7 +177,7 @@ export function Ui3Pipeline() {
     return (
       <WorkMain group="Work" title="Pipeline" cls="w3-pl">
         <Band art="pipeline" density="minimal" title="Pipeline" cls="pl-band" terrace={TERRACE} />
-        {failed ? <Failed what="Your pipeline" error="Reload the page to try again." retry={() => void loadPipeline(true)} /> : <Skel rows={3} />}
+        {failed ? <Failed what="Your pipeline" error="Reload the page to try again." retry={() => void loadPipeline(true)} /> : <Skel shape="board" line="Loading your pipeline" />}
       </WorkMain>
     );
 

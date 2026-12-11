@@ -28,6 +28,7 @@ import { initialsOf, tintOf } from "../model";
 import { WArt, type WorkArt } from "./art";
 import { WIc, type WIconName } from "./icons";
 import { matchLine, noMatchWords, type Noun } from "./empty";
+import type { BoneShape } from "../../bones";
 import { Empty as StEmpty, Failed as StFailed } from "../../states";
 import { PageHead, PageShell } from "../frames";
 import "./work.css";
@@ -284,8 +285,8 @@ export function Gate({ title, children, onPlans, cta = "See plans" }: { title: s
   );
 }
 
-/** Loading a work page: the new design's loader (../parts.tsx Wait). `rows` is kept for the callers. */
-export const Skel = ({ rows: _rows = 4 }: { rows?: number }) => <Wait line="Loading" />;
+/** Loading a work page: the new design's loader (../parts.tsx Wait), a list of `rows` row cards unless the page says another shape. */
+export const Skel = ({ rows = 4, shape = "list", line = "Loading" }: { rows?: number; shape?: BoneShape; line?: string }) => <Wait line={line} shape={shape} rows={shape === "list" ? rows : undefined} />;
 
 /**
  * A filter (or a search) that matches nothing in a list that has rows (owner review L1): a heading

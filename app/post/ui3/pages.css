@@ -578,7 +578,6 @@
 
 /* ---------- the app's own additions ---------- */
 .u3p { position: relative; }
-.u3p .u3-wait { padding: 64px 0; text-align: center; }
 .u3p .m-fit.low { --c: var(--m-faint); }
 .u3p button.m-fit { cursor: pointer; }
 .u3p .u3-menu-t { padding: 8px 10px 6px; font: 600 var(--m-fs-12)/1 var(--m-f-text); color: var(--m-muted); }

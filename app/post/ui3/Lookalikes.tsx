@@ -99,7 +99,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
     pipeAddedToast(toast, res, { id, openCompany: c.openCompany });
   };
 
-  if (c.waiting && !c.infos.length) return <Wait />;
+  if (c.waiting && !c.infos.length) return <Wait line="Loading lookalikes" shape="cards" />;
 
   return (
     <PageShell template="list">

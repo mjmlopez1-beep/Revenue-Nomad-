@@ -22,6 +22,7 @@
  * proposal and My templates' upload open the plans, and their saved templates stay listed, kept
  * for when they upgrade.
  */
+import { Loading } from "./states";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import type { View } from "@/lib/tableTypes";
 import type { DiscoveryNote, ProposalBlock, ProposalRec, ProposalsView, SignerInfo, TemplateChoice } from "@/lib/proposals/types";
@@ -384,7 +385,7 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
       </Problem>
     ) : (
       <div className="pz">
-        <div className="pp-skel" aria-busy="true" />
+        <Loading line="Loading your proposals" shape="cards" rows={4} />
       </div>
     );
   const HomeNow = home2 ?? Home2;
@@ -477,7 +478,7 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
           {error}
         </p>
       )}
-      {!data && !error && <div className="pp-skel" aria-busy="true" />}
+      {!data && !error && <Loading line="Loading your proposals" shape="cards" rows={4} />}
       {data && rows.length === 0 && (
         <EmptyState spot="noMessages" title="Nothing sent yet">
           Proposals sent within 48 hours of the call win more often. Start from the call while it&#39;s fresh.

@@ -23,6 +23,7 @@
  *
  * There is no export or download here: members cannot export data.
  */
+import { Loading } from "../states";
 import { SIZE_NOT_ON_FILE } from "@/lib/tableTypes";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BenchmarkRow, Benchmarks, RateStat } from "@/lib/tableTypes";
@@ -1309,9 +1310,7 @@ export function RatesPage() {
     rowsText = `${fn} at ${RN_REVENUE.length + 1} company sizes`;
   } else {
     tableBody = c.waiting ? (
-      <div className="rt-empty" role="status">
-        <strong>Loading every seat</strong>
-      </div>
+      <Loading line="Loading every seat" mark="list" shape="table" />
     ) : seatRows.length ? (
       <>
         {c.phone ? (

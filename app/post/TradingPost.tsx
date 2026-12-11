@@ -68,6 +68,7 @@ import { earnRoom, pickMove, useMoveDismissals } from "./NextMove";
 import { AvatarMenu, CreditsPill, CreditsPopover, TopBar, TopHosts, useRadarNew } from "./TopBar";
 import { MessagesPage, useUnread } from "./Messages";
 import { Loading } from "./states";
+import { addressWait } from "./boneOf";
 import { RadarPage, radarRows, useRadarDay, useRadarListed } from "./Radar";
 import { SIG_DAY_RE, YOUR_FEATURE, type RadarRange } from "@/lib/radar/types";
 import { emailMeLink } from "./Settings";
@@ -3654,6 +3655,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
                 : ui3WorkKey(onScreen); // wave 2: the Work and Community pages (ui3/work/pages.ts)
   // A Coming soon page (soonKey) takes the place of the new design's own page.
   const ui3Page = ui3Key && !soonKey && (UI3_BUILT as readonly string[]).includes(ui3Key) ? ui3Key : null;
+  /** The page on screen is still waiting for the whole table (PageWait, AllLoading): the shell draws the top bar, so it is there before the page is. */
+  const pageWaits = !soonKey && !resultsShown && !ui3Page && !RecordPage && onScreen !== "today" && onScreen !== "table" && waiting;
   const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer && !drawer.searched ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
   // The breadcrumb follows the highlighted menu item (navGroups.ts menuCrumbs): its group, then the item, then a view inside it.
   const ui3Menu2 = { current: ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null };
@@ -3708,7 +3711,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         {ui2 ? (
           <>
             {ui3 ? (
-              navSide && (ui3Page || !headOwn) && <Ui3Frame part="top" crumbs={(ui3Page || soonKey) && ui3Head ? ui3Head.crumbs : headCrumbs} title={(ui3Page || soonKey) && ui3Head ? ui3Head.title : headTitle} search={searchField} actions={headerActions} menu={ui3Menu2} />
+              navSide && (ui3Page || !headOwn || pageWaits) && <Ui3Frame part="top" crumbs={(ui3Page || soonKey) && ui3Head ? ui3Head.crumbs : headCrumbs} title={(ui3Page || soonKey) && ui3Head ? ui3Head.title : headTitle} search={searchField} actions={headerActions} menu={ui3Menu2} />
             ) : !headOwn && (
               <ShellHeader
                 crumbs={headCrumbs}
@@ -3793,7 +3796,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         ) : waiting && onScreen !== "table" ? (
           <main className={`tp-main tp-main-page${ui3 ? ` lt lt-${templateOf(onScreen)}` : ""}`} data-template={ui3 ? templateOf(onScreen) : undefined}>
             {/* A page about companies waits for all of them; any other page shows its own head while the table lands. */}
-            {pageDef(onScreen)?.needsTable ? <AllLoading failed={fullFailed} u3={ui3} /> : <PageWait title={pageTitle(onScreen, ui2)} failed={fullFailed} u3={ui3} />}
+            {pageDef(onScreen)?.needsTable ? <AllLoading failed={fullFailed} u3={ui3} /> : <PageWait title={pageTitle(onScreen, ui2)} page={onScreen} failed={fullFailed} u3={ui3} />}
           </main>
         ) : PageNow ? (
           <main className={`tp-main tp-main-page${pageMain ? ` ${pageMain}` : ""}${ui3 ? ` lt lt-${templateOf(onScreen)}` : ""}`} data-template={ui3 ? templateOf(onScreen) : undefined}>
@@ -4138,31 +4141,17 @@ function CreditLine({ me, onShowAdd, label, inCard }: { me: Me; onShowAdd: () =>
  * Before the whole table is here (only the first screen's companies are): a list or a page that
  * needs all of them says so, in the shape of what is coming. It lands in a second or two.
  */
-function AllLoading({ phone, failed, u3 }: { phone?: boolean; failed?: (() => void) | null; /** The new design: its one loading look (states.tsx Loading), the same drawing every page waits with (UX-5). */ u3?: boolean }) {
+function AllLoading({ phone, failed }: { phone?: boolean; failed?: (() => void) | null; /** The new design: its one loading look (states.tsx Loading), the same drawing every page waits with (UX-5). */ u3?: boolean }) {
   if (failed)
     return (
       <Problem title="All companies didn't load" onRetry={failed} on="white">
         {SERVER_PROBLEM}
       </Problem>
     );
-  if (u3)
-    return (
-      <div className="tp-allwait">
-        <Loading line="Loading all companies" />
-      </div>
-    );
+  // Both looks wait the same way: the table's own shape in bones (a list of cards on a phone).
   return (
-    <div className="tp-allwait" role="status" aria-busy>
-      <p className="tp-allwait-t">Loading all companies…</p>
-      {phone
-        ? [0, 1].map((k) => (
-            <div key={k} className="tp-allwait-card" aria-hidden>
-              <span className="td-skel" style={{ width: "55%", height: 16 }} />
-              <span className="td-skel" style={{ width: "80%" }} />
-              <span className="td-skel" style={{ width: "65%" }} />
-            </div>
-          ))
-        : null}
+    <div className="tp-allwait">
+      <Loading line="Loading all companies" shape={phone ? "list" : "table"} rows={phone ? 3 : undefined} />
     </div>
   );
 }
@@ -4171,23 +4160,20 @@ function AllLoading({ phone, failed, u3 }: { phone?: boolean; failed?: (() => vo
  * A page that isn't about companies, before the whole table is here: its own head and a few quiet
  * lines where its content will be (never "Loading all companies…"). After the retries, Try again.
  */
-function PageWait({ title, failed, u3 }: { title: string; failed?: (() => void) | null; /** The new design: its one loading look under the page's head (UX-5), not a second kind of skeleton. */ u3?: boolean }) {
+function PageWait({ title, page, failed }: { title: string; /** The page's key: its shape while it waits (boneOf.ts). */ page?: string; failed?: (() => void) | null; /** The new design: its one loading look under the page's head (UX-5), not a second kind of skeleton. */ u3?: boolean }) {
+  const at = page ? addressWait(`?p=${page}`) : null;
+  // A page that lays out its own name (Settings: its sections at the left, the name beside them) waits in that layout.
+  const ownName = at?.head === false;
   return (
     <div className="page-wide tp-pagewait">
-      <PageHead title={title} />
+      {ownName && !failed ? null : <PageHead title={title} />}
       {failed ? (
         <Problem title="This page didn't load" onRetry={failed} on="white">
           {SERVER_PROBLEM}
         </Problem>
-      ) : u3 ? (
-        <Loading line={`Loading ${title}`} />
       ) : (
-        <div className="tp-pagewait-lines" role="status" aria-busy aria-label={`Loading ${title}`}>
-          <span className="td-skel" style={{ width: "70%", height: 18 }} />
-          <span className="td-skel" style={{ width: "92%" }} />
-          <span className="td-skel" style={{ width: "84%" }} />
-          <span className="td-skel" style={{ width: "60%" }} />
-        </div>
+        // Both looks wait the same way: bones under the page's own head, never bare lines.
+        <Loading line={`Loading ${title}`} shape={at?.shape ?? "list"} pills={at?.pills} />
       )}
     </div>
   );

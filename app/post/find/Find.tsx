@@ -16,6 +16,7 @@
  * page's do. The save step's "Add data now" is priced by the server's quote (workbench/quote.ts)
  * and runs as the workbench's bulk runs do (workbench/run.ts): one quote, one button.
  */
+import { Loading } from "../states";
 import { Count } from "../loadState";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { FractionalRec, FractionalsView, Me, SavedViewRec, UnlockQuote } from "@/lib/tableTypes";
@@ -928,7 +929,7 @@ function Preview({ kind, run, me, ranked, store, openCompany, openFractionals, o
               <span className="td-skel" style={{ width: "40%" }} />
             </div>
           ))}
-        {run && kind === "fractionals" && !run.fractionals && <p className="fd-note fd-pad">Loading the directory…</p>}
+        {run && kind === "fractionals" && !run.fractionals && <Loading line="Loading the directory" shape="table" rows={5} />}
         {run && !rows.length && (kind !== "fractionals" || run.fractionals) && (
           <div className="fd-note fd-pad fd-empty">
             <p>Nothing matches all of these. Take a filter off to see more.</p>

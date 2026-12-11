@@ -193,7 +193,7 @@
   display: block;
   height: 12px;
   border-radius: 6px;
-  background: var(--line);
+  background: var(--m-bone, var(--line));
   animation: td-skel 1.6s ease-in-out infinite;
 }
 @keyframes td-skel {

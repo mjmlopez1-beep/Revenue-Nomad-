@@ -197,7 +197,7 @@ export function Ui3Contracts() {
       ) : !view ? (
         <>
           <Band density="none" title="Contracts" sub={lead} />
-          <Skel rows={5} />
+          <Skel rows={5} line="Loading your contracts" />
         </>
       ) : screen.k === "flow" ? (
         <div className="w3-host w3-ct-flow">

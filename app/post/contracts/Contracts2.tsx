@@ -17,6 +17,7 @@
  * opens in Proposals. ?p=contracts&dc=<id> opens a contract (a draft in the flow); &new=1 the flow.
  * Phones: the rows are cards.
  */
+import { Loading } from "../states";
 import { closeHidden } from "@/lib/billing/rules";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Contracts2View, SignRow } from "@/lib/documents/contracts2";
@@ -158,8 +159,8 @@ export function Contracts2Page() {
     return (
       <>
         {header}
-        <div className="c2-page" aria-busy="true">
-          <div className="c2-skel" />
+        <div className="c2-page">
+          <Loading line="Loading your contracts" shape="list" />
         </div>
       </>
     );

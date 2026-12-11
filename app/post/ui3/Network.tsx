@@ -260,7 +260,7 @@ export function Ui3Network() {
   if ((!k.known && !k.off && !k.failed) || c.waiting)
     return (
       <PageShell template="list">
-        {c.waiting && c.fullFailed ? <ListFailed what="Your network" retry={c.fullFailed} /> : <Wait line="Reading who you know" />}
+        {c.waiting && c.fullFailed ? <ListFailed what="Your network" retry={c.fullFailed} /> : <Wait big line="Reading who you know" shape="cards" rows={5} head="My Network" />}
       </PageShell>
     );
   if (k.failed && !k.known)

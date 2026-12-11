@@ -12,6 +12,7 @@
  * says "Loading" where only text fits (an <option>, a title). phaseOf picks the state from the parts.
  */
 import "./loadState.css";
+import type { BoneShape } from "./bones";
 import { Failed, Loading, reloadPage } from "./states";
 
 export { countOf, countText, phaseOf, type Phase } from "./loadPhase";
@@ -27,9 +28,9 @@ export function Count({ n, className }: { n: number | null | undefined; classNam
   return <span className={className}>{n.toLocaleString("en-US")}</span>;
 }
 
-/** Where a list will be: the app's one loading state (states.tsx Loading), never an empty message. `rows` is kept for the callers. */
-export function ListLoading({ line, rows: _rows = 4 }: { line: string; rows?: number }) {
-  return <Loading line={line} mark="list" />;
+/** Where a list will be: the app's one loading state (states.tsx Loading), a table's rows in bones, never an empty message. */
+export function ListLoading({ line, rows, shape = "table" }: { line: string; rows?: number; shape?: BoneShape }) {
+  return <Loading line={line} mark="list" shape={shape} rows={rows} />;
 }
 
 /** The answer failed: the app's one error state (states.tsx Failed), always with Try again. Never a zero. */
