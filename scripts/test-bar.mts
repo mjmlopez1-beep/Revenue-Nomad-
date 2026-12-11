@@ -424,6 +424,8 @@ async function opened(br: any, seed: any, plans: [string, string | null][], add:
       await pg.waitForTimeout(1200);
     }
     const filt = pg.locator("main").getByRole("button", { name: /^Filter/ }).first();
+    // The full table shows its loading shape first; on a busy machine the list takes longer than a fixed pause.
+    await filt.waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
     if (!(await filt.count())) add(K, `${at}: no Filter button on the full table`);
     else {
       await filt.click({ timeout: 3000 }).catch(() => {});
