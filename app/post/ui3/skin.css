@@ -634,3 +634,18 @@ html[data-skin="merlin"] :is(code, kbd, pre, samp, tt) { font-family: "Plus Jaka
 html[data-skin="merlin"] { --line-input: #7d8a83; --violet: #356255; --violet-light: #93ab9f; --violet-dusk: #10261f; --violet-dusk-2: #213f35; }
 /* The live pulse beside a gold "new" dot (Crystal Ball): leaf, so gold and lime never touch (BG14). */
 :root .ui3.ui3[data-skin="merlin"] { --m-live: #4e7f3f; }
+
+/* ----- One chip and one logo tile across the app (owner audit 2026-12-11; docs/brand.md, corners 8 for chips). -----
+   A chip, a filter or a choice, on any page: 8px corners (--r-chip), Plus Jakarta Sans. A chosen one is the garden
+   with paper words (the "selected" rule above). Status pills (.pill, .m-pill, .u3-pill, a contract's state) stay round. */
+html[data-skin="merlin"], html[data-skin="merlin"] .ui3 { --r-chip: 8px; }
+html[data-skin="merlin"] :is(.chip, .ui3 .m-chip, .ui3 .m-chip.sm, .ui3 .m-fchip, .wb-chip, .st-chip, .rt-chip, .pz-chip, .ppl-chip, .pb-chip, .p2-chip, .ob-chip,
+  .nm-chip, .mv-chip, .ms2-chip, .hunt-chip, .fy-chip, .fr-chip, .fd-chip, .cy-chip, .sp-chip, .cv-chip, .ac-chip, .su-chip, .ys-chip, .al-chip, .w3-pr-doc .p2-filter) { border-radius: var(--r-chip); font-family: var(--m-f-text, inherit); }
+html[data-skin="merlin"] :is(.st-chip.on, .rt-chip.on, .ppl-chip.on, .fy-chip.on, .fd-chip.on, .su-chip.on, .ys-chip.chip-on, .pz-chip[aria-checked="true"], .hunt-chip[aria-pressed="true"], .al-chip[aria-pressed="true"], .ob-chip[aria-pressed="true"]) { background: var(--m-garden, #24503a); border-color: var(--m-garden, #24503a); color: #fbf9f4; }
+/* A company's tile, wherever it shows (CompanyLogo .logo, the new design's .m-logo, the pages' letter tiles): a square
+   with 22% corners at every size, a paper ground and the brand's 1px line; a locked company bone with an ink lock. */
+html[data-skin="merlin"] :is(.logo, .ui3 .m-logo, .ui3 .w3 .pl-cohead .m-logo, .fd-tile, .wp-tile, .pz-ini, .ct-tile, .nw-ini, .ms2-tile) { border-radius: 22%; }
+html[data-skin="merlin"] .logo:not(.logo-locked) { background: #fbf9f4; border: 1px solid #dfd9ca; }
+html[data-skin="merlin"] .ui3 .m-logo:not(.locked) { background: #fbf9f4; box-shadow: inset 0 0 0 1px #dfd9ca; }
+html[data-skin="merlin"] .ui3 .m-logo > .logo { border: 0; border-radius: inherit; }
+html[data-skin="merlin"] :is(.logo.logo-locked, .ui3 .m-logo.locked, .wp-tile.locked) { background: #f3efe6; color: #0b1d18; }
