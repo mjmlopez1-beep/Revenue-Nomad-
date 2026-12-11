@@ -214,8 +214,8 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     ...words.empty,
     go: words.empty.kind === "icp" ? openIcp : words.empty.kind === "filter" ? clearAll : tab === "all" ? () => ui.openAdd() : () => setTab("all"),
   };
-  // In pipeline also holds the companies saved before Saved was folded into it: the tab then says both.
-  const pipeLabel = (counts?.savedOnly ?? 0) > 0 ? "In pipeline and saved" : "In pipeline";
+  // Your targets (every company in the pipeline) also holds the companies saved before Saved was folded into it: the tab then says both.
+  const pipeLabel = (counts?.savedOnly ?? 0) > 0 ? "Your targets and saved" : "Your targets";
 
   const addPipe = async (r: TRow) => {
     const res = await acts.addPipe(r.i.c.id);

@@ -262,7 +262,13 @@
 .u3p .cv-h { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 16px; align-items: center; margin-bottom: 16px; }
 .u3p .cv-t h1 { font-size: var(--m-fs-40); }
 .u3p .cv-t .m-sub { font-size: var(--m-fs-16); margin-top: 4px; }
-.u3p .cv-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.u3p .cv-acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; }
+/* The header (owner 2026-12-11): the name with its Hiring now chip, one line of facts, one lime button and More. */
+.u3p .cv-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
+.u3p .cv-name h1 { min-width: 0; overflow-wrap: anywhere; }
+.u3p .cv-checked { color: var(--m-muted); }
+.u3p .cv-acts .cv-more { width: 44px; height: 44px; border-radius: 12px; background: var(--m-quiet, var(--m-bg-2)); color: var(--m-ink); }
+.u3p .cv-acts .cv-more:hover, .u3p .cv-acts .cv-more[aria-expanded="true"] { background: var(--m-quiet-hover, var(--m-line)); }
 .u3p .cv-sec { display: flex; gap: 6px; align-items: center; }
 .u3p .cv-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--m-panel); border: 1px solid var(--m-line); border-radius: var(--m-r-lg); box-shadow: var(--m-sh-1); }
 .u3p .cv-cell { display: flex; gap: 16px; align-items: center; padding: 16px 24px; border-left: 1px solid var(--m-line); min-width: 0; }
@@ -374,8 +380,9 @@
   .u3p .cv-h { grid-template-columns: 52px minmax(0, 1fr); gap: 16px; }
   .u3p .cv-h .m-logo { --s: 52px !important; }
   .u3p .cv-t h1 { font-size: var(--m-fs-28); }
-  .u3p .cv-acts { grid-column: 1 / -1; align-items: stretch; }
-  .u3p .cv-acts .m-btn-primary, .u3p .cv-acts .m-btn-done { width: 100%; }
+  .u3p .cv-acts { grid-column: 1 / -1; flex-wrap: wrap; justify-content: stretch; }
+  .u3p .cv-acts .m-btn-primary { flex: 1 1 0; min-width: 0; }
+  .u3p .cv-acts .m-btn-done { flex: 1 1 100%; }
   .u3p .cv-sec { justify-content: center; }
   .u3p .cv-sum { grid-template-columns: minmax(0, 1fr); }
   .u3p .cv-cell { border-left: 0 !important; border-top: 1px solid var(--m-line); padding: 16px 16px; }
@@ -647,15 +654,12 @@
 .u3p .gr-wrap.compact { padding: 0 10px; }
 @media (max-width: 1100px) { .ui3 .u3-cvtabs { padding: 4px 32px 0; } }
 @media (max-width: 760px) { .ui3 .u3-cvtabs { padding: 8px 16px 0; } .ui3 .u3-cvtabs .u3-pos { display: none; } }
-/* Add to pipeline, Draft a note, Refer it, Watch (coActs.ts): wrap on a narrow screen, never squeeze. */
-.u3p .cv-sec { flex-wrap: wrap; }
-.u3p .cv-sec > * { flex-shrink: 0; white-space: nowrap; }
-.u3p .cv-sec .m-iconbtn { width: 36px; height: 36px; }
-.u3p .cv-sec .m-iconbtn[aria-pressed="true"] { background: var(--m-forest-wash); color: var(--m-forest-ink); border-color: transparent; }
-/* a few class names here are also the current look's (the client page's .cv-sec, .cv-acts): say every property that matters */
-.u3p .cv-sec { flex-direction: row; gap: 6px; scroll-margin-top: 0; min-width: 0; }
-.u3p .cv-acts { flex-wrap: nowrap; }
-.u3p .cv-acts > * { flex: none; }
+/* a few class names here are also the current look's (the client page's .cv-acts): say every property that matters.
+   Wide screens: the header's buttons sit in one row and never squeeze; phones lay them out under the name (above). */
+@media (min-width: 761px) {
+  .u3p .cv-acts { flex-wrap: nowrap; }
+  .u3p .cv-acts > * { flex: none; }
+}
 
 /* My Network: the app's additions */
 .u3p .nw-hacts { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }

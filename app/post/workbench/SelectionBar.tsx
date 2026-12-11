@@ -20,6 +20,7 @@ import { useUi } from "../ui";
 import { companyItems, unlockItems } from "./pickItems";
 import { appDeps, creditWords, fetchQuote, quoteWords } from "./quote";
 import { runUnlock } from "./run";
+import { CO_ACT_WORDS } from "../ui3/coActs";
 
 /** The pure halves (what Unlock and Open buy), kept where they were for every caller. */
 export { companyItems, unlockItems };
@@ -141,8 +142,8 @@ export function SelectionBar({
             </span>
           )}
           {wait > 0 && <span className="wb-sel-wait">{wait === 1 ? "1 opens" : `${wait} open`} after the company</span>}
-          <button type="button" className="wb-sel-btn" onClick={onPipeline} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then it can go in your pipeline."}>
-            Add to pipeline
+          <button type="button" className="wb-sel-btn" onClick={onPipeline} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then it can go in your targets."}>
+            {CO_ACT_WORDS.pipeline}
           </button>
           <button type="button" className="wb-sel-btn" onClick={onNotes} disabled={!someOpen} title={someOpen ? undefined : "Open a company first. Then Merlin drafts the note."}>
             Draft notes

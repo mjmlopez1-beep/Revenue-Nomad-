@@ -58,6 +58,7 @@ import { cardOf, creditsWord, earnAmt, earnMark, spendMark, contactHead, contact
 import { isLeaderTitle, nameKey } from "./coIntel";
 import { useAddThem, type AddThemIn } from "./AddConfirm";
 import { addedWords } from "./addConfirmModel";
+import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 
@@ -508,12 +509,12 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           (inPipe ? (
             <span className="m-btn m-btn-done m-btn-sm">
               <Ic n="check" />
-              In pipeline
+              {IN_PIPELINE}
             </span>
           ) : (
             <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void addPipe()}>
               <Ic n="plus" />
-              Add to pipeline
+              {CO_ACT_WORDS.pipeline}
             </button>
           ))}
         {card.acts.openCo && i && c.record?.info.c.id !== i.c.id && (

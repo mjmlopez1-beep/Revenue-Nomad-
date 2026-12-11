@@ -8,6 +8,7 @@ import type { Cell, EngagementRec } from "@/lib/tableTypes";
 import { STAGE_WORDS, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { isOpenSeat, shown, type CoInfo } from "../model";
 import { bestBuyer } from "@/lib/moves";
+import { CO_ACT_WORDS } from "../ui3/coActs";
 
 /* ---------- the tabs ---------- */
 
@@ -132,7 +133,7 @@ export type Prim = { label: string; go: "ways" | "proposals" | "seat" | "pipelin
 export function primaryFor(stage: Stage | null): Prim {
   switch (stage) {
     case null:
-      return { label: "Add to pipeline", go: "add" };
+      return { label: CO_ACT_WORDS.pipeline, go: "add" };
     case "reach":
       return { label: "Draft a note", go: "ways" };
     case "sent":
@@ -212,5 +213,5 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     const rel = (shown(buyer.p.cells.relationship) ?? "Decision maker").toLowerCase();
     return { title: `Reach out to ${n}`, body: `${t ? `${t}, ` : ""}${rel} here. Merlin drafts the note in your voice and you send it from your own mail.`, go: "draft", draftId: buyer.p.id, btn: `Draft a note to ${first(n)}` };
   }
-  return { title: "Add it to your pipeline", body: "Then Merlin moves the stage as you reach out, talk and send a proposal.", go: "add", btn: "Add to pipeline" };
+  return { title: "Add it to your targets", body: "It goes into your pipeline as a target. Then Merlin moves the stage as you reach out, talk and send a proposal.", go: "add", btn: CO_ACT_WORDS.pipeline };
 }

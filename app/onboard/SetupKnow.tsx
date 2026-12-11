@@ -36,6 +36,7 @@ import { buyerLabel, wayInSeatsOf } from "@/app/post/company/sections/WayIn";
 import type { FirstView } from "./firstView";
 import { Head } from "./setupParts";
 import { companyLabel, factsLine, type FirstRow } from "./setupModel";
+import { CO_ACT_WORDS, IN_PIPELINE } from "../post/ui3/coActs";
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
@@ -504,7 +505,7 @@ function Opened({ i, fn, act, credits, onPage }: { i: CoInfo; fn: string | null;
       </div>
       <div className="su-acts">
         <button type="button" className={piped ? "su-ghost" : "su-pine"} aria-pressed={piped} disabled={busy || piped} onClick={() => void pipe()}>
-          {piped ? "In pipeline" : "Add to pipeline"}
+          {piped ? IN_PIPELINE : CO_ACT_WORDS.pipeline}
         </button>
         <button type="button" className="su-ghost" onClick={onPage}>
           See the full company page

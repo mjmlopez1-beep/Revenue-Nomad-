@@ -229,7 +229,7 @@ export function targetsWords(a: TargetsAsk, x: { n: number; own: number; hasIcp:
       : filtered && own > 0
         ? { kind: "filter", b: `No match with ${filters.length === 1 ? "this filter" : "these filters"} on.`, s: `${own === 1 ? "The 1 company here is" : `All ${num(own)} companies here are`} still on this tab. Clear the ${filters.length === 1 ? "filter" : "filters"} to see ${own === 1 ? "it" : "them"}.`, l: filters.length === 1 ? "Clear filter" : "Clear filters" }
         : a.tab === "saved"
-          ? { kind: "tab", b: "Nothing in your pipeline yet.", s: "Tap Add to pipeline on a company's row, and it waits for you here.", l: "See all companies" }
+          ? { kind: "tab", b: "Nothing in your pipeline yet.", s: "Tap Add to targets on a company's row, and it waits for you here.", l: "See all companies" }
           : a.tab === "watching"
             ? { kind: "tab", b: "Not watching any companies yet.", s: "Watch a company with the \u2026 menu on its row, and Merlin tells you when it hires or changes.", l: "See all companies" }
             : a.tab === "opps"

@@ -58,6 +58,7 @@ import {
 } from "./model";
 import "../messages.css";
 import { withCommas } from "@/lib/withCommas";
+import { CO_ACT_WORDS } from "../ui3/coActs";
 
 const MAX = 2000;
 const PASS_DAILY = 10;
@@ -928,7 +929,7 @@ function LeadCard({ l, first }: { l: LeadRec; first: string }) {
       {inn && l.status === "new" ? (
         <span className="ms2-lead-acts">
           <button type="button" className="ms2-btn ms2-btn-pine ms2-btn-l" disabled={busy} onClick={() => void answer(true)}>
-            Add to pipeline
+            {CO_ACT_WORDS.pipeline}
           </button>
           <NotForMe className="ms2-btn ms2-btn-l" disabled={busy} onPick={(why) => void answer(false, why)} />
         </span>
@@ -1401,7 +1402,7 @@ function CompanyCard({ id, label, fallbackName, seat, entries, onPass }: { id: s
               </button>
             ) : (
               <button type="button" className="ms2-btn ms2-btn-pine ms2-btn-l" disabled={busy} onClick={() => void add()}>
-                Add to pipeline
+                {CO_ACT_WORDS.pipeline}
               </button>
             )}
             <button type="button" className="ms2-btn ms2-btn-line ms2-btn-l" onClick={() => onPass(id)}>

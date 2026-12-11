@@ -318,8 +318,10 @@ export interface MenuItem {
   sub?: string;
   disabled?: boolean;
   onClick: () => void;
+  /** The company action this item is (coActs.ts), carried as data-co-act so a check reads the order off the page. */
+  act?: string;
 }
-export function RowMenu({ label, items, title }: { label: string; items: MenuItem[]; title?: string }) {
+export function RowMenu({ label, items, title, className }: { label: string; items: MenuItem[]; title?: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -344,7 +346,7 @@ export function RowMenu({ label, items, title }: { label: string; items: MenuIte
   useLayer(box, { on: open, onEscape: () => setOpen(false), tab: "close", first: (root) => root.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])'), restore: () => btn.current });
   return (
     <>
-      <button type="button" className="m-more" ref={btn} aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((x) => !x)}>
+      <button type="button" className={className ? `m-more ${className}` : "m-more"} ref={btn} aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((x) => !x)}>
         <Ic n="dots" />
       </button>
       {open && (
@@ -358,6 +360,7 @@ export function RowMenu({ label, items, title }: { label: string; items: MenuIte
                 type="button"
                 role="menuitem"
                 disabled={it.disabled}
+                data-co-act={it.act}
                 onClick={() => {
                   setOpen(false);
                   it.onClick();

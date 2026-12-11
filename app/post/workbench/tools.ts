@@ -23,6 +23,7 @@ import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
 import type { RecordType } from "../model";
 import { companyPriceWords, rowPriceWords } from "../display";
+import { CO_ACT_WORDS } from "../ui3/coActs";
 
 export type ToolTab = "you" | "sources" | "enrich" | "signals" | "actions";
 export const TOOL_TABS: { key: ToolTab; label: string }[] = [
@@ -118,7 +119,7 @@ function peopleItems(ctx: ToolCtx): ToolItem[] {
     { id: "src-agent", tab: "sources", label: "Gmail, through your own agent", sub: "Your agent reads your inbox on your side and saves only who and when", cost: "Agent", tone: "gate", do: { kind: "agent" } },
     ...(ctx.icp ? [{ id: "src-icp", tab: "sources" as const, label: "People at your ideal client", sub: "The companies you said you sell to", cost: "Free", tone: "free" as const, do: { kind: "scope" as const, scope: "ideal" as const } }] : []),
     { id: "src-co", tab: "sources", label: "These companies", sub: "One row a company", cost: "Free", tone: "free", do: { kind: "type", type: "companies" } },
-    { id: "act-pipe", tab: "actions", label: "Add to pipeline", sub: "Ticked rows' companies become targets", cost: "Free", tone: "free", do: { kind: "action", action: "pipeline" } },
+    { id: "act-pipe", tab: "actions", label: CO_ACT_WORDS.pipeline, sub: "Ticked rows' companies go in your targets", cost: "Free", tone: "free", do: { kind: "action", action: "pipeline" } },
     { id: "act-notes", tab: "actions", label: "Draft notes", sub: "One note per person, from a template in your voice", cost: "Free", tone: "free", do: { kind: "action", action: "notes" } },
     { id: "act-watch", tab: "actions", label: "Watch for a new decision maker", sub: "Tell me when one joins a company in this view", cost: pro ? "Free" : "Pro", tone: pro ? "free" : "gate", do: { kind: "alert", trigger: "leader" } },
     { id: "act-pass", tab: "actions", label: "Refer it to a peer", sub: "To a fractional who fits. Earn 5 credits when they pick it up", cost: "Earn", tone: "free", do: { kind: "action", action: "pass" } },
@@ -199,7 +200,7 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
     { id: "sig-leader", tab: "signals", label: "New executive", sub: "A new CEO, COO or CRO, from company websites Merlin reads", cost: gate(pro, "Pro").cost, tone: gate(pro, "Pro").tone, do: { kind: "alert", trigger: "leader" } },
     { id: "sig-funding", tab: "signals", label: "Raised money (SEC filing)", sub: "A Form D filing, US companies only", cost: gate(pro, "Pro").cost, tone: gate(pro, "Pro").tone, do: { kind: "alert", trigger: "funding" } },
     // Actions on the rows picked.
-    { id: "act-pipe", tab: "actions", label: "Add to pipeline", sub: "Picked rows go in your pipeline", cost: "Free", tone: "free", do: { kind: "action", action: "pipeline" } },
+    { id: "act-pipe", tab: "actions", label: CO_ACT_WORDS.pipeline, sub: "Picked rows go in your targets", cost: "Free", tone: "free", do: { kind: "action", action: "pipeline" } },
     { id: "act-notes", tab: "actions", label: "Draft notes", sub: "One note a row, from a template in your voice", cost: "Free", tone: "free", do: { kind: "action", action: "notes" } },
     { id: "act-pass", tab: "actions", label: "Refer it to a peer", sub: "To a fractional who fits. Earn 5 credits when they pick it up", cost: "Earn", tone: "free", do: { kind: "action", action: "pass" } },
     // Proposals "Coming soon" for the member (Me.soon, lib/soon.ts): not offered.
