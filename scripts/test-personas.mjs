@@ -619,7 +619,7 @@ async function personaTrial(r, device) {
   await r.look("Home on the trial");
   await r.shot("home trial");
   r.step("Home on the trial");
-  await r.nav("My Network", "/?p=network");
+  await r.nav("Warm Paths", "/?p=warm"); // My Network is part of Warm Paths (owner, 2026-12-11)
   await r.tap(p.getByRole("button", { name: /^Connect your network$/ }).first(), "Connect your network");
   await r.tap(p.getByRole("button", { name: /LinkedIn file/ }), "LinkedIn file");
   const chooser = p.waitForEvent("filechooser", { timeout: 8000 }).catch(() => null);

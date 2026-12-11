@@ -56,7 +56,7 @@ check("crumbs: Home has none", !ng.showCrumb([], "Home") && ng.crumbParents(cr, 
 check("crumbs: a page shows its parent while it has room", ng.showCrumb(cr, "Warm Paths") && ng.crumbParents(cr, "Warm Paths", true).length === 1);
 check("crumbs: no room, the parent is left out whole", ng.crumbParents(cr, "Warm Paths", false).length === 0);
 check("crumbs: never the page's own name twice", ng.crumbParents([{ label: "Target Companies" }], "Target Companies", true).length === 0);
-check("names: the sidebar's labels", ng.UI3_LABEL.companies === "Target Companies" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.warm === "Warm Paths" && ng.UI3_LABEL.network === "My Network");
+check("names: the sidebar's labels", ng.UI3_LABEL.companies === "Target Companies" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.warm === "Warm Paths" && !("network" in ng.UI3_LABEL)); // My Network is part of Warm Paths (owner, 2026-12-11)
 
 const { parsePlace } = await import("../app/post/place");
 const me = { id: "mem_shell", name: "Shell Test", function: "Sales", onboarded: true, credits: 0 } as never;
@@ -103,7 +103,7 @@ check("nav: the new design's pages' code is fetched once the table is here", /ex
 
 // 2. Counts from one source, held still.
 const counts = between(shell, "function useCounts()", "\n}\n");
-check("counts: each nav count is held until its data is in (holdCount)", (counts.match(/holdCount\(held\./g) ?? []).length === 3 && /held = next;/.test(counts));
+check("counts: each nav count is held until its data is in (holdCount; two since My Network's count went with it into Warm Paths, owner 2026-12-11)", (counts.match(/holdCount\(held\./g) ?? []).length === 2 && /held = next;/.test(counts));
 check("counts: Target Companies waits for the whole table, ways in, Warm Paths' list and the pipeline", /const targetsReady = !t\.loading && paths\.ready && warmReady && \(!!pipe\.view \|\| pipe\.failed\);/.test(counts));
 check("counts: Warm Paths reads the one warm-paths number in layers (rel21, warmPathsTotal), never the ways-in counts", /warmPathsTotal\(paths\.view\)/.test(counts) && !/paths\.view\.counts|Object\.values\(paths/.test(counts));
 check("counts: usePaths says when its answer is in", /ready: !!a \|\| s\.failed/.test(read("app/post/network/usePaths.ts")));

@@ -405,7 +405,7 @@ async function main() {
     check("the bell always, both sides, with a reason: Ivy and Ann, Ivy and Dee", bell("mem_ivy").some((x) => x.id === `known-pair:${pub("mem_ann")}`) && bell("mem_ann").some((x) => x.id === `known-pair:${pub("mem_ivy")}`) && bell("mem_dee").length === 1, bell("mem_ivy"));
     check("no reason, no message: Cy hears nothing, and Ivy hears nothing about Cy", bell("mem_cy").length === 0 && !bell("mem_ivy").some((x) => x.id === `known-pair:${pub("mem_cy")}`));
     check("Bo hears nothing, and Ivy hears nothing about Bo", bell("mem_bo").length === 0 && !bell("mem_ivy").some((x) => x.id.includes(pub("mem_bo"))));
-    check("the bell opens Say hi on My Network", bell("mem_ivy").every((x) => x.href.startsWith("/?p=network&hi=")));
+    check("the bell opens Say hi on Warm Paths (its ?p=network link redirects)", bell("mem_ivy").every((x) => x.href.startsWith("/?p=network&hi=")));
     const fl = mails.slice(b0);
     check("the email goes through the cap: one each way at most", fl.every((m) => /is on Merlin/.test(m.subject)) && fl.length >= 2 && fl.length <= 4, fl.map((m) => [m.to, m.subject]));
     const kw = C.knownWords({ name: "Ann Mutual", title: "Fractional CMO", justJoined: true, reason: "You both work with SaaS companies." });
@@ -487,9 +487,9 @@ async function main() {
     check("the invite screen: one plain consent line, Invite all N or Invite K, Skip for now, the room line", /\{INVITE_CONSENT\}/.test(ik) && C.INVITE_CONSENT === "Merlin emails only the people you pick, once, with one reminder." && /inviteButton\(people\.length, picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /roomWords/.test(ik));
     check("nothing pre-picked on the screen", /useState<ReadonlySet<string>>\(new Set\(\)\)/.test(ik));
     check("then N invites sent, with See your map", /sentWords/.test(ik) && /See your map/.test(ik));
-    check("it opens after Google or the LinkedIn file, and later from My Network and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowMap.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
+    check("it opens after Google or the LinkedIn file, and later from Warm Paths' network strip and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/Network.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
     const nw = read("app/post/ui3/Network.tsx");
-    check("My Network: the strongest warm paths come first", nw.indexOf("<GrowMap read={map}") > 0 && nw.indexOf("<GrowMap read={map}") < nw.indexOf("data-nw-fold="));
+    check("Warm Paths: the network strip, then the strongest warm paths, then People you know", nw.indexOf("<NetStrip") > 0 && nw.indexOf("<NetStrip") < nw.indexOf("<GrowMap read={map}") && nw.indexOf("<GrowMap read={map}") > 0 && nw.indexOf("<GrowMap read={map}") < nw.indexOf("data-nw-fold="));
     // Owner, 2026-12-11: only what matters. No four cards and no next move (the counts line, the ranked list and Home say
     // them); the people and nurture lists in one quiet section, closed at first, opened by People you know (N), never lime.
     {
@@ -502,8 +502,9 @@ async function main() {
     check("Connected on Merlin: who worked there only for a seat they held, else who can introduce you", C.linkHow(true) === "who worked there" && C.linkHow(false) === "who can introduce you" && /linkHow\(!!co\.seated\?\.includes\(f\.id\)\)/.test(read("app/post/ui3/GrowMap.tsx")) && !/who has worked with them/.test(read("app/post/ui3/GrowMap.tsx")));
     // Owner, 2026-12-11: "It's just a long scroll of companies." The top STRONG_MAX rows, then See all to Warm Paths; no list of every company.
     const gm = read("app/post/ui3/GrowMap.tsx");
-    check("My Network: at most 5 rows, then See all N warm paths, never the long list", C.STRONG_MAX === 5 && /const paths: Path\[\] = strongest\(m\.cos\)/.test(gm) && /data-see-all>\s*\{seeAllWords\(k\.paths\)\}/.test(gm) && !/data-layer-list/.test(gm) && !/byLayer\(/.test(gm));
-    check("every action on it is the secondary: lime stays the page's one main action", !/gp-act[^"]*m-btn-primary|m-btn-primary[^"]*gp-(act|all|inv-go)/.test(gm) && /m-btn m-btn-secondary gp-act/.test(gm) && /m-btn m-btn-secondary gp-all/.test(gm) && /m-btn m-btn-secondary gp-inv-go/.test(gm));
+    check("Warm Paths: at most 5 rows, then See all N warm paths opens the full list in place", C.STRONG_MAX === 5 && /const paths: Path\[\] = strongest\(m\.cos\)/.test(gm) && /data-see-all>\s*\{all \? `Show your top \$\{paths\.length\}` : seeAllWords\(k\.paths\)\}/.test(gm) && /k\.paths > paths\.length/.test(gm) && !/data-layer-list/.test(gm) && !/byLayer\(/.test(gm));
+    // Warm Paths is one page (owner, 2026-12-11): one action per row, and the strongest row's action is the view's one lime.
+    check("one lime per view: the strongest row's action; every other row, See all and Invite a fractional are secondary", /className=\{`m-btn \$\{i === 0 \? "m-btn-primary" : "m-btn-secondary"\} gp-act`\}/.test(gm) && /m-btn m-btn-secondary gp-all/.test(gm) && !/m-btn-primary[^"]*gp-all/.test(gm) && /m-btn m-btn-secondary m-btn-sm" onClick=\{openInviteKnown\} data-invite-more/.test(nw));
     check("Home: the tile with See your map and Invite more fractionals", /<GrowTile \/>/.test(read("app/post/ui3/Home.tsx")) && /See your map/.test(read("app/post/ui3/GrowTile.tsx")) && /Invite more fractionals/.test(read("app/post/ui3/GrowTile.tsx")));
     const ji = read("app/post/ui3/JourneyInvite.tsx");
     check("the one-person invite: the note first, then Send", /<FavorCard/.test(ji) && /data-invite-send/.test(ji) && /how: "send"/.test(ji) && /Copy invite/.test(ji) && /Open in Gmail/.test(ji));
@@ -547,7 +548,7 @@ async function main() {
     const tile = await G.growTile("tok-mem_ivy");
     check("the weekly email's counts are the tile's counts (one buildMap)", !!mc && JSON.stringify(ivyCounts) === JSON.stringify(tile!.counts), [ivyCounts, tile!.counts]);
     const tb = read("lib/table.ts");
-    check("the weekly list adds the map only when something is new, signed in to My Network", /mapCountsOf\(seed, s, m, nowMs\)/.test(tb) && /if \(mc\.newWeek > 0 \|\| mc\.newFr > 0\) map = \{[^}]*url: linker\("\/\?p=network"\)/.test(tb) && /\.\.\.\(map \? \{ map \} : \{\}\)/.test(tb));
+    check("the weekly list adds the map only when something is new, signed in to Warm Paths (?p=network)", /mapCountsOf\(seed, s, m, nowMs\)/.test(tb) && /if \(mc\.newWeek > 0 \|\| mc\.newFr > 0\) map = \{[^}]*url: linker\("\/\?p=network"\)/.test(tb) && /\.\.\.\(map \? \{ map \} : \{\}\)/.test(tb));
 
     // 7c. Every growth email keeps the live release's header: the compact pine bar with the "merlin" wordmark, no pictures.
     const inv = M.inviteEmail({ inviter: "Ivy Inviter", title: "Fractional VP Sales", clients: null, theirFn: null, reason: null, first: null, bonus: 10, link: "https://post.example.com/i/x", stopUrl: "https://post.example.com/api/grow/stop?i=x" });

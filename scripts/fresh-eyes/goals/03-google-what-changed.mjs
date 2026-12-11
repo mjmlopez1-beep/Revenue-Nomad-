@@ -12,7 +12,7 @@ export default {
     await w.read("I look for where to connect Google.");
     const onHome = await w.click([{ role: "button", name: /^Connect Google/ }, { role: "link", name: /^Connect Google/ }], "Home asks me to connect Google. I press it.", { optional: true, wait: 2000 });
     if (!onHome) {
-      await w.nav(/^My Network$/, "Connecting accounts sounds like My Network.");
+      await w.nav(/^Warm Paths/, "Connecting accounts sounds like Warm Paths, where my network is.");
       await w.click([{ role: "button", name: /^Connect Google/ }, { role: "link", name: /^Connect Google/ }, { role: "button", name: /^Connect your network$/ }], "I look for Connect Google.");
       await w.click([{ role: "button", name: /^Connect Google/ }, { role: "link", name: /^Connect Google/ }, { role: "button", name: /Google/ }], "I pick Google.", { optional: true, wait: 2500 });
     }
@@ -26,8 +26,8 @@ export default {
     const see = await w.click([{ role: "button", name: /^See your warm paths$/i }, { role: "link", name: /warm paths/i, }], "Home points me at what Google found. I follow it.", { optional: true, wait: 1500 });
     if (!see) await w.nav(/^(Warm Paths|Paths)$/, "Warm paths sound like people I know.");
     await w.read("I read Warm Paths to see who I know now.");
-    await w.nav(/^My Network$/, "I check My Network too.");
-    await w.read("I read My Network.");
+    await w.click([{ role: "button", name: /people you know/i }], "I open the people I know.", { optional: true, wait: 1500 });
+    await w.read("I read who I know.");
     await w.finish(true, "the member has looked at every screen a newcomer would; the judge decides whether what changed, and what to do next, was clear");
   },
 };

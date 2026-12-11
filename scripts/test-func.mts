@@ -358,7 +358,11 @@ async function pages() {
 
   console.log("\nThe pages: FUNC-4");
   {
-    const p = await open("/?p=warm");
+    // My Network is part of Warm Paths (owner, 2026-12-11): the page opens on the strongest warm paths, and a company's
+    // own route (its headline path) opens from it, from Home or with ?w=. Open the first warm company's route.
+    const wv = await fetch(`${BASE}/api/paths?warm=1`, { headers: { cookie: `rn_table=${JO.token}`, accept: "application/json" } }).then((r) => r.json(), () => null).catch(() => null);
+    const firstWarm = ((wv?.warm?.rows ?? []) as { id: string; name: string | null; locked: boolean; route?: unknown }[]).find((r) => !r.locked && r.name && r.route)?.id ?? null;
+    const p = await open(firstWarm ? `/?p=warm&w=${encodeURIComponent(firstWarm)}` : "/?p=warm");
     await p.waitForSelector("[data-path-level]", { timeout: 20_000 }).catch(() => {});
     const w = await p.evaluate(() => {
       const chip = document.querySelector("[data-path-level]") as HTMLElement | null;

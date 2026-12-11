@@ -146,7 +146,8 @@ console.log("\n4. One warm-path count; never a bulk offer above the balance");
   const model = code("app/post/ui3/model.ts");
   check("one function: warmPathCount (warmTotal of Warm Paths' list, else the server's count)", /export const warmPathCount = \(v: WarmView \| null \| undefined, serverLocked = 0\) => \(v \? warmTotal\(v\) : serverLocked\)/.test(model));
   check("Home reads warmTotal; the nav reads the one layered number (rel21)", /warmTotal\(warm\)/.test(code("app/post/ui3/Home.tsx")) && /warmPathsTotal\(paths\.view\)/.test(code("app/post/ui3/Shell.tsx")));
-  check("My Network reads warmPathCount", /warmPathCount\(warm, k\.known\.locked\)/.test(code("app/post/ui3/Network.tsx")));
+  // My Network is part of Warm Paths (owner, 2026-12-11): its strip says the nav's one layered number (rel21).
+  check("Warm Paths' strip reads the nav's one layered number", /paths=\{pathsNow\.view\?\.warm\?\.paths \?\? /.test(code("app/post/ui3/Network.tsx")));
   check("the import's answer reads warmPathCount", /warmPathCount\(useWarmShared\(\)\.data, paths\?\.lockedWays \?\? 0\)/.test(code("app/post/network/ConnectPanel.tsx")));
   check("an upload anywhere reads Warm Paths' list again (Home never stays 0)", /changed\.forEach\(\(f\) => f\(\)\)/.test(code("app/post/network/usePaths.ts")) && /onPathsChanged\(\(\) => void loadWarm\(true\)\)/.test(code("app/post/ui3/data.ts")));
   const warm = code("app/post/ui3/Warm.tsx");

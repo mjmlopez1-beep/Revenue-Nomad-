@@ -74,7 +74,8 @@ console.log("\n3. My Network with no filter on");
   check("a filter is a card, a quick filter or a source (the Opportunities tab alone is not one)", /const filtered = !!\(g \|\| sf \|\| q\);/.test(nw));
   // On the Opportunities tab with people already in, the list is empty for another reason: "No opportunities yet." (fb2-netw).
   check("no filter on: says your contacts aren't here yet (No opportunities yet on Opportunities once people are in), with Connect your network", /\) : filtered \? \([\s\S]*Nobody here with these filters\.[\s\S]*\) : \([\s\S]*<b>(?:Your contacts aren't here yet\.|\{tab === "opps" && people\.length \? "No opportunities yet\." : "Your contacts aren't here yet\."\})<\/b>[\s\S]*onClick=\{\(\) => setImporting\(true\)\}[\s\S]*Connect your network/.test(nw));
-  check("My Network's own crumb is its menu group, Explore", /useUi3Head\(\[\{ label: "Explore" \}\], "My Network"\)/.test(nw));
+  // My Network is part of Warm Paths (owner, 2026-12-11): its crumb is Warm Paths', under Explore.
+  check("Warm Paths' first view's crumb is its menu group, Explore", /useUi3Head\(\[\{ label: "Explore" \}\], "Warm Paths"\)/.test(nw));
 }
 
 /* ---------- 4. Warm Paths ---------- */

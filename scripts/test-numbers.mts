@@ -159,7 +159,9 @@ async function main() {
   console.log("\n1. People you know");
   // Owner audit 2026-12-11: the map tile's layer line counts warm paths by who opens them ("N through someone you know"), so the people count is the glance card's.
   check(`Home says the server's count (${K})`, m1(homeT, /([\d,]+)\s+(?:people|person) you already know\b/) === K, homeT.match(/.*you (already )?know.*/g));
-  check(`My Network says it too, twice`, m1(netT, /([\d,]+) people you know at companies on Merlin/) === K && m1(netT, /People you know\s+\(?([\d,]+)/) === K, netT.match(/.*eople you know.*/g));
+  // My Network is part of Warm Paths (owner, 2026-12-11): /?p=network opens it, and its strip and People you know (N) say the count.
+  const stripPeople = num(await net.locator('[data-net-strip] [data-n="people"]').first().innerText({ timeout: 3000 }).catch(() => null));
+  check(`Warm Paths says it too, twice (its strip and People you know)`, stripPeople === K && m1(netT, /People you know\s+\(?([\d,]+)/) === K, { stripPeople, lines: netT.match(/.*eople you know.*/g) });
   check(`Settings, Connections says it over the files' own counts`, num(await conn.getAttribute("[data-known-all]", "data-known-all").catch(() => null)) === K && /in all\. Each card counts its own/.test(connT), connT.match(/.*you know.*/g));
   const pk = { of: num(await people.getAttribute("[data-known-of]", "data-known-of").catch(() => null)), listed: num(await people.getAttribute("[data-known-of]", "data-known-listed").catch(() => null)) };
   check(`People lists a part of it and says so ("${pk.listed} of ${pk.of}")`, pk.of === K && pk.listed !== null && pk.listed < K && pk.listed === known?.listed, { pk, known });
@@ -175,15 +177,15 @@ async function main() {
     return a ? (a as HTMLElement).innerText.replace(/\s+/g, " ").trim() : null;
   });
   check(`the menu says the server's count (${W})`, m1(navWarm ?? "", /Warm Paths ([\d,]+)/) === W, navWarm);
-  check("Warm Paths says it", m1(warmT, /([\d,]+) compan(?:y has|ies have) a warm path/) === W, warmT.match(/.*warm path.*/g)?.slice(0, 4));
+  check("Warm Paths says it", num(await warmP.locator('[data-net-strip] [data-n="paths"]').first().innerText({ timeout: 3000 }).catch(() => null)) === W && m1(warmT, /([\d,]+) warm paths?\b/) === W, warmT.match(/.*warm path.*/g)?.slice(0, 4));
   const mapPaths = num(await net.locator('[data-map-counts] [data-n="paths"]').first().innerText({ timeout: 3000 }).catch(() => null));
-  check("My Network's map says it", mapPaths === W, mapPaths);
+  check("/?p=network opens Warm Paths, and it says it", mapPaths === W, mapPaths);
   // Owner, 2026-12-11 ("only show the stuff that's important"): the strongest warm paths, at most five, ranked by the
   // strength of the path (Connected on Merlin, then You know them, then Their line of sight), then See all with the count.
   const strong = await net.evaluate(() => ({ layers: [...document.querySelectorAll<HTMLElement>("[data-path-row]")].map((r) => Number(r.dataset.layer)), all: document.querySelector<HTMLElement>("[data-see-all]")?.innerText ?? "", long: document.querySelectorAll("[data-layer-list], .gm-lists").length }));
   const tier = (l: number) => ({ 2: 0, 1: 1, 3: 2 })[l as 1 | 2 | 3] ?? 9;
-  check("My Network: at most 5 strongest warm paths, the strongest layer first, then See all with the same count", strong.layers.length >= 1 && strong.layers.length <= 5 && strong.layers.every((l, i, a) => !i || tier(a[i - 1]) <= tier(l)) && m1(strong.all, /See all ([\d,]+) warm paths/) === W, strong);
-  check("My Network: no long list of every company", strong.long === 0, strong.long);
+  check("Warm Paths: at most 5 strongest warm paths, the strongest layer first, then See all with the same count", strong.layers.length >= 1 && strong.layers.length <= 5 && strong.layers.every((l, i, a) => !i || tier(a[i - 1]) <= tier(l)) && m1(strong.all, /See all ([\d,]+) warm paths/) === W, strong);
+  check("Warm Paths: no long list of every company until See all", strong.long === 0, strong.long);
   const every = await warmP.locator("[data-every-way]").first().innerText().catch(() => "");
   check("Every way in says it counts every company that fits, warm or not", new RegExp(`^Every way in: ${warm?.fitting.toLocaleString("en-US")} compan(y that fits|ies that fit) you, warm or not$`).test(every.trim()), every);
   check("Home's map counts fractionals on Merlin, in those words", /fractionals? you know on Merlin/.test(homeT) && /fractionals? you know on Merlin/.test(netT));

@@ -66,13 +66,16 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   eq(
     "fit and locked together, and My Network for the rest",
     M.warmSourceLine({ google: false, linkedin: 5, csv: null }, { fit: 2, locked: 1, knownCos: 24 }).line,
-    "2 companies that fit you have a warm path, and 1 more waits until you open it, from your LinkedIn file. Connect Google and add a contacts file for more. My Network lists all 24 companies where you know someone.",
+    "2 companies that fit you have a warm path, and 1 more waits until you open it, from your LinkedIn file. Connect Google and add a contacts file for more. You know someone at 24 companies in all.",
   );
   eq("every source on: nothing more to ask", M.warmSourceLine({ google: true, linkedin: 3, csv: 4 }, { fit: 1 }).missing, []);
   for (const x of [M.warmSourceLine({ google: true, linkedin: 1, csv: null }, { fit: 2, fellows: true }).line, M.warmSourceLine({ google: false, linkedin: null, csv: null }, { fit: 0 }).line])
     check(`no em dash, no "we": ${x}`, !/—/.test(x) && !/\bwe\b/i.test(x));
   const w = read("app/post/ui3/Warm.tsx");
-  check("Warm Paths shows the source line and See every way in, with no second number beside the warm-path count", /srcLine\.line/.test(w) && /data-see-all>[\s\S]{0,400}See every way in\s*\n/.test(w) && !/`See every way in \(/.test(w));
+  // My Network is part of Warm Paths (owner, 2026-12-11): the network strip at the top names every source, on or a Connect
+  // action, and Every way in says what it counts (every company that fits, warm or not), never a second warm-path number.
+  const nwS = read("app/post/ui3/Network.tsx"), gmS = read("app/post/ui3/GrowMap.tsx");
+  check("Warm Paths' strip names each source, connected or Connect, and Every way in says what it counts", /data-net-strip/.test(nwS) && /"Add your LinkedIn connections"/.test(nwS) && /"Add a contacts file"/.test(nwS) && /Connect Google/.test(nwS) && /<span data-every-way=\{every \?\? undefined\}>\{every != null \? everyWayWords\(every\) : "Every way in"\}<\/span>/.test(gmS) && /<WarmHome\s+onEvery=\{\(\) => setView\("all"\)\}/.test(w));
   check("the locked companies a way in waits at are all listed in place, never cut at five", /const shownCos = allShown \? cos : cos\.slice\(0, 5\);/.test(w) && /`Show all \$\{cos\.length\.toLocaleString\("en-US"\)\}`/.test(w));
   check("and the plan shows beside them", /<span className="wp-plan3" data-plan-state>/.test(w));
   check("the picker lists every company with a warm path, never the first 40", !/rows\.slice\(0, 40\)/.test(w) && /\{rows\.map\(\(r\) => \{/.test(w));

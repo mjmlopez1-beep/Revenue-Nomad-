@@ -418,9 +418,11 @@ async function main() {
     check("one company, one locked: singular words", /^1 company has a warm path.* It waits until you open it\./.test(M.warmSourceLine(src, { fit: 0, total: { paths: 1, known: 0, linked: 0, sight: 0, held: 1 } }).line));
     check("no total yet: the old line stands", M.warmSourceLine(src, { fit: 12 }).line.startsWith("12 companies that fit you have a warm path"));
     const page = read("app/post/ui3/Warm.tsx");
-    check("the page passes GET /api/paths' layered counts to its line", /total: pathsNow\.view\?\.warm \?\? null/.test(page));
-    check("the page's count attribute is the layered number", /data-warm-count=\{pathsNow\.view\?\.warm\?\.paths \?\? rows\.length\}/.test(page));
-    check("with layered paths the page never says No warm paths yet or shows the first-run picture", /skinArt && !lockedN && !layeredN/.test(page) && /\(lockedN \|\| !layeredN\) &&/.test(page));
+    // My Network is part of Warm Paths (owner, 2026-12-11): the network strip at the top says the number (Network.tsx NetStrip).
+    const home = read("app/post/ui3/Network.tsx");
+    check("the page's strip leads with GET /api/paths' layered count", /paths=\{pathsNow\.view\?\.warm\?\.paths \?\? map\.m\?\.counts\.paths \?\? 0\}/.test(home) && /<b data-n="paths">/.test(home));
+    check("the page's count attribute is the layered number", /data-warm-count=\{paths\}/.test(home));
+    check("with layered paths the page never shows the before-any-import list or a first-run picture", /const noPaths = !!map\.m && !map\.m\.counts\.paths;/.test(home) && /\{noPaths && past\}/.test(home) && !/BallArt|wp-garden/.test(page));
   }
 
   /* ---------- 13. fix3: every screen's count is the layered number, and what it counts is listed ---------- */

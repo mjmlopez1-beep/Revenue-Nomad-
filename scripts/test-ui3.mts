@@ -170,7 +170,8 @@ async function main() {
   const me = v.me!;
   check("flag off: ?p=network opens Warm paths in the new look, as before", parsePlace(me, "?p=network", new Set(), undefined, { ui2: true }).p === "warm");
   check("flag off: the old look keeps ?p=network", parsePlace(me, "?p=network", new Set(), undefined, {}).p === "network");
-  check("flag on: ?p=network is My Network", parsePlace(me, "?p=network", new Set(), undefined, { ui2: true, ui3: true }).p === "network");
+  // My Network is part of Warm Paths (owner, 2026-12-11): its links, emails and bells open the one page.
+  check("flag on: ?p=network opens Warm Paths (one page now)", parsePlace(me, "?p=network", new Set(), undefined, { ui2: true, ui3: true }).p === "warm");
   check("flag on: Google's return still opens Settings", parsePlace(me, "?p=network&google=connected", new Set(), undefined, { ui2: true, ui3: true }).p === "settings");
   for (const [q, p] of [["?p=radar", "radar"], ["?p=getin", "warm"], ["?p=pipeline", "pipeline"], ["?p=proposals", "proposals"], ["?p=messages", "messages"], ["?p=evidence", "evidence"], ["?p=alerts", "alerts"]] as const)
     check(`flag on: ${q} opens ${p}, as with it off`, parsePlace(me, q, new Set(), undefined, { ui2: true, ui3: true }).p === p && parsePlace(me, q, new Set(), undefined, { ui2: true }).p === p);
@@ -183,7 +184,8 @@ async function main() {
   check("ui3 is only ever on with Me.ui3 and the new look", /const ui3 = ui2 && !!me\.ui3;/.test(tp));
   check("the account menu offers the switch only with Me.ui3Optin", /me\.ui3Optin \? \[\{ group: "The new design"/.test(tp));
   const head = read("app/post/ui3/head.ts");
-  for (const k of ["home", "crystal", "targets", "company", "network", "warm"]) check(`the new design's ${k} page is built`, new RegExp(`UI3_BUILT[^\\n]*"${k}"`).test(head));
+  check("My Network is no page of its own: Warm Paths holds it", !/UI3_BUILT[^\n]*"network"/.test(head));
+  for (const k of ["home", "crystal", "targets", "company", "warm"]) check(`the new design's ${k} page is built`, new RegExp(`UI3_BUILT[^\\n]*"${k}"`).test(head));
   const shell = read("app/post/ui3/Shell.tsx");
   // Owner audit 2026-12-11: the group is Explore, so "Find" is a page in the menu and never also a heading.
   for (const w of ["Explore", "Work", "Community"]) check(`the nav has its ${w} group`, new RegExp(`sec\\("${w}"`).test(shell));
@@ -365,12 +367,12 @@ async function main() {
     const nw = read("app/post/ui3/Network.tsx");
     const ip = read("app/post/ui3/ImportPicker.tsx");
     // Owner audit 2026-12-03: the empty list with no filter on has its own Import contacts too (three in all), each the picker.
-    check("P2.3 My Network's Import contacts opens the picker, never the Settings table", !/openPage\("settings"\)/.test(nw) && (nw.match(/onClick=\{\(\) => setImporting\(true\)\}/g) ?? []).length === 3 && /<ImportPicker onClose=/.test(nw));
+    check("P2.3 Warm Paths' Connect actions open the picker, never the Settings table", !/openPage\("settings"\)/.test(nw) && (nw.match(/setImporting\(true\)/g) ?? []).length >= 2 && /<ImportPicker onClose=/.test(nw) && /start=\{importing === true \? undefined : importing\}/.test(nw));
     check("P2.3 a pick starts in place: Google's consent screen, a file's picker in the panel, or that exact Settings row", /return startGoogle\(\)/.test(ip) && /<ConnectPanel key=\{pick\} start=\{pick\} variant="inline" autoPick=\{pick !== "google"\}/.test(ip) && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
     // 8. Warm Paths before any import: seat-holder routes first; its Import contacts is the same picker.
     const wp = read("app/post/ui3/Warm.tsx");
-    check("P2.8 Warm Paths' Import contacts is the picker too", !/openPage\("settings"\)/.test(wp) && /<ImportPicker onClose=/.test(wp));
-    check("P2.8 before any import it lists the past fractionals Merlin knows", /beforeImportWays\(fits\.map\(\(r\) => r\.i\), myFn, 5\)/.test(wp) && /data-past-routes/.test(wp) && /!rows\.length && !id && (!lockedN && )?pastRoutes\.length > 0/.test(wp));
+    check("P2.8 Warm Paths' Import contacts is the picker too (its first view, Network.tsx WarmHome, draws it)", !/openPage\("settings"\)/.test(wp) && /<WarmHome\b/.test(wp) && /<ImportPicker onClose=/.test(nw));
+    check("P2.8 before any import it lists the past fractionals Merlin knows", /beforeImportWays\(fits\.map\(\(r\) => r\.i\), myFn, 5\)/.test(wp) && /data-past-routes/.test(wp) && (/!rows\.length && !id && (!lockedN && )?pastRoutes\.length > 0/.test(wp) || /!lockedN && pastRoutes\.length > 0/.test(wp) && /\{noPaths && past\}/.test(nw)));
     // 5. Crystal Ball: one scale, Today means today, no stray period, a date said once.
     const rt = await import("../lib/radar/types");
     const cm = await import("../app/post/crystal/crystalModel");
