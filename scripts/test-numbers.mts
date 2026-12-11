@@ -157,7 +157,8 @@ async function main() {
   const planT = await text(plan);
 
   console.log("\n1. People you know");
-  check(`Home says the server's count (${K})`, m1(homeT, /([\d,]+) you know\b/) === K, homeT.match(/.*you know.*/g));
+  // Owner audit 2026-12-11: the map tile's layer line counts warm paths by who opens them ("N through someone you know"), so the people count is the glance card's.
+  check(`Home says the server's count (${K})`, m1(homeT, /([\d,]+)\s+(?:people|person) you already know\b/) === K, homeT.match(/.*you (already )?know.*/g));
   check(`My Network says it too, twice`, m1(netT, /([\d,]+) people you know at companies on Merlin/) === K && m1(netT, /People you know \(([\d,]+)\)/) === K, netT.match(/.*eople you know.*/g));
   check(`Settings, Connections says it over the files' own counts`, num(await conn.getAttribute("[data-known-all]", "data-known-all").catch(() => null)) === K && /in all\. Each card counts its own/.test(connT), connT.match(/.*you know.*/g));
   const pk = { of: num(await people.getAttribute("[data-known-of]", "data-known-of").catch(() => null)), listed: num(await people.getAttribute("[data-known-of]", "data-known-listed").catch(() => null)) };
