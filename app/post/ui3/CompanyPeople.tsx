@@ -137,7 +137,7 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
       <span className="cvp-tags">
         {tags.map((t) => (
           <Chip key={t} kind={TAG_KIND[t]} sm>
-            {t === "reports" && !fn ? "Who decides" : TAG_WORDS[t]}
+            {t === "reports" && !fn ? "Decision maker" : TAG_WORDS[t]}
           </Chip>
         ))}
         {!x.p && <Chip sm>Not on Merlin yet</Chip>}
@@ -304,14 +304,14 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
     <section className="m-panel m-tabbed cv-onfile cvp" aria-labelledby="cvp-h" data-people data-who-decides>
       <div className="m-panel-h">
         <div>
-          <p className="m-eyebrow tab forest">Who decides here</p>
+          <p className="m-eyebrow tab forest">Who hires here</p>
           <h2 className="m-h3" id="cvp-h" style={{ marginTop: 8 }}>
             {i.c.hidden
-              ? "Who decides opens with the company"
+              ? "The decision maker opens with the company"
               : hm.person?.name
                 ? `${hm.person.name}${hm.person.title ? `, ${hm.person.title},` : ""} most likely hires ${hireFn ? `for ${hireFn}` : "here"}`
                 : hm.person
-                  ? `Their ${hm.person.title ?? (/^(decision maker|hiring for the seat)$/i.test(hm.person.rel ?? "") ? "decision maker on file" : "leader on file")} most likely hires ${hireFn ? `for ${hireFn}` : "here"}`
+                  ? `Their ${hm.person.title ?? (/^(decision maker|hiring for the seat)$/i.test(hm.person.rel ?? "") ? "decision maker" : "leader")} most likely hires ${hireFn ? `for ${hireFn}` : "here"}`
                   : `Merlin doesn't know who hires ${hireFn ? `for ${hireFn} ` : ""}here yet`}
           </h2>
           {!i.c.hidden && <HowThis>{[hm.why, hm.person ? null : `Look for ${hm.role}.`].filter(Boolean).join(" ")}</HowThis>}
@@ -772,7 +772,7 @@ export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPa
                     Reach {L.name ?? (L.title ? `their ${L.title}` : "who decides")}
                     {L.name && L.title ? `, ${L.title}` : ""}.
                   </b>
-                  <small>{line?.to === L && fn ? `A ${roleOf(fn)} here would report to them.` : "Who decides here, on file."}</small>
+                  <small>{line?.to === L && fn ? `A ${roleOf(fn)} here would report to them.` : "The decision maker here."}</small>
                   <span className="cvn-acts">
                     <PersonBtn r={r} className="m-btn m-btn-secondary m-btn-sm">
                       <Ic n="person" />
@@ -783,7 +783,7 @@ export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPa
                 </>
               ) : (
                 <>
-                  <b>Find who decides.</b>
+                  <b>Find the decision maker.</b>
                   <small>Merlin has no leader on file here yet.</small>
                   <span className="cvn-acts">
                     <button ref={addRef} type="button" className="m-give" {...earnMark(plus, "Add the leader you find")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>

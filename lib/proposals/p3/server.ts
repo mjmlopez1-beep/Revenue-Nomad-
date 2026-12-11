@@ -226,7 +226,7 @@ function withCodeSections(x: P3): void {
     was("accept") ?? sec("accept", "Accept", "Pick, see every fee, accept and sign."),
   ];
   const pr = x.outline.find((o) => o.kind === "proof");
-  if (pr) pr.line = `${x.proof.length} ${x.proof.length === 1 ? "success story" : "success stories"} from your Evidence Bank: ${x.proof.map((c) => c.title).join("; ")}`.slice(0, 200);
+  if (pr) pr.line = `${x.proof.length} ${x.proof.length === 1 ? "case study" : "case studies"} from your Evidence Bank: ${x.proof.map((c) => c.title).join("; ")}`.slice(0, 200);
   const inv = x.outline.find((o) => o.kind === "investment")!;
   inv.line = scheduleLines(x.money).slice(0, 3).join(". ").slice(0, 200) || "Fees to confirm";
 }

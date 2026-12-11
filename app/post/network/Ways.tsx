@@ -120,7 +120,7 @@ function Hero({ r, label, phone, busy, onGo }: { r: RouteView; label: string; ph
         </div>
         <dl className="wy-facts">
           <div>
-            <dt>Way in</dt>
+            <dt>Warm path</dt>
             <dd className="wy-est-n">{r.type}</dd>
           </div>
           <div>
@@ -128,7 +128,7 @@ function Hero({ r, label, phone, busy, onGo }: { r: RouteView; label: string; ph
             <dd>{betweenWords(r.between)}</dd>
           </div>
           <div>
-            <dt>Reaches who decides</dt>
+            <dt>Reaches the decision maker</dt>
             <dd>{decidesWords(r)}</dd>
           </div>
         </dl>
@@ -178,7 +178,7 @@ function Cards({ routes, picked, onPick }: { routes: RouteView[]; picked: string
               In between <strong>{betweenWords(r.between)}</strong>
             </span>
             <span>
-              Reaches who decides <strong>{decidesWords(r)}</strong>
+              Reaches the decision maker <strong>{decidesWords(r)}</strong>
             </span>
           </span>
         </button>
@@ -685,7 +685,7 @@ export function WayInPage({ company, phone, infos, onBack }: { company: string; 
             Check your connection and try again.
           </EmptyState>
         ) : w.off ? (
-          <EmptyState spot="noResults" title="Your way in isn't on yet" action={{ label: "Back", onClick: onBack }}>
+          <EmptyState spot="noResults" title="Warm paths aren't on yet" action={{ label: "Back", onClick: onBack }}>
             It comes with Your network.
           </EmptyState>
         ) : (
@@ -1127,7 +1127,7 @@ export function RouteMove() {
     else if (r.message) toast(r.message);
   };
   return (
-    <section className="hm-sec" aria-label="Your way in, today's move">
+    <section className="hm-sec" aria-label="Your warm path, today's move">
       <RouteMoveCard p={p} onAnswer={(op) => void onAnswer(op)} busy={busy} />
     </section>
   );

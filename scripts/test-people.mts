@@ -146,7 +146,7 @@ console.log("\nWhy they matter, and warm and direct paths in");
   check("who the role reports to: a direct path in, and why", w3[0] === "A direct path in: a fractional CTO here would report to them (the top of the company, at 11–50 people)." && w3.length === 1, w3);
   check("the hiring leader", PM.whyTheyMatter({ rel: "Hiring for the seat" })[0] === "A direct path in: the hiring leader for the fractional seat.");
   check("a decision maker", PM.whyTheyMatter({ rel: "Decision maker" })[0] === "A direct path in: a decision maker here.");
-  check("someone else on file: what they can do, from facts only", PM.whyTheyMatter({ title: "Operations Manager" })[0] === "On file here as Operations Manager. Not a decider by title, but they can tell you who is.");
+  check("someone else on file: what they can do, from facts only", PM.whyTheyMatter({ title: "Operations Manager" })[0] === "On file here as Operations Manager. Not a decision maker by title, but they can tell you who is.");
 
   const P = (key: string, o: Partial<ReturnType<typeof CI.coPeople>[number]>) => ({ key, p: null, e: null, k: null, name: null, title: null, rel: null, leader: false, ...o }) as ReturnType<typeof CI.coPeople>[number];
   const ceo = P("r:ceo", { name: "Cara Chiefqa", title: "CEO", rel: "Decision maker", leader: true, p: dana });
@@ -174,7 +174,7 @@ console.log("\nWhy they matter, and warm and direct paths in");
   const people = src("app/post/ui3/CompanyPeople.tsx");
   // Owner beta 2026-12-03: the panel is "Who decides here": the likely hiring manager, decision makers, people the member knows,
   // fellow fractionals who held seats, then others on file.
-  check("the page groups them under Who decides here: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here, with Others on file after", /<p className="m-eyebrow tab forest">Who decides here<\/p>/.test(people) && /<p className="m-eyebrow forest">Likely hiring manager<\/p>/.test(people) && /<p className="m-eyebrow forest">Decision makers<\/p>/.test(people) && /<p className="m-eyebrow cobalt">People you know here<\/p>/.test(people) && /Fractionals who held seats here/.test(people) && /Others on file/.test(people) && /pathsIn\(list, line, ways, fn\)/.test(people));
+  check("the page groups them under Who decides here: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here, with Others on file after", /<p className="m-eyebrow tab forest">Who hires here<\/p>/.test(people) && /<p className="m-eyebrow forest">Likely hiring manager<\/p>/.test(people) && /<p className="m-eyebrow forest">Decision makers<\/p>/.test(people) && /<p className="m-eyebrow cobalt">People you know here<\/p>/.test(people) && /Fractionals who held seats here/.test(people) && /Others on file/.test(people) && /pathsIn\(list, line, ways, fn\)/.test(people));
   check("a group with nobody says so honestly, never a guess, and ends in its button", /Nobody you know is here yet\./.test(people) && /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people) && /Merlin has no leader on file here yet/.test(people) && /Merlin doesn't know who hires/.test(people) && /earnMark\(plus, "Add the leader you know"\)/.test(people));
 }
 

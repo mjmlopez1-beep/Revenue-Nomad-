@@ -370,7 +370,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
                 Hiring signal
                 <Ic n="info" />
               </span>
-              <span role="columnheader">Your way in</span>
+              <span role="columnheader">Your warm path</span>
               <span role="columnheader" className="tg-exp">Hired fractionals for</span>
               <span role="columnheader">
                 <span className="sr-only">Actions</span>
@@ -533,7 +533,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           </PersonBtn>
           <button type="button" className="m-intro-t" onClick={() => (setWarmFocus(i.c.id), c.openPage("warm"))}>
             <b>{warm.direct ? <>Write to <em>{person.name.split(" ")[0]}</em> yourself</> : <>1 intro via <em>{person.name.split(" ")[0]}</em></>}</b>
-            <small>{person.sub ?? warm.wayType ?? warm.way ?? "A way in"}</small>
+            <small>{person.sub ?? warm.wayType ?? warm.way ?? "A warm path"}</small>
           </button>
         </span>
       ) : warm ? (
@@ -541,7 +541,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           <Av name="" s={36} hid />
           <span>
             <b>{warm.via}</b>
-            <small>{warm.wayType ?? warm.way ?? "A way in"}</small>
+            <small>{warm.wayType ?? warm.way ?? "A warm path"}</small>
           </span>
         </button>
       ) : r.lockedWay ? (
@@ -550,7 +550,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
             <Ic n="route" />
           </span>
           <span>
-            <b>A way in waits here</b>
+            <b>A warm path waits here</b>
             <small>Someone you know. Open the company to see who</small>
           </span>
         </button>

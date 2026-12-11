@@ -73,7 +73,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
         <div className="pl-in">
           <label className="pl-search"><Ic n="search" s={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your library" aria-label="Search your library" /></label>
           <div className="pl-chips" role="tablist" aria-label="Show">
-            {([["all", "All"], ["blocks", "Blocks"], ["stories", "Success stories"], ["saved", "Saved"]] as [LibFilter, string][]).map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}>{n}</button>)}
+            {([["all", "All"], ["blocks", "Blocks"], ["stories", "Case studies"], ["saved", "Saved"]] as [LibFilter, string][]).map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}>{n}</button>)}
           </div>
           {hint && filter === "all" && !q ? <p className="pl-hint">Drag in content to build your page.<button type="button" aria-label="Dismiss" onClick={() => setHint(false)}><Ic n="x" s={12} /></button></p> : null}
           {showBlocks ? GROUPS.map((g) => {
@@ -87,7 +87,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
           }) : null}
           {filter === "all" || filter === "stories" ? (
             <section>
-              <h3>{filter === "stories" ? "Success stories" : "Proof"}</h3>
+              <h3>{"Case studies"}</h3>
               {stories.length ? (
                 <div className="pl-grid">
                   {stories.map((b) => {
@@ -96,7 +96,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
                   })}
                 </div>
               ) : (
-                <p className="pl-none">{v.bank.length ? "Nothing matches." : "No success story yet."} {v.bank.length ? null : <button type="button" className="pb-link" onClick={() => toEvidence(v.proposal.id)}>Add one</button>}</p>
+                <p className="pl-none">{v.bank.length ? "Nothing matches." : "No case study yet."} {v.bank.length ? null : <button type="button" className="pb-link" onClick={() => toEvidence(v.proposal.id)}>Add one</button>}</p>
               )}
               <p className="pl-note">From your Evidence Bank: cases marked ready. A client you haven't named stays unnamed on the page.</p>
             </section>

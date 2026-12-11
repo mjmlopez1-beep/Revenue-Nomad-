@@ -388,8 +388,8 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
     const open = companiesOf(pickedRows).filter((i) => !i.c.hidden);
     const withBuyer = open.filter((i) => bestBuyer(i.c, me.function));
     const none = open.length - withBuyer.length;
-    if (!withBuyer.length) return toast(open.length ? "Nobody who decides is on file at these yet. Add who decides from Tools first." : "Open a company first. Then Merlin drafts the note.", true);
-    if (none) toast(`${none === 1 ? "1 company has" : `${withCommas(none)} companies have`} nobody who decides on file, so ${none === 1 ? "it is" : "they are"} left out.`);
+    if (!withBuyer.length) return toast(open.length ? "No decision maker listed at these yet. Add one from Tools first." : "Open a company first. Then Merlin drafts the note.", true);
+    if (none) toast(`${none === 1 ? "1 company has" : `${withCommas(none)} companies have`} no decision maker listed, so ${none === 1 ? "it is" : "they are"} left out.`);
     setNotes(withBuyer);
   };
   const passLeads = () => {
@@ -570,7 +570,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
         <div className="wb-ask">
           {typeof askBar === "function" ? askBar(applyAsk) : askBar}
           <button type="button" className="wb-askchip" onClick={() => onDo({ kind: "run", col: "decider" })}>
-            Add who decides
+            Add the decision maker
           </button>
           <button type="button" className="wb-askchip" onClick={() => onDo({ kind: "evidence" })}>
             Match my evidence{evidenceGated && <span className="wb-pill-gate">{evidencePlan()}</span>}

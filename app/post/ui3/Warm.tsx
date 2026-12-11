@@ -647,7 +647,7 @@ export const MAP_SLOW_NO_TEXT = "The map is taking a while.";
 export function TextRoute({ t, company, act }: { t: RouteText; company: string; act: { label: string; icon: "send" | "cal"; go: () => void } }) {
   const l = routeLines(t, company);
   return (
-    <section className="m-panel wp-text" aria-label={`Your way in at ${company}`} data-text-route={l.to}>
+    <section className="m-panel wp-text" aria-label={`Your warm path at ${company}`} data-text-route={l.to}>
       <ol className="wp-text-l">
         <li>
           <span className="m-eyebrow muted">Who to approach</span>
@@ -659,7 +659,7 @@ export function TextRoute({ t, company, act }: { t: RouteText; company: string; 
           <span data-route-how>{l.how}</span>
         </li>
         <li>
-          <span className="m-eyebrow muted">Who decides</span>
+          <span className="m-eyebrow muted">Decision maker</span>
           <span data-route-decider>{l.decider}</span>
         </li>
       </ol>
@@ -676,7 +676,7 @@ export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow"
   if (state === "failed")
     return (
       <section className="wp-mapwait" data-map-state="failed">
-        <Failed what="The map" line={hasText ? "Your way in is above. Check your connection and try again." : "Check your connection and try again."} retry={onRetry} />
+        <Failed what="The map" line={hasText ? "Your warm path is above. Check your connection and try again." : "Check your connection and try again."} retry={onRetry} />
       </section>
     );
   return (

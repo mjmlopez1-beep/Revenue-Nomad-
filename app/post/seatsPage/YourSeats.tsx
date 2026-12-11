@@ -215,7 +215,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     { name: "Seat", fill: "Title and dates" },
     { name: "Verification", fill: list.length ? `${verN} of ${list.length} verified` : `${gSum} to confirm` },
     { name: "Earned", fill: `${plural(earnedAll, "credit")} so far` },
-    { name: "Ways in it created", fill: plural(waysAll, "way") + " in" },
+    { name: "Warm paths it created", fill: plural(waysAll, "warm path") },
     ...(evCol ? [{ name: "Evidence case", fill: seatCasesFill(cases, seatIds, close, evPlan) }] : []),
     { name: "Your rate", fill: "You choose who sees it" },
   ];
@@ -225,7 +225,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     { key: "Seat", label: "Seat", get: (x) => (x.s ? shown(x.s.e.cells.role) ?? shown(x.s.e.cells.function) : null) },
     { key: "Verification", label: "Verification", get: (x) => (x.s ? verificationOf(x.s.e, earnedAt(c.view.ledger, x.s.i.c.name).waiting).word : null) },
     { key: "Earned", label: "Earned", kind: "number", get: (x) => (x.s ? earnedAt(c.view.ledger, x.s.i.c.name).paid : null) },
-    { key: "Ways in it created", label: "Ways in it created", kind: "number", get: (x) => (x.s ? x.s.e.people.length || null : null) },
+    { key: "Warm paths it created", label: "Warm paths it created", kind: "number", get: (x) => (x.s ? x.s.e.people.length || null : null) },
     ...(evCol ? [{ key: "Evidence case", label: "Evidence case", get: (x: { id: string; s: SeatInfo | undefined }) => (x.s && close ? cases?.get(x.s.e.id) ?? null : null) }] : []),
     { key: "Your rate", label: "Your rate", kind: "money", get: (x) => (x.s ? shown(x.s.e.cells.rate) : null) },
   ];
@@ -610,7 +610,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               {[
                 { k: "1 · You", h: "Confirm a guess or add a seat", p: "Your name goes on the seat. At a company Merlin knows, the credits are paid at once." },
                 { k: "2 · Another member", h: "Someone confirms a fact on it", p: "At a company new to Merlin the credits wait for this, or for an admin check. A seat matched to work you published starts verified." },
-                { k: "3 · Verified", h: "It becomes a way in", p: `The people you worked with there turn into warm paths.${evOn ? " With Evidence Bank, it also starts a draft case for you." : ""}` },
+                { k: "3 · Verified", h: "It becomes a warm path", p: `The people you worked with there turn into warm paths.${evOn ? " With Evidence Bank, it also starts a draft case for you." : ""}` },
                 ...(c.network
                   ? [{ k: "More guesses, no typing", h: net?.google ? "Google is connected" : "Connect Google", p: "Merlin reads who you met and how often from your calendar, then suggests seats. It never reads the text of a message.", link: { t: net?.google ? "Manage connections" : "Connect Google", go: () => c.start.run("network") } }]
                   : []),

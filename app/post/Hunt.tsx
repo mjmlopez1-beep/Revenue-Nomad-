@@ -647,7 +647,7 @@ export function SaveViewSheet({
             </button>
           )}
           <button type="button" className="btn btn-pine btn-lg tp-grow" disabled={busy} aria-busy={busy} onClick={save}>
-            {busy ? "Saving" : existing ? "Save changes" : "Save view"}
+            {busy ? "Saving" : existing ? "Save changes" : "Save as alert"}
           </button>
         </div>
       }

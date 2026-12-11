@@ -828,8 +828,8 @@ async function personaPro(r, device) {
     const s = await ctx.newPage();
     await s.goto(`${BASE}/?t=seats&v=hiring&f=industry:SaaS`);
     await settle(s);
-    await s.getByRole("button", { name: "Save view with an alert" }).first().click({ timeout: 8000 });
-    await s.getByRole("complementary", { name: "Saved view and alert" }).getByRole("button", { name: /Save view and alert/ }).click({ timeout: 8000 });
+    await s.getByRole("button", { name: "Save as alert" }).first().click({ timeout: 8000 });
+    await s.getByRole("complementary", { name: "Saved view and alert" }).getByRole("button", { name: /Save as alert/ }).click({ timeout: 8000 });
     await s.waitForTimeout(1500);
     await ctx.close();
   }

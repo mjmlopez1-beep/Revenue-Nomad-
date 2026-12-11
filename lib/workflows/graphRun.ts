@@ -1061,7 +1061,7 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
         if (kept) out["Draft in Messages"] = true;
       }
       Object.assign(run.item, out);
-      put(cx, n, "done", cx.test ? "Test: a sample success stories email from your ready cases. Nothing was saved." : "The success stories email is a draft in Messages. It goes nowhere without your tap.", 0, { out: "main", output: out });
+      put(cx, n, "done", cx.test ? "Test: a sample case studies email from your ready cases. Nothing was saved." : "The case studies email is a draft in Messages. It goes nowhere without your tap.", 0, { out: "main", output: out });
       return ["main"];
     }
   }

@@ -377,7 +377,7 @@ export function Ui3Home() {
                 ) : (
                   <>
                     <h2 className="m-h2" id="h-nm">
-                      {skin ? "Turn your network into opportunity." : "Find your warmest way in."}
+                      {skin ? "Turn your network into opportunity." : "Find your best warm path."}
                     </h2>
                     <p className="m-sub">{skin ? "Find the right mutual connections and get introduced." : "See who can introduce you at the companies you want."}</p>
                     <div className="nm-acts">

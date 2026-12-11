@@ -432,7 +432,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           )}
           {(mine.length > 0 || dec) && (
             <span className="op-who" data-way-kind={wayKind}>
-              {wayKind === "know" ? "You know" : "Who decides"}
+              {wayKind === "know" ? "You know" : "Decision maker"}
               {mine.map((p) => (
                 <PersonBtn key={p.key} r={{ companyId: i.c.id, knownKey: p.key, recordId: p.record, label: p.name, named: true }}>
                   <Av name={p.name} s={24} />

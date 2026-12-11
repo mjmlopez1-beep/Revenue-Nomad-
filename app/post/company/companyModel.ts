@@ -13,7 +13,7 @@ import { bestBuyer } from "@/lib/moves";
 
 export const TABS = ["overview", "seats", "people", "ways", "roles", "notes", "deal"] as const;
 export type TabKey = (typeof TABS)[number];
-export const TAB_NAME: Record<TabKey, string> = { overview: "Overview", seats: "Seats", people: "People", ways: "Ways in", roles: "Open roles", notes: "Notes and activity", deal: "Deal" };
+export const TAB_NAME: Record<TabKey, string> = { overview: "Overview", seats: "Seats", people: "People", ways: "Warm paths", roles: "Open roles", notes: "Notes and activity", deal: "Deal" };
 
 /** A role still open: the scan follows it and it has not closed, or it is marked Open role. */
 export const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));

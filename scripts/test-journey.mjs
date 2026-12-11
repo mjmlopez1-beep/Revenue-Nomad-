@@ -435,13 +435,13 @@ async function journeyA() {
   await page.goto(`${BASE}/?t=seats&v=hiring&f=industry:SaaS`);
   await settle(page);
   await evidence(page, "hiring now filtered to SaaS");
-  await page.getByRole("button", { name: "Save view with an alert" }).first().click();
+  await page.getByRole("button", { name: "Save as alert" }).first().click();
   const panel = page.getByRole("complementary", { name: "Saved view and alert" });
   await panel.waitFor({ timeout: 5000 });
   const keeps = (await panel.innerText()).replace(/\s+/g, " ");
   check("the save panel says what it keeps: the function and the industry filter", /Function: Sales/.test(keeps) && /SaaS/.test(keeps), keeps.slice(0, 300));
   await evidence(page, "save view with an alert");
-  const saveBtn = panel.getByRole("button", { name: /Save view and alert/ });
+  const saveBtn = panel.getByRole("button", { name: /Save as alert/ });
   await saveBtn.dblclick();
   await page.waitForTimeout(2000);
   const me = (await today(who)).me;

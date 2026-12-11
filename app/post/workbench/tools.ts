@@ -98,7 +98,7 @@ function peopleItems(ctx: ToolCtx): ToolItem[] {
   const any = src.google || src.linkedin !== null || src.csv !== null;
   const pro = proNow(ctx.me);
   return [
-    { id: "pp-dm", tab: "enrich", label: "Who decides", sub: "Name and title of who hires, where members added them. One unlock for both", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "name" } },
+    { id: "pp-dm", tab: "enrich", label: "Decision maker", sub: "Name and title of who hires, where members added them. One unlock for both", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "name" } },
     { id: "pp-email", tab: "enrich", label: "Work email", sub: "Where a member added one. Needs the name first. Know it? Add it and earn a credit", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "email" } },
     { id: "pp-phone", tab: "enrich", label: "Phone number", sub: "A direct line, where a member shared one", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "phone" } },
     { id: "pp-profile", tab: "enrich", label: "Public profile", sub: "A link to their public profile, where one is on file", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "linkedin" } },
@@ -120,7 +120,7 @@ function peopleItems(ctx: ToolCtx): ToolItem[] {
     { id: "src-co", tab: "sources", label: "These companies", sub: "One row a company", cost: "Free", tone: "free", do: { kind: "type", type: "companies" } },
     { id: "act-pipe", tab: "actions", label: "Add to pipeline", sub: "Ticked rows' companies become targets", cost: "Free", tone: "free", do: { kind: "action", action: "pipeline" } },
     { id: "act-notes", tab: "actions", label: "Draft notes", sub: "One note per person, from a template in your voice", cost: "Free", tone: "free", do: { kind: "action", action: "notes" } },
-    { id: "act-watch", tab: "actions", label: "Watch for a new decider", sub: "Tell me when one joins a company in this view", cost: pro ? "Free" : "Pro", tone: pro ? "free" : "gate", do: { kind: "alert", trigger: "leader" } },
+    { id: "act-watch", tab: "actions", label: "Watch for a new decision maker", sub: "Tell me when one joins a company in this view", cost: pro ? "Free" : "Pro", tone: pro ? "free" : "gate", do: { kind: "alert", trigger: "leader" } },
     { id: "act-pass", tab: "actions", label: "Refer it to a peer", sub: "To a fractional who fits. Earn 5 credits when they pick it up", cost: "Earn", tone: "free", do: { kind: "action", action: "pass" } },
   ];
 }
@@ -149,11 +149,11 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
   const gate = (ok: boolean, name: string): { cost: string; tone: CostTone } => (ok ? { cost: "On", tone: "free" } : { cost: name, tone: "gate" });
   const items: ToolItem[] = [
     // For you: short recipes that start the right drill-in.
-    { id: "you-dm", tab: "you", label: "Who decides", sub: "The decision maker, where members added one", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "decider" } },
+    { id: "you-dm", tab: "you", label: "Decision maker", sub: "Where members added one", cost: rowPriceWords(ctx.me), tone: "paid", do: { kind: "run", col: "decider" } },
     { id: "you-open", tab: "you", label: "Open these companies", sub: `See each name, website and job posting${opensFree(ctx.me) ? `, free in your trial, up to ${TRIAL_OPENS_DAILY} a day` : ""}`, cost: co.cost, tone: co.tone, do: { kind: "run", col: "company" } },
-    { id: "you-watch", tab: "you", label: "Watch this list", sub: "Tell me when a company on it posts a fractional role", cost: "Free", tone: "free", do: { kind: "alert", trigger: "role" } },
+    { id: "you-watch", tab: "you", label: "Save as alert", sub: "Tell me when a company on it posts a fractional role", cost: "Free", tone: "free", do: { kind: "alert", trigger: "role" } },
     // Sources: other record types over the same filters, and the member's own contacts.
-    ...(type !== "people" ? [{ id: "src-people", tab: "sources" as const, label: "People at these companies", sub: "Leaders and who decides, with the same filters", cost: "Free", tone: "free" as const, do: { kind: "type" as const, type: "people" as const } }] : []),
+    ...(type !== "people" ? [{ id: "src-people", tab: "sources" as const, label: "People at these companies", sub: "Leaders and decision makers, with the same filters", cost: "Free", tone: "free" as const, do: { kind: "type" as const, type: "people" as const } }] : []),
     ...(type !== "engagements" ? [{ id: "src-seats", tab: "sources" as const, label: "Seats at these companies", sub: "Every fractional seat on file", cost: "Free", tone: "free" as const, do: { kind: "type" as const, type: "engagements" as const } }] : []),
     ...(type !== "companies" ? [{ id: "src-co", tab: "sources" as const, label: "These companies", sub: "One row a company", cost: "Free", tone: "free" as const, do: { kind: "type" as const, type: "companies" as const } }] : []),
     ...(ctx.network

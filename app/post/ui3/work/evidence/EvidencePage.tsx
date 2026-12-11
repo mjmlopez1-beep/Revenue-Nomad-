@@ -77,7 +77,7 @@ export function Ui3Evidence() {
   if (!open)
     return (
       <WorkMain group="Work" title="Evidence Bank" cls="w3-ev">
-        <Band art="evidence" title="Evidence Bank" sub="Your proof, private to you: every client you did great work for, what you did and what changed." />
+        <Band art="evidence" title="Evidence Bank" sub="Your case studies, private to you: every client you did great work for, what you did and what changed." />
         <div className="w3-host w3-ev-up">
           <EvidenceUpgrade tier={c.me.plan?.tier ?? "free"} />
         </div>
@@ -231,7 +231,7 @@ function Bank() {
   if (!cases)
     return (
       <>
-        <Band art="evidence" title="Evidence Bank" sub="Your proof, private to you." />
+        <Band art="evidence" title="Evidence Bank" sub="Your case studies, private to you." />
         {loadErr ? <Failed what="Your case studies" error={loadErr} retry={() => void load()} /> : <Skel rows={4} line="Loading your case studies" />}
       </>
     );
@@ -247,7 +247,7 @@ function Bank() {
   const needle = q.trim().toLowerCase();
   const shown = cases.filter((x) => (tag === "all" || x.workType.includes(tag)) && (!needle || `${x.client.name ?? ""} ${x.client.label} ${x.title} ${x.role} ${x.answers.problem} ${x.answers.numbers} ${x.workType.join(" ")}`.toLowerCase().includes(needle)));
   const resumeCase = resume ? cases.find((x) => x.id === resume.caseId) : null;
-  const sub = cases.length ? `Your proof, private to you. ${plural(ready, "case study", "case studies")} ready for proposals${toFinish ? `, ${toFinish} to finish` : ""}.` : "Your proof, private to you. Merlin puts the closest case study into your proposals.";
+  const sub = cases.length ? `Private to you. ${plural(ready, "case study", "case studies")} ready for proposals${toFinish ? `, ${toFinish} to finish` : ""}.` : "Your proof, private to you. Merlin puts the closest case study into your proposals.";
 
   return (
     <>

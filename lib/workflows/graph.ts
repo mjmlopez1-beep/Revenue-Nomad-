@@ -109,7 +109,7 @@ export const NODES = {
   "ai.sow": { group: "ai", name: "Draft an SOW from the call", sub: "A statement of work draft", step: "sow", plan: "close" },
   "ai.followup": { group: "ai", name: "Draft the follow-up email", sub: "What was agreed and the next steps, in your voice. A draft", step: "followup", plan: "pro" },
   "ai.nudge": { group: "ai", name: "Draft a follow-up on the proposal", sub: "A short follow-up in your voice, to who signs. A draft: never sent by itself", plan: "close" },
-  "ai.stories": { group: "ai", name: "Draft the success stories email", sub: "Your 2 or 3 closest ready Evidence Bank cases, for the people on the call. A draft: it stops if they already accepted", plan: "close", branches: true },
+  "ai.stories": { group: "ai", name: "Draft the case studies email", sub: "Your 2 or 3 closest ready Evidence Bank cases, for the people on the call. A draft: it stops if they already accepted", plan: "close", branches: true },
   "ai.deck": { group: "ai", name: "Outline a deck from the call", sub: "Slide by slide, text to build from", step: "deck", plan: "close" },
   "ai.claude": { group: "ai", name: "Prepare it for Claude", sub: "A call pack and a prompt that opens in Claude", step: "claude", plan: "close" },
 

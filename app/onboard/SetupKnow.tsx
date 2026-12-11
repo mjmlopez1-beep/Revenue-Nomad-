@@ -305,7 +305,7 @@ export function FirstScreen(p: {
     const i = byId.get(id);
     if (!i) return "Seen once it is open";
     if (wayInSeatsOf(i, p.fn).length) return "Through the fractional who held a seat";
-    if (bestBuyer(i.c, p.fn)) return "Who decides is on file";
+    if (bestBuyer(i.c, p.fn)) return "Decision maker listed";
     return "No path yet";
   };
   const open = async (id: string) => {
@@ -339,7 +339,7 @@ export function FirstScreen(p: {
           <div className="su-first-row su-first-head" role="row">
             <span role="columnheader">Company</span>
             <span role="columnheader">Why now</span>
-            <span role="columnheader">Your way in</span>
+            <span role="columnheader">Your warm path</span>
             <span role="columnheader">Open</span>
           </div>
           {rows.map((r, k) => {
@@ -470,7 +470,7 @@ function Opened({ i, fn, act, credits, onPage }: { i: CoInfo; fn: string | null;
           <span>{holderRole ?? ""}</span>
         </div>
         <div>
-          <span className="su-k">Who decides</span>
+          <span className="su-k">Decision maker</span>
           {buyer && dmName ? (
             <>
               <strong>{dmName}</strong>
@@ -497,7 +497,7 @@ function Opened({ i, fn, act, credits, onPage }: { i: CoInfo; fn: string | null;
           )}
         </div>
         <div>
-          <span className="su-k">Your way in</span>
+          <span className="su-k">Your warm path</span>
           <strong>{way.head}</strong>
           <span>{way.line}</span>
         </div>

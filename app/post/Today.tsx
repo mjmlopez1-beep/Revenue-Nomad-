@@ -253,7 +253,7 @@ function WarmPath({ i, seat, onOpen }: { i: CoInfo; seat: ReturnType<typeof warm
   const busy = !!seat && (ui.busy.has(`${seat.id}.operator`) || ui.busy.has(`${seat.id}.role`));
   let action: ReactNode = null;
   let line: string;
-  if (!seat) line = "No seat holder on file here yet. Open it to see who decides.";
+  if (!seat) line = "No seat holder on file here yet. Open it to see the decision maker.";
   else if (op?.s === "locked") {
     line = `The fractional who held their ${fn ?? ""} seat. See who, then message them or invite them.`.replace("  ", " ");
     action = (
@@ -271,7 +271,7 @@ function WarmPath({ i, seat, onOpen }: { i: CoInfo; seat: ReturnType<typeof warm
   return (
     <>
       <p className="td-warm td-warm-open">
-        <strong>Your way in.</strong> {line}
+        <strong>Your warm path.</strong> {line}
       </p>
       <div className="td-acts">
         {action}

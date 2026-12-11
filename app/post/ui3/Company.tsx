@@ -454,7 +454,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               <Ic n="route" />
             </span>
             <div>
-              <p className="m-eyebrow cobalt">Way in</p>
+              <p className="m-eyebrow cobalt">Warm path</p>
               {wayWait ? (
                 <>
                   <b data-way-wait>Finding your way in</b>
@@ -707,7 +707,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               </div>
             ) : i.c.hidden ? (
               <div className="m-panel-b nopath">
-                <p className="m-sub">Ways in show once the company is open.</p>
+                <p className="m-sub">Warm paths show once the company is open.</p>
               </div>
             ) : (
               <NoPath i={i} steps={steps} line={report} fn={fn} onDraft={openDraft} />

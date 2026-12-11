@@ -200,7 +200,7 @@ export function PeopleTable({
   const known = new Map((net?.people ?? []).filter((p) => p.name && !p.hidden).map((p) => [nameKey(p.name!), p]));
   return (
     <div className="co-table-wrap">
-      <div className={`co-table co-people${clayOn ? " co-people-clay" : ""}`} role="table" aria-label="Who decides here">
+      <div className={`co-table co-people${clayOn ? " co-people-clay" : ""}`} role="table" aria-label="Decision makers here">
         <div className="co-tr co-thead" role="row">
           {PEOPLE_COLS.map((c) => (
             <Head key={c.id} name={c.name} fill={c.field ? fillOf(people.map(({ p }) => p.cells[c.field!])) : undefined} />
@@ -781,7 +781,7 @@ export function AddHere({ i }: { i: CoInfo }) {
           </button>
         )}
         <button type="button" className="co-add" onClick={() => ui.openAdd({ companyId: c.id, mode: "person" })}>
-          <span>Someone who decides here</span>
+          <span>A decision maker here</span>
           {!capped && <span className="co-earn num">+1 a fact</span>}
         </button>
       </div>
@@ -819,7 +819,7 @@ export function EvidenceCard({ companyId, onOpen }: { companyId: string; onOpen:
           <button type="button" className="btn btn-sm" onClick={onOpen}>
             {summary.drafts ? "Finish your first case" : "Write your first case"}
           </button>
-          <span className="co-sub co-ev-step">It fills the Proof part of every proposal.</span>
+          <span className="co-sub co-ev-step">It fills the case studies in every proposal.</span>
         </>
       ) : r ? (
         <>

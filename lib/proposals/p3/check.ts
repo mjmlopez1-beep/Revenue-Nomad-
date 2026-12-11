@@ -106,7 +106,7 @@ export function readyCheck(p3: P3, signer: { name: string; email: string } | nul
       else if (UNSETTLED.test(words)) out.push({ id: `confirm-${b.id}`, label: `${b.title}: a figure to confirm`, at: b.id });
     }
   } else out.push({ id: "build", label: "Build the page", at: "build" });
-  if (!p3.proof.length && !p3.proofOff) out.push({ id: "proof", label: "No success story yet. Add one", soft: true, at: "proof" });
+  if (!p3.proof.length && !p3.proofOff) out.push({ id: "proof", label: "No case study yet. Add one", soft: true, at: "proof" });
   void evidence;
   return out;
 }

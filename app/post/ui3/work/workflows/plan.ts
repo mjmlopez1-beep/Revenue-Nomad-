@@ -74,7 +74,7 @@ export function planStages(cfg: SimpleCfg, prices: StepPrices | undefined, paid:
   if (cfg.research) does.push({ say: "Research the company", cost: price("research") });
   if (cfg.dm) does.push({ say: "Find the decision maker", cost: price("dm") });
   if (cfg.email) does.push({ say: "Find their email", cost: cfg.emailFrom === "clay" ? "Your Clay credits" : price("email") });
-  if (cfg.way) does.push({ say: "Find my warmest way in", cost: free });
+  if (cfg.way) does.push({ say: "Find my best warm path", cost: free });
   does.push({ say: "Draft an introduction in my voice", cost: paid ? free : "On Pro" });
   const follows: PlanStep[] = [];
   if (cfg.follow.pipe) follows.push({ say: "Update my pipeline", cost: free });

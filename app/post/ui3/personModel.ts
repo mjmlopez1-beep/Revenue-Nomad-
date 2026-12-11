@@ -506,6 +506,6 @@ export function whyTheyMatter(x: WhyIn): string[] {
   else if (rel === "reported to") out.push("A fractional here reported to them, so they have worked with one before.");
   if (x.top && !out.some((s) => s.startsWith("A direct path in"))) out.push(`A direct path in: ${x.title ? `as ${x.title}` : "at the top of the company"}, they decide.`);
   else if (x.leader && !out.some((s) => s.startsWith("A direct path in"))) out.push(`A direct path in: a leader here${x.title ? ` (${x.title})` : ""}.`);
-  if (!out.length) out.push(x.title ? `On file here as ${x.title}. Not a decider by title, but they can tell you who is.` : "On file here. They can tell you who decides.");
+  if (!out.length) out.push(x.title ? `On file here as ${x.title}. Not a decision maker by title, but they can tell you who is.` : "They can tell you who the decision maker is.");
   return out;
 }

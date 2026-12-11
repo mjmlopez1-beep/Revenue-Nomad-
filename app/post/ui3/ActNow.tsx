@@ -232,8 +232,8 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
             {r.chips.length > 4 && <li className="m-small">and {plural(r.chips.length - 4, "more", "more")}</li>}
             <li className="an-way">
               {r.way ? (
-                <Chip kind="forest" sm icon="route" title={`${plural(r.way.n, "way in", "ways in")} through people you know, the best one ${r.way.strength.toLowerCase()}. Open the company to see who and how.`}>
-                  {r.way.first > 0 ? "You know someone there" : plural(r.way.n, "way in", "ways in")}
+                <Chip kind="forest" sm icon="route" title={`${plural(r.way.n, "warm path", "warm paths")} through people you know, the best one ${r.way.strength.toLowerCase()}. Open the company to see who and how.`}>
+                  {r.way.first > 0 ? "You know someone there" : plural(r.way.n, "warm path", "warm paths")}
                 </Chip>
               ) : (
                 <small>No way in on file yet</small>
