@@ -50,6 +50,15 @@ export interface ColumnDef {
   words?: (rows: readonly Row[]) => string;
   /** A plan's column (Closest evidence is Evidence Bank's, Close only): off that plan it carries the plan's pill and opens the upgrade. */
   plan?: "close";
+  /** The row's cell is only a placeholder ("No rate posted", "+ Add"). Unset: the fill is empty. When every row in view is,
+   *  the table leaves the column out and says so in one line (Workbench.tsx, owner audit 2026-12-11). */
+  blank?: (r: Row) => boolean;
+}
+
+/** A column is left out while every row in view says the same placeholder: two rows or more, never a fixed column. */
+export function allBlank(c: ColumnDef, rows: readonly Row[]): boolean {
+  if (c.fixed || rows.length < 2) return false;
+  return rows.every((r) => (c.blank ? c.blank(r) : c.fill(r) === "empty"));
 }
 
 const of = (c: Cell | undefined): Fill => (!c || c.s === "empty" ? "empty" : c.s === "locked" ? "locked" : "value");

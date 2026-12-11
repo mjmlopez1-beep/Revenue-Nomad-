@@ -20,7 +20,7 @@
  * Merlin found at a client (onboard/FindSeats.tsx), and How verification works.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { EARN_CAP, NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
+import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 import { seatConfirmFields, type SeatGuessView } from "@/lib/google/types";
 import { CompanyLogo, IconCheck, IconChevron, IconLock, IconX, LockedName, useToast } from "../../ui/shared";
 import { atTime, plural, store } from "../hooks";
@@ -38,7 +38,6 @@ import { stepDoneWord, stepWords } from "../journey";
 import { SeatCaseCell, seatCasesFill, evidenceSoon, seatEvidenceOn, useSeatCases } from "../evidence/SeatEvidence";
 import { FoundSeats } from "../FoundSeats";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
-import { EARN_WINDOW } from "@/lib/priceWords";
 
 /** A guess as a row: from the member's calendar, or a seat on file under their name. */
 type Guess =
@@ -594,10 +593,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               Add this seat
             </button>
             <span className={`sp-add-hint${addErr ? " err" : ""}`} role={addErr ? "alert" : undefined}>
-              {addErr ? "Type the company first. Its name or its website." : `Each fact you add earns 1 credit, up to about 12 a seat and ${EARN_CAP} ${EARN_WINDOW}. If Merlin already has a seat there with nobody named, you claim it and no second one is made.`}{" "}
-              <a href={c.hrefOf("agent")} onClick={(e) => (e.preventDefault(), c.openPage("agent"))}>
-                Or have your agent add it
-              </a>
+              {addErr ? "Type the company first. Its name or its website." : "Each fact you add earns 1 credit."}
             </span>
           </form>
           {finding && (

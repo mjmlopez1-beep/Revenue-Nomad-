@@ -692,7 +692,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               )}
             </div>
             {way.data === null && !way.off && !way.failed && !i.c.hidden ? (
-              <Wait line="Finding your way in" shape="lines" rows={4} />
+              <Wait line="Finding your warm path" shape="lines" rows={4} />
             ) : best ? (
               <>
                 <Graph routes={routes} act={alt} onPick={setAlt} compact youInitials={initialsOf(me.name)} youSub={me.title || "You"} />

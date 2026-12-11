@@ -187,7 +187,6 @@ function SeatRow({ i, w, onRecord }: { i: CoInfo; w: SeatWay; onRecord: () => vo
         </Chip>
         <Chip sm>{w.s.member ? "On Merlin" : w.s.name ? "Not on Merlin yet" : w.s.holder === "company" ? "Opens with the company" : "Who it is: 1 credit"}</Chip>
       </span>
-      <span className="m-small cvp-yours">{w.line}</span>
       <HolderReach i={i} s={w.s} compact />
       <span className="cvp-acts">
         <HolderAct i={i} w={w} onRecord={onRecord} />
@@ -636,7 +635,7 @@ export function SeatWayList({ i, ways, onRecord, max = 3 }: { i: CoInfo; ways: S
           <Ic n="down" />
         </button>
       )}
-      <HowThis>A fractional who held a seat there knows who decides and how they buy. Building that relationship is a way in, and a referral partner later.</HowThis>
+      <HowThis>A fractional who held a seat there knows the decision maker and how they buy. That makes them a warm path, and a referral partner later.</HowThis>
     </div>
   );
 }
@@ -655,7 +654,7 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
             {plural(seats.length, "seat")} on file
           </h2>
           {openRolesApart(openRolesN(i)) && <p className="m-small cvs-roles">{openRolesApart(openRolesN(i))}</p>}
-          <HowThis>Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : "Anyone who worked here can be a way in."}</HowThis>
+          <HowThis>Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : "Tap a name to reach them."}</HowThis>
         </div>
       </div>
       <ul className="m-list cvs-list">
@@ -693,9 +692,7 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
                 </Chip>
               </span>
               <span className="cvs-act">
-                {w ? (
-                  <HolderAct i={i} w={w} onRecord={onRecord} />
-                ) : s.rival && s.name ? (
+                {w ? null : s.rival && s.name ? (
                   <span className="m-small">Their current fractional in your function</span>
                 ) : s.holder === "nobody" && !s.you && !i.c.hidden ? (
                   <button type="button" className="m-give sm" onClick={onRecord} title="Know who held it? Adding them earns a credit.">

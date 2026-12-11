@@ -11,7 +11,7 @@ import { memo, useState, type ReactNode } from "react";
 import { IconChevron } from "../../ui/shared";
 import { SortHeader, type Sorter } from "../../ui/sortable";
 import type { RecordType, Row, SortKey } from "../model";
-import type { ColumnDef } from "./columns";
+import { allBlank, type ColumnDef } from "./columns";
 import { companyCell, personCell, seatCell } from "./cells";
 import { FillRow } from "./FillRow";
 
@@ -89,7 +89,12 @@ const WbRow = memo(function WbRow({ r, n, type, cols, mine, on, onPick, onOpen, 
   );
 });
 
-export function Workbench({ type, rows, cols, mine, selected, onPick, onPickAll, onOpen, sort, onSort, sorter, onAddColumn, hero, fillNote, fresh, start = 0, cell, rowClass, canPick }: WorkbenchProps) {
+export function Workbench({ type, rows, cols: picked, mine, selected, onPick, onPickAll, onOpen, sort, onSort, sorter, onAddColumn, hero, fillNote, fresh, start = 0, cell, rowClass, canPick }: WorkbenchProps) {
+  // A column where every row in view says the same placeholder is left out, and one line says which (owner audit 2026-12-11).
+  const hidden = picked.filter((c) => allBlank(c, rows));
+  const cols = hidden.length ? picked.filter((c) => !hidden.includes(c)) : picked;
+  // "+1" once on the screen: one line over the table, never on every empty cell (the add buttons show it on hover).
+  const earns = rows.length > 0 && cols.some((c) => !c.blank && rows.some((r) => c.fill(r) === "empty"));
   const pickRows = canPick ? rows.filter(canPick) : rows;
   const all = pickRows.length > 0 && pickRows.every((r) => selected.has(r.key));
   const some = !all && pickRows.some((r) => selected.has(r.key));
@@ -97,7 +102,13 @@ export function Workbench({ type, rows, cols, mine, selected, onPick, onPickAll,
   // How full each column is: behind "How this works", never a row of percentages over every table (messaging audit M33).
   const [fill, setFill] = useState(false);
   return (
-    <div className="wb-scroll">
+    <div className="wb-scroll" data-earn-line={earns ? "1" : undefined}>
+      {hidden.length || earns ? (
+        <p className="wb-lead">
+          {earns ? <span className="wb-lead-earn">+1 credit for each fact you add.</span> : null}
+          {hidden.length ? <span data-hidden-cols>{`${hidden.map((c) => c.label).join(", ")}: none in view yet.`}</span> : null}
+        </p>
+      ) : null}
       <table className={`wb-table wb-table-${type}`} style={{ minWidth }}>
         <colgroup>
           <col style={{ width: 40 }} />
