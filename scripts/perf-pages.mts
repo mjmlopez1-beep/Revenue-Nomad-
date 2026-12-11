@@ -52,7 +52,7 @@ const NET = { offline: false, downloadThroughput: (20 * 1024 * 1024) / 8, upload
 export const PAGES: { name: string; url: string; nav: string; ready: string }[] = [
   { name: "Home", url: "/", nav: "today", ready: "Your path to your next client|Your map|hiring for" },
   { name: "Crystal Ball", url: "/?p=radar", nav: "radar", ready: "compan(y|ies) showing early signals" },
-  { name: "Find", url: "/?p=find", nav: "find", ready: "compan(y|ies) found" },
+  { name: "Find", url: "/?p=find", nav: "find", ready: "of [\\d,]+ compan(y|ies)" },
   { name: "Target Companies", url: "/?p=table", nav: "companies", ready: "hiring for your expertise or fits? well|No opportunities yet|you could talk to" },
   { name: "Warm Paths", url: "/?p=warm", nav: "warm", ready: "ha(ve|s) a warm path|warm paths? wait|No warm paths" },
   { name: "People", url: "/?v=all&t=people", nav: "people", ready: "[0-9,]+ of [0-9,]+ (people|person)" },

@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Find (Find.dc.html): where a member builds a list. A kind switcher (Companies, People, Seats, Open
- * roles, Fractionals), Ask Merlin in a pane (lib/ask.ts rules), quick filters and the full filter
- * browser with a live count on every value from the member's own table, a preview that spends
+ * Find: where a member builds a list (redesigned 2026-12-11 as a clean search). A kind switcher (Companies,
+ * People, Seats, Open roles, Fractionals, Lookalikes), one full-width search bar that sets the filters
+ * (Ask Merlin, lib/ask.ts rules), quick picks under it, one row with the ideal client and the filters on,
+ * and a Filters drawer with every filter and a live count on every value, full-width results that spend
  * nothing and never shows a locked name, the save step (list name, how many, add data now with its
  * cost per row and the total, the alert), and "one company in mind?": look it up by its full name or
  * website (the find_company rules, app/ui/find.ts), or add it by its website (Add what you know).
@@ -35,7 +36,7 @@ import {
   type CoInfo, type Filters, type Row, type SortKey,
 } from "../model";
 import {
-  HEADS, KIND_LABEL, KIND_TYPE, NOTES, examples, deciderRefs, filterGroups, filtersFromAsk, findRun, fractionalRow, icpLine, icpSplit, icpSplitWords, insideStats, listPlace, nounOf, previewRow, quickGroups, runCompanies, saveCost,
+  HEADS, KIND_LABEL, KIND_TYPE, NOTES, deciderRefs, filterGroups, filtersFromAsk, findRun, fractionalRow, icpLine, icpSplit, icpSplitWords, insideStats, listPlace, nounOf, previewRow, quickGroups, runCompanies, saveCost,
   type FilterValue, type FindKind, type PreviewRow,
 } from "./findModel";
 import { alertWords, kindOfList, listAct, listsOf } from "./lists";
@@ -98,8 +99,6 @@ export function Find(p: FindProps) {
   const [kind, setKind] = useState<FindKind>("companies");
   const [f, setF] = useState<Filters>(() => ({ ...EMPTY_FILTERS, icp: hasIcp }));
   const [step, setStep] = useState<"filter" | "browse" | "lookup" | "save">("filter");
-  // On a phone Ask opens on a tap, so the filters and the preview come first.
-  const [askOpen, setAskOpen] = useState(ui.layout !== "phone");
   const [panel, setPanel] = useState<"" | "saved">("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("best");
@@ -181,7 +180,7 @@ export function Find(p: FindProps) {
     onEscape: () => setStep("filter"),
     tab: "free",
     first: (root) => root.querySelector<HTMLElement>('input[type="text"], input[type="search"], input[type="url"], input:not([type]), textarea'),
-    restore: () => document.querySelector<HTMLElement>(lastStep.current === "browse" ? ".fd-browse" : lastStep.current === "save" ? ".fd-pane-in .m-btn-primary" : ".fd-tbtn"),
+    restore: () => document.querySelector<HTMLElement>(lastStep.current === "browse" ? ".fd-filtersbtn" : lastStep.current === "save" ? ".fd-savebtn" : ".fd-tbtn"),
   });
 
   const kinds = KINDS.map((k) => (
@@ -189,6 +188,12 @@ export function Find(p: FindProps) {
       {KIND_LABEL[k]}
     </button>
   ));
+  const onCount = activeCount(f) + (f.icp && hasIcp ? 1 : 0);
+  const clearAll = () => (setF(clearedFilters({ ...f, icp: false })), setQ(""));
+  const noSeeds = kind === "lookalikes" && !like.length;
+  // The quick picks under the bar: each turns one filter on, with how many of these companies have it (companies only).
+  const stats = run ? insideStats(run.rows, f, p.first, sets.wayIn) : [];
+  const focusBar = () => document.querySelector<HTMLElement>(".fd-search-bar textarea")?.focus();
 
   return (
     <div className="fd">
@@ -197,18 +202,20 @@ export function Find(p: FindProps) {
         <div role="group" aria-label="What to find" className="fd-kinds">
           {kinds}
         </div>
-        <button type="button" className={`m-btn m-btn-secondary m-btn-sm fd-tbtn${step === "lookup" ? " on" : ""}`} aria-pressed={step === "lookup"} onClick={() => setStep(step === "lookup" ? "filter" : "lookup")}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Add a company by its website
-        </button>
-        <button type="button" className={`m-btn m-btn-secondary m-btn-sm fd-tbtn fd-askbtn${askOpen ? " on" : ""}`} aria-pressed={askOpen} onClick={() => setAskOpen(!askOpen)}>
-          Ask Merlin
-        </button>
-        <button type="button" className="m-btn m-btn-secondary m-btn-sm fd-tbtn" aria-expanded={panel === "saved"} onClick={() => setPanel(panel === "saved" ? "" : "saved")}>
-          Saved searches · {lists.length}
-        </button>
+        <div className="fd-tools">
+          <button type="button" className={`fd-tbtn${step === "lookup" ? " on" : ""}`} aria-pressed={step === "lookup"} onClick={() => setStep(step === "lookup" ? "filter" : "lookup")}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Add a company by its website
+          </button>
+          <button type="button" className="fd-tbtn fd-askbtn" onClick={focusBar}>
+            Ask Merlin
+          </button>
+          <button type="button" className="fd-tbtn" aria-expanded={panel === "saved"} onClick={() => setPanel(panel === "saved" ? "" : "saved")}>
+            Saved searches · {lists.length}
+          </button>
+        </div>
       </div>
 
       {panel === "saved" && <SavedPanel onClose={() => setPanel("")} me={me} emailOn={!!p.emailOn} openList={(v) => (setPanel(""), p.openList(v))} onKeep={() => (setPanel(""), setStep("save"))} openAgent={() => p.openPage("integrations")} />}
@@ -216,15 +223,10 @@ export function Find(p: FindProps) {
       {p.first && p.stripOn && (
         <div role="note" className="fd-strip">
           <span>
-            <strong>Find is where you build a list.</strong> Describe who you want or pick filters, check the preview, then save it. Nothing is spent here
-            {me.proOpens ? `, and opening a company is free on your plan, up to ${me.proOpens.of} a day.` : `. Opening a company is ${COMPANY_PRICE} credits.`}
+            <strong>Describe who you want, check the list, then save it.</strong> Nothing is spent here
+            {me.proOpens ? `. Opening a company is free on your plan, up to ${me.proOpens.of} a day.` : `. Opening a company is ${COMPANY_PRICE} credits.`}
           </span>
-          <button
-            type="button"
-            aria-label="Dismiss"
-            className="fd-x"
-            onClick={p.onStripOff}
-          >
+          <button type="button" aria-label="Dismiss" className="fd-x" onClick={p.onStripOff}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden>
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
@@ -232,82 +234,118 @@ export function Find(p: FindProps) {
         </div>
       )}
 
-      <div className="fd-body">
-        {askOpen && (
-          <aside aria-label="Ask Merlin" className="fd-ask">
-            <div className="fd-ask-h">
-              <strong>Describe who you&apos;re looking for</strong>
-              <span>Merlin sets the filters. You can see and change every one.</span>
-            </div>
-            <AskBar
-              key={askText}
-              variant="pane"
-              rows={4}
-              label="Your words"
-              initial={askText}
-              placeholder={p.first ? "SaaS companies of 11 to 500 people with no fractional sales leader yet" : "SaaS companies under 500 people that hired a fractional sales leader and are hiring again"}
-              vocab={vocab}
-              onGo={applyPlan}
-              suggestionsLabel={p.first && me.function ? `Three to start with, written for a fractional ${me.function} leader` : "Try one of these"}
-              suggestions={examples(me, p.first)}
-            />
-            <button type="button" className="fd-likebtn" aria-pressed={kind === "lookalikes"} onClick={() => (setKind("lookalikes"), setStep("filter"))}>
-              Find more like my past clients
+      <section aria-label="Search" className="fd-top">
+        <div className="fd-search-bar">
+          <svg className="fd-search-ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+          <AskBar
+            key={askText}
+            variant="bar"
+            rows={1}
+            goLabel="Search"
+            label="Describe the companies you want"
+            initial={askText}
+            placeholder={ui.layout === "phone" ? "Describe the companies you want" : "Describe the companies you want, like SaaS under 500 people hiring a sales leader"}
+            vocab={vocab}
+            onGo={applyPlan}
+          />
+        </div>
+        <div role="group" aria-label="Quick picks" className="fd-sugs">
+          {stats.map((t) => (
+            <button key={t.key} type="button" aria-pressed={t.on} aria-busy={t.n === null} disabled={t.n === null && !t.on} data-stat={t.key} className={`fd-sug${t.on ? " on" : ""}`} onClick={() => setF(t.flip(f))}>
+              <span>{t.short}</span>
+              {kind === "companies" && <span className="fd-sug-n">{t.on ? found.toLocaleString("en-US") : <Count n={t.n} />}</span>}
             </button>
-          </aside>
-        )}
-
-        <section ref={paneRef} aria-label={step === "filter" ? "Filters" : step === "save" ? "Save the list" : step === "browse" ? "All filters" : "Look up or add a company"} className="fd-pane">
-          {step === "filter" && (
-            <div className="fd-pane-in">
-              <div className="fd-pane-top">
-                <strong>Filters · {activeCount(f) + (f.icp && hasIcp ? 1 : 0)}</strong>
-                <button type="button" className="fd-link" onClick={() => setF(clearedFilters({ ...f, icp: false }))}>
-                  Clear
-                </button>
-              </div>
-              {kind === "lookalikes" ? (
-                <LikePanel
-                  tokens={like}
-                  all={likeAll}
-                  off={traitsOff}
-                  setOff={setTraitsOff}
-                  seeds={seedInfos}
-                  infos={infos}
-                  setSeeds={(ids) => setSeeds(ids)}
-                  isDefault={seeds === null}
-                  where={likeCountryWords(me.icp?.countries)}
-                  onAddSeat={() => ui.openAdd({ mode: "engagement", mine: true })}
-                />
-              ) : (
-                <IcpBox me={me} infos={infos} f={f} setF={setF} first={p.first} onProfile={p.onProfile} />
-              )}
-              {!(kind === "lookalikes" && !like.length) && quick.map((g) => (
-                <div key={g.name} className="fd-group">
-                  <span className="fd-group-h">{g.name.toUpperCase()}</span>
-                  <div className="fd-chips">
-                    {g.items.map((v) => (
-                      <Chip key={v.key} v={v} f={f} setF={setF} />
-                    ))}
-                  </div>
-                </div>
-              ))}
-              {p.first && kind !== "lookalikes" && (
-                <div className="fd-group">
-                  <span className="fd-group-h">YOU</span>
-                  <span className="fd-note">
-                    <button type="button" className="fd-inl" onClick={() => p.openPage("network")}>Connect your network</button> to filter by &ldquo;I know someone there&rdquo;.
-                  </span>
-                </div>
-              )}
-              <ExtraChips f={f} setF={setF} quick={quick.flatMap((g) => g.items.map((v) => v.key))} groups={groups} />
-              {groups.length > 0 && <button type="button" className="m-btn m-btn-secondary fd-browse" onClick={() => setStep("browse")}>
-                Browse all {groups.reduce((n, g) => n + g.filters.length, 0)} filters
-              </button>}
-              <Foot n={found} noun={noun} waiting={p.waiting} onNext={() => setStep("save")} />
-            </div>
+          ))}
+          <button type="button" aria-pressed={kind === "lookalikes"} className={`fd-sug${kind === "lookalikes" ? " on" : ""}`} onClick={() => (setKind(kind === "lookalikes" ? "companies" : "lookalikes"), setStep("filter"))}>
+            <span>Like my past clients</span>
+          </button>
+        </div>
+        <div className="fd-row">
+          {kind !== "lookalikes" && <IcpChip me={me} f={f} setF={setF} onProfile={p.onProfile} />}
+          <OnChips f={f} setF={setF} groups={groups} />
+          <button type="button" className={`m-btn m-btn-secondary fd-filtersbtn fd-browse${step === "browse" ? " on" : ""}`} aria-expanded={step === "browse"} onClick={() => setStep(step === "browse" ? "filter" : "browse")}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+              <path d="M4 6h16M7 12h10M10 18h4" />
+            </svg>
+            Filters
+            {onCount > 0 && <span className="fd-filtersbtn-n">{onCount}</span>}
+          </button>
+          {onCount > 0 && (
+            <button type="button" className="fd-link" onClick={clearAll}>
+              Clear
+            </button>
           )}
-          {step === "browse" && <Browse groups={groups} f={f} setF={setF} onBack={() => setStep("filter")} foot={<Foot n={found} noun={noun} waiting={p.waiting} onNext={() => setStep("save")} />} openRates={() => p.openPage("rates")} />}
+        </div>
+        {kind === "lookalikes" && (
+          <LikePanel
+            tokens={like}
+            all={likeAll}
+            off={traitsOff}
+            setOff={setTraitsOff}
+            seeds={seedInfos}
+            infos={infos}
+            setSeeds={(ids) => setSeeds(ids)}
+            isDefault={seeds === null}
+            where={likeCountryWords(me.icp?.countries)}
+            onAddSeat={() => ui.openAdd({ mode: "engagement", mine: true })}
+          />
+        )}
+      </section>
+
+      <section aria-label="Results" className="fd-prev">
+        <div className="fd-prev-top">
+          <span className="fd-prev-n" role="status" title={split ? icpSplitWords(split) : undefined}>
+            {noSeeds ? "Pick a past client first." : p.waiting || !run ? "Counting the whole table…" : <><b>{Math.min(PREVIEW, found)}</b> of <b>{found.toLocaleString("en-US")}</b> {noun(found).replace(/^[\d,]+ /, "")}</>}
+          </span>
+          <input type="search" aria-label="Search these results" placeholder="Search by name or website" value={q} onChange={(e) => setQ(e.target.value)} className="fd-search" />
+          <label className="fd-sort">
+            <span className="fd-sort-l">Sort</span>
+            <select value={pvSort.state ? "" : sort} onChange={(e) => e.target.value && (pvSort.set(null), setSort(e.target.value as SortKey))}>
+              {pvSort.state && <option value="">By the column you clicked</option>}
+              {sortsFor(KIND_TYPE[kind]).map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="m-btn m-btn-secondary fd-savebtn" disabled={p.waiting || !run || found === 0} onClick={() => setStep("save")}>
+            Save as a list
+          </button>
+        </div>
+        <Preview kind={kind} run={run} me={me} ranked={ranked} store={pvSort} openCompany={p.openCompany} openFractionals={() => p.openPage("fractionals")} onClear={activeCount(f) || q ? clearAll : null} />
+        {/* A next step only for a list with something in it: never "Save the list, then open your first company" at 0. */}
+        {!noSeeds && !(run && found === 0) && <p className="fd-kindnote">{NOTES[kind](p.first, planKind(me))}</p>}
+      </section>
+
+      {step !== "filter" && (
+        <section ref={paneRef} role="dialog" aria-label={step === "save" ? "Save the list" : step === "browse" ? "All filters" : "Look up or add a company"} className="fd-pane fd-drawer">
+          {step === "browse" && (
+            <Browse
+              groups={groups}
+              quick={quick}
+              f={f}
+              setF={setF}
+              me={me}
+              infos={infos}
+              first={p.first}
+              hasIcp={hasIcp}
+              lookalikes={kind === "lookalikes"}
+              onProfile={p.onProfile}
+              openNetwork={() => p.openPage("network")}
+              onClose={() => setStep("filter")}
+              onClear={clearAll}
+              openRates={() => p.openPage("rates")}
+              foot={
+                <button type="button" className="m-btn m-btn-primary fd-primary fd-grow" disabled={p.waiting} onClick={() => setStep("filter")}>
+                  {p.waiting ? "Counting…" : `Show ${noun(found)}`}
+                </button>
+              }
+            />
+          )}
           {step === "lookup" && <Lookup key={lookText} initial={lookText} me={me} onBack={() => setStep("filter")} openCompany={p.openCompany} />}
           {step === "save" && run && (
             <SavePane
@@ -329,51 +367,7 @@ export function Find(p: FindProps) {
             />
           )}
         </section>
-
-        <section aria-label="Preview" className="fd-prev">
-          <div className="fd-prev-top">
-            <strong>Preview</strong>
-            <span className="fd-prev-n" role="status">
-              {kind === "lookalikes" && !like.length ? "Pick a past client first. Nothing is spent here." : p.waiting || !run ? "Counting the whole table…" : <>{Math.min(PREVIEW, found)} of <b>{found.toLocaleString("en-US")}</b> {noun(found).replace(/^[\d,]+ /, "")} found{split ? `: ${icpSplitWords(split)}` : ""} · updates as you filter · nothing is spent yet</>}
-            </span>
-            <input type="search" aria-label="Search these results" placeholder="Search by name, website, industry or function" value={q} onChange={(e) => setQ(e.target.value)} className="fd-search" />
-            <label className="fd-sort">
-              Sort
-              <select value={pvSort.state ? "" : sort} onChange={(e) => e.target.value && (pvSort.set(null), setSort(e.target.value as SortKey))}>
-                {pvSort.state && <option value="">By the column you clicked</option>}
-                {sortsFor(KIND_TYPE[kind]).map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <Preview kind={kind} run={run} me={me} ranked={ranked} store={pvSort} openCompany={p.openCompany} openFractionals={() => p.openPage("fractionals")} onClear={activeCount(f) || q ? () => (setF(clearedFilters({ ...f, icp: false })), setQ("")) : null} />
-          {kind === "lookalikes" && !like.length && <p className="fd-note fd-pad">Pick a past client in the filters column and Merlin lists the companies most like it.</p>}
-          {kind === "companies" && run && found > 0 && (
-            <div className="fd-inside">
-              <span className="fd-inside-h">Inside these {found.toLocaleString("en-US")} companies. Tap one to narrow the list.</span>
-              <div className="fd-stats">
-                {insideStats(run.rows, f, p.first, sets.wayIn).map((t) => (
-                  <button key={t.key} type="button" aria-pressed={t.on} aria-busy={t.n === null} disabled={t.n === null && !t.on} data-stat={t.key} className={`fd-stat${t.on ? " on" : ""}`} onClick={() => setF(t.flip(f))}>
-                    <strong>{t.on ? found.toLocaleString("en-US") : <Count n={t.n} />}</strong>
-                    <span>{t.label}</span>
-                    <em>{t.on ? "Filter on" : "Show only these"}</em>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="fd-kindnote">
-            {/* A next step only for a list with something in it: never "Save the list, then open your first company" at 0. */}
-            {!(run && found === 0) && <span>{NOTES[kind](p.first, planKind(me))}</span>}
-            <button type="button" className="fd-inl" onClick={() => setStep("lookup")}>
-              One company in mind? Look it up, or add it by its website if Merlin does not have it yet.
-            </button>
-          </div>
-        </section>
-      </div>
+      )}
     </div>
   );
 }
@@ -388,151 +382,202 @@ function Chip({ v, f, setF, count }: { v: FilterValue; f: Filters; setF: (f: Fil
   );
 }
 
-/** Filters set in the browser or by Ask that the quick filters don't show: one removable chip each. */
-function ExtraChips({ f, setF, quick, groups }: { f: Filters; setF: (f: Filters) => void; quick: string[]; groups: ReturnType<typeof filterGroups> }) {
-  const extra = groups.flatMap((g) => g.filters.flatMap((d) => d.values.filter((v) => v.on && !quick.includes(v.key) && v.key !== "icp").map((v) => ({ v, label: d.name === v.label ? v.label : `${d.name}: ${v.label}` }))));
-  if (!extra.length) return null;
+const IconX = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);
+
+/** Every filter that is on (set in the drawer, a quick pick or the search bar): one removable chip each. */
+function OnChips({ f, setF, groups }: { f: Filters; setF: (f: Filters) => void; groups: ReturnType<typeof filterGroups> }) {
+  const seen = new Set<string>();
+  const on = groups.flatMap((g) => g.filters.flatMap((d) => d.values.filter((v) => v.on && v.key !== "icp").map((v) => ({ v, label: d.name === v.label ? v.label : `${d.name}: ${v.label}` })))).filter((x) => !seen.has(x.v.key) && !!seen.add(x.v.key));
   return (
-    <div className="fd-group">
-      <span className="fd-group-h">ALSO ON</span>
-      <div className="fd-chips">
-        {extra.map(({ v, label }) => (
-          <button key={v.key} type="button" className="fd-chip on fd-chip-x" aria-label={`Remove the filter ${label}`} onClick={() => setF(v.flip(f))}>
-            <span>{label}</span>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        ))}
-      </div>
-    </div>
+    <>
+      {on.map(({ v, label }) => (
+        <button key={v.key} type="button" className="fd-chip on fd-chip-x" aria-label={`Remove the filter ${label}`} onClick={() => setF(v.flip(f))}>
+          <span>{label}</span>
+          <IconX />
+        </button>
+      ))}
+    </>
   );
 }
 
-function IcpBox({ me, infos, f, setF, first, onProfile }: { me: Me; infos: CoInfo[]; f: Filters; setF: (f: Filters) => void; first: boolean; onProfile: () => void }) {
-  const line = useMemo(() => icpLine(infos, me), [infos, me]);
-  if (icpEmpty(me.icp)) {
+/** The ideal client as one chip: on, the list keeps to it; off, it shows everyone. Edit goes to the profile. */
+function IcpChip({ me, f, setF, onProfile }: { me: Me; f: Filters; setF: (f: Filters) => void; onProfile: () => void }) {
+  if (icpEmpty(me.icp))
     return (
-      <div className="fd-icp">
-        <span>
-          <strong>No ideal client yet.</strong> Say who you want as clients and Find starts from them.
-        </span>
-        <button type="button" className="fd-link" onClick={onProfile}>
-          Set your ideal client
-        </button>
-      </div>
-    );
-  }
-  if (first)
-    return (
-      <div className="fd-icp fd-icp-first">
-        <span>
-          <strong>Set from your ideal client,</strong> as you gave it at sign-up: {icpLabel(me.icp)}.{" "}
-        </span>
-        <button type="button" className="fd-link" onClick={onProfile}>
-          Change your ideal client
-        </button>
-      </div>
+      <button type="button" className="m-btn m-btn-secondary fd-seticp" onClick={onProfile}>
+        Set your ideal client
+      </button>
     );
   return (
-    <div role="group" aria-label="Your ideal client" className="fd-icp">
-      <span>
-        <strong>Your ideal client:</strong> {icpLabel(me.icp)}. {word(line.match, "company fits", "companies fit")}
-        {line.maybe ? `, and ${line.maybe.toLocaleString("en-US")} more might, where a part is not on file.` : "."}
-      </span>
-      <div className="fd-icp-acts">
-        <button type="button" aria-pressed={f.icp} className={`fd-icp-btn${f.icp ? " on" : ""}`} onClick={() => setF({ ...f, icp: !f.icp })}>
-          {f.icp ? "Showing only these. Show everyone" : "Show only these"}
-        </button>
+    <span className="fd-icpwrap">
+      <button type="button" aria-pressed={f.icp} title={icpLabel(me.icp)} className={`fd-icpchip${f.icp ? " on" : ""}`} onClick={() => setF({ ...f, icp: !f.icp })}>
+        <span className="fd-icpbox" aria-hidden>
+          {f.icp && (
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          )}
+        </span>
+        Your ideal client
+      </button>
+      <button type="button" className="fd-link fd-edit" aria-label="Edit your ideal client" onClick={onProfile}>
+        Edit
+      </button>
+    </span>
+  );
+}
+
+/** The ideal client in the drawer: its parts as chips and how many companies fit, never a paragraph. */
+function IcpParts({ me, infos, f, setF, onProfile }: { me: Me; infos: CoInfo[]; f: Filters; setF: (f: Filters) => void; onProfile: () => void }) {
+  const line = useMemo(() => icpLine(infos, me), [infos, me]);
+  const parts = icpLabel(me.icp)
+    .split(" · ")
+    .flatMap((x) => (x.startsWith("sells to ") ? [x] : x.split(", ")))
+    .filter(Boolean);
+  return (
+    <div role="group" aria-label="Your ideal client" className="fd-dgroup">
+      <div className="fd-dgroup-h">
+        <span>Your ideal client</span>
         <button type="button" className="fd-link" onClick={onProfile}>
           Edit
         </button>
       </div>
+      <div className="fd-chips">
+        {parts.map((x) => (
+          <span key={x} className="fd-tag">
+            {x}
+          </span>
+        ))}
+      </div>
+      <div className="fd-icpfoot">
+        <span className="fd-note">
+          {word(line.match, "company fits", "companies fit")}
+          {line.maybe ? `, ${line.maybe.toLocaleString("en-US")} more might` : ""}
+        </span>
+        <button type="button" aria-pressed={f.icp} className={`fd-icpchip${f.icp ? " on" : ""}`} onClick={() => setF({ ...f, icp: !f.icp })}>
+          <span className="fd-icpbox" aria-hidden>
+            {f.icp && (
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+            )}
+          </span>
+          Show only these
+        </button>
+      </div>
     </div>
   );
 }
 
-function Foot({ n, noun, waiting, onNext }: { n: number; noun: (n: number) => string; waiting: boolean; onNext: () => void }) {
-  return (
-    <div className="fd-foot">
-      <span>{waiting ? "Counting…" : noun(n)}</span>
-      <button type="button" className="m-btn m-btn-primary fd-primary" onClick={onNext} disabled={waiting || n === 0}>
-        Continue
-      </button>
-    </div>
-  );
-}
-
-function Browse({ groups, f, setF, onBack, foot, openRates }: { groups: ReturnType<typeof filterGroups>; f: Filters; setF: (f: Filters) => void; onBack: () => void; foot: React.ReactNode; openRates: () => void }) {
-  const [cat, setCat] = useState(0);
-  const g = groups[cat] ?? groups[0];
+/** The Filters drawer: the quick picks first, then every filter on the platform, grouped, each with its live count. */
+function Browse(p: {
+  groups: ReturnType<typeof filterGroups>;
+  quick: { name: string; items: FilterValue[] }[];
+  f: Filters;
+  setF: (f: Filters) => void;
+  me: Me;
+  infos: CoInfo[];
+  first: boolean;
+  hasIcp: boolean;
+  lookalikes: boolean;
+  onProfile: () => void;
+  openNetwork: () => void;
+  onClose: () => void;
+  onClear: () => void;
+  openRates: () => void;
+  foot: React.ReactNode;
+}) {
+  const { groups, f, setF } = p;
   const [open, setOpen] = useState<string>("");
   const total = groups.reduce((n, x) => n + x.filters.length, 0);
-  const on = groups.reduce((n, x) => n + x.filters.reduce((m, d) => m + d.values.filter((v) => v.on).length, 0), 0);
-  if (!g) return null;
-  const openName = open === "" ? g.filters[0]?.name : open;
   return (
     <div className="fd-pane-in">
       <div className="fd-pane-top">
-        <strong>
-          All {total} filters · {on} on
-        </strong>
-        <button type="button" className="fd-link" onClick={onBack}>
-          Back to quick filters
+        <strong>Filters</strong>
+        <button type="button" className="fd-link" onClick={p.onClear}>
+          Clear
+        </button>
+        <button type="button" aria-label="Close the filters" className="fd-x" onClick={p.onClose}>
+          <IconX />
         </button>
       </div>
-      <div role="tablist" aria-label="Filter groups" className="fd-cats">
-        {groups.map((x, k) => (
-          <button key={x.name} type="button" role="tab" aria-selected={k === cat} className={`fd-cat${k === cat ? " on" : ""}`} onClick={() => (setCat(k), setOpen(""))}>
-            {x.name} · {x.filters.length}
-          </button>
+      <div className="fd-dscroll">
+        {p.hasIcp && !p.lookalikes && <IcpParts me={p.me} infos={p.infos} f={f} setF={setF} onProfile={p.onProfile} />}
+        {p.quick.map((g) => (
+          <div key={g.name} className="fd-dgroup">
+            <span className="fd-dgroup-h">{g.name}</span>
+            <div className="fd-chips">
+              {g.items.map((v) => (
+                <Chip key={v.key} v={v} f={f} setF={setF} />
+              ))}
+            </div>
+          </div>
         ))}
-      </div>
-      <div className="fd-acc">
-        {g.filters.map((d) => {
-          const picked = d.values.filter((v) => v.on);
-          const isOpen = d.name === openName;
-          return (
-            <div key={d.name} className="fd-acc-item">
-              <button type="button" aria-expanded={isOpen} className="fd-acc-h" onClick={() => setOpen(isOpen ? "-" : d.name)}>
-                <span className="fd-acc-name">{d.name}</span>
-                <span className={`fd-acc-sum${picked.length ? " on" : ""}`}>{picked.length ? picked.map((v) => v.label).join(", ") : "Any"}</span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
-                </svg>
-              </button>
-              {isOpen && (
-                <div className="fd-acc-body">
-                  <div className="fd-chips">
-                    {d.values.length ? (
-                      d.values.map((v) => <Chip key={v.key} v={v} f={f} setF={setF} count />)
-                    ) : activeCount(f) > 0 || f.icp ? (
-                      // Nothing here matches the filters on now (the counts are of the rows they leave): say 0, and offer the way back.
-                      <span className="fd-zero" data-facet-zero>
-                        <span className="fd-note">0 match the filters on now.</span>
-                        <button type="button" className="fd-outline" onClick={() => setF(activeCount(f) > 0 ? clearedFilters(f) : { ...f, icp: false })}>
-                          {activeCount(f) > 0 ? "Clear filters" : "Show every company, not only your ideal client"}
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="fd-note">Nothing on file for this yet.</span>
+        {p.first && !p.lookalikes && (
+          <div className="fd-dgroup">
+            <span className="fd-dgroup-h">You</span>
+            <span className="fd-note">
+              <button type="button" className="fd-inl" onClick={p.openNetwork}>Connect your network</button> to filter by &ldquo;I know someone there&rdquo;.
+            </span>
+          </div>
+        )}
+        <span className="fd-dall">All {total} filters</span>
+        {groups.map((g) => (
+          <div key={g.name} className="fd-dgroup">
+            <span className="fd-dgroup-h">{g.name}</span>
+            <div className="fd-acc">
+              {g.filters.map((d) => {
+                const picked = d.values.filter((v) => v.on);
+                const id = `${g.name}/${d.name}`;
+                const isOpen = open === id;
+                return (
+                  <div key={d.name} className="fd-acc-item">
+                    <button type="button" aria-expanded={isOpen} className="fd-acc-h" onClick={() => setOpen(isOpen ? "" : id)}>
+                      <span className="fd-acc-name">{d.name}</span>
+                      <span className={`fd-acc-sum${picked.length ? " on" : ""}`}>{picked.length ? picked.map((v) => v.label).join(", ") : "Any"}</span>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d={isOpen ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+                      </svg>
+                    </button>
+                    {isOpen && (
+                      <div className="fd-acc-body">
+                        <div className="fd-chips">
+                          {d.values.length ? (
+                            d.values.map((v) => <Chip key={v.key} v={v} f={f} setF={setF} count />)
+                          ) : activeCount(f) > 0 || f.icp ? (
+                            // Nothing here matches the filters on now (the counts are of the rows they leave): say 0, and offer the way back.
+                            <span className="fd-zero" data-facet-zero>
+                              <span className="fd-note">0 match the filters on now.</span>
+                              <button type="button" className="fd-outline" onClick={() => setF(activeCount(f) > 0 ? clearedFilters(f) : { ...f, icp: false })}>
+                                {activeCount(f) > 0 ? "Clear filters" : "Show every company, not only your ideal client"}
+                              </button>
+                            </span>
+                          ) : (
+                            <span className="fd-note">Nothing on file for this yet.</span>
+                          )}
+                        </div>
+                        {d.hint && <span className="fd-note">{d.hint}</span>}
+                      </div>
                     )}
                   </div>
-                  {d.hint && <span className="fd-note">{d.hint}</span>}
-                </div>
-              )}
+                );
+              })}
             </div>
-          );
-        })}
+          </div>
+        ))}
+        <span className="fd-note">
+          Filters show which seats have a rate or a name on file, never the rate or the name. See what fractionals charge in{" "}
+          <button type="button" className="fd-inl" onClick={p.openRates}>
+            Rate benchmarks
+          </button>
+          .
+        </span>
       </div>
-      <span className="fd-note">
-        Every option shows how many rows have it. Filters show which seats have a rate or a name on file, never the rate or the name. See what fractionals charge in{" "}
-        <button type="button" className="fd-inl" onClick={openRates}>
-          Rate benchmarks
-        </button>
-        .
-      </span>
-      {foot}
+      <div className="fd-foot">{p.foot}</div>
     </div>
   );
 }
@@ -560,7 +605,7 @@ function Lookup({ initial, me, onBack, openCompany }: { initial: string; me: Me;
       <div className="fd-pane-top">
         <strong>One company in mind?</strong>
         <button type="button" className="fd-link" onClick={onBack}>
-          Back to filters
+          Close
         </button>
       </div>
       <span className="fd-note">

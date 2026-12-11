@@ -347,24 +347,24 @@ export function icpSplitWords(x: { fit: number; might: number }): string {
   return x.might ? `${n(x.fit)} fit your ideal client, ${n(x.might)} might (a part is not on file)` : `${x.fit === 1 ? "it fits" : "all fit"} your ideal client`;
 }
 
-/** "Inside these N companies": how many of the rows have each, and the filter each turns on. */
+/** Find's quick picks under the search bar: how many of the rows' companies have each, and the filter each turns on. */
 /**
  * `wayIn`: whether the member's ways in are here yet (Find.tsx `sets.wayIn`). Until they are, that count is null and the
  * page draws it as loading, never "0 you have a way into" that turns into 7 a moment later (QA audit DATA-6). "off": no
  * ways in on this Merlin, so the count is left out.
  */
-export function insideStats(rows: Row[], f: Filters, first: boolean, wayIn: boolean | "off" = true): { key: string; n: number | null; label: string; on: boolean; flip: (x: Filters) => Filters }[] {
+export function insideStats(rows: Row[], f: Filters, first: boolean, wayIn: boolean | "off" = true): { key: string; n: number | null; label: string; short: string; on: boolean; flip: (x: Filters) => Filters }[] {
   const cos = new Map<string, Row>();
   for (const r of rows) if (!cos.has(r.i.c.id)) cos.set(r.i.c.id, r);
   const list = [...cos.values()];
   const count = (t: (r: Row) => boolean) => list.filter(t).length;
-  const sig = (k: SignalKey, label: string) => ({ key: k, n: count(signalTest(k)), label, on: f[k], flip: (x: Filters) => ({ ...x, [k]: !x[k] }) });
+  const sig = (k: SignalKey, label: string, short: string) => ({ key: k, n: count(signalTest(k)), label, short, on: f[k], flip: (x: Filters) => ({ ...x, [k]: !x[k] }) });
   const ended = endedTest(3, f.fn);
   return [
-    sig("hiringNow", "hiring a fractional now"),
-    { key: "ended", n: count(ended), label: "had a seat end in the last 90 days", on: f.endedWithin === 3, flip: (x: Filters) => ({ ...x, endedWithin: x.endedWithin === 3 ? 0 : 3 }) },
-    sig("repeatHirer", "are repeat hirers"),
-    ...(first ? [{ key: "opened", n: count(signalTest("opened")), label: "you opened", on: f.opened, flip: (x: Filters) => ({ ...x, opened: !x.opened }) }] : wayIn === "off" ? [] : [wayIn ? sig("wayIn", "you have a way into") : { ...sig("wayIn", "you have a way into"), n: null }]),
+    sig("hiringNow", "hiring a fractional now", "Hiring a fractional now"),
+    { key: "ended", n: count(ended), label: "had a seat end in the last 90 days", short: "Seat ended in 90 days", on: f.endedWithin === 3, flip: (x: Filters) => ({ ...x, endedWithin: x.endedWithin === 3 ? 0 : 3 }) },
+    sig("repeatHirer", "are repeat hirers", "Repeat hirers"),
+    ...(first ? [{ key: "opened", n: count(signalTest("opened")), label: "you opened", short: "You opened", on: f.opened, flip: (x: Filters) => ({ ...x, opened: !x.opened }) }] : wayIn === "off" ? [] : [wayIn ? sig("wayIn", "you have a way into", "You have a way in") : { ...sig("wayIn", "you have a way into", "You have a way in"), n: null }]),
   ];
 }
 

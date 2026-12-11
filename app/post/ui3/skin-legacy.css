@@ -440,17 +440,8 @@ html[data-skin="merlin"] .ev-upg-tick { background: #e7ede8; }
 /* app/post/find/find.css */
 html[data-skin="merlin"] .fd-kinds { background: #ecefed; }
 html[data-skin="merlin"] .fd-kind.on { background: var(--surface); color: var(--ink); }
-html[data-skin="merlin"] .fd-tbtn { border: 1px solid var(--line-strong); background: var(--surface); }
-html[data-skin="merlin"] .fd .fd-tbtn.on { border-color: #b9c7bf; background: #e7ede8; color: var(--pine); }
 html[data-skin="merlin"] .fd-strip { background: #f5f7f6; }
-html[data-skin="merlin"] .fd-ask { background: #f5f7f6; }
-html[data-skin="merlin"] .fd-icp { background: #f5f7f6; }
-html[data-skin="merlin"] .fd-icp-first { background: #e7ede8; border-color: #b9c7bf; }
-html[data-skin="merlin"] .fd-icp-btn { border: 1px solid var(--pine); background: var(--surface); }
-html[data-skin="merlin"] .fd-icp-btn.on { border-color: #b9c7bf; background: #e7ede8; }
 html[data-skin="merlin"] .fd-chip.on { border-color: var(--pine); background: var(--pine); color: #fff; }
-html[data-skin="merlin"] .fd-cat { border: 1px solid var(--line); background: var(--surface); }
-html[data-skin="merlin"] .fd-cat.on { border-color: #b9c7bf; background: #e7ede8; color: var(--pine); }
 html[data-skin="merlin"] .fd-acc-item { border-bottom: 1px solid #ecefed; }
 html[data-skin="merlin"] .fd-acc-item:last-child { border-bottom: 0; }
 html[data-skin="merlin"] .fd-acc-sum.on { color: var(--pine); }
@@ -470,10 +461,6 @@ html[data-skin="merlin"] .fd-grow-r { border-bottom: 1px solid #ecefed; }
 html[data-skin="merlin"] .fd-pill { background: #ecefed; }
 html[data-skin="merlin"] .fd-pill.mint { background: #e7ede8; border: 1px solid #b9c7bf; }
 html[data-skin="merlin"] .fd-pill.lock { background: var(--surface); border: 1px solid var(--pine); }
-html[data-skin="merlin"] .fd-stat { border: 1px solid var(--line); background: var(--surface); }
-html[data-skin="merlin"] .fd-stat.on { border-color: #b9c7bf; background: #e7ede8; }
-html[data-skin="merlin"] .fd-likebtn { border: 1px solid var(--pine); background: var(--surface); }
-html[data-skin="merlin"] .fd-likebtn[aria-pressed="true"] { background: #e7ede8; border-color: #b9c7bf; }
 html[data-skin="merlin"] .fd-like { background: #e7ede8; border: 1px solid #b9c7bf; }
 
 /* app/post/fractionals.css */
