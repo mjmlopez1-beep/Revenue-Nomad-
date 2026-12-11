@@ -193,7 +193,7 @@ export function Ui3Home() {
   ].filter(Boolean);
   const ledeText = lede.length ? `${lede.join(", and ")}.`.replace(/^./, (x) => x.toUpperCase()) : todoN ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.` : "Your lists and your Crystal Ball are below.";
 
-  const firstMoveProps = { lead, loading: leadLoading, first: pipeFirst, done: !lead && (wire?.month ?? 0) > 0 && newN > 0, wire, onWire: setAfter, onClaude: hp.onClaude };
+  const firstMoveProps = { lead, loading: leadLoading, first: pipeFirst, done: !lead && (wire?.month ?? 0) > 0 && newN > 0, wire, onWire: setAfter, onClaude: hp.onClaude, talkN: opps.length };
   /** The journey's next step is Pick your first target: Home's first move goes inside it, and today's other moves wait. */
   // Only a company to start with (or one on its way): with none, the step keeps its own button and the card stays apart.
   const firstInStep = !me.plan?.afterTrial && c.start.journey.next?.key === "pipeline" && (!!lead || leadLoading);

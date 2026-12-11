@@ -56,8 +56,10 @@ export interface HomeMove {
   i: CoInfo;
 }
 
-export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }: {
+export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude, talkN = 0 }: {
   lead: HomeMove | null;
+  /** Home's "companies to talk to" (Target Companies' opportunities, useTargets): with some, the empty move never says none fits. */
+  talkN?: number;
   /** The day's numbers aren't here yet. */
   loading: boolean;
   /** Nothing in their pipeline yet: "Your first move". */
@@ -111,7 +113,8 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
       <section className="m-panel m-tabbed h-first empty" aria-labelledby="h-first">
         <p className="m-eyebrow tab">{first ? "Your first move" : "Your best move today"}</p>
         <h2 className="m-h3" id="h-first">
-          {`No company fits your ideal client${fn ? ` and ${fn}` : ""} today.`}
+          {/* Owner audit 2026-12-11: never "no company fits" beside Home's own count of companies to talk to. */}
+          {talkN > 0 ? `Nothing new at your ${talkN} ${talkN === 1 ? "company" : "companies"} to talk to today.` : `No company fits your ideal client${fn ? ` and ${fn}` : ""} today.`}
         </h2>
         <p className="m-sub">{a.line}</p>
         <div className="nm-acts">
