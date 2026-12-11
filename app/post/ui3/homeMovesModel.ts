@@ -51,8 +51,8 @@ export function noteReach(f: NoteFacts | null, m: Pick<Move, "do" | "way">, own?
 export function findEmailWords(first: string, reach: "locked" | "none"): { label: string; why: string } {
   const who = first.trim() || "them";
   return reach === "locked"
-    ? { label: `See ${who === "them" ? "their" : `${who}'s`} email`, why: `${who === "them" ? "Their" : `${who}'s`} email is on Merlin, 1 credit to see. Your note is drafted and goes once you have it.` }
-    : { label: `Find ${who === "them" ? "their" : `${who}'s`} email`, why: `No email on file for ${who} yet. Your note is drafted and goes once you find it.` };
+    ? { label: `See ${who === "them" ? "their" : `${who}'s`} email`, why: `${who === "them" ? "Their" : `${who}'s`} email is on Merlin, 1 credit to see.` }
+    : { label: `Find ${who === "them" ? "their" : `${who}'s`} email`, why: `No email on file for ${who} yet. Your note is drafted.` };
 }
 
 /** The one action that creates value when no company fits yet: the first Getting started step not done of these three. */

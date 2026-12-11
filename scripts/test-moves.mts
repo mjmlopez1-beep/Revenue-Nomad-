@@ -771,7 +771,11 @@ async function main() {
   check("Morgan's two people are from Google (her calendar), and Home still names them", googled.length === 2 && same(googled.map((m) => m.id), [P.harb, P.lark]) && larkApp.title === "Message Dana" && larkApp.way.kind === "know" && larkApp.way.person.name === "Dana Whitfield" && (await todayView(MOR))!.moves!.list.find((w) => w.id === P.lark)!.know!.name === "Dana Whitfield");
   // SHOW=1: print one such move as the connector answers it.
   if (process.env.SHOW) console.log(JSON.stringify(tm.moves.find((m) => m.company_id === P.lark), null, 1));
-  const raw = JSON.stringify(tm);
+  // An open role's listed date at another company is Merlin's own fact about that role. The seed's dates move with the
+  // clock, so on some days one falls on the day a person was last met (the 12th, two months back): that field is left
+  // out of the search at companies where the member's way in is not a Google person. Everything else is searched.
+  const googledAt = new Set(googled.map((m) => m.id));
+  const raw = JSON.stringify({ ...tm, moves: tm.moves.map((m) => { const w = m.way_in as { kind?: string; listed?: string } | undefined; return !googledAt.has(String(m.company_id)) && w?.kind === "an open role" && w.listed ? { ...m, way_in: { ...w, listed: undefined } } : m; }) });
   const theirs =googled.flatMap((m) => (m.way.kind === "know" ? [m.way.person] : []));
   const personWords = [
     ...theirs.flatMap((p) => [p.name, ...p.name.split(" "), p.title ?? "", p.last ?? "", M.knowLine(p), M.sinceMonth(p.last) ?? "", M.lastMetWords(p.last) ?? "", `${p.meetings} meeting`]),

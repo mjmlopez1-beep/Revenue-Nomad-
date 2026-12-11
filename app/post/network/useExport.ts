@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import type { ExportAnswer, ExportPayload, ExportView } from "@/lib/linkedin/types";
 import { errorText } from "../../ui/shared";
-import { loadPaths, loadKnown } from "./usePaths";
+import { loadPaths, loadKnown, tableOwed } from "./usePaths";
 
 type Snap = { answer: ExportAnswer | null; failed: boolean };
 let snap: Snap = { answer: null, failed: false };
@@ -42,6 +42,7 @@ export async function exportAct(body: Op): Promise<{ message?: string; error?: s
     if (r.ok && (body.op === "import" || body.op === "remove")) {
       void loadPaths(true);
       void loadKnown(true);
+      tableOwed();
     }
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {

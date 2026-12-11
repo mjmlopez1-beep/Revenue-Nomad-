@@ -835,6 +835,16 @@ function App({ start: drawn = null, beta = false, landing = null, look = null }:
     })();
   }, [load, toast]);
 
+  // The member's own file or set-aside people changed (app/post/network/usePaths.ts tableOwed): a warm path opens or
+  // locks companies, so the table is read again at once and a company the file opened never still shows locked.
+  useEffect(() => {
+    const owed = () => {
+      if (loaded.current) sync();
+    };
+    window.addEventListener("merlin:paths-changed", owed);
+    return () => window.removeEventListener("merlin:paths-changed", owed);
+  }, [sync]);
+
   // A tab that comes back after a minute away reloads, so it never shows credits or locks another tab already changed.
   useEffect(() => {
     const back = () => {

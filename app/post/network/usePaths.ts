@@ -47,6 +47,15 @@ export function loadPaths(force = false): Promise<void> {
 const changed = new Set<() => void>();
 export const onPathsChanged = (f: () => void) => (changed.add(f), () => void changed.delete(f));
 
+/**
+ * The member's own file or set-aside people changed, and with them which companies a warm path opens (lib/paths/opens.ts):
+ * the table is owed again, so a company the file just opened shows open at once, never locked until the next visit.
+ * app/Root.tsx listens for this event by its name (it does not load this module).
+ */
+export const tableOwed = () => {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("merlin:paths-changed"));
+};
+
 export async function pathsAct(op: "import" | "delete" | "importCsv" | "deleteCsv", csv?: string): Promise<{ message?: string; error?: string; view?: PathsAnswer }> {
   try {
     const r = await fetch("/api/paths", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(op === "import" || op === "importCsv" ? { op, csv } : { op }) });
@@ -55,6 +64,7 @@ export async function pathsAct(op: "import" | "delete" | "importCsv" | "deleteCs
     if (r.ok) {
       void loadKnown(true);
       changed.forEach((f) => f());
+      tableOwed();
     }
     return r.ok ? { message: j.message, view: j.view } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
@@ -178,7 +188,10 @@ export async function awayAct(key: string, on: boolean): Promise<{ message?: str
     const r = await fetch("/api/paths", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "away", key, on }) });
     const j = (await r.json().catch(() => ({}))) as { known?: KnownView | { on: false }; message?: string; error?: string };
     if (j.known && "people" in j.known) kset({ known: j.known });
-    if (r.ok) void loadPaths(true);
+    if (r.ok) {
+      void loadPaths(true);
+      tableOwed();
+    }
     return r.ok ? { message: j.message } : { error: errorText(r.status, j.error, "That didn't go through. Try again.") };
   } catch {
     return { error: "Merlin couldn't be reached. Check your connection and try again." };

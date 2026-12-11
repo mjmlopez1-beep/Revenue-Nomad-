@@ -102,7 +102,15 @@ try {
   check("one profile link at two companies: the name in the file settles it", P.linkMatch(w, "jo-ray-1", "mem_x", "jo ray")?.companyId === "c_a");
   check("the same link with no name, or a name on neither record: no company is guessed", P.linkMatch(w, "jo-ray-1", "mem_x")?.companyId === null && P.linkMatch(w, "jo-ray-1", "mem_x", "sam lee")?.companyId === null);
   check("no profile link match: nothing, whatever the name", P.linkMatch(w, "someone-else", "mem_x", "jo ray") === null);
-  check("the import passes the row's name with its link", /linkMatch\(w, r\.u, m\.id, personKey\(name\) \?\? undefined\)/.test(code("lib/paths/index.ts")));
+  // The import places each row in lib/paths/place.ts placeConnection now (the warm-open rule reads the same placing), so it is asked directly.
+  const PL = await import("../lib/paths/place.ts");
+  const dir0 = { byDomain: new Map(), byName: new Map(), byOrg: new Map() } as never;
+  const placed = (f: string, l: string) => PL.placeConnection(w, dir0, new Set<string>(), "mem_x", { f, l, u: "jo-ray-1" } as never);
+  check(
+    "the import passes the row's name with its link",
+    placed("Jo", "Ray").companyId === "c_a" && placed("Joanna", "Rayburn").companyId === "c_b" && placed("Sam", "Lee").companyId === null && /linkMatch\(w, r\.u, selfId, personKey\(name\) \?\? undefined\)/.test(code("lib/paths/place.ts")) && /placeConnection\(w, dir, own, m\.id, r\)/.test(code("lib/paths/index.ts")),
+    [placed("Jo", "Ray"), placed("Joanna", "Rayburn"), placed("Sam", "Lee")],
+  );
 
   /* ---------- 3. Claude and ChatGPT ---------- */
   console.log("\n3. Claude and ChatGPT");

@@ -397,7 +397,7 @@
   background: var(--surface);
 }
 .in-wait-h {
-  font-size: var(--m-fs-16, 16px);
+  font-size: var(--m-fs-16);
 }
 .in-wait-acts {
   display: flex;

@@ -592,7 +592,8 @@ if (up) {
   const fen = fq.find((x: { name: string }) => x.name === P.fenwick);
   check("the request waits in Pilot metrics for an admin, once per name and company", !!fen && fen.company === "Hotel Fixture Health" && fq.filter((x: { name: string }) => x.name === "Nobody Atall").length === 1, fq);
   r = await ann.act({ type: "names", op: "forgetRemove", id: fen?.id });
-  check("only admins can settle it", r.status === 400, r.json);
+  // An admin-only action answers 403 to a member who is not one (lib/table.ts AdminOnlyError), and changes nothing.
+  check("only admins can settle it", r.status === 403 && /Only admins/.test(String(r.json?.error)) && ((await adm.view()).admin?.names?.forget ?? []).some((x: { id: string }) => x.id === fen?.id), r.json);
   r = await adm.act({ type: "names", op: "forgetRemove", id: fen?.id });
   check("an admin takes it off: the name comes off", r.status === 200 && /came off/.test(r.json?.message ?? "") && (await call("GET", `/api/table/names?t=${claimTok(seat("fx-h1")[1])}`)).json?.seat?.named === false, r.json);
   r = await adm.act({ type: "names", op: "forgetRemove", id: fen?.id });
@@ -629,7 +630,7 @@ if (up) {
   // Bob opened the company, so the name is back free to him (PEERS_FREE).
   check("on again: the name is back", (await adm.view()).admin?.names?.shown === true && seatIn(await bob.view(), "fx-i1")?.cells.operator?.s === "value");
   r = await ann.act({ type: "names", op: "show", on: false });
-  check("only admins can switch it", r.status === 400);
+  check("only admins can switch it", r.status === 403 && (await adm.view()).admin?.names?.shown === true, r.status);
   const exp = await call("GET", "/api/table?export=1", { token: adm.token, ip: adm.ip });
   check("the admin export keeps no name that was taken off, and nothing from the file", exp.status === 200 && !leaksIn(exp.text, [P.rhea, P.sable, P.galatea, P.fenwick, P.ilse, P.yorick, P.ghost]).length, leaksIn(exp.text, [P.rhea, P.sable, P.galatea, P.fenwick, P.ilse, P.yorick, P.ghost]));
   await stopServer();

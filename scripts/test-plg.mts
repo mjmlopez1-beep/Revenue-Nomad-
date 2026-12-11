@@ -290,7 +290,11 @@ async function main() {
       React.createElement(TopBar, { me, query: "", setQuery: () => {}, searchRef: { current: null }, searchBox: () => null, phone: false, brand: false, onCredits: () => {}, creditsRef: { current: null }, onAdd: () => {}, onHome: () => {} } as never),
     );
   const triBar = bar(tri.me);
-  check("on the trial: Close trial · 3 days left · Upgrade, next to the credits", /tp-plan/.test(triBar) && /Close trial · 3 days left Upgrade/.test(text(triBar)) && triBar.indexOf("tp-plan") < triBar.indexOf("tp-credits"), text(triBar).slice(0, 300));
+  // The days left are calendar days from the member's today to the day the trial ends (lib/trialEnd.ts), counted here
+  // on its own: Tia's trial ends in 71 hours, which is 3 days on, or 2 in the first hour after midnight.
+  const calDay = (ms: number) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY; };
+  const triLeft = calDay(t0 + 3 * DAY - HOUR) - calDay(Date.now());
+  check("on the trial: Close trial · 3 days left · Upgrade, next to the credits", /tp-plan/.test(triBar) && (triLeft === 3 || triLeft === 2) && text(triBar).includes(`Close trial · ${triLeft} days left Upgrade`) && triBar.indexOf("tp-plan") < triBar.indexOf("tp-credits"), text(triBar).slice(0, 300));
   const freeBar = bar((await view(FREE)).me);
   check("on Free: Upgrade to Pro", /Upgrade to Pro/.test(text(freeBar)) && /tp-plan-free/.test(freeBar));
   const proBar = bar((await view(PRO)).me);

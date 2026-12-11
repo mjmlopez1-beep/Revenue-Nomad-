@@ -362,7 +362,8 @@ export function Ui3Warm() {
               <h2 className="m-h2" id="wp-g-h">
                 {pastRoutes.length ? "Your own contacts aren't here yet." : "Merlin doesn't know who you know yet."}
               </h2>
-              <p className="m-sub">See who can introduce you. Only you see them.</p>
+              {/* One line under the headline (short cards): on Free it is the payoff, and the connect panel says who sees the file. */}
+              {!freePlan && <p className="m-sub">See who can introduce you. Only you see them.</p>}
               {freePlan && (
                 <p className="m-sub" data-warm-opens>
                   {WARM_OPENS.line}
@@ -388,7 +389,7 @@ export function Ui3Warm() {
               {lockedN ? (
                 <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
               ) : (
-                <span className="m-sub">See who can introduce you. Only you see them.{freePlan ? ` ${WARM_OPENS.line}` : ""}</span>
+                <span className="m-sub">{freePlan ? WARM_OPENS.line : "See who can introduce you. Only you see them."}</span>
               )}
               <div className="nm-acts">
                 <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>

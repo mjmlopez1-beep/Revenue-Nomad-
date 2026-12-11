@@ -153,12 +153,19 @@ async function main() {
     return `${f},${l},${ceo(k).linkedin},${ceo(k).email},${coName(k)},CEO,02 Mar 2025`;
   };
   const FREE = tok(80);
-  await P.importContacts(FREE, ["First Name,Last Name,URL,Email Address,Company,Position,Connected On", row(48), row(42)].join("\n"));
+  // Owner decision 2026-12-10 (lib/paths/opens.ts): a connection who is on Merlin's record at the company opens it on
+  // Free; a row that names only the company opens nothing and stays a count. So: company 48 by its CEO as on file,
+  // company 42 by a made-up person Merlin has no record of there.
+  const stranger = "Quillon,Harrowgate";
+  await P.importContacts(FREE, ["First Name,Last Name,URL,Email Address,Company,Position,Connected On", row(48), `${stranger},,,${coName(42)},Advisor,02 Mar 2025`].join("\n"));
   const wv = (await W.warmView(FREE, Date.now())) as import("../lib/paths/types").WarmView;
-  const lockedIds = ["c_qa48", "c_qa42"].map((id) => T.pubId(id));
-  check("WarmView says which locked companies hold a way in (their ids), as many as it counts", wv.lockedWays >= 1 && (wv.lockedAt ?? []).length === Math.min(wv.lockedWays, 25) && (wv.lockedAt ?? []).every((id) => lockedIds.includes(id)), { lockedWays: wv.lockedWays, lockedAt: wv.lockedAt, want: lockedIds });
+  const [open48, locked42] = ["c_qa48", "c_qa42"].map((id) => T.pubId(id));
+  const fv = await t.buildView(FREE);
+  const coOf = (id: string) => fv.companies.find((c: { id: string }) => c.id === id) as { hidden?: boolean; name?: string } | undefined;
+  check("a connection on Merlin's record at a locked company opens it on Free, named, and it is no longer counted as locked", !!coOf(open48) && !coOf(open48)!.hidden && coOf(open48)!.name === coName(48) && !(wv.lockedAt ?? []).includes(open48), { co: coOf(open48), lockedAt: wv.lockedAt });
+  check("WarmView says which locked companies hold a way in (their ids), as many as it counts", wv.lockedWays === 1 && (wv.lockedAt ?? []).length === Math.min(wv.lockedWays, 25) && (wv.lockedAt ?? [])[0] === locked42 && coOf(locked42)?.hidden === true, { lockedWays: wv.lockedWays, lockedAt: wv.lockedAt, want: [locked42], hidden: coOf(locked42)?.hidden });
   const j = JSON.stringify(wv);
-  check("and never names them or the person (Free)", ![48, 42].some((k) => j.includes(coName(k)) || j.includes(String(ceo(k).name))));
+  check("and never names them or the person (Free)", !j.includes(coName(42)) && !j.includes("Harrowgate") && !j.includes(String(ceo(42).name)) && coOf(locked42)?.name !== coName(42));
   const warm = src("app/post/ui3/Warm.tsx");
   check("Warm Paths lists them as the plan describes a locked company (coTitle: the trial's name, Free's facts) with one action to open them", /export function LockedWays/.test(warm) && /<b>\{coTitle\(i\)\}<\/b>/.test(warm) && /ui\.unlockMany\(/.test(warm) && /`Open \$\{short \? "" : "all "\}\$\{take\.length\} free`/.test(warm));
   check('Target Companies counts them under "Warm ways in"', /f: \(r\) => isWarm\(r\.warm\) \|\| r\.lockedWay/.test(src("app/post/ui3/Targets.tsx")) && /lockedWay: lockedAt\.has\(b\.i\.c\.id\) && !!b\.i\.c\.hidden/.test(src("app/post/ui3/targetsModel.ts")));

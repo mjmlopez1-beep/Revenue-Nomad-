@@ -30,16 +30,21 @@ export function GrowTile({ preload }: { preload?: Tile }) {
     <section className="m-panel gt" aria-label={t.words.line} data-grow-tile>
       <h2 className="gt-h">{t.words.head}</h2>
       {t.words.why && <p className="gt-why">{t.words.why}</p>}
-      <div className="gt-row">
-        <div>
+      {/* The counts are a list of numbers with their units, marked as the map marks its own (GrowMap's gm-stats): not lines of the card. */}
+      <div className="gt-row" role="list" data-tile-counts>
+        <div role="listitem">
           <b>{k.fractionals.toLocaleString("en-US")}</b>
           <span>{t.words.fr}</span>
         </div>
-        <div>
+        <div role="listitem">
           <b>{k.paths.toLocaleString("en-US")}</b>
           <span>{t.words.paths}</span>
         </div>
-        {t.words.week && <span className="gt-up">{t.words.week}</span>}
+        {t.words.week && (
+          <span className="gt-up" role="listitem">
+            {t.words.week}
+          </span>
+        )}
       </div>
       {t.words.layers && (
         <p className="gt-layers" data-tile-layers>

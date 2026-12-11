@@ -230,9 +230,10 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude }
         <p className="hf-do" id={`cap-${m.id}`}>
           <b>{cappedCount(me.proOpens?.of)}</b>
         </p>
-      ) : m.why ? (
+      ) : m.why && !noEmail ? (
         <p className="hf-why">{m.why}</p>
       ) : null}
+      {/* A note with nowhere to go yet: that one line takes the place of the why (short cards: one line, 12 words or fewer). */}
       {noEmail ? (
         <p className="hf-do" data-no-email>
           {noEmail.why}
