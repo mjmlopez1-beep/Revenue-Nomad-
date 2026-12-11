@@ -6,8 +6,8 @@
  * set (each one comes off with a tap) and the words it skipped. Go hands the plan to the page, which
  * puts it in its normal interface (Find's filters, a page), so every part stays editable there.
  *
- * Used on Home (a textarea and Go, with suggestion chips), in Find's Ask pane (its examples) and
- * on the Companies workbench's Ask row (one line and Go, "line").
+ * Used on Home (a textarea and Go, with suggestion chips), as Find's search bar (one big line and
+ * Search, "bar") and on the Companies workbench's Ask row (one line and Go, "line").
  * Nothing here spends a credit or calls the server: the AI path (POST /api/ask) is the page's to
  * offer, and its answer comes back as the same plan.
  */
@@ -40,8 +40,11 @@ export function AskBar({
   onGo: (plan: AskPlan, text: string) => void;
   goLabel?: string;
   rows?: number;
-  /** "home": the box, Go beside it, chips under. "pane": Find's narrow column, examples as full-width buttons. "line": one line and Go, its label for screen readers. */
-  variant?: "home" | "pane" | "line";
+  /**
+   * "home": the box, Go beside it, chips under. "pane": a narrow column, examples as full-width buttons. "line": one line and Go,
+   * its label for screen readers. "bar": Find's search bar, one big line and Go; what it sets shows as chips until it is applied.
+   */
+  variant?: "home" | "pane" | "line" | "bar";
   suggestionsLabel?: string;
   initial?: string;
   /** Where the plan lands as this page sees it (the workbench sets a companies list on itself), else the plan's own. */
@@ -62,6 +65,8 @@ export function AskBar({
     if (!typed) return;
     onGo(plan, typed);
   };
+  // The bar: once its words are applied (the page remounts it with them), the page's own chips say what is set.
+  const applied = variant === "bar" && typed === initial.replace(/\s+/g, " ").trim();
   const drop = (cid: string) => setOff((o) => ({ text: typed, ids: o.text === typed ? [...o.ids, cid] : [cid] }));
 
   return (
@@ -83,7 +88,7 @@ export function AskBar({
               go();
             }
           }}
-          aria-describedby={typed ? `${id}-plan` : undefined}
+          aria-describedby={typed && !applied ? `${id}-plan` : undefined}
         />
         {variant !== "pane" && (
           <button type="button" className={`ak-go m-btn ${typed ? "m-btn-primary on" : "m-btn-secondary"}`} onClick={go} disabled={!typed} aria-label={`${goLabel}: ask Merlin`}>
@@ -104,7 +109,34 @@ export function AskBar({
           })}
         </div>
       )}
-      {typed ? (
+      {typed && !applied && variant === "bar" ? (
+        <div className="ak-plan ak-plan-bar" id={`${id}-plan`} role="status">
+          {nothing ? (
+            <p className="ak-skip">Merlin found nothing to set in that. Try a function, an industry, a size, a place or a signal like hiring now.</p>
+          ) : (
+            plan.chips.length > 0 && (
+              <ul className="ak-chips" aria-label="What Merlin sets">
+                <li className="ak-sets">Sets</li>
+                {plan.chips.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" className="ak-chip" onClick={() => drop(c.id)} aria-label={`Take off: ${c.label}`}>
+                      <span>{c.label}</span>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
+                        <path d="M6 6l12 12M18 6L6 18" />
+                      </svg>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
+          {plan.unknown.length > 0 && (
+            <p className="ak-skip">
+              <b>Skipped:</b> {plan.unknown.join(", ")}
+            </p>
+          )}
+        </div>
+      ) : typed && !applied ? (
         <div className="ak-plan" id={`${id}-plan`} role="status">
           <p className="ak-where">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>

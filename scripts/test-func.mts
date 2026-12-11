@@ -383,6 +383,9 @@ async function pages() {
     check("Hiring now lists none of the entry-level jobs, and still lists the leadership roles", hit.length === 0 && JO.leaders.some((x) => t.includes(x)), { hit, len: t.length });
     await p.close();
     const f = await open("/?p=find");
+    // The quick chips live in the Filters drawer (2026-12-11 redesign): open it first.
+    await f.waitForSelector(".fd-filtersbtn", { timeout: 15_000 }).catch(() => {});
+    await f.locator(".fd-filtersbtn").first().click().catch(() => {});
     await f.waitForSelector(".fd-chips", { timeout: 15_000 }).catch(() => {});
     const ft = await f.evaluate(() => [...document.querySelectorAll(".fd-chips")].map((x) => (x as HTMLElement).innerText).join("\n"));
     check("Find's quick chips say the saved ideal client's ranges", ft.includes("51 to 200 people") && ft.includes("$1M to $20M revenue") && !ft.includes("11 to 500 people") && !ft.includes("$5M to $50M revenue"), ft.slice(0, 600));

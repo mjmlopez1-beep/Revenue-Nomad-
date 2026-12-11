@@ -301,7 +301,8 @@ async function named(pg: any, load: (p: string) => Promise<void>, tokens: { tria
   await pg.waitForTimeout(300);
   check("Find, Saved searches: closed when the tab changes", !(await shown(".fd-saved")));
 
-  const allf = pg.locator(".fd-browse").first();
+  // The Filters button under the search bar opens the drawer with every filter (2026-12-11 redesign).
+  const allf = pg.locator(".fd-filtersbtn").first();
   if (await allf.count()) {
     await allf.click();
     await pg.waitForTimeout(350);
@@ -309,7 +310,7 @@ async function named(pg: any, load: (p: string) => Promise<void>, tokens: { tria
     await pg.keyboard.press("Escape");
     await pg.waitForTimeout(300);
     check("Find, All filters: Escape closes it", !(await shown('.fd-pane[aria-label="All filters"]')));
-    check("Find, All filters: focus is back on its button", /all (\d+ )?filters/i.test(await active()), await active());
+    check("Find, All filters: focus is back on its button", /^Filters\b/.test(await active()), await active());
   } else check("Find, All filters: its button is on the page", false);
 
   // Seats: the side panel (UX-1 update), and closed on a tab switch.

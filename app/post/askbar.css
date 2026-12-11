@@ -48,3 +48,20 @@
 .ak-line .ak-row { gap: 8px; flex-wrap: nowrap; }
 .ak-line .ak-text { flex: 1 1 auto; height: 40px; padding: 8px 12px; resize: none; font-size: var(--m-fs-14); line-height: 22px; overflow: hidden; white-space: nowrap; }
 .ak-line .ak-go { height: 44px; padding: 0 16px; font-size: var(--m-fs-14); }
+
+/* Find's search bar ("bar"): one big line with a search icon (Find.tsx draws it), Go at the end, what it sets as chips under it. */
+.ak-bar { position: relative; gap: 8px; }
+.ak-bar .ak-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ak-bar .ak-row { gap: 8px; flex-wrap: nowrap; }
+.ak-bar .ak-text { flex: 1 1 auto; height: 56px; min-height: 56px; box-sizing: border-box; padding: 15px 16px 15px 52px; resize: none; border-radius: 16px; border: 1.5px solid var(--m-line-2, var(--line-input)); background: var(--m-panel, #fff); font-size: var(--m-fs-16); line-height: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: var(--m-sh-1, none); }
+.ak-bar .ak-text:focus { border-color: var(--m-ink, var(--ink)); }
+.ak-bar .ak-row { align-items: center; }
+.ak-bar .ak-go { height: 48px; min-width: 96px; padding: 0 22px; font-size: var(--m-fs-16); }
+.ak-plan-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; }
+.ak-plan-bar .ak-sets { font-size: var(--m-fs-14); font-weight: 700; color: var(--m-ink-2, var(--body-ink)); display: inline-flex; align-items: center; margin-right: 2px; }
+.ak-plan-bar .ak-skip { font-size: var(--m-fs-12); }
+@media (max-width: 599px) {
+  .ak-bar .ak-row { flex-wrap: nowrap; }
+  .ak-bar .ak-text { flex-basis: auto; height: 72px; min-height: 72px; padding: 12px 12px 12px 46px; white-space: normal; font-size: var(--m-fs-14); line-height: 22px; }
+  .ak-bar .ak-go { flex: none; min-width: 0; height: 48px; padding: 0 14px; }
+}
