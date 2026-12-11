@@ -177,7 +177,7 @@ async function main() {
 
   /* ---------- the shell, read as source ---------- */
   const tp = read("app/post/TradingPost.tsx");
-  check("TradingPost loads the new design on its own (a lazy module)", /nextDynamic\(\(\) => import\("\.\/ui3\/Frame"\)/.test(tp));
+  check("TradingPost loads the new design on its own (a lazy module)", /nextDynamic\(\(\) => (retryImport\(\(\) => )?import\("\.\/ui3\/Frame"\)/.test(tp));
   check("the new look's rail, tab bar and More are drawn only without the new design", /navSide && ui2 && !ui3 && \(\s*<Rail/.test(tp) && /!navSide && ui2 && !ui3 && <TabBar2/.test(tp) && /moreOpen && !navSide && ui2 && !ui3 && \(\s*<MoreSheet2/.test(tp));
   check("with it on: the forest nav, the top bar, the phone bar and the tab bar", /navSide && ui3 && <Ui3Frame part="nav"/.test(tp) && /<Ui3Frame part="top"/.test(tp) && /ui3 && !navSide && <Ui3Frame part="mtop"/.test(tp) && /!navSide && ui3 && <Ui3Frame part="tabbar"/.test(tp));
   check("ui3 is only ever on with Me.ui3 and the new look", /const ui3 = ui2 && !!me\.ui3;/.test(tp));
