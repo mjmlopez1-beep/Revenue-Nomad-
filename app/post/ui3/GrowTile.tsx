@@ -2,7 +2,7 @@
 
 /**
  * Home's map tile (lib/grow.ts growTile): "Your map: X fractionals you know, Y warm paths, +N this week", and the
- * warm paths by layer ("12 you know, 5 connected on Merlin, 3 in their line of sight": lib/paths/layers.ts),
+ * warm paths by layer ("12 through someone you know, 5 through a fractional on Merlin": lib/growCore.ts layerLine),
  * with See your map (My Network, where the map comes first) and Invite more fractionals. Real counts only:
  * they go down when a fractional leaves.
  */

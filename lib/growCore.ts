@@ -594,11 +594,16 @@ export function lockedAbout(industry: string | null | undefined, employees: stri
   return i && e ? `${i}, ${e} people` : i ? `${i} company` : e ? `Company of ${e} people` : "A company on Merlin";
 }
 
-/** The layers in a line, only those with any: "25 you know, 12 connected on Merlin, 3 in their line of sight". Held ones count as known. */
+/**
+ * The warm paths by layer, in a line, only the layers with any: "25 through someone you know, 12 through a fractional
+ * on Merlin, 3 in a fractional's line of sight". Each number is warm paths (companies), said as such: never a bare
+ * "712 you know" beside "0 fractionals you know" on Home's tile (owner screenshot audit, 2026-12-11), where the two read
+ * as one count that disagreed. Held ones count as known.
+ */
 export function layerLine(c: Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">> | null | undefined): string | null {
   const whole = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
   const known = whole(c?.known) + whole(c?.held);
-  const parts = [known ? `${num(known)} you know` : "", whole(c?.linked) ? `${num(whole(c?.linked))} connected on Merlin` : "", whole(c?.sight) ? `${num(whole(c?.sight))} in their line of sight` : ""].filter(Boolean);
+  const parts = [known ? `${num(known)} through someone you know` : "", whole(c?.linked) ? `${num(whole(c?.linked))} through a fractional on Merlin` : "", whole(c?.sight) ? `${num(whole(c?.sight))} in a fractional's line of sight` : ""].filter(Boolean);
   return parts.length ? parts.join(", ") : null;
 }
 

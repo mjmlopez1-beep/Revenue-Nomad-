@@ -269,6 +269,9 @@ async function main() {
     check("warm paths: the map's note names the menu's number beside its best 300", /warmLine\(v\.warmCount\.companies\)/.test(rd("app/post/network/WarmPaths.tsx")));
     const G = await import("../lib/growCore");
     const t = G.tileWords({ fractionals: 0, paths: 4, newWeek: 0 });
+    // Owner screenshot audit 2026-12-11: "0 fractionals you know" beside "712 you know". The layers are warm paths and say so.
+    const lay = G.layerLine({ known: 712, linked: 0, sight: 0, held: 0 });
+    check("fractionals: the tile's layer line counts warm paths by who opens them, never a second bare 'you know' count", lay === "712 through someone you know" && !/^\d[\d,]* you know\b/.test(lay ?? "") && G.layerLine({ known: 2, linked: 3, sight: 1 }) === "2 through someone you know, 3 through a fractional on Merlin, 1 in a fractional's line of sight", lay);
     check("fractionals: Home's map counts the ones on Merlin, and says so", t.fr === "fractionals you know on Merlin" && /0 fractionals you know on Merlin/.test(t.line) && /fractionals you know on Merlin/.test(rd("app/post/ui3/GrowMap.tsx")), t);
   }
   {
