@@ -5,29 +5,31 @@ import { PageShell } from "./frames";
 
 import { Failed } from "../states";
 /**
- * Warm Paths in the new design (find-design/v5): the relationship graph is the hero. Pick a company
- * (the ones with a way in through someone, warmest first), see "Start with Dana" and Merlin's best
- * routes drawn (each link weighted by its relationship band, never a score; hover a person for their
- * route, pick the other route to switch), then each step of the route, and Request an intro: the
- * drafted note of the route's first step (Merlin's own words for it, in the member's voice), opened
- * in their mail or copied, and the route kept as their plan. Nothing is sent from here. No odds, no
- * timelines.
+ * Warm Paths in the new design: one page with one outcome, the member picks a company they can get into and acts on it
+ * (owner, 2026-12-11: My Network and Warm Paths were two pages doing the same thing; ?p=network opens this page now).
  *
- * Everything Warm paths does today (the map and list of every company's way in, its filters and
- * sources, the step-by-step plan with No reply yet and Can't help) is one click away.
+ *   home   the first view (Network.tsx WarmHome): the network strip, Your strongest warm paths with See all, the warm
+ *          paths at locked companies (LockedWays, below), the past fractionals Merlin knows while there is no warm path,
+ *          and People you know (N), closed.
+ *   path   one company's way in, opened from a company ("Find my warmest introduction"), Home, the pipeline or ?w=: the
+ *          relationship graph is the hero. "Start with Dana" and Merlin's best routes drawn (each link weighted by its
+ *          relationship band, never a score; hover a person for their route, pick the other route to switch), then each
+ *          step of the route, and Request an intro: the drafted note of the route's first step (Merlin's own words for it,
+ *          in the member's voice), opened in their mail or copied, and the route kept as their plan. Nothing is sent from
+ *          here. No odds, no timelines.
+ *   all    Every way in (network/WarmPaths.tsx): every company that fits, warm or not, its map, filters and sources.
+ *   plan   the step-by-step plan with No reply yet and Can't help (network/Ways.tsx).
  */
 import { cappedCount } from "@/lib/priceWords";
 import { HowThis } from "../HowThis";
-import { useSkinArt } from "./skinArt";
-import { BallArt } from "../ball";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import { LOCKED_WAYS_WHY, WARM_OPENS, routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
+import { LOCKED_WAYS_WHY, routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
 import { PATH_LEVEL_HINT, PATH_LEVEL_WORDS, routeLabel, routeLevel, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
 import { useClayTarget, useRecipientEmail } from "../recipient";
-import { loadKnown, useKnown, usePaths } from "../network/usePaths";
+import { loadKnown, usePaths } from "../network/usePaths";
 import { personDraftKey } from "@/lib/personDrafts";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
 import { useApp } from "../shell/pages";
@@ -42,14 +44,11 @@ import { beforeImportWays } from "./coIntel";
 import { HolderAct } from "./CompanyPeople";
 import { howWords, isGoodFit, mapStateOf, routeLines, type MapState } from "./model";
 import { icpEmpty } from "../model";
-import { ImportPicker } from "./ImportPicker";
-import { warmSourceLine } from "./importModel";
-import { googleAdded } from "../network/googleAdded";
-import { useNetwork } from "../network/useNetwork";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, Wait } from "./parts";
 import { coFacts, coLine, coName, coTitle, initialsOf, numWord, oneRoutePerTarget } from "./model";
 import { Graph, GraphLegend } from "./Graph";
+import { WarmHome } from "./Network";
 import { PersonBtn, PersonDraftSheet, useClayBack, type PersonRef } from "./PersonCard";
 import type { RouteNode } from "@/lib/paths/types";
 
@@ -93,8 +92,6 @@ export function Ui3Warm() {
   // A file imported or removed on this page (the Connect your network picker): the ways in changed, so the list is read again.
   const pathsNow = usePaths();
   const pathsV = pathsNow.version;
-  /** The one layered number (sidebar, map, Home's tile): GET /api/paths' warm.paths, 0 until it is in. */
-  const layeredN = pathsNow.view?.warm?.paths ?? 0;
   // The ways in arriving for the first time is not a change: counted as one, a full page load read the list twice (PERF-2).
   const firstV = useRef<number | null>(pathsNow.ready ? pathsV : null);
   useEffect(() => {
@@ -105,14 +102,19 @@ export function Ui3Warm() {
     }
     if (pathsV !== firstV.current) void loadWarm(true);
   }, [pathsV, pathsNow.ready]);
-  const kn = useKnown();
-  const net = useNetwork().view;
   const [focus] = useState(() => takeWarmFocus());
   const [co, setCoRaw] = useState<string | null>(() => focus?.id ?? c.shell.wayCo ?? lastCo);
   const setCo = (id: string) => ((lastCo = id), setCoRaw(id), setAlt(0));
-  const [view, setView] = useState<"path" | "all" | "plan">("path");
+  // The first view is the list (home); one company's way in opens when something named the company (focus, ?w=).
+  const [view, setView] = useState<"home" | "path" | "all" | "plan">(() => (focus?.id || c.shell.wayCo ? "path" : "home"));
   // Where the step-by-step plan goes back to: the path, or Every way in when it was opened from there.
   const [planBack, setPlanBack] = useState<"path" | "all">("path");
+  // The menu's Warm Paths (the shell drops ?w=) brings the first view back.
+  const hadWay = useRef(!!c.shell.wayCo);
+  useEffect(() => {
+    if (c.shell.wayCo) hadWay.current = true;
+    else if (hadWay.current) (hadWay.current = false), setView("home");
+  }, [c.shell.wayCo]);
   const viewNow = useRef(view);
   viewNow.current = view;
   // Your way into a company opened while this page shows (openWay: Every way in's "Open your plan", "See your way in"):
@@ -136,16 +138,6 @@ export function Ui3Warm() {
   const lockedN = lockedWarm(warm.data);
   /** Every company that fits, warm or cold, locked or open (WarmCount.fitting): Every way in says its best ones of these. */
   const allN = warm.data?.warmCount?.fitting ?? warm.data?.total ?? warm.data?.rows.length ?? rows.length;
-  const srcLine = warmSourceLine(kn.known?.sources ?? { google: !!warm.data?.own?.google, linkedin: warm.data?.own?.linkedin ? 1 : null, csv: warm.data?.own?.csv ? 1 : null }, {
-    // The open part of the one warm-path count (WarmCount.open), over every company, not only the rows this list carries.
-    fit: warm.data?.warmCount?.open ?? rows.length,
-    // rel22: the headline reads the same layered number as the sidebar, the map and Home's tile.
-    total: pathsNow.view?.warm ?? null,
-    locked: lockedN,
-    fellows: rows.some((r) => r.src === "fellow" || r.src === "seat"),
-    knownCos: new Set((kn.known?.people ?? []).filter((p) => !p.away && p.company).map((p) => p.company)).size,
-    google: googleAdded(net),
-  });
   // Before any import: the past fractionals Merlin already knows at the companies that fit the member's ideal client
   // (best fit first), as ways in, by the name rules (coIntel.ts beforeImportWays). With no ideal client set, the best
   // fits Merlin can tell; with one set and none of its fits holding a past fractional, the nearest, said so.
@@ -160,8 +152,8 @@ export function Ui3Warm() {
     return { ways: beforeImportWays(targets.all.filter((r) => !r.fit.client).map((r) => r.i), myFn, 5), tier: hasIcp ? ("near" as const) : ("noIcp" as const) };
   }, [rows.length, targets.all, myFn, hasIcp]);
   const pastRoutes = past.ways;
-  const [importing, setImporting] = useState(false);
-  const id = co ?? rows[0]?.id ?? null;
+  // No company's way in is read while the list shows.
+  const id = view === "home" ? null : co ?? rows[0]?.id ?? null;
   const i = id ? c.byId.get(id) ?? null : null;
   const way = useWayIn(id);
   // One route a person: never "Direct connection" and "Direct outreach" to the same person side by side.
@@ -172,7 +164,7 @@ export function Ui3Warm() {
   const name = known ?? "this company";
   // The picker while the company loads says so (owner audit 2026-12-03), never a lowercase "this company".
   const pickName = known ?? (id && !way.off && !way.failed ? "Loading the company" : "Pick a company");
-  useUi3Head([{ label: "Explore" }], view === "all" ? "Warm Paths · Every way in" : view === "plan" ? `Warm Paths · ${name}` : "Warm Paths");
+  useUi3Head([{ label: "Explore" }], view === "all" ? "Warm Paths · Every way in" : view === "plan" || view === "path" ? `Warm Paths · ${name}` : "Warm Paths");
   useClayBack();
   /** A person on the path, for their card: someone at the company is the target; anyone in between is found by name in the member's own contacts. */
   const nodeRef = (n: RouteNode): PersonRef => ({ companyId: n.role === "target" && !n.company ? id : null, label: n.label, named: !n.locked && !n.company, sub: n.sub, how: route ? [route.chain] : [] });
@@ -205,14 +197,80 @@ export function Ui3Warm() {
     return (
       <>
         <div className="u3 u3-backbar">
-          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView(view === "plan" ? planBack : "path")}>
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView(view === "plan" ? planBack : "home")}>
             <Ic n="back" />
-            {view === "plan" && planBack === "all" ? "Back to every way in" : "Back to the path"}
+            {view === "plan" && planBack === "all" ? "Back to every way in" : view === "plan" ? "Back to the path" : "Back to your warm paths"}
           </button>
         </div>
         <PageShell template="list" legacy className={view === "all" ? "wp-main" : undefined}>{view === "all" ? <LegacyWarm /> : <LegacyWay company={id!} phone={c.phone} infos={c.infos} onBack={() => setView(planBack)} />}</PageShell>
       </>
     );
+
+  // The first view: the network strip, Your strongest warm paths, the warm paths at locked companies and People you know.
+  if (view === "home") {
+    const lockedIds = warm.data?.lockedAt ?? [];
+    return (
+      <WarmHome
+        onEvery={() => setView("all")}
+        every={warm.data ? allN : null}
+        locked={(lime) =>
+          lockedN > 0 && lockedIds.length > 0 ? (
+            <section className="m-panel wp-locked" aria-label="Warm paths at locked companies">
+              <div className="m-panel-b">
+                <b>{`${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.`}</b>
+                <LockedWays ids={lockedIds} n={lockedN} lime={lime} />
+              </div>
+            </section>
+          ) : null
+        }
+        past={
+          !lockedN && pastRoutes.length > 0 ? (
+          <section className="m-panel m-tabbed wp-past" aria-labelledby="wp-past-h" data-past-routes={pastRoutes.length}>
+            <div className="m-panel-h">
+              <div>
+                <p className="m-eyebrow tab gold">Past fractionals Merlin knows</p>
+                <h2 className="m-h3" id="wp-past-h" style={{ marginTop: 8 }}>
+                  {`${pastRoutes.length === 1 ? "1 company" : `${numWord(pastRoutes.length)} companies`}${past.tier === "fit" ? " that fit you" : ""} with a past fractional`}
+                </h2>
+                <p className="m-sub" style={{ marginTop: 6 }} data-past-tier={past.tier}>
+                  {past.tier === "fit" ? "They know who decides there. Ask them for an intro." : past.tier === "near" ? "The nearest fits to your ideal client." : "Set your ideal client and this list follows it."}
+                </p>
+                <HowThis>
+                  {past.tier === "fit"
+                    ? "Open the company, then ask the fractional who held the seat for an introduction. Merlin drafts the ask."
+                    : past.tier === "near"
+                      ? "None of the companies that fit your ideal client has a past fractional on file yet. These are the nearest fits."
+                      : "Fellow fractionals who held a seat at companies on Merlin."}
+                  {pastRoutes.some((x) => x.locked) ? " Who held each seat opens with the company." : ""} Merlin drafts any note in your voice. Nothing goes out until you send it yourself.
+                </HowThis>
+              </div>
+            </div>
+            <div className="m-panel-b">
+            <ul className="wp-past-list">
+              {pastRoutes.map(({ i: pi, way: pw, locked }) => (
+                <li key={pi.c.id} data-past-way={locked ? "locked" : "named"}>
+                  <CoLogo i={pi} s={34} />
+                  <span className="wp-past-t">
+                    <b>{locked ? coTitle(pi) : coName(pi)}</b>
+                    {/* Each row leads with what differs (the seat and when), never the same sentence five times (new-cmo-warm-intro-12). */}
+                    <small>{locked ? `${pw.s.what.charAt(0).toUpperCase()}${pw.s.what.slice(1)}${pw.s.active ? ", there now" : pw.s.endYear ? `, until ${pw.s.endYear}` : ""}` : pw.line}</small>
+                  </span>
+                  <span className="wp-past-acts">
+                    {!locked && <HolderAct i={pi} w={pw} onRecord={() => c.openCompany(pi.c.id)} />}
+                    <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(pi.c.id)}>
+                      {locked ? "See what opens it" : "See the way in"}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            </div>
+          </section>
+          ) : null
+        }
+      />
+    );
+  }
 
   if (!warm.data && !warm.off && !warm.failed)
     return (
@@ -243,7 +301,6 @@ export function Ui3Warm() {
   // so the page says that first, and what they can do meanwhile. Never a promise of ways in that end in a cold note.
   const own = warm.data?.own;
   // On Free a company the member has a warm path into opens with no credit (owner decision 2026-12-10): said before the work.
-  const freePlan = !c.me.openAll && !c.me.proOpens;
   const noOwn = !!warm.data && !own?.google && !own?.linkedin && !own?.csv && !lockedN;
   const title = noOwn && (!route || cold) ? NO_OWN_TITLE : !route ? "You're closer than you think." : cold ? "Start with a direct note." : direct ? "One note away." : "You're closer than you think.";
   const whoAt = target?.company || target?.locked ? name : `${target?.label}${target?.sub && !target.sub.startsWith("Decides") ? `, ${target.sub.replace(/ · decides$/, "").replace(/^decides$/, "")}` : ""}`.replace(/, $/, "");
@@ -289,148 +346,18 @@ export function Ui3Warm() {
   const text: RouteText | null = route ? routeTextOf(route) : rowOf?.route ?? null;
   const mapState: MapState = mapStateOf(way, slow);
 
-  const skinArt = useSkinArt();
   return (
+    <>
+    <div className="u3 u3-backbar">
+      <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("home")} data-back-home>
+        <Ic n="back" />
+        Back to your warm paths
+      </button>
+    </div>
     <PageShell template="list">
       <div className="u3-wrap">
         <Band title="Warm Paths" lede={title === NO_OWN_TITLE ? <>{title} {lede}</> : lede} />
 
-        {importing && <ImportPicker onClose={() => setImporting(false)} />}
-        {!rows.length && !id && !lockedN && pastRoutes.length > 0 && (
-          <section className="m-panel m-tabbed wp-past" aria-labelledby="wp-past-h" data-past-routes={pastRoutes.length}>
-            <div className="m-panel-h">
-              <div>
-                <p className="m-eyebrow tab gold">Past fractionals Merlin knows</p>
-                <h2 className="m-h3" id="wp-past-h" style={{ marginTop: 8 }}>
-                  {`${pastRoutes.length === 1 ? "1 company" : `${numWord(pastRoutes.length)} companies`}${past.tier === "fit" ? " that fit you" : ""} with a past fractional`}
-                </h2>
-                <p className="m-sub" style={{ marginTop: 6 }} data-past-tier={past.tier}>
-                  {past.tier === "fit" ? "They know who decides there. Ask them for an intro." : past.tier === "near" ? "The nearest fits to your ideal client." : "Set your ideal client and this list follows it."}
-                </p>
-                <HowThis>
-                  {past.tier === "fit"
-                    ? "Open the company, then ask the fractional who held the seat for an introduction. Merlin drafts the ask."
-                    : past.tier === "near"
-                      ? "None of the companies that fit your ideal client has a past fractional on file yet. These are the nearest fits."
-                      : "Fellow fractionals who held a seat at companies on Merlin."}
-                  {pastRoutes.some((x) => x.locked) ? " Who held each seat opens with the company." : ""} Merlin drafts any note in your voice. Nothing goes out until you send it yourself.
-                </HowThis>
-              </div>
-            </div>
-            <div className="m-panel-b">
-            <ul className="wp-past-list">
-              {pastRoutes.map(({ i: pi, way: pw, locked }) => (
-                <li key={pi.c.id} data-past-way={locked ? "locked" : "named"}>
-                  <CoLogo i={pi} s={34} />
-                  <span className="wp-past-t">
-                    <b>{locked ? coTitle(pi) : coName(pi)}</b>
-                    {/* Each row leads with what differs (the seat and when), never the same sentence five times (new-cmo-warm-intro-12). */}
-                    <small>{locked ? `${pw.s.what.charAt(0).toUpperCase()}${pw.s.what.slice(1)}${pw.s.active ? ", there now" : pw.s.endYear ? `, until ${pw.s.endYear}` : ""}` : pw.line}</small>
-                  </span>
-                  <span className="wp-past-acts">
-                    {!locked && <HolderAct i={pi} w={pw} onRecord={() => c.openCompany(pi.c.id)} />}
-                    <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(pi.c.id)}>
-                      {locked ? "See what opens it" : "See the way in"}
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            </div>
-          </section>
-        )}
-        {!rows.length && !id && skinArt && !lockedN && !layeredN ? (
-          // The brand (RN_SKIN): three painted arches, You, Mutual contact and Introduction on the gold path (live
-          // labels, never baked into the picture), then the one way to start.
-          <section className="m-panel wp-garden" aria-labelledby="wp-g-h">
-            <div className="wp-g-art" aria-hidden="true">
-              <span className="wp-g-lab you">You</span>
-              <span className="wp-g-lab mid">Mutual contact</span>
-              <span className="wp-g-lab top">Introduction</span>
-            </div>
-            {/* Merlin speaks here (owner, 2026-12-11): the crystal ball, its gold path up to the door, then the story as chips. */}
-            <span className="wp-g-door wp-g-ball" aria-hidden="true">
-              <BallArt size={160} />
-            </span>
-            {/* The story as UI: shown by default and in most treatments (?art=a and c label the picture instead). */}
-            <ol className="wp-g-steps" aria-label="How a warm introduction works">
-              <li className="you">You</li>
-              <li className="mid">Mutual contact</li>
-              <li className="top">Introduction</li>
-            </ol>
-            <div className="wp-g-b">
-              <h2 className="m-h2" id="wp-g-h">
-                {pastRoutes.length ? "Your own contacts aren't here yet." : "Merlin doesn't know who you know yet."}
-              </h2>
-              {/* One line under the headline (short cards): on Free it is the payoff, and the connect panel says who sees the file. */}
-              {!freePlan && <p className="m-sub">See who can introduce you. Only you see them.</p>}
-              {freePlan && (
-                <p className="m-sub" data-warm-opens>
-                  {WARM_OPENS.line}
-                </p>
-              )}
-              <button type="button" className="m-btn m-btn-primary" onClick={() => setImporting(true)}>
-                <Ic n="plus" />
-                Connect your network
-              </button>
-            </div>
-          </section>
-        ) : !rows.length && !id ? (
-          <section className="m-panel">
-            <div className="empty">
-              {/* Where paths come from, and what to connect for more (owner beta 2026-12-04). */}
-              <p className="m-sub wp-sum-l" data-warm-source>
-                {srcLine.line}
-              </p>
-              {/* rel22: with warm paths in the one layered number, never "No warm paths yet": the line above says how many. */}
-              {(lockedN || !layeredN) && (
-                <b>{lockedN ? `${lockedN === 1 ? "A warm path waits" : `${numWord(lockedN)} warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.` : pastRoutes.length ? "Your own contacts aren't here yet." : "No warm paths yet: Merlin doesn't know who you know."}</b>
-              )}
-              {lockedN ? (
-                <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
-              ) : (
-                <span className="m-sub">{freePlan ? WARM_OPENS.line : "See who can introduce you. Only you see them."}</span>
-              )}
-              <div className="nm-acts">
-                <button type="button" className={`m-btn ${lockedN ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={() => setImporting(true)}>
-                  <Ic n="plus" />
-                  Connect your network
-                </button>
-                <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("all")}>
-                  Every way in
-                  <Ic n="arrow" />
-                </button>
-              </div>
-            </div>
-          </section>
-        ) : (
-          <>
-            {lockedN > 0 && (warm.data?.lockedAt ?? []).length > 0 && (
-              <section className="m-panel wp-locked" aria-label="Warm paths at locked companies">
-                <div className="m-panel-b">
-                  <b>{`${lockedN === 1 ? "A warm path also waits" : `${numWord(lockedN)} more warm paths wait`} at ${lockedN === 1 ? "a locked company" : "locked companies"}.`}</b>
-                  <LockedWays ids={warm.data?.lockedAt ?? []} n={lockedN} />
-                </div>
-              </section>
-            )}
-            {/* Where the paths come from and how many there are, with every one a tap away (owner beta 2026-12-04). */}
-            <section className="m-panel wp-sum" aria-label="Your warm paths" data-warm-count={pathsNow.view?.warm?.paths ?? rows.length}>
-              <p className="wp-sum-l">{srcLine.line}</p>
-              <div className="wp-sum-acts">
-                <button type="button" className="m-btn m-btn-primary" onClick={() => setView("all")} data-see-all>
-                  {/* Every way in lists every company that fits, cold ways in too. Its count shows on that list, never beside the
-                      warm-path number here, so the line above has the only number (owner: one number, 2026-12-09). */}
-                  See every way in
-                  <Ic n="arrow" />
-                </button>
-                {srcLine.missing.length > 0 && (
-                  <button type="button" className="m-btn m-btn-secondary" onClick={() => setImporting(true)}>
-                    <Ic n="plus" />
-                    Connect more
-                  </button>
-                )}
-              </div>
-            </section>
             <div className="wp-bar">
               <div className="wp-pickbox">
                 <button type="button" className="wp-pick" aria-haspopup="listbox" aria-expanded={pick} onClick={() => setPick((x) => !x)}>
@@ -611,8 +538,6 @@ export function Ui3Warm() {
                 <Ic n="arrow" />
               </button>
             </p>
-          </>
-        )}
       </div>
       {/* Someone named at the company, nobody in between: the same note as the company page's Draft a note to them. */}
       {noteTo && target && <PersonDraftSheet r={nodeRef(target)} onClose={() => setNoteTo(false)} onNone={() => ((noneRef.current = true), setNoteTo(false), setAsk(true))} />}
@@ -632,6 +557,7 @@ export function Ui3Warm() {
         />
       )}
     </PageShell>
+    </>
   );
 }
 
@@ -816,7 +742,7 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
 /** The limit at the moment it applies (CLAUDE.md): "Pick up to 12." */
 export const pickWords = (n: number) => `Pick up to ${n}.`;
 
-export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
+export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; /** Its open button is the page's one lime (else the secondary: the page has another main action). */ lime?: boolean }) {
   const c = useApp();
   const ui = useUi();
   const [busy, setBusy] = useState(false);
@@ -908,7 +834,7 @@ export function LockedWays({ ids, n }: { ids: string[]; n: number }) {
         {planStateWords(me)}
       </span>
       {take.length ? (
-        <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={busy} aria-busy={busy || undefined} onClick={() => void go()}>
+        <button type="button" className={`m-btn ${lime ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm`} disabled={busy} aria-busy={busy || undefined} onClick={() => void go()}>
           <Ic n="building" />
           {busy ? "Opening" : label}
         </button>

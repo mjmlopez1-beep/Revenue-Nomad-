@@ -23,8 +23,8 @@ const waitOf = (template: Template, shape: BoneShape, head: string | boolean, li
 const Home = dynamic(() => import("./Home").then((m) => m.Ui3Home), { ssr: false, loading: waitOf("summary", "home", true, "Loading Home") });
 const Targets = dynamic(() => import("./Targets").then((m) => m.Ui3Targets), { ssr: false, loading: waitOf("list", "table", "Target Companies", "Loading your companies", true) });
 const Company = dynamic(() => import("./Company").then((m) => m.Ui3Company), { ssr: false, loading: waitOf("record", "record", false, "Loading the company") });
-const Network = dynamic(() => import("./Network").then((m) => m.Ui3Network), { ssr: false, loading: waitOf("list", "network", "My Network", "Loading your network") });
-const Warm = dynamic(() => import("./Warm").then((m) => m.Ui3Warm), { ssr: false, loading: waitOf("list", "list", "Warm Paths", "Loading your warm paths") });
+// Warm Paths is one page (My Network is part of it, owner 2026-12-11): its first view is the network strip and the list.
+const Warm = dynamic(() => import("./Warm").then((m) => m.Ui3Warm), { ssr: false, loading: waitOf("list", "network", "Warm Paths", "Loading your warm paths") });
 const WorkPage = dynamic(() => import("./work/WorkPage").then((m) => m.WorkPage), { ssr: false, loading: waitOf("list", "list", true, "Loading the page") });
 const Crystal = dynamic(() => import("./Crystal").then((m) => m.Ui3Crystal), { ssr: false, loading: waitOf("list", "list", "Crystal Ball", "Reading your Crystal Ball") });
 
@@ -38,7 +38,6 @@ export function preloadUi3() {
     () => import("./Crystal"),
     () => import("./Targets"),
     () => import("./Company"),
-    () => import("./Network"),
     () => import("./Warm"),
     () => import("./work/WorkPage"),
     () => import("./work/pipeline/PipelinePage"),
@@ -54,7 +53,6 @@ export function Ui3Page({ k }: { k: Ui3PageKey }) {
   if (k === "crystal") return <Crystal />;
   if (k === "targets") return <Targets />;
   if (k === "company") return <Company />;
-  if (k === "network") return <Network />;
   if (k === "warm") return <Warm />;
   if (isUi3WorkKey(k)) return <WorkPage k={k} />;
   return null;

@@ -241,7 +241,7 @@ async function main() {
   const B = await import("../app/post/Billing");
   const plan = { name: "trial", trialDaysLeft: 3, summary: { used: "You opened 2 companies free and sent 3 notes.", locks: "In 3 days companies cost 2 credits again." } } as never;
   const card = renderToStaticMarkup(React.createElement(B.TrialSummaryCard, { plan })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  check("Home's trial card: days left, what they did, one clear Pro line, the button", /ends in 3 days/.test(card) && card.includes("You opened 2 companies free and sent 3 notes.") && card.includes("Upgrade to Pro to keep unlimited access to My Network, Target Companies and Warm Paths") && !card.includes("cost 2 credits again") && /Choose Pro|Keep Close/.test(card), card);
+  check("Home's trial card: days left, what they did, one clear Pro line, the button", /ends in 3 days/.test(card) && card.includes("You opened 2 companies free and sent 3 notes.") && card.includes("Upgrade to Pro to keep unlimited access to Target Companies and Warm Paths") && !card.includes("cost 2 credits again") && /Choose Pro|Keep Close/.test(card), card);
 
   /* ---------- logos ---------- */
   console.log("\nLogos everywhere a company shows");

@@ -5,8 +5,8 @@
  * and tablets the forest top bar, the tab bar and More. TradingPost draws these in place of the new
  * look's rail, header and tab bar while Me.ui3 is on; every page and address works as before.
  *
- *   Ui3Nav      Home, Crystal Ball and Find, then the Find group (My Network, Target Companies, Warm
- *               Paths, People, Seats, Hiring now, Rate benchmarks), Work (Pipeline, Your seats,
+ *   Ui3Nav      Home, Crystal Ball and Find, then the Find group (Target Companies, Warm Paths, which
+ *               holds who the member knows too, People, Seats, Hiring now, Rate benchmarks), Work (Pipeline, Your seats,
  *               Workflows, Proposals, Contracts, Evidence Bank) and Community (Fractionals, Messages),
  *               each with a count from real data. The foot is a landscape behind the account row (the
  *               account menu) and its gear (the account only: Settings, Plan and billing, Credits and
@@ -20,13 +20,13 @@ import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
 import type { Crumb } from "../shell/Header";
 import { useApp } from "../shell/pages";
-import { useKnown, usePaths } from "../network/usePaths";
+import { usePaths } from "../network/usePaths";
 import { store } from "../hooks";
 import { menuKeys, useLayer } from "../ui";
 import { Art, MarkIcon } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { warmPathsTotal } from "@/lib/paths/types";
-import { knownCount, useTargets, useWarmShared } from "./data";
+import { useTargets, useWarmShared } from "./data";
 import { usePipeline } from "../pipelineStore";
 import { initialsOf } from "./model";
 import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, showCrumb, splitSoon } from "./navGroups";
@@ -105,7 +105,7 @@ const LABEL = UI3_LABEL;
  * The counts last shown, kept for the whole visit (a part drawn again, or the full table on its way,
  * shows these instead of a partial count).
  */
-let held: { network: number | null; companies: number | null; warm: number | null } = { network: null, companies: null, warm: null };
+let held: { companies: number | null; warm: number | null } = { companies: null, warm: null };
 /** The member whose counts `held` started from (the ones kept in this browser from the page before: lastCounts.ts). */
 let heldFor: string | null = null;
 /**
@@ -129,9 +129,8 @@ function useCounts() {
   // again (owner audit 2026-12-10, UX-5). Each is replaced the moment its own read lands.
   if (member && heldFor !== member) {
     heldFor = member;
-    held = { network: lastCount(member, "network"), companies: lastCount(member, "companies"), warm: lastCount(member, "warm") };
+    held = { companies: lastCount(member, "companies"), warm: lastCount(member, "warm") };
   }
-  const k = useKnown();
   const t = useTargets();
   const warm = useWarmShared();
   const paths = usePaths();
@@ -139,7 +138,6 @@ function useCounts() {
   const warmReady = !!warm.data || warm.off || warm.failed;
   const targetsReady = !t.loading && paths.ready && warmReady && (!!pipe.view || pipe.failed);
   const next = {
-    network: holdCount(held.network, !!k.known || k.off || k.failed, knownCount(k.known)),
     companies: holdCount(held.companies, targetsReady, t.opps.length),
     // The one warm-paths number in layers (rel21): the same your map, Home's tile, the weekly email and the bell show
     // (lib/paths/layers.ts, over GET /api/paths' `warm`). Counts only, never a locked company's name.
@@ -147,7 +145,6 @@ function useCounts() {
   };
   useEffect(() => {
     held = next;
-    keepCount(member, "network", next.network);
     keepCount(member, "companies", next.companies);
     keepCount(member, "warm", next.warm);
   });
@@ -182,7 +179,6 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
     const extra: Record<string, Partial<U3Item>> = {
       today: { count: null },
       radar: { count: null, badge: radarBadge },
-      network: { count: counts.network },
       companies: { count: counts.companies },
       warm: { count: counts.warm },
       people: { count: null },
@@ -209,7 +205,7 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       more: group(UI3_GROUP_KEYS.more),
       soon: [...work.soon, ...community.soon],
     };
-  }, [nav2, current, hrefOf, billing, counts.network, counts.companies, counts.warm, radarBadge, msgBadge]);
+  }, [nav2, current, hrefOf, billing, counts.companies, counts.warm, radarBadge, msgBadge]);
 }
 
 function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void; cls: string }) {

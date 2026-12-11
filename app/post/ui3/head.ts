@@ -44,5 +44,6 @@ export function useUi3Head(crumbs: Crumb[], title: string) {
 }
 
 /** The new design's own pages, by key, and which are built (the rest draw today's page inside the new shell). */
-export type Ui3PageKey = "home" | "crystal" | "targets" | "company" | "network" | "warm" | Ui3WorkKey;
-export const UI3_BUILT: readonly Ui3PageKey[] = ["home", "crystal", "targets", "company", "network", "warm", ...UI3_WORK_BUILT];
+/** My Network is part of Warm Paths (owner, 2026-12-11): ?p=network opens "warm". */
+export type Ui3PageKey = "home" | "crystal" | "targets" | "company" | "warm" | Ui3WorkKey;
+export const UI3_BUILT: readonly Ui3PageKey[] = ["home", "crystal", "targets", "company", "warm", ...UI3_WORK_BUILT];

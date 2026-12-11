@@ -85,7 +85,8 @@ const fnFrom = (file: string, name: string) => {
   check("Warm Paths asks for the other sources", /Add your LinkedIn file and add a contacts file for more\./.test(w), w);
   const both = M.warmSourceLine({ google: true, linkedin: 5, csv: null }, { fit: 3, google: n }).line;
   check("with a file too, the paths come from your Google contacts and calendar, never mail", /from your Google contacts and calendar and your LinkedIn file/.test(both) && !/mail/i.test(both), both);
-  check("Warm Paths passes Google's counts", /google: googleAdded\(net\)/.test(read("app/post/ui3/Warm.tsx")));
+  // My Network is part of Warm Paths (owner, 2026-12-11): its People you know summary passes Google's counts.
+  check("Warm Paths passes Google's counts", /netSummaryOf\(people, cos\.length, googleAdded\(net\)/.test(read("app/post/ui3/Network.tsx")));
 
   // Settings › Connections: the same counts, no warm-path row that disagrees.
   const conn = read("app/post/settings/Connections.tsx");

@@ -66,7 +66,7 @@ check("1. a count on its way reads Loading, never 0", LS.countText(null) === "Lo
   const tg = src("app/post/ui3/Targets.tsx");
   check("1. Target Companies: tab, quick filter and list counts are skeletons while loading", /<Count n=\{counts \? cnt : null\} className="m-tc" \/>/.test(tg) && /\(<Count n=\{pg\.ready \? cnt : null\} \/>\)/.test(tg) && /<Count n=\{pg\.ready \? n : null\} \/>/.test(tg) && /const t = \{ loading: pg\.loading \|\| pg\.pending \};/.test(tg) && /\) : t\.loading \? \(\s*(?:\/\/[^\n]*\s*)?<Wait line=\{counts \? "Loading this list" : "Loading every company"\} retry=\{pg\.retry\}(?: shape="table")? \/>/.test(tg)); // FUNC-9: the counts are the server's, a skeleton until its answer is here
   const nw = src("app/post/ui3/Network.tsx");
-  check("1. My Network: waits for the table, a failed read says so with Try again", /\(!k\.known && !k\.off && !k\.failed\) \|\| c\.waiting/.test(nw) && /<ListFailed what="Your network" retry=\{\(\) => void loadKnown\(true\)\} \/>/.test(nw));
+  check("1. Warm Paths (My Network is part of it): waits for the table, a failed read says so with Try again", /\(!k\.known && !k\.off && !k\.failed\) \|\| c\.waiting/.test(nw) && /<ListFailed what="Who you know" retry=\{\(\) => void loadKnown\(true\)\} \/>/.test(nw));
   const fy = src("app/post/fractionals/FractionalsPage.tsx");
   check("1. Fractionals: Directory, Your teams and Muted say Loading until their answer", /Directory · \$\{countText\(data \?/.test(fy) && /Your teams · \$\{countText\(peers \?/.test(fy) && /Muted · \$\{countText\(peers \?/.test(fy) && !/peers\?\.muted\.length \?\? 0/.test(fy));
   const ms = src("app/post/messages/Messages2.tsx");

@@ -241,7 +241,7 @@ if (pw && BUILT) {
         check("the gear holds account items only", gear.length > 0 && !gear.some((t) => /^(Find|Contracts|Pipeline|Messages)$/.test(t)), gear);
         await pg.keyboard.press("Escape");
         // Breadcrumbs match the highlighted menu item.
-        for (const [k, href, crumb] of [["people", "/?t=people", "People"], ["contracts", "/?p=contracts", "Contracts"], ["network", "/?p=network", "My Network"]]) {
+        for (const [k, href, crumb] of [["people", "/?t=people", "People"], ["contracts", "/?p=contracts", "Contracts"], ["warm", "/?p=network", "Warm Paths"]]) {
           await pg.goto(BASE + href, { waitUntil: "networkidle" });
           await pg.waitForTimeout(500);
           const m = await pg.evaluate(() => ({ crumbs: [...document.querySelectorAll(".m-crumb")].map((e) => e.textContent!.trim()).join(" "), cur: document.querySelector(".m-nav [aria-current='page']")?.getAttribute("data-nav") ?? null }));
@@ -280,9 +280,9 @@ if (pw && BUILT) {
         }
         return { rows: document.querySelectorAll(".nw-p").length, hits };
       });
-      check(`${w}: My Network has rows, and nothing overlaps an avatar`, overlap.rows > 0 && !overlap.hits.length, overlap);
+      check(`${w}: Warm Paths' People you know has rows, and nothing overlaps an avatar`, overlap.rows > 0 && !overlap.hits.length, overlap);
       const openLime = await pg.evaluate(() => [...document.querySelectorAll<HTMLElement>("main button, main a")].filter((b) => b.getClientRects().length && !b.closest(".m-sheet,[role='dialog']") && getComputedStyle(b).backgroundColor === "rgb(201, 242, 77)").map((b) => b.innerText.trim().slice(0, 30)));
-      check(`${w}: My Network opened, still at most one lime (nothing in People you know is lime)`, openLime.length <= 1, openLime);
+      check(`${w}: Warm Paths with People you know open, still at most one lime (nothing in People you know is lime)`, openLime.length <= 1, openLime);
 
       // The company page: one record page, each person once.
       if (coId) {

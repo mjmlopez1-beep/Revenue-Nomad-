@@ -87,7 +87,7 @@ export function InviteKnown({ onClose, preload }: { onClose: () => void; preload
   };
   const toMap = () => {
     onClose();
-    c.openPage("network");
+    c.openPage("warm");
   };
   const room = data ? roomWords(data.room, want) : null;
   const sw = done ? sentWords(done.sent, done.waiting) : null;

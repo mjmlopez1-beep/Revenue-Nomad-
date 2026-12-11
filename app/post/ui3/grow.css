@@ -142,6 +142,27 @@
 .ui3 .gp-inv-go { min-height: 44px; flex: none; }
 .ui3 .gp-empty { margin-bottom: 20px; align-items: flex-start; }
 .ui3 .gp-empty .gp-go { min-height: 48px; }
+/* Warm Paths' network strip (Network.tsx NetStrip): the counts on one line, the sources and Invite a fractional on the
+   next. The means to more warm paths, never a panel of numbers; nothing in it is lime. */
+.ui3 .ws-strip { display: flex; flex-direction: column; gap: 12px; padding: 16px 24px; margin-bottom: 20px; }
+.ui3 .ws-l1 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; font-size: var(--m-fs-16); color: var(--m-muted); }
+.ui3 .ws-l1 b { font-size: var(--m-fs-20); color: var(--m-ink); margin-right: 4px; }
+.ui3 .ws-l1 .gp-up b { color: var(--m-gold-ink); }
+.ui3 .ws-link { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--m-line-2); text-underline-offset: 4px; min-height: 32px; }
+.ui3 .ws-link:hover { color: var(--m-ink); }
+.ui3 .ws-link:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; border-radius: 6px; }
+.ui3 .ws-src { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.ui3 .ws-src .m-btn { min-height: 44px; height: 44px; }
+.ui3 .ws-on { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--m-forest-wash); color: var(--m-forest-ink); font-size: var(--m-fs-14); font-weight: 600; }
+.ui3 .ws-on svg { width: 16px; height: 16px; }
+/* See all: every warm path in place, with its filter by strength and its sort. */
+.ui3 .gp-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.ui3 .gp-tools .m-fchips { margin: 0; }
+.ui3 .gp-every { align-self: flex-start; min-height: 44px; gap: 6px; }
+.ui3 .gp-empty .nm-acts { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.ui3 .gp-empty .nm-acts { align-self: stretch; min-width: 0; }
+.ui3 .gp-empty .nm-acts > .m-btn { max-width: 100%; white-space: normal; text-align: left; height: auto; }
+.ui3 .nw-sum { margin: 0 0 12px; }
 @media (max-width: 1100px) {
   .ui3 .gp-grid { grid-template-columns: minmax(0, 1fr); }
   .ui3 .gp-map { display: none; }
@@ -159,6 +180,10 @@
   .ui3 .gp-sum b { font-size: var(--m-fs-16); }
   .ui3 .gp-invite { flex-wrap: wrap; padding: 16px; }
   .ui3 .gp-inv-go { width: 100%; justify-content: center; }
+  .ui3 .ws-strip { padding: 14px 16px; }
+  .ui3 .ws-l1 { gap: 4px 16px; }
+  .ui3 .ws-l1 b { font-size: var(--m-fs-16); }
+  .ui3 .ws-src .m-btn { min-height: 44px; }
 }
 
 /* My Network: the people list and the nurture list, folded under Your strongest warm paths (owner, 2026-12-11). One
@@ -170,4 +195,8 @@
 @media (max-width: 760px) {
   .ui3 .nw-fold { margin-top: 16px; }
   .ui3 .nw-fold-t { width: 100%; justify-content: center; }
+  .ui3 .gp-empty .nm-acts > .m-btn { width: 100%; justify-content: center; text-align: center; }
+  .ui3 .gp-every { align-self: stretch; width: 100%; justify-content: space-between; }
 }
+/* Every way in's link wraps on a phone, never cut off at the edge. */
+.ui3 .gp-every { max-width: 100%; white-space: normal; height: auto; text-align: left; }

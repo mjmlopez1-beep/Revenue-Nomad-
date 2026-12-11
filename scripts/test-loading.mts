@@ -199,7 +199,7 @@ try {
     let worst = 0;
     let went = 0;
     for (let i = 0; i < 20; i++) {
-      await page.locator('[data-nav="network"]').first().click();
+      await page.locator('[data-nav="warm"]').first().click();
       // The people list starts folded under People you know (N) (owner, 2026-12-11): open it, then a company in it.
       const fold = page.locator('[data-nw-fold="closed"] [data-nw-fold-toggle]').first();
       if (await fold.waitFor({ timeout: 15_000 }).then(() => true, () => false)) await fold.click().catch(() => {});
@@ -226,7 +226,7 @@ try {
     await page.waitForFunction(() => !/Loading/.test(document.querySelector(".tg-h")?.textContent ?? "Loading"), null, { timeout: 15_000 }).catch(() => null);
     const js = (s: string) => page.evaluate((q) => (document.querySelector(q) as HTMLElement | null)?.click(), s);
     await page.evaluate(() => Object.assign(window, { __hid: true, __noact: true }));
-    await js('[data-nav="network"]');
+    await js('[data-nav="warm"]');
     await page.waitForTimeout(800);
     await js('[data-nav="companies"]');
     const t0 = Date.now();
@@ -292,11 +292,11 @@ try {
     const show = (fs: Frame[]) => fs.map((f) => `${f.t}ms ${f.kids || "-"} map:${f.map} fold@${f.kpisTop} tile:${f.tile}/${f.tileH}`).slice(0, 8).join(" ; ");
 
     const nw = await watch("/?p=network", /\/api\/table\?grow=map/, (f) => f.map === "drawn" && f.kpisTop !== null);
-    ok("one layout: My Network draws its content", nw.length > 0 && nw.some((f) => f.map === "drawn"), show(nw));
-    ok("one layout: My Network's first draw already has Your map, above the people section", nw.length > 0 && nw[0].map !== null && /^map(,|$)/.test(nw[0].kids), show(nw));
-    ok("one layout: My Network never shows the people section without the map", nw.every((f) => f.kpisTop === null || f.map !== null), show(nw));
+    ok("one layout: Warm Paths (at ?p=network) draws its content", nw.length > 0 && nw.some((f) => f.map === "drawn"), show(nw));
+    ok("one layout: Warm Paths (at ?p=network)'s first draw already has Your map, above the people section", nw.length > 0 && nw[0].map !== null && /^map(,|$)/.test(nw[0].kids), show(nw));
+    ok("one layout: Warm Paths (at ?p=network) never shows the people section without the map", nw.every((f) => f.kpisTop === null || f.map !== null), show(nw));
     const tops = nw.map((f) => f.kpisTop).filter((x): x is number => x !== null);
-    ok("one layout: My Network's people section never moves once drawn", tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 8, show(nw));
+    ok("one layout: Warm Paths (at ?p=network)'s people section never moves once drawn", tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 8, show(nw));
     ok("one layout: Your map, once drawn, stays drawn", nw.findIndex((f) => f.map === "drawn") >= 0 && nw.slice(nw.findIndex((f) => f.map === "drawn")).every((f) => f.map === "drawn"), show(nw));
 
     const hm = await watch("/", /\/api\/table\?grow=tile/, (f) => f.tile === "ready");

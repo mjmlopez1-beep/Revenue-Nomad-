@@ -272,7 +272,7 @@ async function main() {
     // Owner screenshot audit 2026-12-11: "0 fractionals you know" beside "712 you know". The layers are warm paths and say so.
     const lay = G.layerLine({ known: 712, linked: 0, sight: 0, held: 0 });
     check("fractionals: the tile's layer line counts warm paths by who opens them, never a second bare 'you know' count", lay === "712 through someone you know" && !/^\d[\d,]* you know\b/.test(lay ?? "") && G.layerLine({ known: 2, linked: 3, sight: 1 }) === "2 through someone you know, 3 through a fractional on Merlin, 1 in a fractional's line of sight", lay);
-    check("fractionals: Home's map counts the ones on Merlin, and says so", t.fr === "fractionals you know on Merlin" && /0 fractionals you know on Merlin/.test(t.line) && /fractionals you know on Merlin/.test(rd("app/post/ui3/GrowMap.tsx")), t);
+    check("fractionals: Home's map counts the ones on Merlin, and says so", t.fr === "fractionals you know on Merlin" && /0 fractionals you know on Merlin/.test(t.line) && /fractionals you know on Merlin/.test(rd("app/post/ui3/Network.tsx")), t); // Warm Paths' strip (Network.tsx NetStrip) says it now
   }
   {
     // The journey: one counter, on Home's strip. Settings' menu no longer carries a second copy.

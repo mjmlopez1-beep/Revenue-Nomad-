@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Connect your network" on My Network: a small picker of the three sources (Google, the LinkedIn file,
+ * "Connect your network" on Warm Paths: a small picker of the three sources (Google, the LinkedIn file,
  * a contacts file), each with what it holds for the member now. Picking one starts that import in
  * place: Google goes straight to its consent screen when it can be connected, a file opens the
  * file picker inside the same panel (network/ConnectPanel.tsx, which says what Merlin reads and
@@ -22,12 +22,12 @@ import { useDialog } from "./work/parts";
 import { IMPORT_SOURCES, importStatus } from "./importModel";
 import { WARM_OPENS } from "@/lib/paths/types";
 
-export function ImportPicker({ onClose, title = "Connect your network", lede, assistant, backLabel = "Back to My Network" }: { onClose: () => void; title?: string; lede?: string; /** Also offer the member's own Claude or ChatGPT (the Agent access page), so their assistant helps find who they know. */ assistant?: boolean; backLabel?: string }) {
+export function ImportPicker({ onClose, title = "Connect your network", lede, assistant, backLabel = "Back to Warm Paths", start }: { onClose: () => void; title?: string; lede?: string; /** Also offer the member's own Claude or ChatGPT (the Agent access page), so their assistant helps find who they know. */ assistant?: boolean; backLabel?: string; /** Open at this source (Warm Paths' network strip named it). */ start?: SourceKey }) {
   const c = useApp();
   const ref = useDialog(onClose);
   const net = useNetwork();
   const { view: paths } = usePaths();
-  const [pick, setPick] = useState<SourceKey | null>(null);
+  const [pick, setPick] = useState<SourceKey | null>(start ?? null);
   // Closed after Google or a file came in: Invite the fractionals you know opens by itself once, when there is someone to offer (InviteKnown.tsx).
   useEffect(() => () => growCheck(), []);
   const g = net.view?.google ?? null;

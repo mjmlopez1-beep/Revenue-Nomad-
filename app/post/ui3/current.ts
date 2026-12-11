@@ -3,11 +3,11 @@ export function ui3Current(page: string, recordType: string, tab: string, record
   // A record opened from a page (Crystal Ball, Home, Warm Paths, Pipeline...) sits under that page, as its breadcrumb says; from a list, under Target Companies.
   // One opened from the top bar's search is from no page (the search is on all of them): the caller passes no recordFrom,
   // and it sits under Target Companies. Home stayed marked with a company open before (audit 2026-12-09).
-  if (recordOpen) return recordFrom && recordFrom !== "table" ? (recordFrom === "getin" ? "warm" : recordFrom) : "companies";
+  if (recordOpen) return recordFrom && recordFrom !== "table" ? (recordFrom === "getin" || recordFrom === "network" ? "warm" : recordFrom) : "companies";
   if (page === "today") return "today";
   if (page === "radar") return "radar";
-  if (page === "network") return "network";
-  if (page === "warm" || page === "getin") return "warm";
+  // My Network is part of Warm Paths (owner, 2026-12-11).
+  if (page === "warm" || page === "getin" || page === "network") return "warm";
   if (page === "table" && recordType === "companies" && tab !== "hiring") return "companies";
   // Your seats is its own item under Work (the new look's rail marks Seats for it); Plan and billing its own in the gear.
   if (page === "seats") return "yourseats";
