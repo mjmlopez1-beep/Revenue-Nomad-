@@ -237,20 +237,11 @@ function MapShape() {
   );
 }
 
-/** My Network's four cards (the filters): an icon, a name and a line, and the number at the right. */
-function Kpis() {
+/** My Network's people section, closed: its one toggle (owner, 2026-12-11; the four cards and the list sit inside it). */
+function Fold() {
   return (
-    <div className="bn-kpis">
-      {seq(4).map((k) => (
-        <div key={k} className="bn-card bn-kpi">
-          <Bone r="circle" w={36} h={36} soft />
-          <span className="bn-two">
-            <Bone w={at(NAME, k)} h={14} />
-            <Bone w={at(SUB, k) + 100} h={10} soft />
-          </span>
-          <Bone w={32} h={36} className="bn-end" />
-        </div>
-      ))}
+    <div className="bn-fold">
+      <Bone w={210} h={40} r="pill" soft />
     </div>
   );
 }
@@ -390,8 +381,7 @@ export function Bones({ shape = "list", rows, head, pills }: { shape?: BoneShape
     body = (
       <>
         <MapShape />
-        <Kpis />
-        <List rows={n} />
+        <Fold />
       </>
     );
   else body = <List rows={n} />;

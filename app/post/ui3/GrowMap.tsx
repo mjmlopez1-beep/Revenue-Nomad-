@@ -20,7 +20,7 @@
  */
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { MapView } from "@/lib/grow";
-import { SIGHT_MAP_LINE, linkAsk, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
+import { SIGHT_MAP_LINE, linkAsk, linkHow, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
 import type { GrowNote } from "@/lib/grow";
 import { LAYER_WORDS, type WarmLayer } from "@/lib/paths/types";
 import { loadGrowMap, loadGrowNote, openInviteKnown, sendInvite } from "../growStore";
@@ -116,7 +116,7 @@ export function GrowMap({ read, who, onDraft, onConnect }: { read: GrowMapRead; 
     if (co.layer === 2) {
       const f = co.via.map((id) => frById.get(id)).find((x): x is MapFr => !!x);
       if (f)
-        return { co, name, mid: f.name, via: `via ${f.name}, who has worked with them`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: linkAsk(f.name, co.name, co.about) }) } };
+        return { co, name, mid: f.name, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id))}`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: linkAsk(f.name, co.name, co.about) }) } };
       return { co, name, mid: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
     }
     if (co.layer === 3) {

@@ -160,3 +160,14 @@
   .ui3 .gp-invite { flex-wrap: wrap; padding: 16px; }
   .ui3 .gp-inv-go { width: 100%; justify-content: center; }
 }
+
+/* My Network: the people list and the nurture list, folded under Your strongest warm paths (owner, 2026-12-11). One
+   quiet toggle, closed at first; nothing in it is lime. */
+.ui3 .nw-fold { margin-top: 24px; }
+.ui3 .nw-fold-t { min-height: 44px; gap: 8px; }
+.ui3 .nw-fold-t svg { transition: transform 0.15s ease; }
+.ui3 .nw-fold-t[aria-expanded="true"] svg { transform: rotate(180deg); }
+@media (max-width: 760px) {
+  .ui3 .nw-fold { margin-top: 16px; }
+  .ui3 .nw-fold-t { width: 100%; justify-content: center; }
+}

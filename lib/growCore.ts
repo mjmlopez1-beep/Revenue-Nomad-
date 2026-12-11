@@ -451,6 +451,8 @@ export const KNOW_WORDS: Record<KnowWhy, string> = { mutual: "In both your conta
 export const MAP_COS_MAX = 200;
 /** The strongest warm paths My Network shows (owner, 2026-12-11): the rest are on Warm Paths, behind See all. */
 export const STRONG_MAX = 5;
+/** How a fractional opens a Connected on Merlin path: they held a seat there, or they are the member's contact there. */
+export const linkHow = (seated: boolean) => (seated ? "who worked there" : "who can introduce you");
 /** People the map offers to invite ("Invite Pat to make this path stronger"), at most. */
 export const NUDGE_MAX = 12;
 
@@ -477,6 +479,8 @@ export interface MapCoIn {
   via: string[];
   /** At a company still locked to the member `via` is empty (nobody is joined to a locked company): how many there are, for the count of ways. */
   viaN?: number;
+  /** Of `via`, those who hold or held a seat there themselves (public ids): "who worked there". Else they are the contact. */
+  seated?: string[];
   /** Layer 3: connected fractionals (public ids) who can reach someone there. Never who. */
   sight: string[];
   /** People the member knows there from their own sources: a count, never who here. */
@@ -514,6 +518,8 @@ export interface MapCo {
   target: boolean;
   /** The fractionals who open it (their ids). */
   via: string[];
+  /** Of `via`, those who held a seat there (their ids). */
+  seated: string[];
   /** Connected fractionals who can reach someone there (their ids). */
   sight: string[];
   know: number;
@@ -559,7 +565,7 @@ export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, h
   const fresh = (iso: string | null | undefined) => !!iso && nowMs - Date.parse(iso) < NEW_DAYS * DAY && Date.parse(iso) <= nowMs + DAY;
   const all: MapCo[] = cosIn
     .filter((c) => !own.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, sight: c.sight, know: c.know }));
+    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, seated: c.seated ?? [], sight: c.sight, know: c.know }));
   // Owner decision 2026-12-11 (My Network's strongest warm paths): by the strength of the path first, Connected on
   // Merlin, then You know them, then Their line of sight; within a layer by fit (DATA-9: a company outside the ideal
   // client's size last); then how many ways in. Never by the number of people known there alone, which put the biggest

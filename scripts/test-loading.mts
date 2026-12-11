@@ -249,8 +249,8 @@ try {
   // relationship map." My Network drew its four cards and lists, then Your map (loaded after the page, on a read of its
   // own) landed above them and pushed them off the screen; Home drew without its map tile and then pushed down for it.
   // With the map's and the tile's reads held back, sampled every 100 ms: once the page's own content is drawn its
-  // layout never changes kind. My Network: the map is there, above the four cards, from the first draw, and the cards
-  // never move. Home: the tile's place (in bones, then the tile) is there from the first draw, at one height.
+  // layout never changes kind. My Network: the map is there, above the folded people section (it took the four cards'
+  // place, owner 2026-12-11), from the first draw, and that section never moves. Home: the tile's place (in bones, then the tile) is there from the first draw, at one height.
   {
     type Frame = { t: number; drawn: boolean; kids: string; map: string | null; kpisTop: number | null; tile: string | null; tileH: number | null };
     const PROBE = `(function () {
@@ -259,8 +259,8 @@ try {
       var vis = function (e) { return !!e && e.offsetParent !== null; };
       var wait = Array.prototype.some.call(main.querySelectorAll(".st-loading.big"), vis);
       var wrap = main.querySelector(".u3-wrap");
-      var kids = wrap ? Array.prototype.map.call(wrap.children, function (e) { return e.matches("[data-grow-map]") ? "map" : e.matches(".m-kpis") ? "kpis" : e.matches("[data-grow-tile]") ? "tile" : ""; }).filter(Boolean).join(",") : "";
-      var gm = main.querySelector("[data-grow-map]"), kp = main.querySelector(".m-kpis"), gt = main.querySelector("[data-grow-tile]");
+      var kids = wrap ? Array.prototype.map.call(wrap.children, function (e) { return e.matches("[data-grow-map]") ? "map" : e.matches("[data-nw-fold]") ? "fold" : e.matches("[data-grow-tile]") ? "tile" : ""; }).filter(Boolean).join(",") : "";
+      var gm = main.querySelector("[data-grow-map]"), kp = main.querySelector("[data-nw-fold]"), gt = main.querySelector("[data-grow-tile]");
       return {
         drawn: !!wrap && !wait,
         kids: kids,
@@ -286,14 +286,14 @@ try {
       await free();
       return out.filter((f) => f.drawn);
     };
-    const show = (fs: Frame[]) => fs.map((f) => `${f.t}ms ${f.kids || "-"} map:${f.map} kpis@${f.kpisTop} tile:${f.tile}/${f.tileH}`).slice(0, 8).join(" ; ");
+    const show = (fs: Frame[]) => fs.map((f) => `${f.t}ms ${f.kids || "-"} map:${f.map} fold@${f.kpisTop} tile:${f.tile}/${f.tileH}`).slice(0, 8).join(" ; ");
 
     const nw = await watch("/?p=network", /\/api\/table\?grow=map/, (f) => f.map === "drawn" && f.kpisTop !== null);
     ok("one layout: My Network draws its content", nw.length > 0 && nw.some((f) => f.map === "drawn"), show(nw));
-    ok("one layout: My Network's first draw already has Your map, above the four cards", nw.length > 0 && nw[0].map !== null && /^map(,|$)/.test(nw[0].kids), show(nw));
-    ok("one layout: My Network never shows the four cards without the map", nw.every((f) => f.kpisTop === null || f.map !== null), show(nw));
+    ok("one layout: My Network's first draw already has Your map, above the people section", nw.length > 0 && nw[0].map !== null && /^map(,|$)/.test(nw[0].kids), show(nw));
+    ok("one layout: My Network never shows the people section without the map", nw.every((f) => f.kpisTop === null || f.map !== null), show(nw));
     const tops = nw.map((f) => f.kpisTop).filter((x): x is number => x !== null);
-    ok("one layout: My Network's four cards never move once drawn", tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 8, show(nw));
+    ok("one layout: My Network's people section never moves once drawn", tops.length > 0 && Math.max(...tops) - Math.min(...tops) <= 8, show(nw));
     ok("one layout: Your map, once drawn, stays drawn", nw.findIndex((f) => f.map === "drawn") >= 0 && nw.slice(nw.findIndex((f) => f.map === "drawn")).every((f) => f.map === "drawn"), show(nw));
 
     const hm = await watch("/", /\/api\/table\?grow=tile/, (f) => f.tile === "ready");

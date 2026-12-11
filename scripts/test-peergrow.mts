@@ -432,6 +432,11 @@ async function main() {
     const m = C.buildMap(frs, cosAll, new Set(["c3"]), 0, n0);
     check("counts: fractionals you know, warm paths, with 2 ways in, new this week", m.counts.fractionals === 2 && m.counts.paths === 2 && m.counts.twoWays === 1 && m.counts.newWeek === 2 && m.counts.linked === 2, m.counts);
     check("never a company the member holds a seat at", !m.cos.some((c) => c.id === "c3"));
+    {
+      // Who held a seat there is carried through (lib/paths/layers.ts seated): the row says "who worked there" only for them.
+      const ms = C.buildMap(frs, [{ ...cosAll[0], seated: ["f2"] }, cosAll[1]], new Set(), 0, n0);
+      check("a seat a fractional held there is carried to the row; none is never guessed", JSON.stringify(ms.cos.find((c) => c.id === "c1")?.seated) === '["f2"]' && JSON.stringify(ms.cos.find((c) => c.id === "c2")?.seated) === "[]");
+    }
     check("a locked company is described, never named", m.cos.find((c) => c.id === "c2")?.name === null && m.cos.find((c) => c.id === "c2")?.about === "Fintech, 11–50 people" && m.cos.find((c) => c.id === "c2")!.locked);
     // Cal leaves: only Acme's link through him goes; Ana's c2 only through her stays.
     const m2 = C.buildMap(frs.slice(0, 1), [co("c1", "Acme", "SaaS, 51–200 people", true, ["f1"]), cosAll[1]], new Set(["c3"]), 0, n0);
@@ -484,7 +489,17 @@ async function main() {
     check("then N invites sent, with See your map", /sentWords/.test(ik) && /See your map/.test(ik));
     check("it opens after Google or the LinkedIn file, and later from My Network and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowMap.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
     const nw = read("app/post/ui3/Network.tsx");
-    check("My Network: the strongest warm paths come first", nw.indexOf("<GrowMap read={map}") > 0 && nw.indexOf("<GrowMap read={map}") < nw.indexOf("m-kpis"));
+    check("My Network: the strongest warm paths come first", nw.indexOf("<GrowMap read={map}") > 0 && nw.indexOf("<GrowMap read={map}") < nw.indexOf("data-nw-fold="));
+    // Owner, 2026-12-11: only what matters. No four cards and no next move (the counts line, the ranked list and Home say
+    // them); the people and nurture lists in one quiet section, closed at first, opened by People you know (N), never lime.
+    {
+      const fold = nw.slice(nw.indexOf("data-nw-fold="), nw.indexOf("{pop && popP"));
+      check("My Network: no four cards and no next move", !/m-kpis/.test(nw) && !/<NextMove\b|function NextMove\(/.test(nw));
+      check("My Network: the people and nurture lists sit in one section, closed at first", /const \[folded, setFolded\] = useState\(true\)/.test(nw) && fold.includes("nw-nurture") && fold.includes("nw-main") && /\{!folded && \(/.test(fold));
+      check("its one toggle is the secondary People you know (N)", /className="m-btn m-btn-secondary nw-fold-t" aria-expanded=\{!folded\}/.test(fold) && /People you know \(\{\(knownCount\(k\.known\) \?\? people\.length\)/.test(fold));
+      check("nothing in it is lime", fold.length > 200 && !/m-btn-primary/.test(fold));
+    }
+    check("Connected on Merlin: who worked there only for a seat they held, else who can introduce you", C.linkHow(true) === "who worked there" && C.linkHow(false) === "who can introduce you" && /linkHow\(!!co\.seated\?\.includes\(f\.id\)\)/.test(read("app/post/ui3/GrowMap.tsx")) && !/who has worked with them/.test(read("app/post/ui3/GrowMap.tsx")));
     // Owner, 2026-12-11: "It's just a long scroll of companies." The top STRONG_MAX rows, then See all to Warm Paths; no list of every company.
     const gm = read("app/post/ui3/GrowMap.tsx");
     check("My Network: at most 5 rows, then See all N warm paths, never the long list", C.STRONG_MAX === 5 && /const paths: Path\[\] = strongest\(m\.cos\)/.test(gm) && /data-see-all>\s*\{seeAllWords\(k\.paths\)\}/.test(gm) && !/data-layer-list/.test(gm) && !/byLayer\(/.test(gm));

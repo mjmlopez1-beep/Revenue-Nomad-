@@ -140,10 +140,8 @@
   .bn-mapstrip { flex-wrap: wrap; }
 }
 
-/* My Network's four cards, two by two. */
-.bn-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.bn-kpi { display: flex; gap: 16px; align-items: center; min-height: 76px; padding: 16px 24px; }
-.bn-kpi > .bn-two { flex: 1 1 auto; }
+/* My Network's people section, closed: its one toggle. */
+.bn-fold { display: flex; padding: 8px 0; }
 
 /* A board: the totals, then columns of cards. */
 .bn-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -193,7 +191,4 @@
   .bn-nums { gap: 16px; }
   .bn-map .bn-split { flex-wrap: wrap; }
   .bn-mapstats { grid-template-columns: 1fr 1fr; }
-  .bn-kpis { gap: 10px; }
-  .bn-kpi { padding: 12px; gap: 10px; }
-  .bn-kpi > .bn-circle { display: none; }
 }

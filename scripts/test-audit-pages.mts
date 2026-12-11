@@ -51,7 +51,8 @@ console.log("\n1. Target Companies: recruiter postings and the order");
 console.log("\n2. Laptop width (1,024 to 1,040px)");
 {
   const css = read("app/post/ui3/auditPages.css");
-  check("My Network: the four cards two by two up to 1,440px", /@media \(max-width: 1440px\) and \(min-width: 761px\) \{\s*\.u3p\.u3-nw \.m-kpis \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/.test(css));
+  // Owner, 2026-12-11: the four cards repeated the counts line; gone, so nothing can sit under its number at any width.
+  check("My Network: no four cards (the counts line says them), so no label under a number at any width", !/m-kpis|m-kpi\b/.test(read("app/post/ui3/Network.tsx")) && !/\.u3-nw \.m-kpi/.test(css));
   check("My Network: the list takes the width under 1,280px, the side cards below it", /@media \(max-width: 1280px\) and \(min-width: 761px\) \{\s*\.u3p\.u3-nw \.nw-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css));
   check("My Network: the tab row wraps, never clipped", /\.u3p\.u3-nw \.nw-main \.tg-bar \{ flex-wrap: wrap;/.test(css) && /\.u3p\.u3-nw \.nw-main \.m-tabs \{ flex-wrap: wrap;/.test(css));
   check("the page carries the class the rules read", /<PageShell template="list" className="u3-nw"/.test(read("app/post/ui3/Network.tsx")) && /<PageShell template="list" className="u3-tg"/.test(read("app/post/ui3/Targets.tsx")) && /tp-main tp-main-page\$\{legacy \? "" : " u3 u3p"\}/.test(read("app/post/ui3/frames.tsx")));
