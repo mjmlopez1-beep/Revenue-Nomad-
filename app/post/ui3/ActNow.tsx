@@ -236,7 +236,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
                   {r.way.first > 0 ? "You know someone there" : plural(r.way.n, "warm path", "warm paths")}
                 </Chip>
               ) : (
-                <small>No way in on file yet</small>
+                <small>No warm path yet</small>
               )}
             </li>
           </ul>

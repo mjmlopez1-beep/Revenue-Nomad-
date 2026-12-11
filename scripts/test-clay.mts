@@ -989,7 +989,7 @@ async function main() {
     const NE = await import("../app/post/NoEmail.tsx");
     const ne = (props: Record<string, unknown>) => renderToStaticMarkup(React.createElement(NE.NoEmail, { first: "Kira", ...props } as never));
     const withK = ne({ clayAt: { kind: "k", id: "cabc1234def5678" } });
-    check("a note to the member's own contact with no email: Enrich with Clay beside No email on file", /No email on file for Kira\./.test(withK) && /class="cy-btn"/.test(withK) && /aria-label="Enrich with Clay: find Kira&#x27;s work email"/.test(withK), withK);
+    check("a note to the member's own contact with no email: Enrich with Clay beside No email on file", /No email yet for Kira\./.test(withK) && /class="cy-btn"/.test(withK) && /aria-label="Enrich with Clay: find Kira&#x27;s work email"/.test(withK), withK);
     check("their email locked on Merlin: unlock it, never Clay", !/cy-btn/.test(ne({ clayAt: { kind: "p", id: OWEN }, locked: true, personId: OWEN })));
     check("nobody Clay can look up (no target): no Clay button", !/cy-btn/.test(ne({})));
     const mn = readFileSync(new URL("../app/post/MoveNote.tsx", import.meta.url), "utf8");

@@ -121,7 +121,7 @@ export const clientAt = (me: Pick<Me, "clients">, companyId: string): ClientMark
 export function yourFnWords(i: Pick<CoInfo, "fnState">, fn: string): string {
   if (i.fnState.hired.includes(fn)) return `Hired a fractional ${fn} before`;
   if (i.fnState.hiring.includes(fn)) return `An open ${fn} role, no ${fn} hire on file yet`;
-  return `No ${fn} hire on file`;
+  return `No ${fn} hire listed`;
 }
 
 /** The buying signals: facts about the company's fractional hiring, apart from fit. */

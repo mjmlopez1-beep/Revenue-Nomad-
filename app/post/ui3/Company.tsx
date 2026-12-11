@@ -233,7 +233,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
           ? `An early sign ${who} may hire`
           : `No sign ${who} is hiring yet`;
   const firstSig = radar?.sigs?.[0] ?? null;
-  const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
+  const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal yet";
   const via = best?.nodes.find((n) => n.role === "person");
   /** The route's first person is a fellow fractional on Merlin (not someone the member knows). */
   const viaFellow = !!via && best?.src === "fellow";

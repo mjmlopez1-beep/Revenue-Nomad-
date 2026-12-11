@@ -61,7 +61,7 @@ export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null): strin
     case "departure":
       return f ? `A ${f} leadership gap` : "A leadership gap";
     case "gap":
-      return f ? `No ${f} leader on file` : "No leader on file";
+      return f ? `No ${f} leader listed` : "No leader listed";
     case "arrival":
       return "A new leader will need a plan";
     case "rehire":

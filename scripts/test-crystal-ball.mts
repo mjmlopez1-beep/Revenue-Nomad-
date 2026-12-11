@@ -404,7 +404,7 @@ async function main() {
     return !!at && Date.parse(`${vn!.today}T12:00:00Z`) - Date.parse(`${at}T12:00:00Z`) < 7 * DAY;
   };
   check("the gap is not new this week (the page's own count)", !isNew("h"));
-  check("the table's When column says Still true (as of the day Merlin checked) for a gap, and an old hire's month for a hire", /^Still true( as of .+)?$/.test(CM.whenWords(null, rowOf("h")?.sigs ?? [], vn!.today) ?? "") && CM.whenWords(null, [{ at: "2023-02-01" }], vn!.today) === "Signal Feb 2023");
+  check("the table's When column says Still true (as of the day Merlin checked) for a gap, and an old hire's month for a hire", /^(Still true|Checked .+)$/.test(CM.whenWords(null, rowOf("h")?.sigs ?? [], vn!.today) ?? "") && CM.whenWords(null, [{ at: "2023-02-01" }], vn!.today) === "Signal Feb 2023");
   const ui3Src = readFileSync(new URL("../app/post/ui3/Crystal.tsx", import.meta.url), "utf8");
   // Changed (owner QA audit FUNC-5): the lane's marks moved to crystalModel.ts laneMarks, so this reads what it returns.
   {

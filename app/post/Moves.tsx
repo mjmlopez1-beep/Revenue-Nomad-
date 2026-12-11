@@ -650,7 +650,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
   return (
     <>
       <span className="mv-label">Your warm path</span>
-      <p className="mv-who-x mv-none-t">No way in on file yet</p>
+      <p className="mv-who-x mv-none-t">No warm path yet</p>
       {m.hidden ? (
         <p className="mv-who-line mv-quiet">Open the company to see the decision maker.</p>
       ) : (

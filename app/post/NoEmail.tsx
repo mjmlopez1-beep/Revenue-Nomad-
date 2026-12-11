@@ -24,8 +24,8 @@ import { ClayAdd, ClayButton, ClayValue, useClayFind } from "./clay/Clay";
 import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
 
-/** "No email on file for Dana." */
-export const noEmailWords = (first: string | null | undefined) => `No email on file for ${first?.trim() || "them"}.`;
+/** "No email yet for Dana." */
+export const noEmailWords = (first: string | null | undefined) => `No email yet for ${first?.trim() || "them"}.`;
 /**
  * "Dana's email: 1 credit to see it." The one line for an email on Merlin that is locked for the member, wherever it is
  * said (the company's ways in, the note's To, this line): never "on file" on one screen and "no email" on the next
@@ -151,7 +151,7 @@ function NoEmailClay({ kind, id, first, never, addAt }: { kind: ClayKind; id: st
   if (f.value) return <ClayValue value={f.value} label="Email" add={addAt ? <ClayAdd fact={{ entity: "contact", id, field: "email" }} value={f.value} at={{ companyId: addAt }} who={first} /> : null} />;
   return (
     <span className="ne-clay">
-      <span className="ne-sub">Not on Merlin yet.</span>
+      <span className="ne-sub">No email yet.</span>
       <ClayButton f={f} kind={kind} id={id} field="email" who={first} never={never} />
       {f.line}
     </span>

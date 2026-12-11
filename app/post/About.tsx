@@ -125,7 +125,7 @@ export function AboutText({ id, cell, as = "open" }: { id: string; cell: Cell | 
         </button>
       </p>
     );
-  if (!a.text) return <p className="tp-about tp-faint">No About on file yet.</p>;
+  if (!a.text) return <p className="tp-about tp-faint">No About yet.</p>;
   return (
     <>
       <p className="tp-about">{a.text}</p>

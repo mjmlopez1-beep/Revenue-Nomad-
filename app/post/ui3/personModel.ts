@@ -402,14 +402,14 @@ export function contactState(card: Card, field: "email" | "phone", x: ContactCtx
   return { k: "missing", field, clay: ready ? "ready" : "connect", never: null, earn, target };
 }
 
-/** The state's head, in the member's words: "You have their email", "On Merlin: unlock it", "Not on Merlin yet", "Phone not on file". */
+/** The state's head, in the member's words: "You have their email", "On Merlin: unlock it", "No email yet", "No phone yet". */
 export function contactHead(s: ContactState): string {
   if (s.k === "have" && s.src === "yours") return s.known === "google" ? "In your Google contacts" : "In your own contacts";
   if (s.k === "have") return s.field === "email" ? "You have their email" : "You have their phone";
   // A locked company's person: one line, "Opens with the company" (owner 2026-12-08: never beside "On Merlin: unlock it").
   if (s.k === "unlock" && s.via === "company") return LOCKED_CO_WORDS;
   if (s.k === "unlock") return "On Merlin: unlock it";
-  return s.field === "email" ? "Not on Merlin yet" : "Phone not on file";
+  return s.field === "email" ? "No email yet" : "No phone yet";
 }
 
 /** Why Clay can't be used for them, plainly (the same words as the server's, lib/clay/types.ts CLAY_WORDS.never). */

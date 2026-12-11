@@ -587,7 +587,7 @@ export function Ui3Warm() {
             ) : (
               <section className="m-panel">
                 <div className="empty">
-                  <b>No route on file for {name} yet.</b>
+                  <b>No warm path to {name} yet.</b>
                   <span className="m-sub">Pick another company, or see every company&apos;s way in.</span>
                 </div>
               </section>
@@ -744,7 +744,7 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
           <>
             <p className="m-small" style={{ marginTop: 8 }}>
               To {note.to}
-              {note.email ? ` · ${note.email}` : `. No email on file for ${note.to.split(" ")[0]}: copy the note and send it where you reach them.`} Drafted by Merlin from what you both have on file. Change anything.
+              {note.email ? ` · ${note.email}` : `. No email yet for ${note.to.split(" ")[0]}: copy the note and send it where you reach them.`} Drafted by Merlin from what you both have on file. Change anything.
             </p>
             <input className="wp-subj" value={subject} maxLength={160} onChange={(e) => change(e.target.value, body)} aria-label="Subject" />
             <textarea value={body} maxLength={2000} onChange={(e) => change(subject, e.target.value)} aria-label="Message" />

@@ -11,9 +11,9 @@
  * Covered:
  *   1. Contact states (personModel.ts contactState, contactHead, contactSub): "You have their email" (the
  *      record, the member's own contacts, found with their Clay), "On Merlin: unlock it" (1 credit; after
- *      the name; with the company), "Not on Merlin yet" with Enrich with Clay as the rules allow (ready,
+ *      the name; with the company), "No email yet" with Enrich with Clay as the rules allow (ready,
  *      Connect Clay in Settings, California, outside the US, no HQ on file, no website, Clay off), and
- *      "Phone not on file" with no Clay (email only).
+ *      "No phone yet" with no Clay (email only).
  *   2. The tenure line: from a start date on file, "Start date not on file" otherwise (never a guess).
  *   3. Why they matter, and the grouping (coIntel.ts pathsIn): warm paths in (people the member knows,
  *      fellow fractionals who held seats there), direct paths in (who decides, the hiring leader, who the
@@ -96,7 +96,7 @@ console.log("\nContact states");
 
   const c3 = PM.cardOf({ me, co: TX, p: tess, clay: { on: true } });
   const ready = PM.contactState(c3, "email", { clay: clayOn, site: true });
-  check("3. nobody has it, Clay connected: \"Not on Merlin yet\" with Enrich with Clay", ready.k === "missing" && ready.clay === "ready" && PM.contactHead(ready) === "Not on Merlin yet" && /Enrich with Clay finds Tess's work email/.test(PM.contactSub(ready, "Tess")), ready);
+  check("3. nobody has it, Clay connected: \"No email yet\" with Enrich with Clay", ready.k === "missing" && ready.clay === "ready" && PM.contactHead(ready) === "No email yet" && /Enrich with Clay finds Tess's work email/.test(PM.contactSub(ready, "Tess")), ready);
   const conn = PM.contactState(c3, "email", { clay: { on: true, connected: false }, site: true });
   check("3. Clay not connected: the find-email button still shows (it opens the connect sheet)", conn.k === "missing" && conn.clay === "connect" && !!conn.target && /Find Tess's work email with your own Clay/.test(PM.contactSub(conn, "Tess")), conn);
   const broken = PM.contactState(c3, "email", { clay: { on: true, connected: true, broken: true }, site: true });
@@ -110,9 +110,9 @@ console.log("\nContact states");
   const nosite = PM.contactState(c3, "email", { clay: clayOn, site: false });
   check("3. no website on file: Clay needs it, offer to add it", nosite.k === "missing" && nosite.clay === "no_site" && /Clay needs the company's website/.test(PM.contactSub(nosite, "Tess")), nosite);
   const off = PM.contactState(c3, "email", { clay: { on: false, connected: false }, site: true });
-  check("3. Clay off for the member: \"Not on Merlin yet\", Add it for a credit, and the find-email button that says how to connect Clay", off.k === "missing" && off.clay === "connect" && off.earn === "credit" && !!off.target, off);
+  check("3. Clay off for the member: \"No email yet\", Add it for a credit, and the find-email button that says how to connect Clay", off.k === "missing" && off.clay === "connect" && off.earn === "credit" && !!off.target, off);
   const ph = PM.contactState(c3, "phone", { clay: clayOn, site: true });
-  check("3. a missing phone: \"Phone not on file\", never a Clay button (Clay finds emails only)", ph.k === "missing" && ph.clay === "off" && PM.contactHead(ph) === "Phone not on file" && /Clay finds work emails only/.test(PM.contactSub(ph, "Tess")) && !c3.clay.phone, ph);
+  check("3. a missing phone: \"No phone yet\", never a Clay button (Clay finds emails only)", ph.k === "missing" && ph.clay === "off" && PM.contactHead(ph) === "No phone yet" && /Clay finds work emails only/.test(PM.contactSub(ph, "Tess")) && !c3.clay.phone, ph);
   const card = src("app/post/ui3/PersonCard.tsx");
   check("the person view draws each state with its one action: Unlock, Unlock name and title, Opens with the company (words, never a button: owner 2026-12-08), the find-email button (ClayEnrich: ready, connect or never), Add the company's website or HQ, Add it, Use it and Add it to Merlin", /Unlock \{s\.field === "email" \? "email" : "phone"\} · <span \{\.\.\.spendMark\(s\.price \?\? 1\)\}>\{creditsWord\(s\.price \?\? 1\)\}<\/span>/.test(card) && /Unlock name and title/.test(card) && /data-opens-with>\s*<Ic n="lock" \/>\s*\{contactHead\(s\)\}/.test(card) && /<ClayEnrich /.test(card) && /s\.clay === "ready" \|\| s\.clay === "connect" \|\| s\.clay === "never"/.test(card) && /Add the company's website/.test(card) && /Add the company's HQ/.test(card) && /<AddToMerlin /.test(card) && /Use it/.test(card));
   // Owner 2026-12-08: a locked company's person cards repeated "See what opens the company" on every email and phone.
@@ -175,7 +175,7 @@ console.log("\nWhy they matter, and warm and direct paths in");
   // Owner beta 2026-12-03: the panel is "Who decides here": the likely hiring manager, decision makers, people the member knows,
   // fellow fractionals who held seats, then others on file.
   check("the page groups them under Who decides here: Likely hiring manager, Decision makers, People you know here, Fractionals who held seats here, with Others on file after", /<p className="m-eyebrow tab forest">Who hires here<\/p>/.test(people) && /<p className="m-eyebrow forest">Likely hiring manager<\/p>/.test(people) && /<p className="m-eyebrow forest">Decision makers<\/p>/.test(people) && /<p className="m-eyebrow cobalt">People you know here<\/p>/.test(people) && /Fractionals who held seats here/.test(people) && /Others on file/.test(people) && /pathsIn\(list, line, ways, fn\)/.test(people));
-  check("a group with nobody says so honestly, never a guess, and ends in its button", /Nobody you know is here yet\./.test(people) && /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people) && /Merlin has no leader on file here yet/.test(people) && /Merlin doesn't know who hires/.test(people) && /earnMark\(plus, "Add the leader you know"\)/.test(people));
+  check("a group with nobody says so honestly, never a guess, and ends in its button", /Nobody you know is here yet\./.test(people) && /data-connect-contacts[\s\S]{0,80}?<Ic n="plus" \/>\s*Connect your network\s*</.test(people) && /No leader listed here yet/.test(people) && /Merlin doesn't know who hires/.test(people) && /earnMark\(plus, "Add the leader you know"\)/.test(people));
 }
 
 /* ---------- 4. every Open in Gmail ---------- */
@@ -222,8 +222,8 @@ console.log("\nEvery Open in Gmail");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const NE = await import("../app/post/NoEmail.tsx");
   const html = renderToStaticMarkup(React.createElement(NE.NoEmail, { first: "Dana" }));
-  check("\"No email on file for Dana.\" in words, as a status", /No email on file for Dana\./.test(html) && /role="status"/.test(html) && !/mail\.google/.test(html), html);
-  check("with no first name: \"No email on file for them.\"", NE.noEmailWords(null) === "No email on file for them.");
+  check("\"No email on file for Dana.\" in words, as a status", /No email yet for Dana\./.test(html) && /role="status"/.test(html) && !/mail\.google/.test(html), html);
+  check("with no first name: \"No email on file for them.\"", NE.noEmailWords(null) === "No email yet for them.");
 }
 
 /* ---------- 5. the page ---------- */

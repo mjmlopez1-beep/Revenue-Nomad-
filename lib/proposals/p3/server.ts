@@ -56,7 +56,7 @@ async function who(token: string | null) {
 }
 const mine3 = (s: State, me: ReturnType<typeof PI.memberOf>, id: string): P => {
   const p = PI.mine(s, me, id);
-  if (!p.p3) throw new ProposalProblem("That proposal was made the earlier way. Open it from the list.", 409);
+  if (!p.p3) throw new ProposalProblem("That proposal uses the older editor. Open it from the list.", 409);
   return p as P;
 };
 const log = (x: P3, at: string, t: string) => {

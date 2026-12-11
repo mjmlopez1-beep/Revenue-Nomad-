@@ -213,8 +213,8 @@ async function main() {
   const CM = await import("../app/post/crystal/crystalModel");
   const M = await import("../app/post/ui3/model");
   const today = ago(0);
-  check("a state with no date says when Merlin last saw it true", CM.stillWords(ago(3), today).startsWith("Still true as of ") && CM.stillWords(today, today) === "Still true as of today" && CM.stillWords(null, today) === "Still true");
-  check("a signal's when: its day, or Still true as of", CM.sigWhen({ at: ago(1) }, today) === "Yesterday" && CM.sigWhen({ ongoing: true, checked: ago(1) }, today) === "Still true as of yesterday");
+  check("a state with no date says when Merlin last saw it true", CM.stillWords(ago(3), today).startsWith("Checked ") && CM.stillWords(today, today) === "Checked today" && CM.stillWords(null, today) === "Still true");
+  check("a signal's when: its day, or Still true as of", CM.sigWhen({ at: ago(1) }, today) === "Yesterday" && CM.sigWhen({ ongoing: true, checked: ago(1) }, today) === "Checked yesterday");
   check("no filler fragments in a signal's line", JSON.stringify(CM.sigParts("No Sales leader on their team page · Ongoing")) === JSON.stringify({ what: "No Sales leader on their team page", more: null }) && CM.sigParts("Still a good time · No date · still the case").what !== "" && !/ongoing|no date|still the case/i.test(JSON.stringify(CM.sigParts("A · Ongoing · No date · still the case"))));
   const st = CM.strengthOf({ band: "High", sigs: [{ kind: "departure", line: "x", at: ago(2) }, { kind: "funding", line: "y", at: ago(9) }] }, today);
   check("strength in plain words, with the reason", st.word === "High" && /^2 signals, newest /.test(st.reason) && CM.strengthOf({ band: "Medium", sigs: [] }, today).word === "Medium" && CM.strengthOf({ sigs: [] }, today).word === "Low");

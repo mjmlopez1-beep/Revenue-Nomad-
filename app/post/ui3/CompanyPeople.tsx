@@ -506,7 +506,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
           <div className="pc-st" data-state={ownEmail ? "have" : "missing"} data-field="email">
             <span className="pc-st-h">
               <span className="pc-st-l">Email</span>
-              <b>{ownEmail ? "You have their email" : "Not on Merlin yet"}</b>
+              <b>{ownEmail ? "You have their email" : "No email yet"}</b>
             </span>
             {!ownEmail && <small>{`${noEmailWords(firstName)} ${s.invite ? "Find it, add it if you know it, or invite them to connect." : "Find it, or add it if you know it."}`}</small>}
             <HolderReach i={i} s={s} gmail={gmail} />
@@ -532,7 +532,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
                   Opens with the company
                 </b>
               ) : (
-                <b>{w.act === "see" ? "On Merlin: unlock it" : "Not on Merlin yet"}</b>
+                <b>{w.act === "see" ? "On Merlin: unlock it" : "No email yet"}</b>
               )}
             </span>
             {w.act !== "company" && (
@@ -784,7 +784,7 @@ export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPa
               ) : (
                 <>
                   <b>Find the decision maker.</b>
-                  <small>Merlin has no leader on file here yet.</small>
+                  <small>No leader listed here yet.</small>
                   <span className="cvn-acts">
                     <button ref={addRef} type="button" className="m-give" {...earnMark(plus, "Add the leader you find")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
                       <Ic n="plus" />

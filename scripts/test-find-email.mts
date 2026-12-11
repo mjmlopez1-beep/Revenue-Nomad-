@@ -166,7 +166,7 @@ async function main() {
   const caS = PM.contactState(caCard, "email", { clay: { on: false, connected: false }, site: true });
   check("the person view's state: never, california, with the button's target (Clay off or on)", caS.k === "missing" && caS.clay === "never" && caS.never === "california" && !!caS.target, caS);
   const ne = renderToStaticMarkup(React.createElement(NE.NoEmail, { first: "Cara", clayAt: { kind: "p", id: "p1", never: "california" } } as never));
-  check("the note sheets' No email on file: the button switched off with the reason", /No email on file for Cara\./.test(ne) && /disabled=""/.test(ne) && text(ne).includes(PM.CLAY_NEVER_WORDS.california), ne);
+  check("the note sheets' No email on file: the button switched off with the reason", /No email yet for Cara\./.test(ne) && /disabled=""/.test(ne) && text(ne).includes(PM.CLAY_NEVER_WORDS.california), ne);
   check("useClayTarget keeps someone never sent as a target with never (not null), so the button shows", /return never \? \{ \.\.\.x, never \} : x;/.test(src("app/post/recipient.ts")));
 
   /* ---------- 3. every surface ---------- */
