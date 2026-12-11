@@ -32,6 +32,7 @@ import { usePipeline, useTargetIds } from "../pipelineStore";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
+import { Bone } from "../bones";
 import { markOpened, useFlashRow } from "../keepOpened";
 import { icpEmpty } from "../model";
 import { FIT_TIP, coLine, coName, coTitle, isGoodFit, keepPlace, plural, predicted } from "./model";
@@ -196,7 +197,18 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   // count never moves with a chip, and an empty list a filter caused says so and offers to clear it (QA audit FUNC-6).
   const own = counts?.tabs[tab] ?? 0;
   const words = targetsWords(ask, { n, own, hasIcp });
-  const head = pg.failed ? "This list didn't load." : !pg.ready ? "Loading this list." : words.head;
+  // While the list loads, the heading is a bone in its place (the words stay for a screen reader), so the page keeps the
+  // shape it is about to have instead of a line of words that says nothing (owner, 2026-12-11).
+  const head = pg.failed ? (
+    "This list didn't load."
+  ) : !pg.ready ? (
+    <span className="bn tg-hbone" aria-busy>
+      <Bone w={240} h={28} />
+      <span className="sr-only">Loading this list.</span>
+    </span>
+  ) : (
+    words.head
+  );
   const clearAll = () => (setTile("all"), setQf(null), c.table.setQuery(""));
   const empty = words.empty && {
     ...words.empty,

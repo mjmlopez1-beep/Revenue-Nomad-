@@ -136,6 +136,8 @@
 .u3p .tg-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; border-bottom: 1px solid var(--m-line); }
 .u3p .tg-bar .m-tabs { border-bottom: 0; }
 .u3p .tg-h { margin: 6px 0 16px; }
+/* The heading while its list loads: one bone the height of the words, on the same line. */
+.u3p .tg-h .tg-hbone { display: inline-block; vertical-align: middle; max-width: 100%; }
 .u3p .tg .m-tr { min-height: 76px; }
 
 /* Lookalikes */
