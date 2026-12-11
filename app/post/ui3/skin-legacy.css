@@ -1159,7 +1159,6 @@ html[data-skin="merlin"] .tp-app.ui3 .tp-main-page.lt { background: var(--m-bg);
 
 /* app/post/ui3/grow.css */
 html[data-skin="merlin"] .ui3 .gw-person.on { border-color: var(--m-forest-3); background: var(--m-forest-wash); }
-html[data-skin="merlin"] .ui3 .gm-legend i.co { background: var(--m-faint); }
 
 /* app/post/ui3/journey.css */
 html[data-skin="merlin"] .ui3 .jr-step.now { border: 2px solid var(--m-forest-3); background: color-mix(in srgb, var(--m-action) 10%, var(--m-panel)); }
