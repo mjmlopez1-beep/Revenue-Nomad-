@@ -88,7 +88,7 @@ import { fundingSource, type FundingSource } from "./sources/funding";
 import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
 import { isDue, settingOf } from "../schedule";
 import {
-  FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DEFAULT_RANGE, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIG_DAY_RE, bandByAge, emptyRadar, sigInRange, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
+  FEATURE_NAME, RADAR_CARRY_DAYS, RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DEFAULT_RANGE, RADAR_HOUR_UTC, RADAR_KEEP_DAYS, RADAR_KEEP_VIEW_DAYS, RADAR_MAX_WINDOW_DAYS, RADAR_RANGES, RADAR_ROLLUP_MAX, RADAR_VIEW_DAYS, SIGNAL_EARLY_DAYS, SIG_DAY_RE, bandByAge, emptyRadar, rankAge, seenKey, sigInRange, radarEmailDue, radarOpenPath, radarPath, radarPrefs, radarRangeOf,
   type RadarDay, type RadarEmail, type RadarRange, type RadarSentRow, type RadarState, type RadarView,
 } from "./types";
 import { NOTIFICATIONS_PATH, emailLinker, grantQuery, safePath } from "../emailIn";
@@ -316,6 +316,32 @@ function keepForView(d: State, memberId: string, rows: MemberSignal[], nowIso: s
   const mine = (radarOf(d).members[memberId] ??= { sent: {} });
   const kept = ((mine.days ??= {})[nowIso.slice(0, 10)] ??= []);
   for (const x of rows) if (!kept.some((y) => y.k === x.key) && kept.length < DAY_ROWS_MAX) kept.push(sentRow(x));
+}
+
+/**
+ * Note the day Merlin first saw each signal (RadarState.seen, by seenKey), so one with no day of its own still ages
+ * (types.ts sigAge, bandByAge, rankAge). A still-true state counts from the morning Merlin first listed it; an event from
+ * when Merlin saw it (its `at`). The first time this runs, everything already there is kept with no day (""): Merlin
+ * doesn't know when it first saw those, so they read as old, never all new at once. A key gone from the table and old (or
+ * with no day) is forgotten: it reads as old either way. Returns how many it noted.
+ */
+export function recordSeen(d: State, sigs: readonly Pick<RawSignal, "key" | "at" | "standing">[], nowMs: number): number {
+  const r = radarOf(d);
+  const first = !r.seen;
+  const seen = (r.seen ??= {});
+  const today = dayOfMs(nowMs);
+  const now = new Set<string>();
+  let n = 0;
+  for (const x of sigs) {
+    const k = seenKey(x.key);
+    now.add(k);
+    if (k in seen) continue;
+    const at = x.standing ? today : (x.at ?? "").slice(0, 10);
+    seen[k] = first ? "" : SIG_DAY_RE.test(at) && at <= today ? at : today;
+    n++;
+  }
+  for (const [k, v] of Object.entries(seen)) if (!now.has(k) && (!v || nowMs - dayStart(v) > SIGNAL_EARLY_DAYS * DAY)) delete seen[k];
+  return n;
 }
 
 /**
@@ -591,8 +617,12 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   // age allows, and the page's ranges and the latest day Home reads list only signals that happened in the last 30 days (or
   // are true today: an open role, a gap). A raise under FUNDING_SIGNAL_MIN_USD kept before that rule is no signal either.
   // A day asked for by its link (an email's, Slack's) still lists what it listed, at the strength its age allows.
+  // When Merlin first saw a signal with no day of its own (RadarState.seen, the daily run's): it ages from then. Not known
+  // (kept before Merlin kept first days): old, never fresh forever (owner, 2026-12-11: the same company on top for two weeks).
+  const seenAll = s.radar?.seen ?? {};
+  const seenOf = (k: string): string | undefined => seenAll[seenKey(k)] || undefined;
   const aged = (x: RadarSentRow): RadarSentRow => {
-    const b = bandByAge(x.b, x, today);
+    const b = bandByAge(x.b, x, today, x.a ? null : seenOf(x.k));
     return b === x.b ? x : { ...x, ...(b ? { b } : {}) };
   };
   // When an ongoing state (a leadership gap) was last seen true: its team page's last read.
@@ -626,7 +656,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const leftOut = (co: string) => outsOn && isOut(outs[co], newest.get(co) ?? null);
   const score = new Map<string, number>();
   for (const x of shown.rows) score.set(x.c, Math.max(score.get(x.c) ?? 0, x.s ?? 0));
-  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h }) => ({
+  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => (x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h }) => ({
     id,
     ...(shown.dayOf ? { day: shown.dayOf.get(co) } : {}),
     kinds,
@@ -638,10 +668,18 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
     ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g.kind === "role" ? { ...g, checked: today } : g)), ...(h ? { h } : {}) } : {}),
     co,
   }));
-  // A range reads most likely first, then newest (rows come newest day first; the sort keeps that order within a band).
-  // A member who tuned: most likely first by their own weights.
+  // A range reads most likely first. Inside a strength, by age (types.ts rankAge): a signal new this week first (it happened,
+  // or Merlin first saw it, in the last 7 days), then the youngest, and a signal of unknown age last. It was the day a row was
+  // last listed, and a state re-listed every morning (an open role, a gap, a kept standing state) sat on top every day.
+  // A member who tuned: their own weights after New, before age. Same age: the order the days list them in (newest first).
   const tuned = isTuned(p.tune);
-  if (range) rows.sort((a, b) => bandOrder(a.band) - bandOrder(b.band) || (tuned ? (score.get(b.co) ?? 0) - (score.get(a.co) ?? 0) : 0));
+  const rank = new Map(range ? rows.map((r) => [r.co, rankAge(r.sigs ?? [], r.band, today)] as const) : []);
+  if (range)
+    rows.sort((a, b) => {
+      const x = rank.get(a.co)!;
+      const y = rank.get(b.co)!;
+      return bandOrder(a.band) - bandOrder(b.band) || x.fresh - y.fresh || (tuned ? (score.get(b.co) ?? 0) - (score.get(a.co) ?? 0) : 0) || x.age - y.age;
+    });
   const out = range ? outRows(c, m, p, byDay, raw, outs, kept, proName) : [];
   return {
     on: ((x) => x.email !== "off" || x.slack)(radarPrefs(s.profiles[m.id])),
@@ -799,6 +837,8 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
   const fresh = all.filter((x) => x.atMs > sinceMs).length;
   // What is still true today (a window open, a gap still there): only for a member's day with few fresh events.
   const standing = standingSignals(seed, s0, nowMs);
+  // The day Merlin first saw each one, so a signal with no day of its own still ages on the page (owner, 2026-12-11).
+  await T.mutate((d) => void recordSeen(d, [...all, ...standing], nowMs));
   const out: RadarRun = { ran: true, signals: fresh, members: 0, emails: 0, slack: 0 };
   // Follow-ups due in someone's pipeline are a reason for their email even on a day with no signal.
   const anyFollowUp = Object.values(s0.pipeline ?? {}).some((log) => log?.entries?.some((e) => !!e.due && e.due <= today));

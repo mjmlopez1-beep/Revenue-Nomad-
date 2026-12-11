@@ -293,6 +293,36 @@ export function sigInRange(x: SigAgeOf, today: string, days: number, checked?: s
   const age = days >= SIGNAL_FULL_DAYS ? sigRuleAge(x.a, today) : sigAgeDays(x.a, today);
   return age === null || age < days;
 }
+
+/*
+ * Every signal's age (owner, 2026-12-11: "the same companies every day ... Inspire Software at the top despite nothing new
+ * this week"): its own day when Merlin knows it (`at`), else the day Merlin first saw it (`seen`), else unknown, which
+ * reads as old. Crystal Ball ranks by it inside a strength: New (its first SIG_NEW_DAYS) first, then the youngest, and a
+ * signal of unknown age last. Never shown as a date: a signal with no day says "date not known".
+ */
+export const SIG_NEW_DAYS = 7;
+/** Whole days since the signal (its own day, else when Merlin first saw it), or null when neither is known. */
+export function sigAge(g: { at?: string | null; seen?: string | null }, today: string): number | null {
+  return sigAgeDays(g.at ?? null, today) ?? sigAgeDays(g.seen ?? null, today);
+}
+/** New: it happened, or Merlin first saw it, in the last SIG_NEW_DAYS days (today the first of them). */
+export function sigIsNew(g: { at?: string | null; seen?: string | null }, today: string): boolean {
+  const a = sigAge(g, today);
+  return a !== null && a >= 0 && a < SIG_NEW_DAYS;
+}
+/** First-seen days are kept by the signal's key, a still-true state under the event it stands for ("still:gap:…" as "gap:…"). */
+export const seenKey = (k: string) => k.replace(/^still:/, "");
+/**
+ * How a company ranks inside its strength: its signals of that strength (all of them when none carries a band), New
+ * first, then the youngest; unknown age last. Smaller first.
+ */
+export function rankAge(sigs: readonly { band?: RadarBand; at?: string | null; seen?: string | null }[], band: RadarBand | undefined, today: string): { fresh: 0 | 1; age: number } {
+  const own = band ? sigs.filter((g) => g.band === band) : [];
+  const xs = own.length ? own : sigs;
+  const ages = xs.map((g) => sigAge(g, today)).filter((a): a is number => a !== null && a >= 0);
+  const age = ages.length ? Math.min(...ages) : Infinity;
+  return { fresh: age < SIG_NEW_DAYS ? 0 : 1, age };
+}
 /** What Crystal Ball's ranges count on, said under them. */
 export const RANGE_RULE = "Counted by the day each signal happened. An open role, or a gap that is still true, counts on the day Merlin last checked it.";
 /**
@@ -309,10 +339,14 @@ export function shownInRange(g: { kind: string; at?: string; checked?: string; o
   const age = days >= SIGNAL_FULL_DAYS ? sigRuleAge(g.at, today) : sigAgeDays(g.at, today);
   return age === null || age < days;
 }
-/** The band Merlin scored, capped by how long ago the signal happened. */
-export function bandByAge(band: RadarBand | undefined, x: SigAgeOf, today: string): RadarBand | undefined {
+/**
+ * The band Merlin scored, capped by how long ago the signal happened. A signal with no event day ages from the day Merlin
+ * first saw it (`seen`, RadarState.seen); with neither it is old (owner, 2026-12-11: an undated seat sat at the top for two
+ * weeks), so it is at most Medium, never High forever.
+ */
+export function bandByAge(band: RadarBand | undefined, x: SigAgeOf, today: string, seen?: string | null): RadarBand | undefined {
   if (!band || trueToday(x)) return band;
-  const age = sigRuleAge(x.a, today);
+  const age = x.a ? sigRuleAge(x.a, today) : seen ? sigAgeDays(seen, today) : SIGNAL_FULL_DAYS + 1;
   if (age === null || age <= SIGNAL_FULL_DAYS) return band;
   if (age > SIGNAL_EARLY_DAYS) return "Low";
   return band === "High" ? "Medium" : band;
@@ -383,6 +417,11 @@ export interface RadarSigView {
   ongoing?: true;
   /** An ongoing state: the day Merlin last saw it still true (its team page's last read, else the day it was listed), so the page says "Still true as of Nov 28", never a bare "Ongoing". */
   checked?: string;
+  /**
+   * A signal with no event day (`at`): the day Merlin first saw it (RadarState.seen). Never shown as when it happened;
+   * it only ages the signal (sigAge): New for its first week, then it sinks. Left out when Merlin doesn't know (old).
+   */
+  seen?: string;
   h?: [number, number];
   /** Strong (High on its own), Some (Medium), Light (Low). */
   weight?: "Strong" | "Some" | "Light";
@@ -475,6 +514,11 @@ export interface RadarState {
   /** The last instant check for Pro members (ISO). */
   instantAt?: string | null;
   members: Record<string, RadarMember>;
+  /**
+   * When Merlin first saw each signal (seenKey -> YYYY-MM-DD), written by the daily run, so a signal with no day of its own
+   * still ages (types.ts sigAge). "" for one already there when this was first kept: its first day is not known, so it is old.
+   */
+  seen?: Record<string, string>;
   /** Counts only. */
   stats: { runs: number; sent: number; emails: number; slack: number; instant: number };
 }
