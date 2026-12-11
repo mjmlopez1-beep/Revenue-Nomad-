@@ -187,6 +187,15 @@ const stopAll = () => {
   fakes.close();
 };
 process.on("exit", stopAll);
+// A crash ends with one plain line, so the run summary says what broke instead of the Node.js version.
+const crashed = (e: unknown) => {
+  const m = e instanceof Error ? `${e.message} ${(e.stack || "").split("\n").slice(1, 3).map((x) => x.trim()).join(" ")}` : String(e);
+  console.error(e);
+  console.log(`\nFAILED: the run stopped: ${m.replace(/\s+/g, " ").slice(0, 300)}`);
+  process.exit(1);
+};
+process.on("uncaughtException", crashed);
+process.on("unhandledRejection", crashed);
 let up = false;
 for (let i = 0; i < 120 && !up; i++) {
   up = await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false);
