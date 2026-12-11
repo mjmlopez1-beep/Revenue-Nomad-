@@ -1028,8 +1028,8 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .wp-past-acts .intro-ask-acts > :nth-child(2) { min-width: 222px; }
 @media (max-width: 1280px) {
   .u3p .wp-past-list li { flex-wrap: wrap; }
-  .u3p .wp-past-acts { margin-left: 46px; width: calc(100% - 46px); justify-content: flex-start; flex-wrap: wrap; }
-  .u3p .wp-past-acts .intro-ask-acts { flex-wrap: wrap; }
+  .u3p .wp-past-acts { margin-left: 46px; width: calc(100% - 46px); justify-content: flex-end; flex-wrap: wrap; }
+  .u3p .wp-past-acts .intro-ask-acts { flex-wrap: wrap; justify-content: flex-end; }
 }
 @media (max-width: 640px) {
   .u3p .wp-past-acts > .m-btn,
