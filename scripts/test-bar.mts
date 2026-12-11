@@ -428,7 +428,12 @@ async function opened(br: any, seed: any, plans: [string, string | null][], add:
     const filt = pg.locator("main").getByRole("button", { name: /^Filter/ }).first();
     // The full table shows its loading shape first; on a busy machine the list takes longer than a fixed pause.
     await filt.waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
-    if (!(await filt.count())) add(K, `${at}: no Filter button on the full table`);
+    if (!(await filt.count())) {
+      // Say what was on screen instead, so a miss can be traced.
+      const seen = await pg.evaluate(() => `${location.search} | ${[...document.querySelectorAll("main button")].filter((x) => x.getClientRects().length).map((x) => (x as HTMLElement).innerText.trim().slice(0, 24)).slice(0, 14).join(" / ")}`).catch(() => "");
+      await pg.screenshot({ path: `${process.env.LOG_DIR ?? "/tmp"}/bar-nofilter-${at.replace(/\W+/g, "-")}.png` }).catch(() => {});
+      add(K, `${at}: no Filter button on the full table (${seen})`);
+    }
     else {
       await filt.click({ timeout: 3000 }).catch(() => {});
       await pg.waitForTimeout(600);
