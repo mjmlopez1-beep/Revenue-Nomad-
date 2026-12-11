@@ -10,6 +10,7 @@
  * pastes. Either way the URL is sent a test message before it's saved, and the page only ever
  * gets it back masked. Reads and writes /api/integrations.
  */
+import { untilTrialEnds } from "@/lib/trialEnd";
 import { Loading } from "./states";
 import { SLACK } from "@/lib/externalSteps";
 import { ServiceIcon } from "../ui/ServiceIcon";
@@ -17,7 +18,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconChevron, useToast, errorText } from "../ui/shared";
 import { useCopy } from "./Credits";
 import { UseInClaude } from "./UseInClaude";
-import { ProRow, UpgradeNote, planDay } from "./Billing";
+import { ProRow, UpgradeNote } from "./Billing";
 import { useUi } from "./ui";
 import type { DestView, IntegrationsView } from "@/lib/notify/types";
 import { ClaudeNetworkPrompt, GoogleG, GoogleSection } from "./network/Network"; // [google network]
@@ -477,7 +478,7 @@ export function Integrations({
         <h2 className="in-h" id="in-slack-h">
           Alerts in Slack
         </h2>
-        <UpgradeNote from="slack" trial={plan?.name === "trial" ? `Every alert in Slack is Pro, yours in the trial until ${planDay(plan.trialEndsAt)}. On Free, Slack gets the weekly post of new roles.` : undefined}>
+        <UpgradeNote from="slack" trial={untilTrialEnds(plan) ? `Every alert in Slack is Pro, yours ${untilTrialEnds(plan)}. On Free, Slack gets the weekly post of new roles.` : undefined}>
           On Free, Slack gets the weekly post of new roles. Pro sends every alert: messages, your seats, and roles as they open.
         </UpgradeNote>
         {notice && (
@@ -682,7 +683,7 @@ export function Integrations({
             from="claude"
             title="No daily cap"
             free="On Free, Claude can ask Merlin 20 times a day. Pro has no daily cap."
-            desc={plan?.name === "trial" ? `Claude can ask Merlin as often as you need, in your trial until ${planDay(plan.trialEndsAt)}. On Free it's 20 times a day.` : "Claude can ask Merlin as often as you need."}
+            desc={untilTrialEnds(plan) ? `Claude can ask Merlin as often as you need ${untilTrialEnds(plan)}. On Free it's 20 times a day.` : "Claude can ask Merlin as often as you need."}
           />
           {/* The assistants connected now, each with Disconnect (the top row's Claude chip follows this list). */}
           <ConnectedApps onApps={setApps} />

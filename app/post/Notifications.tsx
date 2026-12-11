@@ -16,11 +16,12 @@
  * Each change saves at once. The admin's own switches stay above all of this: with Crystal Ball
  * off in Pilot metrics, or email not set up, nothing goes out whatever is picked here.
  */
+import { untilTrialEnds } from "@/lib/trialEnd";
 import { Loading } from "./states";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconChevron, useToast, errorText } from "../ui/shared";
 import { useUi } from "./ui";
-import { ProLock, ProTag, planDay } from "./Billing";
+import { ProLock, ProTag } from "./Billing";
 import type { View } from "@/lib/tableTypes";
 import type { AlertKind, IntegrationsView } from "@/lib/notify/types";
 import { FEATURE_NAME, RADAR_EVERY_WHEN, RADAR_EVERY_WORDS, type RadarEmail } from "@/lib/radar/types";
@@ -219,7 +220,7 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
                 title={FEATURE_NAME}
                 desc={
                   proNow
-                    ? `Each company as it shows${plan?.name === "trial" ? `, in your trial until ${planDay(plan.trialEndsAt)}` : ""}. Set apart from its email.`
+                    ? `Each company as it shows${untilTrialEnds(plan) ? `, ${untilTrialEnds(plan)}` : ""}. Set apart from its email.`
                     : `Each morning a company that fits your ideal client moves. Set apart from its email.`
                 }
               >

@@ -90,3 +90,9 @@ export function trialEndLine(plan: Parameters<typeof trialEnd>[0], name: string,
 }
 /** The part after "ends" in trialEndLine: "today, December 11", "tomorrow, December 12", "on December 14, in 3 days". */
 export const endsClause = (e: EndWords): string => (e.days <= 1 || !e.day ? e.whenDay : `${e.whenDay}, in ${e.days} days`);
+
+/** "until your trial ends on December 14" (or "today, December 11"), for a perk that lasts the trial. Null off the trial. One wording with trialEndLine. */
+export function untilTrialEnds(plan: Parameters<typeof trialEnd>[0], nowMs: number = Date.now(), tz: string = memberTimeZone()): string | null {
+  const e = trialEnd(plan, nowMs, tz);
+  return e ? `until your trial ends ${e.whenDay}` : null;
+}

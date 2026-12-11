@@ -654,7 +654,7 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
             {plural(seats.length, "seat")} on file
           </h2>
           {openRolesApart(openRolesN(i)) && <p className="m-small cvs-roles">{openRolesApart(openRolesN(i))}</p>}
-          <HowThis>Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : "Tap a name to reach them."}</HowThis>
+          <HowThis>Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : ""}</HowThis>
         </div>
       </div>
       <ul className="m-list cvs-list">

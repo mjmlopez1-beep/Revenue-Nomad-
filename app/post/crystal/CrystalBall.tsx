@@ -23,6 +23,7 @@
  * one confirm, from Crystal Ball so its plan rules apply), Add to pipeline, Follow, Draft notes, Not
  * now and Clear. "+" adds any Companies column.
  */
+import { untilTrialEnds } from "@/lib/trialEnd";
 import { STRENGTH_WORD } from "@/lib/radar/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, COMPANY_PRICE_SAY } from "@/lib/tableFields";
@@ -1113,7 +1114,7 @@ function TunePanel({
           from="radar"
           title="In Slack as it happens"
           free="Pro posts each signal to Slack the moment it shows. On Free they come each morning."
-          desc={`Each signal posts to Slack the moment it shows${me.plan?.trialEndsAt ? ", in your trial" : ""}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
+          desc={`Each signal posts to Slack the moment it shows${untilTrialEnds(me.plan) ? `, ${untilTrialEnds(me.plan)}` : ""}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
         />
       </section>
     </div>

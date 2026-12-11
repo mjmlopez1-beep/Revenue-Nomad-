@@ -31,6 +31,7 @@
  *
  * Signals: radar_opened once per tab when the page shows, radar_clicked when a row is opened.
  */
+import { untilTrialEnds } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Me } from "@/lib/tableTypes";
 import { FUNCTIONS, RN_INDUSTRIES } from "@/lib/tableFields";
@@ -46,7 +47,7 @@ import { CRYSTAL_PRO_LINK, rangesWorthShowing } from "./todayModel";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { LeaderReport } from "./LeaderReport";
 import { plural } from "./hooks";
-import { ProRow, openPlans, planDay } from "./Billing";
+import { ProRow, openPlans } from "./Billing";
 import { radarDelivery } from "./PartnersSwitch";
 import { KnowChip } from "./network/Network"; // [google network]
 import { useNetwork } from "./network/useNetwork"; // [google network]
@@ -432,7 +433,7 @@ export function RadarPage({
             from="radar"
             title="In Slack as it happens"
             free="Pro posts each signal to Slack the moment it shows. On Free they come each morning."
-            desc={`Each signal posts to Slack the moment it shows, in your trial until ${planDay(me.plan?.trialEndsAt ?? null)}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
+            desc={`Each signal posts to Slack the moment it shows${untilTrialEnds(me.plan) ? `, ${untilTrialEnds(me.plan)}` : ""}.${view.slack ? "" : " Connect Slack under Integrations to get them."}`}
           />
         </section>
       )}
