@@ -581,7 +581,16 @@ console.log("\n4. Signing in (SEC-2)");
 step = "browser";
 console.log("\n5. In Chromium: no policy violation on any kind of page, and the account menu");
 {
-  const pw = require("playwright") as typeof import("playwright");
+  // CI installs Playwright globally (see .github/workflows/ci.yml), so fall back to the global copy.
+  const loadPw = (): typeof import("playwright") => {
+    try {
+      return require("playwright");
+    } catch {
+      const { execSync } = require("node:child_process") as typeof import("node:child_process");
+      return require(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright"));
+    }
+  };
+  const pw = loadPw();
   const browser = await pw.chromium.launch();
   const SHOTS = process.env.SEC_SHOTS ?? "";
   type Seen = { violations: string[]; errors: string[] };
