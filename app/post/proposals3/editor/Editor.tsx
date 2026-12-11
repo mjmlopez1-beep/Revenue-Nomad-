@@ -90,9 +90,9 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
     if (locked) return;
     if (t.t === "story") {
       const ids = x.proof.map((p) => p.id);
-      if (ids.includes(t.id)) return void patch({ proof: ids.filter((q) => q !== t.id) }, "Success story removed.");
-      if (ids.length >= 3) return setErr("A page holds three success stories. Remove one first.");
-      return void patch({ proof: [...ids, t.id] }, "Success story added.");
+      if (ids.includes(t.id)) return void patch({ proof: ids.filter((q) => q !== t.id) }, "Case study removed.");
+      if (ids.length >= 3) return setErr("A page holds three case studies. Remove one first.");
+      return void patch({ proof: [...ids, t.id] }, "Case study added.");
     }
     if (t.t === "saved") return void take(await api({ op: "insertSaved", id, rev: v.proposal.rev, saved: t.id, after: at }), "Added from your library.");
     const p = PRESETS[t.preset];

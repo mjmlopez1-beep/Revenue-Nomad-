@@ -45,7 +45,7 @@ const DESC: Record<string, { title: string; desc: string; wait: string }> = {
 /** People's runs (People.dc.html): the person's own locks. */
 const PEOPLE_DESC: Record<string, { title: string; desc: string; wait: string }> = {
   company: { title: "Open these companies", desc: "Opens each company: its name, website and who held the seat. Its people can then be opened.", wait: "" },
-  name: { title: "Who decides", desc: "Opens the name and title of each locked person in this view. One unlock shows both. A locked company has to be open first.", wait: "need the company opened first" },
+  name: { title: "Decision maker", desc: "Opens the name and title of each locked person in this view. One unlock shows both. A locked company has to be open first.", wait: "need the company opened first" },
   email: { title: "Emails on file", desc: "Opens the email Merlin already has on file for each person whose name you can see. 1 credit each. Where none is on file, nothing is spent: this opens what is on file, it doesn't search for one.", wait: "need the company or the name opened first" },
   phone: { title: "Phone number", desc: "Opens the phone for each person whose name you can see. Where none is on file nothing is spent.", wait: "need the company or the name opened first" },
   linkedin: { title: "Public profile", desc: "Opens the link to the public profile of each person whose name you can see. Where none is on file nothing is spent.", wait: "need the company or the name opened first" },

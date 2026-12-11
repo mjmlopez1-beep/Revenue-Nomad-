@@ -227,7 +227,7 @@ async function main() {
   check("a C-level seat at a larger company: the CEO", CI.reportLine(bigList, "Technology", "Fractional CTO", "201–500")?.to?.name === "Ben Bossqa");
   check("a seat below C-level at a larger company: the head of the function on file", CI.reportLine(bigList, "Technology", "Fractional VP Engineering", "201–500")?.to?.name === "Tess Techqa");
   check("leaders first in the list, the top of the company first", CI.leadersFirst(bigList)[0].name === "Ben Bossqa" && CI.leadersFirst(txList)[0].name === "Cara Chiefqa");
-  check("no leader on file: null (the page says Merlin has no leader on file)", CI.reportLine(CI.coPeople(none, []), "Technology", "Fractional CTO", "201–500") === null && /Merlin has no leader on file here yet\./.test(people));
+  check("no leader on file: null (the page says Merlin has no leader on file)", CI.reportLine(CI.coPeople(none, []), "Technology", "Fractional CTO", "201–500") === null && /No leader listed here yet\./.test(people));
   check("a leader read from the website is a leader on Intelligence (the CFO at the California company, a decision maker)", CI.coPeople(ca, []).some((x) => x.leader), CI.coPeople(ca, []).map((x) => [x.rel, x.title]));
 
   /* ---------- 5. no warm path ---------- */
@@ -264,7 +264,7 @@ async function main() {
   check("P2.4 the words for it, the same on both", CI.openRolesApart(1) === "Plus 1 open role, counted apart in Open roles." && CI.openRolesApart(2) === "Plus 2 open roles, counted apart in Open roles." && CI.openRolesApart(0) === null && /openRolesApart\(openRolesN\(i\)\)/.test(page) && /openRolesApart\(openRolesN\(i\)\)/.test(people));
   // Your function: one set of words (yourFnWords), never "hired" for a posting.
   const fnI = (hired: string[], hiring: string[]) => ({ fnState: { hired, hiring, story: [] } });
-  check("P2.4 hired in your function: the same words on both (a hire, else an open role, else none)", UM.yourFnWords(fnI(["Sales"], []), "Sales") === "Hired a fractional Sales before" && UM.yourFnWords(fnI([], ["Sales"]), "Sales") === "An open Sales role, no Sales hire on file yet" && UM.yourFnWords(fnI([], []), "Sales") === "No Sales hire on file");
+  check("P2.4 hired in your function: the same words on both (a hire, else an open role, else none)", UM.yourFnWords(fnI(["Sales"], []), "Sales") === "Hired a fractional Sales before" && UM.yourFnWords(fnI([], ["Sales"]), "Sales") === "An open Sales role, no Sales hire on file yet" && UM.yourFnWords(fnI([], []), "Sales") === "No Sales hire listed");
   check("P2.4 the full record reads yourFnWords and the hire state, never i.fns (which counts open roles and stories as hires)", /yourFnWords\(i, fn\)/.test(page) && !/fn && i\.fns\.includes\(fn\)\) bits\.push\(`they hired in your function before`\)/.test(page) && /value: !fn \? "Set your function" : yourFnWords\(i, fn\)/.test(modelSrc));
   // Fit: the same fit on the table, the page and the record; and the words with no ideal client.
   const noIcp = UM.fitFor(tx, { icp: undefined, function: "Technology", clients: [] } as never);

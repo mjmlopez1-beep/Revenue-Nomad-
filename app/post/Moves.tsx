@@ -398,7 +398,7 @@ function MoveCard({
     const buyerBusy = ui.busy.has(`${personId}.name`) || ui.busy.has(`${personId}.title`);
     main = (
       <button type="button" className={`btn ${pine} mv-main`} disabled={buyerBusy} aria-busy={buyerBusy} onClick={() => void ui.unlock({ entity: "contact", id: personId, field: "name" })}>
-        {buyerBusy ? "Unlocking" : `${m.way.rel === "Hiring for the seat" ? "See who hired them" : "See who decides"} · 1 credit`}
+        {buyerBusy ? "Unlocking" : `${m.way.rel === "Hiring for the seat" ? "See who hired them" : "See the decision maker"} · 1 credit`}
       </button>
     );
   } else if (m.do === "find" && m.find) {
@@ -534,7 +534,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
     if (!way.name)
       return (
         <>
-          <span className="mv-label">Your way in</span>
+          <span className="mv-label">Your warm path</span>
           <div className="mv-who">
             <span className="mv-av mv-av-quiet" aria-hidden>
               <IconLock size={16} />
@@ -557,7 +557,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
       );
     return (
       <>
-        <span className="mv-label">Your way in</span>
+        <span className="mv-label">Your warm path</span>
         <div className="mv-who">
           <span className="mv-av" aria-hidden>
             {initials(way.name)}
@@ -571,7 +571,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
           </div>
         </div>
         <p className="mv-who-line">
-          <Chip tone="mint">The buyer</Chip>
+          <Chip tone="mint">Decision maker</Chip>
           <span>{upperFirst(what)}</span>
         </p>
         {way.email === "locked" && (
@@ -587,7 +587,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
     if (!way.name)
       return (
         <>
-          <span className="mv-label">Your way in</span>
+          <span className="mv-label">Your warm path</span>
           <div className="mv-who">
             <span className="mv-av mv-av-quiet" aria-hidden>
               <IconLock size={16} />
@@ -602,7 +602,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
       );
     return (
       <>
-        <span className="mv-label">Your way in</span>
+        <span className="mv-label">Your warm path</span>
         <div className="mv-who">
           <span className="mv-av" aria-hidden>
             {initials(way.name)}
@@ -624,7 +624,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
     const when = postedWords(way.since, Date.now(), way.posted !== false);
     return (
       <>
-        <span className="mv-label">Your way in</span>
+        <span className="mv-label">Your warm path</span>
         <div className="mv-who">
           <span className="mv-av mv-av-quiet" aria-hidden>
             <IconBriefcase size={18} />
@@ -642,17 +642,17 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
   if (m.find)
     return (
       <>
-        <span className="mv-label">Your way in</span>
-        <p className="mv-who-x mv-none-t">Nobody who decides is on file yet</p>
+        <span className="mv-label">Your warm path</span>
+        <p className="mv-who-x mv-none-t">No decision maker listed yet</p>
         <Find m={m} companyId={companyId} lead />
       </>
     );
   return (
     <>
-      <span className="mv-label">Your way in</span>
-      <p className="mv-who-x mv-none-t">No way in on file yet</p>
+      <span className="mv-label">Your warm path</span>
+      <p className="mv-who-x mv-none-t">No warm path yet</p>
       {m.hidden ? (
-        <p className="mv-who-line mv-quiet">Open the company to see who decides.</p>
+        <p className="mv-who-line mv-quiet">Open the company to see the decision maker.</p>
       ) : (
         <button type="button" className="mv-link mv-add" onClick={() => ui.openAdd({ companyId, mode: "person" })}>
           Add who you know <span className="plus1">+1</span>

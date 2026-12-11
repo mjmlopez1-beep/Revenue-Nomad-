@@ -19,7 +19,7 @@ import { PageShell } from "../ui3/frames";
  *             Close only, the member's case most like each company), Size and HQ, Past fractional hires.
  *   Drawer    a row opens the role on the right (RoleDrawer.tsx): the posting, who is hiring, the
  *             way in, and open the company, draft a note, add to pipeline, refer it to a peer.
- *   Alert     "Save view with an alert" saves the view as a list of open roles with its alert on
+ *   Alert     "Save as alert" saves the view as a list of open roles with its alert on
  *             (AlertPanel.tsx, F5): the weekly email, and Slack when roles open. Free.
  *   First     pre-filtered to the member's function, one strip, the alert offer as the one
  *             highlighted spot (Getting started step 5).
@@ -292,7 +292,7 @@ export function HiringNow() {
         return (
           <span className="hn-two">
             <span className={`hn-role${st.k === "new" ? " hn-b" : ""}`}>{e.cells.role?.s === "locked" ? engCell(i, e, "role") : roleTitle(r)}</span>
-            <span className="hn-sub">{shown(e.cells.type) ?? "Type not on file"}</span>
+            <span className="hn-sub">{shown(e.cells.type) ?? "Type not listed"}</span>
           </span>
         );
       }
@@ -562,7 +562,7 @@ export function HiringNow() {
           )}
           {canAlert && (
             <button type="button" className="btn hn-phone-alert" onClick={() => openAlert()}>
-              {alertOn ? "Alert on for this view" : "Save view with an alert"}
+              {alertOn ? "Alert on for this view" : "Save as alert"}
             </button>
           )}
           {aside === "alert" && (
@@ -674,7 +674,7 @@ export function HiringNow() {
           <span className="wb-tb-sp" />
           {canAlert && (
             <button type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb hn-alert-btn${alertOn ? " on" : ""}`} aria-expanded={aside === "alert"} onClick={openAlert}>
-              {alertOn ? `Alert on · ${savedHere?.alert?.slack ? "email and Slack" : "weekly email"}` : "Save view with an alert"}
+              {alertOn ? `Alert on · ${savedHere?.alert?.slack ? "email and Slack" : "weekly email"}` : "Save as alert"}
             </button>
           )}
         </div>

@@ -145,7 +145,7 @@ function LedgerTable({
 }) {
   return (
     <div className="cnu-scroll">
-      <table className="cnu-ledger" aria-label="Credit ledger">
+      <table className="cnu-ledger" aria-label="Credit history">
         <thead>
           <tr>
             <SortHeader s={sorter} k="when">When</SortHeader>
@@ -591,7 +591,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       <p className="cnu-note">
         {first
           ? "Nothing earned or spent yet. Each week fills in as you go."
-          : `Counted from your ledger, ${sums.free ? `with ${plural(sums.free, "line")} that cost nothing.` : "line by line."}`}
+          : `Counted from your history, ${sums.free ? `with ${plural(sums.free, "line")} that cost nothing.` : "line by line."}`}
       </p>
     </section>
   );
@@ -605,7 +605,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         <span className="cnu-sub">
           {first
             ? "You always see the cost before you spend"
-            : "Every line in your ledger, grouped by what earned or spent it"}
+            : "Every line in your history, grouped by what earned or spent it"}
         </span>
       </div>
       {first ? (
@@ -705,7 +705,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
   const ledgerCard = (
     <section className="cnu-card" aria-labelledby="cnu-lg">
       <div className="cnu-head">
-        <h2 id="cnu-lg">Ledger</h2>
+        <h2 id="cnu-lg">History</h2>
         <span className="cnu-sub">
           {first
             ? "Every credit in or out gets a line here"
@@ -726,7 +726,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             <IconSearch size={14} />
             <input
               type="search"
-              aria-label="Search the ledger"
+              aria-label="Search your history"
               placeholder="A company, a fact, a kind"
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -739,7 +739,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         <div
           className="cnu-seg cnu-filters"
           role="group"
-          aria-label="Filter the ledger"
+          aria-label="Filter your history"
         >
           {(["all", "earned", "spent", "free"] as const).map((f) => (
             <button

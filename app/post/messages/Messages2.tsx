@@ -1371,7 +1371,7 @@ function CompanyCard({ id, label, fallbackName, seat, entries, onPass }: { id: s
       </div>
       {seat && <Row k="Seat">{seat}</Row>}
       {info && (
-        <Row k="Who decides">
+        <Row k="Decision maker">
           {!named ? (
             <span className="ms2-muted">Opens after the company. Then 1 credit.</span>
           ) : buyer ? (

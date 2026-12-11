@@ -150,7 +150,7 @@
       ],
       "fields": [
         {"key": "phases", "label": "Phases (name, timing, objective)", "type": "list", "required": true, "source": "manual"},
-        {"key": "workstreams", "label": "Workstreams (title, weeks, approach[], deliverable, expectedImpact, priority)", "type": "list", "required": true, "source": "manual"}
+        {"key": "workstreams", "label": "Workstreams (title, weeks, approach, deliverable, expected impact, priority)", "type": "list", "required": true, "source": "manual"}
       ]
     },
     {

@@ -310,7 +310,7 @@ export function SeatsSection({ i, focus, title = "Fractional seats", only }: { i
         {title} <span className="num tp-cnt">{engs.length}</span>
       </h3>
       {notHires > 0 && <p className="tp-dsec-note">{seatSplit(engs)}</p>}
-      {engs.length === 0 && <p className="tp-dsec-note">No fractional seats on file here yet. Add one you know and earn a credit for each fact.</p>}
+      {engs.length === 0 && <p className="tp-dsec-note">No fractional seats listed here yet.</p>}
       {engs.map((e) => (
         <EngagementCard key={e.id} e={e} companyId={c.id} company={c.hidden ? "this company" : c.name} focus={focus === e.id} coPeople={c.people} wayIn={wayInSeats.includes(e)} />
       ))}

@@ -16,7 +16,8 @@
  *   6. The page never scrolls sideways; every list page uses the list template; font sizes in use are the six;
  *      the menu shows Find and Contracts; nothing overlaps an avatar on My Network; headings are one line;
  *      one main button and at most one credit offer per row; Watch shows a confirmation; the company page has no
- *      Intelligence / Full record switch and no second People list; the Step banner shows on Home only.
+ *      Intelligence / Full record switch and no second People list; the Step banner shows on Home only; one lime
+ *      main button per page.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -183,7 +184,7 @@ if (pw && BUILT) {
       const ctx = await br.newContext({ viewport: { width: w, height: w > 500 ? 900 : 844 }, ...(w < 500 ? { isMobile: true, hasTouch: true } : {}) });
       await ctx.addCookies([{ name: "rn_table", value: TOKEN, url: BASE }]);
       const pg = await ctx.newPage();
-      const bad: Record<string, string[]> = { scroll: [], template: [], sizes: [], heads: [], rows: [], credits: [], strip: [] };
+      const bad: Record<string, string[]> = { scroll: [], template: [], sizes: [], heads: [], rows: [], credits: [], lime: [], strip: [] };
       for (const [k, href] of PAGES) {
         await pg.goto(BASE + href, { waitUntil: "networkidle" });
         await pg.waitForFunction(() => !document.querySelector("[data-state='loading'], .u3-wait"), null, { timeout: 15_000 }).catch(() => {});
@@ -206,7 +207,11 @@ if (pw && BUILT) {
           const rows = [...document.querySelectorAll<HTMLElement>(".m-rowact, .op-acts")].filter((x) => x.getClientRects().length);
           const many = rows.filter((x) => [...x.querySelectorAll<HTMLElement>(".m-btn:not(.m-btn-done)")].filter((b) => b.getClientRects().length).length > 1).map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 60));
           const offers = rows.filter((x) => [...x.querySelectorAll<HTMLElement>("button, a")].filter((b) => b.getClientRects().length && /\bcredits?\b|Open for/i.test(b.innerText)).length > 1).map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 60));
-          return { sw: de.scrollWidth, cw: de.clientWidth, tpl: main?.dataset.template ?? null, off: off.slice(0, 4), tl, many, offers, strip: !!document.querySelector(".jr-strip") };
+          // One lime (main) button per view: count the lime-filled buttons and links on the page, outside sheets and dialogs.
+          const lime = [...(main ?? document.body).querySelectorAll<HTMLElement>("button, a")]
+            .filter((b) => b.getClientRects().length && !b.closest(".m-sheet, [role='dialog'], .sr-only") && getComputedStyle(b).backgroundColor === "rgb(201, 242, 77)")
+            .map((b) => b.innerText.replace(/\s+/g, " ").trim().slice(0, 40));
+          return { sw: de.scrollWidth, cw: de.clientWidth, tpl: main?.dataset.template ?? null, off: off.slice(0, 4), tl, many, offers, lime, strip: !!document.querySelector(".jr-strip") };
         }, SIX);
         if (r.sw > r.cw) bad.scroll.push(`${k} ${r.sw}>${r.cw}`);
         if ((LISTS.has(k) && r.tpl !== "list") || (k === "today" && r.tpl !== "summary") || (k === "company" && r.tpl !== "record")) bad.template.push(`${k}:${r.tpl}`);
@@ -214,6 +219,7 @@ if (pw && BUILT) {
         if (w > 500 && r.tl > 1.5) bad.heads.push(`${k} ${r.tl.toFixed(2)}`);
         if (r.many.length) bad.rows.push(`${k}: ${r.many[0]}`);
         if (r.offers.length) bad.credits.push(`${k}: ${r.offers[0]}`);
+        if (r.lime.length > 1) bad.lime.push(`${k}: ${r.lime.join(" | ")}`);
         if (k !== "today" && r.strip) bad.strip.push(k);
       }
       check(`${w}: no page scrolls sideways`, !bad.scroll.length, bad.scroll);
@@ -222,6 +228,7 @@ if (pw && BUILT) {
       if (w > 500) check(`${w}: page headings are one line`, !bad.heads.length, bad.heads);
       check(`${w}: one main button per row`, !bad.rows.length, bad.rows);
       check(`${w}: at most one credit offer per row`, !bad.credits.length, bad.credits);
+      check(`${w}: one lime main button per page`, !bad.lime.length, bad.lime);
       check(`${w}: the Step banner never shows off Home`, !bad.strip.length, bad.strip);
 
       if (w > 500) {

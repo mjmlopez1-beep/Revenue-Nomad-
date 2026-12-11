@@ -479,7 +479,7 @@ async function main() {
   check("the line is as thick as the link is warm where Merlin derives it: Strong, then connected with no band", /wr-line wr-strong/.test(choose) && /wr-line wr-how/.test(choose) && !/wr-line wr-good/.test(choose));
   check("what happens, numbered", /aria-label="What happens"/.test(choose) && text(choose).includes("You ask Casey for an intro"));
   check("How Merlin judges this, behind a button", /aria-expanded="false"[^>]*>How Merlin judges this</.test(choose));
-  check("the routes to compare: a card each, the picked one pressed, its band, people in between, who decides", (choose.match(/class="wy-card"/g) ?? []).length === h.routes.length && /aria-pressed="true"[^>]*data-card="/.test(choose) && /class="wy-badge">(Warm intro|Good path|Long shot)</.test(choose) && /In between/.test(text(choose)) && /Reaches who decides/.test(text(choose)) && !/Time to a meeting/.test(text(choose)));
+  check("the routes to compare: a card each, the picked one pressed, its band, people in between, who decides", (choose.match(/class="wy-card"/g) ?? []).length === h.routes.length && /aria-pressed="true"[^>]*data-card="/.test(choose) && /class="wy-badge">(Warm intro|Good path|Long shot)</.test(choose) && /In between/.test(text(choose)) && /Reaches the decision maker/.test(text(choose)) && !/Time to a meeting/.test(text(choose)));
   check("ember at most twice a screen, no violet", (choose.match(/chip-ember/g) ?? []).length <= 2 && !/violet/i.test(choose), (choose.match(/chip-ember/g) ?? []).length);
   check("buttons are big enough to tap (btn-lg on the actions)", /btn btn-pine btn-lg/.test(choose));
   const phoneChoose = body(h, "choose", true);

@@ -733,7 +733,7 @@ function SavePane(p: {
           />
           <Check on={false} name="Who held each seat" sub="Opens with the company, free" cost="Free" free fixed />
           <Check on={adds.dm} set={(v) => setAdds({ ...adds, dm: v })} name="Decision makers" sub={cost.deciderN ? `Name and title of ${word(cost.deciderN, "decision maker", "decision makers")}, after the company` : "None locked at these companies"} cost="1 / row" free={!cost.deciderN} />
-          <Check on={false} name="Your way in" sub="Best path, from who you know and who held seats" cost="Free" free fixed />
+          <Check on={false} name="Your warm path" sub="Best path, from who you know and who held seats" cost="Free" free fixed />
         </div>
       )}
       <div className="fd-adds">

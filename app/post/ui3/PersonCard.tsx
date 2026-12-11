@@ -384,7 +384,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
 
       {card.how.length > 0 && (
         <div className="pc-sec">
-          <p className="m-eyebrow muted">{k ? "How you know them" : "Your way in"}</p>
+          <p className="m-eyebrow muted">{k ? "How you know them" : "Your warm path"}</p>
           {card.how.map((h) => (
             <p key={h} className="pc-how">
               <Ic n={k ? "network" : "route"} />

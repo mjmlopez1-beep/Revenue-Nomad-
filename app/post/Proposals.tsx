@@ -1113,7 +1113,8 @@ function Editor({
           {chips.length || !stops.length ? fillWords(chips.length) : `${stops.length} ${stops.length === 1 ? "thing" : "things"} to fix before it can go:`}
           {chips.map((c) => (
             <button key={c.key} type="button" className="p2-chip" data-blank={c.key} onClick={() => goBlank(c.block)}>
-              {labelOf(c.key)}
+              {/* A chip names the part, never its sub-fields ("Workstreams", not "Workstreams (title, weeks, ...)"). */}
+              {labelOf(c.key).replace(/\s*\([^)]*\)$/, "")}
             </button>
           ))}
           {stops.map((x, i) => (

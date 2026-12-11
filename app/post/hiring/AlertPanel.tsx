@@ -173,7 +173,7 @@ export function AlertPanel({
             </button>
           )}
           <button type="submit" className="btn btn-pine tp-grow" disabled={busy} aria-busy={busy}>
-            {busy ? "Saving" : on ? "Save changes" : "Save view and alert"}
+            {busy ? "Saving" : on ? "Save changes" : "Save as alert"}
           </button>
         </div>
       </form>

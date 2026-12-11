@@ -201,8 +201,8 @@ export function DealDrawer({
           </button>
         </section>
 
-        <section className="pl2-sec" aria-label="Your way in">
-          <h3>Your way in</h3>
+        <section className="pl2-sec" aria-label="Your warm path">
+          <h3>Your warm path</h3>
           <span className="pl2-small">
             {/* The same line as the table's Way in (model.ts wayLine); Merlin's suggestion is said apart, never as the deal's own. */}
             {wayLine(r, route)}.
@@ -395,7 +395,7 @@ export function ExampleDrawer({ x, onClose, onRemove, onAdd }: { x: Example<Exam
           <span className="pl2-small">{v.paper ? `Proposal: ${v.paper}.` : "None yet. Merlin drafts one from your call notes or a template, then tells you when the client opens it."}</span>
         </section>
         <section className="pl2-sec">
-          <h3>Your way in</h3>
+          <h3>Your warm path</h3>
           <span className="pl2-small">
             {v.way}. {v.to}.
           </span>

@@ -288,8 +288,8 @@ export function CrystalBallPage() {
   const draftNotes = (cos: CoInfo[]) => {
     const open_ = cos.filter((i) => !i.c.hidden);
     const withBuyer = open_.filter((i) => bestBuyer(i.c, me.function));
-    if (!withBuyer.length) return toast(open_.length ? "Nobody who decides is on file at these yet. Open one and add who decides." : "Open a company first. Then Merlin drafts the note.", true);
-    if (withBuyer.length < open_.length) toast(`${plural(open_.length - withBuyer.length, "company has", "companies have")} nobody who decides on file, so left out.`);
+    if (!withBuyer.length) return toast(open_.length ? "No decision maker listed at these yet. Open one and add one." : "Open a company first. Then Merlin drafts the note.", true);
+    if (withBuyer.length < open_.length) toast(`${plural(open_.length - withBuyer.length, "company has", "companies have")} no decision maker listed, so left out.`);
     setNotes(withBuyer);
   };
 
@@ -926,7 +926,7 @@ function WhyPanel({
       <section className="cb-p-sec" aria-label="Your move">
         <strong className="cb-p-move">{m.long}</strong>
         <p>
-          <strong>Your way in.</strong> {m.wayLong}
+          <strong>Your warm path.</strong> {m.wayLong}
         </p>
         <div className="cb-p-acts">
           <button type="button" className={`btn ${way.open ? "btn-pine" : "btn-outline"}`} onClick={go}>

@@ -294,7 +294,7 @@ export function PeoplePage() {
     if (d.kind === "agent") return c.openPage("agent");
     if (d.kind === "type") return t.setRecordType(d.type);
     if (d.kind === "alert") {
-      if (d.trigger === "leader" && live.plan?.tier === "free") return say("Watching for a new decider is on Pro. Save the list now and its weekly email still comes.");
+      if (d.trigger === "leader" && live.plan?.tier === "free") return say("Watching for a new decision maker is on Pro. Save the list now and its weekly email still comes.");
       return setSaveOpen(true);
     }
     if (d.kind !== "action") return;
@@ -629,7 +629,7 @@ export function PeoplePage() {
           </div>
           <span className="wb-tb-sp" />
           <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-pressed={!!savedHere?.email || alerted} onClick={() => setSaveOpen(true)}>
-            {savedHere?.email || alerted ? "Alert on · new deciders" : "Save as alert"}
+            {savedHere?.email || alerted ? "Alert on · new decision makers" : "Save as alert"}
           </button>
           <button type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb wb-tools-btn${side === "tools" ? " on" : ""}`} aria-pressed={side === "tools"} onClick={() => (setSide(side === "tools" ? "none" : "tools"), setRun(null))}>
             Tools
@@ -732,10 +732,10 @@ export function PeoplePage() {
               setMsg("The view is Decision makers, with 1 filter: strong or good. Change either above the table.");
             }}
           >
-            Deciders I already know
+            Decision makers I already know
           </button>
           <button type="button" className="wb-askchip" onClick={() => (setSide("tools"), setRun("name"))}>
-            Find the decider
+            Find the decision maker
           </button>
           {/* An email on file is one Merlin already holds (1 credit to open). It never promises a find: the count is real. */}
           <button

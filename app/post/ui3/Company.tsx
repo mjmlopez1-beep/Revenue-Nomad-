@@ -233,7 +233,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
           ? `An early sign ${who} may hire`
           : `No sign ${who} is hiring yet`;
   const firstSig = radar?.sigs?.[0] ?? null;
-  const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal on file";
+  const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal yet";
   const via = best?.nodes.find((n) => n.role === "person");
   /** The route's first person is a fellow fractional on Merlin (not someone the member knows). */
   const viaFellow = !!via && best?.src === "fellow";
@@ -454,7 +454,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               <Ic n="route" />
             </span>
             <div>
-              <p className="m-eyebrow cobalt">Way in</p>
+              <p className="m-eyebrow cobalt">Warm path</p>
               {wayWait ? (
                 <>
                   <b data-way-wait>Finding your way in</b>
@@ -692,7 +692,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               )}
             </div>
             {way.data === null && !way.off && !way.failed && !i.c.hidden ? (
-              <Wait line="Finding your way in" shape="lines" rows={4} />
+              <Wait line="Finding your warm path" shape="lines" rows={4} />
             ) : best ? (
               <>
                 <Graph routes={routes} act={alt} onPick={setAlt} compact youInitials={initialsOf(me.name)} youSub={me.title || "You"} />
@@ -707,7 +707,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               </div>
             ) : i.c.hidden ? (
               <div className="m-panel-b nopath">
-                <p className="m-sub">Ways in show once the company is open.</p>
+                <p className="m-sub">Warm paths show once the company is open.</p>
               </div>
             ) : (
               <NoPath i={i} steps={steps} line={report} fn={fn} onDraft={openDraft} />

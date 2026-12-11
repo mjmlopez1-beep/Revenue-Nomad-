@@ -97,7 +97,7 @@ const firstSentence = (t: string) => (String(t ?? "").replace(/\s+/g, " ").trim(
  */
 export async function storiesFor(m: Pick<Member, "id" | "name">, companyPub: string | null, people: string, nowMs: number, call: { kind?: string; stage?: string } = {}): Promise<StoriesOut> {
   // A sales call only: a client's call (the deal is won) or a call the rules read as something else gets no success stories.
-  if (call.kind === "client" || call.kind === "other" || call.stage === "won") return { stop: "Not a sales call, so no success stories email. The run stopped here." };
+  if (call.kind === "client" || call.kind === "other" || call.stage === "won") return { stop: "Not a sales call, so no case studies email. The run stopped here." };
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const g = T.graph(seed, s);
   const companyId = companyPub ? ([...g.companies.keys()].find((id) => T.pubId(id) === companyPub) ?? null) : null;

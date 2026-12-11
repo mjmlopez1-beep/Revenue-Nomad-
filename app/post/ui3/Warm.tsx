@@ -587,7 +587,7 @@ export function Ui3Warm() {
             ) : (
               <section className="m-panel">
                 <div className="empty">
-                  <b>No route on file for {name} yet.</b>
+                  <b>No warm path to {name} yet.</b>
                   <span className="m-sub">Pick another company, or see every company&apos;s way in.</span>
                 </div>
               </section>
@@ -647,7 +647,7 @@ export const MAP_SLOW_NO_TEXT = "The map is taking a while.";
 export function TextRoute({ t, company, act }: { t: RouteText; company: string; act: { label: string; icon: "send" | "cal"; go: () => void } }) {
   const l = routeLines(t, company);
   return (
-    <section className="m-panel wp-text" aria-label={`Your way in at ${company}`} data-text-route={l.to}>
+    <section className="m-panel wp-text" aria-label={`Your warm path at ${company}`} data-text-route={l.to}>
       <ol className="wp-text-l">
         <li>
           <span className="m-eyebrow muted">Who to approach</span>
@@ -659,7 +659,7 @@ export function TextRoute({ t, company, act }: { t: RouteText; company: string; 
           <span data-route-how>{l.how}</span>
         </li>
         <li>
-          <span className="m-eyebrow muted">Who decides</span>
+          <span className="m-eyebrow muted">Decision maker</span>
           <span data-route-decider>{l.decider}</span>
         </li>
       </ol>
@@ -676,7 +676,7 @@ export function MapWait({ state, hasText, onRetry }: { state: "loading" | "slow"
   if (state === "failed")
     return (
       <section className="wp-mapwait" data-map-state="failed">
-        <Failed what="The map" line={hasText ? "Your way in is above. Check your connection and try again." : "Check your connection and try again."} retry={onRetry} />
+        <Failed what="The map" line={hasText ? "Your warm path is above. Check your connection and try again." : "Check your connection and try again."} retry={onRetry} />
       </section>
     );
   return (
@@ -744,7 +744,7 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
           <>
             <p className="m-small" style={{ marginTop: 8 }}>
               To {note.to}
-              {note.email ? ` · ${note.email}` : `. No email on file for ${note.to.split(" ")[0]}: copy the note and send it where you reach them.`} Drafted by Merlin from what you both have on file. Change anything.
+              {note.email ? ` · ${note.email}` : `. No email yet for ${note.to.split(" ")[0]}: copy the note and send it where you reach them.`} Drafted by Merlin from what you both have on file. Change anything.
             </p>
             <input className="wp-subj" value={subject} maxLength={160} onChange={(e) => change(e.target.value, body)} aria-label="Subject" />
             <textarea value={body} maxLength={2000} onChange={(e) => change(subject, e.target.value)} aria-label="Message" />

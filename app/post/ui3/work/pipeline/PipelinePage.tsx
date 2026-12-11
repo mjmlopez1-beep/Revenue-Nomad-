@@ -376,7 +376,7 @@ export function Ui3Pipeline() {
           <span role="columnheader">Company</span>
           <span role="columnheader">Stage</span>
           <span role="columnheader">Next move</span>
-          <span role="columnheader">Way in</span>
+          <span role="columnheader">Warm path</span>
           <span role="columnheader">
             <span className="w-sr">Actions</span>
           </span>

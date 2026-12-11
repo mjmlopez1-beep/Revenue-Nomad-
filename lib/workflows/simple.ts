@@ -160,7 +160,7 @@ export function compileSimple(c: SimpleCfg): Pick<GraphVersion, "nodes" | "edges
     node("s_dm", "find.dm", "Find the decision maker", {}, 0, 2 * ROW, c.dm),
     // Find their email is in the graph only when it is on, so a workflow saved before it reads back the same.
     ...(c.email ? [node("s_email", "find.email", "Find their email", c.emailFrom === "clay" ? { source: "clay" } : {}, 0, 3 * ROW)] : []),
-    node("s_way", "find.way", "Find my warmest way in", {}, 0, 3 * ROW + E, c.way),
+    node("s_way", "find.way", "Find my best warm path", {}, 0, 3 * ROW + E, c.way),
     node("s_draft", "ai.draft", "Draft an introduction in my voice", {}, 0, 4 * ROW + E),
     node("s_send", "act.send", "I approve", { days, email: c.ask.email }, 0, 5 * ROW + E),
   ];

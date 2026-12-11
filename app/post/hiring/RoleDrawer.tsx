@@ -67,7 +67,7 @@ function ClosestCase({ companyId }: { companyId: string }) {
           <strong>{r.title || "Your closest case"}</strong>
           <span className="hn-sub">
             {labelWords(r.label)}
-            {r.same.length ? `: ${r.same.slice(0, 2).join(", ")}` : ""}. It goes into your note and the Proof part of a proposal. {go("Open the case")}
+            {r.same.length ? `: ${r.same.slice(0, 2).join(", ")}` : ""}. It goes into your note and a proposal's case studies. {go("Open the case")}
           </span>
         </>
       ) : (
@@ -164,7 +164,7 @@ export function RoleDrawer({
       <div className="hn-dr">
         <div className="hn-dr-top">
           <span className="hn-cap">
-            Open role · {fn ?? "Function not on file"} · {status.label}
+            Open role · {fn ?? "Function not listed"} · {status.label}
           </span>
           <button type="button" className="hn-x" aria-label="Close" onClick={onClose}>
             <IconX size={16} />
@@ -241,8 +241,8 @@ export function RoleDrawer({
         {/* Evidence Bank is a Close feature (BUILD_PLAN part 8): its place here shows only on Close. */}
         {close && <ClosestCase companyId={c.id} />}
 
-        <section className="hn-sec" aria-label="Your way in">
-          <h3 className="hn-k">Your way in</h3>
+        <section className="hn-sec" aria-label="Your warm path">
+          <h3 className="hn-k">Your warm path</h3>
           <strong>{way.text}</strong>
           <span className="hn-sub">
             {way.has ? (open ? way.sub : "A fellow fractional held a seat here. Their name is free once the company is open.") : "Nobody you know is linked to this company yet."}{" "}

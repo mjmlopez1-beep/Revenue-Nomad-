@@ -150,7 +150,7 @@ export function WarmPaths() {
             </button>
           </>
         ) : w.off ? (
-          <p>Ways in aren&apos;t on for Merlin yet.</p>
+          <p>Warm paths aren&apos;t on for Merlin yet.</p>
         ) : (
           <p>Placing your companies…</p>
         )}
@@ -661,7 +661,7 @@ function WarmTable({ rows, ex, cur, onPick }: { rows: WarmRow[]; ex: boolean; cu
   const cols: ColumnDef[] = [
     COMPANY_COLUMNS[0],
     col("wpZone", "Quadrant", "minmax(112px, 0.6fr)", () => "value"),
-    col("wpWay", "Way in through", "minmax(160px, 1.1fr)", (w) => (w.best !== null ? "value" : "empty"), { word: "have a path" }),
+    col("wpWay", "Warm path through", "minmax(160px, 1.1fr)", (w) => (w.best !== null ? "value" : "empty"), { word: "have a path" }),
     col("wpEst", "How warm", "minmax(104px, 0.5fr)", (w) => (w.best !== null ? "value" : "empty")),
     col("wpFit", "Fit", "minmax(84px, 0.5fr)", () => "value"),
     col("wpWhy", "Why Merlin believes it", "minmax(190px, 1.3fr)", (w) => (w.best !== null ? "value" : "empty")),
@@ -979,7 +979,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
         <>
           <dl className="wp-stats">
             <div>
-              <dt>Way in</dt>
+              <dt>Warm path</dt>
               <dd>{rt.type}</dd>
             </div>
             <div>
@@ -987,7 +987,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
               <dd>{betweenWords(rt.between)}</dd>
             </div>
             <div>
-              <dt>Reaches who decides</dt>
+              <dt>Reaches the decision maker</dt>
               <dd>{rt.decides ? "Yes" : "Not directly"}</dd>
             </div>
           </dl>
@@ -1113,7 +1113,7 @@ function ExampleAside({ r }: { r: WarmRow }) {
         <>
           <dl className="wp-stats">
             <div>
-              <dt>Way in</dt>
+              <dt>Warm path</dt>
               <dd>{rt.type}</dd>
             </div>
             <div>
@@ -1121,7 +1121,7 @@ function ExampleAside({ r }: { r: WarmRow }) {
               <dd>{betweenWords(rt.between)}</dd>
             </div>
             <div>
-              <dt>Reaches who decides</dt>
+              <dt>Reaches the decision maker</dt>
               <dd>{rt.decides ? "Yes" : "Not directly"}</dd>
             </div>
           </dl>

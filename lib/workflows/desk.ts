@@ -116,15 +116,15 @@ export const DESK_PRESETS: DeskPreset[] = [
   },
   {
     k: "desk-stories",
-    t: "Success stories after a sales call",
-    say: "2 days after a sales call, draft a short email with my closest success stories for the people on the call, and ask me. It stops if they already accepted a proposal.",
+    t: "Case studies after a sales call",
+    say: "2 days after a sales call, draft a short email with my closest case studies for the people on the call, and ask me. It stops if they already accepted a proposal.",
     needs: "calls",
     version: () =>
       chain(
         node("d_trigger", "trig.call", "A sales call ends", { scope: { kind: "calls" }, call: { sales: true, agreed: [], template: null, transcript: false } }, 0),
         node("d_wait", "logic.wait", "Wait 2 days", { days: 2, hours: 0 }, ROW),
-        node("d_stories", "ai.stories", "Draft the success stories email", {}, 2 * ROW),
-        node("d_ask", "logic.ask", "Ask me", { question: "The success stories email is a draft in Messages. Send it?", days: 7 }, 3 * ROW),
+        node("d_stories", "ai.stories", "Draft the case studies email", {}, 2 * ROW),
+        node("d_ask", "logic.ask", "Ask me", { question: "The case studies email is a draft in Messages. Send it?", days: 7 }, 3 * ROW),
       ),
   },
 ];

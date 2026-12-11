@@ -980,3 +980,30 @@
 }
 /* "How this works" under the headings: shows how full each column is (messaging audit M33). */
 .wb-fill-tog { font: inherit; font-weight: 600; color: var(--pine); background: none; border: 0; padding: 0; min-height: 24px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+/* One line over the table: what each added fact earns, and the columns left out while every row in view is empty
+   (owner audit 2026-12-11). The "+1" on each add button shows on hover only. */
+.wb-lead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+  font-size: var(--m-fs-12);
+  color: var(--muted);
+}
+.wb-lead-earn {
+  color: var(--ink);
+  font-weight: 600;
+}
+.wb-scroll[data-earn-line] .wb-table .add .plus1 {
+  display: none;
+}
+.wb-scroll[data-earn-line] .wb-table .add:is(:hover, :focus-visible) .plus1 {
+  display: inline;
+}
+/* The line says "+1" only while an add button in the table earns one today. */
+.wb-scroll:not(:has(.wb-table .plus1)) .wb-lead-earn {
+  display: none;
+}
+.wb-scroll:not(:has(.wb-table .plus1)) .wb-lead:not(:has([data-hidden-cols])) {
+  display: none;
+}

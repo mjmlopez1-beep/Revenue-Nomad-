@@ -141,7 +141,7 @@ const PPL = await import("../app/post/people/peopleModel.ts");
   check("4. an email on file is one Merlin holds (shown or locked), never a guess", PPL.emailOnFile(row("locked")) && PPL.emailOnFile(row("value")) && !PPL.emailOnFile(row("empty")));
   const ppl = src("app/post/people/People.tsx");
   const lead = ppl.indexOf("How you know them · <Count");
-  check("4. How you know them leads the asks, before Find the decider and the emails", lead > 0 && lead < ppl.indexOf(">\n            Find the decider") && lead < ppl.indexOf("Emails on file · ${n(emailsHere)}"));
+  check("4. How you know them leads the asks, before Find the decision maker and the emails", lead > 0 && lead < ppl.indexOf(">\n            Find the decision maker") && lead < ppl.indexOf("Emails on file · ${n(emailsHere)}"));
   check("4. no Find an email chip: Emails on file with its real count and price, or none on file said plainly", !/>\s*Find an email\s*</.test(ppl) && /`Emails on file · \$\{n\(emailsHere\)\} · 1 credit each`/.test(ppl) && /"No emails on file in this view"/.test(ppl) && /it may come back empty/.test(ppl));
   check("4. the run says it opens what is on file, it doesn't search", /this opens what is on file, it doesn't search for one/.test(src("app/post/workbench/RunConfig.tsx")));
   check("4. a find says, before it starts, that it is free and may come back empty", /Free\. It looks for one and may come back empty\. Only you see what it finds\./.test(src("app/post/company/sections/People.tsx")));

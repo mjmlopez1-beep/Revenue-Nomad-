@@ -212,7 +212,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           {fixed || b.kind === "cover" ? null : <button type="button" title="Delete" aria-label={`Delete ${b.title}`} onClick={() => onDelete(b)}><Ic n="trash" /></button>}
         </span>
         {b.kind === "accept" ? <span className="pe-pill"><button type="button" className="pe-wide" onClick={onDetails}><Ic n="pencil" s={14} /> Who signs</button></span> : null}
-        {b.kind === "proof" ? <span className="pe-pill"><button type="button" className="pe-wide" onClick={() => onLibrary("stories")}><Ic n="plus" s={14} /> Success story</button></span> : null}
+        {b.kind === "proof" ? <span className="pe-pill"><button type="button" className="pe-wide" onClick={() => onLibrary("stories")}><Ic n="plus" s={14} /> Case study</button></span> : null}
         {menu?.id === b.id && menu.k === "more" ? (
           <div ref={popRef} className="pe-pop" role="menu">
             {code ? null : <button type="button" role="menuitem" onClick={() => (setMenu(null), onAsk(b.id))}><Ic n="spark" /> Ask Merlin to rewrite it</button>}
@@ -261,7 +261,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           <button type="button" role="menuitem" onClick={() => (setPlus(null), patch({ addBlock: { title: "New section", after: b.id } }))}><Ic n="doc" /><span><b>Blank</b><em>A text block to write in</em></span></button>
           <button type="button" role="menuitem" onClick={() => scrollTo("investment")}><Ic n="grid" /><span><b>Quote</b><em>The pricing table. Already on the page: go to it</em></span></button>
           <button type="button" role="menuitem" onClick={() => scrollTo("accept")}><Ic n="check" /><span><b>Accept</b><em>One per page. Already on the page: go to it</em></span></button>
-          <button type="button" role="menuitem" onClick={() => (setPlus(null), onLibrary("stories"))}><Ic n="star" /><span><b>Success story</b><em>From your Evidence Bank</em></span></button>
+          <button type="button" role="menuitem" onClick={() => (setPlus(null), onLibrary("stories"))}><Ic n="star" /><span><b>Case study</b><em>From your Evidence Bank</em></span></button>
           <button type="button" role="menuitem" onClick={() => (setPlus(null), onLibrary("saved"))}><Ic n="box" /><span><b>Saved blocks</b><em>{saved.length ? `${saved.length} in your library` : "None saved yet"}</em></span></button>
           {v.ai === "off" || v.ai === "plan" ? null : <button type="button" role="menuitem" onClick={() => (setPlus(null), onAskNew(b.id))}><Ic n="spark" /><span><b>Ask Merlin to write a block</b><em>Say what it should cover</em></span></button>}
         </div>

@@ -776,7 +776,7 @@ const HEAD: Record<string, { id: string; label: string; cls?: string; tip?: stri
     { id: "hq", label: "HQ", cls: "w-hq c-lo", sort: "hq" },
     { id: "history", label: "History", cls: "w-fit", tip: "How often this company hires fractionals (not how well it fits your profile). It counts the fractional seats on file, how recent they are and how many functions they cover.", sort: "fit" },
     { id: "rate", label: "Rate", cls: "w-rate num", rates: true },
-    { id: "decider", label: "Decision maker", cls: "w-ppl c-lo", tip: "The decision maker on file" },
+    { id: "decider", label: "Decision maker", cls: "w-ppl c-lo", tip: "The decision maker" },
   ],
   // Recently hired: the same columns, with the hire each company matched in place of the latest seat. Held by and Rate are that seat's.
   hiredCompanies: [
@@ -790,7 +790,7 @@ const HEAD: Record<string, { id: string; label: string; cls?: string; tip?: stri
     { id: "hq", label: "HQ", cls: "w-hq c-lo", sort: "hq" },
     { id: "history", label: "History", cls: "w-fit", tip: "How often this company hires fractionals (not how well it fits your profile). It counts the fractional seats on file, how recent they are and how many functions they cover.", sort: "fit" },
     { id: "hireRate", label: "Rate", cls: "w-rate num", rates: true },
-    { id: "decider", label: "Decision maker", cls: "w-ppl c-lo", tip: "The decision maker on file" },
+    { id: "decider", label: "Decision maker", cls: "w-ppl c-lo", tip: "The decision maker" },
   ],
   // The radar's day: what happened at each company, two facts, and its one action (Unlock company or Open), fitted to the page.
   signalCompanies: [
@@ -811,7 +811,7 @@ const HEAD: Record<string, { id: string; label: string; cls?: string; tip?: stri
     { id: "employees", label: "Employees", cls: "w-emp num", sort: "employees" },
     { id: "revenue", label: "Revenue", cls: "w-rev num", sort: "revenue" },
     { id: "hq", label: "HQ", cls: "w-hq", sort: "hq" },
-    { id: "decider", label: "Decision maker", cls: "w-ppl", tip: "The decision maker on file" },
+    { id: "decider", label: "Decision maker", cls: "w-ppl", tip: "The decision maker" },
   ],
   engagements: [
     { id: "company", label: "Company", cls: "tp-sticky w-co", sort: "name" },

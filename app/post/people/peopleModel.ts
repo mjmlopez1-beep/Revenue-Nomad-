@@ -176,7 +176,7 @@ export const EXAMPLE_PEOPLE: readonly Example<ExamplePerson>[] = [
  * credit each on every plan. `plan` is display.ts planKind.
  */
 export function peopleStripWords(plan: "free" | "trial" | "pro" | "close" | "off", n: number): string {
-  const lead = "The people at companies that hire fractionals: who decides, who hired the seat and who you already know.";
+  const lead = "The people at companies that hire fractionals: decision makers, who hired the seat and who you already know.";
   const all = `${n.toLocaleString("en-US")} ${n === 1 ? "person is" : "people are"} on file.`;
   if (plan === "pro" || plan === "close") return `${lead} Every name and title is open on your plan. An email or a phone number is 1 credit each. ${all}`;
   if (plan === "trial") return `${lead} A company's people open with the company, free on your trial. An email or a phone number is 1 credit each. ${all}`;

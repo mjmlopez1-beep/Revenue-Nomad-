@@ -360,7 +360,7 @@ export type ClayGate = "ready" | "connect" | "never" | "no_site" | "off";
  *            Draft a note, and Open in Gmail with To, the subject and the note
  *   unlock   "On Merlin: unlock it": on file, locked for this member. `via` self: 1 credit opens it; name: it opens
  *            after their name (1 credit opens name and title); company: it opens with the company
- *   missing  "Not on Merlin yet" (a phone: "Phone not on file"): nobody has it. An email: Enrich with Clay as `clay`
+ *   missing  "Not on Merlin yet" (a phone: "No phone yet"): nobody has it. An email: Enrich with Clay as `clay`
  *            allows; both: Add it, and what that earns now (`earn`, false: nothing to add here)
  */
 export type ContactState =
@@ -402,14 +402,14 @@ export function contactState(card: Card, field: "email" | "phone", x: ContactCtx
   return { k: "missing", field, clay: ready ? "ready" : "connect", never: null, earn, target };
 }
 
-/** The state's head, in the member's words: "You have their email", "On Merlin: unlock it", "Not on Merlin yet", "Phone not on file". */
+/** The state's head, in the member's words: "You have their email", "On Merlin: unlock it", "No email yet", "No phone yet". */
 export function contactHead(s: ContactState): string {
   if (s.k === "have" && s.src === "yours") return s.known === "google" ? "In your Google contacts" : "In your own contacts";
   if (s.k === "have") return s.field === "email" ? "You have their email" : "You have their phone";
   // A locked company's person: one line, "Opens with the company" (owner 2026-12-08: never beside "On Merlin: unlock it").
   if (s.k === "unlock" && s.via === "company") return LOCKED_CO_WORDS;
   if (s.k === "unlock") return "On Merlin: unlock it";
-  return s.field === "email" ? "Not on Merlin yet" : "Phone not on file";
+  return s.field === "email" ? "No email yet" : "No phone yet";
 }
 
 /** Why Clay can't be used for them, plainly (the same words as the server's, lib/clay/types.ts CLAY_WORDS.never). */
@@ -506,6 +506,6 @@ export function whyTheyMatter(x: WhyIn): string[] {
   else if (rel === "reported to") out.push("A fractional here reported to them, so they have worked with one before.");
   if (x.top && !out.some((s) => s.startsWith("A direct path in"))) out.push(`A direct path in: ${x.title ? `as ${x.title}` : "at the top of the company"}, they decide.`);
   else if (x.leader && !out.some((s) => s.startsWith("A direct path in"))) out.push(`A direct path in: a leader here${x.title ? ` (${x.title})` : ""}.`);
-  if (!out.length) out.push(x.title ? `On file here as ${x.title}. Not a decider by title, but they can tell you who is.` : "On file here. They can tell you who decides.");
+  if (!out.length) out.push(x.title ? `On file here as ${x.title}. Not a decision maker by title, but they can tell you who is.` : "They can tell you who the decision maker is.");
   return out;
 }

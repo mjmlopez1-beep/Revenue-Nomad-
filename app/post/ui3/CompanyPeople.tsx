@@ -137,7 +137,7 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
       <span className="cvp-tags">
         {tags.map((t) => (
           <Chip key={t} kind={TAG_KIND[t]} sm>
-            {t === "reports" && !fn ? "Who decides" : TAG_WORDS[t]}
+            {t === "reports" && !fn ? "Decision maker" : TAG_WORDS[t]}
           </Chip>
         ))}
         {!x.p && <Chip sm>Not on Merlin yet</Chip>}
@@ -187,7 +187,6 @@ function SeatRow({ i, w, onRecord }: { i: CoInfo; w: SeatWay; onRecord: () => vo
         </Chip>
         <Chip sm>{w.s.member ? "On Merlin" : w.s.name ? "Not on Merlin yet" : w.s.holder === "company" ? "Opens with the company" : "Who it is: 1 credit"}</Chip>
       </span>
-      <span className="m-small cvp-yours">{w.line}</span>
       <HolderReach i={i} s={w.s} compact />
       <span className="cvp-acts">
         <HolderAct i={i} w={w} onRecord={onRecord} />
@@ -304,14 +303,14 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
     <section className="m-panel m-tabbed cv-onfile cvp" aria-labelledby="cvp-h" data-people data-who-decides>
       <div className="m-panel-h">
         <div>
-          <p className="m-eyebrow tab forest">Who decides here</p>
+          <p className="m-eyebrow tab forest">Who hires here</p>
           <h2 className="m-h3" id="cvp-h" style={{ marginTop: 8 }}>
             {i.c.hidden
-              ? "Who decides opens with the company"
+              ? "The decision maker opens with the company"
               : hm.person?.name
                 ? `${hm.person.name}${hm.person.title ? `, ${hm.person.title},` : ""} most likely hires ${hireFn ? `for ${hireFn}` : "here"}`
                 : hm.person
-                  ? `Their ${hm.person.title ?? (/^(decision maker|hiring for the seat)$/i.test(hm.person.rel ?? "") ? "decision maker on file" : "leader on file")} most likely hires ${hireFn ? `for ${hireFn}` : "here"}`
+                  ? `Their ${hm.person.title ?? (/^(decision maker|hiring for the seat)$/i.test(hm.person.rel ?? "") ? "decision maker" : "leader")} most likely hires ${hireFn ? `for ${hireFn}` : "here"}`
                   : `Merlin doesn't know who hires ${hireFn ? `for ${hireFn} ` : ""}here yet`}
           </h2>
           {!i.c.hidden && <HowThis>{[hm.why, hm.person ? null : `Look for ${hm.role}.`].filter(Boolean).join(" ")}</HowThis>}
@@ -506,7 +505,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
           <div className="pc-st" data-state={ownEmail ? "have" : "missing"} data-field="email">
             <span className="pc-st-h">
               <span className="pc-st-l">Email</span>
-              <b>{ownEmail ? "You have their email" : "Not on Merlin yet"}</b>
+              <b>{ownEmail ? "You have their email" : "No email yet"}</b>
             </span>
             {!ownEmail && <small>{`${noEmailWords(firstName)} ${s.invite ? "Find it, add it if you know it, or invite them to connect." : "Find it, or add it if you know it."}`}</small>}
             <HolderReach i={i} s={s} gmail={gmail} />
@@ -532,7 +531,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
                   Opens with the company
                 </b>
               ) : (
-                <b>{w.act === "see" ? "On Merlin: unlock it" : "Not on Merlin yet"}</b>
+                <b>{w.act === "see" ? "On Merlin: unlock it" : "No email yet"}</b>
               )}
             </span>
             {w.act !== "company" && (
@@ -636,7 +635,7 @@ export function SeatWayList({ i, ways, onRecord, max = 3 }: { i: CoInfo; ways: S
           <Ic n="down" />
         </button>
       )}
-      <HowThis>A fractional who held a seat there knows who decides and how they buy. Building that relationship is a way in, and a referral partner later.</HowThis>
+      <HowThis>A fractional who held a seat there knows the decision maker and how they buy. That makes them a warm path, and a referral partner later.</HowThis>
     </div>
   );
 }
@@ -655,7 +654,7 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
             {plural(seats.length, "seat")} on file
           </h2>
           {openRolesApart(openRolesN(i)) && <p className="m-small cvs-roles">{openRolesApart(openRolesN(i))}</p>}
-          <HowThis>Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : "Anyone who worked here can be a way in."}</HowThis>
+          <HowThis>Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : "Tap a name to reach them."}</HowThis>
         </div>
       </div>
       <ul className="m-list cvs-list">
@@ -693,9 +692,7 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
                 </Chip>
               </span>
               <span className="cvs-act">
-                {w ? (
-                  <HolderAct i={i} w={w} onRecord={onRecord} />
-                ) : s.rival && s.name ? (
+                {w ? null : s.rival && s.name ? (
                   <span className="m-small">Their current fractional in your function</span>
                 ) : s.holder === "nobody" && !s.you && !i.c.hidden ? (
                   <button type="button" className="m-give sm" onClick={onRecord} title="Know who held it? Adding them earns a credit.">
@@ -772,7 +769,7 @@ export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPa
                     Reach {L.name ?? (L.title ? `their ${L.title}` : "who decides")}
                     {L.name && L.title ? `, ${L.title}` : ""}.
                   </b>
-                  <small>{line?.to === L && fn ? `A ${roleOf(fn)} here would report to them.` : "Who decides here, on file."}</small>
+                  <small>{line?.to === L && fn ? `A ${roleOf(fn)} here would report to them.` : "The decision maker here."}</small>
                   <span className="cvn-acts">
                     <PersonBtn r={r} className="m-btn m-btn-secondary m-btn-sm">
                       <Ic n="person" />
@@ -783,8 +780,8 @@ export function NoPath({ i, steps, line, fn, onDraft }: { i: CoInfo; steps: NoPa
                 </>
               ) : (
                 <>
-                  <b>Find who decides.</b>
-                  <small>Merlin has no leader on file here yet.</small>
+                  <b>Find the decision maker.</b>
+                  <small>No leader listed here yet.</small>
                   <span className="cvn-acts">
                     <button ref={addRef} type="button" className="m-give" {...earnMark(plus, "Add the leader you find")} onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
                       <Ic n="plus" />

@@ -147,12 +147,12 @@ async function wf<T>(method: "GET" | "POST", q = "", body?: unknown): Promise<T 
 const TEMPLATES: { k: string; t: string; say: string; goal: string; cfg: SimpleCfg }[] = [
   { k: "first", t: "Be first in the door", say: "When a fractional seat ends at an ideal client, get a warm introduction ready before anyone else.", goal: "New clients", cfg: { ...SIMPLE_DEFAULT, trigger: "seat", scope: { kind: "radar" } } },
   { k: "hiring", t: "Who's hiring for my expertise", say: "When a company in my Crystal Ball posts a fractional role in my function, research it and draft my note.", goal: "New clients", cfg: { ...SIMPLE_DEFAULT, trigger: "role", scope: { kind: "radar" } } },
-  { k: "money", t: "Follow the money", say: "When an ideal client files a funding round, find who decides and my warmest way in.", goal: "New clients", cfg: { ...SIMPLE_DEFAULT, trigger: "funding", scope: { kind: "radar" } } },
+  { k: "money", t: "Follow the money", say: "When an ideal client files a funding round, find the decision maker and my best warm path.", goal: "New clients", cfg: { ...SIMPLE_DEFAULT, trigger: "funding", scope: { kind: "radar" } } },
   { k: "fresh", t: "Act on Crystal Ball", say: "When a company in my Crystal Ball hires its first fractionals, reach out while the door is open.", goal: "Crystal Ball", cfg: { ...SIMPLE_DEFAULT, trigger: "hire", scope: { kind: "radar" } } },
   { k: "leader", t: "A new leader is building", say: "When a new leader shows at a company I follow, introduce myself with the right case study.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "leader", scope: { kind: "follows" }, dm: false } },
   { k: "reconnect", t: "Reconnect at the right time", say: "When someone I know starts at a new company, draft a warm note to reconnect.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "known", scope: { kind: "contacts" }, research: false, dm: false } },
   { k: "follow-role", t: "A company I follow is hiring", say: "When a company I follow posts a fractional role in my function, research it, find who decides and draft my note.", goal: "New clients", cfg: { ...SIMPLE_DEFAULT, trigger: "role", scope: { kind: "follows" } } },
-  { k: "follow-hire", t: "A company I follow brings in a fractional", say: "When a company I follow hires a fractional, find my warmest way in and draft a note while the team is taking shape.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "hire", scope: { kind: "follows" } } },
+  { k: "follow-hire", t: "A company I follow brings in a fractional", say: "When a company I follow hires a fractional, find my best warm path and draft a note while the team is taking shape.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "hire", scope: { kind: "follows" } } },
   { k: "quiet-proposal", t: "Follow up on a quiet proposal", say: "When a client opens my proposal and doesn't answer in 3 days, draft a follow-up for my approval.", goal: "Proposals and calls", cfg: SIMPLE_OPENED },
   { k: "call-recap", t: "Recap every pipeline call", say: "When a call with a company in my pipeline ends, draft the recap and the next step for my approval.", goal: "Proposals and calls", cfg: SIMPLE_CALL },
   // My signal engine (RN_SIGNALS): shown only to a member it is on for.
@@ -254,7 +254,7 @@ export function Ui3Workflows() {
 function stageRows(cfg: SimpleCfg): { n: string; cls: string; kicker: string; head?: string; lines: string[] }[] {
   const say = TRIGGER_SAY[cfg.trigger];
   const kind = kindOf(cfg.trigger);
-  const does = kind === "opened" ? ["Check the proposal is still unanswered", "Draft a follow-up in my voice"] : kind === "call" ? ["Read what was agreed on the call", "Draft the recap and next step in my voice"] : ([cfg.research && "Research the company", cfg.dm && "Find the decision maker", cfg.email && "Find their email", cfg.way && "Find my warmest way in", "Draft an introduction in my voice"].filter(Boolean) as string[]);
+  const does = kind === "opened" ? ["Check the proposal is still unanswered", "Draft a follow-up in my voice"] : kind === "call" ? ["Read what was agreed on the call", "Draft the recap and next step in my voice"] : ([cfg.research && "Research the company", cfg.dm && "Find the decision maker", cfg.email && "Find their email", cfg.way && "Find my best warm path", "Draft an introduction in my voice"].filter(Boolean) as string[]);
   const after = kind === "company" ? ([cfg.follow.pipe && "Update my pipeline", cfg.follow.reply && "Watch for a reply", cfg.follow.followup && "Prepare a follow-up for approval"].filter(Boolean) as string[]) : cfg.next?.remind ? [kind === "call" ? "Remind me of the next step" : "Remind me if there is still no answer"] : [];
   return [
     { n: "01", cls: "g1", kicker: "When this happens", head: say.head, lines: [triggerLine(cfg)] },
@@ -1119,7 +1119,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
               <p className="w-help">Opens the email of who decides, where a fellow fractional added it: 1 credit on every plan. Off until you turn it on. Your monthly limit stops it, and asks you first.</p>
             ),
           })}
-          {row("way", cfg.way, "Find my warmest way in", (v) => save({ ...cfg, way: v }), { cost: 0, detail: <p className="w-help">Your ways in there, strongest first, from people you know. Free.</p> })}
+          {row("way", cfg.way, "Find my best warm path", (v) => save({ ...cfg, way: v }), { cost: 0, detail: <p className="w-help">Your ways in there, strongest first, from people you know. Free.</p> })}
           {row("draft", true, "Draft an introduction in my voice", null, { sub: "Using my voice", hold: holds.s_draft, detail: <p className="w-help">A draft from your voice. It goes nowhere until you approve it below.</p> })}
         </ul>,
       )}

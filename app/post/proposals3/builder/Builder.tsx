@@ -351,7 +351,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
                 <span className="pb-num">+</span>
                 <div className="pb-card">
                   <h3>Proof</h3>
-                  <ul><li>{v.bank.length ? "No case is in this proposal yet." : "No success story yet. Merlin never makes one up."}</li></ul>
+                  <ul><li>{v.bank.length ? "No case is in this proposal yet." : "No case study yet. Merlin never makes one up."}</li></ul>
                   {v.bank.length ? <button type="button" className="pb-link" onClick={() => void patch({ proof: [v.bank[0].id] })}>Add {v.bank[0].title}</button> : <button type="button" className="pb-link" onClick={() => toEvidence(id)}>Add one</button>}
                 </div>
               </section>

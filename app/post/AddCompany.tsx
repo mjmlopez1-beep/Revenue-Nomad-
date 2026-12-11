@@ -70,7 +70,7 @@ export function AddCompany({
         void add();
       }}
     >
-      <span className="ac-t">{name.trim() ? `${name.trim()} isn't on Merlin yet.` : "Not on Merlin yet."} Add it, and your pipeline moves when they sign.</span>
+      <span className="ac-t">{name.trim() ? `${name.trim()} isn't on Merlin yet.` : "New to Merlin."} Add it, and your pipeline moves when they sign.</span>
       <label className="pp-field">
         <span className="pp-field-l">Its website</span>
         <input className="input" inputMode="url" autoComplete="off" value={site} placeholder="sevenfigureagency.com" onChange={(e) => setSite(e.target.value)} onBlur={(e) => void lookUp(e.target.value)} />

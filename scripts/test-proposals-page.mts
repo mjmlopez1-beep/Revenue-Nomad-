@@ -169,7 +169,7 @@ const frame = src("app/post/proposalsPage/EditorFrame.tsx");
 const proofPanel = src("app/post/proposalsPage/ProofPanel.tsx");
 const prSrc = src("app/post/Proposals.tsx");
 check("Proof is Evidence Bank's panel on Close (no placeholder left)", /b\.blockId === "proof" && !x\.locked && <ProofPanel/.test(frame) && !/Evidence Bank is coming/.test(frame));
-check("  the panel: Swap case, Add a case, Send without Proof, and Merlin never writes a case", /Swap case/.test(proofPanel) && /Add a case/.test(proofPanel) && /Send without Proof/.test(proofPanel) && /Merlin never writes (a case|one) for you/.test(proofPanel) && /Your other cases, closest first/.test(proofPanel));
+check("  the panel: Swap case, Add a case, Send without Proof, and Merlin never writes a case", /Swap case/.test(proofPanel) && /Add a case/.test(proofPanel) && /Send without case studies/.test(proofPanel) && /Merlin never writes (a case|one) for you/.test(proofPanel) && /Your other cases, closest first/.test(proofPanel));
 check("  a pick saves through the editor's own save (revision, retry, stash): fields and proofCases", /const setProof = \(ids: string\[\], text: string\)/.test(prSrc) && /change\(\{ fields: f, sources: \{ \.\.\.p\.sources, caseStudies: "evidence" \}, proofCases/.test(prSrc) && /"pricing", "proofCases"\]/.test(prSrc));
 check("  read only (sent, signed, a change shown): the cases show without controls", /readOnly=\{x\.readOnly \|\| x\.previewing\}/.test(frame) && /!readOnly && \(/.test(proofPanel));
 check("the right panel: Change it, Pricing, Send", /\["change", "Change it"\]/.test(frame) && /\["pricing", "Pricing"\]/.test(frame) && /"Send"\]/.test(frame));

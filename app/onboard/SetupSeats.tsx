@@ -124,7 +124,7 @@ function SeatCard({ s, yes, onYes, onUndo, act }: { s: SeatInfo; yes: boolean; o
       ) : null}
       {yes ? (
         <div className="su-seat-more">
-          <span>A way in at {co}: the people you worked with there. Fill in the rest on Seats, {SEAT_YIELD}.</span>
+          <span>A warm path at {co}: the people you worked with there. Fill in the rest on Seats, {SEAT_YIELD}.</span>
           {hoursEmpty || hours ? (
             <span className="su-hours" role="group" aria-label="Hours a week">
               <strong>Hours a week</strong>

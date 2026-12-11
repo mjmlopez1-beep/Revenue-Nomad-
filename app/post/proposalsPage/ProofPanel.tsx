@@ -3,7 +3,7 @@
 /**
  * Proof from Evidence Bank in the editor (ProposalEditor.dc.html, the Proof block): the one or two
  * of the member's own ready cases that look most like this client, each with Swap case (the other
- * cases, closest first), Add a case when Proof holds none or one, and Send without Proof. With no
+ * cases, closest first), Add a case when Proof holds none or one, and Send without case studies. With no
  * ready case: Merlin left Proof empty (it never writes a case), the drafts waiting, and the way to
  * Evidence Bank. Evidence Bank is a Close feature: the editor shows this only on Close.
  *
@@ -82,7 +82,7 @@ export function ProofPanel({
       <div className="pz-proof" role="note" data-kind="empty">
         <Star />
         <span>
-          Merlin left Proof empty. You have no finished case yet, and Merlin never writes one for you.
+          Merlin left Case studies empty. You have no finished case study yet, and Merlin never writes one for you.
           {view.drafts.length ? ` ${view.drafts.length === 1 ? "1 draft waits" : `${view.drafts.length} drafts wait`} in Evidence Bank.` : ""}{" "}
           <a href={evidenceHref} onClick={toEvidence}>
             Open Evidence Bank
@@ -100,9 +100,9 @@ export function ProofPanel({
               {view.drafts.length ? "Finish your first case" : "Write your first case"}
             </a>
             <button type="button" className="btn btn-sm" onClick={onLeaveOut}>
-              Send without Proof
+              Send without case studies
             </button>
-            <span className="pz-note">It then fills Proof in every proposal you write.</span>
+            <span className="pz-note">It then fills Case studies in every proposal you write.</span>
           </span>
         )}
       </div>
@@ -115,7 +115,7 @@ export function ProofPanel({
       ? `Pulled from your Evidence Bank: the ${chosen.length === 1 ? "case" : `${chosen.length} of your ${n} cases`} that look${chosen.length === 1 ? "s" : ""} most like ${who}. Merlin never writes a case for you.${readOnly ? "" : ` Swap ${chosen.length === 1 ? "it" : "either one"}.`}`
       : `From your Evidence Bank, as you picked. The client's name stays hidden unless you showed it.`
     : view.picked.length
-      ? `Proof holds no case. ${view.picked.length === 1 ? "1 of your cases looks" : `${view.picked.length} of your cases look`} like ${who}.`
+      ? `Case studies holds none yet. ${view.picked.length === 1 ? "1 of your cases looks" : `${view.picked.length} of your cases look`} like ${who}.`
       : `None of your ${n === 1 ? "case looks" : `${n} cases look`} much like ${who}. Add one anyway, or write a new case.`;
   return (
     <div className="pz-proof-wrap">
@@ -138,7 +138,7 @@ export function ProofPanel({
               Add a case
             </button>
             <button type="button" className="btn btn-sm" onClick={onLeaveOut}>
-              Send without Proof
+              Send without case studies
             </button>
           </span>
         )}

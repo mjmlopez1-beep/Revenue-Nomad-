@@ -383,7 +383,7 @@ export function NoteSheet({
                   {buyer?.email === "locked"
                     ? `${lockedEmailWords(first)} Or copy the note.`
                     : to
-                      ? `No email on file for ${first}. Copy the note, or find their email first.`
+                      ? `No email yet for ${first}. Copy the note, or find their email first.`
                       : "Whoever the posting names. Copy the note and send it where the posting says."}
                 </span>
               )}

@@ -39,7 +39,7 @@ export function kindLabel(kind: RadarKind, fn: string | null): string {
     case "headcount":
       return "More people";
     case "gap":
-      return f ? `No ${f} leader` : "No leader on file";
+      return f ? `No ${f} leader listed` : "No leader listed";
   }
 }
 
@@ -81,12 +81,12 @@ export function whenWords(h: readonly [number, number] | null | undefined, sigs:
 
 /**
  * A state with no event date (a leadership gap a team page shows), in plain words (owner, 2026-12-01: never "Ongoing",
- * "No date" or "still the case"): "Still true as of Nov 28", from the day Merlin last checked it; "Still true" alone
+ * "No date" or "still the case"): "Checked Nov 28", from the day Merlin last checked it; "Still true" alone
  * only when no check day is on file.
  */
 export function stillWords(checked: string | null | undefined, today: string): string {
   const d = checked && today ? dateWords(checked, today) : "";
-  return d ? `Still true as of ${d === "Today" ? "today" : d === "Yesterday" ? "yesterday" : d}` : "Still true";
+  return d ? `Checked ${d === "Today" ? "today" : d === "Yesterday" ? "yesterday" : d}` : "Still true";
 }
 
 /** A signal's words with nothing stray in front ("· Hired", ". Hired", ", Hired" read "Hired"). */
@@ -96,12 +96,12 @@ const SAYS_WHEN = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\
 /**
  * A signal in one line: what happened, then when, said once and capitalised as a date is ("Hired a
  * fractional CFO, Nov 20"; "Raised $4M in Jun 2026" keeps its own month and gets no second date).
- * "Today", "Yesterday" and "Still true as of" read lower case after the comma.
+ * "Today", "Yesterday", "Still true" and "Checked" read lower case after the comma.
  */
 export function sigLine(line: string, when: string): string {
   const what = cleanLead(sigParts(line).what);
   if (!when || SAYS_WHEN.test(what)) return what;
-  const w = /^(Today|Yesterday|Still)\b/.test(when) ? when.charAt(0).toLowerCase() + when.slice(1) : when;
+  const w = /^(Today|Yesterday|Still|Checked)\b/.test(when) ? when.charAt(0).toLowerCase() + when.slice(1) : when;
   return `${what}, ${w}`;
 }
 /**
@@ -113,7 +113,7 @@ export function todayOnly<R extends { sigs?: readonly Pick<RadarSigView, "at">[]
   return on.length ? { rows: on, none: false } : { rows: [...rows], none: rows.length > 0 };
 }
 
-/** When a signal happened, in words: its day ("Nov 20"), or when a state was last seen true ("Still true as of Nov 28"). */
+/** When a signal happened, in words: its day ("Nov 20"), or when a state was last seen true ("Checked Nov 28"). */
 export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked"> & { kind?: string }, today: string): string =>
   // An open role counts on the day Merlin last saw it open, and says so before the day it was posted (QA audit DATA-7).
   g.kind === "role" && g.checked ? `Open as of ${low(dateWords(g.checked, today))}${g.at && g.at !== g.checked ? `, posted ${low(happenedWords(g.at, today))}` : ""}` : g.at ? happenedWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : "";
@@ -252,10 +252,10 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
       hasWay: true,
     };
   if (kind === "role")
-    return { move: "Reply to the posting", way: "No path yet", go: w.open ? "posting" : "open", goText: w.open ? "See the posting" : "Open it to see the posting", long: "Reply to the posting this week. An open role is the most direct signal.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
+    return { move: "Reply to the posting", way: "No warm path yet", go: w.open ? "posting" : "open", goText: w.open ? "See the posting" : "Open it to see the posting", long: "Reply to the posting this week. An open role is the most direct signal.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
   if (row.band === "Low")
-    return { move: "Follow it for now", way: "No path yet", go: "follow", goText: "Follow it", long: "Follow it for now. Merlin tells you when something new happens there.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
-  return { move: "Find a way in", way: "No path yet", go: "warm", goText: "Find a way in", long: "Find someone who knows them before writing cold.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
+    return { move: "Follow it for now", way: "No warm path yet", go: "follow", goText: "Follow it", long: "Follow it for now. Merlin tells you when something new happens there.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
+  return { move: "Find a warm path", way: "No warm path yet", go: "warm", goText: "Find a warm path", long: "Find someone who knows them before writing cold.", wayLong: "None yet. Nobody you know is on file here.", hasWay: false };
 }
 
 /** Room kept at each end of the timeline, as a share of its width, so a dot today stays inside. */

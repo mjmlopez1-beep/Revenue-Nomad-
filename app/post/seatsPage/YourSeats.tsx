@@ -20,7 +20,7 @@
  * Merlin found at a client (onboard/FindSeats.tsx), and How verification works.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { EARN_CAP, NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
+import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 import { seatConfirmFields, type SeatGuessView } from "@/lib/google/types";
 import { CompanyLogo, IconCheck, IconChevron, IconLock, IconX, LockedName, useToast } from "../../ui/shared";
 import { atTime, plural, store } from "../hooks";
@@ -38,7 +38,6 @@ import { stepDoneWord, stepWords } from "../journey";
 import { SeatCaseCell, seatCasesFill, evidenceSoon, seatEvidenceOn, useSeatCases } from "../evidence/SeatEvidence";
 import { FoundSeats } from "../FoundSeats";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
-import { EARN_WINDOW } from "@/lib/priceWords";
 
 /** A guess as a row: from the member's calendar, or a seat on file under their name. */
 type Guess =
@@ -215,7 +214,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     { name: "Seat", fill: "Title and dates" },
     { name: "Verification", fill: list.length ? `${verN} of ${list.length} verified` : `${gSum} to confirm` },
     { name: "Earned", fill: `${plural(earnedAll, "credit")} so far` },
-    { name: "Ways in it created", fill: plural(waysAll, "way") + " in" },
+    { name: "Warm paths it created", fill: plural(waysAll, "warm path") },
     ...(evCol ? [{ name: "Evidence case", fill: seatCasesFill(cases, seatIds, close, evPlan) }] : []),
     { name: "Your rate", fill: "You choose who sees it" },
   ];
@@ -225,7 +224,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     { key: "Seat", label: "Seat", get: (x) => (x.s ? shown(x.s.e.cells.role) ?? shown(x.s.e.cells.function) : null) },
     { key: "Verification", label: "Verification", get: (x) => (x.s ? verificationOf(x.s.e, earnedAt(c.view.ledger, x.s.i.c.name).waiting).word : null) },
     { key: "Earned", label: "Earned", kind: "number", get: (x) => (x.s ? earnedAt(c.view.ledger, x.s.i.c.name).paid : null) },
-    { key: "Ways in it created", label: "Ways in it created", kind: "number", get: (x) => (x.s ? x.s.e.people.length || null : null) },
+    { key: "Warm paths it created", label: "Warm paths it created", kind: "number", get: (x) => (x.s ? x.s.e.people.length || null : null) },
     ...(evCol ? [{ key: "Evidence case", label: "Evidence case", get: (x: { id: string; s: SeatInfo | undefined }) => (x.s && close ? cases?.get(x.s.e.id) ?? null : null) }] : []),
     { key: "Your rate", label: "Your rate", kind: "money", get: (x) => (x.s ? shown(x.s.e.cells.rate) : null) },
   ];
@@ -269,7 +268,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
           <span className="sp-acts">
             <button
               type="button"
-              className={`btn btn-volt sp-confirm${hero ? " sp-hero" : ""}`}
+              className={`btn${n === 0 ? " btn-volt" : ""} sp-confirm${hero ? " sp-hero" : ""}`}
               disabled={!!busy}
               aria-busy={busy === x.id}
               aria-label={`Confirm the seat at ${name}${earns ? `, earns ${earns} credits` : ""}`}
@@ -477,7 +476,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               {step ? `${step}. ` : ""}
               {guesses.length
                 ? `Merlin found ${plural(guesses.length, "seat")} that may be yours: ${guesses.some((g) => g.kind === "name") ? "seats on file under your name" : ""}${guesses.some((g) => g.kind === "name") && guesses.some((g) => g.kind === "cal") ? ", and " : ""}${guesses.some((g) => g.kind === "cal") ? "companies your calendar shows you met with for months" : ""}. Confirm the ones that were, in one tap. Each earns credits and opens ways in.`
-                : "Merlin has no guesses for you yet. Add a seat in the row under the table, or search the seats Merlin found at a client you worked with. Each fact you add earns 1 credit."}
+                : "Merlin has no guesses for you yet."}
             </>
           ) : me.nameHidden ? (
             <>
@@ -594,10 +593,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               Add this seat
             </button>
             <span className={`sp-add-hint${addErr ? " err" : ""}`} role={addErr ? "alert" : undefined}>
-              {addErr ? "Type the company first. Its name or its website." : `Each fact you add earns 1 credit, up to about 12 a seat and ${EARN_CAP} ${EARN_WINDOW}. If Merlin already has a seat there with nobody named, you claim it and no second one is made.`}{" "}
-              <a href={c.hrefOf("agent")} onClick={(e) => (e.preventDefault(), c.openPage("agent"))}>
-                Or have your agent add it
-              </a>
+              {addErr ? "Type the company first. Its name or its website." : null}
             </span>
           </form>
           {finding && (
@@ -610,7 +606,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
               {[
                 { k: "1 · You", h: "Confirm a guess or add a seat", p: "Your name goes on the seat. At a company Merlin knows, the credits are paid at once." },
                 { k: "2 · Another member", h: "Someone confirms a fact on it", p: "At a company new to Merlin the credits wait for this, or for an admin check. A seat matched to work you published starts verified." },
-                { k: "3 · Verified", h: "It becomes a way in", p: `The people you worked with there turn into warm paths.${evOn ? " With Evidence Bank, it also starts a draft case for you." : ""}` },
+                { k: "3 · Verified", h: "It becomes a warm path", p: `The people you worked with there turn into warm paths.${evOn ? " With Evidence Bank, it also starts a draft case for you." : ""}` },
                 ...(c.network
                   ? [{ k: "More guesses, no typing", h: net?.google ? "Google is connected" : "Connect Google", p: "Merlin reads who you met and how often from your calendar, then suggests seats. It never reads the text of a message.", link: { t: net?.google ? "Manage connections" : "Connect Google", go: () => c.start.run("network") } }]
                   : []),

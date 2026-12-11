@@ -170,7 +170,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
   const draftNotes = () => {
     const open = companiesOf(pickedRows).filter((i) => !i.c.hidden);
     const withBuyer = open.filter((i) => bestBuyer(i.c, me.function));
-    if (!withBuyer.length) return toast(open.length ? "Nobody who decides is on file at these yet." : "Open a company first. Then Merlin drafts the note.", true);
+    if (!withBuyer.length) return toast(open.length ? "No decision maker listed at these yet." : "Open a company first. Then Merlin drafts the note.", true);
     setNotes(withBuyer);
   };
   const needRows = (go: () => void) => () => (pickedRows.length ? go() : toast("Pick rows first: tick the box at the start of each one."));

@@ -455,7 +455,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <section className="co-card" aria-labelledby="co-ppl-h">
               <div className="co-card-h">
                 <h2 id="co-ppl-h">
-                  Who decides here <span className="num tp-cnt">{peopleN}</span>
+                  Decision makers <span className="num tp-cnt">{peopleN}</span>
                 </h2>
                 <span className="co-sub">
                   {/* Priced by the member's plan (price.ts): Pro, Close and the trial never read "1 credit" for a name and title. */}

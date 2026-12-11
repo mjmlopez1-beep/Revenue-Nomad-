@@ -121,7 +121,7 @@ export const clientAt = (me: Pick<Me, "clients">, companyId: string): ClientMark
 export function yourFnWords(i: Pick<CoInfo, "fnState">, fn: string): string {
   if (i.fnState.hired.includes(fn)) return `Hired a fractional ${fn} before`;
   if (i.fnState.hiring.includes(fn)) return `An open ${fn} role, no ${fn} hire on file yet`;
-  return `No ${fn} hire on file`;
+  return `No ${fn} hire listed`;
 }
 
 /** The buying signals: facts about the company's fractional hiring, apart from fit. */
@@ -367,7 +367,7 @@ export function routeLines(t: RouteText, company: string): { who: string; whoSub
   // A decider whose name is locked has the sub "Decides · their name opens on the record": said once, after the line.
   const opens = /^decides · their name opens on the record$/i.test(t.decider.sub ?? "");
   const dSub = t.decider.sub && !opens ? t.decider.sub.replace(/ · decides$/, "").replace(/^decides$/, "") : "";
-  const decider = t.decider.company ? `Nobody who decides at ${company} is on file yet.` : `${t.decider.label}${dSub ? `, ${dSub},` : ""} decides at ${company}.${opens ? " Their name opens on the record." : ""}`;
+  const decider = t.decider.company ? `No decision maker listed at ${company} yet.` : `${t.decider.label}${dSub ? `, ${dSub},` : ""} decides at ${company}.${opens ? " Their name opens on the record." : ""}`;
   const howLine = howWords(t.how) ?? "";
   if (t.through)
     return { who: `Go through ${t.through.label}.`, whoSub: t.through.sub, how: howLine, decider, act: t.through.locked ? "Draft a note" : `Draft a note to ${first(t.through.label)}`, to: "through" };

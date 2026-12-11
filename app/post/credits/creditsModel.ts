@@ -26,7 +26,7 @@ export const CREDIT_TABS = ["overview", "ledger", "earn", "plans"] as const;
 export type CreditTab = (typeof CREDIT_TABS)[number];
 export const CREDIT_TAB_LABEL: Record<CreditTab, string> = {
   overview: "Overview",
-  ledger: "Ledger",
+  ledger: "History",
   earn: "Ways to earn",
   plans: "Plans",
 };

@@ -113,7 +113,7 @@ export function WayInFind({ i }: { i: CoInfo }) {
   if (!f) return null;
   return (
     <div className="tp-wayin-row tp-wayin-find">
-      <span className="tp-wayin-what">Nobody who decides is on file yet</span>
+      <span className="tp-wayin-what">No decision maker listed yet</span>
       <span className="tp-wayin-who">{f.label}</span>
       {adding ? (
         <AddPersonForm companyId={i.c.id} engagementId={null} onDone={() => setAdding(false)} initial={{ relationship: "Decision maker" }} />
@@ -165,7 +165,7 @@ export function BuyerNoteSheet({ i, buyerId, onClose }: { i: CoInfo; buyerId: st
   if (!move)
     return (
       <div className="tp-wayin-row tp-wayin-none" role="status" data-note-why>
-        <span className="tp-notyet">Nobody who decides is on file here now, so there is no one to write to yet.</span>
+        <span className="tp-notyet">No decision maker listed here yet, so there is no one to write to.</span>
         <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>
           Close
         </button>
@@ -202,17 +202,17 @@ export function NoteWhy({ i, onWays }: { i: CoInfo; onWays: () => void }) {
       {b && locked.length ? (
         <>
           <p>
-            <b>Who decides here is on file, with their name locked.</b> Open their name and title, then Draft a note opens the note to them.
+            <b>A decision maker is listed here, with their name locked.</b> Open their name and title, then Draft a note opens the note to them.
           </p>
           <PairLock entity="contact" id={b.p.id} hidden={!!i.c.hidden} fields={locked} />
         </>
       ) : (
         <>
           <p>
-            <b>Nobody who decides is on file here yet,</b> so there is no one to write the note to. Find them, add them, and the note opens.
+            <b>No decision maker listed here yet,</b> so there is no one to write the note to. Find them, add them, and the note opens.
           </p>
           <button type="button" className="btn btn-pine" onClick={onWays}>
-            Find who decides
+            Find the decision maker
           </button>
         </>
       )}

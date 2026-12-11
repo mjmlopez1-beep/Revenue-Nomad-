@@ -47,7 +47,7 @@ const coFact = (r: Row, field: string) => <RowFact t={{ entity: "company", id: r
 
 function DeciderEmail({ r }: { r: Row }) {
   const d = deciderOf(r.i);
-  if (!d) return <None title="Nobody who decides is on file here yet." />;
+  if (!d) return <None title="No decision maker listed here yet." />;
   const p = d.p;
   return (
     <RowFact
