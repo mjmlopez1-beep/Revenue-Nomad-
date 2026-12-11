@@ -15,7 +15,7 @@
  *     and says "18 of 38".
  *  2. Warm paths: the server's one count is the menu's, Home's and Warm Paths' number; Every way in says it counts
  *     every company that fits, warm or not.
- *  3. Getting started: Home and Settings say the same "4 of 6 done".
+ *  3. Getting started: Home says one "4 of 6 done", and Settings does not repeat it.
  *  4. The trial's end: Home, the menu, Plan and billing and Credits all say today. None says tomorrow or "1 day left".
  *  5. Credits: "none spent" says since when, the ledger says since you joined, and both are on one page.
  *  6. Seats: the tab says its list as a part of every seat, and the list's rows are that part.
@@ -184,7 +184,9 @@ async function main() {
   console.log("\n3. Getting started");
   const doneOf = (t: string) => /(\d+) of (\d+) done/.exec(t)?.slice(1, 3).join("/") ?? null;
   const strip = await home.getAttribute("[data-journey-count]", "data-journey-count", { timeout: 500 }).catch(() => null);
-  check("Home and Settings say the same count of steps done", !!doneOf(connT) && doneOf(homeT) === doneOf(connT) && (strip === null || strip === doneOf(connT)), { home: doneOf(homeT), settings: doneOf(connT), strip });
+  // Owner audit, Dec 11 2026: Getting started is counted once, on Home and its journey. Settings no longer repeats it.
+  check("Home says one count of steps done, and its strip says the same", !!doneOf(homeT) && (strip === null || strip === doneOf(homeT)), { home: doneOf(homeT), strip });
+  check("Settings does not repeat the count", !doneOf(connT) && !/Getting started/.test(connT), { settings: doneOf(connT) });
 
   console.log("\n4. The trial's end (it ends today, a minute before midnight in the member's time)");
   const trialLines = (t: string) => t.split("\n").filter((l) => /trial/i.test(l) && /\b(ends?|left|last day|tomorrow)\b/i.test(l));

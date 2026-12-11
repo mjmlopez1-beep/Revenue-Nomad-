@@ -28,6 +28,7 @@ import { PRICES, TRIAL_DAYS, TRIAL_NAME } from "@/lib/billing/rules";
 import { TileLogo, errorText, useToast } from "../../ui/shared";
 import { useAppMaybe } from "../shell/pages";
 import { PageStrip } from "../shell/PageStrip";
+import { PageHead } from "../ui3/frames";
 import { openPlans } from "../Billing";
 import { ProposalStatus, STATUS, api } from "../ProposalParts";
 import { TEMPLATE_ACCEPT, uploadTemplate } from "../ProposalStart";
@@ -90,7 +91,10 @@ export function ProposalsHome({
   onGone,
   closePrompt,
   granola,
+  pageHead,
 }: {
+  /** Inside the new design's page (RN_UI3): the page's heading is the template's one (../ui3/frames.tsx PageHead), as on every other page. */
+  pageHead?: boolean;
   /** Granola for Merlin: switched on (RN_GRANOLA) and connected by the member. */
   granola?: { on: boolean; connected: boolean };
   /** The Close prompt where building is refused (Proposals.tsx CloseBuildPrompt). */
@@ -323,17 +327,25 @@ export function ProposalsHome({
 
   const tile = (i: number) => ["#e3e8f7", "#e8f3ee", "#ffe7a8", "#f3e8f5", "#ddf0f7", "#fbe3d6"][i % 6];
 
+  const stripLine = mine.length
+    ? "Your first template is saved. Now start a proposal from a call, and Merlin drafts it in that structure and your words."
+    : "Start a proposal from a call or a template, send it to sign, and see what the client reads. Make one template first, so every proposal opens in your structure and your words.";
+
   return (
     <div className="pz" data-first={first || undefined}>
-      {/* The page's one heading: the header shows the title as its breadcrumb. */}
-      <h1 className="sr-only" tabIndex={-1}>
-        Proposals
-      </h1>
-      <PageStrip page="proposals" own={real.length}>
-        {mine.length
-          ? "Your first template is saved. Now start a proposal from a call, and Merlin drafts it in that structure and your words."
-          : "Start a proposal from a call or a template, send it to sign, and see what the client reads. Make one template first, so every proposal opens in your structure and your words."}
-      </PageStrip>
+      {pageHead ? (
+        <PageHead title="Proposals" line={stripLine} />
+      ) : (
+        <>
+          {/* The page's one heading: the header shows the title as its breadcrumb. */}
+          <h1 className="sr-only" tabIndex={-1}>
+            Proposals
+          </h1>
+          <PageStrip page="proposals" own={real.length}>
+            {stripLine}
+          </PageStrip>
+        </>
+      )}
 
       {/* ---------- start ---------- */}
       <section className="pz-start" id="pz-start" aria-labelledby="pz-st">

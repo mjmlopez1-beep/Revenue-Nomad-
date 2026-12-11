@@ -61,3 +61,12 @@
 .ui3 .w3-pr-doc .p2-muted, .ui3 .w3-pr-doc .p2-math { color: var(--m-muted); font-size: var(--m-fs-14); }
 .ui3 .w3-pr-doc .input { border-radius: 10px; border-color: var(--m-line-2); background: var(--m-panel); color: var(--m-ink); }
 @media (max-width: 760px) { .ui3 .w3-pr-doc .pz-paper { padding: 32px 24px 32px; border-radius: 12px; } .ui3 .w3-pr-doc .pz-doc-h { font-size: var(--m-fs-28); } }
+
+/* ---- today's home (RN_PROPOSALS2 off) inside the new page: the template's frame, as on every other page ----
+ * The page's heading is PageHead (ProposalsHome pageHead); the home sits on the page, not on a white panel,
+ * and its rows start at the page's edge like the other pages' content. */
+.ui3 .w3-pr .pz { background: transparent; min-height: 0; }
+.ui3 .w3-pr .pz-start { padding: 0 0 16px; }
+.ui3 .w3-pr .pz-start-h h2 { font: 650 var(--m-fs-20)/1.3 var(--m-f-text); color: var(--m-ink); }
+.ui3 .w3-pr .pz-bar { padding: 8px 0; background: transparent; }
+.ui3 .w3-pr .pz-exnote, .ui3 .w3-pr .pz-bulk { padding-left: 12px; padding-right: 12px; border-radius: 12px; }

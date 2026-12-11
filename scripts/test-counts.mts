@@ -275,9 +275,9 @@ async function main() {
     check("fractionals: Home's map counts the ones on Merlin, and says so", t.fr === "fractionals you know on Merlin" && /0 fractionals you know on Merlin/.test(t.line) && /fractionals you know on Merlin/.test(rd("app/post/ui3/GrowMap.tsx")), t);
   }
   {
-    // The journey: one counter on Home's strip and in Settings.
+    // The journey: one counter, on Home's strip. Settings' menu no longer carries a second copy.
     const J = await import("../app/post/journey");
-    check("journey: Home's strip and Settings say the one counter", J.journeyCount({ done: 6, of: 7 }) === "6 of 7 done" && /journeyCount\(j\)/.test(rd("app/post/ui3/Journey.tsx")) && !/jr-strip-n">\{stepWords/.test(rd("app/post/ui3/Journey.tsx")) && /text: journeyCount\(card\)/.test(rd("app/post/settings/SettingsPage.tsx")));
+    check("journey: Home's strip says the one counter, and Settings no longer repeats it (owner audit, Dec 11 2026)", J.journeyCount({ done: 6, of: 7 }) === "6 of 7 done" && /journeyCount\(j\)/.test(rd("app/post/ui3/Journey.tsx")) && !/jr-strip-n">\{stepWords/.test(rd("app/post/ui3/Journey.tsx")) && !/journeyCount|st-meter/.test(rd("app/post/settings/SettingsPage.tsx")));
   }
   {
     // Credits: the meter says its period, the ledger says its own.

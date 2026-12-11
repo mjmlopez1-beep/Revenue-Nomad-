@@ -1637,3 +1637,12 @@
     justify-content: space-between;
   }
 }
+
+/* ----- the new design (RN_UI3): the page's edges like every other page (frames.css), the section list on the page ----- */
+.tp-app.ui3 .tp-main.st-host { padding: 0 var(--m-sp-5) var(--m-sp-8) !important; background: var(--m-bg); }
+@media (max-width: 1100px) { .tp-app.ui3 .tp-main.st-host { padding-left: var(--m-sp-4) !important; padding-right: var(--m-sp-4) !important; } }
+.tp-app.ui3.tp-phone .tp-main.st-host, .tp-app.ui3.tp-tablet.tp-navbar .tp-main.st-host { padding: 0 var(--m-sp-2) var(--m-sp-5) !important; }
+.tp-app.ui3 .st-host .st-wrap { background: transparent; }
+.tp-app.ui3 .st-host .st-nav { flex-basis: 240px; padding: var(--m-sp-3) 0 0; background: transparent; border-right: 0; }
+.tp-app.ui3 .st-host .st-foot { padding: 12px 0; background: transparent; }
+.tp-app.ui3.tp-phone .st-host .st-nav { padding-top: var(--m-sp-2); }

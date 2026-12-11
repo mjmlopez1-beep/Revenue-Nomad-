@@ -435,6 +435,7 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
         onGone={(id) => setData((d) => (d ? { ...d, proposals: d.proposals.filter((x) => x.id !== id) } : d))}
         closePrompt={<CloseBuildPrompt />}
         granola={{ on: !!granola.status?.on, connected: !!granola.status?.connected }}
+        pageHead={!!home2}
       />
     );
 
