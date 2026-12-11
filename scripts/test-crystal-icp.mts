@@ -229,7 +229,7 @@ async function main() {
   check("a short list fills the page with what Merlin watches, not blank space", /list\.length < 6 && <Watching/.test(cs));
   // Owner, 2026-12-11: the first load is the page's name and its list in bones, filling the page. It was the big centered drawing.
   check("the page's first load: its name and its list in bones, filling the page", /<Wait big line="Reading your Crystal Ball" shape="list" head="Crystal Ball" \/>/.test(cs) && /\.u3-wait\.big \{ min-height/.test(src("app/post/ui3/loader.css")));
-  check("one lime accent for live signals (the brand volt, lime under the skin), gold kept for what Merlin found", /rv-pulse/.test(cs) && /--m-live: #c9f24d/.test(src("app/post/ui3/pages.css")) && /\.rv-dot\.new \{ fill: var\(--m-gold\)/.test(src("app/post/ui3/pages.css")));
+  check("a live accent for live signals (leaf under the skin, so gold and lime never touch), gold kept for what Merlin found", /rv-pulse/.test(cs) && /--m-live: #4e7f3f/.test(src("app/post/ui3/skin.css")) && /\.rv-dot\.new \{ fill: var\(--m-gold\)/.test(src("app/post/ui3/pages.css")));
   const sameText = (s: string) => /—/.test(s);
   check("no em dashes in the new words", !sameText(cs.slice(cs.indexOf("function Strength"))) && !sameText(M.ENRICH_TIP));
 
