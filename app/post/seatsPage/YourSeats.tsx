@@ -269,7 +269,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
           <span className="sp-acts">
             <button
               type="button"
-              className={`btn btn-volt sp-confirm${hero ? " sp-hero" : ""}`}
+              className={`btn${n === 0 ? " btn-volt" : ""} sp-confirm${hero ? " sp-hero" : ""}`}
               disabled={!!busy}
               aria-busy={busy === x.id}
               aria-label={`Confirm the seat at ${name}${earns ? `, earns ${earns} credits` : ""}`}

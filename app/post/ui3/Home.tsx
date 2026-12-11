@@ -198,6 +198,10 @@ export function Ui3Home() {
   // Only a company to start with (or one on its way): with none, the step keeps its own button and the card stays apart.
   const firstInStep = !me.plan?.afterTrial && c.start.journey.next?.key === "pipeline" && (!!lead || leadLoading);
 
+  /** A best move to show (or one on its way) leads the page; an empty one waits under the journey. */
+  const bestTop = !!lead || leadLoading;
+  const journey = me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : <JourneyPanel first={firstInStep ? <FirstMove {...firstMoveProps} /> : null} />;
+
   const goRadar = () => c.openPage("radar");
   const radarHref = c.hrefOf("radar");
 
@@ -210,6 +214,13 @@ export function Ui3Home() {
         <FinishSetup me={me} />
         {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
         <InviteJoins />
+        {/* The next moves on open deals: a proposal opened, signed, or stalled (lib/dealMoves.ts). */}
+        <DealMoves moves={deals} pipe={pipe} />
+
+        {/* Home leads with the single best company for this member, its note drafted, one clear next tap (owner audit
+            2026-12-11: the best move at the top, its button the page's one lime). While step 1 is next, the journey holds it. */}
+        {firstInStep ? journey : bestTop ? <FirstMove {...firstMoveProps} /> : null}
+
         {/* Your map (lib/grow.ts): the fractionals you know and the warm paths they open, with See your map and Invite more fractionals. */}
         <GrowTile />
 
@@ -240,7 +251,10 @@ export function Ui3Home() {
         {/* The trial ended into Free: the card for the member's lane takes the journey's place (AfterTrial.tsx, lib/afterTrial.ts). */}
         {/* While the next step is Pick your first target, the first move is that step's one action, drawn inside it: one clear
             next step on the first visit (fresh-eyes new-cmo-warm-intro-9). */}
-        {me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : <JourneyPanel first={firstInStep ? <FirstMove {...firstMoveProps} /> : null} />}
+        {firstInStep ? null : journey}
+
+        {/* No company to lead with today: that card says so under the journey, which leads instead. */}
+        {firstInStep || bestTop ? null : <FirstMove {...firstMoveProps} />}
 
         {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}
         <ConfirmQueueCard />
@@ -253,11 +267,6 @@ export function Ui3Home() {
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         {hp.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={hp.onProSeen} /> : null}
 
-        {/* The next moves on open deals: a proposal opened, signed, or stalled (lib/dealMoves.ts). */}
-        <DealMoves moves={deals} pipe={pipe} />
-
-        {/* Home leads with the single best company for this member, its note drafted, one clear next tap. */}
-        {firstInStep ? null : <FirstMove {...firstMoveProps} />}
 
         {/* Free: what is open to them today from their own numbers, and what the trial or Pro opens (HomeMoves.tsx FreeToday). */}
         <FreeToday me={me} />

@@ -634,3 +634,32 @@ html[data-skin="merlin"] :is(code, kbd, pre, samp, tt) { font-family: "Plus Jaka
 html[data-skin="merlin"] { --line-input: #7d8a83; --violet: #356255; --violet-light: #93ab9f; --violet-dusk: #10261f; --violet-dusk-2: #213f35; }
 /* The live pulse beside a gold "new" dot (Crystal Ball): leaf, so gold and lime never touch (BG14). */
 :root .ui3.ui3[data-skin="merlin"] { --m-live: #4e7f3f; }
+
+/* ----- One lime button per view (owner screenshot audit 2026-12-11). The page's main action keeps lime; every other
+   primary on the same view takes the bone secondary. Each page names its owner; scripts/test-layout.mts counts lime
+   buttons per page at 1440 and 390. ----- */
+/* Home: the best move owns lime; with no best move, the journey's next step does. Sheets and dialogs keep their own. */
+.ui3[data-skin="merlin"] .lt-summary:has(.h-first .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.h-first *, .m-sheet *, [role="dialog"] *),
+.ui3[data-skin="merlin"] .lt-summary:not(:has(.h-first .m-btn-primary)):has(.jr-step .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.jr-step *, .m-sheet *, [role="dialog"] *),
+/* A company page: the record head's action (Draft a note) owns lime. */
+.ui3[data-skin="merlin"] main:has(.cv-h .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.cv-h *, .m-sheet *, [role="dialog"] *),
+/* My Network with nothing connected yet: Connect your network owns lime, the map's Invite waits. */
+.ui3[data-skin="merlin"] main:has(.nw-empty-p .m-btn-primary) .gm-invite.m-btn-primary,
+/* Fractionals' referrals: the first referral's Take it (or Team up) owns lime; the rest of the list is bone. A strip's
+   next step above the page owns it when there is one. */
+html[data-skin="merlin"] .fy-lead ~ .fy-lead .btn-pine,
+html[data-skin="merlin"] main:has(.wb-strip .btn-pine) .fy-lead .btn-pine,
+/* Your seats with guesses: the first Confirm owns lime; the add row under the table waits. */
+.ui3[data-skin="merlin"] main:has(.sp-guess .btn-volt) :is(.btn-pine, .btn-volt):not(.sp-guess *, .m-sheet *, [role="dialog"] *) {
+  background: #f3efe6; color: #0b1d18; border-color: #b9b2a0; box-shadow: inset 0 0 0 1px #b9b2a0;
+}
+/* A demoted legacy button keeps the secondary's line instead of lime's. */
+.ui3[data-skin="merlin"] :is(.btn-pine, .btn-volt).m-demoted, html[data-skin="merlin"] .btn.m-demoted { background: #f3efe6; color: #0b1d18; border: 1px solid #b9b2a0; box-shadow: none; }
+/* A toggle that is on is a selection, never a dark primary: the brand's selected garden (People's lead chips stay bone). */
+html[data-skin="merlin"] :is(.rt-kinds button.on, .wb-ask .wb-askchip[aria-pressed="true"]) { background: var(--m-garden, #24503a); border-color: var(--m-garden, #24503a); color: #fbf9f4; }
+html[data-skin="merlin"] .wb-askchip.ppl-lead { background: #f3efe6; border-color: #b9b2a0; color: #0b1d18; }
+html[data-skin="merlin"] .ms2-new.on { background: #ebe5d8; border-color: #0b1d18; color: #0b1d18; }
+html[data-skin="merlin"] .wb-askchip.ppl-lead .ld-count > span { background: rgba(11, 29, 24, 0.1); }
+/* Primaries that were still evergreen fills (Messages' Send, the ask bar's go): lime, evergreen words. */
+html[data-skin="merlin"] :is(.ms2-send:not([aria-disabled="true"]), .ak-go.on:not(.m-btn)) { background: #c9f24d; border-color: #c9f24d; color: #0b1d18; }
+html[data-skin="merlin"] :is(.ms2-send:not([aria-disabled="true"]), .ak-go.on:not(.m-btn)):hover:not(:disabled) { background: #d5f56e; }
