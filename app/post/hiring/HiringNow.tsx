@@ -345,7 +345,7 @@ export function HiringNow() {
         return (
           <span className="hn-two">
             <span className={`hn-fit hn-fit-${f.tier}`}>{f.label}</span>
-            <span className="hn-sub hn-clip" title={f.why}>{f.tier ? f.why : "Refer it to a peer"}</span>
+            <span className="hn-sub hn-clip" title={f.why}>{f.tier ? f.why : "Refer it to a fractional"}</span>
           </span>
         );
       }

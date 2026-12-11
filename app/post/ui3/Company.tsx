@@ -724,7 +724,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
             )}
           </section>
         </div>
-        {/* With a peer (Refer it to a peer, Team up), right after the way in: the Full record tab's own section, never both on one screen (the tabs show one at a time). */}
+        {/* With a peer (Refer it to a fractional, Team up), right after the way in: the Full record tab's own section, never both on one screen (the tabs show one at a time). */}
         <PeerSection i={i} card />
         <SeatsPanel i={i} seats={seats} ways={sways} onRecord={onRecord} />
       </div>

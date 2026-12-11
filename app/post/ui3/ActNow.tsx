@@ -266,7 +266,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
             label={`More for ${title}`}
             items={[
               { icon: "send", label: busy === "draft" ? "Drafting your note" : CO_ACT_WORDS.draft, sub: r.locked ? "Open the company first" : "In your voice, sent only by you", disabled: !!busy, onClick: () => void write() },
-              ...(!r.locked ? [{ icon: "team" as const, label: "Refer it to a peer", sub: "Free for them", onClick: () => setRefer(true) }] : []),
+              ...(!r.locked ? [{ icon: "team" as const, label: "Refer it to a fractional", sub: "Free for them", onClick: () => setRefer(true) }] : []),
               { icon: "building", label: "Open the company", onClick: open },
               { icon: "cal", label: "Not now", sub: "Back when something new happens there, or once its signals go stale", disabled: !!busy, onClick: () => void hide("notnow") },
               { icon: "x", label: "Not a fit", sub: "Off your Act now list until you bring it back", disabled: !!busy, onClick: () => void hide("nofit") },

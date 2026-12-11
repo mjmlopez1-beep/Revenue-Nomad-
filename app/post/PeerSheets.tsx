@@ -3,7 +3,7 @@
 /**
  * Working with peers, from wherever a company is (lib/peers.ts, lib/peersCore.ts):
  *
- *  - PassSheet: "Refer it to a peer". Pick a peer (the best fits for the function
+ *  - PassSheet: "Refer it to a fractional". Pick a peer (the best fits for the function
  *    the company needs come first), say which open role when there is one, add a note. It opens free
  *    for them, lands in their Messages and on their Home, and they can take it into their pipeline.
  *  - TeamSheet: "Team up": ask a peer to pursue the company with you.
@@ -295,7 +295,7 @@ function InviteStep({ company, who, intent, role, onBack, onDone }: { company: s
 }
 
 /**
- * "Refer it to a peer." `company` (a public id) when it comes from a record, a deal,
+ * "Refer it to a fractional." `company` (a public id) when it comes from a record, a deal,
  * a role or a Crystal Ball card; without it, the member picks one first (from a person's card, `to`).
  */
 export function PassSheet({ company: company0, role: role0, from, to, infos, onClose }: { company?: string | null; role?: string | null; from: PassFrom; to?: { id: string; first: string } | null; infos?: CoInfo[]; onClose: () => void }) {
@@ -342,7 +342,7 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
   const list = data ? (to ? data.picks.filter((p) => p.id === to.id).concat(data.picks.filter((p) => p.id !== to.id)) : data.picks) : [];
   return (
     <Sheet
-      title={<span className="pe-sheet-t">Refer it to a peer</span>}
+      title={<span className="pe-sheet-t">Refer it to a fractional</span>}
       onClose={onClose}
       dialog
       className="pe-sheet"
@@ -507,14 +507,14 @@ export function TeamBlockOffer({ company, has, onAdd }: { company: string | null
   );
 }
 
-/** One small "Refer it to a peer" button (a Crystal Ball card, a deal's row): the referral sheet for that company. */
+/** One small "Refer it to a fractional" button (a Crystal Ball card, a deal's row): the referral sheet for that company. */
 export function PassButton({ company, role, from, className = "btn btn-sm", open: shown, onClose }: { company: string; role?: string | null; from: PassFrom; className?: string; open?: boolean; onClose?: () => void }) {
   const [open, setOpen] = useState(false);
   // Opened from a row's three-dot menu: no button of its own, only the sheet.
   if (onClose) return shown ? <PassSheet company={company} role={role ?? null} from={from} onClose={onClose} /> : null;
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)} title="Not your fit? Refer it to a peer, free for them.">
+      <button type="button" className={className} onClick={() => setOpen(true)} title="Not your fit? Refer it to a fractional, free for them.">
         Refer it
       </button>
       {open && <PassSheet company={company} role={role ?? null} from={from} onClose={() => setOpen(false)} />}

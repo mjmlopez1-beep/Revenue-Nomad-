@@ -487,7 +487,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
               ...(!i.c.hidden
                 ? [
                     { icon: "send" as const, label: CO_ACT_WORDS.draft, sub: draftRef ? "In your voice, sent only by you" : "Nobody named here yet", disabled: !draftRef, onClick: () => setSheet("draft") },
-                    { icon: "team" as const, label: "Refer it to a peer", sub: "Free for them", onClick: () => setSheet("refer") },
+                    { icon: "team" as const, label: "Refer it to a fractional", sub: "Free for them", onClick: () => setSheet("refer") },
                   ]
                 : []),
               { icon: following ? ("check" as const) : ("eye" as const), label: following ? "Watching" : "Watch", sub: following ? "Stop watching it" : "Tell me when it moves", onClick: onWatch },

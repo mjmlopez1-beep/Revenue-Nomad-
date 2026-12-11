@@ -484,7 +484,7 @@ export function waysToEarn(
     },
     {
       id: "lead",
-      title: "Refer it to a peer",
+      title: "Refer it to a fractional",
       reward: `+${PASS_CREDIT}`,
       earns: true,
       what: "Refer a company you cannot take to a fractional who fits. You earn when they pick it up.",

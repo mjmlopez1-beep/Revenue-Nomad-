@@ -16,7 +16,7 @@
  * is used" line, an expired day's note, the start questions with no function yet, the empty states,
  * the cards on phones, opening a locked company by plan (CrystalOpen: free on Trial and Pro and not
  * counted toward the trial's 40 a day, one a day on Free, 2 credits with billing off), "They have a full-time
- * leader" (a fact, 1 credit), Refer it to a peer, the delivery card with Slack as it happens on Pro,
+ * leader" (a fact, 1 credit), Refer it to a fractional, the delivery card with Slack as it happens on Pro,
  * and the signals radar_opened and radar_clicked.
  *
  * Its table is the Stage 1 workbench (workbench/Workbench.tsx): picking rows gives Open N (one quote,
@@ -281,7 +281,7 @@ export function CrystalBallPage() {
   useEffect(() => setQuote(null), [picked]);
   const toPipeline = async (ids: string[]) => {
     const r = await addTargets(ids);
-    toast(r.ok ? r.message || "Added to your pipeline." : `${r.message || "That didn't go through."} It is not in your pipeline yet.`, !r.ok);
+    toast(r.ok ? r.message || "Added to your targets." : `${r.message || "That didn't go through."} It is not in your pipeline yet.`, !r.ok);
   };
   const follow = async (ids: string[]) => {
     for (const id of ids) await ui.act({ type: "follow", companyId: id, on: true }, { quiet: ids.length > 1 });

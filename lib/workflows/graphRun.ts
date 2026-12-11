@@ -807,7 +807,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       if (!ev.companyId) return void put(cx, n, "skipped", "Nothing to move: this isn't about a company.");
       const s = await loadState();
       const e = s.pipeline?.[m.id]?.entries.find((x) => x.companyId === ev.companyId);
-      if (!e) return void put(cx, n, "skipped", "It isn't in your pipeline yet. Add to my pipeline first.");
+      if (!e) return void put(cx, n, "skipped", "It isn't in your pipeline yet. Add to my targets first.");
       const { STAGE_WORDS } = await import("../pipeline");
       const stage = String(s0.stage ?? "replied") as keyof typeof STAGE_WORDS;
       if (cx.test) return void put(cx, n, "done", `Test: would move the deal to ${STAGE_WORDS[stage]}. Nothing was moved.`);

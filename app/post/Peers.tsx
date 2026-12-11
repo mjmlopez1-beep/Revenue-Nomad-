@@ -12,7 +12,7 @@
  *   Referrals sent       and what came of them
  *
  * Each person: name, function, what they're working on (their current seats), companies you both
- * know, where your conversation stands, and Message, Refer it to a peer and Team up. Every fractional on
+ * know, where your conversation stands, and Message, Refer it to a fractional and Team up. Every fractional on
  * file is a tap away (the directory, Fractionals.tsx). The art: one page-head prop and the quiet
  * empty-state spots, never by a data row.
  */
@@ -273,7 +273,7 @@ function PeerCard({ r, infos }: { r: PeerRec; infos: CoInfo[] }) {
           <>
             <ConnectButton member={{ id: r.memberId, first: r.first }} conversationId={r.thread?.id ?? null} label="Message" className={`btn btn-sm ${pine}`} />
             <button type="button" className="btn btn-sm" onClick={() => setSheet("pass")}>
-              Refer it to a peer
+              Refer it to a fractional
             </button>
             <button type="button" className="btn btn-sm" onClick={() => setSheet("team")}>
               Team up

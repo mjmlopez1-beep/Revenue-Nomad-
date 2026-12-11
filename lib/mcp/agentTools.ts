@@ -108,7 +108,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 
   T("send", "send_proposal_for_signature", "Send a proposal for signature", "Emails the signing link to the client you name", "Sent a proposal for signature", { cost: "close", asked: "Asked to send a proposal for signature", draft: true, land: "proposals" }),
   T("send", "send_document_for_signature", "Send a contract for signature", "Emails a contract to sign, with its audit trail", "Sent a contract for signature", { cost: "close", asked: "Asked to send a contract for signature", draft: true, land: "contracts" }),
-  T("send", "pass_lead", "Refer it to a peer", "Refers a company that is not your fit to a fellow fractional", "Referred a company to a peer", { cost: "earn5", asked: "Asked to refer a company to a peer", draft: true, land: "fractionals" }),
+  T("send", "pass_lead", "Refer it to a fractional", "Refers a company that is not your fit to a fellow fractional", "Referred a company to a peer", { cost: "earn5", asked: "Asked to refer a company to a peer", draft: true, land: "fractionals" }),
 ];
 
 export const TOOL_BY_KEY = new Map(AGENT_TOOLS.map((t) => [t.key, t]));

@@ -144,12 +144,12 @@ export function useCoActs() {
 
 /**
  * The one answer to Add to pipeline, on every surface (competitive audit section 7: one verb, and the next step offered
- * right after): "Added to your pipeline as a target. Next: draft a note." with Draft a note, which opens the company with
+ * right after): "Added to your targets. Next: draft a note." with Draft a note, which opens the company with
  * its note drafted (or `draft` when the caller has the note in place, as the company page does). A refusal says why.
  */
 export function pipeAddedToast(toast: ToastFn, res: { ok: boolean; message?: string }, go: { id: string; openCompany: (id: string) => void; draft?: () => void }) {
   if (!res.ok) return toast(res.message || "That didn't go through. Try again.", true);
-  const said = res.message || "Added to your pipeline as a target.";
+  const said = res.message || "Added to your targets.";
   if (/already/i.test(said)) return toast(said);
   toast(`${said} Next: draft a note.`, false, {
     ms: 9000,

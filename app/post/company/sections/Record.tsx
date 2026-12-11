@@ -140,7 +140,7 @@ export function AboutSection({ i, title = "About" }: { i: CoInfo; title?: string
   );
 }
 
-/** Not my fit? Refer it to a peer, or team up on it (PeerSheets.tsx). Only at a company the member can see by name. */
+/** Not my fit? Refer it to a fractional, or team up on it (PeerSheets.tsx). Only at a company the member can see by name. */
 export function PeerSection({ i, crystal, card }: { i: CoInfo; crystal?: boolean; /** The new design's card: its tab, one headline, one line (short cards). */ card?: boolean }) {
   if (i.c.hidden) return null;
   const acts = <PeerActions company={i.c.id} role={i.engs.find(openRole)?.id ?? null} from={i.engs.some(openRole) ? "role" : crystal ? "crystal" : "record"} />;
@@ -153,7 +153,7 @@ export function PeerSection({ i, crystal, card }: { i: CoInfo; crystal?: boolean
             <h2 className="m-h3" id="pe-card-h" style={{ marginTop: 8 }}>
               Not your fit?
             </h2>
-            <p className="m-sub">Refer it to a peer or team up.</p>
+            <p className="m-sub">Refer it to a fractional or team up.</p>
           </div>
         </div>
         <div className="m-panel-b">{acts}</div>
@@ -164,7 +164,7 @@ export function PeerSection({ i, crystal, card }: { i: CoInfo; crystal?: boolean
       <h3 className="tp-dsec-h" id="pe-dsec-h">
         With a peer
       </h3>
-      <p className="tp-dsec-note">Not your fit? Refer it to a peer or team up.</p>
+      <p className="tp-dsec-note">Not your fit? Refer it to a fractional or team up.</p>
       {acts}
     </section>
   );

@@ -3,7 +3,7 @@
  * the server (lib/peers.ts), the app (app/post/Peers.tsx, PeerSheets.tsx) and the checks share them.
  * Pure, relative imports only.
  *
- *  - Refer it to a peer (pass a lead in the code): a member hands a company (from their
+ *  - Refer it to a fractional (pass a lead in the code): a member hands a company (from their
  *    Crystal Ball, an open role, a record or a deal) to a peer, with a note. The company opens free
  *    for that peer alone (a gift, no credits and no daily cap), it lands in their Messages and on
  *    their Home, and they can take it into their pipeline. When they do, the passer earns
@@ -653,7 +653,7 @@ export interface JoinRec {
   passId?: string;
 }
 
-/** A peer suggested in the Refer it to a peer or Team up sheet. */
+/** A peer suggested in the Refer it to a fractional or Team up sheet. */
 export interface PeerPick {
   id: string;
   name: string;

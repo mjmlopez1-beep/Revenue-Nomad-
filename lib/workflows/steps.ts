@@ -153,11 +153,11 @@ export async function companyOpen(m: Member, companyId: string): Promise<{ open:
   return { open: !hidden, name: hidden ? null : g.companies.get(companyId)?.name || null, seed, s };
 }
 
-/** Add to my pipeline: the app's pipeline.add. */
+/** Add to my targets: the app's pipeline.add. */
 export async function stepPipe(m: Member, companyPub: string): Promise<{ ok: boolean; note: string }> {
   try {
     const r = await perform(m.token, { type: "pipeline.add", companyIds: [companyPub] } as Action);
-    return { ok: true, note: r.message || "Added to your pipeline." };
+    return { ok: true, note: r.message || "Added to your targets." };
   } catch (e) {
     if (e instanceof ActionError) return { ok: false, note: e.message };
     throw e;

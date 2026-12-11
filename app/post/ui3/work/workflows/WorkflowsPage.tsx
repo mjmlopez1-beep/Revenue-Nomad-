@@ -156,7 +156,7 @@ const TEMPLATES: { k: string; t: string; say: string; goal: string; cfg: SimpleC
   { k: "quiet-proposal", t: "Follow up on a quiet proposal", say: "When a client opens my proposal and doesn't answer in 3 days, draft a follow-up for my approval.", goal: "Proposals and calls", cfg: SIMPLE_OPENED },
   { k: "call-recap", t: "Recap every pipeline call", say: "When a call with a company in my pipeline ends, draft the recap and the next step for my approval.", goal: "Proposals and calls", cfg: SIMPLE_CALL },
   // My signal engine (RN_SIGNALS): shown only to a member it is on for.
-  { k: "act-now", t: "Act on my signals", say: "When a company enters my Act now list, find my way in, draft a note for my approval, then add it to my pipeline.", goal: "Crystal Ball", cfg: { ...SIMPLE_DEFAULT, trigger: "actnow", scope: { kind: "radar" }, research: false, dm: false, follow: { pipe: true, reply: false, replyDays: 4, followup: false } } },
+  { k: "act-now", t: "Act on my signals", say: "When a company enters my Act now list, find my way in, draft a note for my approval, then add it to my targets.", goal: "Crystal Ball", cfg: { ...SIMPLE_DEFAULT, trigger: "actnow", scope: { kind: "radar" }, research: false, dm: false, follow: { pipe: true, reply: false, replyDays: 4, followup: false } } },
 ];
 const GOALS = ["All", "New clients", "Crystal Ball", "Relationships", "Proposals and calls", "Deal desk"] as const;
 

@@ -641,7 +641,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           title={name}
           items={[
             { icon: "send", label: "Draft a note", sub: personRef ?? deciderRef ? "In your voice, sent only by you" : "Nobody named here yet", disabled: !(personRef ?? deciderRef), onClick: () => setSheet("draft") },
-            ...(!i.c.hidden ? [{ icon: "team" as const, label: "Refer it to a peer", sub: "Free for them", onClick: () => setSheet("refer") }] : []),
+            ...(!i.c.hidden ? [{ icon: "team" as const, label: "Refer it to a fractional", sub: "Free for them", onClick: () => setSheet("refer") }] : []),
             { icon: "building", label: "Open company", sub: i.c.hidden ? "See what opens it" : "Fit, need, who you know", onClick: open },
             { icon: "eye", label: i.c.following ? "Watching" : "Watch", sub: i.c.following ? "Stop watching it" : "Tell me when it moves", onClick: () => void acts.follow(i.c.id, !i.c.following) },
             { icon: "route", label: "Find my warmest introduction", sub: warm || r.ways?.n ? "See the path in" : "No warm path yet", disabled: !warm && !r.ways?.n, onClick: () => (setWarmFocus(i.c.id), c.openPage("warm")) },

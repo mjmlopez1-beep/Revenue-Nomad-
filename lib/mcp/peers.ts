@@ -128,7 +128,7 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
   server.registerTool(
     "pass_lead",
     {
-      title: "Refer it to a peer",
+      title: "Refer it to a fractional",
       description:
         "Not the member's fit? Refer a company to a peer. Without peer_id: the best peers for the function the company needs. With peer_id and without confirm: nothing is referred, it says what would happen. Only after the member says yes, call it again with confirm: true. The company opens free for that peer alone, and the member earns 5 credits when they take it. 10 a day.",
       inputSchema: {
@@ -138,7 +138,7 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
         note: z.string().optional().describe("A short note in the member's own words. Up to 600 characters."),
         confirm: z.boolean().optional().describe("true only after the member said yes."),
       },
-      annotations: { title: "Refer it to a peer", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+      annotations: { title: "Refer it to a fractional", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     (a) => run(ctx, () => passLead(ctx, a)),
   );

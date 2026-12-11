@@ -12,7 +12,7 @@
  *   The list        a table (Name, Function, Seats held, Companies in common, Industries, Evidence
  *                   shown, Open to leads, and How you know them as an eighth column) or cards, with
  *                   chips that narrow it and Ask Merlin, which sets the chips from plain words
- *   The card        a row opens it on the right: Message, Refer it to a peer, Team up, Mute, and tabs
+ *   The card        a row opens it on the right: Message, Refer it to a fractional, Team up, Mute, and tabs
  *                   Seats, Evidence (only the cases they chose to show, the client hidden) and
  *                   Connection (how you are connected)
  *   Your card       what other members see of you, with the privacy switches, your one line and
@@ -889,7 +889,7 @@ export function PassButtonFor({ r, className = "btn fy-btn-line", open: shown, o
   return (
     <>
       <button type="button" className={className} disabled={off} title={off ? `${firstOfRec(r)} is not taking leads right now.` : undefined} onClick={() => setOpen(true)}>
-        Refer it to a peer
+        Refer it to a fractional
       </button>
       {open && <PassSheet from="record" to={{ id: r.memberId, first: firstOfRec(r) }} infos={c.infos} onClose={() => setOpen(false)} />}
     </>
@@ -1015,7 +1015,7 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
         "Referrals sent",
         byItems,
         peers.sent.length ? `${peers.sent.length} referred · ${taken} taken · ${won} won${earned ? ` · ${earned} credits earned` : ""}` : `${peers.passesLeft} of 10 referrals left today`,
-        "No referrals sent yet. Open a card and choose Refer it to a peer. The company opens free for them, and you earn 5 credits when it is taken.",
+        "No referrals sent yet. Open a card and choose Refer it to a fractional. The company opens free for them, and you earn 5 credits when it is taken.",
       )}
     </section>
   );

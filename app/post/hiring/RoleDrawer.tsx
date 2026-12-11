@@ -276,7 +276,7 @@ export function RoleDrawer({
             {inPipe ? (status.k === "pitched" ? `${IN_PIPELINE} · Reached out` : IN_PIPELINE) : CO_ACT_WORDS.pipeline}
           </button>
           <button type="button" className={`${btn("pass")} hn-wide`} onClick={onPass}>
-            Refer it to a peer who fits better
+            Refer it to a fractional who fits better
           </button>
           {line && (
             <span role="status" className="hn-line">

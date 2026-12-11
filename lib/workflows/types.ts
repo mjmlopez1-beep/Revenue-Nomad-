@@ -261,7 +261,7 @@ export const STEPS: Record<WfStepKey, StepInfo> = {
   dm: { name: "Open who decides", sub: "The name and title of who decides there. The company opens first if it is locked", paid: true, fits: COMPANY_T, words: "open who decides" },
   draft: { name: "Draft a note", sub: "A draft in Messages, in your voice. Never sent", paid: true, fits: COMPANY_T, words: "draft a note" },
   email: { name: "Find their email", sub: "The email of who decides, where a fellow fractional added it. 1 credit on every plan. Who decides opens first", paid: true, fits: COMPANY_T, words: "find their email" },
-  pipe: { name: "Add it to my pipeline", sub: "Goes into your pipeline as a target. A company still locked waits until it is open", paid: false, fits: COMPANY_T, words: "add it to my pipeline" },
+  pipe: { name: "Add it to my targets", sub: "Goes into your targets. A company still locked waits until it is open", paid: false, fits: COMPANY_T, words: "add it to my targets" },
   way: { name: "Find my way in", sub: "Your ways in there, strongest first", paid: false, fits: COMPANY_T, words: "find my way in" },
   evidence: { name: "Start an Evidence Bank draft", sub: "A draft case from the signed work. Client name hidden", paid: false, close: true, fits: ["signed"], words: "start an Evidence Bank draft" },
   proposal: { name: "Draft the proposal in Merlin", sub: "Your template for it, your closest case studies from Evidence Bank, your profile and voice. A draft, never sent", paid: false, proposals: true, fits: ["call"], words: "draft the proposal" },
@@ -326,7 +326,7 @@ export function stepWords(st: WfStep): string {
   if (st.key === "remind") return `remind me in ${st.days ?? REMIND_DAYS.default} ${(st.days ?? REMIND_DAYS.default) === 1 ? "day" : "days"}`;
   return STEPS[st.key].words;
 }
-/** "When a company on my list raises funding, open the company and add it to my pipeline." */
+/** "When a company on my list raises funding, open the company and add it to my targets." */
 export function sayFlow(f: Pick<Workflow, "trigger" | "scope" | "steps"> & { call?: CallOptions | null; n?: number }, listName?: string | null): string {
   const steps = sortSteps(f.steps).map(stepWords);
   return `When ${triggerWords(f.trigger, f.scope, listName, f.call, f.n)}, ${steps.length ? listWords(steps) : "do nothing yet"}.`;
@@ -354,7 +354,7 @@ export const RECIPES: Recipe[] = [
   { key: "signed-evidence", trigger: "signed", scope: "proposals", steps: [{ key: "evidence" }, { key: "remind", days: 7 }] },
   { key: "opened-remind", trigger: "opened", scope: "proposals", steps: [{ key: "remind", days: 2 }, { key: "tell" }] },
   { key: "hire-way", trigger: "hire", scope: "list", steps: [{ key: "way" }, { key: "tell" }] },
-  // My signal engine (RN_SIGNALS): "When a company enters Act now: find my way in, add it to my pipeline, draft a note, tell me".
+  // My signal engine (RN_SIGNALS): "When a company enters Act now: find my way in, add it to my targets, draft a note, tell me".
   { key: "actnow-way-pipe-draft", trigger: "actnow", scope: "radar", steps: [{ key: "way" }, { key: "pipe" }, { key: "draft" }, { key: "tell" }] },
   // A call ends (RN_CALL_TRIGGERS): the owner's three.
   { key: "call-proposal", trigger: "call", scope: "calls", steps: [{ key: "proposal" }], call: { sales: true, agreed: ["proposal"], template: null, transcript: false }, title: "After a sales call, draft the proposal" },

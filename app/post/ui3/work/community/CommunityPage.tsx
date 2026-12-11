@@ -463,9 +463,9 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
           {r.memberId ? (
             <>
               <ConnectButton member={{ id: r.memberId, first: firstOf(r) }} conversationId={r.conversationId} label="Message" className="m-btn m-btn-sm m-btn-primary" shared={sharedOf(r)} />
-              {/* One main button: Refer it to a peer is in the three-dot menu. */}
+              {/* One main button: Refer it to a fractional is in the three-dot menu. */}
               <PassButtonFor r={r} open={refer} onClose={() => setRefer(false)} />
-              <RowMenu label={`More for ${nameOf(r)}`} items={[{ icon: "team", label: "Refer it to a peer", sub: r.leads === "off" ? `${firstOf(r)} is not taking leads right now` : "Free for them", disabled: r.leads === "off", onClick: () => setRefer(true) }]} />
+              <RowMenu label={`More for ${nameOf(r)}`} items={[{ icon: "team", label: "Refer it to a fractional", sub: r.leads === "off" ? `${firstOf(r)} is not taking leads right now` : "Free for them", disabled: r.leads === "off", onClick: () => setRefer(true) }]} />
             </>
           ) : (
             <RowAction r={r} reload={reload} wide />

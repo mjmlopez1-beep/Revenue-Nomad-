@@ -285,7 +285,7 @@ async function main() {
   }
 
   /* ---------- pass a lead ---------- */
-  console.log("\nRefer it to a peer (peer.pass)");
+  console.log("\nRefer it to a fractional (peer.pass)");
   {
     check("Acme is locked for Theo and Cara before", (await hiddenFor("mem_theo", "c_acme")) === true && (await hiddenFor("mem_cara", "c_acme")) === true);
     const picks = (await peers.peerPicks(tok("mem_ana"), ACME, ROLE))!;
@@ -551,8 +551,8 @@ async function main() {
   }
 
 
-  /* ---------- the words: "Refer it to a peer" (the owner's rename of "Pass it to...") ---------- */
-  console.log("\nThe words: Refer it to a peer");
+  /* ---------- the words: "Refer it to a fractional" (the owner's rename of "Pass it to...") ---------- */
+  console.log("\nThe words: Refer it to a fractional");
   {
     const root = process.cwd();
     const walk = (d: string): string[] => readdirSync(path.join(root, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(`${d}/${f.name}`) : /\.(ts|tsx)$/.test(f.name) ? [`${d}/${f.name}`] : []));
@@ -564,12 +564,12 @@ async function main() {
     const left = files.flatMap((f) => said(f).split("\n").map((l, k) => [f, k + 1, l] as const).filter(([, , l]) => OLD.test(l) && !/passedFrom|passed_to_you|you_passed|leads_passed_to_me|pass_lead|take\(\//.test(l)));
     check("no member-facing \"Pass it to\", \"Pass a lead\", \"Passed to you\" or \"Leads passed\" left (tool names pass_lead and leads_passed_to_me stay)", files.length > 300 && left.length === 0, left.slice(0, 8).map(([f, k, l]) => `${f}:${k} ${l.trim().slice(0, 120)}`));
     const sheets = said("app/post/PeerSheets.tsx");
-    check("the button and the sheet: Refer it to a peer, Refer it to <name>, Referred before, referrals left today", /Refer it to a peer/.test(sheets) && /`Refer it to \$\{toName\}`/.test(sheets) && /Referred before/.test(sheets) && /referrals left today/.test(sheets));
+    check("the button and the sheet: Refer it to a fractional, Refer it to <name>, Referred before, referrals left today", /Refer it to a fractional/.test(sheets) && /`Refer it to \$\{toName\}`/.test(sheets) && /Referred before/.test(sheets) && /referrals left today/.test(sheets));
     check("the lists: Referrals for you and Referrals sent", /"Referrals for you"/.test(said("app/post/fractionals/FractionalsPage.tsx")) && /"Referrals sent"/.test(said("app/post/fractionals/FractionalsPage.tsx")) && /Referrals for you/.test(said("app/post/Peers.tsx")) && /leads: "Referrals sent"/.test(said("app/post/credits/creditsModel.ts")));
     check("past tense: Referred to <name> and Referred to you by <name>", /`Referred to \$\{first\}\./.test(said("lib/peers.ts")) && /Referred to you by/.test(said("app/post/Pipeline.tsx")) && /Referred to you by/.test(said("app/post/WonSheet.tsx")));
     check("the email, the bell and the ledger say it too", /referred \$\{flat\(o\.company\)/.test(said("lib/peersCore.ts")) && /"See the referral"/.test(said("lib/peers.ts")) && /referral or team-up/.test(said("app/post/shell/Bell.tsx")) && /"A peer took the company you referred"/.test(said("lib/table.ts")));
     const mcp = said("lib/mcp/peers.ts") + said("lib/mcp/agentTools.ts");
-    check("the connector: tool names unchanged, their words say refer and referrals", /"pass_lead"/.test(mcp) && /"leads_passed_to_me"/.test(mcp) && /title: "Refer it to a peer"/.test(mcp) && /title: "Referrals for you"/.test(mcp) && !/Pass a lead|Leads passed/.test(mcp));
+    check("the connector: tool names unchanged, their words say refer and referrals", /"pass_lead"/.test(mcp) && /"leads_passed_to_me"/.test(mcp) && /title: "Refer it to a fractional"/.test(mcp) && /title: "Referrals for you"/.test(mcp) && !/Pass a lead|Leads passed/.test(mcp));
     check("Sign's own hand-off to another signer keeps its words", /passed this/.test(readFileSync(path.join(root, "app/sign/Sign.tsx"), "utf8")));
 
     // With a peer on the new design's company view (owner 2026-12-04): Team up without drilling into the Full record.
@@ -584,7 +584,7 @@ async function main() {
         /export function PeerSection\([^)]*\)[^{]*\{\s*if \(i\.c\.hidden\) return null;/.test(said("app/post/company/sections/Record.tsx")) &&
         /className="m-panel m-tabbed cv-peer"[^>]*data-peer-card/.test(said("app/post/company/sections/Record.tsx")) &&
         /With a peer/.test(said("app/post/company/sections/Record.tsx")) &&
-        /Refer it to a peer/.test(sheets) &&
+        /Refer it to a fractional/.test(sheets) &&
         /Team up/.test(sheets),
     );
     check(

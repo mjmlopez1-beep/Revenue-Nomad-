@@ -962,7 +962,7 @@ function LeadCard({ l, first }: { l: LeadRec; first: string }) {
 
 const REASONS: { key: Reason; t: string; b: string; eg: string; btn: string; icon: string; earn?: boolean }[] = [
   { key: "intro", t: "Ask for an intro", b: "A fractional who held a seat at a company knows who hires there. Ask them to introduce you.", eg: "Best for a company on your list.", btn: "Draft an intro request", icon: "M5 18a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM19 10a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM7 16c4 0 6-8 10-8" },
-  { key: "lead", t: "Refer it to a peer", b: "A company that is not your fit is right for someone else. Line up who you will refer it to.", eg: "To refer a company you have opened, use Refer it to a peer on its card.", btn: "Draft a referral note", icon: "M4 12h14M13 6l6 6-6 6", earn: true },
+  { key: "lead", t: "Refer it to a fractional", b: "A company that is not your fit is right for someone else. Line up who you will refer it to.", eg: "To refer a company you have opened, use Refer it to a fractional on its card.", btn: "Draft a referral note", icon: "M4 12h14M13 6l6 6-6 6", earn: true },
   { key: "q", t: "Ask a question", b: "Ask what a seat was like, how they won it, or what the CEO cared about.", eg: "What a seat paid stays on the seat, as a fact you can open.", btn: "Draft a question", icon: "M5 5h14v11H10l-5 4z" },
 ];
 
@@ -1406,7 +1406,7 @@ function CompanyCard({ id, label, fallbackName, seat, entries, onPass }: { id: s
               </button>
             )}
             <button type="button" className="ms2-btn ms2-btn-line ms2-btn-l" onClick={() => onPass(id)}>
-              Refer it to a peer
+              Refer it to a fractional
             </button>
             <button type="button" className="ms2-link" onClick={() => app.openCompany(id)}>
               Open the company
