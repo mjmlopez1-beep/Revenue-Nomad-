@@ -200,6 +200,9 @@ try {
     let went = 0;
     for (let i = 0; i < 20; i++) {
       await page.locator('[data-nav="network"]').first().click();
+      // The people list starts folded under People you know (N) (owner, 2026-12-11): open it, then a company in it.
+      const fold = page.locator('[data-nw-fold="closed"] [data-nw-fold-toggle]').first();
+      if (await fold.waitFor({ timeout: 15_000 }).then(() => true, () => false)) await fold.click().catch(() => {});
       const co = page.locator("main a[href*='c='], main button[data-co], main .m-co, main [data-open-co]").first();
       if (await co.waitFor({ timeout: 15_000 }).then(() => true, () => false)) {
         await co.click().catch(() => {});

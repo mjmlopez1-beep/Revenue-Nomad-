@@ -262,6 +262,9 @@ if (pw && BUILT) {
       // My Network: nothing overlaps an avatar.
       await pg.goto(BASE + "/?p=network", { waitUntil: "networkidle" });
       await pg.waitForTimeout(800);
+      // The people list starts folded under People you know (N) (owner, 2026-12-11): opened, it still overlaps nothing.
+      await pg.locator('[data-nw-fold="closed"] [data-nw-fold-toggle]').first().click({ timeout: 5000 }).catch(() => {});
+      await pg.waitForTimeout(400);
       const overlap = await pg.evaluate(() => {
         const hits: string[] = [];
         for (const row of document.querySelectorAll<HTMLElement>(".nw-p")) {
@@ -278,6 +281,8 @@ if (pw && BUILT) {
         return { rows: document.querySelectorAll(".nw-p").length, hits };
       });
       check(`${w}: My Network has rows, and nothing overlaps an avatar`, overlap.rows > 0 && !overlap.hits.length, overlap);
+      const openLime = await pg.evaluate(() => [...document.querySelectorAll<HTMLElement>("main button, main a")].filter((b) => b.getClientRects().length && !b.closest(".m-sheet,[role='dialog']") && getComputedStyle(b).backgroundColor === "rgb(201, 242, 77)").map((b) => b.innerText.trim().slice(0, 30)));
+      check(`${w}: My Network opened, still at most one lime (nothing in People you know is lime)`, openLime.length <= 1, openLime);
 
       // The company page: one record page, each person once.
       if (coId) {
