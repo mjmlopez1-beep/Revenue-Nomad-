@@ -184,6 +184,8 @@ html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background:
   .ui3 .u3-macts .ws-hacts { gap: 2px; }
   .ui3 .m-mtop .m-iconbtn, .ui3 .u3-macts .ws-hbtn, .ui3 .u3-macts .ws-add.ws-add-phone { width: 36px; height: 36px; min-width: 36px; }
   .ui3 .u3-macts .tp-credits { height: 36px; padding: 0 8px; font-size: var(--m-fs-14); }
+  /* A four-digit balance still fits: the pill shows the number (its spoken name keeps "credits"), journey R at 337px. */
+  .ui3 .u3-macts .tp-credits .tp-credits-l { display: none; }
 }
 
 /* Coming soon pages under one line at the foot of the nav (Shell.tsx, owner audit 2026-12-03, fix 15). */

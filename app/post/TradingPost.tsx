@@ -137,6 +137,7 @@ import { atOf as settingsAtOf, openSettings } from "./settings/at";
 import { setPeopleStart } from "./people/start";
 // The new design (RN_UI3, lib/ui3.ts): its shell and pages load on their own, only while it is on.
 import nextDynamic from "next/dynamic";
+import { retryImport } from "./retryImport";
 import { ui3Action } from "@/lib/ui3";
 import { UI3_BUILT, Ui3HeaderCtx, type Ui3Head, type Ui3HeaderApi, type Ui3PageKey } from "./ui3/head";
 import { recordTitle, ui3Current } from "./ui3/current";
@@ -144,7 +145,7 @@ import { UI3_LABEL } from "./ui3/navGroups";
 import { ui3WorkKey } from "./ui3/work/pages";
 import { templateOf } from "./ui3/templates";
 import { ComingSoon } from "./ComingSoon";
-const Ui3Frame = nextDynamic(() => import("./ui3/Frame").then((m) => m.Ui3Frame), { ssr: false });
+const Ui3Frame = nextDynamic(() => retryImport(() => import("./ui3/Frame")).then((m) => m.Ui3Frame), { ssr: false });
 const JourneyInvite = nextDynamic(() => import("./ui3/JourneyInvite").then((m) => m.JourneyInvite), { ssr: false });
 
 export interface TradingPostProps {

@@ -17,7 +17,11 @@ import type { NavItem2 } from "../navModel";
 import type { Crumb } from "../shell/Header";
 import { useApp } from "../shell/pages";
 import { Ui3GearMenu, Ui3More, Ui3MobileTop, Ui3Nav, Ui3TabBar, Ui3Top, themeChoice, useUi3Groups, useUi3Theme, countsFor } from "./Shell";
-import { Ui3Page, type Ui3PageKey } from "./pages";
+import nextDynamic from "next/dynamic";
+import type { Ui3PageKey } from "./pages";
+import { retryImport } from "../retryImport";
+// The pages load on their own: the bars and the navigation never wait for every page's code (journey R, 779px).
+const Ui3Page = nextDynamic(() => retryImport(() => import("./pages")).then((m) => m.Ui3Page), { ssr: false });
 import { menuCrumbs } from "./navGroups";
 
 export interface Ui3FrameProps {
