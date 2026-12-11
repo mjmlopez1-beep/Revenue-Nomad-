@@ -164,7 +164,7 @@ export function RoleDrawer({
       <div className="hn-dr">
         <div className="hn-dr-top">
           <span className="hn-cap">
-            Open role · {fn ?? "Function not on file"} · {status.label}
+            Open role · {fn ?? "Function not listed"} · {status.label}
           </span>
           <button type="button" className="hn-x" aria-label="Close" onClick={onClose}>
             <IconX size={16} />

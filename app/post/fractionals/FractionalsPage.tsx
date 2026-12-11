@@ -799,11 +799,11 @@ function whyLine(r: FractionalRec, p: PeerRec | undefined): string {
 
 /**
  * Enrich with Clay (RN_CLAY) on a fractional who isn't on Merlin: their email with Enrich with Clay
- * (email only: Clay is never asked for a phone, so the phone says "Phone not on file"). Merlin holds no
+ * (email only: Clay is never asked for a phone, so the phone says "No phone yet"). Merlin holds no
  * contact for them, so the email is "Not on file" until the member's own Clay finds it (private to the member). Once an email is there: Invite to Merlin, the same invite
  * (the seat's claim link with the member's code, sent by the member), now addressed to them.
  */
-const W_PHONE = "Phone not on file";
+const W_PHONE = "No phone yet";
 export function FractionalContact({ r, reload }: { r: FractionalRec; reload: () => Promise<void> }) {
   const { status, mine } = useClay();
   const [inviting, setInviting] = useState(false);

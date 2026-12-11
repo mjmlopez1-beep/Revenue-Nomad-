@@ -292,7 +292,7 @@ export function HiringNow() {
         return (
           <span className="hn-two">
             <span className={`hn-role${st.k === "new" ? " hn-b" : ""}`}>{e.cells.role?.s === "locked" ? engCell(i, e, "role") : roleTitle(r)}</span>
-            <span className="hn-sub">{shown(e.cells.type) ?? "Type not on file"}</span>
+            <span className="hn-sub">{shown(e.cells.type) ?? "Type not listed"}</span>
           </span>
         );
       }

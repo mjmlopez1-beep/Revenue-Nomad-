@@ -360,7 +360,7 @@ export type ClayGate = "ready" | "connect" | "never" | "no_site" | "off";
  *            Draft a note, and Open in Gmail with To, the subject and the note
  *   unlock   "On Merlin: unlock it": on file, locked for this member. `via` self: 1 credit opens it; name: it opens
  *            after their name (1 credit opens name and title); company: it opens with the company
- *   missing  "Not on Merlin yet" (a phone: "Phone not on file"): nobody has it. An email: Enrich with Clay as `clay`
+ *   missing  "Not on Merlin yet" (a phone: "No phone yet"): nobody has it. An email: Enrich with Clay as `clay`
  *            allows; both: Add it, and what that earns now (`earn`, false: nothing to add here)
  */
 export type ContactState =
