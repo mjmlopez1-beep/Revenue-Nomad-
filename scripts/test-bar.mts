@@ -418,7 +418,9 @@ async function opened(br: any, seed: any, plans: [string, string | null][], add:
 
     // 14b. The full table's Filter popover: on screen, and never over the button that opened it.
     await go("/?p=table");
-    const full = pg.getByRole("button", { name: "Full table" }).first();
+    // Targets has a desktop and a phone "Full table" button; only the one on screen opens the table.
+    const full = pg.getByRole("button", { name: "Full table" }).filter({ visible: true }).first();
+    await full.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
     if (await full.count()) {
       await full.click({ timeout: 3000 }).catch(() => {});
       await pg.waitForTimeout(1200);
