@@ -258,7 +258,7 @@ async function main() {
   };
   const aha = card("aha");
   const buttons = (h: string) => (h.match(/<button/g) ?? []).length;
-  check("aha: the Pro card with her own trial numbers", /data-lane="aha"/.test(aha) && />16<\/b>companies opened free/.test(aha) && />3<\/b>notes sent/.test(aha), aha);
+  check("aha: the Pro card with her own trial numbers", /data-lane="aha"/.test(aha) && />16(<\/span>)?<\/b>companies opened free/.test(aha) && />3(<\/span>)?<\/b>notes sent/.test(aha), aha);
   check("aha: a count of 0 is left out (no invented numbers)", !/conversations opened/.test(aha));
   check("aha: one button, to choose Pro, at its own price", buttons(aha) === 1 && />Choose Pro/.test(aha) && /Pro is \$59 a month, or \$590 a year\./.test(aha));
   check("aha: no discount, no comeback offer", !/%|off|discount|half price|comeback|beta/i.test(aha.replace(/<[^>]+>/g, " ")));
