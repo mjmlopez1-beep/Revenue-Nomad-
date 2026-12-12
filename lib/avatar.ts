@@ -1,12 +1,13 @@
 /**
  * The default picture for a person: the Nomad, head and shoulders, in the illustration system's
- * pieces (app/ui/fractions/shapes.ts) and the brand's in-app tones (app/ui/fractions/icons.ts
- * BRAND_HEX). The same hood (two off-cuts meeting in a point), the same face (a half circle on a
- * rectangle, sand) and the same two pine arches for eyes as kit.tsx's Nomad. Nothing else on the
- * face, and no skin tone: every variant is the same hooded figure.
+ * pieces (app/ui/fractions/shapes.ts). The same hood (two off-cuts meeting in a point), the same
+ * face (a half circle on a rectangle, sand) and the same two pine arches for eyes as kit.tsx's
+ * Nomad. Nothing else on the face, and no skin tone: every variant is the same hooded figure.
  *
- * What varies: the cloak's tone and the field behind it (eight pairs, each checked for contrast),
- * and one small detail (none, a crystal ball, a spark, the staff's tip, or a rounded hood). A
+ * Avatars are where Merlin shows its personality, so they use the brand's loud colours at full
+ * strength (lime, gold, tide, evergreen) plus a small set of avatar-only pops. What varies: the
+ * field behind, the cloak and one small detail in a pop colour (none, a crystal ball, a spark, the
+ * staff's tip, or a rounded hood). Twelve pairings, each checked for contrast (see AV_PAIRS). A
  * person's variant comes from a stable id, so the same person always gets the same one. Below
  * SMALL_PX the picture is cropped close to the face and the detail is left out; a rounded hood
  * stays, because it is the hood.
@@ -17,45 +18,57 @@ import { half, offcut, quarter, spark, square } from "../app/ui/fractions/shapes
 
 const U = 40;
 
-/** The brand's in-app tones (BRAND_HEX), the only colours an avatar uses. */
+/**
+ * The avatar palette, the only colours an avatar uses.
+ * Brand (docs/brand.md), at full strength: lime, gold, tide, evergreen (pine), and the face's sand.
+ * Avatar-only pops, chosen to sit with them: bright ones for fields (sky, berry, tangerine, violet,
+ * mint) and two deep ones for cloaks and details on the bright fields (plum, wine). Berry, violet
+ * and tangerine are mid-tones on purpose, so they read as a cloak on evergreen and as a field
+ * behind an evergreen cloak.
+ */
 export const AV_HEX = {
+  lime: "#c9f24d",
+  gold: "#f2b63a",
+  tide: "#1d6a7a",
   pine: "#0b1d18",
-  pine2: "#183329",
-  mint: "#b9c7bf",
-  mints: "#f3efe6",
-  mintd: "#93a89f",
-  ember: "#c98a1e",
+  sky: "#3fb8ff",
+  berry: "#e0337f",
+  tangerine: "#e8590c",
+  violet: "#8b5cff",
+  mint: "#34f5b5",
+  plum: "#2e1a78",
+  wine: "#7a1048",
   sand: "#f3efe6",
-  sandd: "#e9d6a8",
-  acc: "#f2b63a",
-  acchi: "#f8d594",
   white: "#fffdf9",
 } as const;
 export type AvTone = keyof typeof AV_HEX;
 
-/** Field and cloak. Each pair keeps the cloak at 3:1 or more against its field, and at least the kit's own ember-on-sand against the face. */
-export const AV_PAIRS: readonly { bg: AvTone; cloak: AvTone }[] = [
-  { bg: "pine", cloak: "ember" },
-  { bg: "pine2", cloak: "ember" },
-  { bg: "mint", cloak: "pine" },
-  { bg: "acchi", cloak: "pine2" },
-  { bg: "sandd", cloak: "pine" },
-  { bg: "mintd", cloak: "pine" },
-  { bg: "acc", cloak: "pine" },
-  { bg: "mints", cloak: "pine2" },
-];
-
 export type AvDetail = "none" | "ball" | "spark" | "staff" | "hood";
 export const AV_DETAILS: readonly AvDetail[] = ["none", "ball", "spark", "staff", "hood"];
 
-const dark = (t: AvTone) => t === "pine" || t === "pine2";
-/** The detail's main tone on a field: the crystal ball is always saffron, so it only sits on the dark fields; the spark and the staff take a tone that reads on any field. */
-const detailTone = (d: AvDetail, bg: AvTone): AvTone | null =>
-  d === "ball" ? (dark(bg) ? "acc" : null) : d === "spark" ? (dark(bg) ? "acc" : "pine") : d === "staff" ? (dark(bg) ? "mint" : "pine") : null;
+/**
+ * Field, cloak, pop and the pairing's own detail. Each keeps the cloak at 3:1 or more against its
+ * field and the face at 3:1 or more against the cloak (so the hood and face read at 24 px), and the
+ * pop at 3:1 or more against the field. scripts/test-avatars.mts checks all three.
+ */
+export const AV_PAIRS: readonly { bg: AvTone; cloak: AvTone; pop: AvTone; extra: "ball" | "spark" | "staff" }[] = [
+  { bg: "lime", cloak: "pine", pop: "violet", extra: "spark" },
+  { bg: "pine", cloak: "berry", pop: "lime", extra: "ball" },
+  { bg: "gold", cloak: "tide", pop: "plum", extra: "staff" },
+  { bg: "sky", cloak: "pine", pop: "wine", extra: "ball" },
+  { bg: "berry", cloak: "pine", pop: "lime", extra: "spark" },
+  { bg: "mint", cloak: "plum", pop: "berry", extra: "staff" },
+  { bg: "pine", cloak: "violet", pop: "gold", extra: "spark" },
+  { bg: "tangerine", cloak: "pine", pop: "plum", extra: "ball" },
+  { bg: "lime", cloak: "plum", pop: "berry", extra: "ball" },
+  { bg: "violet", cloak: "pine", pop: "lime", extra: "staff" },
+  { bg: "gold", cloak: "plum", pop: "wine", extra: "spark" },
+  { bg: "pine", cloak: "tangerine", pop: "lime", extra: "staff" },
+];
 
-/** Every variant: each pair with each detail that reads on its field. */
+/** Every variant: each pairing plain, with a rounded hood, and with its own detail (36 in all). */
 export const AV_VARIANTS: readonly { pair: number; detail: AvDetail }[] = AV_PAIRS.flatMap((p, pair) =>
-  AV_DETAILS.filter((d) => d === "none" || d === "hood" || detailTone(d, p.bg)).map((detail) => ({ pair, detail })),
+  (["none", p.extra, "hood"] as const).map((detail) => ({ pair, detail })),
 );
 export const AV_COUNT = AV_VARIANTS.length;
 
@@ -87,6 +100,7 @@ export interface AvDrawing {
   pieces: AvPiece[];
   bg: string;
   cloak: string;
+  pop: string;
   detail: AvDetail;
 }
 
@@ -99,17 +113,16 @@ const eye = (x: number) => half(x, -180, 10, "u") + square(x, -170, 20, 10);
  */
 export function avatarDrawing(n: number, px = 64): AvDrawing {
   const v = AV_VARIANTS[avIndexOk(n) ? n : 0];
-  const { bg, cloak } = AV_PAIRS[v.pair];
+  const { bg, cloak, pop } = AV_PAIRS[v.pair];
   const small = px < SMALL_PX;
   const hex = (t: AvTone) => AV_HEX[t];
   const box = small ? { x: -2.75 * U, y: -8.25 * U, w: 5.5 * U } : { x: -4 * U, y: -8.75 * U, w: 8 * U };
   const pieces: AvPiece[] = [{ fill: hex(bg), d: square(box.x - 2, box.y - 2, box.w + 4, box.w + 4) }];
   const detail = small && v.detail !== "hood" ? "none" : v.detail;
-  const tone = detailTone(detail, bg);
-  // Details sit inside the circle a round frame leaves. The staff stands behind the shoulder, its knob at the top right.
-  if (detail === "staff" && tone) {
-    pieces.push({ fill: hex(tone), d: square(2.4 * U, -7.2 * U, 0.4 * U, 6.5 * U) });
-    pieces.push({ fill: hex(dark(bg) ? "acc" : "ember"), d: half(2.2 * U, -7.6 * U, 0.4 * U, "u") });
+  // Details sit inside the circle a round frame leaves. The staff stands behind the shoulder, in the cloak's tone, its tip in the pop at the top right.
+  if (detail === "staff") {
+    pieces.push({ fill: hex(cloak), d: square(2.4 * U, -7.2 * U, 0.4 * U, 6.5 * U) });
+    pieces.push({ fill: hex(pop), d: half(2.2 * U, -7.6 * U, 0.4 * U, "u") });
   }
   // The cloak: the hood (pointed, or rounded for the hood variant), the body, and the shoulders (the hem's off-cuts, raised).
   const hood = detail === "hood" ? half(-2 * U, -8 * U, 2 * U, "u") : offcut(-2 * U, -8 * U, 2 * U, "br") + offcut(0, -8 * U, 2 * U, "bl");
@@ -118,12 +131,12 @@ export function avatarDrawing(n: number, px = 64): AvDrawing {
   // The face and the eyes, exactly as kit.tsx draws them.
   pieces.push({ fill: hex("sand"), d: half(-1.5 * U, -5.5 * U, 1.5 * U, "u") + square(-1.5 * U, -4 * U, 3 * U, U) });
   pieces.push({ fill: hex("pine"), d: eye(-40) + eye(20) });
-  if (detail === "ball" && tone) {
-    pieces.push({ fill: hex(tone), circle: { cx: 2.3 * U, cy: -6.9 * U, r: 0.65 * U } });
-    pieces.push({ fill: hex("acchi"), d: quarter(2.3 * U - 0.39 * U, -6.9 * U - 0.39 * U, 0.39 * U, "br") });
+  if (detail === "ball") {
+    pieces.push({ fill: hex(pop), circle: { cx: 2.3 * U, cy: -6.9 * U, r: 0.65 * U } });
+    pieces.push({ fill: hex("white"), d: quarter(2.3 * U - 0.39 * U, -6.9 * U - 0.39 * U, 0.39 * U, "br") });
   }
-  if (detail === "spark" && tone) pieces.push({ fill: hex(tone), d: spark(-2.4 * U, -6.95 * U, 0.45 * U) });
-  return { viewBox: `${box.x} ${box.y} ${box.w} ${box.w}`, pieces, bg: hex(bg), cloak: hex(cloak), detail };
+  if (detail === "spark") pieces.push({ fill: hex(pop), d: spark(-2.4 * U, -6.95 * U, 0.45 * U) });
+  return { viewBox: `${box.x} ${box.y} ${box.w} ${box.w}`, pieces, bg: hex(bg), cloak: hex(cloak), pop: hex(pop), detail };
 }
 
 /** The drawing as standalone SVG markup (the tests, and anywhere a string is wanted). */

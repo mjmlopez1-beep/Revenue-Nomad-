@@ -1,9 +1,10 @@
 /**
  * Checks of members' pictures (lib/avatar.ts, app/ui/Avatar.tsx, lib/picture.ts, lib/pictureCore.ts):
- *  1. the default avatars: the Nomad, head and shoulders, in the brand's tones only; the same id
- *     always the same variant; every variant gender neutral (hood, face, two eyes, nothing else on
- *     the face, no skin tones, no image files); contrast of cloak on field and on face; below 40px
- *     the detail is left out and the hood, face and eyes stay;
+ *  1. the default avatars: the Nomad, head and shoulders, in the avatar palette only (the brand's
+ *     loud colours and a few pops); the same id always the same variant; every variant gender
+ *     neutral (hood, face, two eyes, nothing else on the face, no skin tones, no image files);
+ *     contrast of 3:1 or more for cloak on field, face on cloak and pop on field; the brand's loud
+ *     colours at full strength; below 40px the detail is left out and the hood, face and eyes stay;
  *  2. a headshot upload: type by content (not name), the 2 MB limit, an unreadable file refused,
  *     cropped to a square of 256, WebP, metadata (EXIF) stripped, kept on the volume only;
  *  3. where it shows: the member's own Me, their card in Fractionals and their seats, to a member
@@ -123,7 +124,7 @@ async function main() {
   check("the same id always gives the same avatar", av.avatarIndex("mem_dana") === av.avatarIndex("mem_dana") && av.avatarIndex("p_1234") === av.avatarIndex("p_1234"));
   const spread = new Set(Array.from({ length: 300 }, (_, i) => av.avatarIndex(`m_${i}`)));
   check("different ids spread over the set", spread.size >= av.AV_COUNT * 0.8, { got: spread.size, of: av.AV_COUNT });
-  check("a curated set: at least 24 variants, every one in range", av.AV_COUNT >= 24 && [...spread].every((n) => av.avIndexOk(n)));
+  check("a curated set: 30 to 48 variants, every one in range", av.AV_COUNT >= 30 && av.AV_COUNT <= 48 && [...spread].every((n) => av.avIndexOk(n)), av.AV_COUNT);
   check("the server and the page pick the same one for a member (picFor with nothing chosen)", core.picFor(undefined, "mem_dana", true, pub).n === av.avatarIndex("mem_dana"));
   const palette = new Set<string>(Object.values(av.AV_HEX));
   let onlyBrand = true;
@@ -139,14 +140,27 @@ async function main() {
       const face = d.pieces.filter((p) => p.fill === av.AV_HEX.sand && p.d && p.d.includes("A60 60"));
       const eyes = d.pieces.filter((p) => p.d && (p.d.match(/A10 10/g) ?? []).length === 2);
       if (face.length !== 1 || eyes.length !== 1 || eyes[0].fill !== av.AV_HEX.pine) eyesOnly = false;
-      if (contrast(d.bg, d.cloak) < 3 || contrast(d.cloak, av.AV_HEX.sand) < 2.5) contrastOk = false;
+      if (contrast(d.bg, d.cloak) < 3 || contrast(d.cloak, av.AV_HEX.sand) < 3 || contrast(d.pop, d.bg) < 3) contrastOk = false;
+      if (d.bg === d.cloak || d.pop === d.bg) contrastOk = false;
       if (px < av.SMALL_PX && !["none", "hood"].includes(d.detail)) smallOk = false;
       if (px >= av.SMALL_PX) details.add(d.detail);
     }
   }
-  check("only the brand's tones (no skin tones, no other colour)", onlyBrand);
+  check("only the avatar palette (no skin tones, no other colour)", onlyBrand);
+  // Bold, not muted: every pairing is its own, the brand's loud colours are there at full strength, and at least half the fields are a saturated colour (not a grey, sand or bone).
+  const pairs = av.AV_PAIRS.map((p) => `${p.bg}/${p.cloak}`);
+  check("10 to 12 pairings, no two alike", pairs.length >= 10 && pairs.length <= 12 && new Set(pairs).size === pairs.length, pairs);
+  const hexOf = (k: string) => (av.AV_HEX as Record<string, string>)[k];
+  check("the brand's loud colours at full strength: lime, gold, tide, evergreen", hexOf("lime") === "#c9f24d" && hexOf("gold") === "#f2b63a" && hexOf("tide") === "#1d6a7a" && hexOf("pine") === "#0b1d18" && ["lime", "gold", "tide", "pine"].every((k) => av.AV_PAIRS.some((p) => p.bg === k || p.cloak === k)));
+  const sat = (h: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    const mx = Math.max(...c);
+    const mn = Math.min(...c);
+    return mx === 0 ? 0 : (mx - mn) / mx;
+  };
+  check("bold fields: most are saturated colour", av.AV_PAIRS.filter((p) => sat(hexOf(p.bg)) >= 0.6).length >= 8, av.AV_PAIRS.map((p) => [p.bg, sat(hexOf(p.bg)).toFixed(2)]));
   check("a hood, a face and two eyes: no mouth, nose, hair or anything else on the face", eyesOnly);
-  check("the cloak reads on its field (3:1) and against the face (the kit's own 2.5:1)", contrastOk);
+  check("readable at 24 px: cloak on field, face on cloak and the pop on its field, each 3:1 or more", contrastOk);
   check("at 24 and 32 px the detail is left out; hood, face and eyes stay", smallOk);
   check("each detail is in the set (none, a crystal ball, a spark, the staff, a hood shape)", ["none", "ball", "spark", "staff", "hood"].every((k) => details.has(k)), [...details]);
   const src = [readFileSync("lib/avatar.ts", "utf8"), readFileSync("app/ui/Avatar.tsx", "utf8")].join("\n");
