@@ -86,8 +86,11 @@ export const GET = guarded(async (req: NextRequest) => {
   }
   // The same read from the same member at about the same time is worked out once (lib/readShare.ts), and sent
   // compressed when the browser takes it (lib/compress.ts: Warm paths is a few hundred KB of JSON).
+  // Server-Timing: the read's own parts (lib/readShare.ts), then this request's time here, "joined" when it shared one.
+  const asked = performance.now();
   const r = await shareReadPacked(who, what, encodingOf(req.headers.get("accept-encoding")), work);
-  return sharedResponse(r, noStore);
+  const total = `total;dur=${Math.round((performance.now() - asked) * 10) / 10};desc="${r.headers["x-read"] === "shared" ? "joined" : "built"}"`;
+  return sharedResponse(r, { ...noStore, "server-timing": r.headers["server-timing"] ? `${r.headers["server-timing"]}, ${total}` : total });
 });
 
 export const POST = guarded(async (req: NextRequest) => {

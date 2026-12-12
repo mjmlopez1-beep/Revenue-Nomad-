@@ -183,11 +183,13 @@ async function main() {
   const halFable = (await rec(TOK.hal, "c_fable")).cells.employees;
   check("a fact two members reported is hidden in a third member's next table", halFable?.s === "reported", halFable);
   await parity("after a fact is reported twice");
-  // A new member joining (who is on Merlin changes): the shared part is built whole.
+  // A new member joining (who is on Merlin changes): only the seats that name them are built again, from the shared part
+  // before (Dec 11 release review: it was built whole, and every member's table waited). The parity below proves it.
   const whole0 = t.sharedViewStats().builds;
+  const patch0 = t.sharedViewStats().patches;
   const nia = await t.joinMember("Nia Newcomer", "nia@example.com", "", "10.1.2.3");
   await t.buildView(TOK.bob);
-  check("a member joining builds the shared part whole", t.sharedViewStats().builds === whole0 + 1, t.sharedViewStats());
+  check("a member joining builds the shared part from the one before, not whole", t.sharedViewStats().builds === whole0 && t.sharedViewStats().patches === patch0 + 1, t.sharedViewStats());
   await parity("after a new member joins", [...Object.values(TOK), nia.token]);
 
   // The clock: the shared part is built whole again after SHARED_KEEP_MS, even from changes since.
@@ -205,11 +207,12 @@ async function main() {
   check("and once the whole build is SHARED_KEEP_MS old, it is built whole", t.sharedViewStats().builds === k0 + 1, t.sharedViewStats());
   await parity("later on");
 
-  // A seed member's first visit: who is on Merlin changed, so the shared part is built whole.
+  // A seed member's first visit: who is on Merlin changed, so the seats they hold read as a member's: those are built
+  // again from the shared part before, not the whole of it (the parity below proves the table is the one built whole).
   const sid0 = t.sharedViewStats().builds;
   await t.touch("tok-sid-cache", "10.9.9.9");
   await t.buildView(TOK.bob);
-  check("a seed member's first visit builds the shared part whole", t.sharedViewStats().builds === sid0 + 1, t.sharedViewStats());
+  check("a seed member's first visit builds the shared part from the one before, not whole", t.sharedViewStats().builds === sid0, t.sharedViewStats());
   await parity("after a seed member's first visit", [...Object.values(TOK), "tok-sid-cache"]);
 
   // The graph other modules read (Crystal Ball, alerts, messages: tableInternals.graph): the committed state's is built once and shared; a draft's is its own.

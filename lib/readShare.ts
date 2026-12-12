@@ -155,15 +155,23 @@ export function shareRead(member: string, what: string, work: () => Promise<{ st
  * joined, so thirty reads at once compress once. Each encoding is its own answer.
  */
 export function shareReadPacked(member: string, what: string, enc: Enc | null, work: () => Promise<{ status: number; value: unknown }>, nowMs = Date.now()): Promise<Shared> {
+  const asked = performance.now();
   return shareWork(
     member,
     `${what}\u0000${enc ?? "identity"}`,
     async () => {
+      // Where the time went, in the answer's Server-Timing (production's log tells waiting in line from work by it):
+      // waiting for one of the HEAVY_AT_ONCE slots, working the read out, writing its JSON, compressing it.
+      const t0 = performance.now();
       const { status, value } = await work();
+      const t1 = performance.now();
       const body = JSON.stringify(value);
+      const t2 = performance.now();
+      const timing = (more = "") => `queue;dur=${ms1(t0 - asked)}, assembly;dur=${ms1(t1 - t0)}, serialize;dur=${ms1(t2 - t1)}${more}`;
       const headers: Record<string, string> = { "content-type": "application/json", vary: "Accept-Encoding" };
-      if (!enc || body.length <= MIN_COMPRESS) return { status, body, headers };
-      return { status, body: await compressText(body, enc), headers: { ...headers, "content-encoding": enc } };
+      if (!enc || body.length <= MIN_COMPRESS) return { status, body, headers: { ...headers, "server-timing": timing() } };
+      const packed = await compressText(body, enc);
+      return { status, body: packed, headers: { ...headers, "content-encoding": enc, "server-timing": timing(`, compress;dur=${ms1(performance.now() - t2)}`) } };
     },
     nowMs,
   );
@@ -185,6 +193,8 @@ export function shareResponse(member: string, what: string, work: () => Promise<
     nowMs,
   );
 }
+
+const ms1 = (x: number) => Math.round(x * 10) / 10;
 
 /** A kept answer as a new Response (its body copied: each request sends its own). */
 export const sharedResponse = (r: Shared, extra: Record<string, string> = {}): Response =>

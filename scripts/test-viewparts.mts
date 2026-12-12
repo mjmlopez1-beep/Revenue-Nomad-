@@ -40,9 +40,11 @@ const members = [
   { id: "m_fre", name: "Fay Partsfree", email: "free-parts@example.com", title: "Fractional VP Sales", token: "tok-fre-parts" },
   { id: "m_hol", name: "Hal Partsholder", email: "holder-parts@example.com", title: "Fractional CRO", token: "tok-hol-parts" },
 ];
+/** A seed member who has never signed in, named on a seat (e_p5): their first sign-in makes that seat read as a member's. */
+const quiet = { id: "m_qui", name: "Olin Holderqp5", email: "quiet-parts@example.com", title: "Fractional CMO", token: "tok-qui-parts" };
 const seed = {
   builtAt: ago(10),
-  members,
+  members: [...members, quiet],
   companies: Array.from({ length: N }, (_, i) => ({
     id: `c_p${i}`,
     fields: { name: `Partsco ${i} Works`, website: `partsco${i}.example`, linkedin: `linkedin.com/company/partsco${i}`, about: `Partsco ${i} makes made-up things.`, hq: HQ[i % 4], industry: i % 2 ? "SaaS" : "Fintech", ...(i % 3 ? { employees: "11–50" } : {}) },
@@ -50,7 +52,7 @@ const seed = {
   engagements: Array.from({ length: N }, (_, i) => [
     {
       id: `e_p${i}`, companyId: `c_p${i}`, verified: false,
-      fields: { source: i % 5 === 0 ? "Member success story" : "Seat scan", function: FNS[i % 4], role: `Fractional ${FNS[i % 4]} Lead`, type: "Fractional", status: i % 2 ? "Active" : "Ended", start: "2025-02", ...(i % 2 ? { end: "Ongoing" } : { end: "2025-10", rate: "$9k/mo", hours: "20" }), ...(i % 5 === 0 ? { operator: i === 0 ? "Hal Partsholder" : `Olin Holderqp${i}` } : {}) },
+      fields: { source: i % 5 === 0 ? "Member success story" : "Seat scan", function: FNS[i % 4], role: `Fractional ${FNS[i % 4]} Lead`, type: "Fractional", status: i % 2 ? "Active" : "Ended", start: "2025-02", ...(i % 2 ? { end: "Ongoing" } : { end: "2025-10", rate: "$9k/mo", hours: "20" }), ...(i % 5 === 0 ? { operator: i === 0 ? "Hal Partsholder" : i === 10 ? "Rex Seatholderqp" : `Olin Holderqp${i}` } : {}) },
     },
     ...(i % 4 === 1 ? [{ id: `e_po${i}`, companyId: `c_p${i}`, verified: false, fields: { source: "Demand scan", function: FNS[i % 4], role: `Fractional ${FNS[i % 4]}`, status: "Open role", posting: `https://partsco${i}.example/jobs`, rate: "$8k/mo", hours: "15" } }] : []),
   ]).flat(),
@@ -109,6 +111,7 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 async function main() {
   const t = await import("../lib/table");
   const W = await import("../lib/viewWire");
+  const VB = await import("../lib/viewBytes");
   const C = await import("../lib/stateCopy");
   const TOK = Object.fromEntries(members.map((m) => [m.id.slice(2), m.token])) as Record<"adm" | "pro" | "pro2" | "tri" | "fre" | "hol", string>;
   const pub = t.tableInternals.pubId;
@@ -133,11 +136,14 @@ async function main() {
         }
         const want = JSON.stringify(W.packView(v));
         if ((await W.packedViewJsonSliced(v, () => C.giveWay(0.0001))) !== want || W.packedViewJson(v) !== want) bad.push(`${tok}${asMember ? " as member" : ""} packed`);
+        // The bytes GET ?compact=1 sends (lib/viewBytes.ts), put together from each record's kept bytes: the same text.
+        if ((await VB.packedViewBytes(v, () => C.giveWay(0.0001))).body.toString("utf8") !== want) bad.push(`${tok}${asMember ? " as member" : ""} bytes`);
       }
     }
     check(`${label}: every viewer's table is the one built whole`, !bad.length, bad);
   };
   const rec = async (tok: string, companyId: string) => (await t.buildView(tok)).companies.find((c) => c.id === pub(companyId))!;
+  const asMemberSeat5 = async (tok: string) => ((await rec(tok, "c_p5")).engagements.find((e) => e.id === pub("e_p5"))?.cells.operator as { member?: unknown } | undefined)?.member;
   const saveAbout = (ids: number[], n: number) =>
     t.saveAbout(ids.map((i) => ({ companyId: `c_p${i}`, s: "skipped" as const, why: `not reached ${n}`, host: `partsco${i}.example` })) as never, null, new Date(Date.now()).toISOString());
 
@@ -214,11 +220,23 @@ async function main() {
     check(`${what} builds nothing whole`, t.sharedViewStats().builds === sh.builds && t.viewerViewStats().builds === vw.builds, [t.sharedViewStats(), t.viewerViewStats()]);
   }
   await parity("after saves no record reads");
-  // What a record does read still builds whole: a new member.
+  // A new member, and a member's first sign-in, reach only the seats that name them (Dec 11 release review: each one used to
+  // build the shared part whole while every member's table waited): built from the parts before, the same as built whole.
   const nia = await t.joinMember("Nia Partsnew", "nia-parts@example.com", "", "10.1.2.3");
   for (const tok of Object.values(TOK)) await t.buildView(tok);
-  check("a member joining builds the shared part and each viewer's records (the admin's and the two Pro members') whole", t.sharedViewStats().builds === sh.builds + 1 && t.viewerViewStats().builds === vw.builds + 3, [sh, vw, t.sharedViewStats(), t.viewerViewStats()]);
+  check("a member joining builds neither the shared part nor any viewer's records whole", t.sharedViewStats().builds === sh.builds && t.viewerViewStats().builds === vw.builds, [sh, vw, t.sharedViewStats(), t.viewerViewStats()]);
   await parity("after a member joins", [...Object.values(TOK), nia.token]);
+  // Named on a seat (e_p10's holder): that seat now reads as a member's, in every table.
+  const olin = await t.joinMember("Rex Seatholderqp", "rex-parts@example.com", "", "10.1.2.4");
+  const asMemberSeat = async (tok: string) => ((await rec(tok, "c_p10")).engagements.find((e) => e.id === pub("e_p10"))?.cells.operator as { member?: unknown } | undefined)?.member;
+  check("a member joining under a seat holder's name: the seat reads as a member's at once", !!(await asMemberSeat(TOK.adm)), await asMemberSeat(TOK.adm));
+  await parity("after a member named on a seat joins", [...Object.values(TOK), nia.token, olin.token]);
+  // A seed member's first sign-in (a visit): their seat (e_p5) reads as a member's.
+  const before5 = await asMemberSeat5(TOK.adm);
+  await mutate((s) => void ((s.seen as Record<string, string>).m_qui = new Date().toISOString()));
+  check("a seed member's first sign-in: their seat reads as a member's at once", !before5 && !!(await asMemberSeat5(TOK.adm)), [before5, await asMemberSeat5(TOK.adm)]);
+  await parity("after a seed member named on a seat signs in for the first time", [...Object.values(TOK), nia.token, olin.token, quiet.token]);
+  check("and neither built the shared part whole", t.sharedViewStats().builds === sh.builds, [sh, t.sharedViewStats()]);
 
   /* ---------- 4. random things by random members ---------- */
   let x = 12345;

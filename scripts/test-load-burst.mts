@@ -283,6 +283,7 @@ Object.assign(env, {
   RN_WORKFLOWS: "on",
   NODE_ENV: "production",
   NODE_OPTIONS: `--max-old-space-size=${HEAP_CAP_MB}`,
+  ...(process.env.BURST_LOG === "1" ? { RN_SLOW_SECTION_MS: "200", RN_SLOW_PAUSE_MS: "200" } : {}),
 });
 let serverLog = "";
 const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -404,10 +405,14 @@ check("Warm paths found ways in through the member's file", !!wayId);
 console.log("\n2. 30 at once of each ways-in read, while another member writes");
 let churn = true;
 let writes = 0;
+let writeFails = 0;
+// The companies' public ids, as the table sends them (a seed id is never on the wire, and a follow by one is refused).
+const pubIds: string[] = ((JSON.parse(cold.table.body || "{}").companies ?? []) as { id: string }[]).slice(0, 50).map((c) => c.id);
 const churner = (async () => {
   for (let i = 0; churn; i++) {
-    await post("/api/table", { action: { type: "follow", companyId: companies[i % 50].id, on: i % 2 === 0 } }, OTHER);
-    writes++;
+    const w = await post("/api/table", { action: { type: "follow", companyId: pubIds[i % pubIds.length], on: i % 2 === 0 } }, OTHER);
+    if (w.status === 200) writes++;
+    else writeFails++;
     await sleep(150);
   }
 })();
@@ -450,6 +455,9 @@ for (const [name, p, n] of bursts) {
   const t0 = performance.now();
   const all = await Promise.all(Array.from({ length: n }, () => get(p, ME, { enc: true })));
   console.log(`  ${name.padEnd(20)} ${n} at once: ${Math.round(performance.now() - t0)} ms, the slowest ${ms(all.map((g) => g.ms))} ms`);
+  // Where the slowest one's time went, as the server says it (Server-Timing: queue, assembly, serialize, compress).
+  const slowest = all.reduce((a, b) => (b.ms > a.ms ? b : a));
+  if (slowest.headers["server-timing"]) console.log(`    the slowest, by the server: ${slowest.headers["server-timing"]}`);
   check(`${n} at once of ${name}: every one 200 within ${SLOW_MS / 1000} seconds`, all.every((g) => g.status === 200 && g.ms < SLOW_MS), all.map((g) => `${g.status}:${Math.round(g.ms)}`));
 }
 {
@@ -460,7 +468,7 @@ for (const [name, p, n] of bursts) {
 }
 churn = false;
 await churner;
-check("the other member's writes went on meanwhile", writes >= 10, writes);
+check("the other member's writes went on meanwhile (each one saved)", writes >= 10 && writeFails === 0, { writes, writeFails });
 
 /* ---------- 4. memory ---------- */
 clearInterval(sampler);
@@ -470,6 +478,8 @@ check(`the server never ran out of heap (capped at ${HEAP_CAP_MB} MB) and is sti
 check(`the server's resident size stayed under ${RSS_MAX_MB} MB`, peakRss > 0 && peakRss < RSS_MAX_MB, peakRss);
 
 stop();
+// BURST_LOG=1: the server's own lines (its slow sections and loop pauses, lib/slow.ts) after the run, to see where the time went.
+if (process.env.BURST_LOG === "1") console.log(`\nThe server's log:\n${serverLog.slice(-20_000)}`);
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

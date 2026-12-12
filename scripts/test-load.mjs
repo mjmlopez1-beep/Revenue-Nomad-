@@ -22,6 +22,8 @@
  *   LOAD_PORT=4598       the port of the server it starts
  *   BASE=http://...      use a server that is already running instead (fresh data dir, RN_SCAN_TEST=1)
  *   LOAD_ROLES=<file>    open roles to post to the weekly scan first ({ roles, sources }, as scan tests send)
+ *   LOAD_MADE_UP=1       the made-up seed (4,900 companies) even when the private one is there: the same world on every host
+ *   LOAD_LOG=1           print the server's log at the end (with RN_SLOW_SECTION_MS=200, its slower sections)
  *   LOAD_BUDGET=1        exit 1 when a check fails: no server errors, every action answer carries the
  *                        member's numbers and the table version, and (new client) at most one download
  *                        a minute per member after the first, with actions answered in under 3 s at p90.
@@ -58,6 +60,8 @@ const check = (name, ok, detail) => {
 
 const scratch = mkdtempSync(path.join(tmpdir(), "rn-load-"));
 let server = null;
+/** The server's own lines; LOAD_LOG=1 prints them at the end (its slow sections and loop pauses, lib/slow.ts). */
+let log = "";
 let base = process.env.BASE?.replace(/\/$/, "") ?? "";
 
 /** A made-up seed about the size of the real one (5,000 companies, a seat each, some people). */
@@ -88,12 +92,12 @@ async function startServer() {
   const dataDir = path.join(scratch, "data");
   const env = { ...process.env, RN_DATA_DIR: dataDir, RN_STARTER_CREDITS: "25", RN_ADMIN_EMAILS: "admin-qa@example.com", RN_SCAN_TEST: "1", RN_CRON_SECRET: CRON_SECRET, RN_LOGO_LOOKUP: "off" };
   for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_SCAN", "RN_DIGEST", "RN_DIGEST_ALL", "RN_REQUIRE_SEED"]) delete env[k];
-  if (!existsSync(path.join(ROOT, "data", "intel-seed.json")) && !env.RN_INTEL_SEED_KEY) {
+  if (process.env.LOAD_MADE_UP === "1" || (!existsSync(path.join(ROOT, "data", "intel-seed.json")) && !env.RN_INTEL_SEED_KEY)) {
     const seedPath = path.join(scratch, "seed.json");
     writeFileSync(seedPath, JSON.stringify(madeUpSeed()));
     env.RN_INTEL_SEED = seedPath;
   }
-  let log = "";
+  log = "";
   server = spawn(process.execPath, [path.join(ROOT, "node_modules", "next", "dist", "bin", "next"), "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   server.stdout.on("data", (b) => (log += b));
   server.stderr.on("data", (b) => (log += b));
@@ -126,7 +130,7 @@ function getTable(token, ip) {
     const req = request(`${base}/api/table?compact=1`, { headers }, (res) => {
       let bytes = 0;
       res.on("data", (b) => (bytes += b.length));
-      res.on("end", () => resolve({ status: res.statusCode, ms: performance.now() - t0, bytes, version: res.headers["x-view-version"] ?? null }));
+      res.on("end", () => resolve({ status: res.statusCode, ms: performance.now() - t0, bytes, version: res.headers["x-view-version"] ?? null, timing: res.headers["server-timing"] ?? null }));
     });
     req.on("error", (e) => resolve({ status: 0, ms: performance.now() - t0, bytes: 0, error: String(e) }));
     req.end();
@@ -154,7 +158,7 @@ async function post(body, { token, ip } = {}) {
 /* ---------- numbers ---------- */
 
 const times = { arrival: [], refresh: [], action: [], landing: [] };
-const counts = { gets: 0, getBytes: 0, actions: 0, actionBytes: 0, statuses: {}, answersWithVersion: 0, answersWithMe: 0, answersOk: 0, refusals: 0 };
+const counts = { gets: 0, getBytes: 0, actions: 0, actionBytes: 0, statuses: {}, answersWithVersion: 0, answersWithMe: 0, answersOk: 0, refusals: 0, refusedWhy: {} };
 const pct = (xs, p) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -180,7 +184,19 @@ const othersChanged = (known, answer) => {
 
 class Member {
   constructor(i, token, ip) {
-    Object.assign(this, { i, token, ip, version: null, lastGet: 0, inFlight: null, again: false, timer: null });
+    Object.assign(this, { i, token, ip, version: null, lastGet: 0, inFlight: null, again: false, timer: null, opened: new Set() });
+  }
+  /**
+   * Unlock a fact the way the page lets a member: at a locked company, the company first (its facts open after it),
+   * and never a fact this member already opened (the page shows it open, so there is nothing to tap).
+   */
+  async unlock({ co, ...fact }) {
+    const key = (f) => `${f.entity}:${f.id}:${f.field}`;
+    if (co && !this.opened.has(`company:${co}:identity`)) fact = { entity: "company", id: co, field: "identity" };
+    if (this.opened.has(key(fact))) return this.act({ type: "follow", companyId: co ?? fact.id, on: true });
+    const r = await this.act({ type: "unlock", ...fact });
+    if (r.status === 200) this.opened.add(key(fact));
+    return r;
   }
   async download(kind) {
     counts.gets++;
@@ -235,6 +251,8 @@ class Member {
       else this.version = r.json.version;
     } else if (r.status === 400) {
       counts.refusals++;
+      const why = `${a.type}: ${r.json?.error ?? "?"}`;
+      counts.refusedWhy[why] = (counts.refusedWhy[why] ?? 0) + 1;
       // A refusal reloads the table on the page, both before and after this change.
       if (CLIENT === "old") this.sync();
       else this.stale();
@@ -286,19 +304,31 @@ async function main() {
   const arrived = performance.now() - t0;
   const okFirst = first.filter((r) => r.status === 200).length;
   console.log(`arrival: ${okFirst} of ${MEMBERS} tables in ${fmt(arrived)} (${(first.reduce((n, r) => n + r.bytes, 0) / MEMBERS / 1024).toFixed(0)} KB each on the wire)`);
+  // Where the slowest first table's time went, as the server says it (Server-Timing: queue, assembly, serialize, compress).
+  const slowest = first.reduce((a, b) => (b.ms > a.ms ? b : a));
+  if (slowest.timing) {
+    console.log(`the slowest first table, by the server: ${slowest.timing}`);
+    // And each part summed over every first table: the work the server did for the arrival, beside its waiting.
+    const sum = {};
+    for (const r of first) for (const m of String(r.timing ?? "").matchAll(/(\w+);dur=([\d.]+)/g)) sum[m[1]] = (sum[m[1]] ?? 0) + Number(m[2]);
+    console.log(`summed over the ${first.length} first tables: ${Object.entries(sum).map(([k, v]) => `${k} ${fmt(v)}`).join(", ")}`);
+  }
 
   // What to act on, from one member's table (the ids are the same for everyone).
   const one = await fetch(`${base}/api/table?compact=1`, { headers: { cookie: `rn_table=${members[0].token}`, "x-forwarded-for": members[0].ip } }).then((r) => r.json());
   const locked = [];
   const emptyHq = [];
   const companies = [];
+  // Each fact with its company, and whether that company is locked: a fact at a locked company opens only after the
+  // company does (COMPANY_FIRST in lib/table.ts), so a member unlocks the company first, as the page asks them to.
   for (const c of one.companies ?? []) {
     companies.push(c.id);
-    if (c.hidden) locked.push({ entity: "company", id: c.id, field: "identity" });
+    const co = c.hidden ? c.id : null;
+    if (c.hidden) locked.push({ entity: "company", id: c.id, field: "identity", co: null });
     else if (!c.cells?.hq) emptyHq.push(c.id);
-    for (const e of c.engagements ?? []) for (const [field, cell] of Object.entries(e.cells ?? {})) if (cell?.s === "locked") locked.push({ entity: "engagement", id: e.id, field });
+    for (const e of c.engagements ?? []) for (const [field, cell] of Object.entries(e.cells ?? {})) if (cell?.s === "locked") locked.push({ entity: "engagement", id: e.id, field, co });
     for (const p of [...(c.people ?? []), ...(c.engagements ?? []).flatMap((e) => e.people ?? [])])
-      for (const [field, cell] of Object.entries(p.cells ?? {})) if (cell?.s === "locked" && (field === "name" || field === "title")) locked.push({ entity: "contact", id: p.id, field });
+      for (const [field, cell] of Object.entries(p.cells ?? {})) if (cell?.s === "locked" && (field === "name" || field === "title")) locked.push({ entity: "contact", id: p.id, field, co });
   }
   console.log(`to act on: ${locked.length} locked facts, ${emptyHq.length} companies with no HQ, ${companies.length} companies`);
 
@@ -308,7 +338,7 @@ async function main() {
     await sleep(Math.random() * EVERY);
     while (Date.now() < deadline) {
       const r = Math.random();
-      if (r < 0.45 && locked.length) await m.act({ type: "unlock", ...pick(locked) });
+      if (r < 0.45 && locked.length) await m.unlock(pick(locked));
       else if (r < 0.85 && emptyHq.length) await m.act({ type: "fill", entity: "company", id: emptyHq.splice(Math.floor(Math.random() * emptyHq.length), 1)[0], field: "hq", value: "Austin, TX" });
       else await m.act({ type: "follow", companyId: pick(companies), on: Math.random() < 0.7 });
       await sleep(EVERY * (0.8 + Math.random() * 0.4));
@@ -337,6 +367,7 @@ async function main() {
   console.log(line("landing", times.landing));
   const refreshes = counts.gets - MEMBERS;
   console.log(`tables downloaded after the first: ${refreshes} (${(refreshes / Math.max(1, counts.actions)).toFixed(2)} per action), ${(counts.getBytes / 1024 / 1024).toFixed(1)} MB on the wire in all`);
+  if (counts.refusals) console.log(`refused, by why: ${JSON.stringify(counts.refusedWhy)}`);
   console.log(`actions: ${counts.actions}, ${counts.refusals} refused, answers ${(counts.actionBytes / Math.max(1, counts.actions) / 1024).toFixed(1)} KB on average. Statuses: ${JSON.stringify(counts.statuses)}`);
 
   if (BUDGET) {
@@ -344,6 +375,9 @@ async function main() {
     const serverErrors = Object.entries(counts.statuses).filter(([s]) => Number(s) >= 500 || Number(s) === 0);
     check("no server errors or dropped connections", serverErrors.length === 0, counts.statuses);
     check("every member got their first table", okFirst === MEMBERS, okFirst);
+    // Every action is one the page would let the member take (a locked company's facts after the company), so each is a write.
+    // The Dec 11 review's run: 113 of 277 actions refused because the company was still locked. The rest it prints.
+    check("no action refused for a company not unlocked first (each one a write the page allows)", !Object.keys(counts.refusedWhy).some((k) => /Unlock the company first/.test(k)), counts.refusedWhy);
     check("every answer to an action carries the member's numbers", counts.answersWithMe === counts.answersOk, [counts.answersWithMe, counts.answersOk]);
     check("every answer to an action carries the table's version", counts.answersWithVersion === counts.answersOk, [counts.answersWithVersion, counts.answersOk]);
     if (CLIENT === "new") {
@@ -367,6 +401,7 @@ if (server && server.exitCode === null) {
     setTimeout(() => s.kill("SIGKILL"), 3000);
   });
 }
+if (process.env.LOAD_LOG === "1") console.log(`\nThe server's log:\n${log.slice(-20_000)}`);
 rmSync(scratch, { recursive: true, force: true });
 console.log(`\n${failures ? `${failures} failed` : "load check done"}`);
 process.exit(failures ? 1 : 0);
