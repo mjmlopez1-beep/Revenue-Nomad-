@@ -23,7 +23,8 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { MapView } from "@/lib/grow";
 import { SIGHT_MAP_LINE, linkAsk, linkHow, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
 import type { GrowNote } from "@/lib/grow";
-import { LAYER_WORDS, WARM_OPENS, type WarmLayer } from "@/lib/paths/types";
+import { LAYER_WORDS, type WarmLayer } from "@/lib/paths/types";
+import { CONNECT_WHAT, CONNECT_WHAT_FREE } from "./importModel";
 import { everyWayWords } from "@/lib/countRules";
 import { loadGrowMap, loadGrowNote, sendInvite } from "../growStore";
 import { onPathsChanged } from "../network/usePaths";
@@ -156,13 +157,10 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
         <h2 className="m-h2" id="gp-h">
           No warm paths yet
         </h2>
-        <p className="gw-note">Connect Google or upload your LinkedIn connections to see who you know.</p>
-        {/* On Free, the payoff before the work: a company you have a warm path into opens with no credit. */}
-        {!c.me.openAll && !c.me.proOpens && (
-          <p className="gw-note" data-warm-opens>
-            {WARM_OPENS.line}
-          </p>
-        )}
+        {/* One line: what to bring in, and on Free the payoff before the work (a company you know someone at opens free). */}
+        <p className="gw-note" data-warm-opens={!c.me.openAll && !c.me.proOpens ? "" : undefined}>
+          {!c.me.openAll && !c.me.proOpens ? CONNECT_WHAT_FREE : CONNECT_WHAT}
+        </p>
         <div className="nm-acts">
           {onConnect && (
             <button type="button" className="m-btn m-btn-primary gp-go" onClick={onConnect} data-empty-connect>

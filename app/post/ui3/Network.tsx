@@ -791,6 +791,14 @@ export function NetStrip({
   ];
   return (
     <section className="m-panel ws-strip" aria-label="Your network" data-net-strip data-map-counts data-warm-count={paths}>
+      {!paths && !people && !fractionals && !week ? (
+        // Nothing yet: the three zeros on one line, never three lines of nothing (short cards).
+        <p className="ws-l1">
+          <span>
+            <b data-n="paths">0</b> warm paths, <b data-n="people">0</b> people you know, <b data-n="fractionals">0</b> fractionals on Merlin
+          </span>
+        </p>
+      ) : (
       <p className="ws-l1">
         <span>
           <b data-n="paths">{num(paths)}</b> {paths === 1 ? "warm path" : "warm paths"}
@@ -813,6 +821,7 @@ export function NetStrip({
           </span>
         )}
       </p>
+      )}
       <ul className="ws-src" aria-label="Where your warm paths come from">
         {src.map((x) => (
           <li key={x.k} data-src={x.k} data-on={x.on ? "1" : "0"}>

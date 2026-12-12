@@ -22,11 +22,12 @@ import { Failed } from "../states";
  */
 import { cappedCount } from "@/lib/priceWords";
 import { HowThis } from "../HowThis";
+import { CONNECT_WHAT, CONNECT_WHAT_FREE } from "./importModel";
 import { useSkinArt } from "./skinArt";
 import { BallArt } from "../ball";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import { LOCKED_WAYS_WHY, WARM_OPENS, routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
+import { LOCKED_WAYS_WHY, routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
 import { PATH_LEVEL_HINT, PATH_LEVEL_WORDS, routeLabel, routeLevel, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
@@ -65,8 +66,6 @@ const TERRACE = { lit: false, arches: 4 };
 /** Warm Paths before any of the member's own contacts are in: an introduction needs someone they know (new-cmo-warm-intro-2). */
 export const NO_OWN_TITLE = "To get introduced, connect your network.";
 export const NO_OWN_LEDE = "Until then you can write to who decides.";
-/** Warm Paths with no warm path yet: what to bring in, by name. */
-const CONNECT_WHAT = "Connect Google or upload your LinkedIn connections to see who you know.";
 
 export function Ui3Warm() {
   const c = useApp();
@@ -304,13 +303,13 @@ export function Ui3Warm() {
                 <h2 className="m-h2" id="wp-g-h">
                   {pastRoutes.length ? "Your own contacts aren't here yet." : "Merlin doesn't know who you know yet."}
                 </h2>
-                {/* What to bring in, by name, then on Free the payoff before the work. */}
-                <p className="m-sub">{CONNECT_WHAT}</p>
+                {/* One line (short cards): what to bring in, by name, and on Free the payoff before the work (said with the sources). */}
                 {freePlan && (
                   <p className="m-sub" data-warm-opens>
-                    {WARM_OPENS.line}
+                    {CONNECT_WHAT_FREE}
                   </p>
                 )}
+                {!freePlan && <p className="m-sub">{CONNECT_WHAT}</p>}
                 <button type="button" className="m-btn m-btn-primary" onClick={connect} data-empty-connect>
                   <Ic n="plus" />
                   Connect your network
@@ -326,8 +325,9 @@ export function Ui3Warm() {
             <section className="m-panel gp-empty" aria-labelledby="wp-e-h" data-grow-map="empty">
               <div className="empty">
                 <b id="wp-e-h">{pastRoutes.length ? "Your own contacts aren't here yet." : "No warm paths yet: Merlin doesn't know who you know."}</b>
-                <span className="m-sub">{CONNECT_WHAT}</span>
-                <span className="m-sub">{freePlan ? WARM_OPENS.line : "See who can introduce you. Only you see them."}</span>
+                <span className="m-sub" data-warm-opens={freePlan ? "" : undefined}>
+                  {freePlan ? CONNECT_WHAT_FREE : CONNECT_WHAT}
+                </span>
                 <div className="nm-acts">
                   <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={connect} data-empty-connect>
                     <Ic n="plus" />

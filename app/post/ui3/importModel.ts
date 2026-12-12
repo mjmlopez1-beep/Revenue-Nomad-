@@ -4,6 +4,12 @@ import { GOOGLE_FROM, googleAddedWords, type KnownCounts } from "../network/goog
 
 /** My Network's Connect your network picker, as data (ImportPicker.tsx draws it): the three sources and what each holds now. */
 export type ImportSource = "google" | "linkedin" | "csv";
+/**
+ * Warm Paths with no warm path yet: the one supporting line, naming what to bring in. On Free the payoff rides on the
+ * same line (a company you know someone at opens free), never a second line (short cards: one line, 12 words at most).
+ */
+export const CONNECT_WHAT = "Connect Google or upload your LinkedIn connections to see who you know.";
+export const CONNECT_WHAT_FREE = "Upload your LinkedIn connections or connect Google. Know someone? It opens free.";
 
 /** The picker's three rows, in order, with their short names (the same as Settings › Connections). */
 export const IMPORT_SOURCES: readonly { k: ImportSource; name: string; icon: "google" | "linkedin" | "csv" }[] = [
