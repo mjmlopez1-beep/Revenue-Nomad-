@@ -91,6 +91,7 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["MAX_PIXELS", "lib/picture.ts", "Pixels a headshot may have before it is refused undecoded (a guard against decompression bombs); the member sees the can't-be-read words."],
   ["CLEANED_MAX", "lib/personName.ts", "Spellings of a name whose reading is kept in memory; past it the kept ones are dropped and read again (checked in test-slow)."],
   ["MAP_COS_MAX", "lib/growCore.ts", "Companies Your map lists (the strongest first); every company with a warm path is still counted (rel20)."],
   ["STRONG_MAX", "lib/growCore.ts", "Strongest warm paths My Network shows (owner, 2026-12-11); See all opens every one on Warm Paths."],

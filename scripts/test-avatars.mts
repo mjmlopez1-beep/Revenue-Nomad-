@@ -4,7 +4,8 @@
  *     loud colours and a few pops); the same id always the same variant; every variant gender
  *     neutral (hood, face, two eyes, nothing else on the face, no skin tones, no image files);
  *     contrast of 3:1 or more for cloak on field, face on cloak and pop on field; the brand's loud
- *     colours at full strength; below 40px the detail is left out and the hood, face and eyes stay;
+ *     colours at full strength; below 40px the small detail is left out and the hood (or the
+ *     headwear: a traveller's hat, a wizard's hat, a scarf collar), face and eyes stay;
  *  2. a headshot upload: type by content (not name), the 2 MB limit, an unreadable file refused,
  *     cropped to a square of 256, WebP, metadata (EXIF) stripped, kept on the volume only;
  *  3. where it shows: the member's own Me, their card in Fractionals and their seats, to a member
@@ -124,7 +125,7 @@ async function main() {
   check("the same id always gives the same avatar", av.avatarIndex("mem_dana") === av.avatarIndex("mem_dana") && av.avatarIndex("p_1234") === av.avatarIndex("p_1234"));
   const spread = new Set(Array.from({ length: 300 }, (_, i) => av.avatarIndex(`m_${i}`)));
   check("different ids spread over the set", spread.size >= av.AV_COUNT * 0.8, { got: spread.size, of: av.AV_COUNT });
-  check("a curated set: 30 to 48 variants, every one in range", av.AV_COUNT >= 30 && av.AV_COUNT <= 48 && [...spread].every((n) => av.avIndexOk(n)), av.AV_COUNT);
+  check("a curated set: 60 variants (12 pairings, five versions each), every one in range", av.AV_COUNT === 60 && [...spread].every((n) => av.avIndexOk(n)), av.AV_COUNT);
   check("the server and the page pick the same one for a member (picFor with nothing chosen)", core.picFor(undefined, "mem_dana", true, pub).n === av.avatarIndex("mem_dana"));
   const palette = new Set<string>(Object.values(av.AV_HEX));
   let onlyBrand = true;
@@ -142,7 +143,9 @@ async function main() {
       if (face.length !== 1 || eyes.length !== 1 || eyes[0].fill !== av.AV_HEX.pine) eyesOnly = false;
       if (contrast(d.bg, d.cloak) < 3 || contrast(d.cloak, av.AV_HEX.sand) < 3 || contrast(d.pop, d.bg) < 3) contrastOk = false;
       if (d.bg === d.cloak || d.pop === d.bg) contrastOk = false;
-      if (px < av.SMALL_PX && !["none", "hood"].includes(d.detail)) smallOk = false;
+      if (px < av.SMALL_PX && ["ball", "spark", "staff"].includes(d.detail)) smallOk = false;
+      if (av.AV_VARIANTS[n].detail !== d.detail && px >= av.SMALL_PX) smallOk = false;
+      if (["hat", "wizard", "scarf"].includes(av.AV_VARIANTS[n].detail) && d.detail !== av.AV_VARIANTS[n].detail) smallOk = false;
       if (px >= av.SMALL_PX) details.add(d.detail);
     }
   }
@@ -161,8 +164,10 @@ async function main() {
   check("bold fields: most are saturated colour", av.AV_PAIRS.filter((p) => sat(hexOf(p.bg)) >= 0.6).length >= 8, av.AV_PAIRS.map((p) => [p.bg, sat(hexOf(p.bg)).toFixed(2)]));
   check("a hood, a face and two eyes: no mouth, nose, hair or anything else on the face", eyesOnly);
   check("readable at 24 px: cloak on field, face on cloak and the pop on its field, each 3:1 or more", contrastOk);
-  check("at 24 and 32 px the detail is left out; hood, face and eyes stay", smallOk);
-  check("each detail is in the set (none, a crystal ball, a spark, the staff, a hood shape)", ["none", "ball", "spark", "staff", "hood"].every((k) => details.has(k)), [...details]);
+  check("at 24 and 32 px the small detail is left out; the hood or headwear, face and eyes stay", smallOk);
+  check("no rounded hood: each pairing is plain, its own detail, and the three headwears", av.AV_PAIRS.every((p, i) => av.AV_VARIANTS.filter((v) => v.pair === i).map((v) => v.detail).join() === `none,${p.extra},hat,wizard,scarf`) && !(av.AV_DETAILS as readonly string[]).includes("hood"));
+  check("the first 36 keep their numbers: plain and detail where they were, the hat in the old rounded hood's place", av.AV_PAIRS.every((p, i) => av.AV_VARIANTS[i * 3].detail === "none" && av.AV_VARIANTS[i * 3 + 1].detail === p.extra && av.AV_VARIANTS[i * 3 + 2].detail === "hat" && av.AV_VARIANTS[i * 3 + 2].pair === i));
+  check("each detail is in the set (none, a crystal ball, a spark, the staff, and the three headwears)", ["none", "ball", "spark", "staff", "hat", "wizard", "scarf"].every((k) => details.has(k)), [...details]);
   const src = [readFileSync("lib/avatar.ts", "utf8"), readFileSync("app/ui/Avatar.tsx", "utf8")].join("\n");
   check("no image files and no outside address: drawn in code", !/<image|\.png|\.jpe?g|\.svg["']|public\/brand|https?:\/\//i.test(src.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, "")));
   check("no gendered parts anywhere in the drawing", !/\b(beard|lips|lipstick|hair|mustache|moustache|eyelash|male|female|man|woman|he|she)\b/i.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
