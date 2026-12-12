@@ -40,7 +40,7 @@ import { linksOf } from "./links";
 import { warmLayersOf } from "./layers";
 import { KNOW_WORDS } from "../growCore";
 import {
-  AWAY_MAX, FILE_MAX_BYTES, IMPORTS_DAILY, TARGETS_MAX, fromFile, lockedMatchesHidden, lockedWaysWords, namesOnlyWords, waysWords,
+  AWAY_MAX, FILE_MAX_BYTES, IMPORTS_DAILY, TARGETS_MAX, addedWords, connectionKey, contactKey, fromFile, newCount, lockedMatchesHidden, lockedWaysWords, namesOnlyWords, waysWords,
   type CompanyLayerView, type CompanyPathsView, type ContactRow, type KnownPersonView, type KnownView, type LinkedInRow, type MemberPaths, type PathsAnswer, type PathsState, type PathView, type TargetView,
 } from "./types";
 import { EMPTY_SOURCES, warmLine, type PeopleCount } from "../countRules";
@@ -92,6 +92,7 @@ export async function importConnections(token: string | null, text: unknown, now
   const r = parseConnections(text);
   if (!r.ok) throw new ActionError(CSV_PROBLEM_WORDS[r.problem]);
   const at = new Date(nowMs).toISOString();
+  let fresh = r.rows.length;
   await T.mutate((s) => {
     const all = allPaths(s);
     const p = (all[w.m.id] ??= {});
@@ -101,11 +102,12 @@ export async function importConnections(token: string | null, text: unknown, now
     // the same profile (company, title, email, connected on), so a new upload never loses what Merlin already had.
     const rows = r.namesOnly && p.linkedin?.rows.length ? carryOver(r.rows, p.linkedin.rows) : r.rows;
     const keptNames = !!r.namesOnly && rows.every((x) => !x.c && !x.e);
+    fresh = newCount(r.rows, p.linkedin?.rows, connectionKey);
     p.linkedin = { at, rows, skipped: r.skipped, ...(keptNames ? { namesOnly: true as const } : {}) };
   });
   const answer = (await pathsView(token, nowMs))!;
   const n = r.rows.length;
-  const added = `Added ${n.toLocaleString("en-US")} ${n === 1 ? "connection" : "connections"}. Only you see them.`;
+  const added = addedWords(n, fresh, ["connection", "connections"]);
   // A names-only file (LinkedIn's from December 2026): said plainly, with how many its profile links placed.
   const li = answer.on ? answer.linkedin : null;
   return { answer, message: r.namesOnly ? `${added} ${namesOnlyWords(li?.byLink ?? 0, networkOn() && googleConfigured())}` : added };
@@ -127,15 +129,17 @@ export async function importContacts(token: string | null, text: unknown, nowMs 
   const r = parseContacts(text);
   if (!r.ok) throw new ActionError(CONTACTS_PROBLEM_WORDS[r.problem]);
   const at = new Date(nowMs).toISOString();
+  let fresh = r.rows.length;
   await T.mutate((s) => {
     const p = (allPaths(s)[w.m.id] ??= {});
     if (importsToday(p, nowMs) >= IMPORTS_DAILY) throw new ActionError(limit);
     p.imports = [...(p.imports ?? []).filter((x) => nowMs - Date.parse(x) < DAY), at];
+    fresh = newCount(r.rows, p.csv?.rows, contactKey);
     p.csv = { at, rows: r.rows, skipped: r.skipped };
   });
   const answer = (await pathsView(token, nowMs))!;
   const n = r.rows.length;
-  return { answer, message: `Added ${n.toLocaleString("en-US")} ${n === 1 ? "contact" : "contacts"}. Only you see them.` };
+  return { answer, message: addedWords(n, fresh, ["contact", "contacts"]) };
 }
 
 /** Delete the contacts CSV and everything worked out from it (its ways in, plans through it). */

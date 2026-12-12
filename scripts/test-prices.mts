@@ -15,7 +15,7 @@
  * - at a locked company, people and seat holders read "opens after the company", and unlock
  *   refuses them until the company is unlocked (or puts the company first for "everything").
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Cell, CompanyRec, EngagementRec, PersonRec, View } from "../lib/tableTypes";
@@ -352,6 +352,21 @@ async function main() {
   const OLD = /Pro ?\+ ?Close|Pro\+Close|Pro trial|trial of Pro|days of Pro\b/;
   const stale = files.filter((f) => OLD.test(readFileSync(f, "utf8"))).map((f) => path.relative(root, f));
   check("no user-facing string says Pro + Close or Pro trial anymore", stale.length === 0 && files.length > 100, stale);
+
+  // Tester report 2026-12-12: what each promise really depends on, and the trial beside Free's prices.
+  console.log("\nPromises that hold: email and phone where added, the trial beside Free's prices");
+  const PW2 = await import("../lib/priceWords.ts");
+  const TF2 = await import("../lib/tableFields.ts");
+  const TB2 = await import("../lib/table.ts");
+  check("the contact price says it applies where a member has added one", /where a member has added it\.$/.test(PW2.CREDIT_RULES.contact), PW2.CREDIT_RULES.contact);
+  check("the trial rule and the trial open toast say so too", /where a member has added them\.$/.test(TF2.TRIAL_RULE) && /where a member has added them\.$/.test(TB2.TRIAL_PAID_SAY));
+  const FM = await import("../app/post/find/findModel.ts");
+  const PM = await import("../app/post/people/peopleModel.ts");
+  check("the find and people strips say it on every plan", (["pro", "trial", "free"] as const).every((k) => /where a member has added one\./.test(FM.NOTES.people(false, k))) && /where a member has added one\./.test(PM.peopleStripWords("pro", 3)) && /where a member has added one\./.test(PM.peopleStripWords("trial", 3)));
+  const rdl = (f: string) => readFileSync(path.join(root, f), "utf8");
+  check("the trial line: free in the trial, 40 a day, Free's prices after", PW2.TRIAL_THEN_FREE === "In your 14-day trial a company opens free, up to 40 a day. The credit prices here are Free's, after the trial.", PW2.TRIAL_THEN_FREE);
+  check("the landing's price table leads with it", /lp-free-lead">[^<]*\{TRIAL_THEN_FREE\}/.test(rdl("app/landing/Landing.tsx")));
+  check("the landing's workflow steps say the trial opens them free", /Free in the trial, then \$\{COMPANY_PRICE_SAY\}/.test(rdl("app/landing/Features.tsx")));
 }
 
 main()

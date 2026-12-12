@@ -257,7 +257,13 @@ async function main() {
   /* ---------- the old file again, and delete ---------- */
   console.log("\nAn older file, and delete");
   const im2 = await P.importConnections(JORDAN, OLD_STYLE);
-  check("an older file's message is as before", im2.message === "Added 2 connections. Only you see them.", im2.message);
+  // Net-new (tester report 2026-12-12): one of its two connections was in the last file by profile link, so the toast counts only the new one.
+  check("an older file's message counts only the new connections", im2.message === "Added 1 new connection. The other 1 was already here. Only you see them.", im2.message);
+  const TP = await import("../lib/paths/types.ts");
+  check("the words: a first file says its whole count", TP.addedWords(10, 10, ["contact", "contacts"]) === "Added 10 contacts. Only you see them.");
+  check("the words: none new", TP.addedWords(10, 0, ["contact", "contacts"]) === "No new contacts. All 10 contacts in this file were already here. Only you see them.");
+  check("the words: some new", TP.addedWords(10, 3, ["contact", "contacts"]) === "Added 3 new contacts. The other 7 were already here. Only you see them.");
+  check("a CSV contact is the same person by email, in any case", TP.newCount([{ n: "Ada Made", e: "ADA@example.com" }, { n: "Bo Fake", c: "Acme" }], [{ n: "Ada M.", e: "ada@example.com" }], TP.contactKey) === 1);
   const v2 = await view();
   check("and the page says it is not names-only, its companies matched by name as before", v2.linkedin?.namesOnly === false && v2.linkedin.byLink === 0 && v2.linkedin.matched === 2, v2.linkedin);
   // A names-only file over the older one keeps what the older one said, by profile link only.

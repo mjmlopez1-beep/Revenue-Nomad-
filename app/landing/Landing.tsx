@@ -32,6 +32,7 @@ import JoinForm from "./JoinForm";
 import SignIn from "./SignIn";
 import { Questions } from "./Questions";
 import { priceMatrix } from "./prices";
+import { TRIAL_THEN_FREE } from "@/lib/priceWords";
 import { accountNoteOf, contactOf, mailto, signInFailText } from "./contact";
 import { Callout } from "../ui/system";
 import { DemoAdd, DemoConfirm, DemoUnlock, HeroRecord } from "./Visuals";
@@ -400,7 +401,7 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
                 <span className="lp-qa-icon" aria-hidden />
               </summary>
               <div className="lp-free-in">
-                <p className="lp-free-lead">Everything on a seat you held is free to you, and so are the rate benchmarks.</p>
+                <p className="lp-free-lead">Everything on a seat you held is free to you, and so are the rate benchmarks. {TRIAL_THEN_FREE}</p>
                 <div className="lp-matrix" role="table" aria-label="Free and locked fields">
                   <div className="lp-mx-head" role="row">
                     <span role="columnheader" className="sr-only">

@@ -223,6 +223,9 @@ async function main() {
   console.log("\nA contacts CSV alone, Google off");
   const cv = await P.importContacts(CV, picked);
   check("the CSV goes in without Google", /Added 5 contacts/.test(cv.message), cv.message);
+  // Net-new (tester report 2026-12-12): the same file again replaces the last one and adds nobody, and the toast says so.
+  const cvAgain = await P.importContacts(CV, picked);
+  check("the same CSV again says no new contacts, never Added 5", cvAgain.message === "No new contacts. All 5 contacts in this file were already here. Only you see them.", cvAgain.message);
   const file = stateFile();
   check("the state keeps the four columns only: no notes, no phone", !file.includes(SECRET) && !file.includes("555-0100") && file.includes("marta@halcyonfreight.example"));
   const cvV = await view(CV);
