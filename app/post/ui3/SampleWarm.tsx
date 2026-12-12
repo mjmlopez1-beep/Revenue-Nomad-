@@ -21,8 +21,8 @@ export const SAMPLE_PATH = {
     { initials: "AR", name: "Alex Rivera", how: "worked with you for 2 years" },
     { initials: "ML", name: "Morgan Lee", how: "VP of Sales at Example Co." },
   ],
-  ask: "Alex knows Morgan. Ask Alex for a short intro and you arrive as someone trusted.",
-  note: "A made-up example. Your own warm paths show here once Merlin knows who you know.",
+  /** The card's one supporting line (12 words or fewer, scripts/test-short-cards.mts), saying it is made up. */
+  ask: "A made-up example. Alex can introduce you to Morgan as someone trusted.",
 } as const;
 
 export const GOOGLE_FASTEST = {
@@ -57,7 +57,6 @@ export function SampleWarmPath() {
           ))}
         </ol>
         <p className="wp-sample-ask">{SAMPLE_PATH.ask}</p>
-        <p className="m-sub wp-sample-note">{SAMPLE_PATH.note}</p>
       </div>
     </section>
   );

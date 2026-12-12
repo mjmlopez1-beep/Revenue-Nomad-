@@ -192,6 +192,12 @@ async function main() {
           if (p === "company") {
             await pg.goto(`${BASE}/?p=table`, { waitUntil: "networkidle", timeout: 30000 });
             await pg.waitForTimeout(1200);
+            // A member with no opportunities yet (none hiring in their function inside their ideal client, none with a way in)
+            // sees Opportunities empty: the company is then the first row of All Companies.
+            if (!(await pg.locator(".m-tr[data-row] a.m-co").count())) {
+              await pg.click('.m-tab[data-tab="all"]', { timeout: 15000 });
+              await pg.waitForTimeout(800);
+            }
             await pg.click(".m-tr[data-row] a.m-co", { timeout: 15000 });
             await pg.waitForLoadState("networkidle");
           } else await pg.goto(`${BASE}${p}`, { waitUntil: "networkidle", timeout: 30000 });

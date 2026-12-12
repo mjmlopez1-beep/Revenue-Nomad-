@@ -80,6 +80,9 @@ const shared: NodeJS.ProcessEnv = {
   RN_EMAIL_FROM: "Merlin <post@example.com>",
   RN_EMAIL_API_URL: "http://127.0.0.1:9/fake-email",
   RN_PUBLIC_URL: BASE,
+  // Ultra and the proposal builder as scripts/test-all.sh sets them (lib/soon.ts): Proposals is "Coming soon" unless RN_PROPOSALS=on.
+  RN_ULTRA: process.env.RN_ULTRA ?? "on",
+  RN_PROPOSALS: process.env.RN_PROPOSALS ?? "on",
 };
 Object.assign(process.env, shared);
 

@@ -1119,5 +1119,4 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .wp-sample-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .u3p .wp-sample-t small { color: var(--m-muted); font-size: var(--m-fs-14); }
 .u3p .wp-sample-ask { margin: 12px 0 0; font-weight: 600; color: var(--m-ink); }
-.u3p .wp-sample-note { margin: 6px 0 0; }
 .u3p .wp-fast .m-btn { margin-top: 12px; }

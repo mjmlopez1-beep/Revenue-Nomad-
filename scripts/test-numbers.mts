@@ -82,6 +82,9 @@ const env: NodeJS.ProcessEnv = {
   STRIPE_PRICE_CLOSE_MONTH: "p_cm",
   STRIPE_PRICE_CLOSE_YEAR: "p_cy",
   RN_ADMIN_EMAILS: "qa41.member@example.com",
+  // Ultra and the proposal builder as scripts/test-all.sh sets them (lib/soon.ts): the trial is named after Ultra when it is on sale.
+  ...(process.env.RN_ULTRA ? { RN_ULTRA: process.env.RN_ULTRA } : {}),
+  ...(process.env.RN_PROPOSALS ? { RN_PROPOSALS: process.env.RN_PROPOSALS } : {}),
 };
 const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
 let serverLog = "";
@@ -265,12 +268,14 @@ async function main() {
   console.log("\n4. The trial's end (it ends today, a minute before midnight in the member's time)");
   const trialLines = (t: string) => t.split("\n").filter((l) => /trial/i.test(l) && /\b(ends?|left|last day|tomorrow)\b/i.test(l));
   const all = [...trialLines(homeT), ...trialLines(planT), ...trialLines(creditsT), ...trialLines(connT)];
-  check("Home says it ends today, in the one sentence (lib/trialEnd.ts trialEndLine)", /Your Close trial ends today, [A-Z][a-z]+ \d+\./.test(homeT), trialLines(homeT));
-  check("the menu says last day", /Close trial · last day/.test(connT), trialLines(connT));
-  check("Plan and billing says last day, ends today, and a plan chosen now is charged today", /last day/.test(planT) && /Your Close trial ends today, [A-Z][a-z]+ \d+\./.test(planT) && /Your Close trial ends today, [A-Z][a-z]+ \d+\. A plan you choose now is charged today/.test(planT), trialLines(planT));
-  check("Credits says Last day, ends today", /Last day\n/.test(creditsT) && /Your Close trial ends today, [A-Z][a-z]+ \d+\. No card is asked/.test(creditsT), trialLines(creditsT));
+  // The trial is named after Ultra while Ultra is on sale, else after Pro (lib/billing/rules.ts trialNameOf, lib/soon.ts closeHiddenOn).
+  const TRIAL = /^(1|on|true|yes)$/i.test((env.RN_ULTRA ?? "").trim()) && !env.RN_CLOSE_HIDDEN ? "Ultra" : "Pro";
+  check("Home says it ends today, in the one sentence (lib/trialEnd.ts trialEndLine)", new RegExp(`Your ${TRIAL} trial ends today, [A-Z][a-z]+ \\d+\\.`).test(homeT), trialLines(homeT));
+  check("the menu says last day", new RegExp(`${TRIAL} trial · last day`).test(connT), trialLines(connT));
+  check("Plan and billing says last day, ends today, and a plan chosen now is charged today", /last day/.test(planT) && new RegExp(`Your ${TRIAL} trial ends today, [A-Z][a-z]+ \\d+\\.`).test(planT) && new RegExp(`Your ${TRIAL} trial ends today, [A-Z][a-z]+ \\d+\\. A plan you choose now is charged today`).test(planT), trialLines(planT));
+  check("Credits says Last day, ends today", /Last day\n/.test(creditsT) && new RegExp(`Your ${TRIAL} trial ends today, [A-Z][a-z]+ \\d+\\. No card is asked`).test(creditsT), trialLines(creditsT));
   {
-    const one = (t: string) => t.match(/Your Close trial ends [^.]*\./)?.[0] ?? null;
+    const one = (t: string) => t.match(new RegExp(`Your ${TRIAL} trial ends [^.]*\\.`))?.[0] ?? null;
     const said = [one(homeT), one(planT), one(creditsT)];
     check("Home, Plan and billing and Credits say the trial's end in the same sentence, day and date format", !!said[0] && said.every((x) => x === said[0]), said);
   }
