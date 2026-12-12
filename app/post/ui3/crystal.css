@@ -1,0 +1,129 @@
+/* Crystal Ball (Crystal.tsx), owner beta 2026-12-03: the cards open the record anywhere on them, each signal chip has its
+   own color and says what it means, and the strongest companies' list lines up with its timeline. Scoped to the new design. */
+
+/* ---------- signal colors: brand evergreen, lime, gold and moss, plus plum, sky and coral (text 4.5:1 or better) ---------- */
+.u3p {
+  --sg-gold-bg: #fcf1d8; --sg-gold-ink: #6b4a0a; --sg-gold-dot: #e0a42a;
+  --sg-moss-bg: #e4ecdf; --sg-moss-ink: #34502a; --sg-moss-dot: #6f8f4e;
+  --sg-plum-bg: #f1e6f2; --sg-plum-ink: #5d2f63; --sg-plum-dot: #9a5aa3;
+  --sg-sky-bg: #e1eff3; --sg-sky-ink: #1f5263; --sg-sky-dot: #3f8ea6;
+  --sg-ever-bg: #e7ede8; --sg-ever-ink: #183329; --sg-ever-dot: #3f6b5a;
+  --sg-lime-bg: #eaf7c4; --sg-lime-ink: #34480a; --sg-lime-dot: #8fb526;
+  --sg-coral-bg: #fbe7e1; --sg-coral-ink: #7a3420; --sg-coral-dot: #d0694a;
+  --sg-strong-bg: #183329; --sg-strong-ink: #f3efe6;
+  --sg-building-bg: #c9f24d; --sg-building-ink: #0b1d18;
+  --sg-early-bg: transparent; --sg-early-ink: #3c4b43; --sg-early-line: #cfc8b6;
+  --sg-tip-bg: #0b1d18; --sg-tip-ink: #f3efe6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ui3:not([data-skin="merlin"]) .u3p {
+    --sg-gold-bg: #3a2e12; --sg-gold-ink: #f6dc9f; --sg-moss-bg: #25311f; --sg-moss-ink: #c9dbb8; --sg-plum-bg: #33223a; --sg-plum-ink: #e8cdec;
+    --sg-sky-bg: #19303a; --sg-sky-ink: #bfe1ec; --sg-ever-bg: #1d2c26; --sg-ever-ink: #cfe0d6; --sg-lime-bg: #2c3812; --sg-lime-ink: #dcf59a;
+    --sg-coral-bg: #3d231b; --sg-coral-ink: #f6c8b8; --sg-strong-bg: #cfe0d6; --sg-strong-ink: #0b1d18; --sg-early-ink: #c8d2cc; --sg-early-line: #4b5a52;
+    --sg-tip-bg: #f3efe6; --sg-tip-ink: #0b1d18;
+  }
+}
+:root[data-theme="dark"] .ui3:not([data-skin="merlin"]) .u3p {
+  --sg-gold-bg: #3a2e12; --sg-gold-ink: #f6dc9f; --sg-moss-bg: #25311f; --sg-moss-ink: #c9dbb8; --sg-plum-bg: #33223a; --sg-plum-ink: #e8cdec;
+  --sg-sky-bg: #19303a; --sg-sky-ink: #bfe1ec; --sg-ever-bg: #1d2c26; --sg-ever-ink: #cfe0d6; --sg-lime-bg: #2c3812; --sg-lime-ink: #dcf59a;
+  --sg-coral-bg: #3d231b; --sg-coral-ink: #f6c8b8; --sg-strong-bg: #cfe0d6; --sg-strong-ink: #0b1d18; --sg-early-ink: #c8d2cc; --sg-early-line: #4b5a52;
+  --sg-tip-bg: #f3efe6; --sg-tip-ink: #0b1d18;
+}
+
+/* ---------- a chip ---------- */
+.u3p .cbs { position: relative; display: inline-flex; vertical-align: middle; }
+.u3p .cbs-b { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 0; border-radius: 99px; font: 600 var(--m-fs-12)/1 var(--m-f-text); letter-spacing: 0; text-transform: none; white-space: nowrap; background: var(--sg-bg); color: var(--sg-ink); box-shadow: inset 0 0 0 1px var(--sg-line, transparent); }
+.u3p button.cbs-b { cursor: help; }
+.u3p button.cbs-b:focus-visible { outline: 2px solid var(--m-focus, #0b1d18); outline-offset: 2px; }
+.u3p .cbs-b i { width: 8px; height: 8px; border-radius: 99px; background: var(--sg-dot); flex: none; }
+.u3p .cbs-gold { --sg-bg: var(--sg-gold-bg); --sg-ink: var(--sg-gold-ink); --sg-dot: var(--sg-gold-dot); }
+.u3p .cbs-moss { --sg-bg: var(--sg-moss-bg); --sg-ink: var(--sg-moss-ink); --sg-dot: var(--sg-moss-dot); }
+.u3p .cbs-plum { --sg-bg: var(--sg-plum-bg); --sg-ink: var(--sg-plum-ink); --sg-dot: var(--sg-plum-dot); }
+.u3p .cbs-sky { --sg-bg: var(--sg-sky-bg); --sg-ink: var(--sg-sky-ink); --sg-dot: var(--sg-sky-dot); }
+.u3p .cbs-ever { --sg-bg: var(--sg-ever-bg); --sg-ink: var(--sg-ever-ink); --sg-dot: var(--sg-ever-dot); }
+.u3p .cbs-lime { --sg-bg: var(--sg-lime-bg); --sg-ink: var(--sg-lime-ink); --sg-dot: var(--sg-lime-dot); }
+.u3p .cbs-coral { --sg-bg: var(--sg-coral-bg); --sg-ink: var(--sg-coral-ink); --sg-dot: var(--sg-coral-dot); }
+/* strength: the label style (text face, sentence case), each its own fill */
+.u3p .cbs-st .cbs-b { font: 600 var(--m-fs-14)/1 var(--m-f-text); letter-spacing: 0; height: 22px; padding: 0 9px; }
+.u3p .cbs-strong { --sg-bg: var(--sg-strong-bg); --sg-ink: var(--sg-strong-ink); }
+.u3p .cbs-building { --sg-bg: var(--sg-building-bg); --sg-ink: var(--sg-building-ink); }
+.u3p .cbs-early { --sg-bg: var(--sg-early-bg); --sg-ink: var(--sg-early-ink); --sg-line: var(--sg-early-line); }
+/* its sentence: on hover, on focus, or tapped */
+.u3p .cbs-tip { position: absolute; z-index: 30; left: 0; bottom: calc(100% + 8px); width: max-content; max-width: min(300px, 80vw); padding: 9px 12px; border-radius: 10px; background: var(--sg-tip-bg); color: var(--sg-tip-ink); font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-transform: none; letter-spacing: 0; white-space: normal; box-shadow: var(--m-sh-3); opacity: 0; visibility: hidden; transform: translateY(4px); transition: opacity .12s, transform .12s, visibility .12s; pointer-events: none; }
+.u3p .cbs:hover .cbs-tip, .u3p .cbs:focus-within .cbs-tip, .u3p .cbs.on .cbs-tip { opacity: 1; visibility: visible; transform: none; }
+.u3p .cb-st { align-items: center; }
+
+/* ---------- the key: what each chip means ---------- */
+.u3p .cbs-key { margin: -4px 0 16px; }
+.u3p .cbs-key > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-ink-2); }
+.u3p .cbs-key > summary::-webkit-details-marker { display: none; }
+.u3p .cbs-key > summary svg { width: 16px; height: 16px; }
+.u3p .cbs-key-b { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px 32px; margin-top: 12px; padding: 16px 16px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); }
+.u3p .cbs-key-b ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; align-content: start; }
+.u3p .cbs-key-b li { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: start; font-size: var(--m-fs-14); line-height: 1.4; color: var(--m-ink-2); }
+.u3p .cbs-key-b li > .cbs { justify-self: start; }
+@media (max-width: 1100px) { .u3p .cbs-key-b { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .u3p .cbs-key-b li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .u3p .cbs-key-b { padding: 16px; } }
+
+/* ---------- a card opens the record wherever it is tapped ---------- */
+.u3p .op .op-main { position: relative; cursor: pointer; transition: background .15s; }
+.u3p .op .op-main:hover { background: color-mix(in srgb, var(--m-ink) 3%, transparent); }
+.u3p .op .op-hit { position: static; }
+.u3p .op .op-hit::after { content: ""; position: absolute; inset: 0; z-index: 0; }
+.u3p .op .op-hit:focus-visible { outline: none; }
+.u3p .op .op-main:has(.op-hit:focus-visible) { box-shadow: inset 0 0 0 2px var(--m-focus, #0b1d18); border-radius: 12px; }
+/* every other control on the card sits above it, so it does its own thing */
+.u3p .op .op-main :is(button:not(.op-hit), a, .cbs, .m-fitw, .pc-btn) { position: relative; z-index: 1; }
+.u3p .op .op-main .cbs { position: relative; }
+
+/* ---------- the card's parts ---------- */
+.u3p .op .op-opp > b, .u3p .op .op-opp > span { display: block; }
+/* "Who decides" with its people, spaced (it read "Who decidesSC Sawyer Calloway") */
+.u3p .op .op-opp > span.op-who { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; }
+.u3p .op .op-who .pc-btn { display: inline-flex; align-items: center; gap: 6px; }
+.u3p .op .op-who .pc-btn span { display: inline; margin: 0; }
+.u3p .op .op-sig { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.u3p .op .op-sig .cb-st small { display: none; }
+@media (max-width: 1380px) and (min-width: 761px) {
+  .u3p .op .op-sig { display: flex; flex-direction: row; flex-wrap: wrap; grid-column: 2; grid-row: 2; margin-top: -8px; }
+}
+@media (max-width: 760px) {
+  .u3p .op .op-sig { display: flex; flex-direction: row; flex-wrap: wrap; grid-column: 1 / -1; }
+  .u3p .cbs-tip { max-width: min(280px, calc(100vw - 48px)); }
+  /* Watch and Why it matters: each a full 44 by 44 button on the phone, side by side with room between (no shared hit area). */
+  .u3p .op-acts { gap: 8px; }
+  .u3p .op-acts .m-iconbtn.sm { width: 44px; height: 44px; }
+  .u3p .op-acts .m-iconbtn.sm::after { content: none; }
+}
+
+
+/* ---------- Your strongest companies right now: one plain row a company (Crystal.tsx Strongest) ---------- */
+.u3p .cb-top-l { display: flex; flex-direction: column; padding: 0 24px 8px; }
+.u3p .cb-top-r { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 16px 0; }
+.u3p .cb-top-r + .cb-top-r { border-top: 1px solid var(--m-line); }
+.u3p .cb-top-b { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.u3p .cb-top-h { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; min-width: 0; }
+.u3p .cb-top-name { font-size: var(--m-fs-20); font-weight: 650; color: var(--m-ink); text-align: left; padding: 0; background: none; border: 0; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.u3p .cb-top-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.u3p .cb-top-name:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; border-radius: 6px; }
+.u3p .cb-top-h .cbs-b { color: var(--sg-ink); font-size: var(--m-fs-14); }
+.u3p .cb-top-why { font-size: var(--m-fs-16); color: var(--m-ink-2); }
+.u3p .cb-new { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 99px; font-size: var(--m-fs-14); font-weight: 650; color: var(--m-gold-ink, #6b4a00); background: color-mix(in srgb, var(--m-gold, #f2b63a) 22%, transparent); }
+.u3p .cb-top-act .m-btn { white-space: nowrap; }
+.u3p .cb-top-more { padding: 0 24px 16px; }
+@media (max-width: 620px) {
+  .u3p .cb-top-l { padding: 0 16px 4px; }
+  .u3p .cb-top-r { grid-template-columns: 44px minmax(0, 1fr); align-items: start; }
+  .u3p .cb-top-act { grid-column: 1 / -1; }
+  .u3p .cb-top-act .m-btn { width: 100%; justify-content: center; min-height: 44px; }
+  .u3p .cb-top-more { padding: 0 16px 16px; }
+}
+
+/* The page's list under its band. The older Crystal Ball's stylesheet has a .cb-body of its own (a row of table and side
+   panel, app/post/crystal/crystal.css): here it is a plain block, so the cards, tabs and list stack as the page lays them out. */
+.u3p .cb-body { display: block; flex: none; min-height: auto; }
+
+/* Another range on its way (Crystal.tsx pend): the last list stays, dimmed and out of reach, until the answer lands. */
+@media (prefers-reduced-motion: reduce) {
+  .u3p .cb-body[data-pending] :is(.m-table.opps, .m-panel, .cb-more, .cb-outside, .cb-today-none) { transition: none; }
+}

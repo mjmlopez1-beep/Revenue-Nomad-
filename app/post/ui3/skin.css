@@ -1,0 +1,722 @@
+/* =====================================================================
+   The "A familiar way in" brand over the new design (RN_SKIN, lib/skin.ts).
+   It applies only where the new design's root carries data-skin="merlin"
+   (TradingPost sets it from Me.skin); without it nothing here matches.
+
+   The product is light: paper ground, a dark evergreen sidebar, data in
+   ink. Lime is only a button fill with evergreen text (one primary per
+   view); gold marks what Merlin found. Plus Jakarta Sans for headlines
+   and interface, labels and data (figures tabular), Young Serif for the
+   wordmark only. Palette: Figma brand guidelines BG13 (variables).
+
+   The selector is :root plus a doubled .ui3.ui3, so these tokens beat the
+   dark theme's (ui3.css :root:not([data-theme]) .ui3, whose weight would
+   tie a plain doubled class and then win on load order on a phone): the brand's product theme is light (Figma BG24: the
+   product is light, marketing is dark), whatever the device's setting.
+   A sheet drawn inside the app is its own .ui3 box (the invite sheet, a
+   fractional's card, the import picker), which would declare the old
+   design's tokens again (ui3.css .ui3): the nested selector gives it the
+   brand's too.
+   ===================================================================== */
+:root .ui3.ui3[data-skin="merlin"], :root .ui3[data-skin="merlin"] .ui3.ui3 {
+  /* ground and ink */
+  --m-bg: #fbf9f4; --m-bg-2: #f5f7f6; --m-panel: #ffffff; --m-panel-2: #f5f7f6;
+  --m-line: #dde2df; --m-line-2: #86938d;
+  /* what is on its way (post/bones.css): the bars a page waits with, and their lighter tone */
+  --m-bone: #ecefed; --m-bone-2: #f5f7f6;
+  --m-ink: #0b1d18; --m-ink-2: #26352f; --m-muted: #5b6a64; --m-faint: #5b6a64;
+  /* meaning: evergreen acts and relates; gold is what Merlin found (predictions included); sage connects */
+  --m-forest: #0b1d18; --m-forest-2: #183329; --m-forest-3: #3f6b5a; --m-forest-wash: #e7ede8; --m-forest-ink: #183329;
+  --m-amethyst: #c48a12; --m-am-2: #8a5f0e; --m-am-wash: #fdf3dc; --m-am-soft: #f6dc9f; --m-am-ink: #7a540c;
+  --m-cobalt: #4f6f62; --m-co-wash: #e9efeb; --m-co-soft: #c9d6cf; --m-co-ink: #3a5449;
+  --m-gold: #f2b63a; --m-gold-wash: #fdf3dc; --m-gold-soft: #f6dc9f; --m-gold-ink: #7a540c;
+  --m-peach-wash: #f5f7f6;
+  /* navigation: the dark evergreen sidebar */
+  --m-nav-focus: #c9f24d; /* lime: the focus ring on the dark sidebar and phone top bar */
+  --m-nav: #0b1d18; --m-nav-2: #10261f; --m-nav-active: #183329; --m-nav-ink: #b9c7bf; --m-nav-hi: #f5f7f6; --m-nav-faint: #93ab9f;
+  /* action: lime with evergreen text */
+  --m-action: #c9f24d; --m-action-hover: #d5f56e; --m-on-action: #0b1d18;
+  /* text on a forest ground (the selection bar, a step badge, my own message): light on evergreen */
+  --m-on-forest: #f5f7f6;
+  /* illustration: the garden's line art and its gold path */
+  --i-sky: #fbf9f4; --i-l1: #e7ede8; --i-l2: #c9d6cf; --i-l3: #93ab9f; --i-l4: #5e7a6e; --i-deep: #183329;
+  --i-f1: #dfe7e1; --i-f2: #93ab9f; --i-f3: #3f6b5a; --i-f4: #183329;
+  --i-sun: #f2b63a; --i-sun-2: #e0a42a; --i-gold: #f2b63a; --i-sand: #f3efe6; --i-rock: #55655c; --i-cobalt: #93ab9f; --i-co-2: #5e7a6e; --i-co-3: #3f6b5a;
+  --m-f-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --m-f-text: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --m-f-word: "Young Serif", Georgia, serif;
+  --m-focus: #0b1d18;
+  --m-sh-1: 0 1px 2px rgba(11, 29, 24, .05);
+  --m-sh-2: 0 1px 2px rgba(11, 29, 24, .04), 0 8px 24px -12px rgba(11, 29, 24, .16);
+  --m-sh-3: 0 2px 6px rgba(11, 29, 24, .06), 0 24px 56px -18px rgba(11, 29, 24, .3);
+  color-scheme: light;
+}
+:root .ui3.ui3[data-skin="merlin"] { background: var(--m-bg); }
+
+/* headlines: Plus Jakarta Sans ExtraBold, tight */
+.ui3[data-skin="merlin"] .m-display { font-weight: 800; font-variation-settings: normal; letter-spacing: -.03em; }
+.ui3[data-skin="merlin"] .m-display em { font-style: normal; font-weight: 800; color: var(--m-ink); background: linear-gradient(transparent 62%, var(--m-gold-soft) 62%); }
+.ui3[data-skin="merlin"] .m-h2 { font-weight: 800; font-variation-settings: normal; letter-spacing: -.02em; }
+.ui3[data-skin="merlin"] .m-h3 { font-weight: 700; font-variation-settings: normal; letter-spacing: -.01em; }
+.ui3[data-skin="merlin"] .m-bignum { font-weight: 800; font-variation-settings: normal; letter-spacing: -.03em; }
+/* labels: the text face, SemiBold 13, sentence case, no tracking (a card's label is its color tab, ui3.css .m-eyebrow.tab) */
+.ui3[data-skin="merlin"] .m-eyebrow { font: 600 var(--m-fs-14)/16px var(--m-f-text); letter-spacing: 0; text-transform: none; }
+.ui3[data-skin="merlin"] .m-nav-sec { font: 600 var(--m-fs-14)/16px var(--m-f-text); letter-spacing: 0; text-transform: none; }
+
+/* the wordmark: the mark, then "merlin" in Young Serif */
+.ui3[data-skin="merlin"] .m-brand { font: 400 var(--m-fs-28)/1 var(--m-f-word); font-variation-settings: normal; letter-spacing: -.01em; text-transform: lowercase; }
+.ui3[data-skin="merlin"] .m-brand .m-markic, .ui3[data-skin="merlin"] .m-brand svg { display: none; }
+.ui3[data-skin="merlin"] .m-brand::before { content: ""; width: 24px; height: 24px; flex: none; background: url("/brand/skin/mark-on-dark.svg") center / contain no-repeat; }
+
+/* the one primary: lime, evergreen text, no shadow */
+.ui3[data-skin="merlin"] .m-btn-primary { box-shadow: none; }
+/* the account's avatar: initials on gold (what Merlin knows about you) stay; text in evergreen */
+.ui3[data-skin="merlin"] .m-user .m-av { color: #0b1d18; }
+/* links are Tide on light (docs/brand.md, the brand refresh 2026-12-11): they read as links, not more green text */
+.ui3[data-skin="merlin"] .u3 a.m-link, .ui3[data-skin="merlin"] .m-textlink, .ui3[data-skin="merlin"] .m-link { color: var(--m-tide); text-decoration: underline; text-underline-offset: 3px; }
+
+/* the sidebar stays a plain evergreen ground: the old landscape behind the account row is not the brand's */
+.ui3[data-skin="merlin"] .m-nav-art { display: none; }
+/* one lime button in view: the top bar's "Add what you know" is secondary, so the page's own primary is the one */
+.ui3[data-skin="merlin"] .u3-acts .ws-add { background: var(--m-quiet); color: var(--m-ink); box-shadow: none; }
+.ui3[data-skin="merlin"] .u3-acts .ws-add:hover { background: var(--m-quiet-hover); }
+/* "Coming soon" in the sidebar: a small tag on its own line under the full name, so the name never cuts off */
+.ui3[data-skin="merlin"] .m-nav .m-nav-item:has(.u3-pill) { height: auto; min-height: 42px; padding-top: 7px; padding-bottom: 7px; flex-wrap: wrap; row-gap: 3px; }
+.ui3[data-skin="merlin"] .m-nav .m-nav-item:has(.u3-pill) .u3-nl { flex: 1 1 calc(100% - 33px); }
+.ui3[data-skin="merlin"] .m-nav .m-nav-item .u3-pill { margin-left: 32px; height: 18px; padding: 0 7px; font: 600 var(--m-fs-12)/1 var(--m-f-text); letter-spacing: 0; background: rgba(243, 239, 230, .1); color: var(--m-nav-faint); }
+/* one lime button in view: a list repeats its row action, so in rows it is secondary (Crystal Ball's Explore, row actions) */
+.ui3[data-skin="merlin"] :is(.op, .m-rowact) .m-btn-primary { background: var(--m-quiet); color: var(--m-ink); box-shadow: none; }
+.ui3[data-skin="merlin"] :is(.op, .m-rowact) .m-btn-primary:hover { background: var(--m-quiet-hover); }
+/* a chosen filter chip is evergreen, not lime: lime stays the page's one primary button */
+.ui3[data-skin="merlin"] .m-fchip[aria-pressed="true"] { background: var(--m-ink); border-color: var(--m-ink); color: var(--m-bg); }
+
+/* ===== contrast: layers (owner, 2026-12-01; cool neutrals 2026-12-11) =====
+   White cards with a cool hairline on the paper ground (docs/brand.md, the brand refresh). */
+:root .ui3.ui3[data-skin="merlin"], :root .ui3[data-skin="merlin"] .ui3.ui3 { --m-bg: #fbf9f4; --m-bg-2: #f5f7f6; --m-panel: #ffffff; --m-panel-2: #f5f7f6; --m-line: #dde2df; --m-line-2: #86938d; }
+.ui3[data-skin="merlin"] .m-panel { border-color: var(--m-line); box-shadow: 0 1px 0 rgba(11, 29, 24, .04); }
+
+/* ===== the art system ===== */
+/* Header art: one fixed box at the top right of the page header, the garden at 1:1 cropped by the
+   box's top and right edges, bottom-aligned with the headline. Crops: skinArt.tsx. */
+.ui3[data-skin="merlin"] .m-band:has(.u3-gart) { min-height: 200px; overflow: hidden; }
+.ui3[data-skin="merlin"] .m-band-art:has(.u3-gart) { top: auto; bottom: 18px; right: 0; width: 380px; height: 220px; overflow: hidden; }
+.ui3[data-skin="merlin"] .m-band-art:not(:has(.u3-gart, .u3-hart)) { display: none; }
+.ui3[data-skin="merlin"] .u3-gart { position: absolute; inset: 0; display: block; background: url("/brand/skin/garden/garden-paper.svg") no-repeat; background-size: 1386px 1024px; }
+.ui3[data-skin="merlin"] .u3-gart > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Phones: no scene in a header, no thumbnails. */
+@media (max-width: 700px) { .ui3[data-skin="merlin"] .m-band-art { display: none !important; } .ui3[data-skin="merlin"] .m-band:has(.u3-gart) { min-height: 0; } }
+/* Network's empty state: the tree on the lower terrace. */
+.ui3[data-skin="merlin"] .nw-empty-art:has(.u3-gart-tree) { background: transparent; }
+.ui3[data-skin="merlin"] .u3-gart-tree { background-size: 1386px 1024px; background-position: -890px -720px; }
+
+/* ===== bigger, bolder signals ===== */
+.ui3[data-skin="merlin"] .m-fit { background: radial-gradient(closest-side, var(--m-panel) calc(100% - 6.5px), transparent calc(100% - 6px)), conic-gradient(var(--c) calc(var(--n) / 7 * 360deg), var(--m-line) 0); }
+.ui3[data-skin="merlin"] .m-fit.lg { background: radial-gradient(closest-side, var(--m-panel) calc(100% - 9px), transparent calc(100% - 8.5px)), conic-gradient(var(--c) calc(var(--n) / 7 * 360deg), var(--m-line) 0); }
+.ui3[data-skin="merlin"] .u3p .rv-dot.new { r: 11px; }
+.ui3[data-skin="merlin"] .u3p .rv-glow { r: 21px; opacity: .3; }
+/* New this week: a gold left edge on the row or card. */
+.ui3[data-skin="merlin"] .u3p .op.fresh { box-shadow: inset 4px 0 0 #f2b63a; }
+
+/* ===== locked companies: a quiet cool tile with an ink lock ===== */
+.ui3[data-skin="merlin"] .m-logo.locked { background: var(--m-quiet); color: #0b1d18; box-shadow: none; }
+.ui3[data-skin="merlin"] .m-av.hid { background: var(--m-quiet); color: #0b1d18; box-shadow: none; }
+
+/* ===== painted pieces (the owner's references, 2026-12-01) ===== */
+.ui3[data-skin="merlin"] .u3-hart { position: absolute; inset: 0; display: block; background-repeat: no-repeat; background-size: cover; }
+/* Crystal Ball: the colonnade at the top right of the header, bleeding off its top and right edges, fading into the page. */
+.ui3[data-skin="merlin"] .m-band:has(.u3-hart-crystal) { min-height: 240px; overflow: visible; }
+.ui3[data-skin="merlin"] .m-band-art:has(.u3-hart-crystal) { top: -64px; right: -40px; bottom: -6px; width: min(640px, 54%); height: auto; overflow: hidden; }
+.ui3[data-skin="merlin"] .u3-hart-crystal { background-image: image-set(url("/brand/skin/art/crystal.webp") 1x, url("/brand/skin/art/crystal@2x.webp") 2x); background-position: 30% 60%;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 22%), linear-gradient(to top, transparent 0, #000 22%); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, #000 22%), linear-gradient(to top, transparent 0, #000 22%); mask-composite: intersect; }
+/* Home: the Warm Paths card, the archway bleeding off its right and bottom edges. */
+.ui3[data-skin="merlin"] .u3p .nextmove { position: relative; overflow: hidden; display: block; padding: 24px 24px; min-height: 230px; }
+.ui3[data-skin="merlin"] .u3p .nextmove .nm-art { position: absolute; right: 0; bottom: 0; top: 0; width: 52%; height: auto; aspect-ratio: auto; border-radius: 0; background: transparent; align-self: auto; }
+.ui3[data-skin="merlin"] .u3p .nextmove .nm-art > span { position: absolute; inset: 0; display: block; }
+.ui3[data-skin="merlin"] .u3-hart-home { background-image: image-set(url("/brand/skin/art/home.webp") 1x, url("/brand/skin/art/home@2x.webp") 2x); background-position: right bottom;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 30%); mask-image: linear-gradient(to right, transparent 0, #000 30%); }
+.ui3[data-skin="merlin"] .u3p .nextmove .nm-b { position: relative; z-index: 1; max-width: 56%; padding: 0; justify-content: flex-start; }
+@media (max-width: 700px) {
+  .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { display: none; }
+  .ui3[data-skin="merlin"] .u3p .nextmove .nm-b { max-width: none; }
+  .ui3[data-skin="merlin"] .u3p .nextmove { min-height: 0; }
+}
+
+/* ===== Warm Paths, empty: three arches, You, Mutual contact, Introduction ===== */
+.ui3[data-skin="merlin"] .u3p .wp-garden { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 0 32px; overflow: hidden; }
+.ui3[data-skin="merlin"] .u3p .wp-g-art { position: relative; width: 100%; aspect-ratio: 1536 / 864; max-height: 460px; background: image-set(url("/brand/skin/art/warm.webp") 1x, url("/brand/skin/art/warm@2x.webp") 2x) no-repeat center / cover;
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent); mask-image: linear-gradient(to bottom, #000 80%, transparent); }
+.ui3[data-skin="merlin"] .u3p .wp-g-lab { position: absolute; top: 50%; transform: translate(-50%, -50%); font: 600 clamp(12px, 1.6vw, 17px)/1.2 var(--m-f-text); color: var(--m-ink); text-align: center; max-width: 9em; text-shadow: 0 0 6px #fbf9f4, 0 0 2px #fbf9f4; }
+.ui3[data-skin="merlin"] .u3p .wp-g-lab.you { left: 17%; }
+.ui3[data-skin="merlin"] .u3p .wp-g-lab.mid { left: 50%; }
+.ui3[data-skin="merlin"] .u3p .wp-g-lab.top { left: 83%; }
+.ui3[data-skin="merlin"] .u3p .wp-g-b { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 24px; max-width: 560px; }
+.ui3[data-skin="merlin"] .u3p .wp-g-b .m-sub { font-size: var(--m-fs-16); color: var(--m-ink-2); }
+/* Network's empty-state tree sits inside its own box. */
+.ui3[data-skin="merlin"] .nw-empty-art:has(.u3-gart-tree) { position: relative; overflow: hidden; min-height: 160px; border-radius: 14px; }
+/* Warm Paths' arches span the card edge to edge (cover, cropped top and bottom) and fade into it below. */
+.ui3[data-skin="merlin"] .u3p .wp-g-art { align-self: stretch; width: auto; aspect-ratio: auto; max-height: none; height: clamp(190px, 30vw, 420px); background-position: center 72%; }
+.ui3[data-skin="merlin"] .u3p .wp-g-lab { top: 49%; }
+/* Network: the header's shortcut is secondary, so the page's one lime button is its own next step. */
+.ui3[data-skin="merlin"] .u3p .nw-hacts .m-btn-primary { background: var(--m-panel); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2); }
+
+/* ===== Art treatments to compare (?art=b..e, html[data-art]; A, the painted scene, is the default) ===== */
+.ui3[data-skin="merlin"] .u3p .wp-g-steps { display: none; }
+/* The story as UI: chips joined by a gold line (B and E). */
+html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-steps,
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-steps,
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-steps,
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-steps,
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-steps { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; list-style: none; padding: 0; margin: 6px 16px 24px; row-gap: 8px; }
+html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li,
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li,
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li,
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li,
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li { position: relative; padding: 7px 16px 7px 32px; border-radius: 999px; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2);
+  background: radial-gradient(circle at 15px 50%, #f2b63a 5px, #0b1d18 5.5px 6.5px, transparent 7px), var(--m-panel); }
+html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you,
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you,
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you,
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you,
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you { background: radial-gradient(circle at 15px 50%, #c9f24d 5px, #0b1d18 5.5px 6.5px, transparent 7px), var(--m-panel); }
+html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li,
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li,
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li,
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li,
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 32px; }
+html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before,
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before,
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before,
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before,
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { content: ""; position: absolute; left: -35px; top: 50%; width: 34px; height: 3px; margin-top: -1.5px; border-radius: 2px; background: #f2b63a; }
+
+/* B: smaller and quieter. One painted arch, about 40% of the size, softened, no words on it. */
+html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-art { align-self: center; width: 220px; height: 210px; margin-top: 24px; background: image-set(url("/brand/skin/art/arch.webp") 1x, url("/brand/skin/art/arch@2x.webp") 2x) no-repeat center 30% / cover; opacity: .85; filter: saturate(.75) contrast(.92);
+  -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent); mask-image: radial-gradient(closest-side, #000 55%, transparent); }
+html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-lab { display: none; }
+html[data-art="b"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-home { inset: auto 28px 18px auto; width: 220px; height: 170px; opacity: .7; filter: saturate(.7) contrast(.9); background-size: cover; background-position: 70% 70%;
+  -webkit-mask-image: radial-gradient(closest-side, #000 50%, transparent); mask-image: radial-gradient(closest-side, #000 50%, transparent); }
+html[data-art="b"] .ui3[data-skin="merlin"] .m-band:has(.u3-hart-crystal) { min-height: 0; }
+html[data-art="b"] .ui3[data-skin="merlin"] .m-band-art:has(.u3-hart-crystal) { top: -8px; right: 0; bottom: auto; width: 270px; height: 200px; }
+html[data-art="b"] .ui3[data-skin="merlin"] .u3-hart-crystal { opacity: .7; filter: saturate(.7) contrast(.9); background-position: 40% 55%;
+  -webkit-mask-image: radial-gradient(closest-side, #000 50%, transparent); mask-image: radial-gradient(closest-side, #000 50%, transparent); -webkit-mask-composite: source-over; mask-composite: add; }
+
+/* C: the brand's line art. The vector garden, its gold path, the lime "you" dot; the labels sit on the path. */
+html[data-art="c"] .ui3[data-skin="merlin"] .u3p .wp-g-art { align-self: center; width: auto; max-width: 100%; height: clamp(230px, 32vw, 370px); aspect-ratio: 1186 / 994; margin: 24px 0 24px; background: url("/brand/skin/garden/garden-paper.svg") no-repeat 100% 100% / 116.86% auto; -webkit-mask-image: none; mask-image: none; }
+html[data-art="c"] .ui3[data-skin="merlin"] .u3p .wp-g-lab { font-size: var(--m-fs-14); padding: 3px 9px; border-radius: 999px; background: var(--m-panel); box-shadow: inset 0 0 0 1px var(--m-line-2); text-shadow: none; white-space: nowrap; max-width: none; }
+html[data-art="c"] .ui3[data-skin="merlin"] .u3p .wp-g-lab.you { left: 26.8%; top: 87%; transform: translate(-120%, -50%); }
+html[data-art="c"] .ui3[data-skin="merlin"] .u3p .wp-g-lab.mid { left: 38.4%; top: 53.8%; transform: translate(-125%, -50%); }
+html[data-art="c"] .ui3[data-skin="merlin"] .u3p .wp-g-lab.top { left: 79.7%; top: 26.5%; transform: translate(-115%, -160%); }
+html[data-art="c"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art, html[data-art="d"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { left: 0; width: auto; }
+html[data-art="c"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-home { inset: auto 16px 12px 30%; width: auto; height: 46%; background: url("/brand/skin/garden/garden-paper.svg") no-repeat right bottom / contain; -webkit-mask-image: none; mask-image: none; }
+html[data-art="c"] .ui3[data-skin="merlin"] .m-band-art:has(.u3-hart-crystal) { top: 0; right: 0; bottom: auto; width: 330px; height: 250px; }
+html[data-art="c"] .ui3[data-skin="merlin"] .u3-hart-crystal { background: url("/brand/skin/garden/garden-paper.svg") no-repeat right top / contain; -webkit-mask-image: none; mask-image: none; }
+
+/* D: abstract, no scene. Brand shapes and a bold gold path; the words are live text. */
+html[data-art="d"] .ui3[data-skin="merlin"] .u3p .wp-g-art { display: none; }
+html[data-art="d"] .ui3[data-skin="merlin"] .u3p .wp-g-steps { display: grid; grid-template-columns: repeat(3, 1fr); width: min(100% - 32px, 620px); list-style: none; padding: 0; margin: 48px 0 32px; position: relative; isolation: isolate; }
+html[data-art="d"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li { position: relative; padding-top: 48px; text-align: center; font: 600 clamp(13px, 1.4vw, 16px)/1.25 var(--m-f-text); color: var(--m-ink); }
+html[data-art="d"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li::before { content: ""; position: absolute; top: 0; left: 50%; width: 34px; height: 34px; margin-left: -16px; border-radius: 50%; box-sizing: border-box; border: 3px solid #0b1d18; background: #ffffff9; }
+html[data-art="d"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you::before { background: #c9f24d; }
+html[data-art="d"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li.top::before { background: #f2b63a; box-shadow: 0 0 0 8px rgba(242, 182, 58, .28); }
+html[data-art="d"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::after { content: ""; position: absolute; top: 13px; right: 50%; width: 100%; height: 8px; border-radius: 4px; background: #f2b63a; z-index: -1; }
+html[data-art="d"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-home { inset: auto 28px 28px 28px; width: auto; height: 34%; background: url("/brand/skin/art/d-path.svg") no-repeat right bottom / contain; -webkit-mask-image: none; mask-image: none; }
+html[data-art="d"] .ui3[data-skin="merlin"] .m-band:has(.u3-hart-crystal) { min-height: 0; }
+html[data-art="d"] .ui3[data-skin="merlin"] .m-band-art:has(.u3-hart-crystal) { top: 6px; right: 0; bottom: auto; width: 400px; height: 240px; }
+html[data-art="d"] .ui3[data-skin="merlin"] .u3-hart-crystal { background: url("/brand/skin/art/signals-rise.svg") no-repeat right center / contain; -webkit-mask-image: none; mask-image: none; }
+
+/* E: texture only. A faint painted wash (stone and cypress) behind the header or card; no objects. */
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-art { display: none; }
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-garden { padding-top: 40px; background: linear-gradient(rgba(255, 253, 249, .78), rgba(255, 253, 249, .9)), url("/brand/skin/art/wash.webp") center / cover; }
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { display: none; }
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .nextmove { min-height: 0; background: linear-gradient(90deg, rgba(255, 253, 249, .94), rgba(255, 253, 249, .7)), url("/brand/skin/art/wash.webp") center / cover; }
+html[data-art="e"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-b { max-width: 70%; }
+html[data-art="e"] .ui3[data-skin="merlin"] .m-band-art:has(.u3-hart-crystal) { display: none; }
+html[data-art="e"] .ui3[data-skin="merlin"] .m-band:has(.u3-hart-crystal) { min-height: 0; padding: 24px 32px; border-radius: 22px; background: linear-gradient(90deg, rgba(243, 239, 230, .9), rgba(243, 239, 230, .62)), url("/brand/skin/art/wash.webp") center / cover; }
+@media (max-width: 480px) {
+  html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-steps, html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-steps,
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-steps, html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-steps, html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-steps { flex-wrap: nowrap; margin-inline: 8px; }
+  html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li, html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li,
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li,
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li,
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li { font-size: var(--m-fs-12); padding: 6px 9px 6px 24px; white-space: nowrap; background-position: -3px 50%, 0 0; }
+  html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li, html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li,
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li,
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li,
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 16px; }
+  html[data-art="b"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before, html[data-art="e"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before,
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before,
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before,
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { left: -15px; width: 14px; }
+}
+
+/* ===== Pattern treatments (?art=p1..p3): a Fractions tile over a paper grain. P1 large and sparse, P2 a medium tile, P3 fine linework. ===== */
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-garden { background: url("/brand/skin/pattern/grain.webp") 0 0 / 128px repeat, var(--m-panel); }
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-art { align-self: stretch; width: auto; height: 240px; aspect-ratio: auto; margin: 0 0 24px; background: url("/brand/skin/pattern/p1.svg") right top / 480px 320px repeat; opacity: 1; filter: none; position: relative;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-art::after { content: ""; position: absolute; right: 160px; top: 80px; width: 80px; height: 80px; background: url("/brand/skin/pattern/p1-gold.svg") no-repeat center / contain; }
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-lab { display: none; }
+html[data-art="p1"] .ui3[data-skin="merlin"] .m-band:has(.u3-hart-crystal) { min-height: 0; }
+html[data-art="p1"] .ui3[data-skin="merlin"] .m-band-art:has(.u3-hart-crystal) { top: -28px; right: -40px; bottom: -8px; width: min(680px, 58%); height: auto; overflow: hidden; }
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3-hart-crystal { background: url("/brand/skin/pattern/p1.svg") right top / 480px 320px repeat, url("/brand/skin/pattern/grain.webp") 0 0 / 128px repeat; opacity: 1; filter: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 55%), linear-gradient(to top, transparent 0, #000 30%); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, #000 55%), linear-gradient(to top, transparent 0, #000 30%); mask-composite: intersect; }
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3-hart-crystal::after { content: ""; position: absolute; right: 200px; top: 80px; width: 80px; height: 80px; background: url("/brand/skin/pattern/p1-gold.svg") no-repeat center / contain; }
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .nextmove { background: url("/brand/skin/pattern/grain.webp") 0 0 / 128px repeat, var(--m-panel); }
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { left: 0; width: auto; }
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-home { inset: 0; width: auto; height: auto; background: url("/brand/skin/pattern/p1.svg") right bottom / 480px 320px repeat; opacity: 1; filter: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 42%, #000 92%); mask-image: linear-gradient(to right, transparent 42%, #000 92%); }
+html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-home::after { content: ""; position: absolute; right: 80px; bottom: 0px; width: 80px; height: 80px; background: url("/brand/skin/pattern/p1-gold.svg") no-repeat center / contain; transform: rotate(0deg); }
+@media (max-width: 700px) {
+  html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-art { height: 96px; margin-bottom: 16px; }
+  html[data-art="p1"] .ui3[data-skin="merlin"] .u3p .wp-g-art::after { right: 240px; top: 0px; }
+}
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-garden { background: url("/brand/skin/pattern/grain.webp") 0 0 / 128px repeat, var(--m-panel); }
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-art { align-self: stretch; width: auto; height: 160px; aspect-ratio: auto; margin: 0 0 24px; background: url("/brand/skin/pattern/p2.svg") right top / 160px 160px repeat; opacity: 1; filter: none; position: relative;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-art::after { content: ""; position: absolute; right: 400px; top: 80px; width: 40px; height: 40px; background: url("/brand/skin/pattern/p2-gold.svg") no-repeat center / contain; }
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-lab { display: none; }
+html[data-art="p2"] .ui3[data-skin="merlin"] .m-band:has(.u3-hart-crystal) { min-height: 0; }
+html[data-art="p2"] .ui3[data-skin="merlin"] .m-band-art:has(.u3-hart-crystal) { top: -28px; right: -40px; bottom: -8px; width: min(680px, 58%); height: auto; overflow: hidden; }
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3-hart-crystal { background: url("/brand/skin/pattern/p2.svg") right top / 160px 160px repeat, url("/brand/skin/pattern/grain.webp") 0 0 / 128px repeat; opacity: 1; filter: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 55%), linear-gradient(to top, transparent 0, #000 30%); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, #000 55%), linear-gradient(to top, transparent 0, #000 30%); mask-composite: intersect; }
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3-hart-crystal::after { content: ""; position: absolute; right: 280px; top: 40px; width: 40px; height: 40px; background: url("/brand/skin/pattern/p2-gold.svg") no-repeat center / contain; }
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .nextmove { background: url("/brand/skin/pattern/grain.webp") 0 0 / 128px repeat, var(--m-panel); }
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { left: 0; width: auto; }
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-home { inset: 0; width: auto; height: auto; background: url("/brand/skin/pattern/p2.svg") right bottom / 160px 160px repeat; opacity: 1; filter: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 42%, #000 92%); mask-image: linear-gradient(to right, transparent 42%, #000 92%); }
+html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-home::after { content: ""; position: absolute; right: 0px; bottom: 0px; width: 40px; height: 40px; background: url("/brand/skin/pattern/p2-gold.svg") no-repeat center / contain; transform: rotate(90deg); }
+@media (max-width: 700px) {
+  html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-art { height: 96px; margin-bottom: 16px; }
+  html[data-art="p2"] .ui3[data-skin="merlin"] .u3p .wp-g-art::after { right: 280px; top: 0px; }
+}
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-garden { background: url("/brand/skin/pattern/grain.webp") 0 0 / 128px repeat, var(--m-panel); }
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-art { align-self: stretch; width: auto; height: 160px; aspect-ratio: auto; margin: 0 0 24px; background: url("/brand/skin/pattern/p3.svg") right top / 160px 160px repeat; opacity: 1; filter: none; position: relative;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-art::after { content: ""; position: absolute; right: 440px; top: 0px; width: 40px; height: 40px; background: url("/brand/skin/pattern/p3-gold.svg") no-repeat center / contain; }
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-lab { display: none; }
+html[data-art="p3"] .ui3[data-skin="merlin"] .m-band:has(.u3-hart-crystal) { min-height: 0; }
+html[data-art="p3"] .ui3[data-skin="merlin"] .m-band-art:has(.u3-hart-crystal) { top: -28px; right: -40px; bottom: -8px; width: min(680px, 58%); height: auto; overflow: hidden; }
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3-hart-crystal { background: url("/brand/skin/pattern/p3.svg") right top / 160px 160px repeat, url("/brand/skin/pattern/grain.webp") 0 0 / 128px repeat; opacity: 1; filter: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 55%), linear-gradient(to top, transparent 0, #000 30%); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, #000 55%), linear-gradient(to top, transparent 0, #000 30%); mask-composite: intersect; }
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3-hart-crystal::after { content: ""; position: absolute; right: 280px; top: 160px; width: 40px; height: 40px; background: url("/brand/skin/pattern/p3-gold.svg") no-repeat center / contain; }
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .nextmove { background: url("/brand/skin/pattern/grain.webp") 0 0 / 128px repeat, var(--m-panel); }
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { left: 0; width: auto; }
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-home { inset: 0; width: auto; height: auto; background: url("/brand/skin/pattern/p3.svg") right bottom / 160px 160px repeat; opacity: 1; filter: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 42%, #000 92%); mask-image: linear-gradient(to right, transparent 42%, #000 92%); }
+html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .nextmove .nm-art .u3-hart-home::after { content: ""; position: absolute; right: 0px; bottom: 0px; width: 40px; height: 40px; background: url("/brand/skin/pattern/p3-gold.svg") no-repeat center / contain; transform: rotate(-90deg); }
+@media (max-width: 700px) {
+  html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-art { height: 96px; margin-bottom: 16px; }
+  html[data-art="p3"] .ui3[data-skin="merlin"] .u3p .wp-g-art::after { right: 280px; top: 0px; }
+}
+
+/* ===== No older decoration: by default (the terraces below) and with ?art=none =====
+   Clean headers and cards. Warm Paths keeps its story as UI: the You, Mutual contact, Introduction chips. */
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .m-band-art { display: none !important; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .m-band:has(.u3-gart, .u3-hart) { min-height: 0; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .nextmove .nm-art { display: none; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .nextmove { min-height: 0; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .nextmove .nm-b { max-width: none; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .nw-empty-art:has(.u3-gart-tree) { display: none; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .nw-empty-p:has(.u3-gart-tree) { grid-template-columns: minmax(0, 1fr); }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-art { display: none; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-garden { padding-top: 40px; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; list-style: none; padding: 0; margin: 0 16px 24px; row-gap: 8px; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { position: relative; padding: 7px 16px 7px 32px; border-radius: 999px; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2);
+  background: radial-gradient(circle at 15px 50%, #f2b63a 5px, #0b1d18 5.5px 6.5px, transparent 7px), var(--m-panel); }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you { background: radial-gradient(circle at 15px 50%, #c9f24d 5px, #0b1d18 5.5px 6.5px, transparent 7px), var(--m-panel); }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 32px; }
+html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { content: ""; position: absolute; left: -35px; top: 50%; width: 34px; height: 3px; margin-top: -1.5px; border-radius: 2px; background: #f2b63a; }
+@media (max-width: 480px) {
+  html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps { flex-wrap: nowrap; margin-inline: 8px; }
+  html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { font-size: var(--m-fs-12); padding: 6px 9px 6px 24px; white-space: nowrap; background-position: -3px 50%, 0 0; }
+  html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 16px; }
+  html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { left: -15px; width: 14px; }
+}
+
+/* ===== 03 · Terraces in daylight: the default decoration (owner's Figma pick, 2026-12-01; terrace.tsx) =====
+   Off with any ?art= (none included). The ground is paper (Figma ground/paper); a page header of Home,
+   Crystal Ball, Warm Paths and Pipeline stands on a bone band (ground/bone) one tone above it, with
+   arches cut into the band's lower edge to the right of the words, never behind them. Flat planes, no
+   outlines, no gradients, no motion. Phones: the band grows so the arches sit below the words. */
+.ui3[data-skin="merlin"] .m-terrace, .ui3[data-skin="merlin"] .u3p .wp-g-door, .ui3[data-skin="merlin"] .w3 .pl3-first-art { display: none; }
+.ui3[data-skin="merlin"] .m-band > .m-band-head { display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 760px) { .ui3[data-skin="merlin"] .m-band > .m-band-head { gap: 6px; } }
+html:not([data-art]) :is(:root .ui3.ui3[data-skin="merlin"], :root .ui3[data-skin="merlin"] .ui3.ui3) { --m-bg: #fbf9f4; --m-bg-2: #f5f7f6; }
+html:not([data-art]) .ui3[data-skin="merlin"] .tp-main-page.u3p:has(.m-terrace) { overflow-x: clip; }
+html:not([data-art]) .ui3[data-skin="merlin"]:has(.m-terrace) .m-top { z-index: 2; background: #ecefed; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-band:has(> .m-terraced) { min-height: 0; justify-content: flex-start; padding: 24px 0 16px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-band > .m-terraced { display: flex; flex-direction: column; gap: 10px; max-width: none; padding-bottom: 16px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terraced > :not(.m-terrace) { position: relative; z-index: 1; max-width: min(720px, calc(100% - var(--t-w) - 62px)); }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terraced + * { margin-top: 12px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace { display: block; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace::before { content: ""; position: absolute; top: -100vh; bottom: 0; left: -100vw; right: -100vw; background: #ecefed; }
+html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace-arches { position: absolute; right: 22px; bottom: 0; width: var(--t-w); height: 96px; display: block; }
+/* Pipeline, nothing priced yet: Add a deal stands on the band, to the right of the arches. */
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl-head:has(.m-terraced) .pl-head-add { position: relative; z-index: 1; margin-bottom: 32px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl-head:has(.m-terraced) + * { margin-top: 16px; }
+@media (max-width: 760px) {
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-band:has(> .m-terraced) { padding: 16px 0 12px; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-band > .m-terraced { gap: 6px; padding-bottom: 56px; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-terraced > :not(.m-terrace) { max-width: 100%; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace-arches { right: -16px; width: calc(var(--t-w) * 40 / 96); height: 40px; }
+  /* Three arches on a phone: a fourth steps aside. */
+  html:not([data-art]) .ui3[data-skin="merlin"] .m-terrace-arches[data-n="4"] .m-terrace-arch:first-child { display: none; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl-head:has(.m-terraced) .pl-head-add { margin: 0 0 16px; }
+}
+/* Warm Paths, empty: terraces climbing to a door not open yet, then the story as quiet chips (nothing lit, no lime). */
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-garden { padding-top: 40px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-door { display: block; width: min(440px, 100% - 32px); margin: 0 0 16px; }
+/* The drawing there is Merlin's crystal ball (post/ball.tsx), at its own size. */
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-door.wp-g-ball { width: 160px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-door svg { display: block; width: 100%; height: auto; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { padding: 6px 16px 6px 32px; font: 500 var(--m-fs-14)/1.25 var(--m-f-text); color: #26352f; box-shadow: none;
+  background: radial-gradient(circle at 16px 50%, transparent 2.6px, #86938d 3px 4px, transparent 4.4px), #ecefed; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li.you { background: radial-gradient(circle at 16px 50%, #0b1d18 4px, transparent 4.4px), #ecefed; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 40px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { left: -40px; width: 40px; height: 1.5px; margin-top: -.72px; border-radius: 0; background: #86938d; }
+@media (max-width: 480px) {
+  html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li { font-size: var(--m-fs-12); padding: 6px 9px 6px 24px; background-position: -4px 50%, 0 0; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li { margin-left: 16px; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .u3p .wp-g-steps li + li::before { left: -14px; width: 14px; }
+}
+/* Pipeline, no deals yet: a bone panel, small steps at its left, the words beside them. */
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art) { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 24px; row-gap: 6px; align-items: center; padding: 24px 32px; border: 0; border-radius: 16px; background: #ecefed; }
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first-art { display: block; grid-column: 1; grid-row: 1 / span 3; align-self: center; }
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first-art svg { display: block; width: 96px; height: 64px; }
+html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art) > :not(.pl3-first-art) { grid-column: 2; }
+@media (max-width: 760px) {
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art) { grid-template-columns: 84px minmax(0, 1fr); column-gap: 16px; padding: 24px; align-items: start; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first-art { grid-row: 1 / span 2; align-self: start; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first-art svg { width: 84px; height: 56px; }
+  html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art) > .pl3-first-add { grid-column: 1 / -1; }
+}
+
+/* ===== Warm paths in three layers (rel20: GrowMap.tsx, GrowTile.tsx, company/sections/WarmLayers.tsx; grow.css, company.css) =====
+   A warm path is something Merlin found, so it is gold (Figma BG14), never a second hue. The layers differ by strength:
+   Connected on Merlin (2) is the strongest, solid deep gold; You know them (1) is gold with a gold-ink edge (gold alone
+   is 1.8:1 on paper, under the 3:1 an interface mark needs, BG15); Their line of sight (3) is the weakest, hollow and
+   dashed. "New this week" is an evergreen ring and the word "New", so it never rests on colour alone. Lime stays on actions. */
+.ui3[data-skin="merlin"] {
+  --wp-2: #7a540c;      /* gold ink: 6.7:1 on paper */
+  --wp-2-ink: #5c3f09;
+  --wp-1: #f2b63a;      /* gold */
+  --wp-1-edge: #8a5f0e; /* 5.4:1 on paper */
+  --wp-3: #8a5f0e;      /* the dashed outline of the weakest */
+  --wp-line: #c48a12;   /* a path drawn between two points */
+  --wp-new: #0b1d18;    /* new this week: the evergreen ring */
+}
+/* the map's company points */
+.ui3[data-skin="merlin"] .gm-co.l2 { fill: var(--wp-2); stroke: none; }
+.ui3[data-skin="merlin"] .gm-co.l1 { fill: var(--wp-1); stroke: var(--wp-1-edge); stroke-width: 1.5; }
+.ui3[data-skin="merlin"] .gm-co.l3 { fill: var(--m-panel); stroke: var(--wp-3); stroke-width: 2; stroke-dasharray: 3 2.4; }
+.ui3[data-skin="merlin"] .gm-co.target { stroke: var(--m-ink); stroke-width: 2.5; stroke-dasharray: none; }
+.ui3[data-skin="merlin"] .gm-co.two { fill: var(--wp-1); }
+.ui3[data-skin="merlin"] .gm-node:hover .gm-co.l2, .ui3[data-skin="merlin"] .gm-node:focus-visible .gm-co.l2 { fill: var(--wp-2-ink); }
+.ui3[data-skin="merlin"] .gm-node:hover .gm-co.l1, .ui3[data-skin="merlin"] .gm-node:focus-visible .gm-co.l1 { fill: #e0a42a; }
+.ui3[data-skin="merlin"] .gm-node:hover .gm-co.l3, .ui3[data-skin="merlin"] .gm-node:focus-visible .gm-co.l3 { fill: var(--m-gold-wash); }
+.ui3[data-skin="merlin"] .gm-node:hover .gm-co.two, .ui3[data-skin="merlin"] .gm-node:focus-visible .gm-co.two { fill: #e0a42a; }
+/* the map's lines: solid for the stronger paths, dashed for line of sight, dotted from you */
+.ui3[data-skin="merlin"] .gm-e0 { stroke: var(--wp-line); stroke-width: 1; stroke-dasharray: 1 5; opacity: .7; }
+.ui3[data-skin="merlin"] .gm-e2.hot { stroke: var(--wp-line); stroke-width: 1.8; }
+.ui3[data-skin="merlin"] .gm-e3 { stroke: var(--wp-line); stroke-width: 1.2; stroke-dasharray: 4 4; opacity: .8; }
+/* new this week: an evergreen ring, not a gold one, so it shows on gold points too */
+.ui3[data-skin="merlin"] .gm-ring { stroke: var(--wp-new); stroke-width: 2.5; }
+.ui3[data-skin="merlin"] .gm-legend i.new { border-color: var(--wp-new); }
+/* the legend, the lists' dots and Ways in's dot: the same three marks */
+.ui3[data-skin="merlin"] :is(.gm-legend i, .gm-dot, .wl-dot):is(.l1, .l2, .l3) { box-sizing: border-box; }
+.ui3[data-skin="merlin"] :is(.gm-legend i, .gm-dot, .wl-dot).l2 { background: var(--wp-2); border: 0; }
+.ui3[data-skin="merlin"] :is(.gm-legend i, .gm-dot, .wl-dot).l1 { background: var(--wp-1); border: 1.5px solid var(--wp-1-edge); }
+.ui3[data-skin="merlin"] :is(.gm-legend i, .gm-dot, .wl-dot).l3 { background: var(--m-panel); border: 2px dashed var(--wp-3); }
+.ui3[data-skin="merlin"] .gm-legend i.two, .ui3[data-skin="merlin"] .gm-dot.two { background: var(--wp-1); box-shadow: inset 0 0 0 1.5px var(--wp-1-edge); }
+/* the counts by layer: a solid, a gold and a dashed edge */
+.ui3[data-skin="merlin"] .gm-stats .gm-l2 { border-left: 4px solid var(--wp-2); }
+.ui3[data-skin="merlin"] .gm-stats .gm-l1 { border-left: 4px solid var(--wp-1); }
+.ui3[data-skin="merlin"] .gm-stats .gm-l3 { border-left: 4px dashed var(--wp-line); }
+.ui3[data-skin="merlin"] .gm-legend .gm-sight { background: var(--m-gold-wash); color: var(--m-gold-ink); }
+/* a company's Ways in: the layer's badge is a gold chip in the same three strengths, words in gold ink (6:1 on the wash) */
+.ui3[data-skin="merlin"] .wl-badge { padding: 2px 12px; border: 2px solid transparent; color: var(--m-gold-ink); }
+.ui3[data-skin="merlin"] .wl-badge.l2 { background: var(--m-gold-wash); border-color: var(--wp-2); }
+.ui3[data-skin="merlin"] .wl-badge.l1 { background: var(--m-gold-wash); border-color: var(--wp-1); }
+.ui3[data-skin="merlin"] .wl-badge.l3 { background: var(--m-panel); border-style: dashed; border-color: var(--wp-line); }
+.ui3[data-skin="merlin"] .wl-row[data-layer-row="2"] { box-shadow: inset 4px 0 0 var(--wp-2); }
+.ui3[data-skin="merlin"] .wl-row[data-layer-row="1"] { box-shadow: inset 4px 0 0 var(--wp-1); }
+.ui3[data-skin="merlin"] .wl-row[data-layer-row="3"] { border-left: 3px dashed var(--wp-line); }
+
+
+/* =====================================================================
+   The rest of the app under the brand (RN_SKIN, audit 2026-12-09).
+   What the older pages still drew in the old palette, brought into the
+   brand here so the switch stays one flag. Scoped to html[data-skin],
+   which the app sets for a member with the brand, so sheets, the
+   settings and credits pages and the record all follow.
+   ===================================================================== */
+
+/* The new look's shell tokens (app/post/shell/shell.css .tp-ui2), which the company record, rates and the shell's
+ * strips read: the brand's paper, lines and inks (after skin-legacy.css, which restates shell.css's own). */
+html[data-skin="merlin"] .tp-app.tp-ui2 {
+  --ws-ground: var(--m-bg, #fbf9f4);
+  --ws-line: #dde2df;
+  --ws-hair: #ecefed;
+  --ws-strong: #86938d;
+  --ws-ink: #0b1d18;
+  --ws-body: #26352f;
+  --ws-muted: #5b6a64;
+  --ws-mint: #e7ede8;
+  --ws-mint-line: #b9c7bf;
+  --ws-deep: #3f6b5a;
+  --ws-quiet: #ecefed;
+}
+
+/* Initials avatars and tiles: the old design's pastel tints (blue, lilac,
+   pink, butter, mint; model.ts tintOf and the pages' own TINTS) become the
+   brand's quiet grounds: evergreen wash, bone, sand and gold wash. "You" is
+   the evergreen. The tints are inline, so the brand's needs !important; a
+   tile drawn in the browser writes its tint as rgb(), so both forms match. */
+html[data-skin="merlin"] :is(.m-av, .ms2-av, .ms2-tile, .fy-av, .wp-av, .wp-tile, .fd-tile, .ms2-kind, .ct-tile, .pz-ini):is([style*="#dfe8f6" i], [style*="rgb(223, 232, 246)"], [style*="#e3e8f7" i], [style*="rgb(227, 232, 247)"], [style*="#ddf0f7" i], [style*="rgb(221, 240, 247)"], [style*="#dcefee" i], [style*="rgb(220, 239, 238)"], [style*="#e5f0e8" i], [style*="rgb(229, 240, 232)"], [style*="#e8f3ee" i], [style*="rgb(232, 243, 238)"]) { background: #e7ede8 !important; }
+html[data-skin="merlin"] .ui3 circle:is([fill="#dfe8f6" i], [fill="#e3e8f7" i], [fill="#ddf0f7" i], [fill="#dcefee" i], [fill="#e5f0e8" i], [fill="#e8f3ee" i]) { fill: #e7ede8; }
+html[data-skin="merlin"] :is(.m-av, .ms2-av, .ms2-tile, .fy-av, .wp-av, .wp-tile, .fd-tile, .ms2-kind, .ct-tile, .pz-ini):is([style*="#efe4f7" i], [style*="rgb(239, 228, 247)"], [style*="#f3e8f5" i], [style*="rgb(243, 232, 245)"], [style*="#eef1ef" i], [style*="rgb(238, 241, 239)"]) { background: #ecefed !important; }
+html[data-skin="merlin"] .ui3 circle:is([fill="#efe4f7" i], [fill="#f3e8f5" i], [fill="#eef1ef" i]) { fill: #ecefed; }
+html[data-skin="merlin"] :is(.m-av, .ms2-av, .ms2-tile, .fy-av, .wp-av, .wp-tile, .fd-tile, .ms2-kind, .ct-tile, .pz-ini):is([style*="#f6dfe3" i], [style*="rgb(246, 223, 227)"], [style*="#fbe3d6" i], [style*="rgb(251, 227, 214)"], [style*="#f1dccb" i], [style*="rgb(241, 220, 203)"]) { background: #fdf3dc !important; }
+html[data-skin="merlin"] .ui3 circle:is([fill="#f6dfe3" i], [fill="#fbe3d6" i], [fill="#f1dccb" i]) { fill: #fdf3dc; }
+html[data-skin="merlin"] :is(.m-av, .ms2-av, .ms2-tile, .fy-av, .wp-av, .wp-tile, .fd-tile, .ms2-kind, .ct-tile, .pz-ini):is([style*="#f7ecc9" i], [style*="rgb(247, 236, 201)"], [style*="#ffe7a8" i], [style*="rgb(255, 231, 168)"]) { background: #fdf3dc !important; }
+html[data-skin="merlin"] .ui3 circle:is([fill="#f7ecc9" i], [fill="#ffe7a8" i]) { fill: #fdf3dc; }
+html[data-skin="merlin"] .m-av:is([style*="#2f7a5f" i], [style*="rgb(47, 122, 95)"]) { background: #0b1d18 !important; color: #fbf9f4 !important; }
+html[data-skin="merlin"] .ui3 circle[fill="#2f7a5f" i] { fill: #0b1d18; }
+
+/* A card's label tab (ui3.css .m-eyebrow.tab): evergreen with paper words; the gold tab gold with evergreen words. */
+html[data-skin="merlin"] .ui3 .m-eyebrow.tab { background: #0b1d18; color: #fbf9f4; }
+html[data-skin="merlin"] .ui3 .m-eyebrow.tab:is(.gold, .am) { background: #f2b63a; color: #0b1d18; }
+
+/* The company record's next steps (ui3/company.css .cvn-n reads cobalt tokens by an older name). */
+:root .ui3[data-skin="merlin"] { --m-cobalt-wash: #e9efeb; --m-cobalt-ink: #3a5449; }
+
+/* Switches: on is the evergreen (connToggle.css, settings .st-sw); the knob's shadow in evergreen. */
+html[data-skin="merlin"] .ctg.on .ctg-track,
+html[data-skin="merlin"] .st-sw.on .st-sw-track { background: #0b1d18; }
+html[data-skin="merlin"] .ctg.pending .ctg-track { background: #3f6b5a; }
+html[data-skin="merlin"] .ctg-track span { box-shadow: 0 1px 2px rgba(11, 29, 24, 0.25); }
+html[data-skin="merlin"] .ctg:focus-visible { outline-color: #0b1d18; }
+
+/* Settings: done and added in sage ink (5.1:1 on the evergreen wash), the section on screen on the evergreen wash. */
+html[data-skin="merlin"] .st-wrap :is(button, a, input, select):focus-visible { outline-color: #0b1d18; }
+html[data-skin="merlin"] :is(.st-ticks span.on, .done > .st-dot) { background: #3f6b5a; }
+html[data-skin="merlin"] .st-pill.on { background: #e7ede8; color: #3f6b5a; }
+html[data-skin="merlin"] .st-sec.on { background: #e7ede8; color: #0b1d18; }
+html[data-skin="merlin"] :is(.st-flash > svg, .st-payoff-counts dd em, .st-fixed-c, .st-plan-l svg) { color: #3f6b5a; }
+/* A connection's tile: bone, evergreen letters (the app's own mark stays its own; only the pastel ground changes). */
+html[data-skin="merlin"] .st-tile { background: #ecefed; box-shadow: none; }
+html[data-skin="merlin"] .svc-letter { color: #0b1d18; }
+
+/* Credits: earned bars are data, not an action, so not lime: leaf (the supporting token for earned marks); spent stays evergreen. */
+html[data-skin="merlin"] :is(.cnu-be, .cnu-key-e) { background: #4e7f3f; border-color: #4e7f3f; }
+
+/* The record's "+1" earn mark: the earn wash (globals.css --earn-wash), evergreen words. */
+html[data-skin="merlin"] .co-earn { background: color-mix(in srgb, #c9f24d 30%, #ffffff); color: #0b1d18; }
+
+/* Messages: the screen's primary is lime with evergreen words; chips and tags on bone. */
+html[data-skin="merlin"] .ms2-btn-pine { background: #c9f24d; border-color: #c9f24d; color: #0b1d18; }
+html[data-skin="merlin"] .ms2-btn-pine:hover:not(:disabled) { background: #d5f56e; border-color: #d5f56e; }
+html[data-skin="merlin"] :is(.ms2-btn-on, .ms2-btn-mint) { border-color: #b9c7bf; }
+html[data-skin="merlin"] .ms2-btn-on { background: #e7ede8; }
+html[data-skin="merlin"] :is(.ms2-tag, .ms2-kind-plain) { background: #ecefed; }
+html[data-skin="merlin"] .ms2-earn { background: color-mix(in srgb, #c9f24d 30%, #ffffff); color: #0b1d18; }
+/* Settings' section icons carry their colour as an attribute (SettingsPage.tsx): body ink, evergreen when on. */
+html[data-skin="merlin"] .st-sec > svg { stroke: #26352f; }
+html[data-skin="merlin"] .st-sec.on > svg { stroke: #0b1d18; }
+
+/* =====================================================================
+   Brand pass 2026-12-11 (owner: "this seems to be leveraging our old brand identity"; Figma BG13-BG24).
+   ===================================================================== */
+
+/* ----- Supporting tokens (owner 2026-12-11: "more colour options ... not solely reliant on lime green").
+   Lime stays the one primary button per view and gold stays discovery. Each token below has one job, and each is
+   drawn from the brand's own illustration tones (BG16: daylight garden, stone, door light). Contrast (BG15) noted on
+   paper #FBF9F4 unless said. Listed in docs/brand.md. No purples; Tide is the one blue-green, for links and info. ----- */
+:root .ui3.ui3[data-skin="merlin"], :root .ui3[data-skin="merlin"] .ui3.ui3, html[data-skin="merlin"] {
+  --m-garden: #24503a;    /* selected and progress: a chosen chip or stage, a filled bar, a done mark. 8.7:1, paper on it 8.7:1 */
+  --m-leaf: #4e7f3f;      /* earned and positive marks: a dot, a chart bar, a tick. 4.5:1 (a mark needs 3:1) */
+  --m-leaf-wash: #eaeedb; /* the ground of an earned chip ("+1 credit", "New") and the green signal chips; garden words 7.8:1 */
+  --m-sand-wash: #f2e8ce; /* the ground of a warm neutral chip, the signal kind that is neither found (gold) nor earned (green) */
+  --m-sand-ink: #4b5a33;  /* words and dot on the sand wash, 6.1:1 */
+  --m-stone: #5e7a6e;     /* quiet data: a chart's other series, a cool chip's dot, an early pipeline stage. 4.4:1 */
+  /* The brand refresh (owner 2026-12-11, Figma "Brand refresh proposal" 14:2 and 15:2; docs/brand.md). Contrast on white. */
+  --m-quiet: #ecefed;       /* the secondary button and a quiet fill; evergreen words 15.1:1 */
+  --m-quiet-hover: #dde2df; /* the secondary button under the pointer */
+  --m-outline: #86938d;     /* a control's outline (input, check), 3.2:1 */
+  --m-tide: #1d6a7a;        /* links and info only, never a button fill. 6.2:1, 5.3:1 on its wash */
+  --m-tide-wash: #e3f0f2;
+  --m-ok: #1f6b45; --m-ok-wash: #e5f2ea;         /* success: done, confirmed, on file. 5.6:1 */
+  --m-warn: #8a4b00; --m-warn-wash: #fcf1dc;     /* warning: needs a look, ending soon, due today, low credits. 6.1:1 */
+  --m-danger: #b3261e; --m-danger-wash: #fcebe9; /* danger: errors, remove. 5.7:1 */
+}
+/* The earn button and coin (globals.css --earn) take the garden's light green, not lime: lime stays on the one primary. */
+html[data-skin="merlin"], html[data-skin="merlin"] .ui3 { --earn: #8db04b; }
+
+/* ----- Buttons (BG23, BG22; the brand refresh 2026-12-11): the one primary is lime; the secondary is a flat #ECEFED
+   fill with evergreen words, no outline ("over the beige"); corners 12. ----- */
+.ui3[data-skin="merlin"] .m-btn, html[data-skin="merlin"] .btn { border-radius: 12px; }
+.ui3[data-skin="merlin"] :is(.u3-acts .ws-add:not(.ws-add-phone), .u3p .tg .m-rowact .m-btn, .u3p .tg .m-btn-done, .m-rowact .m-btn) { border-radius: 12px; }
+.ui3[data-skin="merlin"] :is(.w3 .w3-host .btn, .w3-pr-doc .btn) { border-radius: 12px; }
+.ui3[data-skin="merlin"] .m-btn-secondary, html[data-skin="merlin"] .btn:not(.btn-pine, .btn-volt, .btn-primary, .btn-ghost) {
+  background: var(--m-quiet); border: 1px solid transparent; color: #0b1d18; box-shadow: none;
+}
+.ui3[data-skin="merlin"] .m-btn-secondary:hover, html[data-skin="merlin"] .btn:not(.btn-pine, .btn-volt, .btn-primary, .btn-ghost):hover:not(:disabled) { background: var(--m-quiet-hover); border-color: transparent; }
+/* A primary demoted to secondary because another lime button owns the view: the same flat secondary. */
+.ui3[data-skin="merlin"] :is(.u3-acts .ws-add, :is(.op, .m-rowact) .m-btn-primary, .u3p .nw-hacts .m-btn-primary) { background: var(--m-quiet); color: #0b1d18; box-shadow: none; }
+.ui3[data-skin="merlin"] :is(.u3-acts .ws-add, :is(.op, .m-rowact) .m-btn-primary, .u3p .nw-hacts .m-btn-primary):hover { background: var(--m-quiet-hover); }
+.ui3[data-skin="merlin"] :is(
+  .intro-ask .m-btn-primary,                                   /* every "Find X on LinkedIn" and its Copy, a row's action */
+  .u3p .wp-sum-acts .m-btn-primary,                            /* Warm Paths: the selected path's draft is the one (its locked companies' Open is lime only when it is the view's one: Warm.tsx LockedWays) */
+  .u3p .gt .gt-acts .m-btn-primary,                            /* Home: your map; the next step owns the view */
+  .u3p:has(.h-first .nm-acts .m-btn-primary) .nextmove .nm-acts .m-btn-primary,
+  .w3-gate .m-btn-primary,                                     /* Contracts: the plan gate; the page's own step is the one */
+  .tp-main:has(.pl3-first-add) .pl-head-add                    /* Pipeline, empty: the empty state's Add a deal is the one */
+), html[data-skin="merlin"] :is(
+  .intro-ask .btn.btn-pine, .rt-ask-form .btn.btn-pine, .al-d-acts .btn.btn-pine, .ui3 .w3 .al-d-acts .btn.btn-pine, .pz-bar .btn.btn-pine
+) { background: var(--m-quiet); color: #0b1d18; border: 1px solid transparent; box-shadow: none; }
+.ui3[data-skin="merlin"] :is(.intro-ask .m-btn-primary, .u3p .wp-sum-acts .m-btn-primary, .u3p .gt .gt-acts .m-btn-primary, .u3p:has(.h-first .nm-acts .m-btn-primary) .nextmove .nm-acts .m-btn-primary, .w3-gate .m-btn-primary, .tp-main:has(.pl3-first-add) .pl-head-add):hover,
+html[data-skin="merlin"] :is(.intro-ask .btn.btn-pine, .rt-ask-form .btn.btn-pine, .al-d-acts .btn.btn-pine, .ui3 .w3 .al-d-acts .btn.btn-pine, .pz-bar .btn.btn-pine):hover:not(:disabled) { background: var(--m-quiet-hover); border-color: transparent; }
+/* Cards are flat on light (BG22: one soft shadow, for raised panels only); controls carry no shadow. */
+.ui3[data-skin="merlin"] { --m-r-lg: 16px; }
+.ui3[data-skin="merlin"] .m-panel, .ui3[data-skin="merlin"] :is(.m-iconbtn, .m-search) { box-shadow: none; }
+.ui3[data-skin="merlin"] .m-sheet { border-radius: 20px; }
+.ui3[data-skin="merlin"] .m-seg button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--m-line-2); }
+
+/* ----- Counts and badges: gold is what Merlin found (a Crystal Ball count), evergreen words on it (8.9:1). ----- */
+.ui3[data-skin="merlin"] :is(.m-tabbar .bd, .u3-more-grid .m-badge, .m-nav-item .m-badge) { background: #f2b63a; color: #0b1d18; }
+
+/* ----- The gold label tab (BG23 "Fellow fractional"): gold marks what Merlin found as a line and gold ink, never a fill. ----- */
+html[data-skin="merlin"] .ui3 .m-eyebrow.tab:is(.gold, .am) { background: #fdf3dc; color: #7a540c; box-shadow: inset 0 0 0 1.5px #f2b63a; }
+
+/* ----- Lime only on the primary button: what used it as a fill on light takes the supporting tokens. ----- */
+/* earned: a "+1", an earn pill, "New" */
+html[data-skin="merlin"] :is(.rt-pill-earn, .cnu-delta-earned, .cnu-pill-earn, .cnu-rn-plus, .ag-pill-earn, .ag-tone-earn, .al-tag.new, .tp-new, .ws-pill-new,
+  .h2-since-earn, .h2-start em.earn, .h2-pill.volt, .pl2-pill.volt, .mv-add .plus1, .mv-find .plus1, .sg-plus, .su-gain, .ob-credits-bump, .am2-earn.on, .tp-delta.up,
+  .fd-volt, .h2-volt, .pl2-volt, .su-volt, .ag-volt, .st-volt, .ms2-earn, .co-earn) { background: var(--m-leaf-wash); border-color: var(--m-leaf-wash); color: var(--m-garden); }
+/* progress: a filled bar */
+html[data-skin="merlin"] :is(.am2-meter > span, .hm-gs-bar span, .tp-pm-bar.volt, .tp-meter-bar span, .tp-bar span, .cr-bar span, .tp-bm-bar span, .ys-bar span, .tp-hl-ret-met) { background: var(--m-garden); }
+/* done: a filled mark, paper tick */
+html[data-skin="merlin"] :is(.hm-gs-step.done .hm-gs-dot, .hm-gs-check, .nf-step-done .nf-step-m, .tp-step.done .tp-step-dot, .tp-check-nudge .tp-step-dot, .tp-flash-check, .am-done-check, .am2-done-big,
+  .pp-checks li[data-ok="true"] .pp-mark, .ys-check, .sg-step[data-done="true"] .sg-num, .cl-done) { background: var(--m-garden); border-color: var(--m-garden); color: #fbf9f4; }
+html[data-skin="merlin"] .cs-list li::before { background: var(--m-garden); }
+/* selected: a chosen chip, filter or stage */
+html[data-skin="merlin"] :is(.as-pick.on, .as-fn.on, .as-ai-app.on),
+html[data-skin="merlin"] .ui3 :is(.m-fchip[aria-pressed="true"], .w3 .cm3-chips .m-chip[aria-pressed="true"], .w3-pr-doc .p2-filter[aria-pressed="true"], .w3 .pl-ph-stages button[aria-pressed="true"]) { background: var(--m-garden); border-color: var(--m-garden); color: #fbf9f4; }
+html[data-skin="merlin"] .c2-drop[data-over="true"] { border-color: var(--m-garden); }
+/* the member's own mark on a chart ("you") */
+html[data-skin="merlin"] .ch-range-you { fill: var(--m-garden); }
+html[data-skin="merlin"] :is(.ch-keymark-you, .rt-medline-you) { background: var(--m-garden); }
+html[data-skin="merlin"] :is(.ch-range-mid) { fill: #93ab9f; }
+html[data-skin="merlin"] :is(.ch-keymark-mid) { background: #93ab9f; }
+/* the journey's next step: the garden's light wash, not a lime one */
+html[data-skin="merlin"] .ui3 .jr-step.now { background: color-mix(in srgb, var(--m-leaf-wash) 60%, var(--m-panel)); }
+html[data-skin="merlin"] .ui3 .jr-step.done.just { background: var(--m-leaf-wash); }
+
+/* ----- Crystal Ball's signal chips: brand tones only (no plum, no sky); the lime chip and "building" off lime. ----- */
+.ui3[data-skin="merlin"] .u3p {
+  --sg-gold-ink: #7a540c; --sg-gold-dot: #f2b63a;
+  --sg-moss-bg: var(--m-leaf-wash); --sg-moss-ink: var(--m-garden); --sg-moss-dot: var(--m-leaf);
+  --sg-lime-bg: var(--m-leaf-wash); --sg-lime-ink: var(--m-garden); --sg-lime-dot: #8db04b;
+  --sg-plum-bg: var(--m-sand-wash); --sg-plum-ink: var(--m-sand-ink); --sg-plum-dot: #8c7f35;
+  --sg-sky-bg: #e9efeb; --sg-sky-ink: #3a5449; --sg-sky-dot: var(--m-stone);
+  --sg-building-bg: var(--m-garden); --sg-building-ink: #fbf9f4;
+}
+/* Pipeline's stage accents: a walk from stone to garden, gold where a proposal is out (what Merlin found), no teal. */
+html[data-skin="merlin"] .ui3 .w3 .pl-col[data-col="reach"] { --stc: #93ab9f; }
+html[data-skin="merlin"] .ui3 .w3 .pl-col[data-col="sent"] { --stc: var(--m-stone); }
+html[data-skin="merlin"] .ui3 .w3 .pl-col[data-col="replied"] { --stc: var(--m-leaf); }
+html[data-skin="merlin"] .ui3 .w3 .pl-col[data-col="meeting"] { --stc: #c98a1e; }
+html[data-skin="merlin"] .ui3 .w3 .pl-col[data-col="won"] { --stc: var(--m-garden); }
+/* A graph's initials drawn with the old warm brown as an attribute (Network.tsx): evergreen. */
+.ui3[data-skin="merlin"] .u3p .nm-i[fill="#2a2218"] { fill: #0b1d18; }
+/* The account row's settings button on the evergreen sidebar: canopy, a hedge line. */
+.ui3[data-skin="merlin"] .m-gear { background: #10261f; border-color: #26453a; }
+.ui3[data-skin="merlin"] .m-gear:hover { background: #183329; }
+
+/* ----- One typeface (owner 2026-12-11: "no mono font anywhere"): code, keys and addresses in Plus Jakarta Sans,
+   figures lined up with tabular numerals. Young Serif stays on the wordmark only. ----- */
+html[data-skin="merlin"] :is(code, kbd, pre, samp, tt) { font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+
+/* ----- Fractions pictures and inputs on the older pages: the violets were never remapped (globals.css .fx), so a
+   flower or a dusk sky came out purple. Under the brand they take the night and stone tones (BG16). An input's edge is
+   the control outline #86938D, 3.2:1 on white and 3.0:1 on paper (BG15: 3:1 for an outline). ----- */
+html[data-skin="merlin"] { --line-input: #86938d; --violet: #356255; --violet-light: #93ab9f; --violet-dusk: #10261f; --violet-dusk-2: #213f35; }
+/* The live pulse beside a gold "new" dot (Crystal Ball): leaf, so gold and lime never touch (BG14). */
+:root .ui3.ui3[data-skin="merlin"] { --m-live: #4e7f3f; }
+
+/* ----- One chip and one logo tile across the app (owner audit 2026-12-11; docs/brand.md, corners 8 for chips). -----
+   A chip, a filter or a choice, on any page: 8px corners (--r-chip), Plus Jakarta Sans. A chosen one is the garden
+   with paper words (the "selected" rule above). Status pills (.pill, .m-pill, .u3-pill, a contract's state) stay round. */
+html[data-skin="merlin"], html[data-skin="merlin"] .ui3 { --r-chip: 8px; }
+html[data-skin="merlin"] :is(.chip, .ui3 .m-chip, .ui3 .m-chip.sm, .ui3 .m-fchip, .wb-chip, .st-chip, .rt-chip, .pz-chip, .ppl-chip, .pb-chip, .p2-chip, .ob-chip,
+  .nm-chip, .mv-chip, .ms2-chip, .hunt-chip, .fy-chip, .fr-chip, .fd-chip, .cy-chip, .sp-chip, .cv-chip, .ac-chip, .su-chip, .ys-chip, .al-chip, .w3-pr-doc .p2-filter) { border-radius: var(--r-chip); font-family: var(--m-f-text, inherit); }
+html[data-skin="merlin"] :is(.st-chip.on, .rt-chip.on, .ppl-chip.on, .fy-chip.on, .fd-chip.on, .su-chip.on, .ys-chip.chip-on, .pz-chip[aria-checked="true"], .hunt-chip[aria-pressed="true"], .al-chip[aria-pressed="true"], .ob-chip[aria-pressed="true"]) { background: var(--m-garden, #24503a); border-color: var(--m-garden, #24503a); color: #fbf9f4; }
+/* A company's tile, wherever it shows (CompanyLogo .logo, the new design's .m-logo, the pages' letter tiles): a square
+   with 22% corners at every size, a white ground and the brand's 1px line; a locked company the quiet fill with an ink lock. */
+html[data-skin="merlin"] :is(.logo, .ui3 .m-logo, .ui3 .w3 .pl-cohead .m-logo, .fd-tile, .wp-tile, .pz-ini, .ct-tile, .nw-ini, .ms2-tile) { border-radius: 22%; }
+html[data-skin="merlin"] .logo:not(.logo-locked) { background: #ffffff; border: 1px solid #dde2df; }
+html[data-skin="merlin"] .ui3 .m-logo:not(.locked) { background: #ffffff; box-shadow: inset 0 0 0 1px #dde2df; }
+html[data-skin="merlin"] .ui3 .m-logo > .logo { border: 0; border-radius: inherit; }
+html[data-skin="merlin"] :is(.logo.logo-locked, .ui3 .m-logo.locked, .wp-tile.locked) { background: #ecefed; color: #0b1d18; }
+/* ----- One lime button per view (owner screenshot audit 2026-12-11). The page's main action keeps lime; every other
+   primary on the same view takes the flat secondary. Each page names its owner; scripts/test-layout.mts counts lime
+   buttons per page at 1440 and 390. ----- */
+/* Home: the best move owns lime; with no best move, the journey's next step does. Sheets and dialogs keep their own. */
+.ui3[data-skin="merlin"] .lt-summary:has(.h-first:not(.empty) .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.h-first *, .m-sheet *, [role="dialog"] *),
+.ui3[data-skin="merlin"] .lt-summary:not(:has(.h-first:not(.empty) .m-btn-primary)):has(.jr-step .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.jr-step *, .m-sheet *, [role="dialog"] *),
+/* A company page: the record head's action (Draft a note) owns lime. */
+.ui3[data-skin="merlin"] main:has(.cv-h .m-btn-primary) :is(.m-btn-primary, .btn-pine, .btn-volt):not(.cv-h *, .m-sheet *, [role="dialog"] *),
+/* My Network with nothing connected yet: Connect your network owns lime, the map's Invite waits. */
+.ui3[data-skin="merlin"] main:has(.nw-empty-p .m-btn-primary) .gm-invite.m-btn-primary,
+/* Fractionals' referrals: the first referral's Take it (or Team up) owns lime; the rest of the list is bone. A strip's
+   next step above the page owns it when there is one. */
+html[data-skin="merlin"] .fy-lead ~ .fy-lead .btn-pine,
+html[data-skin="merlin"] main:has(.wb-strip .btn-pine) .fy-lead .btn-pine,
+/* Your seats with guesses: the first Confirm owns lime; the add row under the table waits. */
+.ui3[data-skin="merlin"] main:has(.sp-guess .btn-volt) :is(.btn-pine, .btn-volt):not(.sp-guess *, .m-sheet *, [role="dialog"] *) {
+  background: var(--m-quiet); color: #0b1d18; border-color: transparent; box-shadow: none;
+}
+/* A demoted legacy button keeps the secondary's line instead of lime's. */
+.ui3[data-skin="merlin"] :is(.btn-pine, .btn-volt).m-demoted, html[data-skin="merlin"] .btn.m-demoted { background: var(--m-quiet); color: #0b1d18; border: 1px solid transparent; box-shadow: none; }
+/* A toggle that is on is a selection, never a dark primary: the brand's selected garden (People's lead chips stay bone). */
+html[data-skin="merlin"] :is(.rt-kinds button.on, .wb-ask .wb-askchip[aria-pressed="true"]) { background: var(--m-garden, #24503a); border-color: var(--m-garden, #24503a); color: #fbf9f4; }
+html[data-skin="merlin"] .wb-askchip.ppl-lead { background: var(--m-quiet); border-color: transparent; color: #0b1d18; }
+html[data-skin="merlin"] .ms2-new.on { background: var(--m-quiet); border-color: #0b1d18; color: #0b1d18; }
+html[data-skin="merlin"] .wb-askchip.ppl-lead .ld-count > span { background: rgba(11, 29, 24, 0.1); }
+/* Primaries that were still evergreen fills (Messages' Send, the ask bar's go): lime, evergreen words. */
+html[data-skin="merlin"] :is(.ms2-send:not([aria-disabled="true"]), .ak-go.on:not(.m-btn)) { background: #c9f24d; border-color: #c9f24d; color: #0b1d18; }
+html[data-skin="merlin"] :is(.ms2-send:not([aria-disabled="true"]), .ak-go.on:not(.m-btn)):hover:not(:disabled) { background: #d5f56e; }
+/* Hiring now on a phone: the alert band holds the one lime button, so the floating Add what you know turns bone. */
+html[data-skin="merlin"] .tp-main:has(.hn-band-btn.btn-pine) .tp-fab { background: var(--m-quiet); color: #0b1d18; border: 1px solid transparent; box-shadow: 0 6px 18px rgba(11, 29, 24, 0.16); }
+
+/* =====================================================================
+   The brand refresh (owner 2026-12-11: "over the beige"; Figma "Brand refresh proposal" 14:2 and 15:2, docs/brand.md).
+   Cool neutrals (the tokens above), Tide for links and info, three states that each carry a word, and coral retired.
+   ===================================================================== */
+
+/* A selected filter: an evergreen fill, white words and a lime tick (lime as a mark on dark, never a fill on light). */
+html[data-skin="merlin"] :is(.as-pick.on, .as-fn.on, .as-ai-app.on),
+html[data-skin="merlin"] .ui3 :is(.m-fchip[aria-pressed="true"], .w3 .cm3-chips .m-chip[aria-pressed="true"], .w3-pr-doc .p2-filter[aria-pressed="true"], .w3 .pl-ph-stages button[aria-pressed="true"]),
+html[data-skin="merlin"] :is(.st-chip.on, .rt-chip.on, .ppl-chip.on, .fy-chip.on, .fd-chip.on, .su-chip.on, .ys-chip.chip-on, .pz-chip[aria-checked="true"], .hunt-chip[aria-pressed="true"], .al-chip[aria-pressed="true"], .ob-chip[aria-pressed="true"]),
+html[data-skin="merlin"] :is(.rt-kinds button.on, .wb-ask .wb-askchip[aria-pressed="true"]) { background: #0b1d18; border-color: #0b1d18; color: #ffffff; }
+html[data-skin="merlin"] .ui3 :is(.m-fchip[aria-pressed="true"], .w3-pr-doc .p2-filter[aria-pressed="true"])::before {
+  content: ""; flex: none; width: 9px; height: 5px; margin: -3px 1px 0 0; border-left: 2px solid #c9f24d; border-bottom: 2px solid #c9f24d; transform: rotate(-45deg);
+}
+
+/* Hiring now is discovery: a gold chip, gold ink on the gold wash (6.1:1), never coral and never white on gold. */
+html[data-skin="merlin"] :is(.chip-ember, .ws-pill-hot, .fy-hot, .ag-tone-ember, .nm-chip, .tp-cnt-live) { background: #fdf3dc; border-color: #fdf3dc; color: #7a540c; }
+html[data-skin="merlin"] .wp-chip-hot { background: #fdf3dc; border-color: #fdf3dc; color: #7a540c; }
+/* A count of what is new (the bell, a thread's unread count): gold with evergreen words (8.9:1), as the sidebar's counts. */
+html[data-skin="merlin"] :is(.ws-bell-n, .ms2-dot, .ms2-filter-n.hot) { background: #f2b63a; color: #0b1d18; }
+/* Crystal Ball's "nobody owns that work" kind took coral: it is information, so Tide on its wash. */
+.ui3[data-skin="merlin"] .u3p { --sg-coral-bg: #e3f0f2; --sg-coral-ink: #1d6a7a; --sg-coral-dot: #1d6a7a; --sg-strong-ink: #ffffff; --sg-early-line: #86938d; --sg-tip-ink: #ffffff; }
+
+/* States, each with its word beside it. Warnings (a low balance, due today, needs a look) take the warning ink; the old
+   ember ink, now the danger red (globals.css), stays on errors. */
+html[data-skin="merlin"] :is(.st-pill.warn, .pp-warn, .pp-count-warn, .mn-warn, .pl-due, .tp-credpop-n.low, .cr-low, .tp-rsheet-bal.low b, .cnu-big.cnu-low,
+  .ws-hacts .tp-credits.low .tp-credits-n, .tp-app .tp-top .tp-credits.low .tp-credits-cap, .sd-tag-held) { color: #8a4b00; }
+html[data-skin="merlin"] .st-pill.warn { background: #fcf1dc; }
+html[data-skin="merlin"] .tp-app .tp-top .tp-credits.low { border-color: #8a4b00; }
+/* The hiring count while another holds the gold (post.css .tp-cnt-quiet): a gold outline, gold ink. */
+html[data-skin="merlin"] .tp-cnt-quiet { border-color: #f2b63a; color: #7a540c; }
+/* Pipeline's due and overdue marks (work.css --w-hot): the warning pair, not coral. */
+html[data-skin="merlin"] .ui3 .w3 { --w-hot: #8a4b00; --w-hot-wash: #fcf1dc; }

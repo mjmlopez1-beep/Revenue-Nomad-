@@ -1,0 +1,1044 @@
+/* Plans (app/post/Billing.tsx): the plans sheet, Plan and billing, the trial banner, a line at a limit. Pine and white, volt for the one action; never ember. */
+
+/* ---------- Free against Pro ---------- */
+.bl-compare {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.bl-compare th,
+.bl-compare td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.bl-compare thead th {
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.bl-compare thead th.on {
+  color: var(--pine);
+}
+.bl-compare tbody th {
+  width: 34%;
+  font-weight: 600;
+  color: var(--ink);
+}
+.bl-compare td {
+  color: var(--body-ink);
+}
+.bl-compare td.bl-pro {
+  color: var(--ink);
+  font-weight: 600;
+}
+.bl-compare tbody tr:last-child th,
+.bl-compare tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ---------- the plans sheet ---------- */
+/* Three plan cards side by side need the room (UX-2): at 600px each card ran past the dialog's bottom edge and cut its
+   button. Wide enough that every plan's button is on screen when the dialog opens, at 1350x896 and at 1280x720. */
+@media (min-width: 960px) {
+  .tp-sheet-wrap .tp-sheet.bl-sheet {
+    width: min(960px, 100%);
+    max-height: min(860px, 94vh);
+  }
+}
+.bl-sheet-in {
+  display: grid;
+  gap: 14px;
+}
+.bl-lead {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  color: var(--ink);
+}
+.bl-value {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--pine);
+}
+.bl-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.bl-plan {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.bl-plan-year {
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+.bl-plan-tag {
+  position: absolute;
+  top: -10px;
+  left: 14px;
+  padding: 1px 8px;
+  border-radius: var(--r-chip);
+  background: var(--pine);
+  color: #fff;
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  font-weight: 700;
+}
+.bl-plan-h {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.bl-plan-price {
+  font-size: var(--m-fs-28);
+  line-height: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.bl-plan-price span {
+  font-size: var(--m-fs-14);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.bl-plan-sub {
+  min-height: 40px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.bl-plan-btn {
+  margin-top: 8px;
+  width: 100%;
+}
+.bl-code {
+  font-size: var(--m-fs-14);
+}
+.bl-code-l {
+  display: grid;
+  grid-template-columns: auto minmax(0, 220px);
+  align-items: center;
+  gap: 4px 10px;
+  font-weight: 600;
+}
+.bl-code-in {
+  text-transform: uppercase;
+}
+.bl-code-hint {
+  grid-column: 1 / -1;
+  font-weight: 400;
+  color: var(--muted);
+}
+/* The survey code the member arrived with, applied for them at checkout. */
+.bl-code-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 600;
+  color: var(--pine);
+}
+/* The trial's value receipt (its last 3 days): what it gave them so far. */
+.bl-receipt {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: var(--m-fs-14);
+  line-height: 22px;
+}
+.bl-topup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+}
+.bl-topup.on {
+  background: var(--volt-soft);
+  border-color: transparent;
+}
+.bl-topup-t {
+  flex: 1 1 220px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.bl-topup-t strong {
+  color: var(--ink);
+}
+.bl-sheet-in .bl-compare {
+  margin-top: 0;
+}
+.bl-sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+/* ---------- the trial banner ---------- */
+.tp-strip.bl-banner {
+  border-color: var(--pine-14);
+  background: var(--volt-soft);
+}
+.bl-banner-tag,
+.bl-note-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--r-chip);
+  background: var(--pine);
+  color: #fff;
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  font-weight: 700;
+}
+
+/* ---------- a line at a limit ---------- */
+.bl-note {
+  display: flex;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.bl-note-t {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.bl-wall {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Pilot metrics' billing panel ---------- */
+.tp-pm-bill {
+  margin: 4px 0 12px;
+}
+
+/* ---------- Plan and billing ---------- */
+.bl-status {
+  display: flex;
+  align-items: center;
+  gap: 12px 20px;
+}
+.bl-status-t {
+  flex: 1;
+  min-width: 0;
+}
+.bl-status-trial,
+.bl-status-pro {
+  border-color: var(--pine-14);
+}
+.bl-status-h {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--m-fs-20);
+  line-height: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.bl-days {
+  padding: 2px 8px;
+  border-radius: var(--r-chip);
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.bl-status-p {
+  max-width: 640px;
+  margin-top: 4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.bl-status-acts,
+.bl-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bl-acts {
+  margin-top: 12px;
+}
+.bl-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--volt-ink);
+}
+
+@media (max-width: 767px) {
+  .bl-plans {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .bl-plan-sub {
+    min-height: 0;
+  }
+  .bl-status {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .bl-status-acts .btn,
+  .bl-acts .btn,
+  .bl-plan-btn {
+    min-height: 44px;
+  }
+  /* Phones: the line, then its button beside the X. The tag would only crowd it. */
+  .tp-strip.bl-banner {
+    flex-wrap: wrap;
+    padding: 8px 6px 8px 14px;
+  }
+  .bl-banner .bl-banner-tag {
+    display: none;
+  }
+  .bl-banner .tp-strip-t {
+    flex: 1 1 calc(100% - 48px);
+    order: 0;
+  }
+  .bl-banner > .tp-iconbtn {
+    order: 1;
+    align-self: flex-start;
+  }
+  .bl-banner .tp-strip-acts {
+    order: 2;
+  }
+  .bl-note {
+    flex-wrap: wrap;
+  }
+  /* The table stacks: each row is its label, then Free and Pro side by side. */
+  .bl-compare thead {
+    display: none;
+  }
+  .bl-compare tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .bl-compare tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .bl-compare tbody th {
+    grid-column: 1 / -1;
+    width: auto;
+    padding: 0 0 4px;
+    border: 0;
+  }
+  .bl-compare td {
+    padding: 0 8px 0 0;
+    border: 0;
+  }
+  .bl-compare td::before {
+    content: attr(data-cap);
+    display: block;
+    font-size: var(--m-fs-12);
+    line-height: 16px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+}
+
+/* ---------- Pro, marked where it sits (ProTag, ProLock, ProRow) ---------- */
+/* On Free a lock and "Pro"; in the trial "Pro · in your trial", in volt's soft tone. Never ember. */
+.bl-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--r-chip);
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.bl-tag-lock {
+  background: var(--pine);
+  color: #fff;
+}
+.bl-tag-trial {
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+  box-shadow: inset 0 0 0 1px rgba(11, 107, 69, 0.18);
+}
+.bl-note-tag.bl-tag-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bl-note-trial {
+  border-color: rgba(11, 107, 69, 0.18);
+  background: var(--volt-soft);
+}
+.bl-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--pine-14);
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+  color: var(--pine);
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  transition: background var(--t);
+}
+.bl-lock:hover {
+  background: var(--pine-8);
+}
+.bl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+}
+.bl-row-t {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.bl-row-h {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.bl-row-d {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--body-ink);
+}
+.bl-row.locked .bl-row-h {
+  color: var(--muted);
+}
+/* Buttons that carry a tag ("Save this view" with Pro): the tag sits after the words. */
+.tp-savebtn .bl-tag,
+.hunt-vsave .bl-tag {
+  margin-left: 2px;
+}
+/* The plans sheet: when the first charge comes, bought during the trial. */
+.bl-charge {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+}
+.bl-charge svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+/* ---------- the top bar's way in (PlanPill) ---------- */
+/* On pine: outlined in white like the credits, Upgrade in volt. The trial's last 3 days fill it. */
+.tp-plan {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 36px;
+  padding: 0 4px 0 11px;
+  border-radius: var(--r-btn);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background var(--t), border-color var(--t);
+}
+button.tp-plan:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.tp-plan-go {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: rgba(46, 229, 157, 0.14);
+  color: var(--volt);
+  font-weight: 700;
+}
+/* The trial's last days: Upgrade is the pine primary (volt is for earning only). */
+.tp-plan-trial.end {
+  border-color: var(--pine);
+}
+.tp-plan-trial.end .tp-plan-go {
+  background: var(--pine);
+  color: #fff;
+}
+.tp-plan-free {
+  padding: 0 12px;
+  border-color: var(--volt);
+  color: var(--volt);
+  font-weight: 700;
+}
+.tp-plan-pro {
+  height: 24px;
+  padding: 0 8px;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: none;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+/* Phones: one short chip. */
+.tp-plan-phone {
+  height: 32px;
+  padding: 0 10px;
+  border-color: rgba(46, 229, 157, 0.55);
+  color: var(--volt);
+  font-weight: 700;
+}
+.tp-plan-trial.end.tp-plan-phone {
+  background: var(--pine);
+  color: #fff;
+}
+/* Desktop under 1180px: the trial's words go, Upgrade stays (the days are in its title and spoken name). */
+@media (max-width: 1179px) {
+  .tp-top:not(.tp-top-phone) .tp-plan-trial .tp-plan-t {
+    display: none;
+  }
+  .tp-top:not(.tp-top-phone) .tp-plan-trial {
+    padding-left: 4px;
+  }
+}
+/* The account menu's first item, Upgrade to Pro. */
+.tp-menu-item.tp-menu-up {
+  color: var(--volt-ink);
+  font-weight: 700;
+}
+.tp-menu-item.tp-menu-up:hover,
+.tp-menu-item.tp-menu-up:focus-visible {
+  background: var(--volt-soft);
+}
+
+/* ---------- the benchmarks, locked on Free ---------- */
+/* No real range reaches a Free member: the blurred figure is a placeholder. */
+.bm-range-lock {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--pine);
+}
+.bm-range-lock:hover {
+  background: var(--pine-8);
+}
+.bm-range-fake {
+  filter: blur(4px);
+  color: var(--muted);
+  user-select: none;
+}
+.bm-chip-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.bm-tools-locked .tp-flabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Slack's alerts on Free: the Pro ones in place, their words quieter, a lock where the switch was. */
+.in-alert.locked .in-alert-h {
+  color: var(--muted);
+}
+.in-alert-h .bl-tag {
+  margin-left: 4px;
+}
+@media (max-width: 767px) {
+  .bl-row {
+    flex-wrap: wrap;
+  }
+}
+/*
+ * Phones with the Upgrade chip: the credits word gives way to the coin (as it does under 340px
+ * without the chip), never to a bare number, so the menu fits at 390. The day's unlock limit
+ * ("25 unlocks left today") leaves the bar too: the record's unlock line says it where unlocking
+ * happens, and the pill's spoken name and title still carry it. Under 370px the chip gives way instead,
+ * and so it does to the Messages button while something is unread (Upgrade stays first in the menu).
+ */
+@media (min-width: 370px) and (max-width: 459px) {
+  .tp-top-phone:has(.tp-plan) .tp-credits-l,
+  .tp-top-phone:has(.tp-plan) .tp-credits-cap,
+  .tp-top-phone:has(.tp-msgbtn) .tp-plan-phone {
+    display: none;
+  }
+  .tp-top-phone:has(.tp-plan) .tp-credits-i {
+    display: inline-flex;
+    opacity: 0.8;
+  }
+  .tp-top-phone:has(.tp-plan) .tp-credits {
+    gap: 4px;
+    padding: 0 9px;
+  }
+  .tp-plan-phone {
+    padding: 0 8px;
+    font-size: var(--m-fs-14);
+  }
+}
+/* The benchmarks' note sits over the client-size chips: room between them. */
+.bm-page .bl-note {
+  margin-bottom: 14px;
+}
+.tp-plan-short {
+  display: none;
+}
+@media (max-width: 384px) {
+  .tp-plan-phone .tp-plan-long {
+    display: none;
+  }
+  .tp-plan-phone .tp-plan-short {
+    display: inline;
+  }
+}
+@media (max-width: 369px) {
+  .tp-top-phone .tp-plan-phone {
+    display: none;
+  }
+}
+
+/* [ux ws3] In the trial, where Pro is in use (Rates, Integrations): a quiet "Pro" tag, no box and no Keep Pro. */
+.bl-quiet {
+  margin: 0 0 12px;
+}
+
+/* Pictures (Fractions, quiet): the Nomad knocking beside Keep Pro in a trial's last days, and The keep in the plans sheet once on Pro. */
+.bl-status-acts {
+  align-items: center;
+}
+.bl-status-art {
+  flex: none;
+}
+/* The Pro welcome's scene: as wide as the sheet's text up to 400px, never over 225px tall, on a hairline card. */
+.bl-welcome-art {
+  width: min(100%, 400px);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+.tp-phone .bl-status-art {
+  display: none;
+}
+
+/* ---------- the Pro welcome on Home (Billing.tsx ProWelcome): once, The keep beside the words ---------- */
+.bl-hello {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.bl-hello-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+}
+.bl-hello-t {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.bl-hello-h {
+  margin: 0;
+  font-size: var(--m-fs-20);
+  line-height: 26px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.bl-hello-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.bl-hello-list b {
+  color: var(--ink);
+}
+.bl-hello-acts {
+  display: flex;
+  margin-top: 2px;
+}
+@media (max-width: 899px) {
+  .bl-hello {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px;
+  }
+  .bl-hello-art {
+    max-width: 320px;
+  }
+}
+
+/* AI usage this month: a percentage only (Billing.tsx AiUsageCard). */
+.bl-ai-meter {
+  height: 8px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.bl-ai-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pine);
+}
+.bl-ai-line {
+  margin-top: 8px;
+}
+
+/* ---------- the plan pill on the light top bar ---------- */
+/* Beside the credits, in their colors. Upgrade is pine (it buys), never volt (volt is for earning). */
+.tp-app .tp-top .tp-plan {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--body-ink);
+}
+.tp-app .tp-top button.tp-plan:hover {
+  background: var(--surface-2);
+}
+.tp-app .tp-top .tp-plan-go {
+  background: var(--pine-8);
+  color: var(--pine);
+}
+.tp-app .tp-top .tp-plan-trial.end {
+  border-color: var(--pine);
+}
+.tp-app .tp-top .tp-plan-trial.end .tp-plan-go,
+.tp-app .tp-top .tp-plan-trial.end.tp-plan-phone {
+  background: var(--pine);
+  color: #fff;
+}
+.tp-app .tp-top .tp-plan-free,
+.tp-app .tp-top .tp-plan-phone {
+  border-color: var(--pine);
+  color: var(--pine);
+}
+
+/* ---------- the Pro welcome's line ---------- */
+.bl-hello-story {
+  margin: 0;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  color: var(--body-ink);
+}
+
+/* ---------- Home: the trial's last days, as a loss (TrialSummaryCard) ---------- */
+.bl-sum {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--pine-14);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.bl-sum-t {
+  flex: 1;
+  min-width: 0;
+}
+.bl-sum-h {
+  margin: 0 0 4px;
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  color: var(--ink);
+}
+.bl-sum-p {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.bl-sum-p + .bl-sum-p {
+  margin-top: 2px;
+}
+@media (max-width: 599px) {
+  .bl-sum {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ---------- out of credits: three ways in one line (GetCredits, the 0-credit nudge) ---------- */
+.bl-get,
+.nudge-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.nudge-choices {
+  flex: none;
+}
+.tp-uc-fair {
+  display: block;
+  margin-top: 6px;
+}
+
+/* ---------- three plans (PlanCards): Free, Pro, Close ---------- */
+.bl-interval {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.bl-plans.bl-plans-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bl-plan-lead {
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+.bl-plan.mine {
+  background: var(--surface-2);
+}
+.bl-plan-note {
+  margin: 8px 0 0;
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+}
+.bl-compare-3 .bl-close {
+  font-weight: 600;
+}
+@media (max-width: 767px) {
+  .bl-plans.bl-plans-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Under Close: what it does, then the proposal pack in smaller words. */
+.bl-plan-ai {
+  margin: 6px 0 0;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+}
+.bl-plan-pack {
+  margin-top: 2px;
+  font-size: var(--m-fs-12);
+}
+/* In the trial (which is Close): what Pro leaves out, under the Pro card's line. */
+.bl-plan-out {
+  margin: 8px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--body-ink);
+}
+.bl-plan-out-h {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+.bl-plan-out ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.bl-plan-out li + li {
+  margin-top: 2px;
+}
+
+/* Three cards side by side: a long button label wraps inside its card instead of running past it. */
+.bl-plans-3 .bl-plan-btn {
+  white-space: normal;
+  min-width: 0;
+}
+/* On a phone at 0 credits the three choices wrap under the line instead of running off the screen. */
+.tp-phone .nudge.nudge-credits {
+  flex-wrap: wrap;
+  padding: 8px 12px;
+}
+.tp-phone .nudge.nudge-credits .nudge-choices {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/*
+ * Phones: the three-plan comparison (CompareTable, .bl-compare-3) stacks each row as its label,
+ * then three labelled lines, Free, Pro and Close, each its name then its value. Two columns
+ * would put Close under Free.
+ */
+@media (max-width: 767px) {
+  .bl-compare-3 tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .bl-compare-3 td {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: baseline;
+    padding: 0;
+  }
+  .bl-compare-3 td::before {
+    line-height: 20px;
+  }
+  /* A plan's tag sits in the card's own flow on a phone, above its name, so it never covers the text above the card. */
+  .bl-plans-3 .bl-plan-tag {
+    position: static;
+    justify-self: start;
+    margin: 0 0 6px;
+  }
+}
+
+/* Phones: the top bar's Upgrade pill and the plan interval chips are 44px targets. */
+@media (max-width: 767px) {
+  .tp-plan-phone,
+  .tp-top-phone .tp-plan {
+    min-height: 44px;
+  }
+  .bl-interval .chip {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+}
+
+/* A payment that didn't go through (PaymentBanner, PlanView.payFailed): one line over every page, and in Plan and billing. */
+.tp-strip.bl-banner-pay {
+  margin: 8px 16px 0;
+  border-color: var(--ember);
+  background: var(--surface);
+}
+.bl-banner-pay .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bl-status-fail {
+  color: var(--ember-ink);
+}
+@media (max-width: 640px) {
+  .tp-strip.bl-banner-pay {
+    flex-wrap: wrap;
+    margin: 8px 12px 0;
+  }
+}
+/* The confirm step before a move between Pro and Close (PlanCards). */
+.bl-tierask {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.bl-tierask p {
+  margin: 0 0 10px;
+}
+
+/* The beta price (PlanView.beta, lib/billing/rules.ts betaLine): said before checkout, under the card's price and over the cards. */
+.bl-beta {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 0 0 10px;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+}
+.bl-plan-beta {
+  margin: 2px 0 6px;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+}
+
+/* What is coming, named once under the plan table (rowsLive leaves those rows out). */
+.bl-compare-soon {
+  margin: 10px 0 0;
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+}
+
+/* See Pro on the plan card: the Pro card it went to lights up for a moment. */
+.bl-plan-flash {
+  animation: bl-plan-flash 1.8s ease-out;
+}
+@keyframes bl-plan-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 4px var(--volt, #d4ff3a);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-plan-flash {
+    animation: none;
+    outline: 3px solid var(--pine);
+    outline-offset: 2px;
+  }
+}

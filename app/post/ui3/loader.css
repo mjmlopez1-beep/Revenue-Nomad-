@@ -1,0 +1,4 @@
+/* The new design's wait (parts.tsx Wait) is the app's one (post/states.tsx Loading): the page's shape in bones (post/bones.css). */
+/* `big`: a page's own first load fills the page, so the frame stays put when the content lands. */
+.ui3 .u3-wait.big { min-height: calc(100vh - 160px); min-height: calc(100dvh - 160px); }
+@media (max-width: 760px) { .ui3 .u3-wait.big { min-height: calc(100dvh - 140px); } }

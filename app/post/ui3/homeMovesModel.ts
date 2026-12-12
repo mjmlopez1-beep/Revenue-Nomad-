@@ -1,0 +1,65 @@
+/**
+ * Home's first move, the rules (HomeMoves.tsx draws it): which of today's moves Home leads with, and the one
+ * action it offers when no company fits yet. Pure, so the checks run it (scripts/test-phase3a.mts).
+ */
+import type { Me } from "@/lib/tableTypes";
+import type { RadarRow } from "@/lib/radar/types";
+import type { Move } from "@/lib/moves";
+import { noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { planKind, proOpensUsed } from "../display";
+
+/**
+ * The trial at its daily cap, in the one sentence every page says it in (team a100gate's shared cap words; kept local
+ * here, word for word, so Home's first move never waits on it).
+ */
+export const trialCapLine = (of: number = TRIAL_OPENS_DAILY) => `Today's ${of} free opens are used. More open tomorrow.`;
+/** The trial's opens for today are all used: a locked company does not open until tomorrow. */
+export const trialCapped = (me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">>) => planKind(me) === "trial" && proOpensUsed(me);
+
+/** A move's company as Home holds it, when it does: a seat of the member's own there makes it their client. */
+type WithRec = { i?: { c: { engagements?: readonly { yours?: boolean }[] } } };
+
+/**
+ * The move Home leads with: the best one Merlin can draft a note for, else the best one (today's moves are best first).
+ * Never the member's own client, a company where they hold or held a seat (features audit F14). At the trial's daily
+ * cap, a move that needs no open leads; with none, the first move still shows and says the cap (trialCapLine).
+ */
+export function leadMove<T extends { m: Move; w: { row: RadarRow } } & WithRec>(list: readonly T[], me: Me): T | null {
+  const theirs = list.filter((x) => !(x.i?.c.engagements ?? []).some((e) => e.yours));
+  // A note that can go leads (QA audit FUNC-1: the best move opened a note with no email on file): one whose person has an
+  // address on file, or that needs none (a message on Merlin, a reply to a posting). Then any note Merlin can draft, then the best.
+  const best = (xs: readonly T[]) => xs.find((x) => noteReach(noteFacts(x.m, x.w.row, me), x.m) === "ready") ?? xs.find((x) => !!noteFacts(x.m, x.w.row, me)) ?? xs[0] ?? null;
+  if (trialCapped(me)) return best(theirs.filter((x) => !x.m.hidden)) ?? best(theirs);
+  return best(theirs);
+}
+
+/**
+ * Can this drafted note go to someone as it stands? "ready": the person's address is on file for the member, or the note
+ * needs none (a message on Merlin, a reply to an open role's posting). "locked": their email is on Merlin, 1 credit to
+ * see. "none": no email on file. Null: nothing is drafted. `own`: an address the member's own files have for them
+ * (app/post/recipient.ts), where the page looked it up.
+ */
+export type NoteReach = "ready" | "locked" | "none";
+export function noteReach(f: NoteFacts | null, m: Pick<Move, "do" | "way">, own?: string | null): NoteReach | null {
+  if (!f) return null;
+  if (!f.to || f.to.email || own) return "ready";
+  if (m.do === "holderMessage") return "ready";
+  return m.way.kind === "buyer" && m.way.email === "locked" ? "locked" : "none";
+}
+/** The main button of a note that has nowhere to go yet: the honest next step, and why. */
+export function findEmailWords(first: string, reach: "locked" | "none"): { label: string; why: string } {
+  const who = first.trim() || "them";
+  return reach === "locked"
+    ? { label: `See ${who === "them" ? "their" : `${who}'s`} email`, why: `${who === "them" ? "Their" : `${who}'s`} email is on Merlin, 1 credit to see.` }
+    : { label: `Find ${who === "them" ? "their" : `${who}'s`} email`, why: `No email yet for ${who}. Your note is drafted.` };
+}
+
+/** The one action that creates value when no company fits yet: the first Getting started step not done of these three. */
+export function emptyAction(steps: readonly { key: string; done: boolean }[]): { key: "seat" | "icp" | "alert"; label: string; line: string } {
+  const done = (k: string) => !!steps.find((x) => x.key === k)?.done;
+  if (!done("seat")) return { key: "seat", label: "Add a seat you held", line: "Each seat you add is a way in, and earns credits." };
+  if (!done("icp")) return { key: "icp", label: "Set your ideal client", line: "Say who you sell to and Merlin looks again with it." };
+  return { key: "alert", label: "Save a list with an alert", line: "Merlin tells you the day a company on it starts hiring." };
+}
+

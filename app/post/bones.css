@@ -1,0 +1,194 @@
+/* =====================================================================
+   Bones (bones.tsx): the page's own shape while its data is on its way.
+   Soft bars on the page's ground and on white cards, one light sweep
+   moving left to right over the whole region. Sizes on the 8px grid.
+   ===================================================================== */
+.bn {
+  --bn-1: var(--m-bone, #ebe5d8);
+  --bn-2: var(--m-bone-2, #f1ece1);
+  --bn-line: var(--m-line, #dfd9ca);
+  --bn-hair: var(--m-bg-2, #f3efe6);
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+}
+/*
+ * The sweep: one band of light moving left to right across the window, seen only on the bones. Each bone paints the
+ * same band at the window's own coordinates (background-attachment: fixed), so every bone on the page moves as one.
+ */
+.bn-b {
+  background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.7) 50%, rgba(255, 255, 255, 0) 100%);
+  background-repeat: no-repeat;
+  background-size: 360px 100vh;
+  background-attachment: fixed;
+  background-position: -360px 0;
+  animation: bn-sweep 1.7s linear infinite;
+}
+@keyframes bn-sweep {
+  to { background-position: calc(100vw + 360px) 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bn-b { animation: none; background-image: none; }
+}
+
+.bn-b {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: 12px;
+  border-radius: 6px;
+  background-color: var(--bn-1);
+}
+.bn-b.bn-soft { background-color: var(--bn-2); }
+.bn-b.bn-pill { border-radius: 999px; }
+.bn-b.bn-circle { border-radius: 50%; }
+.bn-b.bn-logo { border-radius: 12px; }
+
+.bn-shape { display: grid; gap: 24px; min-width: 0; }
+.bn-shape > * { min-width: 0; }
+.bn-card {
+  background: var(--m-panel, #fff);
+  border: 1px solid var(--bn-line);
+  border-radius: var(--m-r-lg, 16px);
+  overflow: hidden;
+}
+.bn-pad { display: grid; gap: 16px; padding: 24px; justify-items: start; }
+.bn-stack { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.bn-two { display: grid; gap: 8px; min-width: 0; align-content: center; }
+.bn-pair { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.bn-lines { display: grid; gap: 10px; width: 100%; min-width: 0; }
+.bn-end { margin-left: auto; }
+.bn-rowhead { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.bn-split { display: flex; gap: 16px; align-items: center; width: 100%; }
+
+/* The page's name above the bones, where the page that draws its own is not here yet. */
+.bn-head { display: grid; gap: 12px; padding: 24px 0; }
+.bn-head .bn-title {
+  margin: 0;
+  font-family: var(--m-f-display, inherit);
+  font-weight: 500;
+  font-size: var(--m-fs-28);
+  line-height: 36px;
+  letter-spacing: -0.015em;
+  color: var(--m-ink, #0b1d18);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bn-head-home { padding: 32px 0 24px; }
+
+/* The row of filters: four pills, and one wide pill at the right. */
+.bn-pillrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.bn-pill-wide { margin-left: auto; }
+
+/* A table: a header row, then rows of 60px. */
+.bn-tr {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 2.4fr) minmax(0, 1.4fr) minmax(0, 1.8fr) minmax(0, 1.3fr) minmax(0, 0.9fr) 84px;
+  gap: 0 24px;
+  align-items: center;
+  height: 60px;
+  padding: 0 24px;
+  border-top: 1px solid var(--bn-hair);
+}
+.bn-tr.bn-th { height: 48px; border-top: 0; border-bottom: 1px solid var(--bn-line); }
+.bn-tr.bn-th + .bn-tr { border-top: 0; }
+
+/* Cards in a grid. */
+.bn-grid { display: grid; grid-template-columns: repeat(var(--bn-n, 3), minmax(0, 1fr)); gap: 16px; }
+.bn-tile { display: grid; gap: 16px; padding: 24px; min-height: 200px; align-content: start; justify-items: start; }
+
+/* A list of row cards. */
+.bn-row { display: flex; gap: 16px; align-items: center; min-height: 80px; padding: 16px 24px; }
+.bn-row > .bn-two { flex: 1 1 auto; }
+
+/* A record: its head, then two columns. */
+.bn-record { display: grid; gap: 24px; }
+.bn-rec-head { display: flex; gap: 16px; align-items: center; padding: 24px 0 0; }
+.bn-rec-head > .bn-two { flex: 1 1 auto; }
+.bn-cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+
+/* Home. */
+.bn-nums { display: flex; gap: 32px; }
+.bn-step { display: flex; gap: 16px; align-items: flex-start; width: 100%; padding: 16px 0 0; border-top: 1px solid var(--bn-hair); }
+
+/* Home's map tile (ui3/grow.css .gt): its padding, its rhythm and its height, so the tile takes the bones' place with no jump. */
+.bn-tile-shape { gap: 0; }
+.bn-tilecard { gap: 12px; padding: 20px 24px; min-height: 265px; align-content: start; }
+
+/* Your strongest warm paths (ui3/GrowMap.tsx .gp): the counts, the list beside the small map, the invite strip. */
+.bn-map { display: grid; gap: 16px; margin-bottom: 20px; }
+.bn-mapsum { display: flex; gap: 24px; }
+.bn-mapgrid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 20px; align-items: start; }
+.bn-maplist, .bn-mapside { display: grid; gap: 12px; justify-items: start; }
+.bn-maplist > .bn-b:last-child { justify-self: stretch; }
+.bn-maprow { width: 100%; padding: 12px 0; border-bottom: 1px solid var(--bn-hair); }
+.bn-mapdraw { position: relative; display: grid; place-items: center; width: min(300px, 100%); aspect-ratio: 1; margin: 0 auto; justify-self: center; }
+.bn-orbit { position: absolute; border-radius: 50%; border: 1px dashed var(--bn-line); }
+.bn-o1 { width: 41%; height: 41%; }
+.bn-o2 { width: 79%; height: 79%; }
+.bn-mapstrip { display: flex; align-items: center; gap: 16px; padding: 16px 24px; }
+@media (max-width: 1100px) {
+  .bn-mapgrid { grid-template-columns: minmax(0, 1fr); }
+  .bn-mapside { display: none; }
+}
+@media (max-width: 760px) {
+  .bn-maprow .bn-end { display: none; }
+  .bn-mapstrip { flex-wrap: wrap; }
+}
+
+/* My Network's people section, closed: its one toggle. */
+.bn-fold { display: flex; padding: 8px 0; }
+
+/* A board: the totals, then columns of cards. */
+.bn-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bn-totals > .bn-two { padding: 20px 16px; border-left: 1px solid var(--bn-line); }
+.bn-totals > .bn-two:first-child { border-left: 0; }
+.bn-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.bn-lane { display: grid; gap: 12px; align-content: start; min-height: 320px; padding: 16px 8px; border-radius: 8px; background: var(--bn-hair); }
+.bn-deal { display: grid; gap: 12px; padding: 16px; border-radius: 12px; }
+
+/* A side panel. */
+.bn-panel { display: grid; gap: 24px; padding: 24px; justify-items: start; }
+.bn-panel > .bn-lines { max-width: 420px; }
+
+/* A form (Settings): its sections at the left, its rows at the right. */
+.bn-form { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; align-items: start; }
+.bn-form-nav { display: grid; gap: 24px; padding: 8px 0; }
+.bn-field { min-height: 104px; }
+.bn-form-head { gap: 16px; padding: 24px 0 8px; }
+
+/* A few lines, where only a little is coming. */
+.bn-lines-shape { max-width: 520px; padding: 8px 0; gap: 10px; }
+.bn-lines-shape > .bn-lines { gap: 12px; }
+
+@media (max-width: 1100px) {
+  .bn-tr { grid-template-columns: 32px minmax(0, 2.4fr) minmax(0, 1.4fr) minmax(0, 1.8fr) 84px; }
+  .bn-tr > :is(.bn-c4, .bn-c5) { display: none; }
+  .bn-board { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bn-board > :nth-child(n + 4) { display: none; }
+  .bn-grid { grid-template-columns: repeat(min(var(--bn-n, 3), 3), minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .bn-shape { gap: 16px; }
+  .bn-head { padding: 16px 0; }
+  .bn-tr { grid-template-columns: 32px minmax(0, 1fr) 72px; gap: 0 12px; padding: 0 16px; }
+  .bn-tr > :is(.bn-c2, .bn-c3) { display: none; }
+  .bn-tr > .bn-pill { width: 72px !important; }
+  .bn-pillrow { flex-wrap: nowrap; overflow: hidden; }
+  .bn-pill-wide { display: none; }
+  .bn-cols, .bn-form, .bn-grid { grid-template-columns: minmax(0, 1fr); }
+  .bn-grid > :nth-child(n + 4) { display: none; }
+  .bn-tile { min-height: 0; }
+  .bn-form-nav { display: none; }
+  .bn-board { grid-template-columns: minmax(0, 1fr); }
+  .bn-board > :nth-child(n + 2) { display: none; }
+  .bn-row, .bn-pad, .bn-tile, .bn-panel { padding: 16px; }
+  .bn-row > .bn-end, .bn-rec-head > .bn-end { display: none; }
+  .bn-nums { gap: 16px; }
+  .bn-map .bn-split { flex-wrap: wrap; }
+  .bn-mapstats { grid-template-columns: 1fr 1fr; }
+}

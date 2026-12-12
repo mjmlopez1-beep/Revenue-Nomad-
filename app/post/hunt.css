@@ -1,0 +1,447 @@
+/* Who the member hunts: the Ideal Fractional Profile chips, its pill over the table, saved views. hunt- classes. */
+
+.hunt-fields {
+  display: grid;
+  gap: 20px;
+}
+.hunt-q {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.hunt-h {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0 0 8px;
+  padding: 0;
+}
+.hunt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hunt-chip {
+  height: auto;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 100%;
+}
+.hunt-chip:focus-visible,
+.hunt-pill-btn:focus-visible,
+.hunt-more:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
+}
+.hunt-more {
+  margin-top: 8px;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  font: inherit;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.hunt-lead {
+  margin: 0 0 16px;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  color: var(--body-ink);
+}
+
+/* The pill over the list: pine, one line, Edit and the toggle at its end. */
+.hunt-pill {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--r-card);
+  background: var(--pine);
+  color: #fff;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.hunt-pill-off {
+  background: var(--surface);
+  color: var(--body-ink);
+  border: 1px solid var(--line);
+}
+.hunt-pill-text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.hunt-pill-k {
+  font-weight: 600;
+  opacity: 0.8;
+}
+.hunt-pill b {
+  font-weight: 700;
+}
+.hunt-pill-acts {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+}
+.hunt-pill-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-btn);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--t);
+}
+.hunt-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.hunt-pill-off .hunt-pill-btn {
+  border-color: var(--line-strong);
+  color: var(--pine);
+}
+.hunt-pill-off .hunt-pill-btn:hover {
+  background: var(--pine-8);
+}
+.hunt-pill-edit {
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A maybe under the Ideal Fractional Profile: what isn't on file, under the name in the desktop table. */
+.hunt-unknown {
+  display: block;
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The reason under a company's name when the list is sorted by best fit. */
+.hunt-why {
+  display: block;
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Hiring now: "3 Marketing roles this week · 6 in other functions". */
+.hunt-fnline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.hunt-fnline b {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* Saved views. */
+.hunt-views-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hunt-vchip {
+  max-width: 100%;
+}
+.hunt-vchip-t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+.hunt-vsave {
+  border-style: dashed;
+  color: var(--pine);
+}
+/* A list that manages saved views (SavedViewList): the name, then Weekly email, Rename and Remove under it. */
+.hunt-vlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.hunt-vitem {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.hunt-vitem:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+/* Manage: a view's name wraps to two lines before it is cut (L41). */
+.hunt-vname {
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+/* Where the list opens views (the account menu's sheet, Your profile), the name is the way in. */
+.hunt-vopen {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  line-height: 20px;
+  text-align: left;
+  color: var(--pine);
+  cursor: pointer;
+}
+.hunt-vopen:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hunt-vitem.on .hunt-vname {
+  color: var(--pine);
+}
+.hunt-vacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 16px;
+  min-width: 0;
+}
+.hunt-vbtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+.hunt-vact {
+  min-height: 32px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.hunt-vact.hunt-vremove {
+  color: var(--body-ink);
+}
+.hunt-vact:hover {
+  text-decoration-thickness: 2px;
+}
+.hunt-vopen:focus-visible,
+.hunt-vact:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.hunt-vrename {
+  display: grid;
+  gap: 8px;
+}
+.hunt-vinput {
+  width: 100%;
+}
+.hunt-vrename .hunt-vacts {
+  justify-content: flex-start;
+  gap: 8px;
+}
+/* "Saved view" sheet: Remove sits where Cancel does, quieter than the main button. */
+.hunt-vremove-btn {
+  color: var(--body-ink);
+}
+/* Your profile: the saved views come last, at the width of the rest of the sheet (.hunt-sub, below, starts its items). */
+.hunt-sub.hunt-views-sub {
+  justify-items: stretch;
+}
+.hunt-views-sheet .hunt-lead {
+  margin-bottom: 8px;
+}
+/* The pill's count split ("25 match, 144 more where a part isn't on file"): quieter than the profile. */
+.hunt-pill-split {
+  opacity: 0.8;
+}
+.hunt-vfrom {
+  font-weight: 400;
+  color: var(--muted);
+}
+.hunt-vlist .tp-ftoggle {
+  width: auto;
+}
+.hunt-label {
+  display: block;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+.hunt-input {
+  width: 100%;
+}
+.hunt-email {
+  margin-top: 14px;
+  width: 100%;
+}
+.hunt-note {
+  margin: 8px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.hunt-sheet .tp-sheet-actions {
+  display: flex;
+  gap: 8px;
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 767px) {
+  .hunt-chip,
+  .hunt-pill-btn,
+  .hunt-vact,
+  .hunt-vrename .btn {
+    min-height: 44px;
+  }
+  .hunt-vopen {
+    min-height: 44px;
+    font-size: var(--m-fs-16);
+  }
+  .hunt-vinput {
+    min-height: 44px;
+    font-size: var(--m-fs-16);
+  }
+  .hunt-pill {
+    padding: 8px 8px 8px 12px;
+  }
+  .hunt-pill-acts {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .hunt-why {
+    white-space: normal;
+  }
+}
+
+/* Phones: the list's children carry their own 16px gutter. */
+.tp-main-phone > .hunt-pill {
+  margin: 12px 16px;
+}
+
+/* Search all industries (the standard list is long). Styled here so onboarding has it too. */
+.hunt-isearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  max-width: 360px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line-input);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--muted);
+}
+.hunt-isearch input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--m-fs-16);
+  color: var(--ink);
+}
+.hunt-isearch:focus-within {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .hunt-isearch {
+    height: 44px;
+    max-width: none;
+    font-size: var(--m-fs-16);
+  }
+  .hunt-isearch input {
+    font-size: var(--m-fs-16);
+  }
+}
+
+/* "Your profile": the Ideal Fractional Profile part under title and function. */
+.hunt-sub {
+  margin: 22px 0 8px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.hunt-sub .hunt-lead {
+  margin: 0;
+}
+#hunt-title {
+  width: 100%;
+  max-width: 420px;
+}
+.hunt-q-title {
+  display: grid;
+  gap: 8px;
+}
+
+/* "Ideal Fractional Profile" in full, and "IFP" only on a phone-width pill (IfpName in Hunt.tsx).
+   The full words stay for screen readers. */
+.ifp-short {
+  display: none;
+}
+@media (max-width: 520px) {
+  .hunt-pill .ifp-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .hunt-pill .ifp-short {
+    display: inline;
+  }
+}
+
+/* "Which fractional usually gets hired before you?" in Your profile: Not sure is another kind of answer, and past 3 the rest read as full. */
+.hunt-chip-unsure {
+  border-style: dashed;
+}
+.hunt-chip-full {
+  color: var(--faint);
+  border-color: var(--line);
+}
+
+/* how their best clients sell: the newer criteria, every one optional */
+.hunt-sell-h { margin: 6px 0 0; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.hunt-sell-h strong { font-size: var(--m-fs-16); color: var(--ink); }
+.hunt-sell-h span { font-size: var(--m-fs-14); color: var(--muted); }

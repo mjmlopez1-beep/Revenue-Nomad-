@@ -1,0 +1,230 @@
+/* =====================================================================
+   The new design's shell inside the app's frame (TradingPost: .tp-app >
+   .m-nav + .tp-col). Everything is under .ui3, the class the app's root
+   carries while RN_UI3 is on.
+   ===================================================================== */
+html:has(.tp-app.ui3) body { background: #f7f3ec; }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]):has(.tp-app.ui3) body { background: #0f1412; } }
+html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
+/* The brand is light only: its page edge stays paper, whatever theme was stored and whatever the device prefers. */
+html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background: #fbf9f4; }
+
+.tp-app.ui3 { background: var(--m-bg); }
+.tp-app.ui3 .tp-col { background: var(--m-bg); }
+.tp-app.ui3.tp-navside { flex-direction: row; }
+
+/* ---------- the forest navigation: full height, its own scroll ---------- */
+/* ui3.css sets these parts first, with the same selectors, and the two files can land in either order (the page loads
+   them in separate chunks). So every rule here that changes something ui3.css also sets names the element too
+   (aside.m-nav, header.m-top, span.m-nav-art ...): one step more specific, it wins whichever file comes last. Before,
+   ui3.css landing last made the sidebar sticky with 42px rows and the tall art behind the links, and hid the tablet top
+   and tab bars (Dec 12: the journey's axe check failed on one load in seven). */
+.ui3 aside.m-nav { width: var(--m-nav-w); flex: none; height: 100vh; height: 100dvh; padding: 24px 16px 16px; }
+.ui3 .m-brand { text-decoration: none; }
+.ui3 .m-brand .m-markic svg { width: 30px; height: 30px; display: block; }
+.ui3 .m-mtop .m-brand .m-markic svg { width: 26px; height: 26px; }
+.ui3 .u3-navlist { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; flex: 1; margin: 0 -4px; padding: 0 4px 12px; scrollbar-width: none; }
+.ui3 .u3-navlist::-webkit-scrollbar { display: none; }
+.ui3 :is(a, button).m-nav-item { text-decoration: none; flex: none; }
+.ui3 .m-nav-item .u3-nl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .m-nav-item .m-count, .ui3 .m-nav-item .m-badge, .ui3 .m-nav-item .u3-pill { margin-left: auto; flex: none; }
+.ui3 .u3-pill { height: 20px; padding: 0 8px; border-radius: 99px; display: inline-grid; place-items: center; font-size: var(--m-fs-12); font-weight: 600; background: rgba(246, 242, 232, .12); color: var(--m-nav-hi); }
+.ui3 span.m-nav-art { height: 230px; }
+.ui3 .m-nav-art > svg { width: 100%; height: 100%; display: block; }
+.ui3 div.m-nav-foot { margin-top: 10px; padding-top: 64px; flex: none; }
+.ui3 .m-user .u3-ellip { min-width: 0; }
+.ui3 .m-user .u3-ellip b, .ui3 .m-user .u3-ellip small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Laptops (1280x800, 1366x768) and up to 1080 tall: every nav item fits above the account, and the art stays behind the account, never over a link. At 901 to 1065 the full rows left Fractionals and Messages under the account with nothing to say so (account audit 2026-12-04). */
+@media (max-height: 900px) { .ui3 a.m-brand { padding-bottom: 12px; } .ui3 div.m-nav-sec { padding: 10px 12px 4px; } .ui3 :is(a, button).m-nav-item { height: 35px; } .ui3 div.m-nav-foot { padding-top: 16px; } .ui3 span.m-nav-art { height: 150px; } }
+@media (min-height: 901px) and (max-height: 1080px) { .ui3 a.m-brand { padding-bottom: 12px; } .ui3 div.m-nav-sec { padding: 10px 12px 4px; } .ui3 :is(a, button).m-nav-item { height: 35px; } .ui3 div.m-nav-foot { padding-top: 16px; } .ui3 span.m-nav-art { height: 150px; } }
+/* 1280x800 and 1366x768 with Find and Work holding the data pages (17 items): tighter rows, the art behind the account. */
+@media (max-height: 820px) { .ui3 aside.m-nav { padding-top: 16px; } .ui3 a.m-brand { padding-bottom: 10px; } .ui3 .u3-navlist { gap: 1px; padding-bottom: 4px; } .ui3 div.m-nav-sec { padding: 8px 12px 3px; } .ui3 :is(a, button).m-nav-item { height: 31px; } .ui3 div.m-nav-foot { margin-top: 6px; padding-top: 8px; } .ui3 span.m-nav-art { height: 118px; } }
+@media (max-height: 780px) { .ui3 .u3-navlist { padding-bottom: 2px; } .ui3 :is(a, button).m-nav-item { height: 29px; } .ui3 div.m-nav-sec { padding: 7px 12px 3px; } }
+/* Shorter still, the list scrolls: its last line fades, so more below reads as more. */
+@media (max-height: 700px) { .ui3 .u3-navlist { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); } }
+
+/* ---------- the top bar ---------- */
+.ui3 .m-top { flex: none; height: 64px; padding: 0 40px; }
+.ui3 header.m-top { position: relative; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ui3 .m-crumb a { color: var(--m-muted); text-decoration: none; }
+.ui3 .m-crumb a:hover { color: var(--m-ink); }
+.ui3 .m-crumb .u3-cr { display: inline-flex; align-items: center; gap: 8px; }
+.ui3 .m-crumb b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui3 .m-search { position: relative; }
+.ui3 .u3-search .tp-search { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; padding: 0; box-shadow: none; color: var(--m-muted); }
+.ui3 .u3-search .tp-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: var(--m-fs-16) var(--m-f-text); color: var(--m-ink); }
+.ui3 .u3-search .tp-search input::placeholder { color: var(--m-muted); }
+.ui3 .u3-search .tp-search-x { color: var(--m-muted); background: none; border: 0; }
+/* The top bar's search (search/GlobalSearch.tsx): its own wrapper (.gs) is the box, so the field's focus shows on its own parents. One focus state: the border in cobalt and a soft halo flush with it (never a second ring with a gap). */
+.ui3 .m-search.u3-search { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.ui3 .u3-search > .gs { height: 100%; padding: 0 10px 0 16px; border-radius: 12px; background: var(--m-panel); border: 1px solid var(--m-line); box-shadow: var(--m-sh-1); }
+.ui3 .u3-search > .gs:focus-within { border-color: var(--m-cobalt); box-shadow: 0 0 0 3px color-mix(in srgb, var(--m-cobalt) 22%, transparent); }
+.ui3 .u3-search .tp-search:focus-within, .ui3 .u3-search .tp-search:focus-visible { outline: none; box-shadow: none; background: transparent; }
+.ui3 .u3-acts { display: flex; align-items: center; gap: 8px; }
+/* the new look's bell, credits pill and Add, in the new colors */
+.ui3 .u3-acts .ws-hacts, .ui3 .u3-macts .ws-hacts { display: flex; align-items: center; gap: 8px; }
+.ui3 .u3-acts .ws-add { height: 44px; padding: 0 16px; border-radius: 10px; background: var(--m-action); color: var(--m-on-action); border: 0; font: 600 var(--m-fs-14) var(--m-f-text); display: inline-flex; align-items: center; gap: 8px; box-shadow: var(--m-sh-1); }
+.ui3 .u3-acts .ws-add:hover { background: var(--m-action-hover); }
+@media (max-width: 1360px) { .ui3 div.m-search { width: 300px; } }
+@media (max-width: 1180px) { .ui3 div.m-search { width: 240px; } .ui3 .u3-acts .ws-add { width: 44px; padding: 0; justify-content: center; font-size: 0; gap: 0; } }
+
+/* ---------- menus ---------- */
+.ui3 .u3-gear { z-index: 120; max-height: calc(100vh - 40px); overflow-y: auto; }
+.ui3 .u3-gear button { padding: 8px 10px; }
+.ui3 .u3-menu-rule { padding: 0; margin-bottom: 6px; }
+.ui3 .u3-menu-sec { padding: 12px 10px 6px; font: 600 var(--m-fs-12)/1 var(--m-f-text); color: var(--m-faint); border-top: 1px solid var(--m-line); margin-top: 6px; }
+.ui3 .u3-theme { display: flex; margin: 4px 6px 6px; }
+.ui3 .u3-theme button { flex: 1; justify-content: center; display: inline-flex; align-items: center; padding: 0 10px; }
+
+/* ---------- phones and tablets: forest top bar, tab bar, More ---------- */
+.ui3 header.m-mtop { display: flex; position: sticky; top: 0; z-index: 30; align-items: center; gap: 8px; height: calc(58px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 12px 0 16px; background: var(--m-nav); color: var(--m-nav-hi); }
+.ui3 .m-mtop .m-brand { padding: 0; font-size: var(--m-fs-20); }
+.ui3 .m-mtop .m-sp { flex: 1; }
+.ui3 .m-mtop .m-iconbtn { background: rgba(246, 242, 232, .1); border: 0; color: var(--m-nav-hi); box-shadow: none; }
+.ui3 .u3-macts { display: flex; align-items: center; }
+.ui3 .u3-macts .ws-hacts { gap: 4px; }
+.ui3 .u3-macts .ws-hacts > * { color: var(--m-nav-hi); }
+.ui3 .u3-msearch { position: sticky; top: calc(58px + env(safe-area-inset-top, 0px)); z-index: 29; padding: 10px 16px; background: var(--m-bg); border-bottom: 1px solid var(--m-line); }
+.ui3 .u3-msearch .m-search { width: 100%; }
+.ui3 nav.m-tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--m-panel) 94%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--m-line); }
+.ui3 .m-tabbar > a, .ui3 .m-tabbar > button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; font-size: var(--m-fs-12); font-weight: 600; color: var(--m-muted); position: relative; text-decoration: none; }
+.ui3 .m-tabbar .ti { width: 48px; height: 30px; border-radius: 99px; display: grid; place-items: center; }
+.ui3 .m-tabbar svg { width: 20px; height: 20px; }
+.ui3 .m-tabbar [aria-current="page"], .ui3 .m-tabbar [aria-expanded="true"] { color: var(--m-forest-ink); }
+.ui3 .m-tabbar [aria-current="page"] .ti, .ui3 .m-tabbar [aria-expanded="true"] .ti { background: var(--m-forest-wash); }
+.ui3 .m-tabbar .bd { position: absolute; top: 2px; left: calc(50% + 10px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--m-amethyst); color: #fff; font-size: var(--m-fs-12); display: grid; place-items: center; }
+.tp-app.ui3.tp-navbar { padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+.ui3 .u3-more { max-height: 86vh; overflow-y: auto; align-self: end; border-radius: 22px 22px 0 0; padding: 14px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.ui3 div.m-scrim { z-index: 110; }
+/* Only the phone's More menu rises from the bottom; every other sheet opens centered above phone width (ui3.css). */
+.ui3 .m-scrim:has(> .u3-more) { place-items: end center; padding: 0; }
+.ui3 .u3-more .m-nav-sec { color: var(--m-faint); padding: 16px 4px 8px; }
+.ui3 .u3-more-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ui3 .u3-more-grid a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: 12px; background: var(--m-panel-2); border: 1px solid var(--m-line); color: var(--m-ink); text-decoration: none; font-size: var(--m-fs-14); font-weight: 500; }
+.ui3 .u3-more-grid a[aria-current="page"] { border-color: var(--m-forest); box-shadow: inset 0 0 0 1px var(--m-forest); }
+.ui3 .u3-more-grid a svg { width: 19px; height: 19px; flex: none; color: var(--m-ink-2); }
+.ui3 .u3-more-grid a span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui3 .u3-more-grid .m-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center; background: var(--m-amethyst); color: #fff; font-size: var(--m-fs-12); font-weight: 600; }
+.ui3 .u3-more-grid .u3-pill { margin-left: auto; background: var(--m-bg-2); color: var(--m-muted); }
+
+/* ---------- the new design's pages ---------- */
+.tp-app.ui3 .tp-main-page.u3p { padding: 0 40px 96px; background: var(--m-bg); }
+/* No outer cap: a page uses the width beside the navigation (a wide monitor included). At 1440 and under the
+   column is narrower than any cap was, so laptops are as before; wide screens get more columns (pages.css). */
+.ui3 .u3p > .u3-wrap { max-width: none; }
+/* Today's pages drawn inside the new shell (Credits, Billing, Rates) fill it the same way. */
+.tp-app.ui3 .cnu-page, .tp-app.ui3 .rt-page { max-width: none; }
+@media (max-width: 1100px) { .tp-app.ui3 .tp-main-page.u3p, .ui3 .m-top { padding-left: 32px; padding-right: 32px; } }
+.tp-app.ui3.tp-phone .tp-main-page.u3p, .tp-app.ui3.tp-tablet.tp-navbar .tp-main-page.u3p { padding: 0 16px 40px; }
+.ui3 .m-logo > .logo, .ui3 .m-logo > img { width: 100%; height: 100%; border-radius: inherit; display: block; object-fit: contain; }
+.ui3 .m-logo > span.logo { display: grid; place-items: center; font-weight: 650; font-size: var(--fs, 14px); }
+.ui3 .m-logo { background: var(--m-panel); box-shadow: inset 0 0 0 1px var(--m-line); }
+/* A logo's tile holds its space from the first paint (ui3.css: --s by --s) and shows the company's initials until the
+   picture is in (CompanyLogo's data-loaded), never a blank square that fills in seconds later (owner audit 2026-12-10, UX-5). */
+.ui3 .m-logo[data-initials] { position: relative; }
+.ui3 .m-logo[data-initials]:has(> img.logo:not([data-loaded]))::before { content: attr(data-initials); position: absolute; inset: 0; display: grid; place-items: center; font-weight: 650; font-size: var(--fs, 14px); line-height: 1; color: var(--m-muted); }
+
+/* ---------- the sidebar folds to a 72px icon rail (Ui3Nav; the choice is kept in this browser) ---------- */
+.ui3 aside.m-nav { position: relative; }
+/* The lockup is a link as wide as itself, so the collapse button beside it never sits on top of it. */
+.ui3 .m-nav .m-brand { width: fit-content; }
+.ui3 .u3-railbtn { position: absolute; top: 24px; right: 12px; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--m-nav-ink); z-index: 2; }
+.ui3 .u3-railbtn:hover { background: rgba(246, 242, 232, .1); color: var(--m-nav-hi); }
+.ui3 .u3-railbtn svg { width: 17px; height: 17px; }
+.ui3 .m-nav.u3-rail { width: 72px; padding: 16px 10px 16px; align-items: center; }
+.ui3 .u3-rail .m-brand { padding: 0 0 56px; }
+.ui3 .u3-rail .u3-bw { display: none; }
+.ui3 .u3-rail .u3-railbtn { position: absolute; top: 60px; left: 20px; right: auto; transform: scaleX(-1); }
+.ui3 .u3-rail .u3-navlist { align-items: center; margin: 0; padding: 0 0 12px; }
+.ui3 .u3-rail .m-nav-sec { font-size: 0; padding: 10px 0 6px; width: 28px; border-top: 1px solid rgba(246, 242, 232, .14); margin-top: 8px; }
+.ui3 .u3-rail .m-nav-item { position: relative; width: 48px; justify-content: center; padding: 0; }
+.ui3 .u3-rail .m-nav-item .u3-nl, .ui3 .u3-rail .m-nav-item .m-count, .ui3 .u3-rail .m-nav-item .u3-pill { display: none; }
+/* Collapsed (UX-10): a dot says there is something new (the number sat on top of the icon), and the gear stays, under the avatar. */
+.ui3 .u3-rail .m-nav-item .m-badge { position: absolute; top: 5px; right: 8px; min-width: 0; width: 9px; height: 9px; padding: 0; font-size: 0; line-height: 0; margin: 0; border-radius: 99px; overflow: hidden; box-shadow: 0 0 0 2px var(--m-nav, #0b1d18); }
+.ui3 .u3-rail .m-nav-art, .ui3 .u3-rail .m-user > span:not(.m-av) { display: none; }
+.ui3 .u3-rail .m-account { flex-direction: column; gap: 6px; }
+.ui3 .u3-rail .m-account .m-user { flex: none; }
+.ui3 .u3-rail .m-account, .ui3 .u3-rail .m-user { justify-content: center; padding: 6px 0; }
+.ui3 .u3-rail .m-nav-foot { padding-top: 10px; }
+/* the foot's landscape never overlaps the items: smaller under 880px tall, gone under 760px */
+@media (max-height: 880px) { .ui3 span.m-nav-art { height: 128px; } .ui3 div.m-nav-foot { padding-top: 24px; } }
+@media (max-height: 760px) { .ui3 span.m-nav-art { display: none; } .ui3 div.m-nav-foot { padding-top: 6px; border-top: 1px solid rgba(246, 242, 232, .12); } }
+
+/* the bell and the credits pill, quiet in the top bars */
+/* The top bar's controls are one height, the system button's 44, beside the 44 tall search. */
+.ui3 .u3-acts .ws-hbtn { width: 44px; height: 44px; border-radius: 99px; background: var(--m-panel); border: 1px solid var(--m-line); color: var(--m-ink-2); box-shadow: var(--m-sh-1); }
+.ui3 .u3-acts .tp-credits { height: 44px; border-radius: 10px; background: var(--m-panel); border: 1px solid var(--m-line); color: var(--m-ink); box-shadow: var(--m-sh-1); }
+.ui3 .u3-macts .ws-hbtn, .ui3 .u3-macts .tp-credits { background: rgba(246, 242, 232, .1); border: 0; box-shadow: none; color: var(--m-nav-hi); height: 40px; }
+.ui3 .u3-macts .ws-hbtn { width: 40px; border-radius: 99px; }
+.ui3 .u3-macts .tp-credits { border-radius: 99px; padding: 0 12px; }
+.ui3 .u3-macts .tp-credits * { color: var(--m-nav-hi); }
+.ui3 .u3-acts .ws-add { white-space: nowrap; }
+@media (max-width: 1500px) { .ui3 div.m-search { width: 320px; } }
+.ui3 .m-logo .logo-locked { width: 100%; height: 100%; display: grid; place-items: center; background: var(--m-bg-2); color: var(--m-faint); border-radius: inherit; }
+.ui3 .m-logo .logo-locked-in { display: grid; place-items: center; }
+.ui3 .m-logo .logo-locked-in svg { width: 15px; height: 15px; }
+/* The phone's credits pill is one label too, "12 credits": the word stays beside the number (trust audit, 2026-12-04); the coin gives way. */
+.ui3 .u3-macts .tp-credits-cap, .ui3 .u3-macts .tp-credits-i { display: none; }
+.ui3 .u3-macts .tp-credits-l { display: inline; }
+.ui3 .u3-macts .tp-credits { max-width: none; white-space: nowrap; gap: 4px; }
+.ui3 .u3-macts .tp-credits-top { display: inline-flex; align-items: baseline; gap: 4px; }
+/* On a phone the wordmark gives way to the logo mark, so the credits pill can say "12 credits" with every button on screen. */
+/* The mark alone is still a 44px tap: the box widens around it and the negative margin keeps the mark where it was. */
+/* The skin sets the wordmark's font on .m-brand with the same weight as the rule here, and it loads later, so the word came back on phones and ran into the search button. a.m-brand outranks it: on a phone the bar shows the mark alone, on every page. */
+@media (max-width: 440px) { .ui3 .m-mtop a.m-brand { font-size: 0; letter-spacing: 0; gap: 0; flex: none; min-width: 44px; min-height: 44px; justify-content: center; margin-left: -10px; overflow: hidden; } }
+/* a lettered logo tile keeps its light tint in dark mode, so its letters stay readable (the brand's skin is light only) */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ui3:not([data-skin="merlin"]) .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; } }
+:root[data-theme="dark"] .ui3:not([data-skin="merlin"]) .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; }
+
+/* Keyboard focus on the dark sidebar and the phone's dark top bar: the lime/volt ring (--m-nav-focus), never the page's dark ink,
+   on every focusable thing there. A light menu that opens from them (the account menu) goes back to ink. */
+.ui3 :is(.m-nav, .m-mtop) { --m-focus: var(--m-nav-focus); }
+.ui3 :is(.m-nav, .m-mtop) :focus-visible { outline: 2px solid var(--m-nav-focus); outline-offset: 2px; }
+.ui3 :is(.m-nav, .m-mtop) :is(.m-menu, .u3-gear) { --m-focus: var(--m-ink); }
+.ui3 :is(.m-nav, .m-mtop) :is(.m-menu, .u3-gear) :focus-visible { outline-color: var(--m-ink); }
+/* Add what you know in the phone's forest bar, quiet like the bell beside it. */
+.ui3 .u3-macts .ws-add.ws-add-phone { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 99px; background: rgba(246, 242, 232, .1); color: var(--m-nav-hi); box-shadow: none; display: inline-flex; align-items: center; justify-content: center; }
+/* The narrowest phones (under 360px): the bar's round buttons and the credits pill shrink so the added Add-what-you-know icon never pushes the page sideways. */
+@media (max-width: 359px) {
+  .ui3 header.m-mtop { gap: 4px; padding-right: 8px; padding-left: 12px; }
+  .ui3 .u3-macts .ws-hacts { gap: 2px; }
+  .ui3 .m-mtop .m-iconbtn, .ui3 .u3-macts .ws-hbtn, .ui3 .u3-macts .ws-add.ws-add-phone { width: 36px; height: 36px; min-width: 36px; }
+  .ui3 .u3-macts .tp-credits { height: 36px; padding: 0 8px; font-size: var(--m-fs-14); }
+  /* A four-digit balance still fits: the pill shows the number (its spoken name keeps "credits"), journey R at 337px. */
+  .ui3 .u3-macts .tp-credits .tp-credits-l { display: none; }
+}
+
+/* Coming soon pages under one line at the foot of the nav (Shell.tsx, owner audit 2026-12-03, fix 15). */
+.ui3 .m-nav button.m-nav-item { background: transparent; border: 0; font: inherit; font-size: var(--m-fs-16); cursor: pointer; text-align: left; }
+.ui3 .m-nav button.m-nav-item:hover { background: rgba(246, 242, 232, .07); color: var(--m-nav-hi); }
+.ui3 .m-nav .u3-soon { margin-top: 16px; color: var(--m-nav-faint); }
+.ui3 .m-nav .u3-soon[aria-expanded="true"] { color: var(--m-nav-ink); }
+.ui3 .m-nav .u3-soon-item { padding-left: 24px; }
+/* More of the list below on a short screen: a fade over its foot (Shell.tsx u3-below), so a clipped row reads as "scroll". */
+.ui3 .u3-navlist.u3-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
+.ui3 .u3-rail .u3-soon-item { padding-left: 12px; }
+/* A narrow sidebar (212px under 1100px) keeps every page's full name: it wraps to a second line, never "Target Com..." (owner audit 2026-12-03, fix 13). */
+@media (max-width: 1100px) {
+  .ui3 .m-nav .m-nav-item:has(.u3-nl) { height: auto; min-height: 35px; padding-top: 5px; padding-bottom: 5px; }
+  .ui3 .m-nav .m-nav-item .u3-nl { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
+}
+
+/* The phone's Search button in the forest bar: a 44px target at every width (search stress test, 2026-12-06). */
+.ui3 .m-mtop .m-iconbtn.u3-msbtn { width: 44px; height: 44px; min-width: 44px; }
+
+/* Every menu item is a full tap (44px) and its label is never cut ("Target Compani..."): a long label wraps to a
+   second line beside its icon and count (owner, production audit 2026-12-07). On a short screen the list scrolls. */
+.ui3 .m-nav .m-nav-item { height: auto !important; min-height: var(--m-tap); padding-top: var(--m-sp-1); padding-bottom: var(--m-sp-1); }
+.ui3 .m-nav .m-nav-item .u3-nl { flex: 1 1 auto; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; line-height: 20px; overflow-wrap: break-word; }
+.ui3 .u3-rail .m-nav-item { padding-top: 0; padding-bottom: 0; }
+.ui3 .m-tabbar > :is(a, button) { min-height: var(--m-tap); }
+
+/* Every page's name on one line at every sidebar width: "Target Companies" never wraps beside its count
+   (owner audit 2026-12-11). A tighter icon gap and inset leave the label room; the narrow sidebar under
+   1,100px is 232px (ui3.css) with 14px labels (the type scale). A label that still runs out wraps (the rule above), never cut. */
+.ui3 .m-nav:not(.u3-rail) { padding-left: 12px; padding-right: 12px; }
+.ui3 .m-nav:not(.u3-rail) .m-nav-item { gap: 12px; padding-left: 10px; padding-right: 10px; }
+.ui3 .m-nav:not(.u3-rail) .m-nav-sec { padding-left: 10px; padding-right: 10px; }
+@media (max-width: 1100px) {
+  .ui3 .m-nav:not(.u3-rail) .m-nav-item, .ui3 .m-nav:not(.u3-rail) button.m-nav-item { font-size: var(--m-fs-14); }
+}

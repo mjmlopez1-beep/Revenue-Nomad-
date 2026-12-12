@@ -1,0 +1,67 @@
+/* Ask Merlin (AskBar.tsx): Home's box and Find's pane. Tokens from app/globals.css. */
+.ak { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ak-label { font-size: var(--m-fs-14); font-weight: 700; color: var(--muted); }
+.ak-pane .ak-label { color: var(--body-ink); font-weight: 600; }
+.ak-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.ak-text {
+  flex: 1 1 360px; min-width: 0; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line-input); border-radius: 10px;
+  font: inherit; font-size: var(--m-fs-16); line-height: 22px; color: var(--ink); background: var(--surface); resize: vertical;
+}
+.ak-pane .ak-text { flex-basis: 100%; font-size: var(--m-fs-14); line-height: 20px; }
+.ak-text:focus-visible, .ak button:focus-visible { outline: 3px solid var(--volt-ink); outline-offset: 2px; }
+.ak-go {
+  height: 48px; box-sizing: border-box; padding: 0 22px; border-radius: 10px; font: inherit; font-size: var(--m-fs-16); font-weight: 700; cursor: pointer;
+  border: 1px solid var(--pine); background: var(--surface); color: var(--pine);
+}
+.ak-go.on:not(.m-btn) { background: var(--pine); color: #fff; }
+.ak-go:disabled { cursor: default; }
+.ak-sugs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ak-sugs-l { flex-basis: 100%; font-size: var(--m-fs-12); font-weight: 700; color: var(--muted); }
+.ak-sug {
+  min-height: 36px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: var(--m-fs-14); font-weight: 600; text-align: left; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--pine);
+}
+.ak-sug.on { border-color: var(--pine); background: #e8f3ee; }
+.ak-pane .ak-sugs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.ak-pane .ak-sugs-l { flex-basis: auto; }
+.ak-pane .ak-sug { min-height: 44px; padding: 8px 12px; border-radius: 10px; color: var(--ink); font-weight: 400; line-height: 19px; }
+.ak-plan { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #e8f3ee; font-size: var(--m-fs-14); line-height: 20px; color: var(--ink); }
+.ak-where { margin: 0; display: flex; gap: 8px; align-items: flex-start; }
+.ak-where svg { flex: 0 0 16px; margin-top: 2px; color: var(--pine); }
+.ak-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ak-chip {
+  min-height: 32px; padding: 0 10px 0 11px; border: 0; border-radius: 999px; background: var(--pine); color: #fff;
+  font: inherit; font-size: var(--m-fs-14); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left;
+}
+.ak-skip { margin: 0; font-size: var(--m-fs-14); color: var(--body-ink); }
+.ak-apply {
+  align-self: flex-start; min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--pine); color: #fff; font: inherit; font-size: var(--m-fs-14); font-weight: 700; cursor: pointer;
+}
+@media (max-width: 599px) {
+  .ak-text { flex-basis: 100%; }
+  .ak-go { flex: 1 1 100%; }
+}
+
+/* The workbench's Ask row ("line"): one line and Go, the label for screen readers only. */
+.ak-line { position: relative; gap: 8px; }
+.ak-line .ak-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ak-line .ak-row { gap: 8px; flex-wrap: nowrap; }
+.ak-line .ak-text { flex: 1 1 auto; height: 40px; padding: 8px 12px; resize: none; font-size: var(--m-fs-14); line-height: 22px; overflow: hidden; white-space: nowrap; }
+.ak-line .ak-go { height: 44px; padding: 0 16px; font-size: var(--m-fs-14); }
+
+/* Find's search bar ("bar"): one big line with a search icon (Find.tsx draws it), Go at the end, what it sets as chips under it. */
+.ak-bar { position: relative; gap: 8px; }
+.ak-bar .ak-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ak-bar .ak-row { gap: 8px; flex-wrap: nowrap; }
+.ak-bar .ak-text { flex: 1 1 auto; height: 56px; min-height: 56px; box-sizing: border-box; padding: 15px 16px 15px 52px; resize: none; border-radius: 16px; border: 1.5px solid var(--m-line-2, var(--line-input)); background: var(--m-panel, #fff); font-size: var(--m-fs-16); line-height: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; box-shadow: var(--m-sh-1, none); }
+.ak-bar .ak-text:focus { border-color: var(--m-ink, var(--ink)); }
+.ak-bar .ak-row { align-items: center; }
+.ak-bar .ak-go { height: 48px; min-width: 96px; padding: 0 22px; font-size: var(--m-fs-16); }
+.ak-plan-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; }
+.ak-plan-bar .ak-sets { font-size: var(--m-fs-14); font-weight: 700; color: var(--m-ink-2, var(--body-ink)); display: inline-flex; align-items: center; margin-right: 2px; }
+.ak-plan-bar .ak-skip { font-size: var(--m-fs-12); }
+@media (max-width: 599px) {
+  .ak-bar .ak-row { flex-wrap: nowrap; }
+  .ak-bar .ak-text { flex-basis: auto; height: 72px; min-height: 72px; padding: 12px 12px 12px 46px; white-space: normal; font-size: var(--m-fs-14); line-height: 22px; }
+  .ak-bar .ak-go { flex: none; min-width: 0; height: 48px; padding: 0 14px; }
+}

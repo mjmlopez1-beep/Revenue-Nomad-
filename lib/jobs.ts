@@ -1,0 +1,272 @@
+/**
+ * Automatic jobs, server side: run each job's due check (runDueJobs, for the scheduler's timer
+ * and page loads), the Automatic jobs card in Pilot metrics (jobsPanel), and the owner's changes
+ * to a cadence (setCadence). The due-time rules are in lib/schedule.ts.
+ *
+ * Each job keeps its own check and its own in-flight guard (maybeScan, maybeRadar, maybeLeaders,
+ * maybeFunding, maybeAbout, maybeWebsites): a job that is running is never started twice, and a check with
+ * nothing due only reads the state in memory. Counts only here: never a company or a person.
+ */
+import { loadState, maybeScan, scanRunning, tableInternals as T, type State } from "./table";
+import { maybeRadar, radarRunning } from "./radar";
+import { fundingRunning, maybeFunding } from "./funding/run";
+import { fundingEnabled } from "./funding/types";
+import { aboutEnabled, aboutProgress } from "./about/types";
+import { leadersEnabled, leadersProgress } from "./leaders/types";
+import { runWords, websitesEnabled, websitesProgress } from "./websites/types";
+import { ownSitesEnabled, ownSitesProgress, dryRunCount, runWords as ownWords } from "./ownsites/types";
+import { JOBS, JOB_WORDS, TICK_MS, envOff, jobsRuntime, nextRunAt, settingOf, type JobId, type JobRow, type JobSetting, type JobsPanel } from "./schedule";
+
+const HOUR = 60 * 60 * 1000;
+const n0 = (n: number) => n.toLocaleString("en-US");
+const plural = (n: number, one: string, many: string) => `${n0(n)} ${n === 1 ? one : many}`;
+
+/**
+ * Run every job's due check once. Each check returns at once when its job is off, running, tried
+ * lately or not due. `origin` is the app's address for links when RN_PUBLIC_URL isn't set (the
+ * scheduler passes the one saved from members' visits). Never throws.
+ */
+export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<Record<JobId, boolean>> {
+  const checks: Record<JobId, () => Promise<boolean> | boolean> = {
+    scan: () => maybeScan(origin, nowMs),
+    radar: () => maybeRadar(origin, nowMs),
+    leaders: () => (leadersEnabled() ? import("./leaders/run").then((m) => m.maybeLeaders(nowMs)) : false),
+    funding: () => maybeFunding(nowMs),
+    about: () => (aboutEnabled() ? import("./about/run").then((m) => m.maybeAbout({ nowMs })) : false),
+    websites: () => (websitesEnabled() ? import("./websites/run").then((m) => m.maybeWebsites({ nowMs })) : false),
+    ownsites: () => (ownSitesEnabled() ? import("./ownsites/run").then((m) => m.maybeOwnSites({ nowMs })) : false),
+  };
+  const out = {} as Record<JobId, boolean>;
+  // Not a job of its own: Google access removed 30 days ago means Merlin deletes what it read from it (lib/google expireRevoked).
+  await expireGoogle(nowMs);
+  // Nor this: an account closed 30 days ago loses its personal data (lib/account.ts purgeDue). Cheap when nothing is due.
+  await import("./account").then((m) => m.purgeDue(nowMs)).catch((e) => console.error("account purge check failed", e instanceof Error ? e.message : "error"));
+  // Nor this: after a proposal or document went out, the reminders to the signer, the timed alerts and the renewal reminders (lib/close). Cheap when nothing is due.
+  await import("./close/server").then((m) => m.closeTick(origin, nowMs)).catch((e) => console.error("proposal follow-ups check failed", e instanceof Error ? e.message : "error"));
+  // Nor this: the alerts' watch (lib/notify/events.ts afterWatch): a list's seat, leader, fact and funding triggers, Companies you follow, Someone you know. At most every 15 minutes; cheap when nobody watches.
+  await import("./notify/events").then((m) => m.afterWatch(nowMs, origin)).catch((e) => console.error("alerts watch failed", e instanceof Error ? e.message : "error"));
+  // Nor this: growing through members (lib/grow.ts): invites joined, the day-5 reminder and day-8 close, the invite queue, the mutual
+  // sweep (you already know each other) and the map's bell. Cheap when nobody invited or brought in contacts.
+  await import("./grow").then((m) => m.growTick(nowMs, origin)).catch((e) => console.error("grow check failed", e instanceof Error ? e.message : "error"));
+  // Nor this: workflows' reminders that are due go to the bell (lib/workflows, RN_WORKFLOWS). Cheap when none are; nothing while off.
+  await import("./workflows").then((m) => m.workflowTick(nowMs)).catch((e) => console.error("workflow reminders failed", e instanceof Error ? e.message : "error"));
+  // Nor this: My signals (lib/signals, RN_SIGNALS): who entered each member's Act now list sets off their Act now workflows once, and Mondays bring the weekly summary. At most hourly; nothing while off.
+  if (process.env.RN_SIGNALS) await import("./signals").then((m) => m.signalsTick(nowMs, origin)).catch((e) => console.error("signals check failed", e instanceof Error ? e.message : "error"));
+  // Nor this: "A call ends" (lib/calls, RN_CALL_TRIGGERS): calls that ended in members' call recorders since the last look run their call workflows. Every tick (5 minutes) as the backup; the one-minute look (fastTick below) is what makes a draft ready a few minutes after the call. Nothing while off; cheap when nobody has a call workflow on.
+  await import("./calls").then((m) => m.callTick(nowMs, origin)).catch((e) => console.error("call triggers failed", e instanceof Error ? e.message : "error"));
+  // Nor this: notes members approved that are due go from their own Gmail (lib/send, RN_SEND): a scheduled follow-up, or one whose own timer was lost to a restart. Cheap when none are; nothing while off.
+  if (process.env.RN_SEND === "1") await import("./send").then((m) => m.sendTick(nowMs)).catch((e) => console.error("send check failed", e instanceof Error ? e.message : "error"));
+  // Not a job of its own either: RN_OWNSITES_DRYRUN=N runs the own-sites reader once, in the background, after the server starts.
+  if (dryRunCount()) await import("./ownsites/run").then((m) => m.maybeOwnSitesDry()).catch((e) => console.error("ownsites dry run check failed", e instanceof Error ? e.message : "error"));
+  await Promise.all(
+    JOBS.map(async (job) => {
+      try {
+        out[job] = await checks[job]();
+      } catch (e) {
+        console.error(`${job} check failed`, e);
+        out[job] = false;
+      }
+    }),
+  );
+  return out;
+}
+
+/** With any member's Google connection on file, delete what a connection whose access was removed 30 days ago read. Never throws. */
+async function expireGoogle(nowMs: number): Promise<void> {
+  try {
+    const s = await loadState();
+    if (!s.network || !Object.keys(s.network).length) return;
+    await (await import("./google")).expireRevoked(nowMs);
+  } catch (e) {
+    console.error("Google expiry check failed", e instanceof Error ? e.message : "error");
+  }
+}
+
+/** The scheduler's look (POST /api/table/jobs from its own timer): run the due checks, with the address saved from members' visits. */
+export async function schedulerTick(nowMs = Date.now()): Promise<Record<JobId, boolean>> {
+  jobsRuntime.checkedAt = nowMs;
+  const s = await loadState();
+  return runDueJobs(s.integrations?.origin ?? undefined, nowMs);
+}
+
+/**
+ * The scheduler's one-minute look (POST /api/table/jobs?fast=1 from its own fast timer, lib/scheduler.ts): only
+ * "A call ends" (lib/calls, RN_CALL_TRIGGERS), so a recap is ready a few minutes after the call, not ten. With the
+ * switch off it does nothing at all; with it on and nobody with a live call workflow, it reads the state in memory
+ * and returns. Each recorder keeps its own pace and backs off when it fails or stays quiet (CALL_PACE). Never throws.
+ */
+export async function fastTick(nowMs = Date.now()): Promise<{ calls: number }> {
+  if (!/^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "")) return { calls: 0 };
+  try {
+    const s = await loadState();
+    return { calls: await (await import("./calls")).callTick(nowMs, s.integrations?.origin ?? undefined, { fast: true }) };
+  } catch (e) {
+    console.error("call triggers (fast look) failed", e instanceof Error ? e.message : "error");
+    return { calls: 0 };
+  }
+}
+
+/** When each job last started, as its due check reads it (ms, NaN for never). */
+function dueFrom(s: State, job: JobId): number {
+  switch (job) {
+    case "scan":
+      return Date.parse(s.scan.lastRunAt ?? "");
+    case "radar":
+      return Date.parse(s.radar?.lastRunAt ?? "");
+    case "leaders":
+      return Date.parse(s.leadersDaily?.at ?? "");
+    case "funding":
+      return Date.parse(s.funding?.lastRunAt ?? "");
+    case "about":
+      return Date.parse(s.about?.lastRun?.startedAt ?? "");
+    case "websites":
+      return Date.parse(s.websites?.lastRun?.startedAt ?? "");
+    case "ownsites":
+      return Date.parse(s.ownSitesJob?.lastRun?.startedAt ?? "");
+  }
+}
+
+/** The last run, started by the schedule or by hand: when, and how it went in a few words. */
+function lastOf(s: State, job: JobId): { at: string | null; note: string | null; failed: boolean } {
+  switch (job) {
+    case "scan": {
+      const at = s.scan.lastRunAt;
+      if (!at) return { at: null, note: null, failed: false };
+      const src = s.scan.sources;
+      const failed = src.filter((x) => x.error).length;
+      if (src.length && failed === src.length) return { at, note: "Every job board failed", failed: true };
+      const kept = src.reduce((n, x) => n + (x.matched || 0), 0);
+      return { at, note: `${plural(kept, "role", "roles")} from ${plural(src.length, "job board", "job boards")}${failed ? `, ${n0(failed)} failed` : ""}`, failed: false };
+    }
+    case "radar": {
+      const at = s.radar?.lastRunAt ?? null;
+      if (!at) return { at: null, note: null, failed: false };
+      const sent = Object.values(s.radar?.members ?? {}).filter((m) => m.lastAt === at).length;
+      return { at, note: `Sent to ${plural(sent, "member", "members")}`, failed: false };
+    }
+    case "leaders": {
+      const r = s.leadersRun;
+      if (!r) return { at: s.leadersDaily?.at ?? null, note: null, failed: false };
+      if (!r.endedAt && !leadersProgress.running) return { at: r.startedAt, note: `Stopped before the end, ${n0(r.done)} of ${n0(r.total)} read`, failed: true };
+      return { at: r.startedAt, note: `${plural(r.read, "company", "companies")} read`, failed: false };
+    }
+    case "funding": {
+      const f = s.funding;
+      if (!f?.lastRunAt) return { at: null, note: null, failed: false };
+      if (f.last?.error) return { at: f.lastRunAt, note: `Stopped: ${f.last.error}`, failed: true };
+      return { at: f.lastRunAt, note: f.last ? `${plural(f.last.filings, "filing", "filings")} read, ${n0(f.last.matched)} matched` : null, failed: false };
+    }
+    case "about": {
+      const r = s.about?.lastRun;
+      if (!r) return { at: null, note: null, failed: false };
+      if (!r.endedAt && !aboutProgress.running) return { at: r.startedAt, note: `Stopped before the end, ${n0(r.done)} of ${n0(r.total)} read`, failed: true };
+      return { at: r.startedAt, note: `${plural(r.done, "company", "companies")} read, ${n0(r.filled)} filled`, failed: false };
+    }
+    case "websites": {
+      const r = s.websites?.lastRun;
+      if (!r) return { at: null, note: null, failed: false };
+      if (!r.endedAt && !websitesProgress.running) return { at: r.startedAt, note: `Stopped before the end, ${n0(r.done)} of ${n0(r.total)} read`, failed: true };
+      return { at: r.startedAt, note: runWords(r), failed: false };
+    }
+    case "ownsites": {
+      const r = s.ownSitesJob?.lastRun;
+      if (!r) return { at: null, note: null, failed: false };
+      if (!r.endedAt && !ownSitesProgress.running) return { at: r.startedAt, note: `Stopped before the end, ${n0(r.tried)} of ${n0(r.total)} read`, failed: true };
+      return { at: r.startedAt, note: ownWords(r), failed: false };
+    }
+  }
+}
+
+const runningNow: Record<JobId, () => boolean> = {
+  scan: scanRunning,
+  radar: radarRunning,
+  leaders: () => leadersProgress.running,
+  funding: fundingRunning,
+  about: () => aboutProgress.running,
+  websites: () => websitesProgress.running,
+  ownsites: () => ownSitesProgress.running,
+};
+
+/** Whether "Run now" can start the job on this server (the scan and Crystal Ball always can; the rest need their switch). */
+const canRun: Record<JobId, () => string | null> = {
+  scan: () => null,
+  radar: () => null,
+  leaders: () => (leadersEnabled() ? null : "Set RN_LEADERS=1 in Railway first."),
+  funding: () => (fundingEnabled() ? null : "Set RN_FUNDING=1 in Railway first."),
+  about: () => (aboutEnabled() ? null : "Set RN_ABOUT=1 in Railway first."),
+  websites: () => (websitesEnabled() ? null : "Set RN_WEBSITES=1 in Railway first. Dry run works now: it writes nothing."),
+  ownsites: () => (ownSitesEnabled() ? null : "Set RN_OWNSITES=1 in Railway first. Dry run works now: what it finds stays unusable."),
+};
+
+/** The website finder's last dry run, in this process: its counts, or how far it has got. */
+function dryNote(): string | null {
+  const live = websitesProgress.running && websitesProgress.run?.dry ? websitesProgress.run : null;
+  if (live) return `Dry run going: ${n0(live.done)} of ${n0(live.total)} read, ${n0(live.found)} found so far`;
+  const d = websitesProgress.dry?.run;
+  if (!d) return null;
+  const hit = d.done ? Math.round((100 * d.found) / d.done) : 0;
+  return `Dry run ${d.startedAt.slice(0, 10)}: ${runWords(d)} (${hit}% found). Nothing was saved.`;
+}
+
+/** The own-sites reader's last dry run (counts only), or how far one going now has got. */
+function ownDryNote(s: State): string | null {
+  const live = ownSitesProgress.running && ownSitesProgress.run?.dry ? ownSitesProgress.run : null;
+  if (live) return `Dry run going: ${ownWords(live)}`;
+  const d = s.ownSitesJob?.lastDry;
+  if (!d) return null;
+  return `Dry run ${d.startedAt.slice(0, 10)}: ${ownWords(d)}. Nothing was made usable.`;
+}
+
+/** One row of the Automatic jobs card. Pure apart from the env switches and what is running in this process. */
+export function jobRow(s: State, job: JobId, nowMs: number): JobRow {
+  const st = settingOf(s.schedule, job);
+  const off = envOff(job);
+  const running = runningNow[job]();
+  const last = lastOf(s, job);
+  const from = dueFrom(s, job);
+  let next = off || running ? null : nextRunAt(st, from, nowMs);
+  // A run that failed is tried again after 6 hours (the scan when every board failed, the funding run on an error).
+  if (next !== null && last.failed && (job === "scan" || job === "funding")) {
+    const again = Math.max(nowMs, from + 6 * HOUR);
+    if (job === "scan" || new Date(again).getUTCHours() >= st.hourUtc) next = Math.min(next, again);
+  }
+  const cant = canRun[job]();
+  return {
+    id: job,
+    ...JOB_WORDS[job],
+    every: st.every,
+    hourUtc: st.hourUtc,
+    off,
+    running,
+    canRun: !cant && !running,
+    ...(cant ? { cantRun: cant } : {}),
+    lastAt: last.at,
+    lastNote: last.note,
+    lastFailed: last.failed,
+    nextAt: next === null ? null : new Date(next).toISOString(),
+    ...(job === "websites" ? { canDry: !running, dryNote: dryNote() } : {}),
+    ...(job === "ownsites" ? { canDry: !running, dryNote: ownDryNote(s) } : {}),
+  };
+}
+
+/** The Automatic jobs card. */
+export async function jobsPanel(nowMs = Date.now()): Promise<JobsPanel> {
+  const s = await loadState();
+  return {
+    jobs: JOBS.map((job) => jobRow(s, job, nowMs)),
+    timer: { on: jobsRuntime.started, checkedAt: jobsRuntime.checkedAt ? new Date(jobsRuntime.checkedAt).toISOString() : null, everyMin: Math.round(TICK_MS / 60_000) },
+  };
+}
+
+/**
+ * The owner's change to a job's cadence, checked by the caller (lib/schedule.ts parseSetting, admins only).
+ * A job its env switch keeps off can't be scheduled: the answer says which switch.
+ */
+export async function setCadence(job: JobId, setting: JobSetting): Promise<{ ok: true; row: JobRow } | { ok: false; error: string }> {
+  const off = envOff(job);
+  if (off) return { ok: false, error: `${JOB_WORDS[job].name} is ${off[0].toLowerCase()}${off.slice(1)}.` };
+  await T.mutate((d) => {
+    d.schedule = { ...(d.schedule ?? {}), [job]: { every: setting.every, hourUtc: setting.hourUtc } };
+  });
+  return { ok: true, row: jobRow(await loadState(), job, Date.now()) };
+}

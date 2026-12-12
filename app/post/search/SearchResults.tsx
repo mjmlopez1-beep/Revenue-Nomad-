@@ -1,0 +1,167 @@
+"use client";
+
+/**
+ * Every match for the top bar's search, the page Enter opens (?q=): Companies, People and Seats,
+ * read from everything the member can see (searchModel.ts searchAll). The ideal client is off
+ * here, and the page says so, with a switch that turns it on for this search ("Only my ideal
+ * client") and back off. A company found by its exact name or website comes first. A locked
+ * company is described by its free facts, never named. Nothing found: once the exact lookup
+ * truly missed, one plain line and Add this company (the Add form, the name filled in); a refused
+ * lookup in the server's words; else how to find a company (a part of a name finds nothing locked).
+ */
+import { useEffect, useMemo, useState } from "react";
+import type { Me } from "@/lib/tableTypes";
+import { FIND_HINT } from "@/lib/tableFields";
+import type { Lookup } from "./GlobalSearch";
+import { notACompany } from "./pages";
+import { CompanyLogo } from "../../ui/shared";
+import { icpEmpty, type CoInfo, type Row } from "../model";
+import { companyLabel, companySub, personLine, searchAll, seatLine } from "./searchModel";
+import "./search.css";
+
+const PAGE = 20;
+
+export function SearchResults({
+  q,
+  infos,
+  me,
+  found,
+  finding,
+  lookup,
+  onRetry,
+  onOpen,
+  onAdd,
+  onClear,
+}: {
+  q: string;
+  infos: CoInfo[];
+  me: Me;
+  /** Companies found by their exact name or website for this search. */
+  found: CoInfo[];
+  finding?: boolean;
+  /** What the exact lookup for this search came to (nothing until one was asked). */
+  lookup?: Lookup | null;
+  /** Ask the lookup again (after a failure). */
+  onRetry?: () => void;
+  onOpen: (companyId: string, key?: string) => void;
+  onAdd: (text: string) => void;
+  onClear: () => void;
+}) {
+  const text = q.trim();
+  const short = text.length > 40 ? `${text.slice(0, 40)}…` : text;
+  const hasIcp = !icpEmpty(me.icp);
+  const [icpOnly, setIcpOnly] = useState(false);
+  const [more, setMore] = useState({ companies: PAGE, people: PAGE, seats: PAGE });
+  useEffect(() => setMore({ companies: PAGE, people: PAGE, seats: PAGE }), [text, icpOnly]);
+  const g = useMemo(() => searchAll(infos, text, me, icpOnly), [infos, text, me, icpOnly]);
+  const everyone = useMemo(() => (icpOnly ? searchAll(infos, text, me, false) : g), [icpOnly, infos, text, me, g]);
+  const extra = icpOnly ? [] : found.filter((i) => !g.companies.some((r) => r.i.c.id === i.c.id));
+  const companies: { i: CoInfo; found?: boolean }[] = [...extra.map((i) => ({ i, found: true })), ...g.companies.map((r) => ({ i: r.i }))];
+  const n = companies.length + g.people.length + g.seats.length;
+  const nAll = everyone.companies.length + extra.length + everyone.people.length + everyone.seats.length;
+  const missed = !!lookup?.none && !notACompany(text);
+
+  const section = <T,>(key: "companies" | "people" | "seats", title: string, list: T[], row: (x: T) => React.ReactNode, keyOf: (x: T) => string) =>
+    list.length ? (
+      <section className="sr-sec" aria-labelledby={`sr-${key}`}>
+        <h2 id={`sr-${key}`}>
+          {title} <span className="num">{list.length}</span>
+        </h2>
+        <ul className="sr-list">
+          {list.slice(0, more[key]).map((x) => (
+            <li key={keyOf(x)}>{row(x)}</li>
+          ))}
+        </ul>
+        {list.length > more[key] && (
+          <button type="button" className="btn btn-sm btn-outline sr-more" onClick={() => setMore((m) => ({ ...m, [key]: m[key] + PAGE * 2 }))}>
+            Show more {title.toLowerCase()}
+          </button>
+        )}
+      </section>
+    ) : null;
+  const line = (r: Row, l: { title: string; sub: string }) => (
+    <button type="button" className="sr-row" onClick={() => onOpen(r.i.c.id, r.key)}>
+      <span className="gs-t">
+        <span className="gs-n">{l.title}</span>
+        {l.sub && <span className="gs-s">{l.sub}</span>}
+      </span>
+    </button>
+  );
+
+  return (
+    <main className="tp-main tp-main-page sr" id="tp-page">
+      <h1 className="sr-h" id="tp-h1" tabIndex={-1}>
+        Results for &ldquo;{text}&rdquo;
+      </h1>
+      <div className="sr-scope" role="status">
+        {icpOnly ? (
+          <span>
+            Only companies that fit your ideal client: {n} of {nAll} {nAll === 1 ? "match" : "matches"}.
+          </span>
+        ) : (
+          <span>
+            Searching every company, person and seat you can see. Your ideal client filter is off for this search.
+          </span>
+        )}
+        {hasIcp && (
+          <button type="button" className="btn btn-sm btn-outline sr-icp" aria-pressed={icpOnly} onClick={() => setIcpOnly((x) => !x)}>
+            {icpOnly ? "Show everything" : "Only my ideal client"}
+          </button>
+        )}
+      </div>
+      {n === 0 ? (
+        <div className="sr-none">
+          {finding ? (
+            <p>Looking for a company named &ldquo;{short}&rdquo;&hellip;</p>
+          ) : icpOnly && nAll > 0 ? (
+            <p>{`Nothing that fits your ideal client matches "${short}". ${nAll} ${nAll === 1 ? "match is" : "matches are"} outside it.`}</p>
+          ) : lookup?.error ? (
+            <p role="alert">{lookup.error}</p>
+          ) : missed ? (
+            <p>{`"${short}" isn't on Merlin yet. Add it and earn credits for what you know.`}</p>
+          ) : (
+            <p>{FIND_HINT}</p>
+          )}
+          <div className="sr-acts">
+            {icpOnly && nAll > 0 ? (
+              <button type="button" className="btn btn-sm btn-pine" onClick={() => setIcpOnly(false)}>
+                Show everything
+              </button>
+            ) : lookup?.retry && onRetry ? (
+              <button type="button" className="btn btn-sm btn-pine" onClick={onRetry}>
+                Try again
+              </button>
+            ) : missed ? (
+              <button type="button" className="btn btn-sm btn-pine" onClick={() => onAdd(text)}>
+                Add {short}
+              </button>
+            ) : null}
+            <button type="button" className="btn btn-sm btn-outline" onClick={onClear}>
+              Clear search
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {section(
+            "companies",
+            "Companies",
+            companies,
+            (x) => (
+              <button type="button" className="sr-row" onClick={() => onOpen(x.i.c.id)}>
+                <CompanyLogo name={x.i.c.hidden ? "" : x.i.c.name} domain={x.i.c.hidden ? null : (x.i.c.iconDomain ?? x.i.domain)} hidden={!!x.i.c.hidden} seed={x.i.c.id} />
+                <span className="gs-t">
+                  <span className="gs-n">{companyLabel(x.i)}</span>
+                  <span className="gs-s">{x.found ? `Found by its exact name. ${companySub(x.i)}` : companySub(x.i)}</span>
+                </span>
+              </button>
+            ),
+            (x) => x.i.c.id,
+          )}
+          {section("people", "People", g.people, (r) => line(r, personLine(r)), (r) => r.key)}
+          {section("seats", "Seats", g.seats, (r) => line(r, seatLine(r)), (r) => r.key)}
+        </>
+      )}
+    </main>
+  );
+}

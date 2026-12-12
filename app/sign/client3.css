@@ -1,0 +1,231 @@
+/* The client's proposal page, rebuilt (RN_PROPOSALS3). Colours come from the client's own brand
+   (--c-*, set on .c3 from the payload); the type is the approved design's. Mobile first. */
+.c3-shell { min-height: 100vh; background: #fbf8f2; padding-bottom: 96px; }
+.c3-wait { min-height: 100vh; background: #fbf8f2; }
+.c3 { --c-cover: #103e32; --c-on-cover: #f7f3ec; --c-accent: #103e32; --c-on-accent: #f7f3ec; --c-ink: #15211b; --c-paper: #fbf8f2; background: var(--c-paper); color: #2f3a34; font: 400 17px/1.6 "Geist Variable", "Geist", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+.c3 * { box-sizing: border-box; }
+.c3 h1, .c3 h2, .c3 h3 { font-family: "Fraunces Variable", "Fraunces", "Iowan Old Style", Georgia, serif; font-weight: 420; letter-spacing: -.02em; color: var(--c-ink); margin: 0; text-wrap: balance; }
+.c3 p { margin: 0 0 14px; }
+.c3 ul { margin: 0 0 14px; padding-left: 20px; }
+.c3 li { margin-bottom: 6px; }
+.c3-block { padding: 44px 22px; max-width: 860px; margin: 0 auto; }
+.c3-block + .c3-block { border-top: 1px solid color-mix(in srgb, var(--c-ink) 10%, transparent); }
+.c3-eyebrow { font: 600 12.5px/1 "Geist Variable", system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--c-accent); margin: 0 0 16px; }
+.c3 h2 { font-size: clamp(28px, 6vw, 38px); line-height: 1.12; margin-bottom: 18px; }
+.c3 h3 { font-size: 21px; line-height: 1.2; margin-bottom: 8px; }
+
+.c3-cover { position: relative; overflow: hidden; max-width: none; background: radial-gradient(ellipse 60% 70% at 78% 22%, color-mix(in srgb, var(--c-accent) 42%, transparent), transparent 70%), var(--c-cover); color: var(--c-on-cover); padding: 30px max(22px, calc((100% - 816px) / 2)) 64px; border: 0; }
+.c3-cover > * { position: relative; z-index: 1; }
+.c3-cover h1 { color: var(--c-on-cover); font-size: clamp(36px, 8.4vw, 60px); line-height: 1.04; margin-bottom: 22px; }
+.c3-cover .c3-eyebrow { color: color-mix(in srgb, var(--c-on-cover) 74%, var(--c-accent)); margin-top: 34px; }
+.c3-lede { font-size: 18px; opacity: .88; max-width: 620px; }
+.c3-who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15.5px; }
+.c3-who b { font-weight: 650; } .c3-who i { opacity: .6; font-style: normal; margin: 0 4px; } .c3-who span:last-child { opacity: .92; }
+.c3-logo { width: 30px; height: 30px; border-radius: 8px; object-fit: contain; background: #fff; }
+.c3-avatar { width: 34px; height: 34px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--c-accent); color: var(--c-on-accent); font: 650 13px/1 "Geist Variable", system-ui, sans-serif; flex: none; }
+.c3-meta { display: flex; flex-wrap: wrap; gap: 20px 32px; margin-top: 30px; }
+.c3-meta b { display: block; font-weight: 650; font-size: 16px; } .c3-meta span { font-size: 14px; opacity: .72; }
+.c3-sun { position: absolute !important; right: 8%; bottom: -92px; width: 190px; height: 190px; border-radius: 50%; background: var(--c-accent); z-index: 0 !important; margin: 0 !important; }
+
+.c3-quotes { display: grid; gap: 12px; margin-top: 22px; }
+.c3-quotes blockquote { margin: 0; padding: 18px 20px; border-radius: 16px; background: color-mix(in srgb, var(--c-ink) 6%, var(--c-paper)); }
+.c3-quotes p { font: 420 19px/1.3 "Fraunces Variable", Georgia, serif; color: var(--c-ink); margin: 0 0 8px; }
+.c3-quotes cite { font-style: normal; font-size: 13.5px; opacity: .7; }
+.c3-stories { display: grid; gap: 14px; }
+.c3-story { padding: 22px; border-radius: 18px; background: #fff; border: 1px solid color-mix(in srgb, var(--c-ink) 10%, transparent); }
+.c3-story-who { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; opacity: .65; margin-bottom: 8px; }
+.c3-story p:last-of-type { margin-bottom: 0; }
+.c3-outs { list-style: none; padding: 0; margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.c3-outs li { margin: 0; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--c-accent) 9%, var(--c-paper)); }
+.c3-outs span { display: block; font-size: 12.5px; opacity: .7; } .c3-outs b { font: 500 20px/1.2 "Fraunces Variable", Georgia, serif; color: var(--c-ink); }
+
+.c3-econ { margin: 0; border-radius: 18px; background: #fff; border: 1px solid color-mix(in srgb, var(--c-ink) 12%, transparent); overflow: hidden; }
+.c3-econ > div { display: flex; justify-content: space-between; gap: 16px; padding: 14px 18px; align-items: baseline; }
+.c3-econ > div + div { border-top: 1px solid color-mix(in srgb, var(--c-ink) 8%, transparent); }
+.c3-econ dt { font-size: 15px; } .c3-econ dd { margin: 0; text-align: right; font-weight: 650; color: var(--c-ink); font-variant-numeric: tabular-nums; }
+.c3-econ small { display: block; font-weight: 400; font-size: 12.5px; opacity: .72; max-width: 240px; margin-left: auto; }
+.c3-econ .c3-due { background: color-mix(in srgb, var(--c-accent) 8%, #fff); }
+.c3-econ .c3-total dd { font: 500 22px/1.2 "Fraunces Variable", Georgia, serif; }
+.c3-econ-s > div { padding: 10px 14px; } .c3-econ-s dt { font-size: 14px; } .c3-econ-s .c3-total dd { font-size: 19px; }
+.c3-options { display: grid; gap: 10px; margin-bottom: 16px; }
+.c3-options button { text-align: left; padding: 16px 18px; border-radius: 16px; border: 1.5px solid color-mix(in srgb, var(--c-ink) 16%, transparent); background: #fff; font: inherit; color: inherit; cursor: pointer; display: grid; gap: 2px; min-height: 48px; }
+.c3-options button.on { border-color: var(--c-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-accent) 18%, transparent); }
+.c3-options b { color: var(--c-ink); } .c3-options span { font-size: 14px; opacity: .75; } .c3-options em { font-style: normal; font-weight: 650; color: var(--c-ink); }
+.c3-addons { margin-top: 18px; display: grid; gap: 8px; }
+.c3-sub { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; opacity: .65; margin: 0 0 2px; }
+.c3-addons label { display: flex; align-items: center; gap: 12px; padding: 14px 16px; min-height: 52px; border-radius: 14px; border: 1.5px solid color-mix(in srgb, var(--c-ink) 14%, transparent); background: #fff; cursor: pointer; }
+.c3-addons label.on { border-color: var(--c-accent); background: color-mix(in srgb, var(--c-accent) 6%, #fff); }
+.c3-addons input { width: 20px; height: 20px; accent-color: var(--c-accent); flex: none; }
+.c3-addons span { flex: 1; } .c3-addons b { color: var(--c-ink); white-space: nowrap; }
+
+.c3-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border-radius: 14px; border: 0; background: var(--c-accent); color: var(--c-on-accent); font: 650 17px/1 "Geist Variable", system-ui, sans-serif; cursor: pointer; }
+.c3-btn:disabled { opacity: .45; cursor: default; }
+.c3-link { background: none; border: 0; padding: 12px 8px; min-height: 44px; font: 500 15px/1 "Geist Variable", system-ui, sans-serif; color: inherit; text-decoration: underline; cursor: pointer; opacity: .8; }
+.c3-cta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 20px; }
+.c3-author { display: flex; align-items: center; gap: 12px; margin-top: 30px; padding-top: 22px; border-top: 1px solid color-mix(in srgb, var(--c-ink) 10%, transparent); }
+.c3-author b { display: block; color: var(--c-ink); } .c3-author span:not(.c3-avatar) { font-size: 14px; opacity: .75; }
+.c3-done { margin-top: 20px; padding: 20px; border-radius: 16px; background: color-mix(in srgb, var(--c-accent) 9%, #fff); }
+.c3-done p { margin-bottom: 8px; } .c3-done a { color: var(--c-ink); font-weight: 650; }
+
+.c3-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); background: var(--c-cover, #103e32); color: var(--c-on-cover, #f7f3ec); box-shadow: 0 -10px 30px -12px rgba(0, 0, 0, .35); }
+.c3-bar b { display: block; font: 500 22px/1.15 "Fraunces Variable", Georgia, serif; } .c3-bar span { display: block; font-size: 12.5px; opacity: .78; line-height: 1.35; margin-top: 3px; }
+.c3-bar .c3-btn { min-height: 50px; padding: 0 24px; flex: none; }
+.c3-sheet { position: fixed; inset: 0; z-index: 40; background: rgba(15, 20, 18, .5); display: flex; align-items: flex-end; justify-content: center; font: 400 16px/1.5 "Geist Variable", system-ui, sans-serif; color: #2f3a34; }
+.c3-sheet-in { position: relative; width: 100%; max-width: 520px; max-height: 92vh; overflow: auto; background: #fbf8f2; border-radius: 22px 22px 0 0; padding: 26px 22px calc(26px + env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+.c3-sheet h2 { font: 440 26px/1.15 "Fraunces Variable", Georgia, serif; color: var(--c-ink); margin: 0; outline: none; padding-right: 36px; }
+.c3-sheet p { margin: 0; }
+.c3-x { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; border: 0; background: none; font-size: 26px; cursor: pointer; color: inherit; }
+.c3-input { width: 100%; min-height: 50px; padding: 12px 14px; border-radius: 12px; border: 1.5px solid #d9d0c1; background: #fff; font: inherit; font-size: 17px; color: #15211b; }
+.c3-code { letter-spacing: .4em; text-align: center; font-size: 24px; }
+.c3-label { font-weight: 600; font-size: 14.5px; margin-bottom: -8px; }
+.c3-consent { display: flex; gap: 12px; align-items: flex-start; font-size: 13.5px; line-height: 1.45; }
+.c3-consent input { width: 22px; height: 22px; flex: none; margin-top: 2px; accent-color: var(--c-accent); }
+.c3-err { color: #a3301c; font-weight: 600; }
+.c3-sheet .c3-econ { font-size: 15px; }
+
+@media (min-width: 760px) {
+  .c3-block { padding: 64px 40px; }
+  .c3-cover { padding: 44px max(40px, calc((100% - 780px) / 2)) 96px; }
+  .c3-quotes { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .c3-stories { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .c3-options { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .c3-sun { width: 260px; height: 260px; bottom: -130px; }
+  .c3-sheet { align-items: center; } .c3-sheet-in { border-radius: 22px; }
+  .c3-bar { padding-left: max(40px, calc((100vw - 860px) / 2 + 40px)); padding-right: max(40px, calc((100vw - 860px) / 2 + 40px)); }
+}
+
+/* The slim top bar: the member on the left; on a wide screen the live total and Accept on the right (a phone has them in the foot bar). */
+.c3-top { position: sticky; top: 0; z-index: 25; display: flex; align-items: center; gap: 10px; padding: 8px 18px; background: color-mix(in srgb, #fbf8f2 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(21, 33, 27, .1); font: 600 14.5px/1.2 "Geist Variable", system-ui, sans-serif; color: #15211b; }
+.c3-top .c3-avatar { width: 28px; height: 28px; border-radius: 8px; font-size: 11px; }
+.c3-top-r { margin-left: auto; display: none; align-items: center; gap: 14px; } .c3-top-r span { text-align: right; } .c3-top-r b { display: block; font: 500 17px/1.1 "Fraunces Variable", Georgia, serif; } .c3-top-r small { display: block; font-weight: 400; font-size: 12px; opacity: .7; white-space: nowrap; }
+.c3-top-r .c3-btn { min-height: 40px; padding: 0 20px; font-size: 15px; border-radius: 10px; }
+@media (min-width: 760px) { .c3-top-r { display: flex; } .c3-shell > .c3-bar { display: none; } .c3-shell { padding-bottom: 0; } }
+/* Typed in place (the member's editor). */
+.c3 [contenteditable] { outline: none; border-radius: 6px; cursor: text; min-height: 1.2em; } .c3 [contenteditable]:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c-accent) 35%, transparent); } .c3 [contenteditable]:focus { box-shadow: 0 0 0 2px var(--c-accent); }
+.c3 [contenteditable]:empty::before { content: attr(data-ph); opacity: .4; }
+.c3-raw { white-space: pre-wrap; margin-bottom: 14px; }
+.c3-slot { position: relative; } .c3-slot > .c3-block { position: relative; }
+
+/* ---- Closer to the reference layout (2026-11-30): light headings in the client's accent, a
+   full-bleed centred cover in their colours, the contents down the left with the sender's card,
+   a centred pricing block on a tint, and the e-sign form in the Accept block. ---- */
+.c3 h2 { font-weight: 300; font-size: clamp(30px, 5.4vw, 46px); line-height: 1.1; color: color-mix(in srgb, var(--c-accent) 80%, var(--c-ink)); }
+.c3-rule { border: 0; border-top: 1px solid color-mix(in srgb, var(--c-ink) 22%, transparent); margin: 26px 0 0; }
+.c3-cover { min-height: min(72vh, 680px); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 72px 24px; background: radial-gradient(ellipse 80% 70% at 82% 8%, color-mix(in srgb, var(--c-accent) 46%, transparent), transparent 68%), radial-gradient(ellipse 70% 60% at 6% 100%, color-mix(in srgb, var(--c-on-cover) 13%, transparent), transparent 70%), var(--c-cover); }
+.c3-cover h1 { font-weight: 300; font-size: clamp(38px, 6.4vw, 62px); line-height: 1.12; max-width: 15em; margin-bottom: 20px; }
+.c3-cover .c3-eyebrow { margin: 0 0 22px; }
+.c3-cover .c3-logo { width: 56px; height: 56px; border-radius: 12px; padding: 6px; margin-bottom: 26px; }
+.c3-cover .c3-lede { margin: 0 auto 8px; opacity: .9; }
+.c3-prepared { font-size: 17px; line-height: 1.5; margin: 8px 0 0; }
+.c3-dates { font-size: 13.5px; opacity: .7; margin: 14px 0 0; }
+.c3-investment, .c3-accept { text-align: center; max-width: 860px; }
+.c3-investment { background: color-mix(in srgb, var(--c-ink) 5%, var(--c-paper)); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--c-ink) 5%, var(--c-paper)); clip-path: inset(0 -100vmax); }
+.c3-accept h2 { color: var(--c-ink); font-size: clamp(28px, 4.4vw, 38px); }
+.c3-acc-btn { display: grid; justify-items: center; gap: 14px; margin-top: 30px; }
+.c3-btn.c3-big { min-width: 236px; min-height: 78px; border-radius: 4px; font-size: 22px; }
+.c3-acc-btn ul { list-style: none; display: flex; gap: 6px; margin: 0; padding: 0; }
+.c3 .c3-acc-btn li { width: 28px; height: 28px; margin: 0; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c-ink) 12%, var(--c-paper)); color: color-mix(in srgb, var(--c-ink) 55%, var(--c-paper)); }
+.c3-acc-btn li span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.c3-accept > .c3-link { margin-top: 6px; }
+.c3-accept .c3-done { text-align: left; max-width: 520px; margin-left: auto; margin-right: auto; }
+
+.c3-form { position: relative; display: grid; gap: 8px; max-width: 400px; margin: 30px auto 0; text-align: left; font-size: 15px; }
+.c3-form .c3-x { top: -6px; right: -6px; }
+.c3-form-tick { justify-self: center; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--c-ink) 16%, transparent); background: #fff; color: var(--c-accent); }
+.c3 .c3-form h3 { text-align: center; font: 400 24px/1.2 "Geist Variable", system-ui, sans-serif; letter-spacing: 0; margin: 10px 0 0; }
+.c3 .c3-form-lede { text-align: center; margin: 4px 0 6px; font-size: 14.5px; }
+.c3-form label:not(.c3-consent), .c3-form-sub { font-weight: 600; font-size: 13.5px; margin: 10px 0 0; color: var(--c-ink); }
+.c3 .c3-form-sub { margin: 14px 0 0; }
+.c3-form .c3-input { min-height: 52px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--c-ink) 28%, transparent); font-size: 16px; }
+.c3-form .c3-input[readonly] { background: color-mix(in srgb, var(--c-ink) 4%, #fff); color: color-mix(in srgb, var(--c-ink) 75%, #fff); }
+.c3-form small { font-size: 12.5px; opacity: .75; line-height: 1.4; }
+.c3-sig { min-height: 52px; display: grid; place-items: center; padding: 8px 12px; border-radius: 4px; border: 1px solid #e3c98a; background: #fff8e6; font-size: 14px; font-weight: 600; color: #5b4a1e; text-align: center; }
+.c3-sig.on { font: italic 400 26px/1.2 "Fraunces Variable", Georgia, serif; color: var(--c-ink); background: #fff; border-color: color-mix(in srgb, var(--c-ink) 28%, transparent); }
+.c3-form .c3-consent { margin-top: 10px; font-size: 13.5px; }
+.c3-form .c3-consent input { width: 26px; height: 26px; margin-top: 0; }
+.c3-btn.c3-wide { width: 100%; border-radius: 4px; margin-top: 12px; }
+.c3 .c3-secured { text-align: center; font-size: 12.5px; opacity: .7; margin: 8px 0 0; }
+.c3-form .q-total { max-width: none; }
+
+/* the shell: top bar, contents, sender card */
+.c3-shell { display: grid; grid-template-columns: 286px minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+.c3-shell.c3-toc-no { grid-template-columns: minmax(0, 1fr); }
+.c3-top { grid-column: 1 / -1; min-height: 52px; padding: 6px 14px 6px 8px; background: #fff; backdrop-filter: none; gap: 6px; font-family: "Geist Variable", system-ui, sans-serif; }
+.c3-top-title { font-weight: 500; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c3-top-r { flex: none; }
+.c3-top-r b { font: 600 14.5px/1.2 "Geist Variable", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.c3-top-r .c3-btn { border-radius: 4px; min-height: 36px; padding: 0 16px; font-size: 14.5px; }
+.c3-icon { width: 40px; height: 40px; flex: none; display: inline-grid; place-items: center; border: 0; border-radius: 6px; background: none; color: #3b4741; cursor: pointer; }
+.c3-icon:hover { background: rgba(21, 33, 27, .07); }
+.c3-shell :is(button, a, input, textarea):focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+.c3-toc { position: sticky; top: 52px; height: calc(100vh - 52px); display: flex; flex-direction: column; background: #fff; border-right: 1px solid rgba(21, 33, 27, .12); font: 400 13.5px/1.35 "Geist Variable", system-ui, sans-serif; color: #3b4741; z-index: 20; }
+.c3-toc-no .c3-toc { display: none; }
+.c3-toc ol { list-style: none; margin: 0; padding: 14px 12px; flex: 1; overflow: auto; display: grid; gap: 2px; align-content: start; }
+.c3-toc ol button { width: 100%; text-align: left; padding: 9px 10px; min-height: 36px; border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; cursor: pointer; }
+.c3-toc ol button:hover, .c3-toc ol button.on { background: rgba(21, 33, 27, .07); color: #15211b; }
+.c3-toc ol button.on { font-weight: 550; }
+.c3-sender { position: relative; display: flex; align-items: center; gap: 10px; padding: 14px 12px; border-top: 1px solid rgba(21, 33, 27, .12); }
+.c3-sender .c3-avatar { width: 42px; height: 42px; border-radius: 50%; background: color-mix(in srgb, var(--c-accent) 22%, #fff); color: var(--c-ink); }
+.c3-sender div:not(.c3-mail) { flex: 1; min-width: 0; display: grid; }
+.c3-sender small { font-size: 12px; opacity: .75; } .c3-sender b { font-weight: 600; color: #15211b; }
+.c3-mail { position: absolute; left: 12px; right: 12px; bottom: calc(100% + 6px); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 6px; background: #fff; border: 1px solid rgba(21, 33, 27, .16); box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .35); }
+.c3-mail a { color: #15211b; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.c3-mail .c3-link { padding: 8px; min-height: 36px; }
+.c3-main { min-width: 0; }
+.c3-scrim { display: none; }
+@media (max-width: 899px) {
+  .c3-shell, .c3-shell.c3-toc-no { display: block; }
+  .c3-toc, .c3-toc-no .c3-toc { display: flex; position: fixed; top: 52px; left: 0; bottom: 0; height: auto; width: min(86vw, 320px); transform: translateX(-102%); transition: transform .18s; z-index: 36; box-shadow: 0 0 40px rgba(0, 0, 0, .25); }
+  .c3-toc-yes .c3-toc { transform: none; }
+  .c3-scrim { display: block; position: fixed; inset: 52px 0 0; z-index: 35; border: 0; background: rgba(15, 20, 18, .4); }
+  .c3-top-r { display: none; }
+  .c3-btn.c3-big { min-width: 0; width: 100%; max-width: 320px; }
+}
+@media (min-width: 900px) { .c3-top-r { display: flex; } .c3-shell > .c3-bar { display: none; } .c3-shell { padding-bottom: 0; } .c3-block { padding: 72px 48px; } .c3-cover { padding: 80px 48px; } }
+@media (prefers-reduced-motion: reduce) { .c3-toc { transition: none; } }
+
+/* The same page inside the member's editor: "Preview as the client" (c3-embed, under the editor's 52px bar) and Present (c3-present, under its own bar). Only offsets differ. */
+.c3-embed, .c3-present { min-height: 0; text-align: left; padding-bottom: 0; }
+.c3-embed .c3-toc { height: calc(100vh - 142px); }
+/* Inside the editor the page sits under the editor's own panels (Share, the ready check, menus). */
+.c3-embed .c3-top { z-index: 4; } .c3-embed .c3-bar { z-index: 4; }
+@media (min-width: 900px) { .c3-embed .c3-toc { z-index: 3; } }
+.c3-present .c3-top { top: 46px; } .c3-present .c3-toc { top: 98px; height: calc(100vh - 98px); }
+.pe-accept-note { max-width: 460px; margin: 14px auto 0; font-size: 14px; line-height: 1.45; opacity: .75; }
+@media (max-width: 899px) {
+  .c3-embed .c3-toc, .c3-embed .c3-scrim { top: 104px; inset-block-start: 104px; }
+  .c3-present .c3-toc, .c3-present .c3-scrim { top: 98px; inset-block-start: 98px; }
+}
+@media (max-width: 759px) { .c3-embed, .c3-present { padding-bottom: 96px; } }
+
+/* Deal desk: the line on reading activity at the foot of the live link (activity.tsx ActivityNotice), plain and small. */
+.c3-notice { max-width: 720px; margin: 0 auto; padding: 22px 24px 30px; }
+.c3-notice .sg-notice { margin: 0; font: 400 12.5px/1.5 "Geist Variable", system-ui, sans-serif; color: color-mix(in srgb, var(--c-ink, #15211b) 72%, transparent); text-align: center; }
+/* A phone: the closed contents drawer casts no shadow onto the page's left edge. */
+@media (max-width: 899px) { .c3-shell:not(.c3-toc-yes) .c3-toc { box-shadow: none; } }
+
+/* "Sent with Merlin" under the client's page (app/sign/SentWith.tsx): one small line, a 44px tap. */
+.c3-sentwith {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 24px 24px;
+  text-align: center;
+}
+.c3-sentwith .sg-sentwith { margin: 0; font: 600 13px/19px "Geist Variable", system-ui, sans-serif; }
+.c3-sentwith .sg-sentwith a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  color: color-mix(in srgb, var(--c-ink, #15211b) 72%, transparent);
+}
+@media print {
+  .c3-sentwith {
+    display: none;
+  }
+}
+
+/* A refused name says why, right under the field; and Accept says what is missing while it is off. */
+.c3-form .c3-name-why { margin: 6px 0 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.c3-form .c3-why { margin: 8px 0 0; text-align: center; font-size: 14px; line-height: 20px; font-weight: 600; color: #6b4a00; }

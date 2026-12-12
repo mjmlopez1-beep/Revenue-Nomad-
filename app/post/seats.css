@@ -1,0 +1,1273 @@
+/*
+ * Your seats (ys-), the month and year control (my-), the next-move card (nm-) and the Pro
+ * waitlist offer (pro-).
+ * Uses the tokens in app/globals.css and the shared classes in post.css.
+ *
+ * This file loads before post.css, so a rule here that changes one from post.css carries one
+ * more class than the rule it changes.
+ */
+
+/* ---------- Your seats page ---------- */
+.ys-lead {
+  max-width: 640px;
+  margin: -4px 0 12px;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  color: var(--body-ink);
+}
+/* No seat yet: the system's empty state (a card), with the search for seats under its words. */
+.ys-empty {
+  max-width: none;
+}
+.ys-empty > p {
+  max-width: none;
+}
+
+/* Progress stays in view while the member works down the page: how much is filled in, and what today can still earn. */
+.ys-progress {
+  position: sticky;
+  top: -24px;
+  z-index: 6;
+  margin: 0 -4px;
+  padding: 8px 4px;
+  background: var(--bg);
+}
+.ys-progress-box {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px 16px;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.ys-progress-n {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--m-fs-14);
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--body-ink);
+}
+.ys-progress-n strong {
+  font-size: var(--m-fs-20);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.ys-progress-n .ys-check {
+  align-self: center;
+}
+.ys-progress-r {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+  text-align: right;
+}
+.ys-bar {
+  grid-column: 1 / -1;
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.ys-bar span {
+  display: block;
+  height: 100%;
+  min-width: 6px;
+  border-radius: 3px;
+  background: var(--volt);
+  transition: width 0.25s ease;
+}
+
+/* One card per seat. */
+.ys-seat {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  scroll-margin-top: 88px;
+}
+.ys-progress + .ys-seat {
+  margin-top: 4px;
+}
+.ys-seat.focus {
+  border-color: var(--pine);
+}
+.ys-seat-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 12px 12px 12px 16px;
+}
+.ys-seat-head.can-fold {
+  cursor: pointer;
+}
+.ys-seat.folded .ys-seat-head:hover {
+  background: var(--surface-2);
+  border-radius: var(--r-card);
+}
+.ys-co {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+}
+.ys-co-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.ys-co:hover .ys-co-name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ys-seat-what {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ys-role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.ys-count,
+.ys-complete {
+  flex: none;
+  padding-right: 4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.ys-count b {
+  font-weight: 700;
+  color: var(--ink);
+}
+.ys-complete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--volt-ink);
+}
+
+/* What is on file reads as compact pairs. An answer saved in this visit carries the volt check. */
+.ys-known {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0 16px 14px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.ys-kv {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.ys-kv dt {
+  color: var(--muted);
+}
+.ys-kv dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ys-kv-note {
+  font-weight: 400;
+  color: var(--muted);
+}
+.ys-kv-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: -3px;
+}
+.ys-kv.new dd {
+  animation: ys-saved 1.4s ease-out;
+}
+@keyframes ys-saved {
+  from {
+    background: var(--volt-soft);
+    box-shadow: 0 0 0 4px var(--volt-soft);
+  }
+  to {
+    background: transparent;
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+.ys-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--volt);
+  color: var(--pine);
+}
+.ys-kv-new .ys-check {
+  width: 16px;
+  height: 16px;
+}
+.ys-plus {
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  color: var(--volt-ink);
+}
+
+/* The question: one at a time, asked in a sentence, answered in place. */
+.ys-q {
+  padding: 16px 16px 14px;
+  border-top: 1px solid var(--line);
+  animation: ys-in 0.15s ease-out;
+}
+@keyframes ys-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+.ys-q-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ys-q-h {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.ys-q-earn {
+  flex: none;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--volt-ink);
+}
+.ys-q-earn.none {
+  font-weight: 400;
+  color: var(--muted);
+}
+.ys-q-hint {
+  margin-top: 2px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.ys-q-c {
+  margin-top: 12px;
+}
+.ys-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ys-chips .ys-chip,
+.ys-inputrow .ys-chip {
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--m-fs-14);
+  color: var(--ink);
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+.ys-chip:hover:not(:disabled) {
+  border-color: var(--pine);
+  background: var(--surface-2);
+}
+.ys-chip.chip-on {
+  color: #fff;
+}
+.ys-chip:disabled {
+  cursor: default;
+}
+.ys-chip:disabled:not(.chip-on) {
+  opacity: 0.55;
+}
+.ys-inputrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ys-input {
+  width: auto;
+  flex: 0 1 320px;
+  min-width: 0;
+  font-size: var(--m-fs-14);
+}
+.ys-kind-number .ys-input {
+  flex: 0 0 84px;
+}
+.ys-unit {
+  margin-right: 4px;
+  font-size: var(--m-fs-14);
+  color: var(--body-ink);
+}
+.ys-or {
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+}
+.ys-save {
+  min-height: 40px;
+  padding: 0 16px;
+}
+.ys-save .ys-plus {
+  color: var(--pine);
+}
+.ys-err {
+  margin-top: 8px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--red);
+}
+
+/* The rate: the figure, then who can see it, then one button that says which. */
+.ys-rate {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 600px;
+}
+.ys-rate .ys-rate-input {
+  width: 100%;
+  max-width: 240px;
+  flex: none;
+}
+.ys-rate .ys-err {
+  margin-top: 0;
+}
+.ys-who {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+/* Under 420px the two choices stack, so each line reads in full instead of in three-word scraps. */
+@media (max-width: 419px) {
+  .ys-who {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ys-who-l {
+  grid-column: 1 / -1;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ys-who-o {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.ys-who-o:hover {
+  border-color: var(--pine);
+}
+.ys-who-o.on {
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+.ys-who-o:focus-within {
+  outline: 2px solid var(--focus, var(--volt));
+  outline-offset: 2px;
+}
+.ys-who-o input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--pine);
+}
+.ys-who-o input:focus-visible {
+  outline: none;
+}
+.ys-who-t {
+  display: grid;
+  gap: 2px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+.ys-who-t b {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* What else is missing on the seat: quiet dashed chips, any of which can be answered first. */
+.ys-later {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.ys-later-list {
+  display: contents;
+}
+.ys-skip {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ys-skip:hover {
+  text-decoration-thickness: 2px;
+}
+.ys-later-l {
+  margin-right: 2px;
+}
+.ys-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+}
+.ys-more:hover {
+  color: var(--ink);
+}
+.ys-allin {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+
+.ys-seat-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 16px;
+  border-top: 1px solid var(--line);
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--body-ink);
+}
+.ys-notme {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ys-notme:hover {
+  color: var(--ink);
+}
+.ys-addseat {
+  margin-top: 16px;
+}
+/* Who sees what on a seat, under the lead. */
+.ys-lead-sub {
+  max-width: 640px;
+  margin: -4px 0 12px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+/* Answers on file are buttons: the member's own reopen their question, somebody else's offer a report. */
+.ys-known-box {
+  padding: 0 16px 14px;
+}
+.ys-known-box .ys-known {
+  padding: 0;
+}
+.ys-kv-b {
+  display: inline;
+  margin: -2px -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline dotted var(--line-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition: background 0.12s, text-decoration-color 0.12s;
+}
+.ys-kv-b:hover {
+  background: var(--surface-2);
+  text-decoration-color: var(--pine);
+}
+.ys-kv-b:focus-visible {
+  outline: 2px solid var(--focus, var(--volt-ink));
+  outline-offset: 1px;
+}
+.ys-kv.on .ys-kv-b {
+  background: var(--row-on);
+  text-decoration: underline solid var(--pine);
+}
+.ys-known-hint {
+  margin-top: 8px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+.ys-report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.ys-report p {
+  flex: 1 1 260px;
+  overflow-wrap: anywhere;
+}
+.ys-report-acts {
+  display: flex;
+  gap: 8px;
+}
+/* A question asked again to change an answer: the same block, marked as a change. */
+.ys-q.again {
+  background: var(--surface-2);
+}
+.ys-q.again .ys-later {
+  border-top-color: var(--line);
+}
+/* Under the rate choices: what an invited member should know. */
+.ys-who-note {
+  grid-column: 1 / -1;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--body-ink);
+}
+/* "This isn't me": the seat leaves the list and says what happened, in its place. */
+.ys-gone {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.ys-gone .ys-check {
+  margin-top: 1px;
+}
+/* Seats the member named themselves on, waiting for another member to confirm. */
+.ys-wait {
+  margin-top: 24px;
+}
+.ys-wait-h {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.ys-wait-p {
+  max-width: 640px;
+  margin-top: 4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.ys-wait-list {
+  display: grid;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.ys-wait-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+}
+.ys-wait-row + .ys-wait-row {
+  border-top: 1px solid var(--line);
+}
+.ys-wait-tag {
+  flex: none;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* "Your seat" on a record, a table row or a phone card. */
+.ys-yours {
+  flex: none;
+  border-color: var(--pine);
+  background: var(--surface);
+  color: var(--pine);
+  cursor: pointer;
+}
+button.ys-yours:hover {
+  background: var(--pine);
+  color: #fff;
+}
+.ys-fill-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  font-family: var(--font-num);
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- month and year ---------- */
+.my {
+  display: inline-flex;
+  gap: 8px;
+  min-width: 0;
+}
+.my .select {
+  width: auto;
+  min-width: 0;
+  padding: 0 6px 0 10px;
+  font-family: var(--font-num);
+}
+.my .my-m {
+  flex: 1 1 96px;
+  min-width: 96px;
+}
+.my .my-y {
+  flex: 1 1 88px;
+  min-width: 88px;
+}
+.my .select:disabled {
+  opacity: 0.5;
+}
+/* In the fact editor the two selects share the row with Ongoing. On a phone sheet they are 48px. */
+.tp-month .my {
+  flex: 1;
+  display: flex;
+}
+.my-big .select {
+  min-height: 48px;
+  font-size: var(--m-fs-16);
+}
+
+/* Phones: one column, 44px targets, the progress line under the top bar. */
+/* On phones the document scrolls, so the page must not be its own scroll box (sticky would hold to it). */
+.tp-phone .ys-main {
+  overflow: visible;
+}
+.tp-phone .ys-progress {
+  top: 56px;
+  z-index: 20;
+  margin: 0 -16px;
+  padding: 8px 16px;
+}
+.tp-phone .ys-progress-box {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 0;
+  padding: 10px 14px 12px;
+}
+.tp-phone .ys-progress-r {
+  text-align: left;
+}
+.tp-phone .ys-progress-r:empty {
+  display: none;
+}
+.tp-phone .ys-bar {
+  margin-top: 8px;
+}
+.tp-phone .ys-seat {
+  scroll-margin-top: 160px;
+}
+.tp-phone .ys-seat-head {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 8px 12px 16px;
+}
+.tp-phone .ys-co {
+  flex: 1 1 55%;
+  min-height: 44px;
+}
+.tp-phone .ys-seat-what {
+  order: 3;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+.tp-phone .ys-seat-what:empty {
+  display: none;
+}
+.tp-phone .ys-role {
+  white-space: normal;
+}
+.tp-phone .ys-q-top {
+  flex-direction: column;
+  gap: 0;
+}
+.tp-phone .ys-q-earn {
+  order: -1;
+}
+.tp-phone .ys-chips .ys-chip,
+.tp-phone .ys-inputrow .ys-chip {
+  height: 44px;
+  padding: 0 14px;
+  font-size: var(--m-fs-14);
+}
+.tp-phone .ys-input,
+.tp-phone .ys-q .my .select {
+  min-height: 44px;
+  font-size: var(--m-fs-16);
+}
+.tp-phone .ys-kind-text .ys-input {
+  flex: 1 1 180px;
+}
+.tp-phone .ys-kind-month .my {
+  flex: 1 1 200px;
+}
+.tp-phone .ys-save,
+.tp-phone .ys-seat-foot .btn,
+.tp-phone .ys-addseat,
+.tp-phone .ys-empty .btn {
+  min-height: 44px;
+}
+.tp-phone .ys-save {
+  padding: 0 18px;
+}
+.tp-phone .ys-rate .ys-rate-input {
+  max-width: none;
+}
+.tp-phone .ys-rate .ys-save {
+  width: 100%;
+}
+.tp-phone .ys-who {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tp-phone .ys-who-o {
+  min-height: 44px;
+}
+.tp-phone .ys-who-o input {
+  width: 20px;
+  height: 20px;
+  margin-top: 0;
+}
+.tp-phone .ys-later {
+  gap: 8px;
+}
+.tp-phone .ys-skip,
+.tp-phone .ys-more {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px 0 0;
+  font-size: var(--m-fs-14);
+  text-align: left;
+}
+.tp-phone .ys-later {
+  margin-top: 12px;
+  padding-top: 4px;
+}
+/* The dashed chips are 36px with a 44px tap area. */
+.tp-phone .ys-later .ys-later-b {
+  height: 36px;
+}
+.tp-phone .ys-later .ys-later-b::after {
+  inset: -5px -2px;
+}
+/* The question takes its own line, so Remove and Keep sit side by side under it. */
+.tp-phone .ys-seat-foot {
+  padding: 4px 16px;
+}
+.tp-phone .ys-seat-foot > span {
+  flex-basis: 100%;
+  padding-top: 8px;
+}
+.tp-phone .ys-seat-foot .btn {
+  margin-bottom: 8px;
+}
+.tp-phone .ys-notme {
+  min-height: 44px;
+  font-size: var(--m-fs-14);
+}
+.tp-phone .ys-addseat {
+  width: 100%;
+}
+.tp-phone .ys-known {
+  gap: 6px 16px;
+}
+/* A tap on an answer: 44px tall without moving the line it sits on. */
+.tp-phone .ys-kv-b {
+  position: relative;
+}
+.tp-phone .ys-kv-b::after {
+  content: "";
+  position: absolute;
+  inset: -12px -4px;
+}
+.tp-phone .ys-report .btn {
+  min-height: 44px;
+}
+.tp-phone .ys-wait-row {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.tp-phone .ys-wait-row .ys-co {
+  flex: 1 1 55%;
+  min-height: 44px;
+}
+.tp-phone .ys-wait-row .ys-seat-what {
+  order: 3;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+.tp-phone .ys-wait-row .ys-seat-what:empty {
+  display: none;
+}
+.tp-phone .ys-wait-list {
+  margin-left: 0;
+  margin-right: 0;
+}
+.tp-phone .ys-fill-link {
+  min-height: 44px;
+  font-size: var(--m-fs-14);
+}
+.tp-phone .ys-yours,
+.tp-rsheet .ys-yours {
+  position: relative;
+}
+.tp-phone .ys-yours::after,
+.tp-rsheet .ys-yours::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ys-q,
+  .ys-kv.new dd {
+    animation: none;
+  }
+  .ys-bar span {
+    transition: none;
+  }
+}
+
+/* ---------- next-move card ---------- */
+/* The one urgent pattern: dark pine, a 6px ember edge, an ember chip with ink text, one volt button. */
+.nm-card {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 68px;
+  padding: 12px 8px 12px 16px;
+  border-left: 6px solid var(--ember);
+  border-radius: var(--r-card);
+  background: var(--pine);
+  color: #fff;
+}
+.nm-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-chip);
+  background: var(--ember);
+  color: var(--ink);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.nm-t {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.nm-h {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.nm-p {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: rgba(255, 255, 255, 0.84);
+}
+.nm-card .nm-go {
+  flex: none;
+  min-height: 40px;
+}
+.nm-card .nm-go:active {
+  background: var(--volt-hover);
+}
+.nm-card .nm-x {
+  color: rgba(255, 255, 255, 0.72);
+}
+.nm-card .nm-x:hover {
+  color: #fff;
+}
+.tp-phone .nm-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  padding: 8px 4px 16px 14px;
+}
+.tp-phone .nm-chip {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  align-self: center;
+}
+.tp-phone .nm-x {
+  grid-column: 2;
+  grid-row: 1;
+}
+.tp-phone .nm-t {
+  grid-column: 1 / -1;
+  padding-right: 12px;
+}
+.tp-phone .nm-go {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  margin: 8px 12px 0 0;
+  white-space: normal;
+}
+
+/* Get started: the seats step is done after one fact, but there is more to earn, so it is not struck out. */
+.tp-step.done.ys-more .tp-step-l {
+  color: var(--body-ink);
+  text-decoration: none;
+}
+.tp-step.done.ys-more .tp-step-h {
+  color: var(--volt-ink);
+}
+
+/* ---------- Pro waitlist offer ---------- */
+/* Calm on purpose: white, a pine tag, a plain button. Never ember. */
+.pro-card {
+  display: flex;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.pro-tag {
+  flex: none;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin-top: 1px;
+  padding: 0 8px;
+  border-radius: var(--r-chip);
+  background: var(--pine);
+  color: #fff;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+}
+.pro-card-t {
+  flex: 1;
+  min-width: 0;
+}
+.pro-card-h {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.pro-card-p {
+  max-width: 620px;
+  margin-top: 2px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.pro-btn {
+  flex: none;
+  color: var(--pine);
+}
+.pro-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--volt-ink);
+}
+.pro-card .pro-done {
+  flex: 0 1 auto;
+  max-width: 280px;
+}
+.pro-done svg {
+  flex: none;
+}
+.pro-line {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.pro-line-t strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+.pro-link {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pro-link:disabled {
+  opacity: 0.6;
+}
+.pro-line .pro-done {
+  min-height: 28px;
+  font-size: var(--m-fs-14);
+}
+/* After the add-a-fact options in the zero-credits popover. */
+.tp-zero .pro-line {
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+/* Under "Unlock company" in a hidden company's record. */
+.pro-under {
+  margin-top: 12px;
+}
+/* The foot of the Hiring now tab: inside the table frame on desktop, under the cards on phones. */
+.pro-foot {
+  position: sticky;
+  left: 0;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+/* At the foot of Hiring now the card spans the table frame in the one card style (white, 1px line), not a page-colored box at an odd width. */
+.pro-foot .pro-card {
+  margin-top: 0;
+  max-width: none;
+  background: var(--surface);
+}
+.tp-phone .pro-foot {
+  position: static;
+  padding: 12px 16px 0;
+  border-top: 0;
+  background: none;
+}
+.tp-phone .pro-foot .pro-card {
+  background: var(--surface);
+}
+.tp-phone .pro-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  padding: 16px;
+}
+.tp-phone .pro-card-t {
+  grid-column: 1 / -1;
+}
+.tp-phone .pro-tag {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.tp-phone .pro-card .pro-btn,
+.tp-phone .pro-card .pro-done {
+  grid-column: 1 / -1;
+  max-width: none;
+}
+.tp-phone .pro-btn {
+  min-height: 44px;
+}
+.tp-phone .pro-link,
+.tp-rsheet .pro-link,
+.tp-sheet .pro-link {
+  min-height: 44px;
+  font-size: var(--m-fs-14);
+}
+@media (max-width: 767px) {
+  .tp-zero .pro-link {
+    min-height: 44px;
+    font-size: var(--m-fs-14);
+  }
+  .tp-zero .btn {
+    min-height: 44px;
+  }
+}
+
+/* The function on a seat the member holds is theirs to fix: the chip is a button with a small pencil. */
+.ys-fn-b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.ys-fn-b svg {
+  opacity: 0.6;
+}
+.ys-fn-b:hover,
+.ys-fn-b:focus-visible {
+  border-color: var(--pine);
+}
+.ys-fn-b:hover svg,
+.ys-fn-b:focus-visible svg {
+  opacity: 1;
+}
+/* "Is Marketing right for this seat?" asked once for a function from our records. */
+.ys-fncheck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.ys-fncheck p {
+  font-weight: 600;
+}
+.ys-fncheck-acts {
+  display: flex;
+  gap: 8px;
+}
+.ys-fncheck .ys-chip {
+  height: 36px;
+  padding: 0 12px;
+  font-size: var(--m-fs-14);
+  color: var(--ink);
+}
+/* Phones: every control on a seat card is a 44px target. */
+.tp-phone .ys-fn-b,
+.tp-phone .ys-fncheck .ys-chip,
+.tp-phone .ys-kv-b,
+.tp-phone .ys-later-b,
+.tp-phone .ys-skip,
+.tp-phone .ys-more,
+.tp-phone .ys-notme {
+  min-height: 44px;
+}
+.tp-phone .ys-fncheck .ys-chip {
+  height: 44px;
+  padding: 0 14px;
+}
+/* A locked name's cloud spills soft past its letters (.locked-blur in globals.css): nothing clips it. */
+.ys-co-name:has(> .locked-name) {
+  overflow: visible;
+}
+
+/* Evidence Bank on a seat card (Close, the new look on phones): one line and Finish its evidence case. */
+.ys-evcase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-size: var(--m-fs-14);
+  color: var(--body-ink);
+}
+.ys-evcase > span {
+  flex: 1 1 200px;
+}
+.ys-evcase .btn {
+  min-height: 44px;
+}
+
+/* Remove this seat (and Not my seat): a guarded item in the seat's three-dot menu, then a confirm step. */
+.ys-foot-more { position: relative; display: inline-flex; margin-left: auto; }
+.ys-more { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line, #e3e6e0); border-radius: 8px; background: #fff; color: inherit; font-size: var(--m-fs-20); line-height: 1; cursor: pointer; }
+.ys-more:hover { background: var(--ws-ground, #fafaf7); }
+.ys-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 20; display: flex; flex-direction: column; min-width: 200px; padding: 8px; background: #fff; border: 1px solid var(--line, #e3e6e0); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
+.ys-menu .ys-notme { min-height: 44px; text-align: left; padding: 0 8px; }

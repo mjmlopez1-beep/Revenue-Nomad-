@@ -1,0 +1,75 @@
+/**
+ * The top bar's search, one place for what it finds (app/post/search/GlobalSearch.tsx, the
+ * dropdown, and SearchResults.tsx, the page Enter opens). It reads every company, seat and person
+ * the member can see, whatever the ideal client, the saved view or the table's filters say: a
+ * search for a company never comes back empty because of a filter the member set for browsing.
+ * Only `icpOnly` (the results page's own switch, off unless the member turns it on) narrows it.
+ *
+ * Matching is the table's own (model.ts applyFilters with no filters): it reads only what the
+ * member can see, never a locked value, so a locked company is found by its visible facts and is
+ * described, never named (lockedLabel), unless the member's plan names it in the lists (the
+ * trial's shownName). Accents fold on both sides, a near miss (one letter) of a name still finds it,
+ * and the best match comes first (model.ts matchTier).
+ */
+import type { Me } from "@/lib/tableTypes";
+import { EMPTY_FILTERS, applyFilters, rankByQuery, rowsFor, searchWords, shown, type CoInfo, type Row } from "../model";
+
+export type SearchGroups = { companies: Row[]; people: Row[]; seats: Row[] };
+
+/** Every match, grouped. `icpOnly`: only companies that fit the member's ideal client. */
+export function searchAll(infos: CoInfo[], q: string, me: Me, icpOnly = false): SearchGroups {
+  if (!searchWords(q).length) return { companies: [], people: [], seats: [] };
+  const f = icpOnly ? { ...EMPTY_FILTERS, icp: true } : EMPTY_FILTERS;
+  const find = (t: "companies" | "people" | "engagements") => rankByQuery(applyFilters(rowsFor(t, infos), f, "all", q, me, true).rows, q);
+  return { companies: find("companies"), people: find("people"), seats: find("engagements") };
+}
+
+/** A company's name matches the words typed (a locked company has no name to match, unless shownName gives it one). */
+export const nameMatches = (i: CoInfo, q: string) => {
+  const toks = searchWords(q);
+  return toks.length > 0 && toks.every((t) => i.nameHay.includes(t));
+};
+
+/**
+ * How a company reads in a result: its name, the name the member's plan already shows in the lists
+ * for a locked one (the trial's shownName), or else what it is ("A locked SaaS company").
+ */
+export function companyLabel(i: CoInfo): string {
+  if (!i.c.hidden) return i.c.name;
+  if (i.c.shownName) return i.c.shownName;
+  const ind = shown(i.c.cells.industry);
+  return ind ? `A locked ${ind} company` : "A locked company";
+}
+
+/** The line under a company: its free facts (a locked one's teaser), else its website. */
+export function companySub(i: CoInfo): string {
+  if (i.c.hidden) return i.teaser || "Unlock it to see its name";
+  return [shown(i.c.cells.industry), shown(i.c.cells.employees), i.domain].filter(Boolean).join(" · ");
+}
+
+/** A person: their name where the member can see it, their title, and where they work. */
+export function personLine(r: Row): { title: string; sub: string } {
+  const p = r.p!;
+  const name = shown(p.cells.name);
+  const title = shown(p.cells.title);
+  return { title: name ?? (title ? `A ${title}` : "A person"), sub: [name ? title : null, companyLabel(r.i)].filter(Boolean).join(" at ") };
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "2026-05" as "May 2026", "2024" as "2024"; anything else as it is. */
+export const startWords = (v: string) => {
+  const m = /^(\d{4})(?:-(\d{2}))?/.exec(v);
+  if (!m) return v;
+  return m[2] && +m[2] >= 1 && +m[2] <= 12 ? `${MONTHS[+m[2] - 1]} ${m[1]}` : m[1];
+};
+
+/** A seat: the role (or the function), where, and who held it when the member can see that. */
+export function seatLine(r: Row): { title: string; sub: string } {
+  const e = r.e!;
+  const role = shown(e.cells.role) ?? (shown(e.cells.function) ? `${shown(e.cells.function)} seat` : "A fractional seat");
+  const who = shown(e.cells.operator);
+  const start = shown(e.cells.start);
+  const status = shown(e.cells.status);
+  const ended = /^ended$/i.test(status ?? "");
+  return { title: `${role} at ${companyLabel(r.i)}`, sub: [who, start ? `${ended ? "from" : "since"} ${startWords(start)}` : null, status].filter(Boolean).join(" · ") };
+}

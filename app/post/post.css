@@ -1,0 +1,7900 @@
+/*
+ * Merlin app (signed in). Uses the tokens in app/globals.css.
+ * Pine navigates and spends, volt earns and adds, ember only for urgency.
+ * No shadows except overlays (drawer, popovers, sheets, modal).
+ *
+ * Pictures are Fractions in its quiet register (app/ui/fractions/art.tsx): present on every page,
+ * calm, and never behind or touching a table, a row or a record's content.
+ */
+/* The illustration kit's colours, in this one stylesheet. */
+@import "../ui/fractions/fractions.css";
+
+/* ---------- shell ---------- */
+.tp-app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+}
+.tp-desktop,
+.tp-tablet {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /*
+   * Clip, not hide: nothing can scroll the shell, not even scrollIntoView. The table frame and
+   * the pages scroll themselves. A scrolled shell slid the page up under the top bar and left a
+   * blank band at the bottom (Get started step 1).
+   */
+  overflow: clip;
+  /* The containing block of everything inside, so a screen-reader-only label (.sr-only, absolute) far down a scrolled
+     page is clipped here and cannot make the document taller than the window (UX-15). */
+  position: relative;
+}
+/* The signed-in shell is the window: the document itself never scrolls. Each page has its own scroll area. */
+html:has(.tp-app.tp-desktop),
+html:has(.tp-app.tp-tablet) {
+  overflow: hidden;
+}
+.tp-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.tp-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 24px 16px;
+  gap: 12px;
+}
+.tp-main-page {
+  display: block;
+  overflow-y: auto;
+  padding: 24px 24px 64px;
+}
+/* The system's page wrappers (globals.css): the page column already sits them 24px under the top bar (16 on a phone). */
+.tp-main-page > .page-narrow,
+.tp-main-page > .page-wide {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.tp-main-phone {
+  display: block;
+  padding: 0 0 48px;
+}
+.tp-small {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-mt8 {
+  margin-top: 8px;
+}
+.tp-bare {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  min-width: 0;
+  flex: 1;
+  font-size: var(--m-fs-14);
+  color: inherit;
+}
+.tp-bare::-webkit-search-cancel-button {
+  display: none;
+}
+/* A count beside a label (a tab, a filter, a section title): the text face, tabular, quiet. */
+.tp-cnt {
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  color: var(--faint);
+  font-family: var(--font-num);
+}
+/* Open roles you can win today: the one solid ember on the screen. Ink text, never white. */
+.tp-cnt-live {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-chip);
+  background: var(--ember);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+/* The same count while something more urgent holds the ember: an ember outline, never gray (DSGN-14). */
+.tp-cnt-quiet {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--ember);
+  border-radius: var(--r-chip);
+  background: none;
+  color: var(--ember-ink);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.tp-faint {
+  color: var(--faint);
+}
+/* Nothing here, and nothing to add: a quiet dash, still 3.4:1 on white and the page (a non-text mark, WCAG 1.4.11). Its words are for screen readers (sr-only). */
+.tp-none {
+  color: var(--line-input);
+}
+.tp-link {
+  color: var(--pine);
+  text-decoration: none;
+  border-bottom: 1px solid var(--pine-14);
+  transition: border-color var(--t);
+}
+.tp-link:hover {
+  border-bottom-color: var(--pine);
+}
+.tp-iconbtn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: #fff;
+  flex: none;
+  transition: background var(--t), color var(--t);
+}
+.tp-iconbtn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.tp-iconbtn:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+.tp-iconbtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+.tp-iconbtn-dark {
+  color: var(--muted);
+}
+.tp-iconbtn-dark:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.tp-iconbtn-dark:active {
+  background: var(--line);
+}
+.tp-iconbtn-dark:disabled {
+  background: transparent;
+  color: var(--muted);
+}
+.tp-iconbtn-sm {
+  width: 28px;
+  height: 28px;
+}
+.tp-iconbtn-volt {
+  background: var(--volt);
+  color: var(--pine);
+}
+.tp-iconbtn-volt:hover,
+.tp-iconbtn-volt:active {
+  background: var(--volt-hover);
+}
+/* A text button: Confirm, Report, Edit, Show 5 more. */
+.tp-tbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: none;
+  padding: 2px 5px;
+  margin: 0 -5px;
+  border-radius: 4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: background var(--t), color var(--t);
+}
+.tp-tbtn:hover {
+  color: var(--pine);
+  background: var(--pine-8);
+}
+.tp-tbtn:active {
+  background: var(--pine-14);
+}
+.tp-tbtn:disabled {
+  color: var(--faint);
+  background: none;
+  cursor: progress;
+}
+.tp-tbtn-strong {
+  color: var(--pine);
+}
+.tp-tbtn-red:hover,
+.tp-tbtn-red {
+  color: var(--red);
+}
+.tp-btn-red:hover {
+  border-color: var(--red);
+  color: var(--red);
+}
+.tp-grow {
+  flex: 1;
+}
+/* A key you can press. */
+.tp-key {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font-family: var(--font);
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  color: var(--muted);
+}
+/* "Skip to the table": the first Tab stop, seen only while it has focus. */
+.tp-skip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 200;
+  padding: 10px 14px;
+  border-radius: var(--r-btn);
+  background: var(--volt);
+  color: var(--ink);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+.tp-skip:focus {
+  transform: none;
+}
+/* Where the skip link lands. A mouse click there shows no ring. */
+#tp-results:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ---------- top bar ---------- */
+.tp-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 56px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 24px 0 16px;
+  background: var(--pine);
+  color: #fff;
+}
+.tp-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  padding: 0;
+  color: #fff;
+  flex: none;
+}
+.tp-brand-logo {
+  display: block;
+  flex: none;
+}
+.tp-brand-logo img {
+  max-width: none;
+}
+.tp-top-mid {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.tp-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 480px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--r-btn);
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.7);
+  transition: background var(--t), color var(--t);
+}
+.tp-search:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+/* One quiet focus state, flush with the box: no ring standing off it with a gap. */
+.tp-search:focus-within {
+  background: #fff;
+  color: var(--muted);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.tp-search input {
+  color: #fff;
+}
+.tp-search:focus-within input {
+  color: var(--ink);
+}
+.tp-search input::placeholder {
+  color: rgba(255, 255, 255, 0.62);
+}
+.tp-search:focus-within input::placeholder {
+  color: var(--faint);
+}
+.tp-kbd {
+  font-family: var(--font);
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  line-height: 18px;
+  min-width: 20px;
+  text-align: center;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: rgba(255, 255, 255, 0.7);
+}
+.tp-search:focus-within .tp-kbd {
+  display: none;
+}
+.tp-search-x {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: inherit;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+.tp-search-x:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.tp-top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+/* The balance is what you spend: outlined in white, not volt (volt is earning). */
+.tp-credits {
+  position: relative;
+  display: inline-flex;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  align-items: baseline;
+  border-radius: var(--r-btn);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  line-height: 34px;
+  transition: background var(--t), border-color var(--t);
+}
+.tp-credits:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.tp-credits:active {
+  background: rgba(255, 255, 255, 0.18);
+}
+.tp-credits-n {
+  font-size: var(--m-fs-16);
+  font-weight: 800;
+  color: #fff;
+}
+/* 3 or fewer: an ember outline and ember figures. No ember wash. */
+.tp-credits.low {
+  border-color: var(--ember);
+  color: var(--ember-on-pine);
+}
+.tp-credits.low .tp-credits-n {
+  color: var(--ember-on-pine);
+}
+/*
+ * The day's unlock limit binds before the balance: a second line, "25 unlocks left today", in the
+ * pill's own quiet white. The balance stays the first thing read. The pill stacks its two lines,
+ * so it is as wide as the wider one. Without the line, the balance's own wrapper steps out of the way.
+ */
+.tp-credits-top {
+  display: contents;
+}
+.tp-credits.has-cap {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  line-height: 17px;
+}
+.tp-credits.has-cap .tp-credits-top {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.tp-credits-cap {
+  font-size: var(--m-fs-12);
+  line-height: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.72);
+}
+.tp-credits.low .tp-credits-cap {
+  color: var(--ember-on-pine);
+}
+/* Narrower phones: "25 unlocks today". At 340 and under the bar has no room for a second line: the record's unlock line and the pill's spoken name still say it. */
+@media (max-width: 379px) {
+  .tp-credits-cap-left {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  .tp-top-phone .tp-credits-cap {
+    display: none;
+  }
+}
+.tp-delta {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  font-family: var(--font-num);
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  pointer-events: none;
+  animation: tp-delta 1.4s ease-out forwards;
+  white-space: nowrap;
+}
+.tp-delta.up {
+  background: var(--volt);
+  color: var(--pine);
+}
+.tp-delta.down {
+  background: #fff;
+  color: var(--pine);
+}
+@keyframes tp-delta {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, 4px);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -2px);
+  }
+}
+.tp-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: none;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: var(--m-fs-12);
+  font-weight: 400;
+  min-width: 112px;
+  transition: background var(--t);
+}
+.tp-meter:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.tp-meter-text {
+  white-space: nowrap;
+  text-align: left;
+  line-height: 16px;
+}
+.tp-meter-text b {
+  color: #fff;
+  font-weight: 700;
+}
+.tp-meter-bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.tp-meter-bar span {
+  display: block;
+  height: 100%;
+  background: var(--volt);
+  border-radius: 2px;
+  transition: width 0.4s ease;
+}
+/*
+ * The next-move card on phones (its own styles are in seats.css), compact so the list starts
+ * higher: the title on the first line, the line under it, then the ember chip and the volt
+ * button side by side ("+25 credits" next to "Fill in your seats").
+ */
+.tp-phone .nm-card.nm-compact {
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 12px 4px 12px 12px;
+}
+.tp-phone .nm-compact .nm-t {
+  display: contents;
+}
+.tp-phone .nm-compact .nm-h {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  padding-right: 40px;
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+}
+/* The close button keeps its 44px target in the corner, out of the rows. */
+.tp-phone .nm-compact .nm-x {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.tp-phone .nm-compact .nm-p {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  padding-right: 12px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+}
+.tp-phone .nm-compact .nm-note {
+  grid-row: 3;
+}
+.tp-phone .nm-compact .nm-chip {
+  grid-column: 1;
+  grid-row: 4;
+  margin-top: 6px;
+}
+.tp-phone .nm-compact .nm-go {
+  grid-column: 2 / -1;
+  grid-row: 4;
+  margin: 6px 12px 0 0;
+}
+.nm-note {
+  padding-top: 4px;
+}
+/* "Earned 25 of 25 today" and "Earned 1 of 25 today" take the same room, and so does the empty slot at 0, so the search beside it never moves. */
+.tp-meter {
+  flex: none;
+  width: 156px;
+  min-width: 0;
+}
+.tp-meter-slot {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* A balance of 3 and of 25 take the same room too. */
+.tp-top:not(.tp-top-phone) .tp-credits {
+  min-width: 108px;
+  justify-content: center;
+}
+.tp-add-btn {
+  height: 36px;
+  min-height: 36px;
+}
+.tp-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  transition: background var(--t);
+  line-height: 20px;
+}
+.tp-avatar:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* ---------- popovers and menus ---------- */
+/* Takes the outside tap that closes a popover, so it never lands on what is underneath. */
+.tp-pop-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 79;
+  background: transparent;
+}
+.tp-pop {
+  position: fixed;
+  z-index: 80;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--overlay-shadow);
+  padding: 12px;
+  color: var(--body-ink);
+  animation: tp-pop var(--t) ease-out;
+}
+@keyframes tp-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.tp-menu {
+  padding: 6px;
+}
+.tp-menu-me {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.tp-menu-name {
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 20px;
+  letter-spacing: -0.005em;
+}
+.tp-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  transition: background var(--t);
+}
+.tp-menu-item:hover,
+.tp-menu-item:focus-visible {
+  background: var(--surface-2);
+}
+.tp-menu-item:active {
+  background: var(--line);
+}
+/* The sort in use: pine, with a check at the end of the row. */
+.tp-menu-item.on {
+  color: var(--pine);
+  font-weight: 700;
+}
+.tp-menu-item.on::after {
+  content: "";
+  width: 12px;
+  height: 6px;
+  margin: 0 2px 3px 0;
+  border-left: 2px solid var(--pine);
+  border-bottom: 2px solid var(--pine);
+  transform: rotate(-45deg);
+}
+/* The page the member is on ("The table"): pine, with a small pine dot at the end of the row. */
+.tp-menu-item.here {
+  color: var(--pine);
+  font-weight: 700;
+}
+.tp-menu-item.here::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--pine);
+}
+/* An admin seeing the table as a member: one quiet line under the top bar, with the way back. */
+.tp-asmember {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--pine-8);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--ink);
+}
+.tp-asmember button {
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tp-asmember button:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .tp-asmember button {
+    min-height: 44px;
+  }
+}
+.tp-menu-hint {
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  color: var(--volt-ink);
+}
+.tp-credpop {
+  padding: 16px;
+}
+.tp-credpop-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tp-credpop-n {
+  font-size: var(--m-fs-28);
+  line-height: 36px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-weight: 800;
+}
+.tp-credpop-n.low {
+  color: var(--ember-ink);
+}
+.tp-credpop-l {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.tp-credpop-earn {
+  width: 128px;
+}
+.tp-credpop-earn .tp-credpop-l {
+  margin-top: 0;
+}
+.tp-credpop-e {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  margin: 0 0 6px;
+  color: var(--ink);
+}
+.tp-credpop-e b {
+  font-weight: 800;
+}
+.tp-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.tp-bar span {
+  display: block;
+  height: 100%;
+  background: var(--volt);
+  transition: width 0.4s ease;
+}
+.tp-credpop-rules {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+/* "+1" and "−1" in a list of rules (the Your credits page): volt earns, pine spends. */
+.tp-plus,
+.tp-minus {
+  display: inline-block;
+  min-width: 26px;
+  font-weight: 700;
+  font-family: var(--font-num);
+}
+.tp-plus {
+  color: var(--volt-ink);
+}
+.tp-minus {
+  color: var(--pine);
+}
+.tp-credpop-ledger {
+  padding: 8px 0;
+}
+.tp-lrow {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 0;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+}
+/* Two lines at most, so the company at the end of a row is read, not cut (WORD-11). */
+.tp-lrow-t {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: break-word;
+}
+.tp-lrow-d {
+  font-weight: 700;
+  color: var(--muted);
+}
+.tp-lrow-d.up {
+  color: var(--volt-ink);
+}
+.tp-lrow-d.down {
+  color: var(--pine);
+}
+.tp-lrow-at {
+  font-size: var(--m-fs-12);
+  color: var(--faint);
+}
+.tp-credpop-all {
+  width: 100%;
+}
+/* Before a spend (ui.tsx SpendHost): what it opens, the balance after, Not now or Unlock. */
+.tp-spend {
+  display: grid;
+  gap: 8px;
+}
+.tp-spend-q {
+  font-size: var(--m-fs-16);
+  line-height: 21px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tp-spend-after {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-spend-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+@media (max-width: 767px) {
+  .tp-spend-acts .btn {
+    min-height: 44px;
+    flex: 1;
+    justify-content: center;
+  }
+}
+/* At 0 credits: facts to add here instead of a failed unlock. */
+.tp-zero {
+  display: grid;
+  gap: 10px;
+}
+.tp-zero-h {
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+.tp-zero-t {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-zero .btn {
+  justify-self: start;
+}
+/* The ways to earn a credit, one button each, the first one primary. */
+.tp-zero-ways {
+  display: grid;
+  gap: 8px;
+}
+.tp-zero .tp-zero-ways .btn {
+  justify-self: stretch;
+  justify-content: center;
+}
+.tp-zero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* The account menu's section headings (Find, You, Settings, Admin). */
+.tp-menu-group {
+  padding: 8px 10px 2px;
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3, #6b7280);
+}
+.tp-menu-group.sep {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+/* The account menu: a line above Sign out, and Sign out's question in place of the items. */
+.tp-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--line);
+}
+.tp-menu-item:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.tp-menu-ask {
+  display: grid;
+  gap: 8px;
+  padding: 6px 10px 8px;
+}
+.tp-menu-ask-t {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-menu-ask-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+.tp-credpop-rules p + p {
+  margin-top: 8px;
+}
+.tp-credpop-warn {
+  font-weight: 600;
+  color: var(--ink);
+}
+/* One Pro offer at a time: the zero-credits popover's line replaces the one under a record's button, and an open record hides the card at the foot of the table. */
+body:has(.tp-zero) .pro-under,
+body:has(.tp-drawer) .pro-foot {
+  display: none;
+}
+
+/* ---------- sidebar filters ---------- */
+.tp-side {
+  width: 264px;
+  flex: none;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  overscroll-behavior: contain;
+}
+.tp-side-wrap {
+  position: fixed;
+  inset: 56px 0 0 0;
+  z-index: 50;
+  background: rgba(10, 26, 19, 0.24);
+  animation: tp-scrim var(--t) ease-out;
+}
+@keyframes tp-scrim {
+  from {
+    opacity: 0;
+  }
+}
+.tp-side-overlay {
+  height: 100%;
+  width: 300px;
+  max-width: 88vw;
+  box-shadow: var(--overlay-shadow);
+  animation: tp-slide-l var(--t) ease-out;
+}
+@keyframes tp-slide-l {
+  from {
+    transform: translateX(-16px);
+    opacity: 0;
+  }
+}
+.tp-filters {
+  padding: 0 16px 24px;
+}
+.tp-filters-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  margin: 0 -16px 0;
+  padding: 0 10px 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.tp-filters-title {
+  font-weight: 700;
+  color: var(--ink);
+  font-size: var(--m-fs-16);
+  letter-spacing: -0.01em;
+  flex: 1;
+  line-height: 24px;
+}
+/* A text link that is a button: Clear all, Show all 28 industries. */
+.tp-flink {
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  padding: 4px 2px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--pine);
+  white-space: nowrap;
+}
+.tp-flink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tp-fnote-link .tp-flink {
+  padding: 0;
+}
+.tp-fgroup {
+  padding: 16px 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.tp-fgroup:last-of-type {
+  border-bottom: 0;
+}
+/* Group titles are sentence case and ink. The labels under them are smaller and muted. */
+.tp-fgroup-h {
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+.tp-fblock {
+  margin-bottom: 14px;
+}
+.tp-flabel {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.tp-ftoggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 0 6px;
+  margin: 0 -6px;
+  width: calc(100% + 12px);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 400;
+  text-align: left;
+  color: var(--body-ink);
+  transition: background var(--t);
+}
+.tp-ftoggle:hover {
+  background: var(--surface-2);
+}
+.tp-ftoggle:active {
+  background: var(--line);
+}
+.tp-ftoggle-sm {
+  min-height: 28px;
+  font-size: var(--m-fs-14);
+}
+.tp-ftoggle-l {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-ftoggle.zero {
+  color: var(--faint);
+}
+.tp-ftoggle.on {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tp-ftoggle.on .tp-cnt {
+  color: var(--muted);
+}
+.tp-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  color: #fff;
+  transition: background var(--t), border-color var(--t);
+}
+.tp-ftoggle:hover .tp-check {
+  border-color: var(--muted);
+}
+.tp-ftoggle.on .tp-check {
+  background: var(--pine);
+  border-color: var(--pine);
+}
+.tp-fchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tp-fchip {
+  height: 28px;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t), color var(--t);
+}
+.tp-fchip:hover {
+  border-color: var(--pine);
+}
+.tp-fchip:active {
+  background: var(--pine-8);
+}
+.tp-fchip.chip-on:active {
+  background: var(--pine-hover);
+}
+.tp-fchip.zero {
+  color: var(--faint);
+  border-color: var(--line);
+  background: transparent;
+}
+.tp-fchip.chip-on .tp-cnt {
+  color: rgba(255, 255, 255, 0.75);
+}
+.tp-fsearch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--line-input);
+  color: var(--faint);
+  margin-bottom: 4px;
+  transition: border-color var(--t);
+}
+.tp-fsearch:hover {
+  border-color: var(--muted);
+}
+.tp-fsearch:focus-within {
+  border-color: var(--pine);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.tp-fsearch input {
+  font-size: var(--m-fs-14);
+  color: var(--ink);
+}
+.tp-fsearch input::placeholder {
+  color: var(--faint);
+}
+.tp-flist {
+  display: grid;
+}
+.tp-fnote {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+  margin: 4px 0 8px;
+}
+.tp-fnote-end {
+  margin-top: 12px;
+}
+/* Seat and People start folded: the rail opens on the filters most members use. */
+.tp-filters section.tp-fgroup:last-of-type {
+  border-bottom: 1px solid var(--line);
+}
+.tp-ffold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  margin: 0 -6px 8px;
+  padding: 0 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.tp-ffold > summary::-webkit-details-marker {
+  display: none;
+}
+.tp-ffold > summary svg {
+  color: var(--muted);
+}
+.tp-ffold > summary:hover {
+  background: var(--surface-2);
+}
+.tp-ffold:not([open]) {
+  padding-bottom: 8px;
+}
+.tp-ffold:not([open]) > summary {
+  margin-bottom: 0;
+}
+/* "Anywhere in california": the typed place, first in the HQ list. */
+.tp-fplace b {
+  font-weight: 600;
+  color: var(--ink);
+}
+/* Phones: the filter sheet's search fields are 16px, so iOS doesn't zoom the page on focus. */
+.tp-sheet .tp-fsearch input {
+  font-size: var(--m-fs-16);
+}
+
+/* ---------- content header ---------- */
+.tp-banners {
+  display: grid;
+  /* A one-line nudge gives way at its end ("…"), never widens the page past a phone's edge. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.tp-banners:empty {
+  display: none;
+}
+/* A calm line: what is true, and at most one thing to do about it. */
+.tp-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 5px 6px 5px 14px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--body-ink);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-strip-t {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+}
+.tp-strip-acts {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.tp-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tp-chiprow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tp-chiprow .tp-flink {
+  margin-left: 4px;
+}
+.tp-filterbtn {
+  min-height: 38px;
+}
+.tp-filterbtn.on {
+  border-color: var(--pine);
+  color: var(--pine);
+}
+.tp-filterbtn-n {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-chip);
+  background: var(--pine);
+  color: #fff;
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+/* Companies, Engagements, People: what the table lists. */
+.tp-rtype {
+  display: inline-flex;
+  padding: 1px;
+  gap: 2px;
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  width: max-content;
+  max-width: 100%;
+}
+.tp-rtype-b {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: background var(--t), color var(--t);
+  line-height: 20px;
+}
+.tp-rtype-b:hover {
+  color: var(--ink);
+}
+.tp-rtype-b.on {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.tp-rtype-b.on .tp-cnt {
+  color: var(--muted);
+}
+/*
+ * Views sit on a rule. The one in use is underlined in pine. The bar never shrinks under the table
+ * (a control that wraps stays on screen), and the count, Save this view and Sort keep the right edge.
+ */
+.tp-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-height: 36px;
+  border-bottom: 1px solid var(--line);
+  container: tp-toolbar / inline-size;
+}
+.tp-toolbar-sp {
+  display: none;
+}
+.tp-toolbar > .tp-count {
+  margin-left: auto;
+}
+/*
+ * Too narrow for everything on one line (1280 with the filters open): the count steps out for the
+ * eye only, since the views and the list switch carry the same numbers, and Sort stays in the row.
+ */
+@container tp-toolbar (max-width: 1080px) {
+  .tp-toolbar > .tp-count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tp-toolbar > .tp-savebtn {
+    margin-left: auto;
+  }
+}
+.tp-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: -1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tp-tabs::-webkit-scrollbar {
+  display: none;
+}
+.tp-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px 0 13px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: color var(--t), background var(--t), border-color var(--t);
+  line-height: 20px;
+}
+.tp-tab:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+.tp-tab:focus-visible {
+  outline-offset: -2px;
+}
+.tp-tab.on {
+  background: none;
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--pine);
+}
+.tp-tab.on .tp-cnt:not(.tp-cnt-live):not(.tp-cnt-quiet) {
+  color: var(--muted);
+}
+.tp-achip {
+  height: 28px;
+  gap: 6px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t);
+}
+.tp-achip svg {
+  color: var(--muted);
+}
+.tp-achip:hover {
+  border-color: var(--pine);
+  background: var(--surface-2);
+}
+.tp-count {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tp-count b,
+.tp-pcount b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.tp-q {
+  color: var(--ink);
+  font-weight: 600;
+  /* A long query wraps anywhere (even inside the toolbar's one-line count), never pushing the page sideways on a phone. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.tp-pcount > span,
+.tp-count {
+  min-width: 0;
+}
+.tp-sortbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  transition: border-color var(--t);
+  line-height: 20px;
+}
+.tp-sortbtn:hover,
+.tp-sortbtn[aria-expanded="true"] {
+  border-color: var(--pine);
+}
+.tp-sortbtn-l {
+  font-weight: 400;
+  color: var(--muted);
+}
+/* The next-move card with the credit line as its last line: one pine block, one ember edge, one volt button. */
+.tp-move {
+  display: grid;
+}
+.tp-move.has-note .nm-card {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.tp-move-note {
+  margin: 0;
+  padding: 10px 16px 12px;
+  border-left: 6px solid var(--ember);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0 0 var(--r-card) var(--r-card);
+  background: var(--pine);
+  color: rgba(255, 255, 255, 0.84);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+/* A link on pine: volt, because it leads to earning. */
+.tp-move-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--volt);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.tp-move-link:hover {
+  color: #fff;
+}
+/* Just above the list's controls: a new list scrolls back up to here. */
+.tp-listtop {
+  height: 0;
+}
+
+/* ---------- checklist (one row on desktop, a card on phones) ---------- */
+.tp-check-card {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 4px 4px 4px 16px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.tp-check-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: none;
+}
+.tp-check-title {
+  font-weight: 700;
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  color: var(--ink);
+  letter-spacing: -0.005em;
+}
+.tp-check-n {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  /* Short of room, a step drops to a second line: it never runs under the next one (C15). */
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.tp-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: none;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--body-ink);
+  text-align: left;
+  white-space: nowrap;
+  transition: background 0.12s;
+}
+.tp-step:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.tp-step:disabled {
+  cursor: default;
+}
+.tp-step-dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted);
+}
+.tp-step.next {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+.tp-step.next:hover {
+  background: var(--surface-2) !important;
+}
+.tp-step.next .tp-step-dot {
+  border-color: var(--pine);
+  background: var(--pine);
+  color: #fff;
+}
+.tp-step.next .tp-step-l {
+  color: var(--pine);
+  font-weight: 700;
+}
+.tp-step.done .tp-step-dot {
+  background: var(--volt);
+  border-color: var(--volt);
+  color: var(--pine);
+}
+.tp-step.done .tp-step-l {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+.tp-step-h {
+  font-size: var(--m-fs-12);
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 16px;
+}
+.tp-step.next .tp-step-h {
+  color: var(--pine);
+}
+.tp-check-card.vertical {
+  display: block;
+  padding: 12px 0 12px 16px;
+}
+.tp-check-card.vertical .tp-check-head {
+  align-items: center;
+  margin-bottom: 8px;
+  padding-right: 8px;
+}
+.tp-check-card.vertical .tp-check-title {
+  font-size: var(--m-fs-16);
+}
+.tp-check-card.vertical .tp-check-n {
+  flex: 1;
+}
+.tp-check-card.vertical .tp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: visible;
+  gap: 8px;
+  padding-right: 16px;
+}
+.tp-check-card.vertical .tp-step {
+  width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  line-height: 18px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.tp-check-card.vertical .tp-step.next {
+  border-color: transparent;
+}
+.tp-banners .tp-check-card {
+  width: 100%;
+}
+.tp-check-card:not(.vertical) .tp-check-x {
+  margin-left: auto;
+}
+/* A step's name never breaks inside a word ("Invite a fractiona / l"). Only its hint may wrap. */
+.tp-check-card.vertical .tp-step-l {
+  overflow-wrap: normal;
+}
+/* On the card, each step says what it costs or earns on a second line (FIRST-12). */
+.tp-check-card.vertical .tp-step-h {
+  display: block;
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+}
+
+/* ---------- table ---------- */
+/* The frame ends at its last row when the rows are few (no white box below them), and scrolls inside when they are many. */
+.tp-frame-box {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* A fade on the right edge while columns remain to the right (toggled from the frame's scroll). */
+.tp-frame-fade {
+  position: absolute;
+  z-index: 5;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 32px;
+  pointer-events: none;
+  background: linear-gradient(to right, rgba(255, 255, 255, 0), var(--surface) 85%);
+  opacity: 0;
+  transition: opacity var(--t);
+}
+.tp-frame-box.more-right .tp-frame-fade {
+  opacity: 1;
+}
+.tp-frame {
+  /* What is positioned inside a row (screen-reader text) stays inside the frame that scrolls it, never in the shell. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  overscroll-behavior: contain;
+}
+/* Built for scanning: 13px cells on 44px rows, sentence-case headers, numbers right-aligned. */
+.tp-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-table th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 36px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+  line-height: 16px;
+}
+.tp-table td {
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--m-fs-14);
+  color: var(--ink);
+  white-space: nowrap;
+  vertical-align: middle;
+  background: var(--surface);
+  transition: background var(--t);
+}
+.tp-table th.num,
+.tp-table td.num {
+  text-align: right;
+}
+.tp-table tr:last-child td {
+  border-bottom: 0;
+}
+.tp-table tbody tr {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .tp-table tbody tr:hover td {
+    background: var(--row-hover);
+  }
+}
+.tp-table tbody tr.sel td {
+  background: var(--row-on);
+}
+.tp-table tbody tr:focus-visible {
+  outline: none;
+}
+/*
+ * Keyboard focus on a row: the 2px volt ring, drawn inside the row (rows touch, and the table
+ * scrolls under a sticky column, so an outline would be cut off).
+ */
+.tp-table tbody tr:focus-visible td {
+  background: var(--row-on);
+  box-shadow: inset 0 2px 0 var(--focus), inset 0 -2px 0 var(--focus);
+}
+.tp-table tbody tr:focus-visible td:last-child {
+  box-shadow: inset 0 2px 0 var(--focus), inset 0 -2px 0 var(--focus), inset -2px 0 0 var(--focus);
+}
+.tp-table .tp-sticky {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  border-right: 1px solid var(--line);
+}
+.tp-table th.tp-sticky {
+  z-index: 4;
+}
+.tp-table tbody tr.sel td.tp-sticky {
+  box-shadow: inset 3px 0 0 var(--pine);
+}
+.tp-table tbody tr:focus-visible td.tp-sticky {
+  box-shadow: inset 0 2px 0 var(--focus), inset 0 -2px 0 var(--focus), inset 2px 0 0 var(--focus);
+}
+.w-co {
+  min-width: 240px;
+  max-width: 240px;
+}
+.tp-table td.tp-sticky {
+  max-width: 240px;
+  position: sticky;
+}
+.w-fit {
+  min-width: 112px;
+}
+.w-fns {
+  min-width: 180px;
+}
+.w-seat {
+  min-width: 176px;
+}
+/* Wide enough for "Unlock · 1 credit" to open inside its own column. */
+.w-op,
+.w-name {
+  min-width: 152px;
+}
+.w-email,
+.w-li,
+.w-post {
+  min-width: 150px;
+}
+.w-phone {
+  min-width: 128px;
+}
+.w-rate {
+  min-width: 92px;
+}
+.w-emp,
+.w-rev,
+.w-hrs {
+  min-width: 96px;
+}
+.w-date {
+  min-width: 84px;
+}
+.w-ppl {
+  min-width: 168px;
+}
+.w-ind {
+  min-width: 140px;
+}
+.w-hq {
+  min-width: 130px;
+}
+@media (max-width: 1279px) {
+  .w-co {
+    min-width: 200px;
+    max-width: 200px;
+  }
+  .tp-table td.tp-sticky {
+    max-width: 200px;
+  }
+}
+.tp-co {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.tp-co-text {
+  display: grid;
+  min-width: 0;
+}
+/* The row's title: 14px, 700. It truncates, and the full name is in its tooltip. */
+.tp-co-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 700;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.tp-co-name-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tp-co-star {
+  flex: none;
+  color: var(--pine);
+  display: inline-flex;
+}
+.tp-co-dom {
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A company's website in a row: the interface face, as every other word in the cell (audit 2026-12-04: no mono in cells). */
+.tp-co-dom.tp-co-site {
+  font-size: var(--m-fs-12);
+}
+.tp-new {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--volt);
+}
+/* Two lines in one row: the fact, and under it a date or a count. */
+.tp-stack {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 220px;
+  vertical-align: middle;
+  line-height: 18px;
+}
+.tp-stack > .tp-cell,
+.tp-stack > .tp-ppl-t {
+  max-width: 100%;
+}
+.tp-stack-sub,
+.tp-stack .tp-role-date {
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+  color: var(--muted);
+}
+.tp-stack .tp-role-date.open {
+  color: var(--body-ink);
+}
+.tp-table .tp-stack .add {
+  height: 20px;
+}
+.tp-table .tp-stack button.lock {
+  height: 18px;
+}
+.tp-ppl-t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tp-ppl-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+/* Fit: one outline chip per tier, stronger as the company hires more. Hover for the reason and the score. */
+.t-hiring,
+.t-recent {
+  color: var(--ink);
+}
+.t-repeat {
+  border-color: var(--pine);
+  color: var(--pine);
+}
+.t-past {
+  border-color: var(--line);
+  color: var(--muted);
+}
+.t-story,
+.t-none {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--faint);
+}
+.tp-tier-big {
+  height: 24px;
+  padding: 0 10px;
+}
+/* "Hiring now" with a quiet "Unlocked" beside it: a hiring company the member paid to see. */
+.tp-tierwrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.tp-pcard-top > .tp-tierwrap {
+  flex: none;
+  align-self: flex-start;
+  height: 26px;
+}
+.tp-unlocked {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--muted);
+}
+.tp-unlocked svg {
+  color: var(--pine);
+}
+.tp-fns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The member's own function: pine, never volt (volt means earn). */
+.tp-fn-me {
+  color: var(--pine);
+  font-weight: 600;
+}
+/* A fractional or interim leader on the company's website: "Fractional CMO on the team". */
+.tp-fn-team {
+  border-color: var(--pine-14);
+  color: var(--pine);
+}
+/* Mentioned only in member stories, not a fractional seat. "FT Sales Leader since 2024" (tp-fn-led) reads the same. */
+.tp-fn-story {
+  border-color: var(--line);
+  color: var(--faint);
+}
+.tp-more {
+  font-size: var(--m-fs-12);
+  color: var(--muted);
+}
+/* An open role has nobody in the seat yet. Quiet text: the dot on its date carries the ember. */
+.tp-open {
+  color: var(--muted);
+}
+/* A seat Revenue Nomad found whose holder has not joined: said in words, not a dash. */
+.tp-notyet {
+  color: var(--muted);
+  font-size: var(--m-fs-14);
+  white-space: nowrap;
+}
+.tp-src {
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+  line-height: 20px;
+}
+.tp-status.s-active {
+  color: var(--volt-ink);
+  font-weight: 600;
+}
+.tp-more-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+  position: sticky;
+  left: 0;
+  transition: background var(--t);
+}
+.tp-more-btn:hover {
+  background: var(--surface-2);
+}
+.tp-more-btn:focus-visible {
+  outline-offset: -2px;
+}
+.tp-more-of {
+  font-weight: 400;
+  color: var(--muted);
+}
+.tp-table-companies tbody tr td:first-child,
+.tp-table-engagements tbody tr td:first-child,
+.tp-table-people tbody tr td:first-child {
+  position: sticky;
+}
+
+/* the three fact states */
+.tp-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+/* Values are the text face. FactCell adds .num to numbers, dates and money, and .raw to links and emails. */
+.tp-val {
+  color: var(--ink);
+  min-width: 0;
+}
+.tp-val.raw {
+  font-size: var(--m-fs-12);
+}
+.tp-val-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A long role or name truncates here. The full text is in the cell's tooltip. */
+.tp-table .tp-cell {
+  max-width: 240px;
+  vertical-align: middle;
+}
+.tp-table .tp-stack .tp-cell {
+  max-width: 100%;
+}
+.tp-sys {
+  color: var(--body-ink);
+}
+/* One height for every chip and pill in a row, so they share a baseline. */
+.tp-table .chip,
+.tp-table .add,
+.tp-table button.lock {
+  height: 24px;
+}
+/* An empty cell is quiet until you are on its row: "+ Add", no box. */
+.tp-table .add {
+  margin: 0 -9px;
+  border-color: transparent;
+  color: var(--faint);
+}
+.tp-table .add .plus1 {
+  transition: opacity var(--t);
+}
+@media (hover: hover) {
+  .tp-table tr:hover .add {
+    border-color: var(--line-strong);
+    color: var(--muted);
+  }
+  .tp-table tr:hover .add .plus1 {
+    opacity: 1;
+  }
+  /* The lock picks up pine on its row, so the eye finds what a credit would open. */
+  .tp-table tr:hover button.lock {
+    color: var(--pine);
+  }
+  .tp-table tr:hover .lock-mask {
+    background: var(--pine-14);
+  }
+  .tp-table tr:hover .lock-price {
+    color: var(--pine);
+  }
+}
+/* Touch screens (tablets too): no hover to wait for, so "+ Add" reads at rest. No box: a dashed box on every empty cell is a wall. */
+@media (hover: none) {
+  .tp-table .add {
+    border-color: transparent;
+    color: var(--muted);
+    margin: 0;
+  }
+  .tp-table .add .plus1 {
+    opacity: 1;
+  }
+}
+.tp-table .add:hover,
+.tp-table .add:focus-visible {
+  border-color: var(--pine);
+  color: var(--pine);
+  background: var(--surface);
+}
+/* In a right-aligned column the label grows to the left, into its own cell. */
+.tp-table td.num .lock-cta {
+  left: auto;
+  right: 0;
+}
+/* Under review: a fill, because it is a state. */
+.tp-review {
+  border-color: transparent;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.tp-flash {
+  animation: tp-fade 0.3s ease-out;
+}
+.tp-flash-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--volt);
+  color: var(--pine);
+  animation: tp-fade var(--t) ease-out;
+}
+@keyframes tp-fade {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+/* Get started points at a fact: its lock shows the label, with a volt ring. */
+.tp-pulse button.lock .lock-rest {
+  visibility: hidden;
+}
+.tp-pulse button.lock .lock-cta {
+  display: inline-flex;
+}
+.tp-pulse .lock-cta,
+.tp-pulse .add {
+  animation: tp-pulse 1.2s ease-in-out infinite;
+}
+@keyframes tp-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(46, 229, 157, 0.7);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(46, 229, 157, 0);
+  }
+}
+
+/* empty results */
+.tp-noresults {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 72px 24px;
+  text-align: center;
+}
+/* The state's picture, centred above the heading (art.tsx Spot). */
+.tp-noresults-art {
+  margin: -12px 0 6px;
+}
+.tp-phone .tp-noresults-art {
+  width: 88px;
+  height: 88px;
+  margin-top: -8px;
+}
+.tp-noresults h3 {
+  font-size: var(--m-fs-20);
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.tp-noresults p {
+  max-width: 46ch;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  color: var(--muted);
+}
+.tp-noresults-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.tp-empty-small {
+  padding: 8px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+
+/*
+ * Only a lock's own box spends a credit. Its "Unlock · 1 credit" label is drawn over the cell
+ * (and in a narrow column over the next one), so the label never takes a click: a pointer on the
+ * neighbor's text, or on a hidden company's name, opens the record. On touch screens the label
+ * sits inside the button, so a tap on it still lands on the button.
+ */
+.tp-table .lock-cta {
+  pointer-events: none;
+}
+/* The "+1" on an empty cell shows on its row only. Every fact earns the same 1 credit, so 100 of them say nothing. */
+.tp-table .add .plus1 {
+  opacity: 0;
+}
+.tp-table tr:focus-within .add .plus1,
+.tp-table .add:focus-visible .plus1 {
+  opacity: 1;
+}
+@media (hover: none) {
+  .tp-table .add .plus1 {
+    opacity: 1;
+  }
+}
+/* The latest seat's role truncates (its tooltip has it all), so a long title never shifts every column. */
+.tp-table-companies .tp-stack .tp-cell {
+  max-width: 152px;
+}
+.w-fn {
+  min-width: 112px;
+}
+.w-listed {
+  min-width: 168px;
+}
+.tp-role-line {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.tp-table-hiring .tp-stack .tp-cell {
+  max-width: 200px;
+}
+/*
+ * A locked fact that another control buys (an open role's posting comes with its role; at a
+ * hidden company everything comes through Unlock company or the record): the lock at rest, never a button.
+ */
+.tp-covered,
+.tp-lockwait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--faint);
+  font-size: var(--m-fs-14);
+  cursor: inherit;
+}
+.tp-covered .lock-mask,
+.tp-lockwait .lock-mask {
+  width: 36px;
+  background: var(--surface-2);
+}
+/* Today's unlocks are used up: in a table the lock rests, and its tooltip says when. Cards say it in words. */
+.tp-table .tp-lockwait-t {
+  display: none;
+}
+.tp-lockwait-t {
+  color: var(--muted);
+}
+.tp-pfact .tp-lockwait .lock-mask {
+  display: none;
+}
+/* An open role in a function with no hire on file yet: the same outline chip, and it says so. So does a story chip in the record. */
+.tp-fn-hiring .tp-fn-tag,
+.tp-fn-story .tp-fn-tag {
+  font-weight: 400;
+  color: var(--muted);
+}
+/* A role the last clean scan didn't list: still open on file, so no live dot. */
+.tp-role-date.unseen {
+  color: var(--muted);
+}
+/* A column header that sorts: the header's own text, a chevron when it is the sort in use. */
+.tp-th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-chip);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+.tp-th-sort svg {
+  opacity: 0;
+  transition: opacity var(--t);
+}
+.tp-th-sort:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.tp-th-sort:hover svg {
+  opacity: 0.5;
+}
+.tp-th-sort.on {
+  color: var(--ink);
+}
+.tp-th-sort.on svg {
+  opacity: 1;
+}
+th.num .tp-th-sort {
+  flex-direction: row-reverse;
+}
+/* The Rate header opens Rate benchmarks: its chevron points right, and shows on hover like a sort's. */
+th.num .tp-th-link {
+  flex-direction: row;
+}
+.tp-th-link {
+  color: var(--pine);
+}
+.tp-th-link:focus-visible svg {
+  opacity: 1;
+}
+
+/* "?" after a short header: what it means, in a popover that opens on click, tap or Enter. */
+.tp-th-tip {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0;
+  vertical-align: -3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  line-height: 16px;
+  cursor: pointer;
+}
+.tp-th-tip:hover,
+.tp-th-tip[aria-expanded="true"] {
+  border-color: var(--pine);
+  color: var(--pine);
+}
+.tp-th-pop {
+  padding: 12px 14px;
+}
+.tp-th-pop p {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--body-ink);
+  white-space: normal;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.tp-th-pop b {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* ---------- inline editor ---------- */
+.tp-editor {
+  display: grid;
+  /* One column that never grows past the popover, so a long company name is cut off instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+}
+.tp-ed-head {
+  font-weight: 700;
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  color: var(--ink);
+  letter-spacing: -0.005em;
+}
+/* The company the fact belongs to: its own line under the title, one line, cut off with the full name in the tooltip. */
+.tp-ed-co {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.tp-ed-hint {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+  margin-top: -4px;
+}
+.tp-ed-err {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--red);
+  font-weight: 600;
+}
+.tp-ed-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+}
+.tp-ed-keys {
+  color: var(--faint);
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+}
+.tp-ed-foot-r {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+/* "+1 credit": volt, because it is earning. Text face, not mono. */
+.tp-earn-note {
+  font-weight: 700;
+  color: var(--volt-ink);
+  white-space: nowrap;
+}
+.tp-earn-note.capped,
+.tp-earn-note.muted {
+  font-weight: 400;
+  color: var(--muted);
+}
+.tp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tp-chipbtn {
+  height: 28px;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t), color var(--t);
+}
+.tp-chipbtn:hover {
+  border-color: var(--pine);
+}
+.tp-chipbtn:active {
+  background: var(--pine-8);
+}
+.tp-chipbtn.chip-on:active {
+  background: var(--pine-hover);
+}
+.tp-chipbtn:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.tp-chip-big {
+  height: 40px;
+  padding: 0 14px;
+  font-size: var(--m-fs-14);
+}
+.tp-month {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.tp-month .input {
+  flex: 1;
+}
+.tp-month .chip {
+  height: 40px;
+  flex: none;
+}
+.tp-input-big {
+  min-height: 48px;
+  font-size: var(--m-fs-16);
+}
+.tp-choice-search {
+  display: grid;
+  gap: 6px;
+}
+.tp-inline-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-input);
+  border-radius: var(--r-btn);
+  color: var(--faint);
+}
+.tp-inline-search:focus-within {
+  border-color: var(--pine);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.tp-inline-search input {
+  color: var(--ink);
+}
+.tp-choice-list {
+  display: grid;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0 -4px;
+}
+.tp-choice-opt {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  font-size: var(--m-fs-14);
+  font-weight: 400;
+  color: var(--ink);
+}
+.tp-choice-opt:hover,
+.tp-choice-opt:focus-visible {
+  background: var(--surface-2);
+}
+.tp-choice-opt.on {
+  background: var(--pine-8);
+  color: var(--pine);
+  font-weight: 600;
+}
+/* Escape or a tap outside with something typed: this question replaces the footer. */
+.tp-ed-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-sheet .tp-ed-ask .btn {
+  min-height: 44px;
+}
+
+/* The editor's field, hint and error sit in one wrapper (for focus), laid out as if they were the editor's own rows. */
+.tp-ed-body {
+  display: contents;
+}
+/* A rate on the member's own seat: who can see it, the two choices stacked so each line reads in full. */
+.tp-editor .ys-who,
+.tp-sheet .tp-ed-body .ys-who {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* An empty rate the member shared for the benchmarks only: quiet text, not a gap to fill. */
+.tp-benchonly {
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* ---------- drawer ---------- */
+.tp-drawer {
+  position: fixed;
+  top: 56px;
+  right: 0;
+  bottom: 0;
+  /* Under the top bar (40), so the credit change that drops below the balance is never cut by the record. */
+  z-index: 39;
+  width: 440px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--overlay-shadow);
+  animation: tp-slide-r var(--t) ease-out;
+}
+@keyframes tp-slide-r {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+.tp-dbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  flex: none;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.tp-dbar-sp {
+  flex: 1;
+}
+.tp-dpos {
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+  margin-left: 4px;
+  line-height: 20px;
+}
+.tp-dkeys {
+  font-size: var(--m-fs-12);
+  color: var(--faint);
+  margin-right: 6px;
+  white-space: nowrap;
+  line-height: 16px;
+}
+.tp-dscroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 20px 32px;
+  overscroll-behavior: contain;
+}
+/* The record's hierarchy: the company name, one line of what it is, how fractional friendly, the one action. */
+.tp-dhead {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.tp-dhead-t {
+  min-width: 0;
+  flex: 1;
+}
+.tp-followbtn {
+  flex: none;
+  align-self: flex-start;
+}
+.tp-followbtn svg {
+  color: var(--muted);
+}
+.tp-following,
+.tp-following svg {
+  border-color: var(--pine);
+  color: var(--pine);
+}
+.tp-dmissing {
+  margin-top: 12px;
+}
+.tp-dmissing .tp-missing-row {
+  padding-top: 0;
+}
+.tp-dname {
+  font-size: var(--m-fs-20);
+  line-height: 28px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.tp-dlinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin-top: 2px;
+  min-height: 24px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-dlinks .raw {
+  font-size: var(--m-fs-12);
+  overflow-wrap: anywhere;
+}
+.tp-dlinks .add {
+  height: 24px;
+}
+.tp-dline {
+  margin-top: 14px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+/* Who leads each function, from the company's own website (lib/leaders). */
+.tp-dleads {
+  margin: 6px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 19px;
+  color: var(--body-ink);
+  overflow-wrap: anywhere;
+}
+.tp-dleads-h {
+  font-weight: 600;
+}
+.tp-dleads-src {
+  color: var(--muted);
+}
+.tp-dfit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+}
+.tp-dfit-r {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-dactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.tp-unlock-short {
+  align-items: center;
+}
+/* The day's unlock limit, under the record's unlock line: "25 unlocks left today". */
+.tp-capline {
+  margin: 8px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+.tp-unlockall {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tp-dsec {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.tp-dsec-h {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.tp-dsec-ht {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-dsec-note {
+  margin: -4px 0 12px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-dsec-note.tp-mt8 {
+  margin: 8px 0 0;
+}
+/* Funding: each raise from SEC filings on its own line, newest first (company/sections/Funding.tsx). */
+.tp-dfund-last {
+  font-size: var(--m-fs-14);
+  font-weight: 500;
+  color: var(--muted);
+}
+.tp-dfund {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-dfund li {
+  padding: 8px 0;
+  border-top: 1px solid var(--surface-2);
+}
+.tp-dfund li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.tp-about {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+/* Under a locked company's About: what the text leaves out until the unlock. */
+.tp-about-note {
+  margin-top: 4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--faint);
+}
+/* One seat: a card. 1px line, 10px corner, no shadow. */
+.tp-eng {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  scroll-margin-top: 12px;
+}
+.tp-eng.focus {
+  border-color: var(--pine);
+}
+.tp-eng-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin-bottom: 8px;
+}
+.tp-eng-when {
+  margin-left: auto;
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+}
+.tp-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  color: var(--volt-ink);
+}
+.tp-eng-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.tp-eng-unlock {
+  margin-left: auto;
+}
+.tp-flist-d {
+  display: grid;
+}
+/* A fact: its label, its value, and who confirmed it. */
+.tp-frow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  border-top: 1px solid var(--surface-2);
+}
+.tp-frow:first-child {
+  border-top: 0;
+}
+.tp-frow-l {
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+  line-height: 20px;
+}
+.tp-frow-v {
+  min-width: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-frow-v .tp-val {
+  padding: 6px 0;
+}
+/* Names and roles break between words. Only an address or a link may break anywhere. */
+.tp-frow-v .tp-val-t {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.tp-frow-v .raw .tp-val-t,
+.tp-frow-v a {
+  overflow-wrap: anywhere;
+}
+/* The whole value area is the unlock target, so the label is easy to hit. */
+.tp-frow-v .tp-cell:has(> button.lock) {
+  display: flex;
+}
+.tp-frow-v button.lock {
+  flex: 1;
+  justify-content: flex-start;
+}
+@media (hover: hover) {
+  .tp-frow:hover button.lock {
+    color: var(--pine);
+  }
+  .tp-frow:hover .lock-mask {
+    background: var(--pine-14);
+  }
+}
+.tp-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+}
+/*
+ * Confirm and Report: there for the keyboard at all times, seen on the row's hover and focus,
+ * over the end of the row on the record's own background. At rest they take no room, so the
+ * value runs up to the note on where the fact came from (or to the row's end when it has none)
+ * instead of wrapping beside an empty column.
+ */
+.tp-meta-acts {
+  position: absolute;
+  right: 0;
+  top: 18px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 12px;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t);
+}
+.tp-meta-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.tp-meta-info:empty {
+  display: none;
+}
+@media (min-width: 1280px) {
+  .tp-drawer .tp-meta {
+    display: inline-grid;
+    grid-auto-flow: column;
+    column-gap: 8px;
+  }
+  .tp-drawer .tp-meta-info {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: end;
+  }
+  .tp-drawer .tp-frow:hover .tp-meta-info,
+  .tp-drawer .tp-frow:focus-within .tp-meta-info {
+    visibility: hidden;
+  }
+  /* An Edit button keeps its own place after them (an admin's own fact has Edit and Remove). */
+  .tp-drawer .tp-meta > .tp-tbtn {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+.tp-frow:hover .tp-meta-acts,
+.tp-frow:focus-within .tp-meta-acts,
+.tp-meta-acts.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tp-meta-acts.off {
+  display: none;
+}
+.tp-meta-acts .tp-small {
+  color: var(--body-ink);
+}
+.tp-ver {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  color: var(--volt-ink);
+}
+.tp-yours {
+  font-size: var(--m-fs-12);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tp-missing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+}
+.tp-missing-row .tp-tbtn {
+  margin-left: 2px;
+}
+.tp-sublabel {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 14px 0 6px;
+}
+/* A person: the same rows as a seat. Flat inside a seat card, a card of its own at the company. */
+.tp-person {
+  padding: 4px 0 8px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 12px;
+}
+.tp-sublabel + .tp-person {
+  border-top: 0;
+  padding-top: 0;
+}
+.tp-person.tp-person-box {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 4px 16px 8px;
+  margin-bottom: 12px;
+}
+/* Title and relationship wrap on the left; Unlock all stays top right. */
+.tp-person-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.tp-person-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  min-width: 0;
+}
+.tp-person-title {
+  font-weight: 700;
+  color: var(--ink);
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.005em;
+}
+.tp-person-top .tp-unlockall {
+  margin-left: auto;
+}
+.tp-eng-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.tp-eng-foot:empty {
+  display: none;
+}
+/* "Add a seat", "Add a person": a ghost button whose plus lines up with the text above it. */
+.tp-addlink {
+  margin-left: -10px;
+  color: var(--pine);
+}
+.tp-intro {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+  text-decoration: none;
+}
+.tp-intro:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tp-intro-w {
+  margin-left: auto;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  text-align: right;
+}
+.tp-addeng {
+  margin-top: -2px;
+}
+.tp-pform {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  display: grid;
+  gap: 8px;
+}
+.tp-pform-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.tp-pform-grid label {
+  display: grid;
+  gap: 4px;
+}
+.tp-pform-foot {
+  display: flex;
+  gap: 8px;
+}
+.tp-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+/* .tp-plus1 is the earn buttons' credit coin (app/globals.css, "earn buttons"). */
+.tp-dfoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+/* The record takes focus on its title when it opens (for screen readers). The title is not a control, so no ring. */
+.tp-drawer:focus,
+.tp-rsheet:focus,
+.tp-dname:focus {
+  outline: none;
+}
+
+/* Which company this is, in the bar, wherever the record is scrolled: a 20px logo and the name. */
+.tp-dbar-co {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tp-dbar-logo {
+  flex: none;
+  display: inline-flex;
+}
+.tp-dbar-logo .logo {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: var(--m-fs-12);
+}
+.tp-dbar-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A locked name's cloud spills soft past its letters (.locked-blur in globals.css): nothing clips it. */
+.tp-dbar-name:has(> .locked-name) {
+  overflow: visible;
+}
+/* Phones: once the name is in the bar it matters more than "4 of 587", and on narrow ones Follow keeps only its star. */
+.tp-rsheet .tp-dbar:has(.tp-dbar-co:not(.off)) .tp-dpos {
+  display: none;
+}
+@media (max-width: 379px) {
+  .tp-rsheet .tp-dbar:has(.tp-dbar-co:not(.off)) .tp-follow-t {
+    display: none;
+  }
+  .tp-rsheet .tp-dbar:has(.tp-dbar-co:not(.off)) .tp-followbtn {
+    min-width: 44px;
+    justify-content: center;
+  }
+}
+
+/* Where a fact came from, when no member has confirmed it yet. Quiet. */
+.tp-from {
+  font-size: var(--m-fs-12);
+  line-height: 20px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* Report before the member has added a fact: there, but not open yet. */
+.tp-tbtn-off,
+.tp-tbtn-off:hover {
+  color: var(--faint);
+  background: none;
+  cursor: help;
+}
+/* A closed role's posting: the link, then when it came down. */
+.tp-frow-note {
+  margin-left: 8px;
+  font-size: var(--m-fs-12);
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* The second step of Report and Remove, under the row it is about. */
+.tp-frow-ask {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 2px 0 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-frow-ask p {
+  flex: 1 1 220px;
+}
+.tp-frow-ask-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+.tp-frow-asking .tp-meta {
+  visibility: hidden;
+}
+
+/* After the seat holder is unlocked: how to reach them, right under their name. */
+.tp-reach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 2px 0 10px 120px;
+}
+.tp-reach .tp-intro {
+  margin-left: 0;
+}
+/* An open role nobody holds: the member who took it says so. */
+.tp-claim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+.tp-claim-ask {
+  margin-top: 8px;
+}
+
+/* Unlock all, asking first: the price, what it buys and what is left, under the record's actions. */
+.tp-ua-ask {
+  flex-basis: 100%;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-ua-ask b {
+  color: var(--ink);
+}
+.tp-ua-ask-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* In the phone bar: what it opens over what it costs. */
+.tp-ua-two {
+  display: grid;
+  justify-items: center;
+  line-height: 18px;
+}
+.tp-ua-cost {
+  font-size: var(--m-fs-12);
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.tp-ua-q {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-ua-what {
+  margin-top: 8px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+
+/* The person form, asking before it throws away what was typed. */
+.tp-pform-discard {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.tp-pform-discard .tp-btn-red,
+.tp-fs-ask .tp-btn-red {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+/*
+ * Touch screens: a fact the member can act on is one tap target (the whole row) that opens the
+ * fact sheet. Rows keep 4px inside their edges, so a free row and a lock that spends a credit are
+ * never closer than 8px.
+ */
+.tp-touchrows .tp-flist-d > .tp-frow {
+  min-height: 52px;
+  padding: 4px 0;
+}
+.tp-touchrows .tp-frow-v button.lock {
+  height: 44px;
+}
+.tp-touchrows .tp-frow-tap .tp-meta {
+  gap: 6px;
+  color: var(--muted);
+}
+.tp-frow-btn {
+  position: absolute;
+  inset: 4px 0;
+  z-index: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+.tp-frow-btn:active {
+  background: var(--pine-8);
+}
+/* A link in the value stays a link. */
+.tp-frow-tap .tp-frow-v a {
+  position: relative;
+  z-index: 1;
+}
+/* "You added this" on its own line, so the value keeps the width. */
+.tp-frow-cap {
+  display: block;
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  color: var(--muted);
+}
+.tp-touchrows .tp-reach {
+  padding-left: 0;
+}
+.tp-touchrows .tp-reach .btn {
+  min-height: 44px;
+}
+.tp-touchrows .tp-claim .btn {
+  min-height: 44px;
+}
+/* The earn line over a section's add pills. */
+.tp-dsec-note.tp-pills-note {
+  margin: 8px 0 0;
+}
+/* Narrow phones: a slimmer label and card padding, so a name or a role keeps whole words. */
+@media (max-width: 379px) {
+  .tp-touchrows .tp-flist-d > .tp-frow {
+    grid-template-columns: 88px minmax(0, 1fr) auto;
+  }
+  .tp-touchrows .tp-eng,
+  .tp-touchrows .tp-person.tp-person-box {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+/* The fact sheet: the fact, where it came from, and two rows to act on it. */
+.tp-fs-val {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.tp-fs-val a {
+  overflow-wrap: anywhere;
+}
+.tp-fs-src {
+  margin-top: 4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-fs-rows {
+  display: grid;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.tp-fs-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+}
+button.tp-fs-row:active {
+  background: var(--pine-8);
+}
+.tp-fs-row b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  font-weight: 700;
+}
+.tp-fs-row span {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-fs-row.is-off b {
+  color: var(--muted);
+}
+.tp-fs-row.is-done b {
+  color: var(--volt-ink);
+}
+.tp-fs-red b {
+  color: var(--red);
+}
+.tp-fs-ask {
+  display: grid;
+  gap: 12px;
+  padding: 12px 0 4px;
+}
+.tp-fs-ask p {
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  color: var(--ink);
+}
+.tp-fs-ask-acts {
+  display: flex;
+  gap: 8px;
+}
+.tp-fs-ask-acts .btn {
+  flex: 1;
+}
+
+/* Which is right?: a fact and another member's fix, as two big choices. Fix it: the fact's own input. */
+.tp-fs-pick,
+.tp-fs-fix {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.tp-fs-pick-q {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tp-fs-pickbtn {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tp-fs-pickbtn:hover,
+.tp-fs-pickbtn:focus-visible {
+  border-color: var(--pine);
+}
+.tp-fs-pickbtn:active {
+  background: var(--pine-8);
+}
+.tp-fs-pickbtn b {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.tp-fs-pickbtn span {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-fs-fix .tp-choice-list {
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+}
+.tp-fs-fix .tp-ed-err {
+  margin: 0;
+}
+.tp-fsheet-fix .tp-fs-pick + .tp-fs-rows {
+  margin-top: 16px;
+}
+.tp-fixnote {
+  color: var(--volt-ink, var(--pine));
+}
+
+/* ---------- add modal ---------- */
+.tp-modal-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: start center;
+  padding: 8vh 16px 16px;
+  background: rgba(10, 26, 19, 0.32);
+}
+.tp-modal {
+  width: 600px;
+  max-width: 100%;
+  max-height: calc(100vh - 8vh - 16px);
+  max-height: calc(100dvh - 8vh - 16px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: var(--overlay-shadow);
+  /* Solid from its first frame, and a stacking context of its own (UX-2): see tp-up. */
+  animation: tp-up 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  isolation: isolate;
+}
+.tp-modal-body,
+.tp-sheet-body {
+  scroll-padding-bottom: 72px;
+}
+.tp-modal .tp-modal-actions,
+.tp-sheet .tp-modal-actions {
+  position: sticky;
+  bottom: -24px;
+  z-index: 2;
+  margin: 0 -2px;
+  padding: 12px 2px 20px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.tp-sheet .tp-modal-actions {
+  bottom: -20px;
+  padding-bottom: 16px;
+}
+.tp-newco .tp-modal-actions {
+  border-top: 0;
+  padding-bottom: 4px;
+  position: static;
+}
+/* On a phone the new-company step is taller than the sheet: "Add this company" stays in reach at the bottom, as on the seat and person steps. */
+.tp-sheet .tp-newco .tp-modal-actions {
+  position: sticky;
+  bottom: -20px;
+  margin: 0 -16px -16px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-card) var(--r-card);
+}
+.tp-modal-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 12px 14px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.tp-modal-title {
+  flex: 1;
+  font-size: var(--m-fs-20);
+  line-height: 28px;
+  letter-spacing: -0.02em;
+}
+.tp-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px 24px;
+  overscroll-behavior: contain;
+}
+.tp-find {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.tp-find-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  color: var(--faint);
+}
+.tp-find-input:focus-within {
+  border-color: var(--pine);
+  box-shadow: 0 0 0 3px var(--pine-8);
+}
+.tp-find-input input {
+  font-size: var(--m-fs-16);
+  color: var(--ink);
+}
+.tp-find-hint {
+  margin-top: -2px;
+}
+/* Helper copy in the add flow: a full sentence at reading size, never a caption. */
+.am-note {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.am-hint {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.am-hint-up {
+  margin-top: -6px;
+}
+.am-h3 {
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+.tp-find .tp-sublabel {
+  margin: 4px 0 -4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-matches {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  overflow: hidden;
+}
+.tp-match {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+  width: 100%;
+  transition: background 0.12s;
+}
+.tp-match:first-child {
+  border-top: 0;
+}
+.tp-match:hover {
+  background: var(--surface-2);
+}
+.tp-match:focus-visible {
+  outline-offset: -2px;
+}
+.tp-match-new {
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-card);
+}
+.tp-match-new:hover {
+  border-color: var(--pine);
+}
+.tp-match-plus {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+  flex: none;
+}
+.tp-match-t {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+.tp-match-n {
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: -0.005em;
+}
+.tp-match-miss {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* A long name or domain never widens the list past a 320px sheet: the row shrinks, the name and domain cut off, the count stays whole. */
+.tp-matches {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tp-match {
+  min-width: 0;
+}
+.tp-match-t > .raw {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-lookup {
+  display: grid;
+  gap: 8px;
+}
+/* The company is already on file: say so, and offer the two things to do about it. */
+.tp-exists {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+.tp-exists-t {
+  min-width: 0;
+}
+.am-exists-p {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-btn);
+  background: var(--volt-soft);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--pine);
+}
+.am-exists-p svg {
+  flex: none;
+  margin-top: 3px;
+}
+.tp-exists-acts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tp-newco {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+.am-newco-h {
+  display: grid;
+  gap: 2px;
+}
+.tp-newco-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.tp-newco-names {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.tp-newco-name {
+  font-weight: 700;
+  font-size: var(--m-fs-16);
+}
+.tp-newco-desc {
+  line-height: 1.4;
+}
+.tp-form-row {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: start;
+}
+.tp-form-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.tp-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+/* What the form will earn, beside its button. */
+.am-earn {
+  flex: 1 1 200px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+.am-earn b {
+  font-weight: 700;
+  color: var(--volt-ink);
+}
+.tp-picked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.tp-picked-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tp-picked-t {
+  flex: 1;
+  min-width: 0;
+}
+.am-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.am-sub > * + *::before {
+  content: "·";
+  margin: 0 6px;
+  color: var(--faint);
+}
+.am-change {
+  flex: none;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: var(--m-fs-14);
+}
+/* A seat is asked about in three short groups, so the form reads top to bottom. */
+.tp-engform {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.am-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.am-note + .am-group {
+  padding-top: 0;
+  border-top: 0;
+}
+.tp-engform .tp-month {
+  flex-wrap: wrap;
+}
+.tp-engform .tp-month .my {
+  flex: 1 1 170px;
+}
+.tp-engform .tp-form-2 .my {
+  display: flex;
+}
+/* "Is one of these yours?": seats we found at the company with nobody named yet, above the form for a seat the member held. */
+.am-group.am-claims {
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+.am-claim-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.am-claim-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 44px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.am-claim-row:first-child {
+  border-top: 0;
+}
+.am-claim-what {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.am-claim-ask {
+  flex: 1 1 100%;
+  margin: 4px 0;
+}
+/* After adding: what was saved and earned, then what to do next. */
+.tp-done-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.tp-done {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-btn);
+  background: var(--volt-soft);
+  color: var(--pine);
+}
+.am-done-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--volt);
+  color: var(--pine);
+}
+.am-done-t {
+  display: grid;
+  gap: 2px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.am-done-t b {
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  color: var(--ink);
+}
+/* The fact is in: its picture at the far end of the line. */
+.am-done-pic .am-done-t {
+  flex: 1;
+  min-width: 0;
+}
+.am-done-art {
+  order: 3;
+  flex: none;
+  align-self: center;
+  margin: -8px -4px -8px 0;
+}
+.tp-phone .am-done-art {
+  width: 56px;
+  height: 56px;
+}
+.tp-done-panel .am-h3 {
+  margin-top: 4px;
+}
+.am-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.am-next-b {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  text-align: left;
+  transition: border-color 0.12s, background 0.12s;
+}
+.am-next-b b {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.am-next-b span {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+.am-next-b:hover {
+  border-color: var(--pine);
+}
+.am-next-b.primary {
+  border-color: var(--volt);
+  background: var(--volt);
+}
+.am-next-b.primary b,
+.am-next-b.primary span {
+  color: var(--pine);
+}
+.am-next-b.primary:hover {
+  border-color: var(--volt-hover);
+  background: var(--volt-hover);
+}
+.tp-done-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tp-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.tp-seg-b {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: color 0.12s, background 0.12s;
+  line-height: 20px;
+}
+.tp-seg-b:hover {
+  color: var(--ink);
+}
+.tp-seg-b.on {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.tp-picked .tp-dsec {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+/* The add flow in a phone sheet: 44px targets, one column. */
+.tp-sheet .tp-engform .tp-chipbtn,
+.tp-sheet .tp-newco .tp-chipbtn {
+  height: 44px;
+  padding: 0 14px;
+}
+.tp-sheet .tp-picked .tp-seg-b {
+  height: 44px;
+}
+.tp-sheet .tp-picked-head .am-change {
+  min-height: 44px;
+}
+.tp-sheet .tp-engform .tp-form-2,
+.tp-sheet .tp-newco .tp-form-2 {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* A problem with one field: a red border on it, and the message right under it. */
+.tp-engform .input[aria-invalid="true"],
+.tp-engform .select[aria-invalid="true"],
+.tp-newco .input[aria-invalid="true"] {
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red);
+}
+.tp-chips[aria-invalid="true"] .tp-chipbtn:not(.chip-on) {
+  border-color: var(--red);
+}
+.tp-chips[tabindex="-1"]:focus {
+  outline: none;
+}
+.am-ferr {
+  margin-top: -2px;
+}
+/* A problem with the whole form sits beside the button, where the earn line was, so it is always on screen. */
+.am-earn.am-earn-err {
+  color: var(--red);
+  font-weight: 600;
+}
+.tp-modal-actions .btn-volt:disabled {
+  cursor: default;
+}
+/* Nothing new went in: the panel is plain, not the volt "added". */
+.tp-done.am-done-same {
+  background: var(--surface-2);
+  color: var(--body-ink);
+}
+.am-done-same .am-done-check {
+  background: var(--line-strong);
+  color: var(--ink);
+}
+.am-done-warn {
+  font-weight: 600;
+  color: var(--red);
+}
+/* "Discard this seat?": a small dialog over the form. Keep editing is the default. */
+.am-ask-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 16px;
+  background: rgba(10, 26, 19, 0.32);
+  animation: tp-fade 0.15s ease-out;
+}
+.am-ask {
+  width: min(360px, 100%);
+  display: grid;
+  gap: 4px;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--overlay-shadow);
+}
+.am-ask-h {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.am-ask-p {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.am-ask-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.am-ask-wrap .btn {
+  min-height: 40px;
+}
+@media (max-width: 599px) {
+  .am-ask-wrap {
+    place-items: end center;
+    padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+  }
+  .am-ask .btn {
+    flex: 1 1 140px;
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-modal,
+  .am-ask-wrap {
+    animation: none;
+  }
+}
+
+/* ---------- your credits page ---------- */
+/* Pages sit in the system's .page-narrow or .page-wide (globals.css) and open with PageHead (app/ui/system.tsx). */
+.tp-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.tp-stat-of {
+  font-size: var(--m-fs-16);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+/* Your credits' numbers: the system's Stat (no tile), each with the lines that explain it. */
+.cr-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 0 0 8px;
+}
+.cr-stat {
+  min-width: 0;
+}
+.cr-low {
+  color: var(--ember-ink);
+}
+.cr-stat-sub {
+  margin-top: 6px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.cr-bar {
+  height: 6px;
+  margin-top: 10px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.cr-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--volt);
+}
+/* How credits work: the rule book, written once. */
+.cr-rulescard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 0 32px;
+}
+.cr-rulescard .tp-card-h {
+  grid-column: 1 / -1;
+}
+.cr-rules {
+  margin: 4px 0 0;
+}
+.cr-rules > div {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.cr-rules > div:first-child {
+  border-top: 0;
+}
+.cr-rules dt {
+  font-size: var(--m-fs-16);
+  font-weight: 800;
+  color: var(--ink);
+}
+.cr-rules dt.plus {
+  color: var(--volt-ink);
+}
+.cr-rules dd {
+  margin: 0;
+  color: var(--body-ink);
+}
+.cr-limit {
+  align-self: start;
+  margin-top: 4px;
+  padding: 14px 16px 16px;
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.cr-limit-h {
+  margin-bottom: 4px;
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+.cr-note {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-rsheet .tp-followbtn {
+  min-height: 40px;
+  margin-right: 4px;
+  align-self: center;
+}
+.tp-pcard-line .tp-faint {
+  font-family: var(--font);
+}
+.tp-add-short {
+  display: none;
+}
+@media (max-width: 900px) {
+  .tp-add-long {
+    display: none;
+  }
+  .tp-add-short {
+    display: inline;
+  }
+}
+.tp-linkcards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+/* The system's card (globals.css .card): white, a hairline, 10px corners, 20 by 24 inside (16 on a phone). */
+.tp-card {
+  padding: 20px 24px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin-top: 12px;
+}
+.tp-linkcards .tp-card {
+  margin-top: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tp-card-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.tp-linkinput {
+  margin: 12px 0;
+  font-size: var(--m-fs-14);
+  color: var(--body-ink);
+  background: var(--surface-2);
+  text-overflow: ellipsis;
+}
+.tp-linkcard .cr-note {
+  flex: 1;
+}
+.tp-phone .tp-linkinput {
+  min-height: 44px;
+}
+.tp-linkcard-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Admins: reported facts. */
+.cr-count {
+  padding: 0 8px;
+}
+.cr-review .cr-note {
+  margin-bottom: 12px;
+  max-width: 640px;
+}
+.tp-review-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-review-row:last-child {
+  padding-bottom: 0;
+}
+.cr-review-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--body-ink);
+}
+.cr-review-h strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+.cr-review-state {
+  padding: 0 8px;
+}
+.tp-review-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tp-review-v {
+  margin-top: 2px;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tp-review-who {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  color: var(--muted);
+}
+/* History reads like a statement: a day, then each line with its amount and the balance after it. */
+.tp-ledger-scroll {
+  overflow-x: auto;
+  margin-top: 4px;
+}
+.tp-ltable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-ltable thead th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-size: var(--m-fs-12);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tp-ltable td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--surface-2);
+  vertical-align: top;
+}
+.tp-ltable thead th:first-child,
+.tp-ltable td:first-child {
+  padding-left: 0;
+}
+.tp-ltable thead th:last-child,
+.tp-ltable td:last-child {
+  padding-right: 0;
+}
+.tp-ltable thead th.num,
+.tp-ltable .cr-amt,
+.tp-ltable .cr-bal {
+  text-align: right;
+  white-space: nowrap;
+}
+.cr-day th {
+  padding: 18px 0 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tp-ltable tbody .cr-day:first-child th {
+  padding-top: 12px;
+}
+.cr-time {
+  width: 88px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cr-what {
+  color: var(--ink);
+}
+.cr-what-note {
+  color: var(--muted);
+}
+.cr-what-time {
+  display: none;
+}
+.cr-amt {
+  width: 76px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.cr-amt.up {
+  color: var(--volt-ink);
+}
+.cr-bal {
+  width: 76px;
+  color: var(--muted);
+}
+.cr-open td {
+  border-bottom: 0;
+  color: var(--muted);
+}
+.cr-open .cr-what {
+  color: var(--body-ink);
+}
+.tp-ledger > .cr-note {
+  margin-bottom: 4px;
+}
+@media (max-width: 899px) {
+  .cr-rulescard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cr-limit {
+    margin-top: 12px;
+  }
+}
+@media (max-width: 767px) {
+  .tp-card {
+    padding: 16px;
+  }
+  /* Phones: the time moves under the line it belongs to, so the amount and balance keep their columns. */
+  .tp-ltable thead th:first-child,
+  .tp-ltable td.cr-time {
+    display: none;
+  }
+  .tp-ltable thead th:nth-child(2),
+  .tp-ltable td.cr-what {
+    padding-left: 0;
+  }
+  .cr-what-time {
+    display: block;
+    font-size: var(--m-fs-12);
+    line-height: 16px;
+    color: var(--muted);
+  }
+  .cr-amt,
+  .cr-bal {
+    width: 56px;
+  }
+  .tp-ltable td {
+    padding: 9px 6px;
+  }
+  .tp-review-acts .btn,
+  .tp-linkcard-acts .btn {
+    min-height: 44px;
+  }
+}
+/* What limits the balance now: credits owed, or the day's unlocks running out before the credits. */
+.cr-limits {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.cr-limits p + p {
+  margin-top: 6px;
+}
+.cr-limit p + p {
+  margin-top: 8px;
+}
+/* Phones: How credits work folds into one closed row; the history comes first. */
+.cr-rulescard.cr-rules-fold {
+  display: block;
+}
+.cr-rules-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: -12px 0;
+  list-style: none;
+  cursor: pointer;
+}
+.cr-rules-sum::-webkit-details-marker {
+  display: none;
+}
+.cr-rules-sum .tp-card-h {
+  margin: 0;
+}
+.cr-rules-sum svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.cr-rules-fold[open] .cr-rules-sum {
+  margin-bottom: 4px;
+}
+.cr-rules-fold[open] .cr-rules-sum svg {
+  transform: rotate(180deg);
+}
+.cr-rules-fold .cr-limit {
+  margin-top: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-rules-sum svg {
+    transition: none;
+  }
+}
+.cr-more {
+  margin-top: 8px;
+}
+.tp-phone .cr-more {
+  min-height: 44px;
+}
+/* Removing a reported fact asks first: the question replaces the three buttons. */
+.cr-review-ask {
+  align-items: center;
+  justify-content: flex-end;
+}
+.cr-review-q {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+@media (max-width: 767px) {
+  .tp-review-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cr-review-ask {
+    justify-content: flex-start;
+  }
+  .cr-review-q {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---------- sheets (phones) ---------- */
+/* Like a native sheet: the page dims, the sheet rises from the bottom edge with a grabber. */
+.tp-sheet-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(10, 26, 19, 0.36);
+  animation: tp-scrim var(--t) ease-out;
+}
+.tp-sheet {
+  position: relative;
+  width: 100%;
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--overlay-shadow);
+  animation: tp-up 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  isolation: isolate;
+}
+.tp-sheet-full {
+  height: 94dvh;
+  max-height: 94dvh;
+}
+/* A dialog's surface is solid from its first frame (UX-2): it slides in, it never fades, so the page behind never shows
+   through its text and buttons. Only the scrim fades. */
+@keyframes tp-up {
+  from {
+    transform: translateY(32px);
+  }
+}
+/* The grabber and the title row drag the sheet down to close it (Sheet in ui.tsx). */
+.tp-sheet-grab {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  touch-action: none;
+  cursor: grab;
+}
+/* A thumb-sized grip around the 4px bar. */
+.tp-sheet-grab::before {
+  content: "";
+  position: absolute;
+  inset: -6px -32px -10px;
+}
+.tp-sheet-head {
+  touch-action: none;
+}
+.tp-sheet.dragging {
+  animation: none;
+  transition: none;
+}
+.tp-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 12px 6px 4px 16px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.tp-sheet-head .tp-iconbtn {
+  width: 44px;
+  height: 44px;
+}
+.tp-sheet-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 800;
+  font-size: var(--m-fs-20);
+  line-height: 26px;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+.tp-sheet-body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 16px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+  overscroll-behavior: contain;
+}
+.tp-sheet-body .tp-filters {
+  padding: 0;
+}
+.tp-sheet-body .tp-fgroup:first-of-type {
+  padding-top: 0;
+}
+.tp-sheet-foot {
+  flex: none;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.tp-sheet-actions {
+  display: flex;
+  gap: 8px;
+}
+.tp-sheet-actions .btn {
+  min-height: 48px;
+}
+.tp-sheet-foot > .btn {
+  width: 100%;
+}
+/* The sheet takes focus when it opens so a screen reader starts at its title. The panel is not a control, so no ring. */
+.tp-sheet:focus {
+  outline: none;
+}
+/* Touch screens: 16px in every field in a sheet or a popover, so iOS never zooms the page. */
+@media (max-width: 767px), (pointer: coarse) {
+  .tp-sheet input:not([type="checkbox"]):not([type="radio"]),
+  .tp-sheet select,
+  .tp-pop input,
+  .tp-pop select,
+  .tp-bare {
+    font-size: var(--m-fs-16);
+  }
+}
+/* Above phone width every sheet is a centered dialog (owner, Dec 2026): it opens in the middle of the screen, never at the bottom edge. */
+@media (min-width: 720px) {
+  .tp-sheet-wrap {
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .tp-sheet-wrap .tp-sheet {
+    width: min(600px, 100%);
+    max-height: min(760px, 90vh);
+    border-radius: var(--r-card);
+  }
+  .tp-sheet-wrap .tp-sheet.tp-sheet-full {
+    width: min(860px, 100%);
+    height: min(900px, 90vh);
+  }
+  .tp-sheet-wrap .tp-sheet-grab {
+    display: none;
+  }
+  .tp-sheet-wrap .tp-sheet-head {
+    padding: 12px 8px 8px 20px;
+  }
+  .tp-sheet-wrap .tp-sheet-body {
+    padding: 16px 20px 24px;
+  }
+  .tp-sheet-wrap .tp-sheet-foot {
+    padding: 12px 20px 16px;
+  }
+}
+.tp-help .tp-sheet-body {
+  gap: 20px;
+}
+.tp-help-sec {
+  display: grid;
+  gap: 8px;
+  font-size: var(--m-fs-14);
+  line-height: 21px;
+}
+.tp-help-sec + .tp-help-sec {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.tp-help-h {
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+/* The landing page's questions (lp-faq, lp-qa from app/landing/questions.css), sized for the sheet. */
+.tp-help .lp-faq {
+  border-top: 0;
+}
+.tp-help .lp-qa:last-child {
+  border-bottom: 0;
+}
+.tp-help .tp-help-more .lp-qa:first-child {
+  border-top: 0;
+}
+/* The app's own questions continue the landing page's list, with no gap between the two. */
+.tp-help .tp-help-more {
+  margin-top: -8px;
+}
+.tp-help .lp-faq:first-of-type .lp-qa:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.tp-help .lp-qa summary {
+  min-height: 44px;
+  padding: 10px 0;
+  gap: 12px;
+  font-size: var(--m-fs-16);
+  line-height: 21px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.tp-help .lp-qa-icon {
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+}
+.tp-help .lp-qa-icon::before,
+.tp-help .lp-qa-icon::after {
+  top: 5px;
+  width: 12px;
+}
+.tp-help .lp-qa p {
+  padding: 0 0 12px;
+  font-size: var(--m-fs-14);
+  line-height: 21px;
+  color: var(--body-ink);
+}
+.tp-help-keys dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.tp-help-keys dl > div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.tp-help-keys dt {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  width: 72px;
+}
+.tp-help-keys dd {
+  margin: 0;
+}
+.tp-help-kbd {
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-input);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-family: var(--font);
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  .tp-help-keys {
+    display: none;
+  }
+}
+/* At 0 credits on a phone: a sheet, with the way to earn one as the full-width button. */
+.tp-zero-sheet .tp-zero {
+  gap: 12px;
+}
+.tp-sheet .tp-zero-pills .add {
+  min-height: 44px;
+  padding: 0 12px;
+}
+/* The fact sheet: the value, where it came from, then a 52px row per action. */
+.tp-fsheet-v {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tp-fsheet-rows {
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+.tp-fsheet-row {
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  text-align: left;
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+button.tp-fsheet-row:active {
+  background: var(--surface-2);
+}
+button.tp-fsheet-row:disabled {
+  opacity: 0.5;
+}
+.tp-fsheet-hint {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.tp-fsheet-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--volt-ink);
+}
+.tp-fsheet-ask {
+  display: grid;
+  gap: 12px;
+  padding: 12px 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+/* Get started at 320px: the invite step reads "Invite", so no word breaks inside itself. */
+@media (max-width: 359px) {
+  .tp-step-more {
+    display: none;
+  }
+}
+
+/* ---------- phone ---------- */
+.tp-top-phone {
+  height: 56px;
+  gap: 6px;
+  padding: 0 6px 0 14px;
+}
+.tp-top-phone .tp-iconbtn {
+  width: 44px;
+  height: 44px;
+}
+.tp-top-phone .tp-iconbtn-volt {
+  width: 44px;
+  height: 44px;
+}
+.tp-top-phone .tp-top-right {
+  gap: 2px;
+  margin-left: auto;
+}
+.tp-top-phone .tp-credits {
+  height: 44px;
+  margin: 0 4px;
+  line-height: 42px;
+}
+.tp-top-phone .tp-credits.has-cap {
+  gap: 1px;
+  line-height: 17px;
+  padding: 0 9px;
+}
+/* The brand gives way first so the actions always fit (320 px and up). */
+.tp-brand-phone {
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.tp-brand-phone img {
+  max-width: none;
+  flex: none;
+}
+/* The logo sets display inline (Brand), so the swap needs !important. */
+.tp-brand-phone .tp-brand-mark {
+  display: none !important;
+}
+/* Under 400px the wordmark gives way to the square M so the actions always fit. */
+@media (max-width: 399px) {
+  .tp-brand-phone .tp-brand-wm {
+    display: none !important;
+  }
+  .tp-brand-phone .tp-brand-mark {
+    display: block !important;
+    border-radius: 7px;
+  }
+}
+@media (max-width: 340px) {
+  .tp-top-phone .tp-credits-l {
+    display: none;
+  }
+}
+.tp-search-phone {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  height: 40px;
+  background: #fff;
+  color: var(--muted);
+}
+.tp-search-phone input {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink) !important;
+  font-size: var(--m-fs-16);
+}
+.tp-search-phone input::placeholder {
+  color: var(--faint) !important;
+}
+.tp-phone .tp-banners {
+  padding: 12px 16px 0;
+}
+.tp-phone .tp-strip {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  padding: 8px 8px 8px 14px;
+}
+.tp-phone .tp-strip-t {
+  flex-basis: 60%;
+}
+.tp-phone .tp-strip-acts {
+  order: 3;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.tp-phone .tp-strip-acts .btn {
+  min-height: 44px;
+}
+.tp-pchips {
+  position: sticky;
+  top: 56px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  /* The notch on a phone on its side is .tp-main-phone's padding (viewport-fit=cover). */
+  padding: 0 0 0 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  margin-top: 8px;
+  /* The chip row scrolls inside itself and never widens the page, even with larger text spacing (A11Y-12). */
+  min-width: 0;
+  max-width: 100vw;
+  overflow: hidden;
+}
+.tp-pchips-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-right: 16px;
+  flex: 1;
+  min-width: 0;
+  /* More views to the right: the row fades out at its edge (PHONE-16). */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.tp-pchips-scroll::-webkit-scrollbar {
+  display: none;
+}
+.tp-pchip {
+  height: 36px;
+  padding: 0 10px;
+  gap: 6px;
+  flex: none;
+  cursor: pointer;
+  position: relative;
+}
+.tp-pchip::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+.tp-pchip:active {
+  background: var(--surface-2);
+}
+.tp-pchip.chip-on:active {
+  background: var(--pine-hover);
+}
+.tp-pchip.chip-on .tp-cnt {
+  color: rgba(255, 255, 255, 0.75);
+}
+.tp-pfilter {
+  flex: none;
+  gap: 6px;
+}
+/* Phones: what to list (Companies, Seats, People), the list's title in the top bar. It opens a short menu. */
+.tp-ptype {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 36px;
+  min-width: 0;
+  padding: 0 8px 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--r-btn);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+}
+/* The logo keeps its width beside it, so it is never cut. */
+.tp-top-phone .tp-brand {
+  flex: none;
+}
+.tp-ptype::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.tp-ptype:active {
+  background: rgba(255, 255, 255, 0.18);
+}
+.tp-ptype svg {
+  flex: none;
+  color: rgba(255, 255, 255, 0.75);
+}
+/* Last to give way, so nothing ever leaves the screen: the list's title ends in "…" (its menu names it in full). */
+.tp-top-phone .tp-ptype {
+  flex: 0 1 auto;
+}
+/* The phone bar keeps its own 6px gaps: the wider bar's 12px (under 1100px, below) must not reach it. */
+.tp-top.tp-top-phone {
+  gap: 6px;
+}
+/* At 340 and under, a little less room around the list's title, so "Companies" stays whole beside a 4-digit balance. */
+@media (max-width: 340px) {
+  .tp-top.tp-top-phone {
+    gap: 4px;
+  }
+  .tp-top-phone .tp-ptype {
+    padding: 0 6px 0 8px;
+  }
+}
+/* "100 unlocks today" beside a 4-digit balance at 360: the pill's own margins make the room. */
+@media (max-width: 379px) {
+  .tp-top-phone .tp-credits.has-cap {
+    margin: 0 1px;
+  }
+}
+/* With the list's title beside it, the wordmark gives way to the square M up to 459px, not only under 400. */
+@media (max-width: 459px) {
+  .tp-top-phone:has(.tp-ptype) .tp-brand-phone .tp-brand-wm {
+    display: none !important;
+  }
+  .tp-top-phone:has(.tp-ptype) .tp-brand-phone .tp-brand-mark {
+    display: block !important;
+    border-radius: 7px;
+  }
+}
+/* Phones with unread messages: their button takes the room of the credits word and the unlock line (and of the Upgrade chip, billing.css). */
+@media (max-width: 459px) {
+  .tp-top-phone:has(.tp-msgbtn) .tp-credits-l,
+  .tp-top-phone:has(.tp-msgbtn) .tp-credits-cap {
+    display: none;
+  }
+  .tp-top-phone:has(.tp-msgbtn) .tp-credits-i {
+    display: inline-flex;
+    opacity: 0.8;
+  }
+}
+.tp-ptype > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/*
+ * The view chips keep a 46px hit area: the scroller makes room for each chip's ::after above and
+ * below (it would clip it otherwise), and gives that room back with a negative margin.
+ */
+.tp-pchips-scroll {
+  padding-block: 6px;
+  margin-block: -6px;
+}
+.tp-pchips-scroll .tp-pchip::after {
+  inset: -6px 0;
+}
+/* Scrolled along: a fade at the left edge too, so a chip cut beside Filters reads as more to the left. */
+.tp-pchips-scroll[data-start="false"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+.tp-pchips-scroll[data-start="false"][data-end="true"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
+  mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+.tp-pchips-scroll[data-start="true"][data-end="true"] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.tp-phone .tp-step {
+  min-height: 44px;
+}
+/* What each step costs or earns stays on phones, as a second line (FIRST-12). */
+.tp-phone .tp-step-h {
+  display: block;
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+}
+/* Companies, Engagements, People on the first screen. */
+.tp-phone .tp-rtype {
+  display: grid;
+  /* Sized by their labels, so "Engagements 578" stays on one line at 390px. Narrower phones wrap the count. */
+  grid-template-columns: repeat(3, auto);
+  margin: 12px 16px 0;
+  width: calc(100% - 32px);
+}
+.tp-phone .tp-rtype-b {
+  min-height: 40px;
+  height: auto;
+  min-width: 0;
+  padding: 2px 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  justify-content: center;
+  column-gap: 5px;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+@media (max-width: 360px) {
+  /* Too narrow for label and count side by side: the views below carry the counts. */
+  .tp-phone .tp-rtype-b .tp-cnt {
+    display: none;
+  }
+}
+/* Tap targets of at least 44px (40px for chips). */
+.tp-phone .tp-iconbtn-sm {
+  width: 44px;
+  height: 44px;
+}
+@media (max-width: 767px), (pointer: coarse) and (max-height: 599px) {
+  .tp-menu .tp-menu-item {
+    min-height: 44px;
+  }
+  .tp-credpop-all {
+    min-height: 44px;
+  }
+  /* Sign out's question: two full-width 48px buttons, Copy my link first, 12px apart, so a tap meant for Copy never signs out. */
+  .tp-menu-ask-acts {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .tp-menu-ask-acts .btn {
+    width: 100%;
+    min-height: 48px;
+    font-size: var(--m-fs-16);
+  }
+}
+.tp-sheet .tp-ftoggle {
+  min-height: 44px;
+}
+.tp-sheet .tp-fchip {
+  height: 40px;
+}
+.tp-pcount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-pcount .tp-sortbtn {
+  height: 44px;
+  flex: none;
+}
+.tp-pcount .tp-flink {
+  min-height: 32px;
+}
+/* One card per record: 1px line, 10px corner, no shadow, 16px gutters. */
+.tp-cards {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px;
+}
+.tp-pcard {
+  padding: 16px 16px 8px;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  min-width: 0;
+  transition: background var(--t);
+  /*
+   * Cards off screen skip style, layout and paint (PERF-2): an unlock that changes one card no
+   * longer lays out the 560 under it on a phone. The browser keeps each card's last real size.
+   */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+.tp-pcard:active {
+  background: var(--row-hover);
+}
+.tp-pcard-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.tp-pcard-top > .tp-co,
+.tp-pcard-name {
+  flex: 1;
+  min-width: 0;
+}
+.tp-pcard-name {
+  display: grid;
+}
+.tp-pcard-top > .chip,
+.tp-pcard-top > .tp-src {
+  flex: none;
+  align-self: flex-start;
+}
+/* The card's title. */
+.tp-pcard .tp-co-name {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  font-weight: 700;
+}
+.tp-pcard-line {
+  margin-top: 10px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+  font-family: var(--font-num);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-pcard-fns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+/* The function chips wrap inside the card, so "No Marketing yet" never widens a 320px page (A11Y-12). */
+.tp-pcard-fns .tp-fns {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.tp-pcard-title {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tp-pcard-when {
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+}
+.tp-pfacts {
+  display: grid;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.tp-pfact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  min-width: 0;
+  border-top: 1px solid var(--surface-2);
+}
+.tp-pfact:first-child {
+  border-top: 0;
+}
+.tp-pfact-l {
+  flex: none;
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+}
+.tp-pfact .tp-val {
+  font-size: var(--m-fs-14);
+  text-align: right;
+}
+.tp-pfact .tp-open {
+  font-size: var(--m-fs-14);
+}
+.tp-phone .add,
+.tp-sheet .add,
+.tp-rsheet .add {
+  position: relative;
+  height: 32px;
+  padding: 0 10px;
+}
+.tp-phone .add::after,
+.tp-sheet .add::after,
+.tp-rsheet .add::after {
+  content: "";
+  position: absolute;
+  inset: -7px -2px;
+}
+/*
+ * Phones: a locked fact always reads "Unlock · 1 credit". Plain pine text and a 44px target,
+ * so three of them on a card stay quiet and each is still one tap.
+ */
+.tp-phone button.lock,
+.tp-rsheet button.lock,
+.tp-sheet button.lock {
+  height: 44px;
+  padding: 0;
+  margin: 0;
+  color: var(--pine);
+  font-size: var(--m-fs-14);
+}
+.tp-phone button.lock .lock-rest,
+.tp-rsheet button.lock .lock-rest,
+.tp-sheet button.lock .lock-rest {
+  display: none;
+}
+.tp-phone button.lock .lock-cta,
+.tp-rsheet button.lock .lock-cta,
+.tp-sheet button.lock .lock-cta {
+  position: static;
+  transform: none;
+  display: inline-flex;
+  height: auto;
+  padding: 0;
+  background: none;
+  color: var(--pine);
+  outline: 0;
+}
+.tp-phone button.lock .lock-cost,
+.tp-rsheet button.lock .lock-cost,
+.tp-sheet button.lock .lock-cost {
+  color: var(--muted);
+}
+.tp-phone button.lock:active .lock-cta,
+.tp-rsheet button.lock:active .lock-cta {
+  opacity: 0.6;
+}
+.tp-phone button.lock:focus-visible,
+.tp-rsheet button.lock:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.tp-pcard-miss {
+  padding: 12px 0 8px;
+  border-top: 1px solid var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+.tp-pcard-miss .num {
+  font-weight: 700;
+  color: var(--ink);
+}
+.tp-phone .tp-more-btn {
+  margin: 12px 16px 0;
+  width: calc(100% - 32px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  min-height: 48px;
+}
+.tp-phone .tp-noresults {
+  padding: 40px 16px;
+}
+.tp-phone .tp-noresults .btn,
+.tp-phone .tp-linkcard-acts .btn {
+  min-height: 44px;
+}
+
+/* full-screen record sheet on phones */
+.tp-rsheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  animation: tp-push 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* A record opens like the next screen in a native app: it slides in from the right. */
+@keyframes tp-push {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+.tp-rsheet .tp-dbar {
+  height: 56px;
+  padding: 0 4px;
+}
+.tp-rsheet .tp-dbar .tp-followbtn {
+  align-self: center;
+  min-height: 36px;
+  margin-right: 4px;
+}
+.tp-rsheet .tp-dname {
+  font-size: var(--m-fs-20);
+  line-height: 30px;
+  letter-spacing: -0.025em;
+}
+.tp-rsheet .tp-dbar .tp-iconbtn {
+  width: 44px;
+  height: 44px;
+}
+.tp-rsheet .tp-dscroll {
+  padding: 16px 16px 24px;
+}
+.tp-rsheet .tp-frow {
+  min-height: 44px;
+}
+.tp-rsheet .tp-frow {
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  padding: 0;
+}
+.tp-rsheet .tp-frow-v button.lock {
+  justify-content: flex-start;
+}
+.tp-rsheet .tp-meta {
+  grid-column: auto;
+  justify-self: end;
+}
+.tp-rsheet .tp-dactions .btn {
+  min-height: 44px;
+}
+.tp-rsheet .tp-tbtn {
+  min-height: 36px;
+  padding: 0 8px;
+  margin: 0 -8px;
+}
+.tp-rsheet .tp-pform-grid {
+  grid-template-columns: 1fr;
+}
+.tp-rsheet .tp-pform input {
+  font-size: var(--m-fs-16);
+  min-height: 44px;
+}
+.tp-rsheet .btn-sm {
+  min-height: 40px;
+}
+.tp-rsheet-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.tp-rsheet-bar .tp-unlockall {
+  flex: 1;
+  min-width: 0;
+}
+/* The balance stays on screen while the sheet covers the top bar: a figure over its unit. */
+.tp-rsheet-bal {
+  flex: none;
+  display: grid;
+  min-width: 44px;
+  margin-right: 4px;
+  font-size: var(--m-fs-12);
+  line-height: 14px;
+  color: var(--muted);
+}
+.tp-rsheet-bal b {
+  font-size: var(--m-fs-20);
+  line-height: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.tp-rsheet-bal.low b {
+  color: var(--ember-ink);
+}
+.tp-rsheet-none {
+  flex: 1;
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+}
+.tp-rsheet-bar .tp-unlockall .btn,
+.tp-rsheet-bar > .btn {
+  min-height: 48px;
+  flex: 1;
+}
+.tp-rsheet-bar > .btn-volt {
+  flex: none;
+  min-width: 112px;
+}
+.tp-rsheet-bar > .tp-small {
+  flex: 1;
+}
+/* A hidden company has one action (Unlock company): it takes the rest of the bar. */
+.tp-rsheet-bal + .btn-pine {
+  flex: 1;
+}
+/* An unlocked hiring company: "Open the job posting" takes the bar, Add keeps a compact outline button. */
+.tp-rsheet-bar > .tp-rsheet-post {
+  flex: 1;
+  min-width: 0;
+}
+.tp-rsheet-bar > .tp-rsheet-add {
+  flex: none;
+  min-width: 88px;
+}
+/* The day's unlock limit binds: a slim line across the top of the bar, over the balance and the buttons. */
+.tp-rsheet-bar.has-cap {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.tp-rsheet-cap {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+  color: var(--muted);
+}
+@media (max-width: 360px) {
+  .tp-rsheet-bar > .btn-volt {
+    min-width: 0;
+    padding: 0 12px;
+  }
+  .tp-rsheet-bar .tp-unlockall .btn {
+    padding: 0 10px;
+  }
+  /* "Unlock all · 5" beside the balance: the unit would not fit. */
+  .tp-unlockall-unit {
+    display: none;
+  }
+}
+
+/* phones: modal and page tweaks */
+.tp-sheet .tp-find-input input,
+.tp-sheet .input,
+.tp-sheet .select {
+  font-size: var(--m-fs-16);
+}
+.tp-sheet .input,
+.tp-sheet .select {
+  min-height: 44px;
+}
+.tp-sheet .tp-chipbtn {
+  height: 40px;
+}
+.tp-sheet .tp-form-2,
+.tp-sheet .tp-pform-grid {
+  grid-template-columns: 1fr;
+}
+.tp-sheet .btn {
+  min-height: 44px;
+}
+.tp-sheet .tp-seg-b {
+  height: 40px;
+}
+.tp-phone .tp-main-page {
+  padding: 16px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left));
+}
+/* Phone sections carry their own 16px gutters (the tablet padding must not add a second one). */
+.tp-phone .tp-main-phone {
+  padding: 0 env(safe-area-inset-right) 48px env(safe-area-inset-left);
+}
+/* A phone on its side: the notch takes the side of the screen (viewport-fit=cover in layout.tsx). */
+.tp-top-phone {
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(6px, env(safe-area-inset-right));
+}
+.tp-rsheet,
+.tp-sheet {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/*
+ * Phones: the first card starts high (200px or less at 390x844, 300 or less under a next-move
+ * card). The record type is one 44px row, the views carry their counts in the sticky row, and
+ * Sort and the record type also sit in the Filters sheet, reachable at any scroll.
+ */
+.tp-phone .tp-rtype {
+  padding: 2px;
+}
+.tp-phone .tp-rtype-b {
+  position: relative;
+  min-height: 38px;
+}
+/* The hit area reaches the row's full 44px. */
+.tp-phone .tp-rtype-b::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+.tp-presults {
+  padding-top: 12px;
+}
+.tp-phone .tp-pcount {
+  padding: 8px 16px 0;
+}
+.tp-sheet-body .tp-psort {
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tp-sheet-body .tp-psort .tp-rtype {
+  margin: 0;
+  width: 100%;
+}
+.tp-psort-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tp-psort-o {
+  height: 40px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+/* The next-move card on a phone: the title, then the chip beside the button. The reason is left out. */
+.tp-phone .tp-banners .nm-card {
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 10px;
+  min-height: 0;
+  padding: 10px 12px 12px;
+}
+.tp-phone .tp-banners .nm-t {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  padding-right: 32px;
+}
+.tp-phone .tp-banners .nm-h {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+}
+.tp-phone .tp-banners .nm-p {
+  display: none;
+}
+.tp-phone .tp-banners .nm-chip {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+}
+.tp-phone .tp-banners .nm-go {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 40px;
+  margin: 0;
+}
+.tp-phone .tp-banners .nm-x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+}
+.tp-phone .tp-move-note {
+  padding: 8px 12px 12px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+}
+/* A phone on its side has little height: the record type lives only in the Filters sheet. */
+@media (pointer: coarse) and (max-height: 599px) and (orientation: landscape) {
+  .tp-phone .tp-main-phone > .tp-rtype {
+    display: none;
+  }
+}
+
+/* Touch screens: no keyboard hints. (The record shows none there, and its facts open the fact sheet for Confirm and Report.) */
+@media (hover: none) and (pointer: coarse) {
+  .tp-kbd,
+  .tp-ed-keys {
+    display: none;
+  }
+}
+
+/*
+ * Phones read at arm's length: nothing that carries information under 13px (DSGNP-9). The
+ * domain under a name, the counts in the view chips, "You added this", confirmation counts and
+ * the editor's credit note. Card values stay at the scale's 13.5px.
+ */
+.tp-phone .tp-co-dom.tp-co-site {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+}
+.tp-phone .tp-cnt,
+.tp-phone .tp-yours,
+.tp-phone .tp-ver,
+.tp-phone .tp-earn-note {
+  font-size: var(--m-fs-14);
+}
+/* Phones: "Add what you know", labeled, at the foot of the list where the thumb is. The list leaves room under its last card, and toasts sit above it. */
+.tp-fab {
+  position: fixed;
+  z-index: 30;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  height: 48px;
+  min-height: 48px;
+  padding: 0 18px 0 14px;
+  gap: 8px;
+  border-radius: var(--r-btn);
+  font-size: var(--m-fs-16);
+  box-shadow: var(--overlay-shadow);
+  transition: background var(--t), border-color var(--t), color var(--t), opacity var(--t), visibility var(--t);
+}
+/* The first card reaches into the button's corner: it steps aside (out of reach and the tab order) until the list scrolls the card clear. */
+.tp-fab.tp-fab-aside {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-fab {
+    transition: none;
+  }
+}
+.tp-main-phone:has(.tp-fab) {
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+}
+@media (max-width: 767px), (pointer: coarse) and (max-height: 599px) {
+  body:has(.tp-fab) .toasts {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+}
+/* A card's title is a heading with a button in it: Tab reaches every card and Enter opens its record. */
+.tp-pcard-h {
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  font: inherit;
+}
+.tp-pcard-open {
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tp-pcard-open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* ---------- breakpoints ---------- */
+@media (max-width: 1279px) {
+  .tp-meter {
+    min-width: 0;
+  }
+  .tp-drawer {
+    width: 400px;
+  }
+  .tp-brand {
+    gap: 8px;
+  }
+}
+@media (max-width: 1199px) {
+  /*
+   * Get started in one row: too narrow for each step's cost beside its label, so it goes under
+   * the label, smaller (FIRST-12). The steps keep their width; the row grows to 44px steps.
+   */
+  .tp-check-card:not(.vertical) .tp-step {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 8px;
+    height: auto;
+    min-height: 44px;
+    padding: 4px 10px 4px 8px;
+  }
+  .tp-check-card:not(.vertical) .tp-step-dot {
+    grid-row: span 2;
+    align-self: center;
+  }
+  .tp-check-card:not(.vertical) .tp-step-h {
+    grid-column: 2;
+    font-size: var(--m-fs-12);
+    line-height: 16px;
+  }
+}
+@media (max-width: 1100px) {
+  .tp-top {
+    gap: 12px;
+  }
+}
+@media (max-width: 1023px) {
+  .tp-drawer {
+    width: 100%;
+    left: 0;
+  }
+  .tp-meter {
+    display: none;
+  }
+  .tp-main {
+    padding: 12px 16px;
+  }
+}
+@media (max-width: 767px) {
+  .tp-stats,
+  .cr-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tp-linkcards {
+    grid-template-columns: 1fr;
+  }
+  .tp-review-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- seat holder picker ---------- */
+.tp-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+}
+.tp-seat > * {
+  width: 100%;
+  box-sizing: border-box;
+}
+.tp-seat-list {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  overflow: hidden;
+  max-height: 248px;
+  overflow-y: auto;
+}
+/* An eyebrow: the one place this popover uses capitals. */
+.tp-seat-cap {
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 8px 10px 4px;
+}
+.tp-seat-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: var(--ink);
+}
+.tp-seat-opt.on,
+.tp-seat-opt:focus-visible {
+  background: var(--pine-8);
+}
+.tp-seat-av {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+}
+.tp-seat-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 18px;
+}
+.tp-seat-who b {
+  font-weight: 600;
+  font-size: var(--m-fs-14);
+}
+.tp-seat-who span {
+  font-size: var(--m-fs-12);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tp-seat-linked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px 8px 10px;
+  border: 1px solid var(--volt);
+  background: var(--volt-soft);
+  border-radius: var(--r-card);
+}
+.tp-seat-linked .tp-seat-who {
+  flex: 1;
+}
+.tp-seat-x {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tp-seat-x:hover {
+  background: var(--pine-8);
+  color: var(--ink);
+}
+.tp-seat-none {
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  color: var(--muted);
+}
+/* "Member" or "You" after a seat holder's name. Quiet text after a dot, not a pill. */
+.tp-member-badge {
+  flex: none;
+  font-size: var(--m-fs-12);
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tp-member-badge::before {
+  content: "·";
+  margin-right: 5px;
+  color: var(--faint);
+}
+/* In a record a name keeps its line: "Member" wraps under it instead of squeezing it into two lines. */
+.tp-frow-v .tp-val:has(> .tp-member-badge) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.tp-drawer .tp-frow-v .tp-val:has(> .tp-member-badge) .tp-member-badge {
+  flex-basis: 100%;
+}
+.tp-drawer .tp-frow-v .tp-val:has(> .tp-member-badge) .tp-member-badge::before {
+  content: none;
+}
+
+/* ---------- locked company (active open role, not unlocked) ---------- */
+/* The blurred tile, name and site are in globals.css (.logo-locked, .locked-name, .locked-site). */
+.tp-hidden-name {
+  font-weight: 600;
+  /* Narrows like a company name, so a chip beside it on a 320px card keeps its place. Nothing clips here:
+     the cloud spills soft past the letters and fades out at the right when it is too long (.locked-blur). */
+  min-width: 0;
+  max-width: 100%;
+}
+/* The record's header clamps a long name to two lines; a locked one is one line of cloud, which must not be cut. */
+.tp-dname:has(> .locked-name) {
+  display: block;
+  overflow: visible;
+}
+.tp-co-hidden .tp-co-dom {
+  color: var(--muted);
+}
+/*
+ * In the table: "Hidden company", and under it what is free to know (industry, size, region).
+ * The lock is the unlock button, the same as in every other cell: point at it, or tab to it,
+ * and it opens into "Unlock company · 1 credit". The text beside it still opens the record.
+ * Screens without hover show the label all the time, in place of the second line.
+ */
+.tp-co-hidden.in-table {
+  position: relative;
+}
+.tp-co-hidden.in-table .tp-cell {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: none;
+}
+.tp-co-hidden.in-table button.lock {
+  width: 28px;
+  height: 28px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 7px;
+}
+/* At rest the blurred tile shows through, with a small lock in its corner: this is what spends. */
+.tp-co-hidden.in-table .lock-rest {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  transition: color var(--t), border-color var(--t);
+}
+.tp-co-hidden.in-table .lock-rest svg {
+  width: 10px;
+  height: 10px;
+}
+.tp-co-hidden.in-table .lock-rest .lock-mask,
+.tp-co-hidden.in-table .lock-rest .lock-price {
+  display: none;
+}
+/* The company's price at rest sits after its blurred name (the lock on the tile is too small to say it). */
+.tp-co-price {
+  flex: none;
+  margin-left: 6px;
+  font-size: var(--m-fs-12);
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tp-co-hidden.in-table .lock-cta {
+  height: 28px;
+  border-radius: 7px;
+}
+@media (hover: hover) {
+  .tp-table tbody tr:hover .tp-co-hidden.in-table .lock-rest {
+    border-color: var(--pine-14);
+    color: var(--pine);
+  }
+}
+/* The narrower company column: the lock beside the label is enough, so the label drops its own. */
+@media (max-width: 1279px) {
+  .tp-co-hidden.in-table .lock-cta svg {
+    display: none;
+  }
+  .tp-co-hidden.in-table .lock-cta {
+    padding-left: 9px;
+  }
+}
+/*
+ * Touch screens (tablets): no unlock on the row at all. A paying button under the name would be
+ * a stray tap away from opening the record, so the row opens the record and its bar holds the unlock.
+ */
+@media (hover: none) {
+  .tp-co-hidden.in-table .tp-cell {
+    display: none;
+  }
+}
+/* In the record's header the name takes the row, so Follow stays at the right edge. */
+.tp-co-hidden.big {
+  flex: 1;
+  gap: 12px;
+}
+.tp-co-hidden.big .tp-co-dom {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  margin-top: 2px;
+}
+/* What a credit buys here, in plain text. No wash. */
+.tp-hidden-note {
+  margin: 12px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+/*
+ * A hidden company's card: what is held back, as quiet text and never a button. The card opens
+ * the record, whose sticky bar has the one unlock.
+ */
+.tp-pcard-hidden {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-pcard-hidden svg {
+  flex: none;
+  color: var(--muted);
+}
+.tp-pcard-hidden-cost {
+  color: var(--muted);
+}
+/* The latest seat's type and start month, under the function chips. */
+div.tp-pcard-when {
+  margin-top: 8px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+/* A card leads with its own facts, so its rows read at 13.5px like the rest of the card. */
+.tp-pfact .tp-covered,
+.tp-pfact .tp-lockwait {
+  font-size: var(--m-fs-14);
+}
+
+/* ---------- rate benchmarks ---------- */
+.tp-bm-lead {
+  max-width: 680px;
+  margin: -4px 0 20px;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  color: var(--body-ink);
+}
+.tp-bm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.tp-bm {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+/* A table to scan: one row per function, numbers right-aligned in columns of tabular figures. */
+.bm-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.bm-c-med {
+  width: 112px;
+}
+.bm-c-range {
+  width: 148px;
+}
+.bm-c-n {
+  width: 88px;
+}
+.bm-table thead th {
+  padding: 4px 12px 8px;
+  background: var(--surface-2);
+  text-align: right;
+  font-size: var(--m-fs-12);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.bm-table thead .bm-th-fn {
+  padding: 10px 12px 8px 16px;
+  text-align: left;
+  vertical-align: bottom;
+}
+/* The two ways of charging sit over their three columns, each with a rule under it. */
+.bm-table thead .bm-groups th.bm-m,
+.bm-table thead .bm-groups th.bm-h {
+  padding: 10px 16px 0 36px;
+  text-align: left;
+  color: var(--ink);
+}
+.bm-span {
+  display: block;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.bm-table thead .bm-cols th:nth-child(3n + 1),
+.bm-table td.bm-med,
+.bm-table td.bm-need {
+  padding-left: 36px;
+}
+.bm-table thead .bm-cols th:nth-child(3n),
+.bm-table td.bm-n {
+  padding-right: 16px;
+}
+.bm-table tbody th,
+.bm-table td {
+  height: 52px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+.bm-table td {
+  text-align: right;
+  white-space: nowrap;
+}
+.bm-table tbody th.tp-bm-fn {
+  padding-left: 16px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink);
+}
+.bm-fn-name {
+  margin-right: 8px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+.bm-table tr.mine .tp-bm-fn {
+  box-shadow: inset 3px 0 0 var(--pine);
+}
+.bm-table tr.mine .bm-fn-name {
+  font-weight: 700;
+}
+.bm-chip {
+  height: 24px;
+  margin: 2px 6px 2px 0;
+  padding: 0 8px;
+  font-size: var(--m-fs-14);
+  vertical-align: middle;
+}
+.bm-chip-mine {
+  border-color: var(--pine);
+  color: var(--pine);
+}
+.bm-med {
+  font-size: var(--m-fs-16);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.bm-range {
+  color: var(--body-ink);
+}
+.bm-n {
+  color: var(--muted);
+}
+.bm-n-of {
+  color: var(--faint);
+}
+/* Not enough people yet: what the group still needs, over how far along it is. */
+.bm-table td.bm-need {
+  white-space: normal;
+  text-align: left;
+  color: var(--muted);
+}
+.bm-need-in {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 6px;
+}
+.bm-need-t {
+  max-width: 30ch;
+  text-wrap: balance;
+}
+/* No range yet: quiet words where the range will go. */
+.bm-range-later {
+  color: var(--muted);
+}
+.tp-bm-bar {
+  flex: none;
+  display: block;
+  width: 72px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.tp-bm-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--volt);
+}
+.tp-bm-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-top: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  font-size: var(--m-fs-14);
+  line-height: 21px;
+}
+.tp-bm-cta p {
+  flex: 1 1 320px;
+  margin: 0;
+  max-width: 560px;
+}
+/* Narrow screens: each function is a block, monthly on the left and hourly on the right. */
+@media (max-width: 899px) {
+  .bm-table,
+  .bm-table tbody {
+    display: block;
+  }
+  .bm-table thead,
+  .bm-table colgroup {
+    display: none;
+  }
+  .bm-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 16px;
+    padding: 12px 16px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .bm-table tbody tr:first-child {
+    border-top: 0;
+  }
+  .bm-table tbody th,
+  .bm-table td,
+  .bm-table td.bm-med,
+  .bm-table td.bm-need,
+  .bm-table td.bm-n {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .bm-table tbody th.tp-bm-fn {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding: 0 0 8px;
+  }
+  .bm-table tr.mine {
+    box-shadow: inset 3px 0 0 var(--pine);
+  }
+  .bm-table tr.mine .tp-bm-fn {
+    box-shadow: none;
+  }
+  .bm-m {
+    grid-column: 1;
+  }
+  .bm-h {
+    grid-column: 2;
+  }
+  .bm-med {
+    grid-row: 2;
+    font-size: var(--m-fs-20);
+    line-height: 26px;
+  }
+  .bm-range {
+    grid-row: 3;
+  }
+  .bm-n {
+    grid-row: 4;
+  }
+  .bm-need {
+    grid-row: 2 / span 2;
+    white-space: normal;
+  }
+  .bm-med::before,
+  .bm-need::before {
+    content: attr(data-cap);
+    display: block;
+    margin-bottom: 2px;
+    font-size: var(--m-fs-12);
+    line-height: 16px;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--muted);
+  }
+  .bm-n::after {
+    content: " people";
+  }
+  /* No range yet: the median and its count say enough on a phone, so the count moves up under it. */
+  .bm-table td.bm-range-none {
+    display: none;
+  }
+  .bm-table td.bm-range-none + .bm-n {
+    grid-row: 3;
+  }
+  /* Still counting: the line and its bar say it. The count beside them would say it twice. */
+  .bm-table td.bm-need + .bm-n {
+    display: none;
+  }
+  .bm-need-in {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 3px 0 5px;
+    font-size: var(--m-fs-14);
+    color: var(--body-ink);
+  }
+  .bm-need-in .tp-bm-bar {
+    flex: none;
+    width: 88px;
+  }
+}
+
+/* ---------- phones: 44px to the thumb ---------- */
+/*
+ * Every control on a phone is at least 44px in both directions. Chips, tabs and buttons grow
+ * to it. Text controls (Confirm, Report, Show more, a link in a record header) keep their size
+ * and get a 44px hit area around them, so a dense card stays dense.
+ */
+.tp-phone .tp-rtype-b {
+  min-height: 44px;
+}
+.tp-sheet .tp-fchip,
+.tp-sheet .tp-chipbtn,
+.tp-sheet .tp-seg-b {
+  height: 44px;
+}
+.tp-rsheet .btn-sm,
+.tp-rsheet .tp-dbar .tp-followbtn,
+.tp-phone .tp-main-page .btn-sm {
+  min-height: 44px;
+}
+.tp-brand-phone {
+  min-height: 44px;
+}
+.tp-top-phone .tp-credits {
+  min-width: 44px;
+  justify-content: center;
+}
+.tp-search-phone,
+.tp-sheet .tp-inline-search,
+.tp-rsheet .tp-inline-search {
+  min-height: 44px;
+}
+.tp-sheet .tp-fsearch {
+  height: 44px;
+}
+.tp-phone .tp-tbtn,
+.tp-rsheet .tp-tbtn,
+.tp-sheet .tp-tbtn,
+.tp-phone .tp-flink,
+.tp-sheet .tp-flink,
+.tp-rsheet .tp-dlinks a,
+.tp-rsheet .tp-intro {
+  position: relative;
+}
+.tp-phone .tp-tbtn::after,
+.tp-rsheet .tp-tbtn::after,
+.tp-sheet .tp-tbtn::after,
+.tp-phone .tp-flink::after,
+.tp-sheet .tp-flink::after,
+.tp-rsheet .tp-dlinks a::after,
+.tp-rsheet .tp-intro::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  min-width: 44px;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+/* ---------- phones: cells ---------- */
+/* A fact on a phone is 13.5px wherever it sits (a card, a record, a page table), 13px on wider screens. */
+.tp-phone .tp-frow-v,
+.tp-phone .tp-ltable,
+.tp-phone .bm-table,
+.tp-phone .tp-pm-rows > div,
+.tp-phone .tp-pm-table,
+.tp-sheet .tp-ftoggle {
+  font-size: var(--m-fs-14);
+}
+
+/* ---------- universal search ---------- */
+/* While searching, a list with no matches steps back: its count reads 0 in a quieter ink. */
+.tp-rtype-b.none {
+  color: var(--faint);
+}
+.tp-rtype.searching .tp-rtype-b:not(.none):not(.on) .tp-cnt {
+  color: var(--pine);
+  font-weight: 700;
+}
+/* Phones: the search is a real field at the top of the list, light on the page. */
+.tp-search.tp-search-list {
+  max-width: none;
+  width: auto;
+  height: 44px;
+  margin: 12px 16px 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+}
+.tp-search.tp-search-list:hover {
+  background: var(--surface);
+}
+.tp-search.tp-search-list input {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--m-fs-16);
+}
+.tp-search.tp-search-list input::placeholder {
+  color: var(--faint);
+}
+.tp-search.tp-search-list .tp-search-x {
+  width: 32px;
+  height: 32px;
+}
+/* Phones, while searching: the matches in each list, one tap to switch. */
+.tp-qtypes {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tp-qtypes .chip {
+  min-height: 36px;
+  flex: none;
+}
+.tp-qtypes .chip.none {
+  color: var(--faint);
+}
+
+/* Get started: "Fill in your seats" takes the place of step 2 once it is done (a dashed nudge with the step's tick), never a step that goes back to undone. */
+.tp-check-nudge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px 0 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-btn);
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+  white-space: nowrap;
+}
+.tp-check-nudge:hover {
+  background: var(--surface-2);
+}
+.tp-check-nudge .tp-step-dot {
+  background: var(--volt);
+  border-color: var(--volt);
+  color: var(--pine);
+}
+.tp-check-card.vertical .tp-check-nudge {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 8px;
+  white-space: normal;
+  line-height: 18px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+@media (max-width: 1199px) {
+  .tp-check-card:not(.vertical) .tp-check-nudge {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 8px;
+    height: auto;
+    min-height: 44px;
+    padding: 4px 10px 4px 8px;
+  }
+  .tp-check-card:not(.vertical) .tp-check-nudge .tp-step-dot {
+    grid-row: span 2;
+    align-self: center;
+  }
+  .tp-check-card:not(.vertical) .tp-check-nudge .tp-step-h {
+    grid-column: 2;
+  }
+}
+
+/* A job posting or other web address: one line, cut with an ellipsis (the full address is the tooltip). */
+.tp-link-1 {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* ---------- phones: 44px tap targets everywhere (batch 1) ---------- */
+/* View chips and the list switcher are 44px tall themselves, not only through a larger hit area. */
+.tp-phone .tp-pchip,
+.tp-phone .tp-ptype {
+  height: 44px;
+}
+.tp-phone .tp-pchips-scroll {
+  padding-block: 0;
+  margin-block: 0;
+}
+.tp-phone .tp-pchip::after,
+.tp-phone .tp-ptype::after,
+.tp-phone .tp-pchips-scroll .tp-pchip::after {
+  inset: 0;
+}
+/* Filter chips and links in the filters sheet. */
+.tp-sheet .tp-rtype-b,
+.tp-sheet .tp-psort-o,
+.tp-sheet .tp-flink,
+.tp-sheet .tp-fgroup-h {
+  min-height: 44px;
+}
+.tp-sheet .tp-flink {
+  display: inline-flex;
+  align-items: center;
+}
+/* Add pills, Confirm and Report, Show more: in a phone list, a record and a sheet. */
+.tp-phone .add,
+.tp-rsheet .add,
+.tp-sheet .add,
+.tp-phone .tp-tbtn,
+.tp-rsheet .tp-tbtn,
+.tp-sheet .tp-tbtn {
+  min-height: 44px;
+}
+.tp-rsheet .tp-frow-btn {
+  min-height: 44px;
+}
+/* A card's name is a 44px button; the negative margin keeps the card's rhythm. */
+.tp-phone .tp-pcard-open {
+  min-height: 44px;
+  margin-block: -10px;
+  display: inline-flex;
+  align-items: center;
+}
+/* Clear search: a 44px target whatever the box around it. */
+.tp-phone .tp-search-x,
+.tp-phone .tp-search.tp-search-list .tp-search-x {
+  width: 44px;
+  height: 44px;
+  margin-right: -8px;
+}
+/* The unread badge sits inside the menu button on a phone, so the screen edge never cuts it. */
+.tp-top-phone .tp-badge-dot {
+  top: 2px;
+  right: 2px;
+}
+/* The credits pill: the word gives way to a coin at the narrowest widths, never to a bare number. */
+.tp-credits-i {
+  display: none;
+}
+@media (max-width: 340px) {
+  .tp-top-phone .tp-credits-i {
+    display: inline-flex;
+    opacity: 0.8;
+  }
+  .tp-top-phone .tp-credits {
+    gap: 4px;
+  }
+}
+/* The floating "Add what you know" never covers the last card: the list ends with room for it. */
+.tp-phone .tp-main-phone {
+  padding-bottom: 112px;
+}
+/* A phone's sticky record bar: "Unlock company · 1 credit" with a small line under it fits at 320. */
+.tp-uc-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  height: auto;
+  padding-block: 6px;
+  white-space: normal;
+}
+.tp-uc-bar .tp-ua-two {
+  display: grid;
+  justify-items: center;
+  line-height: 18px;
+}
+.tp-uc-bar .tp-ua-cost {
+  font-size: var(--m-fs-12);
+  font-weight: 500;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.82);
+}
+.tp-phone .tp-pchip {
+  min-width: 44px;
+  justify-content: center;
+}
+.tp-top-phone .tp-brand-phone {
+  min-width: 44px;
+}
+
+/*
+ * The table fits its frame at 1440 with the filters open (C41, L27): under 1590px of frame the
+ * lower-value columns step out (company Revenue, HQ and People; a seat's Hours a week), and under
+ * 1180px the widest columns narrow. Each stays in the record. Company keeps its sticky column.
+ */
+.tp-frame-box {
+  container-type: inline-size;
+}
+@container (max-width: 1590px) {
+  .tp-table .c-lo {
+    display: none;
+  }
+}
+@container (max-width: 1180px) {
+  .tp-table .w-co,
+  .tp-table td.tp-sticky {
+    min-width: 188px;
+    max-width: 188px;
+  }
+  .tp-table .w-seat {
+    min-width: 150px;
+  }
+  .tp-table .w-fns {
+    min-width: 136px;
+  }
+  .tp-table .w-ind {
+    min-width: 120px;
+  }
+  .tp-table .w-fn {
+    min-width: 84px;
+  }
+  .tp-table .w-post {
+    min-width: 116px;
+  }
+}
+
+/* Under a search: what the profile and filters keep out, and one tap to see it (C16, C46). */
+.tp-searchline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.tp-searchline b {
+  font-weight: 700;
+  color: var(--ink);
+}
+.tp-phone .tp-searchline {
+  padding: 8px 16px 0;
+}
+/* Phones: the active filters as chips too, an onboarding answer's filter included (C47). */
+.tp-phone .tp-chiprow {
+  padding: 8px 16px 0;
+}
+/* The list ends clear of the floating "Add what you know" button (L53). */
+.tp-phone .tp-presults {
+  padding-bottom: 72px;
+}
+.tp-pcard-fn {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ---------- first screen, Get started, the wall, Find your seats (batch 1) ---------- */
+
+/* Phones: Get started on one line. A tap runs the next step, the chevron opens every step. */
+.tp-check-card.tp-check-compact {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-height: 48px;
+  padding: 2px 2px 2px 0;
+}
+.tp-check-line {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px 0 14px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: none;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tp-check-line:disabled {
+  cursor: default;
+}
+.tp-check-line .tp-check-title {
+  flex: none;
+  font-size: var(--m-fs-14);
+}
+.tp-check-line .tp-check-n {
+  flex: none;
+}
+.tp-check-next {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--pine);
+}
+.tp-check-line > svg {
+  flex: none;
+  color: var(--pine);
+}
+.tp-check-compact .tp-iconbtn-sm,
+.tp-check-card .tp-check-more {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.tp-check-card.vertical .tp-check-more {
+  margin-left: auto;
+}
+.tp-check-card.vertical .tp-check-more + .tp-check-x {
+  margin-left: 0;
+}
+
+/* How fresh the open roles are: under the list, so the list comes first. */
+.tp-scannote {
+  flex: none;
+}
+.tp-phone .tp-scanline.tp-scannote {
+  padding: 12px 16px 0;
+}
+
+/* The invite, a message ready to send (the wall, Get started, the account menu). */
+.tp-invite {
+  display: grid;
+  gap: 8px;
+}
+.tp-invite-l {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-invite-text.input {
+  height: auto;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+  resize: none;
+}
+.tp-invite-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tp-invite-acts .btn {
+  text-decoration: none;
+}
+.tp-invite-note {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-zero .tp-zero-back {
+  justify-self: start;
+}
+.tp-invite-sheet .tp-invite {
+  padding-bottom: 8px;
+}
+@media (min-width: 768px) {
+  .tp-invite-sheet {
+    max-width: 480px;
+  }
+}
+.tp-phone .tp-invite-acts .btn {
+  min-height: 44px;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+/* Your seats: the search for seats the member held, at the top (and the whole empty state). */
+.ys-find {
+  margin: 0 0 24px;
+}
+.ys-find-h {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.ys-find-p {
+  max-width: 640px;
+  margin-top: 4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.ys-find .ob-search {
+  margin-top: 12px;
+}
+.ys-find-n {
+  margin-top: 12px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--volt-ink);
+}
+.ys-empty .ys-find {
+  width: 100%;
+  margin: 8px 0 0;
+}
+/* Inside the empty card the search is the action: its own buttons keep their own spacing. */
+.ys-empty .ys-find .btn {
+  margin-top: 0;
+}
+.ys-empty .ys-find-h {
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+}
+.ys-empty-add.tp-flink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+/* Back from the wall: the member has a credit now, and one tap returns to the record they wanted. */
+.ys-backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: -4px 0 20px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--volt-soft);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.ys-backup b {
+  font-weight: 700;
+  color: var(--ink);
+}
+.tp-phone .ys-backup .btn {
+  min-height: 44px;
+}
+/* The Pro offer is hidden for now: its empty foot must not leave a blank band under the last row. */
+.pro-foot:empty {
+  display: none;
+}
+/* Phones: "0/3" with a chevron opens every step; the line beside it runs the next one. */
+.tp-check-count {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: none;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tp-check-count:hover {
+  background: var(--surface-2);
+}
+/* The search's results open over the sticky progress box under it (still under the top bar). */
+.ys-find .ob-search {
+  z-index: 25;
+}
+
+/*
+ * A company found by its exact name or website (GET /api/table?find=): on top of the search's
+ * results, named for this search only. A quiet note says how it got there.
+ */
+.tp-found {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+.tp-found li + li {
+  border-top: 1px solid var(--line);
+}
+.tp-found-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px 8px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  transition: background 0.12s;
+}
+.tp-found-row:hover {
+  background: var(--surface-2);
+}
+.tp-found-row:focus-visible {
+  outline-offset: -2px;
+}
+.tp-found-t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.tp-found-n {
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-found-note {
+  flex: none;
+  color: var(--body-ink);
+}
+@media (max-width: 520px) {
+  .tp-found-row {
+    flex-wrap: wrap;
+  }
+  .tp-found-note {
+    flex-basis: 100%;
+    padding-left: 44px;
+    margin-top: -4px;
+  }
+}
+.tp-found-dnote {
+  margin: 12px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+
+/* "They have a full-time Sales leader" (app/post/LeaderReport.tsx): a link, then a small form. */
+.lr-open {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--pine);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 24px;
+}
+.lr-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  max-width: 360px;
+}
+.lr-field {
+  display: grid;
+  gap: 4px;
+  font-size: var(--m-fs-14);
+  color: var(--body-ink);
+}
+.lr-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lr-note,
+.lr-err {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+.lr-err {
+  color: var(--ember);
+}
+.tp-dsec .lr-open {
+  margin-top: 8px;
+}
+
+/* ---------- [ux ws3] the nudge slot: one line, one thing to do (nudges.ts NudgeSlot) ---------- */
+.nudge {
+  min-height: 44px;
+}
+.nudge-t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nudge-go {
+  flex: none;
+}
+/* On a phone the slot takes one line: the text gives way (its full words are its title), the button stays. */
+.tp-phone .nudge {
+  flex-wrap: nowrap;
+  align-items: center;
+  padding: 4px 4px 4px 12px;
+}
+.tp-phone .nudge-t {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  font-size: var(--m-fs-14);
+}
+.tp-phone .nudge-go {
+  min-height: 36px;
+}
+/* [ux ws3] The floating Add steps out on an empty list (the empty state has its own way on) and in the first session (while Get started shows). */
+.tp-main-phone:has(.tp-noresults) .tp-fab,
+.tp-main-phone:has(.tp-check-line) .tp-fab,
+.tp-main-phone:has(.nudge-step) .tp-fab {
+  display: none;
+}
+
+/* [ux ws3] Crystal Ball in the bar (TopBar RadarBtn), with its new companies. Wide screens only: the menu has it everywhere. */
+.tp-radarbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-btn);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font: inherit;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t);
+}
+.tp-radarbtn:hover,
+.tp-radarbtn.here {
+  background: rgba(255, 255, 255, 0.14);
+}
+.tp-radarbtn-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--volt);
+  color: var(--pine);
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+}
+@media (max-width: 1179px) {
+  .tp-radarbtn {
+    display: none;
+  }
+}
+
+/* ---------- [ux ws3] the record: Your way in, the row's "⋯" menu, nobody named ---------- */
+.tp-wayin-row {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.tp-wayin-row:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.tp-wayin-what {
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.tp-wayin-what.mine {
+  color: var(--body-ink);
+  font-weight: 600;
+}
+.tp-wayin-who {
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tp-wayin .tp-reach {
+  padding: 4px 0 0;
+}
+.tp-wayin-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.tp-wayin .tp-addlink,
+.tp-heldby-add {
+  min-height: 36px;
+}
+.tp-heldby-add {
+  margin-left: 8px;
+}
+.tp-rowmore {
+  min-width: 32px;
+  min-height: 32px;
+  font-size: var(--m-fs-20);
+  line-height: 1;
+  letter-spacing: 1px;
+}
+.tp-menu-red {
+  color: var(--red);
+}
+.tp-wayin .plus1,
+.tp-heldby-add .plus1 {
+  margin-left: 2px;
+  color: var(--volt-ink);
+  font-weight: 700;
+}
+
+/* ---------- [ux ws3] a phone's first screen shows records (3 or more cards above the fold) ---------- */
+/* Search is the top bar's icon: the field over the list gives way. */
+.tp-phone .tp-search.tp-search-list {
+  display: none;
+}
+.tp-phone .tp-banners {
+  padding: 8px 16px 0;
+}
+/* Cards about 150px: tighter padding, and the locked company's made-up site line is left off (the name says it is locked). */
+.tp-phone .tp-cards {
+  gap: 10px;
+}
+.tp-phone .tp-pcard {
+  padding: 12px 14px 10px;
+  contain-intrinsic-size: auto 150px;
+}
+/* The site line is left off the card (the record has it): a locked company's is made up, and a known one's repeats its name. */
+.tp-phone .tp-pcard .tp-co-dom {
+  display: none;
+}
+.tp-phone .tp-pcard .tp-co-name {
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+}
+.tp-phone .tp-pcard-line,
+.tp-phone .tp-pcard-fns {
+  margin-top: 6px;
+}
+.tp-phone .tp-pcard .tp-pfacts {
+  margin-top: 8px;
+}
+.tp-phone .tp-pcard .tp-pfact {
+  min-height: 40px;
+}
+.tp-phone .tp-pcard-hidden {
+  margin-top: 8px;
+  min-height: 40px;
+}
+/* [ux ws3] Tighter rhythm over the list, and cards about 120px (the top one keeps its unlock line). */
+.tp-phone .tp-pchips {
+  height: 52px;
+  margin-top: 4px;
+}
+.tp-phone .tp-presults {
+  padding-top: 8px;
+}
+.tp-phone .tp-pcard {
+  padding: 10px 14px 8px;
+}
+.tp-phone .tp-pcard-line,
+.tp-phone .tp-pcard-fns,
+.tp-phone .tp-pcard .hired-line,
+.tp-phone .tp-pcard-when,
+.tp-phone .tp-pcard-role {
+  margin-top: 4px;
+  line-height: 18px;
+}
+.tp-phone .tp-pcard-fns .chip {
+  min-height: 24px;
+  height: 24px;
+}
+.tp-phone .tp-pcard-hidden {
+  margin-top: 6px;
+  min-height: 32px;
+}
+/* On the list, the type switch is the bar's title: the mark gives it room (the menu and Back still lead home). */
+.tp-top-phone:has(.tp-ptype) .tp-brand-phone {
+  display: none;
+}
+/* Before the whole table is here (TradingPost AllLoading): a list or page that needs it says so. */
+.tp-allwait {
+  display: grid;
+  gap: 12px;
+  padding: 24px 16px;
+}
+.tp-allwait-t {
+  color: var(--muted);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-allwait-card {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  height: 150px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+/* The record's locked prompt: the door beside the words (the only picture in the record). */
+.tp-hidden-pic {
+  display: flow-root;
+}
+.tp-hidden-art {
+  float: left;
+  margin: 2px 12px 0 0;
+}
+/* People in a conversation are an arch, never a circle (Fractions' avatar frames). */
+.tp-app .ms-av {
+  border-radius: 50% 50% 0 0;
+}
+
+/* Free, after today's free Crystal Ball company: the ordinary unlock leads, Pro is a quiet link beside it (CrystalOpen.tsx). */
+.cb-pro {
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  padding: 4px 2px;
+  font: inherit;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--pine);
+  cursor: pointer;
+  text-align: left;
+}
+.cb-pro:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* A leader read from the company's own website: where they came from, under their card. */
+.tp-person-src {
+  margin: 6px 0 0;
+}
+/* ---------- the record's way in: the buyer, where to look for them, and a seat holder the member knows ---------- */
+.tp-wayin-t {
+  font-weight: 400;
+  color: var(--body-ink);
+}
+.tp-wayin-know {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-wayin-find .tp-reach .btn {
+  gap: 4px;
+}
+.tp-wayin-find .plus1 {
+  margin-left: 2px;
+  color: var(--volt-ink);
+  font-weight: 700;
+}
+.tp-dm-seat {
+  display: grid;
+  gap: 4px;
+}
+
+/* ---------- phones: the system's 44px (docs/design-system.md) ----------
+ * Every button on a phone is 44px tall (.btn-sm and .btn grow to it). Chips and rows that are
+ * tapped grow too; small text controls keep their size and get a 44px hit area around them. */
+@media (max-width: 767px) {
+  .tp-app .btn,
+  .tp-sheet .btn,
+  .tp-rsheet .btn,
+  .tp-modal .btn {
+    min-height: 44px;
+  }
+  .rd-day,
+  .pl-card-co,
+  .tp-legal a {
+    min-height: 44px;
+  }
+  .tp-legal a {
+    display: inline-flex;
+    align-items: center;
+  }
+  .rd-pill-x,
+  .ca-link,
+  .tp-bm-later-go {
+    position: relative;
+  }
+  .rd-pill-x::after,
+  .ca-link::after,
+  .tp-bm-later-go::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+/* A page before the whole table is here (TradingPost PageWait): its own head, then quiet lines. */
+.tp-pagewait-lines {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+  padding: 8px 0 24px;
+}
+.tp-pagewait .problem,
+.tp-allwait-fail .problem {
+  min-height: 0;
+  padding-top: 24px;
+}
+
+/*
+ * Touch screens of any width (a tablet at 768 or 1024 as much as a phone): every control is at
+ * least 44px to tap. Only on a coarse pointer, so a mouse keeps the desktop's density. Inline links
+ * (the record's website and LinkedIn, Rate benchmarks, a leader's line) grow their hit area with
+ * padding that a negative margin takes back, so the text doesn't move.
+ */
+@media (pointer: coarse) {
+  .tp-app .tp-iconbtn,
+  .tp-app .tp-iconbtn-sm,
+  .rd-pill-x {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .tp-app .btn,
+  .tp-app .btn-sm,
+  .tp-app .chip,
+  .tp-app .tp-chipbtn,
+  .tp-app .tp-credits,
+  .tp-app .tp-plan,
+  .tp-app .tp-add-btn,
+  .tp-app .tp-follow,
+  .tp-app .tp-flink,
+  .tp-app .pe-mute,
+  .tp-app .ob-chip,
+  .tp-app .ob-title-pick {
+    min-height: 44px;
+  }
+  .tp-app .pe-mute,
+  .tp-app .tp-flink {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .tp-app .tp-brand,
+  .tp-app .tp-nav-brand {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .tp-drawer .tp-dlinks a,
+  .tp-rsheet .tp-dlinks a,
+  .tp-drawer .tp-dsec a,
+  .tp-rsheet .tp-dsec a,
+  .tp-drawer .tp-link,
+  .tp-rsheet .tp-link {
+    display: inline-block;
+    padding: 12px 4px;
+    margin: -12px -4px;
+  }
+  /* The alerts grid's checkboxes (Activity.tsx): a 44px box to tap, drawn as a 22px box in its middle. */
+  .ac-grid-c input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border: 11px solid transparent;
+    border-radius: 15px;
+    background: var(--surface) content-box;
+    box-shadow: inset 0 0 0 2px var(--line-input);
+    cursor: pointer;
+  }
+  .ac-grid-c input[type="checkbox"]:checked {
+    background: var(--pine) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat content-box;
+    box-shadow: none;
+  }
+  .ac-grid-c input[type="checkbox"]:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+/* The record's "Your ways in" (network/Ways.tsx) right above "Your way in": one heading, one section to the eye. */
+.tp-dsec[data-record-ways] + .tp-wayin {
+  margin-top: 16px;
+  padding-top: 0;
+  border-top: 0;
+}
+.tp-dsec[data-record-ways] + .tp-wayin > .tp-dsec-h {
+  display: none;
+}
+.tp-pick-max { margin: 6px 0 0; font-size: var(--m-fs-12); color: var(--mute, #6b7280); }
+
+/* ---------- the locked moment (LockedPair.tsx): Free, a locked company that fits, two choices side by side ---------- */
+.lkp {
+  display: grid;
+  align-content: start;
+  align-self: start;
+  height: auto;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+}
+/* On the company page the pair is its own panel under the name. */
+.u3p .u3-wrap > .lkp {
+  max-width: none;
+  margin: 0 0 18px;
+  padding: 18px 20px;
+  background: var(--m-panel);
+  border: 1px solid var(--m-line-2, var(--m-line));
+  border-radius: var(--m-r-lg);
+}
+.u3p .u3-wrap > .lkp .lkp-two {
+  max-width: 620px;
+}
+.lkp-line {
+  margin: 0;
+  font-size: var(--m-fs-16);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.lkp-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.lkp .lkp-btn {
+  min-height: 44px;
+  text-align: center;
+  width: 100%;
+  justify-content: center;
+  font-size: var(--m-fs-16);
+  white-space: normal;
+  line-height: 1.2;
+}
+@media (max-width: 520px) {
+  .lkp-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lkp-compact .lkp-line {
+  font-size: var(--m-fs-16);
+}
+.lkp-bal {
+  display: block;
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 1.35;
+  color: var(--m-ink-2, inherit);
+}
+.lkp-pop {
+  padding: 14px;
+}
+.lkp-lock {
+  min-height: 32px;
+}
+
+/* ---------- after the trial (ui3/AfterTrial.tsx) and the confirm queue (ui3/ConfirmQueue.tsx) ---------- */
+.at-card,
+.cq {
+  margin-bottom: 18px;
+  padding: 24px;
+}
+@media (max-width: 640px) {
+  .at-card,
+  .cq {
+    padding: 18px 16px;
+  }
+}
+.at-card h2,
+.cq h2 {
+  margin: 6px 0 6px;
+  font-size: var(--m-fs-20);
+  line-height: 1.2;
+}
+.at-lead,
+.cq-lead {
+  margin: 0 0 14px;
+  font-size: var(--m-fs-16);
+}
+.at-nums {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.at-nums li {
+  border: 1px solid var(--m-line, rgba(0, 0, 0, 0.12));
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.at-nums b {
+  display: block;
+  font-size: var(--m-fs-28);
+  line-height: 1.1;
+}
+.at-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.at-acts .m-btn,
+.cq-yn .m-btn {
+  min-height: 44px;
+  font-size: var(--m-fs-16);
+}
+.at-step {
+  border-top: 1px solid var(--m-line, rgba(0, 0, 0, 0.12));
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.at-step:first-of-type {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+.at-credits {
+  font-size: var(--m-fs-20);
+  margin: 0 0 8px;
+}
+.at-facts,
+.cq-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.at-fact,
+.cq-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--m-line, rgba(0, 0, 0, 0.12));
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.at-fact-t,
+.cq-t {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.at-fact-t b,
+.cq-t b {
+  font-size: var(--m-fs-16);
+  overflow-wrap: anywhere;
+}
+.at-fact-t span,
+.cq-t span {
+  font-size: var(--m-fs-14);
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+.cq-yn {
+  display: flex;
+  gap: 8px;
+}
+.cq-yn .m-btn {
+  min-width: 72px;
+}
+.cq-cap {
+  margin: 0;
+  font-size: var(--m-fs-16);
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .at-fact,
+  .cq-item {
+    grid-template-columns: 1fr;
+  }
+  .cq-yn .m-btn {
+    flex: 1;
+  }
+  .at-acts .m-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/*
+ * Phone tap targets (messaging audit 2026-12-06, item 13): every chip, checkbox and text button is at
+ * least 44px to tap. Sizes and hit areas only: no type, colour or font changes here.
+ */
+@media (max-width: 640px) {
+  .al-chip,
+  .al-switch,
+  .al-tile,
+  .wp-chip,
+  .wp-fbtn,
+  .wp-zbtn,
+  .wb-chip,
+  .wb-askchip,
+  .fd-chip,
+  .ag-radios button {
+    min-height: 44px;
+  }
+  .wp-link,
+  .wp-srclink,
+  .ms2-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  /* A 22px box keeps its look; an invisible ring around it takes the tap. */
+  .pz-check {
+    position: relative;
+  }
+  .pz-check::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
+  }
+  .st-box {
+    width: 44px;
+    height: 44px;
+  }
+  .st-box::before {
+    inset: 11px;
+  }
+}
+
+/* A lock's source and month at rest ("From a fellow fractional, Mar 2026", lib/provenance.ts): under the lock in a record or a
+   sheet; the dense tables keep it in the lock's tooltip and name. */
+.tp-cell:has(> .lock-src) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.lock-src {
+  flex-basis: 100%;
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+  color: var(--muted);
+}
+.tp-table .lock-src,
+.tp-co-hidden.in-table .lock-src,
+.pt-act .lock-src {
+  display: none;
+}
+
+/* A page's own heading for the new design's list template (ui3/frames.css): read out, not drawn, in the current look. */
+.tp-app:not(.ui3) .lt-title-own {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

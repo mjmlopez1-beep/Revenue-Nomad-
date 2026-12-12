@@ -1,0 +1,56 @@
+/* Loading, error, empty and ready kept apart (loadState.tsx): a count on its way is a skeleton, never "0". */
+.ld-count {
+  display: inline-block;
+  vertical-align: middle;
+  width: 2.2em;
+  height: 0.9em;
+}
+.ld-count > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--m-bone, var(--m-line, var(--line, #e4ddd0)));
+  animation: ld-pulse 1.6s ease-in-out infinite;
+}
+.ld-list {
+  display: grid;
+  gap: 12px;
+  padding: 24px 20px;
+}
+.ld-list-t {
+  margin: 0 0 4px;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--m-ink, var(--ink, #2a2218));
+}
+.ld-line {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--m-bone, var(--m-line, var(--line, #e4ddd0)));
+  animation: ld-pulse 1.6s ease-in-out infinite;
+}
+.ld-failed {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 24px 20px;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+}
+.ld-failed b {
+  font-size: var(--m-fs-16);
+}
+@keyframes ld-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ld-count > span,
+  .ld-line {
+    animation: none;
+  }
+}

@@ -1,0 +1,365 @@
+/**
+ * Checks of the tables that are put together from kept records (lib/table.ts sharedPart, viewerPart, viewerView) and
+ * built in slices (viewPause), 2026-12-10. No server: lib/table.ts runs in process on a made-up seed in a temporary
+ * data dir, with billing live (made-up keys, nothing is ever sent) so a member on Pro is here too.
+ *
+ *   npx tsx scripts/test-viewparts.mts      exits 1 on any failure
+ *
+ * The one rule: for the same state and member, the table answered is the table built whole, byte for byte as JSON
+ * (buildView's `fresh`), and packed in slices it is the text packed in one piece. Checked for an admin, an admin seeing
+ * as a member, a member on Pro, a member on the trial and a member on Free:
+ *  1. at the start, and after each kind of thing an admin and a Pro member do themselves (read your writes);
+ *  2. after what a background job saves (website reads as the About job saves them, the scheduler's note, a member's
+ *     contacts, a message): the shared part and each viewer's records are built from the ones before, never whole,
+ *     and a save that touches nothing a record reads builds no company again for Nobody;
+ *  3. what one member did never shows in another's table (an unlock, a follow, a name on a fact);
+ *  4. after 60 random things done by random members with saves between them;
+ *  5. with a slice so short that every pause gives the thread away, while changes land in the middle of a build: the
+ *     build answers for the state it began on, whole and the same;
+ *  6. Pilot metrics are counted once per state however often the admin loads, and again after a change;
+ *  7. after the clock moves past SHARED_KEEP_MS a viewer's records are built whole again.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-viewparts-"));
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.now();
+const ago = (days: number) => new Date(NOW - days * DAY).toISOString();
+const BASE = "https://post.example.com";
+const N = 36;
+
+const FNS = ["Sales", "Marketing", "Finance", "RevOps"];
+const HQ = ["Austin, TX", "Denver, CO", "Boston, MA", "Chicago, IL"];
+const members = [
+  { id: "m_adm", name: "Ada Partsadmin", email: "admin-parts@example.com", title: "Admin", token: "tok-adm-parts" },
+  { id: "m_pro", name: "Pru Partspro", email: "pro-parts@example.com", title: "Fractional CMO", token: "tok-pro-parts" },
+  { id: "m_pro2", name: "Pia Partspro", email: "pro2-parts@example.com", title: "Fractional CFO", token: "tok-pro2-parts" },
+  { id: "m_tri", name: "Tay Partstrial", email: "trial-parts@example.com", title: "Fractional CRO", token: "tok-tri-parts" },
+  { id: "m_fre", name: "Fay Partsfree", email: "free-parts@example.com", title: "Fractional VP Sales", token: "tok-fre-parts" },
+  { id: "m_hol", name: "Hal Partsholder", email: "holder-parts@example.com", title: "Fractional CRO", token: "tok-hol-parts" },
+];
+/** A seed member who has never signed in, named on a seat (e_p5): their first sign-in makes that seat read as a member's. */
+const quiet = { id: "m_qui", name: "Olin Holderqp5", email: "quiet-parts@example.com", title: "Fractional CMO", token: "tok-qui-parts" };
+const seed = {
+  builtAt: ago(10),
+  members: [...members, quiet],
+  companies: Array.from({ length: N }, (_, i) => ({
+    id: `c_p${i}`,
+    fields: { name: `Partsco ${i} Works`, website: `partsco${i}.example`, linkedin: `linkedin.com/company/partsco${i}`, about: `Partsco ${i} makes made-up things.`, hq: HQ[i % 4], industry: i % 2 ? "SaaS" : "Fintech", ...(i % 3 ? { employees: "11–50" } : {}) },
+  })),
+  engagements: Array.from({ length: N }, (_, i) => [
+    {
+      id: `e_p${i}`, companyId: `c_p${i}`, verified: false,
+      fields: { source: i % 5 === 0 ? "Member success story" : "Seat scan", function: FNS[i % 4], role: `Fractional ${FNS[i % 4]} Lead`, type: "Fractional", status: i % 2 ? "Active" : "Ended", start: "2025-02", ...(i % 2 ? { end: "Ongoing" } : { end: "2025-10", rate: "$9k/mo", hours: "20" }), ...(i % 5 === 0 ? { operator: i === 0 ? "Hal Partsholder" : i === 10 ? "Rex Seatholderqp" : `Olin Holderqp${i}` } : {}) },
+    },
+    ...(i % 4 === 1 ? [{ id: `e_po${i}`, companyId: `c_p${i}`, verified: false, fields: { source: "Demand scan", function: FNS[i % 4], role: `Fractional ${FNS[i % 4]}`, status: "Open role", posting: `https://partsco${i}.example/jobs`, rate: "$8k/mo", hours: "15" } }] : []),
+  ]).flat(),
+  contacts: Array.from({ length: N }, (_, i) => ({ id: `p_p${i}`, companyId: `c_p${i}`, fields: { name: `Gil Deciderqp${i}`, title: "CEO", relationship: "Decision maker", email: `gil@partsco${i}.example` } })).filter((_, i) => i % 3 === 0),
+};
+writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+writeFileSync(
+  path.join(dir, "intel.json"),
+  JSON.stringify({
+    ledger: [], values: {}, unlocks: {},
+    seen: Object.fromEntries(members.map((m) => [m.id, ago(1)])),
+    profiles: Object.fromEntries(members.map((m, i) => [m.id, { onboarded: true, function: FNS[i % 4] }])),
+    billing: {
+      members: {
+        m_pro: { proUntil: new Date(NOW + 200 * DAY).toISOString(), tier: "pro", comp: "test" },
+        m_pro2: { proUntil: new Date(NOW + 200 * DAY).toISOString(), tier: "pro", comp: "test" },
+        m_tri: { trialStartedAt: ago(3), trialEndsAt: new Date(NOW + 11 * DAY).toISOString() },
+        m_fre: { trialStartedAt: ago(30), trialEndsAt: ago(16) },
+        m_hol: { trialStartedAt: ago(30), trialEndsAt: ago(16) },
+      },
+      events: [], payments: [], ended: [],
+    },
+  }),
+);
+Object.assign(process.env, {
+  RN_DATA_DIR: dir,
+  RN_INTEL_SEED: path.join(dir, "intel-seed.json"),
+  RN_STARTER_CREDITS: "25",
+  RN_ADMIN_EMAILS: "admin-parts@example.com",
+  RN_PUBLIC_URL: BASE,
+  RN_ID_SECRET: "viewparts-test-id-secret",
+  RN_LOGO_LOOKUP: "off",
+  RN_SCAN_TEST: "1",
+  RN_DIGEST: "0",
+  RN_SLOW: "off",
+  RN_BILLING: "1",
+  STRIPE_SECRET_KEY: "sk_test_parts",
+  STRIPE_WEBHOOK_SECRET: "whsec_test_parts",
+  STRIPE_PRICE_MONTH: "price_month_parts",
+  STRIPE_PRICE_YEAR: "price_year_parts",
+});
+for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_FREE_COMPANY", "RESEND_API_KEY", "RN_GOOGLE", "RN_INTEL_SEED_KEY", "RN_VIEW_SLICE_MS", "RN_VIEWER_PARTS"]) delete process.env[k];
+globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+const realNow = Date.now.bind(Date);
+let skew = 0;
+Date.now = () => realNow() + skew;
+
+let passes = 0;
+let failures = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passes++;
+  else failures++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail).slice(0, 600)}`}`);
+};
+
+async function main() {
+  const t = await import("../lib/table");
+  const W = await import("../lib/viewWire");
+  const VB = await import("../lib/viewBytes");
+  const C = await import("../lib/stateCopy");
+  const TOK = Object.fromEntries(members.map((m) => [m.id.slice(2), m.token])) as Record<"adm" | "pro" | "pro2" | "tri" | "fre" | "hol", string>;
+  const pub = t.tableInternals.pubId;
+  const act = (tok: string, a: unknown) => t.perform(tok, a as Parameters<typeof t.perform>[1], BASE);
+  const tried = (tok: string, a: unknown) => act(tok, a).then(() => true, () => false);
+  const mutate = (f: (s: Record<string, unknown>) => void) => t.tableInternals.mutate(f as never);
+  /** Each viewer's table as answered, and built whole: the same JSON, or who differs. Admins also as a member. */
+  const parity = async (label: string, toks: string[] = Object.values(TOK)) => {
+    const bad: string[] = [];
+    for (const tok of toks) {
+      for (const asMember of tok === TOK.adm ? [false, true] : [false]) {
+        const v = await t.buildView(tok, { asMember });
+        const a = JSON.stringify(v);
+        const b = JSON.stringify(await t.buildView(tok, { asMember, fresh: true }));
+        if (a !== b) {
+          bad.push(`${tok}${asMember ? " as member" : ""}`);
+          // Where they part, by name only (made-up data).
+          const [x, y] = [JSON.parse(a), JSON.parse(b)];
+          const keys = Object.keys(y).filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k]));
+          const co = (y.companies as { id: string }[]).findIndex((c, i) => JSON.stringify(c) !== JSON.stringify(x.companies[i]));
+          console.log(`  differs for ${tok}: ${keys.join(", ")}${co >= 0 ? `; company ${co}: ${JSON.stringify(x.companies[co]).slice(0, 300)} | ${JSON.stringify(y.companies[co]).slice(0, 300)}` : ""}`);
+        }
+        const want = JSON.stringify(W.packView(v));
+        if ((await W.packedViewJsonSliced(v, () => C.giveWay(0.0001))) !== want || W.packedViewJson(v) !== want) bad.push(`${tok}${asMember ? " as member" : ""} packed`);
+        // The bytes GET ?compact=1 sends (lib/viewBytes.ts), put together from each record's kept bytes: the same text.
+        if ((await VB.packedViewBytes(v, () => C.giveWay(0.0001))).body.toString("utf8") !== want) bad.push(`${tok}${asMember ? " as member" : ""} bytes`);
+      }
+    }
+    check(`${label}: every viewer's table is the one built whole`, !bad.length, bad);
+  };
+  const rec = async (tok: string, companyId: string) => (await t.buildView(tok)).companies.find((c) => c.id === pub(companyId))!;
+  const asMemberSeat5 = async (tok: string) => ((await rec(tok, "c_p5")).engagements.find((e) => e.id === pub("e_p5"))?.cells.operator as { member?: unknown } | undefined)?.member;
+  const saveAbout = (ids: number[], n: number) =>
+    t.saveAbout(ids.map((i) => ({ companyId: `c_p${i}`, s: "skipped" as const, why: `not reached ${n}`, host: `partsco${i}.example` })) as never, null, new Date(Date.now()).toISOString());
+
+  await parity("at the start");
+  const adm0 = await t.buildView(TOK.adm);
+  const pro0 = await t.buildView(TOK.pro);
+  check("an admin sees every company named, with Pilot metrics", adm0.companies.length === N && adm0.companies.every((c) => !c.hidden) && !!adm0.admin && adm0.me?.admin === true);
+  check("a member on Pro sees every company named, with no Pilot metrics", pro0.companies.length === N && pro0.companies.every((c) => !c.hidden) && !adm0.me?.asMember && !pro0.admin && !pro0.me?.admin, pro0.companies.filter((c) => c.hidden).length);
+  check("a member on Free sees companies locked", (await t.buildView(TOK.fre)).companies.some((c) => c.hidden));
+  check("an admin seeing as a member has no Pilot metrics", !(await t.buildView(TOK.adm, { asMember: true })).admin);
+
+  /* ---------- 6. Pilot metrics once per state ---------- */
+  const a0 = t.adminBlockStats().counts;
+  for (let i = 0; i < 4; i++) await t.buildView(TOK.adm);
+  check("Pilot metrics are counted once for an admin's loads of one state", t.adminBlockStats().counts === a0, t.adminBlockStats().counts - a0);
+  const w0 = t.viewerViewStats();
+  for (let i = 0; i < 3; i++) await Promise.all([t.buildView(TOK.adm), t.buildView(TOK.pro)]);
+  check("a viewer's records are built once for their loads of one state", t.viewerViewStats().builds === w0.builds && t.viewerViewStats().patches === w0.patches, t.viewerViewStats());
+
+  /* ---------- 1. their own writes ---------- */
+  await act(TOK.adm, { type: "follow", companyId: pub("c_p3"), on: true });
+  check("an admin's follow shows in their next table", (await rec(TOK.adm, "c_p3")).following === true);
+  check("and Pilot metrics are counted again after a change", t.adminBlockStats().counts === a0 + 1, t.adminBlockStats().counts - a0);
+  await parity("after an admin follows a company");
+  await act(TOK.adm, { type: "fill", entity: "company", id: pub("c_p3"), field: "ownership", value: "VC-backed" });
+  const admOwn = (await rec(TOK.adm, "c_p3")).cells.ownership as { s: string; mine?: boolean };
+  check("an admin's fact is theirs in their next table", admOwn?.s === "value" && admOwn.mine === true, admOwn);
+  await parity("after an admin adds a fact");
+  await act(TOK.pro, { type: "follow", companyId: pub("c_p4"), on: true });
+  await act(TOK.pro, { type: "fill", entity: "company", id: pub("c_p4"), field: "ownership", value: "Bootstrapped" });
+  const proOwn = (await rec(TOK.pro, "c_p4")).cells.ownership as { s: string; mine?: boolean };
+  check("a Pro member's follow and fact show in their next table", (await rec(TOK.pro, "c_p4")).following === true && proOwn?.s === "value" && proOwn.mine === true, proOwn);
+  await parity("after a Pro member follows a company and adds a fact");
+
+  /* ---------- 3. never another member's ---------- */
+  const pro2 = await rec(TOK.pro2, "c_p4");
+  check("another Pro member's table has neither: not their follow, not their name on the fact", pro2.following === false && (pro2.cells.ownership as { mine?: boolean }).mine !== true, pro2.cells.ownership);
+  check("nor the admin's", (await rec(TOK.adm, "c_p4")).following === false && ((await rec(TOK.adm, "c_p4")).cells.ownership as { mine?: boolean }).mine !== true);
+  await act(TOK.adm, { type: "verify", entity: "company", id: pub("c_p4"), field: "ownership" });
+  const iv = async (tok: string) => ((await rec(tok, "c_p4")).cells.ownership as { iv?: boolean; ver?: number });
+  check("an admin's confirmation is theirs alone, and counts for the others", (await iv(TOK.adm)).iv === true && (await iv(TOK.pro2)).iv === false && (await iv(TOK.pro2)).ver === 1, [await iv(TOK.adm), await iv(TOK.pro2)]);
+  await parity("after an admin confirms a Pro member's fact");
+  await tried(TOK.pro2, { type: "unlock", entity: "contact", id: pub("p_p0"), field: "email" });
+  await parity("after a Pro member unlocks a person's email");
+  const email = async (tok: string) => (await rec(tok, "c_p0")).people.concat((await rec(tok, "c_p0")).engagements.flatMap((e) => e.people)).find((p) => p.id === pub("p_p0"))?.cells.email;
+  check("an email one Pro member paid for stays locked for the other", (await email(TOK.pro2))?.s === "value" ? (await email(TOK.pro))?.s !== "value" : true, [await email(TOK.pro2), await email(TOK.pro)]);
+
+  /* ---------- 2. what background jobs save ---------- */
+  for (const tok of Object.values(TOK)) await t.buildView(tok);
+  let sh = t.sharedViewStats();
+  let vw = t.viewerViewStats();
+  const checked0 = (await rec(TOK.fre, "c_p7")).checkedAt ?? null;
+  skew += 5_000;
+  await saveAbout([7, 8, 9], 1);
+  for (const tok of Object.values(TOK)) await t.buildView(tok);
+  check("website reads saved by the About job build the shared part from the one before, not whole", t.sharedViewStats().builds === sh.builds && t.sharedViewStats().patches === sh.patches + 1, [sh, t.sharedViewStats()]);
+  check("and each viewer's records from theirs", t.viewerViewStats().builds === vw.builds && t.viewerViewStats().patches > vw.patches, [vw, t.viewerViewStats()]);
+  const checked1 = (await rec(TOK.fre, "c_p7")).checkedAt ?? null;
+  check("the company just read says so in every table (when Merlin last checked it)", !!checked1 && checked1 !== checked0 && (await rec(TOK.adm, "c_p7")).checkedAt === checked1 && (await rec(TOK.pro, "c_p7")).checkedAt === checked1, [checked0, checked1]);
+  await parity("after the About job saves website reads");
+
+  sh = t.sharedViewStats();
+  vw = t.viewerViewStats();
+  const quiet: [string, (s: Record<string, unknown>) => void][] = [
+    ["the scheduler's note", (s) => void (((s.schedule ??= {}) as Record<string, unknown>).partsNote = { at: new Date().toISOString() })],
+    ["a member's contacts", (s) => void (((s.network ??= {}) as Record<string, unknown>).m_fre = { people: [], at: new Date().toISOString() })],
+    ["a sign-in link waiting", (s) => void ((s.signins ??= []) as unknown[]).push({ id: "x", at: new Date().toISOString() })],
+    ["a member's draft", (s) => void (((s.aiDrafts ??= {}) as Record<string, unknown>).m_fre = "x")],
+    ["the About run's summary", (s) => void (((s.about ??= { companies: {}, lastRun: null }) as Record<string, unknown>).lastRun = { at: new Date().toISOString(), tried: 3 })],
+  ];
+  for (const [what, f] of quiet) {
+    await mutate(f);
+    for (const tok of Object.values(TOK)) await t.buildView(tok);
+    check(`${what} builds nothing whole`, t.sharedViewStats().builds === sh.builds && t.viewerViewStats().builds === vw.builds, [t.sharedViewStats(), t.viewerViewStats()]);
+  }
+  await parity("after saves no record reads");
+  // A new member, and a member's first sign-in, reach only the seats that name them (Dec 11 release review: each one used to
+  // build the shared part whole while every member's table waited): built from the parts before, the same as built whole.
+  const nia = await t.joinMember("Nia Partsnew", "nia-parts@example.com", "", "10.1.2.3");
+  for (const tok of Object.values(TOK)) await t.buildView(tok);
+  check("a member joining builds neither the shared part nor any viewer's records whole", t.sharedViewStats().builds === sh.builds && t.viewerViewStats().builds === vw.builds, [sh, vw, t.sharedViewStats(), t.viewerViewStats()]);
+  await parity("after a member joins", [...Object.values(TOK), nia.token]);
+  // Named on a seat (e_p10's holder): that seat now reads as a member's, in every table.
+  const olin = await t.joinMember("Rex Seatholderqp", "rex-parts@example.com", "", "10.1.2.4");
+  const asMemberSeat = async (tok: string) => ((await rec(tok, "c_p10")).engagements.find((e) => e.id === pub("e_p10"))?.cells.operator as { member?: unknown } | undefined)?.member;
+  check("a member joining under a seat holder's name: the seat reads as a member's at once", !!(await asMemberSeat(TOK.adm)), await asMemberSeat(TOK.adm));
+  await parity("after a member named on a seat joins", [...Object.values(TOK), nia.token, olin.token]);
+  // A seed member's first sign-in (a visit): their seat (e_p5) reads as a member's.
+  const before5 = await asMemberSeat5(TOK.adm);
+  await mutate((s) => void ((s.seen as Record<string, string>).m_qui = new Date().toISOString()));
+  check("a seed member's first sign-in: their seat reads as a member's at once", !before5 && !!(await asMemberSeat5(TOK.adm)), [before5, await asMemberSeat5(TOK.adm)]);
+  await parity("after a seed member named on a seat signs in for the first time", [...Object.values(TOK), nia.token, olin.token, quiet.token]);
+  check("and neither built the shared part whole", t.sharedViewStats().builds === sh.builds, [sh, t.sharedViewStats()]);
+
+  /* ---------- 4. random things by random members ---------- */
+  let x = 12345;
+  const rnd = (n: number) => (x = (x * 1103515245 + 12345) % 2 ** 31) % n;
+  const toks = Object.values(TOK);
+  const OWN = ["VC-backed", "Bootstrapped", "PE-backed"];
+  let wrong = 0;
+  let done = 0;
+  for (let i = 0; i < 60; i++) {
+    const tok = toks[rnd(toks.length)];
+    const c = `c_p${rnd(N)}`;
+    const kind = rnd(9);
+    const ok =
+      kind === 0 ? await tried(tok, { type: "unlock", entity: "company", id: pub(c), field: "identity" })
+      : kind === 1 ? await tried(tok, { type: "fill", entity: "company", id: pub(c), field: "ownership", value: OWN[rnd(3)] })
+      : kind === 2 ? await tried(tok, { type: "follow", companyId: pub(c), on: rnd(2) === 0 })
+      : kind === 3 ? await tried(tok, { type: "verify", entity: "company", id: pub(c), field: rnd(2) ? "industry" : "ownership" })
+      : kind === 4 ? await tried(tok, { type: "report", entity: "company", id: pub(c), field: rnd(2) ? "industry" : "ownership" })
+      : kind === 5 ? await tried(tok, { type: "fill", entity: "company", id: pub(c), field: "employees", value: "51–200" })
+      : kind === 6 ? await tried(tok, { type: "unlock", entity: "engagement", id: pub(`e_p${rnd(N)}`), field: rnd(2) ? "rate" : "operator" })
+      : kind === 7 ? (await saveAbout([rnd(N), rnd(N)], i), true)
+      : (await mutate((s) => void (((s.schedule ??= {}) as Record<string, unknown>).partsNote = i)), true);
+    if (ok) done++;
+    const bad: string[] = [];
+    for (const who of toks) {
+      const a = JSON.stringify(await t.buildView(who));
+      if (a !== JSON.stringify(await t.buildView(who, { fresh: true }))) bad.push(`${who} after step ${i} (kind ${kind} by ${tok})`);
+    }
+    if (bad.length) {
+      wrong++;
+      console.log(`  ${bad.join("; ")}`);
+    }
+  }
+  check("after each of 60 random things by random members, every viewer's table is the one built whole", wrong === 0 && done >= 30, { wrong, done });
+  await parity("after the random run");
+
+  /* ---------- 5. slices, with changes landing mid-build ---------- */
+  process.env.RN_VIEW_SLICE_MS = "0.0001";
+  let raced = 0;
+  let same = 0;
+  for (let i = 0; i < 12; i++) {
+    const who = toks[i % toks.length];
+    const before = t.viewVersion();
+    const want = JSON.stringify(await t.buildView(who, { fresh: true }));
+    // The build begins on this state; a change lands while it gives the thread away.
+    const p = t.buildView(who);
+    const q = i % 2 ? saveAbout([rnd(N)], 100 + i) : tried(toks[(i + 1) % toks.length], { type: "follow", companyId: pub(`c_p${rnd(N)}`), on: i % 4 < 2 });
+    const [v] = await Promise.all([p, q]);
+    if (v.version === before && t.viewVersion() !== before) raced++;
+    if (v.version !== before || JSON.stringify(v) === want) same++;
+  }
+  check("a build that a change lands in the middle of answers for the state it began on, whole", same === 12 && raced >= 6, { same, raced });
+  await parity("in slices");
+  delete process.env.RN_VIEW_SLICE_MS;
+
+  /* ---------- 7. the clock ---------- */
+  for (const tok of toks) await t.buildView(tok);
+  const k0 = t.viewerViewStats().builds;
+  skew += t.SHARED_KEEP_MS + 1000;
+  await saveAbout([1], 999);
+  await t.buildView(TOK.adm);
+  check("once a viewer's records are SHARED_KEEP_MS old, they are built whole", t.viewerViewStats().builds === k0 + 1, t.viewerViewStats().builds - k0);
+  await parity("later on");
+
+  // Only the last few viewers' records are kept (RN_VIEWER_PARTS): with none kept, every table is still right.
+  process.env.RN_VIEWER_PARTS = "0";
+  await act(TOK.pro, { type: "follow", companyId: pub("c_p9"), on: true });
+  await parity("with no viewer's records kept");
+  delete process.env.RN_VIEWER_PARTS;
+
+  // No state keeps the one before it in memory: after many saves, each followed by every kind of table, only the last few are still held.
+  {
+    const v8 = await import("node:v8");
+    const vm = await import("node:vm");
+    v8.setFlagsFromString("--expose-gc");
+    const gc = vm.runInNewContext("gc") as () => void;
+    const refs: WeakRef<object>[] = [];
+    for (let i = 0; i < 24; i++) {
+      await act(TOK.fre, { type: "follow", companyId: pub(i % 2 ? "c_p3" : "c_p4"), on: i % 4 < 2 });
+      refs.push(new WeakRef(await t.loadState()));
+      for (const tok of [TOK.fre, TOK.pro, TOK.adm]) await t.buildView(tok);
+    }
+    await new Promise((r) => setTimeout(r, 50));
+    gc();
+    await new Promise((r) => setTimeout(r, 50));
+    gc();
+    const alive = refs.filter((r) => r.deref()).length;
+    check("states that were replaced are let go (24 saves, at most 8 states still in memory)", alive >= 1 && alive <= 8, { alive });
+  }
+
+  // The answer's tag and the full view's text, made in slices: the same tag and the same text as in one piece.
+  {
+    const E = await import("../lib/viewEtag");
+    const full = await t.buildView(TOK.adm);
+    const text = JSON.stringify(full);
+    const odd = `${text}"version":"v9"\u{1F600}\u{1F600}é"version":"v9"\u{1F600}x`;
+    let same = (await E.etagOfSliced(text, full.version ?? "")) === E.etagOf(text, full.version ?? "");
+    for (const step of [1, 2, 3, 7, 4096]) same &&= (await E.etagOfSliced(odd, "v9", step)) === E.etagOf(odd, "v9") && (await E.etagOfSliced(odd, "", step)) === E.etagOf(odd, "");
+    check("the answer's tag made in slices is the tag made in one piece (cut anywhere, never inside a character)", same && E.etagOf(odd, "v9") !== E.etagOf(odd, ""));
+    check("the full view written in slices is the text JSON.stringify gives", (await C.stringifySliced(full, 0.0001)) === text && text.length > 1000);
+  }
+
+  // Each member's own companies, read from the passes done once for the state, are the ones found member by member.
+  const oc = await t.ownCheck();
+  check("every member's own companies are the same read from the state's one pass as found for them alone", oc.members >= 6 && oc.differ.length === 0 && oc.builds > 0, oc);
+
+  // The parts of the state a save may change without the shared records being built again. Building Nobody's table
+  // reads these of them, each only by the viewer's own id (Nobody has nothing there). A new name here means a new
+  // read of a passed-over part: look at it before adding it to the list.
+  const byOwnId = new Set(["aiUsage", "benchRates", "billing", "clayFound", "connector", "conversations", "documents", "evidence", "fixes", "follows", "held", "inviteJoins", "ledger", "network", "paths", "peers", "personDrafts", "pipeline", "proposals", "seatInvites", "unlocks", "voice"]);
+  const reads = await t.nobodyReads();
+  const blind = new Set(t.nobodyBlind());
+  const odd = reads.filter((k) => blind.has(k) && !byOwnId.has(k));
+  check("building Nobody's table reads no passed-over part of the state but the ones known to be read by the viewer's own id", reads.length > 10 && !reads.includes("*") && odd.length === 0, { odd, reads: reads.length });
+}
+
+try {
+  await main();
+} catch (e) {
+  failures++;
+  console.log("FAIL threw:", e);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log(`\n${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);

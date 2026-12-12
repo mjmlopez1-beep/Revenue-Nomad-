@@ -1,0 +1,221 @@
+"use client";
+/**
+ * The activation journey on screen (app/post/journey.ts, CLAUDE.md "Activation is designed"). Home leads with the
+ * whole path, framed by what finishing it gets the member. Each step says what it gets them first, then the ask in
+ * plain words, a clear done or to-do mark, and the same button on every step not done yet (one size, one shape, one
+ * width). The next step is lit and its button is the panel's one lime primary (QUALITY-BAR: one primary per panel).
+ *
+ * A step done says what changed because of it, from real counts only ("Google added 49 people and 7 warm paths"),
+ * and the first time Home shows it done it gets a short moment of its own (the step lit, its mark popping in). Which
+ * steps Home has shown done is kept on this device: nothing to lose if it is cleared, the moment just shows again.
+ *
+ * The network step knows LinkedIn's file takes about a day: "I asked LinkedIn for my data" is kept on the member's
+ * profile, the step says it is waiting and the path moves on; after a day it asks for the file with Upload.
+ *
+ * Once all but one step is done the list folds into a slim strip on Home ("Step 7 of 7", journeyFolded), at the page's
+ * own width. The member can close the strip; it stays closed for that step on this device, and the next step brings it back.
+ */
+import { useEffect, useState, type ReactNode } from "react";
+import { journeyCount, journeyFolded, journeyLine, stepWords, type Journey, type JourneyStep } from "../journey";
+import { useApp } from "../shell/pages";
+import { LINKEDIN } from "@/lib/externalSteps";
+import { Ic } from "./icons";
+import "./journey.css";
+
+/** LinkedIn's own page to ask for your data (lib/externalSteps.ts). */
+export const LINKEDIN_EXPORT_URL = LINKEDIN.page;
+
+const SEEN = (id: string) => `tp_journey_shown_${id}`;
+/** The steps Home has shown done on this device, or null when it never has. Never throws. */
+function shownDone(id: string): Set<string> | null {
+  try {
+    const raw = localStorage.getItem(SEEN(id));
+    return raw === null ? null : new Set(JSON.parse(raw) as string[]);
+  } catch {
+    return null;
+  }
+}
+function keepShown(id: string, keys: string[]) {
+  try {
+    localStorage.setItem(SEEN(id), JSON.stringify(keys));
+  } catch {}
+}
+
+/**
+ * Steps that became done since Home last showed the path: each gets its moment once, for as long as Home stays open.
+ * The first time Home ever shows the path, nothing done before it is celebrated (it was done before this was here).
+ */
+function useJustDone(memberId: string, j: Journey): ReadonlySet<string> {
+  const [just, setJust] = useState<ReadonlySet<string>>(new Set());
+  const doneKeys = j.steps.filter((s) => s.done).map((s) => s.key);
+  const sig = doneKeys.join(",");
+  useEffect(() => {
+    const seen = shownDone(memberId);
+    if (seen) {
+      const fresh = doneKeys.filter((k) => !seen.has(k));
+      if (fresh.length) setJust((x) => new Set([...x, ...fresh]));
+    }
+    keepShown(memberId, [...new Set([...(seen ?? []), ...doneKeys])]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memberId, sig]);
+  return just;
+}
+
+/**
+ * `first`: Home's first move (HomeMoves.tsx FirstMove), the company to start with, while the next step is Pick your first
+ * target. It is drawn inside that step as its one action, so Home's first visit has one clear next step (fresh-eyes
+ * new-cmo-warm-intro-9), never a step, a first move and a move for today about different companies side by side.
+ */
+export function JourneyPanel({ first }: { first?: ReactNode } = {}) {
+  const c = useApp();
+  const j = c.start.journey;
+  const just = useJustDone(c.me.id, j);
+  if (!j.next && !just.size) return null;
+  // All but one step done: the list folds into Home's strip (JourneyStrip).
+  if (journeyFolded(j)) return null;
+  const pct = Math.round((j.done / Math.max(1, j.of)) * 100);
+  return (
+    <section className="m-panel m-tabbed jr" aria-labelledby="jr-h" data-journey>
+      <div className="jr-head">
+        <div className="jr-head-t">
+          <p className="m-eyebrow tab forest">Get started</p>
+          <h2 className="jr-t" id="jr-h">
+            {j.next ? "Your path to your next client" : "Every step done"}
+          </h2>
+          <p className="jr-line" data-journey-goal>
+            {j.next ? journeyLine(j.of) : "Every warm way in now shows."}
+          </p>
+        </div>
+        <div className="jr-prog">
+          <span className="jr-count">
+            <b>{j.done}</b> of {j.of} done
+          </span>
+          <span className="jr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={j.of} aria-valuenow={j.done} aria-label={`${j.done} of ${j.of} steps done`}>
+            <span style={{ width: `${pct}%` }} />
+          </span>
+        </div>
+      </div>
+      <ol className="jr-steps">
+        {j.steps.map((s) => (
+          <StepRow key={s.key} s={s} now={s === j.next} just={just.has(s.key)} first={s === j.next && s.key === "pipeline" ? first : null} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function StepRow({ s, now, just, first }: { s: JourneyStep; now: boolean; just: boolean; first?: ReactNode }) {
+  const c = useApp();
+  const [busy, setBusy] = useState(false);
+  // The same "I asked for it" as Settings, Connections (the linkedinRequested action, Me.linkedinRequestedAt); the view is read
+  // again so the step waits at once.
+  const asked = () => {
+    setBusy(true);
+    void c
+      .act({ type: "linkedinRequested" })
+      .then((r) => (r.ok ? c.refresh() : undefined))
+      .finally(() => setBusy(false));
+  };
+  const cls = `jr-step${s.done ? " done" : ""}${now ? " now" : ""}${just ? " just" : ""}${s.wait ? ` wait-${s.wait}` : ""}`;
+  // Network, not connected yet: LinkedIn's file takes about a day, so asking for it is a step of its own that counts.
+  const linkedinAsk = s.key === "network" && !s.done && !s.wait && c.me.started?.filesOn;
+  return (
+    <li className={cls} data-step={s.key} data-done={s.done ? "1" : "0"} data-wait={s.wait ?? undefined} data-just={just ? "1" : undefined}>
+      <span className="jr-mark" aria-hidden>
+        {s.done ? <Ic n="check" /> : s.wait === "waiting" ? <Ic n="cal" /> : s.n}
+      </span>
+      <div className="jr-tx">
+        {now ? <span className="jr-next">{s.wait === "due" ? "Your file should be in" : "Next"}</span> : s.wait === "waiting" ? <span className="jr-next jr-wait">Waiting for LinkedIn</span> : null}
+        {!s.done && <p className="jr-gets">{s.gets}</p>}
+        <h3 className="jr-l">{s.label}</h3>
+        {s.done ? (
+          <p className="jr-result" data-result>
+            {just ? <b>Step {s.n} done. </b> : null}
+            {s.result}
+          </p>
+        ) : now ? (
+          // Short cards: the how of a step shows on the step that is next, never on all of them at once.
+          <p className="jr-why">{s.why}</p>
+        ) : null}
+        {linkedinAsk && (
+          <p className="jr-ask">
+            Using your LinkedIn connections? LinkedIn emails the file in about a day.{" "}
+            <a href={LINKEDIN_EXPORT_URL} target="_blank" rel="noopener noreferrer">
+              Ask LinkedIn for it
+            </a>
+            , then tell Merlin.
+          </p>
+        )}
+      </div>
+      <div className="jr-act">
+        {first ? null : s.done ? (
+          <span className={`jr-done${just ? " jr-done-just" : ""}`} aria-label={`${s.label}: done`}>
+            <Ic n="check" />
+            Done
+          </span>
+        ) : (
+          <>
+            <button type="button" className={`m-btn ${now ? "m-btn-primary" : "m-btn-secondary"} m-btn-sm jr-go`} onClick={() => c.start.runJourney(s.key)} aria-label={`${s.go}: ${s.label}`}>
+              {s.go}
+              <Ic n="arrow" />
+            </button>
+            {linkedinAsk && (
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm jr-go jr-asked" disabled={busy} onClick={asked} data-linkedin-asked>
+                I asked LinkedIn for my data
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {first ? (
+        <div className="jr-first" data-journey-first>
+          {first}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+const CLOSED = (id: string) => `tp_journey_strip_closed_${id}`;
+/** The step whose strip the member closed on this device, or null. Never throws. */
+function closedStep(id: string): string | null {
+  try {
+    return localStorage.getItem(CLOSED(id));
+  } catch {
+    return null;
+  }
+}
+
+/** Home, once the list folds (journeyFolded): the last step, one tap away, at the page's own width. The member can close it. */
+export function JourneyStrip() {
+  const c = useApp();
+  const j = c.start.journey;
+  const [closed, setClosed] = useState<string | null>(null);
+  useEffect(() => setClosed(closedStep(c.me.id)), [c.me.id]);
+  if (!j.next || !journeyFolded(j) || closed === j.next.key) return null;
+  const close = () => {
+    const k = j.next!.key;
+    setClosed(k);
+    try {
+      localStorage.setItem(CLOSED(c.me.id), k);
+    } catch {}
+  };
+  return (
+    <div className="jr-strip" role="region" aria-label="Your next step">
+      <span className="jr-strip-t">
+        {/* The journey's one counter, as Settings says it ("6 of 7 done"), then which step is open: never "Step 5 of 7" here beside "6 of 7 done" there (QA audit DATA-1). */}
+        <span className="jr-strip-n" data-journey-count={`${j.done}/${j.of}`}>
+          {journeyCount(j)}. Still open: {stepWords(j, j.next.key) || "next"}.
+        </span>
+        <strong>{j.next.label}</strong>
+      </span>
+      <button type="button" className="m-btn m-btn-secondary m-btn-sm jr-strip-go" onClick={() => c.start.runJourney(j.next!.key)}>
+        {j.next.go}
+        <Ic n="arrow" />
+      </button>
+      <button type="button" className="m-btn m-btn-ghost m-btn-sm jr-strip-x" aria-label="Close this step for now" onClick={close} data-journey-close>
+        <span aria-hidden>×</span>
+      </button>
+    </div>
+  );
+}

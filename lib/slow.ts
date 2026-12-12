@@ -1,0 +1,157 @@
+/**
+ * Where the server's one thread goes, said in the log when it is slow.
+ *
+ * Merlin serves every member from one Node thread: a piece of work that runs for seconds holds every other request,
+ * static files included. Production gave no sign of which piece it was (2026-12-09: pages took 10 to 100 seconds and
+ * the log was empty). Now:
+ *
+ *  - `timed(label, work)` measures a piece of work. One that takes SECTION_MS or longer is said at once
+ *    ("slow section crystal 2140ms").
+ *  - every WINDOW_MS, when the thread stood still for PAUSE_MS or longer at a stretch, one line says the longest pause
+ *    and where the window's time went ("slow loop pause 3210ms; table.full 2900ms x1, state.write 410ms x3").
+ *  - `slowRequest` says a request that took REQUEST_MS or longer, by its method, path and query keys.
+ *
+ * Only names and numbers are ever written: never a member, a company, an id or a query value. Path parts that look
+ * like an id are written ":id". Lines are capped per minute, so a bad hour cannot flood the log.
+ */
+import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks";
+
+const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
+/** RN_SLOW=off turns every line off (the measuring stays: it costs two clock reads). */
+const on = () => process.env.RN_SLOW !== "off";
+const SECTION_MS = () => num(process.env.RN_SLOW_SECTION_MS, 1500);
+const PAUSE_MS = () => num(process.env.RN_SLOW_PAUSE_MS, 750);
+const REQUEST_MS = () => num(process.env.RN_SLOW_REQUEST_MS, 3000);
+const WINDOW_MS = 15_000;
+const LINES_A_MINUTE = 40;
+
+type Tally = { ms: number; n: number; max: number };
+let windowSections = new Map<string, Tally>();
+const totals = new Map<string, Tally>();
+let lines = 0;
+let linesMinute = 0;
+let dropped = 0;
+
+function say(line: string) {
+  if (!on()) return;
+  const minute = Math.floor(Date.now() / 60_000);
+  if (minute !== linesMinute) {
+    if (dropped) console.log(`slow (and ${dropped} more lines not written)`);
+    linesMinute = minute;
+    lines = 0;
+    dropped = 0;
+  }
+  if (lines >= LINES_A_MINUTE) {
+    dropped++;
+    return;
+  }
+  lines++;
+  console.log(line);
+}
+
+function note(label: string, ms: number) {
+  for (const m of [windowSections, totals]) {
+    const t = m.get(label) ?? { ms: 0, n: 0, max: 0 };
+    t.ms += ms;
+    t.n++;
+    if (ms > t.max) t.max = ms;
+    m.set(label, t);
+  }
+  if (totals.size > 500) totals.clear();
+  if (ms >= SECTION_MS()) say(`slow section ${label} ${Math.round(ms)}ms`);
+}
+
+let hist: IntervalHistogram | null = null;
+let timer: ReturnType<typeof setInterval> | null = null;
+/** Start watching the thread (once per process; the first timed section or request starts it). */
+export function watchLoop(): void {
+  if (timer || !on()) return;
+  try {
+    hist = monitorEventLoopDelay({ resolution: 20 });
+    hist.enable();
+  } catch {
+    hist = null;
+  }
+  timer = setInterval(() => {
+    const pause = hist ? hist.max / 1e6 : 0;
+    hist?.reset();
+    const sections = windowSections;
+    windowSections = new Map();
+    if (pause < PAUSE_MS()) return;
+    const top = [...sections]
+      .sort((a, b) => b[1].ms - a[1].ms)
+      .slice(0, 8)
+      .map(([k, t]) => `${k} ${Math.round(t.ms)}ms x${t.n}`)
+      .join(", ");
+    const mem = process.memoryUsage();
+    say(`slow loop pause ${Math.round(pause)}ms; ${top || "nothing timed"}; rss ${Math.round(mem.rss / 1048576)}MB heap ${Math.round(mem.heapUsed / 1048576)}MB${[...sizes].map(([k, b]) => ` ${k} ${(b / 1048576).toFixed(1)}MB`).join("")}`);
+  }, WINDOW_MS);
+  timer.unref?.();
+}
+
+/**
+ * Run `work` and count its time under `label` (a fixed name, never a value from a request). A promise is timed until
+ * it settles, which includes its waits: name those "…:all" where it matters. The answer (or the throw) is work's own.
+ */
+export function timed<T>(label: string, work: () => T): T {
+  watchLoop();
+  const t0 = performance.now();
+  let out: T;
+  try {
+    out = work();
+  } catch (e) {
+    note(label, performance.now() - t0);
+    throw e;
+  }
+  if (out && typeof (out as unknown as PromiseLike<unknown>).then === "function") {
+    return (out as unknown as Promise<unknown>).then(
+      (v) => (note(label, performance.now() - t0), v),
+      (e) => {
+        note(label, performance.now() - t0);
+        throw e;
+      },
+    ) as unknown as T;
+  }
+  note(label, performance.now() - t0);
+  return out;
+}
+
+/** Count the time since `t0` (performance.now()) under `label`: for a stretch of a longer function that has no function of its own. */
+export function took(label: string, t0: number): void {
+  watchLoop();
+  note(label, performance.now() - t0);
+}
+
+/** A path with anything that could be an id written ":id" (a long part, or one with a digit). */
+export function safePath(pathname: string): string {
+  return pathname
+    .split("/")
+    .map((p) => (p.length > 24 || /\d/.test(p) ? ":id" : p))
+    .join("/")
+    .slice(0, 120);
+}
+
+/** Say a request that took long: its method, path and query keys (never a value). */
+export function slowRequest(method: string, pathname: string, keys: string[], ms: number, status: number): void {
+  watchLoop();
+  if (ms < REQUEST_MS()) return;
+  const q = keys.length ? `?${keys.map((k) => k.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24)).slice(0, 6).join("&")}` : "";
+  say(`slow request ${method} ${safePath(pathname)}${q} ${Math.round(ms)}ms ${status}`);
+}
+
+const sizes = new Map<string, number>();
+/** The latest size of something worth knowing in a slow window (the state file's bytes), said with the loop line. */
+export function sized(label: string, bytes: number): void {
+  sizes.set(label, bytes);
+}
+
+/** For admin Health and the checks: every label's time since the server started. */
+export const slowTotals = (): Record<string, Tally> => Object.fromEntries([...totals].map(([k, t]) => [k, { ms: Math.round(t.ms), n: t.n, max: Math.round(t.max) }]));
+
+/** Tests only. */
+export function slowReset(): void {
+  totals.clear();
+  windowSections = new Map();
+  lines = 0;
+  dropped = 0;
+}

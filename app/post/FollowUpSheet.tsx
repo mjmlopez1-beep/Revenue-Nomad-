@@ -1,0 +1,174 @@
+"use client";
+
+/**
+ * The drafted follow-up (lib/pipelineNote.ts): a short note for where the deal is, in the member's
+ * voice. Merlin drafts, the member sends: Open in Gmail (Gmail's compose window with To, the subject
+ * and the note: only with their address, the last note's or one the member types into To; without one
+ * it says "No email on file for <first name>"), another mail app, or Copy note. Using any of them, or Mark as sent, counts the follow-up in their pipeline
+ * (the "pipeline.followed" action), and the next nudge comes 3 business days later.
+ *
+ * With Approve and send on (lib/send, RN_SEND): To (the address of the last note Merlin sent there,
+ * or one they type), and "Approve and send" now or "Tuesday 9am if no reply". A follow-up in the
+ * thread of a note Merlin sent goes in that Gmail thread. Once it went, the server counts it as
+ * Mark as sent does. Off: exactly as before.
+ */
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Me } from "@/lib/tableTypes";
+import type { FollowUpRec, PipelineRec } from "@/lib/pipeline";
+import { draftFollowUp } from "@/lib/pipelineNote";
+import { gmailLink, mailtoLink } from "@/lib/moveNote";
+import { firstOf } from "@/lib/partners";
+import { IconExternal, useToast } from "../ui/shared";
+import { copyText } from "./hooks";
+import { Sheet } from "./ui";
+import { loadPipeline, pipelineAct } from "./pipelineStore";
+import { SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt, type When } from "./send/Send";
+import { useSend, whenSent } from "./send/sendStore";
+import { NoEmail } from "./NoEmail";
+import { useRecipientEmail } from "./recipient";
+import "./movenote.css";
+
+export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
+  const toast = useToast();
+  const company = rec.name ?? "the company";
+  const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
+  const draft = useMemo(
+    () =>
+      draftFollowUp(
+        { to: rec.to.name, company, stage: rec.stage, channel: rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}) },
+        me.voice ?? null,
+      ),
+    [rec, f, me, company, fn, paper],
+  );
+  const [subject, setSubject] = useState(draft.subject);
+  const [body, setBody] = useState(draft.body);
+  const [done, setDone] = useState(false);
+  const send = useSend();
+  const approve = useApprove();
+  // The last note Merlin sent to this company: the same person, and the follow-up in its thread.
+  const thread = send.view?.threads[rec.company] ?? null;
+  const [to, setTo] = useState<string | null>(null);
+  // To: what the member typed, else the last note's address, else the member's own for them from any source (app/post/recipient.ts).
+  const own = useRecipientEmail({ companyId: rec.company, name: rec.to.name });
+  const toAddr = to ?? thread?.to ?? own?.email ?? "";
+  const [when, setWhen] = useState<When>("now");
+  const subjectOut = thread && subject === draft.subject ? `Re: ${thread.subject.replace(/^\s*re:\s*/i, "")}` : subject;
+  const approveIt = () =>
+    void approve.go(
+      !toAddr.trim() ? "Add their email address to send it." : !subject.trim() ? "Add a subject." : !body.trim() ? "The note is empty." : {
+        key: draftKey(`followup:${rec.id}:${rec.follow}`, toAddr, subjectOut, body),
+        to: toAddr.trim(),
+        toName: rec.to.name ?? thread?.toName ?? null,
+        subject: subjectOut,
+        body,
+        kind: "followup",
+        company: rec.company,
+        pipelineId: rec.id,
+        effect: { type: "pipeline.followed", id: rec.id },
+        at: whenAt(when),
+      },
+      (it) => {
+        setDone(true);
+        whenSent(it.id, () => void loadPipeline(true));
+        onClose();
+      },
+    );
+  // Open in Gmail: To (the last note's address, or one typed), the subject and the follow-up; never an empty To.
+  const gmail = gmailLink(toAddr, send.on ? subjectOut : subject, body);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const t = box.current;
+    if (!t) return;
+    t.style.height = "auto";
+    t.style.height = `${t.scrollHeight + 2}px`;
+  }, [body]);
+  const used = async (close: boolean) => {
+    if (!done) {
+      setDone(true);
+      const r = await pipelineAct({ type: "pipeline.followed", id: rec.id });
+      if (close || !r.ok) toast(r.message, !r.ok);
+    }
+    if (close) onClose();
+  };
+  const copy = async () => {
+    const ok = await copyText(body);
+    toast(ok ? "Follow-up copied. Paste it where you wrote to them." : "That didn't copy. Select the note and copy it yourself.", !ok);
+    if (ok) void used(false);
+  };
+  return (
+    <Sheet
+      title={`A follow-up to ${rec.to.name ? firstOf(rec.to.name) : rec.to.label}`}
+      onClose={onClose}
+      dialog
+      className="mn-sheet"
+      footer={
+        <div className="mn-foot">
+          <div className="mn-acts">
+            {send.on && (
+              <button type="button" className="btn btn-pine mn-go sd-approve" disabled={approve.busy} aria-busy={approve.busy} onClick={approveIt}>
+                <SendIcon /> {approve.busy ? "Sending" : "Approve and send"}
+              </button>
+            )}
+            {gmail ? (
+              <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => void used(false)}>
+                <IconExternal size={14} /> Open in Gmail
+              </a>
+            ) : (
+              <NoEmail first={rec.to.name ? firstOf(rec.to.name) : null} />
+            )}
+            <button type="button" className="btn mn-go" onClick={() => void copy()}>
+              Copy note
+            </button>
+            {gmail && (
+              <a className="mn-other" href={mailtoLink(toAddr, send.on ? subjectOut : subject, body)} onClick={() => void used(false)}>
+                Another mail app
+              </a>
+            )}
+          </div>
+          <div className="mn-last">
+            <p className="mn-promise">
+              <SendPromise
+                off={
+                  <span>
+                    <b>Merlin drafts, you send.</b> Merlin never sends for you.
+                  </span>
+                }
+              />
+            </p>
+            <button type="button" className={`btn${done ? " btn-pine" : ""} mn-done`} onClick={() => void used(true)}>
+              Mark as sent
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <div className="mn">
+        <div className="mn-why">
+          <p className="mn-now">
+            <b>{company}.</b> {f ? f.line : rec.next ?? ""}
+          </p>
+        </div>
+        <div className="mn-fields">
+          <ToInput id="fu-to" value={toAddr} onChange={setTo} name={rec.to.name} />
+          {send.on && thread && toAddr.trim().toLowerCase() === thread.to ? <span className="mn-from">Goes in the same Gmail thread as your last note</span> : null}
+          <div className="mn-field">
+            <label className="mn-k" htmlFor="fu-subject">
+              Subject
+            </label>
+            <input id="fu-subject" className="mn-subject" value={send.on ? subjectOut : subject} maxLength={160} onChange={(e) => setSubject(e.target.value)} />
+          </div>
+          <label className="sr-only" htmlFor="fu-body">
+            Your follow-up
+          </label>
+          <textarea ref={box} id="fu-body" className="mn-body" value={body} rows={6} maxLength={2000} onChange={(e) => setBody(e.target.value)} />
+        </div>
+        {send.on && <WhenPick value={when} onChange={setWhen} first={rec.to.name ? firstOf(rec.to.name) : "they"} can={!!send.view?.replyCheck} />}
+        {approve.err && (
+          <p className="mn-warn" role="alert">
+            {approve.err}
+          </p>
+        )}
+      </div>
+    </Sheet>
+  );
+}

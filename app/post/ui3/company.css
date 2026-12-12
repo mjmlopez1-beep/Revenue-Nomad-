@@ -1,0 +1,90 @@
+/* The company page's Intelligence view: its people, the fractional seats, the ways in through them, and the three steps with no warm path (CompanyPeople.tsx). Every rule scoped to the new design. */
+.u3p .cvp { margin: 24px 0 0; }
+.u3p .cvp .m-panel-h { align-items: flex-start; gap: 16px; }
+.u3p .cvp-dec { margin: 8px 0 0; }
+.u3p .cvp .cvp-list > li { grid-template-columns: minmax(220px, 1fr) minmax(280px, 1.2fr) auto; align-items: start; }
+.u3p .cvp .cvp-list .cvp-tags { order: 3; }
+.u3p .cvp .cvp-list .cvp-acts { order: 4; }
+.u3p .cvp-tags { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.u3p .cvp-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.u3p .cvp-acts .m-gives { margin: 0; }
+.u3p .cvp-yours { align-self: center; }
+/* People to target: warm paths in, direct paths in, others on file (CompanyPeople.tsx PeoplePanel). */
+.u3p .cvp-g { padding: 16px 0 4px; border-top: 1px solid var(--m-line); }
+.u3p .cvp-g > .m-eyebrow, .u3p .cvp-g > .m-small, .u3p .cvp-g > .cvp-none { margin: 0 24px; }
+.u3p .cvp-g > .m-small { margin-top: 4px; margin-bottom: 6px; }
+.u3p .cvp-g > .cvp-none { padding: 6px 0 12px; }
+.u3p .cvp-g > .evb { margin: 4px 24px 12px; }
+.u3p .cvp-g .cvp-list > li:first-child { border-top: 0; }
+/* A row: the name and its tags on one line; the contact states (or the way in) under them, full width; then the actions. */
+.u3p .cvp .cvp-list > li.cvp-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.u3p .cvp .cvp-list > li.cvp-row > .pc-sts, .u3p .cvp .cvp-list > li.cvp-row > .cvp-yours { grid-column: 1 / -1; order: 3; }
+.u3p .cvp .cvp-list > li.cvp-row > .pc-sts { max-width: 720px; }
+.u3p .cvp .cvp-list > li.cvp-row .cvp-tags { order: 2; }
+.u3p .cvp .cvp-list > li.cvp-row .cvp-acts { order: 4; }
+.u3p .cvp-rec { margin-bottom: 16px; }
+@media (max-width: 760px) { .u3p .cvp .cvp-list > li.cvp-row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .u3p .cvp-g > .m-eyebrow, .u3p .cvp-g > .m-small, .u3p .cvp-g > .cvp-none, .u3p .cvp-g > .evb { margin-left: 16px; margin-right: 16px; } }
+.u3p .cvp > .evb { margin: 4px 24px 16px; }
+.u3p .cvp .m-panel-b { padding-top: 0; }
+
+.u3p .cvw { margin-top: 16px; display: grid; gap: 10px; }
+.u3p .cvw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.u3p .cvw .cvw-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.u3p .cvw-t { display: flex; flex-direction: column; min-width: 0; }
+.u3p .cvw-t b { font-weight: 600; line-height: 1.35; }
+.u3p .cvw-t small { color: var(--m-muted, #6b6b6b); }
+
+.u3p .cvs { margin-top: 24px; }
+.u3p .cvs .cvs-list > li { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto auto; gap: 8px 16px; align-items: center; padding: 12px 24px; border-top: 1px solid var(--m-line); }
+.u3p .cvs-t { display: flex; flex-direction: column; min-width: 0; }
+.u3p .cvs-t small { color: var(--m-muted, #6b6b6b); font-size: var(--m-fs-14); }
+.u3p .cvs-act { display: flex; justify-content: flex-end; }
+
+.u3p .cvn { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
+.u3p .cvn .np-art { width: 200px; height: auto; aspect-ratio: 4 / 3; }
+.u3p .cvn .np-art.np-door { aspect-ratio: auto; background: none; border-radius: 0; }
+.u3p .cvn .np-art.np-door svg { width: 100%; height: auto; }
+.u3p .cvn-b > .m-sub { margin: 0 0 10px; }
+.u3p .cvn-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.u3p .cvn-steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
+.u3p .cvn-steps > li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.u3p .cvn-steps small { color: var(--m-muted, #6b6b6b); }
+.u3p .cvn-n { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 700; font-size: var(--m-fs-14); background: var(--m-cobalt-wash, #e8eefb); color: var(--m-cobalt-ink, #23408e); }
+.u3p .cvn-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
+.u3p .cvn-acts .pc-inline { flex-basis: 100%; }
+
+@media (max-width: 760px) {
+  .u3p .cvp .cvp-list > li { grid-template-columns: minmax(0, 1fr); }
+  .u3p .cvp .cvp-list .cvp-tags, .u3p .cvp .cvp-list .cvp-acts { order: 0; }
+  .u3p .cvp-tags { justify-content: flex-start; }
+  .u3p .cvs .cvs-list > li { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 16px; }
+  .u3p .cvs-fn { grid-column: 1 / -1; }
+  .u3p .cvs-act { grid-column: 1 / -1; justify-content: flex-start; }
+  .u3p .cvw .cvw-list > li { grid-template-columns: auto minmax(0, 1fr); }
+  .u3p .cvw .cvw-list > li > :last-child { grid-column: 1 / -1; justify-self: start; }
+  .u3p .cvn { grid-template-columns: minmax(0, 1fr); }
+  .u3p .cvn .np-art { width: min(260px, 100%); }
+}
+
+/* Owner beta 2026-12-03: every empty state ends in its one button; the open roles behind the signal, each with its posting. */
+.u3p .cvp-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.u3p .cvp-act > .m-sub { flex-basis: 100%; margin: 0; }
+.u3p .cvp-g + .cvp-g { margin-top: 4px; }
+.u3p .cv-roles { margin: 0 0 16px; }
+.u3p .cv-roles .m-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.u3p .cv-roles li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--m-line); }
+.u3p .cv-roles li:first-child { border-top: 0; }
+.u3p .cv-role-t { min-width: 0; display: grid; gap: 2px; }
+.u3p .cv-role-t b { font-size: var(--m-fs-16); overflow-wrap: anywhere; }
+.u3p .cv-role-t small { font-size: var(--m-fs-14); color: var(--m-ink-3, var(--m-ink-2)); }
+.u3p .cv-people li[data-warm-empty] { padding: 12px 0; }
+@media (max-width: 760px) { .u3p .cv-roles li { flex-wrap: wrap; } }
+.u3p .cvs-t .cvs-who { padding: 0; border: 0; background: none; font: inherit; color: var(--m-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.u3p .cv-people li:has([data-connect-contacts]) { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+/* the owner's long label never runs off a phone: it wraps inside the same button */
+.u3p [data-connect-contacts], .u3p [data-find-leader] .m-btn { max-width: 100%; white-space: normal; height: auto; min-height: var(--m-btn-h-sm, 36px); text-align: left; line-height: 1.25; padding-top: 6px; padding-bottom: 6px; }
+/* With a peer on the Intelligence view (Company.tsx): the Full record's section in a panel of its own. */
+.u3p .cv-peer { margin: 24px 0 0; padding: 24px 24px; }
+.u3p .cv-peer > .tp-dsec { margin: 0; padding: 0; border-top: 0; }
+@media (max-width: 760px) { .u3p .cv-peer { padding: 16px 16px; } }

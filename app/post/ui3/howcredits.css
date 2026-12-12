@@ -1,0 +1,8 @@
+/* "How credits work" (HowCredits.tsx): one quiet link, the rules in place under it. */
+.ui3 .hcw { display: block; }
+.ui3 .hcw-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--m-forest-ink); font: inherit; font-size: var(--m-fs-14); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ui3 .hcw-link:focus-visible, .ui3 .hcw-more:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; border-radius: 4px; }
+.ui3 .hcw-box { margin-top: 8px; padding: 12px 16px; border: 1px solid var(--m-line, rgba(0, 0, 0, 0.12)); border-radius: 12px; background: var(--m-forest-wash); max-width: 560px; }
+.ui3 .hcw-box ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.ui3 .hcw-box li { font-size: var(--m-fs-14); line-height: 1.45; }
+.ui3 .hcw-more { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--m-forest-ink); font: inherit; font-size: var(--m-fs-14); font-weight: 600; cursor: pointer; }

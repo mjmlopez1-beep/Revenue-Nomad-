@@ -1,0 +1,124 @@
+/* The new design's fixes (owner review, 2026-12-01), for everyone with the new design on. */
+
+/* Phones: rows that scroll sideways (tab rows, filter chips) say so: a fade at the clipped edge, and snapping. */
+@media (max-width: 700px) {
+  .ui3 .m-tabs, .ui3 .m-fchips, .ui3 .w3 .w-chiprow {
+    scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+    padding-right: 40px;
+  }
+  .ui3 .m-tabs > *, .ui3 .m-fchips > *, .ui3 .w3 .w-chiprow > * { scroll-snap-align: start; flex: none; }
+}
+
+/* Pipeline with no money in it yet: "Add a deal" beside the title, the totals in one compact row. */
+.ui3 .w3 .pl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.ui3 .w3 .pl-head > :first-child { flex: 1 1 320px; min-width: 0; }
+.ui3 .w3 .pl-head-add { margin-bottom: 24px; }
+.ui3 .w3 .pl-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 16px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); }
+.ui3 .w3 .pl-mini > span { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; font-size: var(--m-fs-14); color: var(--m-muted); }
+.ui3 .w3 .pl-mini > span + span { border-left: 1px solid var(--m-line); }
+.ui3 .w3 .pl-mini b { font-size: var(--m-fs-20); font-weight: 750; color: var(--m-ink); font-variant-numeric: tabular-nums; }
+.ui3 .w3 .pl-mini .pl-mini-n { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--m-line); padding: 8px 16px; }
+/* One lime button in view: the empty card keeps its own Add a deal (every empty state ends in a button, docs/QUALITY-BAR.md 3),
+   drawn secondary, so the title's Add a deal stays the one lime button. */
+.ui3 .w3 .pl3-first-add { margin-top: 12px; justify-self: start; background: var(--m-panel); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2); }
+.ui3 .w3 .pl3-first-add:hover { background: var(--m-bg-2); }
+@media (max-width: 700px) {
+  .ui3 .w3 .pl-head-add { width: 100%; justify-content: center; margin: 0 0 12px; }
+  .ui3 .w3 .pl-mini > span { padding: 10px 12px; }
+  .ui3 .w3 .pl-mini b { font-size: var(--m-fs-20); }
+}
+
+/* A table cell's wrapper that takes no place in the grid (Targets' Your way in): the row's grid lays out what is inside. */
+.ui3 .u3-cellc { display: contents; }
+@media (max-width: 760px) { .ui3 .m-tr > .u3-cellc > * { grid-column: 1 / -1; } }
+
+/* Phones: Targets' quick filters wrap onto a second line instead of running off the edge ("Warm…" cut off). */
+@media (max-width: 760px) {
+  .ui3 .m-fchips.tg-qf { flex-wrap: wrap; overflow: visible; margin-left: 0; margin-right: 0; padding: 2px 0 4px; -webkit-mask-image: none; mask-image: none; gap: 8px; }
+  .ui3 .m-fchips.tg-qf > .m-fchip { flex: 0 1 auto; }
+}
+
+/*
+ * Tap targets of at least 44 by 44 (Phase 2). Where a bigger box would change the layout, the hit area grows
+ * around the control with an invisible ::after to 44 by 44 (inset: half of 44 less half the control's own size; the
+ * control looks the same, and a tap a little outside it lands).
+ */
+.ui3 .w3 .w-link, .ui3 .w3 .m-more, .ui3 .w3-wf .al-name, .ui3 .w3-wf .al-check, .ui3 .w3-wf .al-chip { position: relative; }
+.ui3 .w3 .w-link::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
+.ui3 .w3 .m-more::after { content: ""; position: absolute; inset: min(0px, calc(50% - 22px)); }
+/* A workflow's name: the button is 44 tall and its words wrap (it clipped its own hit area before). */
+.ui3 .w3-wf .al-name { min-height: 44px; display: inline-flex; align-items: center; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* Workflows' row check: the button is the whole 44 by 44 square (its column is 44 wide), the box drawn inside it. */
+.ui3 .w3-wf .al-row { grid-template-columns: 44px minmax(230px, 1.5fr) minmax(170px, 1fr) 196px 160px minmax(120px, 0.8fr) 104px; }
+.ui3 .w3-wf button.al-check, .ui3 .w3-wf button.al-check.on { width: 44px; height: 44px; border: 0; border-radius: 0; background: transparent; }
+.ui3 .w3-wf button.al-check::before { content: ""; position: absolute; inset: 11px; border-radius: 6px; border: 2px solid var(--line-input); background: var(--surface); box-sizing: border-box; }
+.ui3 .w3-wf button.al-check.on::before { border: 0; background: var(--pine); }
+.ui3 .w3-wf button.al-check > * { position: relative; }
+.ui3 .w3-wf .al-c-sel .al-check::after { content: none; }
+@media (max-width: 760px) { .ui3 .w3-wf .al-row { grid-template-columns: 44px 1fr auto; } }
+/* Workflows: the controls that are boxes of their own get the full height. */
+.ui3 .w3-wf .al-only, .ui3 .w3-wf .al-group-b, .ui3 .w3-wf .wf-pill, .ui3 .w3-wf .al-switch, .ui3 .w3-wf .al-chip, .ui3 .w3-wf .al-often-b, .ui3 .w3-wf .m-btn, .ui3 .w3-wf .btn { min-height: 44px; }
+.ui3 .w3-wf .al-chip, .ui3 .w3-wf .al-switch { min-width: 44px; }
+/* A trigger's words wrap instead of being cut off. */
+.ui3 .w3-wf .al-trig, .ui3 .w3-wf .al-trig-b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* The breadcrumb takes the bar's free width, so it can tell when its parents fit (Shell.tsx Crumbs). A parent never
+   shrinks to a letter: with no room it is left out whole, and only the page's own title ever ends in an ellipsis
+   (owner audit 2026-12-03, fix 14). */
+.ui3 .m-crumb { min-width: 0; }
+.ui3 .m-top > .m-crumb { flex: 1 1 auto; }
+.ui3 .m-top > .m-crumb + .m-sp { display: none; }
+.ui3 .m-crumb .u3-cr { flex: none; }
+.ui3 .m-crumb .u3-cr > svg { flex: none; }
+.ui3 .m-crumb b { flex: 0 1 auto; min-width: min(9em, 100%); }
+
+/* ---- Owner audit 2026-12-09 ---- */
+/* Messages: a row's kind and tag keep their own width, and the preview line takes what is left. The badge sat on
+   top of the preview before (both screens). */
+.ms2-row-mid > .ms2-kind, .ms2-row-mid > .ms2-tag { flex: none; }
+.ms2-row-mid > .ms2-row-about { flex: 1 1 0; min-width: 0; }
+/* Workflows: "Made for you" drops under a long name. It ran into the Trigger column before. */
+.ui3 .w3-wf .al-name-l { flex-wrap: wrap; row-gap: 2px; }
+.ui3 .w3-wf .al-name-l > .al-tag { flex: none; }
+/* People, Seats, Hiring now, Your seats and the full table: the page's edges like every other page (frames.css).
+   Their main had no padding of its own (workbench.css .wb-host), so the table's checkbox column sat against the
+   sidebar, cut at its edge (owner audit 2026-12-11). The main takes the template's gutter; the name needs none of
+   its own. */
+.tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) { padding-left: var(--m-sp-5) !important; padding-right: var(--m-sp-5) !important; }
+@media (max-width: 1100px) { .tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) { padding-left: var(--m-sp-4) !important; padding-right: var(--m-sp-4) !important; } }
+.tp-app.ui3.tp-phone .tp-main-page.lt.wb-host:not(.u3p), .tp-app.ui3.tp-tablet.tp-navbar .tp-main-page.lt.wb-host:not(.u3p) { padding-left: var(--m-sp-2) !important; padding-right: var(--m-sp-2) !important; }
+.tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) .lt-title-own { padding-left: 0; padding-right: 0; }
+/* A page that draws the top bar inside its own main (Hiring now): the bar keeps the app's edges, not a second gutter. */
+.tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) > .m-top { margin-left: calc(-1 * var(--m-sp-5)); margin-right: calc(-1 * var(--m-sp-5)); }
+@media (max-width: 1100px) { .tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) > .m-top { margin-left: calc(-1 * var(--m-sp-4)); margin-right: calc(-1 * var(--m-sp-4)); } }
+.tp-app.ui3.tp-phone .tp-main-page.lt.wb-host:not(.u3p) > .m-top { margin-left: calc(-1 * var(--m-sp-2)); margin-right: calc(-1 * var(--m-sp-2)); }
+/* Hiring now's phone list keeps the page's gutter only, not a second one of its own. */
+.tp-app.ui3 .tp-main-page.lt.wb-host:not(.u3p) .hn-phone { padding-left: 0; padding-right: 0; }
+/* Seats and Hiring now on a phone: room under the list for the floating add button, so the last lines can be
+   scrolled clear of it. */
+.tp-app.tp-navbar :is(.sp-phone, .hn-phone):has(> .tp-fab) { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+/* Hiring now's button floats over the page itself (its list is not the button's parent), and its phone list has a
+   gutter of its own, so its name takes none twice. */
+.tp-app.tp-navbar .tp-main-page.wb-host:has(> .tp-fab) { padding-bottom: calc(80px + env(safe-area-inset-bottom)) !important; }
+.tp-app.ui3 .tp-main-page.wb-host .hn-phone.hn-phone > .lt-title-own.lt-title-own { padding-left: 0; padding-right: 0; }
+/* On a phone a round button in a dialog (Close, Back) and a company's Watch and Share are 44 by 44. */
+.tp-app.ui3.tp-phone .m-sheet button.m-iconbtn, .tp-app.ui3.tp-phone [role="dialog"] button.m-iconbtn, .tp-app.ui3.tp-phone .cv-sec button.m-iconbtn { width: 44px; height: 44px; min-width: 44px; }
+/* The top bar's search always has room for its own words ("Search companies, seats and people" was cut off: the
+   bar squeezed the box to 320). It never shrinks under 348 (shell.css narrows it to 320, 300 and 240 as the window narrows); on a
+   bar too narrow for that it takes what there is, and words that still cannot fit end in an ellipsis. */
+@media (min-width: 761px) {
+  .ui3 .m-top .m-search { min-width: min(348px, 46vw); }
+  .ui3 .m-top .m-search input { text-overflow: ellipsis; }
+}
+/* People on a phone, nobody to list: the words read as a paragraph with the way out under them, a full 44 tall
+   (as one row they were squeezed into three thin columns and the button ran off the screen). */
+.tp-app.ui3.tp-phone .wb-empty-list { display: block; padding: 16px; text-align: left; white-space: normal; }
+.tp-app.ui3.tp-phone .wb-empty-list .tp-flink { display: flex; align-items: center; min-height: 44px; margin: 4px 0 0; padding: 0; white-space: normal; }
+/* The workbench (People, Seats, Hiring now, Your seats, the full table) fills the window under the new design's 64px
+   top bar (UX-9, UX-15). At the old bar's 56px it ran 8px past the bottom: its footer's words were cut, the last row
+   sat under the footer, and the page had a second scrollbar that moved it 8px. */
+@media (min-width: 861px) {
+  .tp-app.ui3.tp-desktop .wb { height: calc(100vh - 64px); height: calc(100dvh - 64px); }
+}

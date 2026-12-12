@@ -1,0 +1,392 @@
+"use client";
+
+/**
+ * The top bar's search box ("Search companies, seats and people"), in both looks. Typing never
+ * moves the page: a list of matches opens under the box after a short pause (Companies, People
+ * and Seats, a few of each), read from everything the member can see (searchModel.ts searchAll,
+ * no ideal client, no saved view, no filter). Up and Down move through it, Enter opens the
+ * highlighted match, or with none highlighted opens every match (the results page), and Escape
+ * closes the list (a second Escape clears the box). A company's exact name or website that the
+ * table doesn't name is looked up as Add does (app/ui/find.ts, the parent's lookup) and shown
+ * on top. Lookups are limited, so typing a word never sends one: the parent asks on Enter, on Look
+ * up, or after a longer pause on a whole name or a website. Pages and actions ("settings", "invite")
+ * list above companies. Only a lookup that truly missed says a company isn't on Merlin yet and
+ * offers Add; a part of a name says how to find a company, and a refused lookup says why.
+ */
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { Me } from "@/lib/tableTypes";
+import { FIND_HINT, FIND_MIN } from "@/lib/tableFields";
+import { CompanyLogo, IconSearch, IconX } from "../../ui/shared";
+import { matchTier, type CoInfo, type Row } from "../model";
+import { companyLabel, companySub, nameMatches, personLine, searchAll, seatLine } from "./searchModel";
+import { notACompany, pageMatches, type PageLink } from "./pages";
+import "./search.css";
+
+/** The pause after the last letter before the list updates. */
+export const SEARCH_DEBOUNCE_MS = 160;
+/** Letters before the list opens. */
+const MIN_CHARS = 2;
+/** The longest text the box takes. */
+export const SEARCH_MAX = 200;
+const PER_GROUP = { companies: 5, people: 4, seats: 4 } as const;
+const PLACEHOLDER = "Search companies, seats and people";
+
+/** What the parent's exact lookup came to for this text (app/ui/find.ts Found). */
+export type Lookup = { none?: boolean; error?: string; retry?: boolean };
+
+type Item =
+  | { kind: "page"; p: PageLink }
+  | { kind: "company"; i: CoInfo; found?: boolean }
+  | { kind: "person"; r: Row }
+  | { kind: "seat"; r: Row }
+  | { kind: "all" }
+  | { kind: "add" }
+  | { kind: "lookup" }
+  | { kind: "retry" };
+
+export function GlobalSearch({
+  value,
+  onChange,
+  infos,
+  me,
+  found,
+  finding,
+  lookup,
+  onLookup,
+  pages = [],
+  onPage,
+  onNeedFind,
+  onOpen,
+  onEnter,
+  onAdd,
+  inputRef,
+  placeholder = PLACEHOLDER,
+  className = "tp-search",
+  autoFocus,
+  after,
+  onEscapeEmpty,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  /** Every company the member's table holds. */
+  infos: CoInfo[];
+  me: Me;
+  /** Companies found by their exact name or website for this text (the parent's lookup). */
+  found: CoInfo[];
+  /** The exact-name lookup is under way for this text. */
+  finding?: boolean;
+  /** What the exact lookup for this text came to: a miss, or a refusal in the server's words. Nothing until one was asked. */
+  lookup?: Lookup | null;
+  /** Look the text up now (Look up, or Try again after a failure). */
+  onLookup?: () => void;
+  /** The pages and actions this member has, for "settings", "invite" and the like. */
+  pages?: PageLink[];
+  /** Open a page or run an action (PageLink.key). */
+  onPage?: (key: string) => void;
+  /** Whether the parent should look the text up as an exact name (no company name on file matches it). */
+  onNeedFind?: (need: boolean) => void;
+  /** Open a company's record, at a seat or person when `key` names one. */
+  onOpen: (companyId: string, key?: string) => void;
+  /** Enter with nothing highlighted: every match, on the results page. */
+  onEnter: (text: string) => void;
+  /** "Add this company" with nothing found. */
+  onAdd: (text: string) => void;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  placeholder?: string;
+  className?: string;
+  autoFocus?: boolean;
+  /** Drawn at the end of the box when it is empty (the "/" hint). */
+  after?: ReactNode;
+  /** Escape in an empty box with the list closed (a phone closes its search). */
+  onEscapeEmpty?: () => void;
+}) {
+  const ownRef = useRef<HTMLInputElement>(null);
+  const ref = inputRef ?? ownRef;
+  const listId = useId();
+  const [focused, setFocused] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [dq, setDq] = useState(value);
+  useEffect(() => {
+    const h = setTimeout(() => setDq(value), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(h);
+  }, [value]);
+  useEffect(() => {
+    setActive(-1);
+    setClosed(false);
+  }, [dq]);
+  const text = dq.trim();
+  const ready = text.length >= MIN_CHARS;
+  const groups = useMemo(() => (ready ? searchAll(infos, text, me) : null), [ready, infos, text, me]);
+  const pageHits = useMemo(() => (ready ? pageMatches(text, pages) : []), [ready, text, pages]);
+  // A company's name (or a near miss of it) matches: nothing to look up. Matching only its industry or a title still looks up.
+  const nameHit = !!groups && groups.companies.some((r) => nameMatches(r.i, text) || matchTier(r, text) !== 4);
+  // A page or action word, a state or a number is never looked up as a company by itself.
+  const noCompany = notACompany(text);
+  useEffect(() => onNeedFind?.(ready && !nameHit && !noCompany), [ready, nameHit, noCompany, onNeedFind]);
+  const extra = found.filter((i) => !groups?.companies.some((r) => r.i.c.id === i.c.id));
+  const canLookUp = !!onLookup && !nameHit && !noCompany && text.length >= FIND_MIN && !extra.length && !finding && !lookup;
+  /** The groups in the order of their best match (matchTier): a person's full name lists the person first. Ties keep Companies, People, Seats. */
+  const order = useMemo(() => {
+    if (!groups) return ["companies", "people", "seats"] as const;
+    const best = (rows: Row[], extraFirst = false) => (extraFirst ? 0 : rows.length ? matchTier(rows[0], text) : 9);
+    const g = [
+      { k: "companies" as const, t: best(groups.companies, extra.length > 0), n: 0 },
+      { k: "people" as const, t: best(groups.people), n: 1 },
+      { k: "seats" as const, t: best(groups.seats), n: 2 },
+    ];
+    return g.sort((a, b) => a.t - b.t || a.n - b.n).map((x) => x.k);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, text, extra.length]);
+  const items: Item[] = useMemo(() => {
+    if (!groups) return [];
+    const by = {
+      companies: [
+        ...extra.map((i) => ({ kind: "company" as const, i, found: true })),
+        ...groups.companies.slice(0, Math.max(0, PER_GROUP.companies - extra.length)).map((r) => ({ kind: "company" as const, i: r.i })),
+      ],
+      people: groups.people.slice(0, PER_GROUP.people).map((r) => ({ kind: "person" as const, r })),
+      seats: groups.seats.slice(0, PER_GROUP.seats).map((r) => ({ kind: "seat" as const, r })),
+    };
+    const records: Item[] = order.flatMap((k) => by[k] as Item[]);
+    const out: Item[] = [...pageHits.map((p) => ({ kind: "page" as const, p })), ...records];
+    if (canLookUp) out.push({ kind: "lookup" });
+    else if (!records.length && !finding && lookup?.retry) out.push({ kind: "retry" });
+    if (records.length) out.push({ kind: "all" });
+    else if (!finding && lookup?.none && !noCompany && !extra.length) out.push({ kind: "add" });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, order, pageHits, canLookUp, finding, lookup?.none, lookup?.retry, noCompany, extra.map((i) => i.c.id).join(",")]);
+  const total = groups ? groups.companies.length + extra.length + groups.people.length + groups.seats.length : 0;
+  const typed = value.trim().length;
+  const open = focused && !closed && typed >= 1;
+  /** One letter: the list asks for another instead of matching. */
+  const tooShort = typed < MIN_CHARS || !ready;
+  useEffect(() => {
+    if (!open) setActive(-1);
+  }, [open]);
+  /** What the polite live region says once the list settles. */
+  const spoken = !open
+    ? ""
+    : tooShort
+      ? "Type 2 or more letters."
+      : finding
+        ? `Looking for a company named ${text}.`
+        : total || pageHits.length
+          ? `${total} ${total === 1 ? "match" : "matches"}${pageHits.length ? `, and ${pageHits.length} ${pageHits.length === 1 ? "page" : "pages"}` : ""}.`
+          : lookup?.error
+            ? lookup.error
+            : lookup?.none && !noCompany
+              ? `${text} isn't on Merlin yet.`
+              : FIND_HINT;
+
+  const pick = (it: Item) => {
+    if (it.kind === "lookup" || it.kind === "retry") {
+      onLookup?.();
+      return;
+    }
+    setClosed(true);
+    if (it.kind === "page") onPage?.(it.p.key);
+    else if (it.kind === "company") onOpen(it.i.c.id);
+    else if (it.kind === "person" || it.kind === "seat") onOpen(it.r.i.c.id, it.r.key);
+    else if (it.kind === "add") onAdd(value.trim());
+    else onEnter(value.trim());
+    if (it.kind !== "all") ref.current?.blur();
+  };
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // The page's own shortcuts never see a key typed here (TradingPost's keyboard handler skips fields too).
+    e.stopPropagation();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!items.length) return;
+      e.preventDefault();
+      setClosed(false);
+      const d = e.key === "ArrowDown" ? 1 : -1;
+      // -1 is the box itself: Down from the last match, or Up from the first, comes back to it.
+      setActive((a) => {
+        const next = a + d;
+        return next >= items.length ? -1 : next < -1 ? items.length - 1 : next;
+      });
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (open && active >= 0 && items[active]) return pick(items[active]);
+      if (!value.trim() || value.trim().length < MIN_CHARS) return;
+      setClosed(true);
+      onEnter(value.trim());
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (open) return setClosed(true);
+      if (value) return onChange("");
+      ref.current?.blur();
+      onEscapeEmpty?.();
+    }
+  };
+  const optId = (n: number) => `${listId}-o${n}`;
+  let n = -1;
+  const option = (it: Item, body: ReactNode, cls = "") => {
+    n++;
+    const k = n;
+    return (
+      <li
+        key={k}
+        id={optId(k)}
+        role="option"
+        aria-selected={active === k}
+        data-stay={it.kind === "lookup" || it.kind === "retry" ? "" : undefined}
+        className={`gs-opt${active === k ? " on" : ""}${cls ? ` ${cls}` : ""}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onMouseEnter={() => setActive(k)}
+        onClick={() => pick(it)}
+      >
+        {body}
+      </li>
+    );
+  };
+  const group = (title: string, list: Item[]) =>
+    list.length ? (
+      <li role="presentation" className="gs-group" key={title}>
+        <div className="gs-gh" aria-hidden="true">
+          {title}
+        </div>
+        <ul role="group" aria-label={title}>
+          {list.map((it) =>
+            it.kind === "page"
+              ? option(
+                  it,
+                  <span className="gs-t">
+                    <span className="gs-n">{it.p.label}</span>
+                    <span className="gs-s">{it.p.sub ?? "Page"}</span>
+                  </span>,
+                )
+              : it.kind === "company"
+              ? option(
+                  it,
+                  <>
+                    <CompanyLogo name={it.i.c.hidden ? "" : it.i.c.name} domain={it.i.c.hidden ? null : (it.i.c.iconDomain ?? it.i.domain)} hidden={!!it.i.c.hidden} seed={it.i.c.id} />
+                    <span className="gs-t">
+                      <span className="gs-n">{companyLabel(it.i)}</span>
+                      <span className="gs-s">{it.found ? "Found by its exact name" : companySub(it.i)}</span>
+                    </span>
+                  </>,
+                )
+              : it.kind === "person" || it.kind === "seat"
+                ? (() => {
+                    const l = it.kind === "person" ? personLine(it.r) : seatLine(it.r);
+                    return option(
+                      it,
+                      <span className="gs-t">
+                        <span className="gs-n">{l.title}</span>
+                        {l.sub && <span className="gs-s">{l.sub}</span>}
+                      </span>,
+                    );
+                  })()
+                : null,
+          )}
+        </ul>
+      </li>
+    ) : null;
+  const listOf = { companies: items.filter((i) => i.kind === "company"), people: items.filter((i) => i.kind === "person"), seats: items.filter((i) => i.kind === "seat") };
+  const titleOf = { companies: "Companies", people: "People", seats: "Seats" } as const;
+  const pgs = items.filter((i) => i.kind === "page");
+  const foot = items.filter((i) => i.kind === "all" || i.kind === "add" || i.kind === "lookup" || i.kind === "retry");
+  const short = (t: string) => (t.length > 40 ? `${t.slice(0, 40)}…` : t);
+  const records = listOf.companies.length + listOf.people.length + listOf.seats.length;
+  /** The line when no company, person or seat matches. */
+  const noneLine = (): ReactNode => {
+    if (finding) return <p>Looking for a company named &ldquo;{short(text)}&rdquo;&hellip;</p>;
+    if (lookup?.error) return <p role="alert">{lookup.error}</p>;
+    if (lookup?.none && !noCompany)
+      return (
+        <p>
+          <strong>&ldquo;{short(text)}&rdquo; isn&rsquo;t on Merlin yet.</strong> Add it and earn credits for what you know.
+        </p>
+      );
+    return <p>{FIND_HINT}</p>;
+  };
+
+  return (
+    <div className={`gs${open ? " gs-open" : ""}`}>
+      <label className={className}>
+        <IconSearch size={16} />
+        <input
+          ref={ref}
+          className="tp-bare"
+          type="search"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={open && active >= 0 ? optId(active) : undefined}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          maxLength={SEARCH_MAX}
+          enterKeyHint="search"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          autoFocus={autoFocus}
+          onChange={(e) => {
+            setClosed(false);
+            onChange(e.target.value);
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={onKey}
+        />
+        {value ? (
+          <button type="button" className="tp-search-x" aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => (onChange(""), ref.current?.focus())}>
+            <IconX size={14} />
+          </button>
+        ) : (
+          after
+        )}
+      </label>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {spoken}
+      </div>
+      {open && (
+        <div className="gs-panel">
+          <ul id={listId} role="listbox" aria-label="Search results" className="gs-list">
+            {tooShort ? (
+              <li role="presentation" className="gs-none">
+                <p>Type 2 or more letters.</p>
+              </li>
+            ) : (
+              <>
+                {group("Pages", pgs)}
+                {order.map((k) => group(titleOf[k], listOf[k]))}
+                {!records && !(pgs.length && noCompany) && (
+                  <li role="presentation" className="gs-none">
+                    {noneLine()}
+                  </li>
+                )}
+                {foot.map((it) =>
+                  option(
+                    it,
+                    it.kind === "add" ? (
+                      <span className="gs-act">Add {short(text)}</span>
+                    ) : it.kind === "lookup" ? (
+                      <span className="gs-act">
+                        Look up &ldquo;{short(text)}&rdquo; by its full name{!records && <kbd>Enter</kbd>}
+                      </span>
+                    ) : it.kind === "retry" ? (
+                      <span className="gs-act">Try again</span>
+                    ) : (
+                      <span className="gs-act">
+                        See all {total} {total === 1 ? "result" : "results"} for &ldquo;{short(text)}&rdquo; <kbd>Enter</kbd>
+                      </span>
+                    ),
+                    "gs-foot",
+                  ),
+                )}
+              </>
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}

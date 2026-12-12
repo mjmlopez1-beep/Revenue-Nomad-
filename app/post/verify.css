@@ -1,0 +1,235 @@
+/* Verify beside a seat holder's name from public profiles (vf-, app/post/Verify.tsx). Quiet at rest: one small outline button, no label. */
+.vf {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  /* Above a touch row's full-width tap target (.tp-frow-btn). */
+  position: relative;
+  z-index: 1;
+}
+/* The name and its button on one line in a table cell or a phone card: the name truncates, the button stays. */
+.vf-held {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+}
+.vf-held > .tp-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vf-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-chip);
+  background: var(--surface);
+  color: var(--pine);
+  font: inherit;
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t);
+}
+.vf-btn:hover {
+  border-color: var(--pine);
+}
+.vf-btn:active {
+  background: var(--row-on);
+}
+/* A 44px target on touch screens, without making the row taller than its text. */
+@media (pointer: coarse) {
+  .vf-btn {
+    position: relative;
+  }
+  .vf-btn::after {
+    content: "";
+    position: absolute;
+    inset: -10px -6px;
+  }
+}
+.vf-wait {
+  margin-left: 8px;
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.vf-pop {
+  padding: 12px 16px 8px;
+}
+/* The drill-in's eyebrow (Seats.dc.html "VERIFY · WHO HELD THIS SEAT"). */
+.vf-eyebrow {
+  margin: 0 0 2px;
+  font-size: var(--m-fs-12);
+  line-height: 16px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.vf-h {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  font-weight: 700;
+}
+.vf-lead {
+  margin: 0 0 8px;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  color: var(--body-ink);
+}
+/* How many members confirmed the name: said in here, never as a check beside the name. */
+.vf-count {
+  margin: 0 0 10px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+.vf-lead + .vf-count {
+  margin-top: -4px;
+}
+/* Each choice is its own card: pine outline on hover, one decision per card. */
+.vf-list {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+.vf-list-compact {
+  display: flex;
+  flex-wrap: wrap;
+}
+.vf-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color var(--t);
+}
+.vf-list-compact .vf-row {
+  width: auto;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 999px;
+}
+button.vf-row:hover {
+  border-color: var(--pine);
+}
+/* Only where a pointer hovers: a tap on a phone leaves no underline behind. */
+@media (hover: hover) {
+  button.vf-row:hover b {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+button.vf-row:active {
+  background: var(--row-on);
+}
+.vf-row:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.vf-row b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 700;
+}
+.vf-row span {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+.vf-row-red b {
+  color: var(--red);
+}
+.vf-row.is-done {
+  cursor: default;
+}
+.vf-row.is-done b {
+  color: var(--volt-ink);
+}
+
+/* The Seats page's side panel (VerifyPanel). */
+.vf-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 18px;
+}
+.vf-panel-head {
+  display: grid;
+  gap: 4px;
+}
+.vf-panel-title {
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.vf-panel-sub {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.vf-panel .vf-count {
+  margin: 2px 0 0;
+}
+.vf-panel-done {
+  padding: 10px 12px;
+  border: 1px solid #b9d9ca;
+  border-radius: var(--r-card);
+  background: #e8f3ee;
+  color: var(--ink);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.vf-panel-add {
+  align-self: flex-start;
+  min-height: 36px;
+  font-weight: 600;
+}
+.vf-panel-mine {
+  align-self: flex-start;
+}
+
+/* Pilot metrics: the names switch and the claims waiting for an admin (app/post/Admin.tsx PublicNames). */
+.tp-pm-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.tp-pm-switch input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--pine);
+}
+.tp-pm-claim .tp-pm-ask-acts {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}

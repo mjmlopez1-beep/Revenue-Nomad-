@@ -1,0 +1,634 @@
+#!/usr/bin/env bash
+# Run every Merlin check: types, then each suite.
+#
+#   npm run build && npm run test:all        (PORT=4600 by default)
+#
+# The suites that talk to a server each get their own server (next start) on a fresh data
+# folder, because they count credits and store test scans. Nothing is left running, and the
+# data folders are removed when everything passed. On a failure the logs stay and the path is
+# printed. The private seed (data/intel-seed.json) is used when it is there. Without it the
+# checks that sign in as a seed member are skipped.
+#
+# Optional (scripts/test-ci.sh sets them; unset, nothing changes):
+#   SERVE_SEED=<file>    the serve suites' servers run on this seed (RN_INTEL_SEED) and their checks
+#                        read it (SEED_FILE), instead of data/intel-seed.json
+#   SKIP_SUITES=<list>   suites not to run, one "name|reason" a line: each is listed as skipped with its reason
+#   SUITE_TIMEOUT=<secs> stop a suite that runs longer (it fails)
+#   LOG_DIR=<dir>        keep every suite's output there (else a temporary folder, removed when all passed)
+#   SUMMARY_JSON=<file>  also write the run's JSON summary there
+# At the end it prints the JSON summary (scripts/test-summary.mjs) on one line after "SUMMARY_JSON ":
+# suites and checks passed, failed and skipped, every failure and skip, and the seconds each suite took.
+set -u
+cd "$(dirname "$0")/.."
+PORT="${PORT:-4600}"
+# The servers are started with these as RN_SUPPORT_EMAIL and RN_INTRO_EMAIL, and the checks expect them in View.contact.
+SUPPORT_EMAIL="support-qa@example.com"
+INTRO_EMAIL="intro-qa@example.com"
+if [ -n "${LOG_DIR:-}" ]; then
+  TMP="$LOG_DIR"
+  mkdir -p "$TMP"
+else
+  TMP="$(mktemp -d)"
+fi
+: > "$TMP/results.tsv"
+fails=0
+T0=$(date +%s%N)
+
+if [ ! -f .next/BUILD_ID ]; then
+  echo "Build first: npm run build"
+  exit 1
+fi
+
+# skipped <name>: the reason SKIP_SUITES gives for not running this suite, or nothing.
+skipped() {
+  printf '%s\n' "${SKIP_SUITES:-}" | awk -F'|' -v n="$1" '$1 == n { sub(/^[^|]*\|/, ""); print; exit }'
+}
+
+# run <name> <command...>: run one suite, print its last line and any failed checks.
+run() {
+  local name=$1 kind=${KIND:-run} why t s rc=0 status=ok note=""
+  shift
+  why=$(skipped "$name")
+  if [ -n "$why" ]; then
+    printf 'skip    %-12s %s\n' "$name" "$why"
+    printf '%s\t%s\tskipped\t0\t%s\n' "$name" "$kind" "$why" >> "$TMP/results.tsv"
+    return
+  fi
+  t=$(date +%s%N)
+  if [ -n "${SUITE_TIMEOUT:-}" ]; then
+    timeout --kill-after=10 "$SUITE_TIMEOUT" "$@" > "$TMP/$name.out" 2>&1 || rc=$?
+  else
+    "$@" > "$TMP/$name.out" 2>&1 || rc=$?
+  fi
+  s=$((($(date +%s%N) - t) / 1000000))
+  if [ "$rc" -eq 0 ]; then
+    printf 'ok      %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")"
+  else
+    fails=$((fails + 1))
+    status=failed
+    if [ -n "${SUITE_TIMEOUT:-}" ] && [ "$rc" -eq 124 ]; then note="timed out after ${SUITE_TIMEOUT}s"; fi
+    printf 'FAILED  %-12s %s\n' "$name" "$(tail -n 1 "$TMP/$name.out")${note:+ ($note)}"
+    grep -E '^FAIL' "$TMP/$name.out" | cut -c1-300
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$kind" "$status" "$s" "$note" >> "$TMP/results.tsv"
+}
+
+# serve <name> <command...>: the same, against a server started for this suite alone.
+# The free company of the day (one free company unlock a member a day) is off on these servers
+# (RN_FREE_COMPANY=off, honoured only with RN_SCAN_TEST=1), so their checks of what unlocks cost
+# stay exact. FREE_COMPANY=on serve ... keeps it on: credits-free checks it over HTTP, and the
+# in-process suites (lock, radar, invites, econ, billing) run with it on.
+serve() {
+  local name=$1
+  shift
+  if [ -n "$(skipped "$name")" ]; then
+    KIND=serve run "$name"
+    return
+  fi
+  # SERVE_SEED: the server runs on that seed and the checks read the same file.
+  local seed_env=() check_env=()
+  if [ -n "${SERVE_SEED:-}" ]; then
+    seed_env=(RN_INTEL_SEED="$SERVE_SEED")
+    check_env=(SEED_FILE="$SERVE_SEED")
+  fi
+  mkdir -p "$TMP/data-$name"
+  # SERVE_STATE=<file>: the server starts on that state (its intel.json) instead of an empty one.
+  if [ -n "${SERVE_STATE:-}" ]; then cp "$SERVE_STATE" "$TMP/data-$name/intel.json"; fi
+  env ${seed_env[@]+"${seed_env[@]}"} RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS=admin-qa@example.com RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
+    RN_SUPPORT_EMAIL="$SUPPORT_EMAIL" RN_INTRO_EMAIL="$INTRO_EMAIL" \
+    node node_modules/next/dist/bin/next start -p "$PORT" > "$TMP/$name.server.log" 2>&1 &
+  local pid=$!
+  for _ in $(seq 1 80); do
+    curl -s -o /dev/null "http://localhost:$PORT/api/health" && break
+    sleep 0.5
+  done
+  KIND=serve run "$name" env ${check_env[@]+"${check_env[@]}"} BASE="http://localhost:$PORT" STARTER=25 SUPPORT_EMAIL="$SUPPORT_EMAIL" INTRO_EMAIL="$INTRO_EMAIL" FREE_COMPANY="${FREE_COMPANY:-off}" "$@"
+  kill "$pid" 2> /dev/null
+  wait "$pid" 2> /dev/null
+  rm -rf "$TMP/data-$name"
+}
+
+# The critical paths first, so a broken core path fails the run fast (scripts/test-critical.mts): sign up, connect Google, open a company on Free, the trial and Pro, find an email (Clay and Google), draft and mark sent, pay and change plan, fix a fact, through the real API on its own server with fake Stripe, Google and Clay on 127.0.0.1; then Home and a company page in Chromium at 1440 and as an iPhone 13, with no console error and no 5xx.
+run critical env CRIT_PORT="$PORT" npx tsx scripts/test-critical.mts
+run types npx tsc --noEmit -p .
+# Every limit (scripts/test-limits.mts): the inventory with file:line, below, at and just above each, the words at that moment, the UTC-day reset, and a guard that fails on a new *_MAX, *_CAP or *_LIMIT in lib/ with no entry. In process.
+run limits npx tsx scripts/test-limits.mts
+# The owner feedback trace (docs/feedback-trace.md): every Dec 3 and Dec 4 beta item's named check is still in its named file.
+run trace npx tsx scripts/test-trace.mts
+serve server node scripts/test-server.mjs
+serve rules node scripts/test-rules.mjs
+serve credits node scripts/test-credits.mjs
+# The free company of the day over HTTP: 0 credits, its ledger line, then 2 credits, and the day's limit.
+FREE_COMPANY=on serve credits-free env ONLY=freeco node scripts/test-credits.mjs
+serve integration node scripts/test-integration.mjs
+# What members add stays honest: a seat already found is claimed, not added twice; a person already on file is added to; Not my seat takes back what it earned; example names; contact details only after the name.
+serve integrity node scripts/test-integrity.mjs
+# The landing page's "Try it" preview and example record: real companies, never a person, email, phone, posting or rate, and at most 3 companies with an open role named in all, the same 3 whatever the filters.
+serve preview node scripts/test-preview.mjs
+# The same with no open-role company named (lib/preview.ts PREVIEW_OPEN_NAMED at 0, a test-server-only override).
+RN_PREVIEW_OPEN_ROLE_COMPANIES=0 serve preview-lock env PREVIEW_LOCKED=1 node scripts/test-preview.mjs
+# The landing page's Explore tabs (scripts/test-explore.mts, app/landing/explore.ts): each tab's population for one function (a seat or role on file, hiring now inside it, no fractional yet as other companies), no "All" and no sum, the scope and how the counts relate said under the tabs. In process.
+run explore npx tsx scripts/test-explore.mts
+# The Claude connector. RN_MCP_TEST=1: 2-second tokens for one test app, a short refresh grace, and metadata documents over http on localhost.
+RN_MCP_TEST=1 serve mcp node scripts/test-mcp.mjs
+# What Claude's and ChatGPT's directories check (scripts/test-mcp-directory.mts): the 401 and both discovery documents, registration for both callbacks, PKCE S256 and a form token request, a metadata document shaped like ChatGPT's, every tool's title and explicit read-only, destructive and open-world hints, plans links for ChatGPT, the domain check and the connector page.
+RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-directory npx tsx scripts/test-mcp-directory.mts
+# What members read about prices: the connector's words and unlock plans for the bundles (who held a seat with their role, contact details after the name, people after the company) on view data shaped as the server sends it, and the landing page's matrix and Questions.
+run prices npx tsx scripts/test-prices.mts
+# The messaging audit (2026-12-06): the trial cap never quotes a refused charge, one plan-aware price, one journey,
+# one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
+run msgfix npx tsx scripts/test-msgfix.mts
+run gate npx tsx scripts/test-gate.mts
+# The copy guard (scripts/test-copy.mts): member-facing strings with no em dash, no "AI" in the app's own words, "Claude" only where a member connects their own, "Merlin" speaking (not "Revenue Nomad" or "we"), no LinkedIn on the public pages, and the Phase 2 rewrites. Reads the source, in process.
+run copy npx tsx scripts/test-copy.mts
+# Outside steps stay current (scripts/test-external-steps.mts, lib/externalSteps.ts, docs/external-steps.md): every app's steps in another app (LinkedIn, Claude, ChatGPT, Claude Code, Cursor, Google, Granola, Fathom, Slack) carry the vendor's help page and a check no older than 45 days, no UI file spells out another app's menu words itself, and the surfaces read the module. In process, reads the source.
+run external-steps npx tsx scripts/test-external-steps.mts
+# Stage 8: Rate benchmarks and Credits and usage in the new look (tabs and old addresses, the working of What should I charge on the server's floors, ledger kinds with Other and Workflows, ways to earn, no export). In process.
+run rates-credits npx tsx scripts/test-rates-credits.mts
+# The company lock: every company's name, website and LinkedIn locked for a member until they unlock it (2 credits) or already know it, its About without its name or links, its logo through /api/logo read from the company's own site (a mock server on 127.0.0.1:6781, never an icon service), on a made-up seed in process.
+run lock npx tsx scripts/test-company-lock.mts
+# Landing preview described, share links, public rate pages with the floor, lock source and age, Not for me reasons (scripts/test-grow.mts). Over HTTP too, signed out.
+serve grow npx tsx scripts/test-grow.mts
+# Fixing a company fact: shown to its maker at once, to everyone once a second member agrees; credits, the daily 5, the lock unchanged.
+run fact-fix npx tsx scripts/test-fact-fix.mts
+# Health at the top of Pilot metrics (lib/health.ts) on a made-up state with known counts: the funnel, retention by month, facts and credits a week, invites, plans, the outcomes from members' pipelines (outcomeStats as rows, replies and wins through Merlin at 20 members a group), What's working and What isn't (20 members a group), CSV; and the public data page (app/data). In process.
+run health npx tsx scripts/test-health.mts
+# Usage and Data freshness in Pilot metrics' Health (lib/funnel.ts, lib/visits.ts): the visit counter keeps daily totals only (no address, browser, page or cookie) and skips signed-in, prefetch and crawler requests; the usage funnel's exact counts for 7 days, 30 days and all time on a made-up state; freshness; a member's days and first company open counted once; admins only. In process.
+run funnel npx tsx scripts/test-funnel.mts
+# The results loop (scripts/test-results.mts): Home's line from real events only (replies Merlin detected, calendar meetings on deals, wins through Merlin, the month only when entered, a zero part left out, no line at all at zero), Health's retention signals each against its target with Not tracked yet where nothing is stored, and Why are you leaving? stored on the member and the closure row and classified. In process.
+run results npx tsx scripts/test-results.mts
+# The Privacy Policy and Terms of Service (app/privacy, app/terms): both render with the effective date and version, Google's Limited Use sentence word for word with its link and #google, the support address, the Terms' numbers from the billing rules and the sender's duty from the proposals, no em dashes or owner notes, the governing law Connecticut's with its state and federal courts, and the links from the landing page, the signing page, the signed copy, Your credits and each Connect Google; the verification kit's scopes and no secrets.
+serve legal npx tsx scripts/test-legal.mts
+# Onboarding: suggestions and their heading, Find your seats cards, a new member's title, the weekly email offered at the end.
+serve onboard npx tsx scripts/test-onboard.mts
+# "Set it up for me" (scripts/test-onboard-audit.mts, app/onboard/audit.ts, lib/onboardAudit.ts): the audit's proposal from the seats on file, a file's roles placed by exact name, removal, nothing saved before Looks right, the plan sent through the claim rules as they are (pending where another name is on the seat), the three questions when nothing is on file, Merlin's AI reading a file (off, agree first, metered, never an invented company, on a fake service), and the manual path in both looks. In process, on a made-up seed.
+run onboard-audit npx tsx scripts/test-onboard-audit.mts
+# The company field and set-up's companies (scripts/test-company-field.mts): suggestions as you type from a bundled directory, any website shape, and a company new to Merlin added with its website, never refused. In process.
+run company-field npx tsx scripts/test-company-field.mts
+# Build your ideal client (scripts/test-setup-connect.mts, owner 2026-12-04): Answer the questions myself is the big button; Let Claude or ChatGPT draft it is one Copy and one Open, asks whether Merlin is connected while the page is in view (GET /api/table?setupConnected=1, signed in, only { connected, app }), marks step one Connected when it appears and skips it when it already is; the copy rules, 44px taps and 375px. Its own server, a made-up seed, Chromium.
+run setup-connect env SETUP_CONNECT_PORT="$PORT" npx tsx scripts/test-setup-connect.mts
+# The owner's beta walk fixed at the root (scripts/test-beta-fixes.mts): related software industries meet a SaaS ideal client, the strict size and country rules stand, Crystal Ball points to companies hiring outside the ideal client, the suggested ideal client carries how the client sells, and set-up reads the new member's clients' websites. In process.
+run beta-fixes npx tsx scripts/test-beta-fixes.mts
+# The activation journey (scripts/test-activation.mts, app/post/journey.ts, ui3/Journey.tsx): the owner's order, each step ticked from what the member did, steps whose tool is off left out, Home leads with it and every other page carries the next step, with nothing to hide it. In process.
+run activation npx tsx scripts/test-activation.mts
+# Home and its getting-started checklist at the quality bar (scripts/test-home-bar.mts): the current step and Next pill readable, the strip never pinned or painted over, one step count read from the journey, steps ticked at once and only when done, "Connect your network" and the picker's line, no Evidence Bank request while it is Coming soon. In process.
+run home-bar npx tsx scripts/test-home-bar.mts
+# Home's path to your next client after the owner's beta notes (scripts/test-journey-fb2.mts): each step ticks only from this member's own action, the invite sheet, LinkedIn's file waiting a day, the draft step from the live pipeline, the goal line and what changed, Draft a note opening at once, the strip at the page's width. In process.
+run journey-fb2 npx tsx scripts/test-journey-fb2.mts
+# After the trial (scripts/test-aftertrial.mts, lib/afterTrial.ts): each member whose trial ended into Free in one lane (aha, halfway, gave, quiet, in that tie order) and Home's card for it, Admin Health's counts by lane, the locked pair (Open for 2 credits beside Open every company with Pro) on Free at a locked company that fits, at zero credits too, and Confirm what you know (never their own facts, a locked company described not named, 1 credit a Yes, the day's cap said). In process, billing live with made-up Stripe settings.
+run aftertrial npx tsx scripts/test-aftertrial.mts
+# Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
+run crystal-day1 npx tsx scripts/test-crystal-day1.mts
+# The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
+# day-one open roles from one rule, Home's heading and card from one count with Since your last visit, the trial's Open all
+# estimate, warm paths at locked companies named as the plan describes them with one action, the contributor's seat form,
+# Add what you know on a phone, a confirmation that earns nothing saying so, and a seat starting in the member's function.
+run persona-fixes npx tsx scripts/test-persona-fixes.mts
+# Phase 3a (scripts/test-phase3a.mts): Home leads with a first move (the best company, its note drafted, one next tap; honest
+# when none fits), next moves on open deals from real proposal events, Free's banner with the member's own numbers, an
+# opened company kept in place and shown again, and the first note, reply and win marked once. In process, made-up seed.
+run phase3a npx tsx scripts/test-phase3a.mts
+run scan npx tsx scripts/test-scan.mts
+# Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), each matching rule with what it refuses, SEC's quarterly data sets (a zip read without its people tables, one raise per offering with its amendments), the daily run and the resumable 3-year backfill on a made-up seed (never a person, never twice, never a new company, counts by reason and rule), the record's Funding facts (band and month at a locked company), get_company, Raised in the last 12 months / 3 years and the Latest raise sort, Crystal Ball dated by the raise with the 90-day and history caps, and the card. No network.
+run funding npx tsx scripts/test-funding.mts
+run seniority npx tsx scripts/test-seniority.mts
+run digest npx tsx scripts/test-digest.ts
+# The studio pass (docs/design-system.md): every email in the new frame (the lockup and its Fractions strip on pine, never the photo banner, one pine button, dark mode), the header strips and the link preview at their sizes, monogram tiles in brand tints only, the system's components (Chip, Stat, EmptyState, PageHead, Logo, WonMoment) and where WonMoment lives, the loading shell with the lockup (over HTTP).
+serve studio npx tsx scripts/test-studio.mts
+run messages npx tsx scripts/test-messages.mjs
+# Messages in the new look (app/post/messages, lib/messagesDraft.ts, lib/messagesAi.ts, app/api/messages): kinds, filters and words, Draft with Merlin from a template in the member's voice, Merlin's AI behind its switch, Close and its own agreement, the route, purge and the export. In process, on a made-up seed.
+run messages2 npx tsx scripts/test-messages2.mts
+# Alerts in Slack and webhooks (lib/notify), with fetch and name lookups replaced: nothing leaves the machine.
+run notify npx tsx scripts/test-notify.mts
+# The radar (lib/radar; FEATURE_NAME to members): each signal, the profile and before-function matching, never twice, every signal for every member with nothing locked named, links to the day's companies, the day's view and its 2-credit unlock, instant for Pro, no nothing-days, opt-out and unsubscribe, Slack and email, follow-ups due from Your pipeline (above the companies, a day with only follow-ups still emails once, nothing locked or from Google named). Fetch replaced: nothing leaves the machine.
+run radar npx tsx scripts/test-radar.mts
+# Crystal Ball's ranges (lib/radar radarView with &range=): Today, Last 7 days, Last 30 days, each company once at its latest day, most likely first; the default (Last 30 days, owner audit 2026-12-03); an email's day link opens that day alone, one past the keep the default range; "new" counted as before; the trial names only what it opened, Free one a day across 30 days, the server's check; the 31-day keep and the state's cost. In process, billing live with made-up Stripe settings.
+run radar-ranges npx tsx scripts/test-radar-ranges.mts
+# Today before the table (GET ?today=1, lib/today.ts): the view's own Me, Crystal Ball's top 4, today's moves with records exactly as the table builds them (its locks with them), under 20 KB, the "Since Tuesday" counts. In process.
+run today npx tsx scripts/test-today.mts
+# Your three moves today (lib/moves.ts, lib/movesView.ts), the drafted note, the writing voice (lib/voice.ts, save_my_voice, my_voice, todays_moves) and Home's one-time Pro welcome: which three and in what order (someone you know, a seat holder or an open role, nothing), each plan, Google on, off and not connected, a move's record and person the member's own table's and network's, Done and Snooze (the next best, 7 days, the month's count, Undo, others untouched), every note template in every voice never with a locked name, a rate or another member's data, mail links with an address only when the member has it, what a voice refuses, todays_moves the same as Home, ?today=1 under its size, the welcome once. In process, billing live with made-up Stripe settings, fetch replaced.
+run moves npx tsx scripts/test-moves.mts
+# Your pipeline (lib/pipeline.ts, lib/pipelineActions.ts, lib/pipelineNote.ts): Merlin moves each deal by itself (a note used or Mark as sent, Merlin messages and invites, replies on Merlin, Gmail headers and calendar attendees from a fake Google, the proposal hook, a seat added), Went quiet, corrections, Lost and Not now, follow-ups due in business days with their words, Won and Add it as your seat (credits as usual), intros credited on the win, privacy (another member, the shared table, the export, the connector, never a title, subject or text), my_pipeline and update_pipeline, outcomeStats, and deleting what came from Google (Disconnect and delete everything, access removed at Google kept 29 days and deleted at 30). In process, a fake Google on 127.0.0.1.
+run pipeline npx tsx scripts/test-pipeline.mts
+# Pipeline in the new look (app/post/pipeline, lib/pipeline.ts value and pitch, lib/pipelineActions.ts papersFor): a deal's value a month and the seat pitched as the member typed them (never a guess), Add a deal, the value on the card, a deal's proposal or contract (their own only), the board's words, filters, sorts and totals, the two Example cards never counted. In process.
+run pipeline2 npx tsx scripts/test-pipeline2.mts
+# The owner audit 2026-12-03, the first move (scripts/test-audit-firstmove.mts): no email on file offers Find them on LinkedIn (the note copied, a search in a new tab) and Add their email for a credit, nothing sent; Mark as sent or a note used puts the company in the pipeline at Sent; Default voice until one is set; "Add it, earn 1 credit" and How credits work; company names shown as the brand, capitalised, the stored name kept; 1 person; 2025 for a seat from 2025 to 2025. In process, on a made-up seed.
+run audit-firstmove npx tsx scripts/test-audit-firstmove.mts
+# The features audit fixes: own client never a first move, the company field on file, set-up seats pending, one warm count, one pipeline verb.
+run featfix npx tsx scripts/test-featfix.mts
+# The a100 onboarding fixes (scripts/test-onbfix.mts): one company never two, no credits for typed names, every function and "Pick up to 3", Home's first move never an own client and honest at the trial cap, one Getting started, the sign-in code box. In process.
+run onbfix npx tsx scripts/test-onbfix.mts
+# The table's first page before the full view (GET ?first=1, lib/firstPage.ts, app/post/place.ts): each company exactly the full view's record (a member with unlocks, one without, no profile, an admin), only the first 50 rows' companies, the same first rows in the same order on the page, the whole table's counts. In process.
+run first npx tsx scripts/test-first.mts
+# A member's first visit in a browser (middleware.ts, app/Root.tsx): the page says a sign-in cookie is there (rn_in=1), the same page byte for byte and no cookie signed out; Home's first screen for a member and an admin is Today's small answer with the whole table's own records; a cookie that is nobody's gets the signed-out view from ?first=1 itself; the whole table unchanged.
+serve firstvisit npx tsx scripts/test-firstvisit.mts
+# The same person on two records at one company (lib/table.ts samePersonHeld): paying for one record's name and title opens the other's for that member alone, at no charge; a different name, or the same name at another company, stays locked; contact details come over only when identical; the first page, Today's patch and the connector agree. In process.
+run same-person npx tsx scripts/test-same-person.mts
+# Opening companies from Crystal Ball, billing live (lib/table.ts crystalOf, the unlock's from "crystal", lib/radar crystalCompanyIds): Trial and Pro open any Crystal Ball company for 0 credits (theirs, ledger why crystal, the free company of the day kept), people still 1; outside it 2 as before; a company not in theirs refused; Free names nothing there and opens one a UTC day with everything on it (contact details and seat holders), then refused, then again the next day; nothing for Free outside it; a fully known company doesn't use it; another member untouched; the connector's quotes, ?first=1 and ?today=1, the Slack and email words. In process.
+run crystal npx tsx scripts/test-crystal.mts
+# Crystal Ball in the new look (lib/radar/tune.ts, out.ts, app/post/crystal): tuning by signal group (Profile.radarTune) and that nobody untuned changes, Why not (left out by you, kept off the email by Merlin), each signal's date, window and weight, the page's words. In process.
+run crystal-ball npx tsx scripts/test-crystal-ball.mts
+# The owner's Crystal Ball beta notes (scripts/test-crystal-icp.mts): every ideal client and function has its own companies at once (kept deliveries judged again), Act now a part of All, nothing locked on the trial (the daily cap said plainly), Act now's buttons answer at once, the plain words (Fits your ideal client, Enrich +1, Still true as of, Strong / Building / Early, the tabs), Home's trial card, and one logo component on every surface (a busy logo server asked again). In process, on a made-up seed.
+run crystal-icp npx tsx scripts/test-crystal-icp.mts
+# Business model and sales motion in the ideal client (owner beta, scripts/test-icp-sells.mts): Any changes nothing, a B2C-only pick leaves out known B2B companies and keeps the unknown ones (Crystal Ball, the app's fit, the shared rule), onboarding asks both in plain words and saves them, and the fit names the facts that matched. In process, on a made-up seed.
+run icp-sells npx tsx scripts/test-icp-sells.mts
+# The owner's first-time-user audit of Crystal Ball (scripts/test-crystal-audit.mts, 2026-12-03): opens on the last 30 days, ranges and Home filter by the day each signal happened, strength by age (Strong for 30 days), no raise under $1M as a signal, no dot drawn outside its timeline, 20 cards then Show more, the company page's Need from Crystal Ball's row, fit out of every criterion asked. In process, on a made-up seed.
+run crystal-audit npx tsx scripts/test-crystal-audit.mts
+# Crystal Ball's ranking by age (scripts/test-crystal-rank.mts, owner 2026-12-11: the same companies on top every day): every signal ages from its own day, else the day Merlin first saw it (RadarState.seen), else it is old; an undated old signal sinks below a dated one of the same strength and is never High; New (first seen in the last 7 days) ranks first in its strength and says so; the daily run notes first days. In process, on a made-up seed.
+run crystal-rank npx tsx scripts/test-crystal-rank.mts
+# The match lists (scripts/test-matches.mts, owner audit 2026-12-07): one row per company and role, full-time jobs only when Type is Full-time, the member's own seats, clients and won deals never a prospect (Crystal Ball, Act now, today's moves, find_clients, Target Companies, My Network), list values and follow-ups worded cleanly, and earning (+1 credit) and spending (1 credit) marked apart. In process, on a made-up seed.
+run matches npx tsx scripts/test-matches.mts
+# The owner's Crystal Ball and company record beta notes (scripts/test-crystal-beta.mts, 2026-12-03): the whole card opens the record, every signal chip explains itself (tooltip and legend, its own color, contrast), the Dropbox-style logo on its own asset domain, the warm-paths empty state with its connect button, Who decides here, open roles with their postings, no 404 on the record. In process.
+run crystal-beta npx tsx scripts/test-crystal-beta.mts
+# The shared table (lib/table.ts memberView): every member's table, admins' included, the same JSON as the table built whole after each kind of action; nothing one member did in another's; a change in everyone's next table; built once per state. In process.
+run viewcache npx tsx scripts/test-viewcache.mts
+# The table in parts (lib/table.ts viewerView, sharedPart, adminBlock; scripts/test-viewparts.mts): an admin's and a Pro member's table from their kept records, the same JSON as the table built whole (packed for the wire too) after each kind of action and 60 random ones; a save by a background job (the About job, the schedule, a sign-in) building no table whole; builds in slices while saves land; Pilot metrics counted once per state; nothing one member did in another's. In process, billing on with made-up keys.
+run viewparts npx tsx scripts/test-viewparts.mts
+# Automatic jobs (lib/schedule.ts, lib/scheduler.ts, lib/jobs.ts, app/api/table/jobs, instrumentation.ts): each cadence's due and next run across day and week boundaries, env switches that keep a job off, a running job never started twice, cadence changes admin-only and checked, the timer never during a build or on a test server. In process, homepage reads replaced.
+run schedule npx tsx scripts/test-schedule.mts
+# The website finder (lib/websites): the candidate domains a name gives, never a private or loopback address (DNS that lies, redirects to one), parked, for-sale, directory and social pages and redirects to another brand turned down, the acceptance rules and their confidence, a country that conflicts, never overwriting a website or LinkedIn page, the 60-day retry, a dry run that writes nothing, the admin's finds and Undo, nothing of it in a member's table, the schedule's default and RN_WEBSITES. A fake DNS and HTTP layer and a server on 127.0.0.1; nothing leaves the machine.
+run websites npx tsx scripts/test-websites.mts
+# Crystal Ball's likelihood and timing (lib/radar/predict.ts): the rules by stage and ownership, the unknown-type blend, the Beta update, the timing curve, the ranking, Low off the email, the new seat and company facts (who introduced you stays the seat holder's), first sales hires and departed leaders. In process, fetch replaced.
+run predict npx tsx scripts/test-predict.mts
+# The back-test's pure helpers (lib/radar/backtest.ts): what was knowable at a past cutoff, what counts as a hit after it, rates, lifts and intervals. Pure: no seed. The back-test itself (scripts/analysis/cb-backtest.mts) needs the private seed and is run by hand.
+run backtest npx tsx scripts/test-backtest.mts
+# Recently hired (lib/hired.ts): the filter, its counts and sort, the address and saved views, the weekly email's line, the post in Slack and the connector's params, on a made-up seed with fetch replaced.
+run hired npx tsx scripts/test-hired.mts
+# Hiring now (app/post/hiring): its place in the registry and old addresses, views, columns, fit and way in, status, sorts, and the "role posted" list alert down to the weekly email's matcher. Pure.
+run hiring npx tsx scripts/test-hiring.mts
+# About texts from company websites (lib/about): extraction, the fetch safety rules and storage, against a mock server on $PORT. Nothing leaves the machine.
+run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
+# How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.
+run sells env SELLS_PORT="$PORT" npx tsx scripts/test-sells.mts
+# Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
+run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
+# The leaders named from a company's website as decision makers: the CEO and each function's leader, nobody below, US companies only, Remove my name on every later read, a member's own choice, 1 credit for name and title then 1 for the email, merged with a member-added person, the likely email (2 or more emails on one pattern, never verified), the connector, Pilot metrics. A mock server on $PORT.
+run leaders-names env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders-names.mts
+# Own sites (lib/ownsites, scripts/add-own-sites.mjs): the import (US only, California out, person keys only, counts only), which address is theirs (a name match with first initial forms, nicknames with the last name, their own bio page, obfuscations, a generic inbox only on a one-person site and then invites only: never on a table, the connector or the export, never another domain), robots.txt, the 5-page cap, same site only, the start-up dry run's counts-only log, the switch off and on, 1 credit after the name, Invite to connect and claim outreach, the connector, Remove my name, Undo, the job's row. A mock server on $PORT.
+run ownsites env OWNSITES_PORT="$PORT" npx tsx scripts/test-ownsites.mts
+run signin env SIGNIN_PORT="$PORT" npx tsx scripts/test-signin.mjs
+# Accessibility on the key screens (landing, sign-in, onboarding, Home, Pipeline, a company page, the plans): labels, names, alt text, visible focus, dialogs that hold focus and close on Escape.
+run a11y env A11Y_PORT="$PORT" npx tsx scripts/test-a11y.mts
+run model npx tsx scripts/test-model.mts
+# Bundles and prices on the server module: Ongoing end months free and refunded once on load, SEAT_SCAN_ROLE_FREE both ways (a copy of lib/ flips it).
+run econ npx tsx scripts/test-econ.mts
+# Clean company data: HQ country and region, standard industry, employees and revenue values, fractional firms removed, research firmographics, place filters.
+run geo npx tsx scripts/test-geo.mts
+run bench npx tsx scripts/test-bench.mjs
+# The seat scan (scripts/add-seat-scan.mjs) and claiming its seats, on a made-up seed, with its own server.
+run seatscan env SEATSCAN_PORT="$PORT" npx tsx scripts/test-seatscan.mts
+# Names on found seats (scripts/add-seat-names.mjs, claim-outreach.mjs), Verify, claim links, Remove my name and the switch, on a made-up seed and key, with its own servers.
+run names env NAMES_PORT="$PORT" npx tsx scripts/test-names.mts
+# Ended seats (scripts/add-past-seats.mjs) and person keys (add-seat-scan.mjs --backfill-holder-keys): the drop rules, year-only dates, status Ended, HMAC ids and keys kept off every view, re-runs, duplicates of current seats, enrichment by match_method, US-only names and the refusal, counts-only output, the firm rule, claiming an ended seat and no hire alert for one; interim seats (--interim) and firm clients (add-firm-clients.mjs): types, labels, services kept out of repeat hirers, staffing firms, countries, the website finder queue; on a made-up seed and key.
+run pastseats npx tsx scripts/test-pastseats.mts
+run seatspage npx tsx scripts/test-seatspage.mts
+# Referral partners: Invite to connect, the claim bonus and the conversation it opens, Message, the Referral partners page and the connector's warm paths, on a made-up seed and key, with its own server.
+run partners env PARTNERS_PORT="$PORT" npx tsx scripts/test-partners.mts
+# Fractionals (lib/fractionals.ts, lib/fractionalsCore.ts, lib/table.ts personIndex, unlockFractional and activate): one record per fractional (by member, by person key, else the seat), who shows and how, every credit case (no second charge, plans, limits, refunds), invites and activating a profile with its bonuses and cap, Not mine, This isn't me, Remove my name, old claim links, Referral partners' links, the rename, and no person key in any answer. In process, billing live with made-up Stripe settings, fetch replaced.
+run fractionals npx tsx scripts/test-fractionals.mts
+# Profile, privacy and onboarding (lib/memberName.ts, lib/rates.ts parseRate, lib/table.ts foundOf, displayName, foundSeats): one rule for how a member's name shows to others (directory, seat holders, Peers, Messages, connector, search), one profile per fractional with "Are these yours?" inside the claim rules, the self-serve display name and its guard, one rate reader everywhere a rate is typed, Google turned away (RN_GOOGLE_VERIFIED) with the LinkedIn file and a CSV first, and a new account's starting credits with nothing opened. In process.
+run profile npx tsx scripts/test-profile.mts
+# Members' pictures (scripts/test-avatars.mts, lib/avatar.ts, lib/picture.ts, lib/pictureCore.ts, app/ui/Avatar.tsx): the Nomad avatars (the same id the same one, brand tones only, hood, face and two eyes and nothing else, contrast, the detail left out below 40px, drawn in code), a headshot upload (type by its bytes, 2 MB, unreadable refused, a 256 WebP square with no metadata, kept on the volume), where it shows (Me, Fractionals, seats; never past a hidden name, the directory choice or a block; the file refused to anyone who may not see it), pick, company logo by own seat only, remove, the hourly limit, nothing sent anywhere. In process, on a made-up seed.
+run avatars npx tsx scripts/test-avatars.mts
+# Peers (lib/peers.ts, lib/peersCore.ts, lib/mcp/peers.ts): the sections per member and private (the member's own LinkedIn, Google contacts and conversations; complementary functions), pass a lead (the company and its open role's posting open free for the peer alone, the passer's 5 credits on take, 10 a day, mute, a win counted for the passer in outcomeStats), team up (the shared thread, both pipeline entries, the draft, leaving), circles (formation up to 8, the monthly thread, the shared Crystal Ball view with no locked name or anyone's contacts, admin counts), Home's From your peers, the emails to a fake endpoint and their switch, the connector's tools asking first, the export, ?p=fractionals. In process, on a made-up seed.
+run peers npx tsx scripts/test-peers.mts
+# Search and invite in the Team up and Refer it sheets (lib/peers.ts peerFind, peerInviteTo, peer.invite, the join): members and fractionals not on Merlin yet, ranked and capped at 20; never outside the US, a Californian, a name taken off, someone known only from locked companies, a member out of the directory, or a test account; the invite kept with its company and intent, nothing sent; a join through the member's link, the inviter's alert and the team-up or referral waiting with the note. In process, on a made-up seed.
+run teamup npx tsx scripts/test-teamup.mts
+# Closing an account (lib/account.ts, lib/table.ts purgeMember): closed at once (signed out, out of Peers, the directory and every list, no email but the restore link), restored by the link or an admin within 30 days, the scheduled delete after 30 days (profile, LinkedIn import, network, messages written, proposals, AI usage, saved views), facts kept with no attribution, the legal pages and the data page. In process, on a made-up seed.
+run closure npx tsx scripts/test-closure.mts
+# Test members (lib/testMembers.ts, app/api/admin/test-members): admins only (403 for members and for "See it as a member"), Free, Trial and Pro test members whose one-time link signs in once onto onboarding with the right plan, left out of every list, Peers, the directory, the weekly email, the metrics and invite credit, no email to their .invalid address, and Delete leaving nothing. In process, billing live with made-up Stripe settings.
+run testmembers npx tsx scripts/test-testmembers.mts
+# The one-time removal of the audit's test records (DATA-5: lib/testCleanup.ts, lib/testCleanupCore.ts, loadState, lib/backup.ts snapshotBefore): on a made-up state with the targets under made-up ids and look-alikes that must stay, the backup first (and nothing changed when it can't be written), every target gone with what hangs on it, the look-alikes untouched, a second run and a resumed run counted once, one log line of counts; going forward, no test company named to a real member in a list, Peers or the connector. In process.
+run cleanup npx tsx scripts/test-cleanup.mts
+# Plans and payments (lib/plan.ts, lib/billing): the trial and its extension, pause, cancel, the Stripe webhook (signature, each event, once), monthly credits and top-ups, Free's limits on and off, nothing changed with billing off. Fetch replaced: nothing reaches Stripe.
+run billing npx tsx scripts/test-billing.mts
+# The paid path end to end through the routes (scripts/test-stripe-e2e.mts): Checkout for every price (Pro and Close, monthly and yearly, the top-up, the drafting pack, the survey code), Stripe's signed events (completed, paid, failed, updated, deleted), plan, tier, credits and access after each, duplicates once, bad signatures refused. A fake Stripe API on 127.0.0.1; with STRIPE_TEST_SECRET_KEY=sk_test_... also real Stripe test mode.
+run stripe-e2e npx tsx scripts/test-stripe-e2e.mts
+# The beta launch (scripts/test-beta.mts): the 14-day trial (a running one keeps its end), the beta link marking a member and the beta coupon at checkout (found or made once, monthly, first plan only), Health's beta counts, Proposals and Evidence Bank "Coming soon" (RN_SOON: rows, cards, workflow holds, the APIs refusing a member and answering an admin, Contracts still listed), Close hidden (RN_CLOSE_HIDDEN: Free and Pro only, Close refused, its live gates open on Pro, a paid Close kept), and the trial emails. In process.
+run beta npx tsx scripts/test-beta.mts
+# Plans, credits and upgrade moments (the PLG decisions): Pro opens everything, fellow fractionals free, contact details paid, PlanPill, Free / Pro / Close and the landing pricing, the three choices at 0 credits, the trial summary, Keep Pro or Keep Close for an active Close user, no Free earning taper (25 a day for good) with the clock moved. In process.
+run plg npx tsx scripts/test-plg.mts
+# Open data on paid plans ("Pro opens everything"): Pro and Close see everything with 0 credits but email and phone (1 credit each, peer-added only), the email finder private to its runner, the trial's 40 companies a UTC day in full (the 41st refused, Open all's quote), trial end and cancel relock except paid, contributed or held, Free unchanged, California and directory privacy on Pro, per-member rate limits and Health's counts, the one line. In process.
+run open-plans npx tsx scripts/test-open-plans.mts
+# Your network (lib/google): the OAuth start and callback, sealed tokens, the sync and matching on fixture companies, warmth, named free, privacy (another member, admins, the export, the connector), Gmail via Claude (text refused, the caps, deletion), Gmail headers for test members (the gate, bulk skipped, invalid_grant), disconnect, RN_GOOGLE off. A fake Google server on 127.0.0.1; nothing leaves the machine.
+run google npx tsx scripts/test-google.mts
+# Approve, then send (lib/send, RN_SEND): off hides everything; the first Approve and send asks Google for gmail.send only (incremental) and resumes; Undo cancels; a double tap sends once; locked, California and unseen addresses refused; the daily cap of 50; a follow-up cancelled on a reply, else sent in the thread; agents queue, never send; counts only on Health. A fake Google on 127.0.0.1.
+run send npx tsx scripts/test-send.mts
+# What a member sees with Google connected (app/post/network, Charge.tsx): a record's Your way in once with the people they know first, Crystal Ball's chip with its warmth printed, the connect moment's numbers against Your network and Crystal Ball (many, 2, none), What to charge them by the Rate benchmarks' own floors on Free and Pro with the member's own rate for them alone, Confirm and Not a seat on the seats their calendar suggests (credits, the claim, when confirmed), another member's table, network and Crystal Ball unchanged, and the line on Your network when Google access was removed. Rendered in process; a fake Google server on 127.0.0.1.
+run google-pages npx tsx scripts/test-google-pages.mts
+# Granola (lib/granola, app/api/integrations/granola, lib/mcp/granola.ts) and Integrations' top row: connect a personal API key (its shape, a bad key, a plan without the API; sealed, the last four only), calls by a company's domain, by email or any recent call (30 days, newest first, today's before Granola's search has it, a locked company refused, titles only when asked), a picked call's transcript (in pages when too large, transcripts off, Close), 429 backoff and pacing, nothing stored after drafting, the key never in an answer, the export or a log, a revoked key, Disconnect, account closure and the 30-day delete, list_granola_calls, the routes, RN_GRANOLA off; the top row's statuses (Claude grants active, expired and revoked; Google's Calendar, Contacts, Gmail, reconnect, RN_GOOGLE off; Granola; Slack). A fake Granola on 127.0.0.1, billing live with made-up Stripe settings.
+run granola npx tsx scripts/test-granola.mts
+# Enrich with Clay (scripts/test-clay.mts): RN_CLAY off shows and sends nothing; Clay's sign-in against a fake Clay on 127.0.0.1 (discovery, DCR or CLAY_CLIENT_ID, PKCE S256, a wrong state or member refused, tokens sealed, refresh and its rotation, a refused refresh says Reconnect, Disconnect revokes); one person's email or phone found, nothing found, out of Clay credits, Clay's error, a slow lookup, a missing tool; only the name and the company's domain sent; never California, outside the US or opted out; five a minute; what Clay found never in another member's view, the exchange, the counts, the export, the connector, the fractionals view, a status, a result or a log; a fractional not on Merlin; Find their email from My Clay in workflows; the routes; Clay's real answer shapes (JSON text beside a widget's structuredContent, mcp-task_ ids, notFoundContacts, a search read again before "none", queued data points polled, nested values, nicknames and credentials, busy at the deadline then the same task read again, one outcome log line per lookup). In process.
+run clay npx tsx scripts/test-clay.mts
+# Finding a person's email (scripts/test-find-email.mts): the find-email button wherever a person has no email, Clay connected or not and RN_CLAY off (it opens the connect sheet: one line, Connect Clay, Not now); California, outside the US and no HQ switched off with the reason, the seat holder's kind refused at the server too; the person card, the company record's people and seat rows, the note sheets; an email in the member's own Google contacts shown only to them (never another member's contacts or view), added only on Add it to Merlin, earning 1 credit, then locked for others; a fellow fractional who held a seat there, known from Google. In process.
+run find-email npx tsx scripts/test-find-email.mts
+# The call picker (app/post/callPick.ts, GranolaCallPicker.tsx, ProposalStart.tsx): typing who signs never searches Granola; a search waits 400 ms, is asked once, cancels the older request and drops a late answer; the picked call stays; the company preselected from the call's attendee domain (never a locked one). Pure.
+run call-picker npx tsx scripts/test-call-picker.mts
+# Smart ways in (lib/paths): the member's own LinkedIn Connections.csv (its notes, quotes, dates), matching precisely (weak matches refused), each kind of path found and ranked, the words (no locked name, the member's voice), Your hidden paths, privacy (another member, the table, the export, the connector by count only, never a person key), the daily upload limit, delete removing everything from the file, and Disconnect Google taking its ways in and leaving the import. A made-up seed and file.
+run paths npx tsx scripts/test-paths.mts
+# LinkedIn's names-only Connections.csv (December 2026, lib/paths/csv.ts, index.ts contactsOf linkMatch, lib/notify/knownView.ts): the file reads (an older one as before, neither Company nor URL refused, no Sales Navigator id kept), people placed by profile link alone (a person on file at one company, a member's own profile), never by a name, a locked company a count only, a Californian never matched or named, the record's locked values never shown, Someone you know only when precise, Suggested additions untouched. A made-up seed, in process.
+run paths-li npx tsx scripts/test-paths-li.mts
+run lix npx tsx scripts/test-linkedin-export.mts
+# Your way into a company (lib/paths/rank.ts, plan.ts, ways.ts, lib/mcp/ways.ts, app/post/network/Ways.tsx): the internal score and its band in words (the links, the hand-offs, who decides, the hiring signals, rounded to 5 and kept between 5 and 85, more hand-offs lower; never a percentage or a time to a meeting), the plan's state machine (go, each step, No reply yet and its nudge, can't help and plan B, switch), persistence (hop ids, never a name) and Go with on the pipeline deal, the gates (a locked company never named, people by today's rules, public-profile names on US seats outside California only, Google and LinkedIn people never named by ways_in, no Gmail text, LinkedIn never Merlin's source), the export, deleting (Google, the LinkedIn import, account closure), Where you can get in, Home's move, the route line, the pages and the reduced-motion CSS. A made-up seed, in process.
+run paths3 npx tsx scripts/test-paths3.mts
+# No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.
+run noodds npx tsx scripts/test-noodds.mts
+# Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.
+run warm npx tsx scripts/test-warm.mts
+# On Free a company the member has a real warm path into is open, at no credit, and locks again when the path goes (owner decision 2026-12-10).
+run warmopen npx tsx scripts/test-warmopen.mts
+# The outside audit's warm path and slow start (scripts/test-warmfix.mts): the route in words (who, how you know them, who decides, one action) before the drawing and while it is slow or failed, Home's ready claim from the same row, reads that never hang, the Crystal Ball passes worked out once a load, and the startup times under the measured level (scripts/bench-startup.mts, a made-up seed of real size). In process.
+run warmfix npx tsx scripts/test-warmfix.mts
+# Numbers and names that agree across screens (branch consist): a person shown with one company, never another company's title beside the one they decide at (lib/paths find, words, ways, intro). Pure, a made-up world.
+run consist npx tsx scripts/test-consist.mts
+# Suggested additions from your connections (lib/paths/suggest.ts, RN_SUGGEST, off by default): only ticked rows added, name, title and relationship only, Google never feeds it, California and non-US never suggested, credits and the cap, Remove my name. In process.
+run suggest npx tsx scripts/test-suggest.mts
+# Proposals (lib/proposals, lib/mcp/proposals.ts): the library and its checklist, the transcript extractor (no model), create, edit and reorder, fields from the record, profile and call, the rate suggestion, Free's one template and Pro's sending, privacy (another member, the export, the signer's view), send with a signed expiring link, the email code, consent, signing with the document's SHA-256 and the audit trail, decline, void, a new version on a change, an expired link, the pipeline moving on send, sign and decline (Proposal, Won with the proposal's fee and hours and any intro credited, Lost), the connector's tools asking first, drafting with Claude against a fake Anthropic endpoint (off without RN_AI_DRAFTS, the kit in one request, the transcript never stored), the AI budget (metered in micro-dollars from the API usage, nothing charged on a failure, allowed just under 100 percent and refused at it, the trial budget, packs after the budget and granted once per payment, the 50, 75 and 90 percent notices once a month, the month rolling over, a percentage only in what the member reads, Build it in Claude never metered), get_proposal_kit, My templates read from a .docx, .pdf, .md and .txt made in the test, one unit after a price, the company named once in the email. In process, billing live with made-up Stripe settings, email to a fake endpoint, fetch replaced.
+run proposals npx tsx scripts/test-proposals.mts
+# Proposals in the new look (app/post/proposalsPage): the rows' words, views and next steps, the Example rows never counted, a template from the library read back, the outline (Proof says Evidence Bank is coming), the client preview, and in the source: Merlin never Claude, no export, the one editor's saving and two-tab check, the addresses unchanged. Pure.
+run proposals-page npx tsx scripts/test-proposals-page.mts
+# The one-screen Proposals (RN_PROPOSALS2: lib/proposals/flag.ts, recent.ts, quick.ts, app/post/proposalsPage Home2, Rail2, SendSheet): flag off is the old page; the home's recent calls kept and read in the background by Merlin's rules (never the transcript); a tap on a call opens a filled document with no Granola request on that path (the company, who signs, the call's fee, Evidence Bank cases, the profile, a handful of blanks); the rate from ONE calculation with What should I charge; only What we heard and What I recommend go to Merlin's AI, from the reading, put in only where the member hasn't changed a word; Draft ready and a second tap; the template switch; Send with the client first and the member countersigning last; no Add what you know detours. In process, a fake Granola, AI and email.
+run proposals2 npx tsx scripts/test-proposals2.mts
+# How Merlin turns a call into a proposal (RN_PROPOSALS2, lib/proposals/brief.ts, operator.ts, operatorLib.ts, deck.ts, learn.ts, quick.ts writeSections and draftAgreement, app/post/proposalsPage Deck, LearnTemplate, Rail2): a synthetic three-party call cleaned of its header, audio trouble and filler; rules only conservative; the call brief by a fake AI (the client and its decider, the member as the firm, the candidate, insights with quotes kept for the member, the constraint, the alternatives, a number the call never said dropped, charged, each gate said plainly); a pasted call opening the Senior operator family with no empty boxes, no noise and no 40 hours; the family's sections in order; days a week priced by the one calculation; the deck view and its print rules; the agreement from the same brief through the Contracts flow; a template learned from a sent proposal, edited, saved and private to its member. In process, a fake AI.
+run proposals-brain npx tsx scripts/test-proposals-brain.mts
+# The Proposals safety hotfix (scripts/test-propfix.mts): Merlin's AI starting by itself for a member who said yes (once, charged once, a timeout with Retry, plain words when off or failing); the send gate refusing placeholder text, empty sections, "?" values, items to confirm, a learned template's starter text, the template's old client, no price or $0 and a bad signer email at the server and the connector; the start sheet no longer sending a new proposal back to the list; an uploaded template's old client, people, emails, phones, fees and dates as labelled blanks with the fill-time guard; Use, the save confirmation and plain words for an oversize or image-only PDF; a call's fee and term never replaced by Merlin's rate or a default; the AI's OK asked before learning a template. In process, a fake AI and email.
+run propfix npx tsx scripts/test-propfix.mts
+# Proposals, rebuilt (RN_PROPOSALS3, lib/proposals/p3, scripts/test-proposals3.mts): money worked out by code (due at signing, each period, credits, step-downs, optional rows, the term total with the termination words, the pipeline's value; $8,000 a month for 6 months with a $4,000 add-on off is $48,000, and $18,500 then $14,000 with $9,500 credited and a $4,500 kickoff is $102,000), fees said in words, the switch off (nothing changes) and optin (admins only), intake to an outline with its change log, the Evidence Bank's cases picked with why and swapped or removed, corrections by Merlin's AI and by rules, the page built and checked (an invented figure flagged, an invented quote removed), the ready check gating Share, a link with nothing emailed, previews and the member's own visits never counted, the client's raw responses built from an allow-list, accept once (two tabs, a retry) and immutable, the contract in Contracts and the pipeline at Won with its value, countersigned, deposit paid, started, by hand, declined, expired, an amendment, the client's brand contrast-checked, and a labelled manual outline that can never be shared with blanks. In process, a fake AI and email.
+run proposals3 npx tsx scripts/test-proposals3.mts
+# Deal desk (lib/close/desk.ts, lib/workflows/desk.ts, deskSteps.ts, app/sign/Client3.tsx, app/post/proposals3/editor/Activity.tsx): beacons on the new Proposals' client page counted only for the client's link and browsers, under the page's own block ids and names, the member's own visits refused and ids the page doesn't have dropped; someone new told apart and never named; the member's Activity panel and the list row's line in words (no scores or percentages); the client's raw responses carrying no activity; each workflow trigger once per proposal at its own threshold (pricing twice, opened three times, someone new, an add-on unticked, not opened in 3 days, the accept form left 24 hours); nudges as drafts in Messages pointed at the event, never sent, none to someone new; nothing after acceptance and no automatic reminder email to a client of the new Proposals; the success stories email after a sales call (ready cases only, unnamed stays unnamed, an empty bank writes nothing, an accepted deal or a client's call stops it); the five Deal desk templates and the builders. In process, on a made-up seed, email to a fake endpoint.
+run dealdesk npx tsx scripts/test-dealdesk.mts
+# Evidence Bank on the server (lib/evidence, lib/mcp/evidence.ts save_evidence_case): fit tags, drafts from a seat, the client hidden by default, Close only, case studies from the member's agent marked for review, the coverage count moving from 0 to 1 of 10 on a save. In process, on a made-up seed.
+run evidence npx tsx scripts/test-evidence.mts
+# Evidence Bank as the rest of Merlin uses it (lib/evidenceWire.ts): Proof's pick, the Closest evidence column, one source for the ranking. In process, on a made-up seed.
+run evidence-wire npx tsx scripts/test-evidence-wire.mts
+# Evidence Bank's page (app/post/evidence): Case studies by client with real name and logo, tiles that edit in place, tag search, the wizard and where it picks up, Build this for me, the coverage count from the saved list, Close only, no export. Pure.
+run evidence-page npx tsx scripts/test-evidence-page.mts
+run yours-bar npx tsx scripts/test-yours-bar.mts
+# Documents to sign (lib/documents): a PDF uploaded and kept private on the volume, fields placed for each signer, signing in order (the sender too), the plan gate, the signer's code, consent, hash and fields, typed and drawn signatures, the final PDF with the values stamped in and the audit trail page (read back with pdf-lib and pdf.js), both fingerprints, everyone emailed the PDF, decline, void, expiry, the pipeline, privacy. In process, PDFs made here, email to a fake endpoint.
+run documents npx tsx scripts/test-documents.mts
+# After it goes out (lib/close, app/api/sign/activity): beacon validation and rate limits, readers by a cookie (never an IP), section and option time capped by the time that passed, the follow-up rules, alerts (first open, a new reader, engaged at most once in 6 hours, signed and the pipeline at Won, each channel's switch, Slack only when connected), reminders (day 2, day 7, before the link closes, off per proposal, stopped on sign, decline and withdraw), the renewal and its copy, the Close gate, a document moving to Won, privacy, the plan rows. In process, email and Slack to fakes.
+run activity npx tsx scripts/test-activity.mts
+# What the client sees and signs (app/sign, lib/proposals/pricing.ts, sections.ts, pdf.ts, lib/seal.ts, app/check): 1, 2 and 3 options and a short one-price proposal rendered with their sections and data-section ids, add-on totals, the pick changing until signed and locked after, the choice in the signed record, the member's view and both emails, the sealed PDF with Unicode names, the seal (a match, an altered byte, an unknown file), /check storing nothing, the seal key without RN_SEAL_KEY, documents sealed too, and the Close gates. In process, PDFs made here, email to a fake endpoint.
+run clientview npx tsx scripts/test-clientview.mts
+# Getting contracts out with no manual work (lib/documents/detect.ts, smart.ts, lib/proposals/change.ts, numbers.ts, startCall.ts, the connector): signature blocks found on made-up PDFs (two columns, stacked, Client and Consultant under rules, none), who signs in order and where each was found, the note in the member's voice, the plan saved and sent with a title to check, the numbers check, Change it off without the key and through a fake Anthropic API (agree first, only the changed sections, metered, a new version kept, compare and restore), draft_proposal_from_call (never kept, a Granola note id through its resolver), change_proposal and send_document_for_signature asking first, the Close gates and plan rows, and Merlin's AI wording never naming Claude or Anthropic while the Privacy page does. In process, PDFs made here.
+run contracts npx tsx scripts/test-contracts.mts
+# Contracts rebuilt the Dropbox Sign way (RN_CONTRACTS2, lib/documents/contracts2.ts, whoSigns.ts, app/api/contracts, app/post/contracts/Contracts2.tsx, SendFlow.tsx, Prepare.tsx, SendSheet.tsx, DocDetail.tsx, app/sign/DocSign2.tsx): the switch off (the old page and signing page, the route refusing), PDF only (a .docx: Save it as a PDF first), who signs (Just me, Me and others, Just others; client first, you countersign last), Next blocked without a Signature per signer and Place it for me, the one list's statuses and actions (proposals too), Remind once a day, Copy link still asking for the email code, Cancel emailing each signer, Just me signing at once with no email to yourself, Send a copy to getting the completed PDF, the consent unchanged, the send sheet's interface for Proposals. In process, PDFs made here, email to a fake endpoint.
+run contracts2 npx tsx scripts/test-contracts2.mts
+# What joins the four Close pieces (scripts/test-close-merge.mts): a Granola call picked and drafted with a fake Granola and a fake AI, nothing Granola-specific with RN_GRANOLA off, the connector's granola_note_id (Close only); the client's page with options as options and each section's own title, a pick and an add-on in the member's activity, the notice on every signing page, a download of the signed PDF told and nothing else once signed; a question and a hand-off as alerts; the three ways the member signs (none, now, countersign) with one Signed alert and the pipeline to Won exactly once, the renewal clock from the fully signed moment; a link with no end date (null, 0 in the token, no warning before it closes, never expired); the reminder switches saved through /api/activity before a send, for a proposal and a document; the connector's pricing, link length and signature mode; the member's saved signature on a contract they sign last; wording, plan rows and legal versions; account closure deleting every new store and the export holding none. In process, PDFs made here.
+run close-merge npx tsx scripts/test-close-merge.mts
+# The QA fixes on signing, proposals, activity and alerts (scripts/test-qa6.mts): the email code before asking, passing on or declining; the hand-off count; each sign field's type; one email per event and every switch respected; client_signed until the countersignature; the countersignature on the timeline; /check naming every signer; the beacon taking only the proposal's own ids; a deleted proposal's notifications gone; the drawing's own size words; a CJK name never "?" in the PDF; a typed company kept; signed-out 401s; a made-up blank in words; a stale write refused from a tab and the connector; a restored version's options. In process, on a made-up seed.
+run qa6 npx tsx scripts/test-qa6.mts
+# Saved views: rename, the same view twice, remove and Undo, on the server and through the connector, on a made-up seed.
+run views npx tsx scripts/test-views.mts
+# Alerts (Stage 7a, lib/inbox.ts, lib/notify/events.ts afterWatch): the alert fields on saved lists, the plan's gates, the bell's inbox and the alert log, a seat ended, a new leader, a fact, funding, Companies you follow, Someone you know changed jobs, the locked naming rule, one-click turn-off, export and purge. In process, on a made-up seed.
+run alerts npx tsx scripts/test-alerts.mts
+# Agent access (Stage 7a, lib/mcp/agentTools.ts, lib/mcp/log.ts): every connector tool on the page, switches that refuse in plain words, a log with no arguments, the daily spend limit across calls and agents, export and purge, the page. In process, on a made-up seed.
+run agent npx tsx scripts/test-agent.mts
+# Assistant growth (lib/mcp/jobs.ts, lib/mcp/routing.ts, lib/agentAsk.ts, plugin/merlin): prep_meeting, find_clients, draft_outreach and weekly_changes on Free, trial and Pro, locked stays locked, the Gmail link only with a visible email, a "Use this when" line on every tool, next moves, Ask Claude and Ask ChatGPT links in the digest, alerts and Slack for agent access only, the plugin files, the page order and the sign-up return. In process, on a made-up seed.
+run agentplg npx tsx scripts/test-agent-plg.mts
+# The credits meter (lib/creditsMeter.ts, Me.meter): the period (since the plan grant, else the UTC month), what is left, the connector's line after a spend with the top-up and upgrade at 20% or less, the bell once a period at 80% used and at 0, the pages. In process, on a made-up seed.
+run meter npx tsx scripts/test-meter.mts
+# Settings (Stage 8, app/post/settings): the sections, the old addresses that land on one (?p=integrations, Google's return, ?p=voice), no export or download anywhere, each Connections Remove making its source's own delete, Your setup's counts, Notifications on Alerts and workflows' own switches, the sample note, the words, every section drawn for a made-up member. In process, no seed.
+run settings npx tsx scripts/test-settings.mts
+# Connections after the owner's beta (scripts/test-conn-cards.mts, 2026-12-04): Clay on the same switch as every source, LinkedIn's current steps and names-and-links-only copy, "I asked for it" kept per member (linkedinRequested, Me.linkedinRequestedAt), a names-only file placed by profile link with the name settling a shared link, Claude and ChatGPT as two cards each with its own status and current steps, Claude Code and Cursor under For developers, cards that update by themselves with a pulsing volt Check the connection, Copy this request with live counts that are the member's own, the contacts file stepping back, one column of big cards. In process, on a made-up seed.
+run conn-cards npx tsx scripts/test-conn-cards.mts
+# The account area's quality bar (audit 2026-12, scripts/test-account-bar.mts): tier words with Close hidden and features Coming soon, no proposal pack or proposals left while soon, the Pro column for a Close member, Settings Plan, Privacy and Your agents on Free, Agent access locked card, Your seats asking Evidence Bank nothing while soon, the meter, the Overview ledger opening line, phone titles, Plan and billing in the account menu, the compact nav, Merlin never "we". No seed.
+run account-bar npx tsx scripts/test-account-bar.mts
+run svcicons npx tsx scripts/test-service-icons.mts
+# The Stage 7a merge's wiring (lib/notify/knownView.ts, KnownMoves.tsx): Someone you know on Home and Warm paths from the LinkedIn file and CSV only (never Google, no Californian named, a locked company described), and the connector setting an alert's triggers and how often through the app's plan gate. In process, on a made-up seed.
+run known npx tsx scripts/test-known.mts
+# Workflows (Stage 7b, Beta, RN_WORKFLOWS, lib/workflows): a run's estimate equals what it spends, auto-spend by default, the warning once, the cap that stops and asks (yes runs, no doesn't), Merlin's daily caps, the workflow's name on every ledger line, notes as drafts only, never a locked company or a Californian named, the flag off running nothing, the plan gates, reminders, a signed proposal's Evidence Bank draft, export and purge. In process, on a made-up seed.
+run workflows npx tsx scripts/test-workflows.mts
+# A call ends (lib/calls): a fake Granola MCP server, a fake Fathom API and a fake AI endpoint, in process.
+run call-triggers npx tsx scripts/test-call-triggers.mts
+# Workflows v2 (RN_WORKFLOWS_V2, lib/workflows/graph.ts, graphRun.ts, v2.ts): off is a 404 and today's engine as before; every recipe converts losslessly and runs with the same results; save refuses a send without a tap and a second trigger; the credit quote, the cap and the daily limit; branches; Ask me and Approve, then send; Retry; test mode; describe-to-build; a wait carried on by a second process. In process, on a made-up seed.
+run workflows2 npx tsx scripts/test-workflows2.mts
+# My signal engine (RN_SIGNALS, lib/signals, scripts/test-signals.mts): My signals saved and cleaned (the presets, each kind's switch and fresh days), the rules (the fit band, at least N signals, freshness, only where I have a way in, my clients, the pipeline past To reach out, hidden companies, Not now and Not a fit), locked companies described and never named in the list, the API and the workflow's bell and email lines, "A company enters my Act now list" once per entry and again only after it left and a new signal brought it back, the Monday summary, the switch off (a 404, nothing changes) and optin (admins only), plan gating, export and purge. In process, on a made-up seed.
+run signals npx tsx scripts/test-signals.mts
+# Workflow approval and outbox safety (lib/workflows/graphRun.ts, lib/send): the waiting state written before the member is told, and told once per run and step (a second pass sends no second email or bell line); one outbox note per key whatever its status; an expired approval refused at the tap itself; waiting runs never trimmed by the run history's limits; with sending off, told of a draft only when there is one; with Merlin's AI off, an AI write step never queues its instruction; nothing sent without the tap under retries and concurrent passes. In process.
+run wfsafe npx tsx scripts/test-wfsafe.mts
+# The new design's Work and Community pages (RN_UI3, app/post/ui3/work): the flag off changes nothing, each page registered, plan gates, Simple workflows on the real engine (the approval, the enforced monthly limit, a test spends and sends nothing), the pipeline money, the copy.
+run ui3work npx tsx scripts/test-ui3-work.mts
+# Workflows, the wf3 pass (scripts/test-wf3.mts): the Simple-mode audit's defects (a template's gate, Find their email in the note's To, Undo stops the follow-through, a refusal at the tap in plain words), Approve and send from the run (the exact note, one tap, 30 seconds to undo, once, Gmail not connected, sending off), the four new templates on the real engine, the one-minute call look and its pace, the canvas's pan and zoom, a run's timeline. In process, a fake Gmail.
+run wf3 npx tsx scripts/test-wf3.mts
+# The invite loop: the inviter told once when a friend joins (app, email, Slack), never the friend's email, and the invitee's onboarding line, on a made-up seed with fetch replaced.
+run invites npx tsx scripts/test-invites.mts
+# Growing through members (scripts/test-peergrow.mts): the 3-a-week cap and its exemptions, the invite as a favor (7 days, one reminder, closed on day 8), invite the fractionals you know (fractionals only, 50 a day), you already know each other (mutual only, no reason no message), the map's counts; rel18: a locked company's email and phone read Opens with the company alone, the weekly email's one map line (the tile's counts, only when something is new), every growth email's compact pine header, the stop cold pitching story, and Sent with Merlin (its tagged link on proposals, contracts and signed copies, the Close switch, Admin Health's visits and sign-ups). Made-up seed, fetch replaced. In process.
+run peergrow npx tsx scripts/test-peergrow.mts
+# Warm paths, one number in three layers (scripts/test-warmpaths.mts, rel20): the map, Home's tile, the weekly email and Ways in agree; a contact not on Merlin is layer 1; joining and linking moves a company to layer 2 and ranks it higher; layer 3 only from a linked fractional who turned it on, never who; Free sees layer 3 companies described, not named; the invite nudge keeps the daily room and the 3-a-week cap; no write when nothing changed. Made-up seed, fetch replaced. In process.
+run warmpaths npx tsx scripts/test-warmpaths.mts
+# Invites and referrals as a contract (scripts/test-referrals.mts): the join through an invite link and its email through a fake mailer, the joiner linked to the inviter, the inviter's email once, the bonus once (replay, double sign-up and self-invite pay nothing extra), REFERRAL_LIMIT, and credits only, never Pro. In process.
+run referrals npx tsx scripts/test-referrals.mts
+# Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
+run connections npx tsx scripts/test-connections.mts
+run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
+# The heap crash under a burst (scripts/test-load-burst.mts): the browser guard (3 retries with backoff, one read in flight per address, a 30 s timeout, held while failing or hidden), logo lookups against a hanging site (short timeout, misses kept, few sockets), then a server capped at 640 MB on a made-up seed: cold reads under 3 s, Home's first byte under 1 s and its download under 1.5 MB, 30 at once of each ways-in read while another member writes (worked out once, under 3 s), table, workflows, activity and logo bursts, memory under 900 MB and no crash.
+run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
+# Speed and loading, the owner audit of 2026-12-10 (scripts/test-loading.mts), in Chromium on its own server and a made-up seed: on a full load of Home, Crystal Ball, Find, Target Companies, Warm Paths and People no address is asked for twice and the whole table once; a reload brings the table back without its body (304) and never another member's; Crystal Ball draws before the whole table; 20 times from a company page to Target Companies with a tap while it loads, the loader never over 5 s, and a hidden tab's loader ends or offers Try again; no empty state or old count before a list's answer; another range on Crystal Ball keeps the page; one loading look, the sidebar's badge held on a reload, logo tiles with initials; one layout from the first draw (My Network with Your map above its four cards from the start, Home's map tile in its place in bones).
+run loading env LOADING_PORT="$PORT" npx tsx scripts/test-loading.mts
+# The speed fixes of 2026-12-09 (scripts/test-slow.mts): slow work said in the log by name and number only (lib/slow.ts), a build or a read under way joined across somebody else's change and never across the member's own, names read once.
+run slow npx tsx scripts/test-slow.mts
+# A save never holds the one thread for long (scripts/test-save.mts): the copy and the JSON of a state of production's size (about 14 MB) made in slices (lib/stateCopy.ts) and equal to the built-ins', the thread never held longer than about 150 ms by a save, 130 changes at once all landing in order with a failed one refused alone, the state file whole valid JSON whenever it is read, and every waiting change saved when the process is told to stop. In process.
+run save npx tsx scripts/test-save.mts
+# rel19 (scripts/test-paging.mts): Target Companies paged from the server, 50 rows at a time (every tab, tile, quick filter and a search in the page's own order, none twice or missing, the counts over every company, each company exactly as the full view sends it, n capped at TARGETS_ROWS_MAX, 401 signed out), ?first=1&from=50, the full view's ETag and 304, /api/paths in brotli and gzip with the same JSON and Warm paths' rows trimmed, and the server-error alert (50 answers, more than 2%, a full 5 minutes, once an hour, top 3 paths, no real email) and Health's count.
+run paging env PAGING_PORT="$PORT" npx tsx scripts/test-paging.mts
+# The backup restore drill (scripts/test-restore-drill.mts, docs/RESTORE-RUNBOOK.md): a state built through the app, its daily snapshot and its off-site copy (SigV4 checked by a fake S3 on 127.0.0.1), restored from a cut-short and a deleted intel.json, from the off-site object (as a backup and as intel.restore.json), and from the admin export, every count exact, no upload over today's copy after a restore; gzipped snapshots (old .json ones still restore, 14 days across both); uploaded files to the bucket once each and back (restoreFiles), a deleted account's copies deleted (the only DELETEs); the admin's storage report and the once-a-day disk warning.
+run restore-drill npx tsx scripts/test-restore-drill.mts
+# [ux ws3] One nudge at a time (app/post/nudges.ts): which one shows, its words, and two toasts from one action as one sentence.
+run nudges npx tsx scripts/test-nudges.mts
+# The way around (app/post/navModel.ts, Sidebar.tsx): every page one link away, one item on and the right one, admin-only items for admins, the counts the table's own (place.ts placeRows), Home's search by page name. In process, on a made-up seed.
+run nav npx tsx scripts/test-nav.mts
+# The new design (RN_UI3, lib/ui3.ts, app/post/ui3): off sends nothing and keeps every place, optin for admins only, on for everyone with the new shell; Saved and Hidden; the seven-trait fit; scoped styles; no em dashes, AI words or percentages in its copy. In process.
+run ui3 npx tsx scripts/test-ui3.mts
+# The page layout audit (scripts/test-layout.mts, 2026-12-07): three page templates (Home, list, record), one top bar whose breadcrumbs follow the menu, one loading, empty and error state with Try again, six type sizes and 8px spacing, Find and Contracts in the menu, one main button and one credit offer per row, Watch confirms, the Step banner on Home only, one company page, Send for signature waits, Remove this seat guarded; then in Chromium at 1440 and 390 on made-up data: no sideways scroll, templates, type sizes, headings on one line, nothing over an avatar on My Network.
+run layout env LAYOUT_PORT="$PORT" npx tsx scripts/test-layout.mts
+# A held selection never breaks a page (scripts/test-stale-select.mts, release review 2026-12-11): in Chromium on its own server and a made-up seed, Crystal Ball with a real company opened, then 7 days, Today, rapid switching and browser Back, and the same after a row picked in Table and tuning, with no render exception and the sidebar on screen; a page that breaks shows its error inside the page with the sidebar still working and Try again; Proposals' tab and Contracts' filter kept through another page and Back, from the address.
+run stale-select env STALE_PORT="$PORT" npx tsx scripts/test-stale-select.mts
+# The owner audit's app shell (scripts/test-shell-audit.mts, 2026-12-03): sidebar clicks draw in place with no table download, nav and bell counts from one source that hold still, the loading frame in the app's own look, one name per page (Target Companies, Workflows at ?p=workflows), breadcrumbs that drop a parent whole, the sidebar the same on every page, Coming soon under one line. In process.
+run shell-audit npx tsx scripts/test-shell-audit.mts
+# The "A familiar way in" brand (RN_SKIN, lib/skin.ts, app/landing/skin, app/post/ui3/skin.css): off changes nothing (no Me.skin, no live.skin, no cookie, today's Landing, no data-skin), optin for admins in the app and a /?skin=1 preview of the landing page, on for everyone; the new landing page with both join forms, Sign in, the beta link's panel and prices (betaLine), pricing by the rules (14-day trial, Pro only while Close is hidden, monthly first), the questions, Works with and the view's own counts; the brand's tokens and fonts, every rule scoped; no em dashes, AI words, LinkedIn or invented percentages. A made-up seed in process, then against a server started with RN_SKIN=1.
+RN_SKIN=1 serve skin npx tsx scripts/test-skin.mts
+# The owner audit of 2026-12-03, homepage and sign-up (scripts/test-audit-signup.mts): the hero fills the first screen with Works with at its foot and two columns to 900px, chapter 06 is Contracts and the story names no made-up price or count, the plans' differing rows with Coming soon on one line and the trial's 40 a day beside Pro's none, one join label, a solid header button, one title, the code above the link in the emails, Welcome back for a returning email, and the waiting screen signing itself in (the laptop follows the phone only on its Yes) through the route with a fake mail API. In process.
+run audit-signup npx tsx scripts/test-audit-signup.mts
+# The new design's people and give-to-get (scripts/test-ux4.mts): RN_CLAY off, 1 and optin (admins only; everyone else gets exactly what off answers, nothing sent to Clay); the shared person card's payload by plan and rule (a locked company described never named, name and title one purchase, email and phone 1 credit after the name, Find with Clay never in California, outside the US or at a company Merlin can't place, Message on Merlin or a drafted note, never sent by itself); the "Add · +1 credit" chips only where the server pays (+1, credit after it's checked at a company where the member's own seat waits, none past the cap or the pick-list limit, two a row at most); paid confirmations (a fact another member added pays its first 3 confirmers 1 credit each, then shows Verified <month year>; your own fact refused; one per member each time it is open; 12 months on it opens for one paid re-verification; the cap and the pending rule hold; Confirm · +1 chips only where it pays; the words on the credits page, FAQ, Terms, onboarding and the connector); a fact proven wrong takes back confirmation credits paid in the last 90 days (89 taken, 91 kept), never below 0, with a ledger line and a bell note, once). In process, on a made-up seed.
+run ux4 npx tsx scripts/test-ux4.mts
+# The company page's Intelligence view against its full record (scripts/test-company-intel.mts): the same people on both (Merlin's records and the member's own contacts there with no record), each person actionable (card, email, phone, public profile, Enrich, Draft a note), past fractionals as a way in ("Talk to <name>, who was their fractional CTO until 2026") by the name rules (a United States seat's public name, never a Californian, a Free member's locked company described and its holders never named, never their own seat or a current fractional in their function), who decides and who the role reports to, the no-path state's art and three steps, and the page's words. In process, on a made-up seed.
+run cointel npx tsx scripts/test-company-intel.mts
+# Add them for someone the member already sees (scripts/test-add-confirm.mts): the confirm sheet's prefill (name, title, Decides as Decision maker, their own profile link), an email found with the member's Clay never prefilled, never in the request and never in shared state (typed back in, refused), their Google contacts' email prefilled and labeled, the credit total by the day's cap, already on Merlin only the missing facts as fills on that record, and every entry point. In process, on a made-up seed.
+run addconfirm npx tsx scripts/test-add-confirm.mts
+# The earn buttons (scripts/test-earn-buttons.mts, owner 2026-12-05 "the add credit are ugly"): every button that earns a credit is one button in the app's box, a quiet lime wash with a hairline and a small flat credit coin read from its own words (+1, +3, a hollow pending +1, none when it earns nothing), never filled lime, 44 tall, wrapping on a phone, tone shifts for hover and press, and a ring; the add-confirm sheet's +1 per row and the add form's +1 are the same coin. In process.
+run earn-buttons npx tsx scripts/test-earn-buttons.mts
+# The people to target and every Open in Gmail (scripts/test-people.mts): the company page's warm paths in (people the member knows, fellow fractionals who held seats there) and direct paths in (who decides, the hiring leader, who the role reports to) in both views; the person view's tenure line (a start date on file, else "Start date not on file") and why they matter; the three contact states with their one action (You have their email; On Merlin: unlock it; Not on Merlin yet: Enrich with Clay, Connect Clay in Settings, never in California, outside the US or with no HQ on file, Clay needs the website; Phone not on file); every Open in Gmail only with an address and always to, su and body, "No email on file for <first name>" otherwise with Copy note; Clay email only. Pure and source checks, made-up people.
+run people npx tsx scripts/test-people.mts
+# Owner beta feedback on My Network, Warm Paths and sheets (scripts/test-netw-beta.mts): every sheet centered above phone width, Warm Paths' source line and See all N with a fresh read on return, Every way in's Open free and plan line, who to write to by the member's function (CMO, never CTO, for Marketing), My Network's exact counts, names from a page without stray quotes. Pure and source checks.
+run netw-beta npx tsx scripts/test-netw-beta.mts
+# Fresh-eyes fixes, truth and consistency (scripts/test-fresh-a.mts): what Google added counted one way and said the same on Home, Settings, Warm Paths and My Network; Google as contacts and calendar, never mail; one line for a locked email; the trial's toast and set-up say emails and phones cost a credit and name no other plan; a named locked company; Merlin's own research as the one source name; See email, headquarters, a 2 of 2 fit, the fix chip, one fit count, the join page's promise. Pure and source checks.
+run fresh-a npx tsx scripts/test-fresh-a.mts
+# Phase 3b (scripts/test-phase3b.mts): Warm Paths shows past fractionals as ways in before any import (at companies that fit the ideal client, by the name rules: a United States seat's public name, never a Californian, never the member's own seat or a current fractional in their function, a Free member's locked company described and nobody named), with the import invitation kept below; one drafted note per person shared by Warm Paths, the company page and the person card (kept per member per person, private, never exported, purged with the account, never sent by itself); onboarding's Not now at every step (nothing assumed, the answers kept, Finish setting up on Home). In process, on a made-up seed.
+run phase3b npx tsx scripts/test-phase3b.mts
+# The ideal client that learns and the richer fit (lib/idealClient.ts): learning from the member's own clients as of then, removals remembered, what they chose untouched, own clients never scored, a fact not on file never a miss, B2C matches D2C, an older ideal client loads, Sells to and Customer size, onboarding's picks, the connector.
+run icpfit npx tsx scripts/test-icpfit.mts
+# Click a column header to sort (scripts/test-sort.mts): text A to Z, numbers and money high to low, dates newest first, a second click reverses, blanks and locks last both ways, stable, never by a hidden value, and every listed table uses the shared header. In process.
+run sort npx tsx scripts/test-sort.mts
+# The QA fixes (scripts/test-qafix.mts): names that are a greeting or a page's words refused and hidden (and scripts/clean-bad-names.mjs on a copy), odd company names for review, outcomes counted only for stages that happened, no logo a 204, an unlock already done elsewhere a calm notice, Home's Crystal Ball line, ?sig= clamped; then in Chromium as a Pixel 7 on its own server: Back closes the sheet on top and keeps what was typed, its X never pops twice, a long search, logos, a used sign-in link, ?sig=2099-12-31.
+run qafix env QAFIX_PORT="$PORT" npx tsx scripts/test-qafix.mts
+# The QA fixes, batch B (scripts/test-qafixb.mts): Undo an unlock and the question before a spend, Unlock and send, Hide my name on my seats, the words (who sees a name, the free opens, PRO_STORY, plain words for a 500, the proposal's labelled blanks, Draft it's signer); then in Chromium at 1440 and as an iPhone 13: the top search keeps every letter and Add never opens, the price at rest, Undo, the full table failing then Try again, Fractionals at 1024, 44px targets.
+run qafixb env QAFIXB_PORT="$PORT" npx tsx scripts/test-qafixb.mts
+# The QA fixes, batch 6U (scripts/test-qa6u.mts): the plan by name everywhere (Free, Pro, Close, Close trial: billing page, thanks, sidebar, renewal and trial emails, the credit history, the month's credits on a yearly plan), Home's trial card, one balance on the table, Unlock and send asks once, where a claimed seat was found, You've messaged, locked sites as dots; then in Chromium: the record modal at 768 with focus back, onboarding's chips by arrow keys, Fractionals at 768, 44px on touch.
+run qa6u env QA6U_PORT="$PORT" npx tsx scripts/test-qa6u.mts
+# The QA fixes, round 3 (scripts/test-qafix3.mts; the billing ones are in test-billing): the person card above its scrim with its own sections and Open the company for a locked person, facts held for a company the member added never counted as credits to earn (the wall, Home, onboarding, Your seats, the weekly email), a locked company's About locked whole and described by its free facts, one count of fits your ideal client everywhere. In process.
+run qafix3 npx tsx scripts/test-qafix3.mts
+# 20 members acting at once on their own server: every answer carries the member's numbers and the table version, no server errors, at most one table a minute each.
+# Journeys end to end in Chromium (scripts/test-journey.mjs), on a made-up seed and a starting state made for them (Free, Pro,
+# Close, Close trial, and Sales, Finance and Marketing personas), with the new design and its work pages on, billing live
+# against a fake Stripe, and email, Gmail and Google against the fakes the script serves on PORT+50: a saved view's alert,
+# a company unlock, an intro approved and sent once, pipeline to proposal to signature to Won, a workflow from a template,
+# the reviewer's routes and personas, every primary page at 337, 779 and 1363 px, the keyboard, and axe-core. Screenshots
+# and accessibility snapshots go to JOURNEY_OUT (default: a temporary folder the suite prints).
+JSEED="${SERVE_SEED:-$TMP/journey-seed.json}"
+[ -n "${SERVE_SEED:-}" ] || node scripts/make-test-seed.mjs "$JSEED" > /dev/null
+node scripts/test-journey.mjs --state "$JSEED" "$TMP/journey-state.json" > /dev/null
+JMOCK=$((PORT + 50))
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" JOURNEY_MOCK="$JMOCK" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=journey-id-secret RN_SCHEDULER=0 \
+  RN_UI3=on RN_WORKFLOWS=1 RN_WORKFLOWS_V2=optin RN_PROPOSALS2=1 RN_CONTRACTS2=1 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_journey_made_up STRIPE_WEBHOOK_SECRET=whsec_journey_made_up STRIPE_API_URL="http://127.0.0.1:$JMOCK/stripe" \
+  STRIPE_PRICE_MONTH=price_j_m STRIPE_PRICE_YEAR=price_j_y STRIPE_PRICE_CLOSE_MONTH=price_j_cm STRIPE_PRICE_CLOSE_YEAR=price_j_cy STRIPE_PRICE_TOPUP=price_j_top STRIPE_PRICE_AIPACK=price_j_ai \
+  RESEND_API_KEY=re_journey_made_up RN_EMAIL_FROM="Merlin <post@example.com>" RN_EMAIL_API_URL="http://127.0.0.1:$JMOCK/fake-email" \
+  RN_GOOGLE=1 RN_SEND=1 GOOGLE_CLIENT_ID=journey-client.apps.example GOOGLE_CLIENT_SECRET=journey-secret-made-up RN_GOOGLE_API_TEST="http://127.0.0.1:$JMOCK/google" \
+  serve journey node scripts/test-journey.mjs
+
+# Phase 2 quality in Chromium (scripts/test-quality.mts) on the journey's made-up seed and state, RN_SKIN=1 and RN_UI3=on: one toast at a
+# time from one live region, the deal's note textarea and its counter, Add a deal's inline value error and options, 44px targets on Pipeline
+# and Workflows, Target Companies as a table, no /api/workflows2 while v2 is off, a 429 keeping the shell and trying again, no sideways
+# scroll at 375, onboarding's link check, account menu, Not now and the deep link kept.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve quality env QUALITY_TOKEN=tok-ci-qa60-cffh0000 QUALITY_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-quality.mts
+
+# The top bar's search under stress (scripts/test-search-stress.mts, QA pass 2026-12-05, fixed 2026-12-06), in process and on the journey's
+# made-up seed and state with billing on (Free, Pro, Close and the trial as they are): a website and a LinkedIn company link in every form,
+# accents, a typo, pages and actions, a state by name, the best match first, typing that spends no lookups, a refused lookup said in the
+# box, nothing locked named or sent on Free, the exact lookup's forms, and 20 members loading the table at once.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_search_made_up STRIPE_WEBHOOK_SECRET=whsec_search_made_up \
+  STRIPE_PRICE_MONTH=price_s_m STRIPE_PRICE_YEAR=price_s_y STRIPE_PRICE_CLOSE_MONTH=price_s_cm STRIPE_PRICE_CLOSE_YEAR=price_s_cy STRIPE_PRICE_TOPUP=price_s_top STRIPE_PRICE_AIPACK=price_s_ai \
+  serve search-stress npx tsx scripts/test-search-stress.mts
+
+# The community screens against the quality bar (scripts/test-community-bar.mts, audit 2026-12-04), in Chromium at 1440 and 390 on the
+# journey's made-up seed and state: Esc with nothing open stays on the page and closes Your card and How credits work, How credits work
+# shown whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
+# contacts, the invite's honest credit line, and the person invited seeing who invited them on the first visit.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve community-bar env COMMUNITY_TOKEN=tok-ci-qa60-cffh0000 npx tsx scripts/test-community-bar.mts
+# Fresh-eyes flow fixes (scripts/test-fresh-b.mts): Draft a note opens the note or says why with the one fix, Warm Paths before an import, the intro ask to a past fractional, the invite sheet's email field, the header HQ and the Full record's ⋯, the journey's first step on Home, the strip's hide button, Join free. In process, then in a browser at 1440 and on an iPhone 13.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve fresh-b env FRESH_TRIAL=tok-ci-qa63-cxre0000 FRESH_FREE=tok-ci-qa60-cffh0000 npx tsx scripts/test-fresh-b.mts
+# Trust at the moment of decision (scripts/test-trustfix.mts, outside audit 2026-12-04), in process and in Chromium at 1440 and 390 on
+# the journey's made-up seed and state: a slow table never shows "0" or "No one matches" (People, Hiring now), the pipeline's summary and
+# cards on the member's own day across zones and midnight, People's scope and filters beside the count, How you know them before emails,
+# credit labels at the action matching the ledger after it, one credits pill, and Proposals' counts including the earlier-way drafts.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_PROPOSALS2=1 RN_PROPOSALS3=on RN_CONTRACTS2=1 RN_WORKFLOWS=1 RN_SCHEDULER=0 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve trustfix npx tsx scripts/test-trustfix.mts
+# The public audit's bar (scripts/test-public-bar.mts) on the same seed with RN_SKIN=1: legal pages, /data, /remove, /claim and the
+# 404 in the Merlin brand (and the old look with no skin cookie), 44px phone header and footer targets, the hero's join error and the
+# picked onboarding chips at 4.5:1, the sign-in dialog's arch, a bad ?k= link's note, and onboarding's Back and Forward.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve public-bar env PUBLIC_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-public-bar.mts
+# The quality bar in Chromium (scripts/test-bar.mts, docs/QUALITY-BAR.md "How it's checked"): every public page and every page in the
+# signed-in navigation, for Free, Pro, the trial and a member not set up yet, at 1440 and 390, on the journey's made-up seed and state with
+# the brand, the new design and billing on. Fails on console, page and hydration errors, failed requests, broken images, internal links
+# that 404, sideways scroll, the copy rules (scripts/copyRules.mts), a button outside the one system or off its sizes, a font outside the
+# brand's, an empty state with no button, a phone target under 44, words cut off and controls drawn over each other.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve bar npx tsx scripts/test-bar.mts
+# Every overlay on one system (scripts/test-overlays.mts; owner's QA, Dec 2026, UX-1, UX-3, UX-16): at 1350 by 896 as the trial member it
+# presses one of each kind of button on every page in the navigation, the gear's pages, a company page and the settings sections, and for
+# each dialog, drawer, menu, popover and panel that opens checks it is on the shared layer (app/ui/layer.tsx), takes focus, keeps Tab
+# inside while it is modal, closes on Escape and hands focus back. Then by name: Find's panels, the Seats Tools panel, the pipeline's
+# deal drawer and the proposal editor (Escape closes a menu and never leaves the editor).
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_PROPOSALS2=1 RN_PROPOSALS3=on RN_CONTRACTS2=1 RN_WORKFLOWS=1 RN_WORKFLOWS_V2=on RN_SCHEDULER=0 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve overlays npx tsx scripts/test-overlays.mts
+# Short cards (scripts/test-short-cards.mts, CLAUDE.md "Every interaction is easy, simple, foolproof and beautiful"; owner, Dec 6, 2026):
+# the main member screens for Free, the trial and Pro, at 390 and 1440, on the same made-up seed and state as the bar. Fails on a card
+# with more than one supporting line, a supporting line over 12 words, a sentence twice on one screen, or a "What this page is for" banner.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve short-cards npx tsx scripts/test-short-cards.mts
+
+# Five personas walk the value loop in Chromium (scripts/test-personas.mjs), at 1440 px and on an iPhone 13, on the journey's made-up
+# seed and a state made for them, the new brand and design on, billing live against a fake Stripe, email and Google against the fakes
+# it serves on PORT+51: a new CMO joins from the homepage and opens a target (then on Free spends 2 credits and earns 1 back), a trial
+# CFO imports a connections file and drafts a note (nothing sent without a tap), a Pro RevOps member back after a week (alert, open
+# roles, a pipeline move), a Close member's proposal from a deal up to Send and the Evidence Bank, a contributor's seat, rate and
+# confirmation with the benchmark floors. A dead end or an error fails it. Taps and seconds to first value, every finding and a
+# score per persona go to PERSONA_OUT/findings.json with the screenshots (default: a folder under the logs).
+PSTATE="$TMP/persona-state.json"
+node scripts/test-personas.mjs --state "$JSEED" "$PSTATE" > /dev/null
+PMOCK=$((PORT + 51))
+SERVE_SEED="$JSEED" SERVE_STATE="$PSTATE" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=journey-id-secret RN_SCHEDULER=0 \
+  RN_SKIN=1 RN_UI3=on RN_WORKFLOWS=1 RN_WORKFLOWS_V2=optin RN_PROPOSALS2=1 RN_CONTRACTS2=1 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_persona_made_up STRIPE_WEBHOOK_SECRET=whsec_persona_made_up STRIPE_API_URL="http://127.0.0.1:$PMOCK/stripe" \
+  STRIPE_PRICE_MONTH=price_p_m STRIPE_PRICE_YEAR=price_p_y STRIPE_PRICE_CLOSE_MONTH=price_p_cm STRIPE_PRICE_CLOSE_YEAR=price_p_cy STRIPE_PRICE_TOPUP=price_p_top STRIPE_PRICE_AIPACK=price_p_ai \
+  RESEND_API_KEY=re_persona_made_up RN_EMAIL_FROM="Merlin <post@example.com>" RN_EMAIL_API_URL="http://127.0.0.1:$PMOCK/fake-email" \
+  RN_GOOGLE=1 RN_SEND=1 GOOGLE_CLIENT_ID=persona-client.apps.example GOOGLE_CLIENT_SECRET=persona-secret-made-up RN_GOOGLE_API_TEST="http://127.0.0.1:$PMOCK/google" \
+  serve personas env PERSONA_MOCK="$PMOCK" PERSONA_OUT="${PERSONA_OUT:-$TMP/personas}" node scripts/test-personas.mjs
+
+# Fresh-eyes capture (scripts/fresh-eyes.mjs, docs/fresh-eyes.md), a smoke check only: each goal in scripts/fresh-eyes/goals walks
+# the app as a newcomer would, at 1440 px and on an iPhone 13, on the journey's made-up seed and state with the goals' members added,
+# and writes every step's screenshot, visible text, buttons and the reason for each press. It fails only when the capture itself breaks
+# or a walk writes nothing; a member getting stuck is for the judge (people or agents with docs/fresh-eyes.md), never judged here.
+FSTATE="$TMP/fresh-state.json"
+cp "$TMP/journey-state.json" "$FSTATE"
+node scripts/fresh-eyes.mjs --state "$JSEED" "$FSTATE" > /dev/null
+FMOCK=$((PORT + 52))
+SERVE_SEED="$JSEED" SERVE_STATE="$FSTATE" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=fresh-id-secret RN_SCHEDULER=0 RN_SKIN=1 RN_UI3=on \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_fresh_made_up STRIPE_WEBHOOK_SECRET=whsec_fresh_made_up STRIPE_API_URL="http://127.0.0.1:$FMOCK/stripe" \
+  STRIPE_PRICE_MONTH=price_f_m STRIPE_PRICE_YEAR=price_f_y STRIPE_PRICE_CLOSE_MONTH=price_f_cm STRIPE_PRICE_CLOSE_YEAR=price_f_cy STRIPE_PRICE_TOPUP=price_f_top STRIPE_PRICE_AIPACK=price_f_ai \
+  RESEND_API_KEY=re_fresh_made_up RN_EMAIL_FROM="Merlin <post@example.com>" RN_EMAIL_API_URL="http://127.0.0.1:$FMOCK/fake-email" \
+  RN_GOOGLE=1 GOOGLE_CLIENT_ID=fresh.apps.example GOOGLE_CLIENT_SECRET=fresh-made-up RN_GOOGLE_API_TEST="http://127.0.0.1:$FMOCK/google" \
+  serve fresh-eyes env FRESH_MOCK="$FMOCK" FRESH_OUT="${FRESH_OUT:-$TMP/fresh-eyes}" node scripts/fresh-eyes.mjs
+
+# Six in-process suites that existed but never ran here (so never in CI): the California rule everywhere a person
+# shows (lib/california.ts), Ask Merlin as rules (lib/ask.ts), the company page and private notes, Lookalikes, who
+# you know from each source (lib/paths), and the table workbench's one quote, one confirm.
+run california npx tsx scripts/test-california.mts
+run ask npx tsx scripts/test-ask.mts
+run company-page npx tsx scripts/test-company-page.mts
+run lookalikes npx tsx scripts/test-lookalikes.mts
+run sources npx tsx scripts/test-sources.mts
+run workbench npx tsx scripts/test-workbench.mts
+# The owner's first-time audit, the app pages (scripts/test-audit-pages.mts): a recruiter posting is never a hiring signal and Target Companies sorts by fit first; My Network and Target Companies at a 1,040px laptop; My Network's empty list with no filter on; Warm Paths' one label a path and its loading picker; Rate benchmarks' heading and no Pro badge in the trial; Add from a list and Send for signature once; Workflows' names wrap; Fractionals' two tabs and How credits work. In process.
+run audit-pages npx tsx scripts/test-audit-pages.mts
+# The screen-by-screen audit of the find area (scripts/test-find-bar.mts): Find examples read in full, notes per plan, a company not opened yet described; People strip per plan; saved views name only live channels; Target Companies Watching tab, empty states with a button, one grid; Seats opens every seat, no Evidence call while Coming soon; Connect your network. In process.
+run find-bar npx tsx scripts/test-find-bar.mts
+# The shared fixes of the screen-by-screen audit (scripts/test-shared-bar.mts): every member email in the Merlin brand; a signing link that doesn't work says what to do, with a button; a wrong sign-in or signing step is an expected answer, never a failed request; a missing logo answers an image with a 1 by 1 picture; toasts off open panels' controls; Coming soon's breadcrumb and sidebar; Account, Workflows, Hiring now, Find, Crystal Ball and Target Companies fixes. In process.
+run shared-bar npx tsx scripts/test-shared-bar.mts
+# The security findings of the owner's QA audit of 2026-12-10 (scripts/test-sec.mts): what /api/table and 34 other reads carry for nobody, Free, the trial and Pro (no admin block, no sign-in token, nothing that names a locked company or a person there); every admin read, request and action refused for a member (403) and for nobody; the Content-Security-Policy, Permissions-Policy and opener headers on every answer and no policy violation on any page in Chromium; the sign-in cookie and the two flags a script may read; emailed links once and for 15 minutes; Sign out in both menus; the permanent link only after a confirm. A server of its own with a made-up seed, fake Stripe and a mail catcher.
+run sec env SEC_PORT="$PORT" npx tsx scripts/test-sec.mts
+# The copy and messaging fixes of the 2026-12-06 audit (scripts/test-copyfix.mts): one action set in one order on every company surface, Write your note in place on the pipeline, nothing sold that can't be bought (Close, proposal alerts, Contracts under More), one plan label per card, own Gmail only when connected, the price sentences. In process.
+run copyfix npx tsx scripts/test-copyfix.mts
+# The production audit's fixes (2026-12-07): test records, case words, titles, deal status, seat counts, quick wins.
+run quickwins npx tsx scripts/test-quickwins.mts
+# One number everywhere (scripts/test-counts.mts): people you know, warm paths, companies hiring and seats are one count each (lib/counts.ts) on every endpoint, page and the connector; Act now keeps Strong fits or the top 10; every credit rule sentence reads lib/priceWords.ts. In process.
+run counts npx tsx scripts/test-counts.mts
+# One member, every page, the same numbers, in Chromium (scripts/test-numbers.mts, QA audit DATA-1, DATA-6, FUNC-6): people you know, warm paths, steps done, the trial's end in the member's time zone, credits, Seats, Hiring now's view tabs, and every Target Companies tab with every quick filter. A made-up world (scripts/numbers-world.mts) and a server of its own.
+run numbers env NUMBERS_PORT="$PORT" npx tsx scripts/test-numbers.mts
+# Actions that mislead or cannot finish (scripts/test-func.mts, QA audit FUNC-1 to FUNC-5, FUNC-7, FUNC-8, FUNC-10 to FUNC-12, DATA-2, DATA-3, DATA-4, DATA-9): a draft with blanks is never sent, downloaded or called ready; a note's claims map to the record and one function decides the way in; warm, known and cold paths; one fit wording and no "strong" under 5 of 9; no entry-level jobs in Hiring now; the member's function and ideal client lead Find and My Network; the rate chart, the timeline's marks and the small wiring. A made-up world (scripts/func-world.mts), the rules in process and the pages in Chromium on a server of its own.
+run func env FUNC_PORT="$PORT" npx tsx scripts/test-func.mts
+
+run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
+
+echo
+SECS=$((($(date +%s%N) - T0) / 1000000000))
+SUMMARY="$(node scripts/test-summary.mjs "$TMP" "$SECS" 2> /dev/null || echo '{"error":"scripts/test-summary.mjs failed"}')"
+if [ -n "${SUMMARY_JSON:-}" ]; then printf '%s\n' "$SUMMARY" > "$SUMMARY_JSON"; fi
+if [ "$fails" -eq 0 ]; then
+  [ -z "${LOG_DIR:-}" ] && rm -rf "$TMP"
+  echo "Every suite passed."
+else
+  echo "$fails failed. Logs are in $TMP"
+fi
+echo "SUMMARY_JSON $SUMMARY"
+exit "$fails"

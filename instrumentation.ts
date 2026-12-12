@@ -1,0 +1,66 @@
+/**
+ * Runs once when the server starts (Next.js instrumentation). With RN_RESTORE_FILES=1 it puts the
+ * uploaded files back from the backup bucket (lib/backup.ts restoreFiles). Starts the timer that runs the
+ * background jobs when they are due (lib/scheduler.ts), in the Node.js server only, never while
+ * `next build` runs, never on a test server unless it opts in (lib/schedule.ts schedulerShouldStart).
+ */
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // Server errors watched (lib/errorRate.ts): every page and API answer counted where it leaves the server, so a rate of
+  // 5xx past 2% for 5 minutes emails the admins. Production only, never while `next build` runs.
+  if (process.env.NEXT_PHASE !== "phase-production-build") {
+    const { errorAlertOn, noteAnswer } = await import("./lib/errorRate");
+    if (errorAlertOn()) await watchAnswers(noteAnswer);
+  }
+  // Billing switched on with Stripe half set up: said once in the log, by variable name (never a value). A warning, never a crash.
+  if (process.env.NEXT_PHASE !== "phase-production-build") {
+    try {
+      const { billingSetupGaps } = await import("./lib/plan");
+      const gaps = billingSetupGaps(process.env);
+      if (gaps.line) console.warn(gaps.line);
+    } catch {
+      /* a warning never stops the server starting */
+    }
+  }
+  // Putting the uploaded files back from the bucket after a lost volume (docs/RESTORE-RUNBOOK.md): set
+  // RN_RESTORE_FILES=1, restart, read the log's FILES RESTORED line, then remove the variable.
+  if (process.env.RN_RESTORE_FILES === "1" && process.env.NEXT_PHASE !== "phase-production-build") {
+    const [{ restoreFiles }, { DATA_DIR }] = await Promise.all([import("./lib/backup"), import("./lib/table")]);
+    void restoreFiles(DATA_DIR).catch((e) => console.error(`FILES NOT RESTORED: ${e instanceof Error ? e.message : String(e)}`));
+  }
+  const { schedulerShouldStart } = await import("./lib/schedule");
+  if (!schedulerShouldStart(process.env)) return;
+  const { startScheduler } = await import("./lib/scheduler");
+  startScheduler();
+}
+
+/**
+ * Count every answer the Node server sends: its `request` event, read once the answer finishes (its final status,
+ * whether a route returned it or a page threw). Patched once per process on the server's prototype, so the server
+ * `next start` made before this ran is watched too.
+ */
+async function watchAnswers(note: (url: string, status: number) => void) {
+  const http = await import("node:http");
+  const proto = http.Server.prototype as unknown as { emit: (event: string, ...args: unknown[]) => boolean; __merlinWatched?: boolean };
+  if (proto.__merlinWatched) return;
+  proto.__merlinWatched = true;
+  const emit = proto.emit;
+  proto.emit = function (this: unknown, event: string, ...args: unknown[]) {
+    if (event === "request") {
+      const req = args[0] as { url?: string } | undefined;
+      const res = args[1] as { statusCode?: number; once?: (e: string, f: () => void) => void } | undefined;
+      try {
+        res?.once?.("finish", () => {
+          try {
+            note(req?.url ?? "/", res.statusCode ?? 0);
+          } catch {
+            /* counting never breaks an answer */
+          }
+        });
+      } catch {
+        /* the same */
+      }
+    }
+    return emit.call(this, event, ...args);
+  };
+}

@@ -1,0 +1,872 @@
+"use client";
+
+import { PageShell } from "./frames";
+
+/**
+ * The company intelligence view in the new design (find-design/v5, Company): the name and its free
+ * facts, one primary action, and four answers at a glance (fit, need, who you know, how you get in),
+ * then who decides and everyone on file (the same people as the full record's People, each with
+ * their card, email, phone and public profile, Enrich and Draft a note: CompanyPeople.tsx), Fits
+ * your ideal client (the criteria on file, the buying signals apart, the closest past client), Need
+ * over time (the open role and every dated signal in the last six months), Who you know there (with
+ * the relationship band only where Merlin derives one), How you get in (Merlin's best routes, drawn,
+ * and the fractionals who held seats there; with no path, three next steps), and the fractional
+ * seats on file, current and past.
+ *
+ * Everything the record does today (unlocking with its quote, seats, people, ways in, open roles,
+ * notes and activity, the deal) is the "Full record" tab.
+ */
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import dynamic from "next/dynamic";
+import type { RadarRow } from "@/lib/radar/types";
+import { WARM_OPEN_WORDS, type RouteView } from "@/lib/paths/types";
+import { useApp } from "../shell/pages";
+import { useToast } from "../../ui/shared";
+import { useKnown } from "../network/usePaths";
+import { useWayIn } from "../network/useWays";
+import { likeParts, likeShared, shown, type CoInfo } from "../model";
+import { defaultSeeds, profileOf } from "../find/lookalikes";
+import { kindLabel, sigLine, sigWhen, strengthOf } from "../crystal/crystalModel";
+import { SIGNAL_FULL_DAYS } from "@/lib/radar/types";
+import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
+import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
+import { Ic } from "./icons";
+import { Av, Chip, CoLogo, FitRing, RelChip, RowMenu, Traits, Wait, type MenuItem } from "./parts";
+import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCount, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
+import { Graph, GraphLegend } from "./Graph";
+import { fundingOf } from "../company/sections/Funding";
+import { oppTitle } from "./Home";
+import { PassButton } from "../PeerSheets";
+import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
+import { clayTapWaiting } from "../clayClient";
+import { PersonBtn, PersonDraftSheet, cardCo, useClayBack, type PersonRef } from "./PersonCard";
+import { takeCompanyIntent } from "./companyIntent";
+import { usePipeline } from "../pipelineStore";
+import { EARN_WORDS, earnAmt, earnMark, earnOf } from "./personModel";
+import { useUi } from "../ui";
+import { LockedPair, lockedPairOn } from "../LockedPair";
+import { companyWayKind, coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
+import { WAY_IN_WORDS } from "@/lib/wayIn";
+import { CompanyNoteSheet, ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel, refOf } from "./CompanyPeople";
+import { seniorityOf } from "@/lib/seniority";
+import { ICP_FACT } from "@/lib/idealClient";
+import { FactTap } from "./FactTap";
+import { PeerSection } from "../company/sections/Record";
+import { HowThis } from "../HowThis";
+import { useShareCompany } from "./ShareButton";
+import { checkedWords } from "@/lib/provenance";
+import "./company.css";
+import { withCommas } from "@/lib/withCommas";
+
+/** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
+const FIT_HEAD = FITS_IDEAL;
+const NOT_SCORED = NOT_IN_FIT;
+
+const Record = dynamic(() => import("../company/CompanyPage").then((m) => m.CompanyPage), { ssr: false, loading: () => <Wait line="Loading the company" shape="record" /> });
+const SRC_WORDS: Record<string, string> = { google: "your Google contacts and calendar", messages: "your messages on Merlin", linkedin: "your LinkedIn file", csv: "your contacts file" };
+const DAY = 86_400_000;
+
+export function Ui3Company() {
+  const c = useApp();
+  const rec = c.record!;
+  const i = rec.info;
+  // Back from connecting Clay with a Clay tap waiting: down to the full record, where every person's email and phone are.
+  useEffect(() => {
+    if (clayTapWaiting()) setTimeout(toRecord, 400);
+  }, [i.c.id]);
+  // Opened from a list of companies: it sits under Target Companies. From another page (Crystal Ball, Warm Paths, Pipeline...): under that page.
+  const from = rec.crumbs.filter((x) => x.label !== "Home");
+  const pageCrumb = from.length === 1 && !/compan|ideal client|lookalike/i.test(from[0].label);
+  const crumbs = pageCrumb ? from : [{ label: "Explore" }, { label: "Target Companies", href: from[from.length - 1]?.href, go: rec.onClose }];
+  const api = useUi3Header();
+  useUi3Head(crumbs.length ? crumbs : [{ label: "Explore" }, { label: "Target Companies" }], coName(i));
+  // A locked company: See what opens it shows the offer (what opens, the price, Unlock) at the top of the record, then goes to it.
+  const [gateFor, setGateFor] = useState<string | null>(null);
+  const locked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);
+  const onRecord = () => {
+    if (!locked) return toRecord();
+    setGateFor(i.c.id);
+    setTimeout(() => (document.getElementById("co-gates") ?? document.getElementById("co-record"))?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+  };
+  return (
+    <>
+      <div className="u3 u3-cvtabs">
+        <button type="button" className="m-btn m-btn-ghost m-btn-sm cv-back" onClick={rec.onClose}>
+          <Ic n="back" />
+          {crumbs[crumbs.length - 1]?.label ?? "Back"}
+        </button>
+        {rec.pos && (
+          <span className="m-small u3-pos">
+            {rec.pos.n} of {rec.pos.of}
+            <button type="button" className="m-iconbtn sm plain" aria-label="Previous company" onClick={() => rec.onStep(-1)}>
+              <Ic n="back" />
+            </button>
+            <button type="button" className="m-iconbtn sm plain" aria-label="Next company" onClick={() => rec.onStep(1)}>
+              <Ic n="arrow" />
+            </button>
+          </span>
+        )}
+      </div>
+      {/* One company page: what Merlin knows first, then the full record (its facts, seats, ways in, roles, notes and deal) under it. Each person shows once, in People to target. */}
+      <Intel i={i} onRecord={onRecord}>
+        <Ui3HeaderCtx.Provider value={api ? { ...api, top: (h) => <>{h.hosts}</> } : null}>
+          <h2 className="lt-sec" id="co-record-h">Everything on file</h2>
+          <Record embedded gate={locked && gateFor === i.c.id} />
+        </Ui3HeaderCtx.Provider>
+      </Intel>
+    </>
+  );
+}
+
+/** Down to the full record on the company page. */
+function toRecord() {
+  document.getElementById("co-record")?.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; children?: React.ReactNode }) {
+  const c = useApp();
+  const me = c.me;
+  const id = i.c.id;
+  const toast = useToast();
+  const ui = useUi();
+  // Free, locked, fits the ideal client: the two choices sit right under the name.
+  const pair = lockedPairOn(me, !!ui.fitsLocked?.(id));
+  useClayBack();
+  const acts = useCoActs();
+  const t = useTargets();
+  const row = t.rows.find((r) => r.i.c.id === id);
+  const fit = row?.fit;
+  const role = row?.role ?? null;
+  const warm = isWarm(row?.warm) ? row!.warm : null;
+  const way = useWayIn(i.c.hidden ? null : id);
+  const routes: RouteView[] = useMemo(() => oneRoutePerTarget(way.data?.routes ?? []), [way.data]);
+  const best = routes[0] ?? null;
+  const [alt, setAlt] = useState(0);
+  const [traitsOpen, setTraitsOpen] = useState(false);
+  const known = useKnown().known;
+  // One list of the people here, the same as the full record's People (coIntel.ts coPeople).
+  const all = useMemo(() => coPeople(i, known?.people), [i, known]);
+  const people = useMemo(() => all.flatMap((x) => (x.k ? [x.k] : [])), [all]);
+  const fn = me.function && me.function !== "Other" ? me.function : null;
+  const ordered = useMemo(() => leadersFirst(all), [all]);
+  const report = useMemo(() => reportLine(all, fn, me.title ?? null, shown(i.c.cells.employees)), [all, fn, me.title, i.c.cells.employees]);
+  const seats = useMemo(() => seatsOf(i, fn), [i, fn]);
+  const radar: RadarRow | null = useMemo(() => [...(c.shell.radar.data?.rows ?? []), ...(c.legacy.homeProps.data?.rows ?? [])].find((r) => r.id === id) ?? null, [c.shell.radar.data, c.legacy.homeProps.data, id]);
+
+  // The closest past client: the member's own seats' companies, by traits shared.
+  const like = useMemo(() => {
+    let out: { name: string; same: number; of: number } | null = null;
+    for (const sid of defaultSeeds(c.infos, me)) {
+      if (sid === id) continue;
+      const s = c.byId.get(sid);
+      if (!s || s.c.hidden) continue;
+      const parts = likeParts(profileOf([s]));
+      if (!parts.traits.length) continue;
+      const same = likeShared(parts, { key: id, i }).length;
+      if (!out || same > out.same) out = { name: s.c.name, same, of: parts.traits.length };
+    }
+    return out;
+  }, [c.infos, c.byId, me, id, i]);
+
+  // Need over time: dated facts in the last six months.
+  const now = Date.now();
+  const events = useMemo(() => {
+    const ev: { at: string; t: string; s: string; hot: boolean }[] = [];
+    const add = (at: string | null | undefined, t: string, s: string) => {
+      if (!at) return;
+      const iso = at.length === 7 ? `${at}-01` : at.slice(0, 10);
+      const ms = Date.parse(`${iso}T12:00:00Z`);
+      if (!Number.isFinite(ms) || now - ms > 182 * DAY || ms > now + DAY) return;
+      ev.push({ at: iso, t, s, hot: now - ms < 14 * DAY });
+    };
+    // The seats and postings on file first, by the day each happened; Crystal Ball's signal about the same event (a hire
+    // that month, a role posted within the week) is the same dot, never drawn twice (acceptance F5).
+    const near = (a: string, b: string, days: number) => Math.abs(Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) <= days * DAY;
+    const kinds: { at: string; k: "role" | "hire" }[] = [];
+    for (const e of i.engs) {
+      const f = shown(e.cells.function);
+      if (e.opened || e.posted) {
+        const at = (e.posted ?? e.opened)!;
+        add(at, "Role posted", `${shown(e.cells.role) ?? "An open role"} · from the job posting`);
+        kinds.push({ at: at.length === 7 ? `${at}-01` : at.slice(0, 10), k: "role" });
+      }
+      const start = shown(e.cells.start);
+      if (start && !e.opened) {
+        add(start, f ? `Fractional ${f} started` : "A fractional seat started", "From seats on file");
+        kinds.push({ at: start.length === 7 ? `${start}-01` : start.slice(0, 10), k: "hire" });
+      }
+    }
+    // Raises from SEC filings, by the day each happened (Crystal Ball's funding signal is the same raise: drawn once).
+    const raised = i.c.funding?.raises ?? [];
+    for (const x of raised) add(x.on, `Raised ${x.amount}`, `${x.round ? `${x.round[0].toUpperCase()}${x.round.slice(1)} · ` : ""}from an ${x.source}`);
+    for (const g of radar?.sigs ?? []) {
+      const k = g.kind === "role" ? "role" : g.kind === "adjacent" || g.kind === "rehire" ? "hire" : null;
+      if (g.kind === "funding" && raised.length) continue;
+      if (k && g.at && kinds.some((x) => x.k === k && near(x.at, g.at!, k === "role" ? 10 : 31))) continue;
+      add(g.at, kindLabel(g.kind, fn), `${g.line.split(" · ")[0]} · from Crystal Ball`);
+    }
+    return ev.sort((a, b) => a.at.localeCompare(b.at)).slice(-6);
+  }, [radar, i, fn, now]);
+
+  const fund = fundingOf(i.c);
+  // Need reads Crystal Ball's own row for this company (one source, owner audit 2026-12-03): its strength, capped by how
+  // recent its signals are (lib/radar/types.ts bandByAge), so this page never says Quiet where Crystal Ball says Strong,
+  // or the other way round. Crystal Ball loaded with no row here: quiet. Not loaded yet: a dated fact from the last 30 days.
+  const radarDay = c.shell.radar.data?.today ?? new Date(now).toISOString().slice(0, 10);
+  const st = radar ? strengthOf(radar, radarDay) : null;
+  const sigWords = st ? `Likely: ${st.word}` : null;
+  const recentFact = !c.shell.radar.data && events.some((e) => now - Date.parse(`${e.at}T12:00:00Z`) <= SIGNAL_FULL_DAYS * DAY);
+  const need = role?.mine ? "Hiring now" : role ? "Hiring" : sigWords ?? (recentFact ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now");
+  // The headline names the company (never a bare "It"): a locked company with no shown name reads "This company".
+  const who = i.c.hidden && !i.c.shownName ? "This company" : coName(i);
+  const needHead = role?.mine
+    ? `${who} is hiring in your function now`
+    : role
+      ? `${who} is hiring now`
+      : st
+        ? st.word === "High"
+          ? `${who} is likely to hire soon`
+          : st.word === "Medium"
+            ? `${who} may hire soon`
+            : `An early sign ${who} may hire`
+        : recentFact
+          ? `An early sign ${who} may hire`
+          : `No sign ${who} is hiring yet`;
+  const firstSig = radar?.sigs?.[0] ?? null;
+  const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal yet";
+  const via = best?.nodes.find((n) => n.role === "person");
+  /** The route's first person is a fellow fractional on Merlin (not someone the member knows). */
+  const viaFellow = !!via && best?.src === "fellow";
+  // The fractionals who held seats here, as ways in: not one already on the route drawn.
+  const onRoute = new Set((best?.nodes ?? []).map((n) => nameKey(n.label)));
+  const sways = seatWays(seats).filter((w) => !w.s.name || !onRoute.has(nameKey(w.s.name)));
+  // The way in, by the one decision Home and Crystal Ball share (lib/wayIn.ts).
+  const wayKind = companyWayKind(best, sways.length);
+  const steps = noPathSteps(i, report);
+  // The way in is still on its way: the summary says so until it settles, never an interim answer that flips after load.
+  const wayWait = way.data === null && !way.off && !way.failed && !i.c.hidden;
+
+  const addPipe = async () => {
+    const res = await acts.addPipe(id);
+    pipeAddedToast(toast, res, { id, openCompany: c.openCompany, draft: () => openDraft() });
+  };
+  const ask = () => (setWarmFocus(id, true), c.openPage("warm"));
+  // The page's one Draft a note (owner beta notes 2026-12-04: the top button and the one lower down must do the same, and
+  // open the note at once): to the person a direct way in ends at when they are named, else who decides on file, else a
+  // note to whoever decides. The same sheet every other Draft a note to them opens.
+  const tail = best && best.between === 0 ? best.nodes[best.nodes.length - 1] ?? null : null;
+  const tailRef: PersonRef | null = tail && !tail.locked && !tail.company ? { companyId: id, label: tail.label, named: true, sub: tail.sub, how: [best!.chain] } : null;
+  const leaderRef = steps.draftTo ? refOf(i, steps.draftTo) : null;
+  const draftRef = tailRef ?? leaderRef;
+  const [noteTo, setNoteTo] = useState<PersonRef | "company" | null>(null);
+  const openDraft = () => setNoteTo(draftRef ?? "company");
+  /** The company is still locked for the member: its main button is See what opens it, and the tiles offer no move of their own. */
+  const tileLocked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);
+  // A note marked sent here already: the button says so and drafts the follow-up (Mark as sent answers with the pipeline, so this changes at once).
+  const sentHere = !!usePipeline(false).view?.entries.some((e) => e.company === id && !!e.dates.sent);
+  const draftFirst = draftRef?.named && draftRef.label ? draftRef.label.trim().split(/\s+/)[0] : null;
+  // Sent here by the journey on Home: "draft" opens the note at once, "email" goes to who decides, where their email is found.
+  const peopleRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!fit || i.c.hidden) return;
+    const k = takeCompanyIntent(id);
+    if (k === "draft") openDraft();
+    if (k === "email") requestAnimationFrame(() => peopleRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, !!fit]);
+  const size = shown(i.c.cells.employees);
+  const stage = shown(i.c.cells.revenue);
+  // Each fact once (F30): a locked company's line already carries its size and revenue.
+  const line = coLine(i);
+  const sub = [line, size && !line.includes(size) ? `${withCommas(size)} people` : null, stage && !line.includes(stage) ? stage : null].filter(Boolean).join(" · ");
+  const ind = shown(i.c.cells.industry);
+  // The same line as `sub`, fact by fact, each with the field it comes from (null: a region, not a fact to fix).
+  const hqV = shown(i.c.cells.hq);
+  const headFacts: { text: string; field: string | null }[] = [
+    ...line.split(" · ").filter(Boolean).map((t) => ({ text: t, field: t === ind ? "industry" : hqV && t === hqV.split(",")[0].trim() ? "hq" : null })),
+    ...(size && !line.includes(size) ? [{ text: `${withCommas(size)} people`, field: "employees" }] : []),
+    ...(stage && !line.includes(stage) ? [{ text: stage, field: "revenue" }] : []),
+  ];
+
+  // The next step toward breaking in, once the company is in the member's targets: an intro when someone stands in
+  // between, a word with the person they know when that person decides, else a note to who decides.
+  const next: { kind: "intro" | "talk" | "draft"; label: string } =
+    (best && best.between > 0) || (!best && warm)
+      ? { kind: "intro", label: "Request an intro" }
+      : best && best.src !== "direct"
+        ? { kind: "talk", label: role ? "Discuss opportunity" : RECONNECT_SAY }
+        : { kind: "draft", label: sentHere ? (draftFirst ? `Follow up with ${draftFirst}` : "Draft a follow-up") : draftFirst ? `Draft a note to ${draftFirst}` : "Draft a note" };
+  const inLime = !tileLocked && !!row?.inPipe;
+  const [referOpen, setReferOpen] = useState(false);
+  const shareLink = useShareCompany(id);
+  // Everything that is not the one lime button, in the one order (coActs.ts): Draft a note, Request an intro, Refer it;
+  // then Watch and Copy link. The lime button's own move is not repeated here.
+  const moreItems: MenuItem[] = [
+    ...(!tileLocked && !(inLime && next.kind === "draft") ? [{ icon: "mail" as const, label: CO_ACT_WORDS.draft, act: "draft", onClick: openDraft }] : []),
+    ...(!tileLocked && next.kind === "intro" && !inLime ? [{ icon: "route" as const, label: "Request an intro", sub: "Who can introduce you, on Warm Paths", onClick: ask }] : []),
+    ...(!tileLocked && next.kind === "talk" && !inLime ? [{ icon: "send" as const, label: next.label, onClick: ask }] : []),
+    ...(!i.c.hidden ? [{ icon: "send" as const, label: "Refer it to a fractional", sub: "Not your fit? Free for them", act: "refer", onClick: () => setReferOpen(true) }] : []),
+    { icon: i.c.following ? "check" : "bell", label: i.c.following ? "Stop watching" : "Watch it", sub: i.c.following ? "You are watching it" : "Merlin tells you when it moves", onClick: () => void acts.follow(id, !i.c.following) },
+    { icon: "link", label: "Copy link", sub: "Whoever opens it sees the company described, never named", disabled: shareLink.busy, onClick: () => void shareLink.share() },
+  ];
+
+  if (!fit) return <Wait line="Loading the company" shape="record" />;
+  return (
+    <PageShell template="record">
+      <div className="u3-wrap">
+        {/* The header (owner 2026-12-11, Figma "Company page" 16:5, 16:273, 16:247): logo, name, one line of facts, ONE
+            lime button and everything else in the More menu. Step 1 toward breaking in is Add to targets; once it is
+            in the member's targets the header says so and the lime button is the next step. */}
+        <header className="cv-h">
+          <CoLogo i={i} s={64} />
+          <div className="cv-t">
+            <div className="cv-name">
+              <h1 className="m-display" tabIndex={-1}>
+                {coName(i)}
+              </h1>
+              {role && !tileLocked ? (
+                <span className="cv-hire" data-hiring-now>
+                  <Chip kind="gold" sm>
+                    Hiring now
+                  </Chip>
+                </span>
+              ) : null}
+            </div>
+            <p className="m-sub" data-head-facts>
+              {/* Each fact under the name (industry, headquarters, size, revenue) opens its fact sheet: confirm it, fix it or
+                  report it right where the member sees it (fresh-eyes fix-company-fact-1). */}
+              {i.c.hidden
+                ? sub
+                : headFacts.map((f, k) => (
+                    <span key={f.field ?? k}>
+                      {k > 0 && " · "}
+                      {f.field ? (
+                        <FactTap companyId={i.c.id} field={f.field} cell={i.c.cells[f.field]}>
+                          {f.text}
+                        </FactTap>
+                      ) : (
+                        f.text
+                      )}
+                    </span>
+                  ))}
+              {checkedWords(i.c.checkedAt) ? (
+                <span className="cv-checked" data-checked>
+                  {" · "}
+                  {checkedWords(i.c.checkedAt)}
+                </span>
+              ) : null}
+            </p>
+            {i.c.hidden && <p className="m-small">{lockedLine(!!i.c.shownName)}</p>}
+            {!i.c.hidden && i.c.warm && (
+              <p className="m-small" data-warm-open={i.c.warm}>
+                {WARM_OPEN_WORDS[i.c.warm]}
+              </p>
+            )}
+          </div>
+          <div className="cv-acts">
+            {tileLocked ? (
+              <button type="button" className="m-btn m-btn-primary" onClick={onRecord}>
+                <Ic n="lock" />
+                See what opens it
+              </button>
+            ) : !row?.inPipe ? (
+              // Step 1: the company goes into the member's targets (the pipeline's first stage, Target).
+              <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" onClick={() => void addPipe()}>
+                <Ic n="target" />
+                {CO_ACT_WORDS.pipeline}
+              </button>
+            ) : (
+              <>
+                <span className="m-btn m-btn-done" data-co-act="pipeline" data-in-targets>
+                  <Ic n="check" />
+                  {IN_PIPELINE}
+                </span>
+                {next.kind === "intro" ? (
+                  <button type="button" className="m-btn m-btn-primary" onClick={ask}>
+                    <Ic n="send" />
+                    Request an intro
+                  </button>
+                ) : next.kind === "talk" ? (
+                  // The person the member knows decides: talk to them, never an intro to themself.
+                  <button type="button" className="m-btn m-btn-primary" onClick={ask}>
+                    <Ic n={role ? "cal" : "send"} />
+                    {/* The old one-word label said nothing of what the button does (fix3 #10): it opens the drafted catch-up note. */}
+                    {next.label}
+                  </button>
+                ) : (
+                  // A cold note, nobody in between, or no path yet: the note opens here, at once (never a trip to Warm Paths).
+                  <button type="button" className="m-btn m-btn-primary" onClick={openDraft} data-draft-note>
+                    <Ic n="mail" />
+                    {next.label}
+                  </button>
+                )}
+              </>
+            )}
+            <RowMenu label={`More for ${coName(i)}`} className="cv-more" items={moreItems} />
+          </div>
+        </header>
+        {referOpen && <PassButton company={id} from="record" open onClose={() => setReferOpen(false)} />}
+        {pair && <LockedPair id={id} />}
+
+        <div className="cv-sum">
+          <div className="cv-cell">
+            {fit.client ? (
+              <>
+                <span className="cv-ic forest">
+                  <Ic n="check" />
+                </span>
+                <div>
+                  <p className="m-eyebrow forest">{fit.client.current ? "Your client" : "Past client"}</p>
+                  <b>{fit.client.words}</b>
+                  <span className="m-small">Your own clients are not fit-scored</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <FitRing fit={fit} lg />
+                <div>
+                  <p className="m-eyebrow forest">Fit</p>
+                  <b>{fitCountWhy(fit)}</b>
+                  {fit.of || fit.asked ? <span className="m-small">{fit.of ? fit.band : "Enrich what is missing to see it"}</span> : null}
+                </div>
+              </>
+            )}
+          </div>
+          <div className="cv-cell">
+            <span className="cv-ic gold">
+              <Ic n="brief" />
+            </span>
+            <div>
+              <p className="m-eyebrow gold">Need</p>
+              <b>{need}</b>
+              <span className="m-small">{needLine}</span>
+            </div>
+          </div>
+          <div className="cv-cell">
+            <span className="m-stack">
+              {people.length ? people.slice(0, 3).map((p) => <Av key={p.key} name={p.name} s={38} />) : via ? <Av name={via.label} s={38} hid={via.locked} /> : <Av name="" s={38} hid />}
+            </span>
+            <div>
+              <p className="m-eyebrow">Network</p>
+              <b>{people.length ? `${people.length} there` : wayWait ? "Looking" : via && !viaFellow ? `Through ${via.label.split(" ")[0]}` : "Nobody there yet"}</b>
+              {/* A line that names an action is the action (fix3 #10): Connect your network opens the picker, here. */}
+              {people.length || wayWait || via || i.c.hidden ? (
+                <span className="m-small">{people.length ? people[0].title ?? "Someone you know" : wayWait ? "One moment" : viaFellow ? `A fellow fractional, ${via!.locked ? "on Merlin" : via!.label.split(" ")[0]}, can help` : via ? "Someone you know knows them" : "Shows once the company is open"}</span>
+              ) : (
+                <span className="m-small cv-cell-act">
+                  <ConnectContacts className="m-link" />
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="cv-cell">
+            <span className="cv-ic co">
+              <Ic n="route" />
+            </span>
+            <div>
+              <p className="m-eyebrow cobalt">Warm path</p>
+              {wayWait ? (
+                <>
+                  <b data-way-wait>Finding your way in</b>
+                  <span className="m-small" role="status">
+                    One moment
+                  </span>
+                </>
+              ) : (
+                <>
+                  <b data-way-kind={wayKind}>{wayKind === "buyer" ? WAY_IN_WORDS.buyer : wayKind === "know" ? "Who decides, in your network" : wayKind === "intro" ? (best!.between === 1 ? "1 introduction" : `${best!.between} introductions`) : wayKind === "holder" ? WAY_IN_WORDS.holder : "Three next steps"}</b>
+                  {best && !tileLocked ? (
+                    // "Write to Dana" read as a button and did nothing: it is one now, the same move as the page's main button.
+                    <span className="m-small cv-cell-act">
+                      <button type="button" className="m-link" data-way-go onClick={best.between > 0 || best.src !== "direct" ? ask : openDraft}>
+                        {best.short}
+                      </button>
+                    </span>
+                  ) : (
+                  <span className="m-small">{best ? best.short : sways.length ? (sways[0].s.name ? `${sways[0].s.name.split(" ")[0]} held a seat there` : "A fractional who held a seat there") : "No warm path yet"}</span>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div ref={peopleRef} className="cv-people-anchor" data-people-anchor>
+          <PeoplePanel i={i} list={ordered} line={report} fn={fn} ways={seatWays(seats)} onRecord={onRecord} />
+        </div>
+
+        <div className="cv-grid">
+          <section className="m-panel m-tabbed">
+            <div className="m-panel-h">
+              <div>
+                <p className="m-eyebrow tab forest">{fit.client ? "Your client" : "Ideal client match"}</p>
+                <h2 className="m-h3" style={{ marginTop: 8 }}>
+                  {fit.client ? fit.client.words : fit.of ? fitCount(fit) : fit.asked ? "Nothing on file to compare yet" : "No ideal client yet"}
+                </h2>
+                {fit.of > 0 && !fit.client && <p className="m-sub">{fitSentence(fit).replace(/\.$/, "")}</p>}
+              </div>
+            </div>
+            <div className="m-panel-b">
+              {fit.client ? (
+                <>
+                  <HowThis>Fit is for companies you could win, so your own client is never scored. What {coName(i)} has in common with your other clients shapes your ideal client.</HowThis>
+                  <button type="button" className="m-btn m-btn-ghost m-btn-sm evb" onClick={c.openProfile}>
+                    See your ideal client
+                    <Ic n="arrow" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  {fit.of > 0 ? (
+                    <div className="fitrow">
+                      <Traits n={fit.n} of={fit.of} />
+                    </div>
+                  ) : !fit.asked ? (
+                    <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={c.openProfile}>
+                      Set your ideal client
+                    </button>
+                  ) : null}
+                  {like && (
+                    <div className="fitrow">
+                      <Traits n={like.same} of={like.of} am />
+                      <span>
+                        <b>
+                          {like.same} of {like.of}
+                        </b>{" "}
+                        like {like.name}, your past client
+                      </span>
+                    </div>
+                  )}
+                  {fit.traits.length > 0 && (
+                    <table className="m-compare fitcmp">
+                      <thead>
+                        <tr>
+                          <th>Your ideal client</th>
+                          <th>{coName(i)}</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(traitsOpen ? fit.traits : fit.traits.slice(0, 5)).map((tr) => (
+                          <tr key={tr.key} className={tr.unknown ? "none" : undefined}>
+                            <td>{tr.label}</td>
+                            <td>
+                              {tr.unknown ? (
+                                <>
+                                  {NOT_ON_FILE}
+                                  {" · "}
+                                  <EnrichBtn i={i} field={tr.fact ?? null} onRecord={onRecord} />
+                                </>
+                              ) : i.c.hidden ? (
+                                tr.value
+                              ) : (
+                                // The value opens its fact sheet: confirm it, fix it or report it.
+                                <FactTap companyId={i.c.id} field={ICP_FACT[tr.key]} cell={i.c.cells[ICP_FACT[tr.key]]} of={ICP_FACT[tr.key] === "hq" ? "headquarters" : undefined}>
+                                  {tr.value}
+                                </FactTap>
+                              )}
+                            </td>
+                            <td>
+                              {tr.unknown ? (
+                                <span className="m-small" title="A fact not on file is not matched yet, never a miss. Add it and the count can rise.">
+                                  {NOT_SCORED}
+                                </span>
+                              ) : (
+                                <span className={`m-check${tr.on ? "" : " no"}`} role="img" aria-label={tr.on ? "Matches" : "Doesn't match"}>
+                                  <Ic n={tr.on ? "check" : "x"} />
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                  {fit.traits.length > 5 && (
+                    <button type="button" className="m-btn m-btn-ghost m-btn-sm evb" aria-expanded={traitsOpen} onClick={() => setTraitsOpen((x) => !x)}>
+                      {traitsOpen ? "Show fewer" : `See all ${fit.traits.length} criteria`}
+                      <Ic n="down" />
+                    </button>
+                  )}
+                </>
+              )}
+              <p className="m-eyebrow fitsig-h">Buying signals</p>
+              <ul className="fitsig">
+                {fit.signals.map((g) => (
+                  <li key={g.key} className={g.on ? "on" : undefined}>
+                    <Ic n={g.on ? "check" : "x"} />
+                    <span>
+                      <b>{g.label}</b>
+                      <small>{g.value}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {!fit.client && <HowThis>{FIT_FOOT}</HowThis>}
+            </div>
+          </section>
+
+          <section className="m-panel m-tabbed">
+            <div className="m-panel-h">
+              <div>
+                <p className="m-eyebrow tab gold">Need over time</p>
+                <h2 className="m-h3" style={{ marginTop: 8 }}>
+                  {needHead}
+                </h2>
+              </div>
+              {role && (
+                <Chip kind="gold" sm dot>
+                  Hiring now
+                </Chip>
+              )}
+            </div>
+            <div className="m-panel-b">
+              <OpenRoles i={i} onRecord={onRecord} />
+              {events.length ? (
+                <>
+                  <Timeline events={events} />
+                  <p className="m-small">Point at or tap a signal to see where it came from.</p>
+                </>
+              ) : (
+                <p className="m-sub">{firstSig ? `${sigLine(firstSig.line, sigWhen(firstSig, radarDay)).replace(/\.$/, "")}.` : "No dated signals on file in the last six months."}</p>
+              )}
+              {fund && (
+                <div className="cv-fund">
+                  <p className="m-eyebrow">Funding</p>
+                  <p className="cv-fund-last">{fund.last}</p>
+                  <ul>
+                    {fund.lines.map((l, k) => (
+                      <li key={k} className="m-small">
+                        {l}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="m-panel m-tabbed">
+            <div className="m-panel-h">
+              <div>
+                <p className="m-eyebrow tab forest">Who you know</p>
+                <h2 className="m-h3" style={{ marginTop: 8 }}>
+                  {people.length ? (people.length === 1 ? "You know someone there" : `You know ${numWord(people.length).toLowerCase()} people there`) : viaFellow ? "A fellow fractional can help" : best && best.between > 0 ? "Someone you know can introduce you" : "No warm contact yet"}
+                </h2>
+              </div>
+            </div>
+            <ul className="m-list cv-people">
+              {people.map((p) => {
+                const band = relOfWarmth(p.warmth);
+                const from = p.src.map((s) => SRC_WORDS[s]).filter(Boolean).join(" and ");
+                return (
+                  <li key={p.key} style={{ "--cols": "minmax(0,1fr) auto" } as CSSProperties}>
+                    <PersonBtn r={{ companyId: id, knownKey: p.key, recordId: all.find((x) => x.k?.key === p.key)?.p?.id ?? p.record, label: p.name, named: true }} className="m-person">
+                      <Av name={p.name} s={42} />
+                      <span>
+                        <b>{p.name}</b>
+                        <small>{[p.title, p.why].filter(Boolean).join(" · ")}</small>
+                      </span>
+                    </PersonBtn>
+                    {band && <RelChip band={band} from={`${p.last ? `Last ${(p.lastKind ?? "touch").toLowerCase()}: ${agoWords(p.last)?.toLowerCase()}. ` : ""}From ${from || "your own sources"}.`} />}
+                  </li>
+                );
+              })}
+              {/* Someone on a route who works elsewhere (a fellow fractional, an introducer) is on the route, under How you get in: this list is the people here. */}
+              {!people.length && (best || sways.length > 0) && (
+                <li style={{ "--cols": "1fr" } as CSSProperties}>
+                  {!i.c.hidden && <ConnectContacts className="m-btn m-btn-primary" />}
+                </li>
+              )}
+              {!people.length && !best && !sways.length && (
+                <li style={{ "--cols": "1fr" } as CSSProperties} data-warm-empty>
+                  {i.c.hidden ? <span className="m-sub">Who you know here shows once the company is open.</span> : <ConnectContacts className="m-btn m-btn-primary" />}
+                </li>
+              )}
+            </ul>
+          </section>
+
+          <section className="m-panel m-tabbed">
+            <div className="m-panel-h">
+              <div>
+                <p className="m-eyebrow tab">How you get in</p>
+                <h2 className="m-h3" style={{ marginTop: 8 }}>
+                  {best ? (best.between === 0 ? (best.src === "direct" ? "You can write to them yourself" : "Who decides is in your network") : best.between === 1 ? "One introduction gets you in" : `${numWord(best.between)} introductions get you in`) : sways.length ? (sways.length === 1 ? "A fractional who worked there is your way in" : "Fractionals who worked there are your way in") : i.c.hidden ? "Ways in open with the company" : "No warm path yet"}
+                </h2>
+              </div>
+              {best && (
+                <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (setWarmFocus(id), c.openPage("warm"))}>
+                  Full path
+                  <Ic n="arrow" />
+                </button>
+              )}
+            </div>
+            {way.data === null && !way.off && !way.failed && !i.c.hidden ? (
+              <Wait line="Finding your warm path" shape="lines" rows={4} />
+            ) : best ? (
+              <>
+                <Graph routes={routes} act={alt} onPick={setAlt} compact youInitials={initialsOf(me.name)} youSub={me.title || "You"} />
+                <div className="m-panel-b">
+                  <p className="m-sub">{routes[Math.min(alt, routes.length - 1)].because || routes[Math.min(alt, routes.length - 1)].why}</p>
+                  <SeatWayList i={i} ways={sways} onRecord={onRecord} max={2} />
+                </div>
+              </>
+            ) : sways.length ? (
+              <div className="m-panel-b">
+                <SeatWayList i={i} ways={sways} onRecord={onRecord} />
+              </div>
+            ) : i.c.hidden ? (
+              <div className="m-panel-b nopath">
+                <p className="m-sub">Warm paths show once the company is open.</p>
+              </div>
+            ) : (
+              <NoPath i={i} steps={steps} line={report} fn={fn} onDraft={openDraft} />
+            )}
+          </section>
+        </div>
+        {/* With a peer (Refer it to a fractional, Team up), right after the way in: the Full record tab's own section, never both on one screen (the tabs show one at a time). */}
+        <PeerSection i={i} card />
+        <SeatsPanel i={i} seats={seats} ways={sways} onRecord={onRecord} />
+      </div>
+      {children}
+      {noteTo === "company" && <CompanyNoteSheet i={i} radar={radar} onClose={() => setNoteTo(null)} />}
+      {noteTo && noteTo !== "company" && <PersonDraftSheet r={noteTo} onClose={() => setNoteTo(null)} onNone={() => setNoteTo("company")} />}
+    </PageShell>
+  );
+}
+
+/** A fit criterion not on file: Enrich in place (the fact editor), and what adding it earns now. */
+function EnrichBtn({ i, field, onRecord }: { i: CoInfo; field: string | null; onRecord: () => void }) {
+  const c = useApp();
+  const ui = useUi();
+  const ref = useRef<HTMLButtonElement>(null);
+  const earn = !i.c.hidden && field ? earnOf(c.me, { entity: "company", field, companyId: i.c.id, own: cardCo(i).own }) : null;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="m-give sm"
+      {...earnMark(earn === "credit" ? earnAmt(earn) : null, "Enrich")}
+      title={earn === "later" ? `Add what you know and ${EARN_WORDS.later}` : earn ? ENRICH_TIP : "Add what you know. It earns no credit today."}
+      onClick={() => (field && !i.c.hidden && ref.current ? ui.edit(ref.current, { entity: "company", id: i.c.id, field }) : onRecord())}
+    >
+      <Ic n="plus" />
+      Enrich
+    </button>
+  );
+}
+
+/** The day a role was posted, as a date ("Nov 12, 2026"). */
+const postedOn = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null);
+
+/**
+ * The open roles behind the signal (owner beta 2026-12-03): each with its posted date, function and seniority where known,
+ * and its stored posting, one tap away. A role whose posting isn't open to the member yet says what opens it.
+ */
+function OpenRoles({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
+  const roles: OpenRoleLine[] = useMemo(() => openRolesOf(i), [i]);
+  if (!roles.length) return null;
+  return (
+    <div className="cv-roles" data-open-roles>
+      <p className="m-eyebrow gold">{roles.length === 1 ? "Open role" : "Open roles"}</p>
+      <ul className="m-list">
+        {roles.map((r) => {
+          const lvl = seniorityOf(r.title);
+          const meta = [r.posted ? `${r.boardDay ? "Posted" : "Seen"} ${postedOn(r.posted)}` : null, r.fn, lvl, r.rate].filter(Boolean).join(" · ");
+          return (
+            <li key={r.id} data-open-role={r.id}>
+              <span className="cv-role-t">
+                <b>{r.title}</b>
+                {meta && <small>{meta}</small>}
+              </span>
+              {r.href ? (
+                <a className="m-btn m-btn-secondary m-btn-sm" href={r.href} target="_blank" rel="noopener noreferrer" data-posting>
+                  <Ic n="link" />
+                  The posting
+                </a>
+              ) : i.c.hidden ? (
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onRecord}>
+                  <Ic n="lock" />
+                  See what opens it
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Timeline({ events }: { events: { at: string; t: string; s: string; hot: boolean }[] }) {
+  const W = 520;
+  const H = 150;
+  const L = 14;
+  const R = W - 14;
+  const y = 68;
+  const now = Date.now();
+  const span = 182 * DAY;
+  const x = (at: string) => L + ((Date.parse(`${at}T12:00:00Z`) - (now - span)) / span) * (R - L);
+  const months: { m: string; x: number }[] = [];
+  for (const k of [5, 3, 1]) {
+    const d = new Date(now);
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() - k);
+    months.push({ m: d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }), x: x(d.toISOString().slice(0, 10)) });
+  }
+  // Labels never sit on each other (owner beta 2026-12-03: same-day signals stacked "44 WEEKS AGO" twice): each label goes
+  // above or below its dot, whichever side has room, and a dot with no room left keeps its own hint (point at or tap it).
+  const GAP = 150;
+  const last = { up: -Infinity, down: -Infinity };
+  const placed = [...events]
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map((e, k) => {
+      const cx = Math.min(R - 10, Math.max(L + 10, x(e.at)));
+      const pref: "up" | "down" = k % 2 === 0 ? "up" : "down";
+      const other: "up" | "down" = pref === "up" ? "down" : "up";
+      const side = cx - last[pref] >= GAP ? pref : cx - last[other] >= GAP ? other : null;
+      if (side) last[side] = cx;
+      return { e, cx, up: (side ?? pref) === "up", label: !!side };
+    });
+  return (
+    <div className="tl">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Signals at this company over six months">
+        <rect x={R - 26} y="8" width="32" height={H - 30} rx="12" className="rv-band" />
+        <line x1={L} x2={R} y1={y} y2={y} className="rv-base" />
+        {months.map((m) => (
+          <text key={m.m} className="rv-m" x={m.x.toFixed(1)} y={H - 4} textAnchor="middle">
+            {m.m}
+          </text>
+        ))}
+        <text className="rv-m now" x={R} y={H - 4} textAnchor="end">
+          Now
+        </text>
+        {placed.map(({ e, cx, up, label }, k) => {
+          const r = e.hot ? 10 : 7;
+          const anchor = cx > W - 90 ? "end" : cx < 90 ? "start" : "middle";
+          const tx = anchor === "end" ? cx + 10 : anchor === "start" ? cx - 10 : cx;
+          const when = agoWords(e.at) ?? "";
+          return (
+            <g key={k}>
+              <line x1={cx} x2={cx} y1={up ? y - 34 : y + r} y2={up ? y - r : y + 26} className="tl-stem" />
+              {e.hot && <circle cx={cx} cy={y} r="18" className="rv-glow" />}
+              <circle cx={cx} cy={y} r={r} className={`rv-dot ${e.hot ? "new" : "old"}`} tabIndex={0} aria-label={`${e.t}, ${when}`}>
+                <title>{`${e.t}. ${when}. ${e.s}`}</title>
+              </circle>
+              {label && (
+                <>
+                  <text className="tl-w" x={tx} y={up ? y - 52 : y + 40} textAnchor={anchor}>
+                    {when}
+                  </text>
+                  <text className="tl-l" x={tx} y={up ? y - 38 : y + 56} textAnchor={anchor}>
+                    {e.t.length > 26 ? `${e.t.slice(0, 25)}…` : e.t}
+                  </text>
+                </>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}

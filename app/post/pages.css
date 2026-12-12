@@ -1,0 +1,973 @@
+/*
+ * Pages and pieces beside post.css, on the same tokens (app/globals.css): open and closed
+ * dates on roles, the rate benchmarks page (sharing a rate privately), pilot metrics, and the
+ * weekly email switch. Numbers use the text face with tabular figures (.num), never mono.
+ *
+ * This file loads before post.css, so a rule here that changes one from post.css carries one
+ * more class than the rule it changes.
+ */
+
+/* ---------- open and closed dates on a followed role ---------- */
+.tp-role-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.tp-role-date.closed {
+  gap: 0;
+  color: var(--muted);
+}
+.tp-role-days {
+  white-space: pre;
+}
+/* The companies table keeps the seat column narrow: the days listed are on the record. */
+.tp-table-companies .tp-role-days {
+  display: none;
+}
+.tp-pcard-role {
+  margin-top: 10px;
+}
+/* Closed is history, so it is the quietest status: muted text. */
+.tp-status.s-closed {
+  color: var(--muted);
+}
+/* Hiring now: how fresh the open roles are. */
+.tp-scanline {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-phone .tp-scanline {
+  padding: 0 16px 10px;
+}
+
+/* ---------- rate benchmarks ---------- */
+.tp-bm-tools .tp-flabel {
+  margin-bottom: 0;
+}
+.tp-bm-note {
+  max-width: 680px;
+  margin-top: 12px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-bm-note p + p {
+  margin-top: 6px;
+}
+.tp-phone .tp-bm-tools .tp-fchip {
+  height: 44px;
+}
+.tp-card.tp-bm-sharecard {
+  margin-top: 24px;
+}
+.tp-bm-share {
+  display: grid;
+  gap: 12px;
+}
+.tp-bm-share .tp-card-h {
+  margin: 0;
+}
+.tp-bm-share-lead {
+  max-width: 640px;
+  margin-top: -8px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-bm-fields {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(250px, 1.5fr) minmax(120px, 0.9fr) minmax(150px, 1fr);
+  gap: 12px;
+  align-items: end;
+  margin-top: 4px;
+}
+.tp-bm-fields .tp-seg-b {
+  height: 32px;
+}
+.tp-bm-opt {
+  font-size: var(--m-fs-14);
+  font-weight: 400;
+  color: var(--faint);
+}
+.tp-bm-share-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.tp-bm-earn {
+  flex: 1 1 200px;
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--muted);
+}
+@media (max-width: 900px) {
+  .tp-bm-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .tp-bm-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.tp-phone .tp-bm-share .input,
+.tp-phone .tp-bm-share .select {
+  min-height: 44px;
+  font-size: var(--m-fs-16);
+}
+.tp-phone .tp-bm-share .tp-seg-b {
+  height: 44px;
+}
+.tp-phone .tp-bm-share-foot .btn,
+.tp-phone .tp-bm-cta .btn {
+  min-height: 44px;
+}
+.tp-phone .tp-bm-cta {
+  padding: 16px;
+}
+.tp-bm-mine {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.tp-bm-mine-h {
+  font-size: var(--m-fs-16);
+  line-height: 20px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+.tp-bm-mine-p {
+  max-width: 640px;
+  margin-top: 2px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-bm-mine-list {
+  list-style: none;
+  margin: 8px 0 -8px;
+  padding: 0;
+}
+.tp-bm-mine-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  border-top: 1px solid var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-bm-mine-row:first-child {
+  border-top: 0;
+}
+.tp-bm-mine-amt {
+  flex: none;
+  min-width: 112px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tp-bm-mine-what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tp-phone .tp-bm-mine-row .btn {
+  min-height: 44px;
+}
+/* Removing a private rate asks first: the question takes its own line under the rate. */
+.tp-bm-mine-row.asking {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 8px 0 10px;
+}
+.tp-bm-mine-ask {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.tp-bm-mine-q {
+  min-width: 0;
+  color: var(--body-ink);
+}
+.tp-bm-mine-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tp-phone .tp-bm-mine-row {
+  gap: 10px;
+}
+.tp-phone .tp-bm-mine-amt {
+  min-width: 96px;
+}
+
+/* ---------- pilot metrics (admins) ---------- */
+/* An internal report: denser than a member page, same type and chips, no ember. */
+.tp-phone .tp-pm .tp-pm-select {
+  min-height: 44px;
+}
+.tp-pm-sub {
+  margin-top: 2px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-pm-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.tp-pm-grid .tp-card.tp-pm-card {
+  min-width: 0;
+  margin-top: 0;
+  padding: 16px;
+}
+.tp-pm-span2 {
+  grid-column: span 2;
+}
+.tp-pm-span3 {
+  grid-column: span 3;
+}
+.tp-pm-span6 {
+  grid-column: span 6;
+}
+@media (max-width: 767px) {
+  .tp-pm-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tp-pm-span2,
+  .tp-pm-span3,
+  .tp-pm-span6 {
+    grid-column: auto;
+  }
+}
+.tp-pm-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tp-pm-card-top .tp-card-h {
+  margin: 0;
+}
+/* Who leads each function: which companies, then the button. */
+.tp-pm-leads-act {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.tp-pm-leads-act .tp-pm-select {
+  width: auto;
+  min-height: 32px;
+  font-size: var(--m-fs-14);
+}
+.tp-phone .tp-pm-card-top .btn {
+  min-height: 44px;
+}
+.tp-pm-rows {
+  display: grid;
+  margin: 8px 0 0;
+}
+.tp-pm-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-pm-rows > div:first-child {
+  border-top: 0;
+}
+.tp-pm-rows dt {
+  min-width: 0;
+  color: var(--body-ink);
+}
+.tp-pm-rows dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: right;
+  white-space: nowrap;
+}
+.tp-pm-h3 {
+  margin: 16px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.tp-pm-foot {
+  margin-top: 8px;
+  line-height: 20px;
+}
+.tp-pm-flag {
+  font-weight: 600;
+  color: var(--muted);
+}
+.tp-pm-flag.on {
+  color: var(--volt-ink);
+}
+/* Ranked bars: thin, from one baseline, square at the baseline and rounded at the data end. */
+.tp-pm-bars {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.tp-pm-bars li {
+  display: grid;
+  grid-template-columns: minmax(96px, 150px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-pm-bar-l {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--body-ink);
+}
+.tp-pm-bar-track {
+  display: block;
+  height: 8px;
+}
+.tp-pm-bar {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+.tp-pm-bar.pine {
+  background: var(--pine);
+}
+.tp-pm-bar.volt {
+  background: var(--volt);
+}
+.tp-pm-bar-n {
+  min-width: 3ch;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: right;
+}
+.tp-pm-scan {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: 8px 32px;
+  align-items: start;
+}
+@media (max-width: 767px) {
+  .tp-pm-scan {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.tp-pm-sources {
+  min-width: 0;
+  margin-top: 8px;
+}
+/* Positioned, so a visually hidden header inside the table scrolls with it and never widens the page. */
+.tp-pm-scroll {
+  position: relative;
+  overflow-x: auto;
+}
+.tp-pm-table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-pm-table th,
+.tp-pm-table td {
+  padding: 7px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+.tp-pm-table th:first-child,
+.tp-pm-table td:first-child {
+  padding-left: 0;
+}
+.tp-pm-table th:last-child,
+.tp-pm-table td:last-child {
+  padding-right: 0;
+}
+.tp-pm-table thead th {
+  border-bottom: 1px solid var(--line);
+  font-size: var(--m-fs-12);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.tp-pm-table tbody th,
+.tp-pm-table tbody td {
+  border-bottom: 1px solid var(--surface-2);
+}
+.tp-pm-table tbody tr:last-child th,
+.tp-pm-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.tp-pm-table tbody th {
+  font-weight: 400;
+  color: var(--body-ink);
+  white-space: normal;
+}
+.tp-pm-table tbody td {
+  color: var(--ink);
+}
+.tp-pm-table .num {
+  text-align: right;
+}
+.tp-pm-table td.num {
+  font-weight: 700;
+}
+.tp-pm-table td.tp-pm-none {
+  color: var(--faint);
+}
+.tp-pm-table td.tp-pm-err {
+  min-width: 160px;
+  color: var(--red);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* A board that answered but is not trusted: a warning in ink, not an error in red. */
+.tp-pm-table td.tp-pm-warn {
+  min-width: 200px;
+  font-weight: 600;
+  white-space: normal;
+}
+.tp-pm-table td.tp-pm-quiet {
+  color: var(--muted);
+}
+.tp-pm-people tbody th {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+/* Most facts added: one quiet remove per row, and its question on its own row under it. */
+.tp-pm-table td.tp-pm-act {
+  text-align: right;
+}
+/* Quiet at rest (a column of red would read as errors), red once you are on it. */
+.tp-pm-remove {
+  margin: 0;
+  white-space: nowrap;
+}
+.tp-pm-remove:hover,
+.tp-pm-remove:focus-visible {
+  color: var(--red);
+  background: none;
+}
+.tp-phone .tp-pm-remove {
+  min-height: 44px;
+  margin-left: -5px;
+}
+/* Phones: one member per item, the counts in a sentence and the action under them. */
+.tp-pm-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.tp-pm-item {
+  padding: 10px 0;
+  border-top: 1px solid var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-pm-item:first-child {
+  border-top: 0;
+}
+.tp-pm-item-h {
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tp-pm-item-at {
+  font-weight: 400;
+  color: var(--body-ink);
+}
+.tp-pm-item-l {
+  color: var(--body-ink);
+}
+.tp-pm-item .tp-pm-ask-in {
+  margin-top: 8px;
+}
+.tp-pm-table tr.tp-pm-asking th,
+.tp-pm-table tr.tp-pm-asking td {
+  border-bottom: 0;
+}
+.tp-pm-table tr.tp-pm-ask td {
+  padding: 0 0 12px;
+  white-space: normal;
+}
+.tp-pm-ask-in {
+  display: grid;
+  gap: 10px;
+  max-width: 720px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-pm-ask-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tp-phone .tp-pm-ask-acts .btn {
+  min-height: 44px;
+}
+/* Automatic jobs: one row per job, the same columns in every row; on phones each row stacks. */
+.tp-pm-grid.tp-pm-jobs-top {
+  margin: 0 0 12px;
+}
+.tp-jobs-intro {
+  margin: 4px 0 0;
+}
+.tp-jobs-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.tp-jobs-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.1fr) minmax(232px, max-content) minmax(150px, 1.3fr) minmax(110px, 0.8fr) max-content;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 10px 0;
+  border-top: 1px solid var(--surface-2);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--ink);
+}
+.tp-jobs-row:first-child {
+  border-top: 0;
+}
+.tp-jobs-what,
+.tp-jobs-cell {
+  display: grid;
+  min-width: 0;
+}
+.tp-jobs-name {
+  font-weight: 600;
+}
+.tp-jobs-desc,
+.tp-jobs-l {
+  color: var(--muted);
+}
+.tp-jobs-l {
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+}
+.tp-jobs-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tp-jobs-pick .tp-pm-select {
+  width: auto;
+  min-height: 32px;
+  font-size: var(--m-fs-14);
+}
+.tp-jobs-off {
+  font-weight: 600;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.tp-jobs-bad {
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.tp-jobs-none {
+  color: var(--faint);
+}
+.tp-jobs-live {
+  font-weight: 600;
+  color: var(--volt-ink);
+}
+.tp-jobs-act {
+  justify-self: end;
+}
+@media (max-width: 1023px) {
+  .tp-jobs-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .tp-jobs-what {
+    grid-column: 1 / -1;
+  }
+  .tp-jobs-act {
+    justify-self: start;
+  }
+}
+@media (max-width: 767px) {
+  .tp-jobs-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.tp-phone .tp-jobs-act .btn,
+.tp-phone .tp-jobs-pick .tp-pm-select {
+  min-height: 44px;
+}
+
+/* ---------- settings: the weekly email switch ---------- */
+.tp-card.tp-set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.tp-set-t {
+  min-width: 0;
+}
+/* Close your account: asking, the words and the two buttons stack under the heading. */
+.tp-card.tp-set.tp-close[data-asking] {
+  flex-direction: column;
+  align-items: stretch;
+}
+.tp-close .tp-set-ask {
+  display: grid;
+  gap: 8px;
+}
+.tp-close .tp-set-ask .tp-btn-red {
+  color: var(--red);
+  border-color: var(--red);
+}
+.tp-set .tp-card-h {
+  margin-bottom: 2px;
+}
+.tp-legal {
+  margin-top: 4px;
+}
+.tp-legal a {
+  display: inline-block;
+  padding: 6px 0;
+  color: var(--pine);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tp-switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: none;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  color: var(--muted);
+}
+.tp-switch-track {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition: background 0.15s;
+}
+.tp-switch:hover .tp-switch-track {
+  background: var(--faint);
+}
+.tp-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.tp-switch.on {
+  color: var(--ink);
+}
+.tp-switch.on .tp-switch-track,
+.tp-switch.on:hover .tp-switch-track {
+  background: var(--pine);
+}
+.tp-switch.on .tp-switch-knob {
+  transform: translateX(16px);
+}
+.tp-switch-l {
+  min-width: 2.4ch;
+  text-align: left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-switch-track,
+  .tp-switch-knob {
+    transition: none;
+  }
+}
+
+/* Rate benchmarks: functions with no figure yet, as one line under the table (Benchmarks.tsx). */
+.tp-bm-later {
+  margin: 12px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 22px;
+  color: var(--muted);
+}
+.tp-bm-later-h {
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-bm-later-go {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* [ux ws3] Rates: the member's own empty function says how far it is and opens the share form in place; the footnotes fold. */
+.bm-table td.bm-ownempty {
+  font-size: var(--m-fs-14);
+  color: var(--body-ink);
+  text-align: left;
+}
+.bm-ownempty-go {
+  min-height: 36px;
+  font-weight: 600;
+}
+.bm-ownempty-go .plus1 {
+  margin-left: 4px;
+  color: var(--volt-ink);
+  font-weight: 700;
+}
+.bm-table tr.bm-inline-share td {
+  height: auto;
+  padding: 4px 16px 16px;
+  text-align: left;
+  white-space: normal;
+  background: var(--row-on);
+}
+.bm-table td.bm-ownempty {
+  white-space: normal;
+}
+.bm-inline-share .tp-bm-fields,
+.bm-inline-share .tp-form-row {
+  min-width: 0;
+}
+.bm-inline-share .tp-bm-share {
+  max-width: 720px;
+}
+details.tp-bm-note > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--pine);
+  cursor: pointer;
+}
+@media (max-width: 899px) {
+  .bm-table td.bm-ownempty {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .bm-table tr.bm-inline-share {
+    display: block;
+    padding: 0;
+  }
+  .bm-table tr.bm-inline-share td {
+    padding: 12px 16px 16px;
+  }
+}
+
+/* ---------- Health, at the top of Pilot metrics (AdminHealth.tsx) ---------- */
+/* Retention signals: the label with what it counts under it, the value, the target and a status chip. */
+.tp-hl-ret tbody th {
+  display: grid;
+  gap: 2px;
+  min-width: 260px;
+}
+.tp-hl-ret-l {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-hl-ret-d {
+  font-size: var(--m-fs-12);
+  line-height: 18px;
+  color: var(--muted);
+}
+.tp-hl-ret-s {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--body-ink);
+}
+.tp-hl-ret-met {
+  background: var(--volt);
+  color: var(--pine);
+}
+.tp-hl-ret-missed {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+.tp-hl {
+  margin: 0 0 24px;
+}
+.tp-hl-h {
+  margin: 0;
+  font-size: var(--m-fs-20);
+  line-height: 26px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tp-hl-grid {
+  margin-top: 8px;
+}
+.tp-hl-stack {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.tp-hl-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.tp-phone .tp-hl-copy .btn {
+  min-height: 44px;
+}
+.tp-hl-said {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.tp-hl-said li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0 8px 12px;
+  border-top: 1px solid var(--surface-2);
+  border-left: 3px solid var(--line);
+}
+.tp-hl-said li:first-child {
+  border-top: 0;
+}
+.tp-hl-good li {
+  border-left-color: var(--volt);
+}
+.tp-hl-bad li {
+  border-left-color: var(--red);
+}
+.tp-hl-said-t {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-hl-said-d {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.tp-hl-wait summary {
+  min-height: 32px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--pine);
+  cursor: pointer;
+}
+.tp-phone .tp-hl-wait summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.tp-hl-wait ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.tp-hl-wait li + li {
+  margin-top: 4px;
+}
+
+/* Test members (AdminTestMembers.tsx) */
+.tp-tm-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 12px 0;
+}
+.tp-tm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+.tp-tm-link {
+  margin: 4px 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 8px;
+}
+.tp-tm-linkrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.tp-tm-linkrow .input {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-family: var(--font-num);
+  font-size: var(--m-fs-12);
+}
+.tp-tm-table th[scope="row"] {
+  overflow-wrap: anywhere;
+}
+.tp-tm-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .tp-tm-actions {
+    white-space: normal;
+  }
+}
+
+/* Pilot metrics, Storage: the volume is over 70% full. */
+.tp-pm-disk-warn {
+  color: var(--red);
+  font-weight: 600;
+}

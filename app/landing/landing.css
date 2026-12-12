@@ -1,0 +1,3392 @@
+/*
+ * Merlin landing page, join and sign-in. Classes are prefixed lp-.
+ *
+ * Shape: big type with tight leading, a lot of air, very round corners. Pine for the nav, the
+ * hero and the two bands (numbers, closing call to action); the page between is off-white with
+ * white cards. Each feature panel is a field of its own (mint, sand, mint soft, deep sand, pine)
+ * with a solid pill label, and picks out one phrase of its headline in that field's ink.
+ *
+ * Pictures are Fractions, the illustration system (app/ui/fractions/): halves and quarters of a circle,
+ * flat, on a 40px grid, with the Nomad and the crystal ball. They are inline SVG, hidden from
+ * assistive technology unless named, and never sit over text. Where a picture is behind text
+ * (the hero's hill in pine's tone), the text is still 4.5:1 on it. Ember is used large here, by
+ * design: the Nomad's cloak and one big shape a picture. The app's own rule (ember once a
+ * screen) is the app's, and is untouched.
+ *
+ * Type (Schibsted Grotesk): display 40 to 64, section heading 30 to 48, panel heading 26 to 40,
+ * lead 18/28, reading text 16/24, captions and labels 13/20. Weights 400, 600, 700 and 800: only
+ * headings, numbers and names are heavy. Numbers use the text face with tabular figures (.num).
+ * Mono is only on domains, links and email addresses.
+ *
+ * Color: volt fills the one primary button in view, "+1", and the phrase picked out on pine.
+ * Ember is the live dot, "Hiring now" on the example record, and the pictures. Red is for
+ * errors. Every text color here is 4.5:1 or better on what it sits on (the fields included).
+ *
+ * Radii: 32 panels and bands (24 on phones), 24 the big box, 20 cards, 999 pills. Spacing steps:
+ * 4, 8, 12, 16, 24, 32, 48, then 104 between sections (64 on phones).
+ *
+ * Motion is small and optional: the example question in the empty box fades in, and nothing
+ * else moves (the pictures are still). None of it runs under prefers-reduced-motion.
+ */
+
+/* The illustration kit's colours (app/ui/fractions/kit.tsx). */
+@import "../ui/fractions/fractions.css";
+
+.lp {
+  /* Text on pine. All three pass 4.5:1 on #073f2f. */
+  --on-pine: rgba(255, 255, 255, 0.86);
+  --on-pine-quiet: rgba(255, 255, 255, 0.68);
+  --on-pine-line: rgba(255, 255, 255, 0.16);
+  --nav-h: 64px;
+  --r-panel: 32px;
+  --r-big: 24px;
+  --r-soft: 20px;
+  --card-shadow: 0 1px 2px rgba(10, 26, 19, 0.04), 0 16px 40px rgba(10, 26, 19, 0.08);
+  min-height: 100vh;
+  background: var(--bg);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: clip;
+}
+.lp-wrap {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  /* A phone on its side keeps the content clear of the notch (env() is 0 without viewport-fit=cover). */
+  padding: 0 max(32px, env(safe-area-inset-right)) 0 max(32px, env(safe-area-inset-left));
+}
+.lp a {
+  text-decoration: none;
+}
+/* One offset for every section link: the sticky nav and 24px of air. No section sets its own. */
+html:has(.lp) {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(65px + 24px);
+}
+.lp :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- type ---------- */
+.lp-h1 {
+  color: #fff;
+  font-size: clamp(40px, 26px + 2.7vw, 64px);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  max-width: 11em;
+}
+.lp-h2 {
+  font-size: clamp(30px, 22px + 1.9vw, 48px);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+/* The one phrase a heading picks out: color, never a second weight or a slant. */
+.lp-h1 em,
+.lp-h2 em,
+.lp-feat-h em {
+  font-style: normal;
+}
+.lp-h1 em {
+  color: var(--volt);
+}
+.lp h3 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+}
+.lp-lead {
+  margin-top: 16px;
+  max-width: 34em;
+  font-size: 18px;
+  line-height: 28px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+/* A small label over a heading: solid, uppercase, round. Each feature panel sets its own color. */
+.lp-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--pill-bg, var(--pine));
+  color: var(--pill-ink, #fff);
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ---------- link-style buttons ---------- */
+/* 44px tall tap target, text stays on the line it sits in. */
+.lp-linkbtn,
+.lp-foot-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.lp-linkbtn {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.lp-linkbtn:hover {
+  text-decoration-thickness: 2px;
+}
+.lp-linkbtn:active {
+  opacity: 0.8;
+}
+.lp-linkbtn-dark,
+.lp-linkbtn-ink {
+  color: var(--pine);
+}
+
+/* ---------- nav ---------- */
+.lp-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--pine);
+  border-bottom: 1px solid var(--on-pine-line);
+}
+.lp-nav-in {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: var(--nav-h);
+}
+.lp-nav-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: #fff;
+  min-width: 0;
+  border-radius: 4px;
+}
+.lp-nav-links {
+  display: flex;
+  gap: 4px;
+  margin-left: 8px;
+}
+.lp-nav-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--on-pine);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s;
+}
+.lp-nav-links a:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lp-nav-links a:active {
+  background: rgba(255, 255, 255, 0.16);
+}
+.lp-nav-cta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lp-nav-signin {
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  transition: background 0.12s;
+}
+.lp-nav-signin:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.lp-nav-signin:active {
+  background: rgba(255, 255, 255, 0.16);
+}
+/* Quiet while a join form is on screen (that form's button is the primary); volt when none is. */
+.lp-nav-get.btn {
+  min-height: 44px;
+  border-radius: 999px;
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+.lp-nav-get.btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+.lp-nav-get.btn.btn-primary {
+  background: var(--volt);
+  border-color: var(--volt);
+  color: var(--pine);
+}
+.lp-nav-get.btn.btn-primary:hover {
+  background: var(--volt-hover);
+  border-color: var(--volt-hover);
+}
+
+/* ---------- hero ---------- */
+/*
+ * Flat pine, round bottom corners where it meets the page, and the hero picture: the record
+ * sits in a mint doorway with the Nomad standing on it, a trail leads in from the left, and
+ * quarters run off the edges (which is why the hero clips).
+ */
+.lp-hero {
+  /* The space under the record, which the door runs through, and how far the door stands out past the record on each side. */
+  --hero-pb: 56px;
+  --door-pad: 40px;
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  background: var(--pine);
+  color: #fff;
+  padding: 16px 0 var(--hero-pb);
+  border-radius: 0 0 40px 40px;
+}
+/*
+ * Both columns hang from the top, so the join form can grow a line (the name step, an error)
+ * without moving the headline or the example record.
+ */
+.lp-hero-in {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+  gap: 72px;
+  align-items: start;
+}
+/* The room under the words is the trail's: it is 220px tall and stands on the hero's bottom edge. */
+.lp-hero-copy {
+  position: relative;
+  z-index: 1;
+  padding: 32px 0 176px;
+}
+/* The one live signal: how many roles opened this week. */
+.lp-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 6px 14px 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--on-pine-line);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: #fff;
+}
+.lp-live-quiet {
+  color: var(--on-pine-quiet);
+}
+.lp-hero-sub {
+  margin-top: 20px;
+  max-width: 26em;
+  font-size: 20px;
+  line-height: 30px;
+  color: var(--on-pine);
+  text-wrap: pretty;
+}
+.lp-hero-form {
+  margin-top: 32px;
+  max-width: 520px;
+}
+/* After Close my account (?closed=1) or an expired restore link (?restore=gone): the system's sand callout, above the hero's first line. */
+.lp-account-note {
+  max-width: 520px;
+  margin-bottom: 24px;
+  font-weight: 600;
+}
+/* Invited visitors: who invited them and the bonus waiting, right above the form. Volt means earning. */
+.lp-invited {
+  max-width: 520px;
+  margin-top: 24px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.lp-invited-small {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+.lp-invited + .lp-hero-form {
+  margin-top: 16px;
+}
+/* What joining costs, right under the form's button. */
+.lp-hero-free {
+  margin-top: 16px;
+  max-width: 520px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: #fff;
+}
+.lp-hero-member {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--on-pine-quiet);
+}
+.lp-hero-member .lp-linkbtn {
+  color: #fff;
+}
+.lp-hero-by {
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--on-pine-line);
+  max-width: 520px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--on-pine-quiet);
+}
+/* A count on its way: a quiet bar the height of the figure, replaced by the number. */
+.lp-skel {
+  display: inline-block;
+  width: 3.2ch;
+  height: 0.72em;
+  border-radius: 4px;
+  background: var(--line);
+  vertical-align: baseline;
+}
+.lp-skel-logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--line);
+}
+.lp-skel-line {
+  display: block;
+  width: 100%;
+  max-width: 180px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.lp-skel-short {
+  max-width: 110px;
+}
+
+/* ---------- join form: one white field with its button inside ---------- */
+.lp-join-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: #fff;
+}
+.lp-join-row {
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 18px;
+  background: #fff;
+}
+/* The ring goes around the whole field, which is what the eye reads as the input. */
+.lp-join-row:has(.lp-join-input:focus) {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.lp-join-row:has(.lp-join-input[aria-invalid="true"]) {
+  box-shadow: inset 0 0 0 2px var(--red);
+}
+.lp-join-input.input {
+  flex: 1;
+  color: var(--ink);
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  font-size: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+}
+.lp-join-input.input:focus {
+  outline: 0;
+}
+.lp-join-btn.btn-lg {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 12px;
+}
+.lp-join-help {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--on-pine-quiet);
+}
+.lp-join-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 4px;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--on-pine-quiet);
+}
+.lp-join-who > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lp-join-who .raw {
+  color: #fff;
+}
+.lp-join-who .lp-linkbtn {
+  color: #fff;
+}
+.lp-join-err {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fff1f3;
+  color: #9e1c33;
+  font-size: 14px;
+  line-height: 20px;
+}
+.lp-join-err .lp-linkbtn {
+  min-height: 32px;
+}
+.lp-join-sent {
+  padding: 16px 24px;
+  border-radius: var(--r-soft);
+  border: 1px solid var(--on-pine-line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--on-pine);
+  font-size: 15px;
+  line-height: 24px;
+  text-align: left;
+}
+.lp-join-sent strong {
+  color: #fff;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.lp-join-sent-h {
+  margin-bottom: 4px;
+  color: #fff;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+}
+.lp-join-code {
+  margin-top: 12px;
+}
+.lp-join-sent .lp-linkbtn {
+  margin-top: 4px;
+  font-size: 14px;
+  color: #fff;
+}
+
+/* ---------- hero visual: one real record, in the doorway ---------- */
+/*
+ * A column the height of the hero: the stage (the arch, the Nomad and the ball, as wide as the
+ * door), then the door's body with the record in it. The stage's bottom edge is the record's
+ * top, whatever the record's height, and the body runs on to the hero's bottom edge.
+ */
+.lp-hero-visual {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+/* Over the shapes at the page's edges, which run behind the arch. */
+.lp-hero-stage {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: calc(100% + 2 * var(--door-pad));
+  max-width: none;
+  height: auto;
+  margin: 0 calc(-1 * var(--door-pad));
+}
+.lp-hero-stage-phone,
+.lp-hero-ql,
+.lp-hero-qr {
+  display: none;
+}
+.lp-hero-door {
+  position: relative;
+  z-index: 0;
+  flex: 1;
+}
+.lp-hero-door::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px calc(-1 * var(--door-pad)) calc(-1 * var(--hero-pb));
+  background: var(--volt);
+}
+/* Right of the door, growing with the room there: an ember quarter and pine's tone, off the page's edge. */
+.lp-hero-edge {
+  position: absolute;
+  top: 0;
+  left: calc(100% + var(--door-pad));
+  width: max(160px, calc(50vw - 598px));
+  height: auto;
+}
+.lp-hero-dome {
+  position: absolute;
+  left: calc(100% + var(--door-pad));
+  bottom: calc(-1 * var(--hero-pb));
+  width: 160px;
+  height: auto;
+}
+/* The trail arrives at the door's left edge, along the hero's bottom. */
+.lp-hero-trail {
+  position: absolute;
+  right: calc(100% + var(--door-pad));
+  bottom: calc(-1 * var(--hero-pb));
+  width: 640px;
+  height: auto;
+}
+/* A hill in pine's tone in the hero's bottom left corner. Text over it keeps 4.5:1. */
+.lp-hero-hill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 360px;
+  height: auto;
+}
+.lp-visual {
+  margin: 0;
+}
+.lp-rec {
+  background: var(--surface);
+  color: var(--body-ink);
+  border-radius: var(--r-soft);
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: var(--overlay-shadow);
+}
+.lp-rec-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 24px 16px;
+}
+.lp-rec-head > .logo-lg {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.lp-rec-site {
+  display: block;
+  width: fit-content;
+  font-size: 13px;
+  line-height: 20px;
+}
+.lp-rec-id {
+  min-width: 0;
+  flex: 1;
+}
+/* The chip sits in the corner beside the name; the line under the name runs the full width. */
+.lp-rec-name {
+  padding-right: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.lp-rec-name.lp-rec-name-chip {
+  padding-right: 96px;
+}
+.lp-rec-meta {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+/* The page's one solid ember chip (.chip-ember), in the corner of the example record. */
+.lp-hiring {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  border-radius: 999px;
+}
+.lp-rec-sec {
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+}
+.lp-rec-k {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.lp-rec-when {
+  font-weight: 400;
+  color: var(--muted);
+}
+.lp-rows {
+  margin: 0;
+}
+.lp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+.lp-row dt {
+  color: var(--muted);
+}
+.lp-row dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lp-val {
+  color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lp-val-wrap {
+  white-space: normal;
+  text-align: right;
+}
+/*
+ * The three states of a fact are the app's own pieces (globals.css): .lock-rest with .lock-mask
+ * for a locked one at rest, .lock-cta for what the pointer shows, .add for a missing one.
+ */
+.lp-locked {
+  color: var(--faint);
+}
+.lp-ver {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--volt-ink);
+}
+/* Under the record, on the door: pine on mint is 7.3:1. */
+.lp-visual-cap {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pine);
+}
+.lp-plus {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--volt);
+  color: var(--pine);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+}
+/* A seat holder who is on Merlin. Outline means attribute. */
+.lp-member.chip {
+  height: 22px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--pine);
+  border-color: rgba(7, 63, 47, 0.2);
+}
+/* The two ways to reach a seat holder. Real buttons: each takes the visitor to the join form. */
+.lp-reach-wrap {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.lp-reach-k {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.lp-reach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.lp-fake-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.lp-fake-btn-pine {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: #fff;
+}
+button.lp-fake-btn {
+  font-family: inherit;
+  line-height: 20px;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+@media (hover: hover) {
+  button.lp-fake-btn:hover {
+    border-color: var(--pine);
+  }
+  button.lp-fake-btn-pine:hover {
+    background: var(--pine-hover);
+  }
+}
+/* The record's Unlock: the app's label, as a button that goes to the join form. */
+.lp-rec-btn {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--r-chip);
+}
+/* A 44px target on a touch screen without making the label bigger. */
+.lp-rec-btn::after {
+  content: "";
+  position: absolute;
+  inset: -9px -4px;
+}
+@media (hover: hover) {
+  .lp-rec-btn:hover .lock-cta {
+    background: var(--pine-hover);
+  }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  button.lp-fake-btn {
+    height: 44px;
+  }
+}
+/* An inline link on a touch screen ("Remove my name"): a 44px hit area that padding gives and a negative margin takes back. */
+@media (pointer: coarse) {
+  a.lp-tap {
+    display: inline-block;
+    padding: 12px 4px;
+    margin: -12px -4px;
+  }
+}
+.lp-rec-loading .lp-rec-sec,
+.lp-rec-loading .lp-rec-id {
+  display: grid;
+  gap: 8px;
+}
+.lp-rec-skel-logo {
+  width: 44px;
+  height: 44px;
+}
+.lp-rec-skel-name {
+  max-width: 55%;
+  height: 16px;
+}
+
+/* ---------- sections ---------- */
+.lp-sec {
+  padding: 104px 0 0;
+}
+.lp-sec-head {
+  margin-bottom: 40px;
+}
+.lp-sec-head .lp-pill {
+  margin-bottom: 20px;
+}
+/* A label with a spark on each side: the one accent a plain section gets. */
+.lp-sec-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.lp-sec-tag .lp-pill {
+  margin-bottom: 0;
+}
+.lp-spark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.lp-spark-sm {
+  width: 12px;
+  height: 12px;
+}
+/* A centered heading over a section. */
+.lp-sec-head-c {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+/* ---------- what are you looking for: the box ---------- */
+.lp-ask {
+  max-width: 960px;
+  margin: 0 auto;
+}
+/* It reads as one large search field: the question, then the visitor's function at its end. */
+.lp-ask-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 10px 10px 10px 24px;
+  border-radius: var(--r-big);
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  transition: border-color 0.15s;
+}
+.lp-ask-box:focus-within,
+.lp-ask-box.is-asked {
+  border-color: var(--pine);
+}
+.lp-ask-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--pine);
+}
+.lp-ask-q {
+  flex: 1;
+  min-width: 0;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+}
+.lp-ask-text {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* An example question in the empty box: placeholder gray (4.9:1 on white), a new one every few seconds. */
+.lp-ask-ph {
+  color: var(--faint);
+  animation: lp-ask-in 0.4s ease-out;
+}
+@keyframes lp-ask-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.lp-ask-clear {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+}
+.lp-ask-clear:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+/* The visitor's function: a real select, drawn as a pine pill inside the box. */
+.lp-ask-fn {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: #fff;
+}
+.lp-ask-fn > svg {
+  position: absolute;
+  right: 16px;
+  pointer-events: none;
+}
+.lp-ask-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 56px;
+  max-width: 100%;
+  padding: 0 44px 0 20px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--pine);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.lp-ask-select:hover {
+  background: var(--pine-hover);
+}
+/* The list the browser opens is its own: dark on white. */
+.lp-ask-select option,
+.lp-ask-select optgroup {
+  background: #fff;
+  color: var(--ink);
+  font-weight: 400;
+}
+.lp-ask-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+}
+.lp-ask-sug {
+  flex: 1;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp-sug,
+.lp-refine-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 20px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+@media (hover: hover) {
+  .lp-sug:hover,
+  .lp-refine-btn:hover {
+    border-color: var(--pine);
+  }
+}
+.lp-sug.is-on {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: #fff;
+}
+.lp-refine-btn {
+  flex: none;
+  border-color: transparent;
+  background: transparent;
+  color: var(--pine);
+  font-weight: 700;
+}
+.lp-refine-btn.is-open {
+  background: var(--pine-8);
+}
+.lp-refine-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--pine);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.lp-refine {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: var(--r-soft);
+  background: var(--surface-2);
+}
+.lp-refine[hidden] {
+  display: none;
+}
+.lp-refine-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lp-refine-label {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.lp-refine-select.select {
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+/* ---------- what are you looking for: the answer ---------- */
+.lp-res {
+  max-width: 1040px;
+  margin: 40px auto 0;
+  padding: 28px 32px 32px;
+  border-radius: var(--r-panel);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+/* What the answer is for: the function, the industry and the country, as quiet tags. */
+.lp-res-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.lp-res-scope > span {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--body-ink);
+  font-weight: 600;
+}
+.lp-res-scope > .lp-res-fn {
+  background: var(--pine);
+  color: #fff;
+}
+.lp-res-scope > .lp-res-eg {
+  padding: 2px 4px;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+.lp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+.lp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--body-ink);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+@media (hover: hover) {
+  .lp-tab:not(.is-on):hover {
+    background: var(--line);
+  }
+}
+.lp-tab.is-on {
+  background: var(--pine);
+  color: #fff;
+}
+.lp-tab-n {
+  min-width: 28px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+.lp-tab-n.lp-skel {
+  width: 28px;
+  height: 28px;
+  background: var(--line);
+}
+.lp-tab.is-on .lp-tab-n {
+  background: var(--volt);
+  color: var(--pine);
+}
+/* With a country picked: how many of the tab's count are in it, and how many have no country on file yet. */
+.lp-res-pop,
+.lp-res-split,
+.lp-res-held {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--muted);
+}
+.lp-res-held .num {
+  font-weight: 700;
+  color: var(--ink);
+}
+/* Asked for: who held the seat. The line that answers it stands out. */
+.lp-res-held.is-on {
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+}
+.lp-res-held.is-on .num {
+  color: var(--volt-ink);
+}
+.lp-res-empty {
+  margin-top: 20px;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--muted);
+}
+.lp-res-note {
+  margin-top: 20px;
+  padding: 24px;
+  border-radius: var(--r-soft);
+  background: var(--surface-2);
+}
+.lp-res-note p {
+  margin-top: 8px;
+  max-width: 40em;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--body-ink);
+}
+/* The rows: a company, what is happening there, and its free facts. A tap goes to the join form. */
+.lp-rws {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  transition: opacity 0.15s;
+}
+.lp-res[aria-busy="true"] .lp-rws {
+  opacity: 0.55;
+}
+.lp-rw {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 24px;
+  min-height: 64px;
+  padding: 10px 12px;
+  margin: 0 -12px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.lp-rw:first-child {
+  border-top: 0;
+}
+@media (hover: hover) {
+  .lp-rw:hover {
+    background: var(--row-hover);
+    border-radius: 12px;
+  }
+}
+.lp-rw-co {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.lp-rw-co .logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.lp-rw-cotext {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lp-rw-name {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A blurred name's cloud spills soft past its letters (.locked-blur in globals.css): nothing clips it here. */
+.lp-rw-name:has(> .locked-name) {
+  overflow: visible;
+}
+.lp-rw-dom {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lp-rw-dom.locked-site {
+  text-overflow: clip;
+}
+/* A company with an open role kept back (lib/preview.ts names only PREVIEW_OPEN_NAMED of them): plain words, never a blur. */
+.lp-rw-logo-kept {
+  display: inline-grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--muted);
+  border-color: transparent;
+}
+.lp-rw-name-kept.lp-rw-name {
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: normal;
+}
+.lp-rw-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+}
+.lp-rw-title,
+.lp-rw-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lp-rw-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+.lp-rw-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+/* One line of facts. Where it runs out of room it fades at its end, never wraps. */
+.lp-rw-facts {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  max-width: 520px;
+  overflow: hidden;
+}
+.lp-rw-facts > span {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--body-ink);
+  font-size: 12.5px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.lp-rw-skel {
+  cursor: default;
+}
+.lp-res-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 16px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.lp-res-cta.btn-lg {
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 999px;
+}
+.lp-res-fine {
+  flex: 1 1 320px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+/* ---------- the numbers: one pine band ---------- */
+.lp-stats {
+  padding: 104px 0 0;
+}
+.lp-stats-band {
+  padding: 56px 56px 48px;
+  border-radius: var(--r-panel);
+  background: var(--pine);
+  color: #fff;
+  overflow: hidden;
+}
+/* The texture band along the bottom edge: the lower row of the tile. */
+.lp-stats-tex {
+  display: block;
+  width: calc(100% + 112px);
+  margin: 40px -56px -48px;
+}
+.lp-stats-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px;
+}
+.lp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lp-stat dd {
+  order: -1;
+  margin: 0;
+  font-size: clamp(44px, 24px + 3.2vw, 72px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: #fff;
+}
+.lp-stat dd .lp-skel {
+  background: var(--on-pine-line);
+}
+.lp-stat dt {
+  max-width: 12em;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--on-pine);
+}
+/* Every function, named: the figures above count all of them. */
+.lp-stats-fns {
+  list-style: none;
+  margin: 40px 0 0;
+  padding: 32px 0 0;
+  border-top: 1px solid var(--on-pine-line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp-stats-fns li {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--on-pine-line);
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--on-pine);
+}
+.lp-stats-note {
+  margin-top: 20px;
+  max-width: 56em;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--on-pine-quiet);
+}
+
+/* ---------- what members say (drawn only when quotes.ts has one) ---------- */
+.lp-quote-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.lp-quote {
+  padding: 32px;
+  border-radius: var(--r-big);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.lp-quote figure,
+.lp-quote blockquote {
+  margin: 0;
+}
+.lp-quote blockquote p {
+  font-size: 18px;
+  line-height: 28px;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.lp-quote figcaption {
+  display: flex;
+  flex-direction: column;
+  margin-top: 20px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.lp-quote-name {
+  font-weight: 700;
+  color: var(--ink);
+}
+.lp-quote-title {
+  color: var(--muted);
+}
+
+/* ---------- what you can do: five panels, each a field with its prop ---------- */
+.lp-feat-list {
+  display: grid;
+  gap: 24px;
+}
+/*
+ * Each field with its inks: the heading, the phrase picked out, the link, the sentence, and its
+ * solid label. Every one is 4.5:1 or better on its field.
+ */
+.lp-feat-mint {
+  --tint: var(--volt);
+  --feat-h: var(--pine);
+  --tint-ink: var(--ink);
+  --feat-link: var(--pine);
+  --feat-p: var(--ink);
+  --pill-bg: var(--pine);
+  --pill-ink: #fff;
+}
+.lp-feat-sand {
+  --tint: var(--sand);
+  --feat-h: var(--ink);
+  --tint-ink: #85560f;
+  --feat-link: #85560f;
+  --feat-p: var(--body-ink);
+  --pill-bg: #f0b84a;
+  --pill-ink: #2e2004;
+}
+.lp-feat-soft {
+  --tint: var(--volt-soft);
+  --feat-h: var(--ink);
+  --tint-ink: var(--volt-ink);
+  --feat-link: var(--volt-ink);
+  --feat-p: var(--body-ink);
+  --pill-bg: var(--pine);
+  --pill-ink: #fff;
+}
+.lp-feat-deep {
+  --tint: var(--sand-deep);
+  --feat-h: var(--ink);
+  --tint-ink: var(--volt-ink);
+  --feat-link: var(--volt-ink);
+  --feat-p: var(--body-ink);
+  --pill-bg: var(--pine);
+  --pill-ink: #fff;
+}
+.lp-feat-pine {
+  --tint: var(--pine);
+  --feat-h: #fff;
+  --tint-ink: var(--volt);
+  --feat-link: var(--volt);
+  --feat-p: var(--on-pine);
+  --pill-bg: var(--ember);
+  --pill-ink: var(--ink);
+}
+.lp-feat {
+  --feat-pad: 64px;
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 64px;
+  padding: var(--feat-pad);
+  border-radius: var(--r-panel);
+  background: var(--tint);
+  /* The focus ring on a field: pine (7:1 or better on the light ones), where the page's green ring would fall under 3:1. */
+  --focus: var(--pine);
+}
+.lp-feat-pine {
+  --focus: var(--volt);
+}
+.lp-feat-copy {
+  position: relative;
+  z-index: 1;
+}
+/* Every other panel leads with its picture. */
+.lp-feat:nth-child(even) .lp-feat-copy {
+  order: 2;
+}
+.lp-feat-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+/* Beta, quietly: an outline in the field's own text colour, never a second solid pill. */
+.lp-feat-beta {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--beta-line, var(--line-strong));
+  color: var(--beta-ink, var(--muted));
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.lp-feat-pine .lp-feat-beta {
+  --beta-line: rgba(255, 255, 255, 0.32);
+  --beta-ink: var(--on-pine-quiet);
+}
+.lp-feat-h.lp-feat-h {
+  margin-top: 20px;
+  font-size: clamp(26px, 20px + 1.4vw, 40px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  max-width: 13em;
+  color: var(--feat-h);
+}
+.lp-feat-h em {
+  color: var(--tint-ink);
+}
+.lp-feat-p {
+  margin-top: 16px;
+  max-width: 28em;
+  font-size: 18px;
+  line-height: 28px;
+  color: var(--feat-p);
+  text-wrap: pretty;
+}
+.lp-feat-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--feat-link);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lp-feat-cta:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+/*
+ * The picture: the prop stands on the product card, so the card's top edge is its ground. The
+ * stage runs to the panel's top and to its outer edge, where a hill or a dome is cut by the
+ * frame (to the right in the odd panels, to the left in the even ones).
+ */
+.lp-feat-fig {
+  position: relative;
+  min-width: 0;
+}
+.lp-feat-stage {
+  margin: calc(-1 * var(--feat-pad)) calc(-1 * var(--feat-pad)) 0 0;
+}
+.lp-feat:nth-child(even) .lp-feat-stage {
+  margin: calc(-1 * var(--feat-pad)) 0 0 calc(-1 * var(--feat-pad));
+}
+.lp-feat-stage .fx {
+  width: 100%;
+  height: auto;
+}
+/* One large shape in the panel's top corner, over the picture's side. */
+.lp-feat-corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 120px;
+  height: auto;
+}
+.lp-feat:nth-child(even) .lp-feat-corner {
+  right: auto;
+  left: 0;
+}
+.lp-feat:nth-child(even) .lp-feat-sun {
+  left: 24px;
+  width: 160px;
+}
+
+/* The pictures: a white card each, drawn with the app's own shapes. Nothing in them is real data. */
+.lp-v {
+  padding: 20px 24px;
+  border-radius: var(--r-soft);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(10, 26, 19, 0.05), 0 20px 48px rgba(10, 26, 19, 0.1);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--body-ink);
+}
+.lp-v-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.lp-v-h {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.lp-v-quiet {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.lp-v-row {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.lp-v-tile {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.lp-v-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lp-v-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.lp-v-line {
+  font-size: 13.5px;
+  color: var(--body-ink);
+}
+.lp-v-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+/* The likelihood, as the app's Crystal Ball draws it: a word, never a percentage. */
+.lp-v-band {
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.lp-v-band-high {
+  background: var(--pine);
+  color: #fff;
+}
+.lp-v-band-medium {
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+}
+/* warm paths */
+.lp-v-cohead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.lp-v-sec {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.lp-v-way-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px dashed var(--line);
+}
+.lp-v-sec > .lp-v-h + .lp-v-way-row {
+  border-top: 0;
+}
+.lp-v-way-row:last-child {
+  padding-bottom: 0;
+}
+.lp-v-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.lp-v-who.lp-v-quiet {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.lp-v-tag {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 700;
+}
+.lp-v-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lp-v-btn-pine {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: #fff;
+}
+.lp-v-unlock {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px 0 8px;
+  border-radius: 6px;
+  background: var(--pine);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lp-v-unlock .num {
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.8);
+}
+/* rates */
+.lp-v-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.lp-v-seg > span {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--pine);
+  color: #fff;
+}
+.lp-v-seg > .is-off {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.lp-v-seg > .lp-v-seg-gap {
+  flex: 1;
+  padding: 0;
+  background: none;
+}
+.lp-v-rate {
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+.lp-v-rate-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* Every amount is drawn locked, as the app draws one at rest: a small lock and a grey bar. */
+.lp-v-rate-med {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--faint);
+}
+.lp-v-track {
+  position: relative;
+  height: 10px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.lp-v-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--volt);
+}
+.lp-v-mid {
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 18px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--pine);
+}
+.lp-v-rate-ends {
+  position: relative;
+  height: 20px;
+  margin-top: 6px;
+  color: var(--faint);
+}
+.lp-v-rate-ends > span {
+  position: absolute;
+  top: 0;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  transform: translateX(-50%);
+}
+/* the alert in Slack */
+.lp-v-slack-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lp-v-app {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--pine);
+  color: var(--volt);
+  font-size: 17px;
+  font-weight: 800;
+}
+.lp-v-apptag {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 700;
+}
+.lp-v-slack-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 4px 0 0 44px;
+}
+.lp-v-slack-h {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.lp-v-slack-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding-left: 12px;
+  border-left: 3px solid var(--line-strong);
+}
+.lp-v-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ember);
+  vertical-align: middle;
+}
+.lp-v-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--body-ink);
+}
+.lp-v-facts > span {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+/* close it: the deal at Won, the signed proposal, a result from the Evidence Bank */
+.lp-v-won {
+  flex: none;
+  margin-left: auto;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--pine);
+  color: #fff;
+  font-size: 12px;
+  line-height: 24px;
+  font-weight: 700;
+}
+/* The pipeline's steps, all passed: a bar each, the last one (Won) in pine. */
+.lp-v-pipe {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding-bottom: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.lp-v-pipe > span {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.lp-v-pipe > span::before {
+  content: "";
+  height: 6px;
+  border-radius: 999px;
+  background: var(--volt);
+}
+.lp-v-pipe > .is-now {
+  font-weight: 700;
+  color: var(--pine);
+}
+.lp-v-pipe > .is-now::before {
+  background: var(--pine);
+}
+.lp-v-close .lp-v-sec .lp-v-top {
+  margin-bottom: 8px;
+}
+.lp-v-log {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.lp-v-log > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--body-ink);
+}
+.lp-v-log > .is-done {
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+  font-weight: 700;
+}
+.lp-v-sign {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+}
+.lp-v-sig {
+  flex: none;
+  width: 112px;
+  height: 28px;
+}
+.lp-v-sig path {
+  fill: none;
+  stroke: var(--pine);
+  stroke-width: 2.2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lp-v-sign-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lp-v-proof {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--volt-soft);
+}
+.lp-v-proof-k {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.lp-v-proof .lp-v-tag {
+  background: var(--surface);
+}
+/* workflows: when this happens, then do this, each step with its credits */
+.lp-v-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--volt-ink);
+}
+.lp-v-on::before {
+  content: "";
+  width: 26px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--pine) radial-gradient(circle at 18px 8px, #fff 5px, transparent 5.5px);
+}
+.lp-v-k {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lp-v-when,
+.lp-v-then {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.lp-v-when strong {
+  color: var(--ink);
+}
+.lp-v-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lp-v-steps > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.lp-v-n {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--pine);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.lp-v-steps .lp-v-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+.lp-v-cost {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lp-v-flow-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.lp-v-flow-foot .lp-v-tag {
+  flex: none;
+}
+
+/* ---------- how it works: credits ---------- */
+.lp-chip-locked {
+  border-color: transparent;
+  background: var(--pine-8);
+  color: var(--pine);
+}
+.lp-chip-locked.chip {
+  gap: 6px;
+}
+.lp-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.lp-step {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-big);
+  background: var(--surface);
+  overflow: hidden;
+}
+.lp-step-body {
+  padding: 24px 28px 28px;
+}
+.lp-step p {
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--muted);
+}
+.lp-demo {
+  display: flex;
+  align-items: center;
+  align-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 96px;
+  padding: 16px 28px;
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 20px;
+}
+/* The label takes its own line, so what you do and what you get stay together on the next one (no lone "+1"). */
+.lp-demo-k {
+  flex-basis: 100%;
+  font-weight: 700;
+  color: var(--muted);
+}
+.lp-demo-arrow {
+  color: var(--muted);
+}
+.lp-demo-v {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-chip);
+  background: var(--surface);
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.lp-demo-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--r-chip);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-weight: 600;
+  color: var(--ink);
+}
+.lp-demo-btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.lp-invite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 32px;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--body-ink);
+}
+
+/* the fields, folded: a small table, one row per record type */
+.lp-free {
+  margin-top: 32px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.lp-free summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 16px 0;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+  border-radius: 4px;
+}
+.lp-free summary::-webkit-details-marker {
+  display: none;
+}
+.lp-free summary:hover {
+  color: var(--pine);
+}
+.lp-free[open] .lp-qa-icon::after {
+  transform: rotate(0deg);
+}
+.lp-free-in {
+  padding-bottom: 24px;
+}
+.lp-free-lead {
+  margin-bottom: 16px;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--muted);
+}
+.lp-matrix {
+  border: 1px solid var(--line);
+  border-radius: var(--r-soft);
+  background: var(--surface);
+  overflow: hidden;
+}
+.lp-mx-head,
+.lp-mx-row {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1.5fr) minmax(0, 1fr);
+}
+.lp-mx-head {
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.lp-mx-col {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 24px;
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.lp-mx-col + .lp-mx-col {
+  grid-column: 3;
+  border-left: 1px solid var(--line);
+  color: var(--pine);
+}
+.lp-mx-row + .lp-mx-row {
+  border-top: 1px solid var(--line);
+}
+.lp-mx-row h3 {
+  padding: 24px;
+}
+.lp-mx-cell {
+  padding: 24px;
+}
+.lp-mx-cell + .lp-mx-cell {
+  border-left: 1px solid var(--line);
+}
+/* The column name, repeated inside each cell once the table stacks on phones. */
+.lp-mx-label {
+  display: none;
+}
+.lp-chiprow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp-mx-note {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.lp-chiprow + .lp-mx-note {
+  margin-top: 12px;
+}
+
+/* ---------- questions: one column, one answer open at a time ---------- */
+.lp-faq-wrap {
+  max-width: 860px;
+}
+.lp-faq-wrap .lp-h2 {
+  margin-bottom: 32px;
+  text-align: center;
+}
+.lp-faq-sec .lp-qa summary {
+  min-height: 64px;
+  font-size: 18px;
+}
+.lp-faq-all {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 24px auto 0;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.lp-faq-all:hover {
+  border-color: var(--pine);
+}
+.lp-faq-sec .lp-faq-more {
+  text-align: center;
+}
+
+/* ---------- final call to action: a pine band with the join form ---------- */
+.lp-final {
+  padding: 104px 0 64px;
+}
+.lp-final-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 80px 32px 0;
+  border-radius: var(--r-panel);
+  background: var(--pine);
+  color: #fff;
+  text-align: center;
+  overflow: hidden;
+}
+/* Under the form, on the band's bottom edge: the Nomad knocks on the door. Cut to its middle on a narrow screen. */
+.lp-final-art {
+  flex: none;
+  width: calc(100% + 64px);
+  max-width: none;
+  height: clamp(150px, 21.5vw, 240px);
+  margin: 40px -32px 0;
+}
+.lp-final .lp-h2 {
+  max-width: 14em;
+  color: #fff;
+}
+.lp-final .lp-h2 em {
+  color: var(--volt);
+}
+.lp-final-sub {
+  margin-top: 16px;
+  font-size: 18px;
+  line-height: 28px;
+  color: var(--on-pine);
+}
+.lp-final-form {
+  width: 100%;
+  max-width: 520px;
+  margin-top: 32px;
+  text-align: left;
+}
+
+/* ---------- footer ---------- */
+.lp-foot {
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 24px 0;
+}
+.lp-foot-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.lp-foot-brand {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.lp-foot-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 20px;
+}
+.lp-foot-links a {
+  color: var(--pine);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.lp-foot-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- sign-in dialog ---------- */
+.lp-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(10, 26, 19, 0.48);
+  animation: lp-fade 0.15s ease-out;
+}
+.lp-dialog {
+  width: min(460px, 100%);
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--overlay-shadow);
+  font-size: 15px;
+  line-height: 24px;
+  animation: lp-rise 0.15s ease-out;
+}
+.lp-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+/*
+ * Sign in with its picture (Fractions, the quiet register on mint): a panel down the dialog's
+ * left side on a wide screen, the Nomad alone by the title on a narrow one.
+ */
+.lp-dialog-art {
+  display: none;
+}
+.lp-dialog-nomad {
+  margin: -8px 8px -8px auto;
+}
+@media (min-width: 760px) {
+  .lp-dialog-pic {
+    position: relative;
+    width: min(680px, 100%);
+    padding-left: 244px;
+    overflow: hidden;
+  }
+  .lp-dialog-art {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 220px;
+    background: var(--volt-soft);
+  }
+  .lp-dialog-art .fx {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .lp-dialog-nomad {
+    display: none;
+  }
+}
+.lp-dialog-head h2 {
+  font-size: 22px;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+}
+.lp-dialog-x.btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin: -8px -12px -8px 0;
+  color: var(--muted);
+}
+.lp-dialog-sub {
+  margin-top: 4px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.lp-dialog-note {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--r-btn);
+  background: var(--pine-8);
+  color: var(--pine);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+}
+/* A link that didn't work: red owns errors. */
+.lp-dialog-note.lp-dialog-note-err {
+  background: #fff1f3;
+  color: #9e1c33;
+  font-weight: 600;
+}
+.lp-dialog-form {
+  margin-top: 24px;
+}
+.lp-field-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.lp-dialog-row {
+  display: flex;
+  gap: 8px;
+}
+.lp-dialog-input.input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 15px;
+}
+/* The placeholder is a sentence, so it stays in the text face even on the link field. */
+.lp-dialog-input.input::placeholder {
+  font-family: var(--font);
+}
+.lp-dialog-input.input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+.lp-dialog-btn.btn {
+  min-height: 44px;
+}
+.lp-field-err {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--red);
+}
+.lp-dialog-help {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.lp-dialog-help a {
+  color: var(--pine);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.lp-dialog-ok {
+  margin-top: 24px;
+  padding: 12px 16px;
+  border-radius: var(--r-btn);
+  background: var(--volt-soft);
+  color: var(--volt-ink);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.lp-or {
+  height: 1px;
+  margin: 24px 0 0;
+  border: 0;
+  background: var(--line);
+}
+.lp-dialog-foot {
+  margin-top: 24px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+@keyframes lp-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes lp-sheet {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+/* ---------- responsive ---------- */
+/*
+ * No room right of the door for the shapes that stand beside it: a narrower door, and one ember
+ * quarter in the page's top right corner, behind the arch.
+ */
+@media (max-width: 1320px) {
+  .lp-hero {
+    --door-pad: 24px;
+  }
+  .lp-hero-edge,
+  .lp-hero-dome {
+    display: none;
+  }
+  .lp-hero-qr {
+    display: block;
+    position: absolute;
+    top: 0;
+    right: min(-32px, calc(558px - 50vw));
+    width: 160px;
+    height: auto;
+  }
+}
+@media (max-width: 1100px) {
+  .lp-nav-links {
+    display: none;
+  }
+  .lp-hero-in {
+    gap: 56px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  }
+  .lp-feat {
+    --feat-pad: 48px;
+    gap: 40px;
+  }
+  .lp-mx-head,
+  .lp-mx-row {
+    grid-template-columns: 168px minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+  .lp-rw {
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr) auto;
+  }
+  .lp-rw-facts {
+    max-width: 360px;
+  }
+}
+@media (max-width: 960px) {
+  /*
+   * One column: the words, then the door in the middle of the page with the record in it. The
+   * trail and the right edge go; a quarter in pine's tone and an ember one sit at the page's
+   * two edges, behind the arch.
+   */
+  .lp-hero {
+    --hero-pb: 64px;
+    --door-pad: 40px;
+    padding-top: 0;
+  }
+  .lp-hero-in {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .lp-hero-copy {
+    padding: 40px 0 56px;
+  }
+  .lp-hero-visual {
+    max-width: 480px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .lp-hero-trail,
+  .lp-hero-hill {
+    display: none;
+  }
+  .lp-hero-ql,
+  .lp-hero-qr {
+    display: block;
+    position: absolute;
+    top: -20px;
+    height: auto;
+  }
+  .lp-hero-ql {
+    left: calc(50% - 50vw);
+    width: 200px;
+  }
+  .lp-hero-qr {
+    right: calc(50% - 50vw);
+    width: 140px;
+  }
+  .lp-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 40px 32px;
+  }
+  /* The panels stack: the words, then the picture. */
+  .lp-feat {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .lp-feat:nth-child(even) .lp-feat-copy {
+    order: 0;
+  }
+  /* The picture keeps to its side of the panel, so its stage still runs off that edge. */
+  .lp-feat-fig {
+    width: 100%;
+    max-width: 560px;
+    margin-left: auto;
+  }
+  .lp-feat:nth-child(even) .lp-feat-fig {
+    margin-left: 0;
+  }
+  .lp-feat-stage {
+    margin-top: 0;
+  }
+  .lp-feat:nth-child(even) .lp-feat-stage {
+    margin-top: 0;
+  }
+  /* The corner shape is always top right here, clear of the label and above the heading. */
+  .lp-feat-corner,
+  .lp-feat:nth-child(even) .lp-feat-corner {
+    left: auto;
+    right: 0;
+    width: 88px;
+  }
+  .lp-feat-corner-l {
+    transform: scaleX(-1);
+  }
+  .lp-feat:nth-child(even) .lp-feat-sun {
+    left: auto;
+    right: 32px;
+    width: 144px;
+  }
+  .lp-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-step {
+    flex-direction: row;
+  }
+  .lp-step .lp-demo {
+    flex: 0 0 360px;
+  }
+  /* The rows stack: the company, what is happening there, then its facts. */
+  .lp-rw {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .lp-rw-facts {
+    grid-column: 1 / -1;
+    max-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .lp-rw-what {
+    min-width: 0;
+  }
+}
+@media (max-width: 760px) {
+  .lp-step {
+    flex-direction: column;
+  }
+  .lp-step .lp-demo {
+    flex: none;
+  }
+  /* The table stacks: one block per record type, each column named inside it. */
+  .lp-mx-head {
+    display: none;
+  }
+  .lp-mx-row {
+    display: block;
+    padding: 24px;
+  }
+  .lp-mx-row h3,
+  .lp-mx-cell {
+    padding: 0;
+  }
+  .lp-mx-cell {
+    margin-top: 16px;
+  }
+  .lp-mx-cell + .lp-mx-cell {
+    border-left: 0;
+  }
+  .lp-mx-label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13.5px;
+    line-height: 20px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+}
+@media (max-width: 640px) {
+  .lp {
+    --nav-h: 56px;
+    --r-panel: 24px;
+    --r-big: 20px;
+  }
+  .lp-wrap {
+    padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  }
+  .lp-nav-in {
+    gap: 8px;
+  }
+  /* The logo keeps its own shape: it never shrinks to make room for the buttons. */
+  .lp-nav-brand {
+    flex: none;
+  }
+  .lp-nav-brand img {
+    height: 40px !important;
+    width: auto !important;
+    max-width: none;
+    flex: none;
+  }
+  .lp-nav-cta {
+    gap: 4px;
+  }
+  .lp-nav-signin {
+    padding: 0 8px;
+  }
+  .lp-nav-get.btn {
+    padding: 0 12px;
+  }
+  /*
+   * The first screen on a phone: the words and the form, then the Nomad on the door, and the
+   * top of the real record peeking up from the bottom edge. On a screen too short for that, the
+   * picture and the record simply follow the form.
+   */
+  .lp-hero {
+    --hero-pb: 40px;
+    --door-pad: 0px;
+    border-radius: 0 0 28px 28px;
+  }
+  .lp-hero-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px 0 28px;
+  }
+  /* The door is as wide as the words, the record sits inside it, and the Nomad is half the size against it. */
+  .lp-hero-stage-wide {
+    display: none;
+  }
+  .lp-hero-stage-phone {
+    display: block;
+  }
+  .lp-hero-door {
+    padding: 0 16px;
+  }
+  .lp-hero-ql {
+    width: 120px;
+  }
+  .lp-hero-qr {
+    width: 80px;
+  }
+  .lp-hero-copy > * {
+    width: 100%;
+  }
+  .lp-hero-copy > .lp-live {
+    width: auto;
+  }
+  .lp-live {
+    margin-bottom: 16px;
+    font-size: 13.5px;
+  }
+  .lp-hero-sub {
+    margin-top: 12px;
+    font-size: 17px;
+    line-height: 25px;
+  }
+  .lp-hero-form {
+    margin-top: 20px;
+  }
+  .lp-hero-free {
+    margin-top: 12px;
+    font-size: 13.5px;
+    line-height: 20px;
+    letter-spacing: -0.005em;
+  }
+  .lp-hero-member {
+    margin-top: 0;
+  }
+  .lp-hero-by {
+    margin-top: 0;
+    padding-top: 10px;
+    font-size: 13px;
+  }
+  .lp-join-btn.btn-lg {
+    padding: 0 16px;
+    font-size: 15px;
+  }
+  /* Room for the whole placeholder beside the button. */
+  .lp-join-input.input {
+    padding: 0 4px 0 10px;
+  }
+  .lp-rec-head,
+  .lp-rec-sec {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .lp-hiring {
+    right: 16px;
+  }
+  .lp-join-sent {
+    padding: 16px;
+  }
+  .lp-join-err .lp-linkbtn {
+    min-height: 44px;
+  }
+  .lp-sec,
+  .lp-stats {
+    padding-top: 64px;
+  }
+  .lp-sec-head {
+    margin-bottom: 28px;
+  }
+  .lp-lead,
+  .lp-final-sub,
+  .lp-feat-p {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .lp-lead {
+    margin-top: 12px;
+  }
+  /* The box: the question on its own line, the function under it, full width. */
+  .lp-ask-box {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    min-height: 0;
+    padding: 14px;
+  }
+  .lp-ask-q {
+    display: flex;
+    align-items: center;
+    flex-basis: 0;
+    min-height: 52px;
+    font-size: 18px;
+    line-height: 26px;
+  }
+  .lp-ask-fn {
+    flex: 1 0 100%;
+  }
+  .lp-ask-select {
+    width: 100%;
+    min-height: 52px;
+  }
+  .lp-ask-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .lp-sug,
+  .lp-refine-btn {
+    font-size: 14px;
+  }
+  .lp-refine-btn {
+    padding: 0 12px;
+    margin-left: -12px;
+  }
+  .lp-refine-select.select {
+    font-size: 16px;
+  }
+  .lp-res {
+    margin-top: 28px;
+    padding: 20px 16px 24px;
+  }
+  /* The tabs stay on one row and scroll. */
+  .lp-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 16px -16px 0;
+    padding: 4px 16px;
+  }
+  .lp-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .lp-tab {
+    flex: none;
+  }
+  /* A short list on a phone: four named rows and the blurred ones, each a company, a line and its facts on one row. */
+  .lp-rw {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 14px 12px;
+  }
+  .lp-rw:nth-child(n + 5):not(.is-blur) {
+    display: none;
+  }
+  .lp-rw-what {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+  .lp-rw-title,
+  .lp-rw-sub {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .lp-res-cta.btn-lg {
+    width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+  .lp-stats-band {
+    padding: 40px 24px 32px;
+  }
+  .lp-stats-tex {
+    width: calc(100% + 48px);
+    margin: 32px -24px -32px;
+  }
+  .lp-stats-grid {
+    gap: 32px 16px;
+  }
+  .lp-stat dt {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .lp-stats-fns {
+    margin-top: 32px;
+    padding-top: 24px;
+    gap: 6px;
+  }
+  .lp-stats-fns li {
+    padding: 3px 10px;
+    font-size: 13px;
+  }
+  .lp-feat-list {
+    gap: 16px;
+  }
+  .lp-feat {
+    --feat-pad: 20px;
+    gap: 24px;
+    padding: 32px 20px 24px;
+  }
+  .lp-feat-corner,
+  .lp-feat:nth-child(even) .lp-feat-corner {
+    width: 72px;
+  }
+  .lp-feat:nth-child(even) .lp-feat-sun {
+    right: 20px;
+    width: 112px;
+  }
+  .lp-v {
+    padding: 16px;
+  }
+  .lp-v-slack-body {
+    margin-left: 0;
+  }
+  .lp-v-way-row {
+    flex-wrap: wrap;
+  }
+  .lp-v-steps > li {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .lp-v-cost {
+    flex-basis: 100%;
+    padding-left: 32px;
+  }
+  .lp-v-sign {
+    gap: 12px;
+    padding: 10px 12px;
+  }
+  .lp-v-sig {
+    width: 88px;
+  }
+  .lp-steps {
+    gap: 12px;
+  }
+  .lp-step-body {
+    padding: 20px;
+  }
+  .lp-demo {
+    padding: 16px 20px;
+  }
+  .lp-mx-row {
+    padding: 24px 16px;
+  }
+  .lp-invite {
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+  .lp-faq-wrap .lp-h2 {
+    margin-bottom: 20px;
+    text-align: left;
+  }
+  .lp-faq-sec .lp-qa summary {
+    font-size: 16.5px;
+  }
+  .lp-final {
+    padding: 64px 0 40px;
+  }
+  .lp-final-in {
+    padding: 48px 14px 0;
+  }
+  .lp-final-art {
+    width: calc(100% + 28px);
+    margin: 32px -14px 0;
+  }
+  .lp-scrim {
+    place-items: end stretch;
+    padding: 0;
+  }
+  .lp-dialog {
+    width: 100%;
+    border-radius: 12px 12px 0 0;
+    padding: 24px 16px calc(16px + env(safe-area-inset-bottom));
+    animation-name: lp-sheet;
+  }
+  /* A sheet's title, as in the app. */
+  .lp-dialog-head h2 {
+    font-size: 19px;
+    line-height: 26px;
+    letter-spacing: -0.015em;
+  }
+  .lp-dialog-row {
+    flex-direction: column;
+  }
+  .lp-dialog-input.input {
+    font-size: 16px;
+  }
+  .lp-foot-in {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
+@media (max-width: 380px) {
+  /* Too narrow for the whole logo beside Sign in and the button: a smaller one, never a squashed one. */
+  .lp-nav-brand img {
+    height: 34px !important;
+  }
+  .lp-nav-signin,
+  .lp-nav-get.btn {
+    font-size: 13.5px;
+  }
+  .lp-h1 {
+    font-size: 36px;
+  }
+}
+/* The record is narrower than the door here: the third fact goes so the line under the name stays on one line. */
+@media (max-width: 430px) {
+  .lp-rec-meta-x {
+    display: none;
+  }
+}
+/* Too narrow for the field and its button side by side: the button goes under it. */
+@media (max-width: 350px) {
+  /* The record takes nearly all of the door, so a company's name and each row's label keep their room. */
+  .lp-hero-door {
+    padding: 0 8px;
+  }
+  .lp-rec-head,
+  .lp-rec-sec {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .lp-hiring {
+    right: 12px;
+  }
+  .lp-join-row {
+    flex-direction: column;
+  }
+  .lp-join-btn.btn-lg {
+    width: 100%;
+  }
+  .lp-stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-refine {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.lp) {
+    scroll-behavior: auto;
+  }
+  .lp-scrim,
+  .lp-dialog,
+  .lp-ask-ph {
+    animation: none;
+  }
+  .lp-rws,
+  .lp-sug,
+  .lp-tab,
+  .lp-ask-box {
+    transition: none;
+  }
+}
+
+/* iOS zooms the page into a field under 16px. Any touch screen, a tablet in the sign-in dialog too (PHONE-9). */
+@media (pointer: coarse) {
+  .lp-dialog-input.input {
+    font-size: 16px;
+  }
+}
+
+/* ---------- pricing: Free against Pro (Pricing.tsx) ---------- */
+.lp-price-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 960px;
+  margin: 0 auto 12px;
+}
+/* Free and Pro only (Close hidden, lib/soon.ts). */
+.lp-price-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 640px;
+}
+.lp-price-trial {
+  max-width: 960px;
+  margin: 0 auto 24px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--muted);
+}
+.lp-price-plan {
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.lp-price-pro {
+  border-color: var(--pine);
+  box-shadow: inset 0 0 0 1px var(--pine);
+}
+.lp-price-name {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.lp-price-pro .lp-price-name {
+  color: var(--pine);
+}
+.lp-price-n {
+  margin: 0;
+  font-size: 34px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.lp-price-n span {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.lp-price-sub {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--body-ink);
+}
+.lp-price-table {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 22px;
+}
+.lp-price-table th,
+.lp-price-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.lp-price-table thead th {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.lp-price-table tbody th {
+  font-weight: 700;
+  color: var(--ink);
+  width: 28%;
+}
+.lp-price-table td {
+  color: var(--body-ink);
+}
+.lp-price-procell {
+  color: var(--pine);
+  font-weight: 600;
+}
+.lp-price-go {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+@media (max-width: 599px) {
+  .lp-price-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-price-table thead {
+    display: none;
+  }
+  .lp-price-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid var(--line);
+    padding: 10px 0;
+  }
+  .lp-price-table th,
+  .lp-price-table td {
+    border: 0;
+    padding: 2px 4px;
+  }
+  .lp-price-table tbody th {
+    grid-column: 1 / -1;
+    width: auto;
+    padding-bottom: 4px;
+  }
+  .lp-price-table td::before {
+    content: attr(data-cap);
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .lp-price-go .btn {
+    width: 100%;
+  }
+}

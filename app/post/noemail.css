@@ -1,0 +1,10 @@
+/* "No email on file for <first name>" (app/post/NoEmail.tsx): in place of Open in Gmail when the address isn't on file. */
+.ne { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--m-line-2, var(--line-strong, #cdd4d0)); background: var(--m-panel-2, var(--surface-2, #f7f4ec)); color: var(--m-ink, var(--ink, #0a1a13)); font-size: var(--m-fs-14); line-height: 1.4; }
+.ne-t { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.ne-t svg { flex: none; color: var(--m-muted, var(--muted, #5b6661)); }
+.ne-a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.ne-a:empty { display: none; }
+.ne-clay { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.ne-sub { color: var(--m-muted, var(--muted, #5b6661)); font-weight: 400; }
+.ne .cy-line { flex-basis: 100%; }
+.ne-line { flex-basis: 100%; }

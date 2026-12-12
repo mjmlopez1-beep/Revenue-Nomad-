@@ -1,0 +1,901 @@
+/*
+ * "Set it up for me" (AutoSetup.tsx), in the new design system (app/post/ui3/ui3.css tokens and
+ * m- components). Classes are prefixed as-. Phone first: one column, the action bar pinned to the
+ * bottom of the screen; from 960px the review splits in two and the summary stays beside the list.
+ */
+.as {
+  min-height: 100vh;
+  background: var(--m-bg);
+  display: flex;
+  flex-direction: column;
+}
+.as-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px clamp(16px, 4vw, 40px);
+}
+.as-who {
+  font-size: 13px;
+  color: var(--m-muted);
+  text-align: right;
+}
+.as-who strong {
+  color: var(--m-ink);
+  font-weight: 600;
+}
+.as-h1 {
+  font-size: clamp(34px, 7vw, 56px);
+  margin: 10px 0 12px;
+  outline: none;
+}
+.as-h1.sm {
+  font-size: clamp(28px, 5vw, 40px);
+}
+.as-h2 {
+  font: 600 15px/1.3 var(--m-f-text);
+  color: var(--m-ink);
+}
+.as .m-lede {
+  max-width: 56ch;
+}
+
+/* ---------- start ---------- */
+.as-start {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: clamp(8px, 4vh, 48px) clamp(16px, 4vw, 40px) 40px;
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.as-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.as-go {
+  height: 52px;
+  padding: 0 26px;
+  font-size: 16px;
+  margin-top: 22px;
+}
+.as-go:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.as-fine {
+  margin-top: 12px;
+}
+.as-art {
+  display: none;
+}
+.as-art svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--m-r-lg);
+}
+.as-one {
+  background: var(--m-panel);
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-r-lg);
+  padding: 18px;
+  display: grid;
+  gap: 16px;
+}
+.as-field {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--m-ink-2);
+}
+.as-field input[type="url"],
+.as-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 10px;
+  background: var(--m-panel);
+  font-size: 16px;
+  color: var(--m-ink);
+}
+.as-file {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  font-weight: 500;
+}
+.as-file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.as-file:focus-within {
+  outline: 2px solid var(--m-focus);
+  outline-offset: 2px;
+}
+.as-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-weight: 400;
+  color: var(--m-ink-2);
+  cursor: pointer;
+}
+.as-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--m-forest);
+}
+.as-warn {
+  font-size: 13.5px;
+  color: var(--m-gold-ink);
+  background: var(--m-gold-wash);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-weight: 500;
+}
+.as-manual,
+.as-link {
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--m-forest-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  justify-self: start;
+}
+.as-link {
+  min-height: 32px;
+}
+
+/* ---------- the three questions ---------- */
+.as-quick {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 8px clamp(16px, 4vw, 40px) 40px;
+  display: grid;
+  gap: 14px;
+}
+.as-q {
+  border: 0;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.as-q legend {
+  font: 600 15px/1.3 var(--m-f-text);
+  padding: 0;
+  margin-bottom: 10px;
+}
+.as-pick {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1px solid var(--m-line-2);
+  background: var(--m-panel);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--m-ink-2);
+}
+/*
+ * A picked chip takes the action pair (--m-action under --m-on-action), never forest under on-action: in the new brand
+ * forest and on-action are both evergreen, which left a picked chip's word invisible (owner audit 2026-12-04).
+ */
+.as-pick.on {
+  background: var(--m-action);
+  border-color: var(--m-action);
+  color: var(--m-on-action);
+}
+.as-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.as-foot .m-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ---------- the review ---------- */
+.as-review {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 4px clamp(16px, 4vw, 40px) 0;
+}
+.as-rhead {
+  margin-bottom: 18px;
+}
+.as-cols {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.as-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.as-sec {
+  background: var(--m-panel);
+  border: 1px solid var(--m-line);
+  border-radius: var(--m-r-lg);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.as-sec-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+.as-you {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+}
+.as-you strong {
+  font: 520 20px/1.2 var(--m-f-display);
+}
+.as-clients {
+  display: grid;
+}
+.as-client {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--m-line);
+}
+.as-client:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.as-client.off .as-tile,
+.as-client.off .as-client-t {
+  opacity: 0.5;
+}
+.as-client.off .as-client-t strong {
+  text-decoration: line-through;
+}
+.as-tile {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--m-forest-wash);
+  color: var(--m-forest-ink);
+  font: 600 14px/1 var(--m-f-text);
+  text-transform: uppercase;
+}
+.as-client-t {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--m-ink-2);
+}
+.as-client-t strong {
+  font-size: 15px;
+  color: var(--m-ink);
+  overflow-wrap: anywhere;
+}
+.as-wait {
+  margin-left: 8px;
+}
+.as-x {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 22px;
+  color: var(--m-muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 8px;
+}
+.as-x:hover {
+  background: var(--m-bg-2);
+  color: var(--m-ink);
+}
+.as-x svg {
+  width: 17px;
+  height: 17px;
+}
+.as-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.as-add .m-btn {
+  height: 44px;
+}
+.as-add .m-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.as-crit {
+  display: grid;
+  gap: 10px;
+}
+.as-crit-row {
+  display: grid;
+  gap: 6px;
+}
+.as-crit-k {
+  font: 600 12px/1 var(--m-f-text);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m-muted);
+}
+.as-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 4px 5px 12px;
+  border-radius: 12px;
+  background: var(--m-forest-wash);
+  color: var(--m-forest-ink);
+  max-width: 100%;
+}
+.as-chip-t {
+  display: grid;
+  min-width: 0;
+}
+.as-chip-t strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.as-chip-t span {
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--m-ink-2);
+}
+.as-chip button {
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 18px;
+  flex: none;
+}
+.as-chip button:hover {
+  background: var(--m-panel);
+}
+.as-chip svg {
+  width: 15px;
+  height: 15px;
+}
+/* On a phone the side column's parts join the page's own column: what you get first, the button pinned to the bottom. */
+.as-side {
+  display: contents;
+}
+.as-preview {
+  order: -1;
+}
+.as-fineprint {
+  display: grid;
+  gap: 8px;
+}
+.as-preview {
+  background: linear-gradient(160deg, var(--m-am-wash), var(--m-panel) 78%);
+  border: 1px solid var(--m-am-soft);
+  border-radius: var(--m-r-lg);
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+}
+.as-big {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.as-big .m-bignum {
+  font-size: 56px;
+  color: var(--m-am-ink);
+}
+.as-big span {
+  font: 500 19px/1.25 var(--m-f-display);
+  color: var(--m-ink);
+}
+.as-gets {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--m-ink-2);
+}
+.as-gets strong {
+  color: var(--m-ink);
+  font-weight: 600;
+}
+.as-act {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, transparent, var(--m-bg) 16px);
+}
+.as-act .as-go {
+  margin-top: 0;
+  width: 100%;
+}
+
+@media (min-width: 760px) {
+  .as-start {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    align-items: center;
+  }
+  .as-art {
+    display: block;
+  }
+  .as-one {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 22px;
+    gap: 24px;
+  }
+  .as-one .as-h2 {
+    grid-column: 1 / -1;
+  }
+  .as-crit-row {
+    grid-template-columns: 132px minmax(0, 1fr);
+    align-items: start;
+  }
+  .as-crit-k {
+    padding-top: 14px;
+  }
+}
+@media (min-width: 960px) {
+  .as-cols {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 20px;
+    align-items: start;
+  }
+  .as-side {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    min-width: 0;
+    position: sticky;
+    top: 16px;
+  }
+  .as-preview {
+    order: 0;
+  }
+  .as-act {
+    position: static;
+    background: none;
+    padding: 0;
+    order: 1;
+  }
+  .as-fineprint {
+    order: 2;
+  }
+  .as-review {
+    padding-bottom: 48px;
+  }
+  .as-sec {
+    padding: 20px;
+  }
+}
+.as-invite {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--m-ink-2);
+}
+.as-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+  max-width: 440px;
+}
+.as-name .m-btn {
+  height: 44px;
+}
+.as-name .m-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Every function on Merlin as a big button: one tap, no guessing. */
+.as-fn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.as-fn {
+  min-height: 56px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--m-line-2);
+  background: var(--m-panel);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--m-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.as-fn:hover {
+  border-color: var(--m-forest);
+}
+.as-fn.on {
+  background: var(--m-action);
+  border-color: var(--m-action);
+  color: var(--m-on-action);
+}
+.as-q-help {
+  margin: 0 0 10px;
+}
+.as-cos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+}
+.as-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+
+/* The four ways in (owner, 2026-12-03): big cards, one tap each, the profile ways open their link box in place. */
+.as-ways {
+  grid-column: 1 / -1;
+  display: grid;
+  /* Four ways: two by two on a wide screen (three across left the fourth alone on its row), one column on a phone. */
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  /* a way that opens its link box grows alone; the card beside it keeps its own height */
+  align-items: start;
+  gap: 12px;
+  max-width: 960px;
+}
+/* "Fastest" sits above the first way's title at every width, so it never drops onto a line of its own under it (audit 2026-12-04). */
+.as-way-t > .as-way-chip {
+  order: -1;
+  align-self: flex-start;
+  margin: 0 0 2px;
+  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--m-ink-2);
+}
+.as-way-box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--m-line-2);
+  border-radius: 14px;
+  background: var(--m-panel);
+}
+.as-way-box.on {
+  border-color: var(--m-forest);
+}
+.as-way {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 14px;
+  background: var(--m-panel);
+  font: inherit;
+  text-align: left;
+  color: var(--m-ink);
+  cursor: pointer;
+}
+.as-way-box .as-way {
+  border: 0;
+  background: none;
+}
+.as-way:hover {
+  border-color: var(--m-forest);
+}
+.as-way-top {
+  border-color: var(--m-forest);
+  box-shadow: 0 0 0 1px var(--m-forest);
+}
+.as-way-ic {
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--m-forest-50, #eef6f1);
+  color: var(--m-forest);
+}
+.as-way-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.as-way-t strong {
+  font-size: 17px;
+}
+.as-way-t > span {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--m-ink-2);
+}
+.as-way-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 18px 18px;
+}
+.as-way-form input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 16px;
+}
+
+/* The AI screen (owner decision 2026-12-03): connect the AI app the member uses and it drafts the set-up. */
+.as-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 720px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 8px clamp(16px, 4vw, 40px) 40px;
+}
+.as-ai-apps {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 12px;
+  background: var(--m-panel);
+  align-self: flex-start;
+}
+.as-ai-app {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--m-ink-2);
+  cursor: pointer;
+}
+.as-ai-app.on {
+  background: var(--m-action);
+  color: var(--m-on-action);
+}
+.as-ai-steps {
+  list-style: none;
+  counter-reset: aistep;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.as-ai-steps > li {
+  counter-increment: aistep;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 18px 18px 64px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 14px;
+  background: var(--m-panel);
+  min-width: 0;
+}
+.as-ai-steps > li::before {
+  content: counter(aistep);
+  position: absolute;
+  left: 18px;
+  top: 16px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--m-forest-50, #eef6f1);
+  color: var(--m-forest);
+  font-weight: 700;
+}
+.as-ai-steps strong {
+  font-size: 17px;
+}
+.as-ai-steps > li > span {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--m-ink-2);
+}
+.as-ai-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.as-ai-copy code,
+.as-ai-copy p {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--m-bg-2, var(--m-forest-50, #eef6f1));
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.as-ai-copy .m-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.as-ai-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  text-decoration: none;
+  /* "Open Claude" and its arrow on one line, the arrow at the words' size (audit 2026-12-04). */
+  white-space: nowrap;
+}
+.as-ai-open svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.as-ai-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 15px;
+  color: var(--m-ink-2);
+}
+.as-ai-dot {
+  flex: 0 0 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--m-forest);
+  animation: as-ai-pulse 1.4s ease-in-out infinite;
+}
+@keyframes as-ai-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .as-ai-dot {
+    animation: none;
+  }
+}
+/* Build your ideal client's choice (owner, 2026-12-04): by hand is the big button, Claude or ChatGPT the card under it. */
+.as-ai .as-ai-main {
+  align-self: stretch;
+  height: 60px;
+  margin-top: 4px;
+  font-size: 18px;
+}
+.as-ai-alt {
+  align-items: center;
+}
+.as-ai-alt > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--m-forest);
+}
+/* The connect steps: one Copy and one Open on each step, the how-to as one line under them. */
+.as-ai-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--m-forest-wash, var(--m-forest-50, #eef6f1));
+  color: var(--m-forest-ink, var(--m-forest));
+  font-size: 16px;
+  font-weight: 600;
+}
+.as-ai-done svg,
+.as-ai-step.done strong svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.as-ai-step.done {
+  border-color: var(--m-forest);
+}
+.as-ai-step.done strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--m-forest-ink, var(--m-forest));
+}
+.as-ai-step.later {
+  opacity: 0.6;
+}
+.as-ai-addr,
+.as-ai-ask {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--m-bg-2, var(--m-forest-50, #eef6f1));
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: all;
+  min-width: 0;
+}
+.as-ai-acts {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ui3 .as-ai-acts .as-ai-btn {
+  flex: 1 1 180px;
+  height: 52px;
+  font-size: 16px;
+}
+.as-ai-how {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--m-ink-2);
+}
+@media (max-width: 480px) {
+  .as-ai-steps > li {
+    padding: 16px 14px 16px 54px;
+  }
+  .as-ai-steps > li::before {
+    left: 12px;
+  }
+}

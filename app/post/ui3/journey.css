@@ -1,0 +1,656 @@
+/* The activation journey (Journey.tsx): one path, a clear mark on every step, the same lime button on every step not done. */
+.ui3 .jr {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  margin-bottom: 16px;
+  border: 1px solid var(--m-line-2);
+}
+.ui3 .jr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 32px;
+}
+.ui3 .jr-head-t {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+.ui3 .jr-head .m-eyebrow:not(.tab) {
+  margin: 0 0 8px;
+}
+.ui3 .jr-t {
+  margin: 0;
+  font-size: var(--m-fs-20);
+  line-height: 1.2;
+  color: var(--m-ink);
+  text-wrap: balance;
+}
+.ui3 .jr-line {
+  margin: 8px 0 0;
+  font-size: var(--m-fs-16);
+  line-height: 1.5;
+  color: var(--m-ink-2);
+  max-width: 62ch;
+}
+.ui3 .jr-prog {
+  flex: 0 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 180px;
+}
+.ui3 .jr-count {
+  font-size: var(--m-fs-14);
+  color: var(--m-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.ui3 .jr-count b {
+  color: var(--m-ink);
+  font-size: var(--m-fs-20);
+}
+.ui3 .jr-bar {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--m-line);
+  overflow: hidden;
+}
+.ui3 .jr-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--m-forest-3);
+  transition: width 0.4s ease;
+}
+
+/* The steps: a mark, the words, one action. Every row the same shape. */
+.ui3 .jr-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ui3 .jr-step {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 232px;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 16px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--m-line);
+  background: var(--m-panel);
+}
+.ui3 .jr-step.now {
+  border: 2px solid var(--m-forest-3);
+  padding: 16px 16px;
+  background: color-mix(in srgb, var(--m-action) 10%, var(--m-panel));
+}
+.ui3 .jr-step.done {
+  background: var(--m-panel-2, var(--m-panel));
+}
+/* The mark: a numbered ring to do, a filled check when done. Never a solid block. */
+.ui3 .jr-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  border: 2px solid var(--m-line-2);
+  color: var(--m-ink-2);
+  background: var(--m-panel);
+  font-variant-numeric: tabular-nums;
+}
+.ui3 .jr-step.now .jr-mark {
+  border-color: var(--m-forest-3);
+  color: var(--m-forest-ink);
+}
+.ui3 .jr-step.done .jr-mark {
+  border-color: var(--m-forest-3);
+  background: var(--m-forest-3);
+  color: var(--m-panel);
+}
+.ui3 .jr-mark svg {
+  width: 18px;
+  height: 18px;
+}
+.ui3 .jr-tx {
+  min-width: 0;
+}
+.ui3 .jr-next {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-bottom: 2px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--m-forest-3);
+  color: var(--m-panel);
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ui3 .jr-l {
+  margin: 3px 0 0;
+  font-size: var(--m-fs-16);
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--m-ink);
+}
+.ui3 .jr-step.done .jr-l {
+  color: var(--m-ink-2);
+}
+.ui3 .jr-why {
+  margin: 4px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 1.45;
+  color: var(--m-ink-2);
+  max-width: 68ch;
+}
+.ui3 .jr-act {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+}
+/* What the step gets the member, said before the ask (CLAUDE.md: the payoff before the work). */
+.ui3 .jr-gets {
+  margin: 4px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--m-forest-ink);
+}
+/* A step done: what changed because of it, in real counts. */
+.ui3 .jr-result {
+  margin: 4px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 1.45;
+  color: var(--m-ink-2);
+  max-width: 68ch;
+}
+.ui3 .jr-result b {
+  color: var(--m-forest-ink);
+}
+/* LinkedIn's file takes about a day: the ask, and the step while it waits. */
+.ui3 .jr-ask {
+  margin: 8px 0 0;
+  font-size: var(--m-fs-14);
+  line-height: 1.45;
+  color: var(--m-ink-2);
+}
+.ui3 .jr-ask a {
+  color: var(--m-forest-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ui3 .jr-next.jr-wait {
+  background: var(--m-line);
+  color: var(--m-ink);
+}
+.ui3 .jr-step.wait-waiting {
+  border-style: dashed;
+}
+/* The moment a step is done: the row lit, its mark popping in, the real numbers in words. Once, while Home stays open. */
+.ui3 .jr-step.done.just {
+  border: 2px solid var(--m-forest-3);
+  padding: 12px 16px;
+  background: color-mix(in srgb, var(--m-action) 16%, var(--m-panel));
+  animation: jr-lit 1.6s ease-out 1;
+}
+.ui3 .jr-step.just .jr-mark {
+  animation: jr-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) 1;
+}
+.ui3 .jr-step.done.just .jr-l {
+  color: var(--m-ink);
+}
+.ui3 .jr-done.jr-done-just {
+  background: var(--m-forest-3);
+  color: var(--m-panel);
+}
+@keyframes jr-pop {
+  0% {
+    transform: scale(0.4);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes jr-lit {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--m-forest-3) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui3 .jr-step.just,
+  .ui3 .jr-step.just .jr-mark {
+    animation: none;
+  }
+}
+/* One button for every step: the lime primary, one width, one height. */
+.ui3 .jr .jr-go {
+  width: 100%;
+  justify-content: space-between;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.2;
+}
+.ui3 .jr-done {
+  width: 100%;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9px;
+  background: var(--m-forest-wash);
+  color: var(--m-forest-ink);
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+}
+.ui3 .jr-done svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Phones: the button goes under the words, full width; nothing pushes the page wider than the screen. */
+.ui3 .jr,
+.ui3 .jr-head,
+.ui3 .jr-steps {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 640px) {
+  .ui3 .jr {
+    padding: 16px;
+    gap: 16px;
+  }
+  .ui3 .jr-t {
+    font-size: var(--m-fs-20);
+  }
+  .ui3 .jr-prog {
+    flex: 1 1 100%;
+  }
+  .ui3 .jr-step {
+    grid-template-columns: 32px minmax(0, 1fr);
+    padding: 12px;
+    gap: 10px 12px;
+    align-items: start;
+  }
+  .ui3 .jr-step.now {
+    padding: 11px;
+  }
+  .ui3 .jr-mark {
+    width: 30px;
+    height: 30px;
+  }
+  .ui3 .jr-act {
+    grid-column: 2;
+    justify-content: stretch;
+  }
+  .ui3 .jr .jr-go {
+    min-height: 44px;
+    height: auto;
+  }
+}
+
+.ui3 .jr-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 16px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--m-line-2);
+  background: var(--m-panel);
+  font-size: var(--m-fs-14);
+  color: var(--m-ink-2);
+}
+.ui3 .jr-strip-n {
+  font-weight: 700;
+  color: var(--m-forest);
+  font-variant-numeric: tabular-nums;
+}
+.ui3 .jr-strip-t {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.ui3 .jr-strip-go {
+  flex: 0 0 auto;
+}
+.ui3 .jr-strip-x {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  font-size: var(--m-fs-20);
+  line-height: 1;
+}
+@media (max-width: 640px) {
+  .ui3 .jr-strip {
+    padding: 12px;
+  }
+  .ui3 .jr-strip-go {
+    flex: 1 1 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+.ui3 .jr-strip-t strong {
+  color: var(--m-ink);
+}
+.ui3 .jr-strip-wrap {
+  /* Above a page's hero wash (.m-terrace::before reaches up over the top of the page), which would paint over it. */
+  position: relative;
+  z-index: 1;
+  /* The page's <main> has the gutter already: the strip spans the page's content exactly, edge for edge (owner beta
+     notes: the strip and the heading under it had different widths), with room below so nothing sits on it. */
+  padding: 0;
+  margin: 0 0 24px;
+}
+.ui3 .jr-strip-wrap:empty {
+  display: none;
+}
+.ui3 .jr-strip-wrap .jr-strip {
+  margin: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+
+/* A step done shrinks to its title and its Done mark, so the steps still to do lead. */
+.ui3 .jr-step.done {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.ui3 .jr-step.done .jr-why {
+  display: none;
+}
+@media (max-width: 640px) {
+  /* On a phone a done step keeps one short chip, not a full-width bar. */
+  .ui3 .jr-step.done .jr-act {
+    justify-content: flex-start;
+    align-items: flex-start;
+  }
+  .ui3 .jr-step.done .jr-done {
+    width: auto;
+    height: 28px;
+    padding: 0 12px;
+    font-size: var(--m-fs-14);
+  }
+}
+
+/* Phones: only the next step keeps its line of why, so the path fits in a screen or two and Home's first move is not pushed far down. */
+@media (max-width: 640px) {
+  .ui3 .jr-step:not(.now) .jr-why {
+    display: none;
+  }
+  .ui3 .jr-step:not(.now):not(.done) {
+    align-items: center;
+  }
+}
+
+/* Phones: every step keeps what it gets the member (the payoff); the LinkedIn ask stays on the next step only. */
+@media (max-width: 640px) {
+  .ui3 .jr-step:not(.now) .jr-ask {
+    display: none;
+  }
+}
+
+/* Home's invite sheet (JourneyInvite.tsx): find someone by name, or your link. Big plain parts, 44px taps. */
+.ui3.jri {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font: var(--m-fs-16)/1.5 var(--m-f-text);
+  color: var(--m-ink);
+}
+.ui3 .jri-reward {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--m-forest-wash);
+  color: var(--m-forest-ink);
+  font-size: var(--m-fs-16);
+  line-height: 1.45;
+}
+.ui3 .jri svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+.ui3 .jri-reward svg {
+  margin-top: 2px;
+}
+.ui3 .jri-part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ui3 .jri-part + .jri-part {
+  padding-top: 16px;
+  border-top: 1px solid var(--m-line);
+}
+.ui3 .jri-h {
+  margin: 0;
+  font-size: var(--m-fs-20);
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--m-ink);
+}
+.ui3 .jri-l {
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--m-ink-2);
+}
+.ui3 .jri-in {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 10px;
+  background: var(--m-panel);
+  font-size: var(--m-fs-16);
+  color: var(--m-ink);
+  box-sizing: border-box;
+}
+.ui3 .jri-note {
+  width: 100%;
+  min-height: 130px;
+  padding: 12px 16px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 10px;
+  background: var(--m-panel);
+  font: var(--m-fs-16)/1.5 var(--m-f-text);
+  color: var(--m-ink);
+  resize: vertical;
+  box-sizing: border-box;
+}
+.ui3 .jri-muted {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 1.45;
+  color: var(--m-muted);
+}
+.ui3 .jri-err {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  color: var(--m-red, #a3341f);
+}
+.ui3 .jri-found {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.ui3 .jri-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-panel);
+}
+.ui3 .jri-row-t {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ui3 .jri-row-t b {
+  font-size: var(--m-fs-16);
+  color: var(--m-ink);
+}
+.ui3 .jri-row-t span {
+  font-size: var(--m-fs-14);
+  color: var(--m-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui3 .jri-chip {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--m-line);
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  color: var(--m-ink-2);
+}
+.ui3 .jri .jri-go {
+  flex: 0 0 auto;
+  min-height: 44px;
+}
+.ui3 .jri-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+}
+.ui3 .jri-pick > .m-btn-ghost {
+  align-self: flex-start;
+}
+.ui3 .jri-row-on {
+  border-color: var(--m-forest-3);
+}
+.ui3 .jri-link {
+  display: flex;
+  gap: 8px;
+}
+.ui3 .jri-link .jri-in {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--m-fs-14);
+  color: var(--m-ink-2);
+}
+.ui3 .jri .jri-copy {
+  flex: 0 0 auto;
+  height: 48px;
+}
+.ui3 .jri-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ui3 .jri-acts .m-btn {
+  flex: 1 1 180px;
+  min-height: 44px;
+}
+@media (max-width: 640px) {
+  .ui3 .jri-acts .m-btn {
+    flex-basis: 100%;
+  }
+  .ui3 .jri-row {
+    flex-wrap: wrap;
+  }
+  .ui3 .jri .jri-go {
+    flex: 1 1 100%;
+  }
+}
+
+/* Home's first move drawn inside step 1 (Journey.tsx StepRow `first`): the step's one action, across the row's width. */
+.ui3 .jr-first {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+  min-width: 0;
+}
+.ui3 .jr-first > .h-first {
+  margin: 0;
+  box-shadow: none;
+}
+
+/* Flow 1: the note Merlin would send, read before Send (JourneyInvite FavorCard). */
+.ui3 .jri-favor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-panel);
+  color: var(--m-ink);
+  font-size: var(--m-fs-16);
+  line-height: 1.45;
+}
+.ui3 .jri-favor p {
+  margin: 0;
+}
+.ui3 .jri-favor-from {
+  color: var(--m-muted);
+  font-size: var(--m-fs-14);
+}
+.ui3 .jri-favor-subj {
+  font-weight: 650;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--m-line);
+}
+.ui3 .jri-favor-head {
+  font-family: var(--m-f-display);
+  font-size: var(--m-fs-20);
+  padding-top: 4px;
+}
+.ui3 .jri-favor-why {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--m-forest-wash);
+  color: var(--m-forest-ink);
+}
+.ui3 .jri-favor-foot {
+  color: var(--m-muted);
+  font-size: var(--m-fs-14);
+}
+.ui3 .jri-favor-sent {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--m-forest-ink);
+  font-weight: 600;
+}
+.ui3 .jri [data-invite-send] {
+  min-height: 44px;
+}

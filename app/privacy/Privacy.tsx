@@ -1,0 +1,494 @@
+/**
+ * Merlin's Privacy Policy, written from what the code does (lib/google, lib/paths, lib/pipeline*,
+ * lib/proposals, lib/billing, lib/email.ts, lib/notify, lib/backup.ts, lib/mcp, lib/leaders,
+ * app/remove) and kept in step with the data page (app/data, docs/data-flows.md). The "Google user
+ * data" part (#google) carries Google's Limited Use disclosure, word for word as the verification
+ * kit (docs/google-verification.md) quotes it. What the owner or a lawyer still has to check is in
+ * that kit, never on this page. Plain words, short sentences.
+ */
+import { ContactLine, LegalShell, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
+import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
+
+/** Google's required sentence. Checked word for word by scripts/test-legal.mts. */
+const LU_BEFORE = "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the ";
+const LU_LINK = "Google API Services User Data Policy";
+const LU_AFTER = ", including the Limited Use requirements.";
+export const LIMITED_USE = LU_BEFORE + LU_LINK + LU_AFTER;
+export const GOOGLE_POLICY_URL = "https://developers.google.com/terms/api-services-user-data-policy";
+
+const PROCESSORS: { who: string; gets: string }[] = [
+  { who: "Railway (hosting)", gets: "Runs Merlin's server and stores its data." },
+  { who: "Backup storage", gets: "Copies of Merlin's data and of the files members upload, such as signed proposals, kept in a storage bucket Revenue Nomad controls, so Merlin can be restored if its server's disk is lost." },
+  {
+    who: "Resend (email)",
+    gets: "Each email Merlin sends: the address, the subject and the text. That covers sign-in links and codes, message notices, the weekly email, Crystal Ball emails, plan notices, proposal emails with the signed PDF attached, the reminders Merlin sends to the person who signs, and the alerts it sends the member who sent it.",
+  },
+  {
+    who: "Stripe (payments)",
+    gets: "At checkout, your email address, a reference code that is not your name, and the plan you chose. You type card details into Stripe directly. Merlin never sees them.",
+  },
+  { who: "Slack, and webhooks you add", gets: "Only the alerts you turned on, with the companies you can see and links back to Merlin. Only if you connect Slack or add a webhook." },
+  {
+    who: "Google",
+    gets: "Only if you connect Google: your sign-in and Merlin's read-only requests, sent with your own access. Nothing about other members goes to Google.",
+  },
+  {
+    who: "Anthropic (the AI service that writes Merlin's drafts)",
+    gets: "Only when Merlin drafts or changes a proposal for you, and only for that request: the call's transcript or notes you give it and the draft's inputs (the template, the company's facts you can see, the rate range, your name, title and writing voice), or the proposal and the change you ask for. It is sent to Anthropic's API to write the text. Anthropic's API terms don't let it train its models on this. Merlin keeps the draft, not the transcript.",
+  },
+  {
+    who: "Granola",
+    gets: "Only if you connect Granola with your own Granola API key, and only once Granola is switched on for Merlin: Merlin's requests to Granola's API, sent with your key. Merlin asks Granola for your recent calls with a company or a person, and reads a call's transcript only when you pick that call to draft a proposal from. Nothing about other members goes to Granola.",
+  },
+  {
+    who: "Clay",
+    gets: "Only if you connect your own Clay account on Integrations, and only when you tap Enrich with Clay on one person's missing email, or in a workflow you made live: that person's full name and their company's website, one person at a time, sent with your own Clay access and paid with your Clay credits. Never their title, email, phone or anything else. Never a person in California, outside the United States, or who asked to be removed. Nothing about other members goes to Clay.",
+  },
+  {
+    who: "Your own AI assistant",
+    gets: "Only if you add Merlin's connector to it: the answers Merlin's tools give you. See \"Your own AI assistant\" below.",
+  },
+];
+
+export function PrivacyView({ support, send = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. */ send?: boolean }) {
+  const parts: Part[] = [
+    {
+      id: "who",
+      title: "Who we are",
+      body: (
+        <>
+          <p className="cl-p">
+            Merlin is a data exchange for fractional operators, at merlin.revenuenomad.com. It is run by Revenue Nomad, a firm of fractional executives. In this policy,
+            &quot;we&quot; and &quot;us&quot; mean Revenue Nomad, and &quot;members&quot; means people with a Merlin account.
+          </p>
+          <p className="cl-p">
+            This policy says what Merlin collects, where it comes from, how it is used, who receives it, how long it is kept and how to remove it. It is written from
+            Merlin&apos;s code. Questions? <ContactLine support={support} subject="Privacy question" />
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "collect",
+      title: "What we collect and where it comes from",
+      body: (
+        <>
+          <h3 className="df-h3">From you, when you are a member</h3>
+          <ul className="df-bullets">
+            <li>Your account: your email address, your name, and the sign-in links and codes Merlin emails you.</li>
+            <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, and your choices on emails and alerts.</li>
+            <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
+            <li>Your messages to other members, and the reports you make about a message.</li>
+            <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups.</li>
+            <li>
+              Your proposals: drafts, the lines you accept from a call, and what you send for signature. A call&apos;s transcript is read in your browser and not sent to
+              Merlin, and only the lines you use are saved. If Merlin drafts it for you, the transcript and the draft&apos;s inputs are sent to Anthropic&apos;s API, the AI
+              service Merlin uses, to write that draft, and are not kept by Merlin. Only the draft is saved.
+            </li>
+            <li>
+              Earlier versions of a proposal: when you accept a change Merlin made, or bring a version back, the version before is kept with the proposal (up to 20) so
+              you can compare it or restore it. Only you see them.
+            </li>
+            <li>Your own templates, if you upload a past proposal: the headings and text read from it. The file itself is not kept.</li>
+            <li>
+              Your saved signature, if you set one: the words you typed, or the drawing, kept privately on Merlin&apos;s server. Only you can apply it. Each time you
+              sign a proposal or a document with it, a copy goes with that signed record, with the time and how it was applied. You can replace or delete it at any time.
+            </li>
+            <li>
+              Your Granola key, if you connect Granola: kept encrypted, with its last four characters to show you, and when it was connected and last worked. Merlin
+              keeps nothing else from Granola: no note, title, summary or transcript. The list of your recent calls is built when you open the picker and dropped. A
+              transcript is read from Granola only when you pick a call, used to draft that one proposal, and not kept. Granola on Merlin stays off until Revenue
+              Nomad switches it on.
+            </li>
+            <li>
+              What your Clay finds, if you connect Clay: the work email your own Clay account found for a person, kept encrypted as your private contact data,
+              with when. It is private to you until you add it: Merlin uses it for your own drafts, workflows and invites, and only when you tap Add to Merlin does it
+              go into the exchange, as a fact you added that earns a credit like any other. Nothing is added without your tap, and members can&apos;t export it. Your Clay access tokens are kept encrypted too, with the
+              masked name of your Clay workspace. Clay on Merlin stays off until Revenue Nomad switches it on.
+            </li>
+            <li>
+              Documents you upload to be signed: the PDF, the fields you place and the people who sign. The file is stored privately on Merlin&apos;s server, for you and
+              the people you send it to, and is never shown to other members.
+            </li>
+            <li>Your writing voice, if you set it: a few style choices, such as how you open and close a note.</li>
+            <li>Your plan and payments: your plan, its dates and the amounts paid. Stripe holds the card.</li>
+          </ul>
+          <h3 className="df-h3">From public sources, about companies</h3>
+          <ul className="df-bullets">
+            <li>Company websites: about texts, how the company sells, careers pages, a company&apos;s icon, and who leads each function. Merlin reads robots.txt first for these pages.</li>
+            <li>
+              The names and titles of company leaders, as a company prints them on its own website. Merlin keeps these names only for companies with their headquarters in
+              the United States, only for a function&apos;s leader and the company&apos;s top leader, and never for someone who asked us to remove them.
+            </li>
+            <li>Public job boards and the public job feeds of applicant tracking systems, for open fractional roles.</li>
+            <li>SEC EDGAR&apos;s public Form D filings, for funding events at companies already on Merlin.</li>
+          </ul>
+          <h3 className="df-h3">Names on seats</h3>
+          <p className="cl-p">
+            A seat is a fractional role at a company. The name of the person who held it comes from members, or from Revenue Nomad&apos;s research of public professional
+            profiles for people based in the United States. A name from research is marked as not yet confirmed until the person claims the seat, two members confirm it,
+            or we check it. We may write to someone named on a seat so they can claim it or take their name off. Anyone can take their name off a seat at{" "}
+            <a href="/remove">Remove my name</a>, with no account.
+          </p>
+          <p className="cl-p">
+            Merlin also reads the email addresses that fractionals publish on their own business websites, for people in the United States only, to invite them to join Merlin or claim their seats and to show members. Anyone can remove their name and email at{" "}
+            <a href="/remove">Remove my name</a>.
+          </p>
+          <h3 className="df-h3">From Google, only if you connect it</h3>
+          <p className="cl-p">
+            Read-only access to your calendar and contacts. Exactly what Merlin reads, and what it never reads, is in <a href="#google">Google user data</a>.
+          </p>
+          <h3 className="df-h3">From a connections file you upload, only if you upload it</h3>
+          <p className="cl-p">
+            You can upload a connections file you exported from your own account. Merlin keeps each connection&apos;s first and last name, company, position, the day you
+            connected, their profile address, and their email when the file includes it. When a file has no company, position or email, Merlin places a
+            connection only by their profile address, when it is the same as a person on file, never by their name. It is used only to show you your own ways into
+            companies. Only you see it, and you can delete it at any time.
+          </p>
+          <h3 className="df-h3">From people who sign a proposal</h3>
+          <p className="cl-p">
+            When a member sends a proposal or a document for signature, Merlin keeps the signer&apos;s name, email and title as the member entered them. When the signer
+            opens, confirms and signs it, Merlin records the time, their IP address and device (browser), the email code they confirmed, their typed name or drawn
+            signature, what they filled in, the option and add-ons they picked when the proposal offered a choice, the consent they agreed to, and a fingerprint
+            (SHA-256) of the exact document. This audit trail is kept with the signed copy and shared with everyone who signed it.
+          </p>
+          <p className="cl-p">
+            A question a signer asks from the proposal&apos;s page is emailed to the member who sent it, and its first 300 characters go on the audit trail. If a signer
+            passes the proposal to someone else to sign, Merlin keeps the name, title and email they give for that person, emails that person their own link, and tells
+            the member.
+          </p>
+          <p className="cl-p">
+            A signing link works for 30 days unless the sender picked another length (14, 60 or 90 days) or no end date. Until it is signed or declined, Merlin can
+            email the signer a reminder for the sender: 2 days after it was sent if it hasn&apos;t been opened, 7 days after if it hasn&apos;t been signed, and 2 days
+            before the link closes. The sender can switch each one off, and they stop the moment it is signed, declined or withdrawn.
+          </p>
+          <p className="cl-p">
+            Once it is signed, Merlin makes a PDF of it as signed, with the audit trail, keeps it privately on its own server and emails it to both sides. The PDF is
+            sealed: a fingerprint of the file (SHA-256), signed with Merlin&apos;s own key. Anyone holding a copy can check it at <a href="/check">Check a copy</a>,
+            with no account: the file dropped there is read in memory to work out its fingerprint, and is never stored, logged or sent anywhere. The answer says only
+            whether it matches and, if so, who signed and when.
+          </p>
+          <p className="cl-p">
+            While the link is open, the sender also sees when it was opened, how many people opened it, roughly how long each section and price option was read,
+            and which option and add-ons were picked, so they know when to follow up. The page says so near its foot. Once it is signed, reading is no longer
+            counted: only a download of the signed PDF from its page is, and that page says so too. Merlin tells one reader&apos;s browser from another with a
+            random id in a cookie on the signing page, keeps only a scrambled form of it, and never uses the IP address or a fingerprint of the device for this.
+            Only the sender sees it.
+          </p>
+          <h3 className="df-h3">When you use the site</h3>
+          <p className="cl-p">
+            Merlin sets a sign-in cookie for members, short-lived cookies while you connect Google or Slack, and on a signing page the reader cookie above. It saves a few preferences in your browser&apos;s own
+            storage. It uses your IP address, in memory only, to limit how often requests can be made. Merlin loads no outside scripts, fonts, analytics, trackers or ad tags.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "use",
+      title: "How we use it",
+      body: (
+        <ul className="df-bullets">
+          <li>To run the exchange: show members what is known about companies, seats and open roles, and keep the credits fair.</li>
+          <li>To show you your own warm paths, your network, your pipeline and Crystal Ball, ranked for you.</li>
+          <li>To send the emails and alerts you asked for, and the ones the service needs, such as sign-in links and plan notices.</li>
+          <li>To take payment for Pro and top-ups.</li>
+          <li>To send proposals and documents for signature, remind the person who signs, tell the sender when it is opened and signed, and keep the signed record.</li>
+          <li>To keep Merlin safe: limit abuse, review a reported message, and fix problems.</li>
+          <li>To count how Merlin is used, as totals only. Admins see counts for private features, never a member&apos;s network, pipeline or notes.</li>
+        </ul>
+      ),
+    },
+    {
+      id: "never",
+      title: "What we never do",
+      body: (
+        <ul className="df-bullets">
+          <li>We never sell personal data.</li>
+          <li>We never use Google data for advertising, and we show no ads.</li>
+          <li>
+            We never use any data to train AI models. Merlin&apos;s server calls no AI model and sends nothing to a model provider, except when Merlin drafts or changes
+            a proposal for you: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript is not kept.
+          </li>
+          <li>We never show your Google data, your connections file, your pipeline or your writing voice to another member.</li>
+          <li>We never read the text or subject of an email, or a meeting&apos;s title, description or location.</li>
+        </ul>
+      ),
+    },
+    {
+      id: "google",
+      title: "Google user data",
+      body: (
+        <>
+          <p className="lg-key">
+            {LU_BEFORE}
+            <a href={GOOGLE_POLICY_URL}>{LU_LINK}</a>
+            {LU_AFTER}
+          </p>
+          {send ? (
+            <p className="cl-p">
+              Connecting Google is optional. Merlin asks for read-only access, and one more permission only if you use Approve and send. It never changes or deletes anything in
+              your Google account, and it sends an email from your Gmail only when you tap Approve and send on that note in Merlin.
+            </p>
+          ) : (
+            <p className="cl-p">Connecting Google is optional. Merlin asks for read-only access. It never changes, sends or deletes anything in your Google account.</p>
+          )}
+          <h3 className="df-h3">What Merlin reads</h3>
+          <ul className="df-bullets">
+            <li>Your Google account&apos;s email address, so we know which account you connected.</li>
+            <li>
+              Calendar events (read-only): when each event starts, whether it was cancelled, and its guests: their email address, name, whether they accepted, and who sent the
+              invite. Never an event&apos;s title, description, location or attachments. Merlin asks Google to leave those out, so they never reach Merlin.
+            </li>
+            <li>Your list of calendars (read-only): to find the other calendars you own besides your main one. Merlin reads at most 10 calendars in all.</li>
+            <li>Your contacts (read-only): each saved contact&apos;s name, email addresses, company and job title.</li>
+            <li>Your other contacts (read-only): the names and email addresses of people Google keeps as other contacts, such as people you emailed who aren&apos;t saved.</li>
+            <li>
+              Gmail, only for members we invite to test it: the From, To, Cc and Date lines of your messages, and the lines that mark bulk mail. Never a subject, a snippet, the
+              text of an email or an attachment.
+            </li>
+          </ul>
+          {send && (
+            <>
+              <h3 className="df-h3" id="send">
+                Sending from your Gmail (Approve and send)
+              </h3>
+              <p className="cl-p">
+                Merlin sends only what you approve, from your own Gmail. The first time you tap Approve and send, Google asks you to let Merlin send email as you
+                (gmail.send). Merlin asks for nothing more at that moment, and you can say no. After that:
+              </p>
+              <ul className="df-bullets">
+                <li>Each note goes only after you tap Approve and send on it in Merlin, signed in, with 30 seconds to undo. An assistant connected to Merlin can put a note in front of you, never send it.</li>
+                <li>Merlin sends the note as you read it, from your Gmail, so it is in your Sent folder. It sends at most 50 a day for you, and only to an address you can see on Merlin, typed yourself, or have in your own contacts.</li>
+                <li>
+                  For a follow-up you schedule, Merlin checks the thread first: only the From line and the time of later messages, to hold it back if someone replied. Never a
+                  subject, a snippet or the text of any email.
+                </li>
+                <li>Merlin keeps who each note went to, when, the company it was about and Gmail&apos;s message id. The note&apos;s text is deleted once it is sent or undone.</li>
+                <li>Stop sending from my Gmail, in Messages, removes the permission here and at Google. Disconnecting Google removes it too.</li>
+              </ul>
+            </>
+          )}
+          <p className="cl-p">Merlin reads the past 24 months and the next 30 days of your calendar, and reads again about once a day while you stay connected.</p>
+          <h3 className="df-h3">How Merlin uses it</h3>
+          <p className="cl-p">
+            Google data is used only to show you your own warm paths, meetings and pipeline: who you know at companies on Merlin, how recently you were in touch, meetings that
+            move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.
+          </p>
+          <h3 className="df-h3" id="invite-known">
+            Inviting the fractionals you know
+          </h3>
+          <p className="cl-p">
+            Merlin emails only the people you pick, once, with one reminder. After you connect Google or upload a file of your connections, Merlin can show you the people in your
+            own contacts whose title says they work as a fractional or interim leader, and who aren&apos;t on Merlin yet. Nothing is picked for you. Merlin emails your invite
+            only to the people you tick, or to everyone listed when you tap Invite all, and never to anyone else in your contacts.
+          </p>
+          <ul className="df-bullets">
+            <li>Each person gets your invite once, and one reminder 5 days later if they haven&apos;t joined. The invite closes after 7 days. Merlin never invites them again for you.</li>
+            <li>Merlin sends up to 50 a day for you. Nobody who was invited in the last 90 days, who is a member already, or who asked Merlin not to email them is listed.</li>
+            <li>Every invite has a Don&apos;t email me again link. Merlin keeps only a one-way code of that address, so no member can invite it by email again.</li>
+            <li>Merlin keeps who you invited, when, and whether they joined, so you both get your credits. The address is deleted once the invite closes.</li>
+          </ul>
+          <h3 className="df-h3">What Merlin keeps</h3>
+          <p className="cl-p">
+            Conclusions, not your calendar or address book. For each company on Merlin: counts and dates of meetings and contacts, and up to 8 people there with their name,
+            email and title. A limited list of people you know well at companies not on Merlin. What you said about a company or a person, such as &quot;Not a
+            relationship&quot;. And the Google access token, encrypted.
+          </p>
+          <h3 className="df-h3">What Merlin never does with it</h3>
+          <ul className="df-bullets">
+            <li>Show it to other members. Admins see counts only, such as how many members connected Google.</li>
+            <li>Sell it.</li>
+            <li>Use it for advertising.</li>
+            <li>Use it to train AI models, ours or anyone else&apos;s.</li>
+            <li>Add it to shared counts, other members&apos; results or Crystal Ball&apos;s shared model.</li>
+            <li>Email anyone in your contacts you didn&apos;t pick.</li>
+            <li>
+              Let people read it. Humans at Revenue Nomad don&apos;t read your Google data, except with your permission, for security (such as looking into abuse), or as the
+              law requires.
+            </li>
+          </ul>
+          <h3 className="df-h3">Transfers</h3>
+          <p className="cl-p">
+            Merlin transfers Google data to no one, with two exceptions you control. The people you pick on Invite the fractionals you know get your invite by email
+            (see above). And if you add Merlin&apos;s connector to your own AI assistant and ask it about your
+            network, Merlin answers with the companies you know people at, how warm each is and when you were last in touch. It never sends your contacts&apos; names or email
+            addresses that way. See <a href="#assistant">Your own AI assistant</a>.
+          </p>
+          <h3 className="df-h3">Disconnecting</h3>
+          <p className="cl-p">
+            On Your network, Disconnect and delete everything revokes Merlin&apos;s access at Google and deletes everything Merlin kept from your Google account. That
+            includes what came from Google on Your pipeline. An entry Merlin opened from your Gmail alone is deleted. An entry you acted on in Merlin, such as a note you
+            sent, a message, a proposal or your seat, stays with its stages and dates, but without the contact&apos;s name, title or email from Google and without the
+            Gmail and calendar details that moved it.
+          </p>
+          <p className="cl-p">
+            You can also remove Merlin in your Google Account&apos;s security settings. That stops Merlin&apos;s access. Merlin finds out at its next read, and Your network
+            shows the date. If you don&apos;t reconnect within 30 days of that date, Merlin deletes what it read from Google, in the same way as Disconnect and delete
+            everything. What your own AI assistant saved stays until you delete it.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "assistant",
+      title: "Your own AI assistant",
+      body: (
+        <>
+          <p className="cl-p">
+            You can add Merlin to your own AI assistant, such as Claude or ChatGPT, with Merlin&apos;s connector. Your assistant then asks Merlin&apos;s tools as you, after you
+            say yes, and gets only what those tools return to you: what you would see in the app, with the same locks and credits.
+          </p>
+          <p className="cl-p">
+            What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting you can turn on. You can see and
+            disconnect every assistant you added in Your credits, under Connected apps.
+          </p>
+          <p className="cl-p">
+            Your assistant can also save things to Merlin for you, if you ask it to: conclusions about your network from your own inbox, or your writing voice. Merlin
+            refuses email text. Only you see what it saved, and you can delete it on Your network.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "share",
+      title: "Who we share it with",
+      body: (
+        <>
+          <p className="cl-p">We share personal data only with the services that run Merlin for us, each for its own job:</p>
+          <ul className="df-list">
+            {PROCESSORS.map((p) => (
+              <li key={p.who}>
+                <h3 className="df-h3">{p.who}</h3>
+                <p>{p.gets}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="cl-p">
+            Company websites, job boards and SEC EDGAR receive Merlin&apos;s requests for public pages. No member data goes with them. The full list, with what each service
+            receives, is on <a href="/data">Where your data goes</a>.
+          </p>
+          <p className="cl-p">
+            We may also share information when the law requires it, or to protect members, the public or Revenue Nomad from harm or fraud. If Revenue Nomad is part of a
+            merger or sale, member data may move with Merlin, still under this policy, and we will tell members first.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "members",
+      title: "What other members see",
+      body: (
+        <ul className="df-bullets">
+          <li>Facts you add to a company, a seat or a person become part of the exchange. Other members see them free or for a credit, depending on the fact.</li>
+          <li>
+            The seats you hold, with your name. {seatNameWho()} {seatNameWho(false)} In Your profile or on Your seats, Hide my name on my seats shows them as &ldquo;{NAME_HIDDEN}&rdquo;
+            to every other member and to Claude, and takes you out of the Fractionals directory. Your seats and roles still count.
+          </li>
+          <li>
+            In the Fractionals directory, your first name and last initial until you choose. You can show your full name, seats and clients, or leave the directory, in Your
+            profile. You can also turn off Show me in Referral partners.
+          </li>
+          <li>Your messages, to the member you write to. A message you report goes to the admins on its own. They never read the rest of the conversation.</li>
+          <li>Messaging on Merlin never shows your email address or phone number to the other member.</li>
+        </ul>
+      ),
+    },
+    {
+      id: "keep",
+      title: "How long we keep it, and how to delete it",
+      body: (
+        <ul className="df-bullets">
+          <li>Your account and what you add: while your account is open.</li>
+          <li>
+            Google: until you disconnect. Disconnect and delete everything, on Your network, deletes all of it at once, what came from Google on Your pipeline included,
+            and revokes Merlin&apos;s access at Google. If you remove Merlin&apos;s access in your Google Account, Merlin deletes it 30 days after it finds the access
+            removed, unless you reconnect.
+          </li>
+          <li>Gmail, for test members: Drop Gmail deletes what it found, on Your pipeline too. If Gmail&apos;s access ends and you don&apos;t reconnect it within 30 days, Merlin deletes what it found.</li>
+          <li>What your assistant saved: Delete on Your network removes it.</li>
+          <li>Your connections file: Delete removes the file and everything worked out from it. Uploading a new file replaces the old one.</li>
+          <li>Your name on a seat, or as a company&apos;s leader, and an email read from your own website: <a href="/remove">Remove my name</a> takes them off at once, and they stay off.</li>
+          <li>A fact you just added: Undo takes it back, with its credit, until someone unlocks or confirms it.</li>
+          <li>A signed proposal and its audit trail: kept with the signed copy and its sealed PDF for both parties.</li>
+          <li>What a proposal&apos;s readers did (opens, time on each section and option, picks, a download of the signed PDF): kept with the proposal or document, capped, and deleted with it.</li>
+          <li>Your saved signature: until you replace or delete it. Signed records keep the copy that was applied to them.</li>
+          <li>Your Granola key: until you disconnect Granola in Integrations, which deletes it.</li>
+          <li>Your Clay access: until you disconnect Clay on Integrations, which ends it at Clay and deletes it. What your Clay found stays your private contact data, unless you add it to Merlin, until you close your account.</li>
+          <li>A document you uploaded: a draft until you delete it, with its file. A signed one is kept with its final PDF and audit trail for everyone who signed it.</li>
+          <li>A transcript Merlin drafts from: not kept. Only the draft is.</li>
+          <li>
+            Closing your account: Close my account, on Your credits, closes it at once. You are signed out, you leave Peers and the Fractionals directory, and Merlin
+            stops emailing you. For 30 days you, with the link Merlin emails you, or Revenue Nomad can bring it back. After 30 days Merlin deletes your personal data: your profile,
+            your Google connection, your connections file and your network, your Granola key, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed
+            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log and your saved views. Facts
+            you added to companies stay, with your name taken off. Payment records Stripe and Revenue Nomad must keep for the law stay. You can also ask Revenue Nomad:{" "}
+            <ContactLine support={support} subject="Close my Merlin account" />
+          </li>
+          <li>Backups: copies of Merlin&apos;s data in backup storage are kept and not deleted, so deleted data can remain in them. When an account is deleted, the files it uploaded are removed from backup storage too. Daily copies on Merlin&apos;s own server are kept for 14 days.</li>
+        </ul>
+      ),
+    },
+    {
+      id: "rights",
+      title: "Your choices",
+      body: (
+        <p className="cl-p">
+          You can see and change most of your data in Merlin, and switch each email and alert on or off in Notifications. To ask for a copy of your data, a correction or a
+          deletion, <ContactLine support={support} subject="My data on Merlin" /> Depending on where you live, the law may give you more rights, and we will honour them.
+        </p>
+      ),
+    },
+    {
+      id: "security",
+      title: "Security",
+      body: (
+        <ul className="df-bullets">
+          <li>Merlin is served over HTTPS.</li>
+          <li>Google access tokens are encrypted at rest (AES-256-GCM), opened only on the server when Merlin talks to Google, and never logged or sent to a browser.</li>
+          <li>Tokens for connected assistants are stored only as one-way hashes. Access tokens last an hour.</li>
+          <li>Card details go to Stripe directly and never reach Merlin.</li>
+          <li>Private data, such as your network and pipeline, is checked by automated tests never to show in another member&apos;s view, the shared table or the export.</li>
+          <li>No method is perfect. If we learn of a breach that affects your data, we will tell you as the law requires.</li>
+        </ul>
+      ),
+    },
+    {
+      id: "children",
+      title: "Children",
+      body: <p className="cl-p">Merlin is for professionals. It is not for anyone under 18, and we do not knowingly collect data from anyone under 18.</p>,
+    },
+    {
+      id: "changes",
+      title: "Changes to this policy",
+      body: (
+        <p className="cl-p">
+          When this policy changes, we update the effective date and version at the top. If a change matters to how your data is used, we tell members by email or in Merlin
+          before it takes effect. We will never use Google data in a new way without asking you first.
+        </p>
+      ),
+    },
+    {
+      id: "contact",
+      title: "Contact",
+      body: (
+        <p className="cl-p">
+          Revenue Nomad runs Merlin. For anything about this policy or your data, <ContactLine support={support} subject="Privacy question" />
+        </p>
+      ),
+    },
+  ];
+  return (
+    <LegalShell
+      title="Privacy Policy"
+      version={PRIVACY_VERSION}
+      intro={
+        <p className="cl-p">
+          The short version: Merlin never sells personal data, never uses data to train AI models, and never shows your Google data, your network or your pipeline to anyone
+          else.
+        </p>
+      }
+      parts={parts}
+      other={{ href: "/terms", label: "Terms of Service" }}
+    />
+  );
+}

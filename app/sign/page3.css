@@ -1,0 +1,67 @@
+/*
+ * A proposal's blocks, as the client sees them and as the member edits them (RN_PROPOSALS3): one
+ * stylesheet for both, so the editor, "Preview as the client", Present and the live link look the same.
+ * Looks: paper, the client's colour, dark, or the member's picture; narrow, normal or wide; three spacings.
+ * Layouts: text, title, timeline (an accordion), the operator's bio, a three-column grid, success stories.
+ */
+.pe-canvas { --m-f-display: "Fraunces Variable", "Fraunces", "Iowan Old Style", Georgia, serif; --m-f-text: "Geist Variable", "Geist", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+.pe-dates { margin: 14px 0 0; font-size: 13.5px; opacity: .7; }
+.pe-canvas { --c-cover: #103e32; --c-on-cover: #f7f3ec; --c-accent: #103e32; --c-on-accent: #f7f3ec; --c-ink: #15211b; --c-paper: #fbf8f2; background: var(--c-paper); color: #2f3a34; font: 400 17px/1.6 var(--m-f-text); min-height: 100%; }
+.pe-block { position: relative; padding: 76px 24px; background: var(--c-paper); background-size: cover; background-position: center; }
+.pe-block.sp-s { padding-top: 40px; padding-bottom: 40px; } .pe-block.sp-l { padding-top: 124px; padding-bottom: 124px; }
+.pe-in { max-width: 760px; margin: 0 auto; position: relative; }
+.w-narrow > .pe-in { max-width: 560px; } .w-wide > .pe-in { max-width: 1040px; }
+.pe-label { margin: 0 0 22px; font: 400 clamp(20px, 3.4vw, 27px)/1.2 var(--m-f-display); letter-spacing: -.01em; color: var(--c-ink); }
+.pe-h, .pe-canvas h3 { font-family: var(--m-f-display); letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+.pe-h { font-weight: 300; font-size: clamp(34px, 6.6vw, 56px); line-height: 1.1; color: var(--c-accent); margin-bottom: 26px; }
+.pe-body { font-size: 17px; } .pe-body p, .pe-lead p { margin: 0 0 14px; } .pe-body ul, .pe-lead ul { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 6px; }
+.pe-body h3, .pe-lead h3 { font-weight: 400; font-size: 26px; line-height: 1.2; color: var(--c-ink); margin: 26px 0 12px; }
+.pe-body a, .pe-lead a { color: var(--c-accent); text-underline-offset: 3px; }
+.pe-lead { margin-bottom: 26px; }
+.pe-body ul, .pe-lead ul { list-style: disc outside; } .pe-body li, .pe-lead li { display: list-item; }
+.pe-block.bg-accent, .pe-block.bg-cover { background-color: var(--c-accent); color: var(--c-on-accent); }
+.pe-block.bg-cover { background-color: var(--c-cover); color: var(--c-on-cover); background-image: radial-gradient(ellipse 70% 80% at 80% 10%, color-mix(in srgb, var(--c-accent) 55%, #fff 8%), transparent 70%); }
+.pe-block.bg-dark { background-color: #12191a; color: #edf0ea; } .pe-block.bg-image { color: #fff; }
+.bg-accent .pe-h, .bg-accent .pe-label, .bg-accent h3, .bg-accent a, .bg-cover .pe-h, .bg-cover .pe-label, .bg-cover a, .bg-dark .pe-h, .bg-dark .pe-label, .bg-dark h3, .bg-dark a, .bg-image .pe-h, .bg-image .pe-label, .bg-image h3, .bg-image a { color: inherit; }
+.bg-accent .pe-label, .bg-dark .pe-label, .bg-image .pe-label { opacity: .82; }
+.pe-block[data-kind="cover"] { padding-top: clamp(90px, 16vw, 170px); padding-bottom: clamp(90px, 16vw, 170px); }
+.pe-cover-in, .pe-l-title { text-align: center; }
+.pe-cover-in .pe-h { font-size: clamp(40px, 7.6vw, 68px); line-height: 1.12; margin-bottom: 30px; }
+.pe-cover-who { margin: 0 0 30px; display: inline-flex; align-items: center; gap: 10px; font: 600 12.5px/1 var(--m-f-text); letter-spacing: .16em; text-transform: uppercase; opacity: .85; }
+.pe-cover-who img { height: 26px; width: auto; border-radius: 4px; background: #fff; padding: 2px; }
+.pe-prepared { margin: 22px 0 0; font-size: 18px; line-height: 1.5; opacity: .92; }
+.pe-l-title .pe-h { font-size: clamp(38px, 7vw, 64px); }
+.pe-acc { display: grid; gap: 14px; }
+.pe-acc-item { border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 4px; background: color-mix(in srgb, currentColor 2%, transparent); }
+.pe-acc-head { position: relative; display: grid; grid-template-columns: 34px 1fr; align-items: start; padding: 14px 40px 14px 10px; }
+.pe-acc-tog { border: 0; background: none; padding: 9px 0 0; color: var(--c-accent); font-size: 14px; line-height: 1; cursor: pointer; transition: transform .15s; }
+.bg-accent .pe-acc-tog, .bg-dark .pe-acc-tog, .bg-image .pe-acc-tog { color: inherit; }
+.pe-acc-item.open .pe-acc-tog { transform: rotate(90deg); }
+.pe-acc-title { border: 0; background: none; padding: 0; text-align: left; font: 300 clamp(22px, 3.8vw, 30px)/1.25 var(--m-f-display); letter-spacing: -.01em; color: inherit; cursor: pointer; }
+.pe-acc-title .pe-ed { display: block; }
+.pe-acc-body { padding: 0 20px 18px 44px; font-size: 16.5px; } .pe-acc-body .pe-ed { display: block; }
+.pe-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 44px 30px; margin-top: 10px; }
+.pe-grid > .pe-lead { grid-column: 1 / -1; margin: 0; } .pe-grid > .pe-add { align-self: start; }
+.pe-cell { position: relative; } .pe-cell h3, .pe-bio-row h3 { font-weight: 300; font-size: 25px; line-height: 1.22; color: var(--c-ink); margin-bottom: 12px; }
+.pe-cell p, .pe-bio-row p { margin: 0; font-size: 16.5px; } .pe-cell .pe-ed, .pe-bio-row .pe-ed { display: block; }
+.pe-bio { display: grid; gap: 30px; }
+.pe-bio-who { display: flex; align-items: center; gap: 14px; }
+.pe-bio-who b { display: block; font-size: 18px; } .pe-bio-who span { font-size: 15px; opacity: .8; }
+.pe-avatar { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, currentColor 14%, transparent); font: 600 19px/1 var(--m-f-text); letter-spacing: .02em; }
+.pe-bio-row { position: relative; display: grid; grid-template-columns: 170px 1fr; gap: 24px; align-items: start; }
+.pe-bio-row h3 { margin: 0; opacity: .85; }
+.pe-stories { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+.pe-stories article { padding: 22px; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 6px; background: color-mix(in srgb, currentColor 3%, transparent); }
+.pe-stories h3 { font-weight: 400; font-size: 22px; line-height: 1.2; color: var(--c-ink); margin: 0 0 10px; } .pe-stories p { margin: 0 0 10px; font-size: 15.5px; }
+.pe-story-who { font: 600 12px/1 var(--m-f-text) !important; letter-spacing: .12em; text-transform: uppercase; color: var(--c-accent); }
+.pe-stories ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; } .pe-stories li { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); padding-top: 6px; }
+.pe-quotes { margin-top: 26px; display: grid; gap: 14px; } .pe-quotes blockquote { margin: 0; padding-left: 18px; border-left: 3px solid var(--c-accent); font: 400 20px/1.4 var(--m-f-display); }
+.pe-quotes p { margin: 0 0 6px; } .pe-quotes cite { font: 500 14px/1 var(--m-f-text); font-style: normal; opacity: .7; }
+.pe-block[data-kind="investment"], .pe-block[data-kind="accept"] { padding: 0; }
+.pe-mount .c3 { background: transparent; } .pe-mount .c3-block { border: 0; }
+.bg-accent .pe-mount, .bg-dark .pe-mount, .bg-image .pe-mount { background: var(--c-paper); margin: 0 auto; max-width: 900px; border-radius: 8px; }
+@media (max-width: 900px) {
+  .pe-block { padding: 64px 18px 56px; } .pe-block.sp-l { padding-top: 90px; padding-bottom: 90px; }
+  .pe-grid { grid-template-columns: 1fr; gap: 30px; } .pe-bio-row { grid-template-columns: 1fr; gap: 6px; }
+  .pe-acc-head { padding-right: 34px; }
+}
