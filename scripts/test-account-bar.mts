@@ -102,7 +102,7 @@ check("Your seats asks Evidence Bank nothing while soon", /seatEvidenceOn = [^\n
 const tp = src("app/post/TradingPost.tsx");
 check("account menu has Plan and billing", /label: "Plan and billing", hint: planName\(me\.plan\)/.test(tp));
 const shell = src("app/post/ui3/shell.css");
-check("compact nav up to 1080px tall", /@media \(min-height: 901px\) and \(max-height: 1080px\) \{ \.ui3 \.m-brand[^\n]*\.m-nav-item \{ height: 35px; \}/.test(shell));
+check("compact nav up to 1080px tall", /@media \(min-height: 901px\) and \(max-height: 1080px\) \{ \.ui3 (a)?\.m-brand[^\n]*\.m-nav-item \{ height: 35px; \}/.test(shell));
 
 // Owner wording.
 const imp = src("app/post/ui3/ImportPicker.tsx");

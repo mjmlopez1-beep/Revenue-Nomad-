@@ -93,6 +93,16 @@ function catchUploads(): string[] {
   return puts;
 }
 const settle = () => new Promise((done) => setTimeout(done, 80));
+/**
+ * Wait for the off-site copy to be sent, up to 10 s. The upload is started by the write but finishes after it answers
+ * (gzip off the server's thread, then the signed PUT), and in a fresh process the write's own follow-ups load modules
+ * first (an add loads lib/radar), so on a slow machine it can arrive well after 80 ms. Then settle, so a second upload
+ * would still be counted.
+ */
+const uploaded = async (puts: string[]) => {
+  for (const end = Date.now() + 10_000; !puts.length && Date.now() < end; ) await new Promise((done) => setTimeout(done, 10));
+  await settle();
+};
 
 const CHILDREN: Record<string, () => Promise<void>> = {
   /** Three facts as Ann. The day's backup is written with the first, so it holds one fact and the state file three. */
@@ -139,7 +149,7 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     const t: Table = await import("../lib/table");
     eq("a good state file loads as it is", (await t.buildView("tok-a")).me?.added, 3);
     await fillHq(t, 4);
-    await settle();
+    await uploaded(puts);
     check("and a write uploads the off-site copy", puts.length === 1 && /\/backups\/intel-\d{4}-\d{2}-\d{2}\.json\.gz$/.test(puts[0]), puts);
   },
 

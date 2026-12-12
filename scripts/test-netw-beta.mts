@@ -42,7 +42,7 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   const ui = read("app/post/ui.tsx");
   check("the grabber's drag is off wherever the sheet is a centered dialog", /if \(window\.matchMedia\("\(min-width: 720px\)"\)\.matches\) return;/.test(ui));
   const shell = read("app/post/ui3/shell.css");
-  check("the new look's dialogs are not pushed to the bottom on every screen", !/\.ui3 \.m-scrim \{[^}]*place-items: end center/.test(shell));
+  check("the new look's dialogs are not pushed to the bottom on every screen", !/\.ui3 (div)?\.m-scrim \{[^}]*place-items: end center/.test(shell));
   check("only the phone's More menu rises from the bottom", /\.ui3 \.m-scrim:has\(> \.u3-more\) \{ place-items: end center;/.test(shell));
   const ui3 = read("app/post/ui3/ui3.css");
   check("the new look's dialogs are centered by default", /\.ui3 \.m-scrim \{[^}]*place-items: center/.test(ui3));
