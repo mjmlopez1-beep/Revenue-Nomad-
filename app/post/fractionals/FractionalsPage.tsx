@@ -27,6 +27,7 @@
  * asks first (ui.unlock). No export.
  */
 import { NotForMe } from "../NotForMe";
+import { Avatar } from "../../ui/Avatar";
 import { evidenceLine, evidencePlan } from "@/lib/billing/rules";
 import { SOON_TAG } from "@/lib/soon";
 import { Count, countText } from "../loadState";
@@ -95,13 +96,9 @@ const STEP = 60;
 const TINTS = ["#E3E8F7", "#E8F3EE", "#FFE7A8", "#F3E8F5", "#DDF0F7", "#FBE3D6"];
 const tintOf = (id: string) => TINTS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
 
-function Face({ r, size = 32 }: { r: Pick<FractionalRec, "id" | "initials" | "locked">; size?: number }) {
-  const grey = !r.initials;
-  return (
-    <span className="fy-av" aria-hidden style={{ width: size, height: size, flexBasis: size, fontSize: size > 40 ? 16 : 12, background: grey ? "#EEF1EF" : tintOf(r.id) }}>
-      {r.initials ?? "?"}
-    </span>
-  );
+/** A fractional's picture (app/ui/Avatar.tsx): the one they chose where their card shows, else the Nomad for them; a lock while the name is locked. */
+function Face({ r, size = 32 }: { r: Pick<FractionalRec, "id" | "initials" | "locked" | "name" | "pic">; size?: number }) {
+  return <Avatar className="fy-av" name={r.name ?? r.initials ?? "?"} id={r.id} pic={r.pic} hid={!r.initials} px={size} label="" style={{ width: size, height: size, flexBasis: size }} />;
 }
 
 const nameOf = (r: FractionalRec) => r.name ?? "A fractional";
@@ -1022,18 +1019,9 @@ function LeadsStrip({ peers, first, all, onAll, focus, openTeam }: { peers: Retu
 }
 
 function LeadLine({ id, face, line, sub, focus, children }: { id: string; face: string; line: string; sub: string; focus?: boolean; children?: ReactNode }) {
-  const ini = face
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
   return (
     <div id={`fy-lead-${id}`} className={`fy-lead${focus ? " fy-lead-focus" : ""}`}>
-      <span className="fy-av" aria-hidden style={{ width: 30, height: 30, flexBasis: 30, background: tintOf(face) }}>
-        {ini}
-      </span>
+      <Avatar className="fy-av" name={face} px={30} label="" style={{ width: 30, height: 30, flexBasis: 30 }} />
       <span className="fy-lead-t">
         <strong>{line}</strong>
         <span className="fy-sub">{sub}</span>
@@ -1280,7 +1268,6 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
     setBusy(null);
   };
   const dirty = line !== (me.headline ?? "") || city !== (me.city ?? "");
-  const ini = me.nameHidden ? "?" : me.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const cases = mine?.cases?.length ?? 0;
   const icp = me.icp;
   const chips = [...(icp?.industries.slice(0, 4) ?? []), ...(icp?.employees.slice(0, 2).map((x) => `${withCommas(x)} people`) ?? [])];
@@ -1316,9 +1303,7 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
       <div className="fy-panel-body">
         <div className={`fy-mine${first && me.fractionals === null ? " fy-mine-first" : ""}`}>
           <div className="fy-who">
-            <span className="fy-av fy-av-me" aria-hidden style={{ width: 44, height: 44, flexBasis: 44 }}>
-              {ini}
-            </span>
+            <Avatar className="fy-av fy-av-me" name={me.name} id={me.id} pic={me.picture} px={44} label="" style={{ width: 44, height: 44, flexBasis: 44 }} />
             <div className="fy-who-t">
               <strong className="fy-card-name">{shownName.name}</strong>
               <span>{[me.title || (me.function ? `Fractional ${me.function} leader` : ""), mine?.level].filter(Boolean).join(" · ")}</span>

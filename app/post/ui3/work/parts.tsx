@@ -24,7 +24,8 @@ import type { CoInfo } from "../../model";
 import type { Crumb } from "../../shell/Header";
 import { useApp } from "../../shell/pages";
 import { useUi3Head } from "../head";
-import { initialsOf, tintOf } from "../model";
+import { Avatar } from "../../../ui/Avatar";
+import { avatarIndex, type Pic } from "@/lib/avatar";
 import { WArt, type WorkArt } from "./art";
 import { WIc, type WIconName } from "./icons";
 import { matchLine, noMatchWords, type Noun } from "./empty";
@@ -232,16 +233,10 @@ export function CoMark({ i, name, s = 40 }: { i?: CoInfo | null; name?: string; 
   );
 }
 
-/** A person's initials on a soft tint (a photo only where the person or the member added one). */
-export function Av({ name, s = 40, photo }: { name: string; s?: number; photo?: string | null }) {
-  if (photo)
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img className="m-av" src={photo} alt="" style={{ "--s": `${s}px`, objectFit: "cover" } as CSSProperties} />;
-  return (
-    <span className="m-av" style={{ "--s": `${s}px`, "--fs": avFs(s), "--t": tintOf(name || "?") } as CSSProperties} aria-hidden="true">
-      {initialsOf(name || "?")}
-    </span>
-  );
+/** A person's picture (app/ui/Avatar.tsx): the Nomad for them, or a photo where the person or the member added one, or the picture a member chose. */
+export function Av({ name, s = 40, photo, id, pic, hid }: { name: string; s?: number; photo?: string | null; id?: string | null; pic?: Pic | null; hid?: boolean }) {
+  const p = photo ? { n: pic?.n ?? avatarIndex(id || name || "?"), src: photo } : pic;
+  return <Avatar className="m-av" name={name || "?"} id={id} pic={p} s={s} hid={hid} style={{ "--fs": avFs(s) } as CSSProperties} />;
 }
 
 /** A company the member can see, by id or by exact name (for a logo next to a row that only has a name). */

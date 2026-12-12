@@ -1,6 +1,8 @@
 "use client";
 
 /** Small parts every set-up screen uses (Setup.tsx and its screens): a switch, a screen's head. */
+import { Avatar } from "../ui/Avatar";
+import type { Pic } from "@/lib/avatar";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import "./account.css";
 
@@ -33,7 +35,7 @@ export function Head({ eyebrow, title, children }: { eyebrow: string; title: str
  * Set-up's account menu (AutoSetup and Setup headers): who is signed in, and Sign out, so a member who
  * joined on the wrong address or a shared computer can leave without finishing set-up.
  */
-export function AccountMenu({ name, email, signOut }: { name: string; email?: string | null; signOut?: () => Promise<void> | void }) {
+export function AccountMenu({ name, email, signOut, id, pic }: { name: string; email?: string | null; signOut?: () => Promise<void> | void; id?: string; pic?: Pic | null }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -58,9 +60,7 @@ export function AccountMenu({ name, email, signOut }: { name: string; email?: st
   return (
     <div className="ob-acct" ref={ref}>
       <button type="button" className="ob-acct-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span className="ob-acct-av" aria-hidden>
-          {(name.trim()[0] || "?").toUpperCase()}
-        </span>
+        <Avatar className="ob-acct-av" name={name} id={id} pic={pic} px={28} label="" />
         <span className="ob-acct-name">{name}</span>
       </button>
       {open ? (

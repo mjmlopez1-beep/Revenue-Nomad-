@@ -492,7 +492,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
             Not now
           </button>
         )}
-        <AccountMenu name={me.name} email={me.email} signOut={signOut} />
+        <AccountMenu name={me.name} email={me.email} signOut={signOut} id={me.id} pic={me.picture} />
       </header>
 
       <nav className="su-steps" aria-label="Set-up steps">
@@ -1058,6 +1058,9 @@ function Done(p: {
       </section>
       <div className="su-laters">
         <span>Worth two minutes later:</span>
+        <button type="button" className="su-a" onClick={() => p.open("?p=settings&sec=profile")} disabled={p.finishing}>
+          Add your picture: a headshot, your company&apos;s logo, or an avatar
+        </button>
         <button type="button" className="su-a" onClick={() => p.open("?p=settings&sec=voice")} disabled={p.finishing}>
           Set your writing voice, so drafted notes sound like you
         </button>

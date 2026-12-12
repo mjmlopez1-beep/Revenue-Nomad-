@@ -1105,6 +1105,9 @@ html[data-skin="merlin"] .st-box.on::before { border-color: var(--pine); backgro
 html[data-skin="merlin"] .st-fixed-c { color: #3f6b5a; }
 html[data-skin="merlin"] .st-plan.on { border: 2px solid var(--pine); }
 html[data-skin="merlin"] .st-plan-l svg { color: #3f6b5a; }
+html[data-skin="merlin"] .st-pic-tab.on,
+html[data-skin="merlin"] .st-pic-tab:hover { border-color: var(--pine); }
+html[data-skin="merlin"] .st-pic-co.on { border-color: var(--pine); }
 
 /* app/post/shell/shell.css */
 html[data-skin="merlin"] .tp-app.tp-ui2 { --ws-ground: #fbf9f4; --ws-line: #dde2df; --ws-hair: #ecefed; --ws-strong: #86938d; --ws-ink: #0b1d18; --ws-body: #26352f; --ws-muted: #5b6a64; --ws-mint: #e7ede8; --ws-mint-line: #b9c7bf; --ws-deep: #3f6b5a; --ws-quiet: #ecefed; }

@@ -2,6 +2,8 @@
  * The read model Merlin's API returns, and the actions it accepts.
  * Shared by server (lib/table.ts) and client (no Node imports).
  */
+import type { Pic } from "./avatar";
+export type { Pic } from "./avatar";
 import type { Entity } from "./tableFields";
 import type { RadarStats } from "./radar/types";
 import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
@@ -169,6 +171,8 @@ export interface EngagementRec {
    * without the seed key (no claim links).
    */
   invite?: { path: string; at?: string };
+  /** A seat holder on Merlin whose name the viewer sees here: their picture (lib/pictureCore.ts). Left out otherwise. */
+  holderPic?: Pic;
   /**
    * Open roles found by the weekly scan (and open roles from the seed): the day the posting
    * was first seen and the day it stopped being listed (ISO dates). Free to see and to filter on.
@@ -466,6 +470,8 @@ export interface Me {
   fractionals?: boolean | null;
   /** "Hide my name on my seats": their seats read NAME_HIDDEN to everyone else, the connector included. */
   nameHidden?: boolean;
+  /** Their own picture (lib/picture.ts): the Nomad variant, or the headshot or company logo they chose. */
+  picture?: Pic;
   /** "Let fractionals I'm connected with see where I can help. They never see who I know." Off until they turn it on. */
   sightShare?: boolean;
   /** How other members see this member's name now (lib/memberName.ts nameForOthers): full, first name and last initial, or hidden. */
@@ -912,7 +918,7 @@ export interface ConversationRec {
   /** A team's shared thread (kind team): the team's id, for its space on Peers. */
   teamId?: string;
   /** The other member: name, title and public id. Never their email or phone. */
-  with: { id?: string; name: string; first: string; title: string };
+  with: { id?: string; name: string; first: string; title: string; pic?: Pic };
   about: {
     companyId: string;
     engagementId: string;
@@ -1880,6 +1886,8 @@ export interface FractionalRec {
   clients: { from: "stated" | "seats"; industries: string[]; employees: string[]; revenue: string[]; countries: string[]; line: string } | null;
   /** The clients look like the viewer's Ideal Fractional Profile. */
   fits: boolean;
+  /** A member whose card shows: their picture (lib/picture.ts). Left out otherwise, and the page draws the variant for `id`. */
+  pic?: Pic;
   /** Members: their public member id (Message), and the conversation already open with them. */
   memberId?: string;
   conversationId?: string;

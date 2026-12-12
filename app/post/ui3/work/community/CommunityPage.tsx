@@ -328,7 +328,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
             return (
               <div key={r.id} className="m-tr" role="row" tabIndex={0} onClick={() => setOpen(r.id)} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setOpen(r.id)}>
                 <div className="m-co" role="cell">
-                  <Av name={r.locked ? "?" : nameOf(r)} s={40} />
+                  <Av name={r.locked ? "?" : nameOf(r)} s={40} id={r.id} pic={r.pic} hid={r.locked} />
                   <div style={{ minWidth: 0 }}>
                     <div className="m-name">
                       <span>{nameOf(r)}</span>
@@ -406,7 +406,7 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
   return (
     <section className="cm-card" onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen()} aria-label={`${nameOf(r)}, ${leadTitle(r)}`}>
       <div className="cm-card-h">
-        <Av name={r.locked ? "?" : nameOf(r)} s={56} />
+        <Av name={r.locked ? "?" : nameOf(r)} s={56} id={r.id} pic={r.pic} hid={r.locked} />
         <div style={{ minWidth: 0 }}>
           <b>{nameOf(r)}</b>
           <small>{r.title ?? leadTitle(r)}</small>

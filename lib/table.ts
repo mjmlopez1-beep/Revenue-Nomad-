@@ -58,6 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { publicBase } from "./links";
 import { closeSync, fsyncSync, openSync, promises as fs, renameSync, writeFileSync } from "fs";
@@ -422,6 +423,12 @@ interface Profile {
   partnersOff?: boolean;
   /** "Hide my name on my seats": who held their seats reads NAME_HIDDEN to everyone else, the connector included (State.namesHidden lists them). */
   nameHidden?: boolean;
+  /**
+   * Their picture (Settings, Your picture; lib/picture.ts). Absent: the Nomad variant their id picks. set: another variant
+   * they picked. photo: a headshot they uploaded, kept on the volume (members/<id>/picture.webp, `v` its version). logo:
+   * their company's logo through /api/logo, `co` the internal id of a company they hold a seat at.
+   */
+  picture?: { kind: "set"; n: number } | { kind: "photo"; v: string } | { kind: "logo"; co: string };
   /**
    * "Let fractionals I'm connected with see where I can help. They never see who I know." (rel20, off by default): a
    * fractional linked with them both ways sees the companies they can reach (warm paths' layer 3, lib/paths/layers.ts),
@@ -5931,7 +5938,8 @@ async function fullView(
       const yours = !!me && seatOwner(s, idx, trusted, tracks, e.id, op, madeBy.get(e.id), e.source === SEAT_SCAN)?.id === me.id;
       const track = tracks.get(e.id);
       if (yours) ownSeatAt.add(c.id);
-      if (yours || (!!me && seatHolder(s, idx, e.id, op)?.id === me.id)) holdsSeat = true;
+      const holder = me ? seatHolder(s, idx, e.id, op) : null;
+      if (yours || (!!me && holder?.id === me.id)) holdsSeat = true;
       const openTitle = roleFree(e, s, tracks);
       for (const f of ENG_F) cells[f.key] = cell(e, "engagement", f.key, yours || (f.key === "role" && openTitle));
       // "Who introduced you" (INTRO_FIELD): the seat holder's own note, to them alone. Every other viewer's seat has no such cell.
@@ -5956,6 +5964,11 @@ async function fullView(
       if (myAdds.has(e.id) || ePeopleNodes.some((p) => myAdds.has(p.id))) mine = true;
       return {
         id: pubId(e.id), source: e.source, verified: e.verified, cells, people: ePeople, updatedAt: eu, yours,
+        // The holder's picture (lib/pictureCore.ts), where the viewer sees their name on this seat: the Nomad they picked or their id
+        // picks, and a headshot or logo only where photoShows says so. Never while the name is locked or hidden, or the account closed.
+        ...(holder && cells.operator?.s === "value" && cells.operator.v !== NAME_HIDDEN && !s.profiles[holder.id]?.nameHidden && !s.closures?.[holder.id]
+          ? { holderPic: picFor(s.profiles[holder.id]?.picture, holder.id, photoShows(s, holder.id, me!.id), pubId) }
+          : {}),
         // A seat from the seat scan nobody claimed (no name, or an unverified one from public profiles): its holder is not on Merlin yet, and they can claim it.
         ...(unclaimedSeat(e, s) ? { claimable: true } : {}),
         // The viewer's own "This is me" on it waits for an admin.
@@ -6306,6 +6319,8 @@ async function fullView(
       fractionals: prof.fractionals ?? (prof.partnersOff ? false : null),
       // "Hide my name on my seats".
       nameHidden: !!prof.nameHidden,
+      // Their picture (lib/picture.ts): theirs to see in full.
+      picture: picFor(prof.picture, me.id, true, pubId),
       // Let fractionals I'm connected with see where I can help (warm paths' layer 3): off until they turn it on.
       sightShare: !!prof.sightShare,
       // How other members see their name, and how many name changes are left (lib/memberName.ts).

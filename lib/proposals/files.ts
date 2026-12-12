@@ -73,8 +73,10 @@ const savedSig = (memberId: string) => {
 export const stageSavedSignature = (memberId: string, png: Uint8Array) => stage(savedSig(memberId), png);
 export const commitSavedSignature = (memberId: string, staged: string) => commit(savedSig(memberId), staged);
 export const readSavedSignature = (memberId: string): Promise<Buffer | null> => (MEMBER.test(memberId) ? fs.readFile(savedSig(memberId)).catch(() => null) : Promise.resolve(null));
-/** Replaced by a typed one, deleted, or the account's data deleted. */
-export const removeSavedSignature = (memberId: string) => (MEMBER.test(memberId) ? fs.rm(path.dirname(savedSig(memberId)), { recursive: true, force: true }).catch(() => {}) : Promise.resolve());
+/** Replaced by a typed one, or deleted: the drawing alone (the folder also keeps their picture, lib/picture.ts). */
+export const removeSavedSignature = (memberId: string) => (MEMBER.test(memberId) ? fs.rm(savedSig(memberId), { force: true }).catch(() => {}) : Promise.resolve());
+/** The account's personal data deleted: the member's whole folder (their saved signature and their picture). */
+export const removeMemberFiles = (memberId: string) => (MEMBER.test(memberId) ? fs.rm(path.dirname(savedSig(memberId)), { recursive: true, force: true }).catch(() => {}) : Promise.resolve());
 export const readSealedPdf = (sendId: string): Promise<Buffer | null> => fs.readFile(path.join(folder(sendId), "final.pdf")).catch(() => null);
 /** A member's proposals' files, when their personal data is deleted. */
 export const removeSealedPdf = (sendId: string) => fs.rm(folder(sendId), { recursive: true, force: true }).catch(() => {});
