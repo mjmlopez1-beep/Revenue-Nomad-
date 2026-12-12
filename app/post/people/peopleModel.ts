@@ -178,8 +178,8 @@ export const EXAMPLE_PEOPLE: readonly Example<ExamplePerson>[] = [
 export function peopleStripWords(plan: "free" | "trial" | "pro" | "close" | "off", n: number): string {
   const lead = "The people at companies that hire fractionals: decision makers, who hired the seat and who you already know.";
   const all = `${n.toLocaleString("en-US")} ${n === 1 ? "person is" : "people are"} on file.`;
-  if (plan === "pro" || plan === "close") return `${lead} Every name and title is open on your plan. An email or a phone number is 1 credit each. ${all}`;
-  if (plan === "trial") return `${lead} A company's people open with the company, free on your trial. An email or a phone number is 1 credit each. ${all}`;
+  if (plan === "pro" || plan === "close") return `${lead} Every name and title is open on your plan. An email or a phone number is 1 credit each, where a member has added one. ${all}`;
+  if (plan === "trial") return `${lead} A company's people open with the company, free on your trial. An email or a phone number is 1 credit each, where a member has added one. ${all}`;
   if (plan === "off") return `${lead} Add columns, and tick rows to send them to your pipeline. ${all}`;
   return `${lead} Once a company is open, a name and title open together for 1 credit. Tick rows to send them to your pipeline. ${all}`;
 }

@@ -306,7 +306,7 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
             `You unlock a company: its name and website, with the job posting of each open role there. ${
               // Free (billing live): the free one a day is Crystal Ball's, with everything on it. The trial: up to TRIAL_OPENS_DAILY a day, in full.
               me.proOpens
-                ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. Credits are only for email and phone numbers.`
+                ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. Credits are only for email and phone numbers, where a member has added them.`
                 : me.crystal === "one" || me.crystal === "used"
                   ? `On Free, one ${FEATURE_NAME} company a day opens free, with everything on it. ${OPEN_SHORT}`
                   : `Your first company each day is free.${me.crystal === "all" ? ` Every company in your ${FEATURE_NAME} opens free.` : ""}`

@@ -36,7 +36,7 @@ export const PLANS = [
 export const PLAN_ROWS: [string, string, string, string][] = [
   // The same rule as OPEN_LINE, cell-sized.
   ["Companies, seats, rates and people", `1 a day from ${FEATURE_NAME}, others ${COMPANY_PRICE} credits, 1 a fact`, "Everything opens, no credits, no daily cap", "Everything opens, no credits, no daily cap"],
-  ["Email and phone numbers", "1 credit each, from fellow fractionals", "1 credit each, from fellow fractionals", "1 credit each, from fellow fractionals"],
+  ["Email and phone numbers", "1 credit each, where a fellow fractional added one", "1 credit each, where a fellow fractional added one", "1 credit each, where a fellow fractional added one"],
   ["Fellow fractionals", "Free", "Free", "Free"],
   ["Proposals and e-signature", "In your trial only", PRO_NO, "Every template, send and get signed, unlimited"],
   ["Merlin drafting and your own contracts", "In your trial only", PRO_NO, `${CLOSE_PROPOSALS} new proposals a month drafted from your calls, your own templates and contracts with signature fields`],
@@ -287,7 +287,7 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
   const [f, p, c] = [WORKFLOW_PLAN.free, WORKFLOW_PLAN.pro, WORKFLOW_PLAN.close];
   return [
     ["Companies, seats, rates, people", "1 a day", true, true],
-    ["Email and phone numbers", "1 credit each", "1 credit each", "1 credit each"],
+    ["Email and phone numbers", "1 credit each, where added", "1 credit each, where added", "1 credit each, where added"],
     ["Credits each month", false, String(PRO_CREDITS), String(PRO_CREDITS)],
     ["1 credit for each fact you add", true, true, true],
     ["Saved lists", String(FREE_SAVED_VIEWS), "Unlimited", "Unlimited"],

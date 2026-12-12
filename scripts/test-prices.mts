@@ -334,8 +334,8 @@ async function main() {
     const free = { ...base, plan: { name: "free", tier: "free", hadTrial: true } as never };
     check("the trial's pill: companies left today and credits, never unlocks", D.trialPillWords(trial) === "40 companies left today · 12 credits" && D.unlocksLeftWords(trial) === null, D.trialPillWords(trial));
     check("Close and Pro: no unlocks left today, no daily unlock line", D.unlocksLeftWords(close) === null && L.unlockLimitLine(close, []) === null && L.unlockLimitLine(trial, []) === null);
-    check("Close reads its own rule", D.planRuleLine(close) === "On Ultra everything is open. Credits are only for email and phone numbers.");
-    check("Pro reads its own rule", D.planRuleLine(pro) === "On Pro everything is open. Credits are only for email and phone numbers.");
+    check("Close reads its own rule", D.planRuleLine(close) === "On Ultra everything is open. Credits are only for email and phone numbers, where a member has added them.");
+    check("Pro reads its own rule", D.planRuleLine(pro) === "On Pro everything is open. Credits are only for email and phone numbers, where a member has added them.");
     check("a paying member never reads 'Spend a credit to see one someone else added' or the trial", !/Spend a credit|trial/.test(D.planRuleLine(close) + D.planRuleLine(pro)));
     check("Free reads earning and spending", /Spend a credit to see one someone else added/.test(D.planRuleLine(free)));
     check("Free's banner on Home, with true numbers", D.freeBannerWords(free, "Crystal Ball") === "You're on Free: 12 credits, 1 Crystal Ball company free a day. Upgrade to open everything." && D.freeBannerWords(close, "Crystal Ball") === null && D.freeBannerWords(trial, "Crystal Ball") === null);

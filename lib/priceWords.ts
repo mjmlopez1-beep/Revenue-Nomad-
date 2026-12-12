@@ -46,7 +46,7 @@ export const CREDIT_RULES = {
   /** A warm path opens the company (lib/paths/opens.ts). No source is named: the landing page reads this too. */
   warm: "A company where you know someone opens with no credit: a person in your own connections who is on Merlin's record there, or a fractional you are connected with on Merlin who worked there.",
   freeFact: `On Free, a locked fact costs ${FACT_SAY}.`,
-  contact: `An email or phone number costs ${creditsSay(CONTACT_PRICE)} on every plan.`,
+  contact: `An email or phone number costs ${creditsSay(CONTACT_PRICE)} on every plan, where a member has added it.`,
   earn: `Adding a missing fact, or confirming one another member added, earns 1 credit, ${EARN_CAP_SAY}.`,
   find: `Looking a company up by its full name or website is ${FIND_SAY}.`,
 } as const;

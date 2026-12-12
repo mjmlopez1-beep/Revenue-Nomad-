@@ -3242,7 +3242,7 @@ export const trialOpensOver = (left: number) =>
 /** The trial: said after a company opened in full (TRIAL_OPENS_DAILY a day), with how many are left today. */
 export const PRO_OPEN_FREE = "Free in your trial.";
 /** What still costs a credit in the trial (PAID_DETAILS), said with every trial open: never "everything" while an email is locked. */
-export const TRIAL_PAID_SAY = "Emails and phone numbers are 1 credit each.";
+export const TRIAL_PAID_SAY = "Emails and phone numbers are 1 credit each, where a member has added them.";
 export const proOpenLine = (left: number) =>
   left > 0
     ? `${PRO_OPEN_FREE} ${TRIAL_PAID_SAY} ${left} of today's ${TRIAL_OPENS_DAILY} companies left.`

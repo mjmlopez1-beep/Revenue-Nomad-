@@ -65,7 +65,7 @@ export function priceMatrix(scanRoleFree = SCAN_ROLE_FREE, peersFree = FIELDS.PE
     {
       entity: "contact",
       label: "A hiring contact",
-      note: "A person at the company, like the hiring exec: their name and title are one unlock, 1 credit for both. Their profile link, email and phone open after that, 1 credit each.",
+      note: "A person at the company, like the hiring exec: their name and title are one unlock, 1 credit for both. Their profile link, email and phone open after that, 1 credit each, where a member has added them.",
     },
   ];
   return rows.map((row) => {
