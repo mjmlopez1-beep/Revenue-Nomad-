@@ -199,7 +199,7 @@ async function inProcess() {
   console.log("\nHome's trial card");
   const TM = await import("../app/post/todayModel");
   const card = TM.trialCardLine(21, { left: 40, of: 40 }, 18);
-  check("the trial's 40 a day, then Crystal Ball's 18 in its own words", /up to 40 target companies a day\. Crystal Ball has found 18 target companies for you\.$/.test(card) && !/ 18 left today/.test(card), card);
+  check("the trial's 40 a day, then Crystal Ball's 18 in its own words", /up to 40 target companies a day\. Crystal Ball has found 18 target companies for you this week\.$/.test(card) && !/ 18 left today/.test(card), card);
 
   /* ---------- one balance ---------- */
   console.log("\nThe table's credits line");
@@ -238,7 +238,7 @@ async function inProcess() {
   check("a locked company's site is dots, never a domain", sites.every((x) => /^•+\.•+$/.test(x) && !/[a-z]/i.test(x)), sites);
   const css = readFileSync("app/post/post.css", "utf8");
   check("the empty dash uses the 3.4:1 colour", /\.tp-none \{\s*color: var\(--line-input\);/.test(css));
-  check("Home's trial card is wired to the opens, not to Crystal Ball's count", /opens=\{me\.proOpens\} crystal=\{dayN\}/.test(readFileSync("app/post/Home.tsx", "utf8")));
+  check("Home's trial card is wired to the opens, not to Crystal Ball's count", /opens=\{me\.proOpens\} crystal=\{crystalFresh\(data\)\.fresh\}/.test(readFileSync("app/post/Home.tsx", "utf8")));
 }
 
 /* ---------- in a browser ---------- */

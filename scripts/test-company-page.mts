@@ -213,7 +213,7 @@ async function main() {
   check("a seat still going runs to now, a seat that ended to its end month", bar("e1").kind === "going" && Math.abs(bar("e1").left + bar("e1").width - (Mo.monthOf("2026-11")!.m + 1 - 2022 * 12) * month) < 1e-9 && bar("e2").kind === "ended" && Math.abs(bar("e2").width - 14 * month) < 1e-9);
   check("a locked end is a mark at the start, never a bar of a length nobody paid to see", bar("e3").kind === "endLocked" && Math.abs(bar("e3").width - month) < 1e-9 && /end locked/.test(bar("e3").when));
   check("a year only is that whole year, never a guessed month", bar("e4").kind === "year" && Math.abs(bar("e4").width - 12 * month) < 1e-9 && bar("e4").when.startsWith("2023"));
-  check("a seat with no start is left out; an open role is a mark at the day it was listed", !tl.bars.some((b) => b.id === "e5") && bar("e6").kind === "open" && /Listed 2026-11/.test(bar("e6").when));
+  check("a seat with no start is left out; an open role is a mark at the day it was listed, in the one word set (no posting day: Seen by Merlin)", !tl.bars.some((b) => b.id === "e5") && bar("e6").kind === "open" && /^Seen by Merlin 2026-11/.test(bar("e6").when));
   check("no bar runs past now", tl.bars.every((b) => b.left + b.width <= 1 + 1e-9));
   check("a record opens at its focus's tab: a seat, a listed role, a person, else Overview", Mo.tabFor(info, "e2") === "seats" && Mo.tabFor(info, "e6") === "roles" && Mo.tabFor(info, null) === "overview" && Mo.tabFor(info, "nobody") === "overview");
   check("the primary action follows the stage", Mo.primaryFor(null).go === "add" && Mo.primaryFor("reach").go === "ways" && Mo.primaryFor("meeting").go === "proposals" && Mo.primaryFor("won").go === "seat" && Mo.primaryFor("lost").go === "pipeline");

@@ -402,7 +402,7 @@ async function main() {
   {
     const shell = read("app/post/ui3/Shell.tsx");
     const counts = shell.slice(shell.indexOf("function useCounts()"), shell.indexOf("export function useUi3Groups"));
-    check("the sidebar's Warm Paths reads the one layered number from ways in, held until it is in", /warm: holdCount\(held\.warm, paths\.ready, warmPathsTotal\(paths\.view\)\)/.test(counts) && !/warmTotal\(/.test(counts));
+    check("the sidebar's Warm Paths reads the one layered number (the page's own map once it is read, else ways in), held until it is in", /warm: holdCount\(held\.warm, paths\.ready, mapN \?\? warmPathsTotal\(paths\.view\)\)/.test(counts) && !/warmTotal\(/.test(counts));
     check("ways in carries the layered count the map, Home's tile and the email read", /warm: warmLayersOf\(seed, s, m, nowMs\)\.counts/.test(read("lib/paths/index.ts")));
   }
 
@@ -422,7 +422,7 @@ async function main() {
     const home = read("app/post/ui3/Network.tsx");
     check("the page's strip leads with GET /api/paths' layered count", /paths=\{pathsNow\.view\?\.warm\?\.paths \?\? map\.m\?\.counts\.paths \?\? 0\}/.test(home) && /<b data-n="paths">/.test(home));
     check("the page's count attribute is the layered number", /data-warm-count=\{paths\}/.test(home));
-    check("with layered paths the page never shows the before-any-import list or a first-run picture", /const noPaths = !!map\.m && !map\.m\.counts\.paths;/.test(home) && /\{noPaths && past\}/.test(home) && /const emptyNode = noPaths \? empty\?\.\(/.test(home) && /empty=\{\(connect\) =>\s*lockedN \? null : skinArt \?/.test(page) && (page.match(/wp-garden/g) ?? []).length === 1); // the first-run picture (Warm.tsx's empty) draws only through emptyNode, with no path
+    check("with layered paths the page never shows the before-any-import list or a first-run picture", /const noPaths = !!map\.m && !map\.m\.counts\.paths;/.test(home) && /\{noPaths && past\}/.test(home) && /const emptyNode = noPaths \? empty\?\.\(/.test(home) && /empty=\{\(connect, google\) =>\s*lockedN \? null : \(/.test(page) && /\{skinArt \? \(/.test(page) && (page.match(/wp-garden/g) ?? []).length === 1); // the first-run picture (Warm.tsx's empty) draws only through emptyNode, with no path
   }
 
   /* ---------- 13. fix3: every screen's count is the layered number, and what it counts is listed ---------- */

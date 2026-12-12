@@ -157,12 +157,15 @@ export function SettingsPage() {
 
   /* ---- what Connections reads ---- */
   const net = useNetwork();
-  const { view: paths } = usePaths();
-  const lixView = useExport().view;
+  const { view: paths, ready: pathsReady } = usePaths();
+  const lixS = useExport();
+  const lixView = lixS.view;
   const gr = useGranola();
   const [integ, setInteg] = useState<IntegrationsView | null>(null);
   const [apps, setApps] = useState<ConnData["apps"]>(null);
-  const loadInteg = () => void send<{ view: IntegrationsView }>("/api/integrations").then((r) => r.ok && r.data && setInteg(r.data.view));
+  // Whether the integrations read came back at all (a failed read still lets Connections count what did load).
+  const [integDone, setIntegDone] = useState(false);
+  const loadInteg = () => void send<{ view: IntegrationsView }>("/api/integrations").then((r) => (r.ok && r.data && setInteg(r.data.view), setIntegDone(true)));
   // Agent access's list of connected apps. A failed read while a card waits keeps what was there.
   const loadApps = () => send<{ apps?: NonNullable<ConnData["apps"]> }>("/api/oauth/apps").then((r) => setApps((was) => (r.ok ? r.data?.apps ?? [] : was ?? [])));
   useEffect(() => {
@@ -188,6 +191,12 @@ export function SettingsPage() {
   const clayN = clay?.on ? 1 : 0;
   const onConn = rows.filter((r) => r.on).length + (clay?.on && clay.connected ? 1 : 0);
   const allConn = rows.length + clayN;
+  // "N of M on" only once every source has answered (data audit 2026-12-12: it read "0 of 7", then "0 of 10", as each
+  // read landed and added its rows). Until then the line names the section, never a count that is about to change.
+  const clayS = useClay();
+  const connReady =
+    (net.off || net.failed || !!net.view) && pathsReady && (lixS.off || lixS.failed || !!lixS.view) && (integDone || !!integ) && apps !== null && (gr.failed || gr.status !== null) && (clayS.failed || clayS.status !== null);
+  const connCount = connReady ? `${onConn} of ${allConn} on` : "Reading your connections";
 
   const go = (k: SecKey | null, row?: ConnKey | null) => {
     setSec(k);
@@ -211,7 +220,7 @@ export function SettingsPage() {
         // A saved voice that is the default word for word reads as the default (owner audit 2026-12-03).
         return chosenVoice(me.voice) ? (me.voice!.by === "claude" ? "Saved · by your own agent" : "Saved · set by you") : "Default voice";
       case "conn":
-        return `${onConn} of ${allConn} on`;
+        return connCount;
       case "notif":
         return integ?.slack ? "Email, Slack and the bell" : "Email and the bell";
       case "sig":
@@ -229,7 +238,7 @@ export function SettingsPage() {
   const pill: Partial<Record<SecKey, string>> = {
     ideal: first && !icpEmpty(me.icp) ? ((w) => w.charAt(0).toUpperCase() + w.slice(1))(icpSourceWords(me)) : "",
     voice: me.voice ? (me.voice.by === "claude" ? "Saved by your own agent" : "Saved by you") : "Not set yet · Merlin writes plain and neutral",
-    conn: `${onConn} of ${allConn} on · none of these spend a Merlin credit`,
+    conn: `${connCount} · none of these spend a Merlin credit`,
     notif: "Saves at once",
     sig: canClose && me.plan?.name === "trial" ? `Part of ${closeTierName()} · yours on the trial` : `Part of ${closeTierName()}`,
     priv: "Saves at once",

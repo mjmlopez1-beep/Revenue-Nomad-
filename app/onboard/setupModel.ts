@@ -24,6 +24,7 @@ import type { Icp, IcpKey, LedgerRow, Me, SavedViewCriteria } from "@/lib/tableT
 import { ICP_NEW_KEYS, ICP_OPTIONS, dayOneCounts, type DayOneCounts } from "@/lib/idealClient";
 import type { ListAlert } from "@/lib/mcp/alerts";
 import { EARN_CAP, RN_EMPLOYEES, industryWords } from "@/lib/tableFields";
+import { hiringOf } from "@/lib/countRules";
 
 /** The seat scan's source on a seat (lib/table.ts SEAT_SCAN). */
 const SEAT_SCAN = "Seat scan";
@@ -123,7 +124,10 @@ export function idealCounts(infos: CoInfo[], me: Me, a: { fn: string | null; icp
   const rows = applyFilters(all, f, "all", "", who, true).rows.filter(fit).sort((x, y) => y.i.c.friendly.score - x.i.c.friendly.score);
   const hiringIds = new Set(applyFilters(all, f, "hiring", "", who, true).rows.filter(fit).map((r) => r.i.c.id));
   const likely = infos.length ? firstView(infos, me, { fn: a.fn, icp: a.icp, before: a.before ?? a.suggested, suggested: a.suggested }).first : 0;
-  const roles = dayOneCounts(a.fn, a.icp, onFile.map((r) => ({ facts: coFitFacts(r.i.c), openFns: r.i.engs.filter(isOpenRole).map((e) => shown(e.cells.function) ?? "").filter(Boolean) })));
+  const day = dayOneCounts(a.fn, a.icp, onFile.map((r) => ({ facts: coFitFacts(r.i.c), openFns: r.i.engs.filter(isOpenRole).map((e) => shown(e.cells.function) ?? "").filter(Boolean) })));
+  // "Fit and hiring for Sales now" is Home's number by the same function (lib/countRules.ts hiringOf), never a second rule.
+  const h = namedFn(a.fn) ? hiringOf(onFile.map((r) => r.i), who) : null;
+  const roles: DayOneCounts = h ? { ...day, yours: h.companies, yoursOutside: h.outside } : day;
   return { rows, hiringIds, total, match: rows.length, hiring: hiringIds.size, likely, roles };
 }
 

@@ -18,6 +18,7 @@ import { earnNote, useUi } from "../ui";
 import { seatCell, personCell } from "../workbench/cells";
 import { fmtMonth, IconPlus, post, timeAgo } from "../../ui/shared";
 import { plural } from "../hooks";
+import { roleDateWords } from "@/lib/roleDates";
 import { useNetCompany } from "../network/useNetwork";
 import { WarmthChip } from "../network/parts";
 import { pipelineAct, setPipeline, useAddingTargets } from "../pipelineStore";
@@ -147,7 +148,7 @@ export function SeatTable({ i, onDetails, nameOf }: { i: CoInfo; onDetails: (id:
                 </span>
               </Cell>
               <Cell>{seatCell("operator", r, mine)}</Cell>
-              <Cell>{isListedRole(e) && e.opened ? <span className="co-sub">Listed {fmtMonth(e.opened.slice(0, 7))}</span> : seatCell("start", r, mine)}</Cell>
+              <Cell>{isListedRole(e) && e.opened ? <span className="co-sub">{roleDateWords(e.posted, e.opened, (d) => fmtMonth(d.slice(0, 7)))}</span> : seatCell("start", r, mine)}</Cell>
               <Cell opened={endPaid(e) && !e.yours}>{seatCell("end", r, mine)}</Cell>
               <Cell>{seatCell("hours", r, mine)}</Cell>
               <Cell opened={opened(e.cells.rate) && !e.yours}>{seatCell("rate", r, mine)}</Cell>
@@ -267,7 +268,7 @@ export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void
   const mine = ui.me.function;
   const roles = i.engs.filter(isListedRole).sort((a, b) => Number(isOpenRole(b)) - Number(isOpenRole(a)));
   if (!roles.length) return null;
-  const cols = ["Role", "Function", "Listed", "Hours", "Posted rate", "Job posting", "Next step"];
+  const cols = ["Role", "Function", "Posted", "Hours", "Posted rate", "Job posting", "Next step"];
   return (
     <div className="co-table-wrap">
       <div className="co-table co-roles" role="table" aria-label="Open roles">
@@ -291,8 +292,10 @@ export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void
               <Cell>{fn ? <span className={`chip tp-fn${open ? " tp-fn-hiring" : ""}${fn === mine ? " tp-fn-me" : ""}`}>{fn}</span> : null}</Cell>
               <Cell>
                 <span className="co-stack">
-                  <span className="num">{day(e.openedAt ?? `${e.opened ?? ""}T12:00:00Z`) || "Listed"}</span>
-                  {e.openedAt || e.opened ? <span className="co-sub">{open ? `${timeAgo(e.openedAt ?? `${e.opened}T12:00:00Z`)}` : e.closedAt || e.closed ? `Came down ${day(e.closedAt ?? `${e.closed}T12:00:00Z`)}` : ""}</span> : null}
+                  {/* The job board's own day ("Posted Dec 10"), else the day Merlin first saw it, said so (lib/roleDates.ts):
+                      the same words as Hiring now, one word for one date. */}
+                  <span className="num">{roleDateWords(e.posted, e.openedAt ?? e.opened, (d) => day(d.length > 10 ? d : `${d}T12:00:00Z`)) ?? "Date not known"}</span>
+                  {e.posted || e.openedAt || e.opened ? <span className="co-sub">{open ? `${timeAgo(e.posted ? `${e.posted.slice(0, 10)}T12:00:00Z` : e.openedAt ?? `${e.opened}T12:00:00Z`)}` : e.closedAt || e.closed ? `Came down ${day(e.closedAt ?? `${e.closed}T12:00:00Z`)}` : ""}</span> : null}
                 </span>
               </Cell>
               <Cell>{seatCell("hours", r, mine)}</Cell>
@@ -535,7 +538,7 @@ export function Activity({ i, deal }: { i: CoInfo; deal: PipelineRec | null }) {
   for (const l of deal?.log ?? []) items.push({ at: l.at, t: l.text, s: "Your pipeline" });
   for (const n of notes ?? []) items.push({ at: n.at, t: "You wrote a note.", s: "Only you see it." });
   for (const e of i.engs) {
-    if (e.opened && isListedRole(e)) items.push({ at: e.openedAt ?? `${e.opened}T12:00:00Z`, t: `A fractional ${shown(e.cells.function) ?? ""} role was listed.`.replace("  ", " "), s: "From a job posting." });
+    if (e.opened && isListedRole(e)) items.push({ at: e.posted ? `${e.posted.slice(0, 10)}T12:00:00Z` : e.openedAt ?? `${e.opened}T12:00:00Z`, t: (e.posted ? `A fractional ${shown(e.cells.function) ?? ""} role was posted.` : `Merlin first saw a fractional ${shown(e.cells.function) ?? ""} role.`).replace("  ", " "), s: "From a job posting." });
     if (e.closedAt || e.closed) items.push({ at: e.closedAt ?? `${e.closed}T12:00:00Z`, t: "A job posting here came down.", s: "From the job posting." });
   }
   const sorted = items.filter((x) => !Number.isNaN(Date.parse(x.at))).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);

@@ -186,6 +186,9 @@ const src = (f: string) => readFileSync(path.join(root, f), "utf8");
     ["Fractional Sales Recruiter", "People"],
     ["Fractional VP Sales", "Sales"],
     ["Fractional CRO", "Sales"],
+    ["SEO Specialist", "Marketing"],
+    ["Content Marketing Lead", "Marketing"],
+    ["Growth Marketing Manager", "Marketing"],
   ] as const)
     eq(`${t} reads as ${fn}`, functionOf(t), fn);
 }

@@ -23,6 +23,7 @@
  *
  * A profile link is read on the device only, for the name in it: it is never opened, sent or kept.
  */
+import { hiringLine } from "@/lib/countRules";
 import type { SetupDraft } from "@/lib/setupDraft";
 import type { CompanyRec, EngagementRec, Icp, IcpKey, Me, OnboardDraft, SavedViewCriteria } from "@/lib/tableTypes";
 import { FUNCTIONS, functionOf } from "@/lib/tableFields";
@@ -516,7 +517,8 @@ const COUNT_WORDS = ["", "it", "both", "all three", "all four"];
 export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view"> & Partial<Pick<AuditPreview, "fn" | "outside">>, parts: number): string {
   const n = (x: number) => x.toLocaleString("en-US");
   const forFn = pv.fn ? ` for ${pv.fn}` : "";
-  if (pv.hiring > 0) return `${pv.hiring === 1 ? "1 company that fits is" : `${n(pv.hiring)} companies that fit are`} hiring${forFn} now. Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`;
+  // Home's words for the same number (lib/countRules.ts hiringLine).
+  if (pv.hiring > 0) return `${hiringLine({ companies: pv.hiring, fn: pv.fn ?? null, icp: parts > 0 })}. Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`;
   if (pv.match > 0) {
     const near = pv.outside
       ? ` ${pv.outside === 1 ? "1 company outside your ideal client is hiring. It is" : `${n(pv.outside)} companies outside your ideal client are hiring. They are`} in Hiring now.`

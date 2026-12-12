@@ -51,6 +51,7 @@ import { shown } from "../model";
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait line="Loading the full table" shape="table" pills /> });
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait line="Loading lookalikes" shape="cards" /> });
 
+import { countedFn, hiringLine } from "@/lib/countRules";
 import { idealTileWords, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
@@ -241,7 +242,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <button type="button" className="m-qcard am" aria-pressed={tile === "hiring"} onClick={() => (setTile(tile === "hiring" ? "all" : "hiring"), setTab("all"))}>
             <Ic n="brief" className="m-qi" />
             <h3 className="m-h3">Who&apos;s hiring for my expertise?</h3>
-            <p>{hiringN.companies && !t.loading ? `${plural(hiringN.companies, "company", "companies")} with an open ${fn ? `${fn} ` : ""}role now.` : "Companies with an open role in your function."}</p>
+            <p>{hiringN.companies && !t.loading ? `${hiringLine({ companies: hiringN.companies, fn: countedFn(fn), icp: hasIcp })}.` : hasIcp ? "Companies that fit your ideal client with an open role in your function." : "Companies with an open role in your function."}</p>
             <Art name="doorway" className="m-qart" />
             <span className="m-iconbtn m-go" aria-hidden="true">
               <Ic n="arrow" />
@@ -288,7 +289,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <div className="m-toolbar m-ph-hide">
             {tile !== "all" && (
               <button type="button" className="m-chip am" onClick={() => setTile("all")}>
-                {tile === "hiring" ? "Hiring for my expertise" : "Fits my ideal client"} <Ic n="x" />
+                {tile === "hiring" ? "Hiring for my expertise" : "Matches most of my ideal client"} <Ic n="x" />
               </button>
             )}
             {q && (

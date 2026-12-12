@@ -41,7 +41,7 @@ import { FromYourPeers } from "./HomePeers";
 import { RouteMove } from "./network/Ways";
 import { ProWelcome, TrialSummaryCard } from "./Billing";
 import type { MovesWire } from "@/lib/moves";
-import { crystalLine, crystalNames, nameMatches, showMeDue, trialCardLine, trialPillWords, sinceWords } from "./todayModel";
+import { crystalLine, crystalNames, nameMatches, showMeDue, trialCardLine, crystalFresh, trialPillWords, sinceWords } from "./todayModel";
 import { openPlans } from "./Billing";
 import { NavIcon } from "./Sidebar";
 import { navMatches, type NavIcon as NavIconName, type NavItem } from "./navModel";
@@ -327,7 +327,7 @@ export function HomePage(p: HomeProps) {
       />
       {/* The trial's last 4 days: what they used, and what locks when it ends (PlanView.summary). */}
       <TrialSummaryCard plan={me.plan} />
-      {p.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={dayN} radar={p.radar} onSeen={p.onTrialStartSeen} /> : null}
+      {p.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={crystalFresh(data).fresh} held={crystalFresh(data).held} radar={p.radar} onSeen={p.onTrialStartSeen} /> : null}
       {p.trialEnded ? <TrialEnded onSeePro={p.onSeePro} onSeen={p.onTrialSeen} art={<Scene kind="trialEnding" square pro on="mint" className="td-trial-art" />} /> : null}
       {p.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={p.onProSeen} /> : null}
 
@@ -472,13 +472,13 @@ export function HomePage(p: HomeProps) {
  * Once, when the trial starts: how many target companies it identifies a day, what Crystal Ball has
  * found for them, and the way there. `m`: the new design's buttons (ui3 Home), the app's one button system there.
  */
-export function TrialStarted({ days, opens, crystal, radar, onSeen, m = false, ends }: { days: number | null; opens?: { left: number; of: number }; crystal: number; radar: Go; onSeen: () => void; m?: boolean; ends?: string | null }) {
+export function TrialStarted({ days, opens, crystal, held = 0, radar, onSeen, m = false, ends }: { days: number | null; opens?: { left: number; of: number }; crystal: number; held?: number; radar: Go; onSeen: () => void; m?: boolean; ends?: string | null }) {
   return (
     <section className="td-trial hm-trialcard" aria-labelledby="hm-trialcard-h">
       <p className="td-trial-h" id="hm-trialcard-h">
         Your {TRIAL_DAYS}-day trial is on.
       </p>
-      <p>{trialCardLine(days, opens, crystal, ends)}</p>
+      <p>{trialCardLine(days, opens, crystal, ends, held)}</p>
       <div className="td-acts">
         <GoLink to={{ href: radar.href, go: () => (onSeen(), radar.go()) }} className={m ? "m-btn m-btn-primary m-btn-sm" : "btn btn-pine"}>
           {crystal > 0 ? `See ${crystal === 1 ? "it" : "them"} in ${FEATURE_NAME}` : `Open ${FEATURE_NAME}`}

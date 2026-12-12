@@ -636,3 +636,10 @@
 @media (max-width: 767px) {
   .hn-vtab { height: 44px; }
 }
+
+/* Close to your ideal client: its own group under the fits (data audit 2026-12-12). */
+.hn-close { margin-top: 24px; }
+.hn-close-h { padding: 12px 0 10px; border-top: 1px solid var(--m-line, rgba(11, 29, 24, 0.12)); }
+.hn-close-h .m-h3 { margin: 0 0 4px; }
+.hn-close-h .m-sub { margin: 0; }
+.hn-phone .hn-close { padding: 0 16px; }

@@ -9,7 +9,7 @@ export type ImportSource = "google" | "linkedin" | "csv";
  * same line (a company you know someone at opens free), never a second line (short cards: one line, 12 words at most).
  */
 export const CONNECT_WHAT = "Connect Google or upload your LinkedIn connections to see who you know.";
-export const CONNECT_WHAT_FREE = "Upload your LinkedIn connections or connect Google. Know someone? It opens free.";
+export const CONNECT_WHAT_FREE = "Connect Google or upload your LinkedIn connections. Know someone? It opens free.";
 
 /** The picker's three rows, in order, with their short names (the same as Settings › Connections). */
 export const IMPORT_SOURCES: readonly { k: ImportSource; name: string; icon: "google" | "linkedin" | "csv" }[] = [

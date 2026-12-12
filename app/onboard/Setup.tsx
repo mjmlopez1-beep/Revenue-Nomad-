@@ -37,7 +37,8 @@ import { FUNCTIONS, TRIAL_RULE, TRIAL_OPENS_DAILY, REFERRAL_BONUS, RN_EMPLOYEES 
 import type { Icp, OnboardDraft } from "@/lib/tableTypes";
 import { deriveAll, icpEmpty, mySeats, namedFn, type LikeTrait } from "@/app/post/model";
 import { EMPTY_ICP, SELL_Q, SellFields, SellsPicks, countriesByCount, industriesByCount, type SellsChip } from "@/app/post/Hunt";
-import { ICP_NEW_KEYS } from "@/lib/idealClient";
+import { ICP_NEW_KEYS, icpIsBlank } from "@/lib/idealClient";
+import { hiringLabel } from "@/lib/countRules";
 import { countryKey, statedIcp } from "@/app/post/model";
 import { invitedParts } from "@/lib/notify/inviteWords";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
@@ -749,10 +750,11 @@ function Ideal(p: {
       <div className="su-count" aria-live="polite">
         <strong className="su-count-n num">{c ? c.match.toLocaleString("en-US") : "…"}</strong>
         <span className="su-count-t">
-          <strong>{c ? `${c.match === 1 ? "company fits" : "companies fit"} of ${c.total.toLocaleString("en-US")} on Merlin` : "Counting the companies on Merlin"}</strong>
+          <strong>{c ? `${c.match === 1 ? "company fits" : "companies fit"} your ideal client, of ${c.total.toLocaleString("en-US")} on Merlin` : "Counting the companies on Merlin"}</strong>
           {c ? (
             <span className="num">
-              {nfn ? `${c.roles.yours.toLocaleString("en-US")} hiring for ${nfn} now · ${c.likely.toLocaleString("en-US")} likely to need ${nfn} next` : `${c.hiring.toLocaleString("en-US")} hiring now`}
+              {/* The words Home and Target Companies use for the same number (lib/countRules.ts hiringLabel). */}
+              {nfn ? `${c.roles.yours.toLocaleString("en-US")} ${hiringLabel({ fn: nfn, icp: !icpIsBlank(icp) })} · ${c.likely.toLocaleString("en-US")} likely to need ${nfn} next` : `${c.hiring.toLocaleString("en-US")} hiring now`}
             </span>
           ) : null}
         </span>

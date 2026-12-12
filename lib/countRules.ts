@@ -13,16 +13,20 @@
  *                     the member knows is there, a fractional they are connected with holds or held a
  *                     seat there, or one of those can reach someone there. Open and locked together,
  *                     over every company, whether or not it fits the ideal client. Never a cold note.
- *   Companies hiring  companies with an open fractional role in the member's function (any function
- *                     while they have none), never a recruiter's posting, never one they hid. Roles
- *                     are counted apart and always called roles.
+ *   Companies hiring  companies that fit the ideal client (any company with none set) with an open
+ *                     fractional role in the member's function (any function while they have none),
+ *                     never a recruiter's posting, never one they hid (hiringNowTest). The ones
+ *                     outside the ideal client are counted apart. Roles are counted apart and always
+ *                     called roles.
  *   Seats             the seat records on file in the member's table (open roles included, as the
  *                     Seats list holds them). A filtered list says "N of M".
  *
  * Pure and client safe: no state, no environment. lib/counts.ts is the server's side.
  */
 import { isRecruiterPosting, openRole } from "@/app/post/ui3/model";
-import { isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
+import { coFitFacts, isFirm, isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
+import { crystalFits, icpIsBlank, nearIcp } from "./idealClient";
+import type { Icp } from "./tableTypes";
 import type { PathSource } from "./paths/types";
 
 /* ---------- the counts ---------- */
@@ -52,12 +56,22 @@ export interface WarmCount {
 }
 
 export interface HiringCount {
-  /** Companies with an open fractional role in the member's function (any while they have none). */
+  /**
+   * Companies that fit the ideal client with an open fractional role in the member's function now (any company while
+   * they have no ideal client, any function while they have none): "fit and hiring for Sales now", the one number
+   * onboarding, Home, Target Companies, Hiring now and the connector say (hiringNowTest).
+   */
   companies: number;
-  /** Those open roles, counted as roles. */
+  /** Those companies' open roles in the function, counted as roles. */
   roles: number;
   /** The function counted, or null for every function. */
   fn: string | null;
+  /** Companies hiring in the function outside the ideal client (never in `companies`). */
+  outside: number;
+  /** Of `outside`, the ones close to the ideal client (lib/idealClient.ts nearIcp): Hiring now's "Close to your ideal client". */
+  close: number;
+  /** The ideal client was applied (one is set). */
+  icp: boolean;
 }
 
 export interface SeatCount {
@@ -79,23 +93,52 @@ export const EMPTY_SOURCES = (): Record<PathSource, number> => ({ linkedin: 0, c
 /** A function the counts can name: never "Other" or "Executive" (they name no seat). */
 export const countedFn = (fn: string | null | undefined): string | null => namedFn(fn ?? null);
 
+/** The member as the hiring count reads them. */
+export type HiringMe = { function?: string | null; icp?: Icp | null; ui3Hidden?: readonly string[] | null };
+
 /**
- * Companies hiring: the one test (Target Companies' "Who's hiring for my expertise?", Home's line, My Network's Hiring
- * now, the connector's my_account). Never a company the member hid from their lists.
+ * Where a company stands for "hiring now" (data audit 2026-12-12: onboarding said 0 hiring for Sales, Home said ten):
+ *   "fit"     an open fractional role in the member's function (any function with none set) at a company that fits the
+ *             ideal client by Crystal Ball's rule (lib/idealClient.ts crystalFits), or at any company with no ideal client
+ *   "close"   the same role at a company close to the ideal client (nearIcp): listed apart, under its own heading
+ *   "outside" the same role at a company outside the ideal client
+ *   null      no such role (a recruiter's posting and a full-time job never count), or a fractional firm
+ * The one test behind every "hiring now" number and list: onboarding, Home, Target Companies, Hiring now, the connector.
  */
-export function hiringOf(infos: readonly CoInfo[], me: { function?: string | null; ui3Hidden?: readonly string[] | null }): HiringCount {
+export function hiringNowTest(i: CoInfo, me: HiringMe): "fit" | "close" | "outside" | null {
+  if (isFirm(i.c)) return null;
+  const fn = countedFn(me.function ?? null);
+  const r = openRole(i, me.function ?? null);
+  if (!r || (fn && !r.mine)) return null;
+  if (icpIsBlank(me.icp)) return "fit";
+  const facts = coFitFacts(i.c);
+  return crystalFits(me.icp, facts) ? "fit" : nearIcp(me.icp, facts) ? "close" : "outside";
+}
+
+/**
+ * Companies hiring: "fit and hiring in your function now" (hiringNowTest), with the ones outside the ideal client counted
+ * apart. Never a company the member hid from their lists.
+ */
+export function hiringOf(infos: readonly CoInfo[], me: HiringMe): HiringCount {
   const fn = countedFn(me.function ?? null);
   const hidden = new Set(me.ui3Hidden ?? []);
   let companies = 0;
   let roles = 0;
+  let outside = 0;
+  let close = 0;
   for (const i of infos) {
     if (hidden.has(i.c.id)) continue;
-    const r = openRole(i, me.function ?? null);
-    if (!r || (fn && !r.mine)) continue;
+    const t = hiringNowTest(i, me);
+    if (!t) continue;
+    if (t !== "fit") {
+      outside++;
+      if (t === "close") close++;
+      continue;
+    }
     companies++;
     roles += i.engs.filter((e) => isOpenRole(e) && !isRecruiterPosting(e) && (!fn || shown(e.cells.function) === fn)).length;
   }
-  return { companies, roles, fn };
+  return { companies, roles, fn, outside, close, icp: !icpIsBlank(me.icp) };
 }
 
 /** Seats: the records the member's Seats list holds, open roles counted apart. */
@@ -146,8 +189,29 @@ export function fileLine(kind: "linkedin" | "csv", rows: number, atMerlin: numbe
 /** Every way in's button: every company that fits the member, warm or not (WarmCount.fitting). Never read as the warm-path count. */
 export const everyWayWords = (fitting: number) => `Every way in: ${n(fitting)} ${fitting === 1 ? "company that fits" : "companies that fit"} you, warm or not`;
 export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"} with a warm way in`;
-/** "12 companies hiring for Sales now" (or "hiring now" with no function). */
-export const hiringLine = (h: Pick<HiringCount, "companies" | "fn">) => `${n(h.companies)} ${h.companies === 1 ? "company" : "companies"} hiring${h.fn ? ` for ${h.fn}` : ""} now`;
+/**
+ * The words for each fit concept, one set each, so two different numbers never carry the same words (data audit
+ * 2026-12-12: "companies fit you" read 302, 2,341, 689 and 6,134):
+ *   fit your ideal client         every part of it on file and matching (app/post/model.ts fitsIcp, icpFitCount)
+ *   match most of your ideal client  most parts of it, from the facts on file (Target Companies' tile, isGoodFit)
+ *   fit and hiring for Sales now  hiringNowTest "fit"
+ *   with a warm way in            the warm-path count (WarmCount.companies), fit or not
+ */
+/** "302 companies fit your ideal client". */
+export const idealFitLine = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "company fits" : "companies fit"} your ideal client`;
+/**
+ * "12 companies that fit your ideal client are hiring for Sales now" (with an ideal client), "12 companies are hiring for
+ * Sales now" (with none). `numWord` writes small numbers in words where a page does ("Ten companies").
+ */
+export function hiringLine(h: Pick<HiringCount, "companies" | "fn"> & Partial<Pick<HiringCount, "icp">>, numWord: (n: number) => string = n): string {
+  const k = h.companies;
+  const who = h.icp ? (k === 1 ? "company that fits your ideal client is" : "companies that fit your ideal client are") : k === 1 ? "company is" : "companies are";
+  return `${numWord(k)} ${who} hiring${h.fn ? ` for ${h.fn}` : ""} now`;
+}
+/** The short label beside a big number: "fit and hiring for Sales now". */
+export const hiringLabel = (h: Pick<HiringCount, "fn"> & Partial<Pick<HiringCount, "icp">>) => `${h.icp ? "fit and " : ""}hiring${h.fn ? ` for ${h.fn}` : ""} now`;
+/** "3 more are hiring for Sales close to your ideal client". Empty with none. */
+export const closeLine = (h: Pick<HiringCount, "close" | "fn">) => (h.close ? `${n(h.close)} more ${h.close === 1 ? "is" : "are"} hiring${h.fn ? ` for ${h.fn}` : ""} close to your ideal client` : "");
 /** "15 open Sales roles". */
 export const rolesLine = (h: Pick<HiringCount, "roles" | "fn">) => `${n(h.roles)} open ${h.fn ? `${h.fn} ` : ""}${h.roles === 1 ? "role" : "roles"}`;
 /** "21,267 seats on file", or with a view "1,985 of 21,267 seats on file". */

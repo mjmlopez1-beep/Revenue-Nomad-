@@ -160,7 +160,7 @@ export interface WarmHomeProps {
    * With no warm path yet (Warm.tsx): who is missing and Connect your network, in place of the map's own empty state.
    * `connect` opens the picker; null keeps the map's.
    */
-  empty?: (connect: () => void) => ReactNode;
+  empty?: (connect: () => void, google: (() => void) | null) => ReactNode;
 }
 
 export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHomeProps) {
@@ -337,7 +337,8 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
   const peopleN = knownCount(k.known) ?? people.length;
   const goo = net?.google ?? null;
   // Who is missing and Connect your network (Warm.tsx), in place of the map's empty state; none while a path waits at a locked company.
-  const emptyNode = noPaths ? empty?.(() => setImporting(true)) ?? null : null;
+  // `google`: the fastest real way in, when Google is on for Merlin and not connected yet (its first read starts on connect).
+  const emptyNode = noPaths ? empty?.(() => setImporting(true), net?.configured && !goo ? () => startGoogle() : null) ?? null : null;
   const openFold = () => {
     setFolded(false);
     setTimeout(() => document.getElementById("nw-fold")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);

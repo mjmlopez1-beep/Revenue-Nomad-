@@ -383,7 +383,13 @@ async function pages() {
     const p = await open("/?p=hiring");
     const t = await text(p);
     const hit = JO.entry.filter((x) => t.includes(x.replace(/ \(.*$/, "")));
-    check("Hiring now lists none of the entry-level jobs, and still lists the leadership roles", hit.length === 0 && JO.leaders.some((x) => t.includes(x)), { hit, len: t.length });
+    // The roles' own page (the Hiring now list): the leadership roles at companies new to Merlin, with no fact on file yet,
+    // show under "Close to your ideal client" (data audit 2026-12-12: hiring respects the ideal client, nothing is lifted).
+    const r = await open("/?v=hiring&t=seats");
+    const rt = await text(r);
+    const rhit = JO.entry.filter((x) => rt.includes(x.replace(/ \(.*$/, "")));
+    check("Hiring now lists none of the entry-level jobs, and still lists the leadership roles", hit.length === 0 && rhit.length === 0 && JO.leaders.some((x) => rt.includes(x)) && /Close to your ideal client/.test(rt), { hit, rhit, len: rt.length });
+    await r.close();
     await p.close();
     const f = await open("/?p=find");
     // The quick chips live in the Filters drawer (2026-12-11 redesign): open it first.

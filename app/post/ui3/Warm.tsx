@@ -24,6 +24,7 @@ import { cappedCount } from "@/lib/priceWords";
 import { HowThis } from "../HowThis";
 import { CONNECT_WHAT, CONNECT_WHAT_FREE } from "./importModel";
 import { useSkinArt } from "./skinArt";
+import { GoogleFastest, SampleWarmPath } from "./SampleWarm";
 import { BallArt } from "../ball";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
@@ -279,8 +280,13 @@ export function Ui3Warm() {
           </section>
           ) : null
         }
-        empty={(connect) =>
-          lockedN ? null : skinArt ? (
+        empty={(connect, google) =>
+          lockedN ? null : (
+            <>
+            {/* Payoff before the work (data audit 2026-12-12): one made-up warm path marked Example, then the fastest real way in. */}
+            <SampleWarmPath />
+            {google ? <GoogleFastest go={google} /> : null}
+            {skinArt ? (
             // No warm path yet, and none waiting at a locked company. The brand (RN_SKIN): three painted arches, You, Mutual
             // contact and Introduction on the gold path (live labels, never baked into the picture), then the one way to start.
             <section className="m-panel wp-garden" aria-labelledby="wp-g-h" data-grow-map="empty">
@@ -310,7 +316,7 @@ export function Ui3Warm() {
                   </p>
                 )}
                 {!freePlan && <p className="m-sub">{CONNECT_WHAT}</p>}
-                <button type="button" className="m-btn m-btn-primary" onClick={connect} data-empty-connect>
+                <button type="button" className={`m-btn ${google ? "m-btn-secondary" : "m-btn-primary"}`} onClick={connect} data-empty-connect>
                   <Ic n="plus" />
                   Connect your network
                 </button>
@@ -329,7 +335,7 @@ export function Ui3Warm() {
                   {freePlan ? CONNECT_WHAT_FREE : CONNECT_WHAT}
                 </span>
                 <div className="nm-acts">
-                  <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={connect} data-empty-connect>
+                  <button type="button" className={`m-btn ${google ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={connect} data-empty-connect>
                     <Ic n="plus" />
                     Connect your network
                   </button>
@@ -340,6 +346,8 @@ export function Ui3Warm() {
                 </div>
               </div>
             </section>
+            )}
+            </>
           )
         }
       />

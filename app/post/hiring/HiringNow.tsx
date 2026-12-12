@@ -70,6 +70,7 @@ import {
   partOf,
   viewCounts,
   scanLine,
+  closeWords,
 } from "./hiringModel";
 import { cappedCount } from "@/lib/priceWords";
 import { useWorkbenchSort, type ExtraSorts } from "../workbench/useWorkbenchSort";
@@ -199,6 +200,17 @@ export function HiringNow() {
   const tabN = viewCounts(hc, { fitOnly, pitched: pitchedN, closed: closed.length });
   const listedMine = tabN.mine;
   const freshMine = useMemo(() => (liftOn ? hc.everyone.mine : myFn ? hc.mine : open).filter((r) => r.e && newThisWeek(r.e)).length, [liftOn, hc, myFn, open]);
+  // Close to the ideal client (data audit 2026-12-12): the member's function's roles one step outside it, in a group of
+  // their own under the fits, said as such and never counted in the views' numbers (model.ts hireCounts close).
+  const closeRows = useMemo(() => (view === "mine" && hc.icpOn ? sortRoles(hc.close, sort, me) : []), [view, hc, sort, me]);
+  const closeHead = closeRows.length ? (
+    <div className="hn-close-h" id="hn-close-h">
+      <h2 className="m-h3">Close to your ideal client</h2>
+      <p className="m-sub">
+        {closeWords(closeRows.length, myFn)}
+      </p>
+    </div>
+  ) : null;
   useEffect(() => setSelected(new Set()), [t.filters, view]);
 
   /* ----- the drawer ----- */
@@ -560,6 +572,12 @@ export function HiringNow() {
               Show {Math.min(PAGE, rows.length - limit)} more
             </button>
           )}
+          {closeHead && (
+            <section className="hn-close" aria-labelledby="hn-close-h" data-close-group={closeRows.length}>
+              {closeHead}
+              <CardList type="engagements" rows={closeRows.slice(0, PAGE)} me={me} onOpen={(r) => c.openCompany(r.i.c.id, r.key)} tab="hiring" />
+            </section>
+          )}
           {canAlert && (
             <button type="button" className="btn hn-phone-alert" onClick={() => openAlert()}>
               {alertOn ? "Alert on for this view" : "Save as alert"}
@@ -854,6 +872,32 @@ export function HiringNow() {
               <button type="button" className="btn wb-more" onClick={() => setLimit((x) => x + PAGE)}>
                 Show {Math.min(PAGE, rows.length - limit)} more
               </button>
+            )}
+            {closeHead && (
+              <section className="hn-close" aria-labelledby="hn-close-h" data-close-group={closeRows.length}>
+                {closeHead}
+                <Workbench
+                  type="engagements"
+                  rows={closeRows.slice(0, PAGE)}
+                  cols={cols}
+                  mine={myFn}
+                  selected={selected}
+                  onPick={(key, on) =>
+                    setSelected((x) => {
+                      const nx = new Set(x);
+                      if (on) nx.add(key);
+                      else nx.delete(key);
+                      return nx;
+                    })
+                  }
+                  onPickAll={(on) => setSelected((x) => (on ? new Set([...x, ...closeRows.slice(0, PAGE).map((r) => r.key)]) : new Set()))}
+                  onOpen={openRow}
+                  sort={sort === "best" ? "best" : sort === "fn" ? "fn" : sort === "employees" ? "employees" : "newest"}
+                  onAddColumn={() => setPanel(panel === "cols" ? null : "cols")}
+                  cell={cell}
+                  rowClass={(r) => (r.key === sel && aside === "role" ? "hn-cur" : "")}
+                />
+              </section>
             )}
             <div className="hn-foot" hidden={!foot.text && !foot.go}>
               <span>{foot.text}</span>

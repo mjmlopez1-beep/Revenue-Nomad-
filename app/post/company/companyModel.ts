@@ -8,6 +8,7 @@ import type { Cell, EngagementRec } from "@/lib/tableTypes";
 import { STAGE_WORDS, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { isOpenSeat, shown, type CoInfo } from "../model";
 import { bestBuyer } from "@/lib/moves";
+import { roleDateWords } from "@/lib/roleDates";
 import { CO_ACT_WORDS } from "../ui3/coActs";
 
 /* ---------- the tabs ---------- */
@@ -101,7 +102,8 @@ export function timelineOf(i: CoInfo, nowMs = Date.now(), fmt: (m: string) => st
       const fn = shown(e.cells.function);
       const role = shown(e.cells.role);
       const label = [fn, role ?? (listed ? "open role" : null)].filter(Boolean).join(" · ") || "A fractional seat";
-      const startWords = listed ? `Listed ${fmt(e.opened!.slice(0, 7))}` : fmt(shown(e.cells.start)!);
+      // One word set for a role's date (lib/roleDates.ts): "Posted" with the employer's day, else "Seen by Merlin".
+      const startWords = listed ? roleDateWords(e.posted, e.opened, (d) => fmt(d.slice(0, 7)))! : fmt(shown(e.cells.start)!);
       if (listed && isOpenRole(e)) return { id: e.id, label, when: startWords, left: at(start.m), width: Math.max(0.012, 1 / span), kind: "open" };
       const endCell = e.cells.end;
       const status = shown(e.cells.status);

@@ -123,6 +123,7 @@ function todayFrom(j: TodayAnswer, sinceIso: string | null, local: { roles: numb
     ...(typeof j.radar.predicted === "number" && typeof j.radar.hiring === "number" ? { predicted: j.radar.predicted, hiring: j.radar.hiring } : homeCounts(j.radar.rows)),
     total: typeof j.radar.total === "number" && j.radar.total > 0 ? j.radar.total : 0,
     listed: typeof j.radar.listed === "number" ? j.radar.listed : null,
+    fresh: typeof j.radar.fresh === "number" ? j.radar.fresh : null,
     since: s ?? (sinceIso ? { radar: j.radar.newCount, roles: local.roles, follows: local.follows, sinceIso } : null),
     from: "today",
     moves: j.moves && Array.isArray(j.moves.list) ? j.moves : null,

@@ -1105,3 +1105,19 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
   color: var(--m-ink);
 }
 .u3p .empty .m-btn { margin-top: 12px; }
+
+/* Warm Paths before anything is brought in (SampleWarm.tsx): one made-up path marked Example, then Connect Google first. */
+.u3p .wp-sample, .u3p .wp-fast { margin-bottom: 16px; }
+.u3p .wp-sample { border: 1.5px dashed var(--m-gold); background: var(--m-gold-wash); }
+.u3p .wp-sample-top { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.u3p .wp-sample-tag { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 12px; background: var(--m-gold); color: var(--m-ink); font-size: var(--m-fs-14); font-weight: 700; letter-spacing: .02em; }
+.u3p .wp-sample-steps { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 0; }
+.u3p .wp-sample-steps li { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.u3p .wp-sample-steps li + li::before { content: ""; position: absolute; left: 19px; top: -8px; height: 16px; border-left: 2px solid var(--m-gold); }
+.u3p .wp-sample-av { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 20px; background: var(--m-panel); border: 1.5px solid var(--m-gold); color: var(--m-ink); font-weight: 700; font-size: var(--m-fs-14); }
+.u3p .wp-sample-steps li.top .wp-sample-av { background: var(--m-forest-wash); border-color: var(--m-forest); color: var(--m-forest-ink); }
+.u3p .wp-sample-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.u3p .wp-sample-t small { color: var(--m-muted); font-size: var(--m-fs-14); }
+.u3p .wp-sample-ask { margin: 12px 0 0; font-weight: 600; color: var(--m-ink); }
+.u3p .wp-sample-note { margin: 6px 0 0; }
+.u3p .wp-fast .m-btn { margin-top: 12px; }

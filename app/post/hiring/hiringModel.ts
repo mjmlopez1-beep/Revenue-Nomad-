@@ -439,9 +439,20 @@ export function footWords(x: { view: HireView; shown: number; total: number; min
     return { text: x.pitched ? `${x.pitched} ${x.pitched === 1 ? "role" : "roles"} at companies you wrote to. They are in your pipeline too.` : "Nothing pitched yet. Draft a note from a role and mark it sent, and it moves here.", go: { label: "Show all functions", to: "all" } };
   if (x.view === "closed") return { text: "Roles that came down in the last 30 days. A company that just filled a role often needs help around it.", go: { label: "Back to open roles", to: x.myFn ? "mine" : "all" } };
   if (x.view === "mine" && x.myFn) {
+    // Nothing open at all here (data audit 2026-12-12: it read "Every open role in your ideal client is in Sales" over none).
+    if (!x.total) return { text: x.icpOn ? `No company that fits your ideal client has an open ${x.myFn} role right now.` : `No open ${x.myFn} role on file right now.`, go: null };
     const rest = x.total - x.mine;
     const where = x.icpOn ? " in your ideal client" : "";
     return { text: rest > 0 ? `${rest} more open ${rest === 1 ? "role" : "roles"} in other functions${where}. Refer one to a peer who fits and earn 5 credits.` : `Every open role${x.icpOn ? " in your ideal client" : " on file"} is in ${x.myFn}.`, go: rest > 0 ? { label: "Show all functions", to: "all" } : null };
   }
   return { text: x.myFn ? `Every function is showing. ${x.mine} of these ${withCommas(x.total)} roles are in ${x.myFn}, your function.` : `Every open role on file, ${x.total} in all.`, go: x.myFn ? { label: `Only ${x.myFn}`, to: "mine" } : null };
+}
+
+/**
+ * Hiring now's "Close to your ideal client" line (data audit 2026-12-12): what the group is and that it is not counted
+ * above. "3 open Sales roles at companies one step outside your ideal client: a size next to yours, or a fact not on file yet."
+ */
+export function closeWords(n: number, fn: string | null): string {
+  const roles = `${n.toLocaleString("en-US")} open ${fn ? `${fn} ` : ""}${n === 1 ? "role" : "roles"}`;
+  return `${roles} at companies one step outside your ideal client: a size next to yours, or a fact not on file yet. Not counted above.`;
 }
