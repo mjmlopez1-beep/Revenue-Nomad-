@@ -22,16 +22,24 @@ function set(answer: PathsAnswer | null, failed = false) {
   subs.forEach((f) => f(snap));
 }
 
+/** Each read numbered: only the newest one's answer lands (an older read finishing last never puts back what was there before an open or an import). */
+let pSeq = 0;
 export function loadPaths(force = false): Promise<void> {
   if (loading && !force) return loading;
-  loading = fetch("/api/paths", { cache: "no-store" })
+  const seq = ++pSeq;
+  const run: Promise<void> = fetch("/api/paths", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((j: { view: PathsAnswer }) => set(j.view))
-    .catch(() => set(snap.answer, true))
+    .then((j: { view: PathsAnswer }) => {
+      if (seq === pSeq) set(j.view);
+    })
+    .catch(() => {
+      if (seq === pSeq) set(snap.answer, true);
+    })
     .finally(() => {
-      loading = null;
+      if (loading === run) loading = null;
     });
-  return loading;
+  loading = run;
+  return run;
 }
 
 /**
@@ -52,6 +60,19 @@ export const onPathsChanged = (f: () => void) => (changed.add(f), () => void cha
  * the table is owed again, so a company the file just opened shows open at once, never locked until the next visit.
  * app/Root.tsx listens for this event by its name (it does not load this module).
  */
+/**
+ * A company opened (unlocked, or opened on the trial): the member's people there and their ways in change with it, so each
+ * of these reads already on the page is read again at once (outside test 2026-12-12: a company showed "Network 3 there"
+ * beside "No warm contact yet", and Warm Paths' list stayed as it was, until a reload). TradingPost fires it by its name.
+ */
+export const COMPANY_OPENED = "merlin:company-opened";
+if (typeof window !== "undefined")
+  window.addEventListener(COMPANY_OPENED, () => {
+    if (ksnap.known || kloading) void loadKnown(true);
+    if (snap.answer || loading) void loadPaths(true);
+    changed.forEach((f) => f());
+  });
+
 export const tableOwed = () => {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("merlin:paths-changed"));
 };
@@ -155,16 +176,24 @@ function kset(x: Partial<KnownSnap>) {
   ksubs.forEach((f) => f(ksnap));
 }
 
+/** Each read numbered: only the newest one's answer lands (the people at a company just opened never vanish again until a reload). */
+let kSeq = 0;
 export function loadKnown(force = false): Promise<void> {
   if (kloading && !force) return kloading;
-  kloading = fetch("/api/paths?known=1", { cache: "no-store" })
+  const seq = ++kSeq;
+  const run: Promise<void> = fetch("/api/paths?known=1", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((j: { known: KnownView | { on: false } }) => kset("people" in j.known ? { known: j.known, off: false, failed: false } : { known: null, off: true, failed: false }))
-    .catch(() => kset({ failed: true }))
+    .then((j: { known: KnownView | { on: false } }) => {
+      if (seq === kSeq) kset("people" in j.known ? { known: j.known, off: false, failed: false } : { known: null, off: true, failed: false });
+    })
+    .catch(() => {
+      if (seq === kSeq) kset({ failed: true });
+    })
     .finally(() => {
-      kloading = null;
+      if (kloading === run) kloading = null;
     });
-  return kloading;
+  kloading = run;
+  return run;
 }
 
 /** Everyone the member knows at companies on Merlin, merged across their own sources; null while loading or with ways in off (`off`). */

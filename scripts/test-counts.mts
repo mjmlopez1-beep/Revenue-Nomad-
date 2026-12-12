@@ -265,7 +265,7 @@ async function main() {
   }
   {
     // Warm paths and fractionals: two counts that are not the same thing say so.
-    check("warm paths: Every way in says it counts every company that fits, warm or not", R.everyWayWords(2534) === "Every way in: 2,534 companies that fit you, warm or not" && R.everyWayWords(1) === "Every way in: 1 company that fits you, warm or not" && /everyWayWords\(allN\)/.test(rd("app/post/ui3/Warm.tsx")) && !/Every way in \(\{allN/.test(rd("app/post/ui3/Warm.tsx")));
+    check("warm paths: Every way in says it counts every company on the map, warm or not, never called fit (that is the ideal client's count)", R.everyWayWords(2534) === "Every way in: 2,534 companies on your map, warm or not" && R.everyWayWords(1) === "Every way in: 1 company on your map, warm or not" && !/\bfit/.test(R.everyWayWords(9)) && /everyWayWords\(allN\)/.test(rd("app/post/ui3/Warm.tsx")) && !/Every way in \(\{allN/.test(rd("app/post/ui3/Warm.tsx")));
     check("warm paths: the map's note names the menu's number beside its best 300", /warmLine\(v\.warmCount\.companies\)/.test(rd("app/post/network/WarmPaths.tsx")));
     const G = await import("../lib/growCore");
     const t = G.tileWords({ fractionals: 0, paths: 4, newWeek: 0 });

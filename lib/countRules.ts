@@ -186,8 +186,13 @@ export function fileLine(kind: "linkedin" | "csv", rows: number, atMerlin: numbe
   return `${n(rows)} ${what}, ${n(atMerlin)} at companies on Merlin`;
 }
 /** "48 companies with a warm way in". */
-/** Every way in's button: every company that fits the member, warm or not (WarmCount.fitting). Never read as the warm-path count. */
-export const everyWayWords = (fitting: number) => `Every way in: ${n(fitting)} ${fitting === 1 ? "company that fits" : "companies that fit"} you, warm or not`;
+/**
+ * Every way in's button: every company on the member's warm paths map, warm or not (WarmCount.fitting: their Crystal
+ * Ball, saved views and ideal client, plus each warm path). Never read as the warm-path count, and never called "fit":
+ * "fit" is the ideal client's count (match all, match most), and this one is wider (outside test 2026-12-12: Warm Paths
+ * said "689 fit" beside Targets' "302 match all").
+ */
+export const everyWayWords = (fitting: number) => `Every way in: ${n(fitting)} ${fitting === 1 ? "company" : "companies"} on your map, warm or not`;
 export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "companies"} with a warm way in`;
 /**
  * The words for each fit concept, one set each, so two different numbers never carry the same words (data audit

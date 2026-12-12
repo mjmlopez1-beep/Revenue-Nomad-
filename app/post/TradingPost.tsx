@@ -392,6 +392,8 @@ const entryDepth = () => {
   return typeof d === "number" ? d : 0;
 };
 const here = () => window.location.pathname + window.location.search;
+/** A company opened: the member's people there and ways in are read again (network/usePaths.ts COMPANY_OPENED, by its name). */
+const companyOpened = () => window.dispatchEvent(new Event("merlin:company-opened"));
 /** After a search moves the page, the single-letter shortcuts stay off this long. */
 const SEARCH_QUIET_MS = 1200;
 /** A field someone types in: their cursor is never taken from it. */
@@ -1195,6 +1197,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     cellFlags.set((f) => (f.pulse === k ? { pulse: null } : {}));
     flagOn("flash", [k]);
     setTimeout(() => flagOff("flash", [k]), 2200);
+    if (opensCompany(t)) companyOpened();
     return true;
   });
   const unlockMany = useStable(async (items: FactRef[], opts?: { confirmed?: boolean; cost?: number }) => {
@@ -1210,6 +1213,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (r.ok) {
       flagOn("flash", keys);
       setTimeout(() => flagOff("flash", keys), 2200);
+      if (items.some(opensCompany)) companyOpened();
     }
     return r.ok;
   });

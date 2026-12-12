@@ -26,19 +26,24 @@ let wAt = 0;
 /** A visit to Warm Paths reads the list again, unless it was read this recently: a full page load reads it once, not twice (PERF-2). */
 export const WARM_FRESH_MS = 5_000;
 export const loadWarmOnVisit = (): Promise<void> => (wloading ?? (Date.now() - wAt < WARM_FRESH_MS ? Promise.resolve() : loadWarm(true)));
+/** Each read of the list, numbered: only the newest one's answer lands (an older read finishing last never puts back the list from before an open). */
+let wSeq = 0;
 export function loadWarm(force = false): Promise<void> {
   if (wloading && !force) return wloading;
+  const seq = ++wSeq;
   const run = fetch("/api/paths?warm=1", { cache: "no-store", headers: { accept: "application/json" } })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((j: { warm?: WarmView | { on: false } }) => {
+      if (seq !== wSeq) return;
       const m = j.warm;
       wsnap = m && m.on ? { data: m, off: false, failed: false } : { data: null, off: true, failed: false };
       wAt = Date.now();
     })
     .catch(() => {
-      wsnap = { ...wsnap, failed: true };
+      if (seq === wSeq) wsnap = { ...wsnap, failed: true };
     })
     .finally(() => {
+      if (seq !== wSeq) return;
       wloading = null;
       wsubs.forEach((f) => f(wsnap));
     });
