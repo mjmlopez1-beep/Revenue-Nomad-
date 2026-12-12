@@ -238,14 +238,15 @@ async function main() {
     await ctx.route("**/api/logo/**", (r: { fulfill: (o: unknown) => unknown }) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2f6f8f"/><path d="M16 44 32 18l16 26z" fill="#fff"/></svg>' }));
     const lg = await open("/?p=network");
     await lg.waitForTimeout(800);
-    const logos = await lg.evaluate(() => {
-      const ok = (e: Element | null) => !!e && !!e.querySelector("img.logo[data-loaded]") && (e.querySelector("img.logo") as HTMLImageElement).naturalWidth >= 16;
-      const cos = [...document.querySelectorAll<HTMLElement>("[data-map-co]")];
-      return cos.map((b) => {
+    // No named helper inside evaluate (the test runner's compiler wraps it in a helper the page doesn't have).
+    const logos = await lg.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-map-co]")].map((b) => {
         const row = document.querySelector(`[data-path-row][data-co="${b.dataset.mapCo}"]`);
-        return { id: b.dataset.mapCo, map: ok(b), row: ok(row?.querySelector(".gp-co") ?? null), locked: row?.querySelector("[data-co-row]")?.getAttribute("data-co-row") === "locked" };
-      });
-    });
+        const mi = b.querySelector<HTMLImageElement>("img.logo[data-loaded]");
+        const ri = row?.querySelector<HTMLImageElement>(".gp-co img.logo[data-loaded]") ?? null;
+        return { id: b.dataset.mapCo, map: !!mi && mi.naturalWidth >= 16, row: !!ri && ri.naturalWidth >= 16, locked: row?.querySelector("[data-co-row]")?.getAttribute("data-co-row") === "locked" };
+      }),
+    );
     check("a company with a logo shows it on the map and in the list", logos.some((x) => x.map && x.row) && logos.every((x) => x.locked || (x.map && x.row)), logos);
     await lg.close();
     await ctx.unroute("**/api/logo/**");
