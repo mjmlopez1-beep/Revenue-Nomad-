@@ -195,11 +195,19 @@ export function packedViewJson(v: View): string {
 }
 /** The view's JSON with its companies' JSON (joined by commas) in their place. */
 function around(v: View, companies: string): string {
+  const [before, after] = packedViewEnds(v);
+  return `${before}${companies}${after}`;
+}
+/**
+ * The packed view's JSON before its companies' JSON and after it: before + the companies' JSON joined by commas + after
+ * is packedViewJson(v), byte for byte (lib/viewBytes.ts puts the answer together from these and each company's bytes).
+ */
+export function packedViewEnds(v: View): [string, string] {
   const head = JSON.stringify({ ...v, companies: SLOT, packed: true });
   // The key with that value, unescaped: inside a string its quotes would be escaped, so this is the companies key itself.
   const slot = `"companies":${JSON.stringify(SLOT)}`;
   const at = head.indexOf(slot);
-  return `${head.slice(0, at)}"companies":[${companies}]${head.slice(at + slot.length)}`;
+  return [`${head.slice(0, at)}"companies":[`, `]${head.slice(at + slot.length)}`];
 }
 
 /**

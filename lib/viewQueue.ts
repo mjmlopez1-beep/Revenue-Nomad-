@@ -19,21 +19,31 @@ export class Busy extends Error {
 let active = 0;
 const waiting: (() => void)[] = [];
 
-/** Run `work` in one of the slots. `onStart` fires when it leaves the line. Throws Busy when the line is full. */
-export async function inSlot<T>(work: () => Promise<T>, onStart?: () => void): Promise<T> {
+/**
+ * Run `work` in one of the slots. `onStart` fires when it leaves the line. Throws Busy when the line is full. `work`
+ * may hand its slot on before it is done (`release`), for a last part that holds little and runs off the server's
+ * thread (the table's compression); the slot is handed on once either way.
+ */
+export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void): Promise<T> {
   if (active < MAX_ACTIVE) active++;
   else {
     if (waiting.length >= MAX_WAITING) throw new Busy();
     // The slot of whoever finishes is handed straight to the head of the line, so `active` stays as it is.
     await new Promise<void>((go) => waiting.push(go));
   }
-  try {
-    onStart?.();
-    return await work();
-  } finally {
+  let held = true;
+  const release = () => {
+    if (!held) return;
+    held = false;
     const next = waiting.shift();
     if (next) next();
     else active--;
+  };
+  try {
+    onStart?.();
+    return await work(release);
+  } finally {
+    release();
   }
 }
 
@@ -47,7 +57,7 @@ export async function inSlot<T>(work: () => Promise<T>, onStart?: () => void): P
  * every few seconds, each one used to start the same member's build again and none of them was ever sent (2026-12-09).
  */
 export type Flight<T> = { p: Promise<T>; started: number | null; at?: number };
-export function shared<T>(flights: Map<string, Flight<T>>, key: string, version: () => number, work: () => Promise<T>, serves?: (startedAt: number) => boolean): Promise<T> {
+export function shared<T>(flights: Map<string, Flight<T>>, key: string, version: () => number, work: (release: () => void) => Promise<T>, serves?: (startedAt: number) => boolean): Promise<T> {
   const cur = flights.get(key);
   // Still in line (it will read the state when it starts), or started on the state as it is now.
   if (cur && (cur.started === null || cur.started === version() || (cur.at !== undefined && !!serves?.(cur.at)))) return cur.p;

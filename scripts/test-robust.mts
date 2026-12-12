@@ -749,6 +749,8 @@ console.log("\nThe API's routes");
     "api/paths/export",
     // Proposals (lib/proposals): the member's cookie for their own; api/sign: the signer's signed link (one send, 30 days) is the only key.
     // The landing page's live preview (lib/preview.ts describedPreview): public on purpose; companies described, never named, no people; 60 a minute an address.
+    // A member's own picture (lib/picture.ts): GET/POST/PUT/DELETE on the member's cookie; api/picture/[id]: the picture a person shows.
+    "api/picture", "api/picture/[id]",
     "api/preview",
     "api/proposals",
     // Merlin drafting and changing a proposal, live (lib/proposals/live.ts): the member's cookie, and only their own jobs.

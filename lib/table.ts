@@ -3915,9 +3915,13 @@ export function metricsState(s: State): State {
   };
 }
 
+/** RN_ADMIN_EMAILS as a list, read again whenever the variable changes (a table build asks once a company or more). */
+let adminList: { env: string; emails: string[] } | null = null;
 export function isAdmin(m: Member | null): boolean {
-  const admins = (process.env.RN_ADMIN_EMAILS || "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
-  return !!m?.email && admins.includes(m.email.toLowerCase());
+  if (!m?.email) return false;
+  const env = process.env.RN_ADMIN_EMAILS || "";
+  if (adminList?.env !== env) adminList = { env, emails: env.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean) };
+  return adminList.emails.includes(m.email.toLowerCase());
 }
 
 /* ---------- joining ---------- */
@@ -4816,7 +4820,8 @@ interface SharedPart {
   /** Nobody's stats (their facts count every company's known and locked facts). */
   stats: View["stats"];
 }
-let shared: { seed: Seed; s: State; at: number; day: string; p: Promise<SharedPart> } | null = null;
+type SharedEntry = { seed: Seed; s: State; at: number; day: string; p: Promise<SharedPart>; ready?: boolean };
+let shared: SharedEntry | null = null;
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 let sharedBuilds = 0;
 let sharedPatches = 0;
@@ -4918,12 +4923,12 @@ const sameFact = (a: Record<string, unknown> | undefined, b: Record<string, unkn
   return true;
 };
 /** Everyone signedIn counts as signed in, as it reads them: a member who joined, or has a seen time, a profile or an address on file. */
-const signedInIds = (s: State) => {
+const signedInSet = (s: State) => {
   const ids = new Set(s.members.map((m) => m.id));
   for (const [k, v] of Object.entries(s.seen ?? {})) if (v) ids.add(k);
   for (const [k, v] of Object.entries(s.profiles ?? {})) if (v) ids.add(k);
   for (const [k, v] of Object.entries(s.ips ?? {})) if (v?.length) ids.add(k);
-  return [...ids].sort().join("\u0000");
+  return ids;
 };
 /** A member's own files, contacts, routes and plans: no record and no pass over the whole table reads them. */
 const OWN_ONLY = new Set(["paths", "network", "routes", "routeStats", "pipeline", "workflows", "moves", "voice", "inbox", "personDrafts", "companyNotes"]);
@@ -4967,6 +4972,8 @@ function changesKept(a: State, b: State, ga: Graph, gb: Graph): Set<string> | nu
 function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: ReadonlySet<string>): Set<string> | null {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   const out = new Set<string>();
+  /** Members who joined or signed in for the first time between a and b (whoseSeats). */
+  const who = new Set<string>();
   const coOf = (nodeId: string) => {
     for (const g of [gb, ga]) {
       const c = g.companies.has(nodeId) ? nodeId : (g.engagements.get(nodeId)?.companyId ?? g.contacts.get(nodeId)?.companyId);
@@ -4997,6 +5004,14 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
     const x = (a as unknown as Record<string, unknown>)[key];
     const y = (b as unknown as Record<string, unknown>)[key];
     if (BY_WHO.has(key)) continue;
+    if (key === "members") {
+      // Members who joined (appended, nothing else about the list changed): the seats their name or id reaches, below.
+      const xs = (x ?? []) as Member[];
+      const ys = (y ?? []) as Member[];
+      if (ys.length < xs.length || xs.some((m, i) => m !== ys[i] && !sameJson(m, ys[i]))) return null;
+      for (const m of ys.slice(xs.length)) who.add(m.id);
+      continue;
+    }
     if (key === "about") {
       // A status for a company that is not on the table changes no record.
       for (const id of aboutChanges(x as AboutState | undefined, y as AboutState | undefined)) if (gb.companies.has(id) || ga.companies.has(id)) out.add(id);
@@ -5019,7 +5034,12 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
     }
     if (!sameJson(x, y)) return null;
   }
-  if (signedInIds(a) !== signedInIds(b)) return null;
+  // Who has signed in matters only by who (a seat holder on Merlin reads as a member): a member's first sign-in, like
+  // a member joining, reaches the seats they hold or their name is on, below.
+  const ia0 = signedInSet(a);
+  const ib0 = signedInSet(b);
+  for (const id of ia0) if (!ib0.has(id)) who.add(id);
+  for (const id of ib0) if (!ia0.has(id)) who.add(id);
   // The same companies, seats and people in both, in the same order (the table's order breaks ties by it).
   if (ga.companies.size !== gb.companies.size || ga.engagements.size !== gb.engagements.size || ga.contacts.size !== gb.contacts.size) return null;
   const ia = ga.companies.keys();
@@ -5027,7 +5047,60 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
   // And each seat and person still at the company it was at.
   for (const e of gb.engagements.values()) if (ga.engagements.get(e.id)?.companyId !== e.companyId) return null;
   for (const c of gb.contacts.values()) if (ga.contacts.get(c.id)?.companyId !== c.companyId || ga.contacts.get(c.id)?.engagementId !== c.engagementId) return null;
+  // sameRecords (alsoBlind) keeps whole-table passes across a change: a member joining stays a change for those.
+  if (who.size && (alsoBlind || !whoseSeats(who, a, b, ga, gb, out))) return null;
   return out;
+}
+/**
+ * The companies whose Nobody record can read differently because these members joined or first signed in (Dec 11
+ * release review: each join and each member's first sign-in built the shared part whole, and every member's table
+ * waited for it, about 2.5 seconds on the real table). A member reaches Nobody's records only through seats: a seat
+ * they hold (by the id picked or by name, seatHolder), a seat's name from public profiles folded into their record by
+ * the name they joined with (foundOf), and a seed name kept because it is a member's (the graph's badName). So every
+ * seat that names them by id, or whose holder's name reads as any of their names (joined with, shown, claimed under),
+ * on either state, is built again, with every seat of the same fractional (their record hangs on all of them). More
+ * than that is only slower. False when it can't tell (a seed it doesn't know): build it whole.
+ */
+function whoseSeats(who: Set<string>, a: State, b: State, ga: Graph, gb: Graph, out: Set<string>): boolean {
+  const pairs = [[ga, a], [gb, b]] as const;
+  const keys = new Set<string>();
+  for (const [g, s] of pairs) {
+    const seed = graphSeeds.get(g);
+    if (!seed) return false;
+    const idx = memberIndex(seed, s);
+    for (const id of who) {
+      const m = idx.byId.get(id) ?? [...seed.members, ...s.members].find((x) => x.id === id);
+      if (!m) continue;
+      for (const n of [m.name, withDisplayName(m, s).name, claimNameOf(seed, s, m), idx.joinName.get(id)]) {
+        if (!n) continue;
+        keys.add(`n:${normName(n)}`);
+        keys.add(`k:${nameKey(n)}`);
+      }
+    }
+  }
+  const named = (v: string | undefined) => !!v && (keys.has(`n:${normName(v)}`) || keys.has(`k:${nameKey(v)}`));
+  const reached = new Set<string>();
+  for (const [g, s] of pairs) {
+    const seed = graphSeeds.get(g)!;
+    const idx = memberIndex(seed, s);
+    const seedOf = new Map<string, string | undefined>();
+    for (const e of seed.engagements) if (e.fields.operator) seedOf.set(e.id, e.fields.operator);
+    for (const e of g.engagements.values()) {
+      const v = valueOf(e, s, "operator");
+      const holder = v ? seatHolder(s, idx, e.id, v) : null;
+      if ((holder && who.has(holder.id)) || (v?.memberId && who.has(v.memberId)) || named(v?.value) || named(seedOf.get(e.id))) reached.add(e.id);
+    }
+  }
+  for (const id of reached) {
+    for (const [g, s] of pairs) {
+      const e = g.engagements.get(id);
+      if (e) out.add(e.companyId);
+      const p = personIndex(g, s);
+      const gi = p.groupOf.get(id);
+      if (gi !== undefined) for (const sid of p.groups[gi].seats) out.add(g.engagements.get(sid)!.companyId);
+    }
+  }
+  return true;
 }
 /**
  * For the checks (scripts/test-viewparts.mts): the top-level parts of the state read while Nobody's table is built
@@ -5050,13 +5123,63 @@ export const nobodyBlind = (): string[] => [...NOBODY_BLIND].sort();
 /** Past this many companies to build again, building the shared part whole is about as quick. */
 const NOBODY_PATCH_MAX = 400;
 
+/**
+ * The shared part is built whole again before it runs out (SHARED_REFRESH_MS after it was built whole), in the
+ * background and in the view queue, while members' tables go on using the one they have. It used to be built whole by
+ * the first table asked for after SHARED_KEEP_MS, and every table asked for meanwhile waited for it: about 2 seconds
+ * on the real table, and on production's slower machine every member's table at once (Dec 11 release review: table
+ * reads up to 20 s, the slowest all within one 2-second window).
+ */
+export const SHARED_REFRESH_MS = 4 * 60_000;
+/** The last shared part built whole (in the background or not): a later change is patched onto it when it is newer than `shared`. */
+let sharedWhole: SharedEntry | null = null;
+let sharedRefreshing = false;
+function refreshShared(nowMs: number) {
+  // Run out already: the table asking builds it whole itself.
+  if (sharedRefreshing || !shared || nowMs - shared.at < SHARED_REFRESH_MS || nowMs - shared.at >= SHARED_KEEP_MS) return;
+  if (sharedWhole && sharedWhole !== shared && nowMs - sharedWhole.at < SHARED_REFRESH_MS) return;
+  sharedRefreshing = true;
+  void inSlot(async () => {
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    // Built whole meanwhile (a table found the old one run out): nothing to do.
+    if (sharedWhole && Date.now() - sharedWhole.at < SHARED_REFRESH_MS) return;
+    await sharedPart(seed, s, true);
+  })
+    .catch(() => {})
+    .finally(() => (sharedRefreshing = false));
+}
+/**
+ * Build the shared part once the server is up (the first good GET /api/health, which the host's health check and the
+ * test servers ask for before anything else), so the first members' tables after a restart don't wait for it (Dec 11
+ * release review: 25 members arriving at once on a fresh server, the first tables waited for the shared part before
+ * anything else). Once per process, in the view queue, written in slices like any table. RN_WARM_TABLE=off leaves it
+ * to the first table asked for. Never throws.
+ */
+let tablesWarmed = false;
+export function warmTables(): Promise<void> {
+  if (tablesWarmed || process.env.RN_WARM_TABLE === "off") return Promise.resolve();
+  tablesWarmed = true;
+  return inSlot(async () => {
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    sharedAskedAt = Date.now();
+    await sharedPart(seed, s);
+  }).catch(() => {});
+}
 /** The shared part for this state, built once however many members ask for it at the same time. */
-function sharedPart(seed: Seed, s: State): Promise<SharedPart> {
+function sharedPart(seed: Seed, s: State, whole = false): Promise<SharedPart> {
   const nowMs = Date.now();
+  if (!whole) refreshShared(nowMs);
   const day = utcDay(nowMs);
-  if (shared && shared.seed === seed && shared.s === s && shared.day === day && nowMs - shared.at < SHARED_KEEP_MS) return shared.p;
+  const fresh = (x: SharedEntry | null): x is SharedEntry => !!x && x.seed === seed && x.day === day && nowMs - x.at < SHARED_KEEP_MS;
+  // A part built whole in the background since (refreshShared), once it is done: newer than the one in use.
+  const newer = fresh(sharedWhole) && sharedWhole.ready && (!fresh(shared) || sharedWhole.at > shared.at) ? sharedWhole : null;
+  if (!whole && !newer && fresh(shared) && shared.s === s) return shared.p;
   // The one before, still fresh by the clock: build only the companies a change reached (nobodyChanges).
-  const before = shared && shared.seed === seed && shared.day === day && nowMs - shared.at < SHARED_KEEP_MS ? shared : null;
+  const before = whole ? null : (newer ?? (fresh(shared) ? shared : null));
+  if (before && before.s === s) {
+    shared = before;
+    return before.p;
+  }
   const p = (async (): Promise<SharedPart> => {
     await prepare(seed, s);
     const g = viewGraph(seed, s);
@@ -5098,9 +5221,20 @@ function sharedPart(seed: Seed, s: State): Promise<SharedPart> {
   // Only the committed state is kept (a draft inside mutate() changes in place), and a build that failed is not.
   if (s === stateCache) {
     // Built from the one before, it is as old as that one was (SharedPart.at) once it is done.
-    const entry = { seed, s, at: before ? before.at : nowMs, day, p };
-    shared = entry;
-    p.then((part) => shared === entry && (entry.at = part.at), () => shared === entry && (shared = null));
+    const entry: SharedEntry = { seed, s, at: before ? before.at : nowMs, day, p, ready: false };
+    // Built whole in the background while the one in use is still fresh: the tables go on with that one until this is done.
+    if (!whole || !fresh(shared)) shared = entry;
+    if (!before) sharedWhole = entry;
+    p.then(
+      (part) => {
+        entry.ready = true;
+        if (shared === entry) entry.at = part.at;
+      },
+      () => {
+        if (shared === entry) shared = null;
+        if (sharedWhole === entry) sharedWhole = null;
+      },
+    );
   }
   return p;
 }

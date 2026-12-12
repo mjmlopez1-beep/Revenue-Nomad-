@@ -24,7 +24,7 @@ import { OWN_READS, memberRead } from "@/lib/usageGuard";
 import { shareResponse, sharedResponse, lastWrite } from "@/lib/readShare";
 import { guarded } from "@/lib/apiGuard";
 import { shared } from "@/lib/viewQueue";
-import { packedViewJsonSliced } from "@/lib/viewWire";
+import { packedViewBytes } from "@/lib/viewBytes";
 import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
@@ -181,12 +181,26 @@ type Enc = CompressEnc;
 const encodingFor = (req: NextRequest): Enc | null => encodingOf(req.headers.get("accept-encoding"));
 const compress = compressText;
 
-/** JSON, compressed when the client accepts it (Next doesn't compress route handlers). */
-async function sendJson(req: NextRequest, data: unknown, extra: Record<string, string> = {}) {
+/** Milliseconds to a tenth, for Server-Timing. */
+const ms1 = (x: number) => Math.round(x * 10) / 10;
+/**
+ * JSON, compressed when the client accepts it (Next doesn't compress route handlers). Its Server-Timing says how long
+ * writing and compressing it took, after what the caller measured (`assembly`: since it started on the answer).
+ */
+async function sendJson(req: NextRequest, data: unknown, extra: Record<string, string> = {}, assemblyFrom?: number) {
+  const t0 = performance.now();
   const body = JSON.stringify(data);
-  const headers: Record<string, string> = { ...JSON_HEADERS, ...extra };
+  const t1 = performance.now();
   const enc = encodingFor(req);
-  if (enc && body.length > MIN_COMPRESS) return new NextResponse(await compress(body, enc), { headers: { ...headers, "content-encoding": enc } });
+  const packed = enc && body.length > MIN_COMPRESS ? await compress(body, enc) : null;
+  const timing = [
+    ...(extra["server-timing"] ? [extra["server-timing"]] : []),
+    ...(assemblyFrom !== undefined ? [`assembly;dur=${ms1(t0 - assemblyFrom)}`] : []),
+    `serialize;dur=${ms1(t1 - t0)}`,
+    ...(packed ? [`compress;dur=${ms1(performance.now() - t1)}`] : []),
+  ].join(", ");
+  const headers: Record<string, string> = { ...JSON_HEADERS, ...extra, "server-timing": timing };
+  if (packed) return new NextResponse(packed, { headers: { ...headers, "content-encoding": enc! } });
   return new NextResponse(body, { headers });
 }
 
@@ -197,14 +211,27 @@ async function sendJson(req: NextRequest, data: unknown, extra: Record<string, s
  * fires a burst of loads costs one. It is compressed in the encoding the first request asked for;
  * a request that joins it asking for another encoding compresses its own copy once.
  */
-type Built = { body: string; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>; version: string; etag: string };
+type Built = { body: string | Uint8Array; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>; version: string; etag: string; timing: BuildTiming };
+/**
+ * Where a table's time went, for the answer's Server-Timing (production's log tells waiting in line from work by it):
+ * waiting for a slot in the view queue, putting the member's records together, writing them out (the bytes and the
+ * ETag), and compressing. Milliseconds. A request that joined a build under way gets that build's numbers, said "joined".
+ */
+type BuildTiming = { queue: number; assembly: number; serialize: number; compress: number };
+/** The Server-Timing header for a table answer: the build's parts, and this request's own time in the route. */
+const serverTiming = (t: BuildTiming | null, total: number, how: "built" | "joined" | "kept") =>
+  [
+    ...(t ? [`queue;dur=${ms1(t.queue)}`, `assembly;dur=${ms1(t.assembly)}`, `serialize;dur=${ms1(t.serialize)}`, `compress;dur=${ms1(t.compress)}`] : []),
+    `total;dur=${ms1(total)};desc="${how}"`,
+  ].join(", ");
 /**
  * The full view's ETag (rel19, lib/viewEtag.ts): a hash of what the member would read, the view's own version left out (it moves with
  * every change by anyone, most of which change nothing this member sees). Root's refresh sends it back as
  * If-None-Match, and an unchanged table is a 304 with the version in x-view-version instead of the whole table again.
  */
 /** The answer for a page that holds this table already. */
-const notModified = (etag: string, version: string) => new NextResponse(null, { status: 304, headers: { etag, "x-view-version": version, "cache-control": VIEW_HEADERS["cache-control"], vary: "Accept-Encoding" } });
+const notModified = (etag: string, version: string, extra: Record<string, string> = {}) =>
+  new NextResponse(null, { status: 304, headers: { etag, "x-view-version": version, "cache-control": VIEW_HEADERS["cache-control"], vary: "Accept-Encoding", ...extra } });
 const viewFlights = new Map<string, { p: Promise<Built>; started: number | null; at?: number }>();
 /** A build under way is joined for this long past its start when the member changed nothing since (lib/viewQueue.ts shared). */
 const JOIN_BUILD_MS = 30_000;
@@ -227,20 +254,62 @@ function takeFirst(key: string): View | null {
   return k && k.version === stateVersion() && Date.now() - k.at < FIRST_KEEP_MS && utcDayOf(k.at) === utcDayOf(Date.now()) ? k.view : null;
 }
 const utcDayOf = (ms: number) => Math.floor(ms / 86_400_000);
-const builtView = (token: string | null, enc: Enc | null, asMember = false, packed = false, member?: string) =>
-  shared(viewFlights, viewKey(token, asMember, packed), stateVersion, async (): Promise<Built> => {
+/**
+ * Tables compressed at once (the work runs in Node's thread pool, 4 threads). Each holds its table's bytes until done, so
+ * with the view queue's MAX_ACTIVE builds at most MAX_ACTIVE + COMPRESS_AT_ONCE tables are in memory, as many bytes as
+ * the MAX_ACTIVE builds held before the table was put together as bytes (each held its text and a copy of it in bytes).
+ */
+const COMPRESS_AT_ONCE = 4;
+let compressing = 0;
+const compressWaiting: (() => void)[] = [];
+async function compressSlot(): Promise<() => void> {
+  if (compressing < COMPRESS_AT_ONCE) compressing++;
+  else await new Promise<void>((go) => compressWaiting.push(go));
+  let given = false;
+  return () => {
+    if (given) return;
+    given = true;
+    const next = compressWaiting.shift();
+    if (next) next();
+    else compressing--;
+  };
+}
+async function builtView(token: string | null, enc: Enc | null, asMember = false, packed = false, member?: string): Promise<{ built: Built; joined: boolean }> {
+  const asked = performance.now();
+  let joined = true;
+  const built = await shared(viewFlights, viewKey(token, asMember, packed), stateVersion, async (release): Promise<Built> => {
+    joined = false;
+    const t0 = performance.now();
     const view = takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember }));
-    // Packed: each company's JSON is kept with its record, and most records are shared between members (packedViewJson), a few at a time.
-    // The full view is tens of MB of text: written and hashed in slices (lib/stateCopy.ts, lib/viewEtag.ts), the same text and tag.
-    const body = packed ? await packedViewJsonSliced(view, () => giveWay()) : await stringifySliced(view);
-    const built: Built = { body, packed: new Map(), version: view.version ?? "", etag: await etagOfSliced(body, view.version ?? "") };
+    const t1 = performance.now();
+    // Packed: each company's bytes are kept with its record, and most records are shared between members (lib/viewBytes.ts):
+    // the answer is those bytes end to end and its tag a hash of their hashes, the text packedViewJson writes.
+    // Not packed (no page asks for it): the full view, tens of MB of text, written and hashed in slices (lib/stateCopy.ts, lib/viewEtag.ts).
+    let body: string | Uint8Array;
+    let etag: string;
+    if (packed) ({ body, etag } = await packedViewBytes(view, () => giveWay()));
+    else {
+      body = await stringifySliced(view);
+      etag = await etagOfSliced(body, view.version ?? "");
+    }
+    const t2 = performance.now();
+    const built: Built = { body, packed: new Map(), version: view.version ?? "", etag, timing: { queue: t0 - asked, assembly: t1 - t0, serialize: t2 - t1, compress: 0 } };
     if (enc && body.length > MIN_COMPRESS) {
-      const p = compress(body, enc);
+      // Compressed off the server's thread, after the view queue's slot is handed on (the next member's table is put
+      // together meanwhile), but only once one of COMPRESS_AT_ONCE compressions is free: until then this build keeps its
+      // slot, so no more than that many tables wait in memory to be compressed. The build is joined until it is compressed.
+      const done = await compressSlot();
+      release();
+      const t3 = performance.now();
+      const p = compress(body, enc).finally(done);
       built.packed.set(enc, p);
       await p;
+      built.timing.compress = performance.now() - t3;
     }
     return built;
   }, (startedAt) => !!member && Date.now() - startedAt < JOIN_BUILD_MS && lastWrite(member) < startedAt);
+  return { built, joined };
+}
 
 /**
  * A member's table as sent last, compressed, kept while the state is the one it was built from
@@ -261,27 +330,29 @@ function keepView(key: string, version: string, enc: Enc, bytes: Uint8Array<Arra
 /**
  * `member`: who the view is for. A kept view is sent only while the state has not changed since it was built.
  */
-function keptView(key: string, enc: Enc | null, member?: string, ifNoneMatch: string | null = null): NextResponse | null {
+function keptView(key: string, enc: Enc | null, member?: string, ifNoneMatch: string | null = null, asked = performance.now()): NextResponse | null {
   const k = keptViews.get(key);
   const now = Date.now();
   // Only a view of the state as it is now: another member's change (a refund, an admin's) must reach this member at once.
   void member;
   const current = k ? k.version === viewVersion() : false;
   if (!k || !enc || k.enc !== enc || !current || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.at / 86_400_000)) return null;
-  if (ifNoneMatch === k.etag) return notModified(k.etag, k.version);
-  return new NextResponse(k.bytes, { headers: { ...VIEW_HEADERS, "content-encoding": enc, "x-view-version": k.version, etag: k.etag } });
+  const timing = { "server-timing": serverTiming(null, performance.now() - asked, "kept") };
+  if (ifNoneMatch === k.etag) return notModified(k.etag, k.version, timing);
+  return new NextResponse(k.bytes, { headers: { ...VIEW_HEADERS, "content-encoding": enc, "x-view-version": k.version, etag: k.etag, ...timing } });
 }
 
 /** The view as an answer, in the encoding this request asked for. */
-async function viewAnswer(view: Built, enc: Enc | null, key?: string, ifNoneMatch: string | null = null): Promise<NextResponse> {
+async function viewAnswer({ built: view, joined }: { built: Built; joined: boolean }, enc: Enc | null, key?: string, ifNoneMatch: string | null = null, asked = performance.now()): Promise<NextResponse> {
+  const timing = () => ({ "server-timing": serverTiming(view.timing, performance.now() - asked, joined ? "joined" : "built") });
   const headers = { ...VIEW_HEADERS, "x-view-version": view.version, etag: view.etag };
-  if (ifNoneMatch === view.etag) return notModified(view.etag, view.version);
-  if (!enc || view.body.length <= MIN_COMPRESS) return new NextResponse(view.body, { headers });
+  if (ifNoneMatch === view.etag) return notModified(view.etag, view.version, timing());
+  if (!enc || view.body.length <= MIN_COMPRESS) return new NextResponse(typeof view.body === "string" ? view.body : view.body.slice(), { headers: { ...headers, ...timing() } });
   let p = view.packed.get(enc);
   if (!p) view.packed.set(enc, (p = compress(view.body, enc)));
   const bytes = await p;
   if (key) keepView(key, view.version, enc, bytes, view.etag);
-  return new NextResponse(bytes, { headers: { ...headers, "content-encoding": enc } });
+  return new NextResponse(bytes, { headers: { ...headers, "content-encoding": enc, ...timing() } });
 }
 
 /**
@@ -380,6 +451,7 @@ function shareKeyOf(req: NextRequest): string | null {
 }
 
 export const GET = guarded(async (req: NextRequest) => {
+  entered.set(req, performance.now());
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const key = token ? shareKeyOf(req) : null;
   const who = key ? (await memberForToken(token))?.id : undefined;
@@ -403,6 +475,8 @@ function readLimits(req: NextRequest, reader: string | undefined): Response | nu
   return stop ? busy(stop) : null;
 }
 
+/** When each GET reached this route: the full table's Server-Timing says the time before its build was asked for (`pre`). */
+const entered = new WeakMap<NextRequest, number>();
 async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   const ip = clientIp(req);
   const token = req.cookies.get(COOKIE)?.value ?? null;
@@ -627,8 +701,9 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const q = req.nextUrl.searchParams;
     const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf") });
     const t0 = performance.now();
-    const t = await inSlot(() => targetsPage(token, ask, Number(q.get("from") ?? 0), Number(q.get("n") ?? TARGETS_PAGE)));
-    return t ? sendJson(req, t, { "server-timing": `targets;dur=${Math.round(performance.now() - t0)}` }) : err("You're signed out. Sign in again to see your companies.", 401);
+    let started = t0;
+    const t = await inSlot(() => ((started = performance.now()), targetsPage(token, ask, Number(q.get("from") ?? 0), Number(q.get("n") ?? TARGETS_PAGE))));
+    return t ? sendJson(req, t, { "server-timing": `queue;dur=${ms1(started - t0)}, targets;dur=${Math.round(performance.now() - t0)}` }, started) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // The first screen before the full view (lib/firstPage.ts): Today's answer for Today's address, else the list's first page.
   // The list's first page builds the member's whole table, so it waits in the view queue like the view.
@@ -637,8 +712,11 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const place = q.get("place") ?? "";
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
     const opts = { off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0), asMember, built: (v: View) => keepFirst(viewKey(token, asMember), v) };
-    const f = isHome(place) ? await firstPage(token, place, opts) : await inSlot(() => firstPage(token, place, opts));
-    return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "" } : {}) : err("You're signed out. Sign in again to see your table.", 401);
+    const asked = performance.now();
+    let started = asked;
+    const f = isHome(place) ? await firstPage(token, place, opts) : await inSlot(() => ((started = performance.now()), firstPage(token, place, opts)));
+    const queue = { "server-timing": `queue;dur=${ms1(started - asked)}` };
+    return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "", ...queue } : queue, started) : err("You're signed out. Sign in again to see your table.", 401);
   }
   // Today, before the full view (TodayView in lib/viewWire.ts): not in the view queue, a few milliseconds.
   if (req.nextUrl.searchParams.get("today") !== null) {
@@ -654,7 +732,12 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // Root's refresh sends the ETag of the table it holds: unchanged, a 304 and the version, not the table again.
   const inm = req.headers.get("if-none-match");
   const member = (await memberForToken(token))?.id;
-  return keptView(key, enc, member, inm) ?? viewAnswer(await builtView(token, enc, asMember, packed, member), enc, key, inm);
+  const asked = performance.now();
+  const pre = asked - (entered.get(req) ?? asked);
+  const answer = keptView(key, enc, member, inm, asked) ?? (await viewAnswer(await builtView(token, enc, asMember, packed, member), enc, key, inm, asked));
+  // Before the build was asked for: the route's own checks (sign-in, limits, the plan's visit), and waiting for the thread.
+  answer.headers.set("server-timing", `pre;dur=${ms1(pre)}, ${answer.headers.get("server-timing") ?? ""}`.replace(/, $/, ""));
+  return answer;
 }
 
 /** The request body as JSON, or null when it is not JSON. "too large" past MAX_BODY, whatever Content-Length says. */
