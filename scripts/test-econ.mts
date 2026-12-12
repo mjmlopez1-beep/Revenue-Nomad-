@@ -231,9 +231,12 @@ try {
   console.log(`\nSEAT_SCAN_ROLE_FREE turned the other way (${!SHIPPED_FREE}), on a copy of lib/`);
   const lib = path.join(scratch, "flipped", "lib");
   cpSync(path.join(ROOT, "lib"), lib, { recursive: true });
-  // lib/table.ts also reads one import-free file outside lib/ (the saved-view place, app/onboard/place.ts).
-  mkdirSync(path.join(scratch, "flipped", "app", "onboard"), { recursive: true });
-  cpSync(path.join(ROOT, "app", "onboard", "place.ts"), path.join(scratch, "flipped", "app", "onboard", "place.ts"));
+  // lib/ also reads two import-free files outside it: the saved-view place (app/onboard/place.ts, from lib/table.ts) and
+  // the illustration system's pieces (app/ui/fractions/shapes.ts, from lib/avatar.ts).
+  for (const f of [["app", "onboard", "place.ts"], ["app", "ui", "fractions", "shapes.ts"]]) {
+    mkdirSync(path.join(scratch, "flipped", ...f.slice(0, -1)), { recursive: true });
+    cpSync(path.join(ROOT, ...f), path.join(scratch, "flipped", ...f));
+  }
   const fieldsPath = path.join(lib, "tableFields.ts");
   const before = readFileSync(fieldsPath, "utf8");
   const flipped = before.replace(`export const SEAT_SCAN_ROLE_FREE = ${SHIPPED_FREE};`, `export const SEAT_SCAN_ROLE_FREE = ${!SHIPPED_FREE};`);

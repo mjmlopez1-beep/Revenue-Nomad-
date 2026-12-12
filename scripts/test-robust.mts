@@ -748,6 +748,10 @@ console.log("\nThe API's routes");
     // The LinkedIn data export (lib/linkedin): the member's cookie, only the derived payload of their own export.
     "api/paths/export",
     // Proposals (lib/proposals): the member's cookie for their own; api/sign: the signer's signed link (one send, 30 days) is the only key.
+    // A member's picture (lib/picture.ts): api/picture, the member's cookie for their own (upload, pick an avatar, use a logo, remove);
+    // api/picture/[id], a headshot by public id, served only to a viewer who may see that member's name.
+    "api/picture",
+    "api/picture/[id]",
     // The landing page's live preview (lib/preview.ts describedPreview): public on purpose; companies described, never named, no people; 60 a minute an address.
     "api/preview",
     "api/proposals",
