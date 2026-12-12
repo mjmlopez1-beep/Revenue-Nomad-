@@ -92,8 +92,6 @@ const STRIPE_ENV = {
   STRIPE_PRICE_TOPUP: "price_topup_test",
   STRIPE_PRICE_AIPACK: "price_aipack_test",
   STRIPE_API_URL: "http://stripe.test",
-  RN_SURVEY_CODE: "RN-SURVEY10",
-  STRIPE_PROMO_SURVEY: "promo_survey_test",
 };
 const clearBilling = () => {
   for (const k of ["RN_BILLING", ...Object.keys(STRIPE_ENV)]) delete process.env[k];
@@ -362,8 +360,6 @@ async function main() {
     refused = (e as Error).message;
   }
   check("billing actions are refused in words, and nothing reaches Stripe", refused === "Plans aren't open yet." && calls.length === 0, refused);
-  const codeOff = await act(CY, { type: "promoCode", code: "RN-SURVEY10" });
-  check("a discount code from the address is not kept while billing is off", codeOff.ok && !(await state()).profiles.mem_cy?.promo && (await meOf(CY)).plan === undefined, codeOff);
 
   console.log("\nRN_BILLING=1 without Stripe: still off");
   process.env.RN_BILLING = "1";
@@ -551,28 +547,15 @@ async function main() {
     calls[0],
   );
   calls.length = 0;
-  await server.billingAction(CY, "checkout", { interval: "year", code: " rn-survey10 " }, "https://post.example.com");
+  // A code sent with the request (an old page, or someone trying) is never applied for them: the box to type it at Stripe.
+  await server.billingAction(CY, "checkout", { interval: "year", code: " rn-survey10 " } as never, "https://post.example.com");
   const ck2 = new URLSearchParams(calls[0]?.body ?? "");
-  check("the survey code is applied as its promotion code (and the yearly price)", ck2.get("discounts[0][promotion_code]") === "promo_survey_test" && !ck2.has("allow_promotion_codes") && ck2.get("line_items[0][price]") === "price_year_test");
-  // From the landing page (?code=RN-SURVEY10) through joining: the code is kept with the member, shown on the plans and applied at checkout untyped.
-  await t.joinMember("Gil Surveyed", "gil.surveyed@example.com", undefined, "10.9.9.9", null, "rn-survey10");
-  const gil = await t.memberByEmail("gil.surveyed@example.com");
-  if (gil) {
-    await act(gil.token, { type: "profile", function: "Sales", clientCount: "1", looking: true });
-    const gp = (await meOf(gil.token)).plan;
-    check("a code brought through joining shows on the plans: RN-SURVEY10 applied, 10% off", gp?.code?.code === "RN-SURVEY10" && gp.code.off === "10% off", gp?.code);
-    calls.length = 0;
-    await server.billingAction(gil.token, "checkout", { interval: "month" }, "https://post.example.com");
-    const ck3 = new URLSearchParams(calls[0]?.body ?? "");
-    check("and checkout applies it without it being typed again", ck3.get("discounts[0][promotion_code]") === "promo_survey_test" && !ck3.has("allow_promotion_codes"), calls[0]?.body);
-  } else check("a member could join with a code", false);
-  const codeLive = await act(DI, { type: "promoCode", code: "rn-survey10" });
-  check("a signed-in member's code from the address is kept too (promoCode)", codeLive.ok && (await meOf(DI)).plan?.code?.code === "RN-SURVEY10");
-  check("a member with no code has none on the plans", (await meOf(BO)).plan?.code === null);
+  check("checkout never applies a discount on its own: a code sent with it is ignored, the box is there (and the yearly price)", ![...ck2.keys()].some((k) => k.startsWith("discounts")) && ck2.get("allow_promotion_codes") === "true" && ck2.get("line_items[0][price]") === "price_year_test", calls[0]?.body);
+  check("the plans carry no code or discount line", !("code" in ((await meOf(BO)).plan ?? {})) && !("beta" in ((await meOf(BO)).plan ?? {})));
   calls.length = 0;
   const tp = await server.billingAction(CY, "topup", {}, "https://post.example.com");
   const tpBody = new URLSearchParams(calls[0]?.body ?? "");
-  check("top-up: a one-time Checkout for 50 credits", !!tp.url && tpBody.get("mode") === "payment" && tpBody.get("line_items[0][price]") === "price_topup_test" && tpBody.get("metadata[kind]") === "topup");
+  check("top-up: a one-time Checkout for 50 credits, with the promotion code box and no discount of its own", !!tp.url && tpBody.get("allow_promotion_codes") === "true" && ![...tpBody.keys()].some((k) => k.startsWith("discounts")) && tpBody.get("mode") === "payment" && tpBody.get("line_items[0][price]") === "price_topup_test" && tpBody.get("metadata[kind]") === "topup");
   let already = "";
   try {
     await server.billingAction(DI, "checkout", { interval: "month" });
@@ -811,7 +794,7 @@ async function main() {
     calls.length = 0;
     const apk = await server.billingAction(AL, "aipack", {}, "https://post.example.com");
     const apBody = new URLSearchParams(calls[0]?.body ?? "");
-    check("checkout on the trial: a one-time payment for the pack's price, kind aipack, our ref only", apk.url === "https://checkout.stripe.test/c/cs_test_1" && apBody.get("mode") === "payment" && apBody.get("line_items[0][price_data][unit_amount]") === "1500" && apBody.get("line_items[0][price_data][currency]") === "usd" && !apBody.has("line_items[0][price]") && apBody.get("metadata[kind]") === "aipack" && apBody.get("client_reference_id") === t.tableInternals.billingRef("mem_al") && !/mem_al|Al Trialson/.test(calls[0]?.body ?? ""), calls[0]?.body);
+    check("checkout on the trial: a one-time payment for the pack's price, kind aipack, our ref only", apk.url === "https://checkout.stripe.test/c/cs_test_1" && apBody.get("mode") === "payment" && apBody.get("line_items[0][price_data][unit_amount]") === "1500" && apBody.get("line_items[0][price_data][currency]") === "usd" && !apBody.has("line_items[0][price]") && apBody.get("metadata[kind]") === "aipack" && apBody.get("allow_promotion_codes") === "true" && ![...apBody.keys()].some((k) => k.startsWith("discounts")) && apBody.get("client_reference_id") === t.tableInternals.billingRef("mem_al") && !/mem_al|Al Trialson/.test(calls[0]?.body ?? ""), calls[0]?.body);
     const alRef = t.tableInternals.billingRef("mem_al");
     const pack = (id: string, session: string, status = "paid") => ({ id, type: "checkout.session.completed", data: { object: { id: session, mode: "payment", client_reference_id: alRef, payment_status: status, amount_total: 1500, metadata: { ref: alRef, kind: "aipack" } } } });
     const al0 = (await meOf(AL)).credits;

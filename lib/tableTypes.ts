@@ -652,17 +652,6 @@ export interface PlanView {
   /** The proposal pack can be bought (its price is set up). Only on Close or the trial (canClose). */
   aiPack: boolean;
   /**
-   * The survey code the member arrived with (?code=RN-SURVEY10, kept from the landing page
-   * through joining), when checkout applies it for them: "RN-SURVEY10 applied: 10% off". Null otherwise.
-   */
-  code: { code: string; off: string } | null;
-  /**
-   * A beta member (joined through the beta link) who hasn't paid for a plan yet: the plans sheet, the
-   * trial banner and the trial emails show the beta price (lib/billing/rules.ts betaLine), and checkout
-   * applies it to a monthly plan. Left out otherwise.
-   */
-  beta?: true;
-  /**
    * The value receipt before the trial ends (its last 3 days, from day 11 of 14): what the trial
    * gave them, as lines ("12 unlocks used"), counts only. Empty when nothing happened yet. Left out
    * outside those days.
@@ -1363,8 +1352,6 @@ export type Action =
   | { type: "lockedView"; companyId: string }
   /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
   | { type: "companyOpened"; companyId: string }
-  /** The discount code the member arrived with (?code=), kept for checkout. Billing live only. */
-  | { type: "promoCode"; code: string }
   /**
    * Unlock several facts in one go (e.g. a whole engagement). Costs 1 credit each. A hidden
    * company is one purchase with the role, posting and rate of each open role there: asking for

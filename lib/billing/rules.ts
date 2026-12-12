@@ -102,48 +102,14 @@ export function showPlans(x: PlanShow): void {
 /** Close is hidden in what is shown now (lib/soon.ts planShow). */
 export const closeHidden = () => planShow().closeHidden;
 /**
- * The beta (owner decisions 2026-11-30): someone who joins through the beta link (/beta, with an
- * optional ?src= tag) is a beta member (lib/table.ts, the joined member's `beta`): the same trial, and
- * when they first choose a paid plan it is BETA_OFF% off: billed monthly, the first BETA_MONTHS months;
- * billed yearly, the first year. A Stripe coupon for each, applied at checkout (lib/billing/stripe.ts
- * betaCoupon). Once: never on a second subscription, and it changes no credits.
+ * The beta (owner decisions 2026-11-30, 2026-12-12): someone who joins through the beta link (/beta, with an
+ * optional ?src= tag) is a beta member (lib/table.ts, the joined member's `beta`), for the admin's counts. They
+ * get the same trial and the same prices as everyone. No discount is listed or applied for them: checkout
+ * applies none on its own, and every checkout has Stripe's promotion code box, so a code the owner hands out
+ * is typed there (lib/billing/stripe.ts).
  */
-export const BETA_OFF = 50;
-export const BETA_MONTHS = 3;
-/** The coupons' fixed ids when STRIPE_COUPON_BETA / STRIPE_COUPON_BETA_YEAR aren't set: looked up first, made only when missing. */
-export const BETA_COUPON_ID = "merlin-beta-50-3m";
-export const BETA_COUPON_YEAR_ID = "merlin-beta-50-1y";
-/** Dollars as a price: "$59", "$29.50". */
-export const usdPrice = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
-/** A tier's monthly price in the beta's first months. */
-export const betaMonth = (tier: Tier) => (tierPrice(tier, "month") * (100 - BETA_OFF)) / 100;
-/** A tier's yearly price in the beta's first year. */
-export const betaYear = (tier: Tier) => (tierPrice(tier, "year") * (100 - BETA_OFF)) / 100;
-/** "50% off your first 3 months: $29.50 a month, then $59", or yearly "50% off your first year: $295, then $590 a year". */
-export const betaLine = (tier: Tier, interval: "month" | "year" = "month") =>
-  interval === "year"
-    ? `${BETA_OFF}% off your first year: ${usdPrice(betaYear(tier))}, then ${usdPrice(tierPrice(tier, "year"))} a year`
-    : `${BETA_OFF}% off your first ${BETA_MONTHS} months: ${usdPrice(betaMonth(tier))} a month, then ${usdPrice(tierPrice(tier, "month"))}`;
-/** The beta offer in a sentence, for the banner, the plans and the trial emails. Monthly first. Close is named only while it is shown. */
-export const betaSay = (hidden = closeHidden()) =>
-  hidden
-    ? `As a beta member, Pro is ${BETA_OFF}% off: ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}. Or billed yearly, ${usdPrice(betaYear("pro"))} for your first year, then ${usdPrice(PRICES.year)}.`
-    : `As a beta member, your first plan is ${BETA_OFF}% off: Pro is ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}, and Ultra is ${usdPrice(betaMonth("close"))} a month, then ${usdPrice(PRICES.closeMonth)}. Billed yearly, your first year is half price.`;
-/** The beta offer in one line, for the landing page's beta panel: "14 days free, then 50% off Pro for your first 3 months." */
-export const betaHead = (hidden = closeHidden()) =>
-  hidden ? `${TRIAL_DAYS} days free, then ${BETA_OFF}% off Pro for your first ${BETA_MONTHS} months.` : `${TRIAL_DAYS} days free, then ${BETA_OFF}% off your first ${BETA_MONTHS} months on a paid plan.`;
-/** The beta panel's one line on the homepage: the trial once, then the true beta prices (the plan cards carry the yearly ones). */
-export const betaOffer = (hidden = closeHidden()) =>
-  hidden
-    ? `${TRIAL_DAYS} days free with no card, then Pro is ${usdPrice(betaMonth("pro"))} a month for ${BETA_MONTHS} months and ${usdPrice(PRICES.month)} after.`
-    : `${TRIAL_DAYS} days free with no card, then Pro is ${usdPrice(betaMonth("pro"))} a month and Ultra ${usdPrice(betaMonth("close"))} a month for ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)} and ${usdPrice(PRICES.closeMonth)}.`;
-/** What the landing page tells someone who came through the beta link. */
-export const betaGets = (hidden = closeHidden()): string[] => [
-  `The ${TRIAL_LABEL}, no card. It ends into Free on its own.`,
-  hidden
-    ? `Then ${BETA_OFF}% off Pro: ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}. Or ${usdPrice(betaYear("pro"))} for your first year, then ${usdPrice(PRICES.year)} a year.`
-    : `Then ${BETA_OFF}% off your first plan: Pro is ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}, and Ultra is ${usdPrice(betaMonth("close"))} a month, then ${usdPrice(PRICES.closeMonth)}. Billed yearly, your first year is half price.`,
-];
+/** The beta link's one line on the landing page: the normal trial, never a price. */
+export const betaJoin = () => `The ${TRIAL_LABEL}, no card. It ends into Free on its own.`;
 export const EXTEND_DAYS = 7;
 /** The trial is extended when value happens in its last this-many days. */
 export const EXTEND_WINDOW_DAYS = 4;

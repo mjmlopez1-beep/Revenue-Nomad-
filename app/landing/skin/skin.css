@@ -188,7 +188,6 @@
 .mk-price { margin-top: 16px; font-size: 15px; color: var(--moss); }
 .mk-price b { font: 800 52px/1 var(--sans); letter-spacing: -.03em; color: var(--evergreen); margin-right: 8px; }
 .mk-plan-soon .mk-price b { font-size: 36px; color: var(--moss); }
-.mk-beta { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--gold); background: var(--paper); font-size: 14.5px; line-height: 1.4; color: var(--evergreen); }
 .mk-sum { margin-top: 14px; font-size: 16px; line-height: 1.5; min-height: 4.5em; }
 .mk-plan ul { margin: 18px 0 26px; flex: 1; }
 .mk-plan li { padding: 12px 0; border-top: 1px solid var(--line-light); font-size: 15px; line-height: 1.4; }
@@ -204,7 +203,6 @@
 .mk-plan-best .mk-price { color: var(--sage); }
 .mk-plan-best .mk-price b { color: var(--bone); }
 .mk-plan-best li { border-color: var(--line-dark); }
-.mk-plan-best .mk-beta { background: var(--canopy); color: var(--bone); }
 .mk-soon, .mk-opens { margin: 28px auto 0; color: var(--moss); max-width: 60em; text-align: center; }
 .mk-soon { color: var(--ink); font-weight: 600; }
 .mk-soon + .mk-opens { margin-top: 12px; }

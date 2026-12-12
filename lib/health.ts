@@ -74,7 +74,7 @@ export interface HealthStats {
   favorInvites: ReturnType<typeof growHealth>;
   /** "Sent with Merlin" on what members send clients (lib/sentWith.ts): visits through the line and sign-ups from it, by where it was. Counts only. */
   sentLinks: ReturnType<typeof sentHealth>;
-  /** `beta`: members who joined through the beta link (lib/billing/rules.ts BETA_OFF), and of those, how many have paid for a plan. */
+  /** `beta`: members who joined through the beta link (lib/billing/rules.ts), and of those, how many have paid for a plan. */
   plans: {
     billing: boolean;
     trialsEnded: number;

@@ -812,13 +812,6 @@ function App({ start: drawn = null, beta = false, landing = null, look = null, w
         url.searchParams.delete("src");
         window.history.replaceState(null, "", "/" + url.search + url.hash);
       }
-      // A discount code (?code=RN-SURVEY10) stays from the landing page through joining and the sign-in link, for checkout.
-      const code = url.searchParams.get("code");
-      if (code) {
-        try {
-          localStorage.setItem("tp_code", code.slice(0, 40));
-        } catch {}
-      }
       if (!k && lastSawVisitor() && !signedInHere()) setGuest(true);
       // An email's link that no longer signs in (lib/emailIn.ts): signed out, Sign in opens and says why.
       const spent = url.searchParams.get("in") === "used";
@@ -1035,20 +1028,6 @@ function App({ start: drawn = null, beta = false, landing = null, look = null, w
     }
     if (keep.toString()) deepLink.current = `?${keep}`;
   }
-
-  // A member who brought a discount code (?code=, kept as tp_code) that the server doesn't have yet: give it over once, so checkout applies it.
-  const codeSent = useRef(false);
-  const needCode = !!view?.me?.plan && !view.me.plan.code;
-  useEffect(() => {
-    if (!needCode || codeSent.current) return;
-    let code = "";
-    try {
-      code = localStorage.getItem("tp_code") ?? "";
-    } catch {}
-    if (!code) return;
-    codeSent.current = true;
-    void post<{ message?: string }>({ action: { type: "promoCode", code } }).then((r) => (r.error ? undefined : refresh()));
-  }, [needCode, refresh]);
 
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
   if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });

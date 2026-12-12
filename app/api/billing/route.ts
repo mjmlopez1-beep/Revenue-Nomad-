@@ -2,7 +2,7 @@
  * Plan and billing, for the signed-in member (the app's cookie). Only while billing is live
  * (RN_BILLING=1 with Stripe set up); otherwise every call answers that plans aren't open.
  *
- * POST { op: "checkout", interval: "month" | "year", tier?: "pro" | "close", code? }  { url } of Stripe Checkout for Pro or Close
+ * POST { op: "checkout", interval: "month" | "year", tier?: "pro" | "close" }         { url } of Stripe Checkout for Pro or Close (no discount applied; a code is typed at Stripe)
  * POST { op: "tier", tier: "pro" | "close" }                 move the subscription between Pro and Close (prorated)
  * POST { op: "tierPreview", tier: "pro" | "close" }          { message, todayCents? }: what that move charges today, for the confirm step
  * POST { op: "topup" }                                        { url } of Stripe Checkout for 50 credits
@@ -42,7 +42,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!op || !OPS.has(op)) return fail("That didn't go through. Refresh the page and try again.");
   if (limited(`billing:${token.slice(-16)}`, 20, 10 * 60_000)) return fail("That's a lot of tries in a few minutes. Give it a moment, then try again.", 429);
   try {
-    return NextResponse.json(await billingAction(token, op, { interval: body!.interval, code: body!.code, tier: body!.tier }, publicOrigin(req)), { headers: noStore });
+    return NextResponse.json(await billingAction(token, op, { interval: body!.interval, tier: body!.tier }, publicOrigin(req)), { headers: noStore });
   } catch (e) {
     // A cookie that names nobody is signed out too: 401, as with no cookie at all.
     if (e instanceof ActionError) return fail(e.message, e.message === SIGNED_OUT ? 401 : 400);
