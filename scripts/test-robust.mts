@@ -753,8 +753,6 @@ console.log("\nThe API's routes");
     "api/picture",
     "api/picture/[id]",
     // The landing page's live preview (lib/preview.ts describedPreview): public on purpose; companies described, never named, no people; 60 a minute an address.
-    // A member's own picture (lib/picture.ts): GET/POST/PUT/DELETE on the member's cookie; api/picture/[id]: the picture a person shows.
-    "api/picture", "api/picture/[id]",
     "api/preview",
     "api/proposals",
     // Merlin drafting and changing a proposal, live (lib/proposals/live.ts): the member's cookie, and only their own jobs.

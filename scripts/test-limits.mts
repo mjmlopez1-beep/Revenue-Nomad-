@@ -169,7 +169,6 @@ const REGISTERED: [string, string, string][] = [
   ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
   ["PIPELINE_ADD_MAX", "lib/pipeline.ts", "Companies one Add to pipeline takes (said in words)."],
   ["MAX_FILES", "lib/storage.ts", "Files a storage report counts."],
-  ["MAX_PIXELS", "lib/picture.ts", "Pixels an uploaded picture may have before it is refused undecoded."],
   ["INTRO_PLANS_MAX", "lib/paths/index.ts", "Intro plans kept."],
   ["KNOWN_MAX", "lib/paths/index.ts", "People known kept a member."],
   ["INTRO_TARGETS_MAX", "lib/paths/intro.ts", "Targets one intro ask names."],
