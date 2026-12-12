@@ -799,6 +799,12 @@ export interface WarmView {
    * on the member's plan (its free facts on Free, never its name), and open them in one step. Never who the way in is.
    */
   lockedAt?: string[];
+  /**
+   * Every open company with a warm path (public ids), the companies WarmCount.open counts, never only the WARM_MAX rows:
+   * Hiring now marks a role's company with it, so its warm-path mark agrees with Warm Paths and Home (outside test
+   * 2026-12-12: no mark on a role at a company the member had a warm path into).
+   */
+  warmAt?: string[];
   /** The ideal client in words, for the first visit's line, or null. */
   icp: string | null;
   /** The saved lists and Crystal Ball, for the filters: how many companies each. */
