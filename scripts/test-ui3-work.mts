@@ -159,7 +159,7 @@ async function main() {
   const evPage = readFileSync(path.join(ROOT, "app/post/ui3/work/evidence/EvidencePage.tsx"), "utf8");
   check("the new Evidence Bank page checks the plan before it loads anything", /const open = evidenceOpen\(c\.me\.plan\);\s*\n\s*if \(!open\)/.test(evPage));
   const prHome = readFileSync(path.join(ROOT, "app/post/ui3/work/proposals/ProposalsHome.tsx"), "utf8");
-  check("Proposals: writing one is Close, said with the plan, never hidden", /data\.canBuild \?/.test(prHome) && /Writing proposals is on Close/.test(prHome) && /data\.canSend &&/.test(prHome));
+  check("Proposals: writing one is Ultra, said with the plan, never hidden", /data\.canBuild \?/.test(prHome) && /Writing proposals is on Ultra/.test(prHome) && /data\.canSend &&/.test(prHome));
   const ctPage = readFileSync(path.join(ROOT, "app/post/ui3/work/contracts/ContractsPage.tsx"), "utf8");
   check("Contracts: sending is Close, said above the list", /!v\.canSend &&/.test(ctPage));
 
