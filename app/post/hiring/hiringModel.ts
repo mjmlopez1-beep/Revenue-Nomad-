@@ -162,7 +162,22 @@ export function fitOf(r: Row, me: Pick<Me, "function" | "icp" | "clients">): Fit
 /* ---------- the way in ---------- */
 
 /** The member's ways in by company (Warm paths, GET /api/paths?map=1), when they are on. */
-export type WayMap = ReadonlyMap<string, { via: string | null; best: number | null; locked: boolean }>;
+export type WayMap = ReadonlyMap<string, { via: string | null; best: number | null; locked: boolean; /** A warm path there by Warm Paths' own count (WarmView.warmAt), with no drawn route in this answer. */ warm?: true }>;
+
+/**
+ * The ways in Hiring now reads: the map's routes (GET ?map=1, its best companies only), and every other company with a
+ * warm path by Warm Paths' own count (WarmView.warmAt), so a role's mark agrees with Warm Paths and Home.
+ */
+export function waysWith(rows: readonly { id: string; via: string | null; best: number | null; locked: boolean }[] | null, warmAt: readonly string[] | null | undefined): WayMap | null {
+  if (!rows && !warmAt) return null;
+  const m = new Map<string, { via: string | null; best: number | null; locked: boolean; warm?: true }>((rows ?? []).map((r) => [r.id, { via: r.via, best: r.best, locked: r.locked }]));
+  for (const id of warmAt ?? []) {
+    const had = m.get(id);
+    if (!had) m.set(id, { via: null, best: null, locked: false, warm: true });
+    else if (!had.via) m.set(id, { ...had, warm: true });
+  }
+  return m;
+}
 export interface WayIn {
   text: string;
   sub: string;
@@ -180,6 +195,7 @@ export function wayOf(r: Row, ways: WayMap | null, first = false): WayIn {
   const w = ways?.get(i.c.id);
   if (w?.via && !i.c.hidden) return { text: w.via, sub: w.best != null ? wayBandOf(w.best) : "From Warm paths", has: true };
   if (i.engs.some((e) => e.yours)) return { text: "You held a seat here", sub: "Your own way in", has: true };
+  if (w?.warm && !i.c.hidden) return { text: "Through someone you know", sub: "Warm path: see it in Warm Paths", has: true };
   const held = i.engs.filter((e) => !isOpenRole(e) && !e.yours && (e.cells.operator?.s === "value" || e.cells.operator?.s === "locked"));
   if (held.length) {
     if (i.c.hidden) return { text: "Through a fractional", sub: "Name shows when open", has: true };

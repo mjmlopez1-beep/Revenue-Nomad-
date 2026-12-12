@@ -43,6 +43,8 @@ export function useAddThem() {
       const who = whoOf(x);
       return who ? clayQuickAdd(ui.me, who) : null;
     },
+    /** Someone from the member's own import who reads as made up (addConfirmModel AddWho.junk): no "Add them" for them. */
+    junk: (x: AddThemIn): boolean => !!whoOf(x)?.junk,
     /** "Add them" and its "+4 credits" coin, or null with no name to add them by (the caller keeps its own words). */
     words: (x: AddThemIn): EarnLabel | null => {
       const who = whoOf(x);

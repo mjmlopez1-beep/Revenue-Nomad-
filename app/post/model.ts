@@ -2048,12 +2048,42 @@ export interface HireCounts {
   lifted: boolean;
   listedMine: Row[];
 }
+/**
+ * The same opening listed twice at one company (two job boards carry one posting, or it was posted again): one row, the
+ * newest (outside test 2026-12-12: one company twice in Hiring now). Two different roles at a company stay two rows.
+ * Kept by the role's title as the member sees it, case, "fractional", "part-time" and anything in brackets aside.
+ */
+const openingKey = (r: Row): string | null => {
+  const t = r.e?.cells.role?.s === "value" ? String(r.e.cells.role.v) : "";
+  const k = t
+    .toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+    .replace(/\b(fractional|part[- ]time|interim|contract|remote|hybrid)\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return k ? `${r.i.c.id}\u0000${k}` : null;
+};
+export function oneRolePerOpening(rows: Row[]): Row[] {
+  const best = new Map<string, Row>();
+  const day = (r: Row) => String(r.e?.posted ?? r.e?.opened ?? "");
+  for (const r of rows) {
+    const k = openingKey(r);
+    if (!k) continue;
+    const had = best.get(k);
+    if (!had || day(r) > day(had)) best.set(k, r);
+  }
+  return rows.filter((r) => {
+    const k = openingKey(r);
+    return !k || best.get(k) === r;
+  });
+}
+
 export function hireCounts(rows: Row[], f: Filters, me: Me, o: { q?: string; open?: Row[] } = {}): HireCounts {
   const q = o.q ?? "";
   const fn = namedFn(me.function);
   const hasIcp = !icpEmpty(me.icp);
   const icpOn = icpApplies(f, "hiring", me);
-  const all = o.open ?? applyFilters(rows, f, "hiring", q, me, true).rows;
+  const all = oneRolePerOpening(o.open ?? applyFilters(rows, f, "hiring", q, me, true).rows);
   const fnOf = (xs: Row[]) => (fn ? splitByFn(xs, fn).mine : xs);
   const mine = fnOf(all);
   // The ideal client lifted, and what fits it while its filter is off: worked out only when a screen reads them.
@@ -2061,7 +2091,7 @@ export function hireCounts(rows: Row[], f: Filters, me: Me, o: { q?: string; ope
   let fit: HireCounts["fit"] | null = icpOn || !hasIcp ? { all, mine } : null;
   const every = () => {
     if (!everyone) {
-      const xs = applyFilters(rows, { ...f, icp: false }, "hiring", q, me, true).rows;
+      const xs = oneRolePerOpening(applyFilters(rows, { ...f, icp: false }, "hiring", q, me, true).rows);
       everyone = { all: xs, mine: fnOf(xs) };
     }
     return everyone;
@@ -2076,7 +2106,7 @@ export function hireCounts(rows: Row[], f: Filters, me: Me, o: { q?: string; ope
     mine,
     get fit() {
       if (!fit) {
-        const xs = applyFilters(rows, { ...f, icp: true }, "hiring", q, me, true).rows;
+        const xs = oneRolePerOpening(applyFilters(rows, { ...f, icp: true }, "hiring", q, me, true).rows);
         fit = { all: xs, mine: fnOf(xs) };
       }
       return fit;

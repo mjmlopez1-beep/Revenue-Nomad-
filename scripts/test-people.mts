@@ -158,7 +158,9 @@ console.log("\nWhy they matter, and warm and direct paths in");
   const line = CI.reportLine(list, "Technology", "Fractional CTO", "201–500");
   const seat = { s: { id: "e1", name: "Stefan Oldseatqa", active: false } as never, line: "Talk to Stefan Oldseatqa, who was their fractional CTO until 2026.", act: "profile" as const };
   const g = CI.pathsIn(list, line, [seat], "Finance");
-  check("warm paths in: people the member knows (a decider among them tagged Decides), then fellow fractionals who held seats", g.warm.map((x) => x.x.key).join() === "k:pal" && g.warm[0].tags.includes("known") && g.warm[0].tags.includes("decides") && g.seats.length === 1, g.warm);
+  // Outside test 2026-12-12: someone only in the member's own contacts (no record) is "You know them", never Decides: an
+  // imported connection never fills a decision-maker slot on its own.
+  check("warm paths in: people the member knows (someone only in their own contacts never tagged Decides), then fellow fractionals who held seats", g.warm.map((x) => x.x.key).join() === "k:pal" && g.warm[0].tags.includes("known") && !g.warm[0].tags.includes("decides") && g.seats.length === 1, g.warm);
   // Owner release gate 2026-12-04: someone the member knows decides only by Merlin's own rule (lib/decidesTitle.ts), the
   // one Warm Paths' routes use: a CFO they know, for a Sales fractional, or a Head of Operations, is a way in, not Decides.
   const opsPal = P("k:ops", { name: "Pat Testerqa", title: "Head of Operations", leader: true, k: { key: "ops", why: "From your LinkedIn" } as never });

@@ -255,7 +255,7 @@ async function main() {
     await ctx.unroute("**/api/logo/**");
   }
   const every = await warmP.locator("[data-every-way]").first().innerText().catch(() => "");
-  check("Every way in says it counts every company that fits, warm or not", new RegExp(`^Every way in: ${warm?.fitting.toLocaleString("en-US")} compan(y that fits|ies that fit) you, warm or not$`).test(every.trim()), every);
+  check("Every way in says it counts every company on the map, warm or not (never called fit)", new RegExp(`^Every way in: ${warm?.fitting.toLocaleString("en-US")} compan(y|ies) on your map, warm or not$`).test(every.trim()), every);
   check("Home's map counts fractionals on Merlin, in those words", /fractionals? you know on Merlin/.test(homeT) && /fractionals? you know on Merlin/.test(netT));
 
   console.log("\n3. Getting started");

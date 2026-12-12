@@ -33,7 +33,7 @@ import { PATH_LEVEL_HINT, PATH_LEVEL_WORDS, routeLabel, routeLevel, type RouteTy
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
 import { useClayTarget, useRecipientEmail } from "../recipient";
-import { loadKnown, usePaths } from "../network/usePaths";
+import { loadKnown, loadPaths, usePaths } from "../network/usePaths";
 import { personDraftKey } from "@/lib/personDrafts";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "../personDraftStore";
 import { useApp } from "../shell/pages";
@@ -859,9 +859,12 @@ export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; 
         take.map((i) => ({ entity: "company" as const, id: i.c.id, field: "identity" })),
         { cost },
       );
+      // Every read that names the companies just opened, again, so the list, the people there and each company's way in
+      // move at once, never only after a reload (outside test 2026-12-12: "opened" said, the list unchanged until reload).
       void loadWarm(true);
       // The member's own contacts at those companies show (and their addresses fill notes) once they are open.
       void loadKnown(true);
+      void loadPaths(true);
     } finally {
       setBusy(false);
     }

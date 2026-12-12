@@ -1449,6 +1449,7 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
     lockedWays: cx.f.lockedWays.size,
     warmCount,
     lockedAt: lockedIds.slice(0, LOCKED_AT_MAX).map((id) => T.pubId(id)),
+    warmAt: [...layers.cos.keys()].filter((id) => cx.f.me.visible(id)).map((id) => T.pubId(id)),
     icp: icpWords(cx, L),
     ball,
     lists: [...listN].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),

@@ -300,7 +300,7 @@ export function WarmBody({ v, reload, phone, isHidden }: { v: WarmView; reload: 
       </div>
       {wc.capped && (
         <p className="wp-note" role="note">
-          Your best {n(wc.all)} of the {n(wc.total)} companies that fit you, warm or not. All, each quadrant and each filter count these {n(wc.all)}.
+          Your best {n(wc.all)} of the {n(wc.total)} companies on your map, warm or not. All, each quadrant and each filter count these {n(wc.all)}.
           {v.warmCount ? ` In all, ${warmLine(v.warmCount.companies)}: that is the number in the menu.` : ""}
         </p>
       )}

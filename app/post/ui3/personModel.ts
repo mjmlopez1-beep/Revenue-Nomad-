@@ -18,6 +18,7 @@
  *   rowGives    at most two "Add, earn 1 credit" or "Confirm, earn 1 credit" chips for a list row, the
  *               most valuable first, and only where it really earns now.
  */
+import { junkContact } from "@/lib/junkContact";
 import type { Cell, Me, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { fieldDef } from "@/lib/tableFields";
@@ -183,7 +184,8 @@ export interface CardIn {
 
 const contactOf = (cell: Cell | undefined, named: boolean, coLocked: boolean, earn: Earn | null, own: string | null, confirm: Earn | null = null, ownSrc: "google" | "own" = "own"): Contact => {
   // Theirs from their own contacts: Add it to Merlin only into an empty slot on a record whose name they see, at a company they see.
-  if (own) return { k: "yours", v: own, src: ownSrc, add: cell?.s === "empty" && named && !coLocked ? earn : false };
+  // An email that reads as made up (example.com, lib/junkContact.ts) stays theirs and is never offered for a credit.
+  if (own) return { k: "yours", v: own, src: ownSrc, add: cell?.s === "empty" && named && !coLocked && !junkContact({ email: own }) ? earn : false };
   if (!cell) return { k: "none" };
   if (cell.s === "value") {
     const free = !cell.mine && !cell.system && !cell.from && !cell.iv && !cell.found;
@@ -230,7 +232,9 @@ export function cardOf(x: CardIn): Card {
   const seenEmail = email.k === "value" || email.k === "yours" ? email.v : null;
   const member = k?.member ?? null;
   const message: Card["acts"]["message"] = member ? "merlin" : co && !coLocked && (named || !!k) ? "draft" : seenEmail ? "gmail" : null;
-  const addThem: Card["addThem"] = !p && !!k && !!co && !coLocked ? earnOf(x.me, { entity: "contact", field: "name", companyId: co.id, own: co.own }) : false;
+  // Someone from the member's own import who reads as made up (a Testcontact, an example.com email: lib/junkContact.ts)
+  // stays someone they know there, never offered to the shared record for credits (outside test 2026-12-12).
+  const addThem: Card["addThem"] = !p && !!k && !!co && !coLocked && !junkContact({ name: k.name, email: k.email }) ? earnOf(x.me, { entity: "contact", field: "name", companyId: co.id, own: co.own }) : false;
   return {
     label,
     named,

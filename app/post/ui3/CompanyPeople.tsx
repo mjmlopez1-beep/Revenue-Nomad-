@@ -146,12 +146,12 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
       <span className="cvp-acts">
         {x.p ? (
           <GiveChips gives={personGives(c.me, co, x.p, 2).filter((g) => g.t.field !== "email" && g.t.field !== "phone" && g.t.field !== "linkedin")} />
-        ) : (
+        ) : addThem.junk(addIn) ? null : (
           <button
             type="button"
             className="m-give sm"
             data-add-them
-            {...earnMark(addThem.words(addIn)?.amt ?? earnAmt(addEarn), addThem.words(addIn)?.words ?? "Add them")}
+            {...earnMark(addThem.words(addIn) ? addThem.words(addIn)!.amt : earnAmt(addEarn), addThem.words(addIn)?.words ?? "Add them")}
             onClick={() => addThem.open(addIn)}
             title={`Check what Merlin will add for ${x.name ?? "them"}, then add it. Nothing is sent until you tap.`}
           >

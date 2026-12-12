@@ -50,6 +50,7 @@ import { firstOf, ownOf } from "../firstVisit";
 import { store } from "../hooks";
 import { activeCount, applyFilters, bundleLead, hireCounts, icpEmpty, icpLabel, isOpenRole, namedFn, newThisWeek, rowsFor, shown, type Row } from "../model";
 import { openWay, useGetIn } from "../network/useWays";
+import { useWarmShared } from "../ui3/data";
 import { pipelineAct, usePipeline } from "../pipelineStore";
 import { Anchored, useUi } from "../ui";
 import { ShellHeader } from "../shell/Header";
@@ -63,7 +64,7 @@ import { AlertPanel } from "./AlertPanel";
 import { RoleDrawer, roleTitle } from "./RoleDrawer";
 import {
   CHIP_LABEL, HIRE_SORTS, HIRING_DEFAULT_COLS, alertKeeps, alertName, alertSaveBody, alertTitle, alertWhat, chipTest, closedLately, fitOf, fnOf, footWords, hireSortOf, hirePlace,
-  hiringColumns, hoursOf, inView, listedOf, pastHires, pitchedAt, rateOf, roleLists, rolesWords, sizeHq, sortRoles, statusOf, wayOf,
+  hiringColumns, hoursOf, inView, listedOf, pastHires, pitchedAt, rateOf, roleLists, rolesWords, sizeHq, sortRoles, statusOf, wayOf, waysWith,
   type HireChip, type HireSort, type HireView, type PipeMap, type WayMap,
   emptyWords,
   chipRows,
@@ -155,7 +156,9 @@ export function HiringNow() {
   const { view: pipeline } = usePipeline();
   const pipe: PipeMap = useMemo(() => new Map((pipeline?.entries ?? []).filter((e) => e.stage !== "lost" && e.stage !== "notnow").map((e) => [e.company, { stage: e.stage, sent: e.dates.sent ?? null }])), [pipeline]);
   const getIn = useGetIn();
-  const ways: WayMap | null = useMemo(() => (getIn.data ? new Map(getIn.data.rows.map((r) => [r.id, { via: r.via, best: r.best, locked: r.locked }])) : null), [getIn.data]);
+  // The map's routes, and every company Warm Paths counts a warm path at (warmAt): the same mark Warm Paths and Home give.
+  const warmData = useWarmShared().data;
+  const ways: WayMap | null = useMemo(() => waysWith(getIn.data?.rows ?? null, warmData?.warmAt), [getIn.data, warmData]);
   const statusCtx = useMemo(() => ({ since: t.since, seen, pipe }), [t.since, seen, pipe]);
 
   /* ----- the rows ----- */
