@@ -70,8 +70,7 @@ html[data-skin="merlin"] .su-six-row { border-top: 1px solid #ecefed; background
 html[data-skin="merlin"] .su-six-row:first-child { border-top: 0; }
 html[data-skin="merlin"] .su-six-row.done { background: #fff; }
 html[data-skin="merlin"] .su-sell-b .hunt-chip { background: #fff; }
-/* A picked chip is the brand pick (skin.css): light words on garden, never white on pale green (tester 2026-12-12). */
-html[data-skin="merlin"] .su-sell-b .hunt-chip.chip-on { background: var(--m-garden, #24503a); border-color: var(--m-garden, #24503a); color: #fbf9f4; }
+html[data-skin="merlin"] .su-sell-b .hunt-chip.chip-on { background: #e7ede8; }
 
 /* app/post/activity.css */
 html[data-skin="merlin"] .ac-draft { background: #ecefed; }
@@ -1078,8 +1077,7 @@ html[data-skin="merlin"] .st-flash > svg { color: #3f6b5a; }
 html[data-skin="merlin"] .st-flash.err { background: #fcebe9; border-color: #f3c3ae; }
 html[data-skin="merlin"] .st-chip { background: var(--surface); }
 html[data-skin="merlin"] .st-chip.on { border-color: var(--pine); background: #e7ede8; color: var(--pine); }
-/* A picked chip is the brand pick (skin.css): light words on garden, never white on pale green (tester 2026-12-12). */
-html[data-skin="merlin"] .st-hunt .hunt-chip.chip-on { background: var(--m-garden, #24503a); border-color: var(--m-garden, #24503a); color: #fbf9f4; }
+html[data-skin="merlin"] .st-hunt .hunt-chip.chip-on { background: #e7ede8; }
 html[data-skin="merlin"] .st-sw-track { background: var(--line-input); }
 html[data-skin="merlin"] .st-sw.on .st-sw-track { background: #3f6b5a; }
 html[data-skin="merlin"] .st-av { background: #e7ede8; }

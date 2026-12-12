@@ -270,7 +270,7 @@ async function main() {
   check("sign-in: the paste toggle says Paste the link from your email", text(sOn).includes("Paste the link from your email") && !/Paste a link or code instead/.test(sOn));
   check("sign-in: a bare code with no email says where codes go", SignInMod.CODE_NEEDS_EMAIL === "Codes go in the box under your email. Type your email first.");
   const sIn = read("app/landing/SignIn.tsx");
-  check("sign-in: a pasted 6-digit code goes with the email (signInCode), the green note goes once an error shows", /post\(\{ signInCode: \{ email: known, code: six \} \}\)/.test(sIn) && /\{digitsErr \|\| codeErr \? null : \(/.test(sIn));
+  check("sign-in: a pasted 6-digit code goes with the email (signInCode), the green note goes once an error shows", /post\(\{ signInCode: \{ email: known, code: six \} \}\)/.test(sIn) && /\{digitsErr \|\| codeErr \|\| entering \? null : justSent \? \(/.test(sIn));
   check("sign-in: the dialog's link buttons and focus ring take its dark link colour on the brand page", /\.mk \.lp-dialog \.lp-linkbtn \{ color: var\(--evergreen\); \}/.test(landSkinCss) && /\.mk \.lp-dialog :focus-visible \{ outline-color: var\(--evergreen\); \}/.test(landSkinCss));
   check("the dark Close card keeps the lime focus ring inside the light plans section", /\.mk \.mk-light \.mk-plan-best :focus-visible \{ outline-color: var\(--lime\); \}/.test(landSkinCss));
   const shellCss = read("app/post/ui3/shell.css");
