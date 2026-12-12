@@ -6,7 +6,7 @@
  * Works only while billing is live (lib/plan.ts billingLive: RN_BILLING=1 and Stripe set up).
  * Stripe ids stay on the server; the browser only ever gets a Checkout or Portal address.
  */
-import { ActionError, betaOffer, cleanPromo, loadSeed, loadState, memberByToken, promoOf, tableInternals as T, type State } from "../table";
+import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../table";
 import { billingLive, liveSubStatus, planOf, upgradeUrl } from "../plan";
 import { onAiPackPaid } from "./aiPack";
 import { applyEvent, canClose, closeEndingDays, closeTrialLeft, emptyBilling, usedClose, ENDING_DAYS, FIRST_CHARGE_GRACE_MS, keepTrialEnd, pauseDates, PAUSE_MONTHS, proStartsLater, annualLine, hourlyOf, TIER_NAME, paidName, tierPrice, type StripeEvent, type Tier } from "./rules";
@@ -106,7 +106,7 @@ const tierMoves = new Map<string, { tier: Tier; run: Promise<{ message: string }
  * address to open; the rest change the subscription at Stripe first, then here (the webhook that
  * follows agrees).
  */
-export async function billingAction(token: string | null, op: BillingOp, body: { interval?: unknown; code?: unknown; tier?: unknown }, origin?: string): Promise<{ url?: string; message?: string; todayCents?: number }> {
+export async function billingAction(token: string | null, op: BillingOp, body: { interval?: unknown; tier?: unknown }, origin?: string): Promise<{ url?: string; message?: string; todayCents?: number }> {
   if (!billingLive()) throw new ActionError(NOT_LIVE);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -132,12 +132,9 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           throw new ActionError(LIVE_SUB_PORTAL);
         }
         // During the trial with more than 48 hours left, the first charge waits for its end (keepTrialEnd).
-        // The code they typed, else the one they arrived with (?code=, kept from the landing page through joining).
-        // A beta member's first plan: the beta coupon in place of a code, the one for the interval chosen
-        // (monthly: 50% off the first 3 months; yearly: 50% off the first year).
+        // No discount applied on its own, beta members included: a code is typed in Stripe's box at checkout.
         const interval = body.interval === "year" ? "year" : "month";
-        const coupon = betaOffer(s, me.id) ? await stripe.betaCoupon(interval) : null;
-        return { url: await stripe.checkoutPro(who, interval, base, cleanPromo(body.code) || promoOf(s, me.id), keepTrialEnd(rec, nowMs), tier, coupon) };
+        return { url: await stripe.checkoutPro(who, interval, base, keepTrialEnd(rec, nowMs), tier) };
       }
       case "tier": {
         // Upgrade from Pro to Close, or back, on the subscription they have: Stripe prorates.
@@ -348,7 +345,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
     const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
-    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; beta: boolean; soon: boolean };
+    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; soon: boolean };
     const { due, granted } = await T.mutate((s, seed) => {
       const idx = T.memberIndex(seed, s);
       const list: Due[] = [];
@@ -393,8 +390,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
           days: Math.max(1, Math.ceil(left / DAY)),
           // The plan the emails name: Pro, or Close for an active Close user (lib/billing/rules.ts keepTier).
           keep: T.keepOf(s, id),
-          // A beta member who hasn't paid: the beta price. Proposals "Coming soon" for them: Close is their own contracts.
-          beta: betaOffer(s, id),
+          // Proposals "Coming soon" for them: Close is their own contracts.
           soon: soonFor("proposals", m.email),
         });
       }
@@ -408,10 +404,10 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
           d.kind === "close3" || d.kind === "closeLast"
             ? closeEndingEmail({ first: d.first, days: d.kind === "closeLast" ? 1 : d.days, endsOn: dayWords(d.till), link: d.link.replace("&plans=1", "&plans=1&from=proposals") })
             : d.kind === "trialEnd"
-            ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, beta: d.beta, soon: d.soon })
+            ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, soon: d.soon })
             : d.kind === "trial3"
-              ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep, beta: d.beta, soon: d.soon })
-              : trialEndingEmail({ first: d.first, days: 1, notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, keep: d.keep, beta: d.beta, soon: d.soon });
+              ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon })
+              : trialEndingEmail({ first: d.first, days: 1, notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon });
         if (await sendEmail(d.to, e.subject, e.text, e.html)) sent++;
       } catch (e) {
         console.error("billing notice failed for one member", e);

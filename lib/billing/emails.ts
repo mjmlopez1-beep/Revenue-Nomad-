@@ -7,7 +7,7 @@
  * on Free is a fine answer, a pause is there, and nothing pushes.
  */
 import { MAIL, escHtml, footerNote, mailButton, mailH, mailList, mailP, mailShell, oneLine } from "../email";
-import { betaSay, closeHidden, CLOSE_STOPS, PRICES, PRO_STORY, PRO_STORY_PRO, PRO_STORY_SOON, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
+import { closeHidden, CLOSE_STOPS, PRICES, PRO_STORY, PRO_STORY_PRO, PRO_STORY_SOON, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
 import { COMPANY_PRICE_SAY, functionOf } from "../tableFields";
 import { FEATURE_NAME } from "../radar/types";
 
@@ -115,12 +115,11 @@ const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 export const ONE_CLIENT = "One client pays for years of Pro.";
 
 /**
- * What the trial emails say about the plans, for one member: `beta` (a beta member who hasn't paid: the
- * beta price, lib/billing/rules.ts BETA_SAY) and `soon` (Proposals "Coming soon" for them, lib/soon.ts:
- * Close is sold as their own contracts sent and signed, never as proposals).
+ * What the trial emails say about the plans, for one member: `soon` (Proposals "Coming soon" for them, lib/soon.ts:
+ * Close is sold as their own contracts sent and signed, never as proposals). A beta member gets the same
+ * words and prices as everyone (no discount is listed anywhere).
  */
 export interface PlanWords {
-  beta?: boolean;
   soon?: boolean;
 }
 /** What Close adds, in a few words, for the emails. */
@@ -128,9 +127,9 @@ const closeWhat = (w: PlanWords = {}) => (w.soon ? "with your own contracts sent
 /** Pro sold as winning clients, without proposals while they are coming soon. */
 const storyOf = (w: PlanWords = {}) => (closeHidden() ? PRO_STORY_PRO : w.soon ? PRO_STORY_SOON : PRO_STORY);
 
-/** Monthly first (owner decision 2026-11-30), then yearly. `rateLine`: "Less than an hour of your time a month." when their rate says so. A beta member's price follows. */
+/** Monthly first (owner decision 2026-11-30), then yearly. `rateLine`: "Less than an hour of your time a month." when their rate says so. */
 const priceWords = (rateLine: string | null, w: PlanWords = {}) =>
-  `Pro is $${PRICES.month} a month, or $${PRICES.year} a year, which is 2 months free.${closeHidden() ? "" : ` Ultra, ${closeWhat(w)}, is $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year.`}${w.beta ? ` ${betaSay()}` : ""}${rateLine ? ` ${rateLine}` : ""}`;
+  `Pro is $${PRICES.month} a month, or $${PRICES.year} a year, which is 2 months free.${closeHidden() ? "" : ` Ultra, ${closeWhat(w)}, is $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year.`}${rateLine ? ` ${rateLine}` : ""}`;
 
 /** What to keep, in the trial-ending emails: Pro by default, Close for an active Close user (lib/billing/rules.ts keepTier). */
 const keepLine = (keep: Tier | undefined, w: PlanWords = {}) =>
@@ -149,7 +148,7 @@ export function trialEndingEmail(o: { first: string; days: number; notLooking: b
   const lead = o.notLooking
     ? `Nothing to do: when it ends you stay on Free, with your saved view and the weekly email. No card, no charge.`
     : keepLine(o.keep, o).replace("After it ends", "After that");
-  const offer = o.notLooking ? `If your book fills up again later, Pro is a click away.${o.beta ? ` ${betaSay()}` : ""}` : `${priceWords(o.rateLine, o)} ${ONE_CLIENT}`;
+  const offer = o.notLooking ? `If your book fills up again later, Pro is a click away.` : `${priceWords(o.rateLine, o)} ${ONE_CLIENT}`;
   const text = [`Hi ${first},`, "", `Your Merlin ${TRIAL_NAME} ends ${when}.`, "", lead, "", offer, "", link, "", "--", WHY].join("\n");
   const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(subject)), mailP(escHtml(lead)), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, o.notLooking ? "Open Merlin" : keepWords(o.keep ?? "pro"), "margin:0 0 8px")], link);
   return { subject, text, html };
@@ -196,7 +195,7 @@ export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLook
   const lead = `You're on Free now. Your credits, your saved view and the weekly email stay, and one ${FEATURE_NAME} company a day opens free, with everything on it. Nothing was charged.`;
   const got = lines.length ? "In your trial:" : null;
   const offer = o.notLooking
-    ? `Not looking for a client right now? Free is the right plan. Pro is here when you are.${o.beta ? ` ${betaSay()}` : ""}`
+    ? `Not looking for a client right now? Free is the right plan. Pro is here when you are.`
     : `Pro is how you win the client: ${lowerFirst(storyOf(o))} ${priceWords(o.rateLine, o)} ${ONE_CLIENT} Credits run out? ${TOPUP_CREDITS} more are $${PRICES.topup}, once.`;
   const text = [`Hi ${first},`, "", lead, "", ...(got ? [got, ...lines.map((l) => `- ${l}`), ""] : []), offer, "", link, "", "--", WHY].join("\n");
   const html = shell(

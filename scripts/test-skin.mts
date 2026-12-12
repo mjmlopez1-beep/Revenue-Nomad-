@@ -9,12 +9,12 @@
  *     (and drops a stale one), Root draws today's Landing, the new design's root gets no data-skin.
  *  3. On: Me.skin for everyone, View.live.skin signed out, the cookie set, Root draws SkinLanding.
  *  4. The new landing page renders with both join forms, the sign-in dialog's trigger, the beta link's
- *     panel and beta prices (only through the beta link), pricing as the rules say (14-day trial; Pro only
+ *     panel (only through the beta link: the normal trial, no beta price or discount), pricing as the rules say (14-day trial; Pro only
  *     while Close is hidden; monthly first; Close and its price while it is shown), the questions,
  *     Works with, real counts only from the view, and no proposal chapter while Proposals is "Coming soon".
  *  5. Tokens and fonts: the brand's palette, Plus Jakarta Sans and Young Serif (no monospace), every rule of
  *     the app's skin.css under data-skin="merlin" and every rule of the landing's under .mk.
- *  6. The copy: no em dashes, no AI words, LinkedIn never named, no percentage but the beta's (from the rules).
+ *  6. The copy: no em dashes, no AI words, LinkedIn never named, no percentage at all.
  *
  * No private data and no network: a made-up seed in a temporary folder, fetch replaced. Every person is made up.
  */
@@ -163,11 +163,10 @@ async function main() {
   const React = (await import("react")).default;
   (globalThis as { React?: unknown }).React = React;
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const { showPlans, TRIAL_LABEL: _t, betaLine, betaOffer, PRICES, TRIAL_DAYS } = await import("../lib/billing/rules");
+  const { showPlans, TRIAL_LABEL: _t, betaJoin, PRICES, TRIAL_DAYS } = await import("../lib/billing/rules");
   const SkinLandingMod = await import("../app/landing/skin/SkinLanding");
   const SkinLanding = SkinLandingMod.default;
   const BenchFig = SkinLandingMod.BenchFigure;
-  const rules = await import("../lib/billing/rules");
   const view = (live: Record<string, unknown>) =>
     ({ me: null, companies: [], stats: { companies: 1234, engagements: 567, people: 89, fractionalFriendly: 0, openRoles: 42, openedWeek: 0, members: 10, facts: 0, starter: 25 }, ledger: [], reported: [], email: false, contact: { support: "support-qa@example.com", intro: null }, live }) as never;
   const win = (pathname: string) => {
@@ -202,7 +201,7 @@ async function main() {
   check("no card mentions the trial's features", cards.every(([, c]) => !/In your trial only|Not included|Close only/.test(c)), cards.map(([k, c]) => [k, c.match(/.{30}(In your trial only|Not included|Close only).{10}/)?.[0]]));
   check("Pro and Close each start from the plan before", /Everything in Free, plus/.test(cards.find(([k]) => k === "pro")?.[1] ?? "") && /Everything in Pro, plus/.test(cards.find(([k]) => k === "close")?.[1] ?? ""));
   check("Pro's price, monthly first", w1.includes(`$${PRICES.month} a month, or $${PRICES.year} a year`));
-  check("no beta price without the beta link", !/data-beta/.test(h1) && !w1.includes(betaLine("pro", "month")));
+  check("no beta panel without the beta link", !/data-beta/.test(h1) && !w1.includes("joining the Merlin beta"));
   // The 3D story as built: always all seven chapters. Owner audit 2026-12-03: chapter 06 is Contracts (it ships), not the
   // proposal from the Evidence Bank (both "Coming soon"), and 07 sells only what contracts do.
   check("the story's stage: one canvas.stage in the pinned story", (h1.match(/<canvas class="stage"/g) ?? []).length === 1 && /class="story-wrap"/.test(h1) && /class="story-pin"/.test(h1));
@@ -234,8 +233,10 @@ async function main() {
   // Through the beta link.
   const h2 = render({ workflows: true, google: false, closeHidden: true, soon: ["proposals", "evidence"], skin: true }, "/beta");
   const w2 = text(h2);
-  check("the beta link: the panel says what beta members get in one line, the trial once, with true prices", /data-beta/.test(h2) && w2.includes(betaOffer(true)) && betaOffer(true) === "14 days free with no card, then Pro is $29.50 a month for 3 months and $59 after." && (w2.match(/days free/g) ?? []).length === 1);
-  check("the beta link: Pro's beta prices, monthly then yearly, from betaLine", w2.includes(`${betaLine("pro", "month")}. ${betaLine("pro", "year")}.`), w2.match(/50% off[^.]*\./g));
+  const panel2 = text(h2.match(/<div class="mk-panel" data-beta[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? "");
+  check("the beta link: the panel says they are joining the beta, with the normal trial (betaJoin), once", panel2 === `You're joining the Merlin beta. ${betaJoin()}` && betaJoin() === "The 14-day Pro trial, no card. It ends into Free on its own." && w2.split("joining the Merlin beta").length === 2, panel2);
+  check("the beta link: no beta price, percent, half price or discount anywhere on the page", !/\$29\.50|\$39\.50|\$295\b|\$395\b|\d+% off|half price|discount/i.test(w2) && !/data-beta-line|mk-beta/.test(h2), w2.match(/.{30}(\$29\.50|% off|half price|discount).{30}/gi));
+  check("the beta link: the plans show the normal prices", w2.includes(`$${PRICES.month} a month, or $${PRICES.year} a year`));
   check("joining from the beta page still uses the shared form (it sends the beta mark)", /betaNow\(\)/.test(read("app/landing/JoinForm.tsx")));
 
   // Close shown (RN_CLOSE_HIDDEN unset), nothing soon.
@@ -243,7 +244,7 @@ async function main() {
   const w3 = text(h3);
   check("Close shown: Free, Pro and Close", /data-plan="close"/.test(h3) && w3.includes(`$${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year`));
   check("Close shown: the trial is the Close trial", w3.includes(`${TRIAL_DAYS}-day Ultra trial`));
-  check("Close shown: Close's beta price too", w3.includes(betaLine("close", "month")));
+  check("Close shown: still no beta price, the normal Ultra trial in the panel", !/\$39\.50|\$29\.50|\d+% off|half price/i.test(w3) && w3.includes("joining the Merlin beta. The 14-day Ultra trial, no card."));
   check("Google on: Works with names it", /Google/.test(w3));
   // The plans' buttons (launch audit 2026-12-02): dark text on the light cards, light only on the dark best card; every account starts on the same trial.
   const ctas = (h: string) => [...h.matchAll(/<button type="button" class="mk-btn ([\w-]+)" data-plan-cta="(\w+)">([^<]+)</g)].map((m) => ({ cls: m[1], plan: m[2], say: m[3] }));
@@ -282,7 +283,6 @@ async function main() {
   check("the brand is light only: the page is marked light whatever theme was stored or the device prefers", (["light", "dark", "system"] as const).every((x) => ShellMod.themeShown(x, true) === "light") && ShellMod.themeShown("dark", false) === "dark" && ShellMod.themeShown("system", false) === "system");
   check("the brand has no Theme control, in the gear's menu or under More on a phone", !ShellMod.themeChoice(true) && ShellMod.themeChoice(false) && /useUi3Theme\(!!c\.me\.skin\)/.test(read("app/post/ui3/Frame.tsx")) && /themeChoice\(!!c\.me\.skin\) \? \{ theme, setTheme \} : \{\}/.test(read("app/post/ui3/Frame.tsx")) && (read("app/post/ui3/Shell.tsx").match(/\{theme && setTheme && \(/g) ?? []).length === 2);
   check("the brand's page edge stays paper: its rule comes after the dark ones and outweighs them", /html\[data-theme="dark"\]:has\(\.tp-app\.ui3\) body \{ background: #0f1412; \}\n[^\n]*\nhtml\[data-skin="merlin"\]\[data-skin="merlin"\]:has\(\.tp-app\.ui3\) body \{ background: #fbf9f4; \}/.test(shellCss));
-  void rules;
 
   /* ---------- 5. tokens and fonts ---------- */
   const appSkin = read("app/post/ui3/skin.css");
@@ -347,7 +347,7 @@ async function main() {
   check("no AI words", !ai, ai);
   check("LinkedIn is never named on the page", !/linkedin/i.test(own + words));
   const pct = words.match(/\d+%[^.]*/g) ?? [];
-  check("no percentage but the beta's own (lib/billing/rules.ts BETA_OFF)", pct.every((x) => x.startsWith(`${rules.BETA_OFF}% off`)), pct);
+  check("no percentage on the page at all (no beta discount, no invented figure)", pct.length === 0, pct);
 
   /* ---------- 7. the 3D story's scripts ---------- */
   const stage = read("public/brand/skin/stage3d.js");

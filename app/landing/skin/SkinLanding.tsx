@@ -8,8 +8,8 @@
  * In order: the hero (evergreen ground, the garden with the gold path, the join form), Works with
  * (the tools Merlin connects to, those the server has on), the story in chapters (each with a small
  * sample card), the numbers from the exchange (the server's real counts, nothing else), plans
- * (from the billing rules: the trial, Free and Pro, Close only while it is shown, beta prices for a
- * visitor who came through the beta link), questions (faq.ts), and the join form again.
+ * (from the billing rules: the trial, Free and Pro, Close only while it is shown; the same prices for
+ * a visitor who came through the beta link), questions (faq.ts), and the join form again.
  *
  * Kept from Landing.tsx: the join form and sign-in dialog, the beta link's panel (beta.ts), the
  * inviter's note, the account note (?closed=1, ?restore=gone), and the counts filling in when the
@@ -27,7 +27,7 @@ import type { View } from "../../ui/shared";
 import { FUNCTIONS, REFERRAL_BONUS } from "@/lib/tableFields";
 import { OPENS_RULE } from "@/lib/tableFields";
 import { LANDING_ROWS, PLANS, landingMoreRows, planLadder, plansShown, rowsShown, type ShownRow } from "@/lib/billing/compare";
-import { TRIAL_LABEL, betaLine, betaOffer, proStory } from "@/lib/billing/rules";
+import { TRIAL_LABEL, betaJoin, proStory } from "@/lib/billing/rules";
 import { SOON_TAG, planShow } from "@/lib/soon";
 import { PUBLIC_TITLE } from "../title";
 import { betaNow } from "../beta";
@@ -303,7 +303,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   const { support, intro } = contactOf(view);
   const starter = s?.starter ?? STARTER_FALLBACK;
   const inviter = useInviter();
-  // Came through the beta link (/beta): what beta members get, over the join form, and the beta price on the plans.
+  // Came through the beta link (/beta): a line over the join form saying they are joining the beta, with the normal trial.
   // Drawn on the server (hydrate): the address the server saw first, then this browser's own mark (beta.ts) once it is up.
   const [beta, setBeta] = useState(() => (hydrate ? betaPage : betaPage || betaHere()));
   useEffect(() => {
@@ -410,7 +410,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 {beta ? (
                   <div className="mk-panel" data-beta>
                     <p>
-                      <strong>You&apos;re joining the Merlin beta.</strong> <span className="num">{betaOffer()}</span>
+                      <strong>You&apos;re joining the Merlin beta.</strong> <span className="num">{betaJoin()}</span>
                     </p>
                   </div>
                 ) : null}
@@ -497,7 +497,6 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                       </>
                     ) : null}
                   </p>
-                  {beta && p.key !== "free" ? <p className="mk-beta num" data-beta-line>{betaLine(p.key, "month")}. {betaLine(p.key, "year")}.</p> : null}
                   <p className="mk-sum num">{p.key === "free" ? `${starter} credits to start, and 1 for each fact you add.` : p.line}</p>
                   <PlanItems step={ladder[i]} />
                   {/* Dark text on the light cards, light text only on the dark (best) card. Every account starts on the same trial, so the paid cards say only that. */}

@@ -361,7 +361,7 @@ async function viewAnswer({ built: view, joined }: { built: Built; joined: boole
  * shows, or answer with what they changed themselves (messages), or change too much (an admin
  * removing everything a member added: the page loads the table again).
  */
-const NO_PATCH = new Set(["scanNow", "aboutNow", "leadersNow", "adminRemoveMember", "lockedView", "companyOpened", "promoCode", "companyNote"]);
+const NO_PATCH = new Set(["scanNow", "aboutNow", "leadersNow", "adminRemoveMember", "lockedView", "companyOpened", "companyNote"]);
 /** Actions that can move the rate benchmarks. */
 const BENCH_ACTIONS = new Set(["benchRate", "benchRateRemove", "fill", "retract", "review", "adminRemove", "report"]);
 /** The public ids of the records an action touched: what it named, what it made, and the cells it changed. */
@@ -785,7 +785,7 @@ function sound<T>(x: T, depth = 0): T {
  *                                     cookie only; the answer never carries it).
  * POST { myLink: true }               signed in: { link }, the member's own permanent sign-in link, for Settings' Copy
  *                                     after its confirm. The table never carries the token.
- * POST { join: { name, email, ref, code } } join (code: a discount code from ?code=, kept for checkout). With email switched on, we email a sign-in link
+ * POST { join: { name, email, ref, beta?, sent? } } join. With email switched on, we email a sign-in link
  *                                     (that's the email check); without it, you're in at once
  *                                     (the answer carries `me`, so onboarding opens before the table),
  *                                     except with an address in RN_ADMIN_EMAILS, which then needs
@@ -912,7 +912,7 @@ export const POST = guarded(async (req: NextRequest) => {
       return err("Merlin has sent 3 links to that email in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     try {
       // x-cron-secret: only so whoever runs the server can create the first admin while email is off (see joinMember).
-      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.code, body.join.beta, body.join.sent);
+      const m = await joinMember(body.join.name, body.join.email, body.join.ref, ip, req.headers.get("x-cron-secret"), body.join.beta, body.join.sent);
       if (emailEnabled()) {
         // A one-time link to finish joining (using it proves the address), or for a member, a sign-in link whose
         // email says Welcome back (owner audit 2026-12-03). Same answer here either way, waiting key included.

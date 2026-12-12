@@ -1,7 +1,8 @@
 /**
  * The paid path end to end, through the app's own routes (POST /api/billing, POST
  * /api/billing/webhook), for every price: Pro monthly and yearly, Close monthly and yearly, the
- * top-up, the proposal pack (10 more proposals for $15) and the survey promotion code. For each: the Checkout
+ * top-up and the proposal pack (10 more proposals for $15). Every Checkout has the promotion code box and no discount
+ * of its own (a code sent with the request is ignored). For each: the Checkout
  * session Stripe is asked for, the signed webhook events that follow (checkout.session.completed,
  * invoice.paid, invoice.payment_failed, customer.subscription.updated and .deleted), and what the
  * member then has (plan, tier, credits, access over time). Duplicate deliveries change nothing, a
@@ -17,7 +18,7 @@
  *
  * With STRIPE_TEST_SECRET_KEY set (a Stripe test-mode key, sk_test_...), it also runs against real
  * Stripe test mode: it refuses any other key. It makes (once, by lookup key) a test product with the
- * six prices and a test promotion code, opens a real Checkout session for each, and runs a real
+ * six prices, opens a real Checkout session for each (each with the promotion code box, no discount), and runs a real
  * subscription (test card pm_card_visa) through paid, set to cancel, and cancelled, plus a failed
  * payment (pm_card_chargeCustomerFail), feeding Stripe's own event payloads to the webhook. The
  * test customers are deleted at the end. The key is never printed.
@@ -129,7 +130,7 @@ const fake = createServer((req, res) => {
       // An inline price (the proposal pack) has no recurring part: one-time.
       const oneTime = inline || price === PRICES.STRIPE_PRICE_TOPUP;
       if ((mode === "payment") !== oneTime) return json(400, { error: { message: "mode and price type disagree" } });
-      if (form.has("discounts[0][promotion_code]") && form.has("allow_promotion_codes")) return json(400, { error: { message: "You may only specify one of these parameters: allow_promotion_codes, discounts." } });
+      if ([...form.keys()].some((k) => k.startsWith("discounts")) && form.has("allow_promotion_codes")) return json(400, { error: { message: "You may only specify one of these parameters: allow_promotion_codes, discounts." } });
       const id = `cs_test_e2e_${++seq}`;
       sessions.set(id, form);
       return json(200, { id, object: "checkout.session", url: `https://checkout.stripe.com/c/pay/${id}` });
@@ -137,13 +138,12 @@ const fake = createServer((req, res) => {
     if (p === "/v1/billing_portal/sessions") return json(200, { id: `bps_${++seq}`, url: `https://billing.stripe.com/p/session/${seq}` });
     if (p === "/v1/subscriptions" && r.method === "GET") return json(200, { object: "list", data: [] });
     if (p.startsWith("/v1/subscriptions/")) return json(200, { id: p.split("/").pop(), object: "subscription", items: { data: [{ id: "si_e2e" }] } });
-    if (p.startsWith("/v1/coupons/")) return json(404, { error: { message: "No such coupon" } });
     return json(404, { error: { message: `Unrecognized request URL (${r.method}: ${p})` } });
   });
 });
 await new Promise<void>((done) => fake.listen(0, "127.0.0.1", done));
 const FAKE_URL = `http://127.0.0.1:${(fake.address() as { port: number }).port}`;
-const FAKE_ENV = { RN_BILLING: "1", STRIPE_SECRET_KEY: FAKE_KEY, STRIPE_WEBHOOK_SECRET: WHSEC, STRIPE_API_URL: FAKE_URL, RN_SURVEY_CODE: "RN-SURVEY10", STRIPE_PROMO_SURVEY: "promo_e2e_survey", ...PRICES };
+const FAKE_ENV = { RN_BILLING: "1", STRIPE_SECRET_KEY: FAKE_KEY, STRIPE_WEBHOOK_SECRET: WHSEC, STRIPE_API_URL: FAKE_URL, ...PRICES };
 Object.assign(process.env, FAKE_ENV);
 
 const t = await import("../lib/table.ts");
@@ -375,13 +375,13 @@ async function fakeRun() {
   eq("an unpaid top-up session (a delayed bank payment): no credits", [(await hook(unpaid)).body.why, (await me("m_tu")).credits - tu0], ["unpaid", R.TOPUP_CREDITS]);
   eq("the top-up doesn't change the plan", (await me("m_tu")).plan?.name, "free");
 
-  /* ---------- the survey promotion code ---------- */
-  console.log("\nThe survey promotion code");
-  await billing("m_sv", { op: "checkout", interval: "month", code: "rn-survey10 " });
-  const sf = lastSession();
-  eq("the survey code (any case, spaces) applies its promotion code, with no box to type another", [sf.get("discounts[0][promotion_code]"), sf.has("allow_promotion_codes")], ["promo_e2e_survey", false]);
-  await billing("m_sv", { op: "checkout", interval: "month", code: "SOMETHING-ELSE" });
-  eq("another code: the box to type one at Stripe instead", [lastSession().get("allow_promotion_codes"), lastSession().has("discounts[0][promotion_code]")], ["true", false]);
+  /* ---------- no discount on its own ---------- */
+  console.log("\nNo discount applied on its own: a code is typed at Stripe");
+  for (const code of ["rn-survey10 ", "SOMETHING-ELSE"]) {
+    await billing("m_sv", { op: "checkout", interval: "month", code });
+    const sf = lastSession();
+    eq(`a code sent with the request (${code.trim()}) is ignored: no discount, the box to type one at Stripe`, [sf.get("allow_promotion_codes"), [...sf.keys()].some((k) => k.startsWith("discounts"))], ["true", false]);
+  }
 
   /* ---------- refunds and an immediate cancel ---------- */
   console.log("\nA refund, and a subscription ended at once");
@@ -402,6 +402,15 @@ async function fakeRun() {
   const nobody = await hook(evt("checkout.session.completed", { id: "cs_nobody", mode: "payment", client_reference_id: "ref_nobody", metadata: { ref: "ref_nobody", kind: "topup" }, payment_status: "paid", amount_total: 1900 }));
   const other = await hook(evt("customer.created", { id: "cus_other" }));
   eq("an unknown member and an unused event type: 200 (Stripe stops retrying), nothing changes", [nobody.status, nobody.body.why, other.status, other.body.why], [200, "unknown member", 200, "ignored"]);
+
+  /* ---------- every Checkout: the box, never a discount ---------- */
+  const all = [...sessions.values()];
+  check(
+    `every Checkout session asked for (${all.length}: subscriptions monthly and yearly, the top-up, the pack) has the promotion code box and no discount`,
+    all.length >= 8 && all.some((f) => f.get("mode") === "payment") && all.some((f) => f.get("metadata[interval]") === "year") && all.every((f) => f.get("allow_promotion_codes") === "true" && ![...f.keys()].some((k) => k.startsWith("discounts"))),
+    all.filter((f) => f.get("allow_promotion_codes") !== "true").map((f) => Object.fromEntries(f)),
+  );
+  check("no coupon or promotion code was looked up or made", !reqs.some((r) => /^\/v1\/(coupons|promotion_codes)/.test(r.path)));
 
   /* ---------- what never leaves ---------- */
   check("every call to Stripe carried the key, and the key never reaches a member's view", reqs.every((r) => r.auth === `Bearer ${FAKE_KEY}`) && !JSON.stringify(await t.buildView(TOK.m_cm)).includes(FAKE_KEY));
@@ -446,12 +455,7 @@ async function realRun(key: string) {
     }
     ids[env] = p;
   }
-  let promo = ((await call("GET", "promotion_codes", { code: "MERLINE2ESURVEY", limit: 1 })).data as { id: string }[])[0]?.id;
-  if (!promo) {
-    const coupon = (await call("POST", "coupons", { percent_off: 10, duration: "once", name: "Merlin E2E survey (test)" })).id as string;
-    promo = (await call("POST", "promotion_codes", { coupon, code: "MERLINE2ESURVEY" })).id as string;
-  }
-  Object.assign(process.env, { STRIPE_SECRET_KEY: key, ...ids, STRIPE_PROMO_SURVEY: promo });
+  Object.assign(process.env, { STRIPE_SECRET_KEY: key, ...ids });
   delete process.env.STRIPE_API_URL;
   const ref = (id: string) => t.tableInternals.billingRef(id);
   const created: string[] = [];
@@ -459,23 +463,22 @@ async function realRun(key: string) {
     console.log("\nReal Stripe test mode: a Checkout session for every price");
     const who = { ref: ref("m_r1"), email: "rita.real@example.com" };
     const urls = {
-      proMonth: await S.checkoutPro(who, "month", BASE, null, null, "pro"),
-      proYear: await S.checkoutPro(who, "year", BASE, null, null, "pro"),
-      closeMonth: await S.checkoutPro(who, "month", BASE, null, null, "close"),
-      closeYear: await S.checkoutPro(who, "year", BASE, null, null, "close"),
-      survey: await S.checkoutPro(who, "month", BASE, "RN-SURVEY10", null, "pro"),
+      proMonth: await S.checkoutPro(who, "month", BASE, null, "pro"),
+      proYear: await S.checkoutPro(who, "year", BASE, null, "pro"),
+      closeMonth: await S.checkoutPro(who, "month", BASE, null, "close"),
+      closeYear: await S.checkoutPro(who, "year", BASE, null, "close"),
       topup: await S.checkoutTopup(who, BASE),
       aipack: await S.checkoutAiPack(who, BASE),
     };
-    check("Stripe opened a Checkout page for each of the seven", Object.values(urls).every((u) => /^https:\/\/checkout\.stripe\.com\//.test(u)), Object.keys(urls));
-    const list = (await call("GET", "checkout/sessions", { limit: 20 })).data as { id: string; mode: string; metadata: Record<string, string>; url: string; discounts?: { promotion_code?: string }[] }[];
-    const mine = list.filter((x) => x.metadata?.ref === ref("m_r1")).slice(0, 7).reverse();
+    check("Stripe opened a Checkout page for each of the six", Object.values(urls).every((u) => /^https:\/\/checkout\.stripe\.com\//.test(u)), Object.keys(urls));
+    const list = (await call("GET", "checkout/sessions", { limit: 20 })).data as { id: string; mode: string; metadata: Record<string, string>; url: string; allow_promotion_codes?: boolean | null; discounts?: unknown[] }[];
+    const mine = list.filter((x) => x.metadata?.ref === ref("m_r1")).slice(0, 6).reverse();
     const priceOf = async (id: string) => (((await call("GET", `checkout/sessions/${id}/line_items`)).data as { price: { id: string } }[])[0]?.price.id);
-    const got = await Promise.all(mine.slice(0, 6).map((x) => priceOf(x.id)));
-    eq("each session holds the price it was opened for", got, [ids.STRIPE_PRICE_MONTH, ids.STRIPE_PRICE_YEAR, ids.STRIPE_PRICE_CLOSE_MONTH, ids.STRIPE_PRICE_CLOSE_YEAR, ids.STRIPE_PRICE_MONTH, ids.STRIPE_PRICE_TOPUP]);
-    const packAmount = mine[6] ? (((await call("GET", `checkout/sessions/${mine[6].id}/line_items`)).data as { price: { unit_amount: number } }[])[0]?.price.unit_amount) : null;
+    const got = await Promise.all(mine.slice(0, 5).map((x) => priceOf(x.id)));
+    eq("each session holds the price it was opened for", got, [ids.STRIPE_PRICE_MONTH, ids.STRIPE_PRICE_YEAR, ids.STRIPE_PRICE_CLOSE_MONTH, ids.STRIPE_PRICE_CLOSE_YEAR, ids.STRIPE_PRICE_TOPUP]);
+    const packAmount = mine[5] ? (((await call("GET", `checkout/sessions/${mine[5].id}/line_items`)).data as { price: { unit_amount: number } }[])[0]?.price.unit_amount) : null;
     eq("the proposal pack's session charges $15, from the price list", packAmount, 1500);
-    check("the survey session carries the promotion code", mine[4]?.discounts?.some((d) => d.promotion_code === promo) === true, mine[4]?.discounts);
+    check("every real session has the promotion code box and no discount", mine.length === 6 && mine.every((x) => x.allow_promotion_codes === true && !(x.discounts ?? []).length), mine.map((x) => [x.allow_promotion_codes, x.discounts]));
 
     console.log("\nReal Stripe test mode: a subscription's real events, through the webhook");
     const t0 = nowS() - 5;

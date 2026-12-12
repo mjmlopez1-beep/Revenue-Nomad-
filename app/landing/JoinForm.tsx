@@ -34,15 +34,6 @@ function readRef(): string | undefined {
   }
 }
 
-/** The discount code the visitor arrived with (?code=RN-SURVEY10, kept by Root as tp_code), so checkout can apply it later. */
-function readCode(): string | undefined {
-  try {
-    return new URLSearchParams(window.location.search).get("code") || localStorage.getItem("tp_code") || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export interface JoinFormProps {
   /** Email sign-in is on: joining emails a link instead of signing in here. */
   emailOn: boolean;
@@ -113,7 +104,7 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
     const beta = betaNow();
     // Through "Sent with Merlin" (lib/sentWith.ts): where the line was goes with the join, a count for Admin Health only.
     const sentFrom = sentNow();
-    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), code: readCode(), ...(beta ? { beta } : {}), ...(sentFrom ? { sent: sentFrom } : {}) } });
+    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), ...(beta ? { beta } : {}), ...(sentFrom ? { sent: sentFrom } : {}) } });
     if (!r.error && beta) dropBeta();
     if (!r.error && sentFrom) dropSent();
     if (r.error) {

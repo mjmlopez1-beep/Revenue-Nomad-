@@ -33,7 +33,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, PRO_NO, featureRows, landingMoreRows, planCards, proLeavesOut, rowsSoon, type FeatureCell } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
-import { AI_PACK_LINE, aboutMonthly, CLOSE_AI_LINE, CLOSE_PROPOSALS, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_PROPOSALS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, aboutMonthly, CLOSE_AI_LINE, CLOSE_PROPOSALS, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_PROPOSALS, TRIAL_NAME, PRO_STORY, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -75,18 +75,6 @@ const setAsk = (a: Ask | null) => {
 export function openPlans(from: PlansFrom, extra: { caught?: number } = {}) {
   setAsk({ from, ...extra });
   sendSignal("pro_view", `plans_${from}`);
-}
-
-const CODE_KEY = "tp_code";
-/** A code that came in the address (?code=RN-SURVEY10), kept in this browser (Root keeps it from the landing page on) so checkout can apply it. */
-function codeNow(): string {
-  try {
-    const q = new URLSearchParams(window.location.search).get("code");
-    if (q) localStorage.setItem(CODE_KEY, q.slice(0, 40));
-    return localStorage.getItem(CODE_KEY) ?? "";
-  } catch {
-    return "";
-  }
 }
 
 /** "November 18", with the year when it isn't this one. */
@@ -268,7 +256,7 @@ function leadFor(plan: PlanView, a: Ask): string {
     const ends = endLine(plan);
     if (plan.notLooking) return `${ends} Nothing to do: you stay on Free, with no charge. Pro is here for when you want it, and it pauses any month your book is full.`;
     if ((a.from === "trial" || a.from === "billing") && closeHidden())
-      return `${ends} Choose Pro now and it starts straight after, with nothing to do that day.${plan.beta ? ` ${betaSay()}` : ""}`;
+      return `${ends} Choose Pro now and it starts straight after, with nothing to do that day.`;
     if (a.from === "trial" || a.from === "billing")
       return keepOf(plan) === "close"
         ? `${ends} All of Ultra is yours until then. You've been building proposals in Merlin: keep Ultra now and it carries straight on after, with nothing to do that day.`
@@ -306,13 +294,10 @@ function leadFor(plan: PlanView, a: Ask): string {
  */
 export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; from: PlansFrom; onDone?: () => void; /** The plan status card above already says when the first charge is: the trial's note is not repeated. */ chargeSaid?: boolean }) {
   const { busy, run } = useBilling();
-  const [code, setCode] = useState("");
-  const [codeOpen, setCodeOpen] = useState(false);
   // Monthly first, for everyone (owner decision 2026-11-30): never a remembered yearly default. Checkout takes what is selected.
   const [interval, setBilled] = useState<"year" | "month">("month");
-  // The code they arrived with: the one the server kept for them (PlanView.code), else this browser's.
-  useEffect(() => setCode(plan.code?.code ?? codeNow()), [plan.code?.code]);
-  const buy = (tier: "pro" | "close") => run("checkout", { interval, tier, code: code.trim() || undefined, from }, onDone);
+  // Checkout applies no discount on its own: a code is typed in Stripe's promotion code box there.
+  const buy = (tier: "pro" | "close") => run("checkout", { interval, tier, from }, onDone);
   // A move between Pro and Close charges (or credits) the card at once: first the confirm step, with what today costs (Stripe's preview, else the plain difference).
   const [moveAsk, setMoveAsk] = useState<{ tier: "pro" | "close"; words: string | null } | null>(null);
   const move = (tier: "pro" | "close") => run("tier", { tier }, async () => (setMoveAsk(null), await onDone?.()));
@@ -321,7 +306,6 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
     const r = await billing("tierPreview", { tier });
     setMoveAsk((a) => (a && a.tier === tier ? { tier, words: r.message ?? r.error ?? null } : a));
   };
-  const applied = !!plan.code && code.trim().toUpperCase() === plan.code.code;
   // Paying now (not in the trial): the other paid tier is a move on the same subscription.
   const paying = plan.subscribed && plan.name === "pro";
   // In the trial the lead plan (its tag, the highlight and the primary button) is the one the trial nudges toward: Pro, or Close for an active Close user.
@@ -329,8 +313,6 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
   const yearly = interval === "year";
   // Free, Pro and Ultra, always three (lib/billing/compare.ts planCards): Ultra "Coming soon" with no price or button while it isn't on sale.
   const plans = planCards();
-  // A beta member's first plan, billed monthly: half price for the first 3 months, shown before they pay (checkout applies it).
-  const beta = !!plan.beta && !paying;
   // The trial reads as Pro while Ultra isn't on sale (it carries what Pro has); a plan paid for as Close before is Ultra, and theirs.
   const tierOn = plan.name === "pro" ? (plan.tier === "close" ? "close" : "pro") : null;
   return (
@@ -344,11 +326,6 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
           ))}
         </div>
       </div>
-      {beta && (
-        <p className="bl-beta" role="note" data-beta-offer>
-          <IconCheck size={14} /> {betaSay()}
-        </p>
-      )}
       <div className="bl-plans bl-plans-3 pc-grid" role="list" aria-label="Plans">
         {plans.map((p) => {
           const mine = p.key === "free" ? plan.name === "free" : paying && tierOn === p.key;
@@ -382,11 +359,6 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
               {!p.soon && paid && yearly && (
                 <p className="bl-plan-note" data-year-month={p.key}>
                   Billed once a year, {aboutMonthly(p.year)}.
-                </p>
-              )}
-              {beta && paid && !p.soon && (
-                <p className="bl-plan-beta" data-beta-price={p.key}>
-                  {betaLine(p.key as "pro" | "close", interval)}
                 </p>
               )}
               {/* What the plan gives, in one short line (the tester's three currencies at once, Dec 12): never stacked rules. */}
@@ -477,23 +449,6 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
             : `${endLine(plan)} A plan you choose now is charged today, and carries on without a break.`}
         </p>
       )}
-      <div className="bl-code">
-        {applied ? (
-          <p className="bl-code-on" role="status">
-            <IconCheck size={14} /> {plan.code!.code} applied: {plan.code!.off}
-          </p>
-        ) : codeOpen || code ? (
-          <label className="bl-code-l">
-            <span>Code</span>
-            <input className="input bl-code-in" value={code} maxLength={40} autoComplete="off" onChange={(e) => setCode(e.target.value)} placeholder="RN-SURVEY10" />
-            <span className="bl-code-hint">Applied at checkout. You can also type it there.</span>
-          </label>
-        ) : (
-          <button type="button" className="tp-flink" onClick={() => setCodeOpen(true)}>
-            Have a code?
-          </button>
-        )}
-      </div>
     </>
   );
 }
@@ -793,7 +748,6 @@ export function TrialBanner({ plan }: { plan?: PlanView }) {
             {got} Then you&apos;re on Free, unless you {keepSay(plan)}.
           </>
         )}
-        {plan.beta && !plan.notLooking ? <span data-beta-offer> {betaSay()}</span> : null}
       </span>
       <span className="tp-strip-acts">
         <button type="button" className={`btn btn-sm${plan.notLooking ? "" : " btn-pine"}`} onClick={() => openPlans("trial")}>
@@ -837,12 +791,6 @@ export function TrialSummaryCard({ plan }: { plan?: PlanView }) {
         <p className="bl-sum-p" data-trial-keep>
           {TRIAL_KEEP_LINE}
         </p>
-        {/* A beta member who hasn't paid: the beta price, before they choose (lib/billing/rules.ts betaSay). */}
-        {plan.beta && (
-          <p className="bl-sum-p" data-beta-offer>
-            <strong>{betaSay()}</strong>
-          </p>
-        )}
       </div>
       <button type="button" className="btn btn-sm btn-pine" onClick={() => openPlans("trial")} data-keep={keepOf(plan)}>
         {keepCta(plan)}

@@ -116,7 +116,7 @@ import {
   ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
-import { aiPackReady, closeReady, surveyCode } from "./billing/stripe";
+import { aiPackReady, closeReady } from "./billing/stripe";
 import { trialSummary, valueCounts, valueLines } from "./billing/emails";
 import { afterTrialLane, trialNumbers } from "./afterTrial";
 import { CRYSTAL_USED_LINE, FEATURE_NAME, YOUR_FEATURE, radarPrefs, radarStats, type RadarEmail, type RadarState, type RadarStats } from "./radar/types";
@@ -407,8 +407,6 @@ interface Profile {
   proInterest?: boolean;
   /** When they last said they asked LinkedIn for their data download (Connections, "I asked for it"): ISO. Home reminds them while the file isn't in. */
   linkedinRequestedAt?: string;
-  /** A seed member's discount code from the address (?code=), for checkout. Joined members keep theirs on their member record. */
-  promo?: string;
   /** Who they hunt: their ideal client as they chose it (lib/hunt.ts). What their clients add is read from the state (idealFor), never written here. */
   icp?: Icp | null;
   /** Learned values of the ideal client the member dropped (lib/idealClient.ts): they stay dropped. */
@@ -590,17 +588,16 @@ export interface State extends MessagingState {
   confirms?: Record<string, { for: string; win: string[]; at?: string; re?: boolean }>;
   /** People who joined from the landing page (seed members sign in with their link). */
   /** proven: joined while sign-in links went by email, so the link proved the address (see trustOf). */
-  /** `promo`: the discount code they arrived with (?code=), applied at checkout (lib/billing). */
   /**
-   * `beta`: joined through the beta link (/beta, lib/billing/rules.ts BETA_OFF): when, and the link's ?src= tag. Their
-   * first paid plan, monthly, gets the beta coupon at checkout (lib/billing/server.ts). Counted in Health; never shown to others.
+   * `beta`: joined through the beta link (/beta, lib/billing/rules.ts): when, and the link's ?src= tag. The same trial and
+   * prices as everyone, with no discount applied at checkout. Counted in Health; never shown to others.
    */
   /**
    * `test`: a test member an admin made in Pilot metrics (lib/testMembers.ts) to try Merlin as a new member. Its address
    * ends in .invalid, so no email can reach it (lib/email.ts refuses them too). Left out of every list, the metrics, the
    * weekly email, Peers, the Fractionals directory and invite credit (memberIndex, metricsState); it signs in as normal.
    */
-  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; promo?: string; beta?: { at: string; src?: string }; test?: TestMark; /** Joined through "Sent with Merlin" (lib/sentWith.ts): where the line was. */ sentFrom?: SentSrc })[];
+  members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; beta?: { at: string; src?: string }; test?: TestMark; /** Joined through "Sent with Merlin" (lib/sentWith.ts): where the line was. */ sentFrom?: SentSrc })[];
   /**
    * Each member's recent networks as hashes (never the address), newest last, at most IP_KEEP.
    * Seed members too. Written at sign-in and on visits. An invite that joins from one of the
@@ -3873,8 +3870,6 @@ export function cleanBeta(raw: unknown): { src?: string } | null {
 }
 /** The member joined through the beta link. */
 export const betaOf = (s: State, memberId: string): { at: string; src?: string } | null => s.members.find((m) => m.id === memberId)?.beta ?? null;
-/** The beta price applies to this member's checkout now: a beta member who has never paid for a plan (once, the first plan only). */
-export const betaOffer = (s: State, memberId: string): boolean => !!betaOf(s, memberId) && !s.billing?.members[memberId]?.paidSince;
 
 /** A test member's mark (State.members[].test): the plan it was made on, and the admin who made it. */
 export interface TestMark {
@@ -3954,7 +3949,7 @@ const JOIN_NAME_RE = /^\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
  * it is most likely the same person with a second email.
  */
 export async function joinMember(
-  nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, promoRaw?: unknown, betaRaw?: unknown, sentRaw?: unknown,
+  nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, betaRaw?: unknown, sentRaw?: unknown,
 ): Promise<Member & { existing?: boolean }> {
   const ipHash = createHash("sha256").update("rn-ip:" + ip).digest("hex").slice(0, 16);
   return mutate((s, seed) => {
@@ -3969,8 +3964,6 @@ export async function joinMember(
     if (seedMember || joined) {
       const closed = s.closures?.[(seedMember ?? joined)!.id];
       if (closed && !closed.purgedAt) throw new ActionError(ACCOUNT_CLOSED_JOIN);
-      // A member back through the survey link: their code waits for checkout too.
-      if (emailEnabled() && cleanPromo(promoRaw)) setPromo(s, (seedMember ?? joined)!.id, cleanPromo(promoRaw));
       if (emailEnabled()) return { ...(seedMember ? withToken(seedMember, s) : joined)!, existing: true }; // route emails them a sign-in link
       throw new ActionError("That email already belongs to a member. Sign in with your personal link.");
     }
@@ -3988,9 +3981,7 @@ export async function joinMember(
     const m = {
       ...joinRecord(name, email, ipHash),
       ...(referrer && !sameNetwork ? { referredBy: referrer.id } : {}),
-      // The discount code from the landing page (?code=), kept so checkout applies it later.
-      ...(cleanPromo(promoRaw) ? { promo: cleanPromo(promoRaw) } : {}),
-      // Through the beta link (/beta?src=...): a beta member, for the beta price at checkout. A join without it is a normal one.
+      // Through the beta link (/beta?src=...): a beta member (the tag and its ?src=, for the admin's counts). No discount comes with it.
       ...((b) => (b ? { beta: { at: new Date().toISOString(), ...(b.src ? { src: b.src } : {}) } } : {}))(cleanBeta(betaRaw)),
       // Came through "Sent with Merlin" on something a member sent a client (lib/sentWith.ts): where the line was.
       ...(cleanSentSrc(sentRaw) ? { sentFrom: cleanSentSrc(sentRaw)! } : {}),
@@ -9473,14 +9464,6 @@ export async function perform(
           if (list.length > LOCKED_VIEWS_KEEP) list.splice(0, list.length - LOCKED_VIEWS_KEEP);
           return { message: "" };
         }
-        case "promoCode": {
-          // A code from the address (?code=RN-SURVEY10) the member arrived with: kept with them for checkout (billing live only).
-          if (!billingLive()) return { message: "" };
-          const code = cleanPromo(a.code);
-          if (!code) return { message: "" };
-          setPromo(s, me.id, code);
-          return { message: "" };
-        }
         case "adminRemove": {
           // An admin takes one member-added fact off the table. No report is needed.
           if (!isAdmin(me)) throw new AdminOnlyError("Only admins can remove a fact.");
@@ -11922,31 +11905,6 @@ export async function touch(token: string | null | undefined, ip?: string): Prom
 
 /** A member's plan record, as stored (undefined: Free, or billing never ran). */
 const planRec = (s: State, memberId: string): PlanRecord | undefined => s.billing?.members[memberId];
-/** A discount code as kept: letters, digits, - and _, upper case, at most 40. "" when nothing is left. */
-export const cleanPromo = (raw: unknown) =>
-  String(raw ?? "")
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, "")
-    .slice(0, 40);
-/** The discount code a member arrived with (?code=), or "". */
-export const promoOf = (s: State, memberId: string): string => s.members.find((m) => m.id === memberId)?.promo ?? s.profiles[memberId]?.promo ?? "";
-/** Keep a member's discount code (the newest one wins). */
-function setPromo(s: State, memberId: string, code: string) {
-  const joined = s.members.find((m) => m.id === memberId);
-  if (joined) joined.promo = code;
-  else s.profiles[memberId] = { ...(s.profiles[memberId] ?? {}), promo: code };
-}
-/**
- * The survey code on the plans sheet: "RN-SURVEY10 applied: 10% off" when the member's code is
- * the survey code (RN_SURVEY_CODE) and Stripe applies it for them (STRIPE_PROMO_SURVEY). The
- * percent is read from the code's last digits. Null otherwise.
- */
-function promoView(code: string): PlanView["code"] {
-  if (!code || !surveyCode(code) || !process.env.STRIPE_PROMO_SURVEY?.trim()) return null;
-  const pct = /(\d{1,2})$/.exec(code)?.[1];
-  return { code, off: pct ? `${Number(pct)}% off` : "a discount" };
-}
 /** Free's limits apply to this member now. Never while billing isn't live: then nothing is gated. */
 function freeNow(s: State, memberId: string, nowMs = Date.now()): boolean {
   return gated(planRec(s, memberId), nowMs);
@@ -12067,9 +12025,6 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
       ? trialSummary(valueCounts(s, null, null, memberId, rec.trialStartedAt, new Date(nowMs + 1).toISOString()), daysLeft)
       : null;
   return {
-    code: promoView(promoOf(s, memberId)),
-    // A beta member who hasn't paid yet: the beta price shows on the plans, the banner and the emails, and checkout applies it (monthly).
-    ...(betaOffer(s, memberId) ? { beta: true as const } : {}),
     ...(receipt ? { receipt } : {}),
     ...(summary ? { summary } : {}),
     name,
