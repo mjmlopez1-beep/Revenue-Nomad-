@@ -625,8 +625,8 @@ async function main() {
     await t.noteSentVisit("proposal");
     await t.noteSentVisit("sign");
     const bad = await t.noteSentVisit("nowhere");
-    await t.joinMember("Sam Sentlink", `sam.sentlink@${MAIL}`, undefined, "10.9.8.7", null, undefined, undefined, "proposal");
-    await t.joinMember("Rae Plainjoin", `rae.plainjoin@${MAIL}`, undefined, "10.9.8.6", null, undefined, undefined, undefined);
+    await t.joinMember("Sam Sentlink", `sam.sentlink@${MAIL}`, undefined, "10.9.8.7", null, undefined, "proposal");
+    await t.joinMember("Rae Plainjoin", `rae.plainjoin@${MAIL}`, undefined, "10.9.8.6", null, undefined, undefined);
     const s7 = await load();
     const h1 = SW.sentHealth(s7.sentLinks);
     check("visits through the line are counted by where it was, and an unknown place is not", !bad && h1.visits - h0.visits === 3 && h1.by.find((x) => x.src === "proposal")!.visits === 2 && h1.by.find((x) => x.src === "sign")!.visits === 1, h1);
