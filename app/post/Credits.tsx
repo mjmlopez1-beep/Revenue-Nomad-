@@ -15,6 +15,7 @@ import { COMPANY_PRICE, EARN_CAP, FREE_EARN_RULE, OPEN_LINE, OPEN_SHORT, TRIAL_O
 import { IconChevron, Num, timeAgo, useToast } from "../ui/shared";
 import { atTime, copyText, plural } from "./hooks";
 import { ledgerLine, owedLine, unlockLimitLine } from "./ledger";
+import { inviteMailto, inviteMessage } from "./earnBack";
 import { freeCompanyNow, freeTodayWords, onPaidPlan, planKind, planRuleLine } from "./display";
 import { CRYSTAL_FREE_TODAY, FEATURE_NAME } from "@/lib/radar/types";
 import { Pro, useUi } from "./ui";
@@ -421,9 +422,15 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
             </button>
           </>
         ) : (
-          <button type="button" className="btn btn-pine btn-sm" onClick={() => copy(invite, "Invite link copied.")}>
-            Copy invite link
-          </button>
+          <>
+            {/* A real email: the member's own mail app opens with the subject and the message with their link, and they pick who and tap send (tester report 2026-12-12). */}
+            <a className="btn btn-pine btn-sm" href={inviteMailto(inviteMessage(me.function ?? null, invite))} data-invite-mailto>
+              Draft an email
+            </a>
+            <button type="button" className="btn btn-sm" onClick={() => copy(invite, "Invite link copied.")}>
+              Copy invite link
+            </button>
+          </>
         )
       }
     />

@@ -296,6 +296,13 @@ async function main() {
   // Merlin never emails an invite on a member's behalf: the sheet copies it, shares it, or opens the member's own mail app.
   const sheet = readFileSync(path.join(import.meta.dirname, "..", "app/post/Invite.tsx"), "utf8");
   check("the invite sheet's Email it opens the member's own mail app (mailto:), and calls no Merlin route", /window\.location\.href = emailTo\s*\?\s*`mailto:/.test(sheet) && !/fetch\(/.test(sheet));
+  // Tester report 2026-12-12: a button says what it does. With no address on file it drafts an email, and Credits' invite card opens a real one.
+  check("with no address the sheet's button reads Draft an email, never Email it", /email: emailTo \? "Email it" : "Draft an email"/.test(sheet));
+  const creditsSrc = readFileSync(path.join(import.meta.dirname, "..", "app/post/Credits.tsx"), "utf8");
+  check("Credits' invite card drafts a real email with the link (mailto:), and its copy button says Copy invite link", /href=\{inviteMailto\(inviteMessage\(/.test(creditsSrc) && /Draft an email/.test(creditsSrc) && /Copy invite link/.test(creditsSrc));
+  const EB = await import("../app/post/earnBack.ts");
+  const mail = EB.inviteMailto(EB.inviteMessage("Marketing", "https://merlin.example/?ref=abc123"));
+  check("the drafted email has the subject and the referral link in its body", mail.startsWith("mailto:?subject=Join%20me%20on%20Merlin&body=") && decodeURIComponent(mail.split("body=")[1]).endsWith("https://merlin.example/?ref=abc123"));
   const peersSrc = readFileSync(path.join(import.meta.dirname, "..", "lib/peers.ts"), "utf8");
   const inviteCase = peersSrc.slice(peersSrc.indexOf('case "peer.invite":'), peersSrc.indexOf('case "peer.inviteSeen":'));
   check("inviting a fractional not on Merlin keeps the invite and sends nothing (no mail in peer.invite)", inviteCase.length > 100 && !/mail/.test(inviteCase.replace(/\/\/.*$/gm, "")));

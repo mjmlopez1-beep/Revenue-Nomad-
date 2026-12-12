@@ -96,7 +96,8 @@ export function ShareButtons({
   };
   const label: Record<Way, React.ReactNode> = {
     share: "Share it",
-    email: "Email it",
+    // With no address on file the mail opens with the To line empty, for the member to fill (tester report 2026-12-12).
+    email: emailTo ? "Email it" : "Draft an email",
     copy: "Copy message",
     linkedin: (
       <>
