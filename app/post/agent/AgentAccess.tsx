@@ -135,7 +135,7 @@ const EXAMPLE_ROWS: { agent: string; kind: string; tone: string; t: string; s: s
   { agent: "Claude", kind: "Read", tone: "grey", t: "Searched companies hiring sales", s: "Reading costs nothing and changes nothing", c: "No cost" },
   { agent: "Claude", kind: "Added", tone: "earn", t: "Added a seat you held", s: "Adding earns the same credit as adding it yourself", c: "Earns 1 credit" },
   { agent: "Claude", kind: "Spent", tone: "paid", t: "Opened who decides at a company", s: "It quotes 1 credit, then waits for your yes", c: "1 credit spent" },
-  { agent: "Claude", kind: "Drafted", tone: "free", t: "Drafted a proposal from a call", s: "Lands in Proposals as a draft. Never sent", c: "No cost" },
+  { agent: "Claude", kind: "Drafted", tone: "free", t: "Drafted a note to who decides", s: "Lands in your drafts. Never sent", c: "No cost" },
 ];
 
 const LAND: Partial<Record<string, { page: ShellPage; label: string }>> = {
@@ -580,7 +580,7 @@ function Tools({ view, first, grp, setGrp, flip }: { view: AgentView; first: boo
         <div className="ag-can">
           <div>
             <strong>It can</strong>
-            {["Search and read, as far as you can see", "Add what you know, and earn credits for it", "Draft proposals, save alerts, update your pipeline"].map((t) => (
+            {["Search and read, as far as you can see", "Add what you know, and earn credits for it", `Draft ${planShow().soon.includes("proposals") ? "notes" : "proposals"}, save alerts, update your pipeline`].map((t) => (
               <span key={t} className="ag-can-i">
                 <Tick />
                 <span>{t}</span>
@@ -914,8 +914,8 @@ function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: bo
     ...(propSoon
       ? [{ tab: "close" as const, q: "Send my contract for [company] to [who signs] for signature.", n: "Asks first. It shows who it goes to." }]
       : [
-          { tab: "close" as const, q: "Use my [template name] template and draft a proposal for [company] from my call with [who you spoke to].", n: "Close plan, and on the trial. Lands in Proposals as a draft." },
-          { tab: "close" as const, q: "Change the [company] proposal: add a second pricing option at [price] a month.", n: "Close plan, and on the trial." },
+          { tab: "close" as const, q: "Use my [template name] template and draft a proposal for [company] from my call with [who you spoke to].", n: "Ultra plan, and on the trial. Lands in Proposals as a draft." },
+          { tab: "close" as const, q: "Change the [company] proposal: add a second pricing option at [price] a month.", n: "Ultra plan, and on the trial." },
           { tab: "close" as const, q: "Send the [company] proposal to [who signs] for signature.", n: "Asks first. It shows who it goes to." },
         ]),
     { tab: "close", q: "Refer [a company that is not my fit] to a peer who does RevOps.", n: "Asks first. Earns 5 credits when it is picked up." },

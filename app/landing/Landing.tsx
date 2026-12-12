@@ -450,7 +450,7 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
           </div>
         </section>
 
-        {/* ---------- pricing: Free, Pro and Close, framed by return ---------- */}
+        {/* ---------- pricing: Free, Pro and Ultra, framed by return ---------- */}
         <Pricing starter={starter} onJoin={toJoin} workflows={live.workflows} />
 
         {/* ---------- FAQ ---------- */}

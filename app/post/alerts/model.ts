@@ -42,7 +42,7 @@ export interface Row {
   kind: RowKind;
   name: string;
   watch: string;
-  tag: "Pro" | "Close" | "New" | "Made for you" | null;
+  tag: "Pro" | "Ultra" | "New" | "Made for you" | null;
   trig: string;
   det: string;
   /** A list's triggers, to pick from (each on or off; Pro's marked). */
@@ -343,7 +343,7 @@ export function alertGroups(x: Inputs): Group[] {
   /* ---- proposals (Close) ---- */
   const closeOpen = !!close?.open;
   // The plan that has them: Pro while Close is hidden (Me.closeHidden), else Close.
-  const planWord = me.closeHidden ? "Pro" : "Close";
+  const planWord = me.closeHidden ? "Pro" : "Ultra";
   // Proposals "Coming soon" for this member (lib/soon.ts): its alerts have nothing to watch, so they aren't listed.
   const proposalsSoon = !!me.soon?.keys.includes("proposals");
   const latest = new Map<string, string>();
@@ -421,9 +421,9 @@ export function statusLine(me: Pick<Me, "plan">, nOn: number, nAll: number): str
   if (!p) return head;
   // Proposals Coming soon or Close hidden (lib/soon.ts): proposal alerts and the Close plan are never sold (audit 2026-12-06, hide what can't be bought).
   const sellClose = !planShow().closeHidden && !planShow().soon.includes("proposals");
-  if (p.name === "trial") return `${head} On your trial every alert is included. After it, email and bell alerts stay free${sellClose ? ", Slack and as it happens need Pro, and proposal alerts need Close." : ", and Slack and as it happens need Pro."}`;
-  if (p.name === "free") return `${head} On Free your alert comes by email and in the bell, every morning or weekly. Slack and as it happens are part of Pro${sellClose ? ", and proposal alerts of Close." : "."}`;
-  return p.canClose || !sellClose ? `${head} Every alert is part of your plan.` : `${head} Proposal alerts are part of Close.`;
+  if (p.name === "trial") return `${head} On your trial every alert is included. After it, email and bell alerts stay free${sellClose ? ", Slack and as it happens need Pro, and proposal alerts need Ultra." : ", and Slack and as it happens need Pro."}`;
+  if (p.name === "free") return `${head} On Free your alert comes by email and in the bell, every morning or weekly. Slack and as it happens are part of Pro${sellClose ? ", and proposal alerts of Ultra." : "."}`;
+  return p.canClose || !sellClose ? `${head} Every alert is part of your plan.` : `${head} Proposal alerts are part of Ultra.`;
 }
 
 /** The starter gallery's cards (first visit): what each does, what it costs, its plan. */

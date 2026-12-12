@@ -28,6 +28,7 @@
  * just before it spends, and the run spends exactly that or nothing.
  */
 import { DESK_INFO, deskN, deskWords, isDesk, DESK_N, type DeskTrigger } from "./desk";
+import { planShow } from "../soon";
 
 export type WfTrigger = "role" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "opened" | "signed" | "call" | "actnow" | DeskTrigger;
 export const WF_TRIGGERS: WfTrigger[] = ["role", "hire", "seat", "leader", "fact", "funding", "known", "opened", "signed", "call", "actnow", "unopened", "reopened", "pricing", "newreader", "addonoff", "stalled"];
@@ -207,8 +208,8 @@ export interface TriggerInfo {
   scopes: WfScopeKind[];
   /** Only with the funding filings on (RN_FUNDING). */
   funding?: true;
-  /** The plan it needs beyond Free's ("Close" for the proposal triggers). */
-  plan?: "Close";
+  /** The plan it needs beyond Free's ("Ultra" for the proposal triggers). */
+  plan?: "Ultra";
   /** It is about a company (the company steps fit). */
   company: boolean;
   /** Only with the call triggers on (RN_CALL_TRIGGERS). */
@@ -226,18 +227,18 @@ export const TRIGGERS: Record<WfTrigger, TriggerInfo> = {
   fact: { name: "A fact changed", detail: "Another member added or changed a fact there: a seat, a role, a person, its size.", scopes: ["list", "radar", "follows"], company: true },
   funding: { name: "A company raised funding", detail: "From its SEC filing (Form D): the round and date as the filing gives them.", scopes: ["list", "radar", "follows"], funding: true, company: true },
   known: { name: "Someone you know changed jobs", detail: "A person in your own contacts shows as a new leader at another company. Matched by full name and the new company, never guessed.", scopes: ["contacts"], company: true },
-  opened: { name: "Proposal opened", detail: "The first time they open it.", scopes: ["proposals"], plan: "Close", company: false },
-  signed: { name: "Proposal signed", detail: "A proposal or a contract is fully signed.", scopes: ["proposals"], plan: "Close", company: false },
+  opened: { name: "Proposal opened", detail: "The first time they open it.", scopes: ["proposals"], plan: "Ultra", company: false },
+  signed: { name: "Proposal signed", detail: "A proposal or a contract is fully signed.", scopes: ["proposals"], plan: "Ultra", company: false },
   call: { name: "A call ends", detail: "A call in your call recorder ends: Granola or Fathom. Merlin sees what was agreed and builds it, a few minutes after the call.", scopes: ["calls"], company: false, calls: true },
   // My signal engine (RN_SIGNALS, lib/signals): once per company per entry; it enters again only with a new signal after it left.
   actnow: { name: "A company enters my Act now list", detail: "A company passes the rules you set in My signals: the fit, the signals and how fresh they are.", scopes: ["radar"], company: true, signals: true },
   // Deal desk (lib/workflows/desk.ts): what a client does on a proposal shared from the new Proposals.
-  unopened: { ...DESK_INFO.unopened, scopes: ["proposals"], plan: "Close", company: false, desk: true },
-  reopened: { ...DESK_INFO.reopened, scopes: ["proposals"], plan: "Close", company: false, desk: true },
-  pricing: { ...DESK_INFO.pricing, scopes: ["proposals"], plan: "Close", company: false, desk: true },
-  newreader: { ...DESK_INFO.newreader, scopes: ["proposals"], plan: "Close", company: false, desk: true },
-  addonoff: { ...DESK_INFO.addonoff, scopes: ["proposals"], plan: "Close", company: false, desk: true },
-  stalled: { ...DESK_INFO.stalled, scopes: ["proposals"], plan: "Close", company: false, desk: true },
+  unopened: { ...DESK_INFO.unopened, scopes: ["proposals"], plan: "Ultra", company: false, desk: true },
+  reopened: { ...DESK_INFO.reopened, scopes: ["proposals"], plan: "Ultra", company: false, desk: true },
+  pricing: { ...DESK_INFO.pricing, scopes: ["proposals"], plan: "Ultra", company: false, desk: true },
+  newreader: { ...DESK_INFO.newreader, scopes: ["proposals"], plan: "Ultra", company: false, desk: true },
+  addonoff: { ...DESK_INFO.addonoff, scopes: ["proposals"], plan: "Ultra", company: false, desk: true },
+  stalled: { ...DESK_INFO.stalled, scopes: ["proposals"], plan: "Ultra", company: false, desk: true },
 };
 
 export interface StepInfo {
@@ -471,7 +472,7 @@ export const SOON_HOLD = "Coming soon";
 /** A step that needs a feature that is soon for the member. */
 export const stepSoon = (k: WfStepKey, soon?: WfSoon): boolean => !!soon && ((!!STEPS[k].close && !!soon.evidence) || (!!STEPS[k].proposals && !!soon.proposals));
 /** A trigger that needs Proposals while it is soon (a client opens or signs, and the Deal desk's). */
-export const triggerSoon = (t: WfTrigger, soon?: WfSoon): boolean => !!soon?.proposals && TRIGGERS[t].plan === "Close";
+export const triggerSoon = (t: WfTrigger, soon?: WfSoon): boolean => !!soon?.proposals && TRIGGERS[t].plan === "Ultra";
 /** A recipe that needs nothing that is soon (the recipe list leaves the rest out). */
 export const recipeOpen = (r: { trigger: WfTrigger; steps: { key: WfStepKey }[] }, soon?: WfSoon): boolean => !triggerSoon(r.trigger, soon) && !r.steps.some((x) => stepSoon(x.key, soon));
 
@@ -480,11 +481,11 @@ export function planHolds(f: Pick<Workflow, "trigger" | "steps">, plan: { paid: 
   const steps: Partial<Record<WfStepKey, string>> = {};
   for (const st of f.steps) {
     if (stepSoon(st.key, plan.soon)) steps[st.key] = SOON_HOLD;
-    else if (STEPS[st.key].close && !plan.evidence) steps[st.key] = "Part of Close";
-    else if (STEPS[st.key].proposals && !plan.proposals) steps[st.key] = "Part of Close";
+    else if (STEPS[st.key].close && !plan.evidence) steps[st.key] = `Part of ${planShow().closeHidden ? "Pro" : "Ultra"}`;
+    else if (STEPS[st.key].proposals && !plan.proposals) steps[st.key] = "Part of Ultra";
     else if ((STEPS[st.key].paid || STEPS[st.key].pro) && !plan.paid) steps[st.key] = "Part of Pro";
   }
-  const trigger = triggerSoon(f.trigger, plan.soon) ? SOON_HOLD : TRIGGERS[f.trigger].plan === "Close" && !plan.proposals ? "Part of Close" : null;
+  const trigger = triggerSoon(f.trigger, plan.soon) ? SOON_HOLD : TRIGGERS[f.trigger].plan === "Ultra" && !plan.proposals ? "Part of Ultra" : null;
   return { trigger, steps };
 }
 

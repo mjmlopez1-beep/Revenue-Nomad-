@@ -87,7 +87,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   const evSoon = evidenceSoon(me.soon);
   const close = (me.plan?.canClose ?? true) && !evSoon;
   // The plan that has it: Pro while Close is hidden (Me.closeHidden), else Close.
-  const evPlan = me.closeHidden ? "On the Pro plan" : "On the Close plan";
+  const evPlan = me.closeHidden ? "On the Pro plan" : "On the Ultra plan";
   // Evidence Bank (Close): each seat's case, and a seat added during the visit starts its draft. While it is Coming soon
   // the column is left out and its API never asked (it answers 403: a console error on every visit).
   const evOn = seatEvidenceOn(c.ui2, me.plan, me.soon) && !evSoon;

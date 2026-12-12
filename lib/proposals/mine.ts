@@ -18,7 +18,7 @@ import { publicBase } from "../links";
  * Building proposals in Merlin is Close (lib/billing/rules.ts canClose): what the upgrade
  * prompt says wherever building is refused (lib/proposals/store.ts buildGate, saveGate here).
  */
-export const CLOSE_BUILD = `Building proposals in Merlin is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year. Your proposals and saved templates are kept, and come back when you upgrade.`;
+export const CLOSE_BUILD = `Building proposals in Merlin is on Ultra: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year. Your proposals and saved templates are kept, and come back when you upgrade.`;
 import type { MyTemplate, ProposalBlock } from "./types";
 
 /** The most templates a member keeps. */

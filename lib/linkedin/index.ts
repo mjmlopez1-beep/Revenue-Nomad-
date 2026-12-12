@@ -40,6 +40,7 @@ import {
   type EndorseRow, type ExportAnswer, type ExportPayload, type ExportStore, type InviteRow, type PositionRow, type ProofRec, type RecRow, type SeatOffer, type UseKey, type WarmRow,
 } from "./types";
 import { withCommas } from "../withCommas";
+import { closeTierName } from "../billing/rules";
 
 const DAY = 86_400_000;
 const SIGNED_OUT = "You're signed out. Sign in again.";
@@ -241,7 +242,7 @@ export async function importExport(token: string | null, raw: unknown, nowMs = D
     }
     // Recommendations as proof (Evidence Bank, Close): first name and company only, with the tick.
     if (pay.uses.includes("proof")) {
-      if (!close) said.push("Recommendations as proof are part of Close, so their text wasn't kept.");
+      if (!close) said.push(`Recommendations as proof are part of ${closeTierName()}, so their text wasn't kept.`);
       else {
         const proof: ProofRec[] = (pay.recs ?? [])
           .filter((r) => r.k === "in" && r.text)

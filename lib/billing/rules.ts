@@ -9,7 +9,12 @@
  *   Pro    $59 a month or $590 a year: unlimited saved views, every alert in Slack, agent access (the
  *          member's own assistant over the connector, no daily cap), the benchmarks' ranges by client size, the radar's signals
  *          in Slack as they happen (everyone gets every signal each morning), and 100 credits each paid month.
- *   Close  $79 a month or $790 a year: everything in Pro, plus proposals end to end (Claude
+ *   Ultra  (stored and in code as "close"; named Close before 2026-12-12) not on sale at launch: shown as "Coming soon",
+ *          refused at checkout, and every gate below that works today (contracts and e-signature, Evidence Bank, Merlin
+ *          placing fields) opens on Pro and the trial while it isn't (lib/soon.ts closeHiddenOn; RN_ULTRA=on sells it).
+ *          The proposal builder is held back behind RN_PROPOSALS (off by default, lib/soon.ts proposalsOn).
+ *          A member already paying for Close keeps it, as Ultra. On sale it is:
+ *          $79 a month or $790 a year: everything in Pro, plus proposals end to end (Claude
  *          drafting from a call, your own templates and contracts, unlimited send for signature,
  *          the pipeline moving to Won on a signature), CLOSE_PROPOSALS new proposals a month drafted by
  *          Merlin (the trial: TRIAL_PROPOSALS in all; a pack adds PACK_PROPOSALS). The same 100 credits a month. canClose() is
@@ -38,9 +43,12 @@ export const AI_PACK_LINE = `Need more proposals? Add ${PACK_PROPOSALS} for $${P
 /** The pack's button, everywhere it is offered (the proposals page, Settings, Plan and the plans). */
 export const PACK_BUTTON = `Add ${PACK_PROPOSALS} proposals for $${PRICES.aiPack}`;
 /** Agent access (the member's own assistant over the connector) is on Pro and Close: said to a Free member's assistant on every tool call, with the upgrade link. */
-export const AGENT_PLAN = "Agent access is on Pro and Close. Move to Pro to connect your assistant.";
+export const AGENT_PLAN = `Agent access is on ${closeHiddenOn() ? "Pro" : "Pro and Ultra"}. Move to Pro to connect your assistant.`;
 /** The plan that holds the Close features (signature, contracts, drafting from a call), by name: Pro while Close is hidden (canClose opens them on Pro then), else Close. */
 export const closeTierName = () => (planShow().closeHidden ? TIER_NAME.pro : TIER_NAME.close);
+/** That plan's prices, as the words name them: Pro's while Ultra isn't on sale, else Ultra's. */
+export const closeTierMonth = () => (planShow().closeHidden ? PRICES.month : PRICES.closeMonth);
+export const closeTierYear = () => (planShow().closeHidden ? PRICES.year : PRICES.closeYear);
 /** The plans agent access is on, as the member sees them: "Pro" while Close is hidden (lib/soon.ts), else "Pro and Close". */
 /** Where Evidence Bank is, as a pill or a line says it: "Coming soon" while it is, else the plan it is on (Pro while Close is hidden). Never sells Close while it is soon. */
 export const evidencePlan = () => (planShow().soon.includes("evidence") ? SOON_TAG : planShow().closeHidden ? TIER_NAME.pro : TIER_NAME.close);
@@ -56,15 +64,15 @@ export const agentDoes = () => `finds companies, adds what you know and drafts $
  * when something is signed. The trial is Close. PlanRecord.tier says which a subscription is.
  */
 export type Tier = "pro" | "close";
-export const TIER_NAME: Record<Tier, string> = { pro: "Pro", close: "Close" };
+export const TIER_NAME: Record<Tier, string> = { pro: "Pro", close: "Ultra" };
 /** What a tier costs per interval, in dollars. */
 export const tierPrice = (tier: Tier, interval: "month" | "year") => (tier === "close" ? (interval === "year" ? PRICES.closeYear : PRICES.closeMonth) : interval === "year" ? PRICES.year : PRICES.month);
 /** Pro sold as winning clients: the plans, the Pro welcome, the trial-ended card and the trial emails say it the same way. */
-export const PRO_STORY = "Find the company before it posts and get in through the person who held the seat. Close adds the proposal they sign.";
+export const PRO_STORY = "Find the company before it posts and get in through the person who held the seat. Ultra adds the proposal they sign.";
 /** The same while Close is hidden (lib/soon.ts closeHiddenOn): Pro is the one paid plan, and it gets the contract signed. */
 export const PRO_STORY_PRO = "Find the company before it posts and get in through the person who held the seat. Then send your contract and get it signed.";
 /** The same, while Proposals is "Coming soon" (lib/soon.ts): Close adds the contract they sign. */
-export const PRO_STORY_SOON = "Find the company before it posts and get in through the person who held the seat. Close adds the contract they sign.";
+export const PRO_STORY_SOON = "Find the company before it posts and get in through the person who held the seat. Ultra adds the contract they sign.";
 /** Pro's story as shown now: Close hidden, Proposals coming soon, or as it always was. */
 export const proStory = () => (planShow().closeHidden ? PRO_STORY_PRO : planShow().soon.includes("proposals") ? PRO_STORY_SOON : PRO_STORY);
 /** The trial summary (what was used, what locks) shows in the trial's last this-many days: Home's banner and the billing page. */
@@ -120,7 +128,7 @@ export const betaLine = (tier: Tier, interval: "month" | "year" = "month") =>
 export const betaSay = (hidden = closeHidden()) =>
   hidden
     ? `As a beta member, Pro is ${BETA_OFF}% off: ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}. Or billed yearly, ${usdPrice(betaYear("pro"))} for your first year, then ${usdPrice(PRICES.year)}.`
-    : `As a beta member, your first plan is ${BETA_OFF}% off: Pro is ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}, and Close is ${usdPrice(betaMonth("close"))} a month, then ${usdPrice(PRICES.closeMonth)}. Billed yearly, your first year is half price.`;
+    : `As a beta member, your first plan is ${BETA_OFF}% off: Pro is ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}, and Ultra is ${usdPrice(betaMonth("close"))} a month, then ${usdPrice(PRICES.closeMonth)}. Billed yearly, your first year is half price.`;
 /** The beta offer in one line, for the landing page's beta panel: "14 days free, then 50% off Pro for your first 3 months." */
 export const betaHead = (hidden = closeHidden()) =>
   hidden ? `${TRIAL_DAYS} days free, then ${BETA_OFF}% off Pro for your first ${BETA_MONTHS} months.` : `${TRIAL_DAYS} days free, then ${BETA_OFF}% off your first ${BETA_MONTHS} months on a paid plan.`;
@@ -128,13 +136,13 @@ export const betaHead = (hidden = closeHidden()) =>
 export const betaOffer = (hidden = closeHidden()) =>
   hidden
     ? `${TRIAL_DAYS} days free with no card, then Pro is ${usdPrice(betaMonth("pro"))} a month for ${BETA_MONTHS} months and ${usdPrice(PRICES.month)} after.`
-    : `${TRIAL_DAYS} days free with no card, then Pro is ${usdPrice(betaMonth("pro"))} a month and Close ${usdPrice(betaMonth("close"))} a month for ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)} and ${usdPrice(PRICES.closeMonth)}.`;
+    : `${TRIAL_DAYS} days free with no card, then Pro is ${usdPrice(betaMonth("pro"))} a month and Ultra ${usdPrice(betaMonth("close"))} a month for ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)} and ${usdPrice(PRICES.closeMonth)}.`;
 /** What the landing page tells someone who came through the beta link. */
 export const betaGets = (hidden = closeHidden()): string[] => [
   `The ${TRIAL_LABEL}, no card. It ends into Free on its own.`,
   hidden
     ? `Then ${BETA_OFF}% off Pro: ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}. Or ${usdPrice(betaYear("pro"))} for your first year, then ${usdPrice(PRICES.year)} a year.`
-    : `Then ${BETA_OFF}% off your first plan: Pro is ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}, and Close is ${usdPrice(betaMonth("close"))} a month, then ${usdPrice(PRICES.closeMonth)}. Billed yearly, your first year is half price.`,
+    : `Then ${BETA_OFF}% off your first plan: Pro is ${usdPrice(betaMonth("pro"))} a month for your first ${BETA_MONTHS} months, then ${usdPrice(PRICES.month)}, and Ultra is ${usdPrice(betaMonth("close"))} a month, then ${usdPrice(PRICES.closeMonth)}. Billed yearly, your first year is half price.`,
 ];
 export const EXTEND_DAYS = 7;
 /** The trial is extended when value happens in its last this-many days. */

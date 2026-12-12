@@ -426,7 +426,7 @@ export function ProposalsHome({
               </span>
             ))}
             <span className="pz-note">
-              After the trial, Close is ${PRICES.closeMonth} a month. Without it, the proposals and templates you made are kept and open read only.{" "}
+              After the trial, Ultra is ${PRICES.closeMonth} a month. Without it, the proposals and templates you made are kept and open read only.{" "}
               <button type="button" className="tp-flink" onClick={() => openPlans("proposals")}>
                 See the plans
               </button>
@@ -810,7 +810,7 @@ export function ProposalsHome({
             {planLine && (
               <div className="pz-plan">
                 <span>
-                  {planLine} Proposals, contracts and signing stay on Close, ${PRICES.closeMonth} a month. Without it, what you made is kept, read only.
+                  {planLine} Proposals, contracts and signing stay on Ultra, ${PRICES.closeMonth} a month. Without it, what you made is kept, read only.
                 </span>
                 <button type="button" className="tp-flink" onClick={() => openPlans("proposals")}>
                   Upgrade

@@ -796,7 +796,7 @@ async function journeyE() {
   await clickFor(page, live, confirmLive);
   const cl = (await confirmLive.innerText().catch(() => "")).replace(/\s+/g, " ");
   // What it may spend: the most a run costs and the limit, or, when no step costs anything on the plan, that it costs nothing.
-  check("Make live first says what it may spend and the monthly limit", (/credits a run/.test(cl) && /Stops at \d+ credits this month/.test(cl)) || /Nothing it does costs credits on (Close|Pro|your plan)/.test(cl), cl.slice(0, 300));
+  check("Make live first says what it may spend and the monthly limit", (/credits a run/.test(cl) && /Stops at \d+ credits this month/.test(cl)) || /Nothing it does costs credits on (Close|Ultra|Pro|your plan)/.test(cl), cl.slice(0, 300));
   await evidence(page, "make it live confirm");
   await confirmLive.getByRole("button", { name: "Not yet" }).click();
   await page.waitForTimeout(800);

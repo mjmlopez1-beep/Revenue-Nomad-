@@ -106,7 +106,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
               <h3 className="df-h3">Free</h3>
               <p>
                 {starter} credits to start. You earn 1 credit for each missing fact you add, and 1 for confirming a fact another member added (the first {CONFIRM_FIRST} members for a new fact, then 1 member every {CONFIRM_MONTHS} months once it is verified), up to {EARN_CAP} {EARN_WINDOW}. {CONFIRM_WRONG_RULE} {FREE_SAVED_VIEWS} saved view with the weekly email, the
-                median rates in the benchmarks. Agent access, connecting your own assistant to Merlin, is not included: it is on {TIER_NAME.pro} and {TIER_NAME.close}.
+                median rates in the benchmarks. Agent access, connecting your own assistant to Merlin, is not included: it is on {planShow().closeHidden ? TIER_NAME.pro : `${TIER_NAME.pro} and ${TIER_NAME.close}`}.
               </p>
             </li>
             <li>
@@ -268,7 +268,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
             when it is signed, declined or withdrawn. Merlin also reminds you 30 days before a signed term ends.
           </p>
           <p className="cl-p">
-            You can also upload a contract as a PDF and send it for signature: on {TIER_NAME.close}, Merlin reads it to find where everyone signs and places the fields
+            You can also upload a contract as a PDF and send it for signature: on {planShow().closeHidden ? TIER_NAME.pro : TIER_NAME.close}, Merlin reads it to find where everyone signs and places the fields
             for you to check. When you sign a document yourself, your saved signature can go on in one click. Check the fields, the signers and the order before you
             send; you are responsible for them.
           </p>

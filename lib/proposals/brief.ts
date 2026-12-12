@@ -228,7 +228,7 @@ export function briefByRules(raw: string, me: { name: string; email?: string }, 
 /** May Merlin read this member's call now? The reason when not, in their words. */
 export function briefGate(s: State, memberId: string, nowMs = Date.now()): BriefMiss | null {
   if (!aiConfigured()) return { code: "off", message: "Merlin isn't switched on for drafting on your account yet, so it can't read the call." };
-  if (!T.closeNow(s, memberId, nowMs)) return { code: "plan", message: "Merlin reads calls on Close." };
+  if (!T.closeNow(s, memberId, nowMs)) return { code: "plan", message: "Merlin reads calls on Ultra." };
   if (!agreedAt(s, memberId)) return { code: "consent", message: "Merlin needs your OK once before it reads a call. It keeps the brief, not the transcript." };
   if (!budgetOf(s, memberId, nowMs).open) return { code: "usedup", message: "Merlin has done a lot of drafting for you this month, so it can't read the call now." };
   return null;

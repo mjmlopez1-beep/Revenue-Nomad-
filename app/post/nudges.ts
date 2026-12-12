@@ -63,7 +63,7 @@ export function pickNudge(x: NudgeInput): Nudge | null {
     return plan.notLooking
       ? { kind: "trial", text: `${ends} Nothing to do: you stay on Free, with no charge.`, cta: "See plans", action: "plans" }
       : plan.keep === "close"
-        ? { kind: "trial", text: `${ends} Then you're on Free, unless you keep Close.`, cta: "Keep Close", action: "plans" }
+        ? { kind: "trial", text: `${ends} Then you're on Free, unless you keep Ultra.`, cta: "Keep Ultra", action: "plans" }
         : { kind: "trial", text: `${ends} Then you're on Free, unless you ${keepVerb("pro")}.`, cta: keepWords("pro"), action: "plans" };
   }
   // The out-of-credits wall is Free's only: on Pro, Close and the trial everything opens without credits but email and phone.

@@ -35,7 +35,7 @@ import { LiveProblem, type Progress } from "./live";
 import { withCommas } from "../withCommas";
 
 export const AI_OFF = "Drafting with Merlin isn't switched on yet. Draft it from the template, and Merlin fills in what it finds in the call.";
-export const AI_PLAN = `Drafting with Merlin is on Close: $${PRICES.closeMonth} a month.`;
+export const AI_PLAN = `Drafting with Merlin is on Ultra: $${PRICES.closeMonth} a month.`;
 export const AI_BUSY = "A draft is on its way already. Wait for it, then draft the next one.";
 export const AI_CONSENT = "Merlin writes the draft from the call. It keeps the draft, not the transcript.";
 

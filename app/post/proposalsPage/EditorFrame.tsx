@@ -166,7 +166,7 @@ export function EditorFrame(x: EditorFrameProps) {
   const hasInvestment = x.blocks.some((b) => b.blockId === "investment");
   const sentWords = p.status === "client_signed" ? `${Who} signed. Your turn to countersign` : x.signed ? "Signed by both" : x.out ? `Sent, waiting for ${who} to sign` : "";
   const plan = c?.me.plan;
-  const planText = plan?.name === "trial" && plan.trialDaysLeft != null ? `Proposals are part of Close. Included in your ${TRIAL_NAME}: ${trialEnd(plan)?.left ?? "last day"}, then $${PRICES.closeMonth} a month.` : data.canBuild ? "Close plan · proposals, contracts and signing" : "";
+  const planText = plan?.name === "trial" && plan.trialDaysLeft != null ? `Proposals are part of Ultra. Included in your ${TRIAL_NAME}: ${trialEnd(plan)?.left ?? "last day"}, then $${PRICES.closeMonth} a month.` : data.canBuild ? "Ultra plan · proposals, contracts and signing" : "";
 
   return (
     <div className="pz-ed" data-v2={v2 ? "" : undefined}>
@@ -385,7 +385,7 @@ export function EditorFrame(x: EditorFrameProps) {
             {tab === "send" && (
               <>
                 {p.send && x.sentPanel}
-                {canSendNow ? x.sendPanel : !p.send && <span className="pz-note">{x.locked ? "Sending for signature is on Close." : "It is signed, so there is nothing to send."}</span>}
+                {canSendNow ? x.sendPanel : !p.send && <span className="pz-note">{x.locked ? "Sending for signature is on Ultra." : "It is signed, so there is nothing to send."}</span>}
               </>
             )}
           </div>

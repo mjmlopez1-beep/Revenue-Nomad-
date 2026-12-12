@@ -38,6 +38,7 @@ import { MySignature, useMySignature } from "../MySignature";
 import "../../ui/pdf.css";
 import "../proposals.css";
 import "./contracts.css";
+import { closeTierName } from "@/lib/billing/rules";
 
 /** Merlin couldn't find a signature line (lib/documents/smart.ts NOTHING_FOUND says the same). */
 export const NOTHING_FOUND = "Merlin couldn't find signature lines in this contract, so place the fields by hand.";
@@ -377,8 +378,8 @@ export function ContractFlow({
   const planLine = demo
     ? `This is an example, so it goes to ${data.me.email} and no one else.${data.canSend ? " Sending is free on your trial." : ""}`
     : data.canSend
-      ? "Sending is part of the Close plan, in your trial too. It never spends credits."
-      : "Sending is on the Close plan. It never spends credits.";
+      ? `Sending is part of the ${closeTierName()} plan, in your trial too. It never spends credits.`
+      : `Sending is on the ${closeTierName()} plan. It never spends credits.`;
   const pipeLine = demo
     ? "Cedar and Pine is a made-up company in this example. A real contract links to its company on Merlin."
     : company.id && company.name
@@ -741,7 +742,7 @@ export function ContractFlow({
                     Back
                   </button>
                   <button type="button" className="btn btn-pine btn-lg" aria-busy={busy === "send"} disabled={!!busy} onClick={() => void send()}>
-                    {busy === "send" ? "Sending" : data.canSend ? "Send for signature" : `See the ${closeHidden() ? "Pro" : "Close"} plan to send it`}
+                    {busy === "send" ? "Sending" : data.canSend ? "Send for signature" : `See the ${closeHidden() ? "Pro" : "Ultra"} plan to send it`}
                   </button>
                 </div>
               </div>

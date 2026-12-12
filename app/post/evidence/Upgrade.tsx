@@ -19,7 +19,7 @@ export function EvidenceUpgrade({ tier }: { tier: "free" | "pro" | "close" }) {
     <div className="ev-upg" data-plan={tier} data-evidence-gate>
       <div className="ev-upg-card">
         <span className="ev-upg-pill">
-          <IconLock size={12} /> {hidden ? "Pro" : "Close"}
+          <IconLock size={12} /> {hidden ? "Pro" : "Ultra"}
         </span>
         {/* The payoff first, then what it does, then the plan (release review 2026-12-11). */}
         <h1 className="ev-upg-title">{UPGRADE.payoff}</h1>

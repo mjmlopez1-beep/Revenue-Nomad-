@@ -34,6 +34,7 @@ import { WIc } from "../icons";
 import "../../../contracts/contracts2.css";
 import "./contracts.css";
 import { useUrlFilter } from "../../../urlFilter";
+import { proposalsSoonNow } from "@/lib/soon";
 
 type Filter = "all" | "you" | "others" | "done" | "drafts" | "ended";
 const DOC_NOUN = ["document", "documents"] as const;
@@ -78,7 +79,7 @@ export function Ui3Contracts() {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   // The plan that sends for signature: Pro while Close is hidden (Me.closeHidden), else Close.
-  const sendPlan = c.me.closeHidden ? "Pro" : "Close";
+  const sendPlan = c.me.closeHidden ? "Pro" : "Ultra";
   // Proposals "Coming soon" for this member (lib/soon.ts): the page doesn't promise proposals here.
   const propsSoon = !!c.me.soon?.keys.includes("proposals");
   const lead = propsSoon ? "Everything you send for signature." : "Everything you send for signature, proposals too.";
@@ -179,12 +180,14 @@ export function Ui3Contracts() {
         <Band density="none" title="Contracts" sub="For now, everything you send for signature lives in Proposals: contracts and signed proposals are under Signed or closed there, with each signer, the audit trail and the signed PDF." />
         {!c.me.plan?.canClose && tier !== "close" && (
           <Gate title={`Sending for signature is on ${sendPlan}`} onPlans={() => openPlans("billing")}>
-            {tier === "pro" && !c.me.closeHidden ? "Pro opens every company. Sending contracts and proposals for signature, with the signed copy and its audit trail, is on Close." : `You can prepare a contract now and send it after you upgrade to ${sendPlan}.`}
+            {tier === "pro" && !c.me.closeHidden ? "Pro opens every company. Sending contracts and proposals for signature, with the signed copy and its audit trail, is on Ultra." : `You can prepare a contract now and send it after you upgrade to ${sendPlan}.`}
           </Gate>
         )}
-        <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("proposals")}>
-          Open Proposals
-        </button>
+        {proposalsSoonNow() ? null : (
+          <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("proposals")}>
+            Open Proposals
+          </button>
+        )}
       </WorkMain>
     );
   }
@@ -258,7 +261,7 @@ export function Ui3Contracts() {
         {!v.canSend && (
           // Sending is Close (lib/proposals/store.ts PRO_SEND; onFree is "not Close"): Free and Pro are told so, by name (F34).
           <Gate title={`Sending for signature is on ${sendPlan}`} onPlans={() => openPlans("billing")}>
-            {c.me.plan?.tier === "pro" && !c.me.closeHidden ? "Pro opens every company. Sending contracts and proposals for signature, with the signed copy and its audit trail, is on Close. You can prepare a contract now." : `You can prepare a contract now and send it after you upgrade to ${sendPlan}.`}
+            {c.me.plan?.tier === "pro" && !c.me.closeHidden ? "Pro opens every company. Sending contracts and proposals for signature, with the signed copy and its audit trail, is on Ultra. You can prepare a contract now." : `You can prepare a contract now and send it after you upgrade to ${sendPlan}.`}
           </Gate>
         )}
         {!v.rows.length ? (

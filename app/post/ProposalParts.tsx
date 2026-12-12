@@ -31,7 +31,7 @@ export function ProposalStatus({ status }: { status: ProposalRec["status"] }) {
 }
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
-const PRO_SEND_CLOSE = `Sending for signature is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year.`;
+const PRO_SEND_CLOSE = `Sending for signature is on Ultra: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year.`;
 /** Where sending for signature is: Pro while Close is hidden (lib/soon.ts), else Close. */
 const proSend = () => (closeHidden() ? `Sending for signature is on Pro: $${PRICES.month} a month, or $${PRICES.year} a year.` : PRO_SEND_CLOSE);
 
@@ -352,7 +352,7 @@ export function SendSheet({
           </>
         ) : (
           <button type="button" className="btn btn-pine btn-lg pp-wide" onClick={() => openPlans("proposals")}>
-            See the Close plan: ${PRICES.closeMonth} a month
+            See the Ultra plan: ${PRICES.closeMonth} a month
           </button>
         )
       }
@@ -496,7 +496,7 @@ export function SendPanel({
           </button>
         ) : (
           <button type="button" className="btn btn-pine btn-lg" onClick={() => openPlans("proposals")}>
-            See the Close plan: ${PRICES.closeMonth} a month
+            See the Ultra plan: ${PRICES.closeMonth} a month
           </button>
         )}
         <span className="pz-note" role="status">

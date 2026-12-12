@@ -43,6 +43,7 @@ import type { StepOp } from "@/lib/paths/plan";
 import { openWay, useGetIn, usePlans, useWayIn, wayPost, type WayDo } from "./useWays";
 import { SendLaunch, draftKey } from "../send/Send";
 import "./ways.css";
+import { proposalsSoonNow } from "@/lib/soon";
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
 const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -579,11 +580,17 @@ export function WayInBody({
             <span>
               <span className="wy-done-t">Meeting with {tFirst} booked</span>
               <br />
-              <span className="wy-done-l">Your pipeline moves to Meeting when it&apos;s on your calendar. Next: the proposal.</span>
+              <span className="wy-done-l">{proposalsSoonNow() ? "Your pipeline moves to Meeting when it\u2019s on your calendar." : "Your pipeline moves to Meeting when it\u2019s on your calendar. Next: the proposal."}</span>
             </span>
-            <button type="button" className="btn btn-lg" onClick={() => ui.openPage("proposals")}>
-              Start the proposal
-            </button>
+            {proposalsSoonNow() ? (
+              <button type="button" className="btn btn-lg" onClick={() => ui.openPage("pipeline")}>
+                Open your pipeline
+              </button>
+            ) : (
+              <button type="button" className="btn btn-lg" onClick={() => ui.openPage("proposals")}>
+                Start the proposal
+              </button>
+            )}
           </section>
         )}
         <div className="wy-board">

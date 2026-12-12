@@ -146,10 +146,10 @@ export function GranolaCallPicker({ companyId, email, companyName, pickedId, onP
   if (!status.canDraft)
     return (
       <div className="gr-picker gr-close" data-plan="free" data-state="close" role="status">
-        <span className="bl-tag bl-tag-lock">Close</span>
-        <p>Drafting a proposal from a Granola call is on Close. Granola stays connected.</p>
+        <span className="bl-tag bl-tag-lock">Ultra</span>
+        <p>Drafting a proposal from a Granola call is on Ultra. Granola stays connected.</p>
         <button type="button" className="btn btn-sm" onClick={() => openPlans("proposals")}>
-          See the Close plan
+          See the Ultra plan
         </button>
       </div>
     );

@@ -21,6 +21,10 @@
 set -u
 cd "$(dirname "$0")/.."
 PORT="${PORT:-4600}"
+# Ultra and the proposal builder are off by default in code (lib/soon.ts, owner decision 2026-12-12).
+# The suites keep testing them as built, so they run with both on; the beta suite and the "beta"
+# journeys turn them off again to check the defaults members get.
+export RN_ULTRA="${RN_ULTRA-on}" RN_PROPOSALS="${RN_PROPOSALS-on}"
 # The servers are started with these as RN_SUPPORT_EMAIL and RN_INTRO_EMAIL, and the checks expect them in View.contact.
 SUPPORT_EMAIL="support-qa@example.com"
 INTRO_EMAIL="intro-qa@example.com"
@@ -537,7 +541,7 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on se
 # the brand, the new design and billing on. Fails on console, page and hydration errors, failed requests, broken images, internal links
 # that 404, sideways scroll, the copy rules (scripts/copyRules.mts), a button outside the one system or off its sizes, a font outside the
 # brand's, an empty state with no button, a phone target under 44, words cut off and controls drawn over each other.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_ULTRA=off RN_PROPOSALS=off RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve bar npx tsx scripts/test-bar.mts
@@ -553,7 +557,7 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN
 # Short cards (scripts/test-short-cards.mts, CLAUDE.md "Every interaction is easy, simple, foolproof and beautiful"; owner, Dec 6, 2026):
 # the main member screens for Free, the trial and Pro, at 390 and 1440, on the same made-up seed and state as the bar. Fails on a card
 # with more than one supporting line, a supporting line over 12 words, a sentence twice on one screen, or a "What this page is for" banner.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_ULTRA=off RN_PROPOSALS=off RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve short-cards npx tsx scripts/test-short-cards.mts

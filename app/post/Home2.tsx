@@ -55,6 +55,7 @@ import { alertWords, icpChips, kindLabel, kindOfList, listAct, listsOf, readFavs
 import { journeyCount as sixLine, stepsLeftLine, type JourneyKey as SixKey, type StartCard as SixStepsT } from "./journey";
 import { planLine } from "./firstVisit";
 import "./home2.css";
+import { proposalsSoonNow } from "@/lib/soon";
 
 /* ---------- Home ---------- */
 
@@ -255,7 +256,7 @@ function askSuggestions(me: Me, first: boolean): { t: string }[] {
   const fn = (me.function && me.function !== "Other" ? me.function : "sales").toLowerCase();
   return first
     ? [{ t: "Show me companies that fit my ideal client" }, { t: `Who is hiring a fractional ${fn} leader right now?` }, { t: "What should I charge a $20M SaaS company?" }, { t: "How do credits work?" }]
-    : [{ t: `Companies where a fractional ${fn} leader just left` }, { t: "Repeat hirers I already have a way into" }, { t: "Draft a proposal from today's call" }, { t: "What should I charge a $20M SaaS company?" }];
+    : [{ t: `Companies where a fractional ${fn} leader just left` }, { t: "Repeat hirers I already have a way into" }, ...(proposalsSoonNow() ? [] : [{ t: "Draft a proposal from today's call" }]), { t: "What should I charge a $20M SaaS company?" }];
 }
 
 /* ---------- Getting started ---------- */
@@ -344,8 +345,8 @@ function QuickStarts(p: Home2Props) {
       ? { t: "Rate benchmarks", d: `What fractional ${fn ? `${fn} leaders` : "leaders"} charge, by company size and industry.`, f: "Free to look", to: { go: () => p.openPage("rates") } }
       : me.soon?.keys.includes("proposals")
         ? // Proposals "Coming soon" (lib/soon.ts): the quick start is Contracts, which is open now.
-          { t: "Send a contract to sign", d: "Drop in your own agreement. Merlin places where everyone signs.", f: me.plan?.canClose === false ? (me.closeHidden ? "On Pro" : "On Close") : "Contracts", to: { go: () => p.openPage("contracts" as never) } }
-        : { t: "Start a proposal", d: "From a call, a transcript or one of your templates.", f: me.plan?.canClose === false ? "On Close" : "Proposals", to: { go: () => p.openPage("proposals") } },
+          { t: "Send a contract to sign", d: "Drop in your own agreement. Merlin places where everyone signs.", f: me.plan?.canClose === false ? (me.closeHidden ? "On Pro" : "On Ultra") : "Contracts", to: { go: () => p.openPage("contracts" as never) } }
+        : { t: "Start a proposal", d: "From a call, a transcript or one of your templates.", f: me.plan?.canClose === false ? "On Ultra" : "Proposals", to: { go: () => p.openPage("proposals") } },
     { t: "Fractionals", d: "Fellow fractionals, their seats and the clients they serve.", f: "Free on every plan", to: { go: () => p.openPage("fractionals") } },
   ];
   return (

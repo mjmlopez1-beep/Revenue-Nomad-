@@ -488,7 +488,7 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
 /** A Deal desk template's gate: the plan (proposals are Close) and the call triggers for the success stories one. */
 function deskGate(p: DeskPreset, list: ListView): TemplateGate {
   if (p.needs === "calls" && list.switches && !list.switches.calls) return { kind: "off", label: "Not available yet", why: "Call triggers aren't switched on for Merlin yet, so nothing would set this off." };
-  if (!list.plan.proposals) return { kind: "close", label: "On Close", why: "Proposals, and what a client does with one, are part of Close." };
+  if (!list.plan.proposals) return { kind: "close", label: "On Ultra", why: "Proposals, and what a client does with one, are part of Ultra." };
   return { kind: "ok", label: "Use template", why: "" };
 }
 /** Which of the four stages a Deal desk step reads as on its card (the same colours as the templates above). */
@@ -754,7 +754,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
     </div>
   );
 
-  const planWords = list.opens?.access === "trial" ? "in your trial" : list.plan.tier === "close" ? "on Close" : list.plan.paid ? "on Pro" : "on your plan";
+  const planWords = list.opens?.access === "trial" ? "in your trial" : list.plan.tier === "close" ? "on Ultra" : list.plan.paid ? "on Pro" : "on your plan";
   // The monthly limit shows only where a step can spend: on Pro and Close today that is Find their email (1 credit).
   const spending = (
     <section className="m-panel wfs-card wf3-spend" aria-label="Workflow spending">

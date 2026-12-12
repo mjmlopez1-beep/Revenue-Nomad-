@@ -126,7 +126,7 @@ export function SendSheet(x: SendSheetProps) {
   const why = useMemo(
     () =>
       !x.canSend
-        ? "Sending for signature is on Close."
+        ? "Sending for signature is on Ultra."
         : !x.email
           ? "Email isn't set up on Merlin yet, so it can't go out."
           : !s.name.trim() || !EMAIL.test(s.email.trim())
@@ -166,7 +166,7 @@ export function SendSheet(x: SendSheetProps) {
           </>
         ) : (
           <button type="button" className="btn btn-pine btn-lg" onClick={() => openPlans("proposals")}>
-            See the Close plan
+            See the Ultra plan
           </button>
         )
       }

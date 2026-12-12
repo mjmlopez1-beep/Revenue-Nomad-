@@ -144,7 +144,7 @@ export async function performWorkflow(token: string | null, a: { type: string } 
         const plan = planFor(s0, m.id, nowMs, m.email);
         const holds = planHolds(c, plan);
         if (holds.trigger === SOON_HOLD) throw new ActionError(`${TRIGGERS[c.trigger].name} is coming soon, with Proposals.`);
-        if (holds.trigger) throw new ActionError(`${TRIGGERS[c.trigger].name} is part of Close, as proposals are.`);
+        if (holds.trigger) throw new ActionError(`${TRIGGERS[c.trigger].name} is part of Ultra, as proposals are.`);
         const held = Object.entries(holds.steps)[0] as [keyof typeof STEPS, string] | undefined;
         if (held?.[1] === SOON_HOLD) throw new ActionError(`${STEPS[held[0]].name} is coming soon.`);
         if (held) throw new ActionError(`${STEPS[held[0]].name} is ${held[1].toLowerCase()}. On your plan a workflow runs the free steps.`);

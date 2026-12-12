@@ -51,7 +51,7 @@ export const evidenceSoon = (soon: { keys: readonly string[] } | null | undefine
 export const seatEvidenceOn = (ui2: boolean, plan: { canClose: boolean } | null | undefined, soon?: { keys: readonly string[] } | null) => ui2 && evidenceOpen(plan) && !evidenceSoon(soon) && !planShow().soon.includes("evidence");
 
 /** The fill line under the column's head. */
-export function seatCasesFill(m: Map<string, EvidenceStatus> | null, seatIds: readonly string[], close: boolean, planWord = "On the Close plan"): string {
+export function seatCasesFill(m: Map<string, EvidenceStatus> | null, seatIds: readonly string[], close: boolean, planWord = "On the Ultra plan"): string {
   if (!close) return planWord;
   if (!m) return "One case study per seat";
   const ready = seatIds.filter((id) => m.get(id) === "ready").length;

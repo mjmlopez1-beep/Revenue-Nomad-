@@ -118,11 +118,11 @@ async function main() {
 
   /* ----- Close only ----- */
   check("Close only: Free and Pro see the upgrade screen", !M.evidenceOpen({ canClose: false }));
-  check("Close only: the trial and Close see the case studies", M.evidenceOpen({ canClose: true }));
+  check("Close only: the trial and Ultra see the case studies", M.evidenceOpen({ canClose: true }));
   check("Close only: with billing off (no plan) nothing is gated", M.evidenceOpen(null) && M.evidenceOpen(undefined));
   const U = await import("../app/post/evidence/Upgrade");
   const up = renderToStaticMarkup(h(U.EvidenceUpgrade, { tier: "pro" }));
-  check("the upgrade screen says what Evidence Bank does and offers the Close plan", up.includes("Evidence Bank is part of Close") && up.includes("See the Close plan") && up.includes("Private by default") && up.includes("Built from your seats") && up.includes("You are on Pro"), up);
+  check("the upgrade screen says what Evidence Bank does and offers the Ultra plan", up.includes("Evidence Bank is part of Ultra") && up.includes("See the Ultra plan") && up.includes("Private by default") && up.includes("Built from your seats") && up.includes("You are on Pro"), up);
   check("the upgrade screen shows no case study and no client", !/Northwind|data-case/.test(up));
   const ev = src("app/post/evidence/Evidence.tsx");
   check("the page draws the upgrade screen, and nothing else, without Close", /if \(!open\)\s*return \(\s*<>\s*\{header\}\s*<EvidenceUpgrade/.test(ev) && ev.indexOf("evidenceOpen(c.me.plan)") > 0 && ev.indexOf("<Bank />") > ev.indexOf("<EvidenceUpgrade"));
@@ -259,9 +259,9 @@ async function main() {
   answer = () => ({ json: { canUse: true, kept: 1, limit: 50, cases: [study("w1"), { junk: true }], tags: CATALOGUE, problems: [], motions: [], ai: { on: false, agreed: false } } });
   const bk = await api.bank();
   check("bank(): asks with reveal (names show on this page), the case studies and the tag catalogue", !api.failed(bk) && bk.cases.length === 1 && bk.cases[0].client.name === "Northwind Clinics" && bk.tags.tags.length === CATALOGUE.tags.length && calls.at(-1)!.body!.op === "list" && calls.at(-1)!.body!.reveal === true);
-  answer = () => ({ status: 403, json: { error: "Evidence Bank is part of Close.", upgrade: "close" } });
+  answer = () => ({ status: 403, json: { error: "Evidence Bank is part of Ultra.", upgrade: "close" } });
   const l3 = await api.bank();
-  check("an error comes back in its words, with the upgrade", api.failed(l3) && l3.error === "Evidence Bank is part of Close." && l3.upgrade === "close");
+  check("an error comes back in its words, with the upgrade", api.failed(l3) && l3.error === "Evidence Bank is part of Ultra." && l3.upgrade === "close");
   answer = () => ({ status: 500, json: { error: "boom" } });
   const l4 = await api.list();
   check("a server error says so plainly, never its text", api.failed(l4) && !l4.error.includes("boom"));
@@ -282,7 +282,7 @@ async function main() {
   check("draft on seat add: a new seat starts its draft, once", fr.join(",") === "e_new" && calls.at(-1)!.body!.seatId === "e_new" && (await api.draftNewSeats(new Set(["e_nw"]), ["e_nw", "e_new"], true)).length === 0);
   const SE = await import("../app/post/evidence/SeatEvidence");
   check("Your seats' column: Close in the new look only", SE.seatEvidenceOn(true, { canClose: true }) && !SE.seatEvidenceOn(true, { canClose: false }) && !SE.seatEvidenceOn(false, { canClose: true }));
-  check("Your seats' column head", SE.seatCasesFill(null, ["a"], false) === "On the Close plan" && SE.seatCasesFill(new Map([["a", "ready"]]), ["a", "b"], true) === "1 of 2 case studies ready");
+  check("Your seats' column head", SE.seatCasesFill(null, ["a"], false) === "On the Ultra plan" && SE.seatCasesFill(new Map([["a", "ready"]]), ["a", "b"], true) === "1 of 2 case studies ready");
   const cell = renderToStaticMarkup(h(SE.SeatCaseCell, { seatId: "e_nw", status: undefined, page: "seats", openPage: () => {}, name: "Northwind Clinics" }));
   const ready = renderToStaticMarkup(h(SE.SeatCaseCell, { seatId: "e_nw", status: "ready", page: "seats", openPage: () => {}, name: "Northwind Clinics" }));
   check("a seat without a ready case study: Finish its case study; with one: Case study ready, Open it", cell.includes("Finish its case study") && ready.includes("Case study ready") && ready.includes("Open it"));

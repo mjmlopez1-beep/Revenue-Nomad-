@@ -193,7 +193,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
             <span>Merlin reads this to write the outline. It keeps the outline, not the transcript.</span>
           </label>
         ) : null}
-        {list.ai !== "on" ? <p className="pb-hint">{list.ai === "plan" ? "Drafting with Merlin is part of Close" : "Merlin is off for drafting today"}, so this will be a manual outline with the fees read from what you paste.</p> : null}
+        {list.ai !== "on" ? <p className="pb-hint">{list.ai === "plan" ? "Drafting with Merlin is part of Ultra" : "Merlin is off for drafting today"}, so this will be a manual outline with the fees read from what you paste.</p> : null}
         {busy ? <p className="pb-hint" aria-live="polite">{busy}…</p> : null}
         {err ? <p className="p3-err" role="alert">{err}</p> : null}
         {list.ai === "on" ? <button type="button" className="pb-self" disabled={!!busy || text.trim().length < 20} onClick={() => void go(true)}>Outline it myself</button> : null}

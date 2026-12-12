@@ -38,6 +38,7 @@ import { Band, Chips, CoMark, Drawer, Failed, More, Skel, St, Switch, WorkMain, 
 import { WIc } from "../icons";
 import "../../../evidence/evidence.css";
 import "./evidence.css";
+import { proposalsSoonNow } from "@/lib/soon";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const store = {
@@ -376,9 +377,11 @@ function Bank() {
                   <St tone={TONE[st.tone]}>{st.word}</St>
                 </span>
                 <div className="m-rowact w-racts m-ph-z" onClick={(e) => e.stopPropagation()}>
-                  <button type="button" className="m-btn m-btn-sm m-btn-secondary" disabled={st.tone !== "ready"} title={st.tone !== "ready" ? "Finish it first: a proposal uses ready case studies" : undefined} onClick={() => proposalWithCases(c, [x.id], null)}>
-                    Use in proposal
-                  </button>
+                  {proposalsSoonNow() ? null : (
+                    <button type="button" className="m-btn m-btn-sm m-btn-secondary" disabled={st.tone !== "ready"} title={st.tone !== "ready" ? "Finish it first: a proposal uses ready case studies" : undefined} onClick={() => proposalWithCases(c, [x.id], null)}>
+                      Use in proposal
+                    </button>
+                  )}
                   <More
                     label={`More for ${nm}`}
                     items={() => [
@@ -432,7 +435,7 @@ function Bank() {
           </div>
           <ul className="ev-tiles w3-host ev3-form">
             {!editing.id && handoff?.back ? <p className="m-small" data-handoff>From your proposal. Fill in what happened; the results are yours to add. Saving takes you back to the proposal.</p> : null}
-            {editing.usedIn.length > 0 && (
+            {editing.usedIn.length > 0 && !proposalsSoonNow() && (
               <p className="m-small" data-used-in>
                 Used in {editing.usedIn.length === 1 ? "1 proposal" : `${editing.usedIn.length} proposals`}:{" "}
                 {editing.usedIn.map((pid, i) => (
@@ -451,7 +454,7 @@ function Bank() {
               onCancel={() => setEditing(null)}
               onSaved={(y) => (put(y), setEditing(null), toast("Saved."), !editing.id && handoff?.back ? backToProposal(handoff.back, y) : undefined)}
               onRemoved={(id) => (setCases((cs) => (cs ?? []).filter((y) => y.id !== id)), setEditing(null), toast("The case study is removed. Proposals already sent keep what they said."))}
-              onUse={(id) => proposalWithCases(c, [id], null)}
+              onUse={proposalsSoonNow() ? null : (id) => proposalWithCases(c, [id], null)}
             />
           </ul>
         </Drawer>
@@ -529,9 +532,11 @@ function Matcher({ cases }: { cases: Study[] }) {
                   </p>
                 </div>
                 <span className={`ev-band ${BAND_CLS[m.label]}`}>{m.label}</span>
-                <button type="button" className={`m-btn m-btn-sm ${m.closest ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => proposalWithCases(c, [m.caseId], pick)}>
-                  Use in proposal
-                </button>
+                {proposalsSoonNow() ? null : (
+                  <button type="button" className={`m-btn m-btn-sm ${m.closest ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => proposalWithCases(c, [m.caseId], pick)}>
+                    Use in proposal
+                  </button>
+                )}
               </div>
             );
           })

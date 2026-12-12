@@ -944,7 +944,7 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
                 ? me.plan.proStartsAt
                   ? `${planName(me.plan)}, ${me.plan.interval === "year" ? "yearly" : "monthly"}. It starts with its first charge on ${me.plan.proStartsAt.slice(0, 10)}, when the trial ends.`
                   : planName(me.plan)
-                : `Free: ${me.plan.limits.savedViews} saved search, and agent access is on Pro and Close. Plans: ${upgradeUrl(publicBase() ?? ctx.origin, "claude_account")}`,
+                : `Free: ${me.plan.limits.savedViews} saved search, and agent access is on Pro and Ultra. Plans: ${upgradeUrl(publicBase() ?? ctx.origin, "claude_account")}`,
           // New proposals left (Close and the trial): drafting a new one here counts, like in the app.
           ...(me.plan.ai ? { proposals: me.plan.ai.line } : {}),
         }

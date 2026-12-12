@@ -19,6 +19,7 @@
  */
 import { CALL_DEFAULT, REMIND_DAYS, STEP_ORDER, TRIGGERS, WF_CAP_MAX, cleanCall, oneLineWf, sortSteps, type CallOptions, type StepPrices, type WfScope, type WfScopeKind, type WfStep, type WfStepKey, type WfTrigger, type Workflow } from "./types";
 import { DESK_INFO, DESK_N, deskN, isDesk } from "./desk";
+import { planShow } from "../soon";
 
 export const WFV2_ENV = "RN_WORKFLOWS_V2";
 
@@ -561,7 +562,7 @@ export function holdOf(type: NodeType, plan: PlanGates): string | null {
   if (nodeSoon(type, plan)) return "Coming soon";
   const nf = info(type);
   if (nf.plan === "close") {
-    if (type === "act.evidence" ? !plan.evidence : !plan.proposals) return "Part of Close";
+    if (type === "act.evidence" ? !plan.evidence : !plan.proposals) return `Part of ${type === "act.evidence" && planShow().closeHidden ? "Pro" : "Ultra"}`;
   } else if (nf.plan === "pro" && !plan.paid) return "Part of Pro";
   return null;
 }

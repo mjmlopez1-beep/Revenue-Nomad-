@@ -239,7 +239,7 @@ export function RoleDrawer({
           )}
         </section>
 
-        {/* Evidence Bank is a Close feature (BUILD_PLAN part 8): its place here shows only on Close. */}
+        {/* Evidence Bank is a Close feature (BUILD_PLAN part 8): its place here shows only on Ultra. */}
         {close && <ClosestCase companyId={c.id} />}
 
         <section className="hn-sec" aria-label="Your warm path">

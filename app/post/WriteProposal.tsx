@@ -12,6 +12,7 @@ import { IconPencil } from "../ui/shared";
 import type { CoInfo } from "./model";
 import { useUi } from "./ui";
 import "./proposals.css";
+import { proposalsSoonNow } from "@/lib/soon";
 
 const START = typeof window !== "undefined" ? window.location.search : "";
 let startUsed = false;
@@ -60,6 +61,8 @@ export function proposalFor(ui: { openPage: (p: "proposals") => void }, companyI
 
 export function WriteProposal({ i }: { i: CoInfo }) {
   const ui = useUi();
+  // Proposals "Coming soon" (lib/soon.ts): nothing here leads into the builder.
+  if (proposalsSoonNow()) return null;
   return (
     <div className="tp-dsec pp-write">
       <button

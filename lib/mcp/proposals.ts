@@ -49,6 +49,7 @@ import { aiConfigured } from "../proposals/aiConfig";
 import { countProposal, newProposalGate } from "../proposals/aiUsage";
 import { getDocument, sendDocument, notReadyOf } from "../documents/store";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
+import { closeTierName } from "../billing/rules";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
 
@@ -77,7 +78,7 @@ export async function listProposalTemplates(ctx: Ctx): Promise<ToolOut> {
       can_build: false,
       plan: `${CLOSE_BUILD} ${upgradeUrl((publicBase() ?? ctx.origin ?? "").replace(/\/$/, ""), "proposals")}`,
       your_templates_kept: mine.length,
-      next: "Tell the member building proposals needs Close, and give them the link. Don't draft one for Merlin: it can't be saved on their plan.",
+      next: "Tell the member building proposals needs Ultra, and give them the link. Don't draft one for Merlin: it can't be saved on their plan.",
     };
   return {
     can_build: true,
@@ -371,7 +372,7 @@ export async function sendForSignature(
           : stops.length
             ? `${problemsInWords(stops, 8)} Nothing was sent.`
           : `Nothing was sent. The client gets an email with a signed link (${LINK_WORDS(days)}), confirms their email with a code, and signs on Merlin. No account needed.` + ` ${SENDER_DUTY}`
-        : "Nothing was sent. Sending for signature is on Close.",
+        : `Nothing was sent. Sending for signature is on ${closeTierName()}.`,
       next: "Show the member who it goes to and what's missing. Only if they say send, call again with the same arguments and confirm: true.",
     };
   }
@@ -562,7 +563,7 @@ export async function sendDocumentTool(ctx: Ctx, a: { document_id?: string; mess
       would_send: { title: d.title, signers_in_order: d.signers.map((x, i) => ({ order: d.ordered ? i + 1 : "at once", name: x.name, email: x.email, ...(x.sender ? { the_member: true } : {}) })), fields: d.fields.length, ...(a.message ? { message: a.message } : {}) },
       can_send: v.canSend,
       ...(why ? { not_ready: why } : {}),
-      message: !v.canSend ? "Nothing was sent. Sending for signature is on Close." : why ? `It can't go out yet: ${why} Nothing was sent.` : `Nothing was sent. Each signer gets an email with their own link in turn, confirms their email with a code and signs on Merlin. ${SENDER_DUTY.replace("this proposal", "this document")}`,
+      message: !v.canSend ? `Nothing was sent. Sending for signature is on ${closeTierName()}.` : why ? `It can't go out yet: ${why} Nothing was sent.` : `Nothing was sent. Each signer gets an email with their own link in turn, confirms their email with a code and signs on Merlin. ${SENDER_DUTY.replace("this proposal", "this document")}`,
       next: "Show the member who signs, in what order. Only if they say send, call again with the same arguments and confirm: true.",
     };
   }
@@ -581,7 +582,7 @@ export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): vo
     {
       title: "Get everything to draft a proposal",
       description:
-        "START HERE when the member asks you to draft or write a proposal or SOW from a call (\"use my XYZ template in Merlin and draft a proposal for Acme from my call with Dana\"). One call returns everything to write it: the template's sections in order with guidance and examples (the member's own uploaded template with its text, or one of Merlin's that won), the patterns that win, the rate band for the company's size from Merlin's rate benchmarks, the company's facts the member can see, the member's name, title and writing voice, and the exact shape to save it in. Read the call itself from the member's meeting notes or transcript tool (Granola, Google Drive) or what they paste, write the whole proposal, then save it with create_or_update_proposal. template: an id or the name the member used. company_id from search_companies or find_company, or company_name. Building proposals is Close (the trial included): on another plan it refuses with the upgrade link, and the member's saved templates stay stored for when they upgrade.",
+        "START HERE when the member asks you to draft or write a proposal or SOW from a call (\"use my XYZ template in Merlin and draft a proposal for Acme from my call with Dana\"). One call returns everything to write it: the template's sections in order with guidance and examples (the member's own uploaded template with its text, or one of Merlin's that won), the patterns that win, the rate band for the company's size from Merlin's rate benchmarks, the company's facts the member can see, the member's name, title and writing voice, and the exact shape to save it in. Read the call itself from the member's meeting notes or transcript tool (Granola, Google Drive) or what they paste, write the whole proposal, then save it with create_or_update_proposal. template: an id or the name the member used. company_id from search_companies or find_company, or company_name. Building proposals is Ultra (the trial included): on another plan it refuses with the upgrade link, and the member's saved templates stay stored for when they upgrade.",
       inputSchema: {
         template: z.string().optional().describe("A template id from list_proposal_templates (theirs start mt_), or the name the member said. None: a blank page."),
         company_id: z.string().optional().describe("The company's id on Merlin."),
@@ -596,7 +597,7 @@ export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): vo
     {
       title: "Proposal templates",
       description:
-        "Merlin's proposal builder: the member's own templates (past proposals they uploaded), Merlin's templates from proposals that won, every block with what good looks like, common mistakes, its {{field}} keys and starter text, the fields to pull from a discovery call with their cue phrases, and answers to common objections. To draft one proposal, get_proposal_kit gives all of it for the chosen template in one call. Use the member's own call to write it in their client's language, paraphrased, never pasted. Building proposals is Close (the trial included): on another plan it refuses with the upgrade link, and the member's saved templates stay stored for when they upgrade.",
+        "Merlin's proposal builder: the member's own templates (past proposals they uploaded), Merlin's templates from proposals that won, every block with what good looks like, common mistakes, its {{field}} keys and starter text, the fields to pull from a discovery call with their cue phrases, and answers to common objections. To draft one proposal, get_proposal_kit gives all of it for the chosen template in one call. Use the member's own call to write it in their client's language, paraphrased, never pasted. Building proposals is Ultra (the trial included): on another plan it refuses with the upgrade link, and the member's saved templates stay stored for when they upgrade.",
       inputSchema: {},
       annotations: { title: "Proposal templates", ...READ },
     },
@@ -618,7 +619,7 @@ export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): vo
     {
       title: "Create or update a proposal",
       description:
-        "Save the proposal you drafted (usually from get_proposal_kit and the member's call) on Merlin, where the member edits it, and it is sent and signed. Without proposal_id it starts one: template_id from list_proposal_templates (or none for a blank page) and the company (company_id from search_companies, or company_name). fields fills the {{keys}} (\"goals.target\", \"pains\" with one item a line, \"pricing.monthlyFee\" like \"$12,000\"). blocks replaces the block list in order (block_id, and title and body when you write them; body may use {{keys}}). notes are lines from the call the member agreed to keep (key from the template's from_a_call list): paraphrase them, never paste the transcript, and never send the whole transcript. signer is the person who signs for the client: send it to them, not a go-between. pricing gives the client options to pick from instead of one price (1 to 3 options and up to 6 add-ons; they pick one on the proposal's page, see the total and sign that choice; send the whole set each time, null for one price again). link_days sets how long the signing link works once it is sent (14, 30, 60 or 90, or 0 for no end date). Saving after it was sent makes a new version and the old link stops working. Returns the proposal with its blanks, checklist and risk flags. Building proposals is Close (the trial included): on another plan it refuses with the upgrade link, and the member's saved templates stay stored for when they upgrade.",
+        "Save the proposal you drafted (usually from get_proposal_kit and the member's call) on Merlin, where the member edits it, and it is sent and signed. Without proposal_id it starts one: template_id from list_proposal_templates (or none for a blank page) and the company (company_id from search_companies, or company_name). fields fills the {{keys}} (\"goals.target\", \"pains\" with one item a line, \"pricing.monthlyFee\" like \"$12,000\"). blocks replaces the block list in order (block_id, and title and body when you write them; body may use {{keys}}). notes are lines from the call the member agreed to keep (key from the template's from_a_call list): paraphrase them, never paste the transcript, and never send the whole transcript. signer is the person who signs for the client: send it to them, not a go-between. pricing gives the client options to pick from instead of one price (1 to 3 options and up to 6 add-ons; they pick one on the proposal's page, see the total and sign that choice; send the whole set each time, null for one price again). link_days sets how long the signing link works once it is sent (14, 30, 60 or 90, or 0 for no end date). Saving after it was sent makes a new version and the old link stops working. Returns the proposal with its blanks, checklist and risk flags. Building proposals is Ultra (the trial included): on another plan it refuses with the upgrade link, and the member's saved templates stay stored for when they upgrade.",
       inputSchema: {
         proposal_id: z.string().optional(),
         revision: z.number().int().optional().describe("The revision get_proposal returned. When the member changed the proposal on Merlin since, the save is refused: read it again with get_proposal and apply your change to what's there."),
@@ -651,7 +652,7 @@ export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): vo
           })
           .nullable()
           .optional()
-          .describe("Options for the client to pick from on the proposal's page (Close): 1 to 3 options, each named and priced, and up to 6 add-ons. They pick one, see the total and sign that choice. Send the whole set each time; null goes back to one price in the proposal's own words."),
+          .describe("Options for the client to pick from on the proposal's page (Ultra): 1 to 3 options, each named and priced, and up to 6 add-ons. They pick one, see the total and sign that choice. Send the whole set each time; null goes back to one price in the proposal's own words."),
         link_days: z.number().optional().describe("How long the signing link works once sent: 14, 30 (the default), 60 or 90 days, or 0 for no end date."),
       },
       annotations: { title: "Create or update a proposal", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
@@ -671,7 +672,7 @@ export function registerProposalTools(server: McpServer, ctx: Ctx, run: Run): vo
         signer_title: z.string().optional(),
         message: z.string().optional().describe("A short note above the link in the email, in the member's words."),
         link_days: z.number().optional().describe("How long the link works: 14, 30, 60 or 90 days, or 0 for no end date. Without it, what the proposal has (30 unless set)."),
-        my_signature: z.enum(["now", "after", "none"]).optional().describe("The member's own signature (Close): now (their saved signature goes on as it is sent), after (they countersign on Merlin once the client signed), or none."),
+        my_signature: z.enum(["now", "after", "none"]).optional().describe("The member's own signature (Ultra): now (their saved signature goes on as it is sent), after (they countersign on Merlin once the client signed), or none."),
         confirm: z.boolean().optional(),
       },
       annotations: { title: "Send a proposal for signature", readOnlyHint: false, destructiveHint: true, openWorldHint: true },

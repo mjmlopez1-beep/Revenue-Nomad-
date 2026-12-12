@@ -113,7 +113,7 @@ import { healthStats } from "./health";
 import { freshness, usageFunnel, type Freshness } from "./funnel";
 import { readVisits } from "./visits";
 import {
-  ENDING_DAYS, SUMMARY_DAYS, canClose, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
+  ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
 import { aiPackReady, closeReady, surveyCode } from "./billing/stripe";
@@ -1436,7 +1436,7 @@ export async function loadState(): Promise<State> {
     // Close arrived: anyone already on paid Pro stays on Pro, with Close until their next renewal (grandfatherClose). Once.
     if (!s.flags.closeTier) {
       const n = s.billing ? grandfatherClose(s.billing, Date.now()) : 0;
-      if (n) console.log(`Kept ${n} paid Pro member${n === 1 ? "" : "s"} on Pro, with Close until their next renewal.`);
+      if (n) console.log(`Kept ${n} paid Pro member${n === 1 ? "" : "s"} on Pro, with Ultra until their next renewal.`);
       s.flags.closeTier = true;
     }
     // Target arrived (lib/pipeline.ts): peers' leads stored at Sent though nothing went out from the member yet move there. Once; every other deal stays.
@@ -10121,7 +10121,7 @@ export async function perform(
           }
           // "Sent with Merlin" on what they send clients (lib/sentWith.ts): Close members can turn it off.
           if (typeof a.sentWith === "boolean") {
-            if (!a.sentWith && !closeNow(s, me.id)) throw new ActionError("Turning off Sent with Merlin is part of Close.");
+            if (!a.sentWith && !closeNow(s, me.id)) throw new ActionError(`Turning off Sent with Merlin is part of ${closeTierName()}.`);
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.sentWith) delete p.sentWithOff;
             else p.sentWithOff = true;

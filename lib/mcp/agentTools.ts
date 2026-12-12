@@ -13,6 +13,7 @@
 import { COMPANY_SAY, EARN_CAP_SAY, FIND_SAY, creditsSay } from "../priceWords";
 import { TRIAL_OPENS_DAILY } from "../tableFields";
 import { agentPlans } from "@/lib/billing/rules";
+import { closeTierName } from "../billing/rules";
 
 export type AgentGroup = "read" | "add" | "spend" | "send";
 export type AgentCost = "free" | "earn" | "earn5" | "close" | "c1" | "c2";
@@ -162,7 +163,7 @@ export function offWords(key: string, page: string): string {
 }
 
 /** The cost as the page's pill says it. */
-export const COST_WORDS: Record<AgentCost, string> = { free: "Free", earn: "Earns 1 credit", earn5: "Earns 5 credits", close: "Close plan", c1: creditsSay(1), c2: COMPANY_SAY };
+export const COST_WORDS: Record<AgentCost, string> = { free: "Free", earn: "Earns 1 credit", earn5: "Earns 5 credits", get close() { return `${closeTierName()} plan`; }, c1: creditsSay(1), c2: COMPANY_SAY };
 /** The second line under the cost. */
 export function askWords(t: AgentTool): string {
   if (t.cost === "c2") return `Asks first. Free in the trial, ${TRIAL_OPENS_DAILY} a day; open already on ${agentPlans()}`;

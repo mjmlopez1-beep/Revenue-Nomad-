@@ -149,9 +149,9 @@ export function ChangeItPanel({
     return (
       <section className="ci-card" aria-label="Change it">
         {head}
-        <p className="ci-note">Changing it by asking is on Close. You can edit any section directly.</p>
+        <p className="ci-note">Changing it by asking is on Ultra. You can edit any section directly.</p>
         <button type="button" className="btn btn-sm" onClick={() => openPlans("proposals")}>
-          See the Close plan
+          See the Ultra plan
         </button>
       </section>
     );

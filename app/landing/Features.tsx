@@ -353,7 +353,7 @@ export function features(live: Live = OFF): Feature[] {
   // What is shown now (lib/soon.ts planShow): Close hidden (Pro sends the contract), Proposals and Evidence Bank "Coming soon".
   const { closeHidden: hidden, soon } = planShow();
   const props = soon.includes("proposals");
-  const where = hidden ? "On Pro" : "On the Close plan";
+  const where = hidden ? "On Pro" : "On the Ultra plan";
   return [
     {
       key: "ball",

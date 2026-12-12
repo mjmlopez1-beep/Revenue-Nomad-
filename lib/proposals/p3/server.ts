@@ -286,7 +286,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const callFigures = figuresIn(call);
   const allowed = new Set(callFigures);
   let ai = a.manual === true ? ("off" as AiState) : aiStateOf(s, me.id, nowMs, true);
-  let why = a.manual === true ? "You chose to write this one yourself." : ai === "off" ? "Merlin is off for drafting today." : ai === "plan" ? "Drafting with Merlin is on Close." : ai === "used" ? `${newProposalGate(s, me.id, nowMs) ?? "Merlin has done a lot of drafting for you this month."} This one is a manual outline.` : "";
+  let why = a.manual === true ? "You chose to write this one yourself." : ai === "off" ? "Merlin is off for drafting today." : ai === "plan" ? "Drafting with Merlin is on Ultra." : ai === "used" ? `${newProposalGate(s, me.id, nowMs) ?? "Merlin has done a lot of drafting for you this month."} This one is a manual outline.` : "";
   if (ai === "consent") {
     await aiGate(token, s, me.id, a.agree, nowMs);
     ai = "on";

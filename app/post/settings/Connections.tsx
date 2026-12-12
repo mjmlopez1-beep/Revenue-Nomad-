@@ -657,7 +657,7 @@ function GranolaDetail({ row, status, flash }: { row: ConnRow; status: GranolaSt
         rows={
           status.connected
             ? [[oauth ? "Access" : "Key", oauth ? "Your Granola account, kept sealed" : status.last4 ? `Ends ${status.last4}, kept sealed` : "Kept sealed"], ["Part of", closeTierName()]]
-            : [["Without it", "Paste a transcript instead"], ["Part of", closeTierName() === "Pro" ? (onTrial ? "Pro, yours on the trial" : "Pro") : onTrial ? "Close, yours on the trial" : "Close"]]
+            : [["Without it", "Paste a transcript instead"], ["Part of", closeTierName() === "Pro" ? (onTrial ? "Pro, yours on the trial" : "Pro") : onTrial ? "Ultra, yours on the trial" : "Ultra"]]
         }
       />
       <FeedsBox row={row} />

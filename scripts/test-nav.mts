@@ -183,7 +183,7 @@ async function main() {
   check("no Plan and billing while billing is off", !member.some((it) => it.key === "billing"));
   check("no Your network while it is off", !member.some((it) => it.key === "network"));
   check("an admin gets Pilot metrics, in the foot", all.find((it) => it.key === "metrics")?.group === "foot");
-  check("the plan's line: the trial's days left", nm.planLine(trial) === "Close trial · 9 days left" && nm.planLine({ ...trial, trialEndsAt: null, trialDaysLeft: 1 }) === "Close trial · last day" && nm.planLine({ ...trial, name: "pro" }) === "Pro" && nm.planLine(undefined) === null);
+  check("the plan's line: the trial's days left", nm.planLine(trial) === "Ultra trial · 9 days left" && nm.planLine({ ...trial, trialEndsAt: null, trialDaysLeft: 1 }) === "Ultra trial · last day" && nm.planLine({ ...trial, name: "pro" }) === "Pro" && nm.planLine(undefined) === null);
 
   // Exactly one item on, the right one.
   const on = (x: Partial<NavInput>) => nm.navItems(input({ admin: true, plan: trial, network: true, ...x })).filter((it) => it.current).map((it) => it.key);
@@ -424,8 +424,8 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
   // Pills, counts and the ember.
   const noClose = nm.navItems2(in2({ close: false })).find((it) => it.key === "evidence");
   const withClose = nm.navItems2(in2({ close: true })).find((it) => it.key === "evidence");
-  check("Evidence Bank without Close: the plan's pill, and it opens the upgrade", noClose?.pill?.kind === "plan" && noClose.pill.text === "Close" && !!noClose.gated, noClose);
-  check("Evidence Bank with Close: New", withClose?.pill?.kind === "new" && !withClose.gated);
+  check("Evidence Bank without Close: the plan's pill, and it opens the upgrade", noClose?.pill?.kind === "plan" && noClose.pill.text === "Ultra" && !!noClose.gated, noClose);
+  check("Evidence Bank with Ultra: New", withClose?.pill?.kind === "new" && !withClose.gated);
   check("Contracts says New, Alerts and workflows Beta", all.find((it) => it.key === "contracts")?.pill?.kind === "new" && all.find((it) => it.key === "alerts")?.pill?.text === "Beta");
   const hot = nm.navItems2(in2({ hiringHot: true })).find((it) => it.key === "hiring");
   const quiet = nm.navItems2(in2({ hiringHot: false })).find((it) => it.key === "hiring");

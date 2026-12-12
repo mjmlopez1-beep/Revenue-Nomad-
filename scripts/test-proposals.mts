@@ -335,7 +335,7 @@ async function main() {
   check("after the trial: building is off, no template opens (his own neither), no sending", fv.canBuild === false && fv.templatesOpen.length === 0 && fv.templates.every((t) => !t.open) && fv.canSend === false, fv.templates);
   check("  what he made is kept: the proposal and his saved template are still listed", fv.proposals.some((x) => x.id === fp.id) && fv.templates.some((t) => t.id === fredMine.id && t.mine));
   const blank = await S.createProposal(FRE, { companyName: "Wrenfield Dairy" }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
-  check("after the trial: a new blank proposal is Close's, with the price and the upgrade link", !!blank && blank.status === 403 && blank.message === S.CLOSE_BUILD && /Close: \$79 a month/.test(blank.message) && /p=billing/.test(blank.upgrade ?? ""), blank?.message);
+  check("after the trial: a new blank proposal is Ultra's, with the price and the upgrade link", !!blank && blank.status === 403 && blank.message === S.CLOSE_BUILD && /Ultra: \$79 a month/.test(blank.message) && /p=billing/.test(blank.upgrade ?? ""), blank?.message);
   check("  from Merlin's templates too", (await refused(S.createProposal(FRE, { templateId: "sprint-90" }, BASE))) === S.CLOSE_BUILD && (await refused(S.createProposal(FRE, { templateId: L.FREE_TEMPLATE }, BASE))) === S.CLOSE_BUILD);
   check("  and from his own saved template", (await refused(S.createProposal(FRE, { templateId: fredMine.id }, BASE))) === S.CLOSE_BUILD);
   check("  no edit, no copy", (await refused(S.updateProposal(FRE, fp.id, { title: "Changed" }, BASE))) === S.CLOSE_BUILD && (await refused(S.duplicateProposal(FRE, fp.id, BASE))) === S.CLOSE_BUILD);
@@ -344,7 +344,7 @@ async function main() {
   check("  the kit refuses too", (await refused(import("../lib/proposals/kit").then((K0) => K0.proposalKit(FRE, { templateId: fredMine.id })))) === S.CLOSE_BUILD);
   check("  his template is not deleted: it is still stored", (await T.loadState()).myTemplates?.mem_fre?.some((t) => t.id === fredMine.id) === true);
   const fsend = await S.sendProposal(FRE, fp.id, { signer: { name: "Rhea Wren", email: "rhea@wrenfield.example" } }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
-  check("Free: sending is Close's, said plainly with the price, with the upgrade link", !!fsend && fsend.status === 403 && /Sending for signature is on Close: \$79 a month, or \$790 a year/.test(fsend.message) && /p=billing/.test(fsend.upgrade ?? ""), fsend?.message);
+  check("Free: sending is Ultra's, said plainly with the price, with the upgrade link", !!fsend && fsend.status === 403 && /Sending for signature is on Ultra: \$79 a month, or \$790 a year/.test(fsend.message) && /p=billing/.test(fsend.upgrade ?? ""), fsend?.message);
   check("Trial: every template and sending", (await S.listProposals(PAT, BASE)).canSend && (await S.listProposals(PAT, BASE)).templatesOpen.length === 7);
 
   /* ================= privacy ================= */
@@ -608,7 +608,7 @@ async function main() {
   const lib = await C.listProposalTemplates(ctx);
   check("list_proposal_templates: templates, blocks with guidance and fields, what to pull from a call", (lib.templates as unknown[]).length === 7 && (lib.blocks as { fields: unknown[] }[]).every((b) => Array.isArray(b.fields)) && (lib.from_a_call as { cues: string[] }[]).every((x) => x.cues.length > 0) && /person who signs/.test(String(lib.about)));
   const flist = await C.listProposalTemplates(fctx);
-  check("list_proposal_templates after the trial: building is Close's, with the link, and his saved template is counted as kept, not opened", flist.can_build === false && String(flist.plan).startsWith(S.CLOSE_BUILD) && /p=billing/.test(String(flist.plan)) && flist.your_templates_kept === 1 && !("templates" in flist) && !JSON.stringify(flist).includes("$5,000"), flist);
+  check("list_proposal_templates after the trial: building is Ultra's, with the link, and his saved template is counted as kept, not opened", flist.can_build === false && String(flist.plan).startsWith(S.CLOSE_BUILD) && /p=billing/.test(String(flist.plan)) && flist.your_templates_kept === 1 && !("templates" in flist) && !JSON.stringify(flist).includes("$5,000"), flist);
   const made = await C.createOrUpdateProposal(ctx, {
     template_id: "sprint-90",
     company_id: ACME,
@@ -640,8 +640,8 @@ async function main() {
   check("create_or_update_proposal after the trial: a new one refused with the upgrade link", (await refused(C.createOrUpdateProposal(fctx, { template_id: L.FREE_TEMPLATE, company_name: "Wrenfield Dairy" })))?.startsWith(S.CLOSE_BUILD) === true);
   const fredPid = (await S.listProposals(FRE, BASE)).proposals[0].id;
   check("  an edit to the one from his trial refused too", (await refused(C.createOrUpdateProposal(fctx, { proposal_id: fredPid, title: "New title" })))?.startsWith(S.CLOSE_BUILD) === true);
-  check("  from his own template neither", (await refused(C.createOrUpdateProposal(fctx, { template_id: (await S.listProposals(FRE, BASE)).templates.find((t) => t.mine)!.id, company_name: "X" })))?.includes("Close") === true);
-  check("Free through Claude: sending is Close's", /Sending for signature is on Close/.test((await refused(C.sendForSignature(fctx, { proposal_id: fredPid, signer_name: "Rhea Wren", signer_email: "rhea@wrenfield.example", confirm: true }))) ?? ""));
+  check("  from his own template neither", (await refused(C.createOrUpdateProposal(fctx, { template_id: (await S.listProposals(FRE, BASE)).templates.find((t) => t.mine)!.id, company_name: "X" })))?.includes("Ultra") === true);
+  check("Free through Claude: sending is Ultra's", /Sending for signature is on Ultra/.test((await refused(C.sendForSignature(fctx, { proposal_id: fredPid, signer_name: "Rhea Wren", signer_email: "rhea@wrenfield.example", confirm: true }))) ?? ""));
 
   /* ================= the pipeline, on its own ================= */
   console.log("\nthe pipeline hook, on its own");
@@ -875,7 +875,7 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_oth = { ...othWas, trialEndsAt: new Date(Date.now() - DAY).toISOString(), proUntil, tier: "pro" } as typeof othWas));
   const plainPro = await refused(D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: true }, BASE));
   const ppView = await T.buildView(OTH);
-  check("plain Pro: drafting with Merlin is Close's, and no proposal count", plainPro === D.AI_PLAN && /Close/.test(D.AI_PLAN) && (await S.listProposals(OTH, BASE)).ai === "plan" && ppView.me?.plan?.name === "pro" && !ppView.me.plan.ai && !(await S.listProposals(OTH, BASE)).proposalsLeft, plainPro);
+  check("plain Pro: drafting with Merlin is Ultra's, and no proposal count", plainPro === D.AI_PLAN && /Ultra/.test(D.AI_PLAN) && (await S.listProposals(OTH, BASE)).ai === "plan" && ppView.me?.plan?.name === "pro" && !ppView.me.plan.ai && !(await S.listProposals(OTH, BASE)).proposalsLeft, plainPro);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_oth = { ...st.billing!.members.mem_oth, tier: "close" } as typeof othWas));
   const pcView = await T.buildView(OTH);
   check("Close: 15 new proposals a month, the count and the pack", (await S.listProposals(OTH, BASE)).ai === "on" && pcView.me?.plan?.ai?.of === 15 && pcView.me.plan.ai.trial === false && pcView.me.plan.ai.canAddPack === true && pcView.me.plan.ai.resetsOn !== null);
@@ -993,7 +993,7 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_fre = { ...fredBack, proUntil: new Date(Date.now() + 30 * DAY).toISOString(), paidSince: new Date().toISOString(), tier: "close" } as typeof fredBack));
   const fv2 = await S.listProposals(FRE, BASE);
   const fredT = fv2.templates.find((t) => t.mine)!;
-  check("on Close his saved template is back and open, and he builds from it", fv2.canBuild && fredT.open && (await S.createProposal(FRE, { templateId: fredT.id, companyName: "Wrenfield Dairy" }, BASE)).blocks.some((b) => /\{\{pricing\.monthlyFee\}\} a month for advice/.test(b.body)));
+  check("on Ultra his saved template is back and open, and he builds from it", fv2.canBuild && fredT.open && (await S.createProposal(FRE, { templateId: fredT.id, companyName: "Wrenfield Dairy" }, BASE)).blocks.some((b) => /\{\{pricing\.monthlyFee\}\} a month for advice/.test(b.body)));
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_fre = fredBack));
   check("another member can't use or see it", (await refused(S.createProposal(OTH, { templateId: mt.id, companyName: "X" }, BASE)))?.includes("isn't there") && !(await S.listProposals(OTH, BASE)).templates.some((x) => x.mine));
   check("nor delete it", (await refused(MN.deleteTemplate(OTH, mt.id)))?.includes("isn't there"));

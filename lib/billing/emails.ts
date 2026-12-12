@@ -130,14 +130,14 @@ const storyOf = (w: PlanWords = {}) => (closeHidden() ? PRO_STORY_PRO : w.soon ?
 
 /** Monthly first (owner decision 2026-11-30), then yearly. `rateLine`: "Less than an hour of your time a month." when their rate says so. A beta member's price follows. */
 const priceWords = (rateLine: string | null, w: PlanWords = {}) =>
-  `Pro is $${PRICES.month} a month, or $${PRICES.year} a year, which is 2 months free.${closeHidden() ? "" : ` Close, ${closeWhat(w)}, is $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year.`}${w.beta ? ` ${betaSay()}` : ""}${rateLine ? ` ${rateLine}` : ""}`;
+  `Pro is $${PRICES.month} a month, or $${PRICES.year} a year, which is 2 months free.${closeHidden() ? "" : ` Ultra, ${closeWhat(w)}, is $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year.`}${w.beta ? ` ${betaSay()}` : ""}${rateLine ? ` ${rateLine}` : ""}`;
 
 /** What to keep, in the trial-ending emails: Pro by default, Close for an active Close user (lib/billing/rules.ts keepTier). */
 const keepLine = (keep: Tier | undefined, w: PlanWords = {}) =>
   keep === "close"
     ? w.soon
-      ? `After it ends you're on Free, unless you ${keepVerb("close")}. You've been sending contracts for signature in Merlin: Close keeps them going, with everything in Pro.`
-      : `After it ends you're on Free, unless you ${keepVerb("close")}. You've been building proposals in Merlin: Close keeps them going, drafted from your call, sent and signed, with everything in Pro.`
+      ? `After it ends you're on Free, unless you ${keepVerb("close")}. You've been sending contracts for signature in Merlin: Ultra keeps them going, with everything in Pro.`
+      : `After it ends you're on Free, unless you ${keepVerb("close")}. You've been building proposals in Merlin: Ultra keeps them going, drafted from your call, sent and signed, with everything in Pro.`
     : `After it ends you're on Free, unless you ${keepVerb("pro")}. Pro is how you win the client: ${lowerFirst(storyOf(w))}`;
 
 /** The trial ends in `days` days (3, or 1 on the last day). `keep`: the plan it names (Pro unless they used Close for real). */
@@ -246,11 +246,11 @@ export function paymentFailedEmail(o: { first: string; link: string; tier?: Tier
 export function closeEndingEmail(o: { first: string; days: number; endsOn: string; link: string }) {
   const first = oneLine(o.first).slice(0, 40) || "there";
   const when = o.days <= 1 ? "tomorrow" : `in ${o.days} days`;
-  const subject = o.days <= 1 ? "Close stops tomorrow on your Pro plan" : `Close stops in ${o.days} days on your Pro plan`;
+  const subject = o.days <= 1 ? "Ultra stops tomorrow on your Pro plan" : `Ultra stops in ${o.days} days on your Pro plan`;
   const link = oneLine(o.link);
   const lead = `Your ${TRIAL_NAME} ends ${when}, on ${o.endsOn}. You're on Pro, so then ${CLOSE_STOPS}.`;
-  const offer = `To keep them, upgrade to Close: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year, on the plan you have. Nothing else changes.`;
+  const offer = `To keep them, upgrade to Ultra: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year, on the plan you have. Nothing else changes.`;
   const text = [`Hi ${first},`, "", lead, "", offer, "", link, "", "--", WHY].join("\n");
-  const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(subject)), mailP(escHtml(lead)), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, "Upgrade to Close", "margin:0 0 8px")], link);
+  const html = shell(subject, lead, [mailP(`Hi ${escHtml(first)},`), mailH(escHtml(subject)), mailP(escHtml(lead)), mailP(escHtml(offer), "margin-bottom:24px;"), mailButton(link, "Upgrade to Ultra", "margin:0 0 8px")], link);
   return { subject, text, html };
 }
