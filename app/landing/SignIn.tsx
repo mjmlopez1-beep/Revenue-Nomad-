@@ -1,10 +1,12 @@
 "use client";
 
 /**
- * Sign-in panel. With an email provider on, it leads with a one-time link by email (and the
- * 6-digit code from that email, for opening Merlin on another device); pasting the link from
- * that email is the second way in (a bare code pasted there goes with the email typed above, or
- * asks for it). Without email, pasting a personal link or its code is the only way.
+ * Sign-in panel. With an email provider on, it is one step at a time (tester, 2026-12-12: the email box, the send
+ * button and the code box all at once, and "link" said where the box takes a code): first the email and "Email me a
+ * code", then the 6-digit code from that email. The email also carries a link that signs in where it is opened.
+ * Pasting that link is the quiet second way in (a bare code pasted there goes with the email typed, or asks for it).
+ * Without email, pasting a personal link or its code is the only way. Once a code or link is taken, the panel stays
+ * up saying "Signing you in" until the app is on screen: the public page never flashes in between.
  * A dialog on desktop, a bottom sheet on phones. It always says where to get a lost link:
  * the support address when the server sends one, otherwise the member who invited them.
  * Opening it adds a history entry, so the back gesture closes it instead of leaving the site.
@@ -22,8 +24,10 @@ const SIX = /^\d{6}$/;
 export const CODE_NEEDS_EMAIL = "Codes go in the box under your email. Type your email first.";
 /** The paste box's label and its toggle, with email on: the emailed link is what goes there. */
 export const PASTE_LABEL = "Paste the link from your email";
-/** The dialog's first line: both ways in, named before anything is sent (the code box shows from the start too). */
-export const SIGN_IN_SUB = "Merlin emails you a sign-in link and a 6-digit code. There is no password.";
+/** The dialog's first line, before anything is sent: what comes by email, and what to type. */
+export const SIGN_IN_SUB = "Merlin emails you a 6-digit code. There is no password.";
+/** Said once the code was asked for. The same words for an address on Merlin and one that isn't (privacy). */
+export const CODE_SENT = "If that email is on Merlin, a 6-digit code is on its way. It works once, for 15 minutes. Check spam if it doesn't show up.";
 
 export interface SignInProps {
   open: boolean;
@@ -53,13 +57,16 @@ function useBackCloses(open: boolean, onClose: () => void) {
   const close = useRef(onClose);
   close.current = onClose;
   const ours = useRef(false);
+  /** Signing in: the history entry comes off, but the panel stays up ("Signing you in") until the app replaces the page. */
+  const leaving = useRef(false);
   useEffect(() => {
     if (!open) return;
     window.history.pushState({ lpSignIn: 1 }, "");
     ours.current = true;
+    leaving.current = false;
     const onPop = () => {
       ours.current = false;
-      close.current();
+      if (!leaving.current) close.current();
     };
     window.addEventListener("popstate", onPop);
     return () => {
@@ -72,6 +79,7 @@ function useBackCloses(open: boolean, onClose: () => void) {
     new Promise<void>((done) => {
       if (!ours.current || !window.history.state?.lpSignIn) return done();
       ours.current = false;
+      leaving.current = true;
       const finish = () => {
         window.removeEventListener("popstate", finish);
         clearTimeout(t);
@@ -89,7 +97,7 @@ function LostLink({ support, emailOn }: { support: string | null; emailOn: boole
   if (support)
     return (
       <p className="lp-dialog-help">
-        Can&apos;t find your link? Email{" "}
+        {emailOn ? "No code from Merlin? Email" : "Can't find your link? Email"}{" "}
         {href ? (
           <a className="raw" href={href}>
             {support}
@@ -97,12 +105,12 @@ function LostLink({ support, emailOn }: { support: string | null; emailOn: boole
         ) : (
           <span className="raw">{support}</span>
         )}{" "}
-        for a new one.
+        {emailOn ? "for help." : "for a new one."}
       </p>
     );
   return (
     <p className="lp-dialog-help">
-      {emailOn ? "No email from Merlin? Check spam, then send it again." : "Can't find your link? Ask the member who invited you to send your link again."}
+      {emailOn ? "No code from Merlin? Check spam, then send it again." : "Can't find your link? Ask the member who invited you to send your link again."}
     </p>
   );
 }
@@ -112,7 +120,11 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   const [codeErr, setCodeErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [mail, setMail] = useState("");
+  /** "sent": the code step is on screen (just sent, or the member already had a code: `justSent` false). */
   const [mailState, setMailState] = useState<"idle" | "busy" | "sent">("idle");
+  const [justSent, setJustSent] = useState(false);
+  /** A code or link was taken: "Signing you in" until the app is on screen. */
+  const [entering, setEntering] = useState(false);
   const [mailErr, setMailErr] = useState<string | null>(null);
   /** The 6-digit code from the sign-in email, for opening Merlin on another device. */
   const [digits, setDigits] = useState("");
@@ -128,8 +140,10 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   const leave = useBackCloses(open, onClose);
   // Waiting on the emailed link: signs this browser in once it is opened here, or approved from another device (linkWait.ts).
   useLinkWait(open && emailOn && mailState === "sent", async () => {
+    setEntering(true);
     await leave();
     await onSignedIn();
+    setEntering(false);
   });
 
   useEffect(() => {
@@ -188,8 +202,10 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
       setCodeErr(signInFailText(r.error, "pasted"));
       return;
     }
+    setEntering(true);
     await leave();
     await onSignedIn();
+    setEntering(false);
     setBusy(false);
   };
 
@@ -211,6 +227,21 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
       return;
     }
     setMailState("sent");
+    setJustSent(true);
+    setTimeout(() => digitsRef.current?.focus(), 30);
+  };
+
+  /** "Already have a code?": the code step for the email typed, with nothing sent. */
+  const haveCode = () => {
+    const v = mail.trim();
+    if (!EMAIL_RE.test(v)) {
+      setMailErr(v ? "That doesn't look like an email address. Check it for a typo." : "Type the email the code went to first.");
+      setTimeout(() => inputRef.current?.focus(), 30);
+      return;
+    }
+    setMailErr(null);
+    setMailState("sent");
+    setJustSent(false);
     setTimeout(() => digitsRef.current?.focus(), 30);
   };
 
@@ -223,7 +254,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
       return;
     }
     if (!mail.trim()) {
-      setDigitsErr("Type your email above first. The code works with the email it went to.");
+      setDigitsErr("Type your email first. The code works with the email it went to.");
       return;
     }
     setDigitsBusy(true);
@@ -234,12 +265,14 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
       setDigitsErr(r.error);
       return;
     }
+    setEntering(true);
     await leave();
     await onSignedIn();
+    setEntering(false);
     setDigitsBusy(false);
   };
 
-  /** The 6-digit code box: shown from the start, under the email (the code goes with the email it was sent to). */
+  /** The 6-digit code box: the second step, once the code was asked for (the code goes with the email it was sent to). */
   const codeField = (label: string) => (
     <>
               <label className="lp-field-label" htmlFor={`${id}-digits`}>
@@ -264,7 +297,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                   aria-describedby={digitsErr ? `${id}-digits-err` : undefined}
                 />
                 <button type="submit" className="btn btn-pine lp-dialog-btn" disabled={digitsBusy} aria-busy={digitsBusy}>
-                  {digitsBusy ? "Signing in" : "Sign in"}
+                  {entering ? "Signing you in" : digitsBusy ? "Checking" : "Sign in"}
                 </button>
               </div>
               {digitsErr ? (
@@ -290,34 +323,42 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
             <IconX />
           </button>
         </div>
-        {note ? (
+        {entering ? (
+          <p className="lp-dialog-ok lp-dialog-entering" role="status" aria-live="polite">
+            <span className="lp-spin" aria-hidden />
+            Signing you in. Your Merlin opens in a moment.
+          </p>
+        ) : note ? (
           <p className={`lp-dialog-note${noteTone === "error" ? " lp-dialog-note-err" : ""}`} role={noteTone === "error" ? "alert" : undefined}>
             {note}
           </p>
-        ) : (
+        ) : emailOn && mailState === "sent" ? null : (
           <p className="lp-dialog-sub">
             {emailOn ? SIGN_IN_SUB : "Paste your personal link, or the code at the end of it. There is no password."}
           </p>
         )}
 
-        {/* With email on, the email link comes first. Pasting a link or code is the second way in. */}
+        {/* With email on: step 1 the email, step 2 the code from it. Pasting the link from that email is the quiet second way in. */}
         {emailOn &&
           (mailState === "sent" ? (
-            <form onSubmit={signInWithCode} noValidate className="lp-dialog-form">
+            <form onSubmit={signInWithCode} noValidate className="lp-dialog-form lp-dialog-code">
               {/* Once something went wrong, the error is the message: the green note goes. */}
-              {digitsErr || codeErr ? null : (
+              {digitsErr || codeErr || entering ? null : justSent ? (
                 <p className="lp-dialog-ok" role="status">
-                  If that email is on Merlin, a link is on its way. It works once, for 15 minutes. Check spam if it doesn&apos;t show up.
+                  {CODE_SENT}
                 </p>
-              )}
-              {codeField("Or type the 6-digit code from the email")}
+              ) : null}
+              {codeField(justSent ? "Type the 6-digit code from the email" : `The 6-digit code Merlin sent to ${mail.trim()}`)}
               <button
                 type="button"
                 className="lp-linkbtn"
+                disabled={entering}
                 onClick={() => {
                   setMailState("idle");
+                  setJustSent(false);
                   setDigits("");
                   setDigitsErr(null);
+                  setTimeout(() => inputRef.current?.focus(), 30);
                 }}
               >
                 Use a different email
@@ -326,7 +367,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
           ) : (
             <form onSubmit={emailLink} noValidate className="lp-dialog-form">
               <label className="lp-field-label" htmlFor={`${id}-mail`}>
-                Email me a sign-in link
+                Your email
               </label>
               <div className="lp-dialog-row">
                 <input
@@ -346,7 +387,7 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                   aria-describedby={mailErr ? `${id}-mail-err` : undefined}
                 />
                 <button type="submit" className="btn btn-pine lp-dialog-btn" disabled={mailState === "busy"} aria-busy={mailState === "busy"}>
-                  {mailState === "busy" ? "Sending" : "Email me a sign-in link"}
+                  {mailState === "busy" ? "Sending" : "Email me a code"}
                 </button>
               </div>
               {mailErr ? (
@@ -354,13 +395,11 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
                   {mailErr}
                 </p>
               ) : null}
+              <button type="button" className="lp-linkbtn lp-have-code" onClick={haveCode}>
+                Already have a code?
+              </button>
             </form>
           ))}
-        {emailOn && mailState !== "sent" ? (
-          <form onSubmit={signInWithCode} noValidate className="lp-dialog-form lp-dialog-code">
-            {codeField("Have a code? Type the 6 digits from the email")}
-          </form>
-        ) : null}
 
         {emailOn && !pasteOpen ? (
           <>

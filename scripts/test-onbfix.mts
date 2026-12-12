@@ -105,6 +105,17 @@ async function main() {
     check("R1. ...and the company still reads by its facts, never its name", again[0]?.name === null && again[0]?.website === null, again);
     check("R1. ...and the member is told why", picked.ok && /The company opens for you once another member confirms it, or an admin checks it\./.test(String((picked.r as { message?: string })?.message ?? JSON.stringify(picked.r))), picked);
   }
+  // Second-account test, 2026-12-12: in set-up, with billing live and the trial about to start, the field names the
+  // companies on file (the trial's view names them a minute later), never their website. Billing off: still described.
+  {
+    const BILL = { RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_made_up", STRIPE_WEBHOOK_SECRET: "whsec_made_up", STRIPE_PRICE_MONTH: "price_m", STRIPE_PRICE_YEAR: "price_y" };
+    Object.assign(process.env, BILL);
+    const named = await T.companyMatches(TOK, "twinpeak");
+    for (const k of Object.keys(BILL)) delete process.env[k];
+    check("1b. set-up before the trial: a partial name suggests companies on file by name, no website", named.length === 2 && named.every((m) => !!m.name && /twinpeak/i.test(m.name) && m.website === null), named);
+    const off = await T.companyMatches(TOK, "twinpeak");
+    check("1b. ...and with billing off (no trial ahead) they are described, never named", off.every((m) => m.name === null), off);
+  }
   check("1. the exact name in any case is the company on file", (await add("HARBORLINE PAY")).ok && (await coCount()) === before);
   check("1. a website with www, any case, is the company on file", (await add("WWW.Copperleaf.example")).ok && (await coCount()) === before);
   check("1. a website with https and a path is the company on file", (await add("Twinpeak", { website: "https://www.twinpeak.example/about" })).ok && (await coCount()) === before);
@@ -228,8 +239,12 @@ async function main() {
 
   /* ---------- 6. sign-in ---------- */
   const signIn = src("app/landing/SignIn.tsx");
-  check('6. the dialog says "Merlin emails you a sign-in link and a 6-digit code."', /SIGN_IN_SUB = "Merlin emails you a sign-in link and a 6-digit code\. There is no password\."/.test(signIn) && /emailOn \? SIGN_IN_SUB/.test(signIn));
-  check("6. the code box shows on the first view, before any link is sent", /emailOn && mailState !== "sent" \? \(\s*<form onSubmit=\{signInWithCode\}/.test(signIn) && /codeField\("Have a code\? Type the 6 digits from the email"\)/.test(signIn));
+  // One step at a time (tester, 2026-12-12): the email first, then the code; "code" said throughout, never "link" for the box.
+  check('6. the dialog says "Merlin emails you a 6-digit code."', /SIGN_IN_SUB = "Merlin emails you a 6-digit code\. There is no password\."/.test(signIn) && /emailOn \? SIGN_IN_SUB/.test(signIn));
+  check("6. step 1 is the email and Email me a code, with no code box beside it", /mailState === "sent" \? \(\s*<form onSubmit=\{signInWithCode\}/.test(signIn) && />\s*Your email\s*</.test(signIn) && /"Email me a code"/.test(signIn) && !/mailState !== "sent" \? \(\s*<form onSubmit=\{signInWithCode\}/.test(signIn));
+  check("6. a member who already has a code reaches the code box from step 1", /Already have a code\?/.test(signIn) && /const haveCode = \(\) =>/.test(signIn));
+  check('6. sent: the privacy-safe words, and they say "code"', /CODE_SENT = "If that email is on Merlin, a 6-digit code is on its way\./.test(signIn));
+  check("6. after the code, the panel says Signing you in until the app is on screen (no flash of the public page)", /if \(!leaving\.current\) close\.current\(\)/.test(signIn) && /Signing you in\. Your Merlin opens in a moment\./.test(signIn));
   check("6. the code box takes the phone's one-time code", /autoComplete="one-time-code"/.test(signIn) && /inputMode="numeric"/.test(signIn));
 }
 

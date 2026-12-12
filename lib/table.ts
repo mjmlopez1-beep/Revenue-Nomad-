@@ -1917,7 +1917,10 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   for (const c of seed.companies) if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: c.fields, name: displayCompanyName(c.fields.name ?? "") });
   for (const c of s.companies) {
     if (g.companies.has(c.id) || out.has(c.id)) continue;
-    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: displayCompanyName(c.name) };
+    // A name a member typed is shown as they typed it ("TEST - delete me" stays whole, never "TEST"): only a name read
+    // off a website or a scan has a tagline to drop (CLAUDE.md: when a member tells us about their own work, we take it).
+    const typed = c.by !== "scan" && c.by !== "review";
+    const node: CompanyNode = { id: c.id, seedFields: { name: c.name }, name: typed ? c.name.replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name) };
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
   }
@@ -4195,8 +4198,11 @@ export async function companyMatches(token: string | null, text: unknown): Promi
     if (rank >= 0) hits.push({ c, rank });
   }
   hits.sort((a, b) => a.rank - b.rank || a.c.name.length - b.c.name.length || a.c.name.localeCompare(b.c.name));
+  const named = matchNamesShown(s, me.id);
   return hits.slice(0, CO_MATCH_MAX).map(({ c, rank }) => {
-    const hidden = identityHidden(g, s, idx, tracks, me, c.id);
+    const locked = identityHidden(g, s, idx, tracks, me, c.id);
+    // A locked company is named here exactly where the member's view names it (the trial's shownName), never its website.
+    const hidden = locked && !named;
     return {
       // The whole name starts with what was typed ("quill" is Quill Analytics): the company field settles on it when it is the only one.
       starts: rank <= 1,
@@ -4204,11 +4210,25 @@ export async function companyMatches(token: string | null, text: unknown): Promi
       exact: rank === 0,
       id: pubId(c.id),
       name: hidden ? null : c.name,
-      website: hidden ? null : live(c, s, "website") ?? null,
+      website: locked ? null : live(c, s, "website") ?? null,
       industry: live(c, s, "industry") ?? null,
       employees: live(c, s, "employees") ?? null,
     };
   });
+}
+/**
+ * The company field names a locked company for this member (second-account test, 2026-12-12: "Add your best clients"
+ * offered only "Add it as you typed it" for real companies on file). True in the trial while it still opens companies
+ * today (the view names every company then, memberView's shownName), and in set-up before a trial that starts the moment
+ * set-up ends (startTrialIn): the same names the member sees a minute later. Never on Free after that, never a website.
+ */
+function matchNamesShown(s: State, memberId: string, nowMs = Date.now()): boolean {
+  if (!billingLive()) return false;
+  const access = accessFor(s, memberId, nowMs);
+  if (access === "trial") return trialOpensLeft(s, memberId, nowMs) > 0;
+  if (s.profiles[memberId]?.onboarded) return false;
+  if (s.members.find((m) => m.id === memberId)?.test?.plan === "free") return false;
+  return !!startTrial(planRec(s, memberId), nowMs);
 }
 /** A name as the company field compares it: lower case, letters and digits only, accents aside. */
 const foldName = (v: string) =>

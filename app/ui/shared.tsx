@@ -466,6 +466,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [drop],
   );
   const t = toast;
+  // The words read out go once the toast has gone (a moment later, so a screen reader has said them): no old toast's
+  // words stay in the page after it (tester 2026-12-12: "Added at Target" was still in the page pages later).
+  useEffect(() => {
+    if (t) return;
+    const id = window.setTimeout(() => setSaid(null), 1500);
+    return () => window.clearTimeout(id);
+  }, [t]);
   const stack = useRef<HTMLDivElement>(null);
   // Never over an open drawer's or sheet's buttons (audit 2026-12-04): while a toast is up, it moves to the first
   // free band if its place covers one (placeToasts), and looks again as drawers open and close.

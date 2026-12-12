@@ -14,6 +14,9 @@
  *   - A toast closes with its X, and goes when the member moves to another page.
  *   - "Your circle" is said once on the Fractionals page's Referrals.
  *   - Settings draws while the whole table is still on its way.
+ *   - The next round (qa12c): step 2 skipped then Finish on step 3 opens Home; Settings' picked ideal-client chips are
+ *     readable; a toast's words leave the page once it has gone; sign-in is one step at a time and says "code", and
+ *     after the code the panel says "Signing you in" until Home is on screen (never the public page in between).
  *
  * Skipped with a note when Playwright isn't there.
  */
@@ -164,6 +167,21 @@ try {
     }
   }
 
+  // ---- step 2 skipped, then Finish on step 3 ----
+  {
+    const { ctx, page, errors } = await open(390, await join());
+    await page.goto(srv.base + "/", { waitUntil: "networkidle" });
+    await btn(page, /Build your ideal client/i).click({ timeout: 20_000 });
+    await btn(page, /Answer the questions myself|step by step/i).click({ timeout: 10_000 });
+    await page.getByRole("radio", { name: /^Sales$/ }).first().click({ timeout: 10_000 });
+    await btn(page, /Next: the seats/i).click({ timeout: 10_000 });
+    await btn(page, /Skip this step/i).click({ timeout: 10_000 });
+    await btn(page, /Finish: open Home/i).click({ timeout: 10_000 });
+    ok('390: step 2 skipped, then "Finish: open Home" opens Home', await onHome(page));
+    ok("390: no page error on the skipped path", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+
   // ---- a refused first view finishes without it ----
   {
     const { ctx, page } = await open(390, await join());
@@ -281,6 +299,92 @@ try {
     await page.waitForTimeout(1500);
     const n = await page.evaluate(() => [...document.querySelectorAll("h1, h2, h3")].filter((e) => e.textContent?.trim() === "Your circle").length);
     ok('fractionals: "Your circle" is said once', n === 1, `${n} headings`);
+    await ctx.close();
+  }
+
+  // ---- Settings: the picked ideal-client chips are readable ----
+  {
+    const { ctx, page } = await open(390, srv.cookie);
+    await page.goto(srv.base + "/?p=settings", { waitUntil: "networkidle" });
+    await page.getByText(/^Ideal client$/).first().click({ timeout: 15_000 }).catch(() => null);
+    await page.waitForTimeout(1500);
+    // A string, so the bundler adds no helpers inside the page.
+    const low: { t: string; r: number }[] = await page.evaluate(`(() => {
+      const rgb = (c) => (c.match(/[\\d.]+/g) || []).map(Number);
+      const f = (x) => ((x /= 255) <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
+      const lum = (v) => 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]);
+      return [...document.querySelectorAll(".st-hunt .hunt-chip.chip-on, .st-hunt .hunt-chip[aria-pressed=true]")].map((e) => {
+        const a = lum(rgb(getComputedStyle(e).color));
+        const b = lum(rgb(getComputedStyle(e).backgroundColor));
+        return { t: (e.textContent || "").trim(), r: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+      });
+    })()`);
+    ok("settings: picked ideal-client chips are there to check", low.length > 0, "none found");
+    ok("settings: every picked ideal-client chip is readable (4.5:1 or more)", low.length > 0 && low.every((x) => x.r >= 4.5), JSON.stringify(low.filter((x) => x.r < 4.5)));
+    await ctx.close();
+  }
+
+  // ---- a toast's words leave the page once it has gone ----
+  {
+    const { ctx, page } = await open(390, srv.cookie);
+    await page.goto(srv.base + "/?p=pipeline", { waitUntil: "networkidle" });
+    await page.locator(".pl-card").first().click({ timeout: 15_000 }).catch(() => null);
+    await btn(page, /Snooze 3 days/i).click({ timeout: 10_000 }).catch(() => null);
+    const up = await page.locator(".toasts .toast").first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+    if (up) await page.locator(".toasts .toast-x").first().click();
+    const gone = up && (await page.waitForFunction(() => !document.querySelector(".toasts .toast") && !(document.querySelector("[data-toast-live]")?.textContent ?? "").trim(), null, { timeout: 4000 }).then(() => true, () => false));
+    ok("toast: once it is gone, its words are gone from the page too", gone, up ? "the live region still holds them" : "no toast came");
+    await ctx.close();
+  }
+
+  // ---- sign-in: one step at a time, "code", and no public page between the code and Home ----
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    // A member who has finished set-up (the made-up admin signs in by email too).
+    const email = await fetch(`${srv.base}/api/table?compact=1`, { headers: { cookie: `rn_table=${srv.cookie}` } })
+      .then((r) => r.json())
+      .then(async (v) => (v.packed ? (await import("../lib/viewWire.ts")).unpackView(v) : v).me?.email as string);
+    await page.goto(srv.base + "/", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /^Sign in$/ }).first().click({ timeout: 15_000 });
+    const dlg = page.locator(".lp-dialog");
+    await dlg.waitFor({ timeout: 10_000 });
+    const step1 = await dlg.innerText();
+    ok("sign-in: step 1 asks for the email alone (no code box yet)", (await dlg.locator("input[type=email]").count()) === 1 && (await dlg.locator(".lp-code-input").count()) === 0, step1.replace(/\s+/g, " "));
+    ok('sign-in: step 1 says "code", never "sign-in link"', /6-digit code/.test(step1) && /Email me a code/.test(step1) && !/sign-in link/i.test(step1), step1.replace(/\s+/g, " "));
+    const before = mails.length;
+    await dlg.locator("input[type=email]").fill(email);
+    await btn(page, /Email me a code/i).click();
+    await dlg.locator(".lp-code-input").waitFor({ timeout: 10_000 });
+    const step2 = await dlg.innerText();
+    ok("sign-in: step 2 is the code box, with the same words for any address", (await dlg.locator("input[type=email]").count()) === 0 && /If that email is on Merlin, a 6-digit code is on its way/.test(step2), step2.replace(/\s+/g, " "));
+    let code: string | null = null;
+    for (let i = 0; i < 40 && !code; i++) {
+      code = mails.slice(before).join("\n").match(/\\n(\d{6})\\n|\n(\d{6})\n|>(\d{6})</)?.slice(1).find(Boolean) ?? null;
+      if (!code) await page.waitForTimeout(250);
+    }
+    ok("sign-in: the email holds a 6-digit code", !!code);
+    if (code) {
+      // Hold the whole table so the time between the code and Home is long enough to see what is on screen.
+      await page.route("**/api/table?compact=1*", async (route) => {
+        await new Promise((r) => setTimeout(r, 2500));
+        await route.continue().catch(() => null);
+      });
+      await dlg.locator(".lp-code-input").fill(code);
+      await page.keyboard.press("Enter");
+      let landingSeen = false;
+      let signingSeen = false;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 20_000) {
+        const s = await page.evaluate(() => ({ dlg: !!document.querySelector(".lp-dialog"), signing: /Signing you in/.test(document.querySelector(".lp-dialog")?.textContent ?? ""), landing: !!document.querySelector(".lp-scrim, .mk-nav-signin, .lp-hero, .sk-hero") && !document.querySelector(".lp-dialog"), home: /Good (morning|afternoon|evening)|Your best move today|Your map/.test(document.querySelector("main")?.innerText ?? "") })).catch(() => null);
+        if (s?.signing) signingSeen = true;
+        if (s?.landing) landingSeen = true;
+        if (s?.home) break;
+        await page.waitForTimeout(80);
+      }
+      ok('sign-in: after the code the panel says "Signing you in"', signingSeen);
+      ok("sign-in: the public page never shows between the code and Home", !landingSeen);
+    }
     await ctx.close();
   }
 
