@@ -29,7 +29,7 @@
 import { NotForMe } from "../NotForMe";
 import { Avatar } from "../../ui/Avatar";
 import { evidenceLine, evidencePlan } from "@/lib/billing/rules";
-import { SOON_TAG } from "@/lib/soon";
+import { SOON_TAG, evidenceSoonNow } from "@/lib/soon";
 import { Count, countText } from "../loadState";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FractionalRec, Me } from "@/lib/tableTypes";
@@ -1372,7 +1372,7 @@ export function YourCard({ me, mine, first, peers, onClose, onKnow, phone }: { m
           )}
           {sw("hide", "Hide my name on my seats", !!me.nameHidden, me.nameHidden ? 'On. Seats read "A fractional (name hidden)".' : "Off. Your name shows on your seats.", () => void run("hide", { type: "settings", nameHidden: !me.nameHidden }))}
           {sw("leads", "Open to leads", me.leads !== false, me.leads !== false ? "On. A company referred to you opens free for you." : "Off. Nobody can refer you a company.", () => void run("leads", { type: "settings", leads: me.leads === false }))}
-          {close ? (
+          {close && !evidenceSoonNow() ? (
             sw(
               "ev",
               "Show evidence on my card",

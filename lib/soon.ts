@@ -108,3 +108,5 @@ export const SOON_STATUS = 403;
 
 /** Proposals is "Coming soon" in what is shown now (the app sets it from Me before it draws): every entry point into the builder hides. */
 export const proposalsSoonNow = (): boolean => planShow().soon.includes("proposals");
+/** Evidence Bank is "Coming soon" in what is shown now: every button and card that leads into it hides (tester report 2026-12-12). */
+export const evidenceSoonNow = (): boolean => planShow().soon.includes("evidence");

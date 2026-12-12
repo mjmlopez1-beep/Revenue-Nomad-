@@ -20,7 +20,7 @@
  * No private data and no network: a made-up seed and state in a temporary folder, removed at the end. Every
  * person in them is made up. Nothing reaches Stripe: fetch is replaced, and the keys are made-up test strings.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import Module, { register } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -421,6 +421,28 @@ async function main() {
     check("the landing's pricing leads with the monthly price", lp.indexOf("$59 a month") >= 0 && lp.indexOf("$59 a month") < lp.indexOf("$590 a year"));
     const src = (await import("node:fs")).readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
     check("the toggle starts on Monthly in the code, and nothing stores a yearly default", /useState<"year" \| "month">\("month"\)/.test(src) && !/store\.set\([^)]*interval|localStorage\.setItem\([^)]*interval/i.test(src));
+  }
+
+  /* ---------- 5b. nothing leads into a Coming soon page (tester report 2026-12-12) ---------- */
+  console.log("\nNo button leads into a Coming soon page");
+  {
+    const Tl = await import("../app/post/workbench/tools.ts");
+    const me = (keys: string[]) => ({ proOpens: null, plan: { name: "pro", tier: "close", canClose: true }, credits: 10, soon: { keys } }) as never;
+    const ctx = (keys: string[]) => ({ me: me(keys), network: true, close: true, people: { google: false, linkedin: 0, csv: 0 } }) as never;
+    const ids = (keys: string[]) => Tl.toolItems("companies" as never, ctx(keys)).map((x) => x.id);
+    check("the workbench offers Closest evidence while Evidence Bank is open", ids([]).includes("en-evidence"), ids([]));
+    check("and not while Evidence Bank is coming soon", !ids(["evidence"]).includes("en-evidence"), ids(["evidence"]));
+    check("Start a proposal is not offered while Proposals is coming soon", !ids(["proposals"]).includes("act-proposal"));
+    So.setPlanShow({ closeHidden: true, soon: ["proposals", "evidence"] });
+    check("evidenceSoonNow and proposalsSoonNow read what is shown", So.evidenceSoonNow() && So.proposalsSoonNow());
+    So.setPlanShow({ closeHidden: false, soon: [] });
+    check("and are off when nothing is soon", !So.evidenceSoonNow() && !So.proposalsSoonNow());
+    const rd = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
+    check("Rates' Use in a proposal hides while Proposals is coming soon", /!proposalsSoonNow\(\) && \(\s*<button[\s\S]{0,200}Use in a proposal/.test(rd("app/post/rates/RatesPage.tsx")));
+    check("a role's closest case hides while Evidence Bank is coming soon", /close && !evidenceSoonNow\(\) && <ClosestCase/.test(rd("app/post/hiring/RoleDrawer.tsx")));
+    check("the company page's evidence card hides too", /closeOn && !evidenceSoonNow\(\) && <EvidenceCard/.test(rd("app/post/company/CompanyPage.tsx")));
+    check("Fractionals' Choose one in Evidence Bank hides too", /close && !evidenceSoonNow\(\) \?/.test(rd("app/post/fractionals/FractionalsPage.tsx")));
+    check("the assistant's log links nowhere Coming soon", /planShow\(\)\.soon\.includes\(to\.page\) \? null : to/.test(rd("app/post/agent/AgentAccess.tsx")));
   }
 
   /* ---------- 6. emails ---------- */
