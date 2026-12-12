@@ -113,6 +113,7 @@ export function ConnectPanel({
   nextLabel = "Open your first company",
   autoPick,
   onStop,
+  onSource,
 }: {
   /** Getting started's step (the eyebrow "STEP 3 OF 6 · FREE · 2 MINUTES"), or null where it isn't a step. */
   step?: StepHead | null;
@@ -129,6 +130,8 @@ export function ConnectPanel({
   autoPick?: boolean;
   /** Nothing was picked, or the file failed: the switch goes back to off. */
   onStop?: (why?: string) => void;
+  /** The source shown now, each time the member picks another: the dialog around it titles itself by it. */
+  onSource?: (k: SourceKey) => void;
 }) {
   const { view: paths } = usePaths();
   const net = useNetwork();
@@ -145,7 +148,8 @@ export function ConnectPanel({
     read: g?.syncedAt ? fmtDay(g.syncedAt) : null,
   };
   // Google off on this Merlin: start on the LinkedIn file, which needs no Google.
-  const [src, setSrc] = useState<SourceKey>(start === "google" && net.off ? "linkedin" : start);
+  const [src, setSrcNow] = useState<SourceKey>(start === "google" && net.off ? "linkedin" : start);
+  const setSrc = (k: SourceKey) => (setSrcNow(k), onSource?.(k));
   const [added, setAdded] = useState<SourceKey | null>(null);
   const S = SOURCE_TEXT[src];
 
@@ -207,7 +211,7 @@ export function ConnectPanel({
         </div>
       </div>
       {src === "google" ? (
-        <GoogleAct google={google} />
+        <GoogleAct google={google} onCsv={() => setSrc("csv")} />
       ) : src === "linkedin" ? (
         <LinkedInAct paths={paths} autoPick={autoPick && src === start} onStop={src === start ? onStop : undefined} onAdded={(li) => (setAdded("linkedin"), toast(li ? linkedInInWords(li) : "Your LinkedIn file is in. Only you see it."))} />
       ) : (
@@ -220,7 +224,10 @@ export function ConnectPanel({
 
 /* ---------- Google ---------- */
 
-function GoogleAct({ google }: { google: { on: boolean; configured: boolean; connected: boolean; read: string | null } }) {
+/** The other way in for Google contacts (tester report 2026-12-12): Google Contacts exports a CSV, which the contacts file takes. */
+export const GOOGLE_CSV_WORDS = "Or upload a Google Contacts CSV";
+
+function GoogleAct({ google, onCsv }: { google: { on: boolean; configured: boolean; connected: boolean; read: string | null }; onCsv: () => void }) {
   if (!google.on)
     return (
       <p className="cp-note" role="status">
@@ -250,6 +257,9 @@ function GoogleAct({ google }: { google: { on: boolean; configured: boolean; con
           <GoogleG />
         </span>
         Connect Google
+      </button>
+      <button type="button" className="tp-flink" data-google-csv onClick={onCsv}>
+        {GOOGLE_CSV_WORDS}
       </button>
       <GooglePolicyLink />
     </div>

@@ -27,7 +27,10 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
   const ref = useDialog(onClose);
   const net = useNetwork();
   const { view: paths } = usePaths();
-  const [pick, setPick] = useState<SourceKey | null>(start ?? null);
+  const [pick, setPickNow] = useState<SourceKey | null>(start ?? null);
+  // The source on screen: the member can switch inside the panel, and the title follows it (tester report 2026-12-12: a CSV read "LinkedIn file").
+  const [shown, setShown] = useState<SourceKey | null>(start ?? null);
+  const setPick = (k: SourceKey | null) => (setPickNow(k), setShown(k));
   // Closed after Google or a file came in: Invite the fractionals you know opens by itself once, when there is someone to offer (InviteKnown.tsx).
   useEffect(() => () => growCheck(), []);
   const g = net.view?.google ?? null;
@@ -54,7 +57,7 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
             </button>
           )}
           <h2 className="m-h3" id="u3-imp-h">
-            {pick ? IMPORT_SOURCES.find((x) => x.k === pick)!.name : title}
+            {pick ? IMPORT_SOURCES.find((x) => x.k === (shown ?? pick))!.name : title}
           </h2>
           <button type="button" className="m-iconbtn sm plain" aria-label="Close" onClick={onClose}>
             <Ic n="x" />
@@ -112,9 +115,9 @@ export function ImportPicker({ onClose, title = "Connect your network", lede, as
           </>
         ) : (
           <>
-            <ConnectPanel key={pick} start={pick} variant="inline" autoPick={pick !== "google"} onSeeKnown={onClose} onNext={onClose} nextLabel={backLabel} />
-            <button type="button" className="tp-flink u3-imp-row-link" onClick={() => toRow(pick)}>
-              {SOURCE_TEXT[pick].name} in Settings
+            <ConnectPanel key={pick} start={pick} variant="inline" autoPick={pick !== "google"} onSeeKnown={onClose} onNext={onClose} nextLabel={backLabel} onSource={setShown} />
+            <button type="button" className="tp-flink u3-imp-row-link" onClick={() => toRow(shown ?? pick)}>
+              {SOURCE_TEXT[shown ?? pick].name} in Settings
             </button>
           </>
         )}

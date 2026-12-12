@@ -26,7 +26,7 @@ export function importStatus(k: ImportSource, x: { googleOn: boolean; googleRead
   if (k === "google") return !x.googleOn ? "Not on for Merlin yet" : x.googleConnected ? "Connected" : x.googleReady ? "Contacts and calendar, read-only" : "Not set up on Merlin yet";
   const info = k === "linkedin" ? x.li : x.csv;
   if (info) return fileLine(k, info.rows, info.matched);
-  return k === "linkedin" ? "Connections.csv from your own export" : "Any list with a name and a company";
+  return k === "linkedin" ? "Connections.csv from your own export" : "Any list with a name and a company, like a Google Contacts CSV";
 }
 
 
