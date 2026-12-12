@@ -21,23 +21,26 @@ const U = 40;
 /**
  * The avatar palette, the only colours an avatar uses.
  * Brand (docs/brand.md), at full strength: lime, gold, tide, evergreen (pine), and the face's sand.
- * Avatar-only pops, chosen to sit with them: bright ones for fields (sky, berry, tangerine, violet,
- * mint) and two deep ones for cloaks and details on the bright fields (plum, wine). Berry, violet
- * and tangerine are mid-tones on purpose, so they read as a cloak on evergreen and as a field
- * behind an evergreen cloak.
+ * Avatar-only pops, taken from the brand's own illustrations (the landing page's vermilion Nomad
+ * with its gold orb, the old home page's mint arch, "A familiar way in"'s violets) and a sunset
+ * and toy-box set (peach, lavender, deep indigo, sky, berry, cobalt). Vermilion is the hero
+ * cloak, deepened a touch from the landing page's #E8642C so the sand face holds 3:1 on it.
  */
 export const AV_HEX = {
   lime: "#c9f24d",
   gold: "#f2b63a",
   tide: "#1d6a7a",
   pine: "#0b1d18",
+  vermilion: "#e8521c",
+  mint: "#2ee59d",
+  palemint: "#dcf9ea",
   sky: "#3fb8ff",
+  violet: "#6b4fd8",
+  lavender: "#b9a3f5",
+  peach: "#ffb36b",
+  indigo: "#2a1f6b",
   berry: "#e0337f",
-  tangerine: "#e8590c",
-  violet: "#8b5cff",
-  mint: "#34f5b5",
-  plum: "#2e1a78",
-  wine: "#7a1048",
+  cobalt: "#1f6fe0",
   sand: "#f3efe6",
   white: "#fffdf9",
 } as const;
@@ -52,18 +55,23 @@ export const AV_DETAILS: readonly AvDetail[] = ["none", "ball", "spark", "staff"
  * pop at 3:1 or more against the field. scripts/test-avatars.mts checks all three.
  */
 export const AV_PAIRS: readonly { bg: AvTone; cloak: AvTone; pop: AvTone; extra: "ball" | "spark" | "staff" }[] = [
+  // The hero: the landing page's vermilion Nomad, gold orb on the staff, on evergreen.
+  { bg: "pine", cloak: "vermilion", pop: "gold", extra: "staff" },
+  // The old home page: vermilion inside the mint arch's pale circle; the arch's mint with a violet cloak.
+  { bg: "palemint", cloak: "vermilion", pop: "violet", extra: "ball" },
+  { bg: "mint", cloak: "violet", pop: "tide", extra: "spark" },
+  // Lime and the toy-box colours.
   { bg: "lime", cloak: "pine", pop: "violet", extra: "spark" },
   { bg: "pine", cloak: "berry", pop: "lime", extra: "ball" },
-  { bg: "gold", cloak: "tide", pop: "plum", extra: "staff" },
-  { bg: "sky", cloak: "pine", pop: "wine", extra: "ball" },
-  { bg: "berry", cloak: "pine", pop: "lime", extra: "spark" },
-  { bg: "mint", cloak: "plum", pop: "berry", extra: "staff" },
-  { bg: "pine", cloak: "violet", pop: "gold", extra: "spark" },
-  { bg: "tangerine", cloak: "pine", pop: "plum", extra: "ball" },
-  { bg: "lime", cloak: "plum", pop: "berry", extra: "ball" },
-  { bg: "violet", cloak: "pine", pop: "lime", extra: "staff" },
-  { bg: "gold", cloak: "plum", pop: "wine", extra: "spark" },
-  { bg: "pine", cloak: "tangerine", pop: "lime", extra: "staff" },
+  { bg: "pine", cloak: "cobalt", pop: "mint", extra: "spark" },
+  { bg: "lime", cloak: "cobalt", pop: "berry", extra: "staff" },
+  // The sunset: violet on peach, vermilion on deep indigo under lavender, indigo on sky.
+  { bg: "peach", cloak: "violet", pop: "indigo", extra: "ball" },
+  { bg: "indigo", cloak: "vermilion", pop: "lavender", extra: "spark" },
+  { bg: "sky", cloak: "indigo", pop: "pine", extra: "staff" },
+  // "A familiar way in": violet on evergreen with the gold sun; and the brand's gold and tide.
+  { bg: "pine", cloak: "violet", pop: "gold", extra: "ball" },
+  { bg: "gold", cloak: "tide", pop: "indigo", extra: "staff" },
 ];
 
 /** Every variant: each pairing plain, with a rounded hood, and with its own detail (36 in all). */

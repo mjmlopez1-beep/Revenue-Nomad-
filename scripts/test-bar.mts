@@ -131,7 +131,9 @@ const OLD_HEX: Record<string, string> = {
   "#073f2f": "pine", "#0e5640": "pine", "#103e32": "forest", "#1d5a47": "forest", "#2f7a5f": "forest", "#155240": "forest", "#0f3a2f": "forest", "#164a3c": "forest", "#2c5e4c": "forest",
   "#0b6b45": "volt ink", "#e8fbf2": "volt soft", "#d6a04d": "old gold", "#8a5f17": "old gold", "#fbefdb": "old gold", "#f1d7a8": "old gold", "#ffc12e": "saffron", "#b23a0a": "ember ink",
 };
-const NOT_PALETTE = "[data-third-party], .svc-i svg, .pe-canvas, [data-own-doc]";
+// The Nomad avatars (app/ui/Avatar.tsx .av-art) are illustration with their own palette of pops (lib/avatar.ts AV_HEX, checked
+// for contrast in test-avatars), so their drawn marks are not the interface's colours.
+const NOT_PALETTE = "[data-third-party], .svc-i svg, .pe-canvas, [data-own-doc], .av-art";
 
 /** The empty states: their classes (app/ui/system.tsx EmptyState, and each page's own). */
 const EMPTY = "[class~=empty], [class*='-empty '], [class$='-empty'], .empty-state, [data-empty]";
