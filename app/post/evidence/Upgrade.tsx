@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Evidence Bank on Free and Pro: the upgrade screen (BUILD_PLAN part 8, Close only). What the page
- * does, in four points, and See the Close plan. The rail already shows the Close pill; nothing here
+ * Evidence Bank on Free and Pro: the upgrade screen (BUILD_PLAN part 8, Close only). The payoff
+ * first (saved client results make every proposal stronger), what the page does in four points,
+ * then the plan and See the Close plan. The rail already shows the Close pill; nothing here
  * reads or shows a case.
  */
 import { IconCheck, IconLock } from "../../ui/shared";
@@ -20,7 +21,8 @@ export function EvidenceUpgrade({ tier }: { tier: "free" | "pro" | "close" }) {
         <span className="ev-upg-pill">
           <IconLock size={12} /> {hidden ? "Pro" : "Close"}
         </span>
-        <h1 className="ev-upg-title">{plan(UPGRADE.title)}</h1>
+        {/* The payoff first, then what it does, then the plan (release review 2026-12-11). */}
+        <h1 className="ev-upg-title">{UPGRADE.payoff}</h1>
         <p className="ev-upg-lead">{UPGRADE.lead}</p>
         <ul className="ev-upg-points">
           {UPGRADE.points.map((x) => (
@@ -40,7 +42,7 @@ export function EvidenceUpgrade({ tier }: { tier: "free" | "pro" | "close" }) {
             {plan(UPGRADE.cta)}
           </button>
           <span className="ev-upg-note">
-            {hidden ? "You are on Free. Pro also opens every company and sends contracts for signature. Building a case never costs credits." : `You are on ${tier === "pro" ? "Pro" : "Free"}. Close also has proposals and contracts. Building a case never costs credits.`}
+            {`${plan(UPGRADE.title)}. You are on ${hidden || tier !== "pro" ? "Free" : "Pro"}. Building a case never costs credits.`}
           </span>
         </div>
       </div>

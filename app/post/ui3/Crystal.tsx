@@ -43,7 +43,7 @@ import { DraftBtn, PersonBtn, useClayBack } from "./PersonCard";
 import { PassButton } from "../PeerSheets";
 import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 import { useKnown } from "../network/usePaths";
-import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, type Strength as StrengthWord } from "./signalWords";
+import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, strengthHelp, type Strength as StrengthWord } from "./signalWords";
 import "./crystal.css";
 
 const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
@@ -432,7 +432,7 @@ function TopRow({ r, today, onOpen }: { r: CRow; today: string; onOpen: () => vo
           <button type="button" className="cb-top-name" onClick={onOpen}>
             {name}
           </button>
-          <span className={`cbs cbs-st cbs-${st.word.toLowerCase()}`} title={STRENGTH_HELP[st.word]} data-sig-chip={st.word}>
+          <span className={`cbs cbs-st cbs-${st.word.toLowerCase()}`} title={strengthHelp(st)} data-sig-chip={st.word}>
             <span className="cbs-b">{st.word}</span>
           </span>
           {r.fresh && (
@@ -646,7 +646,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
 /** "Strong", "Building" or "Early", with why (how many signals, the newest one's day), as a chip. */
 function Strength({ row, today, plain }: { row: RadarRow; today: string; /** Inside another button (the timeline's list): a chip that says it in its title, not a control. */ plain?: boolean }) {
   const st = strengthOf(row, today);
-  const help = `${STRENGTH_HELP[st.word]}${st.reason ? ` Here: ${st.reason}.` : ""}`;
+  const help = `${strengthHelp(st)}${st.reason ? ` Here: ${st.reason}.` : ""}`;
   if (plain)
     return (
       <span className={`cbs cbs-st cbs-${st.word.toLowerCase()}`} title={help} data-sig-chip={st.word}>
@@ -655,7 +655,7 @@ function Strength({ row, today, plain }: { row: RadarRow; today: string; /** Ins
     );
   return (
     <span className={`cb-st ${st.word.toLowerCase()}`}>
-      <SigTag cls={`cbs-st cbs-${st.word.toLowerCase()}`} word={st.word} help={`${STRENGTH_HELP[st.word]}${st.reason ? ` Here: ${st.reason}.` : ""}`} />
+      <SigTag cls={`cbs-st cbs-${st.word.toLowerCase()}`} word={st.word} help={`${strengthHelp(st)}${st.reason ? ` Here: ${st.reason}.` : ""}`} />
       {st.reason && <small>{st.reason}</small>}
     </span>
   );

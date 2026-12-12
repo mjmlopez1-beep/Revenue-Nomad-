@@ -88,6 +88,7 @@ import { Strip, sinceText } from "./Guide";
 import { rolesSince, useTodayData } from "./Today";
 import { HomePage, type HomeProps, type HomeView } from "./Home";
 import { MoreSheet, Sidebar, TabBar } from "./Sidebar";
+import { PageBoundary } from "./PageBoundary";
 import { currentKey2, navItems, navItems2, type AppPageKey, type NavItem, type NavItem2 } from "./navModel";
 import { MoreSheet2, TabBar2 } from "./Sidebar";
 import { Rail } from "./shell/Rail";
@@ -351,16 +352,18 @@ function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filt
   if ((x.p === "getin" || x.p === "warm") && x.w) q.set("w", x.w);
   if (x.p === "radar" && x.sig) q.set("sig", x.sig);
   else if (x.p === "radar" && x.range) q.set("range", x.range);
-  // Proposals keeps its own screen in the address (an open proposal, document, the start sheet, Contracts: app/post/Proposals.tsx), so a reload reopens it.
+  // Proposals keeps its own screen in the address (an open proposal, document, the start sheet, Contracts: app/post/Proposals.tsx), and its list's filter (urlFilter.ts ?pf=), so a reload or Back reopens it.
   if (x.p === "proposals" && typeof window !== "undefined") {
     const cur = new URLSearchParams(window.location.search);
-    if (cur.get("p") === "proposals") for (const k of ["pr", "dc", "new", "ct"]) if (cur.get(k)) q.set(k, cur.get(k)!);
+    if (cur.get("p") === "proposals") for (const k of ["pr", "dc", "new", "ct", "pf"]) if (cur.get(k)) q.set(k, cur.get(k)!);
   }
   // Contracts keeps the contract open in the address (contracts/ContractsPage.tsx), so a reload reopens it.
   if (x.p === "contracts" && typeof window !== "undefined") {
     const cur = new URLSearchParams(window.location.search);
     // Also a contract an old Proposals address named (?p=proposals&dc=<id>, place.ts): it opens on Contracts, kept in the address.
     if ((cur.get("p") === "contracts" || cur.get("p") === "proposals") && cur.get("dc")) q.set("dc", cur.get("dc")!);
+    // Its list's filter (urlFilter.ts ?cf=), so Back to Contracts comes back to it.
+    if (cur.get("p") === "contracts" && cur.get("cf")) q.set("cf", cur.get("cf")!);
   }
   // Settings keeps its section and the Connections row open in the address (settings/at.ts atOf: its own sec= and open=, or the old address it came from), so a reload reopens it.
   if (x.p === "settings" && typeof window !== "undefined") {
@@ -3769,6 +3772,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         <PaymentBanner plan={me.plan} />
         <CloseEndingBanner plan={me.plan} />
 
+        {/* A page that breaks while it draws stays inside the app: the sidebar and top bar keep working (PageBoundary.tsx). */}
+        <PageBoundary resetKey={placeKey}>
         {soonKey ? (
           <main className={`tp-main tp-main-page${ui3 ? " lt lt-list" : ""}`} data-template={ui3 ? "list" : undefined} id="tp-page">
             <ComingSoon k={soonKey} me={me} contractsHref={ui2 ? undefined : proposalsHref(true)} onContracts={soonContracts} onHome={() => openPage("today" as AppPage)} />
@@ -3806,6 +3811,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         ) : (
           tableEl
         )}
+        </PageBoundary>
         </div>
         {!navSide && ui3 && <Ui3Frame part="tabbar" nav2={nav2} current={ui3Nav} onNav={navTo2} moreOpen={moreOpen} setMoreOpen={(f) => (setPop(null), setMoreOpen(f))} moreRef={moreRef} />}
         {!navSide && ui2 && !ui3 && <TabBar2 items={nav2} onNav={navTo2} onMore={() => (setPop(null), setMoreOpen((x) => !x))} moreRef={moreRef} moreOpen={moreOpen} />}

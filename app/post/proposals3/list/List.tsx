@@ -16,8 +16,10 @@ import { PageHead } from "../../ui3/frames";
 import { menuKeys, useLayer } from "../../../ui/layer";
 import { DealPicker } from "../builder/Builder";
 import "../../loadState.css";
+import { useUrlFilter } from "../../urlFilter";
 
 import { groupOf, legacyGroupOf, tabCounts, type Tab } from "./counts";
+const TABS: readonly Tab[] = ["all", "draft", "live", "accepted", "declined", "archived"];
 export { legacyGroupOf, tabCounts };
 const LEGACY_WORDS: Record<ProposalStatus, string> = { draft: "Draft", sent: "Sent", viewed: "Viewed", client_signed: "Signed by the client", signed: "Signed", declined: "Declined", void: "Withdrawn", expired: "Expired" };
 
@@ -25,7 +27,8 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
   const toast = useToast();
   const [rows, setRows] = useState<Row3[] | null>(null);
   const [lib, setLib] = useState<P3Library>({ blocks: [], templates: [] });
-  const [tab, setTab] = useState<Tab>("all");
+  // The tab rides in the address (?pf=), so Back from a proposal or a search comes back to it (release review 2026-12-11).
+  const [tab, setTab] = useUrlFilter<Tab>("pf", TABS, "all");
   const [create, setCreate] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const [start, setStart] = useState<{ template: string | null } | null>(null);
@@ -96,7 +99,7 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
         }
       />
       <div className="pl3-tabs" role="tablist" aria-label="Status">
-        {(["all", "draft", "live", "accepted", "declined", "archived"] as Tab[]).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)} <i>{rows === null ? <span className="ld-count" role="img" aria-label="Loading"><span aria-hidden /></span> : counts[t]}</i></button>)}
+        {TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)} <i>{rows === null ? <span className="ld-count" role="img" aria-label="Loading"><span aria-hidden /></span> : counts[t]}</i></button>)}
       </div>
       {err ? <p className="p3-err" role="alert">{err}</p> : null}
       {rows === null ? (

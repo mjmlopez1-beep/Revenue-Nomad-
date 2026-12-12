@@ -623,7 +623,7 @@ export function Ui3Pipeline() {
           {side}
         </SidePanel>
       )}
-      {winning && deals.find((r) => r.id === winning) && <WonSheet rec={deals.find((r) => r.id === winning)!} onClose={() => setWinning(null)} />}
+      {((rec) => (rec ? <WonSheet rec={rec} onClose={() => setWinning(null)} /> : null))(winning ? deals.find((r) => r.id === winning) : undefined)}
     </WorkMain>
   );
 }

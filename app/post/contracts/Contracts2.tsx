@@ -32,6 +32,7 @@ import { DocDetail, c2api, dayShort } from "./DocDetail";
 import type { SendResult } from "./SendSheet";
 import { onOpenContract, takeContract } from "./open";
 import "./contracts2.css";
+import { useUrlFilter } from "../urlFilter";
 
 type Filter = "all" | "you" | "others" | "done" | "drafts" | "ended";
 const FILTERS: { k: Filter; label: string; has: (r: SignRow) => boolean }[] = [
@@ -67,7 +68,7 @@ export function Contracts2Page() {
   const [view, setView] = useState<Contracts2View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [screen, setScreen] = useState<Screen>({ k: "list" });
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useUrlFilter<Filter>("cf", FILTERS.map((f) => f.k), "all");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 

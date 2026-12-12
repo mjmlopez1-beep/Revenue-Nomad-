@@ -33,6 +33,7 @@ import { Band, Chips, CoMark, Empty, Failed, Gate, MatchCount, NoMatch, Skel, St
 import { WIc } from "../icons";
 import "../../../contracts/contracts2.css";
 import "./contracts.css";
+import { useUrlFilter } from "../../../urlFilter";
 
 type Filter = "all" | "you" | "others" | "done" | "drafts" | "ended";
 const DOC_NOUN = ["document", "documents"] as const;
@@ -72,7 +73,8 @@ export function Ui3Contracts() {
   const [off, setOff] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [screen, setScreen] = useState<Screen>({ k: "list" });
-  const [filter, setFilter] = useState<Filter>("all");
+  // The filter rides in the address (?cf=), so Back from a contract or a search comes back to it.
+  const [filter, setFilter] = useUrlFilter<Filter>("cf", FILTERS.map((f) => f.k), "all");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   // The plan that sends for signature: Pro while Close is hidden (Me.closeHidden), else Close.

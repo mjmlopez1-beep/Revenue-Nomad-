@@ -26,6 +26,8 @@ export const evidenceOpen = (plan: { canClose: boolean } | null | undefined) => 
 
 /** The upgrade screen's words: what Evidence Bank does, for a member on Free or Pro. */
 export const UPGRADE = {
+  /** The payoff first, before the plan is named (release review 2026-12-11). */
+  payoff: "Your client results make every proposal stronger.",
   title: "Evidence Bank is part of Close",
   lead: "Your case studies in one place: each client, what you did there and the result. Merlin puts the closest one into every proposal you send.",
   points: [

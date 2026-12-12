@@ -102,6 +102,13 @@ async function main() {
   check("of equal strength (Medium), the undated old one ranks below the one dated this week", at("c_datedm") < at("c_undatedm"), order);
   check("and below a state Merlin first saw this week", at("c_seen") < at("c_undatedm") && at("c_seen") < at("c_undated"), order);
   check("an undated signal says date not known, never a date", CM.whyLine(rowOf("c_undated")!.sigs![0], today) === "Fractional Sales seat ended, date not known");
+  // Release review 2026-12-11: "Date not on file" on a High signal. With no day of its own, the line says when Merlin first saw it.
+  const seenSig = { kind: "seat" as const, line: "Fractional Sales seat ended", seen: "2026-12-03" };
+  check("a signal with no day of its own says when Merlin first saw it", CM.whyLine(seenSig, "2026-12-11") === "Fractional Sales seat ended, seen Dec 3" && CM.sigWhen(seenSig, "2026-12-11") === "Seen Dec 3", CM.whyLine(seenSig, "2026-12-11"));
+  const stSeen = CM.strengthOf({ band: "High", sigs: [{ ...seenSig, band: "High" }] }, "2026-12-11");
+  check("its strength says first seen, and is not dated", stSeen.reason === "1 signal, first seen Dec 3" && !stSeen.dated, stSeen);
+  const SW = await import("../app/post/ui3/signalWords");
+  check("High with nothing dated never says reach out now", !/reach out now/i.test(SW.strengthHelp(stSeen)) && /reach out now/i.test(SW.strengthHelp({ word: "High", dated: true })), SW.strengthHelp(stSeen));
 
   console.log("\nNew: first seen in the last 7 days");
   check("a state Merlin first saw 6 days ago carries that day, and is New", rowOf("c_seen")?.sigs?.[0]?.seen === ago(6) && isNew("c_seen"), rowOf("c_seen"));
