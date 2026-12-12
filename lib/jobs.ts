@@ -58,6 +58,8 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
   if (process.env.RN_SEND === "1") await import("./send").then((m) => m.sendTick(nowMs)).catch((e) => console.error("send check failed", e instanceof Error ? e.message : "error"));
   // Not a job of its own either: RN_OWNSITES_DRYRUN=N runs the own-sites reader once, in the background, after the server starts.
   if (dryRunCount()) await import("./ownsites/run").then((m) => m.maybeOwnSitesDry()).catch((e) => console.error("ownsites dry run check failed", e instanceof Error ? e.message : "error"));
+  // Nor this: a starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record. Nothing while off.
+  if (process.env.RN_STARTER === "1") await import("./starter/run").then((m) => m.maybeStarter()).catch((e) => console.error("starter emails check failed", e instanceof Error ? e.name : "error"));
   await Promise.all(
     JOBS.map(async (job) => {
       try {

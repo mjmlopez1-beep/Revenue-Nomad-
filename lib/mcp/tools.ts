@@ -41,6 +41,7 @@ import { LEADERS_SOURCE, LEADERS_SOURCE_SAY, checkedWords, leadItems, ledFullTim
 import { fundingLine, lastRaiseWords } from "../funding/types";
 import { likelyWords } from "../leaders/likely";
 import { OWNSITE_SAY } from "../ownsites/types";
+import { STARTER_SAY } from "../starter/types";
 import { cleanWindow } from "../hired";
 import { ALERT_MAX, alertMatches, alertOf, cleanCriteria, cleanListFields, describeAlert, pickFrom, type RoleFacts, type SavedSearch } from "./alerts";
 import { HuntError, alertPlanProblem, sameView, savedViewAction } from "../hunt";
@@ -298,6 +299,8 @@ export function personOut(p: PersonRec, seatId?: string | null, hidden = false):
     ...(likely ? { email_is: `${likelyWords(likely)}. Not verified.`, email_verified: false } : {}),
     // The seat holder's email read from their own firm's website (lib/ownsites), locked like any email.
     ...(email && (email.s === "locked" || email.s === "value") && email.from === "ownsite" ? { email_is: `${OWNSITE_SAY}: the address they publish on their own firm's website.` } : {}),
+    // An email from Merlin's starter set (lib/starter): a verified work address, locked like any email.
+    ...(email && (email.s === "locked" || email.s === "value") && email.from === "starter" ? { email_is: `${STARTER_SAY}: a verified work address from Merlin's starter set.` } : {}),
   };
 }
 
@@ -923,7 +926,7 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
     facts_added: me.added,
     facts_unlocked: me.unlocked,
     how_credits_work: me.openAll
-      ? `${OPEN_LINE} On their plan every company, seat, rate, end month, posting and person (name, title, LinkedIn) shows with no credit and no daily cap. A person's email or phone is 1 credit each, and exists only where a fellow fractional added it. Adding a missing fact earns 1 credit (${EARN_CAP_SAY}). A fractional who keeps out of the directory stays hidden on every plan.`
+      ? `${OPEN_LINE} On their plan every company, seat, rate, end month, posting and person (name, title, LinkedIn) shows with no credit and no daily cap. A person's email or phone is 1 credit each, and exists only where a fellow fractional or Merlin's starter set added it. Adding a missing fact earns 1 credit (${EARN_CAP_SAY}). A fractional who keeps out of the directory stays hidden on every plan.`
       : `Adding a missing fact earns 1 credit (${EARN_CAP_SAY}, on every plan and for as long as the member is one). Confirming a fact another member added earns 1 credit too, in the Merlin app: the first 3 members for a new fact, then 1 member every 12 months once it is verified. Seeing a fact someone else added costs 1: a person's name comes with their title for that one credit, and their LinkedIn, email and phone are 1 credit each after it. Fellow fractionals are free: who held a seat and the role they held show at no charge once the member can see the company, and the Fractionals page never costs a credit. A company is ${COMPANY_PRICE_SAY}, ${
           me.proOpens
             ? `but in their trial a company opens in full for 0 credits, up to ${TRIAL_OPENS_DAILY} a day, and then everything there shows but email and phone`

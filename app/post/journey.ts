@@ -194,7 +194,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
           on: true,
           gets: "The email of the person who decides",
           label: "Use a credit to get a decision maker's email",
-          why: "A credit opens an email or phone number a fellow fractional added. Companies open without credits on your plan.",
+          why: "A credit opens an email or phone number from a fellow fractional or Merlin's starter set. Companies open without credits on your plan.",
           go: "Find a decision maker",
           // Only an email or phone this member spent a credit on: a company opened free on the plan is not this step.
           done: (me.contactsUnlocked ?? 0) > 0,

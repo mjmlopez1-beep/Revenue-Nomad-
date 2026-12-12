@@ -127,6 +127,8 @@ import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS, RETRY_DAYS, ABOUT_DAILY_LIMIT, SI
 import { WEBSITE_FOUND_BY, WEBSITE_FOUND_SOURCE, type WebsitesState } from "./websites/types";
 // Own sites: emails fractionals publish on their own firm's website (lib/ownsites), shown only with RN_OWNSITES=1.
 import { OWNSITE_RELATIONSHIP, OWNSITE_SOURCE, ownInvitesOnly, ownSitesEnabled, type OwnEmail, type OwnProspect, type OwnSiteLink, type OwnSitesState } from "./ownsites/types";
+import { STARTER_BY, STARTER_RELATIONSHIP, STARTER_SAY, STARTER_SOURCE, starterPersonId, type StarterState } from "./starter/types";
+import { neverWhy } from "./clay/rules";
 import {
   REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, READER_VERSION as LEADERS_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, CONFIRM_MEMBERS,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
@@ -301,7 +303,7 @@ interface Added {
 }
 export interface FieldValue {
   value: string;
-  by: string; // member id, "seed", "scan" (the weekly scan; treated like seed), "website" (an About text read from the company's site, lib/about; treated like seed), or "found" (a website Merlin found, lib/websites; treated like seed, never marked for members)
+  by: string; // member id, "seed", "scan" (the weekly scan; treated like seed), "website" (an About text read from the company's site, lib/about; treated like seed), or "found" (a website Merlin found, lib/websites; treated like seed, never marked for members), or "starter" (an email from Merlin's starter set, lib/starter: sold like a member's, nobody earns for adding it)
   at: string;
   /** reported: hidden for everyone (two or more members reported it) until an admin reviews it. */
   status: "live" | "reported" | "removed";
@@ -712,6 +714,19 @@ export interface State extends MessagingState {
   finds?: Record<string, Record<string, string>>;
   /** The own-sites job (lib/ownsites): each person's last try, the last run and dry run, the start-up dry runs done. Admins only. */
   ownSitesJob?: OwnSitesState;
+  /**
+   * Starter emails (lib/starter): the private ledger of who was tried (one-way keys only, never a
+   * name), the run going now (so a restart carries on) and the last one. Admins see counts only.
+   */
+  starterJob?: StarterState;
+  /** People (decision makers) whose email on file came from Merlin's starter set (lib/starter), by record id: the rules are asked again on every read (starterChecks). */
+  starterPeople?: string[];
+  /**
+   * Seats whose fractional has an email from Merlin's starter set (lib/starter): the email is the value
+   * of starterPersonId(seat).email, shown on a record built from the seat (starterSeatPeople) only
+   * while the seat's name from public profiles stands and may show.
+   */
+  starterSeats?: string[];
   /**
    * Who leads each function, read from each company's own website (lib/leaders), by internal
    * company id: the function, level, full-time or fractional, since when and the page, and for
@@ -1822,6 +1837,8 @@ type PersonNode = Node & {
    * records on their other seats (an email paid for on one is theirs on every one).
    */
   own?: { seat: EngNode; peers: string[] };
+  /** An email from Merlin's starter set may show on this record now (starterChecks): the rules that guard sending, asked again on read. */
+  starterOk?: true;
 };
 interface Graph {
   companies: Map<string, CompanyNode>;
@@ -1984,6 +2001,9 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   // The seat holder's email from their own firm's website, only with RN_OWNSITES=1 (lib/ownsites).
   yield;
   if (s.ownEmails && ownSitesEnabled()) ownSitePeople(seed, s, g);
+  // The fractional's email from Merlin's starter set (lib/starter), on a record built from their seat.
+  if (s.starterSeats?.length) starterSeatPeople(seed, s, g);
+  if (s.starterSeats?.length || s.starterPeople?.length) starterChecks(seed, s, g);
   yield;
   // Fractionals: each seat knows its graph, so a cell can find the fractional it belongs to (personIndex).
   graphSeeds.set(g, seed);
@@ -3768,6 +3788,10 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   const f = fieldDef(entity, key)!;
   const v = valueOf(node, s, f.key);
   if (!v) return { s: "empty" };
+  // An email from Merlin's starter set shows only where the rules still let it: the person in the United States, not in
+  // California, not taken off with Remove my name (starterEmailShows). Otherwise there is nothing to see or to sell.
+  const starter = entity === "contact" && key === "email" && v.by === STARTER_BY;
+  if (starter && !starterEmailShows(s, node as PersonNode)) return { s: "empty" };
   if (f.system) return { s: "value", v: v.value, ver: 0, system: true, ...(v.by === ABOUT_BY ? { from: "website" as const } : {}) };
   const mine = !!me && v.by === me.id;
   const byMe = !!me && !!v.reporters?.includes(me.id);
@@ -3785,7 +3809,9 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   const likely = site && key === "email" && (node as PersonNode).likely ? (node as PersonNode).likely! : 0;
   // The seat holder's email read from their own firm's website (lib/ownsites): "From their website".
   const ownEmail = !!own && key === "email" && v.by === "seed";
-  const from = ownEmail
+  const from = starter
+    ? ({ from: "starter" } as const)
+    : ownEmail
     ? ({ from: "ownsite" } as const)
     : likely
     ? ({ from: "pattern", likely } as const)
@@ -3856,7 +3882,8 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   }
   // The month the fact is from, said on the lock with its kind of source (lib/provenance.ts), never who: a member's fact or
   // the scan's. A seat's rate says only the year, so a month can't point at who shared it. Our own records carry no date of their own.
-  const dated = !isSystem(v.by) || fromScan;
+  // An email from Merlin's starter set says so on its lock ("Added by Merlin"), with no month: it is no fellow fractional's.
+  const dated = (!isSystem(v.by) && !starter) || fromScan;
   const mon = dated && /^\d{4}-\d{2}/.test(v.at ?? "") ? (key === "rate" ? v.at.slice(0, 4) : v.at.slice(0, 7)) : null;
   return { s: "locked", ver, ...from, ...(mon ? { mon } : {}) };
 }
@@ -4882,7 +4909,7 @@ const NOBODY_BLIND = new Set([
   // What the server keeps for its own running, which no record reads: when each automatic job last ran (lib/schedule.ts),
   // the last run of the leaders and own-sites jobs, the website finder's notes, sign-in links and codes waiting, email
   // grants, and the tokens that work now (a member is found by theirs; Nobody has none).
-  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "websites", "signins", "signinWaits", "emailGrants", "tokens",
+  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "websites", "signins", "signinWaits", "emailGrants", "tokens",
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
@@ -6280,7 +6307,7 @@ async function fullView(
         label: f.label,
         value: v.value,
         companyId: pubId(companyIdOf(id)),
-        addedBy: v.by === "seed" ? "Revenue Nomad records" : v.by === "scan" ? "Weekly scan" : v.by === ABOUT_BY ? ABOUT_SOURCE : v.by === WEBSITE_FOUND_BY ? WEBSITE_FOUND_SOURCE : memberName(v.by),
+        addedBy: v.by === "seed" ? "Revenue Nomad records" : v.by === "scan" ? "Weekly scan" : v.by === ABOUT_BY ? ABOUT_SOURCE : v.by === WEBSITE_FOUND_BY ? WEBSITE_FOUND_SOURCE : v.by === STARTER_BY ? STARTER_SAY : memberName(v.by),
         reporters: (v.reporters ?? (v.reportedBy ? [v.reportedBy] : [])).map(memberName),
         reportedAt: lastReport.get(k) ?? null,
         hidden: v.status === "reported",
@@ -8007,7 +8034,9 @@ export async function perform(
       if (correction && key === "status" && tracks().get(node.id) && !tracks().get(node.id)!.closedAt) throw new ActionError(LISTED_STATUS);
       // What the company's website says about how it sells gives way to a member's own answer (a different one: the same is a Confirm).
       const overSite = !!cur && siteFact(entity, key, cur) && cur.status === "live" && cur.value !== value;
-      if (cur && cur.by !== me.id && !correction && !pubClaim && !overSite)
+      // An email from Merlin's starter set gives way to a member's correction, which earns like a fact added (the same address is a Confirm).
+      const overStarter = !!cur && entity === "contact" && key === "email" && cur.by === STARTER_BY && cur.value !== value;
+      if (cur && cur.by !== me.id && !correction && !pubClaim && !overSite && !overStarter)
         throw new ActionError(`${capital(say(entity, key))} is already there. Confirm it if it's right, or report it if it's wrong.`);
       if (entity === "engagement") seatCheck(node, key, value!, pending);
       // Picking yourself takes back an earlier "This isn't me" on this seat.
@@ -8076,7 +8105,7 @@ export async function perform(
         s.values[fkey(node.id, "status")] = { value: "Ended", by: me.id, at: now, status: "live" };
         alsoChanged.push({ entity, node, field: "status" });
       }
-      if (cur) return 0; // editing your own value, or correcting your seat, earns nothing extra
+      if (cur && !overStarter) return 0; // editing your own value, or correcting your seat, earns nothing extra
       if (entity === "engagement" && key === "rate" && movePrivateRate(node.id, k)) return noteReferral(k), 0; // already paid as a benchmark-only rate
       const waited = pendingNow;
       const d = awardFill(k);
@@ -8143,7 +8172,7 @@ export async function perform(
       if (!list.includes(me.id)) {
         s.verifications[nk] = [...list, me.id];
         trustNow = null; // a confirmation can make the name's author count (trustOf)
-        if (!isSystem(nv.by) && list.length + 1 >= 2 && !s.ledger.some((l) => l.reason === "confirm" && l.ref === nk) && !s.held.some((h) => h.reason === "confirm" && h.ref === nk))
+        if (!isSystem(nv.by) && nv.by !== STARTER_BY && list.length + 1 >= 2 && !s.ledger.some((l) => l.reason === "confirm" && l.ref === nk) && !s.held.some((h) => h.reason === "confirm" && h.ref === nk))
           grant(s, nv.by, 1, "confirm", nk, now);
       }
       return { node: into as Node, earned, merged: true, kept, typed };
@@ -8175,7 +8204,7 @@ export async function perform(
           }
           const f = fieldOf(a.entity, a.field);
           // A seat holder's record from their own website is Merlin's, built from the seat: what members know goes on the seat, or as a person of their own.
-          if (a.entity === "contact" && (node as PersonNode).own) throw new ActionError(OWN_RECORD_NO_ADD);
+          if (a.entity === "contact" && (node as PersonNode).own && !((node as PersonNode).source === STARTER_SOURCE && a.field === "email")) throw new ActionError(OWN_RECORD_NO_ADD);
           // A person's title, email, phone and LinkedIn come only from a member who can see who the
           // person is: nobody knows the email of someone they can't name. Seeing the name means having
           // added it, paid for it, or paid for the title that comes with it (PERSON_BUNDLE).
@@ -8422,6 +8451,8 @@ export async function perform(
             if (!f.gated || cur.by === me.id || (s.unlocks[k] ?? []).includes(me.id) || todo.some((t) => t.k === k)) return;
             // The email finder's emails are private to whoever runs it (findEmail), never for sale.
             if (it.entity === "contact" && f.key === "email" && finderEmail(node, s)) return;
+            // An email from Merlin's starter set where the rules hide it now (starterEmailShows): nothing to sell.
+            if (it.entity === "contact" && f.key === "email" && cur.by === STARTER_BY && !starterEmailShows(s, node as PersonNode)) return;
             if (freeFor(it.entity, node.id, f.key)) return; // your own seat, an ongoing end, the posting of a closed role, the other half of a pair: already visible
             const wait = waitsFor(it.entity, node, f.key);
             if (wait) {
@@ -9290,7 +9321,7 @@ export async function perform(
           const n = list.length + 1;
           // The member who added a fact earns +1 once two other members confirm it (once per fact;
           // it counts toward the daily cap and is held if the author is at it).
-          if (!isSystem(cur.by) && list.length + 1 >= 2 && !s.ledger.some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
+          if (!isSystem(cur.by) && cur.by !== STARTER_BY && list.length + 1 >= 2 && !s.ledger.some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
             grant(s, cur.by, 1, "confirm", k, now);
           // Confirming a fact from Merlin's own records or research earns nothing: said plainly, never a silent 0.
           const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? ` ${CONFIRM_SYSTEM_SAY}` : " It's already verified, so confirming earns nothing until it opens again.";
@@ -11142,6 +11173,8 @@ export const tableInternals = {
   idealFor, idealIcpOf, memberClients, memberSeatCompanyIds, memberOwnCompanyIds, fitFactsOf,
   // Growing through members (lib/grow.ts): the seats under a member's name, for the companies a fractional the member knows opens.
   memberSeatIds,
+  // Starter emails (lib/starter): each seat's one-way person key, and the fractional firms (never a company to ask at).
+  seedHolderKeys, isFirmNode: (node: CompanyNode, s: State) => isFirmNode(node, s),
 };
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */
@@ -13911,6 +13944,66 @@ function ownSitePeople(seed: Seed, s: State, g: Graph) {
     }
   }
 }
+
+/* ---------- emails from Merlin's starter set (lib/starter) ---------- */
+
+/**
+ * The fractional's email from Merlin's starter set (State.starterSeats), as a person on the seat the
+ * job chose: the seat holder, their name as the seat shows it (it opens with who held the seat, as
+ * an own-site record does), and the email, 1 credit once the name shows. Only while the seat's name
+ * from public profiles stands (not claimed, not taken off) and the names switch shows it, never for
+ * a member whose own choice keeps them out of view.
+ */
+function starterSeatPeople(seed: Seed, s: State, g: Graph) {
+  let priv: Set<string> | null = null;
+  for (const seatId of s.starterSeats ?? []) {
+    const e = g.engagements.get(seatId);
+    const v = valueOf(e, s, "operator");
+    const ev = s.values[fkey(starterPersonId(seatId), "email")];
+    if (!e || !v?.pub || v.status !== "live" || !ev) continue;
+    priv ??= privateMemberKeys(seed, s);
+    if (priv.has(nameKey(v.value))) continue;
+    const id = starterPersonId(seatId);
+    if (g.contacts.has(id)) continue;
+    g.contacts.set(id, {
+      id,
+      seedFields: { name: v.value, relationship: STARTER_RELATIONSHIP },
+      companyId: e.companyId,
+      engagementId: e.id,
+      source: STARTER_SOURCE,
+      own: { seat: e, peers: [] },
+    });
+  }
+}
+
+/**
+ * Where an email from Merlin's starter set may show (PersonNode.starterOk): the rules that kept people
+ * from being sent (lib/clay/rules.ts neverWhy: not in California, not outside the United States, not
+ * taken off with Remove my name), asked again on every read, and never a member whose own choice keeps
+ * them out of view. A fractional's record is judged by their seat's company, as Clay judges a seat holder.
+ */
+function starterChecks(seed: Seed, s: State, g: Graph) {
+  const priv = privateMemberKeys(seed, s);
+  const ids = [...(s.starterPeople ?? []), ...(s.starterSeats ?? []).map(starterPersonId)];
+  for (const id of ids) {
+    const p = g.contacts.get(id);
+    if (!p || s.values[fkey(id, "email")]?.by !== STARTER_BY) continue;
+    const name = valueOf(p, s, "name")?.value ?? "";
+    if (!name || priv.has(nameKey(name))) continue;
+    const geo = geoOf(g.companies.get(p.companyId), s);
+    const ca = p.seedFields.california;
+    const never = neverWhy({
+      location: live(p, s, "location") ?? p.seedFields.location ?? p.seedFields.person_location ?? null,
+      california: ca === "true" ? true : ca === "false" ? false : null,
+      companyCountry: geo.country ?? null,
+      companyRegion: geo.region ?? null,
+      optedOut: leaderOff(s, p.companyId, name),
+    });
+    if (!never) p.starterOk = true;
+  }
+}
+/** An email from Merlin's starter set may show on this record (starterChecks). */
+const starterEmailShows = (_s: State, node: PersonNode | undefined) => !!node?.starterOk;
 
 /** Whether `me` sees the seat holder this own-site record is (the seat's holder cell shows them the name). */
 function ownNameSeen(s: State, me: Member | null, node: Node | undefined): boolean {

@@ -1,0 +1,204 @@
+/**
+ * Starter emails (lib/starter): the run, in the background, on the server.
+ *
+ *  - An admin starts it (POST /api/admin/starter): a pilot (PILOT: 100 companies, 100 fractionals,
+ *    3,000 credits at most) or a full run with a chosen cap. Only with RN_STARTER=1 and the provider
+ *    key set; off, nothing runs and nothing is sent.
+ *  - Decision makers first, company by company in the order store.ts gives, then fractionals.
+ *  - Before every call the cap is checked at the call's highest price (LOOKUP_PRICE), so the run
+ *    never spends past it. What each call spent is recorded.
+ *  - Each person is written to the ledger as they are tried, in small batches, with the run's counts:
+ *    a restart carries on (maybeStarter, from the scheduler's due check) and never asks for anyone
+ *    twice. Each call carries the person's one-way key as its idempotency key, so a call repeated
+ *    after a crash between the call and the save is not billed twice.
+ *  - One run at a time per process, and one in the state.
+ *  - Logs carry counts only: never a name, an email or a domain.
+ */
+import { loadState } from "../table";
+import { findWorkEmail, type LookupOutcome } from "./provider";
+import { claimRun, dmTargets, frTargets, newRun, saveOutcomes, type Outcome, type Target } from "./store";
+import { LOOKUP_PRICE, acceptEmail, emptyStarter, runWords, starterEnabled, starterKeySet, starterProgress, type StarterRun, type StarterStop } from "./types";
+
+const SAVE_EVERY = 10;
+const SAVE_EVERY_MS = 15_000;
+/** Errors in a row that stop a run. */
+const MAX_ERRORS_IN_A_ROW = 10;
+/** Waits after the provider says "too many" (ms), before trying the same person again. */
+const RATE_WAITS = [2_000, 5_000, 15_000];
+
+export interface RunOpts {
+  env?: Record<string, string | undefined>;
+  /** Tests pass a fake provider. */
+  fetch?: typeof fetch;
+  url?: string;
+  /** A pause between calls (ms). */
+  delayMs?: number;
+  rateWaits?: number[];
+  log?: (line: string) => void;
+  now?: () => string;
+}
+
+const flight = globalThis as { __merlinStarterFlight?: Promise<StarterRun> | null };
+export const starterRunning = () => starterProgress.running;
+
+/** Why a run can't start now, in words for the admin, or null. */
+export function cantStart(env: Record<string, string | undefined> = process.env): string | null {
+  if (!starterEnabled(env)) return "Starter emails are off. Set RN_STARTER=1 in Railway to turn them on.";
+  if (!starterKeySet(env)) return "The provider key isn't set. Set FIRECRAWL_API_KEY in Railway.";
+  return null;
+}
+
+const spent = (r: StarterRun) => r.by.dm.credits + r.by.fr.credits;
+
+/** Go through one run to its end (or its cap), from wherever its record says it got to. */
+async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
+  const env = o.env ?? process.env;
+  const now = o.now ?? (() => new Date().toISOString());
+  const log = o.log ?? ((l: string) => console.log(l));
+  const apiKey = env.FIRECRAWL_API_KEY?.trim() ?? "";
+  const waits = o.rateWaits ?? RATE_WAITS;
+  let pending: Outcome[] = [];
+  let lastSave = Date.now();
+  const save = async (force = false) => {
+    if (!force && pending.length < SAVE_EVERY && Date.now() - lastSave < SAVE_EVERY_MS) return;
+    const batch = pending;
+    pending = [];
+    lastSave = Date.now();
+    await saveOutcomes(batch, run, now());
+  };
+  let errorsInARow = 0;
+  const stop = (why: StarterStop) => {
+    run.stopped = why;
+    run.endedAt = now();
+  };
+
+  /** Ask for one person. False when the run must stop (the cap, the key, the terms, the switch, errors). */
+  const ask = async (t: Target): Promise<boolean> => {
+    if (!starterEnabled(env) || !apiKey) return stop(starterEnabled(env) ? "key" : "off"), false;
+    if (spent(run) + LOOKUP_PRICE > run.maxCredits) return stop("cap"), false;
+    const c = run.by[t.g];
+    let out: LookupOutcome = { s: "error", code: "rate", credits: 0 };
+    for (let i = 0; i <= waits.length; i++) {
+      out = await findWorkEmail(t.name, t.domain, { apiKey, fetch: o.fetch, url: o.url, requestId: `starter-${t.key}` });
+      if (out.s !== "error" || out.code !== "rate" || i === waits.length) break;
+      await new Promise((r) => setTimeout(r, waits[i]));
+    }
+    c.sent++;
+    c.credits += out.credits;
+    if (out.s === "error") {
+      c.errors++;
+      pending.push({ t, s: "error", credits: out.credits });
+      if (out.code === "key" || out.code === "terms") return stop(out.code), false;
+      if (++errorsInARow >= MAX_ERRORS_IN_A_ROW) return stop("error"), false;
+    } else {
+      errorsInARow = 0;
+      if (out.s === "miss") pending.push({ t, s: "miss", credits: out.credits });
+      else {
+        const ok = acceptEmail(out.email, t.domain, out.verified);
+        if (ok.ok) {
+          c.found++;
+          pending.push({ t, s: "hit", credits: out.credits, email: ok.email });
+        } else {
+          c.rejected++;
+          pending.push({ t, s: "rejected", credits: out.credits });
+        }
+      }
+    }
+    await save();
+    if (o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
+    return true;
+  };
+
+  try {
+    // Decision makers, company by company.
+    while (!run.endedAt && run.companiesDone.length < run.companyLimit) {
+      const batch = await dmTargets({ skip: run.companiesDone, limit: Math.min(25, run.companyLimit - run.companiesDone.length) });
+      if (!batch.length) break;
+      for (const co of batch) {
+        if (run.endedAt) break;
+        let asked = 0;
+        for (const t of co.people) {
+          if (!(await ask(t))) break;
+          asked++;
+        }
+        if (asked) {
+          run.by.dm.companies++;
+          run.companiesDone.push(co.companyId);
+        }
+        if (!asked && run.endedAt) break;
+        if (run.companiesDone.length >= run.companyLimit) break;
+      }
+      // Save before the next batch is chosen: the ledger is what keeps a person from being chosen twice.
+      await save(true);
+    }
+    // Then fractionals.
+    while (!run.endedAt && run.fractionalsDone.length < run.fractionalLimit) {
+      const batch = await frTargets({ skip: run.fractionalsDone, limit: Math.min(25, run.fractionalLimit - run.fractionalsDone.length) });
+      if (!batch.length) break;
+      for (const t of batch) {
+        if (!(await ask(t))) break;
+        run.by.fr.companies++;
+        run.fractionalsDone.push(t.key);
+        if (run.fractionalsDone.length >= run.fractionalLimit) break;
+      }
+      await save(true);
+    }
+    if (!run.endedAt) stop("done");
+    await save(true);
+    log(`starter emails: ${runWords(run)}`);
+    return run;
+  } catch (e) {
+    console.error("starter emails: the run failed", e instanceof Error ? e.name : "error");
+    // The record stays open: the next due check carries on from it.
+    await saveOutcomes(pending, run, now()).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Run one in this process (a second call while one runs gets the same run). */
+function fly(run: StarterRun, o: RunOpts): Promise<StarterRun> {
+  flight.__merlinStarterFlight ??= (async () => {
+    starterProgress.running = true;
+    try {
+      return await drive(run, o);
+    } finally {
+      starterProgress.running = false;
+      flight.__merlinStarterFlight = null;
+    }
+  })();
+  return flight.__merlinStarterFlight;
+}
+
+/**
+ * Start a run (the admin's control). Returns the run started, or why not. The run goes on in the
+ * background; `wait` (tests) returns once it ends.
+ */
+export async function startStarter(
+  p: { mode: StarterRun["mode"]; maxCredits: number; companies: number; fractionals: number },
+  o: RunOpts & { wait?: boolean } = {},
+): Promise<{ ok: true; run: StarterRun; done?: Promise<StarterRun> } | { ok: false; error: string }> {
+  const why = cantStart(o.env);
+  if (why) return { ok: false, error: why };
+  if (flight.__merlinStarterFlight) return { ok: false, error: "A run is going already." };
+  const run = newRun(p, (o.now ?? (() => new Date().toISOString()))());
+  if (!(await claimRun(run))) return { ok: false, error: "A run is going already." };
+  const done = fly(run, o);
+  if (!o.wait) done.catch(() => undefined);
+  return { ok: true, run, ...(o.wait ? { done } : {}) };
+}
+
+/**
+ * The scheduler's due check: a run the state says is unfinished (the server restarted mid-run)
+ * carries on, only with the switch on and the key set. Cheap: reads the state in memory.
+ */
+export async function maybeStarter(o: RunOpts = {}): Promise<boolean> {
+  if (cantStart(o.env) || flight.__merlinStarterFlight) return false;
+  const s = await loadState();
+  const cur = (s.starterJob ?? emptyStarter()).current;
+  if (!cur || cur.endedAt) return false;
+  void fly(structuredClone(cur), o).catch(() => undefined);
+  return true;
+}
+
+/** Tests: wait for the run going in this process, if any. */
+export const starterFlight = () => flight.__merlinStarterFlight ?? null;

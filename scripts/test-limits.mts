@@ -104,6 +104,8 @@ const REGISTERED: [string, string, string][] = [
   ["MANY_DAILY", "lib/growCore.ts", "Invites one member can send from Invite the fractionals you know in any 24 hours (checked in test-peergrow)."],
   ["TITLE_LIKE_MAX", "lib/memberName.ts", "The longest headline read as a member's own title on a proposal (checked in test-quickwins)."],
   ["PAGE_CAP", "lib/ownsites/types.ts", "Pages read on a site, the homepage included."],
+  ["FULL_MAX", "lib/starter/types.ts", "The most one admin's full starter emails run may take (companies, fractionals, credits); admins only (checked in test-starter)."],
+  ["MAX_ERRORS_IN_A_ROW", "lib/starter/run.ts", "Provider errors in a row that stop a starter emails run; server only."],
   ["CLAY_PER_DAY", "lib/clay/types.ts", "Clay lookups a member can run a day (checked in test-clay)."],
   ["VOICE_PHRASES_MAX", "lib/voice.ts", "The most stock phrases kept, and the most characters in one."],
   ["MAX_AGE_DAYS", "lib/externalSteps.ts", "Days before an outside app's steps must be re-checked (checked in test-external-steps)."],

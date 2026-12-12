@@ -14,6 +14,7 @@ import { Anchored, FactCell, FactValue, FieldInput, QuietLock, Sheet, ZeroCredit
 import { sendSignal } from "../../ProOffer";
 import { websiteSourceWords } from "@/lib/leaders/types";
 import { OWNSITE_SAY } from "@/lib/ownsites/types";
+import { STARTER_SAY } from "@/lib/starter/types";
 import { likelyWords } from "@/lib/leaders/likely";
 import { plural } from "../../hooks";
 import { marksConfirmed } from "../../display";
@@ -73,6 +74,8 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
       ? `${likelyWords(v.likely ?? 0)}. Not verified`
       : v.from === "ownsite"
         ? OWNSITE_SAY
+      : v.from === "starter"
+        ? STARTER_SAY
       : v.from === "website"
         ? websiteSourceWords(v.checked)
         : v.from === "records"
@@ -146,6 +149,13 @@ export function Provenance({ cell, source }: { cell: Cell; source: string }) {
     return (
       <span className="tp-from" title={`${OWNSITE_SAY}: the address they publish on their own firm's website.`}>
         {OWNSITE_SAY}
+      </span>
+    );
+  // An email from Merlin's starter set says so.
+  if (cell.from === "starter")
+    return (
+      <span className="tp-from" title={`${STARTER_SAY}: a verified work address from Merlin's starter set.`}>
+        {STARTER_SAY}
       </span>
     );
   // A likely email always says so, confirmed or not: it is never shown as verified.
