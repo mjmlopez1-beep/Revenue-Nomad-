@@ -296,7 +296,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
   }, [people]); // eslint-disable-line react-hooks/exhaustive-deps
   const whoAt = (id: string) => {
     const x = bestAt.get(id);
-    return x ? { name: x.p.name, how: x.dm ? "decision maker there" : x.p.title } : null;
+    return x ? { name: x.p.name, how: x.dm ? "decision maker there" : x.p.title, key: x.p.key, record: x.p.record } : null;
   };
   const draftAt = (id: string) => {
     const x = bestAt.get(id);

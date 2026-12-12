@@ -114,19 +114,58 @@
 .ui3 .gp-short { display: none; }
 .ui3 .gp-all { width: 100%; min-height: 48px; justify-content: center; font-size: var(--m-fs-16); margin-top: 4px; }
 .ui3 .gp-map { align-items: stretch; position: relative; }
-.ui3 .gp-svg { width: 100%; max-width: 340px; height: auto; display: block; margin: 0 auto; overflow: visible; }
+/* The map (GrowMap.tsx MapStage): the lines drawn in SVG, every node a button laid over them at the same place. */
+.ui3 .gp-stage { position: relative; width: 100%; max-width: 340px; aspect-ratio: 1; margin: 0 auto; }
+.ui3 .gp-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
 .ui3 .gp-orbit { fill: none; stroke: var(--m-line-2); stroke-dasharray: 2 6; }
-.ui3 .gp-e { stroke-width: 3; stroke-linecap: round; }
+.ui3 .gp-e { stroke-width: 3; stroke-linecap: round; transition: stroke-width 0.15s ease; }
 .ui3 .gp-e.l2 { stroke: var(--gp-2); }
 .ui3 .gp-e.l1 { stroke: var(--gp-1); }
 .ui3 .gp-e.l3 { stroke: var(--gp-3); stroke-width: 2; stroke-dasharray: 5 5; }
-.ui3 .gp-mid { fill: var(--m-gold-wash); stroke: var(--m-gold-soft); stroke-width: 1.5; }
-.ui3 .gp-ml { fill: var(--m-gold-ink); font: 700 12px var(--m-f-text); text-anchor: middle; dominant-baseline: central; }
-.ui3 .gp-cot { fill: var(--m-panel-2); stroke: var(--m-line-2); stroke-width: 1; }
-.ui3 .gp-cl { fill: var(--m-ink); font: 700 14px var(--m-f-text); text-anchor: middle; dominant-baseline: central; }
-.ui3 .gp-you { fill: var(--m-forest); stroke: var(--gp-2); stroke-width: 3; }
-.ui3 .gp-yl { fill: var(--m-on-forest); font: 700 16px var(--m-f-text); text-anchor: middle; dominant-baseline: central; }
-.ui3 .gp-more { align-self: flex-end; padding: 4px 12px; border-radius: 99px; border: 1px solid var(--m-line-2); background: var(--m-panel); font-size: var(--m-fs-14); font-weight: 600; color: var(--m-ink-2); }
+.ui3 .gp-path, .ui3 .gp-nodes { transition: opacity 0.15s ease; }
+.ui3 .gp-path[data-on="off"], .ui3 .gp-nodes[data-on="off"] > .gp-node { opacity: 0.28; }
+.ui3 .gp-path[data-on="on"] .gp-e { stroke-width: 5; }
+.ui3 .gp-path[data-on="on"] .gp-e.l3 { stroke-width: 3; }
+.ui3 .gp-you { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%; box-shadow: 0 0 0 3px var(--gp-2); }
+.ui3 .gp-you .m-av { font-size: var(--m-fs-16); }
+.ui3 .gp-node { position: absolute; transform: translate(-50%, -50%); padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; border-radius: 22%; color: var(--m-ink); transition: opacity 0.15s ease, transform 0.15s ease; }
+.ui3 .gp-pnode { border-radius: 50%; min-width: 44px; min-height: 44px; }
+.ui3 .gp-pnode .m-av { box-shadow: 0 0 0 2px var(--m-panel); }
+.ui3 .gp-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--m-gold-wash); box-shadow: inset 0 0 0 1.5px var(--m-gold-soft); }
+.ui3 .gp-cnode .m-logo { box-shadow: 0 0 0 1px var(--m-line-2), 0 2px 6px rgba(11, 29, 24, 0.08); }
+.ui3 .gp-nodes[data-on="on"] > .gp-node { transform: translate(-50%, -50%) scale(1.08); }
+.ui3 .gp-node:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 3px; }
+.ui3 .gp-node:hover, .ui3 .gp-node:focus-visible { z-index: 5; }
+.ui3 .gp-cnode[aria-expanded="true"] .m-logo { box-shadow: 0 0 0 3px var(--gp-2); }
+/* A node's label: on hover and focus, toward the middle of the map, leaning inward at the sides. */
+.ui3 .gp-tip { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 3; display: none; flex-direction: column; gap: 2px; width: max-content; max-width: 200px; padding: 8px 12px; border-radius: 12px; background: var(--m-forest); color: var(--m-on-forest); font-size: var(--m-fs-14); line-height: 1.3; text-align: left; pointer-events: none; box-shadow: 0 6px 18px rgba(11, 29, 24, 0.18); }
+.ui3 .gp-tip b { font-weight: 700; }
+.ui3 .gp-tip.up { top: auto; bottom: calc(100% + 8px); }
+.ui3 .gp-tip.l { left: -6px; transform: none; }
+.ui3 .gp-tip.r { left: auto; right: -6px; transform: none; }
+.ui3 .gp-node:hover .gp-tip, .ui3 .gp-node:focus-visible .gp-tip { display: flex; }
+.ui3 .gp-nodes[data-on="off"] .gp-tip { display: none; }
+/* A company picked on the map: its card, in the map, with its row's one action (secondary). */
+.ui3 .gp-card { position: absolute; z-index: 4; width: 260px; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--m-panel); box-shadow: 0 0 0 1px var(--m-line-2), 0 10px 28px rgba(11, 29, 24, 0.16); animation: gp-in 0.15s ease; }
+.ui3 .gp-card-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ui3 .gp-card-name { flex: 1; min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--m-fs-16); font-weight: 700; color: var(--m-ink); text-align: left; cursor: pointer; display: flex; align-items: center; line-height: 1.25; min-height: 44px; }
+.ui3 .gp-card-name > span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ui3 .gp-card-name:hover { text-decoration: underline; }
+.ui3 .gp-card-name:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; border-radius: 6px; }
+.ui3 .gp-card-via { margin: 0; font-size: var(--m-fs-14); color: var(--m-ink-2); }
+.ui3 .gp-card-act { min-height: 44px; justify-content: center; }
+@keyframes gp-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* A row and its path, lit together. */
+.ui3 .gp-row { transition: background-color 0.15s ease; border-radius: 12px; }
+.ui3 .gp-row[data-hot] { background: var(--m-panel-2); box-shadow: -10px 0 0 var(--m-panel-2), 10px 0 0 var(--m-panel-2); }
+.ui3 .gp-more { align-self: flex-end; min-height: 44px; padding: 4px 14px; border-radius: 99px; border: 1px solid var(--m-line-2); background: var(--m-panel); font: inherit; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-ink-2); cursor: pointer; }
+.ui3 .gp-more:hover { color: var(--m-ink); border-color: var(--m-ink-2); }
+.ui3 .gp-more:focus-visible { outline: 2px solid var(--m-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .ui3 .gp-e, .ui3 .gp-path, .ui3 .gp-nodes, .ui3 .gp-node, .ui3 .gp-row { transition: none; }
+  .ui3 .gp-card { animation: none; }
+  .ui3 .gp-nodes[data-on="on"] > .gp-node { transform: translate(-50%, -50%); }
+}
 .ui3 .gp-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: var(--m-fs-14); color: var(--m-ink-2); }
 .ui3 .gp-legend li { display: flex; align-items: center; gap: 10px; }
 .ui3 .gp-ln { width: 28px; height: 0; flex: none; border-top: 3px solid var(--gp-2); }

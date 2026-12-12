@@ -186,6 +186,71 @@ async function main() {
   const tier = (l: number) => ({ 2: 0, 1: 1, 3: 2 })[l as 1 | 2 | 3] ?? 9;
   check("Warm Paths: at most 5 strongest warm paths, the strongest layer first, then See all with the same count", strong.layers.length >= 1 && strong.layers.length <= 5 && strong.layers.every((l, i, a) => !i || tier(a[i - 1]) <= tier(l)) && m1(strong.all, /See all ([\d,]+) warm paths/) === W, strong);
   check("Warm Paths: no long list of every company until See all", strong.long === 0, strong.long);
+  // The map and the list are one (owner, 2026-12-11: "Why isn't relationship map interactive? Also no logos."): a row
+  // hovered or focused lights its path on the map and fades the rest; a map node hovered lights its row; a company node
+  // opens its card with that row's one action (secondary, never a second lime); Esc closes it; +N more opens See all.
+  {
+    // A sheet the page opened by itself (Invite the fractionals you know) steps aside first.
+    const skip = net.getByRole("button", { name: "Skip for now" });
+    if (await skip.count().catch(() => 0)) await skip.first().click().catch(() => {});
+    const lit = () => net.evaluate(() => ({ lit: document.querySelector<HTMLElement>("[data-map-stage]")?.dataset.lit ?? null, on: [...document.querySelectorAll<HTMLElement>(".gp-path[data-on=on]")].map((g) => g.dataset.path), off: document.querySelectorAll(".gp-path[data-on=off]").length, rows: [...document.querySelectorAll<HTMLElement>("[data-path-row][data-hot]")].map((r) => r.dataset.co) }));
+    const ids = await net.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-strong-rows] > [data-path-row]")].map((r) => r.dataset.co ?? ""));
+    const nodes = await net.locator("[data-map-co]").count();
+    check("the map draws a company node for every row of the top list, each a button with a label", nodes === ids.length && nodes > 0 && (await net.evaluate(() => [...document.querySelectorAll("[data-map-co], [data-map-person]")].every((b) => b.tagName === "BUTTON" && !!b.getAttribute("aria-label")))), { nodes, ids });
+    const second = ids[1] ?? ids[0];
+    await net.locator(`[data-path-row][data-co="${second}"]`).first().hover();
+    await net.waitForTimeout(250);
+    const h = await lit();
+    check("hovering a row lights its path on the map and fades the others", h.lit === second && h.on.length === 1 && h.on[0] === second && h.off === ids.length - 1 && h.rows.includes(second), h);
+    await net.mouse.move(2, 2);
+    await net.locator(`[data-path-row][data-co="${ids[0]}"] .gp-co`).first().focus();
+    await net.waitForTimeout(250);
+    const f = await lit();
+    check("focusing a row lights its path too", f.lit === ids[0] && f.on[0] === ids[0], f);
+    await net.locator(`[data-map-co="${ids[0]}"]`).hover();
+    await net.waitForTimeout(250);
+    const nh = await lit();
+    check("hovering a company on the map lights its row in the list", nh.rows.includes(ids[0]), nh);
+    await net.locator(`[data-map-co="${second}"]`).click();
+    await net.waitForTimeout(300);
+    const card = await net.evaluate((id) => {
+      const c = document.querySelector<HTMLElement>(`[data-map-card="${id}"]`);
+      const row = document.querySelector<HTMLElement>(`[data-path-row][data-co="${id}"]`);
+      const act = c?.querySelector<HTMLElement>("[data-map-act]");
+      const vis = [...document.querySelectorAll<HTMLElement>(".m-btn-primary")].filter((b) => b.offsetParent !== null && b.getBoundingClientRect().height > 0).length;
+      return { card: !!c, act: act?.innerText.trim() ?? null, rowAct: row?.querySelector<HTMLElement>(".gp-act .gp-long")?.innerText.trim() ?? null, secondary: !!act?.classList.contains("m-btn-secondary"), via: c?.querySelector<HTMLElement>(".gp-card-via")?.innerText ?? "", rowVia: row?.querySelector<HTMLElement>(".gp-via")?.innerText ?? "", lime: vis };
+    }, second);
+    check("a company node opens its card: name, the way in and the row's one action, secondary", card.card && !!card.act && card.act === card.rowAct && card.secondary && card.via.toLowerCase() === card.rowVia.toLowerCase(), card);
+    check("the card adds no second lime button", card.lime <= 1, card);
+    await net.keyboard.press("Escape");
+    await net.waitForTimeout(200);
+    check("Esc closes the card", (await net.locator("[data-map-card]").count()) === 0);
+    const more = net.locator("button[data-more]");
+    if (await more.count()) {
+      await more.click();
+      await net.waitForTimeout(400);
+      const opened = await net.evaluate(() => ({ all: document.querySelector("[data-all-paths]")?.getAttribute("data-all-paths") ?? null, see: document.querySelector<HTMLElement>("[data-see-all]")?.innerText ?? "" }));
+      check("+N more opens every warm path, as See all does", opened.all !== null && /^Show your top \d+$/.test(opened.see), opened);
+    }
+  }
+  // Logos: where the logo route has one, the map's tiles and the list's draw it (the one logo component); initials only without one.
+  {
+    await ctx.route("**/api/logo/**", (r: { fulfill: (o: unknown) => unknown }) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2f6f8f"/><path d="M16 44 32 18l16 26z" fill="#fff"/></svg>' }));
+    const lg = await open("/?p=network");
+    await lg.waitForTimeout(800);
+    // No named helper inside evaluate (the test runner's compiler wraps it in a helper the page doesn't have).
+    const logos = await lg.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-map-co]")].map((b) => {
+        const row = document.querySelector(`[data-path-row][data-co="${b.dataset.mapCo}"]`);
+        const mi = b.querySelector<HTMLImageElement>("img.logo[data-loaded]");
+        const ri = row?.querySelector<HTMLImageElement>(".gp-co img.logo[data-loaded]") ?? null;
+        return { id: b.dataset.mapCo, map: !!mi && mi.naturalWidth >= 16, row: !!ri && ri.naturalWidth >= 16, locked: row?.querySelector("[data-co-row]")?.getAttribute("data-co-row") === "locked" };
+      }),
+    );
+    check("a company with a logo shows it on the map and in the list", logos.some((x) => x.map && x.row) && logos.every((x) => x.locked || (x.map && x.row)), logos);
+    await lg.close();
+    await ctx.unroute("**/api/logo/**");
+  }
   const every = await warmP.locator("[data-every-way]").first().innerText().catch(() => "");
   check("Every way in says it counts every company that fits, warm or not", new RegExp(`^Every way in: ${warm?.fitting.toLocaleString("en-US")} compan(y that fits|ies that fit) you, warm or not$`).test(every.trim()), every);
   check("Home's map counts fractionals on Merlin, in those words", /fractionals? you know on Merlin/.test(homeT) && /fractionals? you know on Merlin/.test(netT));

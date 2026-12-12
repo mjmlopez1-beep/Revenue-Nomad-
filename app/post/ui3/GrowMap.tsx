@@ -19,7 +19,7 @@
  * ask never says who. A company still locked is described (industry, size), never named. Invite <First> to make this
  * path stronger stays on the fractional's card for the companies it applies to.
  */
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MapView } from "@/lib/grow";
 import { SIGHT_MAP_LINE, linkAsk, linkHow, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
 import type { GrowNote } from "@/lib/grow";
@@ -33,6 +33,8 @@ import { takeOpenedGrow, useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { Ic } from "./icons";
 import { Av, CoLogo } from "./parts";
+import { PersonCard, type PersonRef } from "./PersonCard";
+import { CompanyLogo } from "../../ui/shared";
 import { initialsOf } from "./model";
 import { useDialog } from "./work/parts";
 import { Failed, Loading } from "../states";
@@ -74,7 +76,7 @@ export function useGrowMap(): GrowMapRead & { refresh: () => void } {
 }
 
 /** Someone the member knows at a company (My Network's own list): their name and how, e.g. "decision maker there". */
-export type WhoAt = (companyId: string) => { name: string; how: string | null } | null;
+export type WhoAt = (companyId: string) => { name: string; how: string | null; /** Their key in the member's own list (opens their person card). */ key?: string | null; record?: string | null } | null;
 
 /** One row's words and its one action, worked out once for the list and the drawing. */
 interface Path {
@@ -82,6 +84,11 @@ interface Path {
   name: string;
   /** The person in the middle: their name (null where Merlin names nobody, a locked company's way) and initials. */
   mid: string | null;
+  /** How the member knows the person in the middle ("decision maker there"), for the map's label. */
+  midHow: string | null;
+  /** Their card on the map: a fractional's own card, or the person card of someone the member knows. */
+  midFr?: MapFr;
+  midRef?: PersonRef;
   via: string;
   act: { label: string; short?: string; aria: string; run: () => void; ask?: boolean; nudge?: boolean };
 }
@@ -98,6 +105,23 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
   const [sort, setSort] = useState<SortPick>("strong");
   const [fr, setFr] = useState<{ f: MapFr; say?: string } | null>(null);
   const [nudge, setNudge] = useState<MapNudge | null>(null);
+  // The list and the map are one: a row or a node hovered or focused lights its path (hot); a company node clicked or
+  // tapped stays picked (sel) with its card, until Esc, a click outside or another pick.
+  const [hot, setHot] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [pc, setPc] = useState<{ at: HTMLElement; r: PersonRef } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sel) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setSel(null);
+    const down = (e: PointerEvent) => !(e.target as Element | null)?.closest?.("[data-map-stage]") && setSel(null);
+    document.addEventListener("keydown", key);
+    document.addEventListener("pointerdown", down);
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("pointerdown", down);
+    };
+  }, [sel]);
   useEffect(() => {
     if (!m) return;
     // From a "you already know each other" email: their card opens (Say hi, or their seats).
@@ -130,22 +154,22 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     if (co.layer === 2) {
       const f = co.via.map((id) => frById.get(id)).find((x): x is MapFr => !!x);
       if (f)
-        return { co, name, mid: f.name, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id))}`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: linkAsk(f.name, co.name, co.about) }) } };
-      return { co, name, mid: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
+        return { co, name, mid: f.name, midHow: linkHow(!!co.seated?.includes(f.id)), midFr: f, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id))}`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: linkAsk(f.name, co.name, co.about) }) } };
+      return { co, name, mid: null, midHow: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
     }
     if (co.layer === 3) {
       const f = co.sight.map((id) => frById.get(id)).find((x): x is MapFr => !!x);
       if (f)
-        return { co, name, mid: f.name, via: `via ${f.name}, who can reach someone there`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: sightWords(f.name).ask, run: () => setFr({ f, say: sightAsk(f.name, co.name, co.about) }), ask: true } };
-      return { co, name, mid: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
+        return { co, name, mid: f.name, midHow: "who can reach someone there", midFr: f, via: `via ${f.name}, who can reach someone there`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: sightWords(f.name).ask, run: () => setFr({ f, say: sightAsk(f.name, co.name, co.about) }), ask: true } };
+      return { co, name, mid: null, midHow: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
     }
     const p = co.locked ? null : who?.(co.id) ?? null;
     if (p)
-      return { co, name, mid: p.name, via: `via ${p.name}${p.how ? `, ${p.how}` : ""}`, act: { label: "Draft a note", short: "Draft", aria: `Draft a note to ${p.name}`, run: () => (onDraft ? onDraft(co.id) : openCo(co)) } };
+      return { co, name, mid: p.name, midHow: p.how, midRef: p.key ? { companyId: co.id, knownKey: p.key, recordId: p.record ?? null, label: p.name, named: true, how: [`via ${p.name}${p.how ? `, ${p.how}` : ""}`] } : undefined, via: `via ${p.name}${p.how ? `, ${p.how}` : ""}`, act: { label: "Draft a note", short: "Draft", aria: `Draft a note to ${p.name}`, run: () => (onDraft ? onDraft(co.id) : openCo(co)) } };
     // Someone they know there who isn't on Merlin yet: invite them and the path gets stronger (the single invite).
     const x = m.nudges.find((y) => y.co === co.id);
-    if (x) return { co, name, mid: x.first, via: `via ${x.first}, someone you know there`, act: { label: `Invite ${x.first}`, short: "Invite", aria: nudgeWords(x.first), run: () => setNudge(x), nudge: true } };
-    return { co, name, mid: null, via: co.know > 1 ? `via ${n(co.know)} people you know there` : "via someone you know there", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
+    if (x) return { co, name, mid: x.first, midHow: "someone you know there", via: `via ${x.first}, someone you know there`, act: { label: `Invite ${x.first}`, short: "Invite", aria: nudgeWords(x.first), run: () => setNudge(x), nudge: true } };
+    return { co, name, mid: null, midHow: null, via: co.know > 1 ? `via ${n(co.know)} people you know there` : "via someone you know there", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
   };
   const paths: Path[] = strongest(m.cos).map(pathOf);
   const more = Math.max(0, k.paths - paths.length);
@@ -188,8 +212,20 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
         .map(pathOf)
     : [];
   const shown = all ? full : paths;
+  const lit = hot ?? sel;
   const row = (p: Path, i: number) => (
-    <li key={p.co.id} className="gp-row" data-path-row data-layer={p.co.layer}>
+    <li
+      key={p.co.id}
+      className="gp-row"
+      data-path-row
+      data-co={p.co.id}
+      data-layer={p.co.layer}
+      data-hot={lit === p.co.id || undefined}
+      onPointerEnter={(e) => e.pointerType === "mouse" && setHot(p.co.id)}
+      onPointerLeave={() => setHot((x) => (x === p.co.id ? null : x))}
+      onFocus={() => setHot(p.co.id)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setHot((x) => (x === p.co.id ? null : x))}
+    >
       <span className="gp-rank" aria-hidden="true">
         {i + 1}
       </span>
@@ -215,7 +251,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
   return (
     <section className="gp" aria-labelledby="gp-h" data-grow-map="ready">
       <div className={`gp-grid${paths.length ? "" : " one"}`}>
-        <div className="m-panel gp-panel gp-list">
+        <div className="m-panel gp-panel gp-list" ref={listRef}>
           <h2 className="m-h2" id="gp-h">
             {all ? `All your warm paths (${n(k.paths)})` : "Your strongest warm paths"}
           </h2>
@@ -281,13 +317,40 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
         </div>
 
         {paths.length > 0 && (
-          <div className="m-panel gp-panel gp-map" aria-hidden="true">
-            <h3 className="m-h3">{topWords(paths.length)}</h3>
-            <Drawing paths={paths} />
+          <div className="m-panel gp-panel gp-map" data-map>
+            <h3 className="m-h3" id="gp-map-h">
+              {topWords(paths.length)}
+            </h3>
+            <MapStage
+              paths={paths}
+              lit={lit}
+              sel={sel}
+              you={c.me.name}
+              onHot={setHot}
+              onPick={(id) => setSel((x) => (x === id ? null : id))}
+              onClear={() => setSel(null)}
+              onPerson={(p, at) => {
+                if (p.midRef) return setPc({ at, r: p.midRef });
+                if (p.midFr) return setFr({ f: p.midFr });
+                setSel((x) => (x === p.co.id ? null : p.co.id));
+              }}
+              onOpen={openCo}
+            />
             {more > 0 && (
-              <span className="gp-more" data-more={more}>
+              <button
+                type="button"
+                className="gp-more"
+                data-more={more}
+                aria-label={seeAllWords(k.paths)}
+                onClick={() => {
+                  setAll(true);
+                  setLayer("all");
+                  setSel(null);
+                  listRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+                }}
+              >
                 +{n(more)} more
-              </span>
+              </button>
             )}
             <ul className="gp-legend">
               {LAYERS.filter((l) => paths.some((p) => p.co.layer === l)).map((l) => (
@@ -304,15 +367,25 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
 
       {fr && <FrSheet f={fr.f} say0={fr.say} cos={byId} onClose={() => setFr(null)} onCo={(co) => (setFr(null), openCo(co))} />}
       {nudge && <NudgeSheet x={nudge} room={m.inviteRoom} onClose={() => setNudge(null)} />}
+      {pc && <PersonCard at={pc.at} r={pc.r} onClose={() => setPc(null)} />}
     </section>
   );
 }
 
-/** A company's tile: its logo where the table has it, else its initials (a locked one, a lock). */
+/**
+ * A company's tile: its logo wherever Merlin has one (the one logo component, /api/logo/<public id>, read from the
+ * company's own site), its initials only when there is none; a company still locked keeps its lock.
+ */
 function CoTile({ co, s = 44 }: { co: MapCo; s?: number }) {
   const c = useApp();
   const i = c.byId.get(co.id);
   if (i) return <CoLogo i={i} s={s} name={co.name} />;
+  if (!co.locked && co.name)
+    return (
+      <span className="m-logo" data-initials={initialsOf(co.name).slice(0, 2)} style={{ "--s": `${s}px` } as CSSProperties} aria-hidden="true">
+        <CompanyLogo name={co.name} domain={null} seed={co.id} />
+      </span>
+    );
   return (
     <span className={`m-logo gp-tile${co.locked ? " locked" : ""}`} style={{ "--s": `${s}px` } as CSSProperties} aria-hidden="true">
       {co.locked ? <Ic n="lock" /> : initialsOf(co.name ?? co.about).slice(0, 2)}
@@ -320,8 +393,22 @@ function CoTile({ co, s = 44 }: { co: MapCo; s?: number }) {
   );
 }
 
-/** The few paths drawn small: you in the middle, the person in between, the company outside. Decoration: the list says it all. */
-function Drawing({ paths }: { paths: Path[] }) {
+/** The member at the middle of the map: their own picture where they have one, else their initials. One place to swap it. */
+function YouMark({ name, s }: { name: string; s: number }) {
+  return <Av name={name || "You"} s={s} you />;
+}
+
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+/** Where a node sits on the map, as a share of its square (the drawing's own box is -190..190). */
+const at = (x: number) => `${(((x + 190) / 380) * 100).toFixed(2)}%`;
+
+/**
+ * The top few paths drawn small and live: you in the middle, the person in between, the company outside, solid for
+ * Connected on Merlin, light for You know them, dashed for Their line of sight. Every node is a button with its label on
+ * hover and focus; a path hovered here or in the list lights up and the rest fade. A company picked shows its card
+ * here, with its row's one action (never lime: the list's first row holds the view's one lime).
+ */
+function MapStage({ paths, lit, sel, you, onHot, onPick, onClear, onPerson, onOpen }: { paths: Path[]; lit: string | null; sel: string | null; you: string; onHot: (id: string | null) => void; onPick: (id: string) => void; onClear: () => void; onPerson: (p: Path, at: HTMLElement) => void; onOpen: (co: MapCo) => void }) {
   const R1 = 78;
   const R2 = 150;
   const k = paths.length;
@@ -329,31 +416,119 @@ function Drawing({ paths }: { paths: Path[] }) {
     const a = ((-90 + (i * 360) / Math.max(k, 1)) * Math.PI) / 180;
     return [Math.cos(a) * r, Math.sin(a) * r];
   };
+  const off = (id: string) => (id === lit ? "on" : lit ? "off" : undefined);
+  const leave = () => onHot(null);
+  // A node's label sits toward the middle of the map (under a node in the top half, over one in the bottom half) and
+  // leans inward at the sides, so it never runs off the panel.
+  const tip = (x: number, y: number) => `gp-tip${y < 0 ? "" : " up"}${x < -60 ? " l" : x > 60 ? " r" : ""}`;
+  const picked = paths.find((p) => p.co.id === sel) ?? null;
   return (
-    <svg viewBox="-190 -190 380 380" className="gm-svg gp-svg" role="presentation">
-      <circle className="gp-orbit" r={R1} />
-      <circle className="gp-orbit" r={R2} />
+    <div className="gp-stage" data-map-stage data-lit={lit ?? undefined} role="group" aria-labelledby="gp-map-h">
+      <svg viewBox="-190 -190 380 380" className="gm-svg gp-svg" aria-hidden="true" focusable="false">
+        <circle className="gp-orbit" r={R1} />
+        <circle className="gp-orbit" r={R2} />
+        {paths.map((p, i) => {
+          const a = pt(i, R1);
+          const b = pt(i, R2);
+          return (
+            <g key={p.co.id} className="gp-path" data-path={p.co.id} data-on={off(p.co.id)}>
+              <line className={`gp-e l${p.co.layer}`} x1={0} y1={0} x2={a[0]} y2={a[1]} />
+              <line className={`gp-e l${p.co.layer}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+            </g>
+          );
+        })}
+      </svg>
+      <span className="gp-you" aria-hidden="true">
+        <YouMark name={you} s={60} />
+      </span>
       {paths.map((p, i) => {
         const a = pt(i, R1);
         const b = pt(i, R2);
         return (
-          <g key={p.co.id}>
-            <line className={`gp-e l${p.co.layer}`} x1={0} y1={0} x2={a[0]} y2={a[1]} />
-            <line className={`gp-e l${p.co.layer}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
-            <circle className="gp-mid" cx={a[0]} cy={a[1]} r={17} />
-            <text className="gp-ml" x={a[0]} y={a[1]}>
-              {p.mid ? initialsOf(p.mid).slice(0, 2) : "·"}
-            </text>
-            <rect className={`gp-cot${p.co.locked ? " locked" : ""}`} x={b[0] - 21} y={b[1] - 21} width={42} height={42} rx={9} />
-            <text className="gp-cl" x={b[0]} y={b[1]}>
-              {p.co.locked ? "?" : initialsOf(p.name).slice(0, 2)}
-            </text>
-          </g>
+          <div key={p.co.id} className="gp-nodes" data-on={off(p.co.id)}>
+            <button
+              type="button"
+              className="gp-node gp-pnode"
+              style={{ left: at(a[0]), top: at(a[1]) }}
+              data-map-person={p.co.id}
+              aria-label={p.mid ? `${p.mid}${p.midHow ? `, ${p.midHow}` : ""}` : cap(p.via)}
+              aria-haspopup={p.midRef || p.midFr ? "dialog" : undefined}
+              onPointerEnter={(e) => e.pointerType === "mouse" && onHot(p.co.id)}
+              onPointerLeave={leave}
+              onFocus={() => onHot(p.co.id)}
+              onBlur={leave}
+              onClick={(e) => onPerson(p, e.currentTarget)}
+            >
+              {p.mid ? <Av name={p.mid} s={34} /> : <span className="gp-dot" aria-hidden="true" />}
+              <span className={tip(a[0], a[1])} aria-hidden="true">
+                {p.mid ? (
+                  <>
+                    <b>{p.mid}</b>
+                    {p.midHow && <span>{cap(p.midHow)}</span>}
+                  </>
+                ) : (
+                  <span>{cap(p.via)}</span>
+                )}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="gp-node gp-cnode"
+              style={{ left: at(b[0]), top: at(b[1]) }}
+              data-map-co={p.co.id}
+              aria-label={`${p.name}. ${cap(p.via)}`}
+              aria-expanded={sel === p.co.id}
+              onPointerEnter={(e) => e.pointerType === "mouse" && onHot(p.co.id)}
+              onPointerLeave={leave}
+              onFocus={() => onHot(p.co.id)}
+              onBlur={leave}
+              onClick={() => onPick(p.co.id)}
+            >
+              <CoTile co={p.co} s={44} />
+              {sel !== p.co.id && (
+                <span className={tip(b[0], b[1])} aria-hidden="true">
+                  <b>{p.name}</b>
+                  <span>{cap(p.via)}</span>
+                </span>
+              )}
+            </button>
+            {picked === p && <MapCard p={p} x={b[0]} y={b[1]} onClose={onClear} onOpen={onOpen} />}
+          </div>
         );
       })}
-      <circle className="gp-you" r={32} />
-      <text className="gp-yl">You</text>
-    </svg>
+    </div>
+  );
+}
+
+/** A company picked on the map: its logo and name, the way in, and its row's one action (secondary). */
+function MapCard({ p, x, y, onClose, onOpen }: { p: Path; x: number; y: number; onClose: () => void; onOpen: (co: MapCo) => void }) {
+  // Under the tile when the tile is in the top half, else above it; kept inside the map's square.
+  const style: CSSProperties = { left: `clamp(0px, calc(${at(x)} - 130px), calc(100% - 260px))`, ...(y < 0 ? { top: `calc(${at(y)} + 30px)` } : { bottom: `calc(100% - ${at(y)} + 30px)` }) };
+  return (
+    <div className="gp-card" style={style} role="group" aria-label={p.name} data-map-card={p.co.id}>
+      <div className="gp-card-h">
+        <CoTile co={p.co} s={40} />
+        <button type="button" className="gp-card-name" onClick={() => onOpen(p.co)}>
+          <span>{p.name}</span>
+        </button>
+        <button type="button" className="m-iconbtn sm plain" aria-label="Close" onClick={onClose}>
+          <Ic n="x" />
+        </button>
+      </div>
+      <p className="gp-card-via">{cap(p.via)}</p>
+      <button
+        type="button"
+        className="m-btn m-btn-secondary gp-card-act"
+        aria-label={p.act.aria}
+        onClick={() => {
+          onClose();
+          p.act.run();
+        }}
+        data-map-act
+      >
+        {p.act.label}
+      </button>
+    </div>
   );
 }
 
