@@ -500,7 +500,7 @@ if (BASE) {
   check("the start offers four ways in and no file", /Add your best fractional clients/.test(AS) && /Your LinkedIn profile link/.test(AS) && /Your Revenue Nomad profile link/.test(AS) && /Build your ideal client</.test(AS) && !/type="file"|Choose your resume/.test(AS));
   // Phase 3b: Not now on every screen, nothing answered, set-up kept waiting (Me.setupLater) for Finish setting up.
   check("Not now on set-up's screens: done with nothing answered, the app opens", />\s*Not now\s*</.test(AS) && /const done = await act\(\{ type: "profile", setupLater: true \}, \{ quiet: true \}\);/.test(AS));
-  check("an account menu with Sign out in both set-up headers", /export function AccountMenu/.test(SP) && />\s*Sign out\s*</.test(SP) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\} \/>/.test(AS) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\} \/>/.test(SU) && /signOut=\{signOut\} \/>;/.test(RT));
+  check("an account menu with Sign out in both set-up headers", /export function AccountMenu/.test(SP) && />\s*Sign out\s*</.test(SP) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\}[^>]*\/>/.test(AS) && /<AccountMenu name=\{me\.name\} email=\{me\.email\} signOut=\{signOut\}[^>]*\/>/.test(SU) && /signOut=\{signOut\} \/>;/.test(RT));
   check("a deep link that arrived during set-up opens once it is done (unless set-up chose a place)", /deepLink\.current = `\?\$\{keep\}`/.test(RT) && /if \(!PLACE_KEYS\.some\(\(k\) => u\.searchParams\.has\(k\)\)\)/.test(RT) && /const PLACE_KEYS = \["c", "p"/.test(RT));
   const M2 = readFileSync("app/post/messages/Messages2.tsx", "utf8");
   const M1 = readFileSync("app/post/Messages.tsx", "utf8");

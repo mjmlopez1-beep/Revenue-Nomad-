@@ -24,12 +24,14 @@ export function NomadSvg({ n, px }: { n: number; px: number }) {
   );
 }
 
-const LOCK = (
-  <svg viewBox="0 0 24 24" width="46%" height="46%" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="5" y="11" width="14" height="10" rx="2" />
-    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-  </svg>
-);
+function Lock() {
+  return (
+    <svg viewBox="0 0 24 24" width="46%" height="46%" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
 
 export interface AvatarProps {
   /** The person's name: the label (as initials). */
@@ -58,7 +60,7 @@ export function Avatar({ name, id, pic, s, px = s ?? 40, hid, className = "", st
   if (hid)
     return (
       <span className={`${cls} hid av-hid`} style={st} aria-hidden="true">
-        {LOCK}
+        <Lock />
       </span>
     );
   const n = pic && avIndexOk(pic.n) ? pic.n : avatarIndex(id || name || "?");
