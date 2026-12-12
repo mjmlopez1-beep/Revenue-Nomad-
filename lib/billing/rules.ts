@@ -115,6 +115,13 @@ export const BETA_COUPON_ID = "merlin-beta-50-3m";
 export const BETA_COUPON_YEAR_ID = "merlin-beta-50-1y";
 /** Dollars as a price: "$59", "$29.50". */
 export const usdPrice = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
+/**
+ * A yearly price said as one price (tester report 2026-12-12: "$49 a month, billed yearly" beside $590 a year read as two
+ * prices): the year first, then what that comes to a month, rounded to the dollar. "about $49 a month".
+ */
+export const aboutMonthly = (year: number) => `about ${usdPrice(Math.round(year / 12))} a month`;
+/** "$590 a year, about $49 a month". */
+export const yearSay = (year: number) => `${usdPrice(year)} a year, ${aboutMonthly(year)}`;
 /** A tier's monthly price in the beta's first months. */
 export const betaMonth = (tier: Tier) => (tierPrice(tier, "month") * (100 - BETA_OFF)) / 100;
 /** A tier's yearly price in the beta's first year. */

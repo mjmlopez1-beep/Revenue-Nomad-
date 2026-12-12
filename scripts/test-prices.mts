@@ -367,6 +367,21 @@ async function main() {
   check("the trial line: free in the trial, 40 a day, Free's prices after", PW2.TRIAL_THEN_FREE === "In your 14-day trial a company opens free, up to 40 a day. The credit prices here are Free's, after the trial.", PW2.TRIAL_THEN_FREE);
   check("the landing's price table leads with it", /lp-free-lead">[^<]*\{TRIAL_THEN_FREE\}/.test(rdl("app/landing/Landing.tsx")));
   check("the landing's workflow steps say the trial opens them free", /Free in the trial, then \$\{COMPANY_PRICE_SAY\}/.test(rdl("app/landing/Features.tsx")));
+  console.log("\nCheckout's days and the yearly price, said one way");
+  const RB = await import("../lib/billing/rules.ts");
+  const TE = await import("../lib/trialEnd.ts");
+  check("yearly is one price: $590 a year, about $49 a month", RB.yearSay(590) === "$590 a year, about $49 a month" && RB.aboutMonthly(790) === "about $66 a month", RB.yearSay(590));
+  const t0 = Date.parse("2026-12-12T15:00:00Z");
+  const end = new Date(t0 + 13 * 86_400_000 + 20 * 3_600_000).toISOString();
+  check("a trial started this morning: checkout's remaining 13 full days, not a new 14", TE.fullDaysLeft(end, t0) === 13 && TE.checkoutDaysLine(end, 14, t0) === "Checkout shows your trial's remaining 13 days free, not a new 14.", TE.checkoutDaysLine(end, 14, t0));
+  check("one full day left reads 1 day, and none left reads nothing", TE.checkoutDaysLine(new Date(t0 + 30 * 3_600_000).toISOString(), 14, t0) === "Checkout shows your trial's remaining 1 day free, not a new 14." && TE.checkoutDaysLine(new Date(t0 + 3_600_000).toISOString(), 14, t0) === null);
+  const bl = rdl("app/post/Billing.tsx");
+  check("the plans and the trial card say checkout's remaining days beside the first charge", (bl.match(/checkoutDaysLine\(plan\.firstChargeAt, TRIAL_DAYS\)/g) ?? []).length >= 4);
+  check("the yearly plan card says it is billed once a year, about so much a month", /Billed once a year, \{aboutMonthly\(p\.year\)\}\./.test(bl));
+  check("the landing says the yearly price the same way", /or \{yearSay\(p\.year\)\}\./.test(rdl("app/landing/Pricing.tsx")));
+  const CM = await import("../lib/billing/compare.ts");
+  const ultra = CM.planCards({ closeHidden: true, soon: ["proposals"] }).find((x) => x.key === "close")!;
+  check("the coming-soon Ultra card still says what Ultra is in one line", ultra.soon && ultra.allowance === "Everything in Pro, and proposals" && ultra.items.length > 0, ultra);
 }
 
 main()
