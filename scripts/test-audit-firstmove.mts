@@ -59,6 +59,11 @@ writeFileSync(
     ledger: [],
     values: {},
     unlocks: {},
+    // A company a member typed with a dash in its name, and one a scan read off a site title (tester, 2026-12-12).
+    companies: [
+      { id: "c_typed", name: "Northfield Pilot - delete me", by: "mem_ad", at: iso(-HOUR) },
+      { id: "c_scanned", name: "Brightline - The platform for field teams", by: "scan", at: iso(-HOUR) },
+    ],
     seen: Object.fromEntries(members.map((m) => [m.id, iso(-HOUR)])),
     profiles: Object.fromEntries(members.map((m) => [m.id, { function: "Sales", onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } }])),
     radar: { lastRunAt: null, lastRunDay: null, members: { mem_ana: { sent: {}, days: { [today]: [row("mem_ana", "c_fluid")] } } }, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } },
@@ -146,7 +151,8 @@ async function main() {
   /* ---------- names, plural ---------- */
   const home = src("app/post/ui3/Home.tsx");
   check("Home: 1 person you already know", /knownN === 1 \? "person you already know" : "people you already know"/.test(home));
-  check("the graph shows the clean name and keeps the stored one", /name: displayCompanyName\(c\.fields\.name \?\? ""\)/.test(src("lib/table.ts")) && /name: displayCompanyName\(c\.name\)/.test(src("lib/table.ts")));
+  check("the graph shows the clean name and keeps the stored one", /name: displayCompanyName\(c\.fields\.name \?\? ""\)/.test(src("lib/table.ts")) && /: displayCompanyName\(c\.name\)/.test(src("lib/table.ts")));
+  check("a name a member typed is shown whole (\"TEST - delete me\" never reads \"TEST\"): only a scan's or a review's name loses a tagline", /const typed = c\.by !== "scan" && c\.by !== "review";/.test(src("lib/table.ts")) && /name: typed \? c\.name/.test(src("lib/table.ts")));
 
   /* ---------- in process: names in the view, the pipeline after a note ---------- */
   const T = await import("../lib/table");
@@ -163,6 +169,8 @@ async function main() {
   const nameOf = (id: string) => adView.companies.find((c) => c.id === pub(id))?.name;
   check("WorkCompass shows as WorkCompass", nameOf("c_work") === "WorkCompass", nameOf("c_work"));
   check("lucen Software shows as Lucen Software", nameOf("c_luce") === "Lucen Software", nameOf("c_luce"));
+  check("a name a member typed shows whole: Northfield Pilot - delete me", nameOf("c_typed") === "Northfield Pilot - delete me", nameOf("c_typed"));
+  check("a scan's site title loses its tagline: Brightline", nameOf("c_scanned") === "Brightline", nameOf("c_scanned"));
   check("eBay and monday.com unchanged", nameOf("c_ebay") === "eBay" && nameOf("c_mond") === "monday.com");
   check("the stored seed is not rewritten", readFileSync(path.join(dir, "intel-seed.json"), "utf8") === seedText && !/"name":"WorkCompass"/.test(readFileSync(path.join(dir, "intel.json"), "utf8")));
 

@@ -895,9 +895,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // go when the member moves on to another page or another list. They stayed in the box on every later
   // page before (audit 2026-12-09). A search that was run keeps its words while its results are the page.
   const placeKey = `${onScreen}|${drawer?.id ?? ""}|${tab}|${recordType}`;
-  // Another page (Targets to Hiring now is another list on the same page key): a toast about the one they left goes
-  // with it. One that came with the tap that moved them stays (shared.tsx TOAST_KEEP_ON_LEAVE_MS).
-  const leaveKey = `${onScreen}|${tab}|${recordType}`;
+  // Another page (Targets to Hiring now is another list on the same page key), or another company opened over it: a
+  // toast about the one they left goes with it ("Opened Bitwarden" stayed up while the next company opened, tester
+  // 2026-12-12). One that came with the tap that moved them stays (shared.tsx TOAST_KEEP_ON_LEAVE_MS).
+  const leaveKey = `${onScreen}|${tab}|${recordType}|${drawer?.id ?? ""}`;
   const pageSeen = useRef(leaveKey);
   useEffect(() => {
     if (pageSeen.current === leaveKey) return;
