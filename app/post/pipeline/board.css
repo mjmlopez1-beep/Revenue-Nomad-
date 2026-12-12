@@ -597,6 +597,12 @@
 }
 .pl2-how > span {
   flex: 1 1 160px;
+  min-width: 0;
+}
+/* "Not a deal?" stays one piece at the end of the line, clear of the date before it ("on Dec 12."). */
+.pl2-how > .pl-fix {
+  margin-left: auto;
+  white-space: nowrap;
 }
 .pl2-how strong,
 .pl2-small strong {

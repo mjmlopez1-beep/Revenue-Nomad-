@@ -288,6 +288,11 @@ export interface PageDef {
   when?: (c: AppCtx) => boolean;
   /** While the whole table is on its way, this page waits for it ("Loading all companies"); else it shows its own head. */
   needsTable?: boolean;
+  /**
+   * The page draws from the first screen while the whole table is on its way, instead of a page skeleton (Settings:
+   * its own parts load on their own, and the one part that lists every company waits for them itself).
+   */
+  drawsWhileWaiting?: boolean;
 }
 
 /*
@@ -687,7 +692,7 @@ export const PAGES: Partial<Record<ShellPage | "home2" | "companies2" | "find2" 
   evidence: { title: "Evidence Bank", component: EvidenceP, ownHeader: true, ownStrip: true, mainClass: (c) => (!c.me.plan || c.me.plan.canClose ? "wb-host ev-host" : "") },
   alerts: { title: "Alerts and workflows", component: AlertsP, ownStrip: true, mainClass: (c) => (c.ui2 ? "al-host" : "") },
   agent: { title: "Agent access", component: AgentP, ownStrip: true, mainClass: (c) => (c.ui2 ? "ag-host" : "") },
-  settings: { title: "Settings", component: SettingsP, ownHeader: true, ownStrip: true, mainClass: (c) => (c.ui2 ? "st-host" : "") },
+  settings: { title: "Settings", component: SettingsP, ownHeader: true, ownStrip: true, drawsWhileWaiting: true, mainClass: (c) => (c.ui2 ? "st-host" : "") },
   contracts: { title: "Contracts", component: ContractsP, ownHeader: true, ownStrip: true, mainClass: "ct-main" },
   // Mount points for the new look's own pages (see the top of this file).
   home2: { title: "Home", component: Home2P, ownHeader: true, ownStrip: true },

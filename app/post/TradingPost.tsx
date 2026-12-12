@@ -38,7 +38,7 @@ import { shortcutKey, typingKey } from "./keys";
 import dynamic from "next/dynamic";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
-import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, useToast, type Act, type View } from "../ui/shared";
+import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, leavePageToasts, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
 import { PageHead } from "../ui/system";
 import { looksLikeFullName, useExactFind } from "../ui/find";
@@ -893,6 +893,15 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // go when the member moves on to another page or another list. They stayed in the box on every later
   // page before (audit 2026-12-09). A search that was run keeps its words while its results are the page.
   const placeKey = `${onScreen}|${drawer?.id ?? ""}|${tab}|${recordType}`;
+  // Another page (Targets to Hiring now is another list on the same page key): a toast about the one they left goes
+  // with it. One that came with the tap that moved them stays (shared.tsx TOAST_KEEP_ON_LEAVE_MS).
+  const leaveKey = `${onScreen}|${tab}|${recordType}`;
+  const pageSeen = useRef(leaveKey);
+  useEffect(() => {
+    if (pageSeen.current === leaveKey) return;
+    pageSeen.current = leaveKey;
+    leavePageToasts();
+  }, [leaveKey]);
   const placeWas = useRef(placeKey);
   useEffect(() => {
     if (placeWas.current === placeKey) return;
@@ -3679,7 +3688,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // A Coming soon page (soonKey) takes the place of the new design's own page.
   const ui3Page = ui3Key && !soonKey && (UI3_BUILT as readonly string[]).includes(ui3Key) ? ui3Key : null;
   /** The page on screen is still waiting for the whole table (PageWait, AllLoading): the shell draws the top bar, so it is there before the page is. */
-  const pageWaits = !soonKey && !resultsShown && !ui3Page && !RecordPage && onScreen !== "today" && onScreen !== "table" && waiting;
+  /** Settings and the like draw from the first screen while the whole table is on its way (PageDef.drawsWhileWaiting). */
+  const drawsNow = !!pageDef(onScreen)?.drawsWhileWaiting;
+  const pageWaits = !soonKey && !resultsShown && !ui3Page && !RecordPage && onScreen !== "today" && onScreen !== "table" && waiting && !drawsNow;
   const ui3Nav = ui3 ? ui3Current(onScreen, recordType, tab, !!RecordPage, navOn2?.key ?? null, RecordPage && drawer && !drawer.searched ? (drawer.over ?? drawer.returnTo ?? null) : null) : null;
   // The breadcrumb follows the highlighted menu item (navGroups.ts menuCrumbs): its group, then the item, then a view inside it.
   const ui3Menu2 = { current: ui3Nav, label: (k: string) => UI3_LABEL[k] ?? nav2.find((n) => n.key === k)?.label ?? null };
@@ -3818,7 +3829,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
           <RecordPage />
         ) : onScreen === "today" ? (
           Home2 ? <Home2 /> : homeEl
-        ) : waiting && onScreen !== "table" ? (
+        ) : waiting && onScreen !== "table" && !drawsNow ? (
           <main className={`tp-main tp-main-page${ui3 ? ` lt lt-${templateOf(onScreen)}` : ""}`} data-template={ui3 ? templateOf(onScreen) : undefined}>
             {/* A page about companies waits for all of them; any other page shows its own head while the table lands. */}
             {pageDef(onScreen)?.needsTable ? <AllLoading failed={fullFailed} u3={ui3} /> : <PageWait title={pageTitle(onScreen, ui2)} page={onScreen} failed={fullFailed} u3={ui3} />}

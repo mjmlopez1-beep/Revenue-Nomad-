@@ -365,6 +365,12 @@
   font-size: 13px;
   color: var(--muted);
 }
+/* Finishing failed: the reason, in words the member can't miss, where the button is (Setup.tsx FINISH_FAILED). */
+.su-foot-hint[data-finish-error] {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--red);
+}
 .su-skip {
   min-height: 44px;
   border: 0;

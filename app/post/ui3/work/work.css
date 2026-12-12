@@ -159,8 +159,8 @@
 .ui3 .w3 .pl-nextbox.hot { background: var(--w-hot-wash); }
 .ui3 .w3 .pl-nextbox .t { font: 500 var(--m-fs-20)/1.2 var(--m-f-display); letter-spacing: -.01em; color: var(--m-ink); }
 .ui3 .w3 .pl-how { font-size: var(--m-fs-14); color: var(--m-ink-2); line-height: 1.5; }
-.ui3 .w3 .pl-log li { display: grid; grid-template-columns: 74px 1fr; gap: 10px; padding: 7px 0; font-size: var(--m-fs-14); border-bottom: 1px solid var(--m-line); }
-.ui3 .w3 .pl-log li span:first-child { color: var(--m-muted); font-variant-numeric: tabular-nums; }
+.ui3 .w3 ol.pl-log > li, .ui3 .w3 .pl-log li { display: grid; grid-template-columns: minmax(74px, max-content) minmax(0, 1fr); gap: 10px; padding: 7px 0; font-size: var(--m-fs-14); border-bottom: 1px solid var(--m-line); }
+.ui3 .w3 .pl-log li span:first-child { color: var(--m-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ui3 .w3 .pl-intros li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 16px 16px; border-bottom: 1px solid var(--m-line); }
 .ui3 .w3 .pl-intros li:last-child { border-bottom: 0; }
 .ui3 .w3 .pl-ph-stages { display: none; }

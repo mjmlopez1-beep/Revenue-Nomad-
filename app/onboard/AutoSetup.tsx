@@ -504,11 +504,16 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
     const fv = plan.firstView ? await act(plan.firstView as Parameters<Act>[0], { quiet: true, silentError: true }) : null;
     onSkip?.();
     // Set-up finished: a Not now before it is over (Me.setupLater), and its kept answers go.
-    const done = await act({ ...plan.profile(fv?.ok && fv.id ? fv.id : null), setupLater: false } as Parameters<Act>[0], { quiet: true });
+    const fvId = fv?.ok && fv.id ? fv.id : null;
+    let done = await act({ ...plan.profile(fvId), setupLater: false } as Parameters<Act>[0], { quiet: true, silentError: true });
+    // The first saved view is a nicety, never a gate: a refusal over it finishes without it.
+    if (!done.ok && fvId) done = await act({ ...plan.profile(null), setupLater: false } as Parameters<Act>[0], { quiet: true, silentError: true });
     if (!done.ok) {
       setBusy(null);
-      setErr(done.message || "That didn't save. Try again.");
+      setErr(done.message || "Merlin couldn't save your answers, so Home didn't open. Check your connection and try again.");
       setNotes(said);
+      // Said where the member is looking: the words sit just above Looks right.
+      requestAnimationFrame(() => document.querySelector(".as-warn")?.scrollIntoView({ block: "center" }));
       return;
     }
     if (hide !== !!me.nameHidden) await act({ type: "settings", nameHidden: hide }, { quiet: true, silentError: true });

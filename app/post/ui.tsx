@@ -17,7 +17,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { createPortal } from "react-dom";
 import type { Action, Cell, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, cleanValue, seatNameWho, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
-import { IconCheck, IconLock, IconSearch, IconX, fmtValue, hrefFor, monoTint, initials, type Act } from "../ui/shared";
+import { IconCheck, IconLock, IconSearch, IconX, TOAST_KEEP_ON_LEAVE_MS, ToastClose, fmtValue, hrefFor, monoTint, initials, onToastsLeave, type Act } from "../ui/shared";
 import { HELD_WORDS, cellKey, type FactRef } from "./model";
 import { benchRead } from "@/lib/rates";
 import { lockSource } from "@/lib/provenance";
@@ -1187,6 +1187,8 @@ export function UndoHost() {
   const [busy, setBusy] = useState(false);
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => setHost(document.querySelector(".toasts")), [u]);
+  // A page change takes it down too, unless it came with the tap that changed the page (the id is its start time).
+  useEffect(() => onToastsLeave(() => undoNow && Date.now() - undoNow.id > TOAST_KEEP_ON_LEAVE_MS && undoSet(null)), []);
   const undo = useCallback(async () => {
     if (!u) return;
     setBusy(true);
@@ -1201,6 +1203,7 @@ export function UndoHost() {
       <button type="button" className="toast-btn" disabled={busy} onClick={undo}>
         {busy ? "Undoing" : "Undo"}
       </button>
+      <ToastClose onClick={() => undoNow?.id === u.id && undoSet(null)} />
     </div>,
     host,
   );

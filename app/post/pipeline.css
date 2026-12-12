@@ -81,9 +81,13 @@
   display: grid;
   gap: 4px;
 }
-.pl-log li {
+.pl-log li,
+ol.pl-log > li {
+  /* ol.pl-log > li: the Proposals editor's own .pl-log li (p3-editor.css, a 14px icon column) stays on the page once it
+     has loaded, and a later sheet at the same weight squeezed the date onto the words beside it. The date column is as
+     wide as the date ("Dec 12"), never narrower. */
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-columns: minmax(52px, max-content) minmax(0, 1fr);
   gap: 8px;
   font-size: var(--m-fs-14);
   line-height: 19px;
@@ -91,6 +95,7 @@
 }
 .pl-log-d {
   color: var(--muted);
+  white-space: nowrap;
 }
 .pl-log-note .pl-log-t {
   white-space: pre-wrap;

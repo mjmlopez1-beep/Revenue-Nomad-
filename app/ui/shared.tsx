@@ -394,6 +394,31 @@ export type ToastFn = (text: string, err?: boolean, opts?: ToastOpts) => void;
 const ToastCtx = createContext<ToastFn>(() => {});
 export const useToast = () => useContext(ToastCtx);
 
+/** A toast younger than this survives a page change: it is the answer to the tap that changed the page. */
+export const TOAST_KEEP_ON_LEAVE_MS = 900;
+/** Every way a toast can be taken down at once (the provider's toast, the Undo toast), for a page change. */
+const leaveHooks = new Set<() => void>();
+export const onToastsLeave = (f: () => void) => (leaveHooks.add(f), () => void leaveHooks.delete(f));
+/**
+ * The member moved to another page: what a toast said was about the page they left, so it goes now rather than
+ * following them (a fresh-account test, 2026-12-12: a toast stayed up across pages). One that just appeared stays.
+ */
+export function leavePageToasts() {
+  leaveHooks.forEach((f) => f());
+}
+
+/** The toast's own close: a small X, its name said, never in the toast's words. */
+function ToastClose({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="toast-x" aria-label="Dismiss" onClick={onClick}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    </button>
+  );
+}
+export { ToastClose };
+
 /**
  * How long a toast stays up. Toasts are whole sentences now, so the time grows with the words:
  * 4.2 seconds at least (6 for an error), about a quarter of a second more per word, 10 at most.
@@ -411,6 +436,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [said, setSaid] = useState<{ id: number; text: string } | null>(null);
   const drop = useCallback((id: number) => setToast((t) => (t && t.id === id ? null : t)), []);
+  // A page change takes the toast down, unless it came with the tap that changed the page (the ids are their start times).
+  useEffect(() => onToastsLeave(() => setToast((t) => (t && Date.now() - t.id > TOAST_KEEP_ON_LEAVE_MS ? null : t))), []);
   /** The last plain toast (no error, no action) and when it came: the next one within TOAST_MERGE_MS joins it (one action, one sentence). */
   const lastPlain = useRef<{ id: number; text: string; at: number } | null>(null);
   const push = useCallback<ToastFn>(
@@ -461,9 +488,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div className="toasts" ref={stack}>
         {t ? (
           // A toast with an action has the same look as the Undo toast (globals.css .toast-act, .toast-btn).
-          <div key={t.id} className={`toast${t.err ? " toast-err" : ""}${t.action || t.art ? " toast-act" : ""}`}>
+          <div key={t.id} className={`toast toast-act${t.err ? " toast-err" : ""}`}>
             {t.art ? <span className="toast-art">{t.art}</span> : null}
-            {t.action || t.art ? <span className="toast-t">{t.text}</span> : t.text}
+            <span className="toast-t">{t.text}</span>
             {t.action && (
               <button
                 type="button"
@@ -476,6 +503,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 {t.action.label}
               </button>
             )}
+            <ToastClose onClick={() => drop(t.id)} />
           </div>
         ) : null}
       </div>

@@ -662,7 +662,7 @@ export function FractionalsPage() {
       <Teams teams={teams} onOpen={setSpace} />
     ) : bottom === "circle" ? (
       <div className="fy-extra">
-        <CircleSection circle={peers?.circle ?? null} offer={peers?.offer ?? null} />
+        <CircleSection circle={peers?.circle ?? null} offer={peers?.offer ?? null} heading={false} />
       </div>
     ) : bottom === "muted" ? (
       <MutedList list={peers?.muted ?? []} />

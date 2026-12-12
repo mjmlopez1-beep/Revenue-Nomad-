@@ -218,6 +218,8 @@ run audit-firstmove npx tsx scripts/test-audit-firstmove.mts
 run featfix npx tsx scripts/test-featfix.mts
 # The a100 onboarding fixes (scripts/test-onbfix.mts): one company never two, no credits for typed names, every function and "Pick up to 3", Home's first move never an own client and honest at the trial cap, one Getting started, the sign-in code box. In process.
 run onbfix npx tsx scripts/test-onbfix.mts
+# The tester's phone round of 2026-12-12 (scripts/test-onb-home.mts), in Chromium on its own server and a made-up seed with email on: set-up ends on Home at 390 and 1440 wide (the steps by hand and "Looks right"), a refused save says why by the button and the next try opens Home, a refused first view finishes without it; Contracts step 3 on a phone draws the pages with small fields on screen, never piled; a toast closes with its X and goes on another page; "Your circle" said once; Settings draws before the whole table.
+run onbhome env ONBHOME_PORT="$PORT" npx tsx scripts/test-onb-home.mts
 # The table's first page before the full view (GET ?first=1, lib/firstPage.ts, app/post/place.ts): each company exactly the full view's record (a member with unlocks, one without, no profile, an admin), only the first 50 rows' companies, the same first rows in the same order on the page, the whole table's counts. In process.
 run first npx tsx scripts/test-first.mts
 # A member's first visit in a browser (middleware.ts, app/Root.tsx): the page says a sign-in cookie is there (rn_in=1), the same page byte for byte and no cookie signed out; Home's first screen for a member and an admin is Today's small answer with the whole table's own records; a cookie that is nobody's gets the signed-out view from ?first=1 itself; the whole table unchanged.
