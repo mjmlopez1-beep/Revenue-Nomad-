@@ -422,7 +422,7 @@ async function main() {
     const home = read("app/post/ui3/Network.tsx");
     check("the page's strip leads with GET /api/paths' layered count", /paths=\{pathsNow\.view\?\.warm\?\.paths \?\? map\.m\?\.counts\.paths \?\? 0\}/.test(home) && /<b data-n="paths">/.test(home));
     check("the page's count attribute is the layered number", /data-warm-count=\{paths\}/.test(home));
-    check("with layered paths the page never shows the before-any-import list or a first-run picture", /const noPaths = !!map\.m && !map\.m\.counts\.paths;/.test(home) && /\{noPaths && past\}/.test(home) && !/BallArt|wp-garden/.test(page));
+    check("with layered paths the page never shows the before-any-import list or a first-run picture", /const noPaths = !!map\.m && !map\.m\.counts\.paths;/.test(home) && /\{noPaths && past\}/.test(home) && /const emptyNode = noPaths \? empty\?\.\(/.test(home) && /empty=\{\(connect\) =>\s*lockedN \? null : skinArt \?/.test(page) && (page.match(/wp-garden/g) ?? []).length === 1); // the first-run picture (Warm.tsx's empty) draws only through emptyNode, with no path
   }
 
   /* ---------- 13. fix3: every screen's count is the layered number, and what it counts is listed ---------- */
