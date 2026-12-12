@@ -233,3 +233,13 @@
   .c2-flow { position: fixed; inset: 0; z-index: 45; overflow: auto; }
   .c2-bar { z-index: 46; }
 }
+/*
+ * A placed field keeps its true size on the page at every width (a fresh-account test, 2026-12-12): the phone's 44px
+ * rule for controls (ui3.css) made each field 44px tall, so the fields of one signer piled over each other and over
+ * the page. Its label sits tight instead (and ends in ... when the field is narrow); a tap opens its menu as before.
+ */
+@media (max-width: 760px) {
+  .ui3.ui3 .c2-prep .c2-layer .c2-field { min-height: 12px; min-width: 14px; }
+  .c2-prep[data-phone="true"] .c2-field { line-height: 1; }
+  .c2-prep[data-phone="true"] .c2-field-l { padding: 0 3px; }
+}

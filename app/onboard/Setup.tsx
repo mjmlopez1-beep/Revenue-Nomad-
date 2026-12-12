@@ -105,6 +105,9 @@ function setPlace(search = "") {
 
 /* ---------- small parts every screen uses ---------- */
 
+/** Finish refused with no words of the server's own (the connection dropped). */
+export const FINISH_FAILED = "Merlin couldn't save your answers, so Home didn't open. Check your connection and try again.";
+
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 const LABELS: Record<ScreenKey, string> = { welcome: "Welcome", ideal: "Your ideal client", seats: "The seats you have held", like: "Like your past clients", know: "Who you know", first: "Your first company", done: "Done" };
@@ -177,6 +180,12 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
   const [fvId, setFvId] = useState<string | null>(init.views.find((id) => id !== (init.likeSig ? init.views[0] : null)) ?? null);
   const [radarEmail, setRadarEmail] = useState(me.radar !== false);
   const [finishing, setFinishing] = useState(false);
+  /** Why Finish didn't open Home (the server's words), said beside the button until the next try. */
+  const [finishErr, setFinishErr] = useState<string | null>(null);
+  // The reason is said where the member's eyes are: brought on screen if the page had scrolled past it.
+  useEffect(() => {
+    if (finishErr) requestAnimationFrame(() => document.querySelector("[data-finish-error]")?.scrollIntoView({ block: "center" }));
+  }, [finishErr]);
   const [opened, setOpened] = useState<string | null>(null);
   const [linkKept, setLinkKept] = useState(false);
   /** The member picked (or already had) how their clients sell: the seats' facts no longer fill it in. */
@@ -369,18 +378,24 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
   const finish = async (to = "") => {
     if (finishing) return;
     setFinishing(true);
+    setFinishErr(null);
     onSkip?.();
-    await rewind();
-    window.scrollTo(0, 0);
-    setPlace(to);
+    // The answers go in first, while the member is still on the button they pressed: a refusal is said right there
+    // (never a jump to the top with nothing on screen), and only a saved profile takes the screen away.
     if (screen < PROFILE_SCREEN || profSent !== profSig) {
       const id = ready ? await saveFirstView() : fvId;
-      const r = await act(profileAct(id), { quiet: true });
+      let r = await act(profileAct(id), { quiet: true, silentError: true });
+      // The first view is a nicety, never a gate: a refusal over it (gone, or never saved) finishes without it.
+      if (!r.ok && id) r = await act(profileAct(null), { quiet: true, silentError: true });
       if (!r.ok) {
         setFinishing(false);
+        setFinishErr(r.message || FINISH_FAILED);
         return;
       }
     }
+    await rewind();
+    window.scrollTo(0, 0);
+    setPlace(to);
     if (!radarEmail && me.radar !== false) await act({ type: "settings", radar: false }, { quiet: true, silentError: true });
     // A member who starts in the new look has nothing to hear about what moved: What's new stays off for them.
     await act({ type: "settings", stripOff: "whatsnew" }, { quiet: true, silentError: true });
@@ -452,9 +467,15 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
           Back
         </button>
       ) : null}
-      <span className="su-foot-hint" aria-live="polite">
-        {footHint(key, { fn, seats: seats.length, like: !!likeId, likeEmpty: !!like.empty, known: known.any, opened: openedName ?? (opened ? "That company" : null) })}
-      </span>
+      {finishErr ? (
+        <strong className="su-foot-hint su-warn" role="alert" data-finish-error>
+          {finishErr}
+        </strong>
+      ) : (
+        <span className="su-foot-hint" aria-live="polite">
+          {footHint(key, { fn, seats: seats.length, like: !!likeId, likeEmpty: !!like.empty, known: known.any, opened: openedName ?? (opened ? "That company" : null) })}
+        </span>
+      )}
       {(key === "ideal" || key === "seats" || key === "like") && !has[key] ? (
         <button type="button" className="su-skip" onClick={toNext} disabled={!canNext || finishing}>
           Skip this step
@@ -595,6 +616,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
               onKept={() => setLinkKept(true)}
               support={support}
               finishing={finishing}
+              err={finishErr}
               onBack={() => go(LAST_MANUAL)}
             />
           )}
@@ -962,6 +984,7 @@ function Done(p: {
   onKept: () => void;
   support: string | null;
   finishing: boolean;
+  err: string | null;
   onBack: () => void;
 }) {
   const { me } = p;
@@ -1078,7 +1101,15 @@ function Done(p: {
           Back
         </button>
         <span className="su-foot-hint" aria-live="polite">
-          {asked && needLink ? <strong className="su-warn">Copy your sign-in link first. Without it you can&apos;t sign back in.</strong> : `${six.done} of ${six.of} set-up steps done. The rest live in the product.`}
+          {p.err ? (
+            <strong className="su-warn" role="alert" data-finish-error>
+              {p.err}
+            </strong>
+          ) : asked && needLink ? (
+            <strong className="su-warn">Copy your sign-in link first. Without it you can&apos;t sign back in.</strong>
+          ) : (
+            `${six.done} of ${six.of} set-up steps done. The rest live in the product.`
+          )}
         </span>
         <button type="button" className="su-next" disabled={p.finishing} aria-busy={p.finishing} onClick={() => (needLink && !asked ? setAsked(true) : p.open(""))}>
           {p.finishing ? "Opening" : asked && needLink ? "Open Home without it" : "Open Home"}

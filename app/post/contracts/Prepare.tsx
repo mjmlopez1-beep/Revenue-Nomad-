@@ -11,7 +11,7 @@
  * The placing logic is DocBuilder.tsx's (shares of the page, sizes in points on any page size), in
  * this layout. Fields Merlin placed (an upload it read, a saved contract) arrive here already placed.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FIELD_KINDS, FIELD_SAY, FIELD_SIZE, type DocField, type FieldKind } from "@/lib/documents/types";
 import { missingSignature, placeForMe } from "@/lib/documents/whoSigns";
 import { PdfPages } from "../../ui/PdfPages";
@@ -62,6 +62,22 @@ export function Prepare({
   const [sel, setSel] = useState<string | null>(null);
   const cur = signers.find((x) => x.id === who) ? who : signers[0]?.id ?? "";
   const missing = missingSignature(signers, fields);
+  const root = useRef<HTMLDivElement>(null);
+  /** A field into view, centred above the phone's bar: the first one placed, so a phone never opens on a page with none. */
+  const showField = (id: string | undefined) =>
+    requestAnimationFrame(() => {
+      const el = id ? root.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(id)}"]`) : null;
+      el?.scrollIntoView({ block: "center", behavior: "auto" });
+    });
+  // Fields that arrived placed (Merlin read the document, or a template): a phone shows where they are, not page 1's top.
+  const shown = useRef(false);
+  useEffect(() => {
+    if (shown.current || !phone || !fields.length) return;
+    shown.current = true;
+    const firstField = [...fields].sort((a, b) => a.page - b.page || a.y - b.y)[0];
+    showField(firstField?.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone, fields.length]);
 
   const place = (kind: FieldKind, page: number, fx: number, fy: number) => {
     const s = signers.find((x) => x.id === cur);
@@ -138,6 +154,7 @@ export function Prepare({
               data-c={colourOf(signers, f.signer)}
               data-kind={f.kind}
               data-sel={sel === f.id}
+              data-field={f.id}
               style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }}
               onPointerDown={(e) => down(e, f, "move")}
               onPointerMove={move}
@@ -209,11 +226,12 @@ export function Prepare({
     const add = placeForMe(signers, fields, pages, () => tempId("f"));
     if (!add.length) return;
     onFields([...fields, ...add]);
+    if (phone) showField(add[0]?.id);
     onToast(`Placed a Signature and a Date signed for ${missing.map((x) => (x.me ? "you" : first(x.name))).join(" and ")} on the last page. Drag them where they go.`);
   };
 
   return (
-    <div className="c2-prep" data-phone={phone}>
+    <div className="c2-prep" data-phone={phone} ref={root}>
       {!phone && (
         <aside className="c2-rail" aria-label="Fields">
           <p className="c2-rail-h">Fields for</p>

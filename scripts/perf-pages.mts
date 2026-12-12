@@ -95,9 +95,10 @@ export async function startMadeUp(port: number, n: number, extraEnv: Record<stri
     RN_UI3: "on",
     RN_STARTER_CREDITS: "25",
     RN_SCAN_TEST: "1",
-    ...extraEnv,
   };
   for (const k of ["RN_INTEL_SEED_KEY", "RN_BILLING", "RN_SCAN", "RESEND_API_KEY", "ANTHROPIC_API_KEY", "RN_BACKUP_S3_ENDPOINT"]) delete env[k];
+  // What the caller asks for wins, even one of the keys taken out above (a check that wants email or billing on).
+  Object.assign(env, extraEnv);
   const base = `http://127.0.0.1:${port}`;
   const server = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(port)], { env: env as NodeJS.ProcessEnv, stdio: ["ignore", "pipe", "pipe"] });
   let log = "";

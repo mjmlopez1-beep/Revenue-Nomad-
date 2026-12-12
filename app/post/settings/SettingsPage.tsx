@@ -31,6 +31,7 @@ import { NEUTRAL_VOICE, chosenVoice, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_
 import { IconCheck, IconChevron, IconX } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { useApp } from "../shell/pages";
+import { ListLoading } from "../loadState";
 import { IcpSuggestCard } from "../IcpSuggest";
 import { ShellHeader } from "../shell/Header";
 import { PageStrip } from "../shell/PageStrip";
@@ -699,6 +700,14 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
     say(`Saved. Find, Crystal Ball and your lists now lead with these ${count.match.toLocaleString("en-US")} companies.`);
   };
   const n = (x: number) => (c.waiting ? "…" : x.toLocaleString("en-US"));
+  // Settings draws before the whole table is here (shell/pages.tsx drawsWhileWaiting). This part alone lists every
+  // industry, country and company and counts the matches, so it waits for all of them: never a short list or a low count.
+  if (c.waiting)
+    return (
+      <div className="st-body">
+        <ListLoading line="Loading every company" rows={4} shape="form" />
+      </div>
+    );
   return (
     <div className="st-body">
       <div className="st-col">

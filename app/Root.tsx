@@ -377,11 +377,26 @@ if (typeof window !== "undefined") {
   const member = likelyMember();
   if (!q.has("k")) {
     if (member) earlyFirst = fetchFirst(window.location.search);
-    else early = fetchView();
+    // Hiring now waits for the whole table before it lists a role (its counts are never the first screen's few).
+    // Opened at its address, the whole table downloads beside the first screen instead of after it has drawn; it is
+    // still read and worked through only once the first screen is on screen (refresh takes `early` then).
+    const hiringNow = member && q.get("v") === "hiring" && !q.has("c");
+    if (!member || hiringNow) early = fetchView();
   }
   // The new design's page for this address starts downloading now, beside the app, not after the app has drawn its
   // frame (features audit #19: at 2 s a request, each hop of that waterfall cost seconds). Only where this browser last drew it.
   if (member && /^u3s?$/.test(readLook() ?? "")) prefetchUi3Page();
+  // A browser that has never drawn the app (a member's first open here) learns the look from the first screen's
+  // answer: the new design's frame and page start downloading the moment it lands, side by side, instead of one after
+  // the other once the app has drawn.
+  else if (member && earlyFirst && readLook() === null)
+    void earlyFirst
+      .then((f) => {
+        if (!f?.view.me?.ui2 || !f.view.me.ui3) return;
+        void import("./post/ui3/Frame").catch(() => null);
+        prefetchUi3Page();
+      })
+      .catch(() => null);
   if (member) void loadTradingPost();
   else if (skinHere()) void import("./landing/skin/SkinLanding");
   else void import("./landing/Landing");

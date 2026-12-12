@@ -396,7 +396,8 @@ export function TeamAsk({ t, onOpen }: { t: TeamRec; onOpen: () => void }) {
 
 /* ---------- the circle ---------- */
 
-export function CircleSection({ circle, offer }: { circle: CircleRec | null; offer: import("@/lib/peersCore").CircleOffer | null }) {
+/** `heading`: false where the page or panel above already says "Your circle" (the Fractionals tab, Referrals), so it is said once. */
+export function CircleSection({ circle, offer, heading = true }: { circle: CircleRec | null; offer: import("@/lib/peersCore").CircleOffer | null; heading?: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
@@ -422,10 +423,12 @@ export function CircleSection({ circle, offer }: { circle: CircleRec | null; off
     return r.ok;
   };
   return (
-    <section className="pe-sec pe-circle" aria-labelledby="pe-circle-h">
-      <h2 className="pe-h2" id="pe-circle-h">
-        Your circle
-      </h2>
+    <section className="pe-sec pe-circle" {...(heading ? { "aria-labelledby": "pe-circle-h" } : { "aria-label": "Your circle" })}>
+      {heading ? (
+        <h2 className="pe-h2" id="pe-circle-h">
+          Your circle
+        </h2>
+      ) : null}
       {!circle && offer ? (
         <div className="pe-offer">
           <Prop name="camp" height={44} className="pe-offer-art" />

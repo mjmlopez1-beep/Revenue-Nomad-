@@ -605,7 +605,7 @@ function Circle({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["view"
           <h2 className="m-h3">Your circle</h2>
         </div>
         <div className="m-panel-b w3-host">
-          <CircleSection circle={peers.circle ?? null} offer={peers.offer ?? null} />
+          <CircleSection circle={peers.circle ?? null} offer={peers.offer ?? null} heading={false} />
         </div>
       </section>
       <section className="m-panel cm3-pan">
