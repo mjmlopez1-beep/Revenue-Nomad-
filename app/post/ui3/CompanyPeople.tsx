@@ -175,7 +175,7 @@ function SeatRow({ i, w, onRecord }: { i: CoInfo; w: SeatWay; onRecord: () => vo
   return (
     <li data-seatway={w.s.id} className="cvp-row">
       <HolderBtn i={i} w={w} onRecord={onRecord} className="m-person">
-        <Av name={w.s.name ?? ""} s={40} hid={!w.s.name} />
+        <Av name={w.s.name ?? ""} s={40} hid={!w.s.name} pic={w.s.name ? w.s.e.holderPic : null} />
         <span>
           <b>{w.s.name ?? (w.s.active ? `Their current ${w.s.what}` : `Their former ${w.s.what}`)}</b>
           <small>{[w.s.role ?? (w.s.fn ? `${w.s.fn} seat` : "A fractional seat"), seatDates(w.s)].filter(Boolean).join(" · ")}</small>
@@ -484,7 +484,7 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
   const why = whyTheyMatter({ seat: { what: s.what, active: s.active, member: s.member } });
   return (
     <PopCard at={at} label={label} onClose={onClose} dep={label}>
-      <PcHead name={label} named={!!name} title={s.role ?? (s.fn ? `Fractional ${s.fn}` : "A fractional seat")} co={cardCo(i)} onClose={onClose} />
+      <PcHead name={label} named={!!name} title={s.role ?? (s.fn ? `Fractional ${s.fn}` : "A fractional seat")} co={cardCo(i)} onClose={onClose} pic={name ? s.e.holderPic : null} />
       <div className="pc-chips">
         <span className="m-chip sm cobalt">Fellow fractional</span>
         <span className="m-chip sm">{s.active ? "Current seat" : "Past seat"}</span>
@@ -620,7 +620,7 @@ export function SeatWayList({ i, ways, onRecord, max = 3 }: { i: CoInfo; ways: S
       <ul className="cvw-list">
         {list.map((w) => (
           <li key={w.s.id} data-seatway={w.s.id}>
-            <Av name={w.s.name ?? ""} s={36} hid={!w.s.name} />
+            <Av name={w.s.name ?? ""} s={36} hid={!w.s.name} pic={w.s.name ? w.s.e.holderPic : null} />
             <span className="cvw-t">
               <b>{w.line}</b>
               <small>{[w.s.role ?? (w.s.fn ? `${w.s.fn} seat` : null), seatDates(w.s), w.s.member ? "On Merlin" : w.s.invite ? "Not on Merlin yet" : null].filter(Boolean).join(" · ")}</small>

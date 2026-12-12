@@ -28,6 +28,7 @@
  */
 import { cardCases } from "./evidenceWire";
 import { initials } from "./initials";
+import { picFor } from "./pictureCore";
 import { claimToken } from "./claimToken";
 import { fractionalInternals as F, inviteCode, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle as profileTitle } from "./memberName";
@@ -130,6 +131,28 @@ function baseOf(seed: Seed, s: State): Base[] {
 }
 
 const initialsOf = initials;
+
+/**
+ * The companies `me` holds a seat at, as their own card lists them (their record, or the research
+ * record that is theirs, lib/table.ts foundOf), the current ones first: whose logo they may use as
+ * their picture (lib/picture.ts). Internal ids, for the server alone.
+ */
+export function memberSeatCompanies(seed: Seed, s: State, me: Member): { internal: string; name: string; now: boolean }[] {
+  const g = F.viewGraph(seed, s);
+  const found = F.foundOf(seed, s, g);
+  const base = baseOf(seed, s);
+  const mine = base.find((b) => b.member?.id === me.id) ?? base.find((b) => !b.member && found.get(b.gi) === me.id);
+  if (!mine) return [];
+  const out = new Map<string, { internal: string; name: string; now: boolean }>();
+  for (const id of mine.seats) {
+    const e = g.engagements.get(id);
+    const c = e ? g.companies.get(e.companyId) : undefined;
+    if (!e || !c) continue;
+    const now = mine.nowKnown.has(id) || (out.get(c.id)?.now ?? false);
+    out.set(c.id, { internal: c.id, name: c.name, now });
+  }
+  return [...out.values()].sort((a, b) => Number(b.now) - Number(a.now));
+}
 
 /** Out of the directory: they said no, or turned Referral partners off, or closed their account (State.closures). */
 /** A member who hides their name on their seats is out of it too: the directory is names and seats. */
@@ -280,6 +303,9 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
       if (conv) rec.conversationId = conv.id;
       rec.leads = prof?.leadsOff ? "off" : "open";
     }
+    // Their picture: the Nomad they picked or their id picks for any member named here; a headshot or logo only while
+    // they are in the directory (never past Hide my name, an opt-out or a block: those rows are left out above).
+    if (b.member && b.on && name) rec.pic = picFor(prof?.picture, b.member.id, you || optedIn, T.pubId);
     // Their card: one line about them and where they are based, while they are in the directory (and on the viewer's own).
     if (b.member && (you || optedIn)) {
       if (prof?.headline) rec.headline = prof.headline;

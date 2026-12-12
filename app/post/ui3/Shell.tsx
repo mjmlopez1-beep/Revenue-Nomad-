@@ -28,7 +28,7 @@ import { Ic, type IconName } from "./icons";
 import { warmPathsTotal } from "@/lib/paths/types";
 import { useTargets, useWarmShared } from "./data";
 import { usePipeline } from "../pipelineStore";
-import { initialsOf } from "./model";
+import { Avatar } from "../../ui/Avatar";
 import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, showCrumb, splitSoon } from "./navGroups";
 export { UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
 import "./fonts";
@@ -343,7 +343,7 @@ export function Ui3Nav({
       </nav>
       <div className="m-nav-foot m-account">
         <button type="button" className="m-user" ref={accountRef} onClick={onAccount} aria-haspopup="menu" aria-label={`Your account: ${me.name || "you"}${sub ? ` ${sub}` : ""}`}>
-          <span className="m-av">{initialsOf(me.name || "You")}</span>
+          <Avatar className="m-av" name={me.name || "You"} id={me.id} pic={me.picture} px={38} label="" />
           <span className="u3-ellip">
             <b>{me.name}</b>
             <small>{sub}</small>

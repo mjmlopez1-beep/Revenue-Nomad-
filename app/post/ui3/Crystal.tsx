@@ -508,7 +508,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           {wayKind === "holder" && holder?.cells.operator?.s === "value" && (
             <span className="op-who" data-way-kind="holder">
               Held a seat there
-              <Av name={String(holder.cells.operator.v)} s={24} />
+              <Av name={String(holder.cells.operator.v)} s={24} pic={holder.holderPic} />
               {String(holder.cells.operator.v).split(" ")[0]}
             </span>
           )}

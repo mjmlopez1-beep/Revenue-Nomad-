@@ -16,7 +16,9 @@ import { useSkinArt } from "./skinArt";
 import { TerraceBand, archesWidth } from "./terrace";
 import { Ic, type IconName } from "./icons";
 import { fitCountWords } from "@/lib/idealClient";
-import { ADD_WHAT_YOU_KNOW, FITS_IDEAL, NOT_ON_FILE, fitCls, initialsOf, relCls, tintOf, type RelBand } from "./model";
+import { Avatar } from "../../ui/Avatar";
+import type { Pic } from "@/lib/avatar";
+import { ADD_WHAT_YOU_KNOW, FITS_IDEAL, NOT_ON_FILE, fitCls, relCls, type RelBand } from "./model";
 
 export const ownClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
@@ -296,18 +298,9 @@ export function RelChip({ band, from }: { band: RelBand; from: string }) {
 /** The type scale's size for initials in a circle of `s` px (12, 14, 16 or 20: the six sizes only). */
 export const avFs = (s: number) => `${s < 36 ? 12 : s < 48 ? 14 : s < 64 ? 16 : 20}px`;
 
-export function Av({ name, s = 40, you, hid }: { name: string; s?: number; you?: boolean; hid?: boolean }) {
-  if (hid)
-    return (
-      <span className="m-av hid" style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
-        <Ic n="lock" />
-      </span>
-    );
-  return (
-    <span className="m-av" style={{ "--s": `${s}px`, "--fs": avFs(s), "--t": you ? "#2f7a5f" : tintOf(name), ...(you ? { color: "#fff" } : {}) } as CSSProperties} aria-hidden="true">
-      {initialsOf(name)}
-    </span>
-  );
+/** A person's picture (app/ui/Avatar.tsx): the Nomad for them, or the picture they chose where their name shows; a lock while it is hidden. */
+export function Av({ name, s = 40, you, hid, id, pic }: { name: string; s?: number; you?: boolean; hid?: boolean; id?: string | null; pic?: Pic | null }) {
+  return <Avatar className={`m-av${you ? " you" : ""}`} name={name} id={id} pic={pic} s={s} hid={hid} style={{ "--fs": avFs(s) } as CSSProperties} />;
 }
 
 /* ---------- the row's "..." menu: a popover on wider screens, a sheet on phones ---------- */

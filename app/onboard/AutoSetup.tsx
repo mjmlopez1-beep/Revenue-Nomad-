@@ -537,7 +537,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Look around first. Your answers so far are kept, and Home has Finish setting up.">
             Not now
           </button>
-          <AccountMenu name={me.name} email={me.email} signOut={signOut} />
+          <AccountMenu name={me.name} email={me.email} signOut={signOut} id={me.id} pic={me.picture} />
         </span>
       </header>
 

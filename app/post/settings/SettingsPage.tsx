@@ -28,7 +28,7 @@ import { FUNCTIONS, NAME_HIDDEN } from "@/lib/tableFields";
 import { DISPLAY_NAME_MAX, NAME_CHANGES_MAX, displayNameProblem, nameForOthers, seeLine, tidyDisplayName } from "@/lib/memberName";
 import { agentDoes, agentPlans, closeHidden, closeTierName, planName } from "@/lib/billing/rules";
 import { NEUTRAL_VOICE, chosenVoice, VOICE_EXCLAMATIONS, VOICE_FORMALITY, VOICE_GREETINGS, VOICE_LENGTHS, VOICE_NAMES, VOICE_OPENERS, VOICE_PHRASES_MAX, VOICE_PHRASE_CHARS, VOICE_SIGNOFFS, greetingWords, phraseProblem, styleOf, type VoiceStyle } from "@/lib/voice";
-import { IconCheck, IconChevron, IconX, initials } from "../../ui/shared";
+import { IconCheck, IconChevron, IconX } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { useApp } from "../shell/pages";
 import { IcpSuggestCard } from "../IcpSuggest";
@@ -58,6 +58,8 @@ import { useClay } from "../clayClient";
 import { closePref, send } from "./calls";
 import "../hunt.css";
 import "./settings.css";
+import { PicturePicker } from "./PicturePicker";
+import { Avatar } from "../../ui/Avatar";
 import { withCommas } from "@/lib/withCommas";
 import { SIGHT_SETTING } from "@/lib/paths/types";
 
@@ -456,9 +458,7 @@ function CardPreview({ draft, draftName }: { draft?: ProfileDraft; draftName?: s
   return (
     <div className="st-card">
       <span className="st-card-top">
-        <span className="st-av" aria-hidden>
-          {initials(me.name)}
-        </span>
+        <Avatar className="st-av" name={me.name} id={me.id} pic={me.picture} px={40} label="" />
         <span className="st-two">
           <strong>{name}</strong>
           <span>{title && title !== "Member" ? title : me.function ?? ""}</span>
@@ -525,6 +525,7 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
   return (
     <div className="st-body">
       <div className="st-col">
+        <PicturePicker say={say} />
         <div className="st-fields">
           <label className="st-field">
             <span className="st-field-l">Your name</span>

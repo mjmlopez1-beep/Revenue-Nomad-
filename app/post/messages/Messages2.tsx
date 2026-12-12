@@ -24,6 +24,8 @@
  * Phones: one column. The list, then a conversation or a new message fills the screen.
  */
 import { NotForMe } from "../NotForMe";
+import { Avatar } from "../../ui/Avatar";
+import type { Pic } from "@/lib/avatar";
 import { planShow } from "@/lib/soon";
 import { closeHidden } from "@/lib/billing/rules";
 import { countText } from "../loadState";
@@ -121,6 +123,8 @@ async function aiPost(body: Record<string, unknown>): Promise<{ text?: string; a
 
 /** A fractional to write to: a member on Merlin, why they are suggested, and a seat of theirs to write about. */
 interface Pick {
+  /** Their picture, as their card in Fractionals gives it. */
+  pic?: Pic;
   memberId: string;
   name: string;
   first: string;
@@ -237,7 +241,7 @@ export function Messages2() {
         if (fresh() >= 3) break;
         if (!r.onMerlin || !r.memberId || r.you || r.locked || seen.has(r.memberId) || !r.name) continue;
         seen.add(r.memberId);
-        out.push({ memberId: r.memberId, name: r.name, first: r.first ?? firstOf(r.name), title: r.title ?? "", fn: r.fn, why: r.fits ? `Serves ${r.clients?.line ? midSentence(r.clients.line).replace(/\.$/, "") : "clients like yours"}.` : r.clients?.line ?? "A fractional on Merlin.", seat: seatOf(r.memberId) });
+        out.push({ memberId: r.memberId, name: r.name, pic: r.pic, first: r.first ?? firstOf(r.name), title: r.title ?? "", fn: r.fn, why: r.fits ? `Serves ${r.clients?.line ? midSentence(r.clients.line).replace(/\.$/, "") : "clients like yours"}.` : r.clients?.line ?? "A fractional on Merlin.", seat: seatOf(r.memberId) });
       }
     // Someone new first: a fractional the member already talks to opens that conversation instead.
     return out.sort((a, b) => Number(talked.has(a.memberId)) - Number(talked.has(b.memberId))).slice(0, 5);
@@ -397,9 +401,7 @@ export function Messages2() {
               return (
                 <li key={e.reason}>
                   <button type="button" className="ms2-row" onClick={() => startWith(e.reason, p ? i : toI)}>
-                    <span className="ms2-av" aria-hidden style={{ background: tint(name) }}>
-                      {initials(name)}
-                    </span>
+                    <Avatar className="ms2-av" name={name} px={38} label="" />
                     <span className="ms2-row-main">
                       <span className="ms2-row-top">
                         <span className="ms2-row-name">{name}</span>
@@ -422,9 +424,7 @@ export function Messages2() {
               return (
                 <li key={c.id}>
                   <button type="button" className={`ms2-row${on ? " on" : ""}${c.unread ? " unread" : ""}`} aria-current={on ? "true" : undefined} onClick={() => openThread(c.id)}>
-                    <span className="ms2-av" aria-hidden style={{ background: tint(c.with.name) }}>
-                      {initials(c.with.name)}
-                    </span>
+                    <Avatar className="ms2-av" name={c.with.name} id={c.with.id} pic={c.with.pic} px={38} label="" />
                     <span className="ms2-row-main">
                       <span className="ms2-row-top">
                         <span className="ms2-row-name">{c.with.name}</span>
@@ -595,9 +595,7 @@ export function Messages2() {
             const on = m === "compose" && i === toI;
             return (
               <div key={p.memberId} className={`ms2-sug${on ? " on" : ""}`}>
-                <span className="ms2-av" aria-hidden style={{ background: tint(p.name) }}>
-                  {initials(p.name)}
-                </span>
+                <Avatar className="ms2-av" name={p.name} id={p.memberId} pic={p.pic} px={38} label="" />
                 <span className="ms2-sug-main">
                   <strong>{p.name}</strong>
                   <span>{p.title}</span>
@@ -787,9 +785,7 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
             <IconChevron dir="left" size={18} />
           </button>
         )}
-        <span className="ms2-av ms2-av-l" aria-hidden style={{ background: tint(c.with.name) }}>
-          {initials(c.with.name)}
-        </span>
+        <Avatar className="ms2-av ms2-av-l" name={c.with.name} id={c.with.id} pic={c.with.pic} px={44} label="" />
         <div className="ms2-head-main">
           <span className="ms2-head-top">
             <h2 id={`${id}-h`}>{c.with.name}</h2>
@@ -1034,9 +1030,7 @@ function ComposePane({
             <span className="ms2-to-k">To</span>
             {to ? (
               <>
-                <span className="ms2-av ms2-av-s" aria-hidden style={{ background: tint(to.name) }}>
-                  {initials(to.name)}
-                </span>
+                <Avatar className="ms2-av ms2-av-s" name={to.name} id={to.memberId} pic={to.pic} px={28} label="" />
                 <span className="ms2-to-v">
                   <strong>{to.name}</strong>
                   {to.title ? `, ${to.title}` : ""}
@@ -1265,14 +1259,12 @@ function Composer({
 
 /* ---------- the context column ---------- */
 
-function PersonCard({ p, rec, blocked, onProfile }: { p: { id?: string; name: string; first: string; title: string }; rec: FractionalRec | null; blocked: boolean; onProfile: () => void }) {
+function PersonCard({ p, rec, blocked, onProfile }: { p: { id?: string; name: string; first: string; title: string; pic?: Pic }; rec: FractionalRec | null; blocked: boolean; onProfile: () => void }) {
   const seats = rec ? rec.now + rec.past : null;
   return (
     <div className="ms2-person">
       <div className="ms2-person-top">
-        <span className="ms2-av ms2-av-l" aria-hidden style={{ background: tint(p.name) }}>
-          {initials(p.name)}
-        </span>
+        <Avatar className="ms2-av ms2-av-l" name={p.name} id={p.id} pic={rec?.pic ?? p.pic} px={44} label="" />
         <span className="ms2-person-main">
           <strong>{p.name}</strong>
           <span>{p.title || rec?.title || ""}</span>

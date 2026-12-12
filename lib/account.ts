@@ -263,8 +263,9 @@ export async function afterPurge(done: ReturnType<typeof T.purgeMember>[]): Prom
       await Promise.all(sends.map((id) => removeSealedPdf(id)));
     }
     if (done.length) {
-      const { removeSavedSignature } = await import("./proposals/files");
-      await Promise.all(done.map((d) => removeSavedSignature(d.memberId)));
+      // Their folder: the saved signature and their picture (lib/picture.ts).
+      const { removeMemberFiles } = await import("./proposals/files");
+      await Promise.all(done.map((d) => removeMemberFiles(d.memberId)));
       // Their copies in the backup bucket go too (lib/backup.ts forgetFiles): only these accounts' files, never a state backup.
       const [{ forgetFiles }, { DATA_DIR }] = await Promise.all([import("./backup"), import("./table")]);
       const prefixes = done.flatMap((d) => [...d.documentIds.map((id) => `documents/${id}`), ...d.sendIds.map((id) => `proposals/${id}`), `members/${d.memberId}`]);

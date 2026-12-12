@@ -9,8 +9,8 @@
  * A plain click moves in the app (onNav); a middle, Ctrl or Cmd click is the browser's. The item
  * on screen has aria-current="page".
  */
+import { Avatar } from "../../ui/Avatar";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-import { initials } from "../../ui/shared";
 import type { Me, PlanView } from "@/lib/tableTypes";
 import { GROUPS2, planLine, type NavIcon2, type NavItem2 } from "../navModel";
 import { GettingStartedCard } from "./GettingStarted";
@@ -135,13 +135,11 @@ export function PlanLine2({ plan, onUpgrade }: { plan?: PlanView; onUpgrade: () 
   );
 }
 
-/** The member chip: their initials, name and title. It opens the member menu. */
+/** The member chip: their picture, name and title. It opens the member menu. */
 export function MemberChip({ me, onClick, chipRef, hint }: { me: Me; onClick: () => void; chipRef?: RefObject<HTMLButtonElement | null>; hint?: ReactNode }) {
   return (
     <button ref={chipRef} type="button" className="ws-me" aria-haspopup="menu" aria-expanded={false} aria-label={`${me.name}, your account`} onClick={onClick}>
-      <span className="ws-av" aria-hidden>
-        {initials(me.name)}
-      </span>
+      <Avatar className="ws-av" name={me.name} id={me.id} pic={me.picture} px={34} label="" />
       <span className="ws-me-t">
         <strong>{me.name}</strong>
         <span>{hint ?? (me.title && me.title !== "Member" ? me.title : me.function ?? "Your account")}</span>

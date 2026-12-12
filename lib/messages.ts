@@ -20,6 +20,7 @@ import { publicBase } from "./links";
 import { randomBytes } from "crypto";
 import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle } from "./memberName";
+import { photoShows, picFor } from "./pictureCore";
 import { HIDDEN_COMPANY, functionOf } from "./tableFields";
 import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailP, mailQuote, mailShell, mailSmall, oneLine, sendEmail } from "./email";
 import { sideOf, unreadCount, unreadIn, type StoredConversation } from "./messageState";
@@ -115,7 +116,8 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
     started: c.a === me.id,
     ...(c.kind ? { kind: c.kind } : {}),
     ...(c.teamId ? { teamId: c.teamId } : {}),
-    with: { ...(other ? { id: T.pubId(otherId) } : {}), name, first: T.firstName(name), title: other ? ownTitle(s.profiles[otherId]) : "" },
+    // Their picture: a headshot or logo only where their name shows to `me` (lib/pictureCore.ts photoShows).
+    with: { ...(other ? { id: T.pubId(otherId), pic: picFor(s.profiles[otherId]?.picture, otherId, photoShows(s, otherId, me.id), T.pubId) } : {}), name, first: T.firstName(name), title: other ? ownTitle(s.profiles[otherId]) : "" },
     about: {
       companyId: c.about.companyId ? T.pubId(c.about.companyId) : "",
       engagementId: c.about.engagementId ? T.pubId(c.about.engagementId) : "",

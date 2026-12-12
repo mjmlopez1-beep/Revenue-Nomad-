@@ -24,6 +24,7 @@
  *
  * PersonBtn: the avatar or name chip that opens it.
  */
+import type { Pic } from "@/lib/avatar";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
@@ -236,10 +237,10 @@ export function PopCard({ at, label, onClose, dep, children, after }: { at: HTML
 }
 
 /** The person view's header: avatar, name (or what they are), title, company, close. */
-export function PcHead({ name, named, title, co, onClose }: { name: string; named: boolean; title: string | null; co: CardCo | null; onClose: () => void }) {
+export function PcHead({ name, named, title, co, onClose, pic }: { name: string; named: boolean; title: string | null; co: CardCo | null; onClose: () => void; pic?: Pic | null }) {
   return (
     <div className="pc-h">
-      <Av name={named ? name : ""} s={48} hid={!named} />
+      <Av name={named ? name : ""} s={48} hid={!named} pic={named ? pic : null} />
       <div className="pc-who">
         <b>{name}</b>
         {title && <span>{title}</span>}

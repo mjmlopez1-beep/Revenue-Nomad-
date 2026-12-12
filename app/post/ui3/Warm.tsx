@@ -396,7 +396,7 @@ export function Ui3Warm() {
                       <Av name={first.label} s={44} hid={first.locked} />
                     </PersonBtn>
                   ) : (
-                    <Av name={me.name} s={44} you />
+                    <Av name={me.name} s={44} you pic={me.picture} />
                   )}
                   <div>
                     <b>{first ? `Start with ${first.label.split(" ")[0]}.` : `Write to ${targetFirst}.`}</b>
@@ -464,7 +464,7 @@ export function Ui3Warm() {
                         <p className="pair">
                           {from.role === "you" ? (
                             <>
-                              <Av name={me.name} s={28} you />
+                              <Av name={me.name} s={28} you pic={me.picture} />
                               {fromName}
                             </>
                           ) : (
