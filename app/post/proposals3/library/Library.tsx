@@ -114,7 +114,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
             <h3>Ask Merlin</h3>
             {block && !CODE.includes(block.kind) && !locked ? (
               v.ai === "off" || v.ai === "plan" ? (
-                <p className="pl-none">{v.ai === "plan" ? "Drafting with Merlin is part of Close" : "Merlin is off for drafting today"}. Type in the block itself.</p>
+                <p className="pl-none">{v.ai === "plan" ? "Drafting with Merlin is part of Ultra" : "Merlin is off for drafting today"}. Type in the block itself.</p>
               ) : (
                 <>
                   <p className="pl-for">For the block: <b>{block.title}</b></p>

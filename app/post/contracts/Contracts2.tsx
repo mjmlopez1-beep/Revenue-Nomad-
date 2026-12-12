@@ -231,7 +231,7 @@ export function Contracts2Page() {
             Send for signature
           </button>
         </div>
-        {!view.canSend && <p className="c2-notice">Sending for signature is on {closeHidden() ? "Pro" : "Pro and Close"}. You can prepare a contract now and send it after you upgrade.</p>}
+        {!view.canSend && <p className="c2-notice">Sending for signature is on {closeHidden() ? "Pro" : "Pro and Ultra"}. You can prepare a contract now and send it after you upgrade.</p>}
         <div className="c2-tools">
           <div className="c2-filters" role="tablist" aria-label="Show">
             {FILTERS.map((f) => (

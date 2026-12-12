@@ -242,7 +242,7 @@ async function main() {
   const h3 = render({ workflows: true, google: true, skin: true }, "/beta");
   const w3 = text(h3);
   check("Close shown: Free, Pro and Close", /data-plan="close"/.test(h3) && w3.includes(`$${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year`));
-  check("Close shown: the trial is the Close trial", w3.includes(`${TRIAL_DAYS}-day Close trial`));
+  check("Close shown: the trial is the Close trial", w3.includes(`${TRIAL_DAYS}-day Ultra trial`));
   check("Close shown: Close's beta price too", w3.includes(betaLine("close", "month")));
   check("Google on: Works with names it", /Google/.test(w3));
   // The plans' buttons (launch audit 2026-12-02): dark text on the light cards, light only on the dark best card; every account starts on the same trial.

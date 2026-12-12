@@ -18,6 +18,13 @@ export async function register() {
       const { billingSetupGaps } = await import("./lib/plan");
       const gaps = billingSetupGaps(process.env);
       if (gaps.line) console.warn(gaps.line);
+      // A Stripe price that charges something other than what members are shown (lib/billing/stripe.ts priceDrift).
+      if (process.env.RN_BILLING === "1" || process.env.RN_BILLING === "on") {
+        const { priceDrift } = await import("./lib/billing/stripe");
+        void priceDrift()
+          .then((d) => d.length && console.warn(`BILLING WARNING: ${d.join("; ")}. Members see Merlin's price: set the Stripe price to match.`))
+          .catch(() => {});
+      }
     } catch {
       /* a warning never stops the server starting */
     }

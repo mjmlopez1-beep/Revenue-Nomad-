@@ -151,12 +151,12 @@ async function main() {
     await j.client.close();
   }
 
-  console.log("\nFree: no agent access (Pro and Close only)");
+  console.log("\nFree: no agent access (Pro and Ultra only)");
   {
     const j = await agent("mem_free");
     for (const [tool, args] of [["prep_meeting", { company: CEDAR }], ["find_clients", {}], ["draft_outreach", { company: CEDAR }], ["weekly_changes", {}]] as [string, Record<string, unknown>][]) {
       const r = await j.call(tool, args);
-      check(`${tool} on Free: refused with the plan words and an upgrade link, nothing named`, r.isError && /Agent access is on Pro and Close/.test(r.text) && /from=agent/.test(r.text) && !/Cedar|Dana/.test(r.text), r.text.slice(0, 300));
+      check(`${tool} on Free: refused with the plan words and an upgrade link, nothing named`, r.isError && /Agent access is on Pro and Ultra/.test(r.text) && /from=agent/.test(r.text) && !/Cedar|Dana/.test(r.text), r.text.slice(0, 300));
     }
     await j.client.close();
   }
@@ -205,7 +205,7 @@ async function main() {
     const st = await t.loadState();
     const rec = (id: string) => st.billing?.members[id];
     const now = Date.now();
-    check("agent access: trial, Pro and Close get the links, Free does not", Ask.agentAsk(rec("mem_trial"), now) && Ask.agentAsk(rec("mem_pro"), now) && Ask.agentAsk(rec("mem_close"), now) && !Ask.agentAsk(rec("mem_free"), now));
+    check("agent access: trial, Pro and Ultra get the links, Free does not", Ask.agentAsk(rec("mem_trial"), now) && Ask.agentAsk(rec("mem_pro"), now) && Ask.agentAsk(rec("mem_close"), now) && !Ask.agentAsk(rec("mem_free"), now));
     const l = Ask.askLinks("Using Merlin: what is new?");
     check("the prefilled forms: claude.ai/new?q= and chatgpt.com/?q=, encoded", l.claude === `https://claude.ai/new?q=${encodeURIComponent("Using Merlin: what is new?")}` && l.chatgpt.startsWith("https://chatgpt.com/?q="));
     check("  short: capped", decodeURIComponent(Ask.askLinks("x".repeat(2000)).claude.split("q=")[1]).length === Ask.ASK_MAX);

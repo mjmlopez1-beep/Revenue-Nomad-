@@ -13,6 +13,8 @@ import { GRANOLA_WORDS } from "../granola/types";
 import { loadState, tableInternals as T } from "../table";
 import { setGranolaTranscript, type GranolaTranscript } from "./proposals";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
+import { soonFor } from "../soon";
+import { closeTierName } from "../billing/rules";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
 
@@ -54,7 +56,9 @@ export async function listGranolaCalls(ctx: Ctx, a: { company_id?: string; email
         ...(c.more ? { and_others: c.more } : {}),
       })),
       next: r.calls.length
-        ? "Ask the member which call to draft from. Drafting from a call is on Close; pass the granola_note_id to the drafting step on Merlin."
+        ? soonFor("proposals", ctx.member.email)
+          ? "These are the member's recent calls. Drafting a proposal from a call is coming soon on Merlin."
+          : `Ask the member which call to draft from. Drafting from a call is on ${closeTierName()}; pass the granola_note_id to the drafting step on Merlin.`
         : `No calls in the last ${r.days} days. Try the person's email, or ask the member to paste the transcript.`,
     };
   } catch (e) {

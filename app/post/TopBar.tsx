@@ -781,7 +781,7 @@ export function TopBar({
           <IconPlus size={16} /> <span className="tp-add-long">Add what you know</span>
           <span className="tp-add-short">Add</span>
         </button>
-        {/* Proposal notifications (Activity.tsx, lib/close): Close only, nothing otherwise. */}
+        {/* Proposal notifications (Activity.tsx, lib/close): Ultra only, nothing otherwise. */}
         <BellFocus>
           <ProposalBell />
         </BellFocus>

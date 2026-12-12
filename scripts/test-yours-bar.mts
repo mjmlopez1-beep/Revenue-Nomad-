@@ -57,25 +57,25 @@ const R = await import("../lib/billing/rules");
   const free = { plan: { name: "free", canClose: false } };
   const shown = groups(free);
   const pRows = shown.flatMap((g) => g.rows).filter((r) => r.kind === "proposal");
-  check("Close shown: proposal alerts are held and tagged Close", pRows.length > 0 && pRows.every((r) => r.tag === "Close"));
+  check("Ultra shown: proposal alerts are held and tagged Ultra", pRows.length > 0 && pRows.every((r) => r.tag === "Ultra"));
   const hidden = groups({ ...free, closeHidden: true });
   const hRows = hidden.flatMap((g) => g.rows).filter((r) => r.kind === "proposal");
   const hText = JSON.stringify(hidden);
-  check("Close hidden: proposal alerts are tagged Pro, and Close is never named", hRows.length > 0 && hRows.every((r) => r.tag === "Pro") && !/\bClose\b/.test(hText), hText.match(/.{40}\bClose\b.{40}/)?.[0]);
+  check("Close hidden: proposal alerts are tagged Pro, and Ultra is never named", hRows.length > 0 && hRows.every((r) => r.tag === "Pro") && !/\b(Close|Ultra)\b/.test(hText), hText.match(/.{40}\bClose\b.{40}/)?.[0]);
   const soonGroups = groups({ ...free, closeHidden: true, soon: { keys: ["proposals", "evidence"] } });
   check("Proposals coming soon: no proposal alerts are listed", !soonGroups.flatMap((g) => g.rows).some((r) => r.kind === "proposal") && !/[Pp]roposal/.test(JSON.stringify(soonGroups.map((g) => [g.title, g.note]))));
   const closeOpen = groups({ plan: { name: "pro", canClose: true }, closeHidden: true }, { open: true, email: true, slack: false, prefs: {}, items: [] });
-  check("Pro with Close hidden (every Close gate open): proposal alerts carry no plan tag", closeOpen.flatMap((g) => g.rows).filter((r) => r.kind === "proposal").every((r) => r.tag === null));
+  check("Pro with Ultra hidden (every Close gate open): proposal alerts carry no plan tag", closeOpen.flatMap((g) => g.rows).filter((r) => r.kind === "proposal").every((r) => r.tag === null));
 }
 
 /* ---------- Your seats' case column (app/post/evidence/SeatEvidence.tsx, seatsPage/YourSeats.tsx) ---------- */
 {
   const S = await import("../app/post/evidence/SeatEvidence");
-  check("the case column names the plan it is on: Close by default", S.seatCasesFill(null, ["a"], false) === "On the Close plan");
-  check("the case column names Pro while Close is hidden", S.seatCasesFill(null, ["a"], false, "On the Pro plan") === "On the Pro plan");
+  check("the case column names the plan it is on: Close by default", S.seatCasesFill(null, ["a"], false) === "On the Ultra plan");
+  check("the case column names Pro while Ultra is hidden", S.seatCasesFill(null, ["a"], false, "On the Pro plan") === "On the Pro plan");
   check("the case column counts ready cases when open", S.seatCasesFill(new Map([["a", "ready"]]) as never, ["a", "b"], true) === "1 of 2 case studies ready");
   soon.setPlanShow({ closeHidden: false, soon: [] });
-  check("seat cases load on Close when Evidence Bank is open", S.seatEvidenceOn(true, { canClose: true }));
+  check("seat cases load on Ultra when Evidence Bank is open", S.seatEvidenceOn(true, { canClose: true }));
   soon.setPlanShow({ closeHidden: true, soon: ["proposals", "evidence"] });
   check("seat cases never load while Evidence Bank is coming soon (no 403 from its route, on the phone's Seats too)", !S.seatEvidenceOn(true, { canClose: true }));
   soon.setPlanShow({ closeHidden: false, soon: [] });
@@ -117,12 +117,12 @@ const R = await import("../lib/billing/rules");
 /* ---------- Contracts, Proposals and the Evidence upgrade name the plan on show ---------- */
 {
   const cp = src("app/post/ui3/work/contracts/ContractsPage.tsx");
-  check("Contracts: the sending gate names the plan on show", /sendPlan = c\.me\.closeHidden \? "Pro" : "Close"/.test(cp) && /Sending for signature is on \$\{sendPlan\}/.test(cp) && !/Sending for signature is on Close"/.test(cp));
+  check("Contracts: the sending gate names the plan on show", /sendPlan = c\.me\.closeHidden \? "Pro" : "Ultra"/.test(cp) && /Sending for signature is on \$\{sendPlan\}/.test(cp) && !/Sending for signature is on Ultra"/.test(cp));
   check("Contracts: no promise of proposals while they are soon", /propsSoon/.test(cp));
   const ph = src("app/post/ui3/work/proposals/ProposalsHome.tsx");
-  check("Proposals: the gate names the plan on show", /closeHidden \? "Pro" : "Close"/.test(ph));
+  check("Proposals: the gate names the plan on show", /closeHidden \? "Pro" : "Ultra"/.test(ph));
   const up = src("app/post/evidence/Upgrade.tsx");
-  check("Evidence upgrade: Pro while Close is hidden", /planShow\(\)\.closeHidden/.test(up));
+  check("Evidence upgrade: Pro while Ultra is hidden", /planShow\(\)\.closeHidden/.test(up));
   const cs = src("app/post/ComingSoon.tsx");
   check("Coming soon: the empty state does not repeat the page title", !/is coming soon`/.test(cs));
 }

@@ -135,7 +135,8 @@ const nav = between(shell, "export function Ui3Nav(", "\n}\n");
 check("sidebar: folds only by the member's choice, the same on every page", /const rail = pref === "rail";/.test(nav) && !/onPipe|innerWidth >= 1440/.test(nav));
 
 // 6. Coming soon.
-check("soon: Work and Community lose their Coming soon pages to groups.soon", /const work = splitSoon\(group\(UI3_GROUP_KEYS\.work\)\);/.test(shell) && /soon: \[\.\.\.work\.soon, \.\.\.community\.soon\]/.test(shell));
+// Owner decision 2026-12-12: a Coming soon page (Proposals) stays in its own group with a small "Coming soon" tag, not moved to a foot line.
+check("soon: a Coming soon page keeps its place in Work and Community, with a small Coming soon tag", /soon: \[\] as U3Item\[\]/.test(shell) && /u3-soon-tag/.test(shell) && !/splitSoon\(/.test(shell));
 check("soon: one Coming soon line after Community, opening to the pages", nav.indexOf('sec("Community", groups.community)') < nav.indexOf("groups.soon.length > 0") && /aria-expanded=\{soonOpen\}/.test(nav) && /groups\.soon\.map\(\(it\) => <NavLink/.test(nav));
 check("soon: More lists them under Coming soon too", /sec\(SOON_LINE, groups\.soon\.map/.test(shell));
 

@@ -21,10 +21,20 @@ export const SOON_KEYS = ["proposals", "evidence"] as const;
 export type SoonKey = (typeof SOON_KEYS)[number];
 export const isSoonKey = (v: unknown): v is SoonKey => (SOON_KEYS as readonly unknown[]).includes(v);
 
-/** RN_SOON as the server reads it: the features that are soon for members, in SOON_KEYS order. */
+const envOn = (name: string): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env[name] ?? "" : "").trim());
+
+/**
+ * The proposal builder (owner decision 2026-12-12): held back until it is ready. Off unless
+ * RN_PROPOSALS=on: Proposals is then "Coming soon" for every member, the trial included, and nothing
+ * leads into the builder. Its code and every proposal already made are kept. Off is the code default.
+ */
+export const proposalsOn = (): boolean => envOn("RN_PROPOSALS");
+
+/** RN_SOON as the server reads it, with Proposals soon unless RN_PROPOSALS=on: the features that are soon for members, in SOON_KEYS order. */
 export function soonList(): SoonKey[] {
   const raw = (typeof process !== "undefined" ? process.env.RN_SOON ?? "" : "").toLowerCase();
   const want = new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
+  if (!proposalsOn()) want.add("proposals");
   return SOON_KEYS.filter((k) => want.has(k));
 }
 
@@ -45,7 +55,7 @@ export const SOON_TAG = "Coming soon";
 export const SOON_PAGE: Record<SoonKey, { name: string; does: string; kept: (n: number) => string | null }> = {
   proposals: {
     name: "Proposals",
-    does: "Merlin will draft your proposal from your call, in your own template and voice, with your fees and dates filled in. You will check it, send it for e-signature and see when they open it.",
+    does: "Merlin will draft your proposal from your call, in your own template, ready for you to check and send for signature.",
     kept: (n) => (n > 0 ? `Your ${n === 1 ? "proposal is" : `${n.toLocaleString("en-US")} proposals are`} kept. They will be here when Proposals opens.` : null),
   },
   evidence: {
@@ -60,17 +70,22 @@ export const SOON_ON_WAY = "It is on its way. Nothing for you to do until then."
 export const SOON_CONTRACTS = "Contracts is open now: drop in your own agreement and send it for e-signature.";
 
 /**
- * Close hidden (owner decision 2026-11-30, for the beta): one paid plan, Pro, and it includes Contracts.
+ * Ultra, the third plan (stored and in code as "close"; owner decisions 2026-11-30 and 2026-12-12):
+ * not on sale at launch. Until RN_ULTRA=on it shows as "Coming soon" with no price or button, it can't
+ * be bought or moved to anywhere (checkout and the tier move refuse it, admins too), and every gate
+ * that was Close's and works today (Contracts and e-signature, Evidence Bank, Merlin placing fields)
+ * opens on Pro and in the trial, which is then named after Pro. A member already paying for the old
+ * Close plan keeps it exactly as it is, under its new name.
  *
- *   RN_CLOSE_HIDDEN=1   no Close card or "Upgrade to Close" anywhere (landing, plans, billing, upsells,
- *                       emails, FAQ, Terms); every Close gate still live (Contracts, and whatever is not
- *                       "Coming soon") opens on Pro and in the trial, which is then named after Pro. A member
- *                       already paying for Close keeps it exactly as it is. Admins still see Close.
- *   unset               today's behaviour.
+ *   RN_ULTRA=on         Ultra on sale, as Close was.
+ *   unset               Ultra coming soon (the code default).
+ *   RN_CLOSE_HIDDEN=1   Ultra coming soon even with RN_ULTRA=on (the old switch, kept so it still hides).
  */
-export const closeHiddenOn = (): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env.RN_CLOSE_HIDDEN ?? "" : "").trim());
-/** Close is hidden for this member (by their email): never for an admin. */
-export const closeHiddenFor = (email: string | null | undefined): boolean => closeHiddenOn() && !adminEmail(email);
+export const ultraOn = (): boolean => envOn("RN_ULTRA");
+/** Ultra is not on sale (the old "Close hidden"): the code default. */
+export const closeHiddenOn = (): boolean => !ultraOn() || envOn("RN_CLOSE_HIDDEN");
+/** Ultra is not on sale for this member: the same for everyone, admins included, so nobody can buy it. */
+export const closeHiddenFor = (_email?: string | null): boolean => closeHiddenOn();
 
 /**
  * What the plan words shown here follow: Close hidden, and the features "Coming soon". The server
@@ -90,3 +105,6 @@ export const soonRefusal = (key: SoonKey) => `${SOON_PAGE[key].name} is coming s
 
 /** The status and body of that refusal, for a route. */
 export const SOON_STATUS = 403;
+
+/** Proposals is "Coming soon" in what is shown now (the app sets it from Me before it draws): every entry point into the builder hides. */
+export const proposalsSoonNow = (): boolean => planShow().soon.includes("proposals");

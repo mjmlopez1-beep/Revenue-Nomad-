@@ -57,7 +57,6 @@ import {
   PlanManageCards,
   PlanStatusCard,
   TopupLine,
-  valueLine,
   yourColumn,
   aiLeftShown,
   buyTopup,
@@ -1013,7 +1012,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     !!plan &&
     plan.pause !== "now" &&
     (plan.name !== "pro" ||
-      (!!plan.subscribed && !plan.proStartsAt && !plan.cancelAt && !closeHidden()));
+      (!!plan.subscribed && !plan.proStartsAt && !plan.cancelAt));
   const plansPanel = plan ? (
     <>
       <PlanStatusCard
@@ -1023,32 +1022,14 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
         className="cnu-plan-now"
         cardsHere={showCards}
       />
-      {showCards && (
-        <section className="cnu-card cnu-pad" aria-labelledby="cnu-pl">
-          <div className="cnu-head cnu-head-flat">
-            <h2 id="cnu-pl">{closeHidden() ? "Free and Pro, side by side" : "Free, Pro and Close, side by side"}</h2>
-            <span className="cnu-sub">
-              Flat prices. No fee on what you win.
-            </span>
-          </div>
-          {!plan.notLooking && <p className="cnu-note">{valueLine()}</p>}
-          <PlanCards plan={plan} from="billing" onDone={c.refresh} chargeSaid={!plan.notLooking} />
-        </section>
-      )}
-      <PlanManageCards plan={plan} refresh={c.refresh} ai={false} />
-      <section className="cnu-card cnu-pad" aria-labelledby="cnu-cmp">
+      <section className="cnu-card cnu-pad" aria-labelledby="cnu-pl">
         <div className="cnu-head cnu-head-flat">
-          <h2 id="cnu-cmp">Row by row</h2>
-          {plan.name !== "pro" && (
-            <span className="cnu-sub">
-              {`On a paid plan you can pause for a month when your book is full${closeHidden() ? " and cancel any month." : ", cancel any month, and switch between Pro and Close."}`}
-            </span>
-          )}
+          <h2 id="cnu-pl">Plans</h2>
         </div>
-        <div className="cnu-scroll">
-          <CompareTable current={plan.tier} yours={plan.name === "pro" ? `Everything in the ${yourColumn(plan)} column is yours.` : undefined} />
-        </div>
+        {showCards && <PlanCards plan={plan} from="billing" onDone={c.refresh} chargeSaid={!plan.notLooking} />}
+        <CompareTable current={plan.name === "pro" ? plan.tier : plan.name === "free" ? "free" : undefined} yours={plan.name === "pro" ? `Everything in the ${yourColumn(plan)} column is yours.` : undefined} />
       </section>
+      <PlanManageCards plan={plan} refresh={c.refresh} ai={false} />
     </>
   ) : null;
 
@@ -1074,7 +1055,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       </div>
       <p className="cnu-note">
         {plan.name === "trial"
-          ? `${endLine(plan)} Your trial is the ${closeHidden() ? "Pro plan, Contracts" : planShow().soon.includes("proposals") ? "Close plan, Contracts" : "Close plan, proposals"} included. Nothing to do: when it ends you are on Free, and no card is asked.`
+          ? `${endLine(plan)} Your trial is the ${closeHidden() ? "Pro plan, Contracts" : planShow().soon.includes("proposals") ? "Ultra plan, Contracts" : "Ultra plan, proposals"} included. Nothing to do: when it ends you are on Free, and no card is asked.`
           : plan.name === "pro"
             ? `${OPEN_LINE} ${plan.prices.proCredits} credits come with each paid month.`
             : "Free keeps earning, 1 list with the weekly email, median rates by function, and one Crystal Ball company a day."}

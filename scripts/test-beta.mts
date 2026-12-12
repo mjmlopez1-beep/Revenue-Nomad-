@@ -145,7 +145,7 @@ async function main() {
 
   /* ---------- 1. the 14-day trial ---------- */
   console.log("\nThe trial is 14 days");
-  check("TRIAL_DAYS is 14, and the label says it", R.TRIAL_DAYS === 14 && R.TRIAL_LABEL === "14-day Close trial");
+  check("TRIAL_DAYS is 14, and the label says it", R.TRIAL_DAYS === 14 && R.TRIAL_LABEL === "14-day Ultra trial");
   const tr = R.startTrial(undefined, now)!;
   check("a new trial ends 14 days after it starts", Date.parse(tr.trialEndsAt!) - now === 14 * DAY);
   const running = { trialStartedAt: new Date(now - 5 * DAY).toISOString(), trialEndsAt: new Date(now + 16 * DAY).toISOString() };
@@ -221,7 +221,7 @@ async function main() {
   S.resetBetaCoupon();
 
   /* ---------- 4. Coming soon and Close hidden, pure ---------- */
-  console.log("\nComing soon and Close hidden: the plans");
+  console.log("\nComing soon and Ultra hidden: the plans");
   process.env.RN_SOON = " proposals , evidence,unknown";
   check("RN_SOON reads as a list, unknown names left out", JSON.stringify(So.soonList()) === JSON.stringify(["proposals", "evidence"]));
   check("soon for a member, never for an admin", So.soonFor("proposals", "pia.prosper@example.com") && !So.soonFor("proposals", "ada.admin@example.com") && So.soonOf("ADA.admin@example.com").length === 0);
@@ -229,18 +229,37 @@ async function main() {
   check("its words make no promise and use no em dash", !/tell you|\u2014/.test(Object.values(So.SOON_PAGE).map((x) => x.does).join(" ") + So.SOON_ON_WAY + So.SOON_CONTRACTS));
   process.env.RN_SOON = "";
   check("RN_SOON unset: nothing is soon", So.soonList().length === 0 && !So.soonFor("evidence", "pia.prosper@example.com"));
+  {
+    // The code defaults (owner decision 2026-12-12): with RN_PROPOSALS and RN_ULTRA unset, Proposals are
+    // coming soon and Ultra is not on sale, for everyone, admins included. RN_ULTRA=on and RN_CLOSE_HIDDEN=1 still hides it.
+    const was = { p: process.env.RN_PROPOSALS, u: process.env.RN_ULTRA, h: process.env.RN_CLOSE_HIDDEN };
+    delete process.env.RN_PROPOSALS;
+    delete process.env.RN_ULTRA;
+    delete process.env.RN_CLOSE_HIDDEN;
+    check("defaults: Proposals coming soon for a member, never Evidence Bank", JSON.stringify(So.soonList()) === JSON.stringify(["proposals"]) && So.soonFor("proposals", "pia.prosper@example.com") && !So.soonFor("evidence", "pia.prosper@example.com"));
+    check("defaults: Ultra not on sale, for an admin too", So.closeHiddenOn() && So.closeHiddenFor("ada.admin@example.com") && So.closeHiddenFor("pia.prosper@example.com"));
+    process.env.RN_PROPOSALS = "on";
+    process.env.RN_ULTRA = "on";
+    check("RN_PROPOSALS=on and RN_ULTRA=on: Proposals open and Ultra on sale", So.soonList().length === 0 && !So.closeHiddenOn());
+    process.env.RN_CLOSE_HIDDEN = "1";
+    check("RN_CLOSE_HIDDEN=1 still hides Ultra with RN_ULTRA=on", So.closeHiddenOn());
+    for (const [k, v] of [["RN_PROPOSALS", was.p], ["RN_ULTRA", was.u], ["RN_CLOSE_HIDDEN", was.h]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
   R.showPlans({ closeHidden: false, soon: [] });
-  check("nothing soon, Close shown: the rows and plans are as before", JSON.stringify(C.rowsShown(C.PLAN_ROWS)) === JSON.stringify(C.PLAN_ROWS) && C.plansShown().length === 3 && R.TRIAL_NAME === "Close trial");
+  check("nothing soon, Close shown: the rows and plans are as before", JSON.stringify(C.rowsShown(C.PLAN_ROWS)) === JSON.stringify(C.PLAN_ROWS) && C.plansShown().length === 3 && R.TRIAL_NAME === "Ultra trial");
   R.showPlans({ closeHidden: false, soon: ["proposals", "evidence"] });
   const soonRows = C.rowsShown([...C.PLAN_ROWS, ...C.landingMoreRows(true)]);
   const row = (w: string) => soonRows.find((r) => r[0] === w);
   check("Proposals, drafting from a call, change it by talking and the Evidence Bank read Coming soon in every column", ["Proposals", "Merlin drafting from your call", "Change it by talking", "Start from the call", "Evidence Bank"].every((w) => row(w)?.slice(1).every((c) => c === "Coming soon")), soonRows.map((r) => r[0]));
-  check("e-signature stays, as Contracts, on Close", row("Contracts and e-signature")?.[3] === "Send your own contracts for e-signature, unlimited" && row("Drop in a contract, fields placed for you")?.[3] !== "Coming soon");
+  check("e-signature stays, as Contracts, on Ultra", row("Contracts and e-signature")?.[3] === "Send your own contracts for e-signature, unlimited" && row("Drop in a contract, fields placed for you")?.[3] !== "Coming soon");
   check("no row sells a proposal or a case any more", soonRows.every((r) => r.slice(1).every((c) => c === "Coming soon" || !/proposal|Evidence Bank/i.test(c))), soonRows.filter((r) => r.slice(1).some((c) => c !== "Coming soon" && /proposal|Evidence Bank/i.test(c))));
   const closeCard = C.plansShown().find((p) => p.key === "close")!;
-  check("the Close card reads as contracts, with Proposals and Evidence Bank coming soon", /own contracts/.test(closeCard.line) && /Proposals and Evidence Bank are coming soon/.test(closeCard.line), closeCard.line);
+  check("the Ultra card reads as contracts, with Proposals and Evidence Bank coming soon", /own contracts/.test(closeCard.line) && /Proposals and Evidence Bank are coming soon/.test(closeCard.line), closeCard.line);
   check("what Pro leaves out names contracts, not proposals", C.proLeavesOut().every((x) => !/proposal|template|drafting/i.test(x)));
-  check("Pro's story: Close adds the contract", R.proStory() === R.PRO_STORY_SOON);
+  check("Pro's story: Ultra adds the contract", R.proStory() === R.PRO_STORY_SOON);
   R.showPlans({ closeHidden: true, soon: ["proposals", "evidence"] });
   const hiddenRows = C.rowsShown(C.PLAN_ROWS);
   check("Close hidden: Free and Pro only, the trial is the Pro trial", C.plansShown().map((p) => p.key).join() === "free,pro" && R.TRIAL_NAME === "Pro trial" && R.TRIAL_LABEL === "14-day Pro trial");
@@ -256,13 +275,13 @@ async function main() {
   check("call to proposal, SOW, deck and Prepare for Claude are held as Coming soon; the follow-up email isn't", ["proposal", "sow", "deck", "claude"].every((k) => callFlow.steps[k as "proposal"] === "Coming soon") && !callFlow.steps.followup, callFlow);
   check("proposal opened and signed, and the Deal desk triggers, are held", ["opened", "signed", "unopened", "stalled"].every((t) => WT.planHolds({ trigger: t as "opened", steps: [{ key: "tell" }] }, plan).trigger === "Coming soon"));
   check("the Evidence Bank step is held", WT.planHolds({ trigger: "signed", steps: [{ key: "evidence" }] }, { ...plan, soon: { evidence: true } }).steps.evidence === "Coming soon");
-  check("nothing soon: Close holds as before", WT.planHolds({ trigger: "opened", steps: [{ key: "tell" }] }, { paid: true, proposals: false, evidence: false }).trigger === "Part of Close");
+  check("nothing soon: Ultra holds as before", WT.planHolds({ trigger: "opened", steps: [{ key: "tell" }] }, { paid: true, proposals: false, evidence: false }).trigger === "Part of Ultra");
   const shut = WT.RECIPES.filter((r) => !WT.recipeOpen(r, soon)).map((r) => r.key);
   check("recipes that need them are left out (call to proposal, signed to Evidence Bank, opened), the rest stay", ["call-proposal", "call-claude", "signed-evidence", "opened-remind"].every((k) => shut.includes(k)) && WT.RECIPES.some((r) => WT.recipeOpen(r, soon)), shut);
   const gates = { tier: "close" as const, paid: true, proposals: true, evidence: true, soon };
   check("graph nodes: proposals, SOW, deck, Prepare for Claude, the success stories email and the Evidence Bank nodes are Coming soon", (["ai.proposal", "ai.sow", "ai.deck", "ai.claude", "ai.stories", "act.evidence", "find.evidence", "trig.opened", "trig.signed", "trig.unopened"] as const).every((n) => G.holdOf(n, gates) === "Coming soon"));
   check("graph nodes: Contracts' and the rest are not", G.holdOf("ai.followup", gates) === null && G.holdOf("act.pipe", gates) === null);
-  check("for an admin (no soon), the same nodes are open on Close", G.holdOf("ai.proposal", { tier: "close", paid: true, proposals: true, evidence: true }) === null);
+  check("for an admin (no soon), the same nodes are open on Ultra", G.holdOf("ai.proposal", { tier: "close", paid: true, proposals: true, evidence: true }) === null);
 
   /* ---------- 5. in process ---------- */
   console.log("\nIn process: billing live, Proposals and Evidence Bank coming soon, Close hidden");
@@ -288,7 +307,7 @@ async function main() {
   const norMe = (await t.buildView(nor.token)).me!;
   check("both start the 14-day trial, named the Pro trial", beaMe.plan?.name === "trial" && beaMe.plan.trialDaysLeft === 14 && norMe.plan?.trialDaysLeft === 14, beaMe.plan?.trialDaysLeft);
   check("the beta member's plan carries the beta price; the normal one's doesn't", beaMe.plan?.beta === true && norMe.plan?.beta === undefined);
-  check("Me says Close is hidden and what is soon, for a member", beaMe.closeHidden === true && JSON.stringify(beaMe.soon?.keys) === JSON.stringify(["proposals", "evidence"]));
+  check("Me says Ultra is hidden and what is soon, for a member", beaMe.closeHidden === true && JSON.stringify(beaMe.soon?.keys) === JSON.stringify(["proposals", "evidence"]));
 
   calls.length = 0;
   S.resetBetaCoupon();
@@ -334,13 +353,13 @@ async function main() {
   check("Close hidden: a member can't check out Close", refusal === server.CLOSE_HIDDEN, refusal);
   refusal = "";
   await server.billingAction(PIA, "tier", { tier: "close" }).catch((e) => (refusal = (e as Error).message));
-  check("Close hidden: nothing moves a member from Pro to Close", refusal === server.CLOSE_HIDDEN, refusal);
+  check("Close hidden: nothing moves a member from Pro to Ultra", refusal === server.CLOSE_HIDDEN, refusal);
   const pia = (await t.buildView(PIA)).me!;
   check("every Close gate that is live opens on Pro (canClose)", pia.plan?.canClose === true && pia.plan?.tier === "pro");
-  check("a member already on a paid Close plan keeps it as it is", (await t.buildView(CAL)).me!.plan?.tier === "close" && (await t.loadState()).billing!.members.mem_cal.tier === "close");
+  check("a member already on a paid Ultra plan keeps it as it is", (await t.buildView(CAL)).me!.plan?.tier === "close" && (await t.loadState()).billing!.members.mem_cal.tier === "close");
   check("Me says what is kept: Pia's 2 cases", pia.soon?.kept.evidence === 2 && pia.soon?.kept.proposals === 0, pia.soon);
   const ada = (await t.buildView(ADA)).me!;
-  check("an admin: nothing soon, Close not hidden", !ada.soon && !ada.closeHidden);
+  check("an admin: nothing soon, and Ultra not on sale for an admin either (owner decision 2026-12-12)", !ada.soon && ada.closeHidden === true);
 
   console.log("\nIn process: the APIs");
   const props = await import("../app/api/proposals/route.ts");
@@ -410,7 +429,7 @@ async function main() {
   const counts = { conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null };
   const end = E.trialEndingEmail({ first: "Bea", days: 1, notLooking: false, rateLine: null, link: "https://post.example.com/?p=billing", beta: true, soon: true });
   check("the last-day email says the beta price, monthly and yearly", end.text.includes("50% off") && end.text.includes("$29.50 a month for your first 3 months, then $59") && end.text.includes("$295 for your first year"), end.text);
-  check("and, with Close hidden, never names Close or proposals", !/Close|proposal/i.test(end.text.replace(/Pro trial/g, "")), end.text);
+  check("and, with Ultra hidden, never names Close or proposals", !/Close|proposal/i.test(end.text.replace(/Pro trial/g, "")), end.text);
   const rec = E.trialReceiptEmail({ first: "Bea", days: 3, counts, rateLine: null, link: "https://post.example.com/?p=billing", beta: true, soon: true });
   check("the 3-day email says the beta price too", rec.text.includes("$29.50"));
   const plain = E.trialEndingEmail({ first: "Noel", days: 1, notLooking: false, rateLine: null, link: "https://post.example.com/?p=billing" });

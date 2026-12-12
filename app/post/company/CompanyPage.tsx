@@ -43,6 +43,7 @@ import { WarmLayers } from "./sections/WarmLayers";
 import { Charge } from "../Charge";
 import { PipelineBlock } from "../PipelineBlock";
 import { WriteProposal } from "../WriteProposal";
+import { proposalsSoonNow } from "@/lib/soon";
 import { addTargets, useAddingTargets, usePipeline } from "../pipelineStore";
 import { ownClick } from "../shell/Rail";
 import type { Crumb } from "../shell/Header";
@@ -458,7 +459,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
                   Decision makers <span className="num tp-cnt">{peopleN}</span>
                 </h2>
                 <span className="co-sub">
-                  {/* Priced by the member's plan (price.ts): Pro, Close and the trial never read "1 credit" for a name and title. */}
+                  {/* Priced by the member's plan (price.ts): Pro, Ultra and the trial never read "1 credit" for a name and title. */}
                   {planPrice(ui.me, "person", { companyOpen: !c.hidden }).free || planPrice(ui.me, "person", { companyOpen: !c.hidden }).capped
                     ? c.hidden
                       ? `${plural(peopleN, "person is", "people are")} on file. Their names and titles open free with the company.`
@@ -566,7 +567,8 @@ export function CompanyRecord(props: CompanyRecordProps) {
             </section>
             {!c.hidden && deal && <DealWorth deal={deal} />}
             {!c.hidden && <PipelineBlock i={i} />}
-            {!c.hidden && closeOn && (
+            {/* Proposals "Coming soon" (lib/soon.ts): no proposal card, nothing leads into the builder. */}
+            {!c.hidden && closeOn && !proposalsSoonNow() && (
               <section className="co-card" aria-labelledby="co-prop-h">
                 <div className="co-card-h">
                   <h2 id="co-prop-h">Proposal and contract</h2>

@@ -40,7 +40,7 @@ export const FIND_SAY = `free, up to ${REVEAL_DAILY_FREE} new companies ${EARN_W
  * these): Pro and Close, the trial, Free's company and fact, contacts, earning.
  */
 export const CREDIT_RULES = {
-  pro: `Pro and Close open everything. Only a person's ${PAID_DETAILS_SAY} cost ${creditsSay(CONTACT_PRICE)} each.`,
+  pro: `Pro and Ultra open everything. Only a person's ${PAID_DETAILS_SAY} cost ${creditsSay(CONTACT_PRICE)} each.`,
   trial: `The trial is the same for ${TRIAL_OPENS_SAY}, each opened in full for 0 credits. Past that, more open tomorrow and nothing is spent.`,
   freeCompany: `On Free, opening a company costs ${COMPANY_SAY}.`,
   /** A warm path opens the company (lib/paths/opens.ts). No source is named: the landing page reads this too. */

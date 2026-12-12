@@ -24,6 +24,7 @@ import { CASE_MOTIONS, PROBLEMS, blanksIn, caseWords, datesOf, type EvidenceCase
 import { FIT_CATEGORIES } from "../evidence/tags";
 import { caseReady } from "../evidence/quality";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
+import { closeTierName } from "../billing/rules";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
 
@@ -39,7 +40,7 @@ const base = (ctx: Ctx) => (publicBase() ?? ctx.origin ?? "").replace(/\/$/, "")
 const planOff = (ctx: Ctx): ToolOut => ({
   can_use: false,
   plan: `${CLOSE_EVIDENCE} ${upgradeUrl(base(ctx), "evidence")}`,
-  next: "Tell the member Evidence Bank is on Close, and give them the link. Don't write a case for Merlin: it can't be saved on their plan.",
+  next: `Tell the member Evidence Bank is on ${closeTierName()}, and give them the link. Don't write a case for Merlin: it can't be saved on their plan.`,
 });
 
 /** A case as the connector gives it: hidden-client-safe, no internal or company id. */

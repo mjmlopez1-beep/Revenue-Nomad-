@@ -194,7 +194,7 @@ async function main() {
   const link = mails.find((m) => m.to === "dana@cedarpine.example")?.text.match(/\/sign\/(ds_[^\s"<]+)/)?.[1] ?? "";
   const sv = await DS.docSignerView(link, { ip: "203.0.113.9", ua: "Mozilla/5.0 (made-up signer browser)" }, BASE);
   check("  the signer's own fields come with their title filled in to check", sv.fields.length === 4 && sv.fields.some((f) => f.kind === "text" && f.prefill), sv.fields);
-  check("read: the plan gate (Free and Pro see the upgrade)", /403 Merlin placing the fields for you is on Close/.test((await refused(SM.readContract(FRE, (await DS.uploadDocument(FRE, "x.pdf", await SA.makeSamplePdf("stacked"), BASE)).id, BASE))) ?? ""));
+  check("read: the plan gate (Free and Pro see the upgrade)", /403 Merlin placing the fields for you is on Ultra/.test((await refused(SM.readContract(FRE, (await DS.uploadDocument(FRE, "x.pdf", await SA.makeSamplePdf("stacked"), BASE)).id, BASE))) ?? ""));
   check("read: another member's document isn't theirs", /404/.test((await refused(SM.readContract(OTH, up.id, BASE))) ?? ""));
   const blank = await DS.uploadDocument(JOR, SA.SAMPLE_NAME.none, await SA.makeSamplePdf("none"), BASE);
   check("read: a contract with no signature lines says so, nothing placed", !(await SM.readContract(JOR, blank.id, BASE)).reading.found);
@@ -248,7 +248,7 @@ async function main() {
   check("restore: version 1's text comes back as version 3, and version 2 is kept too", back.version === 3 && back.blocks.find((b) => b.id === scope.id)?.body === scope.body && back.fields["pricing.monthlyFee"] === "$12,500" && back.versions?.map((v) => v.version).join() === "2,1", [back.version, back.versions]);
   check("  a version that isn't kept is refused", /404/.test((await refused(CH.restoreVersion(JOR, pr.id, 9, BASE))) ?? ""));
   check("  another member can't see or change it", /404/.test((await refused(CH.versionsOf(OTH, pr.id, BASE))) ?? "") && /404/.test((await refused(CH.acceptChange(OTH, pr.id, { changes: ch.changes }, BASE))) ?? ""));
-  check("change it: the plan gate", (await refused(CH.proposeChange(FRE, pr.id, { instruction: "Two phases" }, BASE)))?.startsWith("403 Changing a proposal by asking is on Close") === true);
+  check("change it: the plan gate", (await refused(CH.proposeChange(FRE, pr.id, { instruction: "Two phases" }, BASE)))?.startsWith("403 Changing a proposal by asking is on Ultra") === true);
   aiAnswer = () => ({ id: "msg_fake", type: "message", role: "assistant", model: "m", content: [{ type: "text", text: JSON.stringify({ changes: [], fields: [], unclear: "There's no Phase 3 in this proposal to remove." }) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 5, output_tokens: 5 } });
   const unclear = await CH.proposeChange(JOR, pr.id, { instruction: "Remove phase 3" }, BASE);
   check("an instruction that can't be done: no changes, the reason in a sentence", unclear.changes.length === 0 && unclear.unclear === "There's no Phase 3 in this proposal to remove.");
@@ -272,7 +272,7 @@ async function main() {
   check("  with apply: true, saved as a new version, the one before kept", ownApplied.applied === true && ownApplied.version === 4 && ownApplied.previous_version_kept === 3, ownApplied);
   const wrong = await C.changeProposalTool(jctx, { proposal_id: pr.id, sections: [{ section_id: inv.id, body: "6 months at $11,000 a month, $50,000 in total." }] });
   check("  numbers that don't agree are said, before anything is saved", wrong.numbers_ok === false && /\$50,000 in total/.test(String(wrong.numbers_checked)), wrong);
-  check("  the plan gate", /Close/.test((await refused(C.changeProposalTool(fctx, { proposal_id: pr.id, sections: [{ body: "x" }] }))) ?? ""));
+  check("  the plan gate", /Ultra/.test((await refused(C.changeProposalTool(fctx, { proposal_id: pr.id, sections: [{ body: "x" }] }))) ?? ""));
 
   const transcript = [
     "Dana Whitfield: Thanks for making time. I'm the CEO here at Cedar and Pine.",
@@ -293,7 +293,7 @@ async function main() {
   const viaGranola = await C.draftFromCall(jctx, { granola_note_id: "not_123", company_name: "Cedar and Pine Software" });
   check("  with the Granola connection set, the note id is read through it, its attendee the signer", viaGranola.saved === true && (await PS.getProposal(JOR, String(viaGranola.proposal_id), BASE)).signer?.email === "dana@cedarpine.example");
   C.setGranolaTranscript(null);
-  check("  the plan gate", /Close/.test((await refused(C.draftFromCall(fctx, { transcript }))) ?? ""));
+  check("  the plan gate", /Ultra/.test((await refused(C.draftFromCall(fctx, { transcript }))) ?? ""));
 
   const up2 = await DS.uploadDocument(JOR, SA.SAMPLE_NAME.stacked, await SA.makeSamplePdf("stacked"), BASE);
   const r2 = (await SM.readContract(JOR, up2.id, BASE)).reading;
@@ -305,7 +305,7 @@ async function main() {
   check("  without an id: the member's contracts", (list.documents as { document_id: string }[]).some((d) => d.document_id === up2.id));
   const yes = await C.sendDocumentTool(jctx, { document_id: up2.id, confirm: true });
   check("  with confirm: true, sent", yes.confirmed === true && (await DS.getDocument(JOR, up2.id, BASE)).status === "sent" && mails.length === mailsBefore + 1, yes);
-  check("  the plan gate", /Close/.test((await refused(C.sendDocumentTool(fctx, { document_id: (await DS.uploadDocument(FRE, "y.pdf", await SA.makeSamplePdf("two-column"), BASE)).id, confirm: true }))) ?? ""));
+  check("  the plan gate", /Ultra/.test((await refused(C.sendDocumentTool(fctx, { document_id: (await DS.uploadDocument(FRE, "y.pdf", await SA.makeSamplePdf("two-column"), BASE)).id, confirm: true }))) ?? ""));
 
   /* ---------- 7. start from the call ---------- */
   const terms = SC.readTerms("We agreed on $11k a month for a 6-month term with 30 days notice. Around two days a week. We start on December 1.");
@@ -321,7 +321,7 @@ async function main() {
 
   /* ---------- 8. plan rows ---------- */
   const rowsOf = (w: string) => CP.PLAN_ROWS.find((r) => r[0] === w);
-  check("plan rows: the three Close features, trial only on Free, Close only on Pro", ["Drop in a contract, fields placed for you", "Change it by talking", "Start from the call"].every((w) => rowsOf(w)?.[1] === "In your trial only" && rowsOf(w)?.[2] === "Close only" && !!rowsOf(w)?.[3] && !rowsOf(w)![3].endsWith(".")) && CP.CLOSE_ADDS.some(([w]) => w === "Change it by talking"));
+  check("plan rows: the three Close features, trial only on Free, Close only on Pro", ["Drop in a contract, fields placed for you", "Change it by talking", "Start from the call"].every((w) => rowsOf(w)?.[1] === "In your trial only" && rowsOf(w)?.[2] === "Ultra only" && !!rowsOf(w)?.[3] && !rowsOf(w)![3].endsWith(".")) && CP.CLOSE_ADDS.some(([w]) => w === "Change it by talking"));
   // Pro opens everything (owner, 2026-11-24): the landing page leads with what opens and with email and phone numbers, so seven rows.
   check("  the landing page keeps its seven rows", CP.LANDING_ROWS.length === 7 && CP.LANDING_ROWS.some((r) => r[0] === "Email and phone numbers") && !CP.LANDING_ROWS.some((r) => r[0] === "Start from the call") && CP.LANDING_ROWS.some((r) => r[0] === "Open roles"));
 

@@ -203,7 +203,7 @@ const src = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
 check("the data page's title and the footer link agree: Where your data goes", /<h1 className="cl-h">Where your data goes<\/h1>/.test(src("app/data/DataFlows.tsx")) && /title: "Where your data goes · Merlin"/.test(src("app/data/page.tsx")));
 check('the data page says what it is: "It describes exactly what Merlin does today."', /It describes exactly what\s+Merlin does today\./.test(src("app/data/DataFlows.tsx")) && !/written from\s+Merlin&apos;s code/.test(src("app/data/DataFlows.tsx")));
 check("no developer notes on the data page", !/Only while billing is on|the owner sets up/.test(src("app/data/DataFlows.tsx")));
-check('Stripe takes payment for Pro, Close and top-ups', /Taking payment for Pro, Close and credit top-ups\./.test(src("app/data/DataFlows.tsx")));
+check('Stripe takes payment for Pro, Close and top-ups', /Taking payment for Pro, Ultra and credit top-ups\./.test(src("app/data/DataFlows.tsx")));
 check('the 404 sends you home: "Go to the homepage."', /Go to the homepage\./.test(src("app/not-found.tsx")));
 const TF = await import("../lib/tableFields");
 check("the plans' full rule once on the homepage: under the plans, the short form in the questions", (src("app/landing/skin/SkinLanding.tsx").match(/OPENS_RULE\}/g) ?? []).length === 1 && !/OPENS_RULE|OPEN_LINE\}/.test(src("app/landing/faq.ts")) && TF.OPEN_SHORT.split(" ").length <= 10);
@@ -218,7 +218,7 @@ check('"2 of 3 proposals left in your trial."', AUc.proposalsLine({ trial: true,
 check("at zero: the month's 15 used, 10 more for $15, or more on the 1st", AUc.proposalsUsedUpWords(DEC3) === "You've used this month's 15 proposals. Add 10 more for $15, or more open on January 1.", AUc.proposalsUsedUpWords(DEC3));
 check('the pack button: "Add 10 proposals for $15"', AUc.PACK_BUTTON === "Add 10 proposals for $15");
 check("the hidden cap's words name no number", AUc.usedUpWords(DEC3) === "Merlin has done a lot of drafting for you this month. More opens on January 1.", AUc.usedUpWords(DEC3));
-check("agent access on Free: a plain refusal", R.AGENT_PLAN === "Agent access is on Pro and Close. Move to Pro to connect your assistant.");
+check("agent access on Free: a plain refusal", R.AGENT_PLAN === "Agent access is on Pro and Ultra. Move to Pro to connect your assistant.");
 const D = await import("../lib/documents/emails");
 const inv = D.docInviteEmail({ signer: "Dana Whitfield", member: "Jordan Avery", memberTitle: "", title: "msa", link: "https://example.com/s/x", expiresAt: null });
 check('a document invite reads "sent you a document to sign: MSA"', inv.subject === "Jordan Avery sent you a document to sign: MSA" && /sent you a document to sign: MSA\./.test(inv.text), inv.subject);

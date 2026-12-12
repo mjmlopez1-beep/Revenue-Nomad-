@@ -93,7 +93,7 @@ export function GranolaSection() {
       </ol>
       <p className="cr-note">{GRANOLA_PLAN}</p>
       {/* Connecting works on every plan; drafting from a call doesn't, so it is said before they connect. */}
-      {!status.canDraft && !status.oauth && <p className="cr-note">Drafting a proposal from a Granola call is on Close. You can connect your key now, and draft from your calls once you're on Close.</p>}
+      {!status.canDraft && !status.oauth && <p className="cr-note">Drafting a proposal from a Granola call is on Ultra. You can connect your key now, and draft from your calls once you're on Ultra.</p>}
       <form
         className="in-form"
         noValidate
@@ -175,10 +175,10 @@ export function GranolaSection() {
             )}
             {!status.canDraft && (
               <div className="gr-close" data-plan="free">
-                <span className="bl-tag bl-tag-lock">Close</span>
-                <p>Drafting a proposal from a call is on Close. Your key stays connected.</p>
+                <span className="bl-tag bl-tag-lock">Ultra</span>
+                <p>Drafting a proposal from a call is on Ultra. Your key stays connected.</p>
                 <button type="button" className="btn btn-sm" onClick={() => openPlans("proposals")}>
-                  See the Close plan
+                  See the Ultra plan
                 </button>
               </div>
             )}
@@ -203,7 +203,7 @@ export function GranolaSection() {
         ) : status.oauth ? (
           <>
             <p className="in-conn-meta">One button takes you to Granola to say yes, then back here. Merlin never sees your Granola password.</p>
-            {!status.canDraft && <p className="cr-note">Drafting a proposal from a Granola call is on Close. You can connect Granola now, and draft from your calls once you're on Close.</p>}
+            {!status.canDraft && <p className="cr-note">Drafting a proposal from a Granola call is on Ultra. You can connect Granola now, and draft from your calls once you're on Ultra.</p>}
             <div className="in-actions">
               <button type="button" className="btn btn-pine" aria-busy={going} disabled={going} onClick={() => (setGoing(true), startGranola())}>
                 {going ? "Opening Granola" : "Connect Granola"}

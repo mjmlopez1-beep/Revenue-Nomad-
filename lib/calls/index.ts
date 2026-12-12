@@ -547,7 +547,7 @@ export function callsInfo(s: State, m: Member, nowMs = Date.now()): CallsInfo | 
 export async function callPack(m: Member, packId: string, nowMs = Date.now()): Promise<Record<string, unknown>> {
   const s = await loadState();
   if (!callTriggersOn()) throw new CallProblem("Calls aren't switched on for Merlin yet.");
-  if (!T.closeNow(s, m.id, nowMs)) throw new CallProblem("A call's pack is part of Close, as the proposal kit is.");
+  if (!T.closeNow(s, m.id, nowMs)) throw new CallProblem("A call's pack is part of Ultra, as the proposal kit is.");
   const p = s.workflows?.[m.id]?.packs?.find((x) => x.id === packId);
   if (!p) throw new CallProblem("That pack isn't there anymore. Packs are kept 30 days. Ask the member to open the call's run in Merlin.");
   const seed = await loadSeed();

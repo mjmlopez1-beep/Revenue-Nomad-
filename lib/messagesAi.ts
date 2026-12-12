@@ -24,11 +24,12 @@ import { HIDDEN_COMPANY } from "./tableFields";
 import { conversationRec } from "./messages";
 import { sideOf } from "./messageState";
 import { styleOf, voiceSummary, NEUTRAL_VOICE } from "./voice";
+import { closeTierName } from "./billing/rules";
 
 export const MESSAGE_AI_CONSENT =
   "Merlin drafts your reply from this conversation: its messages, what it is about as you see it, and your voice. It keeps nothing but your usage, and Merlin never reads your email.";
 export const MESSAGE_AI_OFF = "Merlin isn't drafting replies yet. Draft with Merlin writes from a template in your voice instead.";
-export const MESSAGE_AI_PLAN = "Drafting a reply with Merlin is part of Close. Draft with Merlin still writes from a template in your voice.";
+export const MESSAGE_AI_PLAN = `Drafting a reply with Merlin is part of ${closeTierName()}. Draft with Merlin still writes from a template in your voice.`;
 const BUSY = "Merlin is writing your last draft. Give it a moment.";
 const GONE = "That conversation isn't there anymore. Open Messages again.";
 

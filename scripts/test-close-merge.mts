@@ -277,7 +277,7 @@ async function main() {
   check("on, not connected: the status says so (the picker offers Connect Granola and Paste a transcript instead)", (await G.granolaStatus(JOR))?.on === true && (await G.granolaStatus(JOR))?.connected === false && /Paste a transcript instead/.test(src("app/post/GranolaCallPicker.tsx")));
   await G.connectGranola(JOR, GKEY);
   const st = await G.granolaStatus(JOR);
-  check("connected, on Close: the picker can draft", st?.connected === true && st.canDraft === true);
+  check("connected, on Ultra: the picker can draft", st?.connected === true && st.canDraft === true);
   const calls = await G.granolaCalls(JOR, { companyId: CEDAR });
   check("the picker's calls for the company: today's call with Dana, no title", calls.calls.length === 1 && calls.calls[0].noteId === NOTE && calls.calls[0].with.some((p) => p.email === "dana@cedarpine.example") && !JSON.stringify(calls).includes("MERGESECRETTITLE"), calls);
   const picked = await G.transcriptForPicker(JOR, NOTE);
@@ -304,12 +304,12 @@ async function main() {
   check("  a draft is saved for the company, its signer from the call", drafted.proposal.company.id === CEDAR && drafted.proposal.signer?.email === "dana@cedarpine.example" && drafted.proposal.blocks.length === 3, drafted.proposal.signer);
   const stateText = () => readFileSync(path.join(dir, "intel.json"), "utf8");
   check("  nothing of the call is kept: not the transcript, the title or the summary; only the sealed key", !stateText().includes("MERGESECRETLINE") && !stateText().includes("MERGESECRETTITLE") && !stateText().includes("MERGESECRETSUMMARY") && !stateText().includes(GKEY) && /"granola"/.test(stateText()));
-  check("a member not on Close can connect, but not draft from a call", (await G.connectGranola(FRE, FKEY)).status.connected === true && /403 Drafting a proposal from a call is on Close/.test((await refused(G.transcriptForPicker(FRE, NOTE))) ?? ""));
+  check("a member not on Ultra can connect, but not draft from a call", (await G.connectGranola(FRE, FKEY)).status.connected === true && /403 Drafting a proposal from a call is on Ultra/.test((await refused(G.transcriptForPicker(FRE, NOTE))) ?? ""));
   // The connector: the resolver lib/mcp/granola.ts sets is the real one (Granola on, connected, Close).
   MP.setGranolaTranscript(MG.granolaForDraft);
   const viaTool = await MP.draftFromCall(jctx, { granola_note_id: NOTE, company_name: "Cedar and Pine Software" });
   check("the connector: draft_proposal_from_call with a granola_note_id reads the call through Merlin's Granola connection", viaTool.saved === true && viaTool.transcript_kept === false && (await PS.getProposal(JOR, String(viaTool.proposal_id), BASE)).signer?.email === "dana@cedarpine.example", viaTool);
-  check("  Close only: a Free member's note id is refused", /Close/.test((await refused(MG.granolaForDraft("mem_fre", NOTE))) ?? "") && /Close/.test((await refused(MP.draftFromCall(fctx, { granola_note_id: NOTE }))) ?? ""));
+  check("  Close only: a Free member's note id is refused", /Ultra/.test((await refused(MG.granolaForDraft("mem_fre", NOTE))) ?? "") && /Ultra/.test((await refused(MP.draftFromCall(fctx, { granola_note_id: NOTE }))) ?? ""));
   const toolsOn = Object.keys((MSV.makeServer(jctx) as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
   check("  the connector's tools with Granola on: C1's three, C4's one, and the rest", ["draft_proposal_from_call", "change_proposal", "send_document_for_signature", "list_granola_calls", "create_or_update_proposal", "send_proposal_for_signature"].every((t) => toolsOn.includes(t)) && toolsOn.length === 38, toolsOn.length); // set_up_my_merlin (owner, 2026-12-03), the three Evidence Bank tools (lib/mcp/evidence.ts) too, and the four bundled jobs (lib/mcp/jobs.ts). ways_in now registers with ways in on (RN_PATHS), not only with Google
   for (const k of ["RN_AI_DRAFTS", "ANTHROPIC_API_KEY", "RN_AI_MODEL", "RN_AI_TEST_BASE_URL"]) delete process.env[k];

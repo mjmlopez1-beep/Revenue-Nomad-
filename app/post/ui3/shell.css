@@ -228,3 +228,10 @@ html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background:
 @media (max-width: 1100px) {
   .ui3 .m-nav:not(.u3-rail) .m-nav-item, .ui3 .m-nav:not(.u3-rail) button.m-nav-item { font-size: var(--m-fs-14); }
 }
+/* A page that is coming soon keeps its place in the nav with this small tag (owner, 2026-12-12): gold on the dark nav. */
+.ui3 .m-nav-item .u3-pill.u3-soon-tag { height: 18px; padding: 0 7px; font-size: 12px; font-weight: 700; letter-spacing: .01em; background: #f2b63a; color: #0b1d18; }
+
+/* More: a Coming soon page keeps its whole name, with the small tag under it. */
+.ui3 .u3-more-grid .u3-more-soon { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 6px 0; }
+.ui3 .u3-more-grid .u3-more-soon > span:first-child { white-space: nowrap; }
+.ui3 .u3-more-grid .u3-more-soon .u3-soon-tag { margin-left: 0; }

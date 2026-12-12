@@ -293,7 +293,7 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
     ...(onPaidPlan(me) ? [] : ([[String(starter), "flat", `You start with ${starter} credits.`]] as [string, "plus" | "minus" | "flat", string][])),
     ["+1", "plus", "You add a fact that's missing. Every answer on a seat you held earns 1, and so do company facts like the HQ or size, or a hiring contact."],
     ...(me.openAll
-      ? // Pro and Close: everything opens; credits are only for email and phone (OPEN_LINE).
+      ? // Pro and Ultra: everything opens; credits are only for email and phone (OPEN_LINE).
         ([
           ["0", "flat", `${planRuleLine(me)} Every company, seat, rate and person shows on your plan, with no daily limit.`],
           ["−1", "minus", "You unlock a person's email or phone number, where a fellow fractional added it. It stays unlocked for you from then on."],

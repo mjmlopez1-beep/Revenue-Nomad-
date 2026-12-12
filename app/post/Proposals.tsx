@@ -82,14 +82,14 @@ import "./proposals.css";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 /** The upgrade prompt where building is refused (lib/proposals/mine.ts CLOSE_BUILD says the same). */
-export const CLOSE_BUILD_WORDS = `Building proposals in Merlin is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year. Your proposals and saved templates are kept, and come back when you upgrade.`;
+export const CLOSE_BUILD_WORDS = `Building proposals in Merlin is on Ultra: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year. Your proposals and saved templates are kept, and come back when you upgrade.`;
 
 /** The Close prompt where building is refused: the plan tag, the words, See the Close plan. */
 export function CloseBuildPrompt({ compact }: { compact?: boolean }) {
   // Close hidden (lib/soon.ts): contracts are on Pro. Proposals coming soon: the prompt is about contracts.
   const hidden = closeHidden();
   const soon = planShow().soon.includes("proposals");
-  const tier = hidden ? "Pro" : "Close";
+  const tier = hidden ? "Pro" : "Ultra";
   const words = hidden || soon ? `Sending your own contracts for e-signature is on ${tier}: ${hidden ? `$${PRICES.month} a month, or $${PRICES.year} a year` : `$${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year`}.` : CLOSE_BUILD_WORDS;
   return (
     <div className="pp-free" data-plan="free" data-close-build role="status">
@@ -574,7 +574,7 @@ function TemplatesSheet({ data, onClose, onChange, onUse }: { data: ProposalsVie
           </button>
         ) : (
           <button type="button" className="btn btn-pine btn-lg pp-wide" onClick={() => openPlans("proposals")}>
-            See the Close plan
+            See the Ultra plan
           </button>
         )
       }
@@ -687,7 +687,7 @@ function unsavedText(body: Record<string, unknown>, now: ProposalRec, base: Prop
 /** Why Merlin won't read the call for this member, in their words (the editor's progress line). */
 const AI_STATE_WORDS = {
   off: "Merlin is off for drafting today. Paste your notes and fill in each section yourself.",
-  plan: "Merlin reads calls on Close.",
+  plan: "Merlin reads calls on Ultra.",
   usedup: "No new proposals are left for now. Add more on Plan and billing.",
 } as const;
 

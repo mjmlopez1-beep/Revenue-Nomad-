@@ -23,7 +23,7 @@ export function ConnectorView({ mcpAddress, support }: { mcpAddress: string; sup
       title: "What you need",
       body: (
         <ul className="df-bullets">
-          <li>A Merlin account on Pro or Close. The trial counts. Agent access is not on Free.</li>
+          <li>A Merlin account on Pro or Ultra. The trial counts. Agent access is not on Free.</li>
           <li>Claude or ChatGPT, on a plan that lets you add apps.</li>
         </ul>
       ),

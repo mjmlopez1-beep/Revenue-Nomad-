@@ -534,10 +534,11 @@ console.log("\n6. Pay for Pro, then move to Close");
   check("an event with a bad signature is refused (400), never a 5xx", unsigned.status === 400, unsigned.status);
   const tier = await req("POST", "/api/billing", { as: "m_free", body: { op: "tier", tier: "close" } });
   const call = stripeCalls.find((c) => c.method === "POST" && c.path === "/v1/subscriptions/sub_crit");
-  check("Pro to Close: the subscription takes Close's price", tier.status === 200 && call?.form.get("items[0][price]") === PRICES.STRIPE_PRICE_CLOSE_MONTH, { status: tier.status, json: tier.json, price: call?.form.get("items[0][price]") });
+  // Ultra (the old Close) is coming soon by default (lib/soon.ts, owner decision 2026-12-12): the move is refused and Stripe is never asked.
+  check("Pro to Ultra: refused while Ultra is coming soon, Stripe not asked", tier.status === 400 && /Ultra is coming soon/.test(tier.json?.error ?? "") && !call, { status: tier.status, json: tier.json, price: call?.form.get("items[0][price]") });
   await hook("customer.subscription.updated", { id: "sub_crit", object: "subscription", customer: "cus_crit", status: "active", cancel_at_period_end: false, cancel_at: null, metadata: { ref, tier: "close" }, items: { data: [{ id: "si_crit", current_period_end: s0 + 30 * 86400, price: { id: PRICES.STRIPE_PRICE_CLOSE_MONTH, recurring: { interval: "month" } } }] } });
   const close = (await view("m_free")).me.plan;
-  check("Stripe's update agrees: Close", close?.tier === "close" && close.canClose === true, close);
+  check("a paid Close from Stripe is kept, under its own tier", close?.tier === "close" && close.canClose === true, close);
   noServerErrors();
 }
 

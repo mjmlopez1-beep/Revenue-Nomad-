@@ -17,7 +17,7 @@ export const OPEN_SAY = OPEN_LINE;
 export const TRIAL_SAY = `Your trial is like Pro for up to ${TRIAL_OPENS_DAILY} companies a day, each opened with everything on it.`;
 
 /** Pro's cell on a row only Close has: Free gets it in the trial, Pro does not get it at all. */
-export const PRO_NO = "Close only";
+export const PRO_NO = "Ultra only";
 /** Free's cell on a row Free doesn't have at all (not even in the trial's days after it ends). */
 export const FREE_NO = "Not included";
 /** Agent access: the member's own assistant over the connector. Pro and Close, never Free (lib/mcp/server.ts AGENT_PLAN). */
@@ -216,4 +216,90 @@ export function planLadder(plans: ShownPlan[], rows: ShownRow[], soonClose: bool
     out.push({ key: "close", plus: plans[last - 1].name, items });
   }
   return out;
+}
+
+/* ---------- the plan cards and the feature table (owner, 2026-12-12) ---------- */
+
+/**
+ * One plan card, wherever plans are listed (the plans sheet, Plan and billing, Your credits, Settings):
+ * its price, a short checklist of what matters, and whether it is coming soon. Ultra (stored as
+ * "close") is always the third card: "Coming soon" with no price or button until it is on sale
+ * (lib/soon.ts closeHiddenOn), when Pro carries everything that works today.
+ */
+/** A plan card: `allowance` is what the plan gives, in one short line (never stacked rules); `items` is what else it has. */
+export type PlanCard = { key: "free" | "pro" | "close"; name: string; month: number; year: number; soon: boolean; allowance: string; items: string[] };
+
+export function planCards(show: PlanShow = planShow()): PlanCard[] {
+  const props = !show.soon.includes("proposals");
+  const ev = !show.soon.includes("evidence");
+  const ultraSoon = show.closeHidden;
+  // While Ultra isn't on sale, Pro has every gate that was Close's and works today (lib/billing/rules.ts canClose).
+  const proHas = ultraSoon;
+  return [
+    {
+      key: "free",
+      name: "Free",
+      month: 0,
+      year: 0,
+      soon: false,
+      allowance: "1 company a day, fully open",
+      items: ["1 credit for each fact you add", `${FREE_SAVED_VIEWS} saved list, with a weekly email`, "Rate medians by function"],
+    },
+    {
+      key: "pro",
+      name: TIER_NAME.pro,
+      month: PRICES.month,
+      year: PRICES.year,
+      soon: false,
+      allowance: `Everything open, and ${PRO_CREDITS} credits a month`,
+      items: [
+        "Every alert, in Slack too",
+        ...(proHas ? ["Your contracts sent for e-signature"] : []),
+        ...(proHas && ev ? ["Evidence Bank"] : []),
+        "Use Merlin from Claude or ChatGPT",
+      ],
+    },
+    {
+      key: "close",
+      name: TIER_NAME.close,
+      month: PRICES.closeMonth,
+      year: PRICES.closeYear,
+      soon: ultraSoon,
+      allowance: ultraSoon || props ? "Everything in Pro, and proposals" : "Everything in Pro, and your contracts",
+      items: ultraSoon
+        ? ["Proposals drafted from your call", "Sent, signed and tracked", "Your pipeline moves to Won when they sign"]
+        : [
+            "Your contracts sent for e-signature",
+            ...(ev ? ["Evidence Bank"] : []),
+            ...(props ? ["Proposals drafted from your call", "Your pipeline moves to Won when they sign"] : ["Your pipeline moves to Won when they sign"]),
+          ].slice(0, 5),
+    },
+  ];
+}
+
+/** A cell in the feature table: included, not included, or a few words. */
+export type FeatureCell = boolean | string;
+/** [label, Free, Pro, Ultra]: every feature, short labels, for "Compare every feature". */
+export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, FeatureCell, FeatureCell][] {
+  const proHas = show.closeHidden;
+  const ev = show.soon.includes("evidence") ? SOON_TAG : true;
+  const props = show.soon.includes("proposals") ? SOON_TAG : true;
+  const [f, p, c] = [WORKFLOW_PLAN.free, WORKFLOW_PLAN.pro, WORKFLOW_PLAN.close];
+  return [
+    ["Companies, seats, rates, people", "1 a day", true, true],
+    ["Email and phone numbers", "1 credit each", "1 credit each", "1 credit each"],
+    ["Credits each month", false, String(PRO_CREDITS), String(PRO_CREDITS)],
+    ["1 credit for each fact you add", true, true, true],
+    ["Saved lists", String(FREE_SAVED_VIEWS), "Unlimited", "Unlimited"],
+    ["Alerts as they happen", false, true, true],
+    ["Slack", "Weekly roles", "Every alert", "Every alert"],
+    [`${FEATURE_NAME} signals in Slack`, false, true, true],
+    ["Rate benchmarks", "Medians", "Ranges", "Ranges"],
+    ["Claude or ChatGPT, no daily cap", false, true, true],
+    ["Workflows (Beta)", String(f.flows), String(proHas ? c.flows : p.flows), String(c.flows)],
+    ["Contracts and e-signature", false, proHas, true],
+    ["Evidence Bank", false, ev === SOON_TAG ? SOON_TAG : proHas, ev],
+    ["Proposals from your call", false, false, props],
+    ["Messages and fellow fractionals", true, true, true],
+  ];
 }

@@ -24,9 +24,11 @@ const dayWords = (iso: string) => {
   return d.toLocaleDateString("en-US", { month: "long", day: "numeric", ...(d.getUTCFullYear() === new Date().getUTCFullYear() ? {} : { year: "numeric" }), timeZone: "UTC" });
 };
 const NOT_LIVE = "Plans aren't open yet.";
-const CLOSE_NOT_LIVE = "Close isn't open yet.";
-/** Close hidden (RN_CLOSE_HIDDEN): what a member hears if they ask for it anyway. A Close plan already paid for is kept. */
-export const CLOSE_HIDDEN = "Pro is the plan on offer now, and it includes Contracts.";
+const CLOSE_NOT_LIVE = "Ultra isn't open yet.";
+/** Ultra not on sale (lib/soon.ts closeHiddenOn, the default): what anyone hears if they ask for it anyway. A plan already paid for as Close is kept. */
+export const CLOSE_HIDDEN = "Ultra is coming soon. Pro has everything that is open today, Contracts included.";
+/** Proposals "Coming soon" (lib/soon.ts): the proposal pack is not sold. */
+export const AI_PACK_SOON = "Proposals are coming soon, so the proposal pack isn't on sale yet.";
 export const SIGNED_OUT = "You're signed out. Sign in again to manage your plan.";
 
 /** The member behind a billing ref, customer or subscription. */
@@ -87,14 +89,14 @@ export function tierChangeWords(tier: Tier, interval: "month" | "year", cents: n
   const per = `$${tierPrice(tier, interval)} a ${interval}`;
   const renews = proUntil ? ` from ${dayWords(proUntil)}` : " from your next renewal";
   const ends = trialCloseUntil ? `stop when your trial ends on ${dayWords(trialCloseUntil)}` : "stop now";
-  if (tier === "pro") return `Switch to Pro: nothing is charged today. What you paid over for Close goes toward your next invoice. Then ${per}${renews}. Proposals, sending for signature and the rest of Close ${ends}.`;
+  if (tier === "pro") return `Switch to Pro: nothing is charged today. What you paid over for Ultra goes toward your next invoice. Then ${per}${renews}. Proposals, sending for signature and the rest of Ultra ${ends}.`;
   const diff = tierPrice("close", interval) - tierPrice("pro", interval);
-  if (cents !== null && cents > 0) return `Upgrade to Close: $${(cents / 100).toFixed(2).replace(/\.00$/, "")} is charged today to your card on file, the difference for the rest of this ${interval}. Then ${per}${renews}.`;
-  if (cents !== null) return `Upgrade to Close: nothing is charged today. Then ${per}${renews}.`;
-  return `Upgrade to Close: Close is $${diff} a ${interval} more than Pro. Today your card on file is charged the difference for the rest of this ${interval}. Then ${per}${renews}.`;
+  if (cents !== null && cents > 0) return `Upgrade to Ultra: $${(cents / 100).toFixed(2).replace(/\.00$/, "")} is charged today to your card on file, the difference for the rest of this ${interval}. Then ${per}${renews}.`;
+  if (cents !== null) return `Upgrade to Ultra: nothing is charged today. Then ${per}${renews}.`;
+  return `Upgrade to Ultra: Ultra is $${diff} a ${interval} more than Pro. Today your card on file is charged the difference for the rest of this ${interval}. Then ${per}${renews}.`;
 }
 /** Said when someone not on Close (or the trial) asks for the proposal pack. */
-export const AI_PACK_CLOSE = "The proposal pack is for Close, where Merlin drafts your proposals from your calls. Move to Close first.";
+export const AI_PACK_CLOSE = "The proposal pack is for Ultra, where Merlin drafts your proposals from your calls. Move to Ultra first.";
 
 /** A member's move between Pro and Close that is on its way to Stripe now (this process). */
 const tierMoves = new Map<string, { tier: Tier; run: Promise<{ message: string }> }>();
@@ -117,9 +119,9 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
     switch (op) {
       case "checkout": {
         const tier: Tier = body.tier === "close" ? "close" : "pro";
-        if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
-        // Close hidden (RN_CLOSE_HIDDEN): Pro is the one plan on offer. An admin still can.
+        // Ultra not on sale (the default until RN_ULTRA=on): nobody can buy it, admins included.
         if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
+        if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
         // Already paying: Pro and Close move on the same subscription (the tier op), not a second one.
         if (planOf(rec, nowMs) === "pro" && rec?.subscriptionId && !rec.payFailedAt) throw new ActionError(`You're on ${TIER_NAME[rec.tier ?? "pro"]} already. Change your plan on Plan and billing.`);
         // A subscription still alive at Stripe (trialing, active, past due, unpaid, incomplete): a second
@@ -142,8 +144,8 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         const tier: Tier = body.tier === "close" ? "close" : "pro";
         if (!rec?.subscriptionId || planOf(rec, nowMs) !== "pro") throw new ActionError("There's no paid plan to change. Choose a plan first.");
         if ((rec.tier ?? "pro") === tier) throw new ActionError(`You're on ${TIER_NAME[tier]} already.`);
-        if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
         if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
+        if (tier === "close" && !stripe.closeReady()) throw new ActionError(CLOSE_NOT_LIVE);
         const interval = rec.interval ?? "month";
         const subscriptionId = rec.subscriptionId;
         // One move at a time for a member. The same move asked for twice at once (two tabs, a double
@@ -158,7 +160,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           const fresh = (await loadState()).billing?.members[me.id];
           const message =
             tier === "close"
-              ? `You're on Close now: $${tierPrice("close", interval)} a ${interval}, with the difference for this ${interval} charged today.`
+              ? `You're on Ultra now: $${tierPrice("close", interval)} a ${interval}, with the difference for this ${interval} charged today.`
               : `You're on Pro now: $${tierPrice("pro", interval)} a ${interval}. What you paid over goes toward your next invoice.`;
           if (fresh && fresh.subscriptionId === subscriptionId && (fresh.tier ?? "pro") === tier && tier !== (rec.tier ?? "pro")) return { message };
           await stripe.changeTier(subscriptionId, tier, interval);
@@ -183,6 +185,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         const tier: Tier = body.tier === "close" ? "close" : "pro";
         if (!rec?.subscriptionId || planOf(rec, nowMs) !== "pro") throw new ActionError("There's no paid plan to change. Choose a plan first.");
         if ((rec.tier ?? "pro") === tier) throw new ActionError(`You're on ${TIER_NAME[tier]} already.`);
+        if (tier === "close" && closeHiddenFor(me.email)) throw new ActionError(CLOSE_HIDDEN);
         const interval = rec.interval ?? "month";
         const cents = rec.customerId ? await stripe.previewTierCharge(rec.customerId, rec.subscriptionId, tier, interval) : null;
         // Moving down to Pro while the Close trial still runs: its Close features carry on to the trial's end (closeTrialLeft).
@@ -193,6 +196,8 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
         if (!stripe.topupReady()) throw new ActionError("Top-ups aren't open yet.");
         return { url: await stripe.checkoutTopup(who, base) };
       case "aipack":
+        // Proposals coming soon for this member: no pack to buy.
+        if (soonFor("proposals", me.email)) throw new ActionError(AI_PACK_SOON);
         // Only on Close or the trial (canClose): anyone else is shown the Close upgrade.
         if (!canClose(rec, nowMs)) throw new ActionError(AI_PACK_CLOSE);
         if (!stripe.aiPackReady()) throw new ActionError("The proposal pack isn't open yet.");

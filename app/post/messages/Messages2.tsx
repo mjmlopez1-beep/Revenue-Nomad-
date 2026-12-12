@@ -1405,7 +1405,7 @@ function CompanyCard({ id, label, fallbackName, seat, entries, onPass }: { id: s
             </button>
             {planShow().soon.includes("proposals") ? null : (
               <button type="button" className="ms2-link" onClick={() => app.openPage("proposals")}>
-                Start a proposal <span className="ms2-pill">{closeHidden() ? "Pro" : "Close"}</span>
+                Start a proposal <span className="ms2-pill">{closeHidden() ? "Pro" : "Ultra"}</span>
               </button>
             )}
           </>

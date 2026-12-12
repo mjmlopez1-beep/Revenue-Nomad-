@@ -89,7 +89,7 @@ export const LIMITS = { proposals: 200, blocks: 40, title: 160, body: 8000, fiel
  * back when they upgrade. Sending for signature and Claude drafting are Close too.
  */
 export { CLOSE_BUILD };
-export const PRO_SEND = `Sending for signature is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year.`;
+export const PRO_SEND = `Sending for signature is on Ultra: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year.`;
 /** PRO_SEND as a Free member reads it: while Close is hidden, Pro carries sending, so it names Pro and its price. */
 export const proSend = (): string => (closeHiddenOn() ? `Sending for signature is on Pro: $${PRICES.month} a month, or $${PRICES.year} a year.` : PRO_SEND);
 export const EMAIL_OFF = "Email isn't set up on Merlin yet, so a proposal can't go out for signature.";

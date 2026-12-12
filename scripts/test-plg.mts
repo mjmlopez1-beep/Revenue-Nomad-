@@ -294,7 +294,7 @@ async function main() {
   // on its own: Tia's trial ends in 71 hours, which is 3 days on, or 2 in the first hour after midnight.
   const calDay = (ms: number) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY; };
   const triLeft = calDay(t0 + 3 * DAY - HOUR) - calDay(Date.now());
-  check("on the trial: Close trial · 3 days left · Upgrade, next to the credits", /tp-plan/.test(triBar) && (triLeft === 3 || triLeft === 2) && text(triBar).includes(`Close trial · ${triLeft} days left Upgrade`) && triBar.indexOf("tp-plan") < triBar.indexOf("tp-credits"), text(triBar).slice(0, 300));
+  check("on the trial: Ultra trial · 3 days left · Upgrade, next to the credits", /tp-plan/.test(triBar) && (triLeft === 3 || triLeft === 2) && text(triBar).includes(`Ultra trial · ${triLeft} days left Upgrade`) && triBar.indexOf("tp-plan") < triBar.indexOf("tp-credits"), text(triBar).slice(0, 300));
   const freeBar = bar((await view(FREE)).me);
   check("on Free: Upgrade to Pro", /Upgrade to Pro/.test(text(freeBar)) && /tp-plan-free/.test(freeBar));
   const proBar = bar((await view(PRO)).me);
@@ -305,57 +305,57 @@ async function main() {
   console.log("\n5. The plan comparison and the Pro story");
   const rowOf = (what: string) => compare.PLAN_ROWS.find((r) => r[0] === what);
   // Three plans: Free, Pro, Close. Sending for signature, Claude drafting and your own contracts are Close.
-  check("three plans: Free $0, Pro $59 / $590, Close $79 / $790", JSON.stringify(compare.PLANS.map((p) => [p.name, p.month, p.year])) === JSON.stringify([["Free", 0, 0], ["Pro", 59, 590], ["Close", 79, 790]]), compare.PLANS);
-  check("Proposals and e-signature: building is Close's after the trial", JSON.stringify(rowOf("Proposals and e-signature")) === JSON.stringify(["Proposals and e-signature", "In your trial only", "Close only", "Every template, send and get signed, unlimited"]));
-  check("Merlin drafting and your own contracts are Close's", JSON.stringify(rowOf("Merlin drafting and your own contracts")?.slice(1)) === JSON.stringify(["In your trial only", "Close only", "15 new proposals a month drafted from your calls, your own templates and contracts with signature fields"]));
+  check("three plans: Free $0, Pro $59 / $590, Close $79 / $790", JSON.stringify(compare.PLANS.map((p) => [p.name, p.month, p.year])) === JSON.stringify([["Free", 0, 0], ["Pro", 59, 590], ["Ultra", 79, 790]]), compare.PLANS);
+  check("Proposals and e-signature: building is Ultra's after the trial", JSON.stringify(rowOf("Proposals and e-signature")) === JSON.stringify(["Proposals and e-signature", "In your trial only", "Ultra only", "Every template, send and get signed, unlimited"]));
+  check("Merlin drafting and your own contracts are Ultra's", JSON.stringify(rowOf("Merlin drafting and your own contracts")?.slice(1)) === JSON.stringify(["In your trial only", "Ultra only", "15 new proposals a month drafted from your calls, your own templates and contracts with signature fields"]));
   check("Companies, seats, rates and people", JSON.stringify(rowOf("Companies, seats, rates and people")) === JSON.stringify(["Companies, seats, rates and people", "1 a day from Crystal Ball, others 2 credits, 1 a fact", "Everything opens, no credits, no daily cap", "Everything opens, no credits, no daily cap"]));
   check("Email and phone numbers", JSON.stringify(rowOf("Email and phone numbers")) === JSON.stringify(["Email and phone numbers", "1 credit each, from fellow fractionals", "1 credit each, from fellow fractionals", "1 credit each, from fellow fractionals"]));
   check("Fellow fractionals", JSON.stringify(rowOf("Fellow fractionals")) === JSON.stringify(["Fellow fractionals", "Free", "Free", "Free"]));
   check("Open roles are about alerts", JSON.stringify(rowOf("Open roles")) === JSON.stringify(["Open roles", "Alerts: weekly email", "Alerts as they open", "Alerts as they open"]));
   check("each plan has a short what-you-get line", compare.PLANS.every((p) => p.line.length > 20 && p.line.length < 130));
   const table = text(renderToStaticMarkup(React.createElement(B.CompareTable, { current: "free" })));
-  check("the comparison table shows the three plans and the rows", ["Free Pro Close", "Proposals and e-signature", "Every template, send and get signed, unlimited", "Everything opens, no credits, no daily cap", "Fellow fractionals", "Alerts as they open"].every((x) => table.includes(x)), table.slice(0, 400));
-  check("VALUE_LINE sells winning the client", B.VALUE_LINE === "Find the company before it posts and get in through the person who held the seat. Close adds the proposal they sign.");
+  check("the comparison table shows the three plans and the rows", ["Compare every feature", "Free Pro Ultra", "Proposals from your call", "Contracts and e-signature", "Evidence Bank", "Claude or ChatGPT, no daily cap", "Alerts as they happen"].every((x) => table.includes(x)), table.slice(0, 400));
+  check("VALUE_LINE sells winning the client", B.VALUE_LINE === "Find the company before it posts and get in through the person who held the seat. Ultra adds the proposal they sign.");
   const welcome = text(renderToStaticMarkup(React.createElement(B.ProWelcome, { plan: (await view(PRO)).me!.plan!, onSeen: () => {} })));
   check("the Pro welcome tells the same story, with the new rows", welcome.includes(rules.PRO_STORY) && /Companies, seats, rates and people\. Everything opens/.test(welcome) && !/Proposals and e-signature/.test(welcome), welcome.slice(0, 300));
   const cardsFree = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: (await view(FREE)).me!.plan!, from: "billing" })));
   // Monthly is selected first, for everyone (owner decision 2026-11-30; it was yearly): the cards open at the monthly prices.
-  check("the plans: all three, each upgrade button with what you get, monthly first", /Choose Pro\b/.test(cardsFree) && /Choose Close/.test(cardsFree) && compare.PLANS.every((p) => cardsFree.includes(p.line)) && /\$59 a month/.test(cardsFree) && /\$79 a month/.test(cardsFree) && !/\$590 a year/.test(cardsFree), cardsFree);
+  check("the plans: all three, each upgrade button with what you get, monthly first", /Choose Pro\b/.test(cardsFree) && /Choose Ultra/.test(cardsFree) && compare.planCards().every((c) => c.items.every((x) => cardsFree.includes(x))) && /\$59 a month/.test(cardsFree) && /\$79 a month/.test(cardsFree) && !/\$590 a year/.test(cardsFree), cardsFree);
   check("under Close: what Claude does, then the AI pack, with no draft numbers or limit", cardsFree.includes("Merlin drafts 15 new proposals a month from your calls Need more proposals? Add 10 for $15.") && !/\d+ Claude drafts|tokens|usage|limit/i.test(cardsFree));
   const payingPro = { ...(await view(PRO)).me!.plan!, subscribed: true, tier: "pro" as const, closeOpen: true, interval: "month" as const };
   const cardsPro = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: payingPro, from: "proposals" })));
-  check("paying for Pro: Pro is your plan, Close an upgrade on the same subscription", /Your plan/.test(cardsPro) && /Upgrade to Close/.test(cardsPro) && /\$79 a month/.test(cardsPro), cardsPro);
+  check("paying for Pro: Pro is your plan, Close an upgrade on the same subscription", /Your plan/.test(cardsPro) && /Upgrade to Ultra/.test(cardsPro) && /\$79 a month/.test(cardsPro), cardsPro);
   const cardsClose = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: { ...payingPro, tier: "close" as const }, from: "billing" })));
   check("paying for Close: a switch back to Pro", /Switch to Pro/.test(cardsClose) && /Your plan/.test(cardsClose), cardsClose);
   // [fix4] Close can't be bought right now (its prices are missing): a member already on Close still reads "Your plan" on their own card, never "Opens soon".
   const cardsCloseShut = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: { ...payingPro, tier: "close" as const, closeOpen: false }, from: "billing" })));
-  check("[fix4] on Close with Close's prices missing: Your plan on their card, no Opens soon", /Your plan/.test(cardsCloseShut) && !/Opens soon/.test(cardsCloseShut) && /Switch to Pro/.test(cardsCloseShut), cardsCloseShut);
+  check("[fix4] on Ultra with Ultra's prices missing: Your plan on their card, no Opens soon", /Your plan/.test(cardsCloseShut) && !/Opens soon/.test(cardsCloseShut) && /Switch to Pro/.test(cardsCloseShut), cardsCloseShut);
   const cardsProShut = text(renderToStaticMarkup(React.createElement(B.PlanCards, { plan: { ...payingPro, closeOpen: false }, from: "billing" })));
-  check("[fix4]   someone not on Close still reads Opens soon there", /Opens soon/.test(cardsProShut) && !/Upgrade to Close/.test(cardsProShut), cardsProShut);
+  check("[fix4]   someone not on Ultra still reads Opens soon there", /Opens soon/.test(cardsProShut) && !/Upgrade to Ultra/.test(cardsProShut), cardsProShut);
   // [fix4] The allowance line says the member's own allowance, in the numbers the API returns (PlanView.ai): the trial's 3 with how many are left.
   const trialAi = { trial: true, of: rules.TRIAL_PROPOSALS, left: 2, pack: 0, resetsOn: null, usedUp: false, canAddPack: true, line: "2 of 3 proposals left in your trial." };
   const trialPlan = { ...(await view(FREE)).me!.plan!, name: "trial" as const, canClose: true, aiPack: true, ai: trialAi };
   const allowTrial = B.aiAllowanceLine(trialPlan);
   check("[fix4] the trial's allowance line: 3 proposals in your trial, 2 left, never 15 a month", /3 proposals in your trial/.test(allowTrial) && /\b2 left\b/.test(allowTrial) && !/15|a month/.test(allowTrial), allowTrial);
   check("[fix4]   it follows the API's numbers (1 left; none left)", /\b1 left\b/.test(B.aiAllowanceLine({ ...trialPlan, ai: { ...trialAi, left: 1 } })) && /\b0 left\b/.test(B.aiAllowanceLine({ ...trialPlan, ai: { ...trialAi, left: 0 } })));
-  check("[fix4]   on Close it is the month's 15", B.aiAllowanceLine({ ...trialPlan, name: "pro" as const, ai: { ...trialAi, trial: false, of: 15, left: 15 } }) === `${rules.CLOSE_AI_LINE}.`);
+  check("[fix4]   on Ultra it is the month's 15", B.aiAllowanceLine({ ...trialPlan, name: "pro" as const, ai: { ...trialAi, trial: false, of: 15, left: 15 } }) === `${rules.CLOSE_AI_LINE}.`);
   // The Close card itself said "Merlin drafts 15 new proposals a month" to a member in the trial, who has 3.
   const cardsTrial = renderToStaticMarkup(React.createElement(B.PlanCards, { plan: { ...trialPlan, closeOpen: true }, from: "billing" }));
   const closeAi = text(cardsTrial.match(/<p[^>]*data-close-ai[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "");
-  check("[fix4]   the Close card in the trial: 3 proposals in your trial with how many are left, the month's 15 only as what comes after", /3 proposals in your trial/.test(closeAi) && /\b2 left\b/.test(closeAi) && !/15/.test(closeAi) && text(cardsTrial).includes(B.CLOSE_AFTER_TRIAL) && /^After your trial, Close drafts 15 new proposals a month\.$/.test(B.CLOSE_AFTER_TRIAL), closeAi);
+  check("[fix4]   the Ultra card in the trial: 3 proposals in your trial with how many are left, the month's 15 only as what comes after", /3 proposals in your trial/.test(closeAi) && /\b2 left\b/.test(closeAi) && !/15/.test(closeAi) && text(cardsTrial).includes(B.CLOSE_AFTER_TRIAL) && /^After your trial, Ultra drafts 15 new proposals a month\.$/.test(B.CLOSE_AFTER_TRIAL), closeAi);
   {
     const line = text(renderToStaticMarkup(React.createElement(B.AiPackLine, { plan: trialPlan })));
     check("[fix4]   the card on Plan and billing shows it, with the pack", line.includes("3 proposals in your trial") && line.includes("2 left") && !line.includes("15 new proposals a month") && line.includes("Add 10 for $15"), line);
   }
   const { TrialEnded } = await import("../app/post/Today");
   const ended = text(renderToStaticMarkup(React.createElement(TrialEnded, { onSeePro: () => {}, onSeen: () => {} })));
-  check("the trial-ended card tells it too, with Close", ended.includes(rules.PRO_STORY) && /Close adds the proposal they sign/.test(ended) && ended.includes(F.OPEN_SHORT) && /locked again/.test(ended), ended);
+  check("the trial-ended card tells it too, with Ultra", ended.includes(rules.PRO_STORY) && /Ultra adds the proposal they sign/.test(ended) && ended.includes(F.OPEN_SHORT) && /locked again/.test(ended), ended);
 
   /* ---------- 6. the landing page's pricing ---------- */
   console.log("\n6. Pricing on the landing page");
   const Pricing = (await import("../app/landing/Pricing")).default;
   const lp = text(renderToStaticMarkup(React.createElement(Pricing, { starter: 25, onJoin: () => {} })));
-  check("Free, Pro and Close: $59 or $590, $79 or $790, the 14-day Close trial, no card", /\$59 a month/.test(lp) && /\$590 a year/.test(lp) && /\$79 a month/.test(lp) && /\$790 a year/.test(lp) && /14-day Close trial, no card/.test(lp) && /\$0/.test(lp), lp.slice(0, 500));
+  check("Free, Pro and Ultra: $59 or $590, $79 or $790, the 14-day Ultra trial, no card", /\$59 a month/.test(lp) && /\$590 a year/.test(lp) && /\$79 a month/.test(lp) && /\$790 a year/.test(lp) && /14-day Ultra trial, no card/.test(lp) && /\$0/.test(lp), lp.slice(0, 500));
   check("framed by return: One client pays for years of Pro", lp.includes("One client pays for years of Pro") && lp.includes(rules.PRO_STORY));
   check("the same rows as the app", compare.LANDING_ROWS.every(([w, f, p, c]) => lp.includes(w) && lp.includes(f) && lp.includes(p) && lp.includes(c)) && compare.LANDING_ROWS.some((r) => r[0] === "Proposals and e-signature"));
   check("no rate cited (the landing reads no benchmarks), no percentage", !/\$\d[\d,]*\s*(\/|a |an |per )?(hr|hour|mo\b)/i.test(lp.replace(/\$(59|79|0) a month/g, "")) && !/%/.test(lp), lp);
@@ -386,7 +386,7 @@ async function main() {
   check("worded for the last day too", emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).locks === "After your trial ends, a company costs 2 credits on Free, and your second saved view stops emailing." && emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).used === "You opened 16 companies free and sent 3 notes; 1 proposal is out.");
   check("not before the last 4 days, and not on Free or Pro", !(await view(PRO)).me!.plan!.summary && !(await view(FREE)).me!.plan!.summary);
   const card = text(renderToStaticMarkup(React.createElement(B.TrialSummaryCard, { plan: triV.me!.plan })));
-  check("Home's card: So far, then one plain line on what Pro keeps (no vague 'cost 2 credits again'), with Keep Close (Tia sent a proposal in her trial)", card.includes(`So far: ${sum!.used}`) && card.includes(B.TRIAL_KEEP_LINE) && !card.includes(sum!.locks) && /access to Target Companies and Warm Paths/.test(card) && /Keep Close$/.test(card), card);
+  check("Home's card: So far, then one plain line on what Pro keeps (no vague 'cost 2 credits again'), with Keep Ultra (Tia sent a proposal in her trial)", card.includes(`So far: ${sum!.used}`) && card.includes(B.TRIAL_KEEP_LINE) && !card.includes(sum!.locks) && /access to Target Companies and Warm Paths/.test(card) && /Keep Ultra$/.test(card), card);
   const billingPage = text(renderToStaticMarkup(React.createElement(ui.UiCtx.Provider, { value: { me: triV.me } as never }, React.createElement(B.BillingPage, { view: triV, refresh: async () => {}, onBack: () => {} }))));
   check("Plan and billing says the same", billingPage.includes(sum!.used!) && billingPage.includes(sum!.locks), billingPage.slice(0, 400));
   const st = await t.loadState();
@@ -396,7 +396,7 @@ async function main() {
   check("and tells the Pro story, framed by return", mail.text.includes("Pro is how you win the client: find the company before it posts") && mail.text.includes(emails.ONE_CLIENT));
   const endMail = emails.trialEndedEmail({ first: "Tia", counts, notLooking: false, rateLine: null, link: BASE });
   const lastMail = emails.trialEndingEmail({ first: "Tia", days: 1, notLooking: false, rateLine: null, link: BASE });
-  check("the trial-ended and last-day emails tell it too", endMail.text.includes("Close adds the proposal they sign") && lastMail.text.includes("Close adds the proposal they sign"));
+  check("the trial-ended and last-day emails tell it too", endMail.text.includes("Ultra adds the proposal they sign") && lastMail.text.includes("Ultra adds the proposal they sign"));
 
   /* ---------- 10. no Free earning taper, with the clock moved ---------- */
   console.log("\n10. Free keeps earning up to 25 a day, past the first 30 days too");
@@ -420,14 +420,14 @@ async function main() {
   skew -= 6 * DAY;
 
   /* ---------- 11. the trial nudges toward Pro, or Close for an active Close user ---------- */
-  console.log("\n11. Keep Pro, or Keep Close once the trial used Close for real");
+  console.log("\n11. Keep Pro, or Keep Ultra once the trial used Close for real");
   check("the threshold: anything sent for signature, or 2 or more proposals, documents or Claude drafts", rules.CLOSE_ACTIVE_MIN === 2 && !rules.closeActive({ made: 1, drafted: 0, sent: 0 }) && !rules.closeActive({ made: 0, drafted: 1, sent: 0 }) && rules.closeActive({ made: 1, drafted: 1, sent: 0 }) && rules.closeActive({ made: 2, drafted: 0, sent: 0 }) && rules.closeActive({ made: 0, drafted: 0, sent: 1 }));
-  check("keepTier and its words", rules.keepTier({ made: 0, drafted: 0, sent: 0 }) === "pro" && rules.keepTier({ made: 0, drafted: 0, sent: 1 }) === "close" && rules.keepWords("close") === "Keep Close" && rules.keepWords("pro") === "Choose Pro");
+  check("keepTier and its words", rules.keepTier({ made: 0, drafted: 0, sent: 0 }) === "pro" && rules.keepTier({ made: 0, drafted: 0, sent: 1 }) === "close" && rules.keepWords("close") === "Keep Ultra" && rules.keepWords("pro") === "Choose Pro");
   const triPlan = (await view(TRI)).me!.plan!;
   check("Tia sent a proposal for signature in her trial: her plan nudges Close", triPlan.keep === "close", triPlan.keep);
   const quiet = structuredClone(await t.loadState());
   quiet.proposals = [];
-  check("with nothing of Close used, the same trial nudges Pro", t.tableInternals.keepOf(quiet as never, "mem_tri") === "pro" && JSON.stringify(t.tableInternals.closeUseOf(quiet as never, "mem_tri", iso(-30 * DAY))) === JSON.stringify({ made: 0, drafted: 0, sent: 0 }));
+  check("with nothing of Ultra used, the same trial nudges Pro", t.tableInternals.keepOf(quiet as never, "mem_tri") === "pro" && JSON.stringify(t.tableInternals.closeUseOf(quiet as never, "mem_tri", iso(-30 * DAY))) === JSON.stringify({ made: 0, drafted: 0, sent: 0 }));
   quiet.proposals = [{ ...(await t.loadState()).proposals![0], id: "pr_x", sends: [] }];
   check("  one proposal made and left alone is not enough", t.tableInternals.keepOf(quiet as never, "mem_tri") === "pro");
   const proPlan = { ...triPlan, keep: "pro" as const, summary: undefined };
@@ -443,11 +443,11 @@ async function main() {
   };
   const primaryOn = (html: string, key: string) => cardOf(html, key).includes("btn bl-plan-btn btn-pine");
   check("the trial's plans sheet, by default: Pro leads, Most chosen, the primary button", leadOf(cardsTrialPro) === "pro" && tagIn(cardsTrialPro, "pro") && primaryOn(cardsTrialPro, "pro") && !primaryOn(cardsTrialPro, "close"), [leadOf(cardsTrialPro)]);
-  check("  an active Close user: Close leads, Most chosen, the primary button", leadOf(cardsTrialClose) === "close" && tagIn(cardsTrialClose, "close") && primaryOn(cardsTrialClose, "close") && !primaryOn(cardsTrialClose, "pro"), [leadOf(cardsTrialClose)]);
+  check("  an active Ultra user: Close leads, Most chosen, the primary button", leadOf(cardsTrialClose) === "close" && tagIn(cardsTrialClose, "close") && primaryOn(cardsTrialClose, "close") && !primaryOn(cardsTrialClose, "pro"), [leadOf(cardsTrialClose)]);
   const proOut = text(cardOf(cardsTrialPro, "pro"));
   check(
     "  the trial's Pro card lists what Pro leaves out, and only Pro's card does",
-    /Not in Pro, only in Close: Sending for signature Your own templates Merlin drafting The pipeline moving to Won when they sign/.test(proOut) &&
+    /Not in Pro, only in Ultra: Sending for signature Your own templates Merlin drafting The pipeline moving to Won when they sign/.test(proOut) &&
       text(cardOf(cardsTrialClose, "pro")).includes("Sending for signature") &&
       !cardOf(cardsTrialPro, "close").includes("data-pro-leaves-out") &&
       !cardsFree.includes("Not in Pro"),
@@ -455,18 +455,18 @@ async function main() {
   );
   const cardPro = text(renderToStaticMarkup(React.createElement(B.TrialSummaryCard, { plan: { ...triPlan, keep: "pro" as const } })));
   const cardClose = text(renderToStaticMarkup(React.createElement(B.TrialSummaryCard, { plan: { ...triPlan, keep: "close" as const } })));
-  check("Home's trial card: Choose Pro by default, Keep Close for an active Close user", cardPro.endsWith("Choose Pro") && cardClose.endsWith("Keep Close"), [cardPro.slice(-40), cardClose.slice(-40)]);
+  check("Home's trial card: Choose Pro by default, Keep Ultra for an active Ultra user", cardPro.endsWith("Choose Pro") && cardClose.endsWith("Keep Ultra"), [cardPro.slice(-40), cardClose.slice(-40)]);
   const endingPlan = { ...triPlan, ending: true, trialDaysLeft: 3, summary: undefined };
   const nPro = nudges.pickNudge({ page: "today", credits: 20, plan: { ...endingPlan, keep: "pro" }, profileEmpty: false });
   const nClose = nudges.pickNudge({ page: "today", credits: 20, plan: { ...endingPlan, keep: "close" }, profileEmpty: false });
-  check("the trial nudge names the same plan", nPro?.cta === "Choose Pro" && /unless you choose Pro\.$/.test(nPro.text) && nClose?.cta === "Keep Close" && /unless you keep Close\.$/.test(nClose.text), [nPro, nClose]);
+  check("the trial nudge names the same plan", nPro?.cta === "Choose Pro" && /unless you choose Pro\.$/.test(nPro.text) && nClose?.cta === "Keep Ultra" && /unless you keep Ultra\.$/.test(nClose.text), [nPro, nClose]);
   const banner = (k: "pro" | "close") => text(renderToStaticMarkup(React.createElement(B.TrialBanner, { plan: { ...endingPlan, keep: k } })));
-  check("the trial banner too", /unless you choose Pro\. Choose Pro/.test(banner("pro")) && /unless you keep Close\. Keep Close/.test(banner("close")), [banner("pro"), banner("close")]);
+  check("the trial banner too", /unless you choose Pro\. Choose Pro/.test(banner("pro")) && /unless you keep Ultra\. Keep Ultra/.test(banner("close")), [banner("pro"), banner("close")]);
   const mPro = emails.trialEndingEmail({ first: "Tia", days: 1, notLooking: false, rateLine: null, link: BASE });
   const mClose = emails.trialEndingEmail({ first: "Tia", days: 1, notLooking: false, rateLine: null, link: BASE, keep: "close" });
   const rClose = emails.trialReceiptEmail({ first: "Tia", days: 3, counts: emails.valueCounts((await t.loadState()) as never, null, null, "mem_tri", iso(-18 * DAY), new Date().toISOString()), rateLine: null, link: BASE, keep: "close" });
   check("the trial-ending emails name Pro by default", /unless you choose Pro\. Pro is how you win the client/.test(mPro.text) && mPro.html.includes(">Choose Pro<"), mPro.text);
-  check("  and Close for an active Close user, with its button", /unless you keep Close/.test(mClose.text) && mClose.html.includes(">Keep Close<") && /unless you keep Close/.test(rClose.text) && rClose.html.includes(">Keep Close<"), [mClose.text, rClose.text]);
+  check("  and Ultra for an active Ultra user, with its button", /unless you keep Ultra/.test(mClose.text) && mClose.html.includes(">Keep Ultra<") && /unless you keep Ultra/.test(rClose.text) && rClose.html.includes(">Keep Ultra<"), [mClose.text, rClose.text]);
 }
 
 main()

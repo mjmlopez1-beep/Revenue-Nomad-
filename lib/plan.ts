@@ -103,7 +103,7 @@ export function billingSetupGaps(env: Record<string, string | undefined> = proce
   if (!missing.length) return { missing, blocks, line: null };
   const line = blocks
     ? `BILLING WARNING: RN_BILLING is on but ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} missing. Plans are OFF for every member (nobody is on a plan, nothing can be bought) until ${need.filter(gone).join(", ")} ${need.filter(gone).length === 1 ? "is" : "are"} set.`
-    : `BILLING WARNING: RN_BILLING is on but ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} missing. ${missing.some((k) => k.includes("CLOSE")) ? "Close can't be bought or moved to" : "Credit top-ups can't be bought"} until ${missing.length === 1 ? "it is" : "they are"} set.`;
+    : `BILLING WARNING: RN_BILLING is on but ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} missing. ${missing.some((k) => k.includes("CLOSE")) ? "Ultra can't be bought or moved to" : "Credit top-ups can't be bought"} until ${missing.length === 1 ? "it is" : "they are"} set.`;
   return { missing, blocks, line };
 }
 

@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorText, IconX, useToast } from "../../ui/shared";
 import { openPlans } from "../Billing";
+import { closeHidden } from "@/lib/billing/rules";
 import {
   CALL_DEFAULT, DELIVERABLES, DELIVERABLE_WORDS, RECIPES, recipeOpen, stepSoon, triggerSoon, REMIND_DAYS, STEPS, STEP_ORDER, TRIGGERS, costWords, creditWords, runCeiling, sayFlow, sortSteps,
   type CallOptions, type Deliverable, type FlowRow, type RunRow, type WfDraft, type WfScope, type WfScopeKind, type WfStep, type WfStepKey, type WfTrigger, type WorkflowsAnswer, type WorkflowsView,
@@ -84,7 +85,7 @@ const scopeName = (sc: WfScope, lists: { id: string; name: string }[]) =>
             ? "Calls in your call recorder"
             : "Every proposal you send";
 /** The plan a step needs beyond the member's, as the pill says it. */
-const planOfStep = (k: WfStepKey) => (STEPS[k].close || STEPS[k].proposals ? "Close" : STEPS[k].paid || STEPS[k].pro ? "Pro" : null);
+const planOfStep = (k: WfStepKey) => (STEPS[k].proposals || (STEPS[k].close && !closeHidden()) ? "Ultra" : STEPS[k].close ? "Pro" : STEPS[k].paid || STEPS[k].pro ? "Pro" : null);
 
 /** The header's pills: credits workflows spent in 30 days, runs waiting for a yes. */
 export function WorkflowPills({ v, onWaiting, creditsHref }: { v: WorkflowsView; onWaiting: () => void; creditsHref: () => void }) {
@@ -174,8 +175,8 @@ export function WorkflowsTab({
       <div className="al-cards">
         {recipes.map((r) => {
           const ceiling = runCeiling(r.steps, { kind: r.scope }, v.prices).total;
-          const plan = TRIGGERS[r.trigger].plan ?? (r.steps.some((s) => planOfStep(s.key) === "Close") ? "Close" : r.steps.some((s) => planOfStep(s.key) === "Pro") ? "Pro" : null);
-          const held = plan === "Close" ? !v.plan.proposals : plan === "Pro" ? !v.plan.paid : false;
+          const plan = TRIGGERS[r.trigger].plan ?? (r.steps.some((s) => planOfStep(s.key) === "Ultra") ? "Ultra" : r.steps.some((s) => planOfStep(s.key) === "Pro") ? "Pro" : null);
+          const held = plan === "Ultra" ? !v.plan.proposals : plan === "Pro" ? !v.plan.paid : false;
           const say = r.title ?? sayFlow({ trigger: r.trigger, scope: { kind: r.scope }, steps: r.steps, call: r.call });
           return (
             <div key={r.key} className="al-card">
@@ -384,7 +385,7 @@ const WARNS: (number | null)[] = [null, 5, 10, 20];
  * The Plans dialog a held recipe, trigger or step opens, with the reason that fits what holds it: a Close one
  * (proposals and the Evidence Bank are on Close) opens Close's, a Pro one opens Pro's.
  */
-export const plansFor = (held: string | null | undefined): "proposals" | "radar" => (held === "Close" ? "proposals" : "radar");
+export const plansFor = (held: string | null | undefined): "proposals" | "radar" => (held === "Ultra" ? "proposals" : "radar");
 
 export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: { b: WfBuild; set: (b: WfBuild) => void; v: WorkflowsView; busy: boolean; onClose: () => void; onSave: () => void; onRemove: () => void }) {
   // Remove asks first, right where it was tapped: one tap never deletes a workflow.
@@ -395,10 +396,10 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
   const fits = STEP_ORDER.filter((k) => STEPS[k].fits.includes(b.trigger) && !stepSoon(k, v.plan.soon));
   const has = (k: WfStepKey) => b.steps.some((s) => s.key === k);
   const ceil = runCeiling(b.steps, b.scope, v.prices);
-  const stepHeld = (k: WfStepKey) => (STEPS[k].close && !v.plan.evidence ? "Close" : STEPS[k].proposals && !v.plan.proposals ? "Close" : (STEPS[k].paid || STEPS[k].pro) && !v.plan.paid ? "Pro" : null);
+  const stepHeld = (k: WfStepKey) => (STEPS[k].close && !v.plan.evidence ? (closeHidden() ? "Pro" : "Ultra") : STEPS[k].proposals && !v.plan.proposals ? "Ultra" : (STEPS[k].paid || STEPS[k].pro) && !v.plan.paid ? "Pro" : null);
   const call = b.call ?? CALL_DEFAULT;
   const setCall = (c: Partial<CallOptions>) => set({ ...b, call: { ...call, ...c } });
-  const trigHeld = (t: WfTrigger) => (TRIGGERS[t].plan === "Close" && !v.plan.proposals ? "Close" : null);
+  const trigHeld = (t: WfTrigger) => (TRIGGERS[t].plan === "Ultra" && !v.plan.proposals ? "Ultra" : null);
   const pick = (t: WfTrigger) => {
     if (trigHeld(t)) return openPlans(plansFor(trigHeld(t)));
     const keep = b.steps.filter((s) => STEPS[s.key].fits.includes(t));

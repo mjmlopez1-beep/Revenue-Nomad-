@@ -29,7 +29,7 @@ import { warmPathsTotal } from "@/lib/paths/types";
 import { useTargets, useWarmShared } from "./data";
 import { usePipeline } from "../pipelineStore";
 import { Avatar } from "../../ui/Avatar";
-import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, showCrumb, splitSoon } from "./navGroups";
+import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, showCrumb } from "./navGroups";
 export { UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
 import "./fonts";
 import "./shell.css";
@@ -194,16 +194,15 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       billing: { count: null },
     };
     const group = (keys: readonly string[]) => list(keys.map((k) => mk(k, extra[k])));
-    // Coming soon pages leave their group for the one line at the foot (owner audit 2026-12-03, fix 15).
-    const work = splitSoon(group(UI3_GROUP_KEYS.work));
-    const community = splitSoon(group(UI3_GROUP_KEYS.community));
+    // Coming soon pages stay in their group, by name, with a small "Coming soon" tag (owner, 2026-12-12: "Proposals in the
+    // nav shows a small Coming soon tag"; this replaces the one line at the foot, owner audit 2026-12-03 fix 15).
     return {
       top: group(UI3_GROUP_KEYS.top),
       find: group(UI3_GROUP_KEYS.find),
-      work: work.live,
-      community: community.live,
+      work: group(UI3_GROUP_KEYS.work),
+      community: group(UI3_GROUP_KEYS.community),
       more: group(UI3_GROUP_KEYS.more),
-      soon: [...work.soon, ...community.soon],
+      soon: [] as U3Item[],
     };
   }, [nav2, current, hrefOf, billing, counts.companies, counts.warm, radarBadge, msgBadge]);
 }
@@ -224,7 +223,7 @@ function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void;
     >
       <Ic n={it.icon} />
       <span className="u3-nl">{it.label}</span>
-      {it.badge ? <span className="m-badge" aria-label={`${it.badge} new`}>{it.badge}</span> : it.pill ? <span className="u3-pill">{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count">{it.count.toLocaleString("en-US")}</span> : null}
+      {it.badge ? <span className="m-badge" aria-label={`${it.badge} new`}>{it.badge}</span> : it.pill ? <span className={it.pill === SOON_LINE ? "u3-pill u3-soon-tag" : "u3-pill"} data-soon-tag={it.pill === SOON_LINE ? "" : undefined}>{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count">{it.count.toLocaleString("en-US")}</span> : null}
     </a>
   );
 }
@@ -603,8 +602,16 @@ export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U
               }}
             >
               <Ic n={it.icon} />
-              <span>{it.label}</span>
-              {it.badge ? <span className="m-badge">{it.badge}</span> : it.pill ? <span className="u3-pill">{it.pill}</span> : null}
+              {it.pill === SOON_LINE && !it.badge ? (
+                // A Coming soon page: its name whole, the small tag under it (never cut to "Prop...").
+                <span className="u3-more-soon">
+                  <span>{it.label}</span>
+                  <span className="u3-pill u3-soon-tag" data-soon-tag="">{it.pill}</span>
+                </span>
+              ) : (
+                <span>{it.label}</span>
+              )}
+              {it.badge ? <span className="m-badge">{it.badge}</span> : it.pill && it.pill !== SOON_LINE ? <span className="u3-pill">{it.pill}</span> : null}
             </a>
           ))}
         </div>

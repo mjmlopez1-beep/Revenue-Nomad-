@@ -7,7 +7,7 @@
  * page points to Contracts, which stays open on its own. The existing empty state: no new design.
  */
 import type { Me } from "@/lib/tableTypes";
-import { SOON_CONTRACTS, SOON_ON_WAY, SOON_PAGE, SOON_TAG, type SoonKey } from "@/lib/soon";
+import { SOON_CONTRACTS, SOON_PAGE, SOON_TAG, type SoonKey } from "@/lib/soon";
 import { EmptyState, PageHead } from "../ui/system";
 import { useUi3Head } from "./ui3/head";
 
@@ -33,7 +33,7 @@ export function ComingSoon({ k, me, contractsHref, onContracts, onHome }: { k: S
             : { label: "Back to Home", href: onHome ? undefined : "/", onClick: onHome ? (e?: unknown) => ((e as { preventDefault?: () => void })?.preventDefault?.(), onHome()) : undefined }
         }
       >
-        {page.does} {SOON_ON_WAY}
+        {page.does}
         {kept ? (
           <>
             <br />

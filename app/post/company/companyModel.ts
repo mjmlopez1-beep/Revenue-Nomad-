@@ -9,6 +9,7 @@ import { STAGE_WORDS, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { isOpenSeat, shown, type CoInfo } from "../model";
 import { bestBuyer } from "@/lib/moves";
 import { CO_ACT_WORDS } from "../ui3/coActs";
+import { proposalsSoonNow } from "@/lib/soon";
 
 /* ---------- the tabs ---------- */
 
@@ -130,7 +131,9 @@ export function dealOf(entries: PipelineRec[] | undefined, companyId: string): P
 
 /** The header's primary action by the deal's stage: what to do next there. */
 export type Prim = { label: string; go: "ways" | "proposals" | "seat" | "pipeline" | "add" };
-export function primaryFor(stage: Stage | null): Prim {
+export function primaryFor(stage: Stage | null, soon = proposalsSoonNow()): Prim {
+  // Proposals "Coming soon" (lib/soon.ts): a deal past the reply goes to the pipeline, never into the builder.
+  if (soon && (stage === "replied" || stage === "meeting" || stage === "proposal")) return { label: "See your pipeline", go: "pipeline" };
   switch (stage) {
     case null:
       return { label: CO_ACT_WORDS.pipeline, go: "add" };

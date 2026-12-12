@@ -68,6 +68,30 @@ export const topupReady = () => !!price("topup");
 export const aiPackReady = () => !!key();
 /** Close can be bought: both its prices are set up. */
 export const closeReady = () => !!price("closeMonth") && !!price("closeYear");
+/**
+ * Each price set up at Stripe against what Merlin shows (PRICES, the one source every page, email, the Terms and the
+ * connector read): the variables whose Stripe amount differs, in plain words, never a key. Empty when they all agree,
+ * or when Stripe can't be asked. Said in the server log when it starts (instrumentation.ts), so a member is never shown
+ * one price and charged another without the owner knowing.
+ */
+export async function priceDrift(): Promise<string[]> {
+  if (!key()) return [];
+  const want: Record<PriceKey, number> = { month: PRICES.month, year: PRICES.year, closeMonth: PRICES.closeMonth, closeYear: PRICES.closeYear, topup: PRICES.topup };
+  const out: string[] = [];
+  for (const k of Object.keys(PRICE_ENV) as PriceKey[]) {
+    const id = price(k);
+    if (!id) continue;
+    try {
+      const r = await call("GET", `prices/${encodeURIComponent(id)}`);
+      const cents = typeof r.unit_amount === "number" ? r.unit_amount : null;
+      if (cents !== null && cents !== want[k] * 100) out.push(`${PRICE_ENV[k]} charges $${(cents / 100).toFixed(cents % 100 ? 2 : 0)} but Merlin shows $${want[k]}`);
+    } catch {
+      return out;
+    }
+  }
+  return out;
+}
+
 /** The price id for a tier and interval. */
 export const priceFor = (tier: "pro" | "close", interval: "month" | "year") => price(tier === "close" ? (interval === "year" ? "closeYear" : "closeMonth") : interval);
 /** Which tier a Stripe price id is, for the webhook (lib/billing/rules.ts EventCtx.tierOf). Null for one we don't know. */

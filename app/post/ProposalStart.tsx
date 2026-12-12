@@ -609,7 +609,7 @@ export function StartSheet({
                             </span>
                           </span>
                           {isCall && t.id === best.id && best.score >= 2 && <span className="pz-best">Best fit</span>}
-                          {!t.open && <span className="bl-tag bl-tag-lock">Close</span>}
+                          {!t.open && <span className="bl-tag bl-tag-lock">Ultra</span>}
                         </button>
                       );
                     })}
@@ -916,7 +916,7 @@ export function StartSheet({
                   {n ? ` Used ${n === 1 ? "once" : n === 2 ? "twice" : `${n} times`}.` : ""}
                 </span>
                 {t.id === best.id && best.score >= 2 && <span className="sc-best">Best fit for {signerFirst ? `what ${signerFirst} asked for` : "this call"}</span>}
-                {!t.open && <span className="bl-tag bl-tag-lock">Close</span>}
+                {!t.open && <span className="bl-tag bl-tag-lock">Ultra</span>}
               </button>
             );
           })}

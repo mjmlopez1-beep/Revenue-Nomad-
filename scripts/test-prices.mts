@@ -252,9 +252,9 @@ async function main() {
     );
     check("Workflows are named only when the server has them on", !off.some((r) => /Workflow/.test(r[0])) && on.length === off.length + 1);
     const ev = on.find((r) => r[0] === "Evidence Bank");
-    check("Evidence Bank is Close's: the trial only on Free, Close only on Pro", !!ev && ev[1] === "In your trial only" && ev[2] === "Close only" && /past results/.test(ev[3]));
+    check("Evidence Bank is Ultra's: the trial only on Free, Close only on Pro", !!ev && ev[1] === "In your trial only" && ev[2] === "Ultra only" && /past results/.test(ev[3]));
     const ag = on.find((r) => /Agent access/.test(r[0]));
-    check("Agent access: not on Free, Pro and Close as the app's Claude row", !!ag && ag[1] === "Not included" && /no daily cap/i.test(ag[2]) && JSON.stringify(ag.slice(1)) === JSON.stringify(CP0.PLAN_ROWS.find((r) => r[0] === "Claude")!.slice(1)) && !("FREE_MCP_PER_DAY" in R0));
+    check("Agent access: not on Free, Pro and Ultra as the app's Claude row", !!ag && ag[1] === "Not included" && /no daily cap/i.test(ag[2]) && JSON.stringify(ag.slice(1)) === JSON.stringify(CP0.PLAN_ROWS.find((r) => r[0] === "Claude")!.slice(1)) && !("FREE_MCP_PER_DAY" in R0));
     const al = on.find((r) => r[0] === "Alerts on your lists");
     check("alerts: Free one list by email and the bell, each morning or weekly; Pro as it happens with Slack", !!al && al[1].startsWith(`${R0.FREE_SAVED_VIEWS} list, by email and the bell`) && R0.FREE_ALERT_EVERY.join() === "daily,weekly" && /as it happens, in Slack too/.test(al[2]));
     check("the rate row is the app's own", JSON.stringify(on.at(-1)) === JSON.stringify(CP0.PLAN_ROWS.find((r) => r[0] === "Rate benchmarks")));
@@ -263,12 +263,12 @@ async function main() {
     const qOff = q({});
     const qOn = q({ workflows: true, google: true });
     check("Questions: workflows and Google are asked only when on", !qOff.has("What are workflows?") && !qOff.has("What does Merlin do with my Google account?") && qOn.has("What are workflows?") && qOn.has("What does Merlin do with my Google account?"));
-    check("Questions: workflows say Beta, drafts only, and the plan gates", /in Beta/.test(qOn.get("What are workflows?")!) && /Nothing is ever sent for you/.test(qOn.get("What are workflows?")!) && /Free has 1 workflow with the free steps, Pro up to 10 with the steps that cost credits, and Close up to 25/.test(qOn.get("What are workflows?")!));
+    check("Questions: workflows say Beta, drafts only, and the plan gates", /in Beta/.test(qOn.get("What are workflows?")!) && /Nothing is ever sent for you/.test(qOn.get("What are workflows?")!) && /Free has 1 workflow with the free steps, Pro up to 10 with the steps that cost credits, and Ultra up to 25/.test(qOn.get("What are workflows?")!));
     check("Questions: Google is private, never shown to another member, never an email's text", /never shown to another member or an admin/.test(qOn.get("What does Merlin do with my Google account?")!) && /never its subject or text/.test(qOn.get("What does Merlin do with my Google account?")!));
     check("Questions: a warm way in names Google only when on", !/Google/.test(qOff.get("How does Merlin find a warm way in?")!) && /or Google/.test(qOn.get("How does Merlin find a warm way in?")!) && /connections file/.test(qOff.get("How does Merlin find a warm way in?")!));
     check("Questions: alerts, lookalikes, Agent access and Evidence Bank are asked", ["How do alerts work?", "What are lookalikes?", "Can I use Merlin from Claude or another assistant?", "What is the Evidence Bank?"].every((k) => qOff.has(k)));
     check("Questions: Agent access asks before it spends and has no limit unless set", /asks before it spends one/.test(qOff.get("Can I use Merlin from Claude or another assistant?")!) && /no daily spend limit unless you set one/.test(qOff.get("Can I use Merlin from Claude or another assistant?")!));
-    check("Questions: Evidence Bank is Close's", /part of Close/.test(qOff.get("What is the Evidence Bank?")!));
+    check("Questions: Evidence Bank is Ultra's", /part of Ultra/.test(qOff.get("What is the Evidence Bank?")!));
     const words = JSON.stringify([...qOn.entries()]);
     check("Questions: no LinkedIn, no em dash, no export, Merlin never a data provider", !/linkedin|—|export|download|\bcsv\b|data provider/i.test(words), (words.match(/.{30}(linkedin|—|export|download|csv|data provider).{30}/i) ?? [])[0]);
   }
@@ -287,7 +287,7 @@ async function main() {
     check("the first three panels are the same either way", JSON.stringify(on.slice(0, 3).map((f) => [f.label, f.head, f.body])) === JSON.stringify(off.slice(0, 3).map((f) => [f.label, f.head, f.body])));
     const close = off.find((f) => f.key === "close")!;
     check("Close it: send the proposal, get it signed", close.head.join("") === "Send the proposal, get it signed" && close.tone === "deep");
-    check("Close it names Pipeline, a proposal from your call, e-signature, opens, Evidence Bank and the Close plan", ["Pipeline", "proposal from your call", "e-signature", "when they open it", "Evidence Bank", "Close plan"].every((w) => close.body.includes(w)), close.body);
+    check("Close it names Pipeline, a proposal from your call, e-signature, opens, Evidence Bank and the Ultra plan", ["Pipeline", "proposal from your call", "e-signature", "when they open it", "Evidence Bank", "Ultra plan"].every((w) => close.body.includes(w)), close.body);
     const wf = on.at(-1)!.body;
     check("Workflows (the owner's words): funding, leadership changes and new roles trigger the next steps; research the company, find the right contact, draft outreach; credits before it runs; outreach waits as a draft", ["funding rounds", "leadership changes", "new roles", "research the company", "find the right contact", "draft outreach", "credits before it runs", "waits as a draft"].every((w) => wf.includes(w)), wf);
     check("what the old table alone said is still on the page: Lookalikes and Hiring now in a panel, Agent access in the Alerts panel and the questions", /Lookalikes/.test(off[0].body) && /Hiring now/.test(off[0].body) && /your own assistant, such as Claude/.test(off.at(-1)!.body) && faqItems(25, true, false, {}).some(([q]) => /Claude or another assistant/.test(q)));
@@ -298,16 +298,16 @@ async function main() {
     check("Everything in Merlin is gone: no table, no anchor, no styles", !/Everything in Merlin|id="everything"|lp-all/.test(src) && !/\.lp-all/.test(readFileSync("app/landing/landing.css", "utf8")) && !/#everything/.test(readFileSync("app/landing/Landing.tsx", "utf8")));
   }
 
-  console.log("\nThe plans' names: Free, Pro and Close, and the Close trial");
+  console.log("\nThe plans' names: Free, Pro and Ultra, and the Ultra trial");
   const R = await import("../lib/billing/rules");
   const CP = await import("../lib/billing/compare");
-  check("the third plan is Close, its prices unchanged", R.TIER_NAME.close === "Close" && R.TIER_NAME.pro === "Pro" && CP.PLANS.map((p) => p.name).join(",") === "Free,Pro,Close" && R.PRICES.month === 59 && R.PRICES.year === 590 && R.PRICES.closeMonth === 79 && R.PRICES.closeYear === 790);
-  check("the trial is the Close trial, in one constant", R.TRIAL_NAME === "Close trial" && R.TRIAL_LABEL === `${R.TRIAL_DAYS}-day Close trial` && R.keepWords("close") === "Keep Close" && R.keepWords("pro") === "Choose Pro");
+  check("the third plan is Ultra, its prices unchanged", R.TIER_NAME.close === "Ultra" && R.TIER_NAME.pro === "Pro" && CP.PLANS.map((p) => p.name).join(",") === "Free,Pro,Ultra" && R.PRICES.month === 59 && R.PRICES.year === 590 && R.PRICES.closeMonth === 79 && R.PRICES.closeYear === 790);
+  check("the trial is the Ultra trial, in one constant", R.TRIAL_NAME === "Ultra trial" && R.TRIAL_LABEL === `${R.TRIAL_DAYS}-day Ultra trial` && R.keepWords("close") === "Keep Ultra" && R.keepWords("pro") === "Choose Pro");
   check(
     "what Pro leaves out is each a row where Close does more than Pro",
     CP.PRO_LEAVES_OUT.join("|") === "Sending for signature|Your own templates|Merlin drafting|The pipeline moving to Won when they sign" &&
       [/e-signature/, /own templates/, /^Merlin drafting/, /^Pipeline after a signature/].every((re) => CP.CLOSE_ADDS.some(([what, , close]) => re.test(what) || re.test(close))) &&
-      CP.CLOSE_ADDS.some(([what, pro]) => /signature/i.test(what) && pro === "Close only"),
+      CP.CLOSE_ADDS.some(([what, pro]) => /signature/i.test(what) && pro === "Ultra only"),
     CP.CLOSE_ADDS,
   );
   // Every file a member could read from (pages, components, emails, the connector's words, the Terms, the Privacy Policy, /data, the docs) is scanned, comments too.
@@ -334,7 +334,7 @@ async function main() {
     const free = { ...base, plan: { name: "free", tier: "free", hadTrial: true } as never };
     check("the trial's pill: companies left today and credits, never unlocks", D.trialPillWords(trial) === "40 companies left today · 12 credits" && D.unlocksLeftWords(trial) === null, D.trialPillWords(trial));
     check("Close and Pro: no unlocks left today, no daily unlock line", D.unlocksLeftWords(close) === null && L.unlockLimitLine(close, []) === null && L.unlockLimitLine(trial, []) === null);
-    check("Close reads its own rule", D.planRuleLine(close) === "On Close everything is open. Credits are only for email and phone numbers.");
+    check("Close reads its own rule", D.planRuleLine(close) === "On Ultra everything is open. Credits are only for email and phone numbers.");
     check("Pro reads its own rule", D.planRuleLine(pro) === "On Pro everything is open. Credits are only for email and phone numbers.");
     check("a paying member never reads 'Spend a credit to see one someone else added' or the trial", !/Spend a credit|trial/.test(D.planRuleLine(close) + D.planRuleLine(pro)));
     check("Free reads earning and spending", /Spend a credit to see one someone else added/.test(D.planRuleLine(free)));
@@ -343,11 +343,11 @@ async function main() {
     check("Home shows Free's banner", /<FreeToday me=\{me\} \/>/.test(rd("app/post/ui3/Home.tsx")) && /freeToday\(me, FEATURE_NAME\)/.test(rd("app/post/ui3/HomeMoves.tsx")));
     check("the header pill reads the trial's one line", /trialPillWords\(me\)/.test(rd("app/post/TopBar.tsx")) && /planRuleLine\(me\)/.test(rd("app/post/TopBar.tsx")));
     check("'You start with' credits is never a paying member's rule", /onPaidPlan\(me\) \? \[\]/.test(rd("app/post/Credits.tsx")) && /onPaidPlan\(me\)\s*\? \[\]/.test(rd("app/post/credits/CreditsUsage.tsx")) && /me\.openAll\s*\? \{ n: "0"/.test(rd("app/post/credits/creditsModel.ts")));
-    check("Granola says 'yours on the trial' on the trial only", /onTrial \? "Close, yours on the trial" : "Close"/.test(rd("app/post/settings/Connections.tsx")));
+    check("Granola says 'yours on the trial' on the trial only", /onTrial \? "Ultra, yours on the trial" : "Ultra"/.test(rd("app/post/settings/Connections.tsx")));
     check("Add a person tells a paying member only their own price", /onPaidPlan\(ui\.me\) \? "Their email and phone cost 1 credit each to see\."/.test(rd("app/post/AddModal.tsx")));
-    check("Settings' plan footnotes are each plan's own", !/foot="On Free a company costs 2 credits to open\. Pro opens everything; your trial/.test(rd("app/post/settings/SettingsPage.tsx")) && !/foot="Pro and Close alerts are yours on the trial\. On Free/.test(rd("app/post/settings/SettingsPage.tsx")));
+    check("Settings' plan footnotes are each plan's own", !/foot="On Free a company costs 2 credits to open\. Pro opens everything; your trial/.test(rd("app/post/settings/SettingsPage.tsx")) && !/foot="Pro and Ultra alerts are yours on the trial\. On Free/.test(rd("app/post/settings/SettingsPage.tsx")));
     check("the meter never says 100% beside more credits than the month's: nothing spent reads as a count", /credits, none spent yet/.test(rd("app/post/credits/Meter.tsx")));
-    check("Find's first note is each plan's own", !/On Pro and Close everything is open; your trial opens up to 40 a day free\./.test(rd("app/post/find/findModel.ts")));
+    check("Find's first note is each plan's own", !/On Pro and Ultra everything is open; your trial opens up to 40 a day free\./.test(rd("app/post/find/findModel.ts")));
   }
   const OLD = /Pro ?\+ ?Close|Pro\+Close|Pro trial|trial of Pro|days of Pro\b/;
   const stale = files.filter((f) => OLD.test(readFileSync(f, "utf8"))).map((f) => path.relative(root, f));

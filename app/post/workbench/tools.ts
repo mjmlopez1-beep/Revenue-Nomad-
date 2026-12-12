@@ -173,7 +173,7 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
             tab: "enrich" as const,
             label: "Closest evidence",
             sub: ctx.close ? "Your Evidence Bank case most like each company, and why. Free" : "Your case most like each company, from Evidence Bank",
-            cost: "Close",
+            cost: "Ultra",
             tone: (ctx.close ? "free" : "gate") as CostTone,
             do: { kind: "evidence" as const },
           },
@@ -204,7 +204,7 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
     { id: "act-notes", tab: "actions", label: "Draft notes", sub: "One note a row, from a template in your voice", cost: "Free", tone: "free", do: { kind: "action", action: "notes" } },
     { id: "act-pass", tab: "actions", label: "Refer it to a fractional", sub: "To a fractional who fits. Earn 5 credits when they pick it up", cost: "Earn", tone: "free", do: { kind: "action", action: "pass" } },
     // Proposals "Coming soon" for the member (Me.soon, lib/soon.ts): not offered.
-    ...(ctx.me.soon?.keys.includes("proposals") ? [] : [{ id: "act-proposal", tab: "actions", label: "Start a proposal", sub: "From a call or a template", cost: "Close", tone: ctx.close ? "free" : "gate", do: { kind: "page", page: "proposals" } } as ToolItem]),
+    ...(ctx.me.soon?.keys.includes("proposals") ? [] : [{ id: "act-proposal", tab: "actions", label: "Start a proposal", sub: "From a call or a template", cost: "Ultra", tone: ctx.close ? "free" : "gate", do: { kind: "page", page: "proposals" } } as ToolItem]),
   ];
   return items;
 }

@@ -38,6 +38,8 @@ import { BeforeFields, EMPTY_ICP, IcpFields, countriesByCount, industriesByCount
 import { fitsIcp, icpEmpty, icpSourceWords, isFirm, isOpenRole, shown, statedIcp } from "../model";
 import { planKind, planRuleLine } from "../display";
 import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { planCards } from "@/lib/billing/compare";
+import { proposalsSoonNow } from "@/lib/soon";
 import { useNetwork, takeNotice } from "../network/useNetwork";
 import { usePaths } from "../network/usePaths";
 import { useExport } from "../network/useExport";
@@ -852,7 +854,7 @@ function VoiceSec({ draft, setDraft, say }: { draft?: VoiceDraft; setDraft: (d: 
           lines={[
             { k: "Outreach notes", v: "On a deal in your pipeline", go: () => c.openPage("pipeline") },
             { k: "Replies to members", v: "In Messages", go: () => c.openPage("messages") },
-            { k: "Proposal cover notes", v: "In Proposals", go: () => c.openPage("proposals") },
+            ...(proposalsSoonNow() ? [] : [{ k: "Proposal cover notes", v: "In Proposals", go: () => c.openPage("proposals") }]),
           ]}
         />
       </Side>
@@ -996,7 +998,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
         label="Where it goes"
         foot={
           // Each plan reads its own rule only.
-          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Close"} alert is yours on the trial.` : k === "free" ? "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Close" : "Pro"}.` : undefined))(planKind(me))
+          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Ultra"} alert is yours on the trial.` : k === "free" ? "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Ultra" : "Pro"}.` : undefined))(planKind(me))
         }
       >
         <SideLines
@@ -1146,7 +1148,7 @@ function PrivSec({ say }: { say: (t: string, err?: boolean) => void }) {
         <div className="st-act">
           <span className="st-two">
             <strong>Evidence on your card</strong>
-            <span>{closeOn ? "You choose case by case in Evidence Bank. Client names stay hidden until you name them, case by case." : "Evidence Bank is part of Close. Cases show on your card only when you choose."}</span>
+            <span>{closeOn ? "You choose case by case in Evidence Bank. Client names stay hidden until you name them, case by case." : `Evidence Bank is part of ${closeHidden() ? "Pro" : "Ultra"}. Cases show on your card only when you choose.`}</span>
           </span>
           <button type="button" className="btn btn-sm" onClick={() => c.openPage("evidence")}>
             Open Evidence Bank
@@ -1231,16 +1233,10 @@ function PlanSec() {
         </div>
       </div>
     );
-  // The trial is Close; while Close is hidden (lib/soon.ts) it, and a Close plan kept from before, read as Pro.
-  const cur = closeHidden() ? (p.name === "free" ? "free" : "pro") : p.name === "trial" ? "close" : p.tier;
-  type PlanCol = { k: "free" | "pro" | "close"; n: string; price: string; lines: string[] };
-  const allPlans: PlanCol[] = [
-    { k: "free", n: "Free", price: "$0", lines: ["Spend and earn credits", `A company costs ${COMPANY_PRICE} credits to open`, "1 Crystal Ball company a day, in full", "Slack: a weekly post of new roles"] },
-    // While Close is hidden Pro holds what Close would (canClose opens it on Pro): contracts and your signature.
-    { k: "pro", n: "Pro", price: `$${p.prices.month}`, lines: ["Everything opens: every company, seat, rate and person", "Credits only for email and phone numbers", "Every alert in Slack, as it happens", "Your agent: no daily cap", ...(closeHidden() ? ["Contracts and signing, with your signature"] : [])] },
-    { k: "close", n: "Close", price: `$${p.prices.closeMonth}`, lines: ["Everything in Pro", "Proposals from a call or a template", "Contracts and signing, with your signature", "Alerts when a client opens or signs"] },
-  ];
-  const plans = allPlans.filter((x) => !(closeHidden() && x.k === "close"));
+  // The plans as every plan list shows them (lib/billing/compare.ts planCards): Ultra "Coming soon" while it isn't on sale.
+  // The trial reads as Pro while Ultra isn't on sale; a plan paid for as Close before is Ultra.
+  const cur = p.name === "free" ? "free" : p.name === "trial" ? (closeHidden() ? "pro" : "close") : p.tier === "close" ? "close" : "pro";
+  const plans = planCards().map((x) => ({ k: x.key, n: x.name, price: x.soon ? null : `$${x.month}`, lines: [x.allowance, ...x.items] }));
   return (
     <div className="st-body">
       <div className="st-col">
@@ -1253,7 +1249,7 @@ function PlanSec() {
                 {cur === x.k && <span className="st-tag">{p.name === "trial" ? `Your trial${trialEnd(p) ? ` · ${trialEnd(p)!.left}` : ""}` : "Your plan"}</span>}
               </span>
               <span>
-                <strong className="num st-plan-p">{x.price}</strong> {x.k === "free" ? "" : "a month"}
+                {x.price === null ? <strong className="st-plan-p" data-soon>Coming soon</strong> : <><strong className="num st-plan-p">{x.price}</strong> {x.k === "free" ? "" : "a month"}</>}
               </span>
               {x.lines.map((l) => (
                 <span key={l} className="st-plan-l">

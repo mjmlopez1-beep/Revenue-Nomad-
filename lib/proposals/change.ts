@@ -37,7 +37,7 @@ import { sectionsSoFar } from "./streamParse";
 import type { Progress } from "./live";
 
 export const CHANGE_OFF = "Asking Merlin to change it isn't switched on yet. You can edit any section directly.";
-export const CHANGE_PLAN = `Changing a proposal by asking is on Close: $${PRICES.closeMonth} a month. You can edit any section directly.`;
+export const CHANGE_PLAN = `Changing a proposal by asking is on Ultra: $${PRICES.closeMonth} a month. You can edit any section directly.`;
 export const CHANGE_CONSENT = "Merlin makes the change from this proposal, the lines you kept from the call and your request. Nothing changes until you accept it.";
 export const CHANGE_BUSY = "A change is on its way already. Wait for it, then ask for the next one.";
 /** The most versions kept a proposal: the oldest go first. */

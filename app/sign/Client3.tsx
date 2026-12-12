@@ -222,7 +222,7 @@ export function Page3(p: Omit<Body3, "b">) {
  * with the sender's card, the page, and on a phone the foot bar. The live link, "Preview as the
  * client" and Present all draw this one component from the same payload, so they cannot differ.
  */
-export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, onAccept, accept, foot = true, children, className, notice, sentWith }: { c: Client3; title: string; prepared: string | null; openUntil: string | null; pick: MoneyPick; onPick?: (p: MoneyPick) => void; open: boolean; onAccept: () => void; accept: React.ReactNode; foot?: boolean; children?: React.ReactNode; className?: string; /** The live link's line on reading activity, under the page. */ notice?: React.ReactNode; /** "Sent with Merlin" under the page (lib/sentWith.ts): false when the sender turned it off on Close, absent in the member's own editor. */ sentWith?: boolean }) {
+export function BuyerPage({ c, title, prepared, openUntil, pick, onPick, open, onAccept, accept, foot = true, children, className, notice, sentWith }: { c: Client3; title: string; prepared: string | null; openUntil: string | null; pick: MoneyPick; onPick?: (p: MoneyPick) => void; open: boolean; onAccept: () => void; accept: React.ReactNode; foot?: boolean; children?: React.ReactNode; className?: string; /** The live link's line on reading activity, under the page. */ notice?: React.ReactNode; /** "Sent with Merlin" under the page (lib/sentWith.ts): false when the sender turned it off on Ultra, absent in the member's own editor. */ sentWith?: boolean }) {
   const m = useMemo(() => moneyOf(c), [c]);
   const [toc, setToc] = useState<boolean | null>(null);
   const [at, setAt] = useState<string | null>(c.blocks[0]?.id ?? null);

@@ -32,6 +32,7 @@ import { isOpenSeat, type CoInfo } from "./model";
 import { makeBlock } from "@/lib/proposals/library";
 import type { ProposalBlock } from "@/lib/proposals/types";
 import "./peers.css";
+import { proposalsSoonNow } from "@/lib/soon";
 
 
 export function Avatar({ name, initials: ini, small }: { name: string; initials?: string; small?: boolean }) {
@@ -642,9 +643,11 @@ export function TeamSpace({ t, onClose, openCompany }: { t: TeamRec; onClose: ()
             <button type="button" className="btn btn-sm" onClick={() => (onClose(), openConversation(ui.openPage, t.conversationId))}>
               Open your shared thread
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => (onClose(), ui.openPage("proposals"))}>
-              Write the proposal together
-            </button>
+            {proposalsSoonNow() ? null : (
+              <button type="button" className="btn btn-sm" onClick={() => (onClose(), ui.openPage("proposals"))}>
+                Write the proposal together
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-sm btn-ghost pe-leave"

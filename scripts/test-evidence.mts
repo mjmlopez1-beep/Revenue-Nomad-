@@ -312,7 +312,7 @@ async function main() {
 
   console.log("\nClose only");
   const fl = await S.listEvidence(F);
-  check("Free: the list says Close, with the link, and keeps no case or tag", fl.canUse === false && fl.plan === S.CLOSE_EVIDENCE && /Close: \$79 a month/.test(fl.plan!) && /p=billing/.test(fl.upgrade ?? "") && fl.cases.length === 0 && fl.tags.tags.length === 0 && fl.kept === 0, fl);
+  check("Free: the list says Close, with the link, and keeps no case or tag", fl.canUse === false && fl.plan === S.CLOSE_EVIDENCE && /Ultra: \$79 a month/.test(fl.plan!) && /p=billing/.test(fl.upgrade ?? "") && fl.cases.length === 0 && fl.tags.tags.length === 0 && fl.kept === 0, fl);
   const gates = await Promise.all([
     refused(S.saveCase(F, { title: "x" })),
     refused(S.draftFromSeat(F, seatJ)),
@@ -329,14 +329,14 @@ async function main() {
   check("Free: the helpers give nothing", S.proofIn(seed, await T.loadState(), fm.id, "c_halcyon").length === 0 && S.cardIn(await T.loadState(), fm.id).length === 0 && (await S.matchCompany(fm.id, "c_halcyon")) === null);
   const fmc = await MC.listEvidenceTool({ member: fm, origin: "https://post.example.com" }, {});
   const fms = await MC.saveEvidenceTool({ member: fm, origin: "https://post.example.com" }, { problem: "x", confirm: true });
-  check("Free in the connector: the plan's words and the link, nothing saved", fmc.can_use === false && /Evidence Bank is on Close/.test(String(fmc.plan)) && fms.can_use === false && !(await T.loadState()).evidence?.mem_free);
+  check("Free in the connector: the plan's words and the link, nothing saved", fmc.can_use === false && /Evidence Bank is on Ultra/.test(String(fmc.plan)) && fms.can_use === false && !(await T.loadState()).evidence?.mem_free);
   // Jordan's trial ends: his cases are kept, unused, and come back on Close.
   const was = structuredClone((await T.loadState()).billing!.members.mem_jordan);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_jordan = { trialStartedAt: iso(-30 * DAY), trialEndsAt: iso(-DAY) }));
   const off = await S.listEvidence(J);
   check("after the trial: kept, not shown or used, the card empty", off.canUse === false && off.kept === 2 && S.cardIn(await T.loadState(), jordan.id).length === 0 && S.proofIn(seed, await T.loadState(), jordan.id, "c_halcyon").length === 0);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_jordan = { ...was, tier: "close", proUntil: iso(30 * DAY) } as typeof was));
-  check("on Close: back as they were", (await S.listEvidence(J)).cases.length === 2);
+  check("on Ultra: back as they were", (await S.listEvidence(J)).cases.length === 2);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_jordan = was));
   // The route turns a refusal into 403 with `upgrade`.
   const { GET, POST } = await import("../app/api/evidence/route");
@@ -353,7 +353,7 @@ async function main() {
   check("  signed out: 401", (await GET(req("GET", "nobody"))).status === 401 && (await POST(req("POST", "nobody", { op: "list" }))).status === 401);
   check("  an unknown op: 400", (await POST(req("POST", J, { op: "nope" }))).status === 400);
   const rt = await (await POST(req("POST", J, { op: "suggestTags", text: "Rebuilt the forecast methodology." }))).json();
-  check("  suggestTags on Close: from the words", rt.tags?.[0]?.name === "Forecast methodology", rt);
+  check("  suggestTags on Ultra: from the words", rt.tags?.[0]?.name === "Forecast methodology", rt);
 
   console.log("\nThe connector asks first");
   const prev = await MC.saveEvidenceTool(ctxR, { title: "A brand plan", problem: "No brand at Cedar and Pine.", what_i_did: "Wrote the brand plan.", client_name: "Cedar and Pine", industry: "SaaS", ready: true });

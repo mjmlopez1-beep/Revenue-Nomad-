@@ -40,6 +40,7 @@ import { onOpenContract, takeContract } from "./open";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "../proposals.css";
 import "./contracts.css";
+import { closeTierName } from "@/lib/billing/rules";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 const STRIP = "Contracts you wrote anywhere, signed here. Drop a PDF and Merlin places the signature, name and date fields. You check who signs and send. You get an alert when it is opened, and a sealed copy when it is signed.";
@@ -620,11 +621,11 @@ export function ContractsPage() {
     : plan.name === "trial"
       ? first
         ? `Free on your trial · ${trialEnd(plan)?.left ?? "last day"}`
-        : `Close plan · in your trial, ${trialEnd(plan)?.left ?? "last day"}`
+        : `${closeTierName()} plan · in your trial, ${trialEnd(plan)?.left ?? "last day"}`
       : plan.tier === "close"
-        ? "Close plan"
+        ? "Ultra plan"
         : plan.closeFromTrial && plan.closeUntil
-          ? "Close plan · in your trial"
+          ? `${closeTierName()} plan · in your trial`
           : null;
   const savedTiles = saved ?? [];
   const quick = first ? null : savedTiles.slice(0, 3);

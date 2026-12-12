@@ -885,6 +885,10 @@ html[data-skin="merlin"] .wb-table tr.pl2-tr-cur > td { background: #e7ede8; }
 html[data-skin="merlin"] .pl2-foot { background: #f5f7f6; }
 html[data-skin="merlin"] .pl2-btabs button.on { background: var(--surface); color: var(--ink); }
 
+/* app/post/planCompare.css */
+html[data-skin="merlin"] .pc-interval .chip.chip-on { background: #fff; }
+html[data-skin="merlin"] .pc-table thead th.on { color: #1d6a7a; }
+
 /* app/post/post.css */
 html[data-skin="merlin"] .tp-pop { border: 1px solid var(--line); color: var(--body-ink); }
 html[data-skin="merlin"] .tp-menu-item.on { color: var(--pine); }

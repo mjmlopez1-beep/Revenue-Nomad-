@@ -113,6 +113,8 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     calls.push({ url, method: init?.method ?? "GET", body, auth: headers.get("authorization"), idem: headers.get("idempotency-key") });
     const p = new URL(url).pathname;
     if (p === "/v1/checkout/sessions") return Response.json({ id: "cs_test_1", url: "https://checkout.stripe.test/c/cs_test_1" });
+    // What each price charges at the fake Stripe (cents), for priceDrift.
+    if (p.startsWith("/v1/prices/")) return Response.json({ id: p.split("/").pop(), unit_amount: stripeCents[p.split("/").pop()!] ?? null });
     if (p === "/v1/billing_portal/sessions") return Response.json({ id: "bps_1", url: "https://billing.stripe.test/p/bps_1" });
     if (p.startsWith("/v1/subscriptions/")) return Response.json({ id: p.split("/").pop(), items: { data: [{ id: "si_test_1" }] } });
     // [qafix3] The customer's subscriptions (a live one for cus_live only), and the invoice preview (a $20 proration when previewCents is set).
@@ -128,6 +130,8 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   return new Response("{}", { status: 404 });
 }) as typeof fetch;
 
+/** The fake Stripe's price amounts in cents, by price id: the same as Merlin shows unless a check changes one. */
+const stripeCents: Record<string, number> = { price_month_test: 5900, price_year_test: 59000, price_close_month_test: 7900, price_close_year_test: 79000, price_topup_test: 1900 };
 const iso = (ms: number) => new Date(ms).toISOString();
 /** [qafix3] What the fake invoice preview charges today (cents), or null: Stripe can't say. */
 let previewCents: number | null = null;
@@ -136,6 +140,17 @@ async function main() {
   const plan = await import("../lib/plan.ts");
   const R = await import("../lib/billing/rules.ts");
   const S = await import("../lib/billing/stripe.ts");
+
+  /* ---------- 0. one price: what Stripe charges agrees with what Merlin shows ---------- */
+  console.log("\nOne price, shown and charged");
+  Object.assign(process.env, STRIPE_ENV);
+  check("every Stripe price agrees with PRICES: no warning", (await S.priceDrift()).length === 0);
+  stripeCents.price_month_test = 4900;
+  const drift = await S.priceDrift();
+  check("Pro monthly charging $49 while Merlin shows $59 is named, by variable", drift.length === 1 && drift[0] === "STRIPE_PRICE_MONTH charges $49 but Merlin shows $59", drift);
+  stripeCents.price_month_test = 5900;
+  calls.length = 0;
+  clearBilling();
 
   /* ---------- 1. pure ---------- */
   console.log("\nPlans over time (billing on)");
@@ -444,7 +459,7 @@ async function main() {
     };
     const cyCredits = (await meOf(CY)).credits;
     const free = await callAs(CY, "my_account");
-    check("agent access on Free: refused with the plain words and the upgrade link, no credits used", free.isError && free.text.includes("Agent access is on Pro and Close. Move to Pro to connect your assistant.") && free.text.includes("/?p=billing&plans=1&from=agent") && (await meOf(CY)).credits === cyCredits, free.text);
+    check("agent access on Free: refused with the plain words and the upgrade link, no credits used", free.isError && free.text.includes("Agent access is on Pro and Ultra. Move to Pro to connect your assistant.") && free.text.includes("/?p=billing&plans=1&from=agent") && (await meOf(CY)).credits === cyCredits, free.text);
     const free2 = await callAs(CY, "search_companies");
     check("  every tool, the same refusal", free2.isError && free2.text.includes(R.AGENT_PLAN), free2.text);
     const trialCall = await callAs(BO, "my_account");
@@ -697,7 +712,7 @@ async function main() {
   {
     const N = Date.now();
     const trialRec = R.startTrial(undefined, N)!;
-    check("the trial is Close: canClose true, tierNow close", R.canClose(trialRec, N) && R.tierNow(trialRec, N) === "close");
+    check("the trial is Ultra: canClose true, tierNow close", R.canClose(trialRec, N) && R.tierNow(trialRec, N) === "close");
     check("Free is refused", !R.canClose(undefined, N) && !R.canClose({ trialStartedAt: iso(N - 30 * DAY), trialEndsAt: iso(N - 9 * DAY) }, N) && R.tierNow(undefined, N) === "free");
     const proRec = { proUntil: iso(N + 20 * DAY), paidSince: iso(N - 10 * DAY), tier: "pro" as const };
     check("plain Pro is refused", !R.canClose(proRec, N) && R.tierNow(proRec, N) === "pro");
@@ -716,11 +731,11 @@ async function main() {
     const cb = R.emptyBilling();
     const cctx = (nowMs: number) => ({ nowMs, memberOf: () => "mem_x", tierOf: S.tierOfPrice });
     R.applyEvent(cb, ev("evt_c1", "checkout.session.completed", { id: "cs_c1", mode: "subscription", client_reference_id: "rn_ref_x", customer: "cus_x", subscription: "sub_x", payment_status: "paid", metadata: { interval: "month", tier: "close" } }), cctx(N));
-    check("checkout for Close: on Close at once", cb.members.mem_x.tier === "close" && R.canClose(cb.members.mem_x, N) && plan.planOf(cb.members.mem_x, N) === "pro");
+    check("checkout for Close: on Ultra at once", cb.members.mem_x.tier === "close" && R.canClose(cb.members.mem_x, N) && plan.planOf(cb.members.mem_x, N) === "pro");
     R.applyEvent(cb, ev("evt_c2", "customer.subscription.updated", { id: "sub_x", customer: "cus_x", status: "active", items: { data: [{ price: { id: "price_month_test", recurring: { interval: "month" } }, current_period_end: Math.floor((N + 30 * DAY) / 1000) }] } }), cctx(N));
     check("a downgrade (the subscription's price is Pro's): on Pro, Close closed", cb.members.mem_x.tier === "pro" && !R.canClose(cb.members.mem_x, N));
     R.applyEvent(cb, ev("evt_c3", "customer.subscription.updated", { id: "sub_x", customer: "cus_x", status: "active", items: { data: [{ price: { id: "price_close_month_test", recurring: { interval: "month" } }, current_period_end: Math.floor((N + 30 * DAY) / 1000) }] } }), cctx(N));
-    check("an upgrade (Close's price): on Close again", cb.members.mem_x.tier === "close" && R.canClose(cb.members.mem_x, N));
+    check("an upgrade (Ultra's price): on Ultra again", cb.members.mem_x.tier === "close" && R.canClose(cb.members.mem_x, N));
     R.applyEvent(cb, ev("evt_c4", "invoice.paid", { id: "in_c4", customer: "cus_x", subscription: "sub_x", amount_paid: 7900, lines: { data: [{ period: { start: Math.floor(N / 1000), end: Math.floor((N + 30 * DAY) / 1000) }, price: { id: "price_close_month_test", recurring: { interval: "month" } } }] } }), cctx(N));
     check("its invoice: Close, with the same 100 credits a month", cb.members.mem_x.tier === "close" && cb.members.mem_x.cents === 7900);
     check("a price we don't know leaves the tier as it is", S.tierOfPrice("price_unknown") === null && S.tierOfPrice(null) === null);
@@ -728,7 +743,7 @@ async function main() {
     calls.length = 0;
     await server.billingAction(CY, "checkout", { interval: "month", tier: "close" }, "https://post.example.com");
     const ckc = new URLSearchParams(calls[0]?.body ?? "");
-    check("checkout for Close: Close's monthly price, the tier in both metadata", ckc.get("line_items[0][price]") === "price_close_month_test" && ckc.get("metadata[tier]") === "close" && ckc.get("subscription_data[metadata][tier]") === "close", calls[0]?.body);
+    check("checkout for Close: Ultra's monthly price, the tier in both metadata", ckc.get("line_items[0][price]") === "price_close_month_test" && ckc.get("metadata[tier]") === "close" && ckc.get("subscription_data[metadata][tier]") === "close", calls[0]?.body);
     calls.length = 0;
     await server.billingAction(CY, "checkout", { interval: "year" }, "https://post.example.com");
     check("checkout for Pro is as before: Pro's price, tier pro", new URLSearchParams(calls[0]?.body ?? "").get("line_items[0][price]") === "price_year_test" && new URLSearchParams(calls[0]?.body ?? "").get("metadata[tier]") === "pro");
@@ -750,7 +765,7 @@ async function main() {
     calls.length = 0;
     const up = await server.billingAction(DI, "tier", { tier: "close" });
     const upBody = new URLSearchParams(calls.find((c) => c.method === "POST")?.body ?? "");
-    check("upgrade on the same subscription: Close's yearly price, invoiced now", /Close now: \$790 a year/.test(up.message ?? "") && calls[0]?.method === "GET" && upBody.get("items[0][id]") === "si_test_1" && upBody.get("items[0][price]") === "price_close_year_test" && upBody.get("proration_behavior") === "always_invoice", { up, calls });
+    check("upgrade on the same subscription: Ultra's yearly price, invoiced now", /Ultra now: \$790 a year/.test(up.message ?? "") && calls[0]?.method === "GET" && upBody.get("items[0][id]") === "si_test_1" && upBody.get("items[0][price]") === "price_close_year_test" && upBody.get("proration_behavior") === "always_invoice", { up, calls });
     const diClose = (await meOf(DI)).plan!;
     check("  Close at once: canClose, and proposals send", diClose.tier === "close" && diClose.canClose && (await P.listProposals(DI)).canSend, diClose);
     const again = await server.billingAction(DI, "tier", { tier: "close" }).then(() => null, (e: Error) => e.message);
@@ -762,13 +777,13 @@ async function main() {
     const rsC = await server.billingAction(DI, "resume", {});
     const said = [cnC.message, kpC.message, psC.message, rsC.message].join(" | ");
     check(
-      "  on Close, cancel, keep, pause and resume name Close",
-      /^Cancelled\. You keep Close until /.test(cnC.message ?? "") && kpC.message === "Close carries on. Nothing changes." && /You keep Close until .*, and Close comes back on /.test(psC.message ?? "") && /^The pause is off\. Close carries on/.test(rsC.message ?? "") && !/\bPro\b/.test(said),
+      "  on Ultra, cancel, keep, pause and resume name Close",
+      /^Cancelled\. You keep Ultra until /.test(cnC.message ?? "") && kpC.message === "Ultra carries on. Nothing changes." && /You keep Ultra until .*, and Ultra comes back on /.test(psC.message ?? "") && /^The pause is off\. Ultra carries on/.test(rsC.message ?? "") && !/\bPro\b/.test(said),
       said,
     );
     const diCloseV = (await meOf(DI)).plan!;
     check("  the plan says which tier the subscription is for (paidTier)", diCloseV.paidTier === "close", diCloseV.paidTier);
-    check("  the month's credits read as Close's, by the month of the year", (await t.buildView(DI)).ledger.some((l) => /^Close credits for month \d+ of your year$/.test(l.reason)), (await t.buildView(DI)).ledger.map((l) => l.reason));
+    check("  the month's credits read as Ultra's, by the month of the year", (await t.buildView(DI)).ledger.some((l) => /^Ultra credits for month \d+ of your year$/.test(l.reason)), (await t.buildView(DI)).ledger.map((l) => l.reason));
     calls.length = 0;
     const down = await server.billingAction(DI, "tier", { tier: "pro" });
     const downBody = new URLSearchParams(calls.find((c) => c.method === "POST")?.body ?? "");
@@ -778,21 +793,21 @@ async function main() {
     calls.length = 0;
     const both = await Promise.all([server.billingAction(DI, "tier", { tier: "close" }), server.billingAction(DI, "tier", { tier: "close" })].map((p) => p.then((r) => r.message ?? "", (e: Error) => `ERR ${e.message}`)));
     const tierPosts = calls.filter((c) => c.method === "POST" && /\/v1\/subscriptions\/sub_/.test(c.url));
-    check("[fix4] two simultaneous moves to Close: one Stripe update, both told they're on Close", tierPosts.length === 1 && both.every((m) => /^You're on Close now/.test(m)) && (await meOf(DI)).plan!.tier === "close", { both, posts: tierPosts.length });
+    check("[fix4] two simultaneous moves to Ultra: one Stripe update, both told they're on Ultra", tierPosts.length === 1 && both.every((m) => /^You're on Ultra now/.test(m)) && (await meOf(DI)).plan!.tier === "close", { both, posts: tierPosts.length });
     check("[fix4]   the update carries an idempotency key", /^rn-tier-[0-9a-f]{40}$/.test(tierPosts[0]?.idem ?? ""), tierPosts[0]?.idem);
     calls.length = 0;
     const mixed = await Promise.all([server.billingAction(DI, "tier", { tier: "pro" }), server.billingAction(DI, "tier", { tier: "close" })].map((p) => p.then((r) => r.message ?? "", (e: Error) => `ERR ${e.message}`)));
-    check("[fix4]   a move the other way while one is on its way waits its turn, in plain words", /^You're on Pro now/.test(mixed[0]) && /^ERR (Merlin is still changing your plan|You're on Close already)/.test(mixed[1]) && calls.filter((c) => c.method === "POST").length === 1, mixed);
+    check("[fix4]   a move the other way while one is on its way waits its turn, in plain words", /^You're on Pro now/.test(mixed[0]) && /^ERR (Merlin is still changing your plan|You're on Ultra already)/.test(mixed[1]) && calls.filter((c) => c.method === "POST").length === 1, mixed);
     check("[fix4]   plain Pro again after it", (await meOf(DI)).plan!.tier === "pro");
     const noSub = await server.billingAction(CY, "tier", { tier: "close" }).then(() => null, (e: Error) => e.message);
     check("no subscription to move: refused", /no paid plan/.test(noSub ?? ""), noSub);
 
     // The proposal pack: 10 more proposals for $15, once, on Close or the trial; the top-up's pattern.
     console.log("\nThe proposal pack");
-    check("its price and the plans' words: 15 new proposals a month on Close, 10 more for $15", R.PRICES.aiPack === 15 && R.CLOSE_PROPOSALS === 15 && R.TRIAL_PROPOSALS === 3 && R.PACK_PROPOSALS === 10 && R.CLOSE_AI_LINE === "Merlin drafts 15 new proposals a month from your calls" && R.AI_PACK_LINE === "Need more proposals? Add 10 for $15." && !/tokens|usage|credits|%/i.test(R.AI_PACK_LINE + R.CLOSE_AI_LINE));
+    check("its price and the plans' words: 15 new proposals a month on Ultra, 10 more for $15", R.PRICES.aiPack === 15 && R.CLOSE_PROPOSALS === 15 && R.TRIAL_PROPOSALS === 3 && R.PACK_PROPOSALS === 10 && R.CLOSE_AI_LINE === "Merlin drafts 15 new proposals a month from your calls" && R.AI_PACK_LINE === "Need more proposals? Add 10 for $15." && !/tokens|usage|credits|%/i.test(R.AI_PACK_LINE + R.CLOSE_AI_LINE));
     const refusedFree = await server.billingAction(CY, "aipack", {}).then(() => null, (e: Error) => e.message);
     const refusedPro = await server.billingAction(DI, "aipack", {}).then(() => null, (e: Error) => e.message);
-    check("refused on Free and on plain Pro, with the Close upgrade's words", refusedFree === server.AI_PACK_CLOSE && refusedPro === server.AI_PACK_CLOSE, [refusedFree, refusedPro]);
+    check("refused on Free and on plain Pro, with the Ultra upgrade's words", refusedFree === server.AI_PACK_CLOSE && refusedPro === server.AI_PACK_CLOSE, [refusedFree, refusedPro]);
     calls.length = 0;
     const apk = await server.billingAction(AL, "aipack", {}, "https://post.example.com");
     const apBody = new URLSearchParams(calls[0]?.body ?? "");
@@ -829,9 +844,9 @@ async function main() {
       const cyPack = ((await state()).billing!.aiPacks ?? []).find((x) => x.memberId === "mem_cy");
       check("BI-06: paid after the trial ended: recorded once, marked kept for Close, the 10 proposals granted (they never expire)", late.status === 200 && cyPack?.kept === true && (await state()).aiUsage?.mem_cy?.propPack === 10, cyPack);
       const cyPlan = (await meOf(CY)).plan!;
-      check("BI-06: Plan and billing says the pack is kept, with no meter (drafting is Close's)", cyPlan.aiPackKept === true && !cyPlan.ai, cyPlan);
+      check("BI-06: Plan and billing says the pack is kept, with no meter (drafting is Ultra's)", cyPlan.aiPackKept === true && !cyPlan.ai, cyPlan);
       const billingSrc = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
-      check("BI-06: the Plan page's note", /plan\.aiPackKept &&/.test(billingSrc) && billingSrc.includes("Your proposal pack is kept") && billingSrc.includes("used once you&apos;re on Close"));
+      check("BI-06: the Plan page's note", /plan\.aiPackKept &&/.test(billingSrc) && billingSrc.includes("Your proposal pack is kept") && billingSrc.includes("used once you\\u2019re on"));
       check("a pack paid on the trial is not marked kept", !((await state()).billing!.aiPacks ?? []).find((x) => x.memberId === "mem_al")?.kept);
     } finally {
       for (const [k, v] of [["RN_AI_DRAFTS", env0.d], ["ANTHROPIC_API_KEY", env0.k], ["RN_AI_MODEL", env0.m]] as const) if (v === undefined) delete process.env[k];
@@ -867,7 +882,7 @@ async function main() {
     );
     const up2 = R.applyEvent(qb, ev("evt_q3", "invoice.paid", qinv("in_q3", "subscription_update", 2000, NS + 2 * 86_400, endS)), qctx(N + 2 * DAY));
     const up3 = R.applyEvent(qb, ev("evt_q4", "invoice.paid", qinv("in_q4", undefined, 2000, NS + 3 * 86_400, endS)), qctx(N + 3 * DAY));
-    check("Pro to Close and back, again and again: still no credits; a proration with no reason mid-period: none", up2.grants.length === 0 && up3.grants.length === 0 && q.invoiceId === "in_q1" && q.periodStart === before.periodStart, { up2, up3, q });
+    check("Pro to Ultra and back, again and again: still no credits; a proration with no reason mid-period: none", up2.grants.length === 0 && up3.grants.length === 0 && q.invoiceId === "in_q1" && q.periodStart === before.periodStart, { up2, up3, q });
     const thr = R.applyEvent(qb, ev("evt_q5", "invoice.paid", qinv("in_q5", "manual", 3000, NS + 4 * 86_400, endS)), qctx(N + 4 * DAY));
     check("a manual or threshold invoice: none", thr.grants.length === 0);
     const cyc = R.applyEvent(qb, ev("evt_q6", "invoice.paid", qinv("in_q6", "subscription_cycle", 7900, endS, endS + 30 * 86_400, "price_close_month_test")), qctx(endS * 1000 + 1000));
@@ -948,7 +963,7 @@ async function main() {
     check("an old subscription ending leaves the current one alone", ob.members.mem_o.subscriptionId === "sub_new" && !ob.members.mem_o.endedAt && plan.planOf(ob.members.mem_o, N) === "pro", ob.members.mem_o);
   }
 
-  console.log("\n[qafix3] Pro bought in the Close trial keeps Close to the trial's end (B1)");
+  console.log("\n[qafix3] Pro bought in the Ultra trial keeps Close to the trial's end (B1)");
   {
     const N = Date.parse("2026-11-02T12:00:00Z");
     const tr = R.startTrial(undefined, N)!;
@@ -958,17 +973,17 @@ async function main() {
     const tctx = (nowMs: number) => ({ nowMs, memberOf: () => "mem_t", tierOf: S.tierOfPrice });
     R.applyEvent(tb, ev("evt_t1", "checkout.session.completed", { id: "cs_t", mode: "subscription", client_reference_id: "rn_t", customer: "cus_t", subscription: "sub_t", payment_status: "no_payment_required", metadata: { interval: "month", tier: "pro", trial_end: String(Math.floor(endMs / 1000)) } }), tctx(N + 3 * DAY));
     const t1 = tb.members.mem_t;
-    check("bought Pro on day 4: on Pro, and Close features still open", plan.planOf(t1, N + 3 * DAY) === "pro" && t1.tier === "pro" && R.canClose(t1, N + 3 * DAY) && R.closeTrialLeft(t1, N + 3 * DAY) === tr.trialEndsAt, t1);
+    check("bought Pro on day 4: on Pro, and Ultra features still open", plan.planOf(t1, N + 3 * DAY) === "pro" && t1.tier === "pro" && R.canClose(t1, N + 3 * DAY) && R.closeTrialLeft(t1, N + 3 * DAY) === tr.trialEndsAt, t1);
     check("to the trial's last minute, then plain Pro", R.canClose(t1, endMs - 60_000) && !R.canClose(t1, endMs + 60_000) && plan.planOf(t1, endMs + 60_000) === "pro");
     check("bought Close: Close all the way, no trial date needed", R.closeTrialLeft({ ...t1, tier: "close" }, N + 3 * DAY) === null && R.canClose({ ...t1, tier: "close" }, endMs + DAY / 2));
     // Bought Pro late in the trial (charged at once): the trial's Close still runs to its end.
     const late = { ...tr, proUntil: iso(N + 50 * DAY), paidSince: iso(N + 13 * DAY), tier: "pro" as const };
     check("bought with under 48 hours left: Close to the trial's end too", R.canClose(late, N + 13.5 * DAY) && !R.canClose(late, endMs + 1));
-    check("the prompt to keep Close: only with Close used, only in the trial's last 3 days", R.closeEndingDays(t1, N + 3 * DAY, true) === null && R.closeEndingDays(t1, endMs - 2.5 * DAY, true) === 3 && R.closeEndingDays(t1, endMs - 3_600_000, true) === 1 && R.closeEndingDays(t1, endMs - DAY, false) === null && R.closeEndingDays(t1, endMs + 60_000, true) === null);
+    check("the prompt to keep Ultra: only with Ultra used, only in the trial's last 3 days", R.closeEndingDays(t1, N + 3 * DAY, true) === null && R.closeEndingDays(t1, endMs - 2.5 * DAY, true) === 3 && R.closeEndingDays(t1, endMs - 3_600_000, true) === 1 && R.closeEndingDays(t1, endMs - DAY, false) === null && R.closeEndingDays(t1, endMs + 60_000, true) === null);
     check("used Close: anything made, drafted or sent", R.usedClose({ made: 1, drafted: 0, sent: 0 }) && !R.usedClose({ made: 0, drafted: 0, sent: 0 }));
     const E = await import("../lib/billing/emails.ts");
     const ce = E.closeEndingEmail({ first: "Tess", days: 3, endsOn: "December 21", link: "https://post.example.com/?p=billing" });
-    check("its email names what stops and how to keep it, plainly", /Close stops in 3 days/.test(ce.subject) && /proposals go read-only/.test(ce.text) && /Evidence Bank, sending for signature and drafting with Merlin stop/.test(ce.text) && /upgrade to Close/.test(ce.text) && !/—/.test(ce.text), ce.text);
+    check("its email names what stops and how to keep it, plainly", /Ultra stops in 3 days/.test(ce.subject) && /proposals go read-only/.test(ce.text) && /Evidence Bank, sending for signature and drafting with Merlin stop/.test(ce.text) && /upgrade to Ultra/.test(ce.text) && !/—/.test(ce.text), ce.text);
   }
 
   console.log("\n[qafix3] Through the server: checkout refused while a subscription lives, the move's confirm, the failed-payment email, the plan that ended, won clients (B14, B15, B16, B17)");
@@ -1036,16 +1051,16 @@ async function main() {
     previewCents = 2000;
     calls.length = 0;
     const pv = await server.billingAction(DI, "tierPreview", { tier: "close" });
-    check("Upgrade to Close asks first: Stripe's preview of today's charge, nothing changed yet", /\$20 is charged today/.test(pv.message ?? "") && pv.todayCents === 2000 && !calls.some((c) => c.method === "POST" && /\/v1\/subscriptions\//.test(c.url)) && calls.some((c) => c.url.endsWith("/v1/invoices/create_preview")), { pv, calls: calls.map((c) => c.url) });
+    check("Upgrade to Ultra asks first: Stripe's preview of today's charge, nothing changed yet", /\$20 is charged today/.test(pv.message ?? "") && pv.todayCents === 2000 && !calls.some((c) => c.method === "POST" && /\/v1\/subscriptions\//.test(c.url)) && calls.some((c) => c.url.endsWith("/v1/invoices/create_preview")), { pv, calls: calls.map((c) => c.url) });
     const pvBody = new URLSearchParams(calls.find((c) => c.url.endsWith("/v1/invoices/create_preview"))?.body ?? "");
-    check("  the preview asks for the same move (Close's price, invoiced now)", pvBody.get("subscription_details[items][0][price]") === "price_close_month_test" && pvBody.get("subscription_details[proration_behavior]") === "always_invoice" && pvBody.get("customer") === "cus_w", pvBody.toString());
+    check("  the preview asks for the same move (Ultra's price, invoiced now)", pvBody.get("subscription_details[items][0][price]") === "price_close_month_test" && pvBody.get("subscription_details[proration_behavior]") === "always_invoice" && pvBody.get("customer") === "cus_w", pvBody.toString());
     previewCents = null;
     const pv2 = await server.billingAction(DI, "tierPreview", { tier: "close" });
-    check("  Stripe can't say: the plain difference, for the rest of this month", /Close is \$20 a month more than Pro/.test(pv2.message ?? "") && /difference for the rest of this month/.test(pv2.message ?? "") && pv2.todayCents === undefined, pv2);
+    check("  Stripe can't say: the plain difference, for the rest of this month", /Ultra is \$20 a month more than Pro/.test(pv2.message ?? "") && /difference for the rest of this month/.test(pv2.message ?? "") && pv2.todayCents === undefined, pv2);
     check("  the words: no em dash", ![pv.message, pv2.message, server.tierChangeWords("pro", "month", null, null)].some((x) => /—/.test(x ?? "")));
-    check("  Switch to Pro during the Close trial says Close stops when the trial ends, not now", /stop when your trial ends on/.test(server.tierChangeWords("pro", "month", null, null, iso(Date.now() + 9 * DAY))) && /stop now/.test(server.tierChangeWords("pro", "month", null, null)));
+    check("  Switch to Pro during the Ultra trial says Ultra stops when the trial ends, not now", /stop when your trial ends on/.test(server.tierChangeWords("pro", "month", null, null, iso(Date.now() + 9 * DAY))) && /stop now/.test(server.tierChangeWords("pro", "month", null, null)));
     const billingSrc = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
-    check("  the plans' Upgrade to Close and Switch to Pro open the confirm (askMove), not the move", billingSrc.includes("void askMove(p.key") && !billingSrc.includes("paying ? move(p.key") && billingSrc.includes("data-tier-confirm"));
+    check("  the plans' Upgrade to Ultra and Switch to Pro open the confirm (askMove), not the move", billingSrc.includes("void askMove(p.key") && !billingSrc.includes("paying ? move(p.key") && billingSrc.includes("data-tier-confirm"));
     check("  the cancel confirm says the opened companies lock again, but not a client you won", billingSrc.includes("data-cancel-locks") && /lock again/.test(billingSrc) && /won in your pipeline/.test(billingSrc));
     const wrongTier = await server.billingAction(DI, "tierPreview", { tier: "pro" }).then(() => null, (e: Error) => e.message);
     check("  asking for the plan they're on says so", /already/.test(wrongTier ?? ""), wrongTier);
@@ -1071,18 +1086,18 @@ async function main() {
         return null;
       });
       const cyP = (await meOf(CY)).plan!;
-      check("the plan carries the prompt to keep Close (2 days left), and Close is still on", cyP.name === "pro" && cyP.canClose && cyP.closeEnding?.days === 2, cyP);
+      check("the plan carries the prompt to keep Ultra (2 days left), and Ultra is still on", cyP.name === "pro" && cyP.canClose && cyP.closeEnding?.days === 2, cyP);
       Object.assign(process.env, { RESEND_API_KEY: "re_madeup", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "http://mail.test/emails" });
       mails.length = 0;
       await server.sweep(iso(nowMs));
       await server.sweep(iso(nowMs + 3_600_000));
       const cyM = () => mails.filter((m) => m.to === "cy.freeman@example.com");
-      check("the 3-day email, once", cyM().length === 1 && /Close stops in 2 days/.test(cyM()[0].subject) && /read-only/.test(cyM()[0].text), cyM().map((m) => m.subject));
+      check("the 3-day email, once", cyM().length === 1 && /Ultra stops in 2 days/.test(cyM()[0].subject) && /read-only/.test(cyM()[0].text), cyM().map((m) => m.subject));
       await server.sweep(iso(nowMs + 1.5 * DAY));
-      check("and the email on the day, once", cyM().length === 2 && /Close stops tomorrow/.test(cyM()[1].subject), cyM().map((m) => m.subject));
+      check("and the email on the day, once", cyM().length === 2 && /Ultra stops tomorrow/.test(cyM()[1].subject), cyM().map((m) => m.subject));
       delete process.env.RESEND_API_KEY;
       const banner = readFileSync(path.join(process.cwd(), "app/post/Billing.tsx"), "utf8");
-      check("the banner is in the app, with Upgrade to Close", banner.includes("export function CloseEndingBanner") && readFileSync(path.join(process.cwd(), "app/post/TradingPost.tsx"), "utf8").includes("<CloseEndingBanner plan={me.plan} />"));
+      check("the banner is in the app, with Upgrade to Ultra", banner.includes("export function CloseEndingBanner") && readFileSync(path.join(process.cwd(), "app/post/TradingPost.tsx"), "utf8").includes("<CloseEndingBanner plan={me.plan} />"));
       await t.tableInternals.mutate((st) => {
         delete st.billing!.members.mem_cy;
         st.proposals = (st.proposals ?? []).filter((p) => p.id !== "pp_cy");
@@ -1119,7 +1134,7 @@ async function main() {
     const noClose = plan.billingSetupGaps({ ...full, STRIPE_PRICE_CLOSE_MONTH: undefined });
     check("[fix4] no warning with billing off, or with everything set", plan.billingSetupGaps({ ...full, RN_BILLING: undefined, STRIPE_SECRET_KEY: undefined }).line === null && plan.billingSetupGaps(full).line === null);
     check("[fix4] the secret key missing: a warning that names it and says plans are off, never a value", noKey.blocks && /^BILLING WARNING: .*STRIPE_SECRET_KEY/.test(noKey.line ?? "") && /Plans are OFF/.test(noKey.line ?? "") && !/sk_test|whsec/.test(noKey.line ?? ""), noKey);
-    check("[fix4] a Close price missing: a warning that names it, plans stay on", !noClose.blocks && /STRIPE_PRICE_CLOSE_MONTH is missing\. Close can't be bought/.test(noClose.line ?? ""), noClose);
+    check("[fix4] a Ultra price missing: a warning that names it, plans stay on", !noClose.blocks && /STRIPE_PRICE_CLOSE_MONTH is missing\. Ultra can't be bought/.test(noClose.line ?? ""), noClose);
     check("[fix4] the server says it when it starts (instrumentation.ts), as a warning", /billingSetupGaps\(process\.env\)[\s\S]{0,80}console\.warn\(gaps\.line\)/.test(readFileSync("instrumentation.ts", "utf8")));
   }
 

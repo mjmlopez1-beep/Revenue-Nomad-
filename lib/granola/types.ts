@@ -180,7 +180,7 @@ export const GRANOLA_WORDS = {
   notFound: "Granola couldn't find that call. It may have been deleted, or your key can't read it.",
   busy: "Granola is busy right now. Try again in a minute.",
   down: "Merlin couldn't reach Granola. Try again in a minute.",
-  close: "Drafting a proposal from a call is on Close. Connecting Granola works on every plan.",
+  close: "Drafting a proposal from a call is on Ultra. Connecting Granola works on every plan.",
   locked: "Open this company on Merlin first, then pick a call with them.",
   noCompany: "That company isn't on Merlin.",
   noDomain: "Merlin doesn't have this company's website, so it can't match calls to it. Search by the person's email instead.",

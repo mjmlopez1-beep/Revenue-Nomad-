@@ -122,10 +122,10 @@ export function ActivityPanel({ kind, id, version, onOpen, quiet }: { kind: "pro
   if (!v.open)
     return (
       <section className="pp-card ac-gate" data-plan="free" aria-label="Activity">
-        <span className="bl-tag bl-tag-lock">Close</span>
-        <p>Knowing when they open it, what they read and when to follow up is on Close, with reminders until they sign.</p>
+        <span className="bl-tag bl-tag-lock">Ultra</span>
+        <p>Knowing when they open it, what they read and when to follow up is on Ultra, with reminders until they sign.</p>
         <button type="button" className="btn btn-sm" onClick={() => openPlans("proposals")}>
-          See the Close plan
+          See the Ultra plan
         </button>
       </section>
     );
@@ -419,10 +419,10 @@ export function ProposalAlerts() {
   if (!v.open)
     return (
       <section className="tp-card nt-card ac-gate" data-plan="free">
-        <span className="bl-tag bl-tag-lock">Close</span>
-        <p>Proposal alerts (opened, a new reader, time to follow up, signed, renewal) are on Close.</p>
+        <span className="bl-tag bl-tag-lock">Ultra</span>
+        <p>Proposal alerts (opened, a new reader, time to follow up, signed, renewal) are on Ultra.</p>
         <button type="button" className="btn btn-sm" onClick={() => openPlans("proposals")}>
-          See the Close plan
+          See the Ultra plan
         </button>
       </section>
     );

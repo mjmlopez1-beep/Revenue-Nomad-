@@ -16,6 +16,7 @@
 import { datesOf, outcomeLine } from "@/lib/evidence/types";
 import type { Study, TagCatalogue, TagRef } from "./types";
 import { withCommas } from "@/lib/withCommas";
+import { closeTierName } from "@/lib/billing/rules";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
@@ -28,7 +29,7 @@ export const evidenceOpen = (plan: { canClose: boolean } | null | undefined) => 
 export const UPGRADE = {
   /** The payoff first, before the plan is named (release review 2026-12-11). */
   payoff: "Your client results make every proposal stronger.",
-  title: "Evidence Bank is part of Close",
+  get title() { return `Evidence Bank is part of ${closeTierName()}`; },
   lead: "Your case studies in one place: each client, what you did there and the result. Merlin puts the closest one into every proposal you send.",
   points: [
     { h: "Built from your seats", p: "Each client you worked with starts a case study with the company, your role and the dates filled in. A few short questions finish it: the problem, what you did, the result." },
@@ -36,7 +37,7 @@ export const UPGRADE = {
     { h: "Matched to any company", p: "Merlin says which case study is closest to a company and why, in words. Matching never costs a credit." },
     { h: "Build this for me", p: "Merlin looks through your email and the work you have on file, saves the case studies it finds, and leaves blanks for you to fill." },
   ],
-  cta: "See the Close plan",
+  get cta() { return `See the ${closeTierName()} plan`; },
 } as const;
 
 /* ---------- a seat, as the page reads it ---------- */

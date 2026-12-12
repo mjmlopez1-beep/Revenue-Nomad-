@@ -332,7 +332,7 @@ export function navItems2(x: NavInput2): NavItem2[] {
       key: "evidence", label: "Evidence Bank", group: "close", icon: "evidence", href: p("evidence"), page: "evidence",
       ...(x.soon?.includes("evidence")
         ? { pill: { text: SOON_TAG, kind: "beta" as const }, spoken: SOON_TAG.toLowerCase() }
-        : { pill: x.close ? { text: "New", kind: "new" as const } : { text: x.closeHidden ? "Pro" : "Close", kind: "plan" as const }, ...(x.close ? {} : { gated: true, spoken: x.closeHidden ? "on the Pro plan" : "on the Close plan" }) }),
+        : { pill: x.close ? { text: "New", kind: "new" as const } : { text: x.closeHidden ? "Pro" : "Ultra", kind: "plan" as const }, ...(x.close ? {} : { gated: true, spoken: x.closeHidden ? "on the Pro plan" : "on the Ultra plan" }) }),
     },
     { key: "fractionals", label: "Fractionals", group: "community", icon: "fractionals", href: p("peers"), page: "peers", count: x.fractionalsN ?? null },
     { key: "messages", label: "Messages", group: "community", icon: "messages", href: p("messages"), page: "messages", count: x.unread || null, spoken: x.unread ? `${x.unread} unread` : undefined },

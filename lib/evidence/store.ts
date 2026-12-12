@@ -29,6 +29,7 @@ import { caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { allTags, cleanTags, fitTags, suggestTags } from "./tags";
 import { nameMayShow } from "../california";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
+import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
 import {
   CASE_MOTIONS,
   HAS_BLANKS,
@@ -62,7 +63,7 @@ import {
 
 export { EvidenceProblem };
 
-export const CLOSE_EVIDENCE = `Evidence Bank is on Close: $${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year. Your cases are kept, and come back when you upgrade.`;
+export const CLOSE_EVIDENCE = `Evidence Bank is on ${closeTierName()}: $${closeTierMonth()} a month, or $${closeTierYear()} a year. Your cases are kept, and come back when you upgrade.`;
 export const AI_OFF_CASE = "Writing with Merlin isn't switched on. Merlin joins your answers into the case instead.";
 export const AI_BUSY_CASE = "Merlin is writing a case for you already. Wait for it, then try the next one.";
 export const LABEL_NAMES = "Keep the client's name out of how it reads while hidden.";

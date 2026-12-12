@@ -496,7 +496,7 @@ export function waysToEarn(
   if (plan) {
     ways.push({
       id: "plan",
-      title: `Pro and Close add ${plan.prices.proCredits} credits a month`,
+      title: `Pro and Ultra add ${plan.prices.proCredits} credits a month`,
       reward: `${plan.prices.proCredits} a month`,
       earns: false,
       what: "They arrive with each paid month, on top of what you earn.",
@@ -505,7 +505,7 @@ export function waysToEarn(
           ? "Yours with each paid month"
           : plan.name === "trial"
             ? "Not part of the trial. They start with your first paid month"
-            : "On Pro and Close",
+            : "On Pro and Ultra",
       go: "See the plans",
     });
     if (plan.topup)

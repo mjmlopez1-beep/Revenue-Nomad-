@@ -28,7 +28,7 @@ import { docRec } from "./store";
 import { emailsIn, findParties, readPdfText, type FoundParty, type PageText, type RowKind } from "./detect";
 import type { DocField, DocumentRec, FieldKind } from "./types";
 
-export const SMART_PLAN = `Merlin placing the fields for you is on Close: $${PRICES.closeMonth} a month. You can place them by hand.`;
+export const SMART_PLAN = `Merlin placing the fields for you is on Ultra: $${PRICES.closeMonth} a month. You can place them by hand.`;
 /** SMART_PLAN as a member reads it: while Close is hidden, Pro carries it. */
 export const smartPlan = (): string => (closeHiddenOn() ? `Merlin placing the fields for you is on Pro: $${PRICES.month} a month. You can place them by hand.` : SMART_PLAN);
 export const NOTHING_FOUND = "Merlin couldn't find signature lines in this contract, so place the fields by hand.";

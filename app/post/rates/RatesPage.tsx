@@ -83,6 +83,7 @@ import "../charge.css";
 import "./rates.css";
 import { RATE_RANGE_FLOOR, floorWords } from "@/lib/rates";
 import { planPrice } from "../price";
+import { proposalsSoonNow } from "@/lib/soon";
 
 const KIND_LABEL: Record<RateKind, string> = {
   monthly: "Per month",
@@ -1043,7 +1044,7 @@ export function RatesPage() {
             <strong className="rt-work-big">{w.big}</strong>
             <span className="rt-work-sub">{w.sub}</span>
             <span className="rt-work-acts">
-              {w.answered && me.plan?.canClose !== false && (
+              {w.answered && me.plan?.canClose !== false && !proposalsSoonNow() && (
                 <button
                   type="button"
                   className="btn btn-sm btn-pine"

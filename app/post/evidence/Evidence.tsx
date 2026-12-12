@@ -33,6 +33,7 @@ import { companyName, companyRows, coverageOf, evidenceOpen, isFirstVisit, readR
 import type { Study, TagCatalogue } from "./types";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "./evidence.css";
+import { proposalsSoonNow } from "@/lib/soon";
 
 // Click a header to sort, both ways: by the client's name, or by how many case studies it has (a company with none sorts last).
 const EV_SORT: SortCol<CompanyRow>[] = [
@@ -393,7 +394,7 @@ function Bank() {
                             onCancel={() => setEditing(null)}
                             onSaved={(y) => done(y, "Saved.")}
                             onRemoved={(id) => (setCases((cs) => (cs ?? []).filter((y) => y.id !== id)), setEditing(null), toast("The case study is removed. Proposals already sent keep what they said."))}
-                            onUse={(id) => proposalWithCases(c, [id], null)}
+                            onUse={proposalsSoonNow() ? null : (id) => proposalWithCases(c, [id], null)}
                           />
                           </div>
                         ) : (

@@ -59,7 +59,7 @@ const SERVICES: Service[] = [
   {
     who: "Stripe (payments)",
     gets: "At checkout: the member's email address, an opaque reference that is not their name or id, and the plan. Card details go to Stripe directly. Merlin never sees them.",
-    why: "Taking payment for Pro, Close and credit top-ups.",
+    why: "Taking payment for Pro, Ultra and credit top-ups.",
   },
   {
     who: "Slack, and webhooks a member adds",
@@ -262,7 +262,7 @@ export function DataFlows({ send = false }: { /** Approve and send is on (lib/se
               Inside Merlin: your Evidence Bank
             </h2>
             <p className="cl-p">
-              On Close you can keep up to 50 case studies of your work: the client, the problem, what you did, the numbers before and after as you typed them, and
+              On Ultra you can keep up to 50 case studies of your work: the client, the problem, what you did, the numbers before and after as you typed them, and
               the type of work. The client is hidden unless you choose to name it: it reads as a short description, like a health care company of its size, and
               its name is taken out of the words wherever a case is used. Only you see your cases. They are not in anyone else&apos;s view or in Revenue
               Nomad&apos;s copy for admins. When you start a proposal, Merlin puts your one or two closest ready cases in its Proof part, read as above, and you can
