@@ -8,7 +8,7 @@
  * TODAY_MAX, built in milliseconds outside the view queue. Server side only.
  */
 import { radarView } from "./radar";
-import { homeCounts, homeRows } from "./radar/types";
+import { freshCount, homeCounts, homeRows } from "./radar/types";
 import { STARTER_CREDITS, contactInfo, todayCounts } from "./table";
 import { emailEnabled } from "./email";
 import { packCompany, type TodayView } from "./viewWire";
@@ -40,12 +40,14 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
   // number beside "Crystal Ball" is the number its page heading shows (messaging audit M14).
   const ranged = r.ready ? await radarView(token, null, new Date(nowMs).toISOString(), "auto") : null;
   const listed = ranged ? ranged.rows.length : 0;
+  // Of those, the ones new this week (freshCount): the nav badge and the trial card count only these.
+  const fresh = ranged ? freshCount(ranged.rows, ranged.today) : 0;
   const total = !r.rows.length ? listed : 0;
   const out: TodayView = {
     me,
     ...(me.plan ? { plan: me.plan } : {}),
     freeCompany: !!me.freeCompany,
-    radar: { day: r.day, fn: r.function, rows, newCount: r.rows.length, predicted: hc.predicted, hiring: hc.hiring, ...(total ? { total } : {}), ...(ranged ? { listed } : {}), on: r.on, ready: r.ready },
+    radar: { day: r.day, fn: r.function, rows, newCount: r.rows.length, predicted: hc.predicted, hiring: hc.hiring, ...(total ? { total } : {}), ...(ranged ? { listed, fresh } : {}), on: r.on, ready: r.ready },
     moves: { ...mv.wire, list: [] },
     ...(sinceIso && counts
       ? { since: { radar: r.days.filter((d) => d.day >= sinceIso.slice(0, 10)).reduce((n, d) => n + d.companies, 0), roles: counts.roles, follows: counts.follows, sinceIso } }

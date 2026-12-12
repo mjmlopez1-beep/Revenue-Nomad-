@@ -42,7 +42,7 @@ import { RouteMove } from "./network/Ways";
 import { KnownMoves, useKnownMoves } from "./network/KnownMoves";
 import { ProWelcome, TrialSummaryCard } from "./Billing";
 import { Scene } from "../ui/fractions/lazy";
-import { crystalLine, sinceWords, showMeDue } from "./todayModel";
+import { crystalFresh, crystalLine, sinceWords, showMeDue } from "./todayModel";
 import { plural } from "./hooks";
 import { useUi } from "./ui";
 import { usePipeline } from "./pipelineStore";
@@ -153,7 +153,7 @@ export function Home2(p: Home2Props) {
 
 
       <TrialSummaryCard plan={me.plan} />
-      {p.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={dayN} radar={p.radar} onSeen={p.onTrialStartSeen} /> : null}
+      {p.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={crystalFresh(data).fresh} held={crystalFresh(data).held} radar={p.radar} onSeen={p.onTrialStartSeen} /> : null}
       {p.trialEnded ? <TrialEnded onSeePro={p.onSeePro} onSeen={p.onTrialSeen} art={<Scene kind="trialEnding" square pro on="mint" className="td-trial-art" />} /> : null}
       {p.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={p.onProSeen} /> : null}
 

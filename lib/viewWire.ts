@@ -44,6 +44,8 @@ export interface TodayView {
     total?: number;
     /** How many companies Crystal Ball's page lists in its default range (GET ?radar=1&range=auto): its nav count. */
     listed?: number;
+    /** Of `listed`, the companies new this week (lib/radar/types.ts freshCount): the nav badge and the trial card. */
+    fresh?: number;
     /** The radar is on, and has the function and profile it needs (RadarView.on and ready). Empty rows and not ready: Today falls back to the table. */
     on: boolean;
     ready: boolean;

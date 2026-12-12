@@ -188,6 +188,8 @@ run crystal-day1 npx tsx scripts/test-crystal-day1.mts
 # estimate, warm paths at locked companies named as the plan describes them with one action, the contributor's seat form,
 # Add what you know on a phone, a confirmation that earns nothing saying so, and a seat starting in the member's function.
 run persona-fixes npx tsx scripts/test-persona-fixes.mts
+# One number per label on every surface (scripts/test-fitnumbers.mts, data audit 2026-12-12): fit and hiring in your function now from Home, onboarding, the connector, Target Companies and Hiring now, in one wording; fit your ideal client one count; Close to your ideal client apart; Crystal Ball's badge and trial card count only what is new this week; Warm Paths' badge follows the page's map; Posted for a role's date; Connections counted once every source answered; the example warm path marked Example. In process, made-up seed.
+run fitnumbers npx tsx scripts/test-fitnumbers.mts
 # Phase 3a (scripts/test-phase3a.mts): Home leads with a first move (the best company, its note drafted, one next tap; honest
 # when none fits), next moves on open deals from real proposal events, Free's banner with the member's own numbers, an
 # opened company kept in place and shown again, and the first note, reply and win marked once. In process, made-up seed.

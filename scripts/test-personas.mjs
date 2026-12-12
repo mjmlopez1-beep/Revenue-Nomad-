@@ -458,7 +458,7 @@ async function personaFree(r, device) {
   await r.shot("onboarding setup");
   // The preview's one line (app/onboard/audit.ts previewLine): "3 companies that fit are hiring for Marketing now. Crystal Ball
   // lists them today.", or "14 companies fit. None is hiring for Marketing right now; ..." with the nearest set.
-  const hiringSaid = /(\d+|1) compan(?:y|ies) that fits? (?:is|are) hiring/.exec(setup);
+  const hiringSaid = /(\d+|1) compan(?:y|ies) that fits?(?: your ideal client)? (?:is|are) hiring/.exec(setup);
   const noneSaid = /None is hiring/.test(setup);
   const promised = { match: Number(/(\d+) companies fit/.exec(setup)?.[1] ?? NaN), hiring: hiringSaid ? Number(hiringSaid[1]) : noneSaid ? 0 : NaN };
   r.step(Number.isNaN(promised.hiring) ? "the setup's preview gives no hiring count" : `the setup promises ${promised.hiring} ${promised.hiring === 1 ? "company" : "companies"} hiring in the member's function${Number.isNaN(promised.match) ? "" : ` (${promised.match} fit)`}`);
@@ -544,12 +544,24 @@ async function personaFree(r, device) {
   else free.step(`Free's banner: "${fbar.slice(0, 180)}"`);
   const before = await creditsOf(free.token);
   await free.nav(device === "iphone" ? "Targets" : "Target Companies", "/?p=table");
-  await free.tap(q.getByRole("button", { name: /^Open for 2 credits: / }), "Open for 2 credits");
-  const dlg = q.getByRole("dialog").filter({ hasText: /for 2 credits\?/ });
-  const dtext = (await dlg.innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
-  if (!/Open this company for 2 credits\?/.test(dtext) || !/\d+ credits? left after/.test(dtext)) free.promise("the confirm doesn't say what opening costs", dtext);
-  await free.shot("spend 2 credits");
-  await free.tap(dlg.getByRole("button", { name: /^(Open ·|Open for )/ }), "Open · 2 credits");
+  // A locked company outside the ideal client opens through its confirm; one that fits it offers the pair on Free
+  // (LockedPair.tsx: Open for 2 credits or Pro, the balance and the undo said before the spend). Since the data audit
+  // (2026-12-12) Opportunities lists only companies that fit, so the pair is the usual way here; either must say the cost.
+  const direct = await free.tap(q.getByRole("button", { name: /^Open for 2 credits: / }), "Open for 2 credits", { optional: true, wait: 4000 });
+  if (direct) {
+    const dlg = q.getByRole("dialog").filter({ hasText: /for 2 credits\?/ });
+    const dtext = (await dlg.innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+    if (!/Open this company for 2 credits\?/.test(dtext) || !/\d+ credits? left after/.test(dtext)) free.promise("the confirm doesn't say what opening costs", dtext);
+    await free.shot("spend 2 credits");
+    await free.tap(dlg.getByRole("button", { name: /^(Open ·|Open for )/ }), "Open · 2 credits");
+  } else {
+    await free.tap(q.locator("main [data-co-act='open'] button").filter({ hasText: /^Open for 2 credits$/ }), "Open for 2 credits (the pair)");
+    const pair = q.locator("[data-locked-pair]").first();
+    const ptext = (await pair.innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
+    if (!/Open for 2 credits/.test(ptext) || !/You have \d+ credits\. Undo/.test(ptext)) free.promise("the pair doesn't say what opening costs", ptext);
+    await free.shot("spend 2 credits");
+    await free.tap(pair.getByRole("button", { name: /^Open for 2 credits$/ }), "Open · 2 credits");
+  }
   await q.waitForTimeout(1500);
   const afterOpen = await creditsOf(free.token);
   if (afterOpen !== before - 2) free.promise(`opening a company cost ${before - afterOpen} credits, not 2`, { before, afterOpen });

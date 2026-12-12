@@ -12,10 +12,10 @@ import { PageShell } from "./frames";
 import { greetingAt, localHour } from "@/lib/localDay";
 import { memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useState } from "react";
-import { hiringOf } from "@/lib/countRules";
+import { hiringLine, hiringOf } from "@/lib/countRules";
 import { buildMove, type MovesWire } from "@/lib/moves";
 import { DealMoves, FirstMove, Firsts, FreeToday, leadMove, useDealMoves } from "./HomeMoves";
-import { FEATURE_NAME } from "@/lib/radar/types";
+import { FEATURE_NAME, heldWords } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
@@ -39,7 +39,7 @@ import { AfterTrialCard } from "./AfterTrial";
 import { ConfirmQueueCard } from "./ConfirmQueue";
 import { Chip, CoLogo, FitRing, SummaryBand, ownClick } from "./parts";
 import { coFacts, coTitle, fit7, numWord, plural, predicted, readyPath } from "./model";
-import { crystalButton, sinceWords } from "../todayModel";
+import { crystalButton, crystalFresh, sinceWords } from "../todayModel";
 import { FinishSetup } from "./FinishSetup";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
@@ -112,15 +112,18 @@ export function Ui3Home() {
   const ball = useMemo(() => predicted(data?.rows ?? []).map((row) => ({ row, i: c.byId.get(row.id) })).filter((x): x is { row: RadarRow; i: CoInfo } => !!x.i).slice(0, 3), [data, c.byId]);
   // Free: a click on a locked company spends the one free open of the day, so the row says so.
   const freeOpen = crystalButton(me);
-  // One number with the nav's badge: Crystal Ball's companies new since the last visit (TodayData.newCount, TradingPost radarN).
-  const newN = data?.newCount ?? 0;
+  // One number with the nav's badge: Crystal Ball's companies new this week (TodayData.fresh, TradingPost radarN), and what
+  // it holds from before when none is new (crystalFresh).
+  const { fresh: newN, held: heldN } = crystalFresh(data);
   // Home's one count (lib/radar/types.ts homeCounts): the heading and the Crystal Ball card read the same rows, so the
   // heading never says companies may need you while the card says nothing is new. A posted role is Hiring now.
   const earlyN = data?.predicted ?? 0;
-  // Companies hiring, the one count (lib/countRules.ts hiringOf): Target Companies, My Network and the connector say the same.
-  const hiringN = useMemo(() => hiringOf(c.infos, me), [c.infos, me]).companies;
+  // Fit and hiring in the member's function now, the one count (lib/countRules.ts hiringOf): onboarding, Target Companies,
+  // Hiring now and the connector say the same number in the same words (hiringLine).
+  const hiring = useMemo(() => hiringOf(c.infos, me), [c.infos, me]);
+  const hiringN = hiring.companies;
   const nfn = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
-  const hiringWords = (n: number) => `${numWord(n)} ${n === 1 ? "company is" : "companies are"} hiring${nfn ? ` for ${nfn}` : ""} now`;
+  const hiringWords = (n: number) => hiringLine({ ...hiring, companies: n }, numWord);
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
 
   /* your next move: the warm path to a company that needs the member most (data.ts warmList: the nav's and Warm Paths' one list) */
@@ -188,8 +191,8 @@ export function Ui3Home() {
       ? `${numWord(earlyN)} ${earlyN === 1 ? "company" : "companies"} may need you soon`
       : hiringN > 0
         ? hiringWords(hiringN)
-        : newN === 0 && (data?.total ?? 0) > 0
-          ? `Your ${FEATURE_NAME} holds ${plural(data!.total, "company", "companies")}`
+        : newN === 0 && heldN > 0
+          ? `Your ${FEATURE_NAME} holds ${heldWords(heldN)}`
           : null,
     ready ? `a warm path to ${ready.name} is ready` : null,
   ].filter(Boolean);
@@ -265,7 +268,7 @@ export function Ui3Home() {
         <Firsts me={me} pipe={pipe} />
 
         <TrialSummaryCard plan={me.plan} />
-        {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted m days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={data?.total || newN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
+        {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted m days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={newN} held={heldN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         {hp.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={hp.onProSeen} /> : null}
 
@@ -331,8 +334,8 @@ export function Ui3Home() {
                       ? "Reading your Crystal Ball."
                       : hiringN > 0
                         ? `No early signals this week.`
-                        : newN === 0 && (data?.total ?? 0) > 0
-                          ? `Nothing new this week. ${plural(data!.total, "company", "companies")} from before.`
+                        : newN === 0 && heldN > 0
+                          ? `Nothing new this week. ${heldWords(heldN).replace(/^./, (x) => x.toUpperCase())}.`
                           : "Nothing new this week."}
                   </p>
                   {hiringN > 0 && !ball.length ? (
@@ -503,7 +506,7 @@ export function Ui3Home() {
                     <Num n={opps.length} className="m-bignum" style={{ color: "var(--m-co-ink)" }} />
                     <span>{opps.length === 1 ? "company to talk to" : "companies to talk to"}</span>
                   </button>
-                  <button type="button" onClick={() => c.openPage("warm")} aria-label={warm ? `${fullCount(warmN)} ${warmN === 1 ? "company that fits you, with a warm way in" : "companies that fit you, with a warm way in"}` : "Companies that fit you, with a warm way in"}>
+                  <button type="button" onClick={() => c.openPage("warm")} aria-label={warm ? `${fullCount(warmN)} ${warmN === 1 ? "company with a warm way in" : "companies with a warm way in"}` : "Companies with a warm way in"}>
                     {warm ? <Num n={warmN} className="m-bignum" style={{ color: "var(--m-am-ink)" }} /> : <span className="m-bignum">·</span>}
                     <span>{warmN === 1 ? "warm way in" : "warm ways in"}</span>
                   </button>

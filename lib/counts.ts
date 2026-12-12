@@ -32,7 +32,7 @@ export async function warmPaths(member: Member, nowMs = Date.now()): Promise<War
 /** Companies hiring in the member's function now, with their open roles counted apart. */
 export async function companiesHiring(member: Member, mv?: MemberView): Promise<HiringCount> {
   const v = mv ?? (await memberView(member));
-  return hiringOf(v.infos, { function: v.view.me?.function ?? null, ui3Hidden: v.view.me?.ui3Hidden ?? null });
+  return hiringOf(v.infos, { function: v.view.me?.function ?? null, icp: v.view.me?.icp ?? null, ui3Hidden: v.view.me?.ui3Hidden ?? null });
 }
 
 /** Seat records on file in the member's table. */

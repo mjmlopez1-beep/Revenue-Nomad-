@@ -102,7 +102,7 @@ console.log("\n4. Crystal Ball's one scale");
   // "Strong" stays a relationship word (app/ui/system.tsx Strength) and a signal's internal weight; never a likelihood shown.
   for (const f of ["lib/radar/format.ts", "app/post/ui3/signalWords.ts"]) check(`${f}: no "Strong", "Building" or "Early" as a likelihood word`, !/["'`](Strong|Building|Early)["'`]/.test(src(f)));
   check("Crystal Ball's signal chip says the band's word (High / Medium / Low)", /\{x\.band \? STRENGTH_WORD\[x\.band\] : x\.weight\}/.test(src("app/post/crystal/CrystalBall.tsx")));
-  check("the nav count is the page's own count (the default range's rows)", /radarN: radarListed \?\?/.test(src("app/post/TradingPost.tsx")) && /listed = ranged \? ranged\.rows\.length/.test(src("lib/today.ts")));
+  check("the nav count is the page's own count (the default range's companies new this week)", /radarN: \(radarListed \?\? today\.data\?\.fresh\) \|\| null/.test(src("app/post/TradingPost.tsx")) && /fresh = ranged \? freshCount\(ranged\.rows/.test(src("lib/today.ts")) && /setRadarListed\(freshCount\(/.test(src("app/post/Radar.tsx")));
 }
 
 console.log("\n6. Empty states that agree with themselves");

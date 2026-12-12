@@ -151,6 +151,7 @@
 .ui3[data-skin="merlin"] .u3p .wp-g-lab.top { left: 83%; }
 .ui3[data-skin="merlin"] .u3p .wp-g-b { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 24px; max-width: 560px; }
 .ui3[data-skin="merlin"] .u3p .wp-g-b .m-sub { font-size: var(--m-fs-16); color: var(--m-ink-2); }
+.ui3[data-skin="merlin"] .u3p .wp-g-b .m-btn { max-width: 100%; white-space: normal; text-align: center; height: auto; min-height: 44px; }
 /* Network's empty-state tree sits inside its own box. */
 .ui3[data-skin="merlin"] .nw-empty-art:has(.u3-gart-tree) { position: relative; overflow: hidden; min-height: 160px; border-radius: 14px; }
 /* Warm Paths' arches span the card edge to edge (cover, cropped top and bottom) and fade into it below. */

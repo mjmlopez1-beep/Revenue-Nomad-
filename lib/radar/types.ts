@@ -310,6 +310,17 @@ export function sigIsNew(g: { at?: string | null; seen?: string | null }, today:
   const a = sigAge(g, today);
   return a !== null && a >= 0 && a < SIG_NEW_DAYS;
 }
+/**
+ * Crystal Ball's companies new this week (data audit 2026-12-12: the nav badge read 3 and the trial card "has found 3"
+ * while every signal was from last month and the page said "New this week 0"): a company with a signal sigIsNew. The one
+ * count the page's New this week tab, the nav badge and Home's trial card say.
+ */
+export const freshCount = (rows: readonly { sigs?: readonly { at?: string | null; seen?: string | null }[] }[], today: string) => rows.filter((r) => (r.sigs ?? []).some((g) => sigIsNew(g, today))).length;
+/**
+ * The trial card's and Home's words for what Crystal Ball holds when none of it is new this week: "3 from the last month".
+ * Never "found 3" for old companies.
+ */
+export const heldWords = (n: number) => `${n === 1 ? "1 company" : `${n.toLocaleString("en-US")} companies`} from the last month`;
 /** First-seen days are kept by the signal's key, a still-true state under the event it stands for ("still:gap:…" as "gap:…"). */
 export const seenKey = (k: string) => k.replace(/^still:/, "");
 /**

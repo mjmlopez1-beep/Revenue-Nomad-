@@ -24,7 +24,21 @@ export const loadGrowNote = (q: { who?: string; email?: string; name?: string; c
   get<GrowNote>({ grow: "note", ...(q.who ? { who: q.who } : {}), ...(q.cand ? { cand: q.cand } : {}), ...(q.email ? { email: q.email } : {}), ...(q.name ? { name: q.name } : {}) }, "Your invite didn't load. Try again.");
 
 export const loadKnownInvite = () => get<KnownInvite>({ grow: "known" }, "The fractionals you know didn't load. Try again.");
-export const loadGrowMap = () => get<MapView>({ grow: "map" }, "Your map didn't load. Try again.");
+/**
+ * Warm Paths' count as its page last read it (the map's counts.paths): the sidebar badge follows it, so the badge and the
+ * page body are one number from one read (data audit 2026-12-12: the badge read 1 while the page said "No warm paths yet").
+ */
+let mapPathsNow: number | null = null;
+const mapPathsSubs = new Set<() => void>();
+export const mapPaths = {
+  get: () => mapPathsNow,
+  sub: (f: () => void) => (mapPathsSubs.add(f), () => void mapPathsSubs.delete(f)),
+};
+export const loadGrowMap = () =>
+  get<MapView>({ grow: "map" }, "Your map didn't load. Try again.").then((r) => {
+    if (!("error" in r) && r.counts && mapPathsNow !== r.counts.paths) (mapPathsNow = r.counts.paths), mapPathsSubs.forEach((f) => f());
+    return r;
+  });
 export const loadGrowTile = () => get<{ counts: MapCounts; words: { head: string; why?: string; fr: string; paths: string; week: string | null; layers?: string | null; line: string } }>({ grow: "tile" }, "Your map didn't load.");
 export const loadGrowOffer = () => get<{ offer: boolean; n: number }>({ grow: "offer" }, "");
 

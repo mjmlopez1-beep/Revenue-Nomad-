@@ -78,7 +78,7 @@ import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestR
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import {
-  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf, NOT_GTM_DESPITE_WORDS,
+  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
@@ -12379,6 +12379,8 @@ const urlKey = (u: string) => u.toLowerCase().replace(/^https?:\/\//, "").replac
 function scanFunction(title: string, boardFn: unknown): string | null {
   const fromTitle = functionOf(title);
   const board = typeof boardFn === "string" && FUNCTIONS.includes(boardFn) ? boardFn : null;
+  // A board that files marketing work under Sales gives way to the title (data audit 2026-12-12: an SEO Specialist as Sales).
+  if (board === "Sales" && fromTitle === "Marketing" && MARKETING_WORK.test(` ${title.toLowerCase()} `)) return fromTitle;
   if (board && !((board === "Executive" || board === "Other") && fromTitle && fromTitle !== board)) return board;
   return fromTitle;
 }
@@ -12411,10 +12413,12 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     const role = read(t.engagementId, "role");
     // A fundraising, investor relations, billing or recruiting title the scan once filed under a GTM function takes its own.
     const misfiled = !!cur && isSystem(cur.by) && GTM_FUNCTIONS.includes(cur.value) && NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(` ${String(role?.value ?? "").toLowerCase()} `));
-    if (cur && !misfiled && (cur.value !== "Executive" || !isSystem(cur.by))) continue;
+    // Marketing work the scan once filed as Sales (an SEO Specialist, a content lead) takes Marketing.
+    const marketing = !!cur && isSystem(cur.by) && cur.value === "Sales" && MARKETING_WORK.test(` ${String(role?.value ?? "").toLowerCase()} `) && functionOf(role?.value) === "Marketing";
+    if (cur && !misfiled && !marketing && (cur.value !== "Executive" || !isSystem(cur.by))) continue;
     const fn = functionOf(role?.value);
     // A GTM title already read as its function (the view fills an empty one from the title): only the functions outside GTM were missing.
-    if (!fn || fn === "Executive" || GTM_FUNCTIONS.includes(fn)) continue;
+    if (!fn || fn === "Executive" || (GTM_FUNCTIONS.includes(fn) && !marketing)) continue;
     s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live" };
     delete s.verifications[k];
     changed++;

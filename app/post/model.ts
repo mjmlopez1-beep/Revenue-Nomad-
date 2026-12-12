@@ -6,7 +6,7 @@
  * locked (someone added it) or visible.
  */
 import type { Cell, CompanyRec, EngagementRec, Friendly, Icp, Me, PersonRec } from "@/lib/tableTypes";
-import { fitParts, icpIsBlank, type FitFacts } from "@/lib/idealClient";
+import { fitParts, icpIsBlank, nearIcp, type FitFacts } from "@/lib/idealClient";
 import {
   BUSINESS_MODELS, ENGAGEMENT_TYPES, FRACTIONAL_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES,
   RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, OWNERSHIP_TYPES, SOURCE_LABEL, type Entity,
@@ -2029,9 +2029,11 @@ export function splitByFn(rows: Row[], fn: string | null): { mine: Row[]; others
  *   fit                the same with the ideal client applied, whether its filter is on or not
  *                      (equal to `everyone` for a member with no ideal client)
  *   everyone           the same with the ideal client lifted
- *   lifted             the ideal client is on and none of the member's own function fits it, so
- *                      their function's view lists all of its roles (`everyone.mine`) and says so
- *   listedMine         what the member's function's view lists: `mine`, or `everyone.mine` lifted
+ *   close              the member's function's roles outside the ideal client (its filter on) at companies close
+ *                      to it (lib/idealClient.ts nearIcp): Hiring now's own group under the fits, never mixed in
+ *   lifted             always false (data audit 2026-12-12): the ideal client is never lifted out of Hiring now;
+ *                      what is near it shows apart as `close`, under its own heading
+ *   listedMine         what the member's function's view lists: `mine`
  * `open`: the rows already filtered with `f` (a caller that has them), so they are not worked out twice.
  */
 export interface HireCounts {
@@ -2042,6 +2044,7 @@ export interface HireCounts {
   mine: Row[];
   fit: { all: Row[]; mine: Row[] };
   everyone: { all: Row[]; mine: Row[] };
+  close: Row[];
   lifted: boolean;
   listedMine: Row[];
 }
@@ -2063,7 +2066,9 @@ export function hireCounts(rows: Row[], f: Filters, me: Me, o: { q?: string; ope
     }
     return everyone;
   };
-  const lifted = !!fn && icpOn && !q.trim() && mine.length === 0 && every().mine.length > 0;
+  // The ideal client is never lifted (data audit 2026-12-12: a 1,001+ firm in another industry read as "hiring for Sales").
+  const lifted = false;
+  let close: Row[] | null = icpOn ? null : [];
   return {
     fn,
     icpOn,
@@ -2079,8 +2084,15 @@ export function hireCounts(rows: Row[], f: Filters, me: Me, o: { q?: string; ope
     get everyone() {
       return every();
     },
+    get close() {
+      if (!close) {
+        const inFit = new Set(all.map((r) => r.key));
+        close = every().mine.filter((r) => !inFit.has(r.key) && nearIcp(me.icp, coFitFacts(r.i.c)));
+      }
+      return close;
+    },
     lifted,
-    listedMine: lifted ? every().mine : mine,
+    listedMine: mine,
   };
 }
 

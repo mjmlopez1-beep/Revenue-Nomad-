@@ -246,6 +246,8 @@ async function main() {
   check("plain words: no exclamation marks in what the page says", ![H.footWords({ view: "pitched", shown: 0, total: 4, mine: 3, myFn: "Sales", filtered: false, pitched: 0 }).text, H.alertTitle("mine", "Sales", f0), fCp.why, fLl.why].some((s) => s.includes("!")));
 
   const { readFileSync } = await import("node:fs");
+  const IC = await import("../lib/idealClient.ts");
+  check("the foot over no open role at all says none, never 'every open role is in Sales'", H.footWords({ view: "mine", shown: 0, total: 0, mine: 0, myFn: "Sales", filtered: false, pitched: 0, icpOn: true }).text === "No company that fits your ideal client has an open Sales role right now.");
   /* ----- one number set: Hiring now's views, the sidebar and the first screen count the same roles (model.ts hireCounts) ----- */
   {
     const infos = [northwind, cedar, halcyon, larkspur];
@@ -257,19 +259,29 @@ async function main() {
     check("counts: Sales with the ideal client on lists its 2 roles there, not lifted", hs.icpOn && hs.mine.length === 2 && !hs.lifted && hs.listedMine.length === 2, { mine: hs.mine.length, lifted: hs.lifted });
     check("counts: the member's function is a part of every function, and both of everyone", hs.mine.every((r) => hs.all.includes(r)) && hs.all.every((r) => hs.everyone.all.includes(r)) && hs.everyone.mine.length === 3 && hs.everyone.all.length === 4);
     check("counts: what fits the ideal client is the same whether its filter is on or off", M.hireCounts(rowsE, fOff as never, me).fit.all.length === hs.all.length && M.hireCounts(rowsE, fOff as never, me).everyone.all.length === hs.everyone.all.length);
-    // RevOps: its only open role is outside the ideal client, so its view lists it with the ideal client lifted, and says so.
+    // RevOps: its only open role is outside the ideal client (another industry, another size). The ideal client is never
+    // lifted (data audit 2026-12-12): its view lists none, and the role is not close enough for the close group either.
     const rev = { ...me, function: "RevOps" } as unknown as Me;
     const hr = M.hireCounts(rowsE, fIcp as never, rev);
-    check("counts: none of the function fits, so its view is lifted and lists every role of it", hr.lifted && hr.mine.length === 0 && hr.listedMine.length === 1 && H.listedCount(hr) === 1);
+    check("counts: none of the function fits, so its view lists none (never every role of it, lifted)", !hr.lifted && hr.mine.length === 0 && hr.listedMine.length === 0 && H.listedCount(hr) === 0);
+    check("…and a role at a company in another industry and size is not close to the ideal client", hr.close.length === 0 && hr.everyone.mine.length === 1);
     check("…and every function stays the ideal client's 2 roles, said as such", hr.all.length === 2 && H.rolesWords(hr.all.length, { view: "all", myFn: "RevOps", icpOn: hr.icpOn, lifted: false }) === "2 open roles in your ideal client");
-    check("…the lifted count says it is outside the ideal client, so 1 RevOps role beside 2 in all never reads as a contradiction", H.rolesWords(hr.listedMine.length, { view: "mine", myFn: "RevOps", icpOn: hr.icpOn, lifted: hr.lifted }) === "1 open RevOps role, none in your ideal client");
+    // Sales at Larkspur (EdTech, 11-50) is outside a Health Care, 51-200 ideal client; at a Health Care company of 11-50 it is close.
+    {
+      const near = { ...larkspur, c: { ...larkspur.c, cells: { ...larkspur.c.cells, industry: { s: "value", v: "Health Care", ver: 0 } } } };
+      const hn = M.hireCounts(M.rowsFor("engagements", [northwind, cedar, near] as never), fIcp as never, me);
+      check("close: a Sales role at a Health Care company one size band below the ideal client is in the close group, not the list", hn.close.length === 1 && hn.close[0].i.c.id === "c_ll" && !hn.mine.some((r) => r.i.c.id === "c_ll"), { close: hn.close.map((r) => r.i.c.id), mine: hn.mine.map((r) => r.i.c.id) });
+      check("close: the EdTech company is not close (another industry)", hs.close.length === 0, hs.close.map((r) => r.i.c.id));
+      check("close: a company with no fact on file yet is close (nothing says it is outside), never in the fit list", IC.nearIcp({ industries: ["Health Care"], employees: ["51-200"], revenue: [], countries: [] } as never, { industries: [], employees: [], revenue: [], countries: [] } as never) === true);
+      check("close: the group says what it is and that it is not counted above", H.closeWords(1, "Sales") === "1 open Sales role at companies one step outside your ideal client: a size next to yours, or a fact not on file yet. Not counted above.");
+    }
     /* QA audit FUNC-6: each view applies its own scope first, then the quick filters. A tab's count is its own list,
        the same whichever tab is open; with a filter on, the rows are a part of that list and every row has the tab's property. */
     {
       const views = ["mine", "all", "pitched", "closed"] as const;
       const chipsOf = ["fresh", "rate", "path", "icp"] as const;
       const pitchedRow = (r: { i: { c: { id: string } } }) => r.i.c.id === (northwind as { c: { id: string } }).c.id;
-      for (const [who, m, h] of [["Sales", me, hs], ["RevOps (lifted)", rev, hr]] as const) {
+      for (const [who, m, h] of [["Sales", me, hs], ["RevOps (none fits)", rev, hr]] as const) {
         const closedRows = H.closedLately(rowsE as never);
         const pitchedN = h.all.filter(pitchedRow as never).length;
         const tabs = H.viewCounts(h, { fitOnly: false, pitched: pitchedN, closed: closedRows.length });
@@ -299,15 +311,15 @@ async function main() {
       check("FUNC-6: the page's view tabs read viewCounts, never the open view", /const viewN = \(v: HireView\) => tabN\[v\];/.test(pageSrc) && /const tabN = viewCounts\(hc,/.test(pageSrc) && !/view === "mine" \? listedMine : open\.length/.test(pageSrc));
       check("FUNC-6: with a quick filter on, the bottom tabs say a part of their own count", H.partOf(3, 17) === "3 of 17" && /ofWords\(rows\.length, openN\)/.test(pageSrc));
       check("FUNC-6: an empty list caused by a quick filter says how many it hides and offers to clear it, on Closed too", /None of the 4 roles that closed in the last 30 days match these filters\./.test(H.emptyWords({ view: "closed", myFn: "Sales", filtered: true, all: 4 })) && H.emptyWords({ view: "closed", myFn: "Sales", filtered: false, all: 0 }) === "No role closed in the last 30 days." && /Clear them to see all 17/.test(H.emptyWords({ view: "mine", myFn: "Sales", filtered: true, all: 17 })) && /chips\.size > 0 && base\.length > 0 \?/.test(pageSrc) && !/view !== "closed" && \(\s*<button[^>]*>\s*Clear filters/.test(pageSrc));
-      check("FUNC-6: the lifted function's tab and All functions count different things, and the second says which", /liftOn && hc\.icpOn \? "All functions, in your ideal client" : "All functions"/.test(pageSrc));
+      check("the close group is its own section under the list, with its own heading, on wide screens and phones", (pageSrc.match(/data-close-group=\{closeRows\.length\}/g) ?? []).length === 2 && /Close to your ideal client/.test(pageSrc) && /hc\.close/.test(pageSrc));
     }
     const P2 = await import("../app/post/place");
     const place = (m: Me) => ({ t: "engagements" as const, v: "hiring" as const, s: null, f: fIcp as never, q: "", c: null, p: null, all: false, sig: null, home: false });
     const side = (m: Me) => P2.placeRows(infos as never, m, place(m) as never, new Set()).length;
     check("the sidebar's Hiring now count is the page's own view count (Sales)", side(me) === H.listedCount(hs), { side: side(me), page: H.listedCount(hs) });
-    check("the sidebar's Hiring now count is the page's own view count (RevOps, lifted)", side(rev) === H.listedCount(hr), { side: side(rev), page: H.listedCount(hr) });
+    check("the sidebar's Hiring now count is the page's own view count (RevOps, none fits)", side(rev) === H.listedCount(hr), { side: side(rev), page: H.listedCount(hr) });
     const first = P2.listAt(infos as never, { ...rev, benchRates: [], savedViews: [] } as unknown as Me, place(rev) as never, new Set()).first;
-    check("the first screen counts the same list (lifted)", first.n === H.listedCount(hr), first.n);
+    check("the first screen counts the same list (none fits)", first.n === H.listedCount(hr), first.n);
     const src = readFileSync(new URL("../app/post/hiring/HiringNow.tsx", import.meta.url), "utf8");
     check("the page reads its counts from hireCounts, and its status says what it counts", /hireCounts\(all, t\.filters, me\)/.test(src) && /of \$\{words\(base\.length\)\}/.test(src) && !/roles · \$\{n\(rows\.filter/.test(src));
     check("the foot says when the other functions' count is the ideal client's", H.footWords({ view: "mine", shown: 1, total: 2, mine: 0, myFn: "RevOps", filtered: false, pitched: 0, icpOn: true }).text.startsWith("2 more open roles in other functions in your ideal client"));

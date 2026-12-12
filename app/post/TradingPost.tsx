@@ -3251,7 +3251,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     hiringN: hiringNav,
     hiringHot,
     // One count with the page: the companies Crystal Ball's page lists in its default range (its heading's number).
-    radarN: radarListed ?? (today.data ? (today.data.listed ?? (today.data.newCount || today.data.total)) || null : null),
+    // New this week only (lib/radar/types.ts freshCount): never a count of month-old signals.
+    radarN: (radarListed ?? today.data?.fresh) || null,
     // The new look's rail counts the open deals as Pipeline's board and Home's funnel do: Target included.
     pipelineN: pipe && pipelineOpen !== null ? pipelineOpen + pipe.counts.reach : pipelineOpen,
     proposalsN: liveProposals,

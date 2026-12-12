@@ -15,7 +15,8 @@
  *   Ui3MobileTop, Ui3TabBar, Ui3More   phones and tablets.
  */
 import { keepCount, lastCount, shownCount } from "../lastCounts";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { mapPaths } from "../growStore";
 import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
 import type { Crumb } from "../shell/Header";
@@ -136,13 +137,15 @@ function useCounts() {
   const warm = useWarmShared();
   const paths = usePaths();
   const pipe = usePipeline(true);
+  const mapN = useSyncExternalStore(mapPaths.sub, mapPaths.get, () => null);
   const warmReady = !!warm.data || warm.off || warm.failed;
   const targetsReady = !t.loading && paths.ready && warmReady && (!!pipe.view || pipe.failed);
   const next = {
     companies: holdCount(held.companies, targetsReady, t.opps.length),
     // The one warm-paths number in layers (rel21): the same your map, Home's tile, the weekly email and the bell show
     // (lib/paths/layers.ts, over GET /api/paths' `warm`). Counts only, never a locked company's name.
-    warm: holdCount(held.warm, paths.ready, warmPathsTotal(paths.view)),
+    // Once Warm Paths' page has read its map, its own count (growStore mapPaths): the badge and the page body never disagree.
+    warm: holdCount(held.warm, paths.ready, mapN ?? warmPathsTotal(paths.view)),
   };
   useEffect(() => {
     held = next;

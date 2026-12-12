@@ -3,6 +3,7 @@
  * them with no browser: which answer to GET ?today=1 is the small one, the Crystal Ball's companies
  * since the last visit, the roles opened since, and "Since Tuesday".
  */
+import { heldWords } from "@/lib/radar/types";
 import { trialEnd } from "@/lib/trialEnd";
 import type { Me, PlanView } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
@@ -18,7 +19,7 @@ export interface TodayAnswer {
   me: Me;
   plan?: PlanView;
   freeCompany?: boolean;
-  radar: { day: string; fn: string | null; rows: RadarRow[]; newCount: number; predicted?: number; hiring?: number; total?: number; listed?: number; ready?: boolean };
+  radar: { day: string; fn: string | null; rows: RadarRow[]; newCount: number; predicted?: number; hiring?: number; total?: number; listed?: number; fresh?: number; ready?: boolean };
   /** Your three moves today (lib/moves.ts). Left out by a server from before them. */
   moves?: MovesWire;
   since?: { radar: number; roles: number; follows: number; sinceIso: string };
@@ -39,6 +40,8 @@ export interface TodayData {
   total: number;
   /** Crystal Ball's page count in its default range (TodayView radar.listed): the nav's number. Null when not known. */
   listed?: number | null;
+  /** Of `listed`, the companies new this week (TodayView radar.fresh). Null when not known. */
+  fresh?: number | null;
   since: { radar: number; roles: number; follows: number; sinceIso: string } | null;
   from: "today" | "radar";
   /** Today's moves as the server picked them. Null from a server without them: Home makes them of the top rows, with no way in from a network. */
@@ -158,11 +161,26 @@ export function roleTermsLine(cells: Record<string, { s: string; v?: unknown } |
  * `crystal` the companies in the member's Crystal Ball, said in its own sentence so the two numbers
  * never read as one. The plans' full sentence (OPENS_RULE) stays under the plans.
  */
-export function trialCardLine(daysLeft: number | null, opens: { left: number; of: number } | null | undefined, crystal = 0, endLine?: string | null): string {
+/**
+ * Crystal Ball's two honest numbers for the nav badge and the trial card (data audit 2026-12-12): `fresh`, the companies
+ * new this week (TodayView radar.fresh), and `held`, everything in the page's default range when none of it is new, so
+ * the card says "holds 3 from the last month" rather than "has found 3".
+ */
+export function crystalFresh(d: Pick<TodayData, "fresh" | "listed" | "total"> | null | undefined): { fresh: number; held: number } {
+  const fresh = d?.fresh ?? 0;
+  return { fresh, held: fresh > 0 ? 0 : (d?.listed ?? d?.total ?? 0) };
+}
+export function trialCardLine(daysLeft: number | null, opens: { left: number; of: number } | null | undefined, crystal = 0, endLine?: string | null, held = 0): string {
   const days = daysLeft && daysLeft > 0 ? daysLeft : TRIAL_DAYS;
   const of = opens?.of ?? TRIAL_OPENS_DAILY;
   const left = opens ? (opens.left <= 0 ? ` You have identified today's ${of}. ${of} more tomorrow.` : opens.left < of ? ` ${opens.left} left today.` : "") : "";
-  const ball = crystal > 0 ? ` ${FEATURE_NAME} has found ${crystal === 1 ? "1 target company" : `${crystal.toLocaleString("en-US")} target companies`} for you.` : "";
+  // `crystal` counts only companies new this week (lib/radar/types.ts freshCount); older ones are said as what they are.
+  const ball =
+    crystal > 0
+      ? ` ${FEATURE_NAME} has found ${crystal === 1 ? "1 target company" : `${crystal.toLocaleString("en-US")} target companies`} for you this week.`
+      : held > 0
+        ? ` ${FEATURE_NAME} holds ${heldWords(held)}. None is new this week.`
+        : "";
   // Said once, plainly (the heading says the trial is on): days left only once some have passed.
   // With the trial's own end sentence (lib/trialEnd.ts trialEndLine), the one every screen says.
   const ends = days >= TRIAL_DAYS ? "" : endLine ? `${endLine} ` : days === 1 ? "It ends tomorrow. " : `${days} days left. `;

@@ -95,7 +95,7 @@ async function main() {
   check("the seed covers both: functions with open roles that fit, and functions with none", some >= 2 && none >= 1, { some, none });
   check("a role first seen on the 31st kept day (the made-up seed's roles) still shows: the day-one rows aren't lost between the ranges", some >= 2);
   const pvSome = A.previewLine({ match: 14, hiring: 3, view: { name: "x", n: 24 }, fn: "Marketing", outside: 2 }, 3);
-  check('onboarding promises only roles in the member\'s function: "3 companies that fit are hiring for Marketing now"', pvSome === "3 companies that fit are hiring for Marketing now. Crystal Ball lists them today.", pvSome);
+  check('onboarding promises only roles in the member\'s function: "3 companies that fit your ideal client are hiring for Marketing now"', pvSome === "3 companies that fit your ideal client are hiring for Marketing now. Crystal Ball lists them today.", pvSome);
   const pvNone = A.previewLine({ match: 14, hiring: 0, view: { name: "x", n: 24 }, fn: "Marketing", outside: 8 }, 3);
   check("none in the member's function: it says so, and offers the nearest set (roles outside the ideal client, in Hiring now)", /^14 companies fit\. None is hiring for Marketing right now/.test(pvNone) && / 8 companies outside your ideal client are hiring\. They are in Hiring now\.$/.test(pvNone), pvNone);
   // fix3 #9: one company read "1 company outside your ideal client is, in Hiring now."

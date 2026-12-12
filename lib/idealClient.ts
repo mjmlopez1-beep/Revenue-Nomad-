@@ -211,6 +211,34 @@ export function crystalFits(icp: Icp | null | undefined, facts: FitFacts): boole
   return parts.includes(true);
 }
 
+/** A band list's place for a value, read the same with a hyphen or an en dash ("51-200" is "51–200"). */
+const bandAt = (list: readonly string[], v: string) => {
+  const k = (x: string) => x.trim().toLowerCase().replace(/[-—]/g, "–").replace(/\s+/g, "");
+  return list.findIndex((x) => k(x) === k(v));
+};
+/** The company's size or revenue is one band next to a band the ideal client asks for. */
+function nextBand(list: readonly string[], want: readonly string[], have: readonly string[] | undefined): boolean {
+  const at = (have ?? []).map((h) => bandAt(list, h)).filter((n) => n >= 0);
+  const wanted = want.map((w) => bandAt(list, w)).filter((n) => n >= 0);
+  return at.some((h) => wanted.some((w) => Math.abs(h - w) === 1));
+}
+/**
+ * Close to the ideal client (Hiring now's own group under the fits, data audit 2026-12-12): not a fit (crystalFits), but
+ * nothing known is far off. The industry and country are the member's or not on file, and the size and revenue are the
+ * member's, not on file, or one band next to theirs. A 1,001+ company for a 51 to 200 ideal client is never close, and
+ * nor is another industry. A company with none of these facts on file yet is close: nothing says it is outside.
+ */
+export function nearIcp(icp: Icp | null | undefined, facts: FitFacts): boolean {
+  if (icpIsBlank(icp) || crystalFits(icp, facts)) return false;
+  const p = fitParts(icp, facts);
+  if (p.industries === false || p.countries === false) return false;
+  if (p.employees === false && !nextBand(RN_EMPLOYEES, icpList(icp, "employees"), facts.employees)) return false;
+  if (p.revenue === false && !nextBand(RN_REVENUE, icpList(icp, "revenue"), facts.revenue)) return false;
+  // Nothing known is far off. A company Merlin knows nothing about yet (a role just found at a company new to Merlin) is
+  // close too: hidden from the default view it would be lost, and the group says "a fact not on file yet".
+  return true;
+}
+
 /** A company as the day-one count reads it: its facts for the ideal client and the functions of its open roles. */
 export interface RoleCo {
   facts: FitFacts;

@@ -467,6 +467,23 @@ eq("domain: never the applicant tracking system's", companyDomain("Acme", { url:
 eq("domain: a careers page on the company's own site counts", companyDomain("Acme", { url: "https://careers.acme.co.uk/jobs/1?gh_jid=1" }), "acme.co.uk");
 eq("domain: a link to some other company does not count", companyDomain("Acme", { text: "We use https://www.bigcrm.example every day" }), null);
 eq("domain: a generic word shared with the name does not count", companyDomain("Global Health Solutions", { text: "Read more at https://health.com" }), null);
+// Search, content and growth marketing work is Marketing, never Sales (data audit 2026-12-12: an SEO Specialist filed as Sales).
+for (const [title, fn] of [
+  ["SEO Specialist", "Marketing"],
+  ["Fractional SEO Lead", "Marketing"],
+  ["Content Marketing Manager (Contract)", "Marketing"],
+  ["Fractional Head of Content", "Marketing"],
+  ["Fractional Growth Marketing Lead", "Marketing"],
+  ["Performance Marketing Manager (Fractional)", "Marketing"],
+  ["Fractional Copywriter", "Marketing"],
+  ["Social Media Manager (Contract)", "Marketing"],
+  ["Marketing Operations Lead", "RevOps"],
+  ["Fractional Head of Demand Gen", "Growth"],
+] as const) {
+  eq(`marketing work: ${title} reads as ${fn}`, functionOf(title), fn);
+  check(`  and the scan never files it as Sales`, screenJob(job({ title, description: salesy }), NOW).role?.function !== "Sales");
+}
+eq("a board that files an SEO role under Sales gives way to the title", roleFunction("SEO Specialist", { functions: ["GTM Leadership"] }, "Sales"), "Marketing");
 eq("domain: a trailing word like Labs can be left out", companyDomain("Acme Labs", { text: "Visit www.acme.com." }), "acme.com");
 eq("domain: an email at the company's domain counts", companyDomain("Northwind", { text: "Send a note to jobs@getnorthwind.com" }), "getnorthwind.com");
 eq("domain: none given", companyDomain("Northwind", { url: "https://weworkremotely.com/remote-jobs/northwind-cmo", text: "Fractional CMO" }), null);

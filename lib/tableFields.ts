@@ -646,6 +646,9 @@ export const NOT_GTM_DESPITE_WORDS: [RegExp, string][] = [
   [/\brecruit(?:er|ers|ing|ment)\b|\btalent sourc(?:er|ing)\b|\bsourcer\b/, "People"],
 ];
 
+/** Titles of marketing work (functionOf, and the scan when a board's label says Sales). */
+export const MARKETING_WORK = /\bseo\b|\bsem\b|search engine|\bppc\b|paid (?:search|social|media)|content (?:market\w*|strateg\w*|writ\w*|lead|manager|director|creator|specialist)|head of content|copywrit\w*|social media|growth market\w*|performance market\w*|email market\w*|lifecycle market\w*|digital market\w*/;
+
 /**
  * Best-guess function from a role title ("Fractional VP Sales" -> "Sales", "Fractional CFO" ->
  * "Finance"). GTM first, then the seats outside GTM (NON_GTM_RULES), then Executive.
@@ -666,6 +669,9 @@ export function functionOf(role: string | null | undefined): string | null {
     [/rev ?ops|revenue operations|sales operations|sales ops|marketing operations|gtm operations|operations analyst/, "RevOps"],
     [/enablement|training/, "Enablement"],
     [/product marketing|\bpmm\b/, "Product Marketing"],
+    // Marketing work whose title names no "marketing" word, or one a broader rule would catch first (data audit 2026-12-12:
+    // an SEO Specialist was filed as Sales). Search, content, copy, social and email work, and growth or performance marketing.
+    [MARKETING_WORK, "Marketing"],
     [/partner|alliances|channel|business development|\bbd\b|\bbdr\b/, "Partnerships"],
     [/customer success|\bcs\b|account management|client success|customer experience|\bcx\b|onboarding|support|renewals/, "Customer Success"],
     [/growth|demand gen|acquisition/, "Growth"],

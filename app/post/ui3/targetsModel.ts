@@ -6,10 +6,10 @@
  */
 import type { Me } from "@/lib/tableTypes";
 import type { WarmRow } from "@/lib/paths/types";
-import { hiringOf } from "@/lib/countRules";
+import { hiringNowTest, hiringOf } from "@/lib/countRules";
 import { ownCompanyIds } from "@/lib/matchRules";
 import { raisedWithin } from "@/lib/funding/types";
-import { icpFitCount, namedFn, type CoInfo } from "../model";
+import { icpFitCount, type CoInfo } from "../model";
 import { fit7, isGoodFit, isWarm, numWord, openRole, type Fit7, type OpenRole } from "./model";
 
 export interface TRow {
@@ -53,12 +53,13 @@ type MeLike = Me;
 
 /** The part of a row that comes from the company and the member alone (fit, role, own, hiring). */
 export function baseRows(infos: readonly CoInfo[], me: MeLike) {
-  const myFn = namedFn(me.function ?? null);
   const own = ownCompanyIds({ clients: me.clients, yours: infos.filter((i) => i.engs.some((e) => e.yours)).map((i) => i.c.id) });
   return infos.map((i) => {
     const role = openRole(i, me.function ?? null);
     const mine = own.has(i.c.id);
-    return { i, fit: fit7(i, me), role, own: mine, hire: !mine && !!role && (role.mine || !myFn) };
+    // Hiring for the member's expertise: the one test every "hiring now" count reads (lib/countRules.ts hiringNowTest), so
+    // the tile, the chip and Opportunities agree with Home and onboarding. Outside the ideal client is not "hiring for you".
+    return { i, fit: fit7(i, me), role, own: mine, hire: !mine && hiringNowTest(i, me) === "fit" };
   });
 }
 
@@ -211,7 +212,7 @@ export function targetsWords(a: TargetsAsk, x: { n: number; own: number; hasIcp:
   const { n, own } = x;
   const chip = a.qf ? QF_WORDS[a.qf] : null;
   // Every filter on, as a sentence says it of several companies.
-  const filters = [a.tile === "hiring" ? "are hiring for your expertise" : a.tile === "ideal" ? "fit your ideal client" : "", chip ? chip.are : "", a.q ? `match \u201c${a.q}\u201d` : ""].filter(Boolean);
+  const filters = [a.tile === "hiring" ? "are hiring for your expertise" : a.tile === "ideal" ? "match most of your ideal client" : "", chip ? chip.are : "", a.q ? `match \u201c${a.q}\u201d` : ""].filter(Boolean);
   const filtered = filters.length > 0;
   const join = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
   const tail = chip ? `, ${chip.l.toLowerCase()}` : "";
