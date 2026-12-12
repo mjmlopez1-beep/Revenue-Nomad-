@@ -269,6 +269,9 @@ async function main() {
   const t = await import("../lib/table");
   const W = await import("../lib/workflows");
   const WT = await import("../lib/workflows/types");
+  // The proposal steps are the top plan's, by its name (TIER_NAME.close: "Ultra" since Dec 12).
+  const TOP = (await import("../lib/billing/rules")).TIER_NAME.close;
+  const partOfTop = (x: string | null | undefined) => (x ?? "").toLowerCase().includes(`part of ${TOP.toLowerCase()}`);
   const C = await import("../lib/calls");
   const CT = await import("../lib/calls/types");
   const F = await import("../lib/calls/fathom");
@@ -307,7 +310,7 @@ async function main() {
   check("a locked company is never named in the prompt", /the company on the call/.test(CT.claudePrompt({ pack: "cp_x", deliverable: "deck", company: null, transcript: true })));
   check("the three recipes are there, each its own words", ["call-proposal", "call-followup", "call-claude"].every((k) => WT.RECIPES.some((r) => r.key === k && r.title?.startsWith("After a sales call"))));
   check("call steps fit only A call ends, and cost no credits", WT.CALL_STEPS.every((k) => WT.STEPS[k].fits.join() === "call" && !WT.STEPS[k].paid));
-  check("the plan gates: the proposal is Close, the follow-up email Pro and Close", WT.planHolds({ trigger: "call", steps: [{ key: "proposal" }, { key: "followup" }] }, { paid: true, proposals: false, evidence: false }).steps.proposal === "Part of Close" && !WT.planHolds({ trigger: "call", steps: [{ key: "followup" }] }, { paid: true, proposals: false, evidence: false }).steps.followup && WT.planHolds({ trigger: "call", steps: [{ key: "followup" }] }, { paid: false, proposals: false, evidence: false }).steps.followup === "Part of Pro");
+  check("the plan gates: the proposal is Close, the follow-up email Pro and Close", WT.planHolds({ trigger: "call", steps: [{ key: "proposal" }, { key: "followup" }] }, { paid: true, proposals: false, evidence: false }).steps.proposal === `Part of ${TOP}` && !WT.planHolds({ trigger: "call", steps: [{ key: "followup" }] }, { paid: true, proposals: false, evidence: false }).steps.followup && WT.planHolds({ trigger: "call", steps: [{ key: "followup" }] }, { paid: false, proposals: false, evidence: false }).steps.followup === "Part of Pro");
   check("Get_call_pack sits behind Agent access's switches, offered only with the call triggers", AGENT_TOOLS.some((x) => x.key === "get_call_pack" && x.needs === "calls" && x.cost === "close"));
 
   /* ---------- connections ---------- */
@@ -334,8 +337,8 @@ async function main() {
   /* ---------- plan gates ---------- */
   console.log("\nPlan gates");
   check("Free: the follow-up email is part of Pro", /part of pro/i.test(await refused(act(FT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "followup" }], call: {} }))));
-  check("Pro: drafting the proposal is part of Close", /part of close/i.test(await refused(act(RT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "proposal" }], call: {} }))));
-  check("Pro: preparing it for Claude is part of Close", /part of close/i.test(await refused(act(RT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "claude" }], call: {} }))));
+  check("Pro: drafting the proposal is part of Close", partOfTop(await refused(act(RT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "proposal" }], call: {} }))));
+  check("Pro: preparing it for Claude is part of Close", partOfTop(await refused(act(RT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "claude" }], call: {} }))));
   const rv = await act(RT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "followup" }], call: { sales: true } });
   check("Pro: After a sales call, draft the follow-up email saves, named as the recipe", rv.workflows?.flows[0]?.name === "After a sales call, draft the follow-up email" && rv.workflows.flows[0].call?.sales === true, rv.workflows?.flows);
   const jv0 = (await W.workflowsFor(JT)) as import("../lib/workflows/types").WorkflowsView;
@@ -503,7 +506,7 @@ async function main() {
   await C.callTick(t0 + 45 * MIN);
   await settle();
   const held = (await t.loadState()).workflows!.mem_riley.runs.find((r) => r.wf === "wf_held_close1");
-  check("Pro: a proposal step is held as part of Close, and no proposal is made", !!held && held.steps[0].status === "skipped" && /Part of Close/.test(held.steps[0].note) && !(await t.loadState()).proposals?.some((p) => p.memberId === "mem_riley"), held);
+  check("Pro: a proposal step is held as part of Close, and no proposal is made", !!held && held.steps[0].status === "skipped" && partOfTop(held.steps[0].note) && !(await t.loadState()).proposals?.some((p) => p.memberId === "mem_riley"), held);
 
   /* ---------- off again ---------- */
   console.log("\nOff again");

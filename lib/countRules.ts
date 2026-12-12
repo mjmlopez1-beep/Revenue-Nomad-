@@ -15,7 +15,8 @@
  *                     over every company, whether or not it fits the ideal client. Never a cold note.
  *   Companies hiring  companies that fit the ideal client (any company with none set) with an open
  *                     fractional role in the member's function (any function while they have none),
- *                     never a recruiter's posting, never one they hid (hiringNowTest). The ones
+ *                     never a recruiter's posting, never one they hid, never one of their own (a client,
+ *                     a seat that is theirs: ownCompanyIds), as Target Companies' rows say (hiringNowTest). The ones
  *                     outside the ideal client are counted apart. Roles are counted apart and always
  *                     called roles.
  *   Seats             the seat records on file in the member's table (open roles included, as the
@@ -26,6 +27,7 @@
 import { isRecruiterPosting, openRole } from "@/app/post/ui3/model";
 import { coFitFacts, isFirm, isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
 import { crystalFits, icpIsBlank, nearIcp } from "./idealClient";
+import { ownCompanyIds } from "./matchRules";
 import type { Icp } from "./tableTypes";
 import type { PathSource } from "./paths/types";
 
@@ -94,7 +96,7 @@ export const EMPTY_SOURCES = (): Record<PathSource, number> => ({ linkedin: 0, c
 export const countedFn = (fn: string | null | undefined): string | null => namedFn(fn ?? null);
 
 /** The member as the hiring count reads them. */
-export type HiringMe = { function?: string | null; icp?: Icp | null; ui3Hidden?: readonly string[] | null };
+export type HiringMe = { function?: string | null; icp?: Icp | null; ui3Hidden?: readonly string[] | null; clients?: readonly { id: string }[] | null };
 
 /**
  * Where a company stands for "hiring now" (data audit 2026-12-12: onboarding said 0 hiring for Sales, Home said ten):
@@ -117,17 +119,19 @@ export function hiringNowTest(i: CoInfo, me: HiringMe): "fit" | "close" | "outsi
 
 /**
  * Companies hiring: "fit and hiring in your function now" (hiringNowTest), with the ones outside the ideal client counted
- * apart. Never a company the member hid from their lists.
+ * apart. Never a company the member hid from their lists, and never one of their own (ownCompanyIds: a client, a seat on
+ * the record that is theirs), so the count agrees with Target Companies' rows (targetsModel baseRows).
  */
 export function hiringOf(infos: readonly CoInfo[], me: HiringMe): HiringCount {
   const fn = countedFn(me.function ?? null);
   const hidden = new Set(me.ui3Hidden ?? []);
+  const own = ownCompanyIds({ clients: me.clients, yours: infos.filter((i) => i.engs.some((e) => e.yours)).map((i) => i.c.id) });
   let companies = 0;
   let roles = 0;
   let outside = 0;
   let close = 0;
   for (const i of infos) {
-    if (hidden.has(i.c.id)) continue;
+    if (hidden.has(i.c.id) || own.has(i.c.id)) continue;
     const t = hiringNowTest(i, me);
     if (!t) continue;
     if (t !== "fit") {

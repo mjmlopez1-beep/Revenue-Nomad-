@@ -252,7 +252,7 @@ async function main() {
     // Agent access is on Pro and Close (and the trial): a Free member's assistant is told so, and nothing is spent.
     const j = await agent("mem_jordan");
     const r = await j.call("search_companies", { limit: 10 });
-    check("Free: the connector refuses with the plan words, nothing spent", r.isError && /Agent access is on Pro and Close/.test(r.texts.join(" ")) && (await meOf("mem_jordan")).meter?.balance === 10, r.texts.join(" ").slice(0, 200));
+    check("Free: the connector refuses with the plan words, nothing spent", r.isError && r.texts.join(" ").includes(`Agent access is on ${(await import("../lib/billing/rules")).agentPlans()}`) && (await meOf("mem_jordan")).meter?.balance === 10, r.texts.join(" ").slice(0, 200));
     await j.client.close();
   }
 

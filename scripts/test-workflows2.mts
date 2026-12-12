@@ -168,7 +168,8 @@ async function main() {
   const replyLoop = chk(ver([N("t", "trig.manual"), N("w", "ai.write"), N("s", "act.send"), N("r", "logic.waitreply", { days: 3, loops: 2 })], [E("t", "w"), E("w", "s"), E("s", "r", "sent"), E("r", "w", "none")]));
   check("a Wait for reply loop, bounded, is allowed", replyLoop.ok && replyLoop.problems.length === 0, replyLoop.problems);
   const gated = chk(ver([N("t", "trig.manual"), N("w", "ai.write")], [E("t", "w")]), free);
-  check("plan gates: a Close step on Free says Part of Close", !gated.ok && /part of close/.test(gated.problems.join(" ")) && gated.holds.w === "Part of Close", gated);
+  const TOP = (await import("../lib/billing/rules")).TIER_NAME.close;
+  check("plan gates: a Close step on Free says Part of Close", !gated.ok && gated.problems.join(" ").includes(`part of ${TOP.toLowerCase()}`) && gated.holds.w === `Part of ${TOP}`, gated);
   const paidFree = chk(ver([N("t", "trig.seat", { scope: { kind: "radar" } }), N("o", "find.open")], [E("t", "o")]), free);
   check("…and a paid step on Free says Part of Pro", !paidFree.ok && /part of pro/.test(paidFree.problems.join(" ")));
   const branchy = ver(

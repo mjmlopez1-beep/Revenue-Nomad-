@@ -26,7 +26,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { setPlanShow } from "../lib/soon.ts";
-import { agentDoes, agentPlans, closeTierName, PRICES, PACK_BUTTON } from "../lib/billing/rules.ts";
+import { agentDoes, agentPlans, closeTierName, PRICES, PACK_BUTTON, TIER_NAME } from "../lib/billing/rules.ts";
+import { planCards } from "../lib/billing/compare.ts";
 import { secLead, SEC_LEAD } from "../app/post/settings/model.ts";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -47,8 +48,8 @@ check("agentDoes says outreach while proposals is soon", /drafts outreach/.test(
 check("Signature lead says contract while proposals is soon", /send a contract signed/.test(secLead("sig", true)) && !/proposal/.test(secLead("sig", true)), secLead("sig", true));
 check("other leads unchanged while soon", secLead("profile", true) === SEC_LEAD.profile);
 setPlanShow({ closeHidden: false, soon: [] });
-check("closeTierName is Close when shown", closeTierName() === "Close", closeTierName());
-check("agentPlans names both when Close shows", agentPlans() === "Pro and Close", agentPlans());
+check("closeTierName is Close when shown", closeTierName() === TIER_NAME.close, closeTierName());
+check("agentPlans names both when Close shows", agentPlans() === `${TIER_NAME.pro} and ${TIER_NAME.close}`, agentPlans());
 check("agentDoes says proposals when live", /drafts proposals/.test(agentDoes()), agentDoes());
 check("Signature lead keeps proposal when live", secLead("sig", false) === SEC_LEAD.sig && /proposal/.test(SEC_LEAD.sig));
 check("pack price from the rules", PRICES.aiPack === 15 && /\$15/.test(PACK_BUTTON), PACK_BUTTON);
@@ -59,7 +60,10 @@ check("aiPackShown gates on proposals soon", /export const aiPackShown = [^\n]*s
 check("aiLeftShown gates on proposals soon", /export const aiLeftShown = [^\n]*soon\.includes\("proposals"\)/.test(billing));
 check("the pack line and card use aiPackShown", /if \(!aiPackShown\(plan\)\) return null;/.test(billing) && /\{aiPackShown\(plan\) && \(/.test(billing));
 check("the usage card uses aiLeftShown", /ai && aiLeftShown\(plan\) && <AiUsageCard/.test(billing));
-check("yourColumn names Pro while Close is hidden", /export const yourColumn = \(plan: PlanView\) => \(closeHidden\(\) \? TIER_NAME\.pro : planName\(plan\)\)/.test(billing));
+// Since the Ultra decision (Dec 12) the compare table keeps the top column while it isn't on sale, marked Coming soon
+// (planCards), so a member still paying for it reads their own column by its name.
+const hiddenCards = planCards({ closeHidden: true, soon: [] });
+check("yourColumn names the member's own column, which the table keeps (Coming soon) while Close is hidden", /export const yourColumn = \(plan: PlanView\) => paidName\(plan\.tier\)/.test(billing) && /cards\.map\(\(p\) =>/.test(billing.slice(billing.indexOf("export function CompareTable"))) && hiddenCards.some((c) => c.key === "close" && c.soon && c.name === TIER_NAME.close));
 check("no 'Where a plan ends'", !/Where a plan ends/.test(billing));
 check("Free card note per plan", /Where you land when the trial ends, with no card/.test(billing) && /Where you land if you cancel/.test(billing));
 const cu = src("app/post/credits/CreditsUsage.tsx");
@@ -74,7 +78,7 @@ check("meter: nothing spent says the count once", /export const noneSpent = /.te
 
 // Settings.
 const set = src("app/post/settings/SettingsPage.tsx");
-check("Plan section drops Close when hidden", /allPlans\.filter\(/.test(set) && /closeHidden\(\)/.test(set));
+check("Plan section: Close shows as Coming soon (no price) when hidden, and the trial reads as Pro", /planCards\(\)/.test(set) && /x\.soon \? null/.test(set) && /p\.name === "trial" \? \(closeHidden\(\) \? "pro" : "close"\)/.test(set) && hiddenCards.find((c) => c.key === "close")?.soon === true);
 check("Evidence on your card hides while soon", /evidenceSoon/.test(set));
 check("Your agents on Free is locked with See Pro", /data-agents-locked/.test(set) && /openPlans\("claude"\)/.test(set));
 check("Settings uses the tier helpers", /closeTierName\(\)/.test(set) && /agentPlans\(\)/.test(set) && /secLead\(sec,/.test(set));

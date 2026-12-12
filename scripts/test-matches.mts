@@ -207,8 +207,16 @@ async function main() {
   const oppRow = (o: Record<string, unknown>) => ({ hidden: false, fit: { client: false }, own: false, hire: true, i: { c: {} }, ...o }) as never;
   check(
     "Target Companies: an own company is never an opportunity or hiring for my expertise",
-    TM.TAB_HAS.opps(oppRow({})) && !TM.TAB_HAS.opps(oppRow({ own: true })) && !TM.TAB_HAS.opps(oppRow({ fit: { client: true } })) && /opps: \(r\) => !r\.hidden && !r\.fit\.client && !r\.own && /.test(src("app/post/ui3/targetsModel.ts")) && /hire: !mine && !!role/.test(src("app/post/ui3/targetsModel.ts")),
+    TM.TAB_HAS.opps(oppRow({})) && !TM.TAB_HAS.opps(oppRow({ own: true })) && !TM.TAB_HAS.opps(oppRow({ fit: { client: true } })) && /opps: \(r\) => !r\.hidden && !r\.fit\.client && !r\.own && /.test(src("app/post/ui3/targetsModel.ts")) && /hire: !mine && /.test(src("app/post/ui3/targetsModel.ts")),
   );
+  // The hiring tile counts what its list holds: the count (lib/countRules.ts hiringOf, also Home's and the connector's)
+  // never counts a client or a seat that is the member's own, whatever their open roles.
+  const CR = await import("../lib/countRules");
+  const hiringCos = [co("c_h_own", "Skylark Own", [role("e_h_own", "Sales", "Fractional VP Sales")]), co("c_h_mine", "Ferncliff Mine", [role("e_h_mine", "Sales", "Interim CRO", { yours: true })]), co("c_h_pro", "Tallpine Prospect", [role("e_h_pro", "Sales", "Fractional Head of Sales")])];
+  const meOwn = { ...me, clients: [{ id: "c_h_own" }] } as unknown as Me;
+  const hc = CR.hiringOf(hiringCos, meOwn);
+  const tileRows = TM.baseRows(hiringCos, meOwn).filter((r) => r.hire).map((r) => r.i.c.id);
+  check("Target Companies and Home: the hiring count leaves out an own client and an own seat, and agrees with the rows", hc.companies === 1 && JSON.stringify(tileRows) === JSON.stringify(["c_h_pro"]) && CR.hiringOf(hiringCos, me).companies === 2, { hc, tileRows });
   check("My Network: nobody at an own company is an opportunity or a decision maker to win", /const demand = own \? null/.test(src("app/post/ui3/Network.tsx")) && /f: \(x\) => x\.dm && !x\.client/.test(src("app/post/ui3/Network.tsx")));
 
   /* ===== 3. words ===== */

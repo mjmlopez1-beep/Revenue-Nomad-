@@ -598,7 +598,7 @@ async function main() {
     try {
       check("on by default", t.sentWithShown(await load(), "mem_ann", now()) === true);
       const refused = await t.perform("tok-mem_ann", { type: "settings", sentWith: false } as never).then(() => "saved", (e: Error) => e.message);
-      check("on Free, turning it off is refused, and says it is part of Close", /part of Close/.test(refused) && t.sentWithShown(await load(), "mem_ann", now()), refused);
+      check("on Free, turning it off is refused, and says it is part of Close", refused.includes(`part of ${(await import("../lib/billing/rules")).closeTierName()}`) && t.sentWithShown(await load(), "mem_ann", now()), refused);
       await T.mutate((s) => {
         const b = ((s as { billing?: { members: Record<string, unknown> } }).billing ??= { members: {} } as never);
         b.members.mem_ann = { proUntil: new Date(now() + 30 * DAY).toISOString(), tier: "close" };

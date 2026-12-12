@@ -217,7 +217,7 @@ async function main() {
   check("on Free: as it happens shows each morning, Slack for a seat alert is Pro's, the second list is held", r(fRows, "list:al_a").every.value === "daily" && r(fRows, "list:al_a").chips.find((c) => c.key === "slack")?.state === "pro" && !!r(fRows, "list:al_b").held && r(fRows, "list:al_b").on === false);
   check("on Free with a list, a starter list is held too", !!r(fRows, "starter:icp").held && !r(fRows, "starter:icp").canSwitch && !r(pRows, "starter:icp").held);
   check("the leader trigger is Pro's on Free", r(fRows, "list:al_a").triggers!.find((t) => t.key === "leader")?.pro === true && r(pRows, "list:al_a").triggers!.find((t) => t.key === "leader")?.pro === false);
-  check("proposal alerts without Close: held, tagged Close, can't switch", fRows.filter((x) => x.kind === "proposal").every((x) => x.tag === "Close" && !x.canSwitch && !x.on));
+  check("proposal alerts without Close: held, tagged Close, can't switch", fRows.filter((x) => x.kind === "proposal").every((x) => x.tag === R.TIER_NAME.close && !x.canSwitch && !x.on));
   check("an old view reads as its weekly email, by email and Slack and the bell", r(pRows, "list:al_b").every.value === "weekly" && r(pRows, "list:al_b").trig === "New open role");
   check("the status line says what the plan holds back", /Slack and as it happens are part of Pro/.test(M.statusLine({ plan: { name: "free" } } as never, 3, 19)) && /Every alert is part of your plan/.test(M.statusLine({ plan: { name: "pro", canClose: true } } as never, 3, 19)));
   check("Since Thursday, and Counting since", /^Since [A-Z][a-z]+day$/.test(M.sinceWords(iso(t0 - 2 * DAY), t0)) && /^Counting since [A-Z][a-z]{2} \d+$/.test(M.countingWords(iso(t0))));

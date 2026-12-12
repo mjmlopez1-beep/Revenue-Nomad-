@@ -468,7 +468,8 @@ async function main() {
   const rdF = await R.readExport([asFile("Recommendations_Received.csv", RECS_IN)]);
   const imF = await L.importExport(FREE, rdF.payload(["proof"]));
   const sF = await t.loadState();
-  check("on Free, the proof's text isn't kept, and the member is told why", /part of Close/.test(imF.message) && !JSON.stringify((sF as unknown as { paths: Record<string, unknown> }).paths.mem_free).includes("rebuilt our sales"), imF.message);
+  const { closeTierName } = await import("../lib/billing/rules.ts");
+  check("on Free, the proof's text isn't kept, and the member is told why", imF.message.includes(`part of ${closeTierName()}`) && !JSON.stringify((sF as unknown as { paths: Record<string, unknown> }).paths.mem_free).includes("rebuilt our sales"), imF.message);
 
   /* ---------- 6. Remove, and closing the account ---------- */
   console.log("\nRemove and closing the account");

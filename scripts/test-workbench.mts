@@ -191,7 +191,8 @@ async function main() {
     .join("\n");
   check("no Export, CSV or download anywhere in the workbench's screens (the owner's decision)", !/>\s*Export|"Export|Export CSV|\bCSV\b|[Dd]ownload/.test(shownWords));
   const ev = it(ctxFree, "en-evidence");
-  check("Closest evidence: shown with the Close pill off Close, never hidden", ev?.cost === "Close" && ev?.tone === "gate" && it(ctxTrial, "en-evidence")?.tone === "free");
+  const { evidencePlan } = await import("../lib/billing/rules.ts");
+  check("Closest evidence: shown with the Close pill off Close, never hidden", ev?.cost === evidencePlan() && ev?.cost !== "" && ev?.tone === "gate" && it(ctxTrial, "en-evidence")?.tone === "free");
   check("Sources: Your contacts only with Your network on", !TL.toolItems("companies", ctxFree as never).some((x) => x.id === "src-network") && TL.toolItems("companies", { ...ctxFree, network: true } as never).some((x) => x.id === "src-network"));
   check("the search box finds across tabs", TL.itemsFor("companies", ctxTrial as never, "you", "email").some((x) => x.id === "en-email"));
   const north = rows0.find((r) => r.i.c.id === pub(cid(0)))!;

@@ -130,6 +130,9 @@ async function inProcess() {
   const t = await import("../lib/table");
   const R = await import("../lib/billing/rules");
   const E = await import("../lib/billing/emails");
+  // The top plan and its trial by name (TIER_NAME.close and TRIAL_NAME: "Ultra" and "Ultra trial" since Dec 12).
+  const C = R.TIER_NAME.close;
+  const TN = R.TRIAL_NAME;
   const JORDAN = "tok-qa6u-jordan";
   const CLOSE = "tok-qa6u-close";
   const view = (tok: string) => t.buildView(tok, { fresh: true });
@@ -145,24 +148,24 @@ async function inProcess() {
   console.log("The plan by name");
   check(
     "one helper names every plan: Free, Pro, Close, Close trial",
-    R.planName({ name: "free" }) === "Free" && R.planName({ name: "pro", tier: "pro" }) === "Pro" && R.planName({ name: "pro", tier: "close" }) === "Close" && R.planName({ name: "trial", tier: "close" }) === "Close trial" && R.planName(null) === "Free",
+    R.planName({ name: "free" }) === "Free" && R.planName({ name: "pro", tier: "pro" }) === "Pro" && R.planName({ name: "pro", tier: "close" }) === C && R.planName({ name: "trial", tier: "close" }) === TN && R.planName(null) === "Free",
   );
-  check("the paid tier, paused or not: Pro unless it says Close", R.paidName("close") === "Close" && R.paidName("pro") === "Pro" && R.paidName(undefined) === "Pro" && R.paidName("free") === "Pro");
-  check("the trial's buttons: Choose Pro (a plan they aren't on), Keep Close (the trial is Close)", R.keepWords("pro") === "Choose Pro" && R.keepWords("close") === "Keep Close" && R.keepVerb("pro") === "choose Pro");
+  check("the paid tier, paused or not: Pro unless it says Close", R.paidName("close") === C && R.paidName("pro") === "Pro" && R.paidName(undefined) === "Pro" && R.paidName("free") === "Pro");
+  check("the trial's buttons: Choose Pro (a plan they aren't on), Keep Close (the trial is Close)", R.keepWords("pro") === "Choose Pro" && R.keepWords("close") === `Keep ${C}` && R.keepVerb("pro") === "choose Pro");
   const ren = E.renewalEmail({ first: "Casey", counts: { unlocks: 0 } as never, interval: "year", link: "https://post.example.com/", tier: "close" });
-  check("the renewal email names Close, never Pro", ren.subject === "Your year on Merlin Close" && /^Close renewed\./m.test(ren.text.split("\n")[2] ?? "") && !/\bPro\b/.test(ren.subject + ren.text), { subject: ren.subject, text: ren.text.slice(0, 200) });
+  check("the renewal email names Close, never Pro", ren.subject === `Your year on Merlin ${C}` && (ren.text.split("\n")[2] ?? "").startsWith(`${C} renewed.`) && !/\bPro\b/.test(ren.subject + ren.text), { subject: ren.subject, text: ren.text.slice(0, 200) });
   const mProEnd = E.trialEndingEmail({ first: "Jordan", days: 3, notLooking: false, rateLine: null, link: "https://post.example.com/", keep: "pro" });
   check("the trial reminder for Pro says choose Pro, never Keep Pro", /unless you choose Pro/.test(mProEnd.text) && mProEnd.html.includes(">Choose Pro<") && !/Keep Pro/.test(mProEnd.text + mProEnd.html));
   check(
     "the month's credits: monthly, and which month of a yearly plan",
-    t.planCreditsLine({ tier: "close", interval: "month" } as never, "plan.in_1.0") === "Close credits for the month" && t.planCreditsLine({ tier: "pro", interval: "year" } as never, "plan.in_1.2") === "Pro credits for month 3 of your year",
+    t.planCreditsLine({ tier: "close", interval: "month" } as never, "plan.in_1.0") === `${C} credits for the month` && t.planCreditsLine({ tier: "pro", interval: "year" } as never, "plan.in_1.2") === "Pro credits for month 3 of your year",
     [t.planCreditsLine({ tier: "close", interval: "month" } as never, "plan.in_1.0"), t.planCreditsLine({ tier: "pro", interval: "year" } as never, "plan.in_1.2")],
   );
   check(
     "a free open names the plan it opened on, not today's",
-    t.freeOpenLine({ trialStartedAt: iso(-11 * DAY), trialEndsAt: iso(10 * DAY) } as never, t0 - DAY) === "Opened free in your Close trial" &&
-      t.freeOpenLine({ tier: "close", proUntil: iso(30 * DAY) } as never, t0 - DAY) === "Opened free on Close" &&
-      t.freeOpenLine({ trialStartedAt: iso(-30 * DAY), trialEndsAt: iso(-9 * DAY) } as never, t0 - 20 * DAY) === "Opened free in your Close trial",
+    t.freeOpenLine({ trialStartedAt: iso(-11 * DAY), trialEndsAt: iso(10 * DAY) } as never, t0 - DAY) === `Opened free in your ${TN}` &&
+      t.freeOpenLine({ tier: "close", proUntil: iso(30 * DAY) } as never, t0 - DAY) === `Opened free on ${C}` &&
+      t.freeOpenLine({ trialStartedAt: iso(-30 * DAY), trialEndsAt: iso(-9 * DAY) } as never, t0 - 20 * DAY) === `Opened free in your ${TN}`,
   );
 
   // Jordan (Close trial) opens a company free: the history says the trial, not Pro.
@@ -170,9 +173,9 @@ async function inProcess() {
   const opened = await act(JORDAN, { type: "unlock", entity: "company", id: cedar, field: "identity" });
   const jv = await view(JORDAN);
   check("a company opens free on the trial", opened.ok && jv.me!.credits === 25, opened);
-  check("and the credit history reads 'Opened free in your Close trial'", jv.ledger.some((l) => l.reason === "Opened free in your Close trial") && !jv.ledger.some((l) => /on Pro/.test(l.reason)), jv.ledger.map((l) => l.reason));
+  check("and the credit history reads 'Opened free in your Close trial'", jv.ledger.some((l) => l.reason === `Opened free in your ${TN}`) && !jv.ledger.some((l) => /on Pro/.test(l.reason)), jv.ledger.map((l) => l.reason));
   const LG = await import("../app/post/ledger");
-  check("and the page shows that line with the company", LG.ledgerLine(jv.ledger.find((l) => /^Opened free in your/.test(l.reason))!, 25).text === "Opened free in your Close trial: Cedar and Pine Software");
+  check("and the page shows that line with the company", LG.ledgerLine(jv.ledger.find((l) => /^Opened free in your/.test(l.reason))!, 25).text === `Opened free in your ${TN}: Cedar and Pine Software`);
 
   const cv = await view(CLOSE);
   const plan = cv.me!.plan!;
@@ -180,20 +183,20 @@ async function inProcess() {
   const B = await import("../app/post/Billing");
   check(
     "the thanks after checkout names the plan bought",
-    B.paidThanks(plan) === "Thanks. Close is yours." && B.paidThanks({ ...plan, paidTier: "pro", tier: "pro" }) === "Thanks. Pro is yours." && B.paidThanks({ ...plan, name: "trial", paidTier: null, firstChargeAt: iso(5 * DAY) }) === "Thanks. Pro is yours. Nothing is charged until your trial ends.",
+    B.paidThanks(plan) === `Thanks. ${C} is yours.` && B.paidThanks({ ...plan, paidTier: "pro", tier: "pro" }) === "Thanks. Pro is yours." && B.paidThanks({ ...plan, name: "trial", paidTier: null, firstChargeAt: iso(5 * DAY) }) === "Thanks. Pro is yours. Nothing is charged until your trial ends.",
     [B.paidThanks(plan)],
   );
   const NM = await import("../app/post/navModel");
-  check("the sidebar's plan line says Close", NM.planLine(plan) === "Close" && NM.planLine(jv.me!.plan) === "Close trial · 10 days left", [NM.planLine(plan), NM.planLine(jv.me!.plan)]);
+  check("the sidebar's plan line says Close", NM.planLine(plan) === C && NM.planLine(jv.me!.plan) === `${TN} · 10 days left`, [NM.planLine(plan), NM.planLine(jv.me!.plan)]);
   try {
     const html = text(renderToStaticMarkup(React.createElement(B.BillingPage, { view: cv, refresh: async () => {} })));
-    check("the billing page on Close: its status, Cancel Close and Pause Close, never Pro", /Close, yearly/.test(html) && /Pause Close for a month/.test(html) && /Cancel Close/.test(html) && /Everything in the Close column is yours/.test(html) && !/Cancel Pro|Keep Pro|Pause Pro|Pro comes back/.test(html), html.slice(0, 500));
+    check("the billing page on Close: its status, Cancel Close and Pause Close, never Pro", html.includes(`${C}, yearly`) && html.includes(`Pause ${C} for a month`) && html.includes(`Cancel ${C}`) && html.includes(`Everything in the ${C} column is yours`) && !/Cancel Pro|Keep Pro|Pause Pro|Pro comes back/.test(html), html.slice(0, 500));
   } catch (e) {
     check("the billing page renders here", false, (e as Error).message);
   }
   const cancelled = { ...cv, me: { ...cv.me!, plan: { ...plan, cancelAt: plan.proUntil } } };
   const htmlC = text(renderToStaticMarkup(React.createElement(B.BillingPage, { view: cancelled, refresh: async () => {} })));
-  check("cancelled on Close: 'You keep Close until', and Keep Close", /You keep Close until/.test(htmlC) && /Keep Close/.test(htmlC) && !/Keep Pro|keep Pro/.test(htmlC), htmlC.slice(0, 400));
+  check("cancelled on Close: 'You keep Close until', and Keep Close", htmlC.includes(`You keep ${C} until`) && htmlC.includes(`Keep ${C}`) && !/Keep Pro|keep Pro/.test(htmlC), htmlC.slice(0, 400));
 
   /* ---------- Home's trial card ---------- */
   console.log("\nHome's trial card");

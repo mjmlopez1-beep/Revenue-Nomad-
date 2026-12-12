@@ -73,7 +73,8 @@ import {
   closeWords,
 } from "./hiringModel";
 import { cappedCount } from "@/lib/priceWords";
-import { useWorkbenchSort, type ExtraSorts } from "../workbench/useWorkbenchSort";
+import { useWorkbenchSort, workbenchSortCols, type ExtraSorts } from "../workbench/useWorkbenchSort";
+import { sorterOf } from "@/app/ui/sortCore";
 import { rowSortSpec } from "../rowSort";
 import "../workbench/workbench.css";
 import "./hiring.css";
@@ -203,6 +204,12 @@ export function HiringNow() {
   // Close to the ideal client (data audit 2026-12-12): the member's function's roles one step outside it, in a group of
   // their own under the fits, said as such and never counted in the views' numbers (model.ts hireCounts close).
   const closeRows = useMemo(() => (view === "mine" && hc.icpOn ? sortRoles(hc.close, sort, me) : []), [view, hc, sort, me]);
+  // The group's headers sort it too, by the same column as the list above (one sort for the page, never a header that does nothing).
+  const closeSortCols = useMemo(() => workbenchSortCols(cols, colSorts), [cols, colSorts]);
+  const closeSort = useMemo(
+    () => sorterOf(closeRows, closeSortCols, { state: colSort.key ? { key: colSort.key, dir: colSort.dir } : null, set: colSort.set }),
+    [closeRows, closeSortCols, colSort.key, colSort.dir, colSort.set],
+  );
   const closeHead = closeRows.length ? (
     <div className="hn-close-h" id="hn-close-h">
       <h2 className="m-h3">Close to your ideal client</h2>
@@ -878,7 +885,7 @@ export function HiringNow() {
                 {closeHead}
                 <Workbench
                   type="engagements"
-                  rows={closeRows.slice(0, PAGE)}
+                  rows={closeSort.rows.slice(0, PAGE)}
                   cols={cols}
                   mine={myFn}
                   selected={selected}
@@ -890,9 +897,11 @@ export function HiringNow() {
                       return nx;
                     })
                   }
-                  onPickAll={(on) => setSelected((x) => (on ? new Set([...x, ...closeRows.slice(0, PAGE).map((r) => r.key)]) : new Set()))}
+                  onPickAll={(on) => setSelected((x) => (on ? new Set([...x, ...closeSort.rows.slice(0, PAGE).map((r) => r.key)]) : new Set()))}
                   onOpen={openRow}
                   sort={sort === "best" ? "best" : sort === "fn" ? "fn" : sort === "employees" ? "employees" : "newest"}
+                  onSort={(s) => setSort(hireSortOf(s))}
+                  sorter={closeSort}
                   onAddColumn={() => setPanel(panel === "cols" ? null : "cols")}
                   cell={cell}
                   rowClass={(r) => (r.key === sel && aside === "role" ? "hn-cur" : "")}

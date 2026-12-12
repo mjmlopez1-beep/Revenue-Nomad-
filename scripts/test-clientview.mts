@@ -157,6 +157,7 @@ async function main() {
   const SEC = await import("../lib/proposals/sections");
   const SEAL = await import("../lib/seal");
   const CP = await import("../lib/billing/compare");
+  const { TIER_NAME } = await import("../lib/billing/rules");
   const React = (await import("react")).default;
   // The pages use the automatic JSX runtime; tsx here compiles to React.createElement.
   (globalThis as { React?: unknown }).React = React;
@@ -446,7 +447,7 @@ async function main() {
   /* ---------- the gates ---------- */
 
   const fp = (await T.loadState()).proposals!.find((q) => q.id === p0.id)!;
-  check("Free and Pro (after the trial) can't add options: the Close prompt", /Close/.test(String(await refused(S.updateProposal(FRE, p0.id, { pricing: OPTIONS }, BASE)))) && !!fp);
+  check("Free and Pro (after the trial) can't add options: the Close prompt", new RegExp(TIER_NAME.close).test(String(await refused(S.updateProposal(FRE, p0.id, { pricing: OPTIONS }, BASE)))) && !!fp);
   // A send made without Close (the flag a Close send carries, taken off): one price, no picking, no sealed PDF.
   const g = await S.createProposal(JOR, { fields: PRICED, companyName: "Cedar and Pine Software" }, BASE);
   await S.updateProposal(JOR, g.id, { blocks: BLOCKS.slice(9), signer: { name: "Dana Whitfield", email: "dana@cedarandpine.example" } }, BASE);
@@ -465,7 +466,7 @@ async function main() {
   const gsv = await S.signProposal(glink, { name: "Dana Whitfield", consent: true, hash: gv.hash }, who, BASE);
   const gm = mails.slice(m7).filter((m) => /^Signed: /.test(m.subject));
   check("…signed as today: no choice, no sealed PDF, no attachment", gsv.status === "signed" && !gsv.signedChoice && !gsv.sealed && gm.length === 2 && gm.every((m) => !m.attachments?.length && !/chose/i.test(m.text)) && (await S.sealedPdf(S.copyToken((await T.loadState()).proposals!.find((q) => q.id === g.id)!.sends[0].id), BASE)) === null);
-  check("the plans table: both Close rows, Free in the trial only, Pro Close only", ["Give them options to pick from", "Sealed PDF anyone can check"].every((w) => CP.PLAN_ROWS.some((r) => r[0] === w && r[1] === "In your trial only" && r[2] === "Close only") && CP.CLOSE_ADDS.some((r) => r[0] === w)) && CP.LANDING_ROWS.every((r) => !/options to pick|Sealed PDF/.test(r[0])));
+  check("the plans table: both Close rows, Free in the trial only, Pro Close only", ["Give them options to pick from", "Sealed PDF anyone can check"].every((w) => CP.PLAN_ROWS.some((r) => r[0] === w && r[1] === "In your trial only" && r[2] === `${TIER_NAME.close} only`) && CP.CLOSE_ADDS.some((r) => r[0] === w)) && CP.LANDING_ROWS.every((r) => !/options to pick|Sealed PDF/.test(r[0])));
   /* ---------- the member's own signature ---------- */
 
   const MS = await import("../lib/proposals/memberSig");
@@ -475,7 +476,7 @@ async function main() {
   const CEDAR = T.tableInternals.pubId("c_cedar");
   check("saved signature: none to start", (await MS.getMySignature(JOR)) === null);
   check("saved signature: consent required", /agree/.test(String(await refused(MS.setMySignature(JOR, { method: "typed", typed: "Jordan Avery" }, BASE)))));
-  check("saved signature: Free (after the trial) gets the Close prompt", /Close/.test(String(await refused(MS.setMySignature(FRE, { method: "typed", typed: "Fred Free", consent: true }, BASE)))));
+  check("saved signature: Free (after the trial) gets the Close prompt", new RegExp(TIER_NAME.close).test(String(await refused(MS.setMySignature(FRE, { method: "typed", typed: "Fred Free", consent: true }, BASE)))));
   const st1 = await MS.setMySignature(JOR, { method: "typed", typed: "Jordan Avery", consent: true }, BASE);
   check("saved signature: typed, with the name and title from the profile", st1.kind === "typed" && st1.typed === "Jordan Avery" && st1.name === "Jordan Avery" && st1.title === "Fractional CRO" && st1.img === null);
   check("saved signature: a broken drawing refused", /drawing/.test(String(await refused(MS.setMySignature(JOR, { method: "drawn", png: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==", consent: true }, BASE)))));

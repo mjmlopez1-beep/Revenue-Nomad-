@@ -20,6 +20,7 @@
  * upgrade, never hidden.
  */
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { evidencePlan } from "@/lib/billing/rules";
 import type { Me } from "@/lib/tableTypes";
 import type { RecordType } from "../model";
 import { companyPriceWords, rowPriceWords } from "../display";
@@ -173,7 +174,7 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
             tab: "enrich" as const,
             label: "Closest evidence",
             sub: ctx.close ? "Your Evidence Bank case most like each company, and why. Free" : "Your case most like each company, from Evidence Bank",
-            cost: "Ultra",
+            cost: evidencePlan(),
             tone: (ctx.close ? "free" : "gate") as CostTone,
             do: { kind: "evidence" as const },
           },
