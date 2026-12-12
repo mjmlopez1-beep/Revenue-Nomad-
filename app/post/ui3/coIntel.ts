@@ -57,9 +57,14 @@ export interface CoPerson {
   name: string | null;
   title: string | null;
   rel: string | null;
-  /** A decision maker, the hiring exec, or a leadership title. */
+  /** A decision maker, the hiring exec, or a leadership title, by Merlin's record only. */
   leader: boolean;
+  /** `title` is the member's own word for them (their import), not the record's: it never makes them a decider. */
+  titleMine?: true;
 }
+
+/** The title Merlin's record gives them, for who decides: never the member's own word for them. */
+const recTitle = (x: CoPerson): string => (x.titleMine ? "" : (x.title ?? ""));
 
 /** Relationships that make someone on file a decider. */
 const DECIDES = /^(decision maker|hiring for the seat)$/i;
@@ -81,21 +86,26 @@ export function coPeople(i: CoLike, known: readonly KnownPersonView[] | null | u
     const k = mine.find((x) => !used.has(x.key) && (x.record === p.id || (!!name && nameKey(x.name) === nameKey(name)))) ?? null;
     if (k) used.add(k.key);
     const title = val(p.cells.title) ?? (name ? k?.title ?? null : null);
+    const titleMine = !val(p.cells.title) && !!title;
     const rel = val(p.cells.relationship);
-    return { key: `r:${p.id}`, p, e, k, name, title, rel, leader: (!!rel && DECIDES.test(rel)) || isLeaderTitle(title) };
+    // A leader by the record only: the member's own title for them (their import) never makes a record a decider.
+    return { key: `r:${p.id}`, p, e, k, name, title, rel, leader: (!!rel && DECIDES.test(rel)) || isLeaderTitle(val(p.cells.title)), ...(titleMine ? { titleMine: true as const } : {}) };
   });
   if (i.c.hidden) return out;
   for (const k of mine) {
     if (used.has(k.key) || out.some((x) => x.name && nameKey(x.name) === nameKey(k.name))) continue;
     used.add(k.key);
-    out.push({ key: `k:${k.key}`, p: null, e: null, k, name: k.name, title: k.title, rel: null, leader: isLeaderTitle(k.title) });
+    // Someone only in the member's own contacts is a warm path, never a leader: an imported connection never fills
+    // who decides, the likely hiring manager or who the role reports to on its own (outside test 2026-12-12: made-up
+    // contacts in a LinkedIn file became a company's "likely hiring manager").
+    out.push({ key: `k:${k.key}`, p: null, e: null, k, name: k.name, title: k.title, rel: null, leader: false, ...(k.title ? { titleMine: true as const } : {}) });
   }
   return out;
 }
 
 /** Leaders first (the top of the company first), then people the member knows, then the rest; otherwise as listed. */
 export function leadersFirst(list: CoPerson[]): CoPerson[] {
-  const rank = (x: CoPerson) => (x.leader ? (TOP.test(x.title ?? "") ? 0 : 1) : x.k ? 2 : 3) * 10 + (x.name ? 0 : 1);
+  const rank = (x: CoPerson) => (x.leader ? (TOP.test(recTitle(x)) ? 0 : 1) : x.k ? 2 : 3) * 10 + (x.name ? 0 : 1);
   return list
     .map((x, n) => ({ x, n }))
     .sort((a, b) => rank(a.x) - rank(b.x) || a.n - b.n)
@@ -111,8 +121,8 @@ const TOP_RANK = [/\b(ceo|chief executive)\b/i, /\bpresident\b/i, /\b(co-?founde
 const headOf = (leaders: CoPerson[], fn: string | null): CoPerson | null => {
   const list = fn ? FN_HEADS[fn] : undefined;
   if (!list) return null;
-  const rank = (x: CoPerson) => list.findIndex((r) => r.test(x.title ?? ""));
-  return leaders.filter((x) => rank(x) >= 0 && !TOP.test(x.title ?? "")).sort((p, q) => rank(p) - rank(q))[0] ?? null;
+  const rank = (x: CoPerson) => list.findIndex((r) => r.test(recTitle(x)));
+  return leaders.filter((x) => rank(x) >= 0 && !TOP.test(recTitle(x))).sort((p, q) => rank(p) - rank(q))[0] ?? null;
 };
 /** A C-level or top title: someone in it reports to the CEO. */
 const C_LEVEL = /\b(c[a-z]{1,2}o|chief)\b/i;
@@ -135,8 +145,8 @@ export interface ReportLine {
 export function reportLine(list: CoPerson[], fn: string | null, title: string | null, size: string | null): ReportLine | null {
   const leaders = list.filter((x) => x.leader);
   if (!leaders.length) return null;
-  const tops = leaders.filter((x) => TOP.test(x.title ?? ""));
-  const topOf = (re: RegExp) => tops.find((x) => re.test(x.title ?? "")) ?? null;
+  const tops = leaders.filter((x) => TOP.test(recTitle(x)));
+  const topOf = (re: RegExp) => tops.find((x) => re.test(recTitle(x))) ?? null;
   const top = TOP_RANK.map(topOf).find(Boolean) ?? tops[0] ?? null;
   const head = headOf(leaders, fn);
   const cLevel = !!title && C_LEVEL.test(title.replace(/\bfractional\b|\binterim\b/gi, ""));
@@ -452,13 +462,13 @@ export interface HiringManager {
 export function hiringManager(list: CoPerson[], fn: string | null, size: string | null, fromRoles: boolean): HiringManager {
   const leaders = list.filter((x) => x.leader);
   const head = headOf(leaders, fn);
-  const top = TOP_RANK.map((re) => leaders.find((x) => re.test(x.title ?? ""))).find(Boolean) ?? null;
+  const top = TOP_RANK.map((re) => leaders.find((x) => re.test(recTitle(x)))).find(Boolean) ?? null;
   const small = smallCo(size);
   // With no head or top of the company by title: who is on file as hiring for the seat or as a decision maker, the same
   // people Warm Paths' routes end on (lib/paths/ways.ts deciderAt), so this page never says Merlin doesn't know who hires
   // while a route there names their decision maker (owner release gate 2026-12-04).
   // Never the head of another function (a CTO marked as a decision maker, for a Marketing fractional: owner beta 2026-12-04).
-  const fits = (x: CoPerson) => deciderRank(x.title, fn, small, largeCompany(size)) !== null;
+  const fits = (x: CoPerson) => deciderRank(recTitle(x) || null, fn, small, largeCompany(size)) !== null;
   const onFile = leaders.find((x) => /^hiring for the seat$/i.test(x.rel ?? "") && fits(x)) ?? leaders.find((x) => /^decision maker$/i.test(x.rel ?? "") && fits(x)) ?? null;
   // At a small company (up to 50 people) the CEO first: they hire and manage the fractional (lib/decidesTitle.ts deciderRank).
   // Elsewhere the head of the member's function first, then the CEO where the company is not an enterprise (owner beta
@@ -506,17 +516,19 @@ export interface PathPerson {
  *            fractional in the member's function would report to (reportLine), the top of the company first
  *   rest     everyone else on file
  *
- * Someone the member knows who also decides is a warm path (tagged Decides). From what is on file only.
+ * Someone the member knows who also decides by Merlin's record is a warm path (tagged Decides). Someone only in the
+ * member's own contacts is never tagged Decides, Top or Your role reports here. From what is on file only.
  */
 export function pathsIn(list: CoPerson[], line: ReportLine | null, ways: SeatWay[], fn: string | null = null): { warm: PathPerson[]; seats: SeatWay[]; direct: PathPerson[]; rest: CoPerson[] } {
   const tagsOf = (x: CoPerson): PathPerson["tags"] => {
     const t: PathPerson["tags"] = [];
     if (x.k) t.push("known");
-    if (line?.top?.key === x.key && TOP.test(x.title ?? "")) t.push("top");
+    if (line?.top?.key === x.key && TOP.test(recTitle(x))) t.push("top");
     if (/^hiring for the seat$/i.test(x.rel ?? "")) t.push("hiring");
     // Someone the member knows decides only by Merlin's own rule (lib/decidesTitle.ts, the one Warm Paths' routes use):
     // a Head of Operations they know, for a Sales fractional, is a way in, never tagged Decides.
-    else if (x.k ? (!!x.rel && DECIDES.test(x.rel)) || decidesByTitle(x.title, fn) : x.leader) t.push("decides");
+    // Only by what Merlin's record says: someone only in the member's own contacts is "You know them", never Decides.
+    else if (x.k ? !!x.p && ((!!x.rel && DECIDES.test(x.rel)) || decidesByTitle(val(x.p.cells.title), fn)) : x.leader) t.push("decides");
     if (line?.to?.key === x.key) t.push("reports");
     return t;
   };

@@ -23,6 +23,7 @@
  * note being changed), then the page, and focus goes back to the row it was opened from. The tabs
  * are a tab list: Left and Right move between them, Home and End go to the ends.
  */
+import { junkContact } from "@/lib/junkContact";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Benchmarks, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
@@ -745,7 +746,8 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
               <strong>{k.name}</strong>
               <span className="co-sub">{[k.title, k.why].filter(Boolean).join(" · ")}</span>
             </span>
-            <button
+            {/* Someone who reads as made up (lib/junkContact.ts) stays theirs, never offered for a credit. */}
+            {!junkContact({ name: k.name, email: k.email }) && <button
               type="button"
               className="btn btn-sm"
               data-add-them
@@ -757,7 +759,7 @@ function AlsoKnown({ companyId, people }: { companyId: string; people: KnownPers
                   Add them <span className="plus1">+1</span>
                 </>
               )}
-            </button>
+            </button>}
           </li>
         ))}
       </ul>

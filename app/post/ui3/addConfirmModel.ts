@@ -16,6 +16,7 @@
  *                  record on file. The server validates as it always does (cleanValue, the daily cap).
  */
 import type { Action, Me, PersonRec } from "@/lib/tableTypes";
+import { junkContact } from "@/lib/junkContact";
 import { earnOf, type Earn, type EarnAmt } from "./personModel";
 
 /** The facts the sheet offers, in its order. */
@@ -40,6 +41,11 @@ export interface AddWho {
   engagementId: string | null;
   /** Prefills, each with where it came from. */
   pre: Partial<Record<Exclude<ConfirmField, "name">, { v: string; src: ConfirmSrc }>>;
+  /**
+   * Someone from the member's own import with no record who reads as made up (lib/junkContact.ts: a Testcontact, an
+   * example.com email): nothing about them earns, and the pages offer no "Add them" for them. They stay the member's own.
+   */
+  junk?: true;
 }
 
 export interface AddWhoIn {
@@ -94,6 +100,7 @@ export function addWhoOf(x: AddWhoIn): AddWho | null {
   put("email", k?.email, ownSrc);
   put("email", x.clayEmail, "clay");
   put("linkedin", k?.profile, ownSrc);
+  const junk = !rec && junkContact({ name, email: k?.email ?? null });
   return {
     companyId: x.companyId,
     company: x.company,
@@ -103,6 +110,7 @@ export function addWhoOf(x: AddWhoIn): AddWho | null {
     missing,
     engagementId: x.engagementId ?? null,
     pre,
+    ...(junk ? { junk: true as const } : {}),
   };
 }
 
@@ -134,7 +142,7 @@ export const sentRows = (rows: readonly ConfirmRow[]) => rows.filter((r) => r.on
 export type ConfirmMe = Pick<Me, "earned24h" | "earnCap" | "earnResetsAt" | "sellEarnLeft" | "waitCos">;
 
 /** What one row earns now (personModel earnOf), or null when nothing today. */
-export const rowEarn = (me: ConfirmMe, w: AddWho, field: ConfirmField): Earn | null => earnOf(me, { entity: "contact", field, companyId: w.companyId, own: w.own });
+export const rowEarn = (me: ConfirmMe, w: AddWho, field: ConfirmField): Earn | null => (w.junk ? null : earnOf(me, { entity: "contact", field, companyId: w.companyId, own: w.own }));
 
 /** What the main button says: how many facts, and how many credits they earn today (never past the day's cap). */
 export function confirmTotal(me: ConfirmMe, w: AddWho, rows: readonly ConfirmRow[]): { n: number; credits: number; later: boolean; room: number } {

@@ -456,10 +456,14 @@ export function PeoplePage() {
         onPipeline={() => c.openPage("pipeline")}
         onDraft={!whoRow.own && whoRow.p && shownPerson(whoRow.p) ? () => (setWho(null), setNotes([whoRow])) : undefined}
         onConnect={!hasSources ? () => (setWho(null), openStep()) : undefined}
-        onAdd={() => (
-          setWho(null),
-          addThem.open(addIn(whoRow))
-        )}
+        onAdd={
+          addThem.junk(addIn(whoRow))
+            ? undefined
+            : () => (
+                setWho(null),
+                addThem.open(addIn(whoRow))
+              )
+        }
         addWords={addThem.words(addIn(whoRow))}
       />
     ) : null;
