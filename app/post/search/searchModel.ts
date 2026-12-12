@@ -12,6 +12,7 @@
  * and the best match comes first (model.ts matchTier).
  */
 import type { Me } from "@/lib/tableTypes";
+import { hostOf, nameFromHost, suggestCompanies } from "@/lib/companyDirectory";
 import { EMPTY_FILTERS, applyFilters, rankByQuery, rowsFor, searchWords, shown, type CoInfo, type Row } from "../model";
 
 export type SearchGroups = { companies: Row[]; people: Row[]; seats: Row[] };
@@ -72,4 +73,50 @@ export function seatLine(r: Row): { title: string; sub: string } {
   const status = shown(e.cells.status);
   const ended = /^ended$/i.test(status ?? "");
   return { title: `${role} at ${companyLabel(r.i)}`, sub: [who, start ? `${ended ? "from" : "since"} ${startWords(start)}` : null, status].filter(Boolean).join(" · ") };
+}
+
+/* ---------- "Add it to Merlin" from the search (owner, Dec 12, 2026) ---------- */
+
+/** Folds case, accents, a scheme, "www." and punctuation, so "Acme Inc", "acme, inc." and "ACME INC" meet. */
+const foldName = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "");
+
+/**
+ * The company the text names exactly, among those the member can see: its name (or the name their plan shows), or
+ * its website in any form ("www.acme.com", "https://acme.com/about"). A locked company with no name shown never
+ * matches by name. Null when none does: the search then offers to add it.
+ */
+export function exactCompany(infos: CoInfo[], text: string): CoInfo | null {
+  const t = text.trim();
+  if (!t) return null;
+  const host = hostOf(t);
+  const key = foldName(t);
+  return (
+    infos.find((i) => {
+      if (host && i.domain && (i.domain === host || host.endsWith(`.${i.domain}`))) return true;
+      const names = [i.c.hidden ? null : i.c.name, i.c.shownName ?? null].filter((x): x is string => !!x);
+      return !!key && names.some((n) => foldName(n) === key);
+    }) ?? null
+  );
+}
+
+/**
+ * What "Add it to Merlin" sends for the text typed: a name, or a website in any form read as its company
+ * ("www.salesforce.com" is Salesforce, salesforce.com). Only the bundled directory (lib/companyDirectory.ts) is
+ * asked, so nothing typed leaves Merlin. A name nobody lists goes in as typed; the server refuses only an example
+ * or placeholder name, and finds a company already on file by its name or website.
+ */
+export function addTarget(text: string): { company: string; website: string | null } | null {
+  const t = text.trim().replace(/\s+/g, " ");
+  if (t.length < 2) return null;
+  const host = hostOf(t);
+  const dir = suggestCompanies(t, 1)[0];
+  if (host) return dir ? { company: dir.name, website: dir.domain } : { company: nameFromHost(host), website: host };
+  if (dir && foldName(dir.name) === foldName(t)) return { company: dir.name, website: dir.domain };
+  return { company: t, website: null };
 }

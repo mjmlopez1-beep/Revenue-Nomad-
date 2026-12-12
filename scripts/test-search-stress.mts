@@ -143,8 +143,9 @@ const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
   // Past the day's misses every lookup is refused, a real name too (else a hit and a miss would still tell names apart): the box says so in the server's words.
   check("only a lookup that matched nothing counts toward the day's misses", /if \(!hits\.length\) \{\s*missFor\(s, me\.id, nowMs\);/.test(strip(read("lib/table.ts"))));
   check("the server compares a LinkedIn link with the company's LinkedIn", /siteKey\(live\(c, s, "linkedin"\)\) === site/.test(read("lib/table.ts")));
-  check("not on Merlin is said only after a lookup truly missed; else the hint to type a full name", /lookup\?\.none && !noCompany\)\s*return \(/.test(gs) && /return <p>\{FIND_HINT\}<\/p>;/.test(gs));
-  check("the results page says not on Merlin only after a lookup missed", /missed \? \(/.test(read("app/post/search/SearchResults.tsx")) && /FIND_HINT/.test(read("app/post/search/SearchResults.tsx")));
+  // Owner, Dec 12, 2026: no exact match offers "Add it to Merlin" at once (never "isn't on Merlin", which a locked company would make untrue); the hint is only for text that is no company.
+  check("no exact match offers Add it to Merlin, first when nothing matches; the hint only for text that is no company", /const target = ready && !noCompany && !exact \? addTarget\(text\) : null;/.test(gs) && /target && !records\.length \? \[\{ kind: "add" as const \}\]/.test(gs) && /if \(target\) return null;\s*return <p>\{FIND_HINT\}<\/p>;/.test(gs) && !/isn&rsquo;t on Merlin yet/.test(gs) && !/by its full name/.test(gs));
+  check("the results page offers the same Add, big, and the hint only for text that is no company", /exactCompany\(\[\.\.\.found, \.\.\.infos\], text\)/.test(read("app/post/search/SearchResults.tsx")) && /btn btn-lg btn-pine sr-add/.test(read("app/post/search/SearchResults.tsx")) && /FIND_HINT/.test(read("app/post/search/SearchResults.tsx")));
   check("the trial's named companies (CompanyRec.shownName) are found by name in the box", /shownName/.test(read("app/post/search/searchModel.ts")) && /c\.shownName \?\? ""/.test(read("app/post/model.ts")));
   check("the phone's search layer closes after a pick or Enter", /setOpen\(false\)/.test(read("app/post/ui3/Shell.tsx").split("export function Ui3MobileTop")[1]?.split("const TABS")[0] ?? ""));
   check("the groups go in the order of their best match (a person's full name lists the person first)", /matchTier\(rows\[0\], text\)/.test(gs));
@@ -165,8 +166,8 @@ console.log("\n4. The box: roles, keys, debounce");
   check("Up, Down, Enter and Escape are handled", ["ArrowDown", "ArrowUp", "Enter", "Escape"].every((k) => gs.includes(`"${k}"`)));
   const d = /SEARCH_DEBOUNCE_MS = (\d+)/.exec(gs);
   check("debounce between 100 and 300 ms", !!d && +d[1] >= 100 && +d[1] <= 300, d?.[1]);
-  check("the Add offer is cut at 40 letters", /slice\(0, 40\)/.test(gs) && /Add \{short\(text\)\}/.test(gs));
-  check("the no-results line is cut too (a 5,000 letter paste fills the list and hides Add)", /const short = \(t: string\) => \(t\.length > 40/.test(gs) && /&ldquo;\{short\(text\)\}&rdquo; isn&rsquo;t on Merlin yet/.test(gs));
+  check("the Add offer is cut at 40 letters", /slice\(0, 40\)/.test(gs) && /Add \{short\(target\.company\)\} to Merlin/.test(gs));
+  check("the Looking for line is cut too (a 5,000 letter paste fills the list and hides Add)", /const short = \(t: string\) => \(t\.length > 40/.test(gs) && /Looking for a company named &ldquo;\{short\(text\)\}&rdquo;/.test(gs));
   const tp = read("app/post/TradingPost.tsx");
   check("Cmd+K and Ctrl+K open the search", /\(e\.metaKey \|\| e\.ctrlKey\)[^\n]*"k"/.test(tp));
 }

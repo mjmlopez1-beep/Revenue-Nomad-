@@ -5,9 +5,9 @@
  * read from everything the member can see (searchModel.ts searchAll). The ideal client is off
  * here, and the page says so, with a switch that turns it on for this search ("Only my ideal
  * client") and back off. A company found by its exact name or website comes first. A locked
- * company is described by its free facts, never named. Nothing found: once the exact lookup
- * truly missed, one plain line and Add this company (the Add form, the name filled in); a refused
- * lookup in the server's words; else how to find a company (a part of a name finds nothing locked).
+ * company is described by its free facts, never named. Nothing found: "Add it to Merlin", big (owner,
+ * Dec 12, 2026; it adds the company, then asks about a seat there); a refused lookup in the server's
+ * words; text that is no company at all (a page word, a state, a number) says how to find one.
  */
 import { useEffect, useMemo, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
@@ -16,7 +16,7 @@ import type { Lookup } from "./GlobalSearch";
 import { notACompany } from "./pages";
 import { CompanyLogo } from "../../ui/shared";
 import { icpEmpty, type CoInfo, type Row } from "../model";
-import { companyLabel, companySub, personLine, searchAll, seatLine } from "./searchModel";
+import { addTarget, companyLabel, companySub, exactCompany, personLine, searchAll, seatLine } from "./searchModel";
 import "./search.css";
 
 const PAGE = 20;
@@ -59,7 +59,8 @@ export function SearchResults({
   const companies: { i: CoInfo; found?: boolean }[] = [...extra.map((i) => ({ i, found: true })), ...g.companies.map((r) => ({ i: r.i }))];
   const n = companies.length + g.people.length + g.seats.length;
   const nAll = everyone.companies.length + extra.length + everyone.people.length + everyone.seats.length;
-  const missed = !!lookup?.none && !notACompany(text);
+  // No company the member can see has exactly this name or website: offer to add it (searchModel.ts addTarget).
+  const target = !notACompany(text) && !exactCompany([...found, ...infos], text) ? addTarget(text) : null;
 
   const section = <T,>(key: "companies" | "people" | "seats", title: string, list: T[], row: (x: T) => React.ReactNode, keyOf: (x: T) => string) =>
     list.length ? (
@@ -117,9 +118,7 @@ export function SearchResults({
             <p>{`Nothing that fits your ideal client matches "${short}". ${nAll} ${nAll === 1 ? "match is" : "matches are"} outside it.`}</p>
           ) : lookup?.error ? (
             <p role="alert">{lookup.error}</p>
-          ) : missed ? (
-            <p>{`"${short}" isn't on Merlin yet. Add it and earn credits for what you know.`}</p>
-          ) : (
+          ) : target ? null : (
             <p>{FIND_HINT}</p>
           )}
           <div className="sr-acts">
@@ -131,9 +130,9 @@ export function SearchResults({
               <button type="button" className="btn btn-sm btn-pine" onClick={onRetry}>
                 Try again
               </button>
-            ) : missed ? (
-              <button type="button" className="btn btn-sm btn-pine" onClick={() => onAdd(text)}>
-                Add {short}
+            ) : target ? (
+              <button type="button" className="btn btn-lg btn-pine sr-add" onClick={() => onAdd(text)}>
+                Add {target.company.length > 40 ? `${target.company.slice(0, 40)}…` : target.company} to Merlin
               </button>
             ) : null}
             <button type="button" className="btn btn-sm btn-outline" onClick={onClear}>

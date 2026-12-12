@@ -202,3 +202,15 @@ export function integrationStats(st: IntegrationsState | undefined): Integration
   for (const k of Object.keys(out.sent) as (keyof IntegrationStats["sent"])[]) out.sent[k] = st?.stats.sent[k] ?? 0;
   return out;
 }
+
+/**
+ * Slack as Settings > Connections shows it (app/post/settings/model.ts, the Slack row): connected once a channel is
+ * saved, "stopped" when its last posts failed, "loading" until GET /api/integrations answers. Every place that says
+ * whether Slack is connected (the saved view's alert sheet too) reads this, from that one answer.
+ */
+export function slackLink(v: Pick<IntegrationsView, "slack"> | null | undefined): { state: "loading" | "on" | "stopped" | "off"; channel: string | null } {
+  if (!v) return { state: "loading", channel: null };
+  const s = v.slack;
+  if (!s) return { state: "off", channel: null };
+  return { state: s.broken ? "stopped" : "on", channel: s.channel ?? null };
+}

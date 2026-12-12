@@ -29,6 +29,7 @@ import { warmPathsTotal } from "@/lib/paths/types";
 import { useTargets, useWarmShared } from "./data";
 import { usePipeline } from "../pipelineStore";
 import { Avatar } from "../../ui/Avatar";
+import { compactCount, fullCount } from "@/lib/compactCount";
 import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, showCrumb, splitSoon } from "./navGroups";
 export { UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
 import "./fonts";
@@ -224,7 +225,7 @@ function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void;
     >
       <Ic n={it.icon} />
       <span className="u3-nl">{it.label}</span>
-      {it.badge ? <span className="m-badge" aria-label={`${it.badge} new`}>{it.badge}</span> : it.pill ? <span className="u3-pill">{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count">{it.count.toLocaleString("en-US")}</span> : null}
+      {it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : it.pill ? <span className="u3-pill">{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count" title={fullCount(it.count)}>{compactCount(it.count)}</span> : null}
     </a>
   );
 }
@@ -568,7 +569,7 @@ export function Ui3TabBar({ groups, onNav, onMore, moreOpen, moreRef }: { groups
             <Ic n={t.icon} />
           </span>
           {TAB_LABEL[t.key]}
-          {t.badge ? <span className="bd">{t.badge}</span> : null}
+          {t.badge ? <span className="bd" aria-label={`${fullCount(t.badge)} new`} title={fullCount(t.badge)}>{compactCount(t.badge)}</span> : null}
         </a>
       ))}
       <button type="button" ref={moreRef} aria-expanded={moreOpen} aria-current={!onTab && !moreOpen ? "page" : undefined} onClick={onMore}>
@@ -604,7 +605,7 @@ export function Ui3More({ groups, onNav, onClose, theme, setTheme }: { groups: U
             >
               <Ic n={it.icon} />
               <span>{it.label}</span>
-              {it.badge ? <span className="m-badge">{it.badge}</span> : it.pill ? <span className="u3-pill">{it.pill}</span> : null}
+              {it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : it.pill ? <span className="u3-pill">{it.pill}</span> : null}
             </a>
           ))}
         </div>

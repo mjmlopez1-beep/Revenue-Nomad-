@@ -56,6 +56,7 @@ import { onePerKey, ownCompanyIds, roleKey } from "@/lib/matchRules";
 // page's own code, never loaded after it: a section that arrives late pushes the page's cards and lists off the screen.
 import { GrowMap, useGrowMap } from "./GrowMap";
 import "./auditPages.css";
+import { compactCount, fullCount } from "@/lib/compactCount";
 
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 // Import contacts: the three sources, each started in place (ImportPicker.tsx), never the whole Settings table.
@@ -134,7 +135,9 @@ export function netSummaryOf(people: { p: { src: string[] } }[], cos: number, go
   // People you know is one count (lib/countRules.ts): those at companies still locked are in it, said apart, never left out.
   const locked = count?.atLocked ?? 0;
   if (!locked) return knownWords({ people: people.length, companies: cos, fit: null });
-  const num = (x: number) => x.toLocaleString("en-US");
+  // 1.2K past 999 (lib/compactCount.ts), the exact count in the title.
+  const num = (x: number) => compactCount(x);
+  const full = (x: number) => (x >= 1000 ? fullCount(x) : undefined);
   return `${knownLine(count!.known)}: ${num(people.length)} at ${num(cos)} ${cos === 1 ? "company" : "companies"} you can see, and ${num(locked)} at companies you haven't opened yet.`;
 }
 /** What an opportunity is here, and with none, what would make one (owner beta 2026-12-04). */
@@ -782,7 +785,9 @@ export function NetStrip({
   onPeople?: () => void;
   onConnect: (k: SourceKey) => void;
 }) {
-  const num = (x: number) => x.toLocaleString("en-US");
+  // 1.2K past 999 (lib/compactCount.ts), the exact count in the title.
+  const num = (x: number) => compactCount(x);
+  const full = (x: number) => (x >= 1000 ? fullCount(x) : undefined);
   const src: { k: SourceKey; name: string; on: boolean; add: string }[] = [
     // Google only where it can be connected on this Merlin (or already is).
     ...(google && (google !== "off" || googleReady) ? [{ k: "google" as const, name: "Google", on: google === "on", add: google === "reconnect" ? "Reconnect Google" : "Connect Google" }] : []),
@@ -801,23 +806,23 @@ export function NetStrip({
       ) : (
       <p className="ws-l1">
         <span>
-          <b data-n="paths">{num(paths)}</b> {paths === 1 ? "warm path" : "warm paths"}
+          <b data-n="paths" title={full(paths)}>{num(paths)}</b> {paths === 1 ? "warm path" : "warm paths"}
         </span>
         {onPeople ? (
           <button type="button" className="ws-link" onClick={onPeople} data-strip-people>
-            <b data-n="people">{num(people)}</b> {people === 1 ? "person you know" : "people you know"}
+            <b data-n="people" title={full(people)}>{num(people)}</b> {people === 1 ? "person you know" : "people you know"}
           </button>
         ) : (
           <span>
-            <b data-n="people">{num(people)}</b> {people === 1 ? "person you know" : "people you know"}
+            <b data-n="people" title={full(people)}>{num(people)}</b> {people === 1 ? "person you know" : "people you know"}
           </span>
         )}
         <span>
-          <b data-n="fractionals">{num(fractionals)}</b> {fractionals === 1 ? "fractional you know on Merlin" : "fractionals you know on Merlin"}
+          <b data-n="fractionals" title={full(fractionals)}>{num(fractionals)}</b> {fractionals === 1 ? "fractional you know on Merlin" : "fractionals you know on Merlin"}
         </span>
         {week > 0 && (
           <span className="gp-up">
-            <b data-n="week">+{num(week)}</b> this week
+            <b data-n="week" title={full(week)}>+{num(week)}</b> this week
           </span>
         )}
       </p>

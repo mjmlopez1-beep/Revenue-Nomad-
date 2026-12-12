@@ -12,7 +12,8 @@
  */
 import { useEffect, useState } from "react";
 import { SidePanel } from "../ui";
-import type { IntegrationsView } from "@/lib/notify/types";
+import { slackLink, type IntegrationsView } from "@/lib/notify/types";
+import { fetchIntegrations } from "../integrationsView";
 import type { SavedViewRec } from "@/lib/tableTypes";
 import { IconX } from "../../ui/shared";
 
@@ -53,18 +54,37 @@ export function AlertPanel({
   const [name, setName] = useState(existing?.name ?? defaultName);
   const [slack, setSlack] = useState(was ? !!was.slack : false);
   const [busy, setBusy] = useState(false);
-  // Whether Slack is connected (Integrations), read once the panel opens. Null while unknown.
-  const [slackOn, setSlackOn] = useState<{ on: boolean; channel: string | null } | null>(null);
+  // Whether Slack is connected: the same answer and the same rule as Settings > Connections (lib/notify/types.ts slackLink),
+  // read fresh each time the sheet opens. "loading" until it answers, so it never says "not connected" before it knows.
+  const [integ, setInteg] = useState<IntegrationsView | null>(null);
+  const [asked, setAsked] = useState(false);
   useEffect(() => {
     let live = true;
-    fetch("/api/integrations", { cache: "no-store" })
-      .then((r) => (r.ok ? (r.json() as Promise<IntegrationsView>) : null))
-      .then((v) => live && v && setSlackOn({ on: !!v.slack && !v.slack.broken, channel: v.slack?.channel ?? null }))
-      .catch(() => {});
+    const read = () =>
+      void fetchIntegrations().then((v) => {
+        if (!live) return;
+        if (v) setInteg(v);
+        setAsked(true);
+      });
+    read();
+    // Back from connecting Slack in another tab: read it again.
+    window.addEventListener("focus", read);
     return () => {
       live = false;
+      window.removeEventListener("focus", read);
     };
   }, []);
+  const sl = slackLink(integ);
+  const slackOn = sl.state === "on";
+  const slackSub = slackOn
+    ? `Posts to ${sl.channel ?? "your Slack channel"}`
+    : sl.state === "stopped"
+      ? "Slack stopped posting. Check it in Settings"
+      : sl.state === "loading"
+        ? asked
+          ? "Merlin couldn't check Slack just now"
+          : "Checking Slack"
+        : "Slack is not connected yet";
   const save = async () => {
     setBusy(true);
     const ok = await onSave(name.trim() || defaultName, slack);
@@ -123,17 +143,17 @@ export function AlertPanel({
             </span>
             <span className="hn-chan-t">
               <span>A new role matches this view</span>
-              <span className="hn-sub">Merlin checks job boards every week. A rate posted and a role closing come with Alerts and workflows.</span>
+              <span className="hn-sub">Merlin checks job boards every week.</span>
             </span>
           </span>
         </fieldset>
         <fieldset className="hn-fs" role="radiogroup" aria-label="Send it to">
           <legend>Send it to</legend>
           {chan(false, "Email, once a week", "One email after the weekly scan, with the new roles")}
-          {chan(true, "Email and Slack, the day it posts", slackOn?.on ? `Posts to ${slackOn.channel ?? "your Slack channel"}` : "Slack is not connected yet")}
-          {slack && slackOn && !slackOn.on && (
+          {chan(true, "Email and Slack, the day it posts", slackSub)}
+          {slack && asked && sl.state === "off" && (
             <p className="hn-note">
-              <strong>Slack is not connected yet.</strong> Merlin posts alerts to one channel you pick. It does not read your messages or your other channels. Until then this alert comes by email.{" "}
+              <strong>Slack is not connected yet.</strong> This alert comes by email until it is. Merlin only posts to the one channel you pick.{" "}
               <button type="button" className="tp-flink" onClick={onSlack}>
                 Connect Slack
               </button>
@@ -164,7 +184,7 @@ export function AlertPanel({
         )}
         <p className="hn-note hn-note-quiet">
           <strong>An alert never spends a credit.</strong>{" "}
-          {free ? "The Free plan keeps 1 saved view." : "Your plan has no limit on saved views. The Free plan keeps 1."} Your agent can open this view too.
+          {free ? "The Free plan keeps 1 saved view." : "Your plan keeps as many saved views as you like."}
         </p>
         <div className="hn-alert-foot">
           {on && (

@@ -29,6 +29,7 @@ import { useUi } from "../ui";
 import { loadPipeline, pipelineAct } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { freeToday } from "../display";
+import { Num } from "../../ui/Num";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import { rowOpensFree } from "../todayModel";
 import { openItem } from "../Activity";
@@ -373,20 +374,22 @@ export function FreeToday({ me }: { me: Me }) {
   return (
     <section className="m-panel m-tabbed h-freeplan h-freeday" aria-labelledby="h-freeday">
       <div className="m-panel-b">
-        <div>
-          <p className="m-eyebrow tab gold">You&apos;re on Free</p>
-          <h2 className="m-h3" id="h-freeday">
-            Open to you today
-          </h2>
-          <ul>
-            {w.open.map((x) => (
-              <li key={x}>{x}</li>
-            ))}
-          </ul>
-          <p className="hfd-un">{w.unlocks}</p>
-        </div>
+        <p className="m-eyebrow tab gold">You&apos;re on Free</p>
+        <h2 className="m-h3" id="h-freeday">
+          Open to you today
+        </h2>
+        {/* Bite-sized (owner, Dec 12, 2026): a big number and two or three words each, the full sentence in the title. */}
+        <ul className="hfd-tiles" aria-label="Open to you today">
+          {w.tiles.map((t) => (
+            <li key={t.key} data-tile={t.key} title={t.tip}>
+              <Num n={t.n} className="hfd-n" />
+              <span className="hfd-l">{t.label}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="hfd-buys">{w.buys}</p>
         <div className="hfd-acts">
-          <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => openPlans("credits")}>
+          <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("credits")} title={w.tip}>
             {w.button}
           </button>
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={close} aria-label="Hide this for today">
@@ -402,7 +405,7 @@ export function FreeToday({ me }: { me: Me }) {
 
 /** The moment's words; `co` is null while the company is locked for the member (never named then). */
 const FIRST_WORDS: Record<"sent" | "replied" | "won", { title: (co: string | null) => string; line: string }> = {
-  sent: { title: (co) => (co ? `Your first note is out, to ${co}.` : "Your first note is out."), line: "It's in your pipeline, and Merlin tells you when it's time to follow up." },
+  sent: { title: (co) => (co ? `Your first note is out, to ${co}.` : "Your first note is out."), line: "Merlin tells you when to follow up." },
   replied: { title: (co) => (co ? `Your first reply, from ${co}.` : "Your first reply."), line: "Book the conversation while it's fresh." },
   won: { title: (co) => (co ? `Your first win: ${co}.` : "Your first win."), line: "Well earned. It's in your pipeline under Won." },
 };

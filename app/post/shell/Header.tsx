@@ -38,7 +38,8 @@ export function HeaderActions({ bell, credits, onAdd, phone, hideAdd }: { bell: 
           </button>
         ) : (
           <button type="button" className="ws-add m-btn m-btn-secondary" onClick={onAdd} title="Add a seat, a rate or a hiring contact (A)">
-            <IconPlus size={16} /> Add what you know
+            {/* The words stay in the button at every width: a narrow top bar hides them visually (shell.css), never at font-size 0. */}
+            <IconPlus size={16} /> <span className="ws-add-t">Add what you know</span>
           </button>
         ))}
     </div>

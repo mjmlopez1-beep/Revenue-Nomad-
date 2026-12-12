@@ -44,6 +44,8 @@ import { FinishSetup } from "./FinishSetup";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
 import { GrowTile } from "./GrowTile";
+import { Num } from "../../ui/Num";
+import { fullCount } from "@/lib/compactCount";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
@@ -231,8 +233,8 @@ export function Ui3Home() {
             <ul>
               {since.map((x) => (
                 <li key={x.key}>
-                  <a className="m-btn m-btn-ghost m-btn-sm" href={x.href} onClick={(e) => ownClick(e) && (e.preventDefault(), x.go())}>
-                    <span className="m-num">{x.n.toLocaleString("en-US")}</span> {x.text}
+                  <a className="m-btn m-btn-ghost m-btn-sm" href={x.href} onClick={(e) => ownClick(e) && (e.preventDefault(), x.go())} aria-label={`${fullCount(x.n)} ${x.text}`}>
+                    <Num n={x.n} className="m-num" /> {x.text}
                   </a>
                 </li>
               ))}
@@ -330,7 +332,7 @@ export function Ui3Home() {
                       : hiringN > 0
                         ? `No early signals this week.`
                         : newN === 0 && (data?.total ?? 0) > 0
-                          ? `Nothing new this week. Your ${FEATURE_NAME} holds ${plural(data!.total, "company", "companies")} from before.`
+                          ? `Nothing new this week. ${plural(data!.total, "company", "companies")} from before.`
                           : "Nothing new this week."}
                   </p>
                   {hiringN > 0 && !ball.length ? (
@@ -468,7 +470,7 @@ export function Ui3Home() {
               </div>
               <div className="m-panel-b">
                 <div className="pipe">
-                  <span className="m-bignum">{pipe ? pipeN : "·"}</span>
+                  {pipe ? <Num n={pipeN} className="m-bignum" /> : <span className="m-bignum">·</span>}
                   <span className="m-sub">{pipeN === 1 ? "company" : "companies"} in your pipeline</span>
                 </div>
                 {pipeN > 0 && (
@@ -485,28 +487,25 @@ export function Ui3Home() {
                         <i style={{ background: s.col }} />
                         {s.k}
                       </span>
-                      <b>{s.n}</b>
+                      <b>
+                        <Num n={s.n} />
+                      </b>
                     </li>
                   ))}
                 </ul>
+                {/* Three tiles: a big number (1.2K past 999, lib/compactCount.ts) and a short label; the button says the exact count. */}
                 <div className="findx">
-                  <button type="button" onClick={() => c.openPage("warm")}>
-                    <span className="m-bignum" style={{ color: "var(--m-forest-ink)" }}>
-                      {knownN ?? "·"}
-                    </span>
+                  <button type="button" onClick={() => c.openPage("warm")} aria-label={knownN == null ? "People you already know" : `${fullCount(knownN)} ${knownN === 1 ? "person you already know" : "people you already know"}`}>
+                    {knownN == null ? <span className="m-bignum">·</span> : <Num n={knownN} className="m-bignum" style={{ color: "var(--m-forest-ink)" }} />}
                     <span>{knownN === 1 ? "person you already know" : "people you already know"}</span>
                   </button>
-                  <button type="button" onClick={() => goTargets(c)}>
-                    <span className="m-bignum" style={{ color: "var(--m-co-ink)" }}>
-                      {opps.length}
-                    </span>
-                    <span>companies to talk to</span>
+                  <button type="button" onClick={() => goTargets(c)} aria-label={`${fullCount(opps.length)} ${opps.length === 1 ? "company" : "companies"} to talk to`}>
+                    <Num n={opps.length} className="m-bignum" style={{ color: "var(--m-co-ink)" }} />
+                    <span>{opps.length === 1 ? "company to talk to" : "companies to talk to"}</span>
                   </button>
-                  <button type="button" onClick={() => c.openPage("warm")}>
-                    <span className="m-bignum" style={{ color: "var(--m-am-ink)" }}>
-                      {warm ? warmN : "·"}
-                    </span>
-                    <span>{warmN === 1 ? "company that fits you, with a warm way in" : "companies that fit you, with a warm way in"}</span>
+                  <button type="button" onClick={() => c.openPage("warm")} aria-label={warm ? `${fullCount(warmN)} ${warmN === 1 ? "company that fits you, with a warm way in" : "companies that fit you, with a warm way in"}` : "Companies that fit you, with a warm way in"}>
+                    {warm ? <Num n={warmN} className="m-bignum" style={{ color: "var(--m-am-ink)" }} /> : <span className="m-bignum">·</span>}
+                    <span>{warmN === 1 ? "warm way in" : "warm ways in"}</span>
                   </button>
                 </div>
               </div>

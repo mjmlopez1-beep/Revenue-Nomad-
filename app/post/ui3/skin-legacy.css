@@ -1036,6 +1036,7 @@ html[data-skin="merlin"] .rt-kinds button + button { border-left: 1px solid var(
 
 /* app/post/search/search.css */
 html[data-skin="merlin"] .gs-opt.on { background: var(--m-co-wash, var(--surface-2)); }
+html[data-skin="merlin"] .gs-opt.gs-lead.on { background: var(--m-action-hover, var(--pine)); }
 
 /* app/post/seats.css */
 html[data-skin="merlin"] .ys-who-o.on { border-color: var(--pine); }

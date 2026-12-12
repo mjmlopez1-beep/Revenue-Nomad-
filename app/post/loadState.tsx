@@ -14,10 +14,11 @@
 import "./loadState.css";
 import type { BoneShape } from "./bones";
 import { Failed, Loading, reloadPage } from "./states";
+import { Num } from "../ui/Num";
 
 export { countOf, countText, phaseOf, type Phase } from "./loadPhase";
 
-/** A count on screen: a short skeleton while it is on its way, never "0". */
+/** A count on screen: a short skeleton while it is on its way, never "0"; 1.2K past 999 (lib/compactCount.ts). */
 export function Count({ n, className }: { n: number | null | undefined; className?: string }) {
   if (n == null)
     return (
@@ -25,7 +26,8 @@ export function Count({ n, className }: { n: number | null | undefined; classNam
         <span aria-hidden />
       </span>
     );
-  return <span className={className}>{n.toLocaleString("en-US")}</span>;
+  // Past 999 in its short form (1.2K), the exact count in the title.
+  return <Num n={n} className={className} />;
 }
 
 /** Where a list will be: the app's one loading state (states.tsx Loading), a table's rows in bones, never an empty message. */

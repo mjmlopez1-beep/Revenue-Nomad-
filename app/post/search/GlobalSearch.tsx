@@ -8,17 +8,18 @@
  * highlighted match, or with none highlighted opens every match (the results page), and Escape
  * closes the list (a second Escape clears the box). A company's exact name or website that the
  * table doesn't name is looked up as Add does (app/ui/find.ts, the parent's lookup) and shown
- * on top. Lookups are limited, so typing a word never sends one: the parent asks on Enter, on Look
- * up, or after a longer pause on a whole name or a website. Pages and actions ("settings", "invite")
- * list above companies. Only a lookup that truly missed says a company isn't on Merlin yet and
- * offers Add; a part of a name says how to find a company, and a refused lookup says why.
+ * on top. Lookups are limited, so typing a word never sends one: the parent asks on Enter or after a
+ * longer pause on a whole name or a website. Pages and actions ("settings", "invite") list above
+ * companies. Whenever no company the member can see has exactly the name or website typed, "Add it
+ * to Merlin" is offered at once (owner, Dec 12, 2026): first and big when nothing matches, after the
+ * matches when some do. A refused lookup says why.
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
-import { FIND_HINT, FIND_MIN } from "@/lib/tableFields";
-import { CompanyLogo, IconSearch, IconX } from "../../ui/shared";
+import { FIND_HINT } from "@/lib/tableFields";
+import { CompanyLogo, IconPlus, IconSearch, IconX } from "../../ui/shared";
 import { matchTier, type CoInfo, type Row } from "../model";
-import { companyLabel, companySub, nameMatches, personLine, searchAll, seatLine } from "./searchModel";
+import { addTarget, companyLabel, companySub, exactCompany, nameMatches, personLine, searchAll, seatLine } from "./searchModel";
 import { notACompany, pageMatches, type PageLink } from "./pages";
 import "./search.css";
 
@@ -41,7 +42,6 @@ type Item =
   | { kind: "seat"; r: Row }
   | { kind: "all" }
   | { kind: "add" }
-  | { kind: "lookup" }
   | { kind: "retry" };
 
 export function GlobalSearch({
@@ -125,7 +125,10 @@ export function GlobalSearch({
   const noCompany = notACompany(text);
   useEffect(() => onNeedFind?.(ready && !nameHit && !noCompany), [ready, nameHit, noCompany, onNeedFind]);
   const extra = found.filter((i) => !groups?.companies.some((r) => r.i.c.id === i.c.id));
-  const canLookUp = !!onLookup && !nameHit && !noCompany && text.length >= FIND_MIN && !extra.length && !finding && !lookup;
+  // No company the member can see has exactly this name or website: "Add it to Merlin" is offered at once (owner,
+  // Dec 12, 2026), first when nothing else matches. Merlin is made by its members, so a company new here is one tap.
+  const exact = useMemo(() => (ready ? !!exactCompany([...found, ...infos], text) : false), [ready, found, infos, text]);
+  const target = ready && !noCompany && !exact ? addTarget(text) : null;
   /** The groups in the order of their best match (matchTier): a person's full name lists the person first. Ties keep Companies, People, Seats. */
   const order = useMemo(() => {
     if (!groups) return ["companies", "people", "seats"] as const;
@@ -149,14 +152,14 @@ export function GlobalSearch({
       seats: groups.seats.slice(0, PER_GROUP.seats).map((r) => ({ kind: "seat" as const, r })),
     };
     const records: Item[] = order.flatMap((k) => by[k] as Item[]);
-    const out: Item[] = [...pageHits.map((p) => ({ kind: "page" as const, p })), ...records];
-    if (canLookUp) out.push({ kind: "lookup" });
-    else if (!records.length && !finding && lookup?.retry) out.push({ kind: "retry" });
+    // Nothing matches: Add comes first and big. Matches but none exact: they stay first, Add after them.
+    const out: Item[] = [...(target && !records.length ? [{ kind: "add" as const }] : []), ...pageHits.map((p) => ({ kind: "page" as const, p })), ...records];
+    if (target && records.length) out.push({ kind: "add" });
+    if (!records.length && !finding && lookup?.retry) out.push({ kind: "retry" });
     if (records.length) out.push({ kind: "all" });
-    else if (!finding && lookup?.none && !noCompany && !extra.length) out.push({ kind: "add" });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, order, pageHits, canLookUp, finding, lookup?.none, lookup?.retry, noCompany, extra.map((i) => i.c.id).join(",")]);
+  }, [groups, order, pageHits, target?.company, finding, lookup?.retry, extra.map((i) => i.c.id).join(",")]);
   const total = groups ? groups.companies.length + extra.length + groups.people.length + groups.seats.length : 0;
   const typed = value.trim().length;
   const open = focused && !closed && typed >= 1;
@@ -176,12 +179,12 @@ export function GlobalSearch({
           ? `${total} ${total === 1 ? "match" : "matches"}${pageHits.length ? `, and ${pageHits.length} ${pageHits.length === 1 ? "page" : "pages"}` : ""}.`
           : lookup?.error
             ? lookup.error
-            : lookup?.none && !noCompany
-              ? `${text} isn't on Merlin yet.`
+            : target
+              ? `No match. Add ${target.company} to Merlin.`
               : FIND_HINT;
 
   const pick = (it: Item) => {
-    if (it.kind === "lookup" || it.kind === "retry") {
+    if (it.kind === "retry") {
       onLookup?.();
       return;
     }
@@ -235,7 +238,7 @@ export function GlobalSearch({
         id={optId(k)}
         role="option"
         aria-selected={active === k}
-        data-stay={it.kind === "lookup" || it.kind === "retry" ? "" : undefined}
+        data-stay={it.kind === "retry" ? "" : undefined}
         className={`gs-opt${active === k ? " on" : ""}${cls ? ` ${cls}` : ""}`}
         onMouseDown={(e) => e.preventDefault()}
         onMouseEnter={() => setActive(k)}
@@ -291,21 +294,30 @@ export function GlobalSearch({
   const listOf = { companies: items.filter((i) => i.kind === "company"), people: items.filter((i) => i.kind === "person"), seats: items.filter((i) => i.kind === "seat") };
   const titleOf = { companies: "Companies", people: "People", seats: "Seats" } as const;
   const pgs = items.filter((i) => i.kind === "page");
-  const foot = items.filter((i) => i.kind === "all" || i.kind === "add" || i.kind === "lookup" || i.kind === "retry");
+  const lead = items[0]?.kind === "add" ? items[0] : null;
+  const foot = items.filter((i) => i !== lead && (i.kind === "all" || i.kind === "add" || i.kind === "retry"));
   const short = (t: string) => (t.length > 40 ? `${t.slice(0, 40)}…` : t);
   const records = listOf.companies.length + listOf.people.length + listOf.seats.length;
-  /** The line when no company, person or seat matches. */
+  /** The line when no company, person or seat matches: nothing more than Add says, unless the text is no company at all. */
   const noneLine = (): ReactNode => {
     if (finding) return <p>Looking for a company named &ldquo;{short(text)}&rdquo;&hellip;</p>;
     if (lookup?.error) return <p role="alert">{lookup.error}</p>;
-    if (lookup?.none && !noCompany)
-      return (
-        <p>
-          <strong>&ldquo;{short(text)}&rdquo; isn&rsquo;t on Merlin yet.</strong> Add it and earn credits for what you know.
-        </p>
-      );
+    if (target) return null;
     return <p>{FIND_HINT}</p>;
   };
+  /** "Add Workforce Software to Merlin": big, with a plus, and the website when the text gave one. */
+  const addBody = (big: boolean) =>
+    target ? (
+      <span className={`gs-add${big ? " gs-add-big" : ""}`}>
+        <span className="gs-add-plus" aria-hidden>
+          <IconPlus size={big ? 20 : 16} />
+        </span>
+        <span className="gs-t">
+          <span className="gs-n">Add {short(target.company)} to Merlin</span>
+          {target.website ? <span className="gs-s">{target.website}</span> : null}
+        </span>
+      </span>
+    ) : null;
 
   return (
     <div className={`gs${open ? " gs-open" : ""}`}>
@@ -356,9 +368,10 @@ export function GlobalSearch({
               </li>
             ) : (
               <>
+                {lead && option(lead, addBody(true), "gs-lead")}
                 {group("Pages", pgs)}
                 {order.map((k) => group(titleOf[k], listOf[k]))}
-                {!records && !(pgs.length && noCompany) && (
+                {!records && !(pgs.length && noCompany) && noneLine() && (
                   <li role="presentation" className="gs-none">
                     {noneLine()}
                   </li>
@@ -367,11 +380,7 @@ export function GlobalSearch({
                   option(
                     it,
                     it.kind === "add" ? (
-                      <span className="gs-act">Add {short(text)}</span>
-                    ) : it.kind === "lookup" ? (
-                      <span className="gs-act">
-                        Look up &ldquo;{short(text)}&rdquo; by its full name{!records && <kbd>Enter</kbd>}
-                      </span>
+                      addBody(false)
                     ) : it.kind === "retry" ? (
                       <span className="gs-act">Try again</span>
                     ) : (

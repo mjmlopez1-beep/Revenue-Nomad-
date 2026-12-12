@@ -11,6 +11,7 @@ import { loadGrowTile, openInviteKnown } from "../growStore";
 import { useApp } from "../shell/pages";
 import { Failed, Loading } from "../states";
 import "./grow.css";
+import { Num } from "../../ui/Num";
 
 type Tile = Exclude<Awaited<ReturnType<typeof loadGrowTile>>, { error: string }>;
 
@@ -54,11 +55,15 @@ export function GrowTile({ preload }: { preload?: Tile }) {
       {/* The counts are a list of numbers with their units, marked as the map marks its own (GrowMap's gm-stats): not lines of the card. */}
       <div className="gt-row" role="list" data-tile-counts>
         <div role="listitem">
-          <b>{k.fractionals.toLocaleString("en-US")}</b>
+          <b>
+            <Num n={k.fractionals} />
+          </b>
           <span>{t.words.fr}</span>
         </div>
         <div role="listitem">
-          <b>{k.paths.toLocaleString("en-US")}</b>
+          <b>
+            <Num n={k.paths} />
+          </b>
           <span>{t.words.paths}</span>
         </div>
         {t.words.week && (

@@ -22,6 +22,7 @@ import { usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { fieldDef } from "@/lib/tableFields";
 import { Ic } from "./icons";
+import { Num } from "../../ui/Num";
 import type { Me } from "@/lib/tableTypes";
 
 type After = NonNullable<NonNullable<Me["plan"]>["afterTrial"]>;
@@ -74,7 +75,9 @@ function ProBlock({ after, primary }: { after: After; primary: boolean }) {
         <ul className="at-nums" aria-label="Your trial">
           {tiles.map((x) => (
             <li key={x.t}>
-              <b className="m-num">{x.n.toLocaleString("en-US")}</b>
+              <b className="m-num">
+                <Num n={x.n} />
+              </b>
               {x.t}
             </li>
           ))}

@@ -43,6 +43,8 @@ import { Problem } from "../ui/Problem";
 import { PageHead } from "../ui/system";
 import { looksLikeFullName, useExactFind } from "../ui/find";
 import { GlobalSearch } from "./search/GlobalSearch";
+import { AddedCompany, type AddedCo } from "./search/AddedCompany";
+import { addTarget as searchAddTarget } from "./search/searchModel";
 import { SearchResults } from "./search/SearchResults";
 import type { CompanyRec } from "@/lib/tableTypes";
 import {
@@ -1757,8 +1759,27 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (!okToLeave()) return;
     openCompany(id, key, true);
   });
-  /** "Add this company" from the search: the Add form with the name filled in. */
-  const addFromSearch = useStable((t: string) => openAdd(t.trim() ? { query: t.trim(), mode: "company" } : undefined));
+  /**
+   * "Add it to Merlin" from the search (owner, Dec 12, 2026): one tap adds the company (a name, or a website in any
+   * form, through the same add as the Add form, with its refusals of an example or placeholder name), then asks
+   * "Did you work with them?" with Add your seat (AddedCompany.tsx). A company already on file is found, not added twice.
+   */
+  const [addedCo, setAddedCo] = useState<AddedCo | null>(null);
+  const addingCo = useRef(false);
+  const addFromSearch = useStable(async (t: string) => {
+    const target = searchAddTarget(t);
+    if (!target) return openAdd({ mode: "company" });
+    if (addingCo.current) return;
+    addingCo.current = true;
+    const r = await act({ type: "add", company: target.company, ...(target.website ? { website: target.website } : {}) }, { quiet: true, silentError: true });
+    addingCo.current = false;
+    // Refused (an example name, Merlin's placeholder, a firm): the server's words, and the box keeps what was typed.
+    if (!r.ok) return toast(r.message);
+    setGq("");
+    if (query) setQuery("");
+    const isNew = /^Added /.test(r.message);
+    setAddedCo({ id: r.id ?? null, name: target.company, website: target.website, isNew, note: r.id ? null : r.message });
+  });
 
   /* ----- keyboard ----- */
   useEffect(() => {
@@ -3922,6 +3943,19 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
               (drawer.returnTo === "radar" && radarList.some((r) => r.i.c.id === drawerInfo.c.id)) ||
               (drawer.returnTo === "today" && todayIds.has(drawerInfo.c.id))
             }
+          />
+        )}
+        {addedCo && (
+          <AddedCompany
+            co={addedCo}
+            onClose={() => setAddedCo(null)}
+            onSeat={() => {
+              const co = addedCo;
+              setAddedCo(null);
+              // The seat form at that company; a locked one already on file is found by its name in the form.
+              openAdd(co.id ? { companyId: co.id, mine: true } : { mine: true, query: co.name });
+            }}
+            onOpen={addedCo.id ? () => (setAddedCo(null), openCompany(addedCo.id!)) : null}
           />
         )}
         {addOpts && (addOpts.who ? <AddConfirm who={addOpts.who} onClose={() => setAddOpts(null)} /> : <AddModal infos={shownInfos} opts={addOpts} onClose={() => setAddOpts(null)} />)}

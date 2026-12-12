@@ -23,6 +23,7 @@ import { GettingStartedCard } from "./shell/GettingStarted";
 import type { StartCard as SixSteps } from "./journey";
 import type { Me, PlanView } from "@/lib/tableTypes";
 import { Divider } from "../ui/fractions/lazy";
+import { compactCount } from "@/lib/compactCount";
 
 /* ---------- icons: simple line icons, 18px, currentColor ---------- */
 
@@ -179,11 +180,11 @@ export function NavEntry({ it, onNav, compact, className = "" }: { it: NavItem; 
       <span className="tp-nav-l">{it.label}</span>
       {it.badge ? (
         <span className="tp-nav-badge num" aria-hidden>
-          {it.badge}
+          {compactCount(it.badge)}
         </span>
       ) : it.count != null ? (
         <span className="tp-nav-n num" aria-hidden>
-          {it.count.toLocaleString("en-US")}
+          {compactCount(it.count)}
         </span>
       ) : it.hint ? (
         <span className="tp-nav-hint" aria-hidden>
@@ -494,7 +495,7 @@ export function TabBar2({ items, onNav, onMore, moreRef, moreOpen }: { items: Na
               <span className="tp-nav-l">{it.label}</span>
               {it.key === "messages" && it.count ? (
                 <span className="tp-nav-badge num" aria-hidden>
-                  {it.count}
+                  {compactCount(it.count)}
                 </span>
               ) : null}
             </a>

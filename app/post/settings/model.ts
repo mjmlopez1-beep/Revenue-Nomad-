@@ -13,7 +13,7 @@ import type { Action } from "@/lib/tableTypes";
 import type { LinkView } from "@/lib/google/types";
 import type { LinkedInInfo } from "@/lib/paths/types";
 import type { ExportInfo } from "@/lib/linkedin/types";
-import type { DestView } from "@/lib/notify/types";
+import { slackLink, type DestView } from "@/lib/notify/types";
 import type { GranolaStatus } from "@/lib/granola/types";
 import { greetingWords, expandContractions, phraseSlot, asSentence, type VoiceStyle } from "@/lib/voice";
 import type { SettingsSection } from "../place";
@@ -283,12 +283,14 @@ export function connRows(x: ConnInput): ConnRow[] {
     const s = integ?.slack ?? null;
     // A shared channel picked in Slack that the member hasn't said yes to on Merlin: nothing posts there yet.
     const wait = !s ? integ?.slackWaiting ?? null : null;
+    // One rule for "is Slack connected", shared with the saved view's alert sheet (lib/notify/types.ts slackLink).
+    const sl = slackLink(integ);
     rows.push({
       key: "slack",
       name: "Slack",
       sub: "Your alerts, in a channel you pick",
       on: !!s,
-      status: !integ ? "Loading" : s ? (s.broken ? "Stopped" : "Connected") : wait ? "Needs your yes" : "Not connected",
+      status: sl.state === "loading" ? "Loading" : sl.state === "on" ? "Connected" : sl.state === "stopped" ? "Stopped" : wait ? "Needs your yes" : "Not connected",
       since: s ? (s.channel ? `${s.channel}${s.team ? ` in ${s.team}` : ""}` : `Since ${day(s.addedAt)}`) : wait ? `Nothing posted to ${wait.channel ?? "the channel"} yet` : "Email alerts still reach you",
       trouble: !!s && (s.broken || !!s.problem),
       reads: "Nothing. It can only post to the one channel you pick.",

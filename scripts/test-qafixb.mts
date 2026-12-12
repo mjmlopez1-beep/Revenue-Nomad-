@@ -605,20 +605,21 @@ async function searchUi3() {
           check(`typing "${word}" in the search opens no dialog and changes no page (${dev})`, (await dialogs()) === 0 && (await where()) === at && (await box.inputValue()) === word, { dialogs: await dialogs(), at, now: await where(), value: await box.inputValue() });
         }
 
-        // Nothing found: said plainly, with Add this company.
+        // Nothing found: Add it to Merlin, first and big (owner, Dec 12, 2026). A made-up name for each width: the tap adds it.
+        const nobody = dev === "390" ? "Zzqx Partners" : "Zzqx Holdings";
         await home();
         await box.click();
-        await page.keyboard.type("Zzqx Holdings", { delay: 40 });
+        await page.keyboard.type(nobody, { delay: 40 });
         // A whole name is looked up after a 1.2 s pause (typing a word sends none: app/ui/find.ts).
         await page.waitForTimeout(2600);
         const none = (await page.locator(".gs-panel").textContent()) ?? "";
-        check(`nothing found is an opening: not on Merlin yet, Add it by name (${dev})`, /isn.t on Merlin yet/.test(none) && /Add Zzqx Holdings/.test(none), none);
+        check(`nothing found is an opening: Add it to Merlin, first (${dev})`, none.includes(`Add ${nobody} to Merlin`) && (await page.locator(".gs-panel .gs-lead").count()) === 1, none);
         await page.keyboard.press("Enter");
         await page.waitForTimeout(900);
-        check(`and the results page says it plainly too (${dev})`, /isn't on Merlin yet/.test((await page.locator(".sr-none").textContent()) ?? ""));
-        await page.locator(".sr-none button", { hasText: "Add Zzqx Holdings" }).click();
-        await page.waitForTimeout(800);
-        check(`Add this company opens the Add form (${dev})`, (await dialogs()) > 0);
+        check(`and the results page offers the same Add (${dev})`, ((await page.locator(".sr-none").textContent()) ?? "").includes(`Add ${nobody} to Merlin`));
+        await page.locator(".sr-none button", { hasText: `Add ${nobody} to Merlin` }).click();
+        await page.waitForTimeout(1200);
+        check(`Add it to Merlin adds it and asks about a seat there (${dev})`, (await dialogs()) > 0 && (await page.getByRole("button", { name: "Add your seat" }).count()) > 0);
         await ctx.close();
       }
     } finally {

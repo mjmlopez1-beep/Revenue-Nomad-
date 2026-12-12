@@ -48,6 +48,7 @@ import { TRIAL_RULE } from "@/lib/tableFields";
 import { Questions } from "../landing/Questions";
 import { mailto } from "../landing/contact";
 import { Glyph } from "../ui/fractions/lazy";
+import { compactCount, fullCount } from "@/lib/compactCount";
 
 /** Where to ask for help, from the server (View.contact). Either address can be missing. */
 export type Contact = View["contact"] | null;
@@ -520,8 +521,8 @@ export function AvatarMenu({
               <span>{it.label}</span>
               {it.hint && <span className="tp-menu-hint num">{it.hint}</span>}
               {!!it.badge && (
-                <span className="tp-badge num" aria-label={`${it.badge} ${it.badgeOf ?? "unread"}`}>
-                  {it.badge}
+                <span className="tp-badge num" aria-label={`${fullCount(it.badge)} ${it.badgeOf ?? "unread"}`} title={fullCount(it.badge)}>
+                  {compactCount(it.badge)}
                 </span>
               )}
             </button>
@@ -576,7 +577,7 @@ function MessagesBtn({ unread, onClick, here }: { unread: number; onClick: () =>
       <IconChat />
       {unread > 0 && (
         <span className="tp-badge tp-badge-dot num" aria-hidden>
-          {unread}
+          {compactCount(unread)}
         </span>
       )}
     </button>

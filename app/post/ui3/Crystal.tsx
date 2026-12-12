@@ -195,7 +195,7 @@ export function Ui3Crystal() {
           terrace={{ lit: rows.length > 0, arches: 4 }}
           extra={
             <div className="cb-meta">
-              {pend ? <Count n={null} className="m-bignum" /> : <span className="m-bignum">{rows.length}</span>}
+              <Count n={pend ? null : rows.length} className="m-bignum" />
               <span>{rows.length === 1 ? "company showing early signals" : "companies showing early signals"}</span>
               {newN > 0 && !pend && (
                 <Chip kind="gold" dot>
@@ -347,7 +347,7 @@ export function Ui3Crystal() {
 function Tab({ on, n, onClick, children, tip }: { on: boolean; n: number | null; onClick: () => void; children: ReactNode; tip?: string }) {
   return (
     <button type="button" className="m-tab" role="tab" aria-selected={on} onClick={onClick} title={tip}>
-      {children} {n == null ? <Count n={null} className="m-tc" /> : <span className="m-tc">{n}</span>}
+      {children} <Count n={n} className="m-tc" />
     </button>
   );
 }
