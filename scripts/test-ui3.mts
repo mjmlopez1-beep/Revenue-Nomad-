@@ -364,11 +364,15 @@ async function main() {
     const im = await import("../app/post/ui3/importModel");
     check("P2.3 the picker's three: Google, LinkedIn file, Contacts file", im.IMPORT_SOURCES.map((x) => x.name).join(",") === "Google,LinkedIn file,Contacts file");
     const st = { googleOn: true, googleReady: true, googleConnected: false, li: { rows: 3, matched: 2 }, csv: null };
-    check("P2.3 each row says what it holds now", im.importStatus("linkedin", st) === "3 LinkedIn connections, 2 at companies on Merlin" && im.importStatus("csv", st) === "Any list with a name and a company" && im.importStatus("google", st) === "Contacts and calendar, read-only" && im.importStatus("google", { ...st, googleConnected: true }) === "Connected" && im.importStatus("google", { ...st, googleOn: false }) === "Not on for Merlin yet");
+    check("P2.3 each row says what it holds now", im.importStatus("linkedin", st) === "3 LinkedIn connections, 2 at companies on Merlin" && im.importStatus("csv", st) === "Any list with a name and a company, like a Google Contacts CSV" && im.importStatus("google", st) === "Contacts and calendar, read-only" && im.importStatus("google", { ...st, googleConnected: true }) === "Connected" && im.importStatus("google", { ...st, googleOn: false }) === "Not on for Merlin yet");
     const nw = read("app/post/ui3/Network.tsx");
     const ip = read("app/post/ui3/ImportPicker.tsx");
     // Owner audit 2026-12-03: the empty list with no filter on has its own Import contacts too (three in all), each the picker.
     check("P2.3 Warm Paths' Connect actions open the picker, never the Settings table", !/openPage\("settings"\)/.test(nw) && (nw.match(/setImporting\(true\)/g) ?? []).length >= 2 && /<ImportPicker onClose=/.test(nw) && /start=\{importing === true \? undefined : importing\}/.test(nw));
+    // Tester report 2026-12-12: the dialog's title follows the source on screen, and Google's own panel names the CSV route.
+    const cpSrc = read("app/post/network/ConnectPanel.tsx");
+    check("P2.3 the picked dialog titles itself by the source shown, so a CSV never reads LinkedIn file", /IMPORT_SOURCES\.find\(\(x\) => x\.k === \(shown \?\? pick\)\)/.test(ip) && /onSource=\{setShown\}/.test(ip) && /const setSrc = \(k: SourceKey\) => \(setSrcNow\(k\), onSource\?\.\(k\)\)/.test(cpSrc));
+    check("P2.3 Google's panel offers Or upload a Google Contacts CSV, which switches to the contacts file", /GOOGLE_CSV_WORDS = "Or upload a Google Contacts CSV"/.test(cpSrc) && /<GoogleAct google=\{google\} onCsv=\{\(\) => setSrc\("csv"\)\} \/>/.test(cpSrc));
     check("P2.3 a pick starts in place: Google's consent screen, a file's picker in the panel, or that exact Settings row", /return startGoogle\(\)/.test(ip) && /<ConnectPanel key=\{pick\} start=\{pick\} variant="inline" autoPick=\{pick !== "google"\}/.test(ip) && /openSettings\(c\.openPage, "conn", k\)/.test(ip));
     // 8. Warm Paths before any import: seat-holder routes first; its Import contacts is the same picker.
     const wp = read("app/post/ui3/Warm.tsx");

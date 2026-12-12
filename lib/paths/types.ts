@@ -864,3 +864,31 @@ export interface PlanLine {
 /** Routes a company's page shows, and the map's rows. */
 export const ROUTES_MAX = 4;
 export const GETIN_MAX = 60;
+
+/*
+ * What an upload added, in net-new people (tester report 2026-12-12): a file replaces the last one, so the same file
+ * read twice adds nobody, and the toast says so instead of the file's whole count.
+ */
+const low = (v: string | undefined) => (v ?? "").trim().toLowerCase();
+/** One LinkedIn connection's identity: the profile slug, else the email, else the name and company. */
+export const connectionKey = (r: LinkedInRow) => (r.u ? `u:${low(r.u)}` : r.e ? `e:${low(r.e)}` : `n:${low(r.f)} ${low(r.l)}|${low(r.c)}`);
+/** One CSV contact's identity: the email, else the name and company. */
+export const contactKey = (r: ContactRow) => (r.e ? `e:${low(r.e)}` : `n:${low(r.n)}|${low(r.c)}`);
+/** How many of `rows` were not in `before` (null: there was no earlier file, so every row is new). */
+export function newCount<R>(rows: R[], before: R[] | null | undefined, key: (r: R) => string): number {
+  if (!before?.length) return rows.length;
+  const had = new Set(before.map(key));
+  return rows.filter((r) => !had.has(key(r))).length;
+}
+/**
+ * The upload's toast in net-new people: "Added 10 contacts.", "Added 3 new contacts. The other 7 were already here.",
+ * "No new contacts. All 10 in this file were already here." Then "Only you see them."
+ */
+export function addedWords(n: number, fresh: number, noun: [string, string]): string {
+  const w = (k: number) => `${k.toLocaleString("en-US")} ${k === 1 ? noun[0] : noun[1]}`;
+  const tail = "Only you see them.";
+  if (fresh >= n) return `Added ${w(n)}. ${tail}`;
+  if (fresh <= 0) return `No new ${noun[1]}. ${n === 1 ? `The 1 ${noun[0]} in this file was` : `All ${w(n)} in this file were`} already here. ${tail}`;
+  const rest = n - fresh;
+  return `Added ${fresh.toLocaleString("en-US")} new ${fresh === 1 ? noun[0] : noun[1]}. The other ${rest.toLocaleString("en-US")} ${rest === 1 ? "was" : "were"} already here. ${tail}`;
+}

@@ -19,7 +19,7 @@
  * with more than 48 hours left nothing is charged until it ends (PlanView.firstChargeAt).
  * A member who said they aren't looking for a client hears the soft form: Free is a fine answer.
  */
-import { endOn, endsClause, trialEnd, trialEndLine } from "@/lib/trialEnd";
+import { checkoutDaysLine, endOn, endsClause, trialEnd, trialEndLine } from "@/lib/trialEnd";
 import { HowThis } from "./HowThis";
 import { ServiceIcon } from "../ui/ServiceIcon";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -33,7 +33,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, PRO_NO, featureRows, landingMoreRows, planCards, proLeavesOut, rowsSoon, type FeatureCell } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
-import { AI_PACK_LINE, CLOSE_AI_LINE, CLOSE_PROPOSALS, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_PROPOSALS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
+import { AI_PACK_LINE, aboutMonthly, CLOSE_AI_LINE, CLOSE_PROPOSALS, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_PROPOSALS, TRIAL_NAME, PRO_STORY, betaLine, betaSay, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
  * The plan the trial nudges toward (PlanView.keep, lib/billing/rules.ts keepTier): Pro by default,
@@ -379,6 +379,11 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
                   {paid && <span> {yearly ? "a year" : "a month"}</span>}
                 </p>
               )}
+              {!p.soon && paid && yearly && (
+                <p className="bl-plan-note" data-year-month={p.key}>
+                  Billed once a year, {aboutMonthly(p.year)}.
+                </p>
+              )}
               {beta && paid && !p.soon && (
                 <p className="bl-plan-beta" data-beta-price={p.key}>
                   {betaLine(p.key as "pro" | "close", interval)}
@@ -468,7 +473,7 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
         <p className="bl-charge" role="note">
           <IconCheck size={14} />
           {plan.firstChargeAt
-            ? `${closeHidden() ? "" : "Your trial is Ultra. "}You won't be charged until it ends on ${day(plan.firstChargeAt)}, and you keep every day of it.`
+            ? `${closeHidden() ? "" : "Your trial is Ultra. "}You won't be charged until it ends on ${day(plan.firstChargeAt)}, and you keep every day of it.${checkoutDaysLine(plan.firstChargeAt, TRIAL_DAYS) ? ` ${checkoutDaysLine(plan.firstChargeAt, TRIAL_DAYS)}` : ""}`
             : `${endLine(plan)} A plan you choose now is charged today, and carries on without a break.`}
         </p>
       )}
@@ -1069,7 +1074,7 @@ export function Status({ plan }: { plan: PlanView }) {
         <HowThis label="When it ends">
           Nothing to do: when it ends you&apos;re on Free, and no card is asked.
           {plan.trialExtended ? " Merlin added a week because you were in the middle of something." : ""}
-          {plan.firstChargeAt && !plan.notLooking ? ` ${keepCta(plan)} now and nothing is charged until ${day(plan.firstChargeAt)}.` : ""}
+          {plan.firstChargeAt && !plan.notLooking ? ` ${keepCta(plan)} now and nothing is charged until ${day(plan.firstChargeAt)}.${checkoutDaysLine(plan.firstChargeAt, TRIAL_DAYS) ? ` ${checkoutDaysLine(plan.firstChargeAt, TRIAL_DAYS)}` : ""}` : ""}
         </HowThis>
         {/* The value receipt before the decision (the trial's last 3 days): what it gave them so far. */}
         {!!plan.receipt?.length && (

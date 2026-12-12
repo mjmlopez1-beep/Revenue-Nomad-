@@ -169,7 +169,8 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
           { id: "en-dm", tab: "enrich" as const, label: "Decision maker", sub: "Name and title of who hires, where on file. One purchase", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "decider" } },
           { id: "en-email", tab: "enrich" as const, label: "Work email", sub: "Where a member added one. Needs the decision maker's name first", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "email" } },
           { id: "en-rate", tab: "enrich" as const, label: "Rate paid", sub: "What the latest seat paid, where a member shared it", cost: rowPriceWords(ctx.me), tone: "paid" as const, do: { kind: "run" as const, col: "rate" } },
-          {
+          // Evidence Bank "Coming soon" for the member (Me.soon, lib/soon.ts): not offered, so nothing leads into its page.
+          ...(ctx.me.soon?.keys.includes("evidence") ? [] : [{
             id: "en-evidence",
             tab: "enrich" as const,
             label: "Closest evidence",
@@ -177,7 +178,7 @@ export function toolItems(type: RecordType, ctx: ToolCtx): ToolItem[] {
             cost: evidencePlan(),
             tone: (ctx.close ? "free" : "gate") as CostTone,
             do: { kind: "evidence" as const },
-          },
+          }]),
           { id: "en-motion", tab: "enrich" as const, label: "Sales motion", sub: "How the company sells, where members added it", cost: "Free", tone: "free" as const, do: { kind: "column" as const, col: "motion" } },
         ]
       : []),

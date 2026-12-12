@@ -79,7 +79,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What does a hiring contact cost?",
-      "A person's name and title are one unlock. One credit shows both. Their profile link, email and phone open after that, 1 credit each. How they relate to the seat, like Decision maker, is free.",
+      "A person's name and title are one unlock. One credit shows both. Their profile link, email and phone open after that, 1 credit each, where a member has added them. How they relate to the seat, like Decision maker, is free.",
     ],
     [
       "How do alerts work?",

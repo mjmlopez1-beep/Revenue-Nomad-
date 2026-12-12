@@ -533,10 +533,10 @@ export const NOTES: Record<FindKind, (first: boolean, plan?: "free" | "trial" | 
   // Pro and Close show every name, title, holder and rate with no credit; the trial opens them with the company (screen-by-screen audit, find).
   people: (_first, plan) =>
     plan === "pro" || plan === "close"
-      ? "Every name and title is open on your plan. An email or a phone number is 1 credit each."
+      ? "Every name and title is open on your plan. An email or a phone number is 1 credit each, where a member has added one."
       : plan === "trial"
-        ? "Names and titles open with the company, free on your trial. An email or a phone number is 1 credit each."
-        : "A name and title open together for 1 credit, once the company is open. An email or a phone number is 1 credit each.",
+        ? "Names and titles open with the company, free on your trial. An email or a phone number is 1 credit each, where a member has added one."
+        : "A name and title open together for 1 credit, once the company is open. An email or a phone number is 1 credit each, where a member has added one.",
   seats: (_first, plan) =>
     plan === "pro" || plan === "close"
       ? "Every seat, who held it and what it paid are open on your plan."

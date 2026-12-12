@@ -807,7 +807,9 @@ function LogRow({ r, limit, hrefOf, openPage }: { r: AgentLogRow; limit: number 
 function AGENT_LAND(r: AgentLogRow) {
   if (r.o !== "ok") return null;
   const land = TOOL_LAND(r.t);
-  return land ? LAND[land] ?? null : null;
+  const to = land ? LAND[land] ?? null : null;
+  // A page that is "Coming soon" (lib/soon.ts) gets no link: nothing leads into it.
+  return to && (to.page === "proposals" || to.page === "evidence") && planShow().soon.includes(to.page) ? null : to;
 }
 const TOOL_LAND = (key: string) => TOOL_BY_KEY.get(key)?.land ?? null;
 

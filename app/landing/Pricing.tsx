@@ -8,7 +8,7 @@
  * each from the rules that gate it.
  */
 import { LANDING_ROWS, landingMoreRows, plansShown, rowsShown } from "@/lib/billing/compare";
-import { TRIAL_LABEL, proStory } from "@/lib/billing/rules";
+import { TRIAL_LABEL, proStory, yearSay } from "@/lib/billing/rules";
 import { OPENS_RULE } from "@/lib/tableFields";
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -43,7 +43,7 @@ export default function Pricing({ starter, onJoin, workflows = false }: { starte
                     <span className="num">{starter}</span> credits to start, and 1 for each fact you add.
                   </>
                 ) : (
-                  <>or {usd(p.year)} a year. {p.line}</>
+                  <>or {yearSay(p.year)}. {p.line}</>
                 )}
               </p>
             </div>

@@ -5,7 +5,7 @@
  * Client and server safe: no state, no environment.
  */
 import { COMPANY_PRICE, EARN_CAP, PAID_DETAILS, REFERRAL_BONUS, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED } from "./tableFields";
-import { PRICES, TOPUP_CREDITS } from "./billing/rules";
+import { PRICES, TOPUP_CREDITS, TRIAL_DAYS } from "./billing/rules";
 
 /** The credits every new member starts with (lib/table.ts STARTER_CREDITS, unless the server sets another). */
 const STARTER = 25;
@@ -46,7 +46,7 @@ export const CREDIT_RULES = {
   /** A warm path opens the company (lib/paths/opens.ts). No source is named: the landing page reads this too. */
   warm: "A company where you know someone opens with no credit: a person in your own connections who is on Merlin's record there, or a fractional you are connected with on Merlin who worked there.",
   freeFact: `On Free, a locked fact costs ${FACT_SAY}.`,
-  contact: `An email or phone number costs ${creditsSay(CONTACT_PRICE)} on every plan.`,
+  contact: `An email or phone number costs ${creditsSay(CONTACT_PRICE)} on every plan, where a member has added it.`,
   earn: `Adding a missing fact, or confirming one another member added, earns 1 credit, ${EARN_CAP_SAY}.`,
   find: `Looking a company up by its full name or website is ${FIND_SAY}.`,
 } as const;
@@ -90,3 +90,9 @@ export const CAPPED_SHORT = "More open tomorrow";
  * so the cap has one answer everywhere, and the server's refusal (lib/tableFields.ts TRIAL_OPENS_USED) is the same sentence.
  */
 export const cappedCount = (of: number = TRIAL_OPENS_DAILY) => `Today's ${of} free opens are used. More open tomorrow.`;
+
+/**
+ * The trial beside Free's prices (tester report 2026-12-12): a page that prices a company at 2 credits also says the trial
+ * opens them free, and that the 2 credits apply on Free after it.
+ */
+export const TRIAL_THEN_FREE = `In your ${TRIAL_DAYS}-day trial a company opens free, up to ${TRIAL_OPENS_DAILY} a day. The credit prices here are Free's, after the trial.`;

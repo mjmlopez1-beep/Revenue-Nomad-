@@ -44,7 +44,7 @@ import { WarmLayers } from "./sections/WarmLayers";
 import { Charge } from "../Charge";
 import { PipelineBlock } from "../PipelineBlock";
 import { WriteProposal } from "../WriteProposal";
-import { proposalsSoonNow } from "@/lib/soon";
+import { evidenceSoonNow, proposalsSoonNow } from "@/lib/soon";
 import { addTargets, useAddingTargets, usePipeline } from "../pipelineStore";
 import { ownClick } from "../shell/Rail";
 import type { Crumb } from "../shell/Header";
@@ -707,7 +707,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <NextMove m={move} onGo={(g) => void runGo(g)} />
             {noteFor && <BuyerNoteSheet i={i} buyerId={noteFor} onClose={() => setNoteFor(null)} />}
             {noteWhy && <NoteWhy i={i} onWays={() => (setNoteWhy(false), void runGo("ways"))} />}
-            {closeOn && <EvidenceCard companyId={i.c.id} onOpen={() => (app ? app.openPage("evidence") : openPage("proposals"))} />}
+            {closeOn && !evidenceSoonNow() && <EvidenceCard companyId={i.c.id} onOpen={() => (app ? app.openPage("evidence") : openPage("proposals"))} />}
             <AddHere i={i} />
           </aside>
         </div>

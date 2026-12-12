@@ -36,6 +36,7 @@ import { plural } from "../hooks";
 import { coLine } from "../find/findModel";
 import { withCommas } from "@/lib/withCommas";
 import { CO_ACT_WORDS, IN_PIPELINE } from "../ui3/coActs";
+import { evidenceSoonNow } from "@/lib/soon";
 
 /**
  * The member's Evidence Bank case most like this company (GET /api/evidence/closest), with why: it
@@ -240,7 +241,7 @@ export function RoleDrawer({
         </section>
 
         {/* Evidence Bank is a Close feature (BUILD_PLAN part 8): its place here shows only on Ultra. */}
-        {close && <ClosestCase companyId={c.id} />}
+        {close && !evidenceSoonNow() && <ClosestCase companyId={c.id} />}
 
         <section className="hn-sec" aria-label="Your warm path">
           <h3 className="hn-k">Your warm path</h3>

@@ -935,7 +935,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           : me.openAll
             ? planRuleLine(me)
             : me.proOpens
-            ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. Credits are only for email and phone numbers.`
+            ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. Credits are only for email and phone numbers, where a member has added them.`
             : `Your first company each day is free.${me.crystal === "all" ? ` Every company in your ${FEATURE_NAME} opens free.` : ""}`
       }`,
     ],

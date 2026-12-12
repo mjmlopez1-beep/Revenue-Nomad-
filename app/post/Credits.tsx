@@ -15,6 +15,7 @@ import { COMPANY_PRICE, EARN_CAP, FREE_EARN_RULE, OPEN_LINE, OPEN_SHORT, TRIAL_O
 import { IconChevron, Num, timeAgo, useToast } from "../ui/shared";
 import { atTime, copyText, plural } from "./hooks";
 import { ledgerLine, owedLine, unlockLimitLine } from "./ledger";
+import { inviteMailto, inviteMessage } from "./earnBack";
 import { freeCompanyNow, freeTodayWords, onPaidPlan, planKind, planRuleLine } from "./display";
 import { CRYSTAL_FREE_TODAY, FEATURE_NAME } from "@/lib/radar/types";
 import { Pro, useUi } from "./ui";
@@ -306,7 +307,7 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
             `You unlock a company: its name and website, with the job posting of each open role there. ${
               // Free (billing live): the free one a day is Crystal Ball's, with everything on it. The trial: up to TRIAL_OPENS_DAILY a day, in full.
               me.proOpens
-                ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. Credits are only for email and phone numbers.`
+                ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. Credits are only for email and phone numbers, where a member has added them.`
                 : me.crystal === "one" || me.crystal === "used"
                   ? `On Free, one ${FEATURE_NAME} company a day opens free, with everything on it. ${OPEN_SHORT}`
                   : `Your first company each day is free.${me.crystal === "all" ? ` Every company in your ${FEATURE_NAME} opens free.` : ""}`
@@ -421,9 +422,15 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
             </button>
           </>
         ) : (
-          <button type="button" className="btn btn-pine btn-sm" onClick={() => copy(invite, "Invite link copied.")}>
-            Copy invite link
-          </button>
+          <>
+            {/* A real email: the member's own mail app opens with the subject and the message with their link, and they pick who and tap send (tester report 2026-12-12). */}
+            <a className="btn btn-pine btn-sm" href={inviteMailto(inviteMessage(me.function ?? null, invite))} data-invite-mailto>
+              Draft an email
+            </a>
+            <button type="button" className="btn btn-sm" onClick={() => copy(invite, "Invite link copied.")}>
+              Copy invite link
+            </button>
+          </>
         )
       }
     />

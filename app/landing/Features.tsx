@@ -280,8 +280,8 @@ function CloseVisual({ soon = false }: { soon?: boolean }) {
 /* ---------- Workflows: when this happens, then do this, with what each step costs ---------- */
 
 const FLOW = [
-  { step: "Open the company", cost: `${COMPANY_PRICE_SAY} when locked` },
-  { step: "Find who decides", cost: "1 credit" },
+  { step: "Open the company", cost: `Free in the trial, then ${COMPANY_PRICE_SAY}` },
+  { step: "Find who decides", cost: "Free in the trial, then 1 credit" },
   { step: "Draft a note", cost: "No credits" },
 ];
 

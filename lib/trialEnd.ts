@@ -96,3 +96,22 @@ export function untilTrialEnds(plan: Parameters<typeof trialEnd>[0], nowMs: numb
   const e = trialEnd(plan, nowMs, tz);
   return e ? `until your trial ends ${e.whenDay}` : null;
 }
+
+/**
+ * The full days left before the first charge, counted as checkout counts them (whole 24 hours, so a trial started this
+ * morning shows 13, not 14). Null when no day is left. Tester report 2026-12-12: checkout said "13 days free" while the
+ * app and the landing said a 14-day trial, so the plans say the trial's remaining days, never a fresh 14.
+ */
+export function fullDaysLeft(iso: string | null | undefined, nowMs: number = Date.now()): number | null {
+  const at = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const n = Math.floor((at - nowMs) / 86_400_000);
+  return n >= 1 ? n : null;
+}
+
+/** "Checkout shows your trial's remaining 13 days free, not a new 14." Null when no full day is left. */
+export function checkoutDaysLine(iso: string | null | undefined, trialDays: number, nowMs: number = Date.now()): string | null {
+  const n = fullDaysLeft(iso, nowMs);
+  if (n === null) return null;
+  return `Checkout shows your trial's remaining ${n} ${n === 1 ? "day" : "days"} free${n < trialDays ? `, not a new ${trialDays}` : ""}.`;
+}
