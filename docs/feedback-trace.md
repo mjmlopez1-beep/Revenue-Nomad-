@@ -31,7 +31,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 5 | Earning reads as earning: Enrich with a +1 credit coin (owner: "just show +1 credit") | Owner | `scripts/test-company-intel.mts` | `Enrich, its +1 credit coin from the amount, with the tooltip Add what you know to earn 1 credit` |
 | Dec 3 | A fact not on file reads Not matched yet, never a miss | Owner audit | `scripts/test-company-intel.mts` | `Not counted says what it means: Not matched yet` |
 | Dec 3 | Home moves skip recruiter postings | Owner audit | `scripts/test-audit-pages.mts` | `a company whose only open posting is a recruiter has no open role (no hiring signal)` |
-| Dec 3 | My Network's Import contacts opens the picker, never the Settings table | Owner audit | `scripts/test-ui3.mts` | `P2.3 My Network's Import contacts opens the picker, never the Settings table` |
+| Dec 3 | My Network's Import contacts opens the picker, never the Settings table | Owner audit | `scripts/test-ui3.mts` | `P2.3 Warm Paths' Connect actions open the picker, never the Settings table` |
 | Dec 3 | Quality bar: no horizontal scroll on a phone | Owner quality bar | `scripts/test-quality.mts` | `375 px: no horizontal scroll on the main pages` |
 
 ## December 4: beta notes
@@ -75,7 +75,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Big cards and 44px taps | fb2-conn | `scripts/test-conn-cards.mts` | `big cards: a 52px icon, an 18px name, 92px tall at least; Details is a 44px tap` |
 | Dec 4 | Every sheet and dialog opens centered at 720px and wider | fb2-netw | `scripts/test-netw-beta.mts` | `every shared sheet is centered at 720px and up, not only the dialog ones` |
 | Dec 4 | Phones keep the bottom sheet | fb2-netw | `scripts/test-netw-beta.mts` | `phones keep the bottom sheet` |
-| Dec 4 | Warm Paths says where paths come from, with See every way in | fb2-netw | `scripts/test-netw-beta.mts` | `Warm Paths shows the source line and See every way in, with no second number beside the warm-path count` |
+| Dec 4 | Warm Paths says where paths come from, with See every way in | fb2-netw | `scripts/test-netw-beta.mts` | `Warm Paths' strip names each source, connected or Connect, and Every way in says what it counts` |
 | Dec 4 | Every locked company is shown in place, never cut short | fb2-netw | `scripts/test-netw-beta.mts` | `the locked companies a way in waits at are all listed in place, never cut at five` |
 | Dec 4 | Warm Paths reloads when the member comes back | fb2-netw | `scripts/test-netw-beta.mts` | `Warm Paths reads its list again when the member comes back to the tab` |
 | Dec 4 | Every way in: Open free fits | fb2-netw | `scripts/test-netw-beta.mts` | `the short button says Open free in the trial` |

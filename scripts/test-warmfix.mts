@@ -165,7 +165,7 @@ async function main() {
   const PM = await import("../app/post/model.ts");
   const infos = PM.deriveAll(view.companies);
   const ui = { me, act: async () => ({ ok: true, message: "" }), layout: "wide", busy: new Set(), flash: new Set(), pulse: null, unlock: noop, unlockMany: async () => true, edit: noop, fill: async () => true, openCompany: noop, openAdd: noop, isHidden: () => false, holdsSeat: () => false, addable: () => [], seats: { n: 0, missing: 0 }, openSeats: noop, openPage: noop, contact: null };
-  const app = { me, infos, byId: new Map(infos.map((i: { c: { id: string } }) => [i.c.id, i])), phone: false, ui2: true, ui3: true, waiting: false, table: {}, start: { stripOff: () => false, dismissStrip: noop, run: noop, six: { of: 5 } }, openProfile: noop, openPage: noop, openSeats: noop, openCompany: noop, hrefOf: () => "#", refresh: async () => {}, shell: { wayCo: null } };
+  const app = { me, infos, byId: new Map(infos.map((i: { c: { id: string } }) => [i.c.id, i])), phone: false, ui2: true, ui3: true, waiting: false, table: {}, start: { stripOff: () => false, dismissStrip: noop, run: noop, six: { of: 5 } }, openProfile: noop, openPage: noop, openSeats: noop, openCompany: noop, hrefOf: () => "#", refresh: async () => {}, legacy: { home: null, table: null, homeProps: { data: null } }, shell: { wayCo: first?.id ?? null, radar: { data: null } } };
   const render = (el: unknown) => renderToStaticMarkup(React.createElement(UiCtx.Provider, { value: ui as never }, React.createElement(AppCtxProvider, { value: app as never }, el as never)));
   const text = (x: string) => x.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
   // The shared list as the page has it once GET ?warm=1 answered (data.ts loadWarm), with the company's way in still on its way.
@@ -180,6 +180,16 @@ async function main() {
   } catch (e) {
     html = `render failed: ${(e as Error).message}`;
   }
+  // Changed (owner, 2026-12-11): Warm Paths opens on its list (My Network and Warm Paths are one page); one company's way
+  // in, with the route in words, opens when something names the company (a company page, Home, the pipeline, ?w=). Above,
+  // the page opened on the first warm company, as ?w= opens it. With no company named it draws the list, never a crash.
+  let homeHtml = "";
+  try {
+    homeHtml = renderToStaticMarkup(React.createElement(UiCtx.Provider, { value: ui as never }, React.createElement(AppCtxProvider, { value: { ...app, shell: { ...app.shell, wayCo: null } } as never }, React.createElement(WarmPage.Ui3Warm) as never)));
+  } catch (e) {
+    homeHtml = `render failed: ${(e as Error).message}`;
+  }
+  check("with no company named, Warm Paths opens on its list (it draws, the list's loader first), not one company's way in", !/render failed/.test(homeHtml) && /Finding your warm paths/.test(homeHtml) && !/data-text-route=/.test(homeHtml), homeHtml.slice(0, 300));
   globalThis.fetch = realFetch;
   const at = (re: RegExp) => html.search(re);
   check("the page draws while the drawing is still on its way", /data-text-route=/.test(html), html.slice(0, 300));

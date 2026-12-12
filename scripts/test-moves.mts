@@ -242,6 +242,10 @@ writeFileSync(
         // ball used to hold the months-old hires the table's seats stand for; a range now lists only signals from inside it.
         mem_han: { sent: {}, days: { [iso(-12 * DAY).slice(0, 10)]: [{ ...hired("mem_han", "c_copp", "High"), a: iso(-12 * DAY).slice(0, 10) }, { ...hired("mem_han", "c_out", "Medium"), a: iso(-12 * DAY).slice(0, 10) }] } },
       },
+      // The day Merlin first saw each row with no day of its own (RadarState.seen): today. Changed (owner, 2026-12-11): a
+      // signal of unknown age now reads as old (at most Medium), so the bands these rows were written with hold only when
+      // Merlin knows it saw them this week. The order under test is the moves' own, not Crystal Ball's aging.
+      seen: Object.fromEntries(["mem_mor", "mem_tes", "mem_fre", "mem_pro", "mem_oth", "mem_kit"].flatMap((m) => ball(m).map((x) => [x.k, today])).concat(ballOld("mem_old").map((x) => [x.k, today]), [hired("mem_few", "c_nort", "High"), hired("mem_few", "c_salt", "Medium")].map((x) => [x.k, today]))),
       stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 },
     },
     network,

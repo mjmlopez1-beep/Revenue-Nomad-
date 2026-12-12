@@ -22,9 +22,11 @@ import { Failed } from "../states";
  */
 import { cappedCount } from "@/lib/priceWords";
 import { HowThis } from "../HowThis";
+import { useSkinArt } from "./skinArt";
+import { BallArt } from "../ball";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import { LOCKED_WAYS_WHY, routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
+import { LOCKED_WAYS_WHY, WARM_OPENS, routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
 import { PATH_LEVEL_HINT, PATH_LEVEL_WORDS, routeLabel, routeLevel, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
@@ -63,6 +65,8 @@ const TERRACE = { lit: false, arches: 4 };
 /** Warm Paths before any of the member's own contacts are in: an introduction needs someone they know (new-cmo-warm-intro-2). */
 export const NO_OWN_TITLE = "To get introduced, connect your network.";
 export const NO_OWN_LEDE = "Until then you can write to who decides.";
+/** Warm Paths with no warm path yet: what to bring in, by name. */
+const CONNECT_WHAT = "Connect Google or upload your LinkedIn connections to see who you know.";
 
 export function Ui3Warm() {
   const c = useApp();
@@ -92,6 +96,10 @@ export function Ui3Warm() {
   // A file imported or removed on this page (the Connect your network picker): the ways in changed, so the list is read again.
   const pathsNow = usePaths();
   const pathsV = pathsNow.version;
+  // The brand's art (RN_SKIN): the empty state's arches and crystal ball.
+  const skinArt = useSkinArt();
+  // On Free a company the member has a warm path into opens with no credit (owner decision 2026-12-10): said before the work.
+  const freePlan = !c.me.openAll && !c.me.proOpens;
   // The ways in arriving for the first time is not a change: counted as one, a full page load read the list twice (PERF-2).
   const firstV = useRef<number | null>(pathsNow.ready ? pathsV : null);
   useEffect(() => {
@@ -209,10 +217,14 @@ export function Ui3Warm() {
   // The first view: the network strip, Your strongest warm paths, the warm paths at locked companies and People you know.
   if (view === "home") {
     const lockedIds = warm.data?.lockedAt ?? [];
+    // Nothing of their own brought in yet (no Google, no file) and nothing waiting at a locked company: the lede says the
+    // way to an introduction, and what they can do until then (Every way in: write to who decides).
+    const ownNone = !!warm.data && !warm.data.own?.google && !warm.data.own?.linkedin && !warm.data.own?.csv && !lockedN;
     return (
       <WarmHome
         onEvery={() => setView("all")}
         every={warm.data ? allN : null}
+        lede={ownNone ? `${NO_OWN_TITLE} ${NO_OWN_LEDE}` : undefined}
         locked={(lime) =>
           lockedN > 0 && lockedIds.length > 0 ? (
             <section className="m-panel wp-locked" aria-label="Warm paths at locked companies">
@@ -268,6 +280,68 @@ export function Ui3Warm() {
           </section>
           ) : null
         }
+        empty={(connect) =>
+          lockedN ? null : skinArt ? (
+            // No warm path yet, and none waiting at a locked company. The brand (RN_SKIN): three painted arches, You, Mutual
+            // contact and Introduction on the gold path (live labels, never baked into the picture), then the one way to start.
+            <section className="m-panel wp-garden" aria-labelledby="wp-g-h" data-grow-map="empty">
+              <div className="wp-g-art" aria-hidden="true">
+                <span className="wp-g-lab you">You</span>
+                <span className="wp-g-lab mid">Mutual contact</span>
+                <span className="wp-g-lab top">Introduction</span>
+              </div>
+              {/* Merlin speaks here (owner, 2026-12-11): the crystal ball, its gold path up to the door, then the story as chips. */}
+              <span className="wp-g-door wp-g-ball" aria-hidden="true">
+                <BallArt size={160} />
+              </span>
+              {/* The story as UI: shown by default and in most treatments (?art=a and c label the picture instead). */}
+              <ol className="wp-g-steps" aria-label="How a warm introduction works">
+                <li className="you">You</li>
+                <li className="mid">Mutual contact</li>
+                <li className="top">Introduction</li>
+              </ol>
+              <div className="wp-g-b">
+                <h2 className="m-h2" id="wp-g-h">
+                  {pastRoutes.length ? "Your own contacts aren't here yet." : "Merlin doesn't know who you know yet."}
+                </h2>
+                {/* What to bring in, by name, then on Free the payoff before the work. */}
+                <p className="m-sub">{CONNECT_WHAT}</p>
+                {freePlan && (
+                  <p className="m-sub" data-warm-opens>
+                    {WARM_OPENS.line}
+                  </p>
+                )}
+                <button type="button" className="m-btn m-btn-primary" onClick={connect} data-empty-connect>
+                  <Ic n="plus" />
+                  Connect your network
+                </button>
+                {/* Until then: every company that fits, and who decides there to write to. */}
+                <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("all")}>
+                  <span data-every-way={warm.data ? allN : undefined}>{warm.data ? everyWayWords(allN) : "Every way in"}</span>
+                  <Ic n="arrow" />
+                </button>
+              </div>
+            </section>
+          ) : (
+            <section className="m-panel gp-empty" aria-labelledby="wp-e-h" data-grow-map="empty">
+              <div className="empty">
+                <b id="wp-e-h">{pastRoutes.length ? "Your own contacts aren't here yet." : "No warm paths yet: Merlin doesn't know who you know."}</b>
+                <span className="m-sub">{CONNECT_WHAT}</span>
+                <span className="m-sub">{freePlan ? WARM_OPENS.line : "See who can introduce you. Only you see them."}</span>
+                <div className="nm-acts">
+                  <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={connect} data-empty-connect>
+                    <Ic n="plus" />
+                    Connect your network
+                  </button>
+                  <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("all")}>
+                    <span data-every-way={warm.data ? allN : undefined}>{warm.data ? everyWayWords(allN) : "Every way in"}</span>
+                    <Ic n="arrow" />
+                  </button>
+                </div>
+              </div>
+            </section>
+          )
+        }
       />
     );
   }
@@ -300,7 +374,6 @@ export function Ui3Warm() {
   // None of the member's own contacts are in (fresh-eyes new-cmo-warm-intro-2): an introduction needs someone they know,
   // so the page says that first, and what they can do meanwhile. Never a promise of ways in that end in a cold note.
   const own = warm.data?.own;
-  // On Free a company the member has a warm path into opens with no credit (owner decision 2026-12-10): said before the work.
   const noOwn = !!warm.data && !own?.google && !own?.linkedin && !own?.csv && !lockedN;
   const title = noOwn && (!route || cold) ? NO_OWN_TITLE : !route ? "You're closer than you think." : cold ? "Start with a direct note." : direct ? "One note away." : "You're closer than you think.";
   const whoAt = target?.company || target?.locked ? name : `${target?.label}${target?.sub && !target.sub.startsWith("Decides") ? `, ${target.sub.replace(/ · decides$/, "").replace(/^decides$/, "")}` : ""}`.replace(/, $/, "");

@@ -153,9 +153,14 @@ export interface WarmHomeProps {
   /** With no warm path yet: the past fractionals Merlin knows at companies that fit (Warm.tsx). */
   past?: ReactNode;
   lede?: ReactNode;
+  /**
+   * With no warm path yet (Warm.tsx): who is missing and Connect your network, in place of the map's own empty state.
+   * `connect` opens the picker; null keeps the map's.
+   */
+  empty?: (connect: () => void) => ReactNode;
 }
 
-export function WarmHome({ onEvery, every, locked, past, lede }: WarmHomeProps) {
+export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHomeProps) {
   const c = useApp();
   const me = c.me;
   useUi3Head([{ label: "Explore" }], "Warm Paths");
@@ -328,6 +333,8 @@ export function WarmHome({ onEvery, every, locked, past, lede }: WarmHomeProps) 
   const rowLime = !!map.m && map.m.cos.length > 0;
   const peopleN = knownCount(k.known) ?? people.length;
   const goo = net?.google ?? null;
+  // Who is missing and Connect your network (Warm.tsx), in place of the map's empty state; none while a path waits at a locked company.
+  const emptyNode = noPaths ? empty?.(() => setImporting(true)) ?? null : null;
   const openFold = () => {
     setFolded(false);
     setTimeout(() => document.getElementById("nw-fold")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
@@ -352,10 +359,19 @@ export function WarmHome({ onEvery, every, locked, past, lede }: WarmHomeProps) 
           onConnect={(x) => (x === "google" && net?.configured && (!goo || goo.status === "reconnect") ? startGoogle() : setImporting(x))}
         />
 
-        <GrowMap read={map} who={whoAt} onDraft={draftAt} onConnect={() => setImporting(true)} onEvery={onEvery} every={every} />
-
-        {locked?.(!rowLime)}
-        {noPaths && past}
+        {emptyNode ? (
+          // No warm path yet: the real ways in Merlin already knows first (the payoff), the invitation to connect below.
+          <>
+            {past}
+            {emptyNode}
+          </>
+        ) : (
+          <>
+            <GrowMap read={map} who={whoAt} onDraft={draftAt} onConnect={() => setImporting(true)} onEvery={onEvery} every={every} />
+            {locked?.(!rowLime)}
+            {noPaths && past}
+          </>
+        )}
 
         {people.length > 0 && (
           <section className="nw-fold" id="nw-fold" data-nw-fold={folded ? "closed" : "open"}>

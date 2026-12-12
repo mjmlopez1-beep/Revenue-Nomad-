@@ -125,7 +125,9 @@ async function main() {
   const home = src("app/post/ui3/Home.tsx");
   const shell = src("app/post/ui3/Shell.tsx");
   check("10. Home reads them", /warmTotal\(warm\)/.test(home) && /knownCount\(known\)/.test(home));
-  check("10. the sidebar reads them (warm paths: the one layered number, rel21)", /warmPathsTotal\(paths\.view\)/.test(shell) && /knownCount\(/.test(shell));
+  // Changed (owner, 2026-12-11): My Network is part of Warm Paths, so the sidebar has no people count of its own; the people
+  // count is on Warm Paths' strip (Network.tsx NetStrip, knownCount) and Home.
+  check("10. the sidebar reads them (warm paths: the one layered number, rel21), and the people count is on Warm Paths' strip", /warmPathsTotal\(paths\.view\)/.test(shell) && !/network: \{ count:/.test(shell) && /people=\{peopleN\}/.test(src("app/post/ui3/Network.tsx")) && /const peopleN = knownCount\(k\.known\)/.test(src("app/post/ui3/Network.tsx")));
   const paths = src("lib/paths/index.ts");
   check("10. Your network's locked count is Warm Paths' own (foundFor lockedWays)", /locked: hide \? foundFor\(seed, s, m, nowMs\)\.lockedWays\.size : locked\.size/.test(paths));
 
