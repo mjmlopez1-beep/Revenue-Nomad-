@@ -33,6 +33,7 @@ import { openPlans } from "../Billing";
 import { ProposalStatus, STATUS, api } from "../ProposalParts";
 import { TEMPLATE_ACCEPT, uploadTemplate } from "../ProposalStart";
 import { BLANK_SECTIONS, EXAMPLE_ROWS, LIBRARY, TRIAL_INCLUDES, VIEWS, fromWords, inView, needsFirst, rowOf, type Row, type ViewKey } from "./model";
+import { useUrlFilter } from "../urlFilter";
 import { TemplateMaker, type MakerStart } from "./TemplateMaker";
 import { ClientPreview } from "./ClientPreview";
 import "./proposalsPage.css";
@@ -182,7 +183,7 @@ export function ProposalsHome({
 
   /* ---------- the table ---------- */
   const rows = useMemo(() => needsFirst(real.map((p) => rowOf(p, acts[p.id] ?? null, Date.now(), mine))), [real, acts, mine]);
-  const [view, setView] = useState<ViewKey>("all");
+  const [view, setView] = useUrlFilter<ViewKey>("pf", VIEWS.map((v) => v.key), "all");
   const [askedFollow, setAskedFollow] = useState(false);
   const [tplCol, setTplCol] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -193,7 +194,13 @@ export function ProposalsHome({
   const [asideOn, setAsideOn] = useState(true);
   const [atab, setAtab] = useState<"one" | "all">("one");
   const [focus, setFocus] = useState<string | null>(null);
-  const focusRow = rows.find((r) => r.id === focus) ?? rows[0] ?? null;
+  // The focused row comes from the list as it is now (release review 2026-12-11): a held id whose proposal left the list
+  // (another view, a delete, a reload) is let go, and the side panel shows the first row in view, never a missing one.
+  const focusRow = (focus ? shown.find((r) => r.id === focus) : null) ?? shown[0] ?? rows[0] ?? null;
+  const focusP = focusRow ? real.find((p) => p.id === focusRow.id) ?? null : null;
+  useEffect(() => {
+    if (focus && !rows.some((r) => r.id === focus)) setFocus(null);
+  }, [focus, rows]);
   const focusEx = !focusRow && first ? (EXAMPLE_ROWS.find((x) => x.value.key === focus) ?? EXAMPLE_ROWS[0]) : null;
   const focusOn = (id: string) => (setFocus(id), setAsideOn(true), setAtab("one"));
   const [preview, setPreview] = useState<ProposalRec | null>(null);
@@ -764,15 +771,15 @@ export function ProposalsHome({
                   Choose where each alert goes: Slack, email or here
                 </a>
               </div>
-            ) : focusRow ? (
+            ) : focusRow && focusP ? (
               <OneActivity
                 key={focusRow.id}
-                p={real.find((p) => p.id === focusRow.id)!}
+                p={focusP}
                 row={focusRow}
                 act={acts[focusRow.id] ?? null}
                 onAct={(v) => setActs((a) => ({ ...a, [v.id]: v }))}
                 onOpen={() => onOpen(focusRow.id, focusRow.status === "client_signed" ? "send" : undefined)}
-                onPreview={() => setPreview(real.find((p) => p.id === focusRow.id) ?? null)}
+                onPreview={() => setPreview(focusP)}
               />
             ) : focusEx ? (
               <div className="pz-one">

@@ -31,3 +31,10 @@ export const STRENGTH_HELP: Record<Strength, string> = {
   Low: "Likely: Low. One sign so far. Worth watching, and worth acting on if another appears.",
 };
 export const STRENGTHS: Strength[] = ["High", "Medium", "Low"];
+/**
+ * High with nothing dated (release review 2026-12-11): the signs are strong, but Merlin can't say they are recent, so it
+ * never says "reach out now". It says when Merlin first saw them instead (crystalModel.ts strengthOf).
+ */
+export const HIGH_UNDATED_HELP = "Likely: High. Strong signs, with no date on them yet. Check they still hold before you reach out.";
+/** The strength's sentence, softened for High when nothing is dated. */
+export const strengthHelp = (st: { word: Strength; dated: boolean }) => (st.word === "High" && !st.dated ? HIGH_UNDATED_HELP : STRENGTH_HELP[st.word]);

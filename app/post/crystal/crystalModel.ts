@@ -101,7 +101,7 @@ const SAYS_WHEN = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\
 export function sigLine(line: string, when: string): string {
   const what = cleanLead(sigParts(line).what);
   if (!when || SAYS_WHEN.test(what)) return what;
-  const w = /^(Today|Yesterday|Still|Checked)\b/.test(when) ? when.charAt(0).toLowerCase() + when.slice(1) : when;
+  const w = /^(Today|Yesterday|Still|Checked|Seen)\b/.test(when) ? when.charAt(0).toLowerCase() + when.slice(1) : when;
   return `${what}, ${w}`;
 }
 /**
@@ -113,10 +113,18 @@ export function todayOnly<R extends { sigs?: readonly Pick<RadarSigView, "at">[]
   return on.length ? { rows: on, none: false } : { rows: [...rows], none: rows.length > 0 };
 }
 
-/** When a signal happened, in words: its day ("Nov 20"), or when a state was last seen true ("Checked Nov 28"). */
-export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked"> & { kind?: string }, today: string): string =>
+/**
+ * A signal with no day of its own: when Merlin first saw it ("Seen Dec 3", release review 2026-12-11), never a guessed
+ * day it happened. Empty when Merlin doesn't know that either.
+ */
+export const seenWords = (seen: string | null | undefined, today: string): string => {
+  const d = dateWords(seen, today);
+  return d ? `Seen ${low(d)}` : "";
+};
+/** When a signal happened, in words: its day ("Nov 20"), when a state was last seen true ("Checked Nov 28"), or with neither, when Merlin first saw it ("Seen Dec 3"). */
+export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked"> & { kind?: string; seen?: string }, today: string): string =>
   // An open role counts on the day Merlin last saw it open, and says so before the day it was posted (QA audit DATA-7).
-  g.kind === "role" && g.checked ? `Open as of ${low(dateWords(g.checked, today))}${g.at && g.at !== g.checked ? `, posted ${low(happenedWords(g.at, today))}` : ""}` : g.at ? happenedWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : "";
+  g.kind === "role" && g.checked ? `Open as of ${low(dateWords(g.checked, today))}${g.at && g.at !== g.checked ? `, posted ${low(happenedWords(g.at, today))}` : ""}` : g.at ? happenedWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : seenWords(g.seen, today);
 const low = (w: string) => (w === "Today" || w === "Yesterday" ? w.toLowerCase() : w);
 /**
  * The day something happened. A day known only by its month is kept as the 1st (lib/radar/types.ts sigRuleAge): past a
@@ -143,15 +151,17 @@ export function sigParts(line: string): { what: string; more: string | null } {
  * How likely a company is to hire, said plainly (the band Merlin scored, never odds): High, Medium, Low (or not
  * scored), with the reason: how many signals, and the newest one's day.
  */
-export function strengthOf(row: Pick<RadarRow, "band" | "sigs">, today: string): { word: "High" | "Medium" | "Low"; reason: string } {
+export function strengthOf(row: Pick<RadarRow, "band" | "sigs">, today: string): { word: "High" | "Medium" | "Low"; reason: string; dated: boolean } {
   const word = STRENGTH_WORD[row.band === "High" || row.band === "Medium" ? row.band : "Low"];
   const sigs = row.sigs ?? [];
   const n = sigs.length;
   const at = latestAt(sigs);
   const on = sigs.find((x) => x.ongoing);
-  const when = at ? `newest ${dateWords(at, today) === "Today" ? "today" : dateWords(at, today) === "Yesterday" ? "yesterday" : dateWords(at, today)}` : on ? stillWords(on.checked, today).toLowerCase() : "";
+  // Nothing dated and nothing still true: when Merlin first saw the newest of them ("first seen Dec 3").
+  const seen = !at && !on ? sigs.map((x) => x.seen).filter((x): x is string => !!x && /^\d{4}-\d{2}-\d{2}$/.test(x)).sort().pop() ?? null : null;
+  const when = at ? `newest ${dateWords(at, today) === "Today" ? "today" : dateWords(at, today) === "Yesterday" ? "yesterday" : dateWords(at, today)}` : on ? stillWords(on.checked, today).toLowerCase() : seen ? `first seen ${low(dateWords(seen, today))}` : "";
   const count = n === 1 ? "1 signal" : `${n} signals`;
-  return { word, reason: [n ? count : null, when || null].filter(Boolean).join(", ") };
+  return { word, reason: [n ? count : null, when || null].filter(Boolean).join(", "), dated: !!at || !!on };
 }
 /** The side panel's line: "Hiring now" for an open role, else nothing (Merlin doesn't guess when). */
 export const whenLong = (h: readonly [number, number] | null | undefined) => (h && h[1] <= 1 ? "Hiring now" : null);
@@ -298,7 +308,7 @@ export function leadSig<S extends Pick<RadarSigView, "band" | "at" | "seen">>(si
  * Dec 9", "Raised $4M today"; an open role "open now"; a state still true "still true"; no day on file "date not known".
  * A line that already says when keeps its own date.
  */
-export function whyLine(g: Pick<RadarSigView, "line" | "at" | "ongoing" | "kind">, today: string): string {
+export function whyLine(g: Pick<RadarSigView, "line" | "at" | "ongoing" | "kind"> & { seen?: string }, today: string): string {
   const what = cleanLead(sigParts(g.line).what);
   if (SAYS_WHEN.test(what)) return what;
   if (g.kind === "role") return `${what}, open now`;
@@ -310,7 +320,10 @@ export function whyLine(g: Pick<RadarSigView, "line" | "at" | "ongoing" | "kind"
     // "Nov 20" this year (kept on one line), "Oct 2025" before it.
     return /^\w{3} \d{4}$/.test(w) ? `${what} in ${w}` : `${what} on ${w.replace(" ", "\u00a0")}`;
   }
-  return g.ongoing ? `${what}, still true` : `${what}, ${DATE_NOT_KNOWN}`;
+  if (g.ongoing) return `${what}, still true`;
+  // No day of its own: when Merlin first saw it, said as that ("seen Dec 3"), else plainly not known.
+  const seen = seenWords(g.seen, today);
+  return seen ? `${what}, ${seen.charAt(0).toLowerCase()}${seen.slice(1)}` : `${what}, ${DATE_NOT_KNOWN}`;
 }
 
 /** How many rows each tuning group is behind ("Behind 4 of 16 companies"). */

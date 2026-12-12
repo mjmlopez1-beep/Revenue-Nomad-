@@ -427,11 +427,13 @@ export function askOf(w: Pick<WarmRow, "direct" | "hiringNow" | "src">, first?: 
  */
 export function keepPlace<T>(rows: readonly T[], idOf: (r: T) => string, pinned: ReadonlyMap<string, number>): T[] {
   if (!pinned.size) return [...rows];
-  const held = [...pinned.entries()].filter(([id]) => rows.some((r) => idOf(r) === id)).sort((a, b) => a[1] - b[1]);
+  // A pinned company no longer in the rows (another filter, range or search) is let go: never a gap or undefined in the list.
+  const byId = new Map(rows.map((r) => [idOf(r), r]));
+  const held = [...pinned.entries()].flatMap(([id, at]) => (byId.has(id) ? [{ row: byId.get(id) as T, at, id }] : [])).sort((a, b) => a.at - b.at);
   if (!held.length) return [...rows];
-  const ids = new Set(held.map(([id]) => id));
+  const ids = new Set(held.map((h) => h.id));
   const out = rows.filter((r) => !ids.has(idOf(r)));
-  for (const [id, at] of held) out.splice(Math.min(at, out.length), 0, rows.find((r) => idOf(r) === id)!);
+  for (const h of held) out.splice(Math.min(h.at, out.length), 0, h.row);
   return out;
 }
 

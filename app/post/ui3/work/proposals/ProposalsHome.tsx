@@ -36,6 +36,7 @@ import { openPlans } from "../../../Billing";
 import { Band, Chips, CoMark, Gate, MatchCount, More, NoMatch, Sheet, St, useCoFinder, money, type MenuItem, type Tone } from "../parts";
 import { WIc } from "../icons";
 import "./proposals.css";
+import { useUrlFilter } from "../../../urlFilter";
 
 type Filter = "all" | "needs" | "out" | "signed";
 const PROPOSAL_NOUN = ["proposal", "proposals"] as const;
@@ -100,7 +101,7 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useUrlFilter<Filter>("pf", FILTERS.map((f) => f.k), "all");
   const [all, setAll] = useState(false);
   const [paste, setPaste] = useState(false);
   const [learn, setLearn] = useState(false);

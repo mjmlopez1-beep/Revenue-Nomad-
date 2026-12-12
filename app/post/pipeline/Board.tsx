@@ -391,7 +391,7 @@ export function PipelineBoard() {
           Use it from your agent
         </button>
       </div>
-      {winning && deals.find((r) => r.id === winning) && <WonSheet rec={deals.find((r) => r.id === winning)!} onClose={() => setWinning(null)} />}
+      {((rec) => (rec ? <WonSheet rec={rec} onClose={() => setWinning(null)} /> : null))(winning ? deals.find((r) => r.id === winning) : undefined)}
       {noteCo && byCo.get(noteCo) && <CompanyNoteSheet i={byCo.get(noteCo)!} radar={c.shell.radar.data?.rows.find((x) => x.id === noteCo) ?? null} onClose={() => setNoteCo(null)} />}
     </div>
   );

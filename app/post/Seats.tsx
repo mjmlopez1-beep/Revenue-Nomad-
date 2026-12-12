@@ -1142,7 +1142,7 @@ export function Seats({
               );
             const s = byId.get(id);
             if (!s) return null;
-            const fz = frozen.current.get(s.e.id)!;
+            const fz = frozen.current.get(s.e.id) ?? { asks: s.missing, co: s.coMissing };
             return (
               <Fragment key={s.e.id}>
               <SeatCard

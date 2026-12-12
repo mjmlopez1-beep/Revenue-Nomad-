@@ -459,8 +459,8 @@ export function QuoteBlock({ money, role, locked, pick, onPick, onSave }: { mone
   };
   const addRow = (sec: string) => {
     const x = mat(m);
-    const s = x.sections!.find((q) => q.id === sec)!;
-    const r: MoneyRow = { id: rid("r"), label: "New item", amount: null, cadence: "monthly", source: "to confirm", section: sec, ...(sec === "addons" && !s.optional ? { optional: true, defaultOn: false } : {}) };
+    const s = x.sections?.find((q) => q.id === sec);
+    const r: MoneyRow = { id: rid("r"), label: "New item", amount: null, cadence: "monthly", source: "to confirm", section: sec, ...(sec === "addons" && !s?.optional ? { optional: true, defaultOn: false } : {}) };
     save({ ...x, rows: [...x.rows, r] });
     setPop({ kind: "price", id: r.id });
   };

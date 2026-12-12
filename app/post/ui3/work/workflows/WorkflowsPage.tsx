@@ -1261,7 +1261,8 @@ function TestSheet({ run, ver, cfg, onClose }: { run: GraphRun; ver: GraphVersio
               <b>{s.kicker}</b>
               <ul>
                 {(cfg ? groups[i] : nodes).map((n: GNode) => {
-                  const r = byNode.get(n.id)!;
+                  const r = byNode.get(n.id);
+                  if (!r) return null;
                   return (
                     <li key={n.id} className={`wf3-ts ${r.status}`}>
                       <WIc n={icon(r.status)} />
