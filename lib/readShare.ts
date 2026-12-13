@@ -53,6 +53,8 @@ export function useStateVersion(fn: () => number | string): void {
 
 let active = 0;
 const waiting: (() => void)[] = [];
+/** Heavy reads under way or waiting now (lib/table.ts spaces its commits while there are any). */
+export const heavyLoad = (): number => active + waiting.length;
 async function heavySlot<T>(work: () => Promise<T>): Promise<T> {
   if (active < HEAVY_AT_ONCE) active++;
   else {

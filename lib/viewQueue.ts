@@ -24,6 +24,9 @@ const waiting: (() => void)[] = [];
  * may hand its slot on before it is done (`release`), for a last part that holds little and runs off the server's
  * thread (the table's compression); the slot is handed on once either way.
  */
+/** Table builds under way or waiting for a slot now (lib/table.ts spaces its commits while there are any). */
+export const viewLoad = (): number => active + waiting.length;
+
 export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void): Promise<T> {
   if (active < MAX_ACTIVE) active++;
   else {
