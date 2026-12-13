@@ -1000,7 +1000,8 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
     claudeLeft: Math.max(0, CLAUDE_SAVES_DAILY - savesToday(n, nowMs)),
     syncing: syncing.has(w.m.id),
     stage: syncing.has(w.m.id) ? stages.get(w.m.id) ?? null : null,
-    first: n?.google ? { ms: n.google.syncedAt ? n.google.firstMs ?? null : null, seen: !!n.found } : null,
+    // The time shows once the read is done (its save can land a moment before the read says it is).
+    first: n?.google ? { ms: n.google.syncedAt && !syncing.has(w.m.id) ? n.google.firstMs ?? null : null, seen: !!n.found } : null,
     companies,
     seats: seatGuessesOf(w.seed, w.s, w.m, all, n, nowMs),
     stats: { unmatched: srcs.reduce((a, x) => a + (x?.unmatched ?? 0), 0), real: Math.max(n?.cal?.real ?? 0, n?.gm?.real ?? 0) },

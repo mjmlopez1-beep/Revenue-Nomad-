@@ -1786,6 +1786,10 @@ async function flush(): Promise<void> {
         unsaved += done.length;
         warmShared();
         persist();
+        // Quiet (no table or heavy read waiting): the change is on the disk before its caller hears back, as every save
+        // used to be. Under load the caller hears back at once and the write follows in the background (persist), so a
+        // write never holds members' reads up. A failed write is tried again either way (and saved() says so).
+        if (viewLoad() + heavyLoad() === 0) await saved().catch(() => {});
       }
       done.forEach((d, i) => d.job.resolve(outs[i]));
     }
