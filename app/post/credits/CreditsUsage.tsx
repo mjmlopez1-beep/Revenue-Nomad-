@@ -923,7 +923,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       "−1",
       "minus",
       onPaidPlan(me) || me.proOpens
-        ? "You unlock a person's email or phone number, where a fellow fractional added it. It stays unlocked for you."
+        ? "You unlock a person's email or phone number, where a fellow fractional or Merlin's starter set added it. It stays unlocked for you."
         : "You unlock a fact: a person's name and title, their email, phone or public profile link, a rate, or the end date of a seat that ended. It stays unlocked for you.",
     ],
     [

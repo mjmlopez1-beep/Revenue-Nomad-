@@ -19,6 +19,7 @@ const SOURCE: Record<string, string> = {
   website: "From the company website",
   ownsite: "From their own website",
   pattern: "Likely, not verified",
+  starter: "Added by Merlin",
 };
 
 /** "2026-03" -> "Mar 2026", "2026" -> "2026", anything else null. */

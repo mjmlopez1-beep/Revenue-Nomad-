@@ -176,7 +176,7 @@ async function main() {
       /Contact details \(email, phone, LinkedIn\) and the company's own people \(decision makers, leaders, the hiring exec\) keep their prices/.test(INSTRUCTIONS) &&
       /LinkedIn, email and phone open only after that/.test(INSTRUCTIONS) &&
       /its people open only after the company, and who held its seats shows free once it is open/.test(INSTRUCTIONS) &&
-      INSTRUCTIONS.includes("Pro opens everything. Credits are only for email and phone numbers, which come from fellow fractionals.") &&
+      INSTRUCTIONS.includes("Pro opens everything. Credits are only for email and phone numbers, which come from fellow fractionals and Merlin's starter set.") &&
       /up to 40 companies a UTC day, each opened in full/.test(INSTRUCTIONS) &&
       /end month while the seat is still going/.test(INSTRUCTIONS),
   );

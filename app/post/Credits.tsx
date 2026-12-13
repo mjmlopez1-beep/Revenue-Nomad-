@@ -297,7 +297,7 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
       ? // Pro and Ultra: everything opens; credits are only for email and phone (OPEN_LINE).
         ([
           ["0", "flat", `${planRuleLine(me)} Every company, seat, rate and person shows on your plan, with no daily limit.`],
-          ["−1", "minus", "You unlock a person's email or phone number, where a fellow fractional added it. It stays unlocked for you from then on."],
+          ["−1", "minus", "You unlock a person's email or phone number, where a fellow fractional or Merlin's starter set added it. It stays unlocked for you from then on."],
         ] as [string, "plus" | "minus" | "flat", string][])
       : ([
           ["−1", "minus", "You unlock a fact, like a person's name and title, or their email, phone or LinkedIn. It stays unlocked for you from then on."],

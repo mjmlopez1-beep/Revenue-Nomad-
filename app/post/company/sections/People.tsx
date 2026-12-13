@@ -11,6 +11,7 @@ import { AFTER_COMPANY, AFTER_NAME, PERSON_NO_ADD, personBothLocked, personUnsee
 import { useUi } from "../../ui";
 import { LEADERS_SOURCE, LEADERS_SOURCE_SAY, checkedWords } from "@/lib/leaders/types";
 import { OWNSITE_SAY, OWNSITE_SOURCE } from "@/lib/ownsites/types";
+import { STARTER_SAY, STARTER_SOURCE } from "@/lib/starter/types";
 import { likelyWords } from "@/lib/leaders/likely";
 import { useEnv, useEscape } from "./env";
 import { FieldList } from "./Facts";
@@ -44,7 +45,7 @@ export function PersonCard({ p, inSeat, anchor = true }: { p: PersonRec; inSeat?
         render={personRender}
         pair={PERSON_BUNDLE}
         waits={waits}
-        noAdd={p.source === OWNSITE_SOURCE ? personFields(p) : unseen ? PERSON_NO_ADD : []}
+        noAdd={p.source === OWNSITE_SOURCE || p.source === STARTER_SOURCE ? personFields(p) : unseen ? PERSON_NO_ADD : []}
         labels={likelyCell(p.cells.email) ? { email: "Likely email" } : undefined}
         // Enrich with Clay (RN_CLAY): only for a person whose name the member sees, at a company they can see.
         clay={p.cells.name?.s === "value" && !env.hidden ? { kind: "p", id: p.id, who: p.cells.name.v.split(/\s+/)[0] } : undefined}
@@ -52,6 +53,9 @@ export function PersonCard({ p, inSeat, anchor = true }: { p: PersonRec; inSeat?
       <FindEmail p={p} unseen={unseen} />
       {p.source === LEADERS_SOURCE && <SiteSource p={p} />}
       {p.source === OWNSITE_SOURCE && <p className="tp-dsec-note tp-person-src">Email: {OWNSITE_SAY}, the address they publish on their own firm&apos;s website.</p>}
+      {p.cells.email && (p.cells.email.s === "locked" || p.cells.email.s === "value") && p.cells.email.from === "starter" && (
+        <p className="tp-dsec-note tp-person-src">Email: {STARTER_SAY}, a verified work address from Merlin&apos;s starter set.</p>
+      )}
     </div>
   );
 }

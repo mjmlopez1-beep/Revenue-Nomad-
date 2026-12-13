@@ -1116,7 +1116,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
                 <p className="w-help">What your Clay finds is private to you until you add it. It fills this draft.</p>
               </>
             ) : (
-              <p className="w-help">Opens the email of who decides, where a fellow fractional added it: 1 credit on every plan. Off until you turn it on. Your monthly limit stops it, and asks you first.</p>
+              <p className="w-help">Opens the email of who decides, where a fellow fractional or Merlin's starter set added it: 1 credit on every plan. Off until you turn it on. Your monthly limit stops it, and asks you first.</p>
             ),
           })}
           {row("way", cfg.way, "Find my best warm path", (v) => save({ ...cfg, way: v }), { cost: 0, detail: <p className="w-help">Your ways in there, strongest first, from people you know. Free.</p> })}

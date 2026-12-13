@@ -21,6 +21,7 @@ import { NetworkMetrics } from "./network/Network"; // [google network]
 import { AutoJobs } from "./AdminJobs";
 import { Freshness, Health, ServerErrors, Storage, Usage } from "./AdminHealth";
 import { TestMembers } from "./AdminTestMembers";
+import { StarterEmails } from "./AdminStarter";
 import { PageHead, Stat } from "../ui/system";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 
@@ -1009,6 +1010,10 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
       {/* Test members: try Merlin as a brand-new member, with a one-time sign-in link (lib/testMembers.ts). */}
       <div className="tp-pm-grid tp-pm-jobs-top">
         <TestMembers />
+      </div>
+      {/* Starter emails: a pilot or a full run with a credit cap, counts only (lib/starter). */}
+      <div className="tp-pm-grid tp-pm-jobs-top">
+        <StarterEmails />
       </div>
 
       <div className="tp-stats">

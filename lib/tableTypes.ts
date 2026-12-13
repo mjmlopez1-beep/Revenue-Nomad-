@@ -40,7 +40,7 @@ export type Cell =
   | {
       s: "locked";
       ver: number;
-      from?: "records" | "posting" | "research" | "website" | "pattern" | "ownsite";
+      from?: "records" | "posting" | "research" | "website" | "pattern" | "ownsite" | "starter";
       /** The month the hidden fact is from (YYYY-MM; a seat's rate only YYYY), for a member's fact or the scan's. Its lock says "From a fellow fractional, Mar 2026" (lib/provenance.ts). */
       mon?: string;
       /** A likely email (from "pattern"): how many members' emails at the company's domain follow its pattern. Never a verified email. */
@@ -63,7 +63,7 @@ export type Cell =
        * read from its team page or a press release, lib/leaders: "Company website"). "pattern": a likely email for a leader from the
        * company's website, built from the pattern of the emails members added at its domain (`likely` says how many).
        */
-      from?: "records" | "posting" | "research" | "website" | "pattern" | "ownsite";
+      from?: "records" | "posting" | "research" | "website" | "pattern" | "ownsite" | "starter";
       /** A company fact read from its own website (how it sells, lib/about/sells.ts): the day the site was last read for it. "From the company's website, checked Nov 24". */
       checked?: string;
       /** A likely email: how many emails on file at the company's domain follow its pattern. It is never shown as verified. */

@@ -288,7 +288,7 @@ export const COMPANY_PRICE_SAY = `${COMPANY_PRICE} credits`;
  * Close see everything on Merlin with no credit and no daily cap: company names, websites, logos
  * and LinkedIn pages, every seat fact, who held each seat and the role, rates, end months, people's
  * names, titles and LinkedIn profiles, decision makers and postings. Only a person's email and phone
- * cost 1 credit each (PAID_DETAILS), and those exist only where a fellow fractional added them.
+ * cost 1 credit each (PAID_DETAILS), and those exist only where a fellow fractional or Merlin's starter set (lib/starter) added them.
  * The trial is like Pro for up to TRIAL_OPENS_DAILY companies a UTC day, each opened in full. Free
  * is unchanged: credits are give to get (lib/table.ts accessOf).
  */
@@ -296,7 +296,7 @@ export const TRIAL_OPENS_DAILY = 40;
 /** The facts that still cost 1 credit on Pro and Close (and in the trial): a person's email and phone. */
 export const PAID_DETAILS = ["email", "phone"] as const;
 /** The one line, everywhere the plans are described (landing, billing, Credits, onboarding, the connector). */
-export const OPEN_LINE = "Pro opens everything. Credits are only for email and phone numbers, which come from fellow fractionals.";
+export const OPEN_LINE = "Pro opens everything. Credits are only for email and phone numbers, which come from fellow fractionals and Merlin's starter set.";
 /** OPEN_LINE's short form, for anywhere past the plans themselves (said once in full, under the plans). */
 export const OPEN_SHORT = "On Pro, only email and phone numbers cost credits.";
 /** The trial's rule, said beside OPEN_LINE. */
