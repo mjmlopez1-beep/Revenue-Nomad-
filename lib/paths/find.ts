@@ -15,7 +15,7 @@
  * path, then how warm the member is with the person (Hot, Warm, Fading, a LinkedIn connection
  * alone), then how recent it is.
  */
-import type { Warmth } from "../google/types";
+import type { NetSource, Warmth } from "../google/types";
 import type { VoiceStyle } from "../voice";
 import { decidesByTitle } from "../decidesTitle";
 import { nameCo } from "./match";
@@ -140,6 +140,10 @@ export interface Contact {
   vouch?: string;
   /** A pending LinkedIn invitation, not a connection: weaker than one (out: the member sent it). */
   invited?: { out: boolean };
+  /** Which of the member's Google sources they came from. */
+  gsrc?: NetSource[];
+  /** Where their email came from among the member's own sources (KnownPersonView.emailFrom). */
+  emailFrom?: "linkedin" | "csv" | "contacts" | "gmail" | "calendar" | "messages" | null;
 }
 
 export interface Me {

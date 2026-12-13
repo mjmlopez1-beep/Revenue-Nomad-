@@ -24,7 +24,7 @@
 import type { FitBand } from "../idealClient";
 import type { PeopleCount, WarmCount } from "../countRules";
 import { LINKEDIN } from "../externalSteps";
-import type { Warmth } from "../google/types";
+import type { NetSource, Warmth } from "../google/types";
 import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
@@ -321,6 +321,21 @@ export interface KnownPersonView {
   away: boolean;
   /** Seats (public ids) the member's own contact matched as their holder ("You know this person"), at companies they can see. */
   seats?: string[];
+  /** Which of the member's Google sources they came from (Contacts, Gmail, Calendar), for the exact source line. */
+  gsrc?: NetSource[];
+  /** The day they connected on LinkedIn (YYYY-MM-DD), from the member's own connections file. */
+  connected?: string | null;
+  /** The first email or meeting day in the member's own Google metadata (YYYY-MM-DD), and which. Never what was written. */
+  first?: string | null;
+  firstKind?: "Meeting" | "Email" | null;
+  /**
+   * Where each of them was at the earliest dated tie (`at`): the member's own seat that covers that month, and the contact's
+   * company from the member's Google metadata at that time (the same address, dated on both sides). Only companies the
+   * member can see, and only when the dates overlap: a warm note's gentle "I think I was at X then" (lib/warmNote.ts).
+   */
+  then?: { at: string; me: string | null; them: string | null } | null;
+  /** Where their email came from, among the member's own sources: a file, Google contacts, Gmail, Calendar or Merlin. */
+  emailFrom?: "linkedin" | "csv" | "contacts" | "gmail" | "calendar" | "messages" | null;
 }
 
 export interface KnownView {
@@ -333,6 +348,8 @@ export interface KnownView {
   locked: number;
   /** People from the member's own files who work at those locked companies: counted with `people` as people they know, never listed. */
   lockedPeople?: number;
+  /** One sentence on the member's recent work, from their own Evidence Bank (lib/warmNote.ts recentWorkLine), for a warm note. */
+  recent?: string | null;
   /**
    * People the member knows only as the fractional who held a seat (KnownPersonView.seats), at no company of their own:
    * listed apart from `people` (they don't work there), for the seat holder's card. The member's own, like `people`.

@@ -49,6 +49,7 @@ import { latestAt } from "../crystal/crystalModel";
 import { oppTitle } from "./Home";
 import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
 import { personGives } from "./personModel";
+import { signalOf, sourceLine } from "@/lib/warmNote";
 import { GOOGLE_FILTER, googleAdded, knownWords, type KnownCounts } from "../network/googleAdded";
 import { useNetwork } from "../network/useNetwork";
 import { onePerKey, ownCompanyIds, roleKey } from "@/lib/matchRules";
@@ -94,7 +95,8 @@ function evidence(x: Person, clientCos: Set<string>, byId: Map<string, CoInfo>):
   }
   if (p.src.includes("google")) out.push({ ic: "mail", t: p.why });
   else if (p.src.includes("messages")) out.push({ ic: "chat", t: p.why });
-  else if (p.src.includes("linkedin") || p.src.includes("csv")) out.push({ ic: "doc", t: "From your imported contacts" });
+  // The exact file they came from, in the member's own words (lib/warmNote.ts sourceLine): never a vague "imported contacts".
+  else if (p.src.includes("linkedin") || p.src.includes("csv")) out.push({ ic: "doc", t: sourceLine(p.src.filter((s) => s === "linkedin" || s === "csv")) ?? "From your contacts file" });
   if (p.last && p.lastKind) out.push({ ic: "cal", t: `${p.lastKind === "Meeting" ? "Last met" : p.lastKind === "Email" ? "Last emailed" : "Last message on Merlin"} ${(agoWords(p.last) ?? "").toLowerCase()}` });
   return out;
 }
@@ -117,10 +119,11 @@ function actionOf(x: Person): Act {
  * The drafted note for an action: the same note the company page, Warm Paths and Target Companies write to this
  * person (PersonCard personNote): a first touch when the member hasn't met them, To any address they can see.
  */
-function noteFor(x: Person, a: Act, me: Me): { m: Move; row: RadarRow } | null {
+function noteFor(x: Person, a: Act, me: Me, recent: string | null = null): { m: Move; row: RadarRow } | null {
   const rec = x.i && x.p.record ? x.i.people.find((q) => q.p.id === x.p.record)?.p ?? null : null;
-  // Never the reply note: it says "I applied", and the member may not have.
-  return personNote(me, x.i, rec, x.p, null, { intro: a.k === "intro", dm: x.dm, why: x.demand?.line ?? null });
+  // Never the reply note: it says "I applied", and the member may not have. The card's own signal and the member's recent
+  // work go into the warm note (lib/warmNote.ts): an open role reaches it as the company's role, emerging demand as a clause.
+  return personNote(me, x.i, rec, x.p, null, { intro: a.k === "intro", dm: x.dm, why: x.demand?.line ?? null, signal: x.demand?.k === "emerge" ? signalOf(x.demand.line) : null, recent });
 }
 
 /**
@@ -274,7 +277,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
   }, [people]);
 
   const act = (x: Person, a: Act) => {
-    const n = noteFor(x, a, me);
+    const n = noteFor(x, a, me, k.known?.recent ?? null);
     if (!n) {
       if (x.i) c.openCompany(x.i.c.id);
       return;

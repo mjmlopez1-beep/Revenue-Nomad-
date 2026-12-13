@@ -35,6 +35,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { Move } from "@/lib/moves";
 import { buyerCtx, fromGoogle, personNoteMove } from "@/lib/moves";
 import { draftNote, gmailLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { tieOf } from "@/lib/warmNote";
 import { normalizeHq } from "@/lib/geo";
 import { verifiedWords } from "@/lib/confirmWords";
 import { useToast } from "../../ui/shared";
@@ -157,7 +158,16 @@ export function personNote(
   p: PersonRec | null,
   k: KnownPersonView | null,
   rec: { name: string; title: string | null; rel: string | null } | null,
-  opts: { intro?: boolean; dm?: boolean; why?: string | null; /** An address the member's own Clay found for them (private to the member). */ email?: string | null } = {},
+  opts: {
+    intro?: boolean;
+    dm?: boolean;
+    why?: string | null;
+    /** An address the member's own Clay found for them (private to the member). */
+    email?: string | null;
+    /** The card's signal as a clause after the company's name, and the member's recent work: the warm note's (lib/warmNote.ts). */
+    signal?: string | null;
+    recent?: string | null;
+  } = {},
 ): { m: Move; row: RadarRow } | null {
   if (!i || i.c.hidden) return null;
   const em = p?.cells.email;
@@ -166,13 +176,18 @@ export function personNote(
   const role = r && r.mine ? { seatId: r.e.id, title: r.title } : null;
   return personNoteMove({
     company: { id: i.c.id, name: i.c.name },
-    known: k ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: !!opts.dm } : null,
+    // Someone in the member's own network: the dated tie on file and where they came from, for the warm note and its no-email line.
+    known: k
+      ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: !!opts.dm, warm: tieOf(k), src: [...k.src], ...(k.gsrc?.length ? { gsrc: [...k.gsrc] } : {}), profile: k.profile, record: k.record }
+      : null,
     record: !k && p && rec ? { id: p.id, engagementId: p.engagementId, name: rec.name, title: rec.title, rel: rec.rel } : null,
     email,
     role,
     ctx: buyerCtx(i.c, me, null),
     intro: opts.intro,
     why: opts.why,
+    signal: opts.signal ?? null,
+    recent: opts.recent ?? null,
   });
 }
 

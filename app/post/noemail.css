@@ -8,3 +8,22 @@
 .ne-sub { color: var(--m-muted, var(--muted, #5b6661)); font-weight: 400; }
 .ne .cy-line { flex-basis: 100%; }
 .ne-line { flex-basis: 100%; }
+
+/* The note sheet's no-email block (NoEmail look="sheet", owner 2026-12-13): why in one line, then big, clear buttons in order. */
+.ne.ne-sheet { display: grid; gap: 10px; padding: 12px; border-style: solid; flex: 1 1 100%; }
+.ne-sheet .ne-t { align-items: flex-start; font-size: var(--m-fs-16); line-height: 1.4; }
+.ne-sheet .ne-t svg { margin-top: 3px; }
+.ne-sheet .ne-a { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ne-sheet .ne-a > .ne-wide, .ne-sheet .ne-a > .ne-line { grid-column: 1 / -1; }
+.ne-sheet .ne-clay { width: 100%; }
+.ne-sheet .ne-clay .cy-btn { min-height: 44px; }
+.ne-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 48px; padding: 0 14px;
+  border-radius: var(--r-btn, 12px); border: 1.5px solid var(--m-ink, var(--ink, #0a1a13)); background: var(--m-panel, var(--surface, #fff));
+  color: var(--m-ink, var(--ink, #0a1a13)); font: inherit; font-weight: 700; font-size: var(--m-fs-16); line-height: 1.2;
+  text-align: center; text-decoration: none; cursor: pointer; overflow-wrap: anywhere;
+}
+.ne-btn:hover { filter: brightness(0.97); }
+.ne-btn:focus-visible { outline: 3px solid var(--volt, #c6f432); outline-offset: 2px; }
+.ne-btn[disabled] { opacity: 0.6; cursor: default; }
+.ne-btn.ne-primary { background: var(--pine, #073f2f); border-color: var(--pine, #073f2f); color: #fff; }

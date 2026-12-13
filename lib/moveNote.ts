@@ -17,6 +17,7 @@ import { clientKinds, firstOf, myWords, seatWords, sharedLine, type SharedCompan
 import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
 import { hiredWords, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
 import type { IntroAsk } from "./paths/intro";
+import { openingLine, warmSentences, type WarmFacts, type WarmTie } from "./warmNote";
 
 const flat = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 /** "Hired a ..." -> "hired a ...", "A fractional ..." -> "a fractional ...". "I", "SaaS" and "CRO" stay as they are. */
@@ -61,6 +62,11 @@ export interface NoteFacts {
   intro?: IntroAsk | null;
   /** "firstTouch": they are asked for an introduction, not to talk themselves. */
   wantIntro?: boolean;
+  /**
+   * Someone in the member's own network (lib/warmNote.ts): the dated tie on file, the company's signal and the member's
+   * recent work. With it the note is warm: when they connected, where each was then, the signal, the work, a soft ask.
+   */
+  warm?: WarmFacts | null;
 }
 
 /** "SaaS", "software", "manufacturing": the industry as a note says it before "company". Null when it reads badly there. */
@@ -209,16 +215,19 @@ export function noteFacts(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs
   if (!kind) return null;
   const meFacts = { first: firstOf(me.name), name: flat(me.name), as: myWords(me.title, me.function), fn: me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null, clients: clientKinds(me.icp) };
   const base = { kind, company: m.name, since: null as string | null, saw: sawClause(row, m.name), me: meFacts, seat: null as string | null, role: null as string | null, link: null as string | null };
+  // Someone in the member's own network: the warm facts on file (lib/warmNote.ts), whatever the note's situation.
+  const warm = m.way.kind === "know" ? warmFactsOf(m, base.saw) : null;
   if (m.way.kind === "know" && m.way.person.notMet) {
-    // Someone the member hasn't met: a first touch, never "It's been a little while".
+    // Someone the member hasn't met: a first touch, never "It's been a little while". With a connection record on file
+    // (lib/warmNote.ts), the warm note instead: "It's been a while since we connected", never shared history it lacks.
     const p = m.way.person;
     const role = safeRole(m.open?.title);
-    return { ...base, kind: "firstTouch", saw: role ? null : base.saw, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, role, wantIntro: kind === "intro" };
+    return { ...base, kind: "firstTouch", saw: role ? null : base.saw, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, role, wantIntro: kind === "intro", warm };
   }
   if (m.way.kind === "know") {
     const p = m.way.person;
     const held = kind === "knowHolder" && p.seat ? { seat: p.seat.fn && p.seat.fn !== "Other" ? `the ${p.seat.fn} seat` : "the seat", now: p.seat.now } : null;
-    return { ...base, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, since: sinceMonth(p.last, nowMs), role: kind === "role" ? safeRole(m.open?.title) : null, held };
+    return { ...base, to: { name: p.name, email: p.email, from: p.email ? (p.unlocked ? "unlocked on Merlin" : "your own contacts") : null }, since: sinceMonth(p.last, nowMs), role: kind === "role" ? safeRole(m.open?.title) : null, held, warm };
   }
   if (m.way.kind === "buyer" && m.way.name) {
     const w = m.way;
@@ -233,21 +242,60 @@ export function noteFacts(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs
   return null;
 }
 
+/**
+ * The warm facts for a note to someone the member knows (lib/warmNote.ts): their tie as the page gave it (KnowPerson.warm),
+ * else what the move carries (the last touch, from the member's own Google metadata or messages: they are in the member's
+ * own network, so a connection record exists). The signal: the card's (Move.signal), else an open role in the member's
+ * function, else what happened there when it reads as a clause after the company's name. Never a fact that isn't on file.
+ */
+export function warmFactsOf(m: Move, saw: string | null): WarmFacts | null {
+  if (m.way.kind !== "know" || !m.name) return null;
+  const p = m.way.person;
+  const how = p.meetings ? ("meeting" as const) : p.emails ? ("email" as const) : ("touch" as const);
+  const tie: WarmTie = p.warm ?? { connected: null, first: null, last: p.last ? { date: p.last, how } : null, then: null, record: true };
+  const role = safeRole(m.open?.title);
+  const hiring = role ? `is hiring ${/^[aeiou]/i.test(role) ? "an" : "a"} ${role.replace(/^(Fractional|Interim|Part-time)\b/, (w) => w.toLowerCase())}` : null;
+  const fromSaw = saw && saw.startsWith(`${m.name} `) ? saw.slice(m.name.length + 1) : null;
+  const signal = flat(m.signal) || hiring || fromSaw || null;
+  return { tie, signal, recent: flat(m.recent) || null };
+}
+
 type Tone = Record<VoiceFormality, string>;
 /** A template: five sentences in order, and the three a short note keeps. */
 interface Template {
   subject: string;
   sentences: Tone[];
-  short: [number, number, number];
+  short: number[];
   /** A paragraph that always closes the note, whatever its length (the claim link). */
   tail?: string;
+  /** How the sentences group into paragraphs (a warm note): left out, the opening pair, the middle and the ask. */
+  groups?: number[][];
+  /** The opening already asks after them ("Hope you've been well since..."): no small talk before it. */
+  noSmalltalk?: boolean;
+}
+
+/** The warm note's template (lib/warmNote.ts warmSentences). */
+function warmTemplate(f: NoteFacts & { warm: WarmFacts }, subject: string): Template {
+  const w = warmSentences({ company: f.company, warm: f.warm, me: f.me, wantIntro: f.kind === "intro" || !!f.wantIntro });
+  return { subject, sentences: w.sentences, short: w.short, groups: w.groups, noSmalltalk: w.recentOpen };
 }
 
 function template(f: NoteFacts): Template {
   const co = f.company;
   const me = f.me.as;
   const fn = f.me.fn;
-  const since: Tone = f.since
+  // Someone in the member's own network: the warm note (lib/warmNote.ts) for a catch-up, a first touch or an intro.
+  if (f.warm && (f.kind === "know" || f.kind === "firstTouch" || f.kind === "intro")) {
+    const tied = !!openingLine(f.warm.tie);
+    const subject = f.kind === "intro" || f.wantIntro ? `An introduction at ${co}?` : !tied ? (fn ? `${fn} at ${co}` : `A thought on ${co}`) : fn ? `Catching up, and a thought on ${fn}` : "Catching up";
+    return warmTemplate({ ...f, warm: f.warm }, subject);
+  }
+  // Elsewhere (a seat they hold, an open role, asking for an introduction) the warm opening, when there is one, says how
+  // long it has been from the dated tie on file.
+  const warmOpen = f.warm ? openingLine(f.warm.tie) : null;
+  const since: Tone = warmOpen
+    ? warmOpen.line
+    : f.since
     ? { casual: `It's been a minute since ${f.since}.`, neutral: `It's been since ${f.since}, which is too long.`, formal: `It's been some time since we last spoke in ${f.since}.` }
     : { casual: "It's been a minute.", neutral: "It's been a little while.", formal: "It's been some time since we last spoke." };
   const saw: Tone = f.saw
@@ -566,18 +614,23 @@ export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null
   const tone = v.formality;
   const fix = (x: string) => (v.contractions ? x : expandContractions(x));
   const picked = (v.length === "short" ? t.short.map((k) => t.sentences[k]) : t.sentences).map((x) => fix(x[tone]));
-  // Paragraphs: the opening pair, the middle, and the ask on a line of its own.
+  // Paragraphs: the opening pair, the middle, and the ask on a line of its own (a warm note: its own groups).
   const ask = picked[picked.length - 1];
-  const paras = picked.length === 3 ? [`${picked[0]} ${picked[1]}`, ask] : [`${picked[0]} ${picked[1]}`, `${picked[2]} ${picked[3]}`, ask];
+  const keep = new Set(v.length === "short" ? t.short : t.sentences.map((_, k) => k));
+  const paras = t.groups
+    ? t.groups.map((g) => g.filter((k) => keep.has(k)).map((k) => fix(t.sentences[k][tone])).join(" ")).filter(Boolean)
+    : picked.length === 3
+        ? [`${picked[0]} ${picked[1]}`, ask]
+        : [`${picked[0]} ${picked[1]}`, picked.slice(2, -1).join(" "), ask];
   // At most one stock phrase: their own small talk when they open with it, else their closing line.
-  const openPhrase = v.opener === "smalltalk" ? v.phrases.find((p) => phraseSlot(p) === "open") : undefined;
+  const openPhrase = v.opener === "smalltalk" && !t.noSmalltalk ? v.phrases.find((p) => phraseSlot(p) === "open") : undefined;
   const closePhrase = openPhrase ? undefined : v.phrases.find((p) => phraseSlot(p) === "close");
   const bang = v.exclamations === "sometimes";
   const lines: string[] = [];
   const first = f.to ? firstOf(f.to.name) : null;
   if (v.greeting !== "none") lines.push(first ? v.greeting.replace("{first}", first) : v.greeting === "Hey {first}," ? "Hey there," : v.greeting === "Hi {first}," ? "Hi there," : "Hello,");
   let banged = false;
-  if (v.opener === "smalltalk") {
+  if (v.opener === "smalltalk" && !t.noSmalltalk) {
     let s = openPhrase ? asSentence(openPhrase) : fix(SMALLTALK[tone]);
     if (bang && s.endsWith(".")) (s = `${s.slice(0, -1)}!`), (banged = true);
     paras[0] = `${s} ${paras[0]}`;
