@@ -22,7 +22,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { IconPlus } from "../../ui/shared";
 import { CardList } from "../Cards";
 import { activeCount, endedTest, rowsFor } from "../model";
-import { seatsLine } from "@/lib/countRules";
+import { chipCount, seatsLine } from "@/lib/countRules";
 import { Seats } from "../Seats";
 import { PageStrip } from "../shell/PageStrip";
 import { useApp } from "../shell/pages";
@@ -74,14 +74,29 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
   const counts = useMemo(() => {
     const all = rowsFor("engagements", c.infos);
     const ended = endedTest(ENDED_MONTHS, []);
-    // No count of every seat (All shows none): only the scoped tabs are counted.
-    return { all: null, ended: all.filter(ended).length, mine: seats.length } as Record<SeatTab, number | null>;
+    // No count of every seat (All shows none): only the scoped tabs are counted, and Ended lately only while it is under
+    // half of every seat (lib/countRules.ts chipCount).
+    return { all: null, ended: chipCount(all.filter(ended).length, all.length, false), mine: seats.length, total: all.length } as Record<SeatTab, number | null> & { total: number };
   }, [c.infos, seats.length]);
 
   // The list on screen for the open data tab, with the member's filters (the ideal client among them) applied.
   // All with nothing on says no number; with a filter, the ideal client or a search on it says the filtered list's own.
   const allScoped = activeCount(t.filters) + (t.filters.icp ? 1 : 0) > 0 || !!t.query?.trim();
-  const listN = at !== "data" || c.waiting || t.recordType !== "engagements" ? null : tab === "all" ? (allScoped ? t.facets.tabs?.[t.tab] ?? null : null) : tab === "ended" ? t.facets.ended?.[ENDED_MONTHS] ?? null : null;
+  // Ended lately on its own (its filter the only one on) is a preset over every seat: narrow only (chipCount).
+  const endedScoped = activeCount(t.filters) - 1 + (t.filters.icp ? 1 : 0) > 0 || !!t.query?.trim();
+  const endedN = t.facets.ended?.[ENDED_MONTHS];
+  const listN =
+    at !== "data" || c.waiting || t.recordType !== "engagements"
+      ? null
+      : tab === "all"
+        ? allScoped
+          ? (t.facets.tabs?.[t.tab] ?? null)
+          : null
+        : tab === "ended"
+          ? endedN === undefined
+            ? null
+            : chipCount(endedN, counts.total, endedScoped)
+          : null;
   const go = (k: SeatTab) => {
     if (k === tab) return;
     if (k === "mine") return c.openSeats();
@@ -103,7 +118,8 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
               scopedCount). Ended lately and Yours are scoped sets: they say theirs, the filtered list's own number with
               filters on, never "18 of 166". */}
           {c.phone && <span className="sr-only">{TITLE[k]}</span>}
-          {(k !== "all" || (k === tab && listN != null)) && (
+          {/* A wide Ended lately (over half of every seat, nothing else on) says no count either (chipCount). */}
+          {(k === "mine" || (k === tab && listN != null) || (k === "ended" && (c.waiting || counts.ended != null))) && (
             <>
               {" · "}
               {k === tab && listN != null ? (

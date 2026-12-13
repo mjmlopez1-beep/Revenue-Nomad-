@@ -97,6 +97,9 @@ export const EMPTY_SOURCES = (): Record<PathSource, number> => ({ linkedin: 0, c
 /** A function the counts can name: never "Other" or "Executive" (they name no seat). */
 export const countedFn = (fn: string | null | undefined): string | null => namedFn(fn ?? null);
 
+/** Hiring now is scoped by the member's function or ideal client. With neither it counts every open role on Merlin, so no number shows. */
+export const hiringScoped = (me: { function?: string | null; icp?: Icp | null }): boolean => !!countedFn(me.function ?? null) || !icpIsBlank(me.icp ?? null);
+
 /** The member as the hiring count reads them. */
 export type HiringMe = { function?: string | null; icp?: Icp | null; ui3Hidden?: readonly string[] | null; clients?: readonly { id: string }[] | null };
 
@@ -236,3 +239,9 @@ export const seatsLine = (k: number) => `${n(k)} ${k === 1 ? "seat" : "seats"}`;
  * scopedCount: the count to show for a list, or null when the list is unscoped (show none).
  */
 export const scopedCount = (k: number, scoped: boolean): number | null => (scoped ? k : null);
+
+/**
+ * A chip or preset tab (Companies, Seats): its count shows when the list is scoped, or when the chip is narrow. Unscoped,
+ * a chip holding over half of everything would all but say how big Merlin is, so it shows none (owner, 2026-12-13).
+ */
+export const chipCount = (k: number, total: number, scoped: boolean): number | null => (scoped || k * 2 <= total ? k : null);

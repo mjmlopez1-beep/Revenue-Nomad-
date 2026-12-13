@@ -14,6 +14,7 @@
  * highlighted lock on the first row ("Open your first company. Free on the trial"), Tools closed,
  * and a one-line strip that moves to the next step (save the list with an alert) once it opens.
  */
+import { chipCount, hiringScoped } from "@/lib/countRules";
 import { evidencePlan } from "@/lib/billing/rules";
 import { keepPlace } from "../ui3/model";
 import { markOpened, useFlashRow } from "../keepOpened";
@@ -289,7 +290,17 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
     const out: ViewOption[] = [];
     if (hasIcp) out.push({ key: "icp", label: "Your ideal client", hint: ((w) => w.charAt(0).toUpperCase() + w.slice(1))(icpSourceWords(me)), n: n("all", true) });
     out.push({ key: "all", label: type === "companies" ? "All companies" : "All", n: activeCount(filters) > 0 ? n("all", false) : undefined });
-    for (const t of TABS) if (t.key !== "all") out.push({ key: t.key, label: t.key === "following" ? "You follow" : t.key === "unlocked" ? "You opened" : t.label, hint: t.hint, n: n(t.key, false) });
+    // Unfiltered, a preset (Repeat hirers, Hiring now) says its count only while it is narrow (lib/countRules.ts chipCount),
+    // and Hiring now none for a member with no function and no ideal client. You follow and You opened are the member's own.
+    const filtered = activeCount(filters) > 0;
+    const total = filtered ? 0 : n("all", false);
+    const presetN = (t: Tab) => {
+      const k = n(t, false);
+      if (t !== "repeat" && t !== "hiring") return k;
+      if (t === "hiring" && !filtered && !hiringScoped(me)) return undefined;
+      return chipCount(k, total, filtered) ?? undefined;
+    };
+    for (const t of TABS) if (t.key !== "all") out.push({ key: t.key, label: t.key === "following" ? "You follow" : t.key === "unlocked" ? "You opened" : t.label, hint: t.hint, n: presetN(t.key) });
     return out;
   }, [all, filters, me, hasIcp, type]);
   // A saved list open here is named as itself in the view picker, with its own count, never as "Your ideal client" (A48).

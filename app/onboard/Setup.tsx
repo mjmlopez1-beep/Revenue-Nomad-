@@ -770,10 +770,11 @@ function Ideal(p: {
         The function you sell, the industries, the company size. Merlin tunes Find, Crystal Ball and every list to them. You can change it later in Settings.
       </Head>
       <div className="su-count" aria-live="polite">
-        <strong className="su-count-n num">{c ? c.match.toLocaleString("en-US") : "…"}</strong>
+        {/* Nothing picked, the count would be every company on Merlin: none shows until the member picks (owner decision 2026-12-13). */}
+        {c && icpIsBlank(icp) ? null : <strong className="su-count-n num">{c ? c.match.toLocaleString("en-US") : "…"}</strong>}
         <span className="su-count-t">
-          <strong>{c ? `${c.match === 1 ? "company fits" : "companies fit"} your ideal client, of ${c.total.toLocaleString("en-US")} on Merlin` : "Counting the companies on Merlin"}</strong>
-          {c ? (
+          <strong>{c ? (icpIsBlank(icp) ? "Pick industries or sizes to see how many companies fit" : `${c.match === 1 ? "company fits" : "companies fit"} your ideal client`) : "Counting the companies that fit"}</strong>
+          {c && (nfn || !icpIsBlank(icp)) ? (
             <span className="num">
               {/* The words Home and Target Companies use for the same number (lib/countRules.ts hiringLabel). */}
               {nfn ? `${c.roles.yours.toLocaleString("en-US")} ${hiringLabel({ fn: nfn, icp: !icpIsBlank(icp) })} · ${c.likely.toLocaleString("en-US")} likely to need ${nfn} next` : `${c.hiring.toLocaleString("en-US")} hiring now`}

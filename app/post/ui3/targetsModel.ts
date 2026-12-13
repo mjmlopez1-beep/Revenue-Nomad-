@@ -6,7 +6,7 @@
  */
 import type { Me } from "@/lib/tableTypes";
 import type { WarmRow } from "@/lib/paths/types";
-import { hiringNowTest, hiringOf } from "@/lib/countRules";
+import { chipCount, hiringNowTest, hiringOf, hiringScoped } from "@/lib/countRules";
 import { ownCompanyIds } from "@/lib/matchRules";
 import { raisedWithin } from "@/lib/funding/types";
 import { icpFitCount, type CoInfo } from "../model";
@@ -259,7 +259,8 @@ export function targetsList(l: TargetLists, a: TargetsAsk, nowMs = Date.now()) {
 export interface TargetsCounts {
   /** Each tab's own companies. All Companies is null on what the server sends (memberCounts): every company on Merlin is never counted. */
   tabs: Record<Exclude<TabK, "all">, number> & { all: number | null };
-  qf: Record<QF, number>;
+  /** Each quick filter's companies. Null on what the server sends for a chip that would say close to Merlin's size (memberCounts). */
+  qf: Record<QF, number | null>;
   /**
    * Companies that match most of the ideal client, of the facts on file (isGoodFit), the member's own left out
    * ("Who fits my ideal client?"). Wider than `fit`: a part not on file never counts against a company here.
@@ -270,8 +271,8 @@ export interface TargetsCounts {
    * Settings and Find call "fit". Null with no ideal client. Said beside `ideal`, so the two never read as one number.
    */
   fit: number | null;
-  /** Companies hiring in the member's function (lib/countRules.ts hiringOf): the "Who's hiring" tile. */
-  hiring: number;
+  /** Companies hiring in the member's function (lib/countRules.ts hiringOf): the "Who's hiring" tile. Null with no function and no ideal client. */
+  hiring: number | null;
   hiddenN: number;
   /** Rows in the list on screen. Null on what the server sends for All Companies with nothing on (memberCounts). */
   n: number | null;
@@ -283,8 +284,17 @@ export interface TargetsCounts {
  * The counts as a member may see them (owner decision 2026-12-13, lib/countRules.ts scopedCount): All Companies' own
  * count is never sent, and nor is the list's while it is All Companies with no question, chip or search on.
  */
-export function memberCounts(c: TargetsCounts, a: TargetsAsk): TargetsCounts {
-  return { ...c, tabs: { ...c.tabs, all: null }, n: targetsScoped(a) ? c.n : null };
+export function memberCounts(c: TargetsCounts, a: TargetsAsk, me?: MeLike): TargetsCounts {
+  // A chip counts the tab's rows. On All Companies with no question or search those are every company, so a chip over
+  // half of them says none (lib/countRules.ts chipCount), and Hiring now says none for a member with no function and no
+  // ideal client (hiringScoped).
+  const total = c.tabs.all ?? 0;
+  const baseScoped = a.tab !== "all" || a.tile !== "all" || !!a.q;
+  const hireOk = !me || hiringScoped(me);
+  const qf = Object.fromEntries(
+    Object.entries(c.qf).map(([k, v]) => [k, v === null ? null : !baseScoped && !hireOk && (k === "hiring" || k === "new") ? null : chipCount(v, total, baseScoped)]),
+  ) as Record<QF, number | null>;
+  return { ...c, qf, hiring: hireOk ? c.hiring : null, tabs: { ...c.tabs, all: null }, n: targetsScoped(a) ? c.n : null };
 }
 
 export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: readonly CoInfo[], me: MeLike, nowMs = Date.now()): TargetsCounts {

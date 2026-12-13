@@ -17,7 +17,9 @@
  *  3. The connector: search_companies and list_open_roles carry total only when narrowed; my_account
  *     names no count of every seat.
  *  4. The words the pages draw: the nav, Target Companies' heading and tile, Hiring now's foot, the
- *     count rule itself, and the pages' sources never say "N of TOTAL" on an unfiltered list.
+ *     count rule itself, and the pages' sources never say "N of TOTAL" on an unfiltered list. A chip or
+ *     preset over half of everything, unscoped, says no count; Hiring now none without a function or an
+ *     ideal client.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import Module, { register } from "node:module";
@@ -170,6 +172,20 @@ async function main() {
     check("a scoped tab (the member's opportunities): its own count", !!opps && typeof opps.targets.counts.n === "number" && typeof opps.targets.counts.tabs.opps === "number", opps?.targets.counts.n);
     const memo = TM.memberCounts({ tabs: { opps: 4, all: TOTAL_COMPANIES, saved: 0, watching: 1 }, qf: {} as never, ideal: 3, n: TOTAL_COMPANIES } as never, TM.targetsAsk({ tab: "all" }));
     check("memberCounts drops All Companies' count and the unscoped list's", memo.tabs.all === null && memo.n === null && memo.tabs.opps === 4);
+    const qfIn = { fit: 60, hiring: 10, warm: 5, new: 2, raised12: 1, raised36: 3 };
+    const base = { tabs: { opps: 4, all: TOTAL_COMPANIES, saved: 0, watching: 1 }, qf: qfIn, ideal: 3, fit: null, hiring: 10, hiddenN: 0, n: TOTAL_COMPANIES } as never;
+    const sal = { function: "Sales", icp: null } as never;
+    const wideQ = TM.memberCounts(base, TM.targetsAsk({ tab: "all" }), sal);
+    check("a quick filter over half of every company, nothing on: no count", wideQ.qf.fit === null, wideQ.qf);
+    check("a narrow quick filter keeps its count", wideQ.qf.hiring === 10 && wideQ.qf.warm === 5 && wideQ.hiring === 10, wideQ.qf);
+    const scopedQ = TM.memberCounts(base, TM.targetsAsk({ tab: "opps" }), sal);
+    check("on a scoped tab every chip says its count", scopedQ.qf.fit === 60, scopedQ.qf);
+    const searchQ = TM.memberCounts(base, TM.targetsAsk({ tab: "all", q: "saas" }), sal);
+    check("with a search on every chip says its count", searchQ.qf.fit === 60, searchQ.qf);
+    const blank = TM.memberCounts(base, TM.targetsAsk({ tab: "all" }), { function: null, icp: null } as never);
+    check("no function and no ideal client: no Hiring now count on the tile or the chip", blank.hiring === null && blank.qf.hiring === null && blank.qf.new === null, { hiring: blank.hiring, qf: blank.qf });
+    const blankOwn = TM.memberCounts(base, TM.targetsAsk({ tab: "saved" }), { function: null, icp: null } as never);
+    check("but on their own saved companies the chip counts", blankOwn.qf.hiring === 10, blankOwn.qf);
   }
 
   /* ---------- 3. the connector ---------- */
@@ -194,6 +210,20 @@ async function main() {
   console.log("\n4. The pages");
   {
     check("the count rule: unscoped shows none, scoped shows its own", R.scopedCount(9, false) === null && R.scopedCount(9, true) === 9 && R.seatsLine(7) === "7 seats" && !/ of /.test(R.seatsLine(7)));
+    check("chipCount: unscoped over half shows none, narrow or scoped shows its own", R.chipCount(40, 73, false) === null && R.chipCount(20, 73, false) === 20 && R.chipCount(40, 73, true) === 40);
+    check(
+      "hiringScoped: a function or an ideal client scopes Hiring now, neither does not",
+      !R.hiringScoped({ function: null, icp: null }) && R.hiringScoped({ function: "Sales", icp: null }) && R.hiringScoped({ function: null, icp: { industries: ["SaaS"] } as never }) && !R.hiringScoped({ function: "Other", icp: null }),
+    );
+    const tp = rd("app/post/TradingPost.tsx");
+    check("the table's Hiring now tab and nav count wait on hiringScoped, Repeat hirers on chipCount", /!hiringScoped\(me\) \? null/.test(tp) && /waiting \|\| !hiringScoped\(me\) \? null/.test(tp) && /chipCount\(facets\.tabs\.repeat/.test(tp));
+    check("Home's lede names no hiring count without a function or an ideal client", /hiringN = hiringScoped\(me\)/.test(rd("app/post/ui3/Home.tsx")));
+    const wb = rd("app/post/workbench/CompaniesWorkbench.tsx");
+    check("the Companies views: presets narrow only, Hiring now scoped", /chipCount\(k, total, filtered\)/.test(wb) && /hiringScoped\(me\)/.test(wb));
+    const sd = rd("app/post/seatsPage/SeatsData.tsx");
+    check("the Seats views: Ended and Repeat hirers narrow only", /narrow\(t\.facets\.ended/.test(sd) && /narrow\(t\.facets\.tabs\?\.repeat\)/.test(sd));
+    const su = rd("app/onboard/Setup.tsx");
+    check("set-up's ideal-client count names no total on Merlin", !/of \$\{c\.total/.test(su));
     const items = nm.navItems({
       page: "today",
       recordType: "companies",

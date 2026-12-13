@@ -320,12 +320,21 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
         <div className="m-fchips tg-qf" role="group" aria-label="Quick filters">
           {QFS.map((x) => {
             // A chip counts the companies of the tab on screen that pass it: its own answer, never the last list's.
-            const cnt = pg.ready ? (counts?.qf[x.k] ?? 0) : 0;
+            // Null: a chip that would say close to Merlin's size shows no count (targetsModel memberCounts), and still works.
+            const raw: number | null = pg.ready && counts ? (counts.qf[x.k] === undefined ? 0 : counts.qf[x.k]) : 0;
+            const cnt = raw ?? 0;
+            const hidden = pg.ready && raw === null;
             return (
-              <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={(!pg.ready || !cnt) && qf !== x.k} onClick={() => setQf(qf === x.k ? null : x.k)} data-qf={x.k} data-count={pg.ready ? cnt : undefined}>
+              <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={(!pg.ready || (!cnt && !hidden)) && qf !== x.k} onClick={() => setQf(qf === x.k ? null : x.k)} data-qf={x.k} data-count={pg.ready && !hidden ? cnt : undefined}>
                 <Ic n={x.ic} />
                 <span>
-                  {x.l} (<Count n={pg.ready ? cnt : null} />)
+                  {x.l}
+                  {hidden ? null : (
+                    <>
+                      {" "}
+                      (<Count n={pg.ready ? cnt : null} />)
+                    </>
+                  )}
                 </span>
               </button>
             );

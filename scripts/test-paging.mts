@@ -340,7 +340,7 @@ for (const [label, who] of [["Pro-like", PRO], ["Free", FREE]] as const) {
     const wantIds = want.rows.map((r) => r.i.c.id);
     check(`${label} ${name}: every page in the page's own order, none twice, none missing (${wantIds.length} rows)`, !w.error && JSON.stringify(w.ids) === JSON.stringify(wantIds), { error: w.error, got: w.ids.slice(0, 5), want: wantIds.slice(0, 5), n: [w.ids.length, wantIds.length] });
     check(`${label} ${name}: 50 rows a page`, w.sizes.slice(0, -1).every((n) => n === 50) && (w.sizes.at(-1) ?? 0) <= 50, w.sizes);
-    const wc = TM.memberCounts(TM.targetsCounts(c.lists, want.base, want.rows.length, c.infos, c.v.me), ask);
+    const wc = TM.memberCounts(TM.targetsCounts(c.lists, want.base, want.rows.length, c.infos, c.v.me), ask, c.v.me);
     check(`${label} ${name}: the counts are every company's as a member may see them (All Companies and an unfiltered list never counted)`, JSON.stringify(w.counts) === JSON.stringify(wc), { got: w.counts, want: wc });
     const same = w.cos.every((co) => JSON.stringify(unpackCompany(co as never)) === JSON.stringify(c.byId.get((co as { id: string }).id)));
     check(`${label} ${name}: each row's company is exactly the full view's (every lock as it was)`, same);
@@ -358,7 +358,7 @@ for (const [label, who] of [["Pro-like", PRO], ["Free", FREE]] as const) {
       for (const qf of [null, ...TM.QFS_KEYS]) {
         pairs++;
         const w = await walk(who, `tab=${tab}${qf ? `&qf=${qf}` : ""}`);
-        const k = w.counts as { tabs: Record<string, number | null>; qf: Record<string, number>; n: number | null } | null;
+        const k = w.counts as { tabs: Record<string, number | null>; qf: Record<string, number | null>; n: number | null } | null;
         if (w.error || !k) {
           bad.push(`${tab}+${qf}: ${w.error}`);
           continue;
@@ -369,7 +369,11 @@ for (const [label, who] of [["Pro-like", PRO], ["Free", FREE]] as const) {
         if (tab === "all" && (k.tabs.all !== null || (!qf && k.n !== null))) bad.push(`${tab}+${qf}: All Companies carries a count (${k.tabs.all}, ${k.n})`);
         if (tab !== "all" && k.tabs[tab] !== own.length) bad.push(`${tab}+${qf}: the tab says ${k.tabs[tab]}, its list has ${own.length}`);
         if (k.n !== null && w.ids.length !== k.n) bad.push(`${tab}+${qf}: ${w.ids.length} rows, the count says ${k.n}`);
-        if (qf ? k.qf[qf] !== w.ids.length : tab !== "all" && w.ids.length !== k.tabs[tab]) bad.push(`${tab}+${qf}: ${w.ids.length} rows, the ${qf ? "quick filter" : "tab"} shows ${qf ? k.qf[qf] : k.tabs[tab]}`);
+        // A chip over half of every company on All Companies with nothing else on says no count (lib/countRules.ts chipCount).
+        const wideChip = !!qf && tab === "all" && k.qf[qf] === null && w.ids.length * 2 > c.lists.all.length;
+        if (wideChip) {
+          /* hidden, as it should be */
+        } else if (qf ? k.qf[qf] !== w.ids.length : tab !== "all" && w.ids.length !== k.tabs[tab]) bad.push(`${tab}+${qf}: ${w.ids.length} rows, the ${qf ? "quick filter" : "tab"} shows ${qf ? k.qf[qf] : k.tabs[tab]}`);
         const stray = w.ids.filter((id) => !ownIds.has(id) || !TM.TAB_HAS[tab](rowOf.get(id)!));
         if (stray.length) bad.push(`${tab}+${qf}: ${stray.length} rows are not the tab's`);
         const words = TM.targetsWords(TM.targetsAsk({ tab, qf }), { n: w.ids.length, own: own.length, hasIcp: true });

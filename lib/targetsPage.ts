@@ -116,7 +116,7 @@ export async function targetsPage(token: string | null, ask: TargetsAsk, from = 
       next: start + page.length < rows.length ? start + page.length : null,
       rows: page.map((r) => ({ id: r.i.c.id, own: r.own, ways: r.ways, warm: r.warm, lockedWay: r.lockedWay, inPipe: r.inPipe })),
       // Never every company's count (All Companies' tab, or its list with nothing on): memberCounts.
-      counts: memberCounts(targetsCounts(k.lists, base, rows.length, k.infos, k.me, nowMs), ask),
+      counts: memberCounts(targetsCounts(k.lists, base, rows.length, k.infos, k.me, nowMs), ask, k.me),
       pathsOn: k.pathsOn,
       version: k.viewVersion,
     },
