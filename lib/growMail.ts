@@ -4,6 +4,8 @@
  *   inviteEmail   Flow 1: "Dana wants to be able to send you work", sent as "Dana Whitlock via Merlin"
  *                 after the member read it and tapped Send. One button, "Find your way in".
  *   remindEmail   its one reminder, on day 5 when they haven't joined.
+ *   collabEmail   Invite to collaborate: the member's own note to a fractional not on Merlin, sent once on their tap,
+ *                 with "Don't invite me again".
  *   knownEmail    Flow 2: "You and Marcus already know each other", to both members of a mutual pair,
  *                 with the real reason. Say hi opens a message on Merlin; it sends nothing by itself.
  *
@@ -17,12 +19,37 @@ import { favorWords, firstOf, knownWords, remindWords, type FavorIn } from "./gr
 export const JOIN_WORDS = "Find your way in";
 const FROM = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
 
-function foot(lines: string[], stopUrl?: string, settingsUrl?: string) {
+function foot(lines: string[], stopUrl?: string, settingsUrl?: string, stopWords = "Don't email me again") {
   const note = footerNote();
   return {
-    text: ["--", ...lines, ...(stopUrl ? [`Don't email me again: ${stopUrl}`] : []), ...(settingsUrl ? [`Notifications: ${settingsUrl}`] : []), FROM, ...(note ? [note] : [])],
-    html: [...lines.map(escHtml), stopUrl ? mailFootLink(stopUrl, "Don't email me again") : "", settingsUrl ? mailFootLink(settingsUrl, "Notifications") : "", escHtml(FROM), note ? escHtml(note) : ""].filter(Boolean),
+    text: ["--", ...lines, ...(stopUrl ? [`${stopWords}: ${stopUrl}`] : []), ...(settingsUrl ? [`Notifications: ${settingsUrl}`] : []), FROM, ...(note ? [note] : [])],
+    html: [...lines.map(escHtml), stopUrl ? mailFootLink(stopUrl, stopWords) : "", settingsUrl ? mailFootLink(settingsUrl, "Notifications") : "", escHtml(FROM), note ? escHtml(note) : ""].filter(Boolean),
   };
+}
+
+/** The button in an Invite to collaborate. */
+export const COLLAB_WORDS = "See Merlin";
+/** The stop link in an Invite to collaborate: honored for every member and every way of inviting. */
+export const NO_INVITE_WORDS = "Don't invite me again";
+
+/**
+ * Invite to collaborate (a fractional's card or seat, lib/grow.ts): the member's own note, as they edited it, sent as
+ * "<Inviter> via Merlin" on their tap. Once: no reminder follows. The address is never in the words.
+ */
+export function collabEmail(o: { inviter: string; note: string; link: string; stopUrl: string }) {
+  const first = firstOf(o.inviter);
+  const subject = `${first} invited you to compare notes on Merlin`;
+  const link = oneLine(o.link);
+  const paras = String(o.note ?? "")
+    .replace(/\r/g, "")
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const f = foot([`${first} asked Merlin to send you this. Merlin sends it once, and never shares your email.`], o.stopUrl, undefined, NO_INVITE_WORDS);
+  const text = [...paras.flatMap((p) => [p, ""]), `${COLLAB_WORDS}: ${link}`, "", ...f.text].join("\n");
+  const body = [...paras.map((p) => mailP(escHtml(p).replace(/\n/g, "<br>"))), mailButton(link, COLLAB_WORDS, "margin:8px 0 20px")].join("\n");
+  const html = mailShell({ title: subject, preheader: (paras[0] ?? "").slice(0, 120), body, link, art: "letter", footer: f.html });
+  return { subject, text, html, fromName: `${oneLine(o.inviter).slice(0, 60)} via Merlin` };
 }
 
 /** Flow 1: the invite as a favor. `link`: the invite's own address (/i/<id>), open for 7 days. */

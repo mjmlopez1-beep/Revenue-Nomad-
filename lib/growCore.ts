@@ -95,6 +95,14 @@ export interface MailInvite {
   joined?: string;
   joinedAt?: string;
   closed?: string;
+  /**
+   * Invite to collaborate (a fractional's record, lib/peers.ts inviteeFor): the person's key ("r:<record id>"), so one
+   * Merlin-sent invite reaches a person once in REINVITE_DAYS whoever taps, and "Invited <date>" shows for the member.
+   */
+  rec?: string;
+  /** Invite to collaborate: the member's own note, as they edited it. Merlin sends it as theirs, never a reminder after. */
+  note?: string;
+  collab?: true;
 }
 
 /** Two members who have each other in their own contacts or connections (mutual only). `told`: both were told, with this reason. */
@@ -114,6 +122,8 @@ export interface GrowState {
   pairs: KnownPair[];
   /** Addresses (one-way hashes) that asked Merlin never to email them. */
   noMail: string[];
+  /** People ("r:<record id>") who tapped "Don't invite me again" in an Invite to collaborate: no member can invite them again, in any way. */
+  noInvite?: string[];
   /** Member id -> the stamp of their sources when they last saw or skipped Invite the fractionals you know. */
   offer: Record<string, string>;
   /** Member id -> the stamp of their sources at the last sweep. */
@@ -121,13 +131,14 @@ export interface GrowState {
   /** Member id -> the map's companies they were last told about (public ids), for the bell when new ones open. */
   mapSeen: Record<string, { at: string; cos: string[]; frs: string[] }>;
 }
-export const emptyGrow = (): GrowState => ({ cap: {}, invites: [], pairs: [], noMail: [], offer: {}, swept: {}, mapSeen: {} });
+export const emptyGrow = (): GrowState => ({ cap: {}, invites: [], pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {} });
 export const growOf = (s: { grow?: GrowState }): GrowState => {
   const g = (s.grow ??= emptyGrow());
   g.cap ??= {};
   g.invites ??= [];
   g.pairs ??= [];
   g.noMail ??= [];
+  g.noInvite ??= [];
   g.offer ??= {};
   g.swept ??= {};
   g.mapSeen ??= {};
@@ -189,7 +200,7 @@ export function inviteStage(inv: MailInvite, nowMs: number): InviteStage {
 }
 /** The one reminder is due: the email went out, they haven't joined, it is day REMIND_DAY or later and the link is still open. */
 export const remindDue = (inv: MailInvite, nowMs: number) =>
-  !!inv.sent && !inv.self && !inv.reminded && !inv.joined && !inv.closed && nowMs >= Date.parse(inv.at) + REMIND_DAY * DAY && nowMs < expOf(inv.at);
+  !!inv.sent && !inv.self && !inv.collab && !inv.reminded && !inv.joined && !inv.closed && nowMs >= Date.parse(inv.at) + REMIND_DAY * DAY && nowMs < expOf(inv.at);
 /** The link closes on day 8: it was open INVITE_OPEN_DAYS days and they didn't join. */
 export const closeDue = (inv: MailInvite, nowMs: number) => !inv.closed && !inv.joined && nowMs >= expOf(inv.at);
 /** Invites a member made from one path in the last 24 hours (queued ones count: the member asked for them). */

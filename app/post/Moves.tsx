@@ -613,7 +613,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
           </div>
         </div>
         <p className="mv-who-line">
-          {way.member ? <Chip tone="mint">On Merlin</Chip> : <Chip>Not on Merlin yet</Chip>}
+          {way.member ? <Chip tone="mint">On Merlin</Chip> : <Chip>Not on Merlin</Chip>}
           <span>{way.member ? "Message them there" : way.invite?.at ? "You invited them" : way.invite ? "Your note invites them" : "Held the seat"}</span>
         </p>
         <Find m={m} companyId={companyId} />

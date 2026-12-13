@@ -6,7 +6,8 @@
  *  - InvitePanel, "Invite a fractional": a message written for the member's function with their
  *    invite link in it. Share it on a phone, Email it, or Copy message. The zero-credits wall opens
  *    it in place, and Get started and the account menu open it in a sheet.
- *  - InviteConnect, "Invite to connect" on a seat holder who isn't on Merlin yet: a note to them
+ *  - InviteConnect, now Invite to collaborate (app/post/CollabInvite.tsx) on a seat holder who isn't on Merlin.
+ *    The older note below (InviteSheet) is kept for reference only: a note to them
  *    (their first name, the seat, the member's function and kind of clients, lib/partners.ts) ending
  *    in the seat's claim link with the member's invite code. Copy message, Find them on LinkedIn
  *    (the message is copied first, to paste there), Email it (only when their email is on file and
@@ -14,6 +15,8 @@
  *    is recorded (one per member and seat, "Invited Nov 18"), with the note as the member left it:
  *    it is the first message of the conversation that opens when they claim the seat.
  */
+import { CollabButton } from "./CollabInvite";
+import { shown } from "./model";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EngagementRec } from "@/lib/tableTypes";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
@@ -146,28 +149,11 @@ export function InvitePanel({ fn, code, onSent }: { fn: string | null; code: str
  * (EngagementRec.invite). Opens the note in a sheet. Once sent it reads "Invited Nov 18", and the
  * sheet can be opened again to send it once more (no second invite is recorded).
  */
-export function InviteConnect({ e, name, company, emailTo }: { e: EngagementRec; name: string; company: string; emailTo?: string | null }) {
-  const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
-  const first = firstOf(name);
+export function InviteConnect({ e, name }: { e: EngagementRec; name: string; company?: string; emailTo?: string | null }) {
+  const ui = useUi();
   if (!e.invite) return null;
-  return (
-    <>
-      {e.invite.at ? (
-        <>
-          <span className="tp-invited">Invited {fmtStamp(e.invite.at)}</span>
-          <button ref={btn} type="button" className="btn btn-sm" onClick={() => setOpen(true)}>
-            Send it again
-          </button>
-        </>
-      ) : (
-        <button ref={btn} type="button" className="btn btn-sm btn-pine" onClick={() => setOpen(true)}>
-          Invite to connect
-        </button>
-      )}
-      {open && <InviteSheet e={e} first={first} name={name} company={company} emailTo={emailTo} onClose={() => setOpen(false)} restore={() => btn.current} />}
-    </>
-  );
+  // Invite to collaborate (app/post/CollabInvite.tsx): the seat's holder, found by the seat. "Invited <date>" once sent.
+  return <CollabButton p={{ who: `s:${e.id}`, name, fn: shown(e.cells.function) ?? null, path: e.invite.path, at: e.invite.at }} me={ui.me.name} />;
 }
 
 function InviteSheet({

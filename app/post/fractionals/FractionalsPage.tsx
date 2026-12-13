@@ -26,6 +26,7 @@
  * never listed. Free on every plan; nothing here spends a credit but a locked company's own unlock, which
  * asks first (ui.unlock). No export.
  */
+import { CollabButton } from "../CollabInvite";
 import { NotForMe } from "../NotForMe";
 import { Avatar } from "../../ui/Avatar";
 import { evidenceLine, evidencePlan } from "@/lib/billing/rules";
@@ -515,7 +516,8 @@ export function FractionalsPage() {
   ];
   const shown = rows.slice(0, n);
   const subOf = (r: FractionalRec) =>
-    !r.onMerlin ? (r.invite?.at ? `Invited ${timeAgo(r.invite.at)}` : "Not on Merlin yet") : r.memberId && muted.has(r.memberId) ? "Muted" : peerBy.get(keyOf(r))?.thread?.words ?? (r.name && /\.$/.test(r.name) ? "First name only for now" : "On Merlin");
+    // Not on Merlin: the row's own button is the invite (RowAction), so the line says so only where no invite can go.
+    !r.onMerlin ? (r.invite ? leadTitle(r) : "Not on Merlin") : r.memberId && muted.has(r.memberId) ? "Muted" : peerBy.get(keyOf(r))?.thread?.words ?? (r.name && /\.$/.test(r.name) ? "First name only for now" : "On Merlin");
   const table = (
     <div className="wb-scroll fy-scroll">
       <table className="wb-table fy-table">
@@ -843,12 +845,10 @@ export function FractionalContact({ r, reload }: { r: FractionalRec; reload: () 
   );
 }
 
-/** The one action in a row: Invite (not on Merlin, the member can see a seat's company), See who (a locked name, free), or the Message icon. */
+/** The one action in a row: Invite to collaborate (not on Merlin, the member can see a seat's company), See who (a locked name, free), or the Message icon. */
 export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () => Promise<void>; wide?: boolean }) {
   const ui = useUi();
-  const [inviting, setInviting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
   if (r.you) return null;
   if (r.memberId)
     return wide ? null : (
@@ -871,15 +871,9 @@ export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () =>
         See who · free
       </button>
     );
-  if (r.invite)
-    return (
-      <>
-        <button ref={btn} type="button" className={`fy-invite${wide ? " fy-wide" : ""}`} aria-label={`Invite ${nameOf(r)} to connect`} onClick={() => setInviting(true)}>
-          {wide ? "Invite to connect" : "Invite"}
-        </button>
-        {inviting && <InviteSheet r={r} onClose={() => setInviting(false)} restore={() => btn.current} reload={reload} />}
-      </>
-    );
+  // Invite to collaborate (app/post/CollabInvite.tsx), or "Invited <date>" once the member has.
+  if (r.invite && r.name)
+    return <CollabButton p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at }} me={ui.me.name} className={wide ? "fy-wide" : ""} onDone={() => void reload()} stop />;
   return null;
 }
 
@@ -1140,7 +1134,8 @@ export function CardPanel({
         )}
         <div className="fy-tags">
           {!r.onMerlin ? (
-            <span className="fy-pill">{r.invite?.at ? `Invited ${timeAgo(r.invite.at)}` : "Not on Merlin yet"}</span>
+            // The invite is the button below (RowAction); with none possible, a plain "Not on Merlin".
+            !r.invite && <span className="fy-pill">Not on Merlin</span>
           ) : (
             <>
               <span className="fy-pill fy-pill-mint">On Merlin{r.since ? ` since ${fmtMonth(r.since.slice(0, 7))}` : ""}</span>
@@ -1171,8 +1166,8 @@ export function CardPanel({
             <FractionalContact r={r} reload={reload} />
             {/* Their email from the member's own Clay: Invite to Merlin above is the invite, addressed to them. */}
             {!clayEmail && <RowAction r={r} reload={reload} wide />}
-            {r.invite && !clayEmail && <span className="fy-note">Merlin does not have their email. You send the note yourself. When they join through your link you are connected, and you both earn credits.</span>}
-            {!r.invite && !r.locked && <span className="fy-note">Open one of their companies to invite them to connect.</span>}
+            {r.invite && !clayEmail && <span className="fy-note">When Merlin has their email, it sends your note without showing it to you. If not, you send it yourself. When they join through your link you are connected, and you both earn credits.</span>}
+            {!r.invite && !r.locked && <span className="fy-note">Open one of their companies to invite them to collaborate.</span>}
           </div>
         )}
         <div role="tablist" aria-label="Card" className="wb-tabs fy-cardtabs">

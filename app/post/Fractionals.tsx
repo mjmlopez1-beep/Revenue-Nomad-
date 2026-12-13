@@ -18,6 +18,7 @@
  *    its free facts and "Unlock company · 2 credits".
  * The art: one header prop, never by a data row. Never violet.
  */
+import { CollabButton } from "./CollabInvite";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EngagementRec, FractionalRec, FractionalsView, Icp, SeatTags } from "@/lib/tableTypes";
 import { clientKinds, myWords } from "@/lib/partners";
@@ -30,7 +31,6 @@ import { Sheet, useFocusTrap, useUi } from "./ui";
 import { copyText, plural, useMedia } from "./hooks";
 import { ClaySource } from "./clay/Clay";
 import { clayValueOf, useClay } from "./clayClient";
-import { fmtStamp } from "./RoleDate";
 import { freeCompanyNow } from "./display";
 import { useOpenSay } from "./ui3/head";
 import { FR_TABS, ballChip, startPlace, takeWantSeat, choiceCounts, frDefaults, frRows, headline, leadTitle, levelLine, tabCounts, type FrFilters, type FrTab } from "./fractionalsModel";
@@ -494,10 +494,10 @@ export function Avatar({ r, size = "md" }: { r: FractionalRec; size?: "md" | "lg
   );
 }
 
-/** "On Merlin", "Not on Merlin yet", "You". */
+/** "On Merlin", "You", or "Not on Merlin" where no invite can go (otherwise the row's own button is Invite to collaborate). */
 function Status({ r }: { r: FractionalRec }) {
   if (r.you) return <span className="fr-status fr-status-on">You{r.hidden ? ", hidden from others" : ""}</span>;
-  return r.onMerlin ? <span className="fr-status fr-status-on">On Merlin</span> : <span className="fr-status">Not on Merlin yet</span>;
+  return r.onMerlin ? <span className="fr-status fr-status-on">On Merlin</span> : r.invite ? null : <span className="fr-status">Not on Merlin</span>;
 }
 
 function Who({ r }: { r: FractionalRec }) {
@@ -595,8 +595,6 @@ function Card({ r, onOpen, reload }: { r: FractionalRec; onOpen: () => void; rel
 function Action({ r, reload, wide }: { r: FractionalRec; reload: () => Promise<void>; wide?: boolean }) {
   const ui = useUi();
   const [busy, setBusy] = useState(false);
-  const [inviting, setInviting] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
   const w = wide ? " fr-wide" : "";
   if (r.you) return null;
   if (r.locked && !r.onMerlin) {
@@ -614,15 +612,9 @@ function Action({ r, reload, wide }: { r: FractionalRec; reload: () => Promise<v
   }
   if (r.onMerlin && r.memberId)
     return <ConnectButton member={{ id: r.memberId, first: r.first ?? "them" }} conversationId={r.conversationId} label="Message" className={`btn btn-sm${w}`} shared={sharedOf(r)} />;
-  if (r.invite)
-    return (
-      <>
-        <button ref={btn} type="button" className={`btn btn-sm${w}`} onClick={() => setInviting(true)}>
-          {r.invite.at ? `Invited ${fmtStamp(r.invite.at)}` : "Invite to connect"}
-        </button>
-        {inviting && <InviteSheet r={r} onClose={() => setInviting(false)} restore={() => btn.current} reload={reload} />}
-      </>
-    );
+  // Invite to collaborate (app/post/CollabInvite.tsx), or "Invited <date>" once the member has.
+  if (r.invite && r.name)
+    return <CollabButton p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at }} me={ui.me.name} className={w.trim()} onDone={() => void reload()} stop />;
   if (!r.onMerlin) return <span className="fr-muted fr-act-note">Unlock one of their companies to invite them</span>;
   return null;
 }
@@ -692,7 +684,7 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
           <span className="fr-who-t">
             <span className="fr-name">{r.name}</span>
             <span className="fr-sub">
-              {leadTitle(r)} · Not on Merlin yet
+              {leadTitle(r)} · Not on Merlin
             </span>
           </span>
           {why && (
@@ -828,8 +820,8 @@ function Record({
             <span className="fr-tag fr-tag-on">
               <IconCheck size={12} /> On Merlin{r.since ? ` since ${fmtMonth(r.since.slice(0, 7))}` : ""}
             </span>
-          ) : (
-            <span className="fr-tag">Not on Merlin yet</span>
+          ) : r.invite ? null : (
+            <span className="fr-tag">Not on Merlin</span>
           )}
           {r.unlocked && <span className="fr-tag-note">You unlocked {they === "they" ? "them" : they}</span>}
           <BallChip r={r} />
@@ -842,7 +834,7 @@ function Record({
         )}
         {!r.locked && !r.onMerlin && !r.you && (
           <p className="fr-rnote">
-            Merlin doesn&apos;t have {they === "they" ? "their" : `${they}'s`} email. You send the invite yourself, and when {they} joins you&apos;re connected and you both earn credits.
+            When Merlin has {they === "they" ? "their" : `${they}'s`} email, it sends your note without showing it to you. If not, you send it yourself. When {they} joins you&apos;re connected and you both earn credits.
           </p>
         )}
 

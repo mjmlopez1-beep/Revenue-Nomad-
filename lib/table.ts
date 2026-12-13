@@ -6035,6 +6035,22 @@ async function fullView(
   /** Invite to connect: the seats the viewer invited (when), and their invite code for the claim links. */
   const myInvites = new Map(me ? (s.seatInvites ?? []).filter((x) => x.by === me.id).map((x) => [x.engagementId, x.at] as const) : []);
   const myCode = me ? inviteCode(me.id) : "";
+  /**
+   * Invite to collaborate (lib/grow.ts) by person, on their seats: the seats of someone who asked not to be invited again
+   * (offered no invite), and the seats of someone the viewer invited (when).
+   */
+  const noInviteSeats = new Set<string>();
+  // Nobody (the shared part) invites no one: "grow" is read by a real viewer only, as seatInvites is.
+  if (me && me.id !== NOBODY.id && ((s.grow?.noInvite?.length ?? 0) > 0 || (s.grow?.invites ?? []).some((x) => x.by === me.id && x.rec))) {
+    const pi = personIndex(g, s);
+    const seatsOf = (key: string) => {
+      const n = key.startsWith("r:") ? pi.byRid.get(key.slice(2)) : undefined;
+      return n === undefined ? [] : pi.groups[n].seats;
+    };
+    for (const k of s.grow?.noInvite ?? []) for (const id of seatsOf(k)) noInviteSeats.add(id);
+    for (const x of s.grow?.invites ?? [])
+      if (x.by === me.id && x.rec) for (const id of seatsOf(x.rec)) if (!(myInvites.get(id)! >= x.at)) myInvites.set(id, x.at);
+  }
   /** Companies the viewer created (the same test as exemptPick in perform). */
   const addedByMe = new Set(me ? s.companies.filter((x) => x.by === me.id).map((x) => x.id) : []);
   /** Companies whose identity the viewer sees (identityHidden). Null for admins and signed out: nothing is locked. */
@@ -6184,6 +6200,8 @@ async function fullView(
           const er = engRecs[n];
           const op = er.cells.operator;
           if (er.yours || op?.s !== "value" || op.member || !invitable(s, idx, me, e, true)) return;
+          // Never someone who asked not to be invited again, took their name off, in California or at a company outside the US (owner 2026-12-13).
+          if (noInviteSeats.has(e.id) || s.names?.removed?.[e.id] || !nameMayShow((valueOf(e, s, "operator") ?? {}) as { location?: unknown }) || geoOf(c, s).country !== "United States") return;
           const at = myInvites.get(e.id);
           er.invite = { path: `/claim/${claimToken(e.id)}?ref=${encodeURIComponent(myCode)}`, ...(at ? { at } : {}) };
         });

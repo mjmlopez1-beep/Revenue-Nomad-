@@ -53,8 +53,7 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
         />
       ) : e.invite ? (
         <>
-          {/* [ux ws3] One meaning: named, and not a member yet. */}
-          <span className="tp-notyet">Not on Merlin yet</span>
+          {/* Owner 2026-12-13: the button takes the place of the "Not on Merlin yet" label. */}
           <InviteConnect e={e} name={name} company={env.company} emailTo={emailTo} />
         </>
       ) : known && emailTo ? (
