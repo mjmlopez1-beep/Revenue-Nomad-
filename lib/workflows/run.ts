@@ -28,7 +28,7 @@ import {
   STEPS, WF_LIMITS, doneWords, emptyWorkflows, monthOf, oneLineWf, planHolds, sortSteps, creditWords,
   type MemberWorkflows, type RunStep, type WfRun, type WfStepKey, type WfTrigger, type Workflow, type WfScope,
 } from "./types";
-import { companyOpen, newWfId, paidPlan, quotePaid, spendPaid, stepDraft, stepEvidence, stepPipe, stepWay } from "./steps";
+import { companyOpen, newWfId, paidPlan, quotePaid, reconnectDraft, spendPaid, stepDraft, stepEvidence, stepPipe, stepWay } from "./steps";
 import { workflowPlan } from "../billing/rules";
 import { v2Switch } from "./graph";
 import { emailsFrom, runnerOf, v2Mode, v2Of } from "./v2mode";
@@ -64,6 +64,8 @@ export interface WfEvent {
   call?: import("../calls").CallCtx;
   /** Deal desk (lib/close/desk.ts): how far it has got (days, times or hours), read against each workflow's own threshold. */
   n?: number;
+  /** What the event knows, for the steps that read it (Someone I know changes jobs: Person, who changed jobs). */
+  fields?: Record<string, string | number | boolean | null>;
 }
 
 /**
@@ -272,7 +274,9 @@ async function freeSteps(cx: Ctx, keys: WfStepKey[], status: Map<WfStepKey, RunS
         locked(k);
         continue;
       }
-      const d = await stepDraft(now.s, m, ev.trigger, now.name, ev.fn ?? null);
+      // Someone I know changed jobs: a note to that person, to reconnect, never to who decides there.
+      const person = ev.trigger === "known" && typeof ev.fields?.Person === "string" && ev.fields.Person ? ev.fields.Person : null;
+      const d = ev.trigger === "known" ? await reconnectDraft(now.s, m, now.name, person) : await stepDraft(now.s, m, ev.trigger, now.name, ev.fn ?? null);
       const id = newWfId("drf");
       await T.mutate((dd) => {
         const w = wfIn(dd, m.id);

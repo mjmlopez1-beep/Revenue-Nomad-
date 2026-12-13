@@ -233,6 +233,33 @@ export async function stepDraft(s: State, m: Member, trigger: WfTrigger, company
   return { subject: d.subject, body: d.body };
 }
 
+/**
+ * Reconnect at the right time: a note to the person the member knows, who just started at a new
+ * company, in the member's voice. It is to them alone (never to who decides there), and only ever a
+ * draft for the member's tap.
+ */
+export async function reconnectDraft(s: State, m: Member, company: string, person: string | null): Promise<{ subject: string; body: string }> {
+  const { draftNote } = await import("../moveNote");
+  const { functionFor } = await import("../notify/index");
+  const myFn = functionFor(s, m);
+  const f = myFn && myFn !== "Other" && myFn !== "Executive" ? myFn : null;
+  const d = draftNote(
+    {
+      kind: "know",
+      company,
+      to: person ? { name: person, email: null, from: "your own contacts" } : null,
+      since: null,
+      saw: `you started at ${company}`,
+      me: { first: T.firstName(m.name), name: m.name, as: f ? `a fractional ${f} leader` : "a fractional leader", fn: f, clients: null },
+      seat: null,
+      role: null,
+      link: null,
+    },
+    s.voice?.[m.id] ?? null,
+  );
+  return { subject: d.subject, body: d.body };
+}
+
 /** Start an Evidence Bank draft (Close): an empty case to fill, the client hidden. */
 export async function stepEvidence(m: Member, title: string, origin?: string): Promise<{ ok: boolean; note: string }> {
   try {

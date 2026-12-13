@@ -33,8 +33,9 @@ import type { StepPrices } from "@/lib/workflows/types";
 import { Band, Chips, Failed, Gate, MatchCount, More, NoMatch, Sheet, Skel, St, Switch, Tabs, WorkMain, type Tone } from "../parts";
 import { openPlans } from "../../../Billing";
 import { WIc, type WIconName } from "../icons";
-import { Canvas } from "./Canvas";
-import { DEFAULT_CAP, madeFrom, uniqueByName, RUNS_LIST_LINE, RUNS_RULE, capWords, creditWords, gmailComposeUrl, planSpendLine, planStages, runSummary, runTimeline, runsCell, simpleCeiling, stepPrice, templateGate, type TemplateGate } from "./plan";
+import { Canvas, type OnScreen } from "./Canvas";
+import { COMING_SOON, DEFAULT_CAP, hiddenWhileCallsOff, madeFrom, nameKeyOf, uniqueByName, ultraReady, RUNS_LIST_LINE, RUNS_RULE, capWords, creditWords, gmailComposeUrl, planSpendLine, planStages, runSummary, runTimeline, runsCell, simpleCeiling, stepPrice, templateGate, type Launch, type TemplateGate } from "./plan";
+import { STARTERS, type Starter } from "@/lib/workflows/starters";
 import { ClayIcon, ClaySource } from "../../../clay/Clay";
 import { useClay } from "../../../clayClient";
 import "./workflows.css";
@@ -88,6 +89,10 @@ interface ListView {
   switches?: { funding: boolean; calls: boolean; send: boolean; signals?: boolean; desk?: boolean };
   gmail?: GmailState;
   workflows: ListItem[];
+  /** Ultra is on sale (RN_ULTRA): its templates say Coming soon until it is. */
+  ultra?: boolean;
+  /** How many workflows can be live at once on the member's plan (Free: 1). */
+  liveLimit?: number;
 }
 interface GmailState {
   on: boolean;
@@ -150,7 +155,8 @@ const TEMPLATES: { k: string; t: string; say: string; goal: string; cfg: SimpleC
   { k: "money", t: "Follow the money", say: "When an ideal client files a funding round, find the decision maker and my best warm path.", goal: "New clients", cfg: { ...SIMPLE_DEFAULT, trigger: "funding", scope: { kind: "radar" } } },
   { k: "fresh", t: "Act on Crystal Ball", say: "When a company in my Crystal Ball hires its first fractionals, reach out while the door is open.", goal: "Crystal Ball", cfg: { ...SIMPLE_DEFAULT, trigger: "hire", scope: { kind: "radar" } } },
   { k: "leader", t: "A new leader is building", say: "When a new leader shows at a company I follow, introduce myself with the right case study.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "leader", scope: { kind: "follows" }, dm: false } },
-  { k: "reconnect", t: "Reconnect at the right time", say: "When someone I know starts at a new company, draft a warm note to reconnect.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "known", scope: { kind: "contacts" }, research: false, dm: false } },
+  // To the person who changed jobs, and only them: no one else at the company, no automatic follow-up, nothing sent without the member's tap.
+  { k: "reconnect", t: "Reconnect at the right time", say: "When someone I know starts at a new company, draft a warm note to them, for my tap. Nothing goes out without me, and nothing follows it automatically.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "known", scope: { kind: "contacts" }, research: false, dm: false, way: false, follow: { pipe: false, reply: false, replyDays: 4, followup: false } } },
   { k: "follow-role", t: "A company I follow is hiring", say: "When a company I follow posts a fractional role in my function, research it, find who decides and draft my note.", goal: "New clients", cfg: { ...SIMPLE_DEFAULT, trigger: "role", scope: { kind: "follows" } } },
   { k: "follow-hire", t: "A company I follow brings in a fractional", say: "When a company I follow hires a fractional, find my best warm path and draft a note while the team is taking shape.", goal: "Relationships", cfg: { ...SIMPLE_DEFAULT, trigger: "hire", scope: { kind: "follows" } } },
   { k: "quiet-proposal", t: "Follow up on a quiet proposal", say: "When a client opens my proposal and doesn't answer in 3 days, draft a follow-up for my approval.", goal: "Proposals and calls", cfg: SIMPLE_OPENED },
@@ -237,7 +243,7 @@ export function Ui3Workflows() {
       ) : !list ? (
         <Skel rows={4} line="Loading your workflows" />
       ) : tab === "templates" ? (
-        <Templates list={list} onMade={async (nid) => (await load(), setId(nid), setTab("editor"))} />
+        <Templates list={list} reload={load} onMade={async (nid) => (await load(), setId(nid), setTab("editor"))} />
       ) : tab === "mine" ? (
         <Mine list={list} reload={load} open={(nid, t) => (setId(nid), setTab(t))} onTemplates={() => setTab("templates")} />
       ) : tab === "runs" && id ? (
@@ -312,7 +318,7 @@ function TemplateUse({ gate, busy, sm, onUse }: { gate: TemplateGate; busy: bool
         Use template
       </button>
     );
-  if (gate.kind === "off")
+  if (gate.kind === "off" || gate.kind === "soon")
     return (
       <button type="button" className={`m-btn${size} m-btn-secondary`} disabled title={gate.why}>
         {gate.label}
@@ -371,11 +377,125 @@ function TemplatePreview({ t, paid, gate, prices, busy, onUse, onClose }: { t: (
   );
 }
 
-function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => void }) {
+/** What a live-limit refusal carries (lib/workflows/v2.ts liveLimitWords): the words, and the workflow on now. */
+interface LiveLimit {
+  message: string;
+  other: { id: string; name: string } | null;
+}
+const liveLimitOf = (r: { status?: number; error?: string; code?: string; other?: { id: string; name: string } | null }): LiveLimit | null => (r.status === 409 && r.code === "live_limit" ? { message: r.error ?? "Free includes 1 live workflow.", other: r.other ?? null } : null);
+
+/**
+ * Turning on a second workflow on Free: the limit said at that moment, with the way through. Turn off
+ * the one that is on and turn this on, see what Pro includes, or keep things as they are. Never a dead end.
+ */
+function LiveLimitSheet({ limit, busy, onSwap, onClose }: { limit: LiveLimit; busy: boolean; onSwap: () => void; onClose: () => void }) {
+  const free = /^Free includes 1 live workflow\./.test(limit.message);
+  return (
+    <Sheet title={free ? "Free includes 1 live workflow" : "Your live workflows are all on"} onClose={onClose}>
+      {/* The title says the limit; the line under it says what is on now and the way through. */}
+      <p className="w-help">{limit.message.replace(/^Free includes 1 live workflow\.\s*/, "")}</p>
+      <div className="wf3-limit-acts">
+        {limit.other && (
+          <button type="button" className="m-btn m-btn-primary" data-autofocus disabled={busy} aria-busy={busy || undefined} onClick={onSwap}>
+            Turn off {limit.other.name} and turn this on
+          </button>
+        )}
+        {free && (
+          <button type="button" className="m-btn m-btn-secondary" onClick={() => (onClose(), openPlans("billing"))}>
+            See Pro: up to 10 live workflows
+          </button>
+        )}
+        <button type="button" className="m-btn m-btn-ghost" onClick={onClose}>
+          Not now
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Right after Turn it on: a sample through it, so the member sees what Merlin sends them before a real one comes. */
+function SawItWork({ st, run, onOpen, onClose }: { st: Starter; run: GraphRun | null; onOpen: () => void; onClose: () => void }) {
+  const best = run?.nodes.find((n) => n.type === "find.best");
+  const bestLines = best?.output ? Object.keys(best.output).filter((k) => /^Best \d+$/.test(k)).map((k) => String(best.output![k])) : [];
+  const told = run?.nodes.find((n) => /^notify\./.test(n.type) && n.output?.Line);
+  const remind = run?.nodes.find((n) => n.type === "act.remind");
+  return (
+    <Sheet
+      title={`${st.t} is on`}
+      onClose={onClose}
+      foot={
+        <>
+          <button type="button" className="m-btn m-btn-secondary" onClick={onOpen}>
+            See its steps
+          </button>
+          <button type="button" className="m-btn m-btn-primary" data-autofocus onClick={onClose}>
+            Done
+          </button>
+        </>
+      }
+    >
+      <p className="w-help">Merlin watches for it now. Here is what it sends you, tried with made-up details:</p>
+      {!run ? (
+        <Skel rows={2} line="Trying it with a sample" />
+      ) : (
+        <div className="wf3-saw" role="status">
+          {best ? (
+            <>
+              <b>{bestLines.length ? "Your five best opportunities this week:" : best.note}</b>
+              {bestLines.length > 0 && (
+                <ul>
+                  {bestLines.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : remind ? (
+            <b>{remind.note}</b>
+          ) : told ? (
+            <b>{String(told.output!.Line)}</b>
+          ) : (
+            <b>{run.line}</b>
+          )}
+        </div>
+      )}
+      <p className="m-small">A sample only: nothing was spent or sent. It comes to your bell and your inbox when the real thing happens.</p>
+    </Sheet>
+  );
+}
+
+/** Turning a workflow on or off, with Free's live limit said at that moment (Your workflows, the editor, its settings). */
+function useTurnOn(reload: () => unknown) {
+  const toast = useToast();
+  const [limit, setLimit] = useState<(LiveLimit & { id: string }) | null>(null);
+  const [busy, setBusy] = useState(false);
+  const turn = async (id: string, on: boolean, o: { swap?: string; quiet?: boolean } = {}): Promise<boolean> => {
+    setBusy(true);
+    if (o.swap) {
+      const off = await wf<{ message: string }>("POST", "", { op: "on", id: o.swap, on: false });
+      if (off.error) return setBusy(false), toast(off.error, true), false;
+    }
+    const r = await wf<{ message: string; code?: string; other?: { id: string; name: string } | null }>("POST", "", { op: "on", id, on });
+    setBusy(false);
+    const lim = on ? liveLimitOf(r) : null;
+    if (lim) return setLimit({ ...lim, id }), false;
+    if (r.error) return toast(r.error, true), false;
+    setLimit(null);
+    if (!o.quiet) toast(r.message);
+    void reload();
+    return true;
+  };
+  const sheet = limit ? <LiveLimitSheet limit={limit} busy={busy} onSwap={() => void turn(limit.id, true, { swap: limit.other?.id })} onClose={() => setLimit(null)} /> : null;
+  return { turn, sheet };
+}
+
+function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: string) => void; reload: () => Promise<unknown> }) {
   const toast = useToast();
   const [goal, setGoal] = useState<(typeof GOALS)[number]>("All");
   const [busy, setBusy] = useState<string | null>(null);
   const [prev, setPrev] = useState<(typeof TEMPLATES)[number] | null>(null);
+  const [limit, setLimit] = useState<(LiveLimit & { st: Starter }) | null>(null);
+  const [saw, setSaw] = useState<{ st: Starter; id: string; run: GraphRun | null } | null>(null);
   const use = async (t: (typeof TEMPLATES)[number]) => {
     // One workflow a template: one made from it already opens, never a second of the same name.
     const had = madeFrom(list.workflows, t.t);
@@ -392,16 +512,37 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
     toast(`${t.t} is ready. It's off until you make it live.`);
     onMade(r.id);
   };
-  // Proposals "Coming soon" (RN_SOON) for this member: its template is hidden, not shown and refused.
+  /** Turn it on: made (or the one made before), live and on in one tap; then a sample through it. */
+  const turnOn = async (st: Starter, swap?: string) => {
+    const had = madeFrom(list.workflows, st.t);
+    setBusy(st.k);
+    const r = await wf<{ id: string; message: string; code?: string; other?: { id: string; name: string } | null }>("POST", "", { op: "start", ...(had ? { id: had.id } : {}), name: st.t, mode: "advanced", cap: null, warn: null, version: st.version(), ...(swap ? { swap } : {}) });
+    setBusy(null);
+    const lim = liveLimitOf(r);
+    if (lim) return setLimit({ ...lim, st });
+    if (r.error) return toast(r.error, true);
+    setLimit(null);
+    toast(r.message);
+    void reload();
+    setSaw({ st, id: r.id, run: null });
+    const t = await wf<{ run: GraphRun }>("POST", "", { op: "test", id: r.id, ...(st.sample ? { sample: { line: st.sample, fields: st.fields ?? {} } } : {}) });
+    setSaw((x) => (x && x.id === r.id ? { ...x, run: t.run ?? ({ line: st.sample ?? st.t, nodes: [] } as unknown as GraphRun) } : x));
+  };
+  const launch = { proposalsSoon: !!list.plan.soon?.proposals, ultra: !!list.ultra };
+  const calls = list.switches?.calls !== false;
+  // My signals only where it is on; the call templates stay out while call triggers are off (nothing would set them off).
   const tpls = uniqueByName(
-    TEMPLATES.filter((t) => (t.cfg.trigger !== "actnow" || !!list.switches?.signals) && (t.cfg.trigger !== "opened" || !list.plan.soon?.proposals)),
+    TEMPLATES.filter((t) => (t.cfg.trigger !== "actnow" || !!list.switches?.signals) && !hiddenWhileCallsOff(t.cfg.trigger, null, calls)),
     (t) => t.t,
   );
   const shown = tpls.filter((t) => goal === "All" || t.goal === goal);
-  const gateOf = (t: (typeof TEMPLATES)[number]) => templateGate(t.cfg, list.plan, list.switches);
-  // Deal desk (lib/workflows/desk.ts): with the new Proposals on for this member. Drafts, tells and reminders only: nothing goes to a client without the member's tap.
-  // Each template once by name: a Deal desk one never repeats a strategy above.
-  const desk = list.switches?.desk ? uniqueByName([...tpls.map((t) => ({ k: "", t: t.t })), ...DESK_PRESETS], (p) => p.t).filter((p): p is DeskPreset => p.k !== "") : [];
+  // Proposals not out yet, or Ultra not on sale: its templates say Coming soon, never a lock that leads nowhere.
+  const gateOf = (t: (typeof TEMPLATES)[number]) => templateGate(t.cfg, list.plan, list.switches, launch);
+  const starters = STARTERS.filter((x) => !tpls.some((t) => nameKeyOf(t.t) === nameKeyOf(x.t)));
+  const startShown = starters.filter((x) => goal === "All" || x.goal === goal);
+  // Deal desk (lib/workflows/desk.ts): drafts, tells and reminders only, nothing goes to a client without the member's tap.
+  // Coming soon until the new Proposals and Ultra are out. Each template once by name: a Deal desk one never repeats a strategy above.
+  const desk = uniqueByName([...tpls.map((t) => ({ k: "", t: t.t })), ...DESK_PRESETS.filter((p) => !hiddenWhileCallsOff("", p.needs, calls))], (p) => p.t).filter((p): p is DeskPreset => p.k !== "");
   const deskShown = goal === "All" || goal === "Deal desk" ? desk : [];
   const useDesk = async (p: DeskPreset) => {
     setBusy(p.k);
@@ -411,19 +552,62 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
     toast(`${p.t} is ready. It's off until you make it live.`);
     onMade(r.id);
   };
+  const liveN = list.workflows.filter((x) => x.on && x.live).length;
   return (
     <>
       <p className="w-help wf3-lead">Ready-made business development strategies. Each sets up in under a minute, and nothing runs until you make it live.</p>
-      {!list.plan.paid && (
+      <Chips items={GOALS.filter((g) => g !== "Deal desk" || desk.length).map((g) => ({ k: g, label: g, n: g === "All" ? tpls.length + desk.length + starters.length : g === "Deal desk" ? desk.length : tpls.filter((t) => t.goal === g).length + starters.filter((x) => x.goal === g).length }))} on={goal} set={setGoal} label="Goals" />
+      {startShown.length > 0 && (
+        <section className="wf3-start" aria-labelledby="wf3-start-h">
+          <h2 id="wf3-start-h" className="w-h4">
+            Start free
+          </h2>
+          <p className="w-help">{list.plan.paid ? "Turn one on in a tap. Merlin tells you, reminds you or sends you a list. Nothing goes to anyone else." : `On every plan. Free includes 1 live workflow${liveN ? ", and you have 1 on now" : ""}. Turn one on in a tap.`}</p>
+          <div className="wf-tgrid">
+            {startShown.map((st) => {
+              const had = madeFrom(list.workflows, st.t);
+              const isOn = !!had && had.on && had.live !== null;
+              return (
+                <div key={st.k} className={`wf-tcard wf3-scard${st.featured ? " featured" : ""}`} data-starter={st.k}>
+                  <span className="wf3-free">Free</span>
+                  <h3>{st.t}</h3>
+                  <p>{st.say}</p>
+                  <ol aria-label="What it does">
+                    {st.shows.map((l) => (
+                      <li key={l}>{l}</li>
+                    ))}
+                  </ol>
+                  <div className="wf3-tfoot">
+                    {isOn ? (
+                      <div className="w-row">
+                        <St tone="forest">On</St>
+                        <span className="w-sp" />
+                        <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => onMade(had!.id)}>
+                          See its steps
+                        </button>
+                      </div>
+                    ) : (
+                      <button type="button" className="m-btn m-btn-primary wf3-on" disabled={!!busy} aria-busy={busy === st.k || undefined} onClick={() => void turnOn(st)}>
+                        {busy === st.k ? "Turning it on" : "Turn it on"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {!list.plan.paid && shown.length > 0 && (
         <Gate title="Research and drafting are on Pro" onPlans={() => openPlans("billing")}>
           These workflows open the company and who decides, and draft your note: steps that are part of Pro. Your approval stays yours on every plan.
         </Gate>
       )}
-      <Chips items={GOALS.filter((g) => g !== "Deal desk" || desk.length).map((g) => ({ k: g, label: g, n: g === "All" ? tpls.length + desk.length : g === "Deal desk" ? desk.length : tpls.filter((t) => t.goal === g).length }))} on={goal} set={setGoal} label="Goals" />
       <h2 className="w-sr">Templates</h2>
       <div className="wf-tgrid">
         {shown.map((t) => (
           <div key={t.k} className="wf-tcard">
+            {gateOf(t).kind === "soon" && <span className="wf3-soon">Coming soon</span>}
             <h3>{t.t}</h3>
             <p>{t.say}</p>
             <MiniStages cfg={t.cfg} />
@@ -447,10 +631,11 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
           <p className="w-help">After you share a proposal: Merlin watches what the client does on the page and drafts, tells or reminds you. Nothing goes to a client without your tap.</p>
           <div className="wf-tgrid">
             {deskShown.map((p) => {
-              const gate = deskGate(p, list);
+              const gate = deskGate(p, list, launch);
               const v = p.version();
               return (
                 <div key={p.k} className="wf-tcard" data-desk={p.k}>
+                  {gate.kind === "soon" && <span className="wf3-soon">Coming soon</span>}
                   <h3>{p.t}</h3>
                   <p>{p.say}</p>
                   <ol className="wf3-mini">
@@ -481,12 +666,15 @@ function Templates({ list, onMade }: { list: ListView; onMade: (id: string) => v
         </section>
       ) : null}
       {prev && <TemplatePreview t={prev} paid={list.plan.paid} gate={gateOf(prev)} prices={list.prices} busy={!!busy} onUse={() => void use(prev)} onClose={() => setPrev(null)} />}
+      {limit && <LiveLimitSheet limit={limit} busy={!!busy} onSwap={() => void turnOn(limit.st, limit.other?.id)} onClose={() => setLimit(null)} />}
+      {saw && <SawItWork st={saw.st} run={saw.run} onOpen={() => (setSaw(null), onMade(saw.id))} onClose={() => setSaw(null)} />}
     </>
   );
 }
 
-/** A Deal desk template's gate: the plan (proposals are Close) and the call triggers for the success stories one. */
-function deskGate(p: DeskPreset, list: ListView): TemplateGate {
+/** A Deal desk template's gate: Coming soon until the new Proposals and Ultra are out, then the plan (proposals are Close) and the call triggers. */
+function deskGate(p: DeskPreset, list: ListView, launch: Launch): TemplateGate {
+  if (!list.switches?.desk || !ultraReady(launch)) return COMING_SOON;
   if (p.needs === "calls" && list.switches && !list.switches.calls) return { kind: "off", label: "Not available yet", why: "Call triggers aren't switched on for Merlin yet, so nothing would set this off." };
   if (!list.plan.proposals) return { kind: "close", label: "On Ultra", why: "Proposals, and what a client does with one, are part of Ultra." };
   return { kind: "ok", label: "Use template", why: "" };
@@ -501,12 +689,8 @@ function deskStage(type: string, i: number): { cls: string; kicker: string } {
 
 function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () => Promise<unknown>; open: (id: string, t: Tab) => void; onTemplates: () => void }) {
   const toast = useToast();
-  const flip = async (x: ListItem, on: boolean) => {
-    const r = await wf<{ message: string }>("POST", "", { op: "on", id: x.id, on });
-    if (r.error) return toast(r.error, true);
-    toast(r.message);
-    void reload();
-  };
+  const onOff = useTurnOn(reload);
+  const flip = (x: ListItem, on: boolean) => onOff.turn(x.id, on);
   const [renaming, setRenaming] = useState<ListItem | null>(null);
   const [deleting, setDeleting] = useState<ListItem | null>(null);
   const [newName, setNewName] = useState("");
@@ -598,6 +782,7 @@ function Mine({ list, reload, open, onTemplates }: { list: ListView; reload: () 
     <p className="m-small wf3-runs-rule" id="wf3-runs-rule">
       {RUNS_RULE}
     </p>
+    {onOff.sheet}
     {renaming && (
       <Sheet
         title="Rename workflow"
@@ -653,8 +838,11 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<null | "live" | "spend" | "settings" | "test">(null);
-  const [testRun, setTestRun] = useState<GraphRun | null>(null);
+  const [tested, setTested] = useState<{ run: GraphRun; label: string; version: GraphVersion | null } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  // What the canvas shows now, saved or not: Test workflow runs exactly this.
+  const [screen, setScreen] = useState<OnScreen | null>(null);
+  const onOff = useTurnOn(async () => (await get(), void reload()));
   const get = useCallback(async () => {
     const r = await wf<OneView>("GET", `?id=${encodeURIComponent(id)}`);
     if (r.error) return setErr(r.error);
@@ -706,10 +894,11 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
   const publish = async () => {
     setBusy(true);
     const r = await wf<{ message: string }>("POST", "", { op: "live", id });
-    if (!r.error && !w.on && !w.live) await wf("POST", "", { op: "on", id, on: true });
     setBusy(false);
     setSheet(null);
     if (r.error) return toast(r.error, true);
+    // Live for the first time: on too, or Free's live limit said now, with the way through.
+    if (!w.on && !w.live && !(await onOff.turn(id, true, { quiet: true }))) return void (await get(), reload());
     toast(!running ? "Saved as ready. It runs once Merlin starts running workflows." : w.live ? "Published. New runs use these changes." : "Live. Merlin starts watching now.");
     await get();
     void reload();
@@ -720,10 +909,12 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
     const sample = c.shell.radar.rows?.[0]?.i.c.id ?? c.infos.find((i) => !i.c.hidden)?.c.id ?? null;
     // A call workflow's sample is a call with a company in the pipeline (the stage it checks), never a real call.
     const fields = cfg?.trigger === "call" ? { "Pipeline stage": "meeting" } : undefined;
-    const r = await wf<{ run: GraphRun; message: string }>("POST", "", { op: "test", id, ...(sample || fields ? { sample: { ...(sample ? { company: sample } : {}), ...(fields ? { fields } : {}) } } : {}) });
+    // Advanced with changes not saved yet: the test runs what is on the screen, and says so.
+    const onScreen = mode === "advanced" && screen?.dirty ? { version: { nodes: screen.nodes, edges: screen.edges } } : {};
+    const r = await wf<{ run: GraphRun; label: string; version: GraphVersion | null; message: string }>("POST", "", { op: "test", id, ...onScreen, ...(sample || fields ? { sample: { ...(sample ? { company: sample } : {}), ...(fields ? { fields } : {}) } } : {}) });
     setBusy(false);
     if (r.error) return toast(r.error, true);
-    setTestRun(r.run);
+    setTested({ run: r.run, label: r.label, version: r.version ?? ver });
     setSheet("test");
   };
 
@@ -853,7 +1044,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
           </aside>
         </div>
       ) : ver ? (
-        <Canvas ver={ver} catalog={list.catalog} holds={check?.holds ?? {}} busy={busy} save={(v) => void saveGraph(v)} phone={c.phone} side={<>{spending}{checks}</>} />
+        <Canvas ver={ver} catalog={list.catalog} holds={check?.holds ?? {}} busy={busy} save={(v) => void saveGraph(v)} phone={c.phone} side={<>{spending}{checks}</>} onScreen={setScreen} />
       ) : (
         <p className="w-help">This workflow has no steps yet.</p>
       )}
@@ -892,8 +1083,9 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
         </Sheet>
       )}
       {sheet === "spend" && <SpendSheet w={w} spent={spent} ver={ver} simple={mode === "simple" && !!cfg} onClose={() => setSheet(null)} onSaved={async () => (setSheet(null), await get(), void reload())} />}
-      {sheet === "settings" && <SettingsSheet w={w} id={id} onClose={() => setSheet(null)} onGone={onGone} onChanged={async () => (await get(), void reload())} />}
-      {sheet === "test" && testRun && <TestSheet run={testRun} ver={ver} cfg={cfg} onClose={() => setSheet(null)} />}
+      {sheet === "settings" && <SettingsSheet w={w} id={id} turn={onOff.turn} onClose={() => setSheet(null)} onGone={onGone} onChanged={async () => (await get(), void reload())} />}
+      {sheet === "test" && tested && <TestSheet run={tested.run} label={tested.label} ver={tested.version} cfg={tested.version ? parseSimple(tested.version) : cfg} onClose={() => setSheet(null)} />}
+      {onOff.sheet}
     </div>
   );
 }
@@ -1201,7 +1393,7 @@ function SpendSheet({ w, spent, ver, simple, onClose, onSaved }: { w: OneView["w
   );
 }
 
-function SettingsSheet({ w, id, onClose, onGone, onChanged }: { w: OneView["workflow"]; id: string; onClose: () => void; onGone: () => void; onChanged: () => void }) {
+function SettingsSheet({ w, id, turn, onClose, onGone, onChanged }: { w: OneView["workflow"]; id: string; turn: (id: string, on: boolean) => Promise<boolean>; onClose: () => void; onGone: () => void; onChanged: () => void }) {
   const toast = useToast();
   const post = async (body: Record<string, unknown>) => {
     const r = await wf<{ message: string }>("POST", "", body);
@@ -1218,7 +1410,7 @@ function SettingsSheet({ w, id, onClose, onGone, onChanged }: { w: OneView["work
             {w.live ? "Paused, nothing runs or spends." : "Make it live first."}
           </span>
         </span>
-        <Switch on={w.on} disabled={!w.live} label="Workflow on" set={(v) => void post({ op: "on", id, on: v }).then((ok) => ok && onChanged())} />
+        <Switch on={w.on} disabled={!w.live} label="Workflow on" set={(v) => void turn(id, v).then((ok) => ok && onChanged())} />
       </div>
       <div className="w-row">
         <span style={{ flex: 1 }}>Tell me when a run fails</span>
@@ -1233,7 +1425,7 @@ function SettingsSheet({ w, id, onClose, onGone, onChanged }: { w: OneView["work
 }
 
 /** A sample opportunity through all four stages: what it would cost, and the draft to approve. Nothing spent or sent. */
-function TestSheet({ run, ver, cfg, onClose }: { run: GraphRun; ver: GraphVersion | null; cfg: SimpleCfg | null; onClose: () => void }) {
+function TestSheet({ run, label, ver, cfg, onClose }: { run: GraphRun; label?: string; ver: GraphVersion | null; cfg: SimpleCfg | null; onClose: () => void }) {
   const byNode = new Map(run.nodes.map((n) => [n.node, n]));
   // Each step under its own stage (Find their email is stage 02 with the rest of the research).
   const stageOf = (id: string): number => STAGE_OF[id] ?? 2;
@@ -1247,6 +1439,12 @@ function TestSheet({ run, ver, cfg, onClose }: { run: GraphRun; ver: GraphVersio
   const groups = [1, 2, 3, 4].map((k) => nodes.filter((n) => (cfg ? stageOf(n.id) === k : k === 2)));
   return (
     <Sheet title="Test run" onClose={onClose} lg>
+      {/* Which version ran: the one on the screen, unsaved changes included, said first. */}
+      {label && (
+        <p className="wf3-testwhich" role="status">
+          {label}
+        </p>
+      )}
       <div className="wfs-cap wf3-testcap">
         <WIc n="check" className="w-ic" />
         <span>

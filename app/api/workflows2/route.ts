@@ -9,9 +9,10 @@
  * GET ?id=&run=                        one run: each node's input, output, status, credits and time
  * POST { op: "save", id?, name, version, cap?, warn?, notifyOnFail? }   save a draft (refused in plain words)
  * POST { op: "live", id }              Make live
- * POST { op: "on", id, on }            the workflow's switch
+ * POST { op: "on", id, on }            the workflow's switch (409 with code live_limit past the plan's live workflows)
+ * POST { op: "start", name, version, swap? }   a starter template saved, made live and on in one tap
  * POST { op: "node", id, node, on }    a node's switch
- * POST { op: "test", id, sample? }     a test run: never spends, never sends
+ * POST { op: "test", id, sample?, version? }   a test run of the version on screen: never spends, never sends
  * POST { op: "retry", id, run }        Retry from the failed node
  * POST { op: "answer", run, yes }      a tap on a waiting run (Ask me, Approve and send, a yes on credits)
  * POST { op: "run", id }               Run now
@@ -23,20 +24,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
-import { V2Problem, answer, describeFor, getOne, hookCall, list, makeLive, remove, rename, retry, runNow, runOf, runs, save, setNodeOn, setOn, test, v2On } from "@/lib/workflows/v2";
+import { V2Problem, answer, describeFor, getOne, hookCall, list, makeLive, remove, rename, retry, runNow, runOf, runs, save, setNodeOn, setOn, start, test, v2On } from "@/lib/workflows/v2";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const COOKIE = "rn_table";
 const noStore = { "cache-control": "no-store" };
-const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
+const fail = (error: string, status = 400, data?: Record<string, unknown>) => NextResponse.json({ ...(data ?? {}), error }, { status, headers: noStore });
 const NOT_FOUND = () => fail("Not found.", 404);
 
 async function answerWith(work: () => Promise<unknown>) {
   try {
     return NextResponse.json(await work(), { headers: noStore });
   } catch (e) {
-    if (e instanceof V2Problem) return fail(e.message, e.status);
+    if (e instanceof V2Problem) return fail(e.message, e.status, e.data);
     throw e;
   }
 }
@@ -90,13 +91,15 @@ export const POST = guarded(async (req: NextRequest) => {
       return answerWith(() => save(token, b));
     case "live":
       return answerWith(() => makeLive(token, b.id));
+    case "start":
+      return answerWith(() => start(token, b));
     case "on":
       return answerWith(() => setOn(token, b.id, b.on === true));
     case "node":
       return answerWith(() => setNodeOn(token, b.id, b.node, b.on === true));
     case "test":
       if (limited(`wf2-test:${token.slice(-16)}`, 20, 60_000)) return fail("That's a lot of tests at once. Give it a minute.", 429);
-      return answerWith(() => test(token, b.id, b.sample, at));
+      return answerWith(() => test(token, b.id, b.sample, at, b.version));
     case "retry":
       return answerWith(() => retry(token, b.id, b.run, at));
     case "answer":

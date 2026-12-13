@@ -27,7 +27,10 @@ export const WFV2_ENV = "RN_WORKFLOWS_V2";
 
 export type NodeGroup = "trigger" | "find" | "ai" | "logic" | "act" | "notify";
 /** A v2 trigger: one of today's (WfTrigger), or the new ones. */
-export type V2Trigger = WfTrigger | "schedule" | "manual" | "webhook" | "visitor" | "chat";
+/** "marked": the member taps Mark as sent on a company in their pipeline (lib/pipelineActions.ts). */
+export type V2Trigger = WfTrigger | "schedule" | "manual" | "webhook" | "visitor" | "chat" | "marked";
+/** The v2 triggers that aren't today's (no scope, never a straight line of today's). */
+export const V2_ONLY_TRIGGERS: readonly V2Trigger[] = ["schedule", "manual", "webhook", "visitor", "chat", "marked"];
 export type PlanGate = "pro" | "close";
 
 export interface NodeInfo {
@@ -76,6 +79,7 @@ export const NODES = {
   "trig.actnow": T("Enters my Act now list", "A company passes the rules you set in My signals", "actnow"),
   "trig.schedule": T("On a schedule", "Every day, every weekday or once a week, at an hour you pick", "schedule"),
   "trig.manual": T("Run now", "You start it by hand", "manual"),
+  "trig.marked": T("I mark a note sent", "You tap Mark as sent on a company in your pipeline", "marked"),
   // Deal desk (lib/workflows/desk.ts): what a client does on a proposal shared from the new Proposals.
   "trig.unopened": T(DESK_INFO.unopened.name, DESK_INFO.unopened.detail, "unopened", { plan: "close", flag: "desk" }),
   "trig.reopened": T(DESK_INFO.reopened.name, DESK_INFO.reopened.detail, "reopened", { plan: "close", flag: "desk" }),
@@ -99,6 +103,7 @@ export const NODES = {
   "find.roles": { group: "find", name: "Open roles there", sub: "Titles and the functions it is hiring for", company: true },
   "find.proposal": { group: "find", name: "Check the proposal", sub: "Whether your client has answered it: signed, declined or still unanswered", plan: "close" },
   "find.gcontacts": { group: "find", name: "Check my Google contacts", sub: "How many people you know there. Never their names in a message", company: true },
+  "find.best": { group: "find", name: "My best opportunities", sub: "The companies in your Crystal Ball most likely to hire now, with why. Free" },
 
   // Merlin AI.
   "ai.draft": { group: "ai", name: "Draft a note in my voice", sub: "A draft in Messages, from your voice. Never sent by itself", step: "draft", paid: true, plan: "pro", company: true },
@@ -340,8 +345,9 @@ export function toLinear(g: GraphVersion): (Pick<Workflow, "trigger" | "scope" |
   const line = straightLine(g);
   if (!line) return null;
   const [t, ...rest] = line;
-  const trigger = info(t.type).trigger;
-  if (!trigger || trigger === "schedule" || trigger === "manual" || trigger === "webhook" || trigger === "visitor" || trigger === "chat") return null;
+  const tr0 = info(t.type).trigger;
+  if (!tr0 || V2_ONLY_TRIGGERS.includes(tr0)) return null;
+  const trigger = tr0 as WfTrigger;
   const steps: WfStep[] = [];
   for (const n of rest) {
     const k = info(n.type).step;
@@ -388,6 +394,9 @@ const txt = (v: unknown, n: number) => String(v ?? "").replace(/\r\n?/g, "\n").r
 /** A field name the member chose: letters, numbers, spaces, hyphens and underscores. */
 export const fieldName = (v: unknown) => oneLineWf(v, 40).replace(/[^A-Za-z0-9 _-]+/g, "").trim();
 export const OPS = ["is", "isNot", "contains", "over", "under", "has", "hasNot"] as const;
+/** My best opportunities: how many it lists. */
+export const BEST_DEFAULT = 5;
+export const BEST_MAX = 10;
 export type Op = (typeof OPS)[number];
 export interface Condition {
   field: string;
@@ -415,7 +424,7 @@ export function cleanSettings(type: NodeType, raw: unknown): Record<string, unkn
   if (nf.group === "trigger") {
     const t = nf.trigger!;
     if (t === "schedule") return { every: ["day", "weekdays", "week"].includes(String(r.every)) ? r.every : "week", hourUtc: int(r.hourUtc, 0, 23, 14), weekday: int(r.weekday, 0, 6, 1) };
-    if (t === "manual" || t === "webhook" || t === "visitor" || t === "chat") return {};
+    if (t === "manual" || t === "webhook" || t === "visitor" || t === "chat" || t === "marked") return {};
     const scopes = TRIGGERS[t as WfTrigger].scopes;
     const sr = (r.scope ?? {}) as Record<string, unknown>;
     const kind = (SCOPES.includes(sr.kind as WfScopeKind) && scopes.includes(sr.kind as WfScopeKind) ? sr.kind : scopes[0]) as WfScopeKind;
@@ -463,6 +472,8 @@ export function cleanSettings(type: NodeType, raw: unknown): Record<string, unkn
       return r.source === "clay" ? { source: "clay" } : {};
     case "find.rates":
       return { fn: oneLineWf(r.fn, 40) };
+    case "find.best":
+      return { n: int(r.n, 1, BEST_MAX, BEST_DEFAULT) };
     case "notify.me":
     case "notify.bell":
     case "notify.email":
@@ -679,6 +690,8 @@ export function checkGraph(g: GraphVersion, plan: PlanGates, prices: StepPrices,
       problems.push(`${n.name} is ${h.toLowerCase()}.`);
     }
     if (info(n.type).group !== "trigger" && n.id !== trig?.id && !g.edges.some((e) => e.to === n.id)) problems.push(`${n.name} isn't connected to anything before it.`);
+    const cp = conditionProblem(n);
+    if (cp) problems.push(cp);
   }
   if (trig?.type === "trig.call") {
     const companyNodes = g.nodes.filter((n) => info(n.type).paid);
@@ -707,13 +720,18 @@ const numOf = (v: unknown) => {
   const n = Number(String(v ?? "").replace(/[$,\s]/g, "").replace(/k$/i, "000"));
   return Number.isFinite(n) ? n : null;
 };
+/** "yes" and "no" read as a field that is true or false (In my Crystal Ball is yes). */
+const yesNo = (v: string): boolean | null => (/^(yes|true|on)$/i.test(v.trim()) ? true : /^(no|false|off)$/i.test(v.trim()) ? false : null);
 export function holds1(c: Condition, f: Fields): boolean {
   const v = f[c.field];
   const s = v === null || v === undefined ? "" : String(v);
+  const b = typeof v === "boolean" || v === null || v === undefined ? yesNo(c.value) : null;
   switch (c.op) {
     case "is":
+      if (b !== null) return (v === true) === b;
       return s.toLowerCase() === c.value.toLowerCase();
     case "isNot":
+      if (b !== null) return (v === true) !== b;
       return s.toLowerCase() !== c.value.toLowerCase();
     case "contains":
       return s.toLowerCase().includes(c.value.toLowerCase());
@@ -729,9 +747,47 @@ export function holds1(c: Condition, f: Fields): boolean {
       return s === "" || v === false;
   }
 }
+/** The operators that compare with a value (has and hasNot need none). */
+export const OPS_WITH_VALUE: readonly Op[] = ["is", "isNot", "contains", "over", "under"];
+/** The condition steps: If, Filter and Switch. Each needs something to check before it can pick a path. */
+export const CONDITION_NODES: readonly NodeType[] = ["logic.if", "logic.filter", "logic.switch"];
+/**
+ * What a condition step still needs, in plain words, or null when it can pick a path. An If or a
+ * Filter with no condition, a condition with no value to compare, a Switch with nothing to look at
+ * or no case: each is refused at save, at publish and at run time (never read as true).
+ */
+export function conditionProblem(n: Pick<GNode, "type" | "name" | "settings">): string | null {
+  const name = n.name || info(n.type).name;
+  if (n.type === "logic.if" || n.type === "logic.filter") {
+    const cs = (Array.isArray(n.settings.conditions) ? n.settings.conditions : []) as Partial<Condition>[];
+    if (!cs.length) return `${name} has no condition yet, so it can't pick a path. Add one, like Function is Sales.`;
+    for (const c of cs) {
+      if (!c.field) return `${name}: pick what each condition checks.`;
+      const op = (OPS as readonly string[]).includes(String(c.op)) ? (c.op as Op) : "is";
+      if (OPS_WITH_VALUE.includes(op) && !String(c.value ?? "").trim()) return `${name}: give ${c.field} a value to compare with.`;
+      if ((op === "over" || op === "under") && numOf(c.value) === null) return `${name}: ${c.field} ${op === "over" ? "more than" : "less than"} needs a number.`;
+    }
+    return null;
+  }
+  if (n.type === "logic.switch") {
+    if (!fieldName(n.settings.field)) return `${name} has nothing to look at yet. Pick what it checks, like Function.`;
+    const cases = casesOf(n.settings);
+    if (!cases.length || cases.every((c) => !c.value)) return `${name} has no cases yet. Add at least one, like Sales. Anything else takes Other.`;
+    if (cases.some((c) => !c.value)) return `${name}: give every case a value, or remove the empty one.`;
+    const seen = new Set<string>();
+    for (const c of cases) {
+      const k = c.value.toLowerCase();
+      if (seen.has(k)) return `${name} has the case ${c.value} twice. Remove one.`;
+      seen.add(k);
+    }
+    return null;
+  }
+  return null;
+}
 export function matchAll(settings: Record<string, unknown>, f: Fields): boolean {
   const cs = (settings.conditions as Condition[] | undefined) ?? [];
-  if (!cs.length) return true;
+  // Never true by default: an empty If is refused before it runs (conditionProblem). Read here, it picks No.
+  if (!cs.length) return false;
   return settings.match === "any" ? cs.some((c) => holds1(c, f)) : cs.every((c) => holds1(c, f));
 }
 

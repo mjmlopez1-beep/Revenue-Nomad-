@@ -671,9 +671,26 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   });
   // What Merlin sees moves it on at once (a new entry's first look at the member's seats there, say).
   await detectNow(me0.id, nowMs).catch(() => 0);
+  // The member's own Mark as sent: their workflows that start with "I mark a note sent" run (a reminder to follow up, say). Never sends anything.
+  if (a.type === "pipeline.sent" && a.mark) await markedEvent(me0.id, String(a.companyId ?? ""), nowMs).catch(() => 0);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s)!;
   return { message, pipeline: pipelineViewOf(seed, s, me, nowMs) };
+}
+
+/** "I mark a note sent" (lib/workflows, RN_WORKFLOWS_V2): one event for the company the member marked, named as they see it. */
+async function markedEvent(memberId: string, pub: string, nowMs: number): Promise<number> {
+  const { runEvents, workflowsOn } = await import("./workflows/run");
+  if (!workflowsOn() || !pub) return 0;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  if (!(s.workflows?.[memberId]?.graphs ?? []).some((g) => g.on && g.live?.nodes.some((n) => n.type === "trig.marked" && n.on))) return 0;
+  const g = T.graph(seed, s);
+  const cid = [...g.companies.keys()].find((x) => T.pubId(x) === pub);
+  const me = T.memberIndex(seed, s).byId.get(memberId);
+  if (!cid || !me || T.identityHidden(g, s, T.memberIndex(seed, s), T.tracksOf(seed, s), me, cid)) return 0;
+  const name = g.companies.get(cid)?.name || "a company";
+  const at = new Date(nowMs).toISOString();
+  return runEvents([{ memberId, key: `marked:${pub}:${at.slice(0, 16)}`, trigger: "marked" as never, at, companyId: cid, line: `You sent a note to ${name}`, href: `/?c=${encodeURIComponent(pub)}`, fn: null }], undefined, nowMs);
 }
 
 /** The admin's numbers (lib/pipeline.ts outcomeStats) on the committed state: counts and sums only, never a name, company or note. */

@@ -37,7 +37,7 @@ import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type 
 import { emailEnabled, sendEmail } from "../email";
 import { pushInbox, settleAsk } from "../inbox";
 import { CALL_STEPS, WF_LIMITS, creditWords, doneWords, monthOf, oneLineWf, type MemberWorkflows, type RunStep, type WfRun, type WfStepKey, type WfTrigger, type Workflow } from "./types";
-import { companyOpen, deciderContact, deciderName, newWfId, paidPlan, quotePaid, spendPaid, stepDraft, stepEvidence, stepPipe, stepWay } from "./steps";
+import { companyOpen, deciderContact, deciderName, newWfId, paidPlan, quotePaid, reconnectDraft, spendPaid, stepDraft, stepEvidence, stepPipe, stepWay } from "./steps";
 import { capWorkflows, matches, monthSpent, planFor, wfIn, type WfEvent } from "./run";
 import * as G from "./graph";
 import { emailsFrom, v2Any, v2Mode, v2Of } from "./v2mode";
@@ -101,6 +101,8 @@ export function fires(g: G.GraphWorkflow, ver: G.GraphVersion, ev: V2Event): boo
   const tr = G.info(t.type).trigger!;
   if (tr !== ev.trigger) return false;
   if (tr === "schedule" || tr === "manual" || tr === "webhook" || tr === "visitor" || tr === "chat") return ev.wf === g.id;
+  // I mark a note sent: every live workflow with it, for the company the member marked.
+  if (tr === "marked") return true;
   return matches({ trigger: tr as WfTrigger, scope: t.settings.scope as Workflow["scope"], n: t.settings.n }, ev as WfEvent);
 }
 
@@ -310,7 +312,7 @@ async function drive(cx: Cx): Promise<"done" | "pause" | "discard" | "failed"> {
         outs = await boundary(cx, n);
       } catch (e) {
         run.visits[id]--;
-        if (n.onError === "skip") {
+        if (n.onError === "skip" && !(e instanceof ConditionRefused)) {
           put(cx, n, "failed", `${problemWords(e)} Skipped, as set.`, 0, { ms: Date.now() - t0 });
           outs = G.outsOf(n).slice(0, 1);
         } else return fail(cx, n, problemWords(e));
@@ -511,9 +513,12 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
           continue;
         }
         const now = await companyOpen(m, ev.companyId);
+        // Someone I know changed jobs: a note to that person, to reconnect. Never to who decides there.
+        const known = ev.trigger === "known";
+        const person = known && typeof run.item.Person === "string" && run.item.Person ? run.item.Person : null;
         if (cx.test && (!now.open || !now.name)) {
           // A test on a locked sample: a sample note, the company's name left out until a live run opens it.
-          const d = await stepDraft(now.s, m, ev.trigger as WfTrigger, "Example company", ev.fn ?? null);
+          const d = known ? await reconnectDraft(now.s, m, "Example company", person) : await stepDraft(now.s, m, ev.trigger as WfTrigger, "Example company", ev.fn ?? null);
           run.item["Draft subject"] = oneLineWf(d.subject, 160);
           run.item["Draft body"] = String(d.body).slice(0, WF_LIMITS.body);
           put(cx, n, "done", "Test: a sample note. A live run names the company once it opens. Nothing was saved.", 0, { output: { "Draft subject": d.subject, "Draft body": d.body } });
@@ -523,12 +528,12 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
           locked(n);
           continue;
         }
-        const d = await stepDraft(now.s, m, ev.trigger as WfTrigger, now.name, ev.fn ?? null, await deciderName(m, run.event.company));
+        const d = known ? await reconnectDraft(now.s, m, now.name, person) : await stepDraft(now.s, m, ev.trigger as WfTrigger, now.name, ev.fn ?? null, await deciderName(m, run.event.company));
         run.item["Draft subject"] = oneLineWf(d.subject, 160);
         run.item["Draft body"] = String(d.body).slice(0, WF_LIMITS.body);
         // Who it is to: who decides there, only when their email is open to the member (Find their email, or opened before).
-        // The approval shows it before the tap, and lib/send checks the address again at the tap.
-        const who = run.item.Email ? null : await deciderContact(m, run.event.company);
+        // The approval shows it before the tap, and lib/send checks the address again at the tap. Never for a reconnect note.
+        const who = run.item.Email || known ? null : await deciderContact(m, run.event.company);
         if (who) Object.assign(run.item, { Email: who.email, "To name": who.name });
         if (cx.test) {
           put(cx, n, "done", "Test: would draft a note in Messages, in your voice. Nothing was saved.", 0, { output: { "Draft subject": d.subject, "Draft body": d.body } });
@@ -593,7 +598,7 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
         continue;
       }
       if (k === "tell") {
-        put(cx, n, "done", cx.test ? "Test: would tell you in the bell, and where your alerts go. Nothing was sent." : "Told you in the bell, and where your alerts go.");
+        put(cx, n, "done", cx.test ? "Test: would tell you in the bell, and where your alerts go. Nothing was sent." : "Told you in the bell, and where your alerts go.", 0, { output: { Line: run.line } });
         tells.push(n);
         continue;
       }
@@ -899,6 +904,12 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       Object.assign(run.item, out);
       return void put(cx, n, "done", cx.test ? "Test: a sample follow-up in your voice. Nothing was saved." : out["Draft in Messages"] ? "A follow-up is drafted in your voice, in Messages. It goes nowhere without your tap." : "A follow-up is drafted in your voice. It goes nowhere without your tap.", 0, { output: out });
     }
+    case "find.best": {
+      // My best opportunities: the member's own Crystal Ball, most likely to hire first. A locked company is described, never named.
+      const out = await bestOpportunities(m, Number(s0.n ?? G.BEST_DEFAULT), cx.nowMs);
+      Object.assign(run.item, out.fields);
+      return void put(cx, n, "done", out.note, 0, { output: out.fields });
+    }
     case "find.gcontacts": {
       if (!ev.companyId) return void put(cx, n, "skipped", "Nothing to check: this isn't about a company.");
       // A count only: names from the member's Google account stay on their own screens (Google's Limited Use rules).
@@ -949,7 +960,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       const [{ renderAlertEmail }, { emailLinker }, { alertOffUrl }, seed] = await Promise.all([import("../digest"), import("../emailIn"), import("../notify/events"), loadSeed()]);
       const linker = emailLinker(seed, s, m.id, base, cx.nowMs);
       const off = alertOffUrl(base, m.id, [`wf:${cx.g.id}`]);
-      const mail = renderAlertEmail({ name: m.name, every: "instant", groups: [{ name: cx.g.name, lines: [{ text: line, url: linker(ev.href) }], offUrl: off }], alertsUrl: linker("/?p=alerts"), appUrl: base, unsubscribeUrl: off, oneRun: true });
+      const mail = renderAlertEmail({ name: m.name, every: "instant", groups: [{ name: cx.g.name, lines: [{ text: line, url: linker(ev.href) }, ...bestLinesOf(run.item).map((t) => ({ text: t, url: linker(ev.href) }))], offUrl: off }], alertsUrl: linker("/?p=alerts"), appUrl: base, unsubscribeUrl: off, oneRun: true });
       await sendEmail(m.email, mail.subject, mail.text, mail.html, { unsubscribeUrl: off });
       return void put(cx, n, "done", "Emailed you, at your own address.", 0, { output: { Line: line } });
     }
@@ -971,6 +982,29 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
   }
 }
 
+/** The member's best opportunities now: the companies in their Crystal Ball with the highest chance of hiring, each with why. */
+export async function bestOpportunities(m: Member, n: number, nowMs: number): Promise<{ fields: G.Fields; note: string; lines: string[] }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const { crystalRowsOf } = await import("../radar");
+  const { lockedWords } = await import("../notify/knownView");
+  const g = T.graph(seed, s);
+  const idx = T.memberIndex(seed, s);
+  const tracks = T.tracksOf(seed, s);
+  const rows = [...crystalRowsOf(seed, s, m, nowMs).values()]
+    .filter((r) => g.companies.has(r.c))
+    .sort((a, b) => (b.s ?? 0) - (a.s ?? 0) || (b.a ?? "").localeCompare(a.a ?? "") || a.c.localeCompare(b.c))
+    .slice(0, Math.max(1, Math.min(G.BEST_MAX, n || G.BEST_DEFAULT)));
+  const named = rows.map((r) => (T.identityHidden(g, s, idx, tracks, m, r.c) ? null : g.companies.get(r.c)?.name || null));
+  const who = rows.map((r, i) => named[i] ?? lockedWords(g, s, r.c));
+  const lines = rows.map((r, i) => oneLineWf(`${who[i].charAt(0).toUpperCase()}${who[i].slice(1)}: ${r.w || r.l}`, 200));
+  const fields: G.Fields = { Opportunities: rows.length, "Best opportunities": rows.length ? oneLineWf(who.join("; "), 240) : "none yet. Set your ideal client and Merlin finds them" };
+  lines.forEach((l, i) => (fields[`Best ${i + 1}`] = l));
+  const note = rows.length ? `Found your ${rows.length === 1 ? "best opportunity" : `${rows.length} best opportunities`} in your Crystal Ball.` : "Your Crystal Ball has no companies yet. Set your ideal client, and Merlin fills it.";
+  return { fields, note, lines };
+}
+/** "Best 1" to "Best 10" from My best opportunities: each its own line in an email. */
+const bestLinesOf = (f: G.Fields) => Array.from({ length: G.BEST_MAX }, (_, i) => f[`Best ${i + 1}`]).filter((x): x is string => typeof x === "string" && !!x);
+
 /* ---------- logic, decide and the taps ---------- */
 
 async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
@@ -991,6 +1025,9 @@ async function boundary(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
     return [];
   }
   const s0 = n.settings;
+  // An If, Filter or Switch with nothing to check never picks a path by itself: refused here too, whatever "If this step fails" says.
+  const cp = G.conditionProblem(n);
+  if (cp) throw new ConditionRefused(cp);
   switch (n.type) {
     case "logic.filter": {
       if (G.matchAll(s0, run.item)) return put(cx, n, "done", "It fits: carried on.", 0, { out: "fits" }), ["fits"];
@@ -1111,12 +1148,15 @@ export const NO_TO_YET = "Waits for your tap. Their email isn't open to you, so 
 async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
   const { run, m } = cx;
   const s0 = n.settings;
-  const to = G.fill(String(s0.to ?? ""), run.item).trim() || String(run.item.Email ?? "");
+  // Someone I know changed jobs: the note goes to that person alone. Who decides there is never filled in for them:
+  // without an address the member types theirs at the tap.
+  const known = run.event.trigger === "known";
+  const to = G.fill(String(s0.to ?? ""), run.item).trim() || (known ? String(run.item["Person email"] ?? "") : String(run.item.Email ?? ""));
   const subject = oneLineWf(G.fill(String(s0.subject ?? ""), run.item) || String(run.item["Draft subject"] ?? ""), 160);
   const body = (G.fill(String(s0.body ?? ""), run.item) || String(run.item["Draft body"] ?? "")).trim();
   const days = Number(s0.days ?? G.V2_LIMITS.tapDefaultDays);
   // Who it is to, and where their address came from (My Clay: private to the member), so the approval shows the recipient found.
-  const toName = oneLineWf(s0.toName, 120) || oneLineWf(run.item["To name"], 120);
+  const toName = oneLineWf(s0.toName, 120) || oneLineWf(known ? run.item.Person : run.item["To name"], 120);
   const preview: G.Fields = { To: to || null, ...(toName ? { "To name": toName } : {}), ...(to && run.item["Email from"] && to === run.item.Email ? { "Email from": String(run.item["Email from"]) } : {}), Subject: subject || null, "Draft body": body || null };
   if (!subject || !body) {
     // The draft before it was skipped on this run (a company still locked, the day's opens used): nothing to approve, so nothing goes. Not a failure.
@@ -1379,6 +1419,8 @@ function serial<R>(work: () => Promise<R>): Promise<R> {
 }
 
 export class RunAnswer extends Error {}
+/** A condition step with nothing to check (graph.ts conditionProblem): the run stops there, even with "Skip it and carry on". */
+export class ConditionRefused extends Error {}
 
 /** Carry on from a waiting node by the output `out`, with this note. */
 async function resumeBy(cx: Cx, out: string, note: string, status: G.NodeStatus = "done"): Promise<void> {
@@ -1693,8 +1735,9 @@ async function schedules(s: State, origin: string | undefined, nowMs: number, is
   const evs: V2Event[] = [];
   for (const [memberId, w] of Object.entries(s.workflows ?? {})) {
     if (s.closures?.[memberId] || !isV2(memberId)) continue;
+    const allowed = liveAllowed(s, memberId, nowMs);
     for (const g of w.graphs ?? []) {
-      if (!g.on || !g.live) continue;
+      if (!g.on || !g.live || !allowed.has(g.id)) continue;
       const t = G.triggerOf(g.live);
       if (t?.type !== "trig.schedule" || !t.on) continue;
       const slot = slotOf(t.settings, nowMs);
@@ -1724,8 +1767,9 @@ export async function runAllV2(evs: V2Event[], origin: string | undefined, nowMs
     const s0 = await loadState();
     const mine = s0.workflows?.[ev.memberId];
     if (!mine || s0.closures?.[ev.memberId]) continue;
+    const allowed = liveAllowed(s0, ev.memberId, nowMs);
     for (const { g, stored } of graphsOf(mine)) {
-      if (!g.on || !g.live || !fires(g, g.live, ev)) continue;
+      if (!g.on || !g.live || !allowed.has(g.id) || !fires(g, g.live, ev)) continue;
       const key = `${g.id}|${ev.key}`;
       const claimed = await T.mutate((d) => {
         const w = wfIn(d, ev.memberId);
@@ -1743,13 +1787,23 @@ export async function runAllV2(evs: V2Event[], origin: string | undefined, nowMs
   return n;
 }
 
+/**
+ * The workflows that may run for this member now: the first ones switched on, up to their plan's
+ * live workflows (Free: 1). One switched on past it (kept from a paid plan) is held, never run.
+ */
+export function liveAllowed(s: State, memberId: string, nowMs: number): Set<string> {
+  const lim = planFor(s, memberId, nowMs).flows;
+  return new Set(graphsOf(s.workflows?.[memberId]).filter(({ g }) => g.on && g.live).slice(0, lim).map(({ g }) => g.id));
+}
+
 /** A test run: the draft (or the live version) on a sample event. Never spends, never sends, writes nothing but the run. */
-export async function testRun(memberId: string, wfId: string, sample: { fields?: G.Fields; company?: string | null } = {}, origin?: string, nowMs = Date.now()): Promise<G.GraphRun> {
+export async function testRun(memberId: string, wfId: string, sample: { fields?: G.Fields; company?: string | null; line?: string | null } = {}, origin?: string, nowMs = Date.now(), screen?: G.GraphVersion | null): Promise<G.GraphRun> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const w = s.workflows?.[memberId];
   const entry = graphsOf(w).find((x) => x.g.id === wfId);
   if (!entry) throw new RunAnswer("That workflow is gone.");
-  const ver = entry.g.draft ?? entry.g.live;
+  // The version on the member's screen, unsaved changes included, when the page sends it: a test runs what they see.
+  const ver = screen ?? entry.g.draft ?? entry.g.live;
   if (!ver) throw new RunAnswer("Add a trigger and a step first.");
   if (w && runsToday(w, wfId, nowMs, true) >= G.V2_LIMITS.testsPerDay) throw new RunAnswer(`That's ${G.V2_LIMITS.testsPerDay} tests today. Try again tomorrow.`);
   const trig = G.triggerOf(ver);
@@ -1757,7 +1811,7 @@ export async function testRun(memberId: string, wfId: string, sample: { fields?:
   const g = T.graph(seed, s);
   const companyId = sample.company ? ([...g.companies.keys()].find((id) => T.pubId(id) === sample.company) ?? null) : null;
   const tr = G.info(trig.type).trigger!;
-  const ev: V2Event = { memberId, key: `test:${newWfId("t")}`, trigger: tr, wf: wfId, at: iso(nowMs), companyId, line: `Test: ${trig.name}`, href: "/?p=alerts", fields: sample.fields, radar: (trig.settings.scope as { kind?: string } | undefined)?.kind === "radar" };
+  const ev: V2Event = { memberId, key: `test:${newWfId("t")}`, trigger: tr, wf: wfId, at: iso(nowMs), companyId, line: sample.line ? oneLineWf(`A sample: ${sample.line}`, WF_LIMITS.line) : `Test: ${trig.name}`, href: "/?p=alerts", fields: sample.fields, radar: (trig.settings.scope as { kind?: string } | undefined)?.kind === "radar" };
   const run = await serial(() => startRun(ev, entry.g, ver, { stored: entry.stored, origin, nowMs, test: true }));
   if (!run) throw new RunAnswer("The test didn't run.");
   return run;
