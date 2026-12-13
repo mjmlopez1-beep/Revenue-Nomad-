@@ -18,7 +18,7 @@ import { CONNECT_MAX, connectSubject } from "./connectCore";
 
 /** Every button that starts joining says this. */
 export const JOIN_WORDS = "Find your way in";
-const FROM = "Merlin is a data exchange for fractional operators, from Revenue Nomad.";
+const FROM = "Merlin is where fractionals refer work to each other and collaborate, from Revenue Nomad.";
 
 function foot(lines: string[], stopUrl?: string, settingsUrl?: string, stopWords = "Don't email me again") {
   const note = footerNote();

@@ -52,12 +52,12 @@ export function connectLimit(stage: ConnectStage): string | null {
 /** The email's subject: who it's from, in their own name. */
 export const connectSubject = (memberName: string) => `${flat(memberName).slice(0, 80) || "A fractional"} would like to refer you fractional business on Merlin`;
 
-/** The note, as the member's own words (the owner's copy, unchanged): "I saw we both work fractional in Marketing. ..." */
+/** The note, as the member's own words (owner copy, Dec 13): "I saw we both work fractional in Marketing. ..." */
 export function connectDraft(first: string, fn: string | null, me: string | null): string {
   const f = fn && fn !== "Other" ? ` in ${fn}` : "";
   return [
     `Hi ${first},`,
-    `I saw we both work fractional${f}. I'm on Merlin, where fractionals share which companies hire and what they pay. Want to compare notes there?`,
+    `I saw we both work fractional${f}. I'm on Merlin, where fractionals refer work to each other and collaborate. Want to connect there?`,
     ...(me ? [me] : []),
   ].join("\n\n");
 }

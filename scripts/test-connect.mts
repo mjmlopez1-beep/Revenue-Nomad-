@@ -270,7 +270,7 @@ async function main() {
   /* ---------- 4. the email ---------- */
   console.log("\n4. The email");
   {
-    const myNote = "Hi Sam,\n\nI saw we both work fractional in RevOps. I'm on Merlin, where fractionals share which companies hire and what they pay. Want to compare notes there?\n\nRobin";
+    const myNote = "Hi Sam,\n\nI saw we both work fractional in RevOps. I'm on Merlin, where fractionals refer work to each other and collaborate. Want to connect there?\n\nRobin";
     const nSam = await note("mem_robin", { who: `r:${sam.id}` });
     check("the preview says why they'd connect: both held seats at Brightloom", nSam?.connect?.reason === "You and Sam both held fractional seats at Brightloom Learning.", nSam?.connect?.reason);
     check("the drafted note names no function Robin doesn't share (Sam is RevOps, Robin Marketing)", !!nSam?.note && nSam.note.startsWith("Hi Sam,") && !/fractional in /.test(nSam.note) && /\n\nRobin$/.test(nSam.note), nSam?.note);
@@ -283,7 +283,7 @@ async function main() {
     check("one email, to the address Merlin holds", mails.length === before + 1 && m?.to === SAM_MAIL, mails.map((x) => x.to));
     check("the subject says who it's from", m?.subject === "Robin Kearney would like to refer you fractional business on Merlin", m?.subject);
     check("from Robin Kearney via Merlin", !!m && /Robin Kearney via Merlin/.test(m.from), m?.from);
-    check("the member's note, word for word", !!m && m.text.includes("Want to compare notes there?") && m.html.includes("Want to compare notes there?"));
+    check("the member's note, word for word", !!m && m.text.includes("Want to connect there?") && m.html.includes("Want to connect there?"));
     check("why they'd connect, in the email too", !!m && m.text.includes("You and Robin both held fractional seats at Brightloom Learning."), m?.text);
     check("one join button, Find your way in", !!m && /Find your way in/.test(m.html) && m.text.includes(`Find your way in: ${BASE}/i/`));
     check("Don't invite me again in the footer, with List-Unsubscribe", !!m && /Don(&#39;|'|’)t invite me again/.test(m.html) && m.text.includes(`${BASE}/api/grow/stop?i=`) && /api\/grow\/stop\?i=/.test(m.headers["List-Unsubscribe"] ?? "") && m.headers["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click", m?.headers);
@@ -393,7 +393,7 @@ async function main() {
     const strings = [...code(ui).matchAll(/"([^"\n]{12,})"|`([^`\n]{12,})`|>([^<>{}\n]{12,})</g)].map((m) => m[1] ?? m[2] ?? m[3]).filter((x) => !/^[\w-]+( [\w-]+)*$/.test(x) || / /.test(x));
     check("the sheet's words: no em dash, no tool words", !strings.some((x) => EM_DASH.test(x) || TOOL_WORDS.test(x)), strings.filter((x) => EM_DASH.test(x) || TOOL_WORDS.test(x)));
     check("the sheet's own words never say we (the note is the member's)", !strings.filter((x) => !/I saw we both/.test(x)).some((x) => WE.test(x)), strings.filter((x) => !/I saw we both/.test(x) && WE.test(x)));
-    check("the owner's note stays as is", C.connectDraft("Abby", "Marketing", "Robin") === "Hi Abby,\n\nI saw we both work fractional in Marketing. I'm on Merlin, where fractionals share which companies hire and what they pay. Want to compare notes there?\n\nRobin");
+    check("the owner's note stays as is", C.connectDraft("Abby", "Marketing", "Robin") === "Hi Abby,\n\nI saw we both work fractional in Marketing. I'm on Merlin, where fractionals refer work to each other and collaborate. Want to connect there?\n\nRobin");
     check("nothing is sent until the member taps: the sheet says so, and opening it sends nothing", /Nothing is sent until you tap\./.test(ui));
     const m = await import("../app/post/fractionalsModel.ts");
     check("the filter reads Not on Merlin", m.FX_CHIPS.find((c) => c.key === "off")?.label === "Not on Merlin");
