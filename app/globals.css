@@ -1207,6 +1207,11 @@ body:has(.m-tabbar) .toasts {
 .empty-state .btn {
   margin-top: 8px;
 }
+/* The Coming soon page (app/post/ComingSoon.tsx) is a whole page: its card fills the width beside the navigation, like every
+   primary page, and its words keep their reading width (no capped, left-aligned page on a wide monitor). */
+.soon-page > .empty-state {
+  max-width: none;
+}
 @media (max-width: 767px) {
   .empty-state.card {
     padding: 20px 16px 24px;
