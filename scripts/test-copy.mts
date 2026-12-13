@@ -218,7 +218,11 @@ check('"2 of 3 proposals left in your trial."', AUc.proposalsLine({ trial: true,
 check("at zero: the month's 15 used, 10 more for $15, or more on the 1st", AUc.proposalsUsedUpWords(DEC3) === "You've used this month's 15 proposals. Add 10 more for $15, or more open on January 1.", AUc.proposalsUsedUpWords(DEC3));
 check('the pack button: "Add 10 proposals for $15"', AUc.PACK_BUTTON === "Add 10 proposals for $15");
 check("the hidden cap's words name no number", AUc.usedUpWords(DEC3) === "Merlin has done a lot of drafting for you this month. More opens on January 1.", AUc.usedUpWords(DEC3));
-check("agent access on Free: a plain refusal", R.AGENT_PLAN === "Agent access is on Pro and Ultra. Move to Pro to connect your assistant.");
+// It names the plans on sale (lib/soon.ts closeHiddenOn): Pro and Ultra, or Pro alone while Ultra is coming soon.
+{
+  const ultraSold = !(await import("../lib/soon")).closeHiddenOn();
+  check(`agent access on Free: a plain refusal (${ultraSold ? "Pro and Ultra" : "Pro, Ultra coming soon"})`, R.AGENT_PLAN === `Agent access is on ${ultraSold ? "Pro and Ultra" : "Pro"}. Move to Pro to connect your assistant.`, R.AGENT_PLAN);
+}
 const D = await import("../lib/documents/emails");
 const inv = D.docInviteEmail({ signer: "Dana Whitfield", member: "Jordan Avery", memberTitle: "", title: "msa", link: "https://example.com/s/x", expiresAt: null });
 check('a document invite reads "sent you a document to sign: MSA"', inv.subject === "Jordan Avery sent you a document to sign: MSA" && /sent you a document to sign: MSA\./.test(inv.text), inv.subject);

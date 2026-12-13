@@ -311,8 +311,11 @@ async function main() {
   check("drafts are skipped in a match", "cases" in r1 && r1.skipped === 0 && dr.id === d1.id);
 
   console.log("\nClose only");
+  // Evidence Bank is Ultra's while Ultra is on sale, Pro's while it is coming soon (lib/soon.ts closeHiddenOn, production's default).
+  const evHidden = (await import("../lib/soon")).closeHiddenOn();
+  const evPrice = evHidden ? "Pro: \\$59 a month" : "Ultra: \\$79 a month";
   const fl = await S.listEvidence(F);
-  check("Free: the list says Close, with the link, and keeps no case or tag", fl.canUse === false && fl.plan === S.CLOSE_EVIDENCE && /Ultra: \$79 a month/.test(fl.plan!) && /p=billing/.test(fl.upgrade ?? "") && fl.cases.length === 0 && fl.tags.tags.length === 0 && fl.kept === 0, fl);
+  check("Free: the list says Close, with the link, and keeps no case or tag", fl.canUse === false && fl.plan === S.CLOSE_EVIDENCE && new RegExp(evPrice).test(fl.plan!) && /p=billing/.test(fl.upgrade ?? "") && fl.cases.length === 0 && fl.tags.tags.length === 0 && fl.kept === 0, fl);
   const gates = await Promise.all([
     refused(S.saveCase(F, { title: "x" })),
     refused(S.draftFromSeat(F, seatJ)),
@@ -329,7 +332,7 @@ async function main() {
   check("Free: the helpers give nothing", S.proofIn(seed, await T.loadState(), fm.id, "c_halcyon").length === 0 && S.cardIn(await T.loadState(), fm.id).length === 0 && (await S.matchCompany(fm.id, "c_halcyon")) === null);
   const fmc = await MC.listEvidenceTool({ member: fm, origin: "https://post.example.com" }, {});
   const fms = await MC.saveEvidenceTool({ member: fm, origin: "https://post.example.com" }, { problem: "x", confirm: true });
-  check("Free in the connector: the plan's words and the link, nothing saved", fmc.can_use === false && /Evidence Bank is on Ultra/.test(String(fmc.plan)) && fms.can_use === false && !(await T.loadState()).evidence?.mem_free);
+  check("Free in the connector: the plan's words and the link, nothing saved", fmc.can_use === false && String(fmc.plan).includes(`Evidence Bank is on ${evHidden ? "Pro" : "Ultra"}`) && fms.can_use === false && !(await T.loadState()).evidence?.mem_free);
   // Jordan's trial ends: his cases are kept, unused, and come back on Close.
   const was = structuredClone((await T.loadState()).billing!.members.mem_jordan);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_jordan = { trialStartedAt: iso(-30 * DAY), trialEndsAt: iso(-DAY) }));

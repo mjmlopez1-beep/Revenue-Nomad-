@@ -103,14 +103,22 @@ const R = await import("../lib/billing/rules");
   const PS = await import("../lib/proposals/store");
   const SM = await import("../lib/documents/smart");
   const was = process.env.RN_CLOSE_HIDDEN;
+  const wasUltra = process.env.RN_ULTRA;
+  // Ultra on sale takes RN_ULTRA=on (lib/soon.ts); production leaves it unset, checked last.
+  process.env.RN_ULTRA = "on";
   delete process.env.RN_CLOSE_HIDDEN;
   check("Close shown: sending names Close and its price", PS.proSend() === PS.PRO_SEND && PS.proSend().includes(`$${R.PRICES.closeMonth}`));
   check("Close shown: placing fields names Close", SM.smartPlan() === SM.SMART_PLAN);
   process.env.RN_CLOSE_HIDDEN = "1";
   check("Close hidden: sending names Pro and Pro's price, never Close", /on Pro: \$59 a month, or \$590 a year\./.test(PS.proSend()) && !/Close|\$79/.test(PS.proSend()), PS.proSend());
   check("Close hidden: placing fields names Pro, never Close", /on Pro: \$59 a month/.test(SM.smartPlan()) && !/Close|\$79/.test(SM.smartPlan()), SM.smartPlan());
+  delete process.env.RN_CLOSE_HIDDEN;
+  delete process.env.RN_ULTRA;
+  check("RN_ULTRA unset (production's default): sending and placing fields name Pro and Pro's price, never Ultra", /on Pro: \$59 a month, or \$590 a year\./.test(PS.proSend()) && /on Pro: \$59 a month/.test(SM.smartPlan()) && !/Close|Ultra|\$79/.test(PS.proSend() + SM.smartPlan()), [PS.proSend(), SM.smartPlan()]);
   if (was === undefined) delete process.env.RN_CLOSE_HIDDEN;
   else process.env.RN_CLOSE_HIDDEN = was;
+  if (wasUltra === undefined) delete process.env.RN_ULTRA;
+  else process.env.RN_ULTRA = wasUltra;
   check("documents and proposals refuse with the plan on show (proSend, smartPlan), not the Close constant", /proSend\(\)/.test(src("lib/documents/store.ts")) && /new ProposalProblem\(proSend\(\)/.test(src("lib/proposals/store.ts")) && /new ProposalProblem\(smartPlan\(\)/.test(src("lib/documents/smart.ts")));
 }
 

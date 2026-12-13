@@ -12,7 +12,8 @@
  */
 import { readFileSync } from "node:fs";
 import { EXTEND_DAYS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL } from "../lib/billing/rules";
-import { CLOSE_ADDS, PLANS, PLAN_ROWS } from "../lib/billing/compare";
+import { CLOSE_ADDS, PLANS, PLAN_ROWS, plansShown, rowsShown } from "../lib/billing/compare";
+import { closeHiddenOn, soonList } from "../lib/soon";
 import { SENDER_DUTY } from "../lib/proposals/types";
 import { MAIN_SCOPES, SCOPE_GMAIL } from "../lib/google/config";
 import { GOOGLE_POLICY_URL, LIMITED_USE } from "../app/privacy/Privacy";
@@ -21,6 +22,10 @@ import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_VERSION, TERMS_VERSION 
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
 const SUPPORT = process.env.SUPPORT_EMAIL || "";
+// The Terms say the plans as the server shows them (lib/soon.ts, the same environment as the server's): Ultra on sale
+// (RN_ULTRA=on) or "Coming soon" with Pro the one paid plan, and Proposals open (RN_PROPOSALS=on) or "Coming soon".
+const ULTRA = !closeHiddenOn();
+const PROPS = !soonList().includes("proposals");
 let passes = 0;
 let failures = 0;
 const check = (name: string, ok: boolean, detail?: unknown) => {
@@ -154,8 +159,14 @@ async function main() {
   // Terms 1.3 (December 3, 2026): agent access is on Pro and Close (none on Free), and Close counts new proposals (15 a month, 3 in a trial, a pack of 10 for $15).
   check("the Terms are 1.3, effective with Privacy 1.5 on December 3, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-03" && LEGAL_EFFECTIVE_WORDS === "December 3, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
   check(
-    "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated",
-    tt.includes("Agent access, connecting your own assistant to Merlin, is not included") && !/requests a day/.test(tt) && tt.includes("15 new proposals drafted by Merlin each calendar month") && tt.includes("A pack adds 10 more for $15"),
+    ULTRA
+      ? "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated"
+      : "Terms 1.3: agent access is not on Free but on Pro, and no Ultra proposal count or pack while Ultra is coming soon",
+    tt.includes("Agent access, connecting your own assistant to Merlin, is not included") &&
+      !/requests a day/.test(tt) &&
+      (ULTRA
+        ? tt.includes("15 new proposals drafted by Merlin each calendar month") && tt.includes("A pack adds 10 more for $15")
+        : tt.includes("Agent access, connecting your own assistant to Merlin, is not included: it is on Pro.") && !tt.includes("new proposals drafted by Merlin each calendar month") && !tt.includes("A pack adds")),
     [...tt.matchAll(/[^.]*(Agent access|requests a day|new proposals)[^.]*\./g)].map((m) => m[0]),
   );
   // Privacy 1.5 (December 2, 2026): backup storage holds data and uploaded files, its copies are kept, a deleted account's files leave it.
@@ -183,32 +194,51 @@ async function main() {
       "Granola on Merlin is off until Revenue Nomad switches it on",
     ].every((x) => tt.includes(x)),
   );
-  check("the Terms' plans say the pipeline row as compare.ts does: You move it, Moves to Won when they sign", tt.includes("Pipeline after a signature: You move it.") && tt.includes("Pipeline after a signature: Moves to Won when they sign.") && !/Moves itself when they sign|moving itself/.test(tt));
+  // Pro's cell is "You move it" while Ultra is on sale; while it is coming soon Pro has Ultra's cell (rowsShown).
+  if (ULTRA) check("the Terms' plans say the pipeline row as compare.ts does: You move it, Moves to Won when they sign", tt.includes("Pipeline after a signature: You move it.") && tt.includes("Pipeline after a signature: Moves to Won when they sign.") && !/Moves itself when they sign|moving itself/.test(tt));
+  else check("Ultra coming soon: the Terms' Pro moves the pipeline to Won when they sign, as compare.ts does", tt.includes("Pipeline after a signature: Moves to Won when they sign.") && !tt.includes("Pipeline after a signature: You move it.") && !/Moves itself when they sign|moving itself/.test(tt));
   check(
-    "the plans' numbers are the billing rules' own",
-    [`$${PRICES.month} a month or $${PRICES.year} a year`, `$${PRICES.closeMonth} a month or $${PRICES.closeYear} a year`, `$${PRICES.topup} for ${TOPUP_CREDITS} credits`, `A ${TRIAL_LABEL} when you finish onboarding`, `${EXTEND_DAYS} days longer`].every((x) => tt.includes(x)),
+    `the plans' numbers are the billing rules' own${ULTRA ? "" : ", with no Ultra price while it is coming soon"}`,
+    [`$${PRICES.month} a month or $${PRICES.year} a year`, ...(ULTRA ? [`$${PRICES.closeMonth} a month or $${PRICES.closeYear} a year`] : []), `$${PRICES.topup} for ${TOPUP_CREDITS} credits`, `A ${TRIAL_LABEL} when you finish onboarding`, `${EXTEND_DAYS} days longer`].every((x) => tt.includes(x)) &&
+      (ULTRA || !tt.includes(`$${PRICES.closeMonth} a month`)),
   );
   // Pro and Close in the Terms are lib/billing/compare.ts's own: each plan's price and line, and its column of every row.
   const planText = (k: "pro" | "close") => {
     const from = tb.indexOf(`data-terms-plan="${k}"`);
-    const to = k === "pro" ? tb.indexOf('data-terms-plan="close"') : tb.indexOf("Top-up", from);
+    // Pro runs to Ultra's plan, or to the top-up while Ultra is coming soon and not listed.
+    const closeAt = tb.indexOf('data-terms-plan="close"');
+    const to = k === "pro" && closeAt >= 0 ? closeAt : tb.indexOf("Top-up", from);
     return from < 0 || to < 0 ? "" : textOf(tb.slice(from, to));
   };
   const [proT, closeT] = [planText("pro"), planText("close")];
+  // The plans and rows as shown (compare.ts plansShown, rowsShown): PLANS and PLAN_ROWS while Ultra is on sale and Proposals open.
+  const shownPlans = plansShown();
+  const shownRows = rowsShown(PLAN_ROWS);
   check(
-    "Terms and lib/billing/compare.ts agree: Pro's and Close's names, prices, lines and every row",
-    (["pro", "close"] as const).every((k) => {
-      const p = PLANS.find((x) => x.key === k)!;
+    `Terms and lib/billing/compare.ts agree: ${ULTRA ? "Pro's and Ultra's" : "Pro's (Ultra coming soon, not listed)"} names, prices, lines and every row as shown`,
+    (ULTRA ? (["pro", "close"] as const) : (["pro"] as const)).every((k) => {
+      const i = shownPlans.findIndex((x) => x.key === k);
+      const p = shownPlans[i];
       const t = k === "pro" ? proT : closeT;
-      return t.includes(p.name) && t.includes(`$${p.month} a month or $${p.year} a year. ${p.line}`) && PLAN_ROWS.every((r) => t.includes(`${r[0]}: ${r[k === "pro" ? 2 : 3]}.`));
-    }),
+      return !!p && t.includes(p.name) && t.includes(`$${p.month} a month or $${p.year} a year. ${p.line}`) && shownRows.every((r) => t.includes(`${r[0]}: ${r[i + 1]}.`));
+    }) &&
+      (ULTRA ? PROPS ? JSON.stringify(shownPlans) === JSON.stringify(PLANS) : true : !tb.includes('data-terms-plan="close"')),
     [proT.slice(0, 400), closeT.slice(0, 400)],
   );
-  check(
-    "Pro can't send for signature in the Terms; Close can",
-    proT.includes(`${PRO_LEAVES_OUT_SAY} are not on ${TIER_NAME.pro}`) && /^Sending for signature/.test(PRO_LEAVES_OUT_SAY) && !/sending proposals for signature/i.test(proT) && CLOSE_ADDS.every(([what]) => closeT.includes(what.toLowerCase())) && closeT.includes("send and get signed"),
-    proT,
-  );
+  if (ULTRA && PROPS)
+    check(
+      "Pro can't send for signature in the Terms; Close can",
+      proT.includes(`${PRO_LEAVES_OUT_SAY} are not on ${TIER_NAME.pro}`) && /^Sending for signature/.test(PRO_LEAVES_OUT_SAY) && !/sending proposals for signature/i.test(proT) && CLOSE_ADDS.every(([what]) => closeT.includes(what.toLowerCase())) && closeT.includes("send and get signed"),
+      proT,
+    );
+  else if (ULTRA)
+    check("Proposals coming soon: Pro can't send contracts for signature in the Terms; Ultra can, and no proposal is sold", proT.includes(`are not on ${TIER_NAME.pro}`) && /sending your contracts for signature/i.test(proT) && closeT.includes("Contracts and e-signature: Send your own contracts for e-signature, unlimited.") && closeT.includes("Proposals: Coming soon."), proT);
+  else
+    check(
+      "Ultra coming soon: Pro sends your own contracts for e-signature in the Terms, nothing is said to be Ultra's alone, and the proposals' features Pro has name Pro",
+      proT.includes("Contracts and e-signature: Send your own contracts for e-signature, unlimited.") && !proT.includes(`are not on ${TIER_NAME.pro}`) && !/On Ultra you (can|can also)/.test(tt) && tt.includes("On Pro you can give your client up to three options"),
+      proT,
+    );
   check("the sender's duty, word for word from the proposals", tt.includes(SENDER_DUTY));
   check("signing links' days match the server's", /export const SIGN_DAYS = (\d+);/.exec(src("lib/proposals/store.ts"))?.[1] === String(SIGN_LINK_DAYS) && tt.includes(`Signing links work for ${SIGN_LINK_DAYS} days`));
   check("contributions, acceptable use, as is, the connector, cancellation, liability", ["give Revenue Nomad a worldwide", "scrape", "resell", "harass", "anti-spam", "A likely email is a guess", "The connector and your AI assistant", "You can cancel at any time", "Limitation of liability"].every((x) => tt.includes(x)));

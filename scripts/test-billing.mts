@@ -455,7 +455,9 @@ async function main() {
     };
     const cyCredits = (await meOf(CY)).credits;
     const free = await callAs(CY, "my_account");
-    check("agent access on Free: refused with the plain words and the upgrade link, no credits used", free.isError && free.text.includes("Agent access is on Pro and Ultra. Move to Pro to connect your assistant.") && free.text.includes("/?p=billing&plans=1&from=agent") && (await meOf(CY)).credits === cyCredits, free.text);
+    // The plans it names are the ones on sale (lib/soon.ts closeHiddenOn): Pro and Ultra, or Pro alone while Ultra is coming soon.
+    const agentWords = `Agent access is on ${(await import("../lib/soon.ts")).closeHiddenOn() ? "Pro" : "Pro and Ultra"}. Move to Pro to connect your assistant.`;
+    check(`agent access on Free: refused with the plain words ("${agentWords}") and the upgrade link, no credits used`, free.isError && free.text.includes(agentWords) && free.text.includes("/?p=billing&plans=1&from=agent") && (await meOf(CY)).credits === cyCredits, free.text);
     const free2 = await callAs(CY, "search_companies");
     check("  every tool, the same refusal", free2.isError && free2.text.includes(R.AGENT_PLAN), free2.text);
     const trialCall = await callAs(BO, "my_account");
@@ -691,6 +693,34 @@ async function main() {
   check("the first paid invoice: 100 credits, Pro to the year's end, the wait over", fp.status === 200 && (await meOf(BO)).credits === boCredits0 + 100 && boPaid.name === "pro" && !boPaid.proStartsAt && Math.floor(Date.parse(boPaid.proUntil!) / 1000) === boEndS + 365 * 86_400, { fp, boPaid });
 
   /* ---------- Close ---------- */
+  // Ultra and the proposal builder as the server's flags have them (lib/soon.ts): with either off, what that means is
+  // checked here first. From here to the start-up warning the suite then checks them as built (both on), and puts the
+  // flags back after, so every pass checks both values.
+  const So = await import("../lib/soon.ts");
+  const flagsWere = { u: process.env.RN_ULTRA, p: process.env.RN_PROPOSALS, h: process.env.RN_CLOSE_HIDDEN };
+  {
+    const N = Date.now();
+    const proRec = { proUntil: iso(N + 20 * DAY), paidSince: iso(N - 10 * DAY), tier: "pro" as const };
+    if (So.closeHiddenOn()) {
+      console.log("\nUltra coming soon (RN_ULTRA off, as production runs): Pro has every Ultra gate that works today, and Ultra can't be bought");
+      check("plain Pro opens Ultra's gates (canClose), on the Pro tier", R.canClose(proRec, N) && R.tierNow(proRec, N) === "pro");
+      check("Free stays closed, and the trial open", !R.canClose(undefined, N) && R.canClose(R.startTrial(undefined, N)!, N));
+      const no = await server.billingAction(CY, "checkout", { interval: "month", tier: "close" }, "https://post.example.com").then(() => "", (e: Error) => e.message);
+      check("checkout for Ultra is refused, pointing to Pro", no === server.CLOSE_HIDDEN && /Pro has everything that is open today/.test(no), no);
+      const pro = await server.billingAction(CY, "checkout", { interval: "month", tier: "pro" }, "https://post.example.com").then((r) => r.url ?? "", (e: Error) => `ERR ${e.message}`);
+      check("and checkout for Pro opens", /^https:\/\/checkout\.stripe\.test\//.test(pro), pro);
+    }
+    if (So.soonList().includes("proposals")) {
+      console.log("\nProposals coming soon (RN_PROPOSALS off, as production runs): the proposal pack isn't sold");
+      const no = await server.billingAction(AL, "aipack", {}, "https://post.example.com").then(() => "", (e: Error) => e.message);
+      check("the trial: the pack is refused in plain words, not sent to Ultra", no === server.AI_PACK_SOON, no);
+    }
+  }
+  process.env.RN_ULTRA = "on";
+  process.env.RN_PROPOSALS = "on";
+  delete process.env.RN_CLOSE_HIDDEN;
+  R.showPlans({ closeHidden: false, soon: [] });
+
   console.log("\nClose: the tier, its checkout, events, upgrade and downgrade, the one gate");
   {
     const N = Date.now();
@@ -1109,6 +1139,13 @@ async function main() {
     const signed = t.wonCompanyIds({ pipeline: {}, billing: st1.billing, proposals: [{ memberId: "mem_di", companyId: "c_x", sends: [{ signed: { at: wonAt } }] }] as never, documents: [{ memberId: "mem_di", companyId: "c_y", completed: { at: wonAt } }, { memberId: "mem_di", companyId: "c_z", saved: { at: wonAt, uses: 0 }, completed: { at: wonAt } }] as never }, "mem_di");
     check("  a signed proposal or a completed contract counts; a saved contract doesn't", signed.has("c_x") && signed.has("c_y") && !signed.has("c_z"));
   }
+
+  // The flags back as the server has them.
+  for (const [k, v] of [["RN_ULTRA", flagsWere.u], ["RN_PROPOSALS", flagsWere.p], ["RN_CLOSE_HIDDEN", flagsWere.h]] as const) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  R.showPlans({ closeHidden: So.closeHiddenOn(), soon: So.soonList() });
 
   console.log("\n[fix4] The start-up warning when billing is on and Stripe is half set up");
   {

@@ -99,6 +99,8 @@ const v2 = (on: boolean) => (on ? (process.env.RN_WORKFLOWS_V2 = "1") : delete p
 async function main() {
   const t = await import("../lib/table");
   const W = await import("../lib/workflows");
+  // Proposals is coming soon unless RN_PROPOSALS=on (lib/soon.ts, production's default): proposal triggers fire nothing and proposal steps are skipped as Coming soon, in both engines.
+  const PROPS_ON = (await import("../lib/soon")).proposalsOn();
   const WT = await import("../lib/workflows/types");
   const G = await import("../lib/workflows/graph");
   const GR = await import("../lib/workflows/graphRun");
@@ -258,7 +260,7 @@ async function main() {
     };
   };
   const normRun = (r: import("../lib/workflows/types").WfRun | undefined) =>
-    r && { line: r.line, href: r.href, company: r.company ?? null, steps: r.steps, estimate: r.estimate, spent: r.spent, ask: r.ask ? { credits: r.ask.credits, answer: r.ask.answer ?? null } : null, built: r.built ? Object.keys(r.built).sort() : null };
+    r && { line: r.line, href: r.href, company: r.company ?? null, steps: r.steps, estimate: r.estimate, spent: r.spent, ask: r.ask ? { credits: r.ask.credits, answer: r.ask.answer ?? null } : null, built: r.built && Object.keys(r.built).length ? Object.keys(r.built).sort() : null /* nothing built reads as none, whichever engine */ };
   let i = 0;
   for (const r of WT.RECIPES) {
     i++;
@@ -280,10 +282,12 @@ async function main() {
     const rb = b!.runs.find((x) => x.wf.startsWith(`wf_eq${String(i).padStart(2, "0")}`));
     const gb = b!.graphRuns?.find((x) => x.id === rb?.id);
     const [ea, eb] = [await sideEffects("mem_a"), await sideEffects("mem_b")];
-    check(`recipe ${r.key}: the same run record (steps, notes, credits, estimate, spent)`, !!ra && !!rb && JSON.stringify(normRun(ra)) === JSON.stringify(normRun(rb)), { a: normRun(ra), b: normRun(rb) });
+    const firesNothing = !PROPS_ON && (r.trigger === "signed" || r.trigger === "opened");
+    if (firesNothing) check(`recipe ${r.key}: Proposals coming soon, so neither engine runs a proposal trigger`, !ra && !rb && !gb, { a: normRun(ra), b: normRun(rb) });
+    else check(`recipe ${r.key}: the same run record (steps, notes, credits, estimate, spent)`, !!ra && !!rb && JSON.stringify(normRun(ra)) === JSON.stringify(normRun(rb)), { a: normRun(ra), b: normRun(rb) });
     const diff = Object.keys(ea).filter((k) => JSON.stringify(ea[k as keyof typeof ea]) !== JSON.stringify(eb[k as keyof typeof eb]));
     check(`recipe ${r.key}: the same effects (credits, drafts, reminders, pipeline, bell, proposals, email)`, !diff.length, Object.fromEntries(diff.map((k) => [k, { a: ea[k as keyof typeof ea], b: eb[k as keyof typeof eb] }])));
-    check(`recipe ${r.key}: v2 kept a run of its own, per node`, !!gb && gb.mirror === true && gb.nodes.length >= r.steps.length + 1 && gb.estimate === rb!.estimate && gb.spent === rb!.spent, gb);
+    if (!firesNothing) check(`recipe ${r.key}: v2 kept a run of its own, per node`, !!gb && gb.mirror === true && gb.nodes.length >= r.steps.length + 1 && gb.estimate === rb!.estimate && gb.spent === rb!.spent, gb);
   }
   const allRuns = JSON.stringify((await wfOf("mem_b"))!.graphRuns);
   check("no run record holds the transcript", !allRuns.includes(UNIQUE) && !allRuns.includes("I'll send you a proposal"));
@@ -551,7 +555,11 @@ async function main() {
   check("…a schedule and a notify step", dsc2.version.nodes[0].type === "trig.schedule" && dsc2.version.nodes[0].settings.weekday === 1 && dsc2.version.nodes[0].settings.hourUtc === 9 && dsc2.version.nodes.some((x) => x.type === "notify.slack"));
   const before2 = (await wfOf("mem_c"))!.graphs!.length;
   const apiD = await route("POST", { op: "describe", text: "After a sales call, draft the proposal and the follow-up email" });
-  check("the API answers a draft by Merlin's rules (AI off), and saves nothing live", apiD.status === 200 && apiD.j.via === "rules" && (apiD.j.check as { ok: boolean }).ok && (await wfOf("mem_c"))!.graphs!.length === before2, apiD.j);
+  if (PROPS_ON) check("the API answers a draft by Merlin's rules (AI off), and saves nothing live", apiD.status === 200 && apiD.j.via === "rules" && (apiD.j.check as { ok: boolean }).ok && (await wfOf("mem_c"))!.graphs!.length === before2, apiD.j);
+  else {
+    const chk = apiD.j.check as { ok: boolean; problems: string[]; holds: Record<string, string> };
+    check("the API answers a draft by Merlin's rules (AI off), its proposal step held as Coming soon, and saves nothing live", apiD.status === 200 && apiD.j.via === "rules" && !chk.ok && chk.problems.some((x) => /coming soon/.test(x)) && Object.values(chk.holds).includes("Coming soon") && (await wfOf("mem_c"))!.graphs!.length === before2, apiD.j);
+  }
 
   /* ---------- versions ---------- */
   console.log("\nDraft and live");

@@ -219,7 +219,9 @@ async function firstSession(t: typeof import("../lib/table"), radar: typeof impo
   check("some used today: how many are left", m.trialCardLine(21, { left: 39, of: 40 }, 0) === "Identify up to 40 target companies a day. 39 left today.", m.trialCardLine(21, { left: 39, of: 40 }, 0));
   check("with no counts it leaves them out, and never says credits", m.trialCardLine(20, null, 0) === "Identify up to 40 target companies a day." && m.trialCardLine(9, null, 0) === "9 days left. Identify up to 40 target companies a day." && ![m.trialCardLine(20, null, 0), m.trialCardLine(21, { left: 3, of: 40 }, 5)].some((x) => /credit|Pro opens everything|open today/i.test(x)), m.trialCardLine(20, null, 0));
   check("today's used: it says so, not 0 left", /You have identified today's 40\. 40 more tomorrow\.$/.test(m.trialCardLine(20, { left: 0, of: 40 })), m.trialCardLine(20, { left: 0, of: 40 }));
-  check("the phone's trial pill", m.trialPillWords({ name: "trial", trialDaysLeft: 18 }) === "Ultra trial · 18 days left" && m.trialPillWords({ name: "trial", trialDaysLeft: 1 }) === "Ultra trial · last day");
+  // The trial is named after the top plan on sale (lib/soon.ts closeHiddenOn): the Ultra trial, or the Pro trial while Ultra is coming soon.
+  const trialName = (await import("../lib/soon")).closeHiddenOn() ? "Pro trial" : "Ultra trial";
+  check(`the phone's trial pill (${trialName})`, m.trialPillWords({ name: "trial", trialDaysLeft: 18 }) === `${trialName} · 18 days left` && m.trialPillWords({ name: "trial", trialDaysLeft: 1 }) === `${trialName} · last day`, m.trialPillWords({ name: "trial", trialDaysLeft: 18 }));
   check("no pill off the trial", m.trialPillWords({ name: "free", trialDaysLeft: null }) === null && m.trialPillWords({ name: "pro", trialDaysLeft: null }) === null && m.trialPillWords(undefined) === null);
 
   // "Show you in the Fractionals directory?" waits for a first unlock or a second visit.

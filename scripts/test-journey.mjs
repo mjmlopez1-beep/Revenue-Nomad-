@@ -93,6 +93,8 @@ if (process.argv[2] === "--state") {
  * The run
  * ===================================================================================== */
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/$/, "");
+// The server runs with the same switches as this script (scripts/test-all.sh): Proposals is on only with RN_PROPOSALS=on (lib/soon.ts).
+const PROPOSALS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_PROPOSALS ?? "").trim());
 const MOCK_PORT = Number(process.env.JOURNEY_MOCK || 4650);
 const MOCKB = `http://127.0.0.1:${MOCK_PORT}`;
 const SEED_FILE = process.env.SEED_FILE;
@@ -652,6 +654,23 @@ async function journeyD() {
   deals = await dealAt(who, K);
   check("the deal is worth $9,000 a month", deals[0]?.value === 9000 && deals[0]?.monthly === 9000, { v: v.json?.message ?? v.json?.error, d: deals[0] });
 
+  // Proposals is coming soon unless RN_PROPOSALS=on (lib/soon.ts, production's default): the deal offers the member's own
+  // contract instead, and Proposals refuses, saying so. With RN_PROPOSALS=on the proposal flow below runs to Won.
+  if (!PROPOSALS_ON) {
+    await page.goto(`${BASE}/?p=pipeline`);
+    await settle(page);
+    await page.waitForTimeout(1500);
+    await page.getByText(seedCo(K).fields.name).first().click().catch(() => null);
+    await page.waitForTimeout(1500);
+    await evidence(page, "deal drawer, proposals coming soon");
+    const offersContract = (await page.getByRole("button", { name: /Send your contract/ }).filter({ visible: true }).count()) + (await page.getByRole("link", { name: /Send your contract/ }).filter({ visible: true }).count());
+    const offersProposal = await page.getByRole("button", { name: /Start a proposal/ }).filter({ visible: true }).count();
+    check("Proposals coming soon: the deal offers Send your contract, never Start a proposal", offersContract > 0 && offersProposal === 0, { offersContract, offersProposal });
+    const q = await P(who, { op: "quick", companyId: co(K).id });
+    check("  and Proposals refuses a new proposal, saying it is coming soon", q.status === 403 && /Proposals is coming soon/.test(q.json?.error ?? ""), { status: q.status, error: q.json?.error });
+    await ctx.close();
+    return;
+  }
   // A proposal from the deal, as the app starts it: the deal's Start a proposal, then the company on Proposals.
   const before = ((await req("GET", "/api/proposals", { as: who })).json?.proposals ?? []).length;
   let prId = null;
@@ -1071,6 +1090,11 @@ async function journeyP() {
   const transcript = "Cleo: Thanks for the time.\nSawyer Callowayqa: Our forecast is a guess every month and deals stall after the first call.\nSawyer Callowayqa: Two days a week could work. I sign this myself.\nCleo: I'd scope it at $9,000 a month.";
   const qc = await P("close", { op: "quick", companyId: co(7).id, transcript });
   const qp = qc.json?.proposal;
+  if (!PROPOSALS_ON) {
+    // Production's default (lib/soon.ts): Proposals is coming soon, so the call makes no proposal, and the member is told so.
+    check("Proposals coming soon: a pasted call makes no proposal, and says Proposals is coming soon", qc.status === 403 && /Proposals is coming soon/.test(qc.json?.error ?? "") && !qp, { status: qc.status, error: qc.json?.error });
+    return;
+  }
   check("a proposal from a pasted call opens for the right company", qc.status === 200 && qp?.company?.id === co(7).id, qc.json?.error ?? qp?.company);
   check("…with the evidence record as its proof", /Rebuilt the forecast|forecast within 5%/i.test(JSON.stringify(qp ?? {})), Object.keys(qp?.fields ?? {}).filter((k) => /case|proof/i.test(k)));
   check("…and the fee said on the call ($9,000)", /9,000/.test(qp?.fields?.["pricing.monthlyFee"] ?? ""), qp?.fields?.["pricing.monthlyFee"] ?? null);

@@ -173,6 +173,8 @@ const TRANSCRIPT = `WEBVTT
 const SECRET_LINE = "Between us, the sales director is delicate about this.";
 
 async function main() {
+  const ULTRA_HIDDEN = (await import("../lib/soon")).closeHiddenOn();
+  const SEND_TOP = ULTRA_HIDDEN ? "Pro" : "Ultra";
   const T = await import("../lib/table");
   const L = await import("../lib/proposals/library");
   const X = await import("../lib/proposals/extract");
@@ -344,7 +346,8 @@ async function main() {
   check("  the kit refuses too", (await refused(import("../lib/proposals/kit").then((K0) => K0.proposalKit(FRE, { templateId: fredMine.id })))) === S.CLOSE_BUILD);
   check("  his template is not deleted: it is still stored", (await T.loadState()).myTemplates?.mem_fre?.some((t) => t.id === fredMine.id) === true);
   const fsend = await S.sendProposal(FRE, fp.id, { signer: { name: "Rhea Wren", email: "rhea@wrenfield.example" } }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
-  check("Free: sending is Ultra's, said plainly with the price, with the upgrade link", !!fsend && fsend.status === 403 && /Sending for signature is on Ultra: \$79 a month, or \$790 a year/.test(fsend.message) && /p=billing/.test(fsend.upgrade ?? ""), fsend?.message);
+  // Sending is Ultra's while Ultra is on sale, Pro's while it is coming soon (lib/soon.ts closeHiddenOn, production's default).
+  check(`Free: sending is ${SEND_TOP}'s, said plainly with the price, with the upgrade link`, !!fsend && fsend.status === 403 && fsend.message === (ULTRA_HIDDEN ? "Sending for signature is on Pro: $59 a month, or $590 a year." : "Sending for signature is on Ultra: $79 a month, or $790 a year.") && /p=billing/.test(fsend.upgrade ?? ""), fsend?.message);
   check("Trial: every template and sending", (await S.listProposals(PAT, BASE)).canSend && (await S.listProposals(PAT, BASE)).templatesOpen.length === 7);
 
   /* ================= privacy ================= */
@@ -641,7 +644,7 @@ async function main() {
   const fredPid = (await S.listProposals(FRE, BASE)).proposals[0].id;
   check("  an edit to the one from his trial refused too", (await refused(C.createOrUpdateProposal(fctx, { proposal_id: fredPid, title: "New title" })))?.startsWith(S.CLOSE_BUILD) === true);
   check("  from his own template neither", (await refused(C.createOrUpdateProposal(fctx, { template_id: (await S.listProposals(FRE, BASE)).templates.find((t) => t.mine)!.id, company_name: "X" })))?.includes("Ultra") === true);
-  check("Free through Claude: sending is Ultra's", /Sending for signature is on Ultra/.test((await refused(C.sendForSignature(fctx, { proposal_id: fredPid, signer_name: "Rhea Wren", signer_email: "rhea@wrenfield.example", confirm: true }))) ?? ""));
+  check(`Free through Claude: sending is ${SEND_TOP}'s`, new RegExp(`Sending for signature is on ${SEND_TOP}`).test((await refused(C.sendForSignature(fctx, { proposal_id: fredPid, signer_name: "Rhea Wren", signer_email: "rhea@wrenfield.example", confirm: true }))) ?? ""));
 
   /* ================= the pipeline, on its own ================= */
   console.log("\nthe pipeline hook, on its own");
@@ -875,7 +878,8 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_oth = { ...othWas, trialEndsAt: new Date(Date.now() - DAY).toISOString(), proUntil, tier: "pro" } as typeof othWas));
   const plainPro = await refused(D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: true }, BASE));
   const ppView = await T.buildView(OTH);
-  check("plain Pro: drafting with Merlin is Ultra's, and no proposal count", plainPro === D.AI_PLAN && /Ultra/.test(D.AI_PLAN) && (await S.listProposals(OTH, BASE)).ai === "plan" && ppView.me?.plan?.name === "pro" && !ppView.me.plan.ai && !(await S.listProposals(OTH, BASE)).proposalsLeft, plainPro);
+  if (ULTRA_HIDDEN) check("plain Pro while Ultra is coming soon: Pro is the top plan, so drafting with Merlin is open, with the month's proposals", plainPro === null && ppView.me?.plan?.name === "pro" && ppView.me.plan.canClose && (await S.listProposals(OTH, BASE)).ai !== "plan", [plainPro, (await S.listProposals(OTH, BASE)).ai]);
+  else check("plain Pro: drafting with Merlin is Ultra's, and no proposal count", plainPro === D.AI_PLAN && /Ultra/.test(D.AI_PLAN) && (await S.listProposals(OTH, BASE)).ai === "plan" && ppView.me?.plan?.name === "pro" && !ppView.me.plan.ai && !(await S.listProposals(OTH, BASE)).proposalsLeft, plainPro);
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_oth = { ...st.billing!.members.mem_oth, tier: "close" } as typeof othWas));
   const pcView = await T.buildView(OTH);
   check("Close: 15 new proposals a month, the count and the pack", (await S.listProposals(OTH, BASE)).ai === "on" && pcView.me?.plan?.ai?.of === 15 && pcView.me.plan.ai.trial === false && pcView.me.plan.ai.canAddPack === true && pcView.me.plan.ai.resetsOn !== null);

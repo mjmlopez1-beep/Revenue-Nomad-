@@ -132,7 +132,9 @@ async function main() {
 
   /* ---------- 1. the 14-day trial ---------- */
   console.log("\nThe trial is 14 days");
-  check("TRIAL_DAYS is 14, and the label says it", R.TRIAL_DAYS === 14 && R.TRIAL_LABEL === "14-day Ultra trial");
+  // Named after the top plan on sale as the server starts (lib/soon.ts closeHiddenOn): the Ultra trial, or the Pro trial while Ultra is coming soon.
+  const trialAtStart = So.closeHiddenOn() ? "14-day Pro trial" : "14-day Ultra trial";
+  check(`TRIAL_DAYS is 14, and the label says it ("${trialAtStart}")`, R.TRIAL_DAYS === 14 && R.TRIAL_LABEL === trialAtStart, R.TRIAL_LABEL);
   const tr = R.startTrial(undefined, now)!;
   check("a new trial ends 14 days after it starts", Date.parse(tr.trialEndsAt!) - now === 14 * DAY);
   const running = { trialStartedAt: new Date(now - 5 * DAY).toISOString(), trialEndsAt: new Date(now + 16 * DAY).toISOString() };
@@ -166,7 +168,9 @@ async function main() {
   check("the Coming soon page says what is kept: \"Your 3 proposals are kept\", one case, nothing when none", So.SOON_PAGE.proposals.kept(3)!.startsWith("Your 3 proposals are kept.") && So.SOON_PAGE.evidence.kept(1)!.startsWith("Your case is kept.") && So.SOON_PAGE.proposals.kept(0) === null);
   check("its words make no promise and use no em dash", !/tell you|\u2014/.test(Object.values(So.SOON_PAGE).map((x) => x.does).join(" ") + So.SOON_ON_WAY + So.SOON_CONTRACTS));
   process.env.RN_SOON = "";
-  check("RN_SOON unset: nothing is soon", So.soonList().length === 0 && !So.soonFor("evidence", "pia.prosper@example.com"));
+  // Proposals is soon unless RN_PROPOSALS=on (lib/soon.ts proposalsOn), whatever RN_SOON says; Evidence Bank only by RN_SOON.
+  if (So.proposalsOn()) check("RN_SOON unset, RN_PROPOSALS on: nothing is soon", So.soonList().length === 0 && !So.soonFor("evidence", "pia.prosper@example.com"));
+  else check("RN_SOON unset, RN_PROPOSALS off (production's default): only Proposals is soon", JSON.stringify(So.soonList()) === JSON.stringify(["proposals"]) && So.soonFor("proposals", "pia.prosper@example.com") && !So.soonFor("evidence", "pia.prosper@example.com"), So.soonList());
   {
     // The code defaults (owner decision 2026-12-12): with RN_PROPOSALS and RN_ULTRA unset, Proposals are
     // coming soon and Ultra is not on sale, for everyone, admins included. RN_ULTRA=on and RN_CLOSE_HIDDEN=1 still hides it.

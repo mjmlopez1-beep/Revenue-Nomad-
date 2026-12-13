@@ -221,6 +221,9 @@ const BR = await import("../lib/proposals/p3/brand.ts");
 const CL = await import("../lib/proposals/p3/client.ts");
 const RU = await import("../lib/proposals/p3/rules.ts");
 const FL = await import("../lib/proposals/p3/flag.ts");
+// Proposals is coming soon unless RN_PROPOSALS=on (lib/soon.ts, production's default): the route then refuses every member with 403 before it reads RN_PROPOSALS3.
+const SOON = await import("../lib/soon.ts");
+const PROPS_ON = SOON.proposalsOn();
 const P3 = await import("../lib/proposals/p3/server.ts");
 const C2 = await import("../lib/documents/contracts2.ts");
 const { NextRequest } = await import("next/server");
@@ -293,7 +296,8 @@ console.log("3. RN_PROPOSALS3 unset: nothing changes");
   const v = await S.listProposals(JOR, O);
   check("Proposals' view has no v3", !("v3" in v));
   const r = await ROUTE3.GET(new NextRequest(`${O}/api/proposals3?id=x`, { headers: { cookie: `rn_table=${JOR}` } }));
-  check("the route answers 404", r.status === 404);
+  if (PROPS_ON) check("the route answers 404", r.status === 404);
+  else check("Proposals coming soon: the route answers 403, Proposals is coming soon", r.status === 403 && (await r.json()).error === SOON.soonRefusal("proposals"));
   check("start3 refuses", /^404/.test((await refused(P3.start3(JOR, { text: CALL, companyName: "Northwind Analytics" }, O))) ?? ""));
   const before = aiCalls;
   check("  and nothing went to the AI", aiCalls === before);
@@ -896,11 +900,20 @@ console.log("15. Block looks, the library, templates, the list, duplicate, archi
   check("a saved template or block is removed from the library", lib.templates.length === 0 && lib.blocks.length === 1);
   check("the sealed copy's plain sections drop the editor's marks", P3.plainOf("- **Weeks 1 to 4**: *listen* and [map](https://example.com/x)\n## Then") === "- Weeks 1 to 4: listen and map (https://example.com/x)\nThen");
   const post = (body: unknown, tok = JOR) => ROUTE3.POST(new NextRequest("https://post.example.com/api/proposals3", { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${tok}` }, body: JSON.stringify(body) }));
+  if (!PROPS_ON) {
+    const soonR = await post({ op: "list" });
+    check("Proposals coming soon: the route refuses list with 403, Proposals is coming soon", soonR.status === 403 && (await soonR.json()).error === SOON.soonRefusal("proposals"));
+  }
+  // The route as it works once Proposals is on.
+  const propsWas = process.env.RN_PROPOSALS;
+  process.env.RN_PROPOSALS = "on";
   const lr = await post({ op: "list" });
   check("the route answers list for the signed-in member", lr.status === 200 && Array.isArray((await lr.json()).rows));
   process.env.RN_PROPOSALS3 = "";
   check("with the switch off, the new operations refuse like the rest", (await post({ op: "list" })).status === 404 && /^404/.test((await refused(P3.list3(JOR))) ?? "") && /^404/.test((await refused(P3.blank3(JOR, { companyName: "X" }, O))) ?? "") && /^404/.test((await refused(P3.library3(JOR))) ?? ""));
   process.env.RN_PROPOSALS3 = "1";
+  if (propsWas === undefined) delete process.env.RN_PROPOSALS;
+  else process.env.RN_PROPOSALS = propsWas;
 }
 
 // Phase 2: the signer's panel saves what was typed when focus leaves it, and warns before the page is left with it unsaved.

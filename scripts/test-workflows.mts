@@ -187,6 +187,16 @@ async function main() {
   const f1 = (await act(F, { type: "workflow.save", trigger: "seat", scope: { kind: "list", list: "al_free0001" }, steps: [{ key: "tell" }, { key: "remind", days: 3 }] })) as { workflows?: { on: boolean; flows: unknown[] } };
   check("Free: one workflow of free steps saves, on", f1.workflows?.on === true && f1.workflows.flows.length === 1);
   check("Free: a second workflow is refused", /one workflow/.test(await refused(act(F, { type: "workflow.save", trigger: "leader", scope: { kind: "list", list: "al_free0001" }, steps: [{ key: "tell" }] }))));
+  // Production's defaults (lib/soon.ts): Proposals coming soon, so a proposal trigger is refused for every plan, saying so; Ultra coming soon.
+  // The gates as built are checked after with both switches on.
+  const So = await import("../lib/soon");
+  if (!So.proposalsOn()) {
+    const signedFlow = { type: "workflow.save", trigger: "signed", scope: { kind: "proposals" }, steps: [{ key: "remind", days: 7 }] } as const;
+    check("Proposals coming soon: a proposal trigger is refused on Pro and on Ultra, saying it is coming soon", /coming soon/.test(await refused(act(J, signedFlow))) && /coming soon/.test(await refused(act(C, signedFlow))));
+  }
+  process.env.RN_ULTRA = "on";
+  process.env.RN_PROPOSALS = "on";
+  delete process.env.RN_CLOSE_HIDDEN;
   check("Pro: a proposal trigger is part of Ultra", /part of Ultra/.test(await refused(act(J, { type: "workflow.save", trigger: "signed", scope: { kind: "proposals" }, steps: [{ key: "remind", days: 7 }] }))));
   check("a list that isn't theirs is refused", /isn't one of yours/.test(await refused(act(J, { type: "workflow.save", trigger: "seat", scope: { kind: "list", list: "al_free0001" }, steps: [{ key: "tell" }] }))));
   const cv = (await act(C, { type: "workflow.save", trigger: "signed", scope: { kind: "proposals" }, steps: [{ key: "evidence" }, { key: "remind", days: 7 }] })) as { workflows?: { flows: { id: string }[] } };

@@ -215,6 +215,53 @@ async function main() {
     }
   };
 
+  /* ---------- 0. the flags production runs with (lib/soon.ts: RN_ULTRA and RN_PROPOSALS unset) ---------- */
+  // Production sets neither switch: Ultra is coming soon (the trial is named after Pro, Pro holds what works today) and
+  // Proposals is coming soon. Checked here with the flags this run was given; the sections after it are written for Ultra
+  // and Proposals on sale, so they turn both on for the rest of the run (CI runs this suite with both settings).
+  const So = await import("../lib/soon");
+  const ultraSold = !So.closeHiddenOn();
+  const propsOn = So.proposalsOn();
+  console.log(`\n0. As started: Ultra ${ultraSold ? "on sale" : "coming soon"}, Proposals ${propsOn ? "on" : "coming soon"}`);
+  {
+    const B0 = await import("../app/post/Billing");
+    const { TopBar } = await import("../app/post/TopBar");
+    const { TrialEnded } = await import("../app/post/Today");
+    const Pricing0 = (await import("../app/landing/Pricing")).default;
+    const triMe = (await view(TRI)).me!;
+    const pill = text(renderToStaticMarkup(React.createElement(TopBar, { me: triMe, query: "", setQuery: () => {}, searchRef: { current: null }, searchBox: () => null, phone: false, brand: false, onCredits: () => {}, creditsRef: { current: null }, onAdd: () => {}, onHome: () => {} } as never)));
+    const trialName = ultraSold ? "Ultra trial" : "Pro trial";
+    check(`the trial pill names the ${trialName}`, new RegExp(`${trialName} · \\d+ days? left Upgrade`).test(pill) && rules.TRIAL_NAME === trialName, pill.slice(0, 200));
+    const freeCards = text(renderToStaticMarkup(React.createElement(B0.PlanCards, { plan: (await view(FREE)).me!.plan!, from: "billing" })));
+    const payPro = { ...(await view(PRO)).me!.plan!, subscribed: true, tier: "pro" as const, closeOpen: true, interval: "month" as const };
+    const proCards = text(renderToStaticMarkup(React.createElement(B0.PlanCards, { plan: payPro, from: "billing" })));
+    const lp0 = text(renderToStaticMarkup(React.createElement(Pricing0, { starter: 25, onJoin: () => {} })));
+    const ended0 = text(renderToStaticMarkup(React.createElement(TrialEnded, { onSeePro: () => {}, onSeen: () => {} })));
+    const endMail0 = emails.trialEndedEmail({ first: "Tia", counts: emails.valueCounts((await t.loadState()) as never, null, null, "mem_tri", iso(-18 * DAY), new Date().toISOString()), notLooking: false, rateLine: null, link: BASE });
+    const triPlan0 = (await view(TRI)).me!.plan!;
+    if (!ultraSold) {
+      check("Ultra coming soon: the plans show Free and Pro to buy, Ultra with no price or button", /Choose Pro\b/.test(freeCards) && !/Choose Ultra|Upgrade to Ultra|\$79|\$790/.test(freeCards) && /\$59 a month/.test(freeCards), freeCards);
+      check("  paying for Pro: Your plan, with no move to Ultra", /Your plan/.test(proCards) && !/Upgrade to Ultra|\$79/.test(proCards), proCards);
+      check("  the landing page: the 14-day Pro trial, no card, and no Ultra price", /14-day Pro trial, no card/.test(lp0) && /\$59 a month/.test(lp0) && !/\$79|\$790|Ultra trial/.test(lp0), lp0.slice(0, 500));
+      check("  the story is Pro's: the trial-ended card and its email sell no Ultra", ended0.includes(rules.proStory()) && !/Ultra adds/.test(ended0) && !/Ultra adds/.test(endMail0.text), ended0);
+      check("  Tia sent a proposal for signature in her trial, and her plan still nudges Pro (nothing else to keep)", triPlan0.keep === "pro" && rules.keepTier({ made: 0, drafted: 0, sent: 1 }) === "pro", triPlan0.keep);
+      const sheet = renderToStaticMarkup(React.createElement(B0.PlanCards, { plan: { ...triPlan0, summary: undefined }, from: "trial" }));
+      check("  the trial's plans sheet: Pro leads, and no card says what Pro leaves out", /bl-plan bl-plan-pro bl-plan-lead/.test(sheet) && !/Not in Pro/.test(text(sheet)), text(sheet).slice(0, 400));
+      const homeCard = text(renderToStaticMarkup(React.createElement(B0.TrialSummaryCard, { plan: { ...triPlan0, keep: "pro" as const } })));
+      check("  Home's trial card ends with Choose Pro", homeCard.endsWith("Choose Pro"), homeCard.slice(-80));
+    } else {
+      check("Ultra on sale: the plans sell Pro and Ultra", /Choose Pro\b/.test(freeCards) && /Choose Ultra/.test(freeCards) && /\$79 a month/.test(freeCards), freeCards);
+      check("  and the landing page names the 14-day Ultra trial", /14-day Ultra trial, no card/.test(lp0), lp0.slice(0, 300));
+    }
+    if (!propsOn) check("Proposals coming soon: the plans sell no proposal pack", !/Add 10 for \$15|proposals a month/.test(freeCards + proCards + lp0), freeCards);
+    else if (ultraSold) check("Proposals on: Ultra's card sells the proposal pack", freeCards.includes("Need more proposals? Add 10 for $15."), freeCards);
+  }
+  // The rest of this suite is written for Ultra and Proposals on sale: turn both on, and what the app shows with them.
+  process.env.RN_ULTRA = "on";
+  process.env.RN_PROPOSALS = "on";
+  delete process.env.RN_CLOSE_HIDDEN;
+  rules.showPlans({ closeHidden: false, soon: [] });
+
   /* ---------- 1. Pro opens everything (open data on paid plans; the rest is in scripts/test-open-plans.mts) ---------- */
   console.log("\n1. Pro opens everything; Free is unchanged");
   let pro = await view(PRO);
