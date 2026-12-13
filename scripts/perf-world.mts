@@ -133,6 +133,8 @@ export function makeWorld(opts: { companies?: number; history?: boolean } = {}) 
     RN_FREE_COMPANY: "off",
     RN_PUBLIC_URL: base,
     RN_ID_SECRET: "perf-id-secret-made-up",
+    // A made-up seed key, so seats have claim links (Invite to connect) as in production. The seed is plain JSON.
+    RN_INTEL_SEED_KEY: Buffer.from("made-up-perf-claim-key-000000001").toString("base64"),
     RN_SCHEDULER: "0",
     RN_DIGEST: "0",
     RN_SKIN: "1",

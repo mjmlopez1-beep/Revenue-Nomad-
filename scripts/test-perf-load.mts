@@ -74,7 +74,15 @@ Object.assign(env, {
   RN_SLOW_PAUSE_MS: "150",
   NODE_ENV: "production",
   // PERF_CPU_PROF=<dir>: a CPU profile of the server, written when it stops (node --cpu-prof).
-  ...(process.env.PERF_CPU_PROF ? { NODE_OPTIONS: `--cpu-prof --cpu-prof-dir=${process.env.PERF_CPU_PROF}` } : {}),
+  // PERF_HEAP_PROF=<dir>: a sampling heap profile of what is still held when it stops (node --heap-prof).
+  ...(process.env.PERF_CPU_PROF || process.env.PERF_HEAP_PROF
+    ? {
+        NODE_OPTIONS: [
+          process.env.PERF_CPU_PROF ? `--cpu-prof --cpu-prof-dir=${process.env.PERF_CPU_PROF}` : "",
+          process.env.PERF_HEAP_PROF ? `--heap-prof --heap-prof-dir=${process.env.PERF_HEAP_PROF}` : "",
+        ].join(" ").trim(),
+      }
+    : {}),
 });
 let serverLog = "";
 const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -82,6 +90,12 @@ server.stdout?.on("data", (d) => (serverLog += d));
 server.stderr?.on("data", (d) => (serverLog += d));
 let exited: number | null = null;
 server.on("exit", (code) => (exited = code ?? -1));
+// A request that fails outright (the server gone, or a socket cut): say what the server said last, and stop it.
+process.on("unhandledRejection", (e) => {
+  console.log(`FAIL a request failed: ${String((e as Error)?.cause ?? e).slice(0, 300)}\nserver (exit ${exited}):\n${serverLog.slice(-3000)}`);
+  server.kill("SIGKILL");
+  process.exit(1);
+});
 const stop = () => {
   try {
     server.kill("SIGKILL");
@@ -89,7 +103,7 @@ const stop = () => {
 };
 /** With a profile asked for, the server is stopped gently so it writes the profile. */
 const stopGently = async () => {
-  if (!process.env.PERF_CPU_PROF || exited !== null) return stop();
+  if ((!process.env.PERF_CPU_PROF && !process.env.PERF_HEAP_PROF) || exited !== null) return stop();
   server.kill("SIGTERM");
   for (let i = 0; i < 100 && exited === null; i++) await sleep(100);
   stop();
@@ -253,6 +267,13 @@ for (let r = 0; r < ROUNDS; r++) {
 console.log(`  ${summary(t25)}`);
 if (slowest25?.headers["server-timing"]) console.log(`  the slowest, by the server: ${slowest25.headers["server-timing"]}`);
 check(`the full table, 25 members at once: P95 under ${T.table} ms`, pct(t25, 95) < T.table, pct(t25, 95));
+// PERF_STOP_AFTER=2: stop here (with a profile asked for, it is written now, while the tables are still held).
+if (process.env.PERF_STOP_AFTER === "2") {
+  churn = false;
+  if (process.env.PERF_LOG === "1") console.log(`\nThe server's log:\n${serverLog.slice(-20_000)}`);
+  await stopGently();
+  process.exit(0);
+}
 
 /* ---------- 3. the full table: 20 at once from one member ---------- */
 console.log("\n3. The full table, 20 at once from one member, while another writes");
