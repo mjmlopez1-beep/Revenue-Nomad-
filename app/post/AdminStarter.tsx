@@ -5,13 +5,30 @@
  * with a credit cap, and read how it goes. Counts only: companies tried, people sent, emails found,
  * hit rate and credits spent, for decision makers and fractionals. Never a name, an email or a domain.
  * The run goes on on the server; while it runs the card reads the counts again every few seconds.
+ * Import a results file from a run done outside the app: every row goes through the same rules on
+ * the server (lib/starter/import.ts), and the card shows counts only.
  */
 import { useCallback, useEffect, useState } from "react";
 import type { StarterStatus } from "@/lib/starter/store";
+import type { ImportResult } from "@/lib/starter/import";
 import { GROUP_WORDS, PILOT, runWords, type StarterGroup } from "@/lib/starter/types";
 
 const API = "/api/admin/starter";
 const n0 = (n: number) => n.toLocaleString("en-US");
+/** The largest results file (the server checks it too). */
+const MAX_FILE = 5 * 1024 * 1024;
+
+/** An import's counts in words. Counts only. */
+export function importWords(r: ImportResult): string {
+  const skips = Object.entries(r.skipped).filter(([, n]) => n);
+  const skipped = skips.reduce((a, [, n]) => a + (n ?? 0), 0);
+  return [
+    `Added ${n0(r.added.decisionMakers)} decision maker emails (${n0(r.added.newPeople)} new people) and ${n0(r.added.fractionals)} fractional emails.`,
+    `${n0(r.duplicates)} already on file from this set.`,
+    `${n0(skipped)} skipped${skips.length ? `: ${skips.map(([why, n]) => `${why} ${n0(n ?? 0)}`).join(", ")}` : ""}.`,
+    `Read ${n0(r.rows.decisionMakers)} decision makers and ${n0(r.rows.fractionals)} fractionals.`,
+  ].join(" ");
+}
 
 async function call<T>(body?: Record<string, unknown>): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   const r = await fetch(API, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { headers: { accept: "application/json" } }).catch(() => null);
@@ -27,6 +44,7 @@ export function StarterEmails() {
   const [fractionals, setFractionals] = useState("1000");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [imported, setImported] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await call<StarterStatus>();
@@ -53,6 +71,19 @@ export function StarterEmails() {
     setSt(r.data.status);
   };
 
+  const importFile = async (f: File | undefined) => {
+    if (!f) return;
+    setNote(null);
+    if (f.size > MAX_FILE) return setNote("That file is over 5 MB. Split it and import each part.");
+    setBusy(true);
+    const text = await f.text().catch(() => "");
+    const r = await fetch(`${API}?op=import`, { method: "POST", headers: { "content-type": "application/json" }, body: text }).catch(() => null);
+    const j = (await r?.json().catch(() => null)) as { result?: ImportResult; status?: StarterStatus; error?: string } | null;
+    setBusy(false);
+    if (!r?.ok || !j?.result) return setNote(j?.error ?? "That didn't go through. Try again.");
+    setImported(importWords(j.result));
+    if (j.status) setSt(j.status);
+  };
   const off = st && (!st.enabled ? "Off. Set RN_STARTER=1 in Railway to turn it on." : !st.keySet ? "The provider key isn't set. Set FIRECRAWL_API_KEY in Railway." : null);
   const run = st?.current ?? st?.last ?? null;
   return (
@@ -97,6 +128,27 @@ export function StarterEmails() {
           Start full run
         </button>
       </form>
+      <div className="tp-tm-form">
+        <label className="tp-tm-field">
+          <span className="tp-small">Import a results file (JSON, up to 5 MB)</span>
+          <input
+            className="input"
+            type="file"
+            accept="application/json,.json"
+            disabled={busy}
+            onChange={(e) => {
+              void importFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+            data-starter-import
+          />
+        </label>
+      </div>
+      {imported && (
+        <p className="tp-small" role="status" data-starter-imported>
+          {imported}
+        </p>
+      )}
       {note && (
         <p className="tp-small muted" role="status">
           {note}

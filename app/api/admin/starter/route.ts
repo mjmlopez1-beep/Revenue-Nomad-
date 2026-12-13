@@ -4,6 +4,7 @@
  * GET                                                   the status: switch, key set, the run going, the last run, the ledger's counts.
  * POST { op: "start", mode: "pilot" }                   a pilot: 100 companies, 100 fractionals, 3,000 credits at most.
  * POST { op: "start", mode: "full", maxCredits, companies?, fractionals? }   a full run with a chosen cap.
+ * POST ?op=import, a results file's JSON as the body (up to 5 MB)   import it: every row through the job's rules; counts back.
  *
  * Only with RN_STARTER=1 and FIRECRAWL_API_KEY set. The run goes on in the background on the server.
  */
@@ -46,6 +47,17 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a.error) return a.error;
   if (limited(`starter:${a.me.id}`, 10, 60_000)) return fail("That's a lot in a minute. Give it a moment.", 429);
+  // Import a results file (POST ?op=import, the file's JSON as the body, up to 5 MB): counts only back.
+  if (req.nextUrl.searchParams.get("op") === "import") {
+    const { IMPORT_MAX_CHARS, importResults, parseResults } = await import("@/lib/starter/import");
+    const len = Number(req.headers.get("content-length") ?? "0");
+    if (len > IMPORT_MAX_CHARS * 2) return fail("That file is over 5 MB. Split it and import each part.", 413);
+    const text = await req.text().catch(() => "");
+    const parsed = parseResults(text);
+    if (!parsed.ok) return fail(parsed.error, text.length > IMPORT_MAX_CHARS ? 413 : 400);
+    const result = await importResults(parsed.data);
+    return NextResponse.json({ result, status: await status() }, { headers: NO_STORE });
+  }
   const body = (await req.json().catch(() => null)) as { op?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown } | null;
   if (body?.op !== "start") return fail("That didn't go through. Refresh the page and try again.");
   const { parseStart } = await import("@/lib/starter/store");

@@ -121,9 +121,11 @@ const seed = {
     person("p_klaus", "c4", "Klaus Berg", "CEO"),
     person("p_lin", "c5", "Lin Kedd", "CEO"),
     person("p_pia", "c6", "Pia Private", "CEO"),
-    person("p_omar", "c6", "Omar Tate", "Founder"),
+    person("p_omar", "c6", "Omar Quell", "Founder"),
   ],
   ownSites: Object.fromEntries(fractionals.map((f) => [holderKey(f.id), { site: f.site, how: "known site" }])),
+  // A prospect: outreach only, never on a record.
+  ownSiteProspects: { [holderKey("SNAV-NELL")]: { name: "Nell Brookfield", site: "brookfieldadvisory.test", how: "known site" } },
 };
 const seedFile = path.join(dir, "intel-seed.json");
 writeFileSync(seedFile, JSON.stringify(seed));
@@ -307,7 +309,7 @@ check("never: California (a Bay Area co-founder; a CEO at a California company w
 check("  a person in Boston at a California company is asked for (the person's own place decides)", dmNames.includes("Bea Lund"));
 check("never: outside the United States (a London VP, a Berlin company)", !dmNames.includes("Lena Fogg") && !dmNames.includes("Klaus Berg"));
 check("never: anyone with an email on file", !dmNames.includes("Dana Hadley"));
-check("never: a member who keeps out of view", !dmNames.includes("Pia Private") && dmNames.includes("Omar Tate"));
+check("never: a member who keeps out of view", !dmNames.includes("Pia Private") && dmNames.includes("Omar Quell"));
 check("never: a company without a website of its own", !dmNames.includes("Lin Kedd"));
 check("Bolt Freight's CFO before the run: in", dmNames.includes("Noel Remy"));
 await table.nameOffByName("Noel Remy", "Bolt Freight");
@@ -348,7 +350,7 @@ const names2 = sentNames();
 check("nobody who must never be sent was sent", !NEVER.some((n) => names2.includes(n)), names2);
 eq("each person sent once (Riley not again)", names2.length, new Set(names2).size);
 check("  3 at most at any one company, earlier runs counted (the head of Sales at Alder waits)", (["alderrobotics.test", "boltfreight.test", "cedarhealth.test", "fernlabs.test"] as const).every((d) => sent.filter((s) => s.body.alexandria.options.domain === d).length <= 3));
-eq("decision makers first, then fractionals", names2.slice(0, 7), ["Riley Stone", "Quinn Ash", "Taylor Brook", "Bea Lund", "Omar Tate", "Avery Kline", "Jordan Pike"]);
+eq("decision makers first, then fractionals", names2.slice(0, 7), ["Riley Stone", "Quinn Ash", "Taylor Brook", "Bea Lund", "Omar Quell", "Avery Kline", "Jordan Pike"]);
 check("fractionals sent: the ones the rules let through", ["Avery Quinlan", "Finn Hale", "Gray Lund", "Mo Mendez"].every((n) => names2.includes(n)));
 const st = stateOnDisk();
 eq("kept: verified, own domain (a subdomain too), no free mail, no role mailbox", {
@@ -443,8 +445,104 @@ check("the state export (the only export) is for admins", /searchParams\.get\("e
 const adminPage = readFileSync(path.join(ROOT, "app/post/Admin.tsx"), "utf8");
 check("the admin page has the starter emails card", /<StarterEmails\b/.test(adminPage));
 
-console.log("\nThe copy");
+console.log("\nImport a results file");
 const read = (p: string) => readFileSync(path.join(ROOT, p), "utf8");
+const IM = await import("../lib/starter/import");
+check("a file over 5 MB is refused", !IM.parseResults(" ".repeat(IM.IMPORT_MAX_CHARS + 1)).ok);
+check("a file that isn't JSON, or has no lists, is refused", !IM.parseResults("nope").ok && !IM.parseResults("{}").ok && IM.parseResults('{"decisionMakers":[]}').ok);
+check("a LinkedIn profile link is kept as /in/<slug>; a Sales Navigator link never", IM.profileLink("linkedin.com/in/rory-vance-test/?x=1") === "https://www.linkedin.com/in/rory-vance-test" && IM.profileLink("https://www.linkedin.com/sales/lead/ACwAAB12,NAME_SEARCH") === null && IM.profileLink("ACwAAB12xyz") === null);
+const dmRow = (companyId: string, name: string, email: string, extra: Record<string, unknown> = {}) => ({ companyId, name, title: "VP Sales", linkedin: null, email, provider: "x", verified: true, ...extra });
+const frRow = (key: string, name: string, email: string, extra: Record<string, unknown> = {}) => ({ key, name, email, provider: "x", verified: true, ...extra });
+const results = {
+  decisionMakers: [
+    dmRow("c2", "Rory Vance", "rory@boltfreight.test", { linkedin: "https://www.linkedin.com/in/rory-vance-test" }),
+    dmRow(T.pubId("c1"), "Nia Cole", "nia@alderrobotics.test", { title: "Head of Sales", linkedin: "https://www.linkedin.com/sales/lead/ACwAAB12,NAME_SEARCH" }),
+    dmRow("c1", "Quinn Ash", "quinn.ash@alderrobotics.test", { title: "CFO" }),
+    dmRow("c2", "Rory Vance", "rory@boltfreight.test"),
+    dmRow("c3", "Cal Newman", "cal@cedarhealth.test"),
+    dmRow("c4", "Hans Vogel", "hans@dachswerke.test"),
+    dmRow("c5", "Lin Kedd", "lin@elmsocial.test"),
+    dmRow("c_nope", "Ghost Writer", "ghost@nowhere.test"),
+    dmRow("c2", "Noel Remy", "noel@boltfreight.test"),
+    dmRow("c6", "Pia Private", "pia@fernlabs.test"),
+    dmRow("c1", "Lena Fogg", "lena@alderrobotics.test"),
+    dmRow("c1", "Dana Hadley", "dana.h@alderrobotics.test"),
+    dmRow("c6", "Omar Quell", "omar.quell@gmail.com"),
+    dmRow("c6", "Ola Ring", "info@fernlabs.test"),
+    dmRow("c6", "Ivo Hart", "ivo@otherco.test"),
+    dmRow("c6", "Uma Vale", "uma@fernlabs.test", { verified: false }),
+    { name: "Just Aname" },
+  ],
+  fractionals: [
+    frRow(holderKey("SNAV-MM"), "Mo Mendez", "mo@mendezops.test"),
+    frRow(holderKey("SNAV-FH"), "Finn Hale", "finn@halestrategy.test"),
+    frRow(holderKey("SNAV-HV"), "Harper Voss", "harper@vossrevenue.test"),
+    frRow(holderKey("SNAV-BO"), "Blake Ortez", "blake@ortezgrowth.test"),
+    frRow(holderKey("SNAV-KS"), "Kit Sorel", "kit.s@sorelgroup.test"),
+    frRow(holderKey("SNAV-NELL"), "Nell Brookfield", "nell@brookfieldadvisory.test"),
+    frRow("p_00000000000000000000", "Nobody Known", "nobody@known.test"),
+    frRow(holderKey("SNAV-GL"), "Fred Lund", "fred@lundventures.test"),
+    frRow(holderKey("SNAV-NN"), "Nameless Holder", "nn@nameless.test"),
+  ],
+  ledger: { abcdefghijklmnopqrstuvwx: { s: "miss", g: "dm" }, "bad key": { s: "miss", g: "dm" } },
+};
+const sentBeforeImport = sent.length;
+const imp1 = await IM.importResults(results);
+eq("added: 3 decision maker emails (2 new people, 1 on a person on file) and 2 fractional emails", imp1.added, { decisionMakers: 3, fractionals: 2, newPeople: 2 });
+eq("  a row repeated in the file is a duplicate", imp1.duplicates, 1);
+eq("skipped, by reason", Object.fromEntries(Object.entries(imp1.skipped).sort(([a], [b]) => a.localeCompare(b))), Object.fromEntries(Object.entries({
+  "not a usable row": 1,
+  California: 2,
+  "company not in the United States": 1,
+  "no website of its own": 1,
+  "company not on file": 1,
+  "opted out": 1,
+  "keeps out of view": 2,
+  "outside the United States": 1,
+  "email on file": 2,
+  "free mail": 1,
+  "role mailbox": 1,
+  "another domain": 1,
+  "not verified": 1,
+  "can't be shown": 2,
+  "no seat for that key": 1,
+  "name doesn't match the seat": 1,
+}).sort(([a], [b]) => a.localeCompare(b))));
+eq("  the outside run's ledger is kept (well-formed keys only)", imp1.ledgerAdded, 1);
+check("nothing was sent to the provider", sent.length === sentBeforeImport);
+eq("the answer is counts only: no name, email or domain", leaks(JSON.stringify(imp1)), []);
+const sti = stateOnDisk();
+const rory = sti.contacts.find((c: { id: string; by: string }) => c.by === "starter" && sti.values[`${c.id}.name`]?.value === "Rory Vance");
+check("a new decision maker: a person at the company, by the starter set, with name, title, LinkedIn and the email", !!rory && rory.companyId === "c2" && sti.values[`${rory.id}.title`].value === "VP Sales" && sti.values[`${rory.id}.linkedin`].value === "https://www.linkedin.com/in/rory-vance-test" && sti.values[`${rory.id}.email`].value === "rory@boltfreight.test" && sti.values[`${rory.id}.email`].by === "starter", rory);
+check("  the person's id holds no name", !!rory && !/rory|vance/i.test(rory.id));
+const nia = sti.contacts.find((c: { id: string; by: string }) => sti.values[`${c.id}.name`]?.value === "Nia Cole");
+check("  a company named by its public id works; a Sales Navigator link is never stored", !!nia && nia.companyId === "c1" && !sti.values[`${nia.id}.linkedin`] && !/linkedin\.com\/sales|ACwAAB12/.test(readFileSync(path.join(dir, "intel.json"), "utf8")));
+check("a person on file with no email gets the email, no second person", sti.values["p_quinn.email"]?.value === "quinn.ash@alderrobotics.test" && sti.values["p_quinn.email"].by === "starter" && !sti.contacts.some((c: { id: string }) => sti.values[`${c.id}.name`]?.value === "Quinn Ash"));
+check("never overwritten: Dana's email on file stays", !sti.values["p_dana.email"]);
+check("a fractional's email on their seat record, by the starter set", sti.values["p_starter_e_fr8.email"]?.value === "mo@mendezops.test" && sti.values["p_starter_e_fr6.email"]?.value === "finn@halestrategy.test" && sti.starterSeats.includes("e_fr8"));
+check("  never for a prospect, California, a member out of view, or an email on file", !sti.values["p_starter_e_fr1.email"] && !sti.values["p_starter_e_fr3.email"] && !sti.values["p_starter_e_fr4.email"] && !JSON.stringify(sti).includes("nell@brookfieldadvisory.test"));
+const imp2 = await IM.importResults(results);
+check("importing the same file twice adds nothing", imp2.added.decisionMakers === 0 && imp2.added.fractionals === 0 && imp2.added.newPeople === 0 && imp2.ledgerAdded === 0, imp2);
+eq("  the rows added before count as duplicates", imp2.duplicates, imp1.duplicates + 5);
+check("  and no person twice", stateOnDisk().contacts.filter((c: { id: string }) => stateOnDisk().values[`${c.id}.name`]?.value === "Rory Vance").length === 1);
+const salI = await view("tok-sal-st");
+const roryRec = recOf(salI, rory.id);
+check("members see the new person, Added by Merlin, with the email locked from the starter set", !!roryRec && roryRec.source === types.STARTER_PERSON_SOURCE && roryRec.cells.email?.s === "locked" && (roryRec.cells.email as { from?: string }).from === "starter", roryRec);
+check("  the person's own facts from the starter set say so too, with no month", !!roryRec && (roryRec.cells.name?.s !== "locked" || ((roryRec.cells.name as { from?: string; mon?: string }).from === "starter" && !(roryRec.cells.name as { mon?: string }).mon)), roryRec?.cells.name);
+const ri0 = await credits("tok-sal-st");
+if (roryRec?.cells.name?.s === "locked") await table.perform("tok-sal-st", { type: "unlock", entity: "contact", id: roryRec.id, field: "name" }, BASE);
+const ri1 = await credits("tok-sal-st");
+await table.perform("tok-sal-st", { type: "unlock", entity: "contact", id: roryRec!.id, field: "email" }, BASE);
+check("  1 credit opens the email", ri1 - (await credits("tok-sal-st")) === 1 && (recOf(await view("tok-sal-st"), rory.id)?.cells.email as { v?: string }).v === "rory@boltfreight.test", { ri0, ri1 });
+await table.nameOffByName("Rory Vance", "Bolt Freight");
+check("Remove my name: the person Merlin added is off the record", !recOf(await view("tok-sal-st"), rory.id) && !JSON.stringify(await view("tok-kim-st")).includes("rory@boltfreight.test"));
+const imp3 = await IM.importResults({ decisionMakers: [dmRow("c2", "Rory Vance", "rory@boltfreight.test")] });
+check("  and a later import never brings them back", imp3.added.decisionMakers === 0 && imp3.skipped["opted out"] === 1 && !recOf(await view("tok-sal-st"), rory.id));
+const routeI = readFileSync(path.join(ROOT, "app/api/admin/starter/route.ts"), "utf8");
+check("the import is the admin route's: after the admin check, the same origin check and rate limit", routeI.indexOf('get("op") === "import"') > routeI.indexOf("limited(") && routeI.indexOf("limited(") > routeI.indexOf("await admin(req)") && routeI.indexOf("await admin(req)", routeI.indexOf("export const POST")) > routeI.indexOf("origin !== publicOrigin(req)"));
+check("the admin card has the import control, counts only", /data-starter-import/.test(read("app/post/AdminStarter.tsx")) && /Import a results file/.test(read("app/post/AdminStarter.tsx")));
+
+console.log("\nThe copy");
 const fields = await import("../lib/tableFields");
 check("OPEN_LINE: emails come from fellow fractionals and Merlin's starter set", /from fellow fractionals and Merlin's starter set/.test(fields.OPEN_LINE), fields.OPEN_LINE);
 check("the plans: 1 credit each, from fellow fractionals and Merlin's starter set", /from fellow fractionals and Merlin's starter set/.test(read("lib/billing/compare.ts")) && !/from fellow fractionals"/.test(read("lib/billing/compare.ts")));

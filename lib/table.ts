@@ -127,7 +127,7 @@ import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS, RETRY_DAYS, ABOUT_DAILY_LIMIT, SI
 import { WEBSITE_FOUND_BY, WEBSITE_FOUND_SOURCE, type WebsitesState } from "./websites/types";
 // Own sites: emails fractionals publish on their own firm's website (lib/ownsites), shown only with RN_OWNSITES=1.
 import { OWNSITE_RELATIONSHIP, OWNSITE_SOURCE, ownInvitesOnly, ownSitesEnabled, type OwnEmail, type OwnProspect, type OwnSiteLink, type OwnSitesState } from "./ownsites/types";
-import { STARTER_BY, STARTER_RELATIONSHIP, STARTER_SAY, STARTER_SOURCE, starterPersonId, type StarterState } from "./starter/types";
+import { STARTER_BY, STARTER_PERSON_SOURCE, STARTER_RELATIONSHIP, STARTER_SAY, STARTER_SOURCE, starterPersonId, type StarterState } from "./starter/types";
 import { neverWhy } from "./clay/rules";
 import {
   REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, READER_VERSION as LEADERS_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, CONFIRM_MEMBERS,
@@ -1970,9 +1970,14 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     const companyId = p.companyId ?? companyOfEng(p.engagementId);
     if (companyId && !out.has(companyId)) g.contacts.set(p.id, { id: p.id, seedFields: badName(p.fields.name) ? withoutKey(p.fields, "name") : p.fields, companyId, engagementId: p.engagementId ?? null, source: p.source ?? "Demand scan" });
   }
+  let starterPriv: Set<string> | null = null;
   for (const p of s.contacts) {
     const companyId = p.companyId ?? companyOfEng(p.engagementId);
-    if (companyId && !out.has(companyId) && !g.contacts.has(p.id)) g.contacts.set(p.id, { id: p.id, seedFields: {}, companyId, engagementId: p.engagementId ?? null, source: "Member added" });
+    if (!companyId || out.has(companyId) || g.contacts.has(p.id)) continue;
+    // A person Merlin's starter set added (lib/starter/import.ts) is on the record only while the rules let them show:
+    // not in California, the company in the United States, not taken off with Remove my name, not a member out of view.
+    if (p.by === STARTER_BY && !starterPersonShows(s, g, companyId, p.id, (starterPriv ??= privateMemberKeys(seed, s)))) continue;
+    g.contacts.set(p.id, { id: p.id, seedFields: {}, companyId, engagementId: p.engagementId ?? null, source: p.by === STARTER_BY ? STARTER_PERSON_SOURCE : "Member added" });
   }
   // Leaders named on each company's own website: decision makers on the record, like any other person there.
   yield;
@@ -3790,8 +3795,9 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   if (!v) return { s: "empty" };
   // An email from Merlin's starter set shows only where the rules still let it: the person in the United States, not in
   // California, not taken off with Remove my name (starterEmailShows). Otherwise there is nothing to see or to sell.
-  const starter = entity === "contact" && key === "email" && v.by === STARTER_BY;
-  if (starter && !starterEmailShows(s, node as PersonNode)) return { s: "empty" };
+  // Any fact Merlin's starter set added on a person (the email, or a person it added: name, title, LinkedIn) says so.
+  const starter = entity === "contact" && v.by === STARTER_BY;
+  if (starter && key === "email" && !starterEmailShows(s, node as PersonNode)) return { s: "empty" };
   if (f.system) return { s: "value", v: v.value, ver: 0, system: true, ...(v.by === ABOUT_BY ? { from: "website" as const } : {}) };
   const mine = !!me && v.by === me.id;
   const byMe = !!me && !!v.reporters?.includes(me.id);
@@ -14001,6 +14007,13 @@ function starterChecks(seed: Seed, s: State, g: Graph) {
     });
     if (!never) p.starterOk = true;
   }
+}
+/** A person Merlin's starter set added (State.contacts by STARTER_BY) may be on the record now: the rules asked again on read. */
+function starterPersonShows(s: State, g: Graph, companyId: string, id: string, priv: Set<string>): boolean {
+  const name = s.values[fkey(id, "name")];
+  if (!name || name.status !== "live" || priv.has(nameKey(name.value))) return false;
+  const geo = geoOf(g.companies.get(companyId), s);
+  return !neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: leaderOff(s, companyId, name.value) });
 }
 /** An email from Merlin's starter set may show on this record (starterChecks). */
 const starterEmailShows = (_s: State, node: PersonNode | undefined) => !!node?.starterOk;

@@ -27,6 +27,8 @@ export const STARTER_BY = "starter";
 export const STARTER_SAY = "Added by Merlin";
 /** The person's source on a fractional's starter record (PersonRec.source). */
 export const STARTER_SOURCE = "Merlin's starter set";
+/** The source of a person Merlin's starter set added to a company (lib/starter/import.ts): a decision maker not on file before. */
+export const STARTER_PERSON_SOURCE = "Added by Merlin";
 /** The fractional's starter record's relationship (as a seat holder's own-site record says). */
 export const STARTER_RELATIONSHIP = "Seat holder";
 /** Where emails come from, as the copy says it everywhere (the plans, the credit rules, the connector, the FAQ). */
