@@ -1,0 +1,204 @@
+/* Connect (app/post/ConnectInvite.tsx): the same in every look. A small button on the card, big plain taps in the sheet: 44px at least. */
+/* Every button here is the system's (.btn, .btn-pine, .btn-lg): these rules only size and place them. */
+.cn-btn {
+  min-height: 44px;
+  border-color: var(--pine, #073f2f);
+  color: var(--pine, #073f2f);
+  font-size: var(--m-fs-16);
+  white-space: nowrap;
+}
+.cn-btn:focus-visible,
+.cn-pending:focus-visible,
+.cn-again:focus-visible,
+.cn-primary:focus-visible,
+.cn-secondary:focus-visible,
+.cn-ghost:focus-visible {
+  outline: 3px solid var(--focus, #14a069);
+  outline-offset: 2px;
+}
+.cn-btn.fy-wide,
+.cn-btn.fr-wide,
+.cn-sent.fy-wide,
+.cn-sent.fr-wide,
+.cn-btn.cn-wide {
+  width: 100%;
+}
+.cn-sent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cn-pending {
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 48px;
+  padding: 4px 14px;
+  border-style: dashed;
+  background: var(--surface-2, #f3f5f4);
+  line-height: 18px;
+  text-align: left;
+}
+.cn-pending small {
+  font-size: var(--m-fs-12);
+  font-weight: 500;
+  color: var(--muted, #5b6661);
+}
+.cn-again {
+  min-height: 44px;
+}
+.cn-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cn-connected {
+  background: var(--pine-8, rgba(7, 63, 47, 0.08));
+  color: var(--pine, #073f2f);
+}
+.cn {
+  display: grid;
+  gap: 14px;
+}
+.cn-state {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--pine-8, rgba(7, 63, 47, 0.08));
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  color: var(--ink, #0a1a13);
+}
+.cn-state-wait span {
+  font-size: var(--m-fs-16);
+  color: var(--body-ink, #28322d);
+}
+.cn-mail {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line, #e2e6e3);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(10, 26, 19, 0.06);
+}
+.cn-subject {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  color: var(--ink, #0a1a13);
+}
+.cn-k {
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, #5b6661);
+}
+.cn-l {
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  color: var(--ink, #0a1a13);
+}
+.cn-text {
+  width: 100%;
+  min-height: 150px;
+  max-height: 46vh;
+  resize: vertical;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+}
+.cn-why {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 4px solid var(--pine, #073f2f);
+  border-radius: 8px;
+  background: var(--sand, #f5ecd9);
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--body-ink, #28322d);
+}
+.cn-fake-btn {
+  justify-self: start;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--pine, #073f2f);
+  color: #fff;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  opacity: 0.9;
+}
+.cn-ask {
+  display: grid;
+  gap: 6px;
+}
+.cn-email {
+  width: 100%;
+  min-height: 52px;
+  font-size: var(--m-fs-20);
+}
+.cn-hint,
+.cn-how,
+.cn-foot {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted, #5b6661);
+}
+.cn-err {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--red, #d12f4a);
+}
+.cn-acts {
+  display: grid;
+  gap: 8px;
+}
+.cn-primary,
+.cn-secondary,
+.cn-ghost {
+  width: 100%;
+  font-size: var(--m-fs-16);
+  text-decoration: none;
+}
+.cn-ghost {
+  color: var(--muted, #5b6661);
+}
+.cn-primary[disabled],
+.cn-secondary[disabled],
+.cn-primary[aria-disabled="true"],
+.cn-secondary[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (min-width: 720px) {
+  .cn-acts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cn-primary {
+    grid-column: 1 / -1;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cn-mail,
+  :root:not([data-theme="light"]) .cn-secondary,
+  :root:not([data-theme="light"]) .cn-again {
+    background: var(--surface-2, #1c2622);
+  }
+}
+:root[data-theme="dark"] .cn-mail,
+:root[data-theme="dark"] .cn-secondary,
+:root[data-theme="dark"] .cn-again {
+  background: var(--surface-2, #1c2622);
+}

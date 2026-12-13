@@ -164,7 +164,11 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 };
 const sortKeys = (x: unknown): unknown =>
   Array.isArray(x) ? x.map(sortKeys) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sortKeys((x as Record<string, unknown>)[k])])) : x;
-const same = (a: unknown, b: unknown) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+// A seat row's Connect (lib/table.ts fullView `invite`) is the viewer's own: their link, their sends. It is left out when
+// two members' records are compared.
+const noConnect = (x: unknown): unknown =>
+  Array.isArray(x) ? x.map(noConnect) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== "invite").map(([k, v]) => [k, noConnect(v)])) : x;
+const same = (a: unknown, b: unknown) => JSON.stringify(sortKeys(noConnect(a))) === JSON.stringify(sortKeys(noConnect(b)));
 const named = (x: unknown, names = NAMES) => {
   const s = typeof x === "string" ? x : JSON.stringify(x);
   return names.filter((n) => s.includes(n));

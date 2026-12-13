@@ -195,8 +195,8 @@ export interface SeatLine {
   member: boolean;
   /** The member's own seat. */
   you: boolean;
-  /** Invite to connect: the seat's claim link with the member's code. */
-  invite: { path: string; at?: string } | null;
+  /** Connect: the join link with the member's code, their sends and whether they joined (lib/connectCore.ts). */
+  invite: { path: string; at?: string; n?: number; connected?: true } | null;
   /** A current fractional in the member's own function: their client, never a way in. */
   rival: boolean;
 }

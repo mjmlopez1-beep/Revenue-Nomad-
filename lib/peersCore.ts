@@ -389,8 +389,10 @@ export interface PeerRec {
   passed?: { toThem: number; fromThem: number };
   /** Teams with them (ids). */
   teams?: string[];
-  /** Not on Merlin yet: the claim link to invite them, as the directory has it. */
-  invite?: { path: string; seat: string; at?: string };
+  /** Not on Merlin yet: Connect, as the directory has it (lib/connectCore.ts). */
+  invite?: { path: string; seat?: string; at?: string; n?: number; connected?: true };
+  /** A member on Merlin the viewer is connected with: "Connected". */
+  connected?: true;
   /** Why they're suggested: "Serves 2 companies in your Crystal Ball", "Works with SaaS, 51–200". */
   why?: string;
 }
@@ -563,6 +565,8 @@ export interface PeerFind {
   teamed?: boolean;
   /** The member invited them for this company already. */
   invited?: boolean;
+  /** Not on Merlin: Connect, as their card has it (lib/connectCore.ts). */
+  connect?: { path: string; seat?: string; at?: string; n?: number; connected?: true };
 }
 
 export interface PeerFindResult {

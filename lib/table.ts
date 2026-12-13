@@ -167,7 +167,7 @@ import { signalsFor } from "./signals/flag";
 import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionalsCore";
 // Peers: leads passed, teams and circles (lib/peersCore.ts, lib/peers.ts).
 import { looksLikeTestAccount, type PeersState } from "./peersCore";
-import { purgeGrow, type GrowState } from "./growCore";
+import { connectSends, purgeGrow, type GrowState } from "./growCore";
 import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
 
 import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/types";
@@ -187,7 +187,7 @@ import { skinFor } from "./skin";
 import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
-import { nameMayShow } from "./california";
+import { inCalifornia, nameMayShow } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
 import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
@@ -2857,6 +2857,40 @@ function invitable(s: State, idx: MemberIndex, me: Member, e: EngNode, sees: boo
   if (holder?.id === me.id || (holder && signedIn(s, idx, holder.id))) return false;
   if (!holder && !(e.source === SEAT_SCAN && op.pub)) return false;
   return !!claimToken(e.id);
+}
+
+/**
+ * Connect (owner 2026-12-13, lib/connectCore.ts) may be offered on a person's seats to `me`: a named holder who isn't a
+ * member signed in (they get Message) nor `me`, whose name is live on every seat, never taken off one (Remove my name),
+ * never in California (by their own place or a seat company's HQ), with at least one seat at a US company and none known
+ * to be outside the US. Unlike Invite to connect's claim link, any seat counts: a seat from our records or one a member
+ * added, at a company the member sees or not. "Don't invite me again" is checked by the caller, by person.
+ */
+function connectOk(s: State, g: Graph, idx: MemberIndex, me: Member, seats: EngNode[], caCompany = true): boolean {
+  if (!seats.length) return false;
+  let us = false;
+  for (const e of seats) {
+    if (s.names?.removed?.[e.id]) return false;
+    const op = valueOf(e, s, "operator");
+    if (!op || op.status !== "live" || !nameMayShow(op as { location?: unknown })) return false;
+    const holder = seatHolder(s, idx, e.id, op);
+    if (holder?.id === me.id || (holder && signedIn(s, idx, holder.id))) return false;
+    const geo = geoOf(g.companies.get(e.companyId), s);
+    if (caCompany && inCalifornia(geo.region)) return false;
+    if (geo.country && geo.country !== "United States") return false;
+    if (geo.country === "United States") us = true;
+  }
+  return us;
+}
+
+/**
+ * Where a Connect link leads: the seat's own claim link with the member's code when the member sees that company and
+ * the seat can be claimed (they claim it on joining, Invite to connect), else Merlin's join page with the member's code.
+ * Either way they join through the member and are connected (lib/paths/links.ts linksOf).
+ */
+function connectPath(s: State, idx: MemberIndex, me: Member, e: EngNode, seesCompany: boolean): string {
+  const code = encodeURIComponent(inviteCode(me.id));
+  return seesCompany && invitable(s, idx, me, e, true) ? `/claim/${claimToken(e.id)}?ref=${code}` : `/?ref=${code}`;
 }
 
 /** What connectInvite did: the conversation it opened (or found), and the invite bonus. */
@@ -6076,25 +6110,16 @@ async function fullView(
   const hiddenIds = new Set<string>();
   /** Companies this build made a record for. */
   const builtIds = new Set<string>();
-  /** Invite to connect: the seats the viewer invited (when), and their invite code for the claim links. */
+  /** Invite to connect: the seats the viewer marked sent before Connect (when): each counts as a first send. */
   const myInvites = new Map(me ? (s.seatInvites ?? []).filter((x) => x.by === me.id).map((x) => [x.engagementId, x.at] as const) : []);
-  const myCode = me ? inviteCode(me.id) : "";
   /**
-   * Invite to collaborate (lib/grow.ts) by person, on their seats: the seats of someone who asked not to be invited again
-   * (offered no invite), and the seats of someone the viewer invited (when).
+   * Connect (lib/connectCore.ts) by person, on their seats (lib/fractionals.ts reads the same): who asked not to be invited
+   * again, and the members who joined through the viewer's link (connected), by the name they joined with.
+   * Nobody (the shared part) connects with no one: these are read by a real viewer only, as seatInvites is.
    */
-  const noInviteSeats = new Set<string>();
-  // Nobody (the shared part) invites no one: "grow" is read by a real viewer only, as seatInvites is.
-  if (me && me.id !== NOBODY.id && ((s.grow?.noInvite?.length ?? 0) > 0 || (s.grow?.invites ?? []).some((x) => x.by === me.id && x.rec))) {
-    const pi = personIndex(g, s);
-    const seatsOf = (key: string) => {
-      const n = key.startsWith("r:") ? pi.byRid.get(key.slice(2)) : undefined;
-      return n === undefined ? [] : pi.groups[n].seats;
-    };
-    for (const k of s.grow?.noInvite ?? []) for (const id of seatsOf(k)) noInviteSeats.add(id);
-    for (const x of s.grow?.invites ?? [])
-      if (x.by === me.id && x.rec) for (const id of seatsOf(x.rec)) if (!(myInvites.get(id)! >= x.at)) myInvites.set(id, x.at);
-  }
+  const realViewer = !!me && me.id !== NOBODY.id;
+  const noInvite = new Set(realViewer ? s.grow?.noInvite ?? [] : []);
+  const joinedNames = new Set(realViewer ? s.members.filter((m) => m.referredBy === me!.id && signedIn(s, idx, m.id)).map((m) => normName(m.name)).filter(Boolean) : []);
   /** Companies the viewer created (the same test as exemptPick in perform). */
   const addedByMe = new Set(me ? s.companies.filter((x) => x.by === me.id).map((x) => x.id) : []);
   /** Companies whose identity the viewer sees (identityHidden). Null for admins and signed out: nothing is locked. */
@@ -6238,16 +6263,28 @@ async function fullView(
         facts.locked--;
         facts.known++;
       }
-      // Invite to connect: the viewer sees who held a seat here, and its holder isn't on Merlin yet (invitable).
-      if (me)
+      // Connect (owner 2026-12-13, lib/connectCore.ts): the viewer sees who held a seat here and its holder isn't on Merlin
+      // yet. By person: never someone who asked not to be invited again, took their name off a seat, is in California or
+      // works outside the US (connectOk, on all of their seats), and the viewer's sends and "Connected" read for the person.
+      if (me && realViewer)
         engs.forEach((e, n) => {
           const er = engRecs[n];
           const op = er.cells.operator;
-          if (er.yours || op?.s !== "value" || op.member || !invitable(s, idx, me, e, true)) return;
-          // Never someone who asked not to be invited again, took their name off, in California or at a company outside the US (owner 2026-12-13).
-          if (noInviteSeats.has(e.id) || s.names?.removed?.[e.id] || !nameMayShow((valueOf(e, s, "operator") ?? {}) as { location?: unknown }) || geoOf(c, s).country !== "United States") return;
-          const at = myInvites.get(e.id);
-          er.invite = { path: `/claim/${claimToken(e.id)}?ref=${encodeURIComponent(myCode)}`, ...(at ? { at } : {}) };
+          if (er.yours || op?.s !== "value" || op.member) return;
+          const pi = personIndex(g, s);
+          const gi = pi.groupOf.get(e.id);
+          const gr = gi === undefined ? null : pi.groups[gi];
+          const seats = (gr?.seats ?? [e.id]).map((id) => g.engagements.get(id)).filter((x): x is EngNode => !!x);
+          const key = gr ? `r:${gr.rid}` : "";
+          if (gr?.member && signedIn(s, idx, gr.member)) return;
+          if ((key && noInvite.has(key)) || !connectOk(s, g, idx, me, seats)) return;
+          const sent = key ? connectSends(s.grow, me.id, key) : { n: 0, at: null, joined: null };
+          // An Invite to connect the member marked sent before Connect counts as their first send.
+          const seatAt = sent.n ? null : seats.map((x) => myInvites.get(x.id)).filter((x): x is string => !!x).sort().pop() ?? null;
+          const at = sent.at ?? seatAt;
+          const k = sent.n || (seatAt ? 1 : 0);
+          const connected = !!sent.joined || joinedNames.has(normName(op.v));
+          er.invite = { path: connectPath(s, idx, me, e, true), ...(at ? { at } : {}), ...(k ? { n: k } : {}), ...(connected ? { connected: true } : {}) };
         });
     }
     // The About is the longest text on a record and only an open record shows it: the table carries a marker, GET ?about= the text.
@@ -11222,7 +11259,7 @@ export const tableInternals = {
 
 /** What Fractionals (lib/fractionals.ts) reads: the fractionals on file, and who bought or shows which. */
 // knownCompanies here is the companies the member sees (seenCompanies: what they know, and what their plan opens).
-export const fractionalInternals = { viewGraph, personIndex, boughtSeat, personShown, invitable, knownCompanies: seenCompanies, openByStatus, foundOf, stateNow: () => stateCache };
+export const fractionalInternals = { viewGraph, personIndex, boughtSeat, personShown, invitable, connectOk, connectPath, knownCompanies: seenCompanies, openByStatus, foundOf, stateNow: () => stateCache };
 
 /* ---------- claim links (/claim/<token>) and Remove my name ---------- */
 

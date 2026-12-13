@@ -29,13 +29,13 @@
 import { cardCases } from "./evidenceWire";
 import { initials } from "./initials";
 import { picFor } from "./pictureCore";
-import { claimToken } from "./claimToken";
-import { nameMayShow, type PersonPlace } from "./california";
-import { fractionalInternals as F, inviteCode, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { fractionalInternals as F, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle as profileTitle } from "./memberName";
 import { clientsFromIcp, clientsFromSeats, clientsLine, fitsIcp, levelOf, levelRank, shortName, type ClientCo, type Clients, type Level } from "./fractionalsCore";
 import { PEERS_FREE, functionOf } from "./tableFields";
 import { crystalCompanyIds } from "./radar";
+import { linksOf } from "./paths/links";
+import { connectSends } from "./growCore";
 import type { FractionalRec, FractionalRecFull, FractionalsHome, FractionalsView, SeatTags } from "./tableTypes";
 
 /** What is the same for every viewer, built once per state: each record's seats in order, function and level, clients from seats. */
@@ -183,8 +183,14 @@ function wireSeats(seed: Seed, s: State, me: Member, records: FractionalRecFull[
   const namesAll = isAdmin(me) || (T.accessFor(s, me.id, nowMs) === "trial" && T.trialOpensLeft(s, me.id, nowMs) > 0);
   const seatOf = new Map<string, string>();
   for (const b of baseOf(seed, s)) for (const id of b.seats) seatOf.set(T.pubId(id), id);
-  return records.map((r) => ({
+  // A Connect on a seat at a company the viewer doesn't see goes out without the seat's id (owner decision 2026-12-10).
+  const seatShown = (pub: string) => {
+    const e = g.engagements.get(seatOf.get(pub) ?? "");
+    return !!e && (namesAll || known.has(e.companyId));
+  };
+  return records.map(({ team: _team, ...r }) => ({
     ...r,
+    ...(r.invite && r.invite.seat && !r.you && !seatShown(r.invite.seat) ? { invite: (({ seat: _seat, ...inv }) => inv)(r.invite) } : {}),
     seats: r.seats.map((st) => {
       const e = g.engagements.get(seatOf.get(st.id) ?? "");
       if (e && (r.you || namesAll || known.has(e.companyId))) return st;
@@ -206,13 +212,12 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
   const icp = T.idealIcpOf(seed, s, me.id);
   const known = F.knownCompanies(g, s, idx, me);
   const ball = ballOf(seed, s, me, nowMs);
-  const code = inviteCode(me.id);
   const myInvites = new Map((s.seatInvites ?? []).filter((x) => x.by === me.id).map((x) => [x.engagementId, x.at] as const));
-  // Invite to collaborate (lib/grow.ts): the member's own invites by person, and the people who asked not to be invited again.
-  const myCollab = new Map<string, string>();
-  for (const x of s.grow?.invites ?? []) if (x.by === me.id && x.rec && !(myCollab.get(x.rec)! > x.at)) myCollab.set(x.rec, x.at);
+  // Connect (lib/connectCore.ts): the people who asked not to be invited again, and who the member is connected with.
   const noInvite = new Set(s.grow?.noInvite ?? []);
-  const inUs = (companyId: string) => T.geoOf(g.companies.get(companyId), s).country === "United States";
+  const links = linksOf(seed, s, me);
+  // Someone who joined through the member's link under the name on their seats is connected, whatever address they used.
+  const joinedNames = new Set(s.members.filter((m) => m.referredBy === me.id && links.has(m.id)).map((m) => normName(m.name)).filter(Boolean));
   const blocks = (a: string, b: string) => (s.blocks?.[a] ?? []).includes(b);
   const lastWith = new Map<string, { id: string; at: string }>();
   for (const c of s.conversations ?? []) {
@@ -328,25 +333,29 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
         break;
       }
     }
-    // Not on Merlin yet, and the viewer sees who it is: Invite to connect, by a seat whose company they can see (the link names it).
-    // Never someone who asked not to be invited again, took their name off a seat, is in California, or works outside
-    // the US (owner 2026-12-13): no invite is offered at all, and the page says "Not on Merlin" with no button.
-    const inviteOk = !noInvite.has(`r:${rec.id}`) && !engs.some((e) => !!s.names?.removed?.[e.id]) && engs.every((e) => inUs(e.companyId));
-    if (!b.on && full && !you && inviteOk)
-      for (const e of engs) {
-        if (!known.has(e.companyId)) continue;
-        const sees = T.cellOf(s, me, e, "engagement", "operator", idx).s === "value";
-        if (!F.invitable(s, idx, me, e, sees)) continue;
-        const op = T.valueOf(e, s, "operator");
-        if (op && !nameMayShow(op as PersonPlace)) break;
-        const t = claimToken(e.id);
-        if (!t) break;
-        const seatAt = myInvites.get(e.id) ?? [...myInvites.entries()].find(([id]) => b.seats.includes(id))?.[1];
-        const collabAt = myCollab.get(`r:${rec.id}`);
-        const at = seatAt && collabAt ? (seatAt > collabAt ? seatAt : collabAt) : (seatAt ?? collabAt);
-        rec.invite = { path: `/claim/${t}?ref=${encodeURIComponent(code)}`, seat: T.pubId(e.id), ...(at ? { at } : {}) };
-        break;
-      }
+    // A member on Merlin the viewer is connected with (joined from an invite either way, a referral or a team-up): "Connected".
+    if (b.member && b.on && !you && links.has(b.member.id)) rec.connected = true;
+    // Connect (owner 2026-12-13, lib/connectCore.ts): anyone not on Merlin the viewer sees by name, on any seat (our records,
+    // a member's, a company the viewer sees or not). Never someone who asked not to be invited again, took their name off a
+    // seat, is in California, or works outside the US: no button and no "Not on Merlin" label there (connectOk).
+    const key = `r:${rec.id}`;
+    if (!b.on && full && !you && name && !noInvite.has(key) && F.connectOk(s, g, idx, me, engs)) {
+      // The seat the link is for: one at a company the viewer sees by name, else their newest.
+      const e = engs.find((x) => known.has(x.companyId)) ?? engs[engs.length - 1];
+      const sent = connectSends(s.grow, me.id, key);
+      // An Invite to connect the member marked sent before Connect counts as their first send.
+      const seatAt = sent.n ? null : myInvites.get(e.id) ?? [...myInvites.entries()].find(([id]) => b.seats.includes(id))?.[1] ?? null;
+      const at = sent.at ?? seatAt;
+      const n = sent.n || (seatAt ? 1 : 0);
+      const connected = !!sent.joined || joinedNames.has(normName(b.name ?? ""));
+      rec.invite = { path: F.connectPath(s, idx, me, e, known.has(e.companyId)), seat: T.pubId(e.id), ...(at ? { at } : {}), ...(n ? { n } : {}), ...(connected ? { connected: true } : {}) };
+    }
+    // Peer search's team-up and referral invites (lib/peers.ts inviteSeat): the rules they had before Connect. A seat at a
+    // company the viewer sees, US only, never a Californian by their own place; a California company alone doesn't rule it out.
+    if (!b.on && full && !you && name && !noInvite.has(key)) {
+      const e = engs.find((x) => known.has(x.companyId));
+      if (e && F.connectOk(s, g, idx, me, engs, false)) rec.team = { path: F.connectPath(s, idx, me, e, true), seat: T.pubId(e.id) };
+    }
     out.push(rec);
   }
   return out;

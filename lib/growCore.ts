@@ -102,7 +102,31 @@ export interface MailInvite {
   rec?: string;
   /** Invite to collaborate: the member's own note, as they edited it. Merlin sends it as theirs, never a reminder after. */
   note?: string;
+  /** Connect (lib/connectCore.ts): an invite to one person from their card. Merlin sends the member's note, never a reminder. */
   collab?: true;
+  /** Connect: the person's seats (internal ids) when it was sent, so each seat row reads the member's Connect state. */
+  seats?: string[];
+  /** Connect: a one-way hash of their name (lib/grow.ts nameKeyOf), so a join through the member's link with another address still connects them. */
+  nk?: string;
+  /** Connect: the email didn't go out. Not counted as a send. */
+  failed?: true;
+}
+
+/**
+ * One member's Connect to one person ("r:<record id>"): their sends in total (a Merlin email or one they sent themselves),
+ * the last one, and who joined from one of them. A send that failed doesn't count.
+ */
+export function connectSends(g: Pick<GrowState, "invites"> | undefined, by: string, key: string): { n: number; at: string | null; joined: string | null } {
+  let n = 0;
+  let at: string | null = null;
+  let joined: string | null = null;
+  for (const x of g?.invites ?? []) {
+    if (x.by !== by || x.rec !== key || x.failed) continue;
+    n++;
+    if (!at || x.at > at) at = x.at;
+    if (x.joined) joined = x.joined;
+  }
+  return { n, at, joined };
 }
 
 /** Two members who have each other in their own contacts or connections (mutual only). `told`: both were told, with this reason. */
@@ -124,6 +148,11 @@ export interface GrowState {
   noMail: string[];
   /** People ("r:<record id>") who tapped "Don't invite me again" in an Invite to collaborate: no member can invite them again, in any way. */
   noInvite?: string[];
+  /**
+   * Connect: an email a member typed for one person ("Add Abby's email"), member id -> person key -> address. The member's
+   * own, used only for their Connect to that person, never in the exchange, never shown to anyone else.
+   */
+  own?: Record<string, Record<string, string>>;
   /** Member id -> the stamp of their sources when they last saw or skipped Invite the fractionals you know. */
   offer: Record<string, string>;
   /** Member id -> the stamp of their sources at the last sweep. */

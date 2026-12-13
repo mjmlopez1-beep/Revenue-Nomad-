@@ -53,7 +53,7 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
         />
       ) : e.invite ? (
         <>
-          {/* Owner 2026-12-13: the button takes the place of the "Not on Merlin yet" label. */}
+          {/* Owner 2026-12-13: Connect takes the place of the "Not on Merlin yet" label. */}
           <InviteConnect e={e} name={name} company={env.company} emailTo={emailTo} />
         </>
       ) : known && emailTo ? (
@@ -69,14 +69,14 @@ export function Reach({ e, name, member, emailTo, known = false, more = true }: 
       {!member && (
         <span className="tp-reach-note">
           {e.invite
-            ? e.invite.at
-              ? `Once ${first} claims their seat through your link, you're connected on Merlin.`
-              : `Invite ${first}, and once they claim their seat you're connected on Merlin.`
+            ? e.invite.connected
+              ? `You and ${first} are connected on Merlin.`
+              : `When ${first} joins through your link, you're connected on Merlin.`
             : known
               ? emailTo
-                ? `${first} isn't on Merlin yet. The address is from your own contacts.`
-                : `${first} isn't on Merlin yet. You know them, so reach them the way you usually do.`
-              : `${first} isn't on Merlin yet. Find them on LinkedIn and ask for an introduction to whoever decides.`}
+                ? "The address is from your own contacts."
+                : `You know ${first}, so reach them the way you usually do.`
+              : `Find ${first} on LinkedIn and ask for an introduction to whoever decides.`}
         </span>
       )}
       {more && (

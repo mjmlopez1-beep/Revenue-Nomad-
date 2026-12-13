@@ -25,6 +25,7 @@ import { FindOnLinkedIn, noEmailWords } from "./NoEmail";
 import { copyText } from "./hooks";
 import { IconUsers, IconX, initials, useToast } from "../ui/shared";
 import { Chip } from "../ui/system";
+import { ConnectInvite } from "./ConnectInvite";
 import { Sheet, useUi } from "./ui";
 import { findPeers, loadInviteTo, loadPicks, peersAct, usePeers } from "./peersStore";
 import { openConversation } from "./Messages";
@@ -105,6 +106,7 @@ function PickList({ picks, value, onPick, label }: { picks: PeerPick[]; value: s
  * yet (Invite). While the box is empty, the sheet's own suggestions (`children`) show instead.
  */
 function FindBox({ company, intent, role, value, onPick, onInvite, children }: { company: string; intent: InviteIntent; role: string | null; value: string | null; onPick: (p: PeerFind) => void; onInvite: (p: PeerFind) => void; children: React.ReactNode }) {
+  const ui = useUi();
   const [q, setQ] = useState("");
   const [res, setRes] = useState<PeerFindResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -176,9 +178,10 @@ function FindBox({ company, intent, role, value, onPick, onInvite, children }: {
                     <b>{p.name}</b>
                     <span>{p.title || p.why}</span>
                   </span>
-                  <Chip className="pe-chip">{p.invited ? "Invited" : "Not on Merlin"}</Chip>
+                  {/* Connect takes the place of "Not on Merlin". The invite for this company stays beside it. */}
+                  {p.connect && <ConnectInvite p={{ who: p.id, name: p.name, fn: p.fn, path: p.connect.path, at: p.connect.at, n: p.connect.n, connected: p.connect.connected }} me={ui.me.name} />}
                   <button type="button" className="btn btn-sm pe-invite-b" onClick={() => onInvite(p)}>
-                    Invite {p.first}
+                    {p.invited ? `Invited for ${intent === "team" ? "a team-up" : "a referral"}` : intent === "team" ? `Team up with ${p.first}` : `Refer it to ${p.first}`}
                   </button>
                 </li>
               ),
