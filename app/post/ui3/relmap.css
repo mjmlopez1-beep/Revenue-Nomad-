@@ -1,5 +1,5 @@
-/* The relationship map (RelMap.tsx), on the brand (docs/brand.md, docs/design-system.md): warm paths are gold, told apart
-   by strength (the selected path solid in the deepest gold, the others a dashed hollow gold); lime only on the one
+/* The relationship map (RelMap.tsx), on the brand (docs/brand.md, docs/design-system.md): the selected or strongest path is a
+   solid green (owner, Dec 13, 2026), the other paths a dashed hollow gold; lime only on the one
    primary; the secondary is the flat quiet fill; corners 8 chips and inputs, 12 buttons, 16 cards, 20 panels; white
    cards with 1px lines and no shadow. No blue but Tide, no purple. */
 .rm { padding: 0; overflow: hidden; border-radius: 20px; border: 1px solid var(--m-line); background: var(--m-panel); box-shadow: none; }
@@ -17,20 +17,22 @@
 
 .rm-graph { position: relative; margin-top: 8px; width: 100%; }
 .rm-graph svg { position: absolute; inset: 0; overflow: visible; }
-/* Other paths: a dashed hollow gold. The selected path: solid, the deepest gold. */
+/* Other paths: a dashed hollow gold. The selected or strongest path: a solid green (owner, Dec 13, 2026), the brand's
+   garden token (8.7:1 on the white panel; "selected and progress" in docs/brand.md). */
 .rm-line { fill: none; stroke: var(--m-gold); stroke-width: 2.5; stroke-dasharray: 7 7; stroke-linecap: round; opacity: .85; }
-.rm-line.on { stroke: var(--m-gold-ink); stroke-width: 4; stroke-dasharray: none; opacity: 1; }
+.rm-line.on { stroke: var(--m-garden, var(--m-forest-3)); stroke-width: 4; stroke-dasharray: none; opacity: 1; }
 .rm-node { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; width: 128px; padding: 0; border: 0; background: none; color: var(--m-ink); text-align: center; cursor: pointer; font: inherit; }
 .rm-node.you { cursor: default; }
 .rm-ring { display: grid; place-items: center; border-radius: 50%; padding: 4px; background: var(--m-panel); box-shadow: 0 0 0 1px var(--m-line); }
-.rm-ring.on { box-shadow: 0 0 0 3px var(--m-gold-ink), 0 0 0 9px var(--m-gold-wash); }
+.rm-ring.on { box-shadow: 0 0 0 3px var(--m-garden, var(--m-forest-3)), 0 0 0 9px var(--m-leaf-wash, var(--m-forest-wash)); }
 .rm-ring.tgt.on { box-shadow: 0 0 0 3px var(--m-gold), 0 0 0 9px var(--m-gold-wash); }
-.rm-nm { margin-top: 6px; max-width: 100%; font: 600 16px/1.25 var(--m-f-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-lbl { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; margin-top: 4px; padding: 2px 8px 4px; border-radius: 8px; background: var(--m-panel); }
+.rm-nm { margin-top: 0; max-width: 100%; font: 600 16px/1.25 var(--m-f-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rm-sub { max-width: 100%; color: var(--m-muted); font: 400 14px/1.3 var(--m-f-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rm-best { position: absolute; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 8px; background: var(--m-gold-wash); box-shadow: inset 0 0 0 1.5px var(--m-gold); color: var(--m-gold-ink); font: 700 14px/1.2 var(--m-f-text); white-space: nowrap; z-index: 1; }
 .rm-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--m-muted); font: 400 14px/1.3 var(--m-f-text); }
 .rm-legend li { display: inline-flex; align-items: center; gap: 10px; }
-.rm-legend i { display: inline-block; width: 34px; height: 0; border-top: 4px solid var(--m-gold-ink); border-radius: 2px; }
+.rm-legend i { display: inline-block; width: 34px; height: 0; border-top: 4px solid var(--m-garden, var(--m-forest-3)); border-radius: 2px; }
 .rm-legend i.dash { border-top: 3px dashed var(--m-gold); }
 
 .rm-compare { margin-top: 10px; }
@@ -38,7 +40,7 @@
 .rm-compare ul, .rm-other ul, .rm-picks, .rm-req ul { list-style: none; margin: 0; padding: 0; }
 .rm-compare li + li { border-top: 1px solid var(--m-line); }
 .rm-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "av t chip" "why why why"; align-items: center; gap: 10px 14px; width: 100%; padding: 16px 12px; border: 0; border-radius: 12px; background: transparent; color: var(--m-ink); text-align: left; cursor: pointer; font: inherit; }
-.rm-row.on { background: var(--m-bg-2); box-shadow: inset 4px 0 0 var(--m-gold-ink); }
+.rm-row.on { background: var(--m-bg-2); box-shadow: inset 4px 0 0 var(--m-garden, var(--m-forest-3)); }
 .rm-row > .m-av { grid-area: av; }
 .rm-row > .rm-row-t { grid-area: t; }
 .rm-row-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
