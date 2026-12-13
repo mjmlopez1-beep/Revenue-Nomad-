@@ -20,7 +20,9 @@
  *                     outside the ideal client are counted apart. Roles are counted apart and always
  *                     called roles.
  *   Seats             the seat records on file in the member's table (open roles included, as the
- *                     Seats list holds them). A filtered list says "N of M".
+ *                     Seats list holds them). Worked out for the server's own use: never shown, since
+ *                     it is the size of the whole table (scopedCount below). A filtered list says its
+ *                     own count, never "N of M".
  *
  * Pure and client safe: no state, no environment. lib/counts.ts is the server's side.
  */
@@ -218,6 +220,19 @@ export const hiringLabel = (h: Pick<HiringCount, "fn"> & Partial<Pick<HiringCoun
 export const closeLine = (h: Pick<HiringCount, "close" | "fn">) => (h.close ? `${n(h.close)} more ${h.close === 1 ? "is" : "are"} hiring${h.fn ? ` for ${h.fn}` : ""} close to your ideal client` : "");
 /** "15 open Sales roles". */
 export const rolesLine = (h: Pick<HiringCount, "roles" | "fn">) => `${n(h.roles)} open ${h.fn ? `${h.fn} ` : ""}${h.roles === 1 ? "role" : "roles"}`;
-/** "21,267 seats on file", or with a view "1,985 of 21,267 seats on file". */
-export const seatsLine = (onFile: number, inView?: number | null) =>
-  inView != null && inView !== onFile ? `${n(inView)} of ${n(onFile)} ${onFile === 1 ? "seat" : "seats"} on file` : `${n(onFile)} ${onFile === 1 ? "seat" : "seats"} on file`;
+/**
+ * A scoped set of seats in words: "7 seats", "18 seats". Never a count of every seat on Merlin and never "N of M" (owner
+ * decision 2026-12-13, lib/countRules.ts scopedCount): call it only for the member's own seats or a filtered list.
+ */
+export const seatsLine = (k: number) => `${n(k)} ${k === 1 ? "seat" : "seats"}`;
+
+/**
+ * Owner decision 2026-12-13: a member never learns how big the whole of Merlin is. No count of every company, seat,
+ * fractional, person, open role or rate shows anywhere a member can see it, and no "N of M" over all of them. A count
+ * shows only on a scoped set: once the member has added a filter or a search, or on their own things (Yours, their
+ * pipeline, saved views, their ideal-client matches). An unfiltered default list ("All") shows no count at all, and its
+ * pages move with Show more or next and previous, never "page 3 of 97".
+ *
+ * scopedCount: the count to show for a list, or null when the list is unscoped (show none).
+ */
+export const scopedCount = (k: number, scoped: boolean): number | null => (scoped ? k : null);

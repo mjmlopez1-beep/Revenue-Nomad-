@@ -189,6 +189,8 @@ export function Find(p: FindProps) {
     </button>
   ));
   const onCount = activeCount(f) + (f.icp && hasIcp ? 1 : 0);
+  /** Something narrows the list (a filter, the ideal client, a search, past clients): only then is it counted (lib/countRules.ts scopedCount). */
+  const findScoped = kind === "lookalikes" || onCount > 0 || !!q.trim();
   const clearAll = () => (setF(clearedFilters({ ...f, icp: false })), setQ(""));
   const noSeeds = kind === "lookalikes" && !like.length;
   // The quick picks under the bar: each turns one filter on, with how many of these companies have it (companies only).
@@ -298,7 +300,7 @@ export function Find(p: FindProps) {
       <section aria-label="Results" className="fd-prev">
         <div className="fd-prev-top">
           <span className="fd-prev-n" role="status" title={split ? icpSplitWords(split) : undefined}>
-            {noSeeds ? "Pick a past client first." : p.waiting || !run ? "Counting the whole table…" : <><b>{Math.min(PREVIEW, found)}</b> of <b>{found.toLocaleString("en-US")}</b> {noun(found).replace(/^[\d,]+ /, "")}</>}
+            {noSeeds ? "Pick a past client first." : p.waiting || !run ? "Counting the whole table…" : findScoped ? <><b>{Math.min(PREVIEW, found)}</b> of <b>{found.toLocaleString("en-US")}</b> {noun(found).replace(/^[\d,]+ /, "")}</> : "Everything on Merlin. Add a filter to narrow it."}
           </span>
           <input type="search" aria-label="Search these results" placeholder="Search by name or website" value={q} onChange={(e) => setQ(e.target.value)} className="fd-search" />
           <label className="fd-sort">
@@ -356,6 +358,7 @@ export function Find(p: FindProps) {
               sort={sort}
               rows={run.rows}
               n={found}
+              scoped={findScoped}
               me={me}
               first={p.first}
               onBack={() => setStep("filter")}
@@ -676,6 +679,8 @@ function SavePane(p: {
   sort: SortKey;
   rows: Row[];
   n: number;
+  /** The list is narrowed: "All that match" says its count. Unscoped it never does (lib/countRules.ts scopedCount). */
+  scoped: boolean;
   me: Me;
   first: boolean;
   onBack: () => void;
@@ -755,13 +760,13 @@ function SavePane(p: {
         <span className="fd-lab">How many?</span>
         {(
           [
-            ["all", "All that match", p.n],
+            ["all", "All that match", p.scoped ? p.n : null],
             ["25", "Only the first", Math.min(25, p.n)],
           ] as const
         ).map(([k, label, v]) => (
           <button key={k} type="button" role="radio" aria-checked={many === k} className={`fd-radio${many === k ? " on" : ""}`} onClick={() => setMany(k)}>
             <span>{label}</span>
-            <b>{v.toLocaleString("en-US")}</b>
+            {v != null && <b>{v.toLocaleString("en-US")}</b>}
           </button>
         ))}
       </div>

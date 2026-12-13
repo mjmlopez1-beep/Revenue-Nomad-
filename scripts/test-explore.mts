@@ -82,7 +82,7 @@ async function main() {
   check("CTO seat or role: the 3 companies with a Technology seat or open role on file", c.all === 3, c);
   check("Hiring now: the 2 with an open CTO role, part of the first", c.hiring === 2 && c.hiring <= c.all, c);
   check("No fractional CTO yet: the 3 that hired fractionals in other functions, none for CTO", c.notYet === 3, c);
-  check("the company with nothing hired is in none of them", c.all + c.notYet === 6 && c.anyHire === 5, c);
+  check("the company with nothing hired is in none of them, and no count across every function is sent", c.all + c.notYet === 6 && !("anyHire" in c) && !("repeat" in c), c);
   check("who held a CTO seat is on file at 1 company", c.holders === 1, c);
   const names = (a: typeof all) => new Set(a.rows.map((r) => r.company?.name ?? r.seed));
   const nAll = names(all);
@@ -97,9 +97,9 @@ async function main() {
   console.log("\nThe words (app/landing/explore.ts)");
   check("no tab is called All: the first names its population", X.viewLabel("all", "Technology") === "CTO seat or role" && X.viewLabel("all", "Sales") === "Sales leader seat or role" && X.viewLabel("hiring", "Technology") === "Hiring now" && X.viewLabel("notyet", "Technology") === "No fractional CTO yet");
   const line = X.populationLine(c, "Technology", null, null);
-  check("the line under the tabs names the scope and each population, and how they relate", line === "In Technology, any industry, any country: 3 companies have a CTO seat or role on file, 2 of them hiring now. 3 other companies hired fractionals in other functions and no CTO yet.", line);
+  check("the line under the tabs names the scope and each population, and how they relate", line === "In Technology, any industry, any country: 3 companies have a CTO seat or role on file, 2 of them hiring now. Other companies hired fractionals in other functions and no CTO yet.", line);
   check("with a mix picked, the scope says it", X.populationLine({ all: 1, hiring: 0, notYet: 0 }, "Finance", "SaaS", "Canada") === "In Finance, SaaS, Canada: 1 company has a CFO seat or role on file, 0 of them hiring now.");
-  check("the M3 example reads as two populations, never All and a part of it", /2,123 companies have a CTO seat or role on file, 41 of them hiring now\. 17,301 other companies hired fractionals in other functions and no CTO yet\.$/.test(X.populationLine({ all: 2123, hiring: 41, notYet: 17301 }, "Technology", null, null)));
+  check("the M3 example reads as two populations, never All and a part of it, and never counts the companies with no CTO yet", /2,123 companies have a CTO seat or role on file, 41 of them hiring now\. Other companies hired fractionals in other functions and no CTO yet\.$/.test(X.populationLine({ all: 2123, hiring: 41, notYet: 17301 }, "Technology", null, null)));
   const plain = (s: string) => !/—/.test(s) && !/\b(insights?|leverage|seamless|empower|actionable)\b/i.test(s) && !/%/.test(s);
   check("plain words: no em dash, AI words or percentages", [line, X.viewLabel("all", "Technology")].every(plain));
 

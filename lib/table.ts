@@ -4793,6 +4793,19 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   return anonView(seed, s);
 }
 
+/**
+ * The view as the API sends it: View.stats keeps `starter` alone for anyone but an admin (not one seeing it as a member).
+ * Owner decision 2026-12-13: a member, or a visitor signed out, never learns how big Merlin is, so no count of every
+ * company, seat, person, open role, member or fact leaves the server, even where no page would show it.
+ */
+export function sealStats<V extends Pick<View, "stats" | "me"> & { scan?: View["scan"] }>(v: V): V {
+  if (v.me?.admin) return v;
+  // The scan's whole-table counts (every open role, opened this week, closed lately) go too; the member's own
+  // function's new roles (mine7), the days and the email switch stay.
+  const scan = v.scan ? (({ openNow: _o, opened7: _w, closed30: _c, ...rest }) => (void _o, void _w, void _c, rest))(v.scan) : v.scan;
+  return { ...v, stats: { starter: v.stats.starter }, ...(v.scan ? { scan } : {}) };
+}
+
 /* ---------- a member's table: the shared part, and their own companies ---------- */
 
 /**
@@ -5427,7 +5440,7 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false): P
   await pauseFor(s)?.();
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
-  let facts = part.stats.facts;
+  let facts = part.stats.facts ?? 0;
   // The trial, while it still opens companies today: a company not opened yet carries its name for the lists (as fullView does).
   const nowMs = Date.now();
   const trialNames = accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
@@ -5442,7 +5455,7 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false): P
   }
   companies.sort(companyOrder);
   // fullView's facts for `only` count its companies and the facts hidden only for this viewer (they reported them): the latter stay.
-  const hiddenForMe = v.stats.facts - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
+  const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
   return { ...v, companies, stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
 }
 
@@ -5575,7 +5588,7 @@ async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean): 
   let people = 0;
   for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
   // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.
-  const hiddenForMe = v.stats.facts - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
+  const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
   return { ...v, companies, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
 }
 
@@ -6580,7 +6593,8 @@ async function fullView(
     email: emailEnabled(),
     contact: contactInfo(),
     ...(meRec?.ui2 ? { ui2: true } : {}),
-    ...(me && scan ? { ...(bm ? { benchmarks: bm } : {}), scan } : {}),
+    // Every rate on file (Benchmarks.total) is an admin's count only (owner decision 2026-12-13).
+    ...(me && scan ? { ...(bm ? { benchmarks: admin ? { ...bm, total: benchPoints(seed, g, s).total } : bm } : {}), scan } : {}),
     ...(me && scan && admin && wholeTop
       ? {
           // Test members (State.members[].test) are left out of every number here (metricsState).
@@ -6969,7 +6983,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
     pro: { interested: Object.values(s.profiles).filter((p) => p.proInterest).length, views, byWhere },
     topUnlocked: top("unlock"),
     topAdded: top("fill"),
-    scan: { lastRunAt: scan.lastRunAt, openNow: scan.openNow, opened7: scan.opened7, closed30: scan.closed30, sources: s.scan.sources },
+    scan: { lastRunAt: scan.lastRunAt, openNow: scan.openNow ?? 0, opened7: scan.opened7 ?? 0, closed30: scan.closed30 ?? 0, sources: s.scan.sources },
     boards: scanBoards(s.scan),
     digest: { enabled: digestOn(), lastSentAt: s.digest.lastSentAt, sent: s.digest.sent, optedOut: Object.values(s.profiles).filter((p) => p.digestOff).length },
     seats: { linkedMembers: linked.size, factsMissing },
@@ -7234,7 +7248,9 @@ function benchmarks(seed: Seed, g: Graph, s: State, viewerId?: string): Benchmar
     const none = inFn.filter((p) => !p.revenue);
     if (none.length) rows.push(row(SIZE_NOT_ON_FILE, none, myFn.filter((p) => !p.revenue)));
   }
-  const b = { minN: BENCHMARK_MIN_N, rangeN: BENCHMARK_RANGE_N, total, rows };
+  // No count of every rate on file here (Benchmarks.total): buildView adds it for an admin alone (owner decision 2026-12-13).
+  void total;
+  const b: Benchmarks = { minN: BENCHMARK_MIN_N, rangeN: BENCHMARK_RANGE_N, rows };
   if (!mine.length && s === stateCache) benchCache = { seed, s, b };
   return b;
 }

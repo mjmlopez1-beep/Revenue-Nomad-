@@ -155,10 +155,13 @@ export interface PreviewAnswer {
     holders: number;
     /** Rows the All tab has: the companies the app's Function filter finds for this function (an open role, a fractional hire or another seat in it). */
     all: number;
-    /** Companies with 2 or more fractional hires, or hires in 2 or more functions. */
-    repeat: number;
-    /** Companies that hired any fractional. */
-    anyHire: number;
+    /**
+     * Companies with 2 or more fractional hires, or hires in 2 or more functions, and companies that hired any
+     * fractional: counted across every function, so never sent (owner decision 2026-12-13: a visitor never learns how
+     * big Merlin is). Older servers sent them.
+     */
+    repeat?: number;
+    anyHire?: number;
   };
   /**
    * With a country picked: how many of each count are in that country. The rest of each count
@@ -505,10 +508,12 @@ export async function preview(q: { fn?: string | null; industry?: string | null;
   const a: PreviewAnswer = {
     fn,
     view,
-    total: all.length,
+    // "No fractional CTO yet" holds nearly every company on file: its list is never counted (owner decision 2026-12-13).
+    total: view === "notyet" ? rows.length : all.length,
     industry,
     country,
-    counts,
+    // Never anyHire or repeat: counted across every function, they would say how big Merlin is.
+    counts: { hired: counts.hired, notYet: counts.notYet, hiring: counts.hiring, holders: counts.holders, all: counts.all },
     inCountry: country ? here : null,
     rows,
     example: src.example,

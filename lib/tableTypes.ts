@@ -1061,8 +1061,11 @@ export interface Benchmarks {
   minN: number;
   /** Trusted contributors a figure needs before its range (p25 to p75) is sent: 10. Below it, the median alone. */
   rangeN?: number;
-  /** Rates on file that could be read as monthly or hourly. */
-  total: number;
+  /**
+   * Rates on file that could be read as monthly or hourly. An admin's view only: never sent to a member (owner decision
+   * 2026-12-13: a member never learns how big Merlin is); each figure says its own people instead.
+   */
+  total?: number;
   rows: BenchmarkRow[];
   /** Free while billing is live: medians by function only, no ranges and no client-size rows (Pro has them). */
   limited?: boolean;
@@ -1081,16 +1084,20 @@ export interface View {
   me: Me | null;
   /** Signed out: companies come back with every gated cell locked and people names hidden. */
   companies: CompanyRec[];
+  /**
+   * The sizes of the whole of Merlin are worked out for the server and admins only: what the API sends anyone else
+   * carries `starter` alone (lib/table.ts sealStats, owner decision 2026-12-13: a member never learns how big Merlin is).
+   */
   stats: {
-    companies: number;
-    engagements: number;
-    people: number;
-    fractionalFriendly: number;
-    openRoles: number;
-    /** Open roles first seen in the last 7 days (the landing page's live line). Older servers leave it out. */
+    companies?: number;
+    engagements?: number;
+    people?: number;
+    fractionalFriendly?: number;
+    openRoles?: number;
+    /** Open roles first seen in the last 7 days. Never sent to a member or a visitor. */
     openedWeek?: number;
-    members: number;
-    facts: number;
+    members?: number;
+    facts?: number;
     /** Credits a new member starts with. */
     starter: number;
   };
@@ -1154,11 +1161,11 @@ export interface ScanSummary {
   /**
    * Open roles on file now (not counting those a clean scan no longer saw), opened in the last
    * 7 days (first seen this week, and posted in the last 14 days when the board gives a date),
-   * and closed in the last 30.
+   * and closed in the last 30. Whole-table counts: never sent to a member (lib/table.ts sealStats), admins only.
    */
-  openNow: number;
-  opened7: number;
-  closed30: number;
+  openNow?: number;
+  opened7?: number;
+  closed30?: number;
   /** Open roles in the viewer's function that opened in the last 7 days. */
   mine7: number;
   /** The weekly email goes out after a scan: email is set up and RN_DIGEST is not 0. */

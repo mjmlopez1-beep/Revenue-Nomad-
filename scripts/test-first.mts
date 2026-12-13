@@ -166,7 +166,7 @@ async function main() {
       carried += fp.companies.length;
       const packedSame = (ans.view.companies as View["companies"]).every((c) => JSON.stringify(c) === JSON.stringify(packCompany(byId.get(c.id)!)));
       check(`${who} ${place}: and on the wire exactly as the full view sends it`, packedSame);
-      const { companies: _a, benchmarks: _b, ...restFull } = full;
+      const { companies: _a, benchmarks: _b, ...restFull } = t.sealStats(full);
       const { companies: _c, packed: _p, ...restFirst } = ans.view as View & { packed?: boolean };
       void _a, _b, _c, _p;
       check(`${who} ${place}: the rest is the full view's (the rates aside)`, same(restFirst, restFull) && !("benchmarks" in ans.view), Object.keys(restFirst));
@@ -180,7 +180,7 @@ async function main() {
       const part = listAt(deriveAll(fp.companies), me, p, new Set());
       const keys = (rows: { key: string }[]) => rows.slice(0, FIRST_ROWS).map((r) => r.key).join(",");
       check(`${who} ${place}: the same first rows in the same order`, keys(part.rows) === keys(whole.rows), { part: keys(part.rows).slice(0, 200), whole: keys(whole.rows).slice(0, 200) });
-      check(`${who} ${place}: the counts are the whole table's`, same(ans.first, whole.first) && ans.first.n === whole.rows.length && ans.first.totals.companies === full.companies.length, { n: ans.first.n, rows: whole.rows.length });
+      check(`${who} ${place}: the list's own count, and no whole-table totals`, same(ans.first, whole.first) && ans.first.n === whole.rows.length && !("totals" in ans.first), { n: ans.first.n, rows: whole.rows.length });
     }
     check(`${who}: the first pages carried companies, and the table's default list a full page of them`, carried > FIRST_ROWS);
   }

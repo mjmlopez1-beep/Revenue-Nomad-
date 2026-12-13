@@ -15,7 +15,7 @@ import { MIN_COMPRESS, compressText, encodingOf, type Enc as CompressEnc } from 
 import {
   ABOUT_MAX, ActionError, AdminOnlyError, aboutCells, billingVisit, companyNotesFor, confirmQueueFor, personDraftsFor, setupDraftFor, buildView, exportState, inviterName, isAdmin, joinMember, memberByEmail, memberForToken, partnersView, perform, searchMembers, touch, viewPatch, viewVersion, type Action,
 } from "@/lib/table";
-import { stateVersion, memberClientIds } from "@/lib/table";
+import { stateVersion, memberClientIds, sealStats } from "@/lib/table";
 import type { ActionResult } from "@/lib/tableTypes";
 import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/email";
 import { clientIp, limited } from "@/lib/rateLimit";
@@ -280,7 +280,8 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
   const built = await shared(viewFlights, viewKey(token, asMember, packed), stateVersion, async (release): Promise<Built> => {
     joined = false;
     const t0 = performance.now();
-    const view = takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember }));
+    // Never the sizes of the whole of Merlin to a member (sealStats, owner decision 2026-12-13).
+    const view = sealStats(takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember })));
     const t1 = performance.now();
     // Packed: each company's bytes are kept with its record, and most records are shared between members (lib/viewBytes.ts):
     // the answer is those bytes end to end and its tag a hash of their hashes, the text packedViewJson writes.
@@ -690,7 +691,8 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     if (req.nextUrl.searchParams.get("first") !== null && !token) return err("You're signed out. Sign in again to see your table.", 401);
     // Target Companies' pages are a member's alone (lib/targetsPage.ts).
     if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
-    const view: View = { ...(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(skinMode() === "on" ? { skin: true as const } : {}), ...(skinMode() !== "off" ? await publicBenchLive() : {}) } };
+    // Signed out: no count of every company, seat or open role either (sealStats).
+    const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(skinMode() === "on" ? { skin: true as const } : {}), ...(skinMode() !== "off" ? await publicBenchLive() : {}) } };
     return sendJson(req, view, { "x-view-version": view.version ?? "" });
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.

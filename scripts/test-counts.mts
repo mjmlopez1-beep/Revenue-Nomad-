@@ -197,7 +197,7 @@ async function main() {
   console.log("\n4. Seats on file");
   const seats = await C.seatsOnFile(jo, mv);
   check("every record in the member's view, open roles counted apart", seats.onFile === engagements.length && seats.openRoles === 6, seats);
-  check("the connector says the same", acc.counts?.seats === R.seatsLine(seats.onFile), acc.counts);
+  check("the connector never says how many seats Merlin holds (owner decision 2026-12-13)", acc.counts != null && !("seats" in acc.counts), acc.counts);
   check("one function for all four", JSON.stringify(await C.memberCounts(jo, Date.now(), mv)) === JSON.stringify({ people, warm, hiring, seats }));
 
   /* ---------- 5. act now ---------- */
@@ -295,7 +295,7 @@ async function main() {
     check("Find: 'you have a way into' has no number until the ways in are here, then its count; off, it is left out", none?.n === null && here?.n === 0 && !F.insideStats([], F_EMPTY as never, false, "off").some((x) => x.key === "wayIn") && /insideStats\(run\.rows, f, p\.first, sets\.wayIn\)/.test(rd("app/post/find/Find.tsx")));
   }
   {
-    check("Seats: with filters on, the tab says its list as a part of every seat", /data-seats-list=\{listN\}/.test(rd("app/post/seatsPage/SeatsPage.tsx")) && R.seatsLine(166, 18) === "18 of 166 seats on file");
+    check("Seats: a scoped tab says its own count, never \"N of M\"", /data-seats-list=\{listN\}/.test(rd("app/post/seatsPage/SeatsPage.tsx")) && R.seatsLine(18) === "18 seats" && R.scopedCount(18, false) === null && R.scopedCount(18, true) === 18);
     const adm = rd("app/post/Admin.tsx");
     check("Pilot metrics: the member counts add up in words", /"Members in all"/.test(adm) && /a\.members\.total - a\.members\.joined/.test(adm) && !/"Joined since launch"/.test(adm));
   }

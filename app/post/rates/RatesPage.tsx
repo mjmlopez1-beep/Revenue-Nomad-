@@ -1368,10 +1368,11 @@ export function RatesPage() {
         )}
       </div>
     );
-    rowsText = `${seatRows.length.toLocaleString("en-US")} ${seatRows.length === 1 ? "seat" : "seats"} with a rate${onlyFn ? ` in ${fn}` : ""}`;
+    // Every seat with a rate, in every function, is never counted (owner decision 2026-12-13): only the function's.
+    rowsText = onlyFn ? `${seatRows.length.toLocaleString("en-US")} ${seatRows.length === 1 ? "seat" : "seats"} with a rate in ${fn}` : "Seats with a rate, in every function";
     status = (
       <span className="rt-later">
-        {seatOpen} of {seatRows.length} at companies you can see.
+        {onlyFn ? `${seatOpen} of ${seatRows.length} at companies you can see.` : `${seatOpen} at companies you can see.`}
         <HowThis>
           {seatRate} {seatRate === 1 ? "rate shows" : "rates show"}. A posted
           rate comes with its company. A rate shared by a member is 1 credit
@@ -1464,11 +1465,7 @@ export function RatesPage() {
     <div className="rt-page">
       {pageH}
       <p className="rt-lead">
-        What fractional work pays
-        {b.total
-          ? `, from ${b.total.toLocaleString("en-US")} ${b.total === 1 ? "rate" : "rates"} on file`
-          : ""}
-        . Each person counts once, however many rates they shared.
+        What fractional work pays, from the rates on file. Each person counts once, however many rates they shared.
       </p>
       {!stripGone(c, "rates") && (
         <PageStrip

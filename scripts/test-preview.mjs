@@ -330,14 +330,14 @@ async function main() {
         const label = `${q.fn}/${q.country ?? q.ind ?? "any"}${q.view ? `/${q.view}` : ""}`;
         if (r.status !== 200) return shape.push(`${label}: status ${r.status}`);
         if (r.json.fn !== q.fn) shape.push(`${label}: answered for ${r.json.fn}`);
-        if (!q.country && !q.ind) acrossAll.add([r.json.counts?.anyHire, r.json.counts?.repeat, r.json.options?.functions?.length].join("/"));
+        if (!q.country && !q.ind) acrossAll.add([r.json.counts?.anyHire === undefined && r.json.counts?.repeat === undefined ? "none" : "sent", r.json.options?.functions?.length].join("/"));
         inspect(label, r.json, r.text);
       });
     }
   }
   check(
-    "the counts the page shows across every function (any fractional hire, repeat hirers, functions) are the same whichever function is picked",
-    acrossAll.size === 1 && /^\d+\/\d+\/\d+$/.test([...acrossAll][0]),
+    "no count across every function is sent (any fractional hire, repeat hirers: owner decision 2026-12-13), and the functions are the same whichever function is picked",
+    acrossAll.size === 1 && /^none\/\d+$/.test([...acrossAll][0]),
     [...acrossAll].join(" | "),
   );
   /**
@@ -483,7 +483,7 @@ async function main() {
 
   // Counts hang together.
   const c = first.json?.counts ?? {};
-  check("counts are whole numbers and hold together", ["hired", "notYet", "hiring", "holders", "all", "repeat", "anyHire"].every((k) => Number.isInteger(c[k]) && c[k] >= 0) && c.hiring <= c.all && c.hired <= c.anyHire && c.notYet <= c.anyHire, JSON.stringify(c));
+  check("counts are whole numbers and hold together", ["hired", "notYet", "hiring", "holders", "all"].every((k) => Number.isInteger(c[k]) && c[k] >= 0) && c.hiring <= c.all && !("repeat" in c) && !("anyHire" in c), JSON.stringify(c));
 
   // Values not on the lists are refused, and nothing comes back but the message.
   for (const [what, q] of [

@@ -432,7 +432,11 @@ export function scanLine(scan: { lastOkAt?: string | null; lastRunAt?: string | 
   return roles > 0 ? null : "the first scan runs this week";
 }
 
-export function footWords(x: { view: HireView; shown: number; total: number; mine: number; myFn: string | null; filtered: boolean; pitched: number; icpOn?: boolean }): { text: string; go: { label: string; to: HireView | "clear" } | null } {
+/**
+ * `wide`: no ideal client, filter or search is on, so the open roles in every function are every open role on Merlin:
+ * then no number that adds up to it is said (owner decision 2026-12-13, lib/countRules.ts scopedCount).
+ */
+export function footWords(x: { view: HireView; shown: number; total: number; mine: number; myFn: string | null; filtered: boolean; pitched: number; icpOn?: boolean; wide?: boolean }): { text: string; go: { label: string; to: HireView | "clear" } | null } {
   // The empty list says it (emptyWords, with Clear filters): the foot doesn't say it twice.
   if (!x.shown && x.filtered) return { text: "", go: null };
   if (x.view === "pitched")
@@ -443,8 +447,9 @@ export function footWords(x: { view: HireView; shown: number; total: number; min
     if (!x.total) return { text: x.icpOn ? `No company that fits your ideal client has an open ${x.myFn} role right now.` : `No open ${x.myFn} role on file right now.`, go: null };
     const rest = x.total - x.mine;
     const where = x.icpOn ? " in your ideal client" : "";
-    return { text: rest > 0 ? `${rest} more open ${rest === 1 ? "role" : "roles"} in other functions${where}. Refer one to a peer who fits and earn 5 credits.` : `Every open role${x.icpOn ? " in your ideal client" : " on file"} is in ${x.myFn}.`, go: rest > 0 ? { label: "Show all functions", to: "all" } : null };
+    return { text: rest > 0 ? `${x.wide ? "More open roles" : `${rest} more open ${rest === 1 ? "role" : "roles"}`} in other functions${where}. Refer one to a peer who fits and earn 5 credits.` : `Every open role${x.icpOn ? " in your ideal client" : " on file"} is in ${x.myFn}.`, go: rest > 0 ? { label: "Show all functions", to: "all" } : null };
   }
+  if (x.wide) return { text: x.myFn ? `Every function is showing. ${withCommas(x.mine)} ${x.mine === 1 ? "role is" : "roles are"} in ${x.myFn}, your function.` : "Every open role on file, in every function.", go: x.myFn ? { label: `Only ${x.myFn}`, to: "mine" } : null };
   return { text: x.myFn ? `Every function is showing. ${x.mine} of these ${withCommas(x.total)} roles are in ${x.myFn}, your function.` : `Every open role on file, ${x.total} in all.`, go: x.myFn ? { label: `Only ${x.myFn}`, to: "mine" } : null };
 }
 

@@ -674,7 +674,7 @@ section("stats", async () => {
   const s2 = await call("GET", "/api/table", { ipAddr: anon });
   check("signed-out GET gives the same stats twice", JSON.stringify(s1.json.stats) === JSON.stringify(s2.json.stats) && s1.json.companies.length === 0);
   check(`stats.starter is ${STARTER}`, s1.json.stats.starter === STARTER, s1.json.stats);
-  check("signed-out stats say how many roles opened this week", Number.isInteger(s1.json.stats.openedWeek) && s1.json.stats.openedWeek >= 0 && s1.json.stats.openedWeek <= s1.json.stats.openRoles, s1.json.stats);
+  check("signed-out stats carry only the starting credits: never how big Merlin is (owner decision 2026-12-13)", JSON.stringify(Object.keys(s1.json.stats)) === JSON.stringify(["starter"]), s1.json.stats);
   const m = await member("Sam Stats", ip(71));
   const v = await m.view();
   check("a fresh join gets the starter credits the landing shows", v.me.credits === s1.json.stats.starter, [v.me.credits, s1.json.stats.starter]);
@@ -686,11 +686,16 @@ section("stats", async () => {
   // The signed-out counts are marketing numbers, kept for a few minutes whatever members change (lib/table.ts ANON_FRESH).
   check("signed-out stats stay as they were right after a member action (kept for a few minutes)", s3.json.stats.facts === s2.json.stats.facts, [s2.json.stats.facts, s3.json.stats.facts]);
   const v3 = await m.view();
-  check("a member's own view counts the new fact at once", v3.stats.facts === vOwn.stats.facts + 1, [vOwn.stats.facts, v3.stats.facts]);
+  check("a member's view carries only the starting credits, and no whole-table scan counts", JSON.stringify(Object.keys(v3.stats)) === JSON.stringify(["starter"]) && !("openNow" in (v3.scan ?? {})) && !("opened7" in (v3.scan ?? {})), [v3.stats, v3.scan]);
+  const admS = await admin();
+  const a0 = (await admS.view()).stats.facts;
+  await m.act(fillAct(pickEmpty(v3, 1)[0]));
+  check("an admin's view counts the new fact at once", (await admS.view()).stats.facts === a0 + 1, a0);
   const open = v.companies.filter((c) => c.friendly.open > 0);
   check("hiring companies score Medium or better", open.length > 0 && open.every((c) => c.friendly.score >= 30 && ["Medium", "High"].includes(c.friendly.tier)), open.map((c) => [c.name, c.friendly.score]));
   check("every company's friendly has recent", v.companies.every((c) => typeof c.friendly.recent === "number"));
-  check("stats.fractionalFriendly counts Medium and High", v.stats.fractionalFriendly === v.companies.filter((c) => ["Medium", "High"].includes(c.friendly.tier)).length);
+  const av = await (await admin()).view();
+  check("stats.fractionalFriendly counts Medium and High (an admin's view: a member's carries no stats)", av.stats.fractionalFriendly === av.companies.filter((c) => ["Medium", "High"].includes(c.friendly.tier)).length && v.stats.fractionalFriendly === undefined);
   const names = v.companies.map((c) => c.name);
   const bad = names.filter((n) => /301 W Osborn|Triangle, Grand Avenue|Greensburg, Kansas/i.test(n));
   check("addresses and projects are not companies", bad.length === 0, bad);
@@ -1137,7 +1142,8 @@ section("benchmarks", async () => {
     check("that group is marked as including Rate Index data", rowOf(await I.view(), idx.function, idx.revenue).indexed === true);
   } else skip("Rate Index floor of 20", "the seed has no Rate Index group with 10 to 19 hourly rates (add a small rateIndex to the test seed)");
   if (seedFile?.rateIndex?.length) {
-    check("Rate Index points count in the benchmarks", rows.some((r) => r.indexed) && v.benchmarks.total >= seedFile.rateIndex.length, v.benchmarks.total);
+    const admTotal = (await (await admin()).view()).benchmarks.total;
+    check("Rate Index points count in the benchmarks (an admin's total), and a member's carry no total (owner decision 2026-12-13)", rows.some((r) => r.indexed) && admTotal >= seedFile.rateIndex.length && !("total" in v.benchmarks), [admTotal, Object.keys(v.benchmarks)]);
     // An index entry with hours a month gives a monthly point too (counted where the figure counts Rate Index data).
     const idxAll = rows.filter((r) => r.revenue === "All" && r.monthly.indexed);
     const withHours = seedFile.rateIndex.filter((x) => idxAll.some((r) => r.function === x.fn) && x.hours && x.hourly * x.hours >= 1000 && x.hourly * x.hours <= 150000).length;
@@ -1303,16 +1309,19 @@ section("benchrate", async () => {
   const hosts = (await named()).filter((c) => c.friendly.open === 0);
   // A seat you added counts as tied to you once it has a role and names you (a blank one counts toward the 3).
   const seatA = await M.act({ type: "add", company: hosts[50].name, newEngagement: true, operatorMemberId: "me", engagementFields: { function: "RevOps", type: "Fractional", revenue: "$5M–$20M", role: "Fractional RevOps lead", operator: "typed over" } });
-  const t0 = (await M.view()).benchmarks.total;
+  // Every rate on file is an admin's count only (owner decision 2026-12-13): a member's benchmarks carry no total.
+  const hN = async () => (await (await admin()).view()).benchmarks.total;
+  const t0 = await hN();
+  check("a member's benchmarks carry no total of every rate", !("total" in (await M.view()).benchmarks));
   const onSeat = await M.act({ type: "benchRate", engagementId: seatA.json?.id, pricing: "Hourly", rate: "$200/hr", function: "Marketing", revenue: "$50M+" });
   const vm2 = await M.view();
   const tied = vm2.me.benchRates.find((b) => b.engagementId === seatA.json?.id);
-  check("a private rate on a seat you added takes its function and revenue from the record", onSeat.status === 200 && tied?.function === "RevOps" && tied.kind === "hourly" && tied.amount === 200 && vm2.benchmarks.total === t0 + 1, { onSeat: onSeat.json, tied });
+  check("a private rate on a seat you added takes its function and revenue from the record", onSeat.status === 200 && tied?.function === "RevOps" && tied.kind === "hourly" && tied.amount === 200 && (await hN()) === t0 + 1, { onSeat: onSeat.json, tied });
   const dup = await M.act({ type: "benchRate", engagementId: seatA.json?.id, pricing: "Hourly", rate: "$210/hr" });
   check("one private rate per seat", dup.status === 400 && dup.json?.error === "You already shared a rate for this seat. Remove it first to share a different one.", dup.json);
   // Adding the public rate later doesn't count the same member twice (it replaces the private one, leaving 3).
   await M.act({ type: "fill", entity: "engagement", id: seatA.json?.id, field: "rate", value: "$200/hr" });
-  check("a member's private and public rate on one seat count once", (await M.view()).benchmarks.total === t0 + 1);
+  check("a member's private and public rate on one seat count once", (await hN()) === t0 + 1);
   const seatB = await M.act({ type: "add", company: hosts[51].name, newEngagement: true, operatorMemberId: "me", engagementFields: { operator: M.name, function: "RevOps", type: "Fractional", rate: "$9k/mo" } });
   const pub = await M.act({ type: "benchRate", engagementId: seatB.json?.id, pricing: "Monthly retainer", rate: "$9k/mo" });
   check("a private rate is refused when your rate is already on the seat", pub.status === 400 && /already on this seat/.test(pub.json?.error ?? ""), pub.json);
@@ -1365,7 +1374,7 @@ section("pilot", async () => {
   const wv = await W.view();
   check("a member who isn't an admin gets no admin block", !("admin" in wv) && wv.me.admin === false);
   check("signed-out views get no admin or scan block", await call("GET", "/api/table", { ipAddr: ip(131) }).then((r) => !("admin" in r.json) && !("scan" in r.json)));
-  check("signed-in views carry the scan summary", !!wv.scan && ["openNow", "opened7", "closed30", "mine7"].every((k) => typeof wv.scan[k] === "number") && "lastRunAt" in wv.scan && typeof wv.scan.digest === "boolean", wv.scan);
+  check("signed-in views carry the scan summary: the member's own new roles, never the whole table's counts (owner decision 2026-12-13)", !!wv.scan && typeof wv.scan.mine7 === "number" && ["openNow", "opened7", "closed30"].every((k) => !(k in wv.scan)) && "lastRunAt" in wv.scan && typeof wv.scan.digest === "boolean", wv.scan);
   check("Me carries digest and proInterest", wv.me.digest === true && wv.me.proInterest === false && Array.isArray(wv.me.benchRates), { digest: wv.me.digest, pro: wv.me.proInterest });
 
   const view1 = await W.act({ type: "signal", name: "pro_view", where: "unlock-wall" });
@@ -1382,7 +1391,7 @@ section("pilot", async () => {
   check("pro views and interest are counted", a1.pro.views === a0.pro.views + 2 && a1.pro.interested === a0.pro.interested + 1, { before: a0.pro, after: a1.pro });
   check("pro interest is recorded once per member, by place", (a1.pro.byWhere["unlock-wall"] ?? 0) === (a0.pro.byWhere["unlock-wall"] ?? 0) + 1 && (a1.pro.byWhere["my-credits"] ?? 0) === (a0.pro.byWhere["my-credits"] ?? 0), a1.pro.byWhere);
 
-  check("members counts are sane", a1.members.total >= a1.members.joined && a1.members.joined >= 2 && a1.members.onboarded >= 1 && a1.members.total === wv.stats.members + 0, a1.members);
+  check("members counts are sane", a1.members.total >= a1.members.joined && a1.members.joined >= 2 && a1.members.onboarded >= 1 && a1.members.total === (await adm.view()).stats.members + 0, a1.members);
   await new Promise((r) => setTimeout(r, 400)); // last seen is saved just after the GET
   const a2 = (await adm.view()).admin;
   check("a visit counts the member as active in the last 7 and 30 days", a2.members.active7 >= 2 && a2.members.active30 >= a2.members.active7 && a2.members.active7 <= a2.members.total, a2.members);
@@ -1573,6 +1582,8 @@ section("scan", async () => {
   const t0 = Date.now();
   const at = (days) => new Date(t0 + days * DAY_MS).toISOString();
   const v0 = await V.view();
+  // Whole-table counts are an admin's to see (owner decision 2026-12-13): a member's view carries no stats and no scan totals.
+  const av0 = await adm.view();
   // Open roles that came with the seed: followed from the day the seed was built.
   const seedOpen = v0.companies.flatMap((c) => c.engagements.map((e) => ({ ...e, company: c }))).filter((e) => e.source === "Demand scan" && e.opened && !e.closed);
   if (seedOpen.length) {
@@ -1591,6 +1602,7 @@ section("scan", async () => {
   const s1 = await scanPost({ roles: [role1, role2, { ...role1, source: "another-board" }, { company: "", title: "No company", url: "x" }], sources: cleanRun, now: at(0) });
   check("a scan opens new roles and adds the company it doesn't know", s1.json?.result?.opened === 2 && s1.json.result.companiesAdded === 1 && s1.json.result.closed === 0 && s1.json.result.stillOpen === 0, s1.json);
   const v1 = await V.view();
+  const av1 = await adm.view();
   const h1 = v1.companies.find((c) => c.id === host.id);
   const e2 = h1?.engagements.find((e) => e.source === "Demand scan" && e.opened === dayOf(t0));
   check("the role shows under its company with the day it opened", !!e2 && e2.closed === null, h1?.engagements.map((e) => [e.source, e.opened, e.closed]));
@@ -1598,15 +1610,15 @@ section("scan", async () => {
   check("an open role's title is free, its posting stays locked; function and type are derived from the title", e2?.cells.role?.s === "value" && e2.cells.role.v === "Interim CMO" && e2.cells.posting?.s === "locked" && e2.cells.function?.v === "Marketing" && e2.cells.type?.v === "Interim", e2?.cells);
   check("the free title is a scan value: it says it came from the posting, with no confirmation yet", e2?.cells.role?.ver === 0 && e2.cells.role.from === "posting" && e2.cells.role.mine === false, e2?.cells.role);
   check("the company is hidden while the role is open", h1?.hidden === true && h1.name === "Locked company" && h1.friendly.open === 1, { hidden: h1?.hidden, open: h1?.friendly.open });
-  check("stats and the scan summary count the open roles", v1.stats.openRoles === v0.stats.openRoles + 2 && v1.scan.openNow === v0.scan.openNow + 2 && v1.scan.opened7 === v0.scan.opened7 + 2 && v1.scan.mine7 === v0.scan.mine7 + 1 && !!v1.scan.lastRunAt, { before: v0.scan, after: v1.scan });
-  check("the public counts carry the roles opened this week", v1.stats.openedWeek === v1.scan.opened7, { stats: v1.stats.openedWeek, scan: v1.scan.opened7 });
+  check("stats and the scan summary count the open roles", av1.stats.openRoles === av0.stats.openRoles + 2 && av1.scan.openNow === av0.scan.openNow + 2 && av1.scan.opened7 === av0.scan.opened7 + 2 && v1.scan.mine7 === v0.scan.mine7 + 1 && !!v1.scan.lastRunAt && !("openNow" in v1.scan) && v1.stats.openRoles === undefined, { before: av0.scan, after: av1.scan, member: v1.scan });
+  check("the public counts carry the roles opened this week", av1.stats.openedWeek === av1.scan.opened7, { stats: av1.stats.openedWeek, scan: av1.scan.opened7 });
   const av = adm ? await adm.view() : null;
   const newCo = av?.companies.find((c) => c.name === coName);
   if (adm) {
     const e1 = newCo?.engagements[0];
     check("the new company has the posting's website, and its rate and hours locked together (one purchase)", newCo?.cells.website?.v === `qa-scan-${RUN}.example.com` && e1?.cells.hours?.s === "locked" && e1.cells.rate?.s === "locked" && e1.cells.function?.v === "Sales" && e1.cells.type?.v === "Fractional", { site: newCo?.cells.website, cells: e1?.cells });
     check("a company the scan added is hidden from members too", v1.companies.find((c) => c.id === newCo?.id)?.hidden === true);
-    check("pilot metrics carry the scan's sources", av.admin.scan.sources.some((x) => x.source === board && x.fetched === 12 && x.matched === 2) && av.admin.scan.openNow === v1.scan.openNow, av.admin.scan);
+    check("pilot metrics carry the scan's sources", av.admin.scan.sources.some((x) => x.source === board && x.fetched === 12 && x.matched === 2) && av.admin.scan.openNow === av1.scan.openNow, av.admin.scan);
   }
   // Scan values behave like our own records: they say where they came from, and members can't overwrite them.
   const un = await G.act({ type: "unlockMany", items: [{ entity: "company", id: host.id, field: "identity" }, { entity: "engagement", id: e2.id, field: "role" }] });
@@ -1652,13 +1664,14 @@ section("scan", async () => {
   const s6 = await scanPost({ roles: [keeper], sources: missRun, now: at(14) });
   check("a role unseen for more than 10 days closes", exact(s6.json?.result?.closed, 2), s6.json);
   const v6 = await V.view();
+  const av6 = await adm.view();
   const h6 = v6.companies.find((c) => c.id === host.id);
   const e6 = h6?.engagements.find((e) => e.id === e2.id);
   check("a closed role carries the day it closed and status Closed", e6?.closed === dayOf(t0 + 14 * DAY_MS) && e6.opened === dayOf(t0) && e6.cells.status?.s === "value" && e6.cells.status.v === "Closed", { closed: e6?.closed, status: e6?.cells.status });
   check("a closed role is not open, and the company stays locked for a member who never unlocked it", h6?.hidden === true && h6.name === "Locked company" && h6.friendly.open === 0, { hidden: h6?.hidden, open: h6?.friendly.open });
   check("the history stays on the record", !!e6 && e6.source === "Demand scan" && e6.cells.function?.v === "Marketing");
   // One more open role than at the start: the one that stayed listed.
-  if (seedQuiet) check("stats and the scan summary follow", v6.stats.openRoles === v0.stats.openRoles + 1 && v6.scan.openNow === v0.scan.openNow + 1 && v6.scan.closed30 === v0.scan.closed30 + 2, { stats: v6.stats.openRoles, scan: v6.scan });
+  if (seedQuiet) check("stats and the scan summary follow", av6.stats.openRoles === av0.stats.openRoles + 1 && av6.scan.openNow === av0.scan.openNow + 1 && av6.scan.closed30 === av0.scan.closed30 + 2, { stats: av6.stats.openRoles, scan: av6.scan });
   else skip("stats after closing", "the seed is old enough that its own open roles closed during this test");
   if (adm) check("so does the company the scan added", (await V.view()).companies.find((c) => c.id === newCo?.id)?.hidden === true);
 

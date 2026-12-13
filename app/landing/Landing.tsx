@@ -155,8 +155,6 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
   const { support, intro } = contactOf(view);
   // stats.starter is what the server gives a new member (RN_STARTER_CREDITS, default 25).
   const starter = s?.starter ?? STARTER_FALLBACK;
-  // Roles first seen in the last 7 days. A server that predates the count falls back to what is open now.
-  const opened = s?.openedWeek ?? 0;
   const inviter = useInviter();
   const findCta = useRef<HTMLDivElement>(null);
   /** The hero's real example record: undefined until the Finder's first answer lands. */
@@ -183,13 +181,12 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
   const openSignIn = useCallback((note: string | null = null) => setSignIn({ open: true, note, tone: "info" }), []);
   const closeSignIn = useCallback(() => setSignIn({ open: false, note: null, tone: "info" }), []);
 
-  // All four are counted across every function. The first comes with the preview answer; if that
-  // can't be had (null), the companies on file stand in, named as what they are.
+  // Never how big Merlin is (owner decision 2026-12-13, lib/countRules.ts scopedCount): no count of companies, seats or
+  // open roles across every function. Only numbers about how membership works.
   const figures: [number | undefined, string][] = [
-    totals === null ? [s?.companies, "companies on file"] : [totals?.anyHire, "companies have hired a fractional"],
-    [s?.engagements, "seats on file"],
-    [s?.openRoles, s?.openRoles === 1 ? "open role now" : "open roles now"],
     [totals?.functions ?? COVERED.length, "functions covered"],
+    [starter, "credits to start"],
+    [1, "credit for each fact you add"],
   ];
 
   const supportHref = support ? mailto(support, "Merlin question") : null;
@@ -235,23 +232,8 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
                   {accountNote}
                 </Callout>
               ) : null}
-              {opened > 0 ? (
-                <p className="lp-live">
-                  <span className="live-dot live-dot-lg" aria-hidden />
-                  <span>
-                    <Num>{fmt(opened)}</Num> new fractional {opened === 1 ? "role" : "roles"} this week
-                  </span>
-                </p>
-              ) : s && s.openRoles > 0 ? (
-                <p className="lp-live">
-                  <span className="live-dot live-dot-lg" aria-hidden />
-                  <span>
-                    <Num>{fmt(s.openRoles)}</Num> open fractional {s.openRoles === 1 ? "role" : "roles"} right now
-                  </span>
-                </p>
-              ) : (
-                <p className="lp-live lp-live-quiet">The data exchange for fractional operators</p>
-              )}
+              {/* No count of open roles across Merlin (owner decision 2026-12-13): the line says what Merlin is. */}
+              <p className="lp-live lp-live-quiet">The data exchange for fractional operators</p>
               <h1 className="lp-h1">
                 Find your next fractional client and <em>the way in</em>
               </h1>
@@ -335,7 +317,7 @@ export default function Landing({ view, onSignedIn, signInError = null, signInNo
                 ))}
               </ul>
               <p className="lp-stats-note">
-                Counted across every function. It starts from fractional work members published on Revenue Nomad, member success stories and a weekly
+                It starts from fractional work members published on Revenue Nomad, member success stories and a weekly
                 check for open roles. Members add the rest.
               </p>
               <Band id="fx-band-stats" off={200} className="lp-stats-tex" />

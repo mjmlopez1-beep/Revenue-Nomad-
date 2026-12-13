@@ -220,6 +220,8 @@ export function FractionalsPage() {
   const rows = fxSort.rows;
   const counts = useMemo(() => fxViewCounts(records, ctx), [records, ctx]);
   const chipN = useMemo(() => fxChipCounts(records, viewNow, f, ctx), [records, viewNow, f, ctx]);
+  // A chip's count over every fractional on file would say how many there are: counts only once a view or filter is on (lib/countRules.ts scopedCount).
+  const chipScoped = viewNow !== "all" || fxAny(f);
   const pick = useMemo(() => fxPickers(records, viewNow, ctx), [records, viewNow, ctx]);
   const fill = useMemo(() => fxFill(rows), [rows]);
   useEffect(() => setN(STEP), [viewNow, f]);
@@ -306,7 +308,8 @@ export function FractionalsPage() {
           <select value={viewNow} onChange={(e) => (setView(e.target.value as FxView), setBottom("dir"))}>
             {FX_VIEWS.map((v) => (
               <option key={v.key} value={v.key}>
-                {v.label} · {countText(data ? counts[v.key] : null)}
+                {v.label}
+                {v.key === "all" ? "" : ` · ${countText(data ? counts[v.key] : null)}`}
               </option>
             ))}
           </select>
@@ -315,7 +318,8 @@ export function FractionalsPage() {
         <div role="tablist" aria-label="Views" className="fy-tabs">
           {FX_VIEWS.map((v) => (
             <button key={v.key} type="button" role="tab" aria-selected={viewNow === v.key && bottom === "dir"} className={`fy-tab${viewNow === v.key && bottom === "dir" ? " on" : ""}`} onClick={() => (setView(v.key), setBottom("dir"))}>
-              {v.label} {data || !failed ? <Count n={data ? counts[v.key] : null} className="fy-tab-n num" /> : null}
+              {/* All is every fractional on file: never counted (owner decision 2026-12-13, lib/countRules.ts scopedCount). */}
+              {v.label} {v.key !== "all" && (data || !failed) ? <Count n={data ? counts[v.key] : null} className="fy-tab-n num" /> : null}
             </button>
           ))}
         </div>
@@ -375,7 +379,7 @@ export function FractionalsPage() {
         const on = f.chips.includes(x.key);
         return (
           <button key={x.key} type="button" aria-pressed={on} className={`fy-chip${on ? " on" : ""}`} onClick={() => (setF(fxFlip(f, x.key)), setAsked(null))}>
-            {x.label} <span className="num fy-chip-n">{chipN[x.key].toLocaleString("en-US")}</span>
+            {x.label}{chipScoped ? <> <span className="num fy-chip-n">{chipN[x.key].toLocaleString("en-US")}</span></> : null}
           </button>
         );
       })}
@@ -617,9 +621,11 @@ export function FractionalsPage() {
       )}
     </div>
   );
+  /** The list is scoped (a view other than All, or a filter on): only then does it say how many it holds. */
+  const fxScoped = viewNow !== "all" || fxAny(f);
   const more = rows.length > n && bottom === "dir" && (
     <button type="button" className="btn fy-more" onClick={() => setN((x) => x + STEP)}>
-      Show {Math.min(STEP, rows.length - n)} more of {rows.length.toLocaleString("en-US")}
+      Show {fxScoped ? Math.min(STEP, rows.length - n) : STEP} more
     </button>
   );
 
@@ -636,7 +642,7 @@ export function FractionalsPage() {
         leadsWith={[...(peers?.inbox ?? []), ...(peers?.sent ?? [])].filter((l) => !!open.memberId && l.who.id === open.memberId)}
         muted={!!open.memberId && muted.has(open.memberId)}
         myFn={ctx.myFn}
-        pos={at >= 0 ? `${at + 1} of ${rows.length.toLocaleString("en-US")}` : three.includes(open) ? "Suggested" : "Not in this view"}
+        pos={at >= 0 ? (fxScoped ? `${at + 1} of ${rows.length.toLocaleString("en-US")}` : `Number ${at + 1} in this list`) : three.includes(open) ? "Suggested" : "Not in this view"}
         onMove={move}
         onClose={() => setPanel(null)}
         seatIndex={seatIndex}
@@ -710,7 +716,7 @@ export function FractionalsPage() {
                 ? "Fellow fractionals are free to see on every plan. A message never costs a credit."
                 : !data
                   ? failed ?? "Loading fractionals"
-                  : `Showing ${Math.min(n, rows.length).toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}. Free on every plan${peers ? ` · ${peers.passesLeft} of 10 referrals left today` : ""}`}
+                  : `${fxScoped ? `Showing ${Math.min(n, rows.length).toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}. ` : ""}Free on every plan${peers ? ` · ${peers.passesLeft} of 10 referrals left today` : ""}`}
           </span>
         </div>
       </div>
@@ -762,7 +768,8 @@ function headlineOf(view: FxView, records: FractionalRec[], rows: FractionalRec[
   const others = records.filter((r) => !r.you);
   const on = (list: FractionalRec[]) => list.filter((r) => r.onMerlin).length;
   if (filtered) return `${plural(rows.length, "row matches", "rows match")} these filters`;
-  if (view === "all") return `${others.length.toLocaleString("en-US")} fractionals on file. ${on(others).toLocaleString("en-US")} are on Merlin.`;
+  // Every fractional on file is never counted (owner decision 2026-12-13): the view says what it is instead.
+  if (view === "all") return "Every fractional on file. Message the ones on Merlin from their card.";
   if (view === "same") {
     const same = others.filter((r) => r.fits);
     return `${same.length.toLocaleString("en-US")} ${same.length === 1 ? "fractional serves" : "fractionals serve"} companies like yours. ${on(same).toLocaleString("en-US")} are on Merlin.`;

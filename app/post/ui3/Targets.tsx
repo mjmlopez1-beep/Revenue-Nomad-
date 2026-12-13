@@ -52,7 +52,7 @@ const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.W
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait line="Loading lookalikes" shape="cards" /> });
 
 import { countedFn, hiringLine } from "@/lib/countRules";
-import { idealTileWords, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
+import { idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   // The same fit as the page's headline count ("54 companies match most of your ideal client"): one definition
@@ -178,7 +178,9 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   }, [listKey]);
   const rows = keepPlace(pg.rows, (r) => r.i.c.id, pinned);
   // The whole list's count, from the server: the rows on screen are its first pages.
-  const n = pg.total ?? rows.length;
+  // Null for All Companies with nothing on: every company on Merlin is never counted (targetsModel memberCounts).
+  const n = pg.ready ? pg.total : rows.length;
+  const scoped = targetsScoped(ask);
   // The end of the list scrolled into view asks for the next 50, as Show more does.
   const endRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef(pg.more);
@@ -196,7 +198,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
 
   // The heading and the empty state, from the ask and the server's counts (targetsModel.ts targetsWords): a tab's own
   // count never moves with a chip, and an empty list a filter caused says so and offers to clear it (QA audit FUNC-6).
-  const own = counts?.tabs[tab] ?? 0;
+  const own = tab === "all" ? null : counts?.tabs[tab] ?? 0;
   const words = targetsWords(ask, { n, own, hasIcp });
   // While the list loads, the heading is a bone in its place (the words stay for a screen reader), so the page keeps the
   // shape it is about to have instead of a line of words that says nothing (owner, 2026-12-11).
@@ -252,7 +254,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           <button type="button" className="m-qcard co" aria-pressed={hasIcp ? tile === "ideal" : undefined} onClick={() => (hasIcp ? (setTile(tile === "ideal" ? "all" : "ideal"), setTab("all")) : openIcp())}>
             <Ic n="star" className="m-qi" />
             <h3 className="m-h3">Who fits my ideal client?</h3>
-            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length && !t.loading ? idealTileWords(ideal.length, counts?.fit ?? null, counts?.tabs.all ?? null) : "Companies that match most of your ideal client, from the facts on file."}</p>
+            <p>{!hasIcp ? "Say who you want as clients, and Merlin lists the companies that match." : ideal.length && !t.loading ? idealTileWords(ideal.length, counts?.fit ?? null) : "Companies that match most of your ideal client, from the facts on file."}</p>
             <Art name="summit" className="m-qart" />
             <span className="m-iconbtn m-go" aria-hidden="true">
               <Ic n="arrow" />
@@ -274,15 +276,22 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
             {(
               [
                 ["opps", "Opportunities", counts?.tabs.opps ?? 0],
-                ["all", "All Companies", counts?.tabs.all ?? 0],
+                ["all", "All Companies", null],
                 ["saved", pipeLabel, counts?.tabs.saved ?? 0],
                 ["watching", "Watching", counts?.tabs.watching ?? 0],
               ] as const
             ).map(([k, l, cnt]) => (
-              <button key={k} type="button" className="m-tab" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-tab={k} data-count={counts ? cnt : undefined}>
+              <button key={k} type="button" className="m-tab" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} data-tab={k} data-count={counts && cnt != null ? cnt : undefined}>
                 {/* Until every company is here a count would read low: a skeleton, never a number (trust audit, 2026-12-04). */}
                 {/* A tab's count is of every company it holds: it never moves with the tab picked, a chip or a search. */}
-                {l} <Count n={counts ? cnt : null} className="m-tc" />
+                {/* All Companies has none: a member never learns how many companies Merlin holds (owner decision 2026-12-13). */}
+                {l}
+                {k !== "all" && (
+                  <>
+                    {" "}
+                    <Count n={counts ? cnt : null} className="m-tc" />
+                  </>
+                )}
               </button>
             ))}
           </div>
@@ -334,16 +343,23 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           </button>
         </div>
         <p className="m-eyebrow" style={{ marginTop: 22 }}>
-          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : pipeLabel} ·{" "}
-          {/* With a filter on, the rows listed of the tab's own count: none of the tab's seven, say. */}
-          {pg.ready && words.filters.length > 0 && own !== n ? (
-            <span data-list-n={n} data-list-own={own}>
-              {n.toLocaleString("en-US")} of {own.toLocaleString("en-US")}
-            </span>
+          {tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Watching" : pipeLabel}
+          {/* With a filter on, the rows listed of the tab's own count: none of the tab's seven, say. All Companies with
+              nothing on says no count at all, and with a filter on only the rows listed (owner decision 2026-12-13). */}
+          {!scoped ? null : pg.ready && n != null && own != null && words.filters.length > 0 && own !== n ? (
+            <>
+              {" · "}
+              <span data-list-n={n} data-list-own={own}>
+                {n.toLocaleString("en-US")} of {own.toLocaleString("en-US")}
+              </span>
+            </>
           ) : (
-            <span data-list-n={pg.ready ? n : undefined} data-list-own={pg.ready ? own : undefined}>
-              <Count n={pg.ready ? n : null} />
-            </span>
+            <>
+              {" · "}
+              <span data-list-n={pg.ready && n != null ? n : undefined} data-list-own={pg.ready && own != null ? own : undefined}>
+                <Count n={pg.ready ? n : null} />
+              </span>
+            </>
           )}
         </p>
         <h2 className="m-h2 tg-h" data-list-head>{head}</h2>
@@ -360,7 +376,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
           // A table to assistive technology (table, rows, column headers, cells), laid out by the grid as before.
           // #tp-results: the shell's first Tab stop ("Skip to the page") lands on the companies themselves, so the first row's
           // Open is a few Tabs from the top, not 50 (features audit F20).
-          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Companies you watch" : "Companies in your pipeline"} id="tp-results" tabIndex={-1} aria-rowcount={n + 1} aria-busy={pg.stale || undefined} data-pending={pg.pending || undefined} style={{ "--cols": cols } as CSSProperties}>
+          <div className="m-table tg" role="table" aria-label={tab === "opps" ? "Prioritized opportunities" : tab === "all" ? "All companies" : tab === "watching" ? "Companies you watch" : "Companies in your pipeline"} id="tp-results" tabIndex={-1} aria-rowcount={n != null ? n + 1 : -1} aria-busy={pg.stale || undefined} data-pending={pg.pending || undefined} style={{ "--cols": cols } as CSSProperties}>
             <div className="m-thead" role="row" style={{ "--cols": cols } as CSSProperties}>
               <span role="columnheader">Company</span>
               <span role="columnheader" title={FIT_TIP}>
@@ -410,11 +426,14 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
         {!t.loading && hasMore && (
           <div className="tg-more" ref={endRef}>
             <button type="button" className="m-btn m-btn-secondary" disabled={pg.busy} aria-busy={pg.busy || undefined} onClick={pg.more}>
-              {pg.busy ? "Loading 50 more" : `Show ${Math.min(PAGE, n - rows.length)} more`}
+              {pg.busy ? "Loading 50 more" : `Show ${n != null && scoped ? Math.min(PAGE, n - rows.length) : PAGE} more`}
             </button>
-            <span className="m-small">
-              {rows.length.toLocaleString("en-US")} of {n.toLocaleString("en-US")}
-            </span>
+            {/* "50 of 312" only on a scoped list: All Companies with nothing on never says how many there are. */}
+            {scoped && n != null && (
+              <span className="m-small">
+                {rows.length.toLocaleString("en-US")} of {n.toLocaleString("en-US")}
+              </span>
+            )}
           </div>
         )}
         {(counts?.hiddenN ?? 0) > 0 && (

@@ -125,7 +125,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
     t.setFilters(endedFilters(t.filters, "all"));
   };
   const views: ViewOption[] = [
-    { key: "all", label: "All seats", n: ended ? undefined : t.facets.tabs?.all },
+    { key: "all", label: "All seats" },
     { key: "ended", label: "Ended in the last 90 days", hint: "A company whose fractional just left often hires again", n: t.facets.ended?.[ENDED_MONTHS] },
     { key: "repeat", label: "Repeat hirers", n: ended ? undefined : t.facets.tabs?.repeat },
     { key: "unlocked", label: "You opened", n: ended ? undefined : t.facets.tabs?.unlocked },
@@ -302,6 +302,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
         onColsReset={() => saveCols(defaultCols("engagements"))}
         inView={inView.length}
         total={sorted.length}
+        scoped={viewKey !== "all" || filterN > 0 || !!t.query}
         pageSize={pageSize}
         onPageSize={setPageSize}
         filterN={Math.max(0, filterN)}

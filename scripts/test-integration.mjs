@@ -513,7 +513,9 @@ section("bench", async () => {
   const adm = await admin();
   if (!adm) return skip("benchmarks against removals", "no admin account (set ADMIN_TOKEN)");
   const A = await member("Bea Bench");
-  const total = async () => (await A.view()).benchmarks.total;
+  // Every rate on file is an admin's count only (owner decision 2026-12-13): a member's benchmarks carry no total.
+  const total = async () => (await adm.view()).benchmarks.total;
+  check("a member's benchmarks carry no total of every rate", !("total" in (await A.view()).benchmarks));
   const t0 = await total();
   const hosts = [await host(), await host()];
   // Seats the member held: their own name as the seat holder (the server writes it).
@@ -538,7 +540,7 @@ section("bench", async () => {
   // Everything this member added goes, and the counts follow.
   const gone = await adm.act({ type: "adminRemoveMember", memberId: row?.memberId });
   const after = await A.view();
-  check("removing everything a member added takes their rate out of the benchmarks", gone.status === 200 && after.benchmarks.total === t0, { status: gone.status, total: after.benchmarks.total, t0 });
+  check("removing everything a member added takes their rate out of the benchmarks", gone.status === 200 && (await total()) === t0, { status: gone.status, t0 });
   check("the member is back at their starter credits, with nothing owed", after.me.credits === STARTER && after.me.owed === 0, { credits: after.me.credits, owed: after.me.owed });
   check("Pilot metrics no longer lists them", !(await adm.view()).admin?.recentAdds?.some((r) => r.name === "Bea Bench"));
 
