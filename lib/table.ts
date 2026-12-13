@@ -141,6 +141,7 @@ import { raisesByCompany, raisesInState } from "./funding/raises";
 import { inSlot } from "./viewQueue";
 import { sized, timed, took } from "./slow";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
+import { draftOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
@@ -1506,6 +1507,8 @@ export async function loadState(): Promise<State> {
       } else cleanupDue = true;
     }
     serve(s);
+    // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
+    persisted = s;
     stateDown = null;
     if (cleanupDue) setImmediate(() => void import("./testCleanup").then((m) => m.runTestCleanup()).catch(() => console.error("Test records cleanup could not start.")));
     return s;
@@ -1615,25 +1618,51 @@ function refundOngoingEnds(s: State, seed: Seed, now = new Date().toISOString())
   return back;
 }
 
-function mutate<T>(fn: (s: State, seed: Seed) => T): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
+function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean } = {}): Promise<T> {
+  const p = new Promise<T>((resolve, reject) => {
     queue.push({ fn, resolve: resolve as (v: unknown) => void, reject });
     if (!flushing) void flush();
   });
+  // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
+  return opts.durable ? p.then(async (v) => (await saved(), v)) : p;
 }
 
 /**
- * A save never holds the thread for long (lib/stateCopy.ts): the copy of the committed state and the JSON are made in
- * slices of SAVE_SLICE_MS, with the thread handed back between them, and the save starts on a turn of its own, after
- * whatever its caller was doing. The file was never the hold-up: it is written, synced and renamed off the thread.
- * RN_SAVE_SLICE_MS=0 does the copy and the JSON in one piece each, as before.
+ * A save never holds the thread for long, and a change never waits for the disk:
+ *  - each batch of changes runs on a draft of the committed state that copies only what it changes (lib/cow.ts), so a
+ *    change costs what it touches, not the whole state (on production's 14 MB the copy alone took about 200 ms);
+ *  - the result is served, and each change answered, at once; the state is written to the disk after, by one writer
+ *    that always writes the latest state (persist): changes that land while a write is under way go out together with
+ *    the next one. The file is still written whole, synced and renamed (a crash leaves the old file or the new one).
+ *    The JSON of each part of the state nothing changed is kept from the write before (persistJson), so a write costs
+ *    the parts that changed; every PERSIST_FULL_MS it is written whole, from nothing kept.
+ *  - saved() waits until the state served now is on the disk; mutate(fn, { durable: true }) answers only then.
+ *  - at exit every change not on the disk yet is written (flushAtExit).
+ * RN_SAVE_SLICE_MS=0 copies the whole state for each batch and writes its JSON in one piece, as before (RN_COW=0
+ * copies the whole state, in slices).
  */
 const SAVE_SLICE_MS = () => {
   const v = process.env.RN_SAVE_SLICE_MS;
   return v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : 20;
 };
-/** The changes a save has taken from the queue and not yet committed (or refused). With `queue`, everything not on the disk yet. */
+const cowOn = () => process.env.RN_COW !== "0" && SAVE_SLICE_MS() > 0;
+/** The changes a save has taken from the queue and not yet committed (or refused). With `queue`, everything not in memory yet. */
 let taken: Job[] | null = null;
+/** The parts of the state (top-level keys) the last commits changed, by commit number: what was worked out from the others still holds. */
+const touchedBy = new Map<number, ReadonlySet<string> | null>();
+/**
+ * The top-level parts of the state changed by the commits after `version` up to now, or null when that is not known
+ * (a commit made with a whole copy, or one too old to be remembered).
+ */
+export function touchedSince(version: number): Set<string> | null {
+  const out = new Set<string>();
+  for (let v = version + 1; v <= commits; v++) {
+    const t = touchedBy.get(v);
+    if (!t) return null;
+    for (const k of t) out.add(k);
+  }
+  return out;
+}
 
 async function flush(): Promise<void> {
   flushing = true;
@@ -1656,8 +1685,18 @@ async function flush(): Promise<void> {
         for (const j of batch) j.reject(e);
         continue;
       }
-      // The committed state is never changed in place and only this loop replaces it, so it can be copied over several turns.
-      const fresh = () => timed("state.clone", () => cloneSliced(committed, slice));
+      const cow = cowOn();
+      // A draft that copies what changes (cow), else a whole copy. The committed state is never changed in place and only
+      // this loop replaces it, so it can be copied over several turns.
+      type Run = { root: State; finish: () => State; settle: <V>(v: V) => V; touched: () => ReadonlySet<string> | null };
+      const fresh = async (): Promise<Run> => {
+        if (cow) {
+          const d = timed("state.clone", () => draftOf(committed));
+          return { root: d.root, finish: d.finish, settle: d.settle, touched: d.touched };
+        }
+        const c = await timed("state.clone", () => cloneSliced(committed, slice));
+        return { root: c, finish: () => c, settle: (v) => v, touched: () => null };
+      };
       /** Run jobs on a fresh draft; a job that throws is rejected and the rest re-run without it. */
       const replay = async (jobs: Job[]) => {
         for (;;) {
@@ -1666,33 +1705,33 @@ async function flush(): Promise<void> {
           let failed = -1;
           for (let i = 0; i < jobs.length; i++) {
             try {
-              outs.push(jobs[i].fn(d, seed));
+              outs.push(jobs[i].fn(d.root, seed));
             } catch (e) {
               jobs[i].reject(e);
               failed = i;
               break;
             }
           }
-          if (failed < 0) return { draft: d, done: jobs.map((job, i) => ({ job, out: outs[i] })) };
+          if (failed < 0) return { run: d, done: jobs.map((job, i) => ({ job, out: outs[i] })) };
           jobs = jobs.filter((_, i) => i !== failed);
         }
       };
-      let draft: State;
+      let run: Run;
       let done: { job: Job; out: unknown }[] = [];
       try {
-        draft = await fresh();
+        run = await fresh();
         // A change that threw may have written part of itself into the draft (bonuses held at the
         // cap are paid before the action is checked). The draft is rebuilt without it, but only
-        // when something still depends on it: the next change in the batch, or the write.
+        // when something still depends on it: the next change in the batch, or the commit.
         let spoiled = false;
         const rebuild = async () => {
-          ({ draft, done } = await replay(done.map((d) => d.job)));
+          ({ run, done } = await replay(done.map((d) => d.job)));
           spoiled = false;
         };
         for (const job of batch) {
           if (spoiled) await rebuild();
           try {
-            done.push({ job, out: timed("state.change", () => job.fn(draft, seed)) });
+            done.push({ job, out: timed("state.change", () => job.fn(run.root, seed)) });
           } catch (e) {
             job.reject(e);
             spoiled = true;
@@ -1704,12 +1743,67 @@ async function flush(): Promise<void> {
           continue;
         }
         if (spoiled) await rebuild();
+      } catch (e) {
+        taken = null;
+        for (const j of batch) j.reject(e);
+        continue;
+      }
+      const next = run.finish();
+      const outs = done.map((d) => run.settle(d.out));
+      taken = null;
+      // Nothing changed (every change only read, or wrote what was there): the state served stays the one it was.
+      if (next !== committed) {
+        serve(next);
+        commits++;
+        stateVersions.set(next, commits);
+        touchedBy.set(commits, run.touched());
+        touchedBy.delete(commits - 64);
+        unsaved += done.length;
+        warmShared();
+        persist();
+      }
+      done.forEach((d, i) => d.job.resolve(outs[i]));
+    }
+  } finally {
+    flushing = false;
+    if (queue.length) void flush();
+  }
+}
+
+/* ---------- the state on the disk ---------- */
+
+/** The state last written to the disk (the one loaded, at first), and the changes committed since. */
+let persisted: State | null = null;
+let unsaved = 0;
+let persisting: Promise<void> | null = null;
+let persistWaiters: { s: State; resolve: () => void; reject: (e: unknown) => void }[] = [];
+/** A write that failed is tried again after this, doubling to PERSIST_RETRY_MAX_MS while it keeps failing. */
+const PERSIST_RETRY_MS = 500;
+const PERSIST_RETRY_MAX_MS = 30_000;
+/** The JSON is made from nothing kept at least this often (anything changed in place since still reaches the file). */
+const PERSIST_FULL_MS = 60_000;
+let persistFullAt = 0;
+let persistFailedAt = 0;
+/** The JSON of each part and large collection's entry of the state, kept by the object (a committed object never changes). */
+let jsonKept = new WeakMap<object, string>();
+
+/** Write the state served now, after whatever write is under way (the latest state wins: no state is written twice). */
+function persist(): void {
+  if (persisting) return;
+  persisting = (async () => {
+    let wait = PERSIST_RETRY_MS;
+    while (stateCache && stateCache !== persisted) {
+      const s = stateCache;
+      const n = unsaved;
+      // Changes a few milliseconds apart go out in one write.
+      await breathe();
+      if (stateCache !== s) continue;
+      try {
         if (!dirReady) {
           await fs.mkdir(DATA_DIR, { recursive: true });
           dirReady = true;
         }
-        // The draft is this save's alone until it is committed, so its JSON can be made over several turns too.
-        const json = await timed("state.json", () => stringifySliced(draft, slice));
+        const json = await timed("state.json", () => persistJson(s, SAVE_SLICE_MS()));
         sized("state", json.length);
         const tmp = STATE_PATH + ".tmp";
         // On the disk before the rename, so a host crash leaves the old file or the new one, never a cut one.
@@ -1723,62 +1817,154 @@ async function flush(): Promise<void> {
           }
           await fs.rename(tmp, STATE_PATH);
         });
-        serve(draft);
-        taken = null;
-        commits++;
-        stateVersions.set(draft, commits);
-        warmShared();
+        persisted = s;
+        unsaved = Math.max(0, unsaved - n);
+        wait = PERSIST_RETRY_MS;
+        const ready = persistWaiters.filter((w) => w.s === s || !servedStates.has(w.s) || stateVersions.get(w.s)! <= stateVersions.get(s)!);
+        persistWaiters = persistWaiters.filter((w) => !ready.includes(w));
+        for (const w of ready) w.resolve();
         await timed("state.snapshot", () => snapshot(DATA_DIR, json));
       } catch (e) {
-        taken = null;
         dirReady = false;
-        // Every change of the batch that has no answer yet gets this one (one already refused keeps its own).
-        for (const j of batch) j.reject(e);
-        continue;
+        if (Date.now() - persistFailedAt > 60_000) {
+          persistFailedAt = Date.now();
+          console.error(`state: a write to the disk failed (${errCode(e)}); trying again`);
+        }
+        // Whoever waits for this state on the disk hears of it; the state stays served and is written on the next try.
+        const failing = persistWaiters;
+        persistWaiters = [];
+        for (const w of failing) w.reject(e);
+        await new Promise((r) => setTimeout(r, wait).unref?.());
+        wait = Math.min(PERSIST_RETRY_MAX_MS, wait * 2);
       }
-      for (const d of done) d.job.resolve(d.out);
     }
-  } finally {
-    flushing = false;
-    if (queue.length) void flush();
+  })().finally(() => {
+    persisting = null;
+    if (stateCache && stateCache !== persisted) persist();
+  });
+}
+
+/** Resolves once the state served now is on the disk (at once when it is). Rejects when that write fails. */
+export function saved(): Promise<void> {
+  const s = stateCache;
+  if (!s || s === persisted) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    persistWaiters.push({ s, resolve, reject });
+    persist();
+  });
+}
+
+/**
+ * The state's JSON, the very text JSON.stringify gives, made from the kept JSON of each part (and of each entry of a
+ * large collection) whose object is the same as at the write before. A change copies only what it changes
+ * (lib/cow.ts), so everything else is the same object and is not written out again. A slice of 0 or less, and every
+ * PERSIST_FULL_MS, makes it from nothing kept.
+ */
+async function persistJson(s: State, slice: number): Promise<string> {
+  if (!(slice > 0)) return JSON.stringify(s);
+  const nowMs = Date.now();
+  if (nowMs - persistFullAt > PERSIST_FULL_MS) {
+    persistFullAt = nowMs;
+    jsonKept = new WeakMap();
   }
+  const kept = jsonKept;
+  let t = performance.now();
+  const rest = async () => {
+    if (performance.now() - t >= slice) {
+      await breathe();
+      t = performance.now();
+    }
+  };
+  /** One value's JSON (undefined: none, as JSON.stringify leaves a key out). */
+  const one = (v: unknown): string | undefined => {
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    const hit = kept.get(v);
+    if (hit !== undefined) return hit;
+    const j = JSON.stringify(v);
+    if (j !== undefined) kept.set(v, j);
+    return j;
+  };
+  const plainObj = (v: object) => {
+    const p = Object.getPrototypeOf(v);
+    return p === Object.prototype || p === null;
+  };
+  /** A part of the state: kept whole, else made from its entries' kept JSON when it is a large collection. */
+  const part = async (v: unknown): Promise<string | undefined> => {
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    const hit = kept.get(v);
+    if (hit !== undefined) return hit;
+    let j: string | undefined;
+    if (Array.isArray(v) && v.length >= 64 && typeof (v as { toJSON?: unknown }).toJSON !== "function") {
+      const out = new Array<string>(v.length);
+      for (let i = 0; i < v.length; i++) {
+        out[i] = one(v[i]) ?? "null";
+        if ((i & 255) === 255) await rest();
+      }
+      j = `[${out.join(",")}]`;
+    } else if (!Array.isArray(v) && plainObj(v) && typeof (v as { toJSON?: unknown }).toJSON !== "function") {
+      const keys = Object.keys(v);
+      if (keys.length < 64) j = JSON.stringify(v);
+      else {
+        const out: string[] = [];
+        for (let i = 0; i < keys.length; i++) {
+          const c = one((v as Record<string, unknown>)[keys[i]]);
+          if (c !== undefined) out.push(`${JSON.stringify(keys[i])}:${c}`);
+          if ((i & 255) === 255) await rest();
+        }
+        j = `{${out.join(",")}}`;
+      }
+    } else j = JSON.stringify(v);
+    if (j !== undefined) kept.set(v, j);
+    await rest();
+    return j;
+  };
+  const out: string[] = [];
+  for (const k of Object.keys(s)) {
+    const j = await part((s as unknown as Record<string, unknown>)[k]);
+    if (j !== undefined) out.push(`${JSON.stringify(k)}:${j}`);
+  }
+  return `{${out.join(",")}}`;
 }
 
 /**
  * When the process ends (SIGTERM from a deploy, where Next finishes the open requests and then exits; or any other
- * exit), every change still waiting is saved before it goes: the ones in the queue and the ones a save had taken but
- * not yet committed. Nothing can be awaited at that point, so this one save is done in one piece: the changes run on
- * a copy of the committed state, and the result is written, synced and renamed over the state file under a temporary
- * name of its own (a write still under way has the usual one). A change that throws is left out, as in any save.
- * With nothing waiting, nothing is written.
+ * exit), every change not on the disk yet is saved before it goes: the state served (when its write had not finished)
+ * and the changes in the queue and the ones a save had taken but not yet committed. Nothing can be awaited at that
+ * point, so this one save is done in one piece: the changes run on a copy of the committed state, and the result is
+ * written, synced and renamed over the state file under a temporary name of its own (a write still under way has the
+ * usual one). A change that throws is left out, as in any save. With nothing waiting, nothing is written.
  */
 function flushAtExit(): void {
   let jobs = [...(taken ?? []), ...queue];
   taken = null;
   queue.length = 0;
-  if (!jobs.length) return;
   const committed = stateCache;
+  const behind = !!committed && committed !== persisted ? unsaved : 0;
+  if (!jobs.length && !behind) return;
   const seed = seedCache?.seed;
-  if (!committed || !seed) {
+  if (!committed || (jobs.length && !seed)) {
     console.error(`state: ${jobs.length} waiting change${jobs.length === 1 ? "" : "s"} could not be saved at exit (the state was not loaded)`);
     return;
   }
+  const count = (n: number) => `${n} waiting change${n === 1 ? "" : "s"}`;
   try {
-    let draft: State;
-    for (;;) {
-      draft = structuredClone(committed);
-      let failed = -1;
-      for (let i = 0; i < jobs.length && failed < 0; i++) {
-        try {
-          jobs[i].fn(draft, seed);
-        } catch {
-          failed = i;
+    let draft: State = committed;
+    if (jobs.length) {
+      for (;;) {
+        draft = structuredClone(committed);
+        let failed = -1;
+        for (let i = 0; i < jobs.length && failed < 0; i++) {
+          try {
+            jobs[i].fn(draft, seed!);
+          } catch {
+            failed = i;
+          }
         }
+        if (failed < 0) break;
+        jobs = jobs.filter((_, i) => i !== failed);
       }
-      if (failed < 0) break;
-      jobs = jobs.filter((_, i) => i !== failed);
     }
-    if (!jobs.length) return;
+    if (!jobs.length && !behind) return;
     const tmp = STATE_PATH + ".exit.tmp";
     const fd = openSync(tmp, "w");
     try {
@@ -1788,9 +1974,10 @@ function flushAtExit(): void {
       closeSync(fd);
     }
     renameSync(tmp, STATE_PATH);
-    console.log(`state: ${jobs.length} waiting change${jobs.length === 1 ? "" : "s"} saved at exit`);
+    persisted = committed;
+    console.log(`state: ${count(jobs.length + behind)} saved at exit`);
   } catch (e) {
-    console.error(`state: ${jobs.length} waiting change${jobs.length === 1 ? "" : "s"} could not be saved at exit (${errCode(e)})`);
+    console.error(`state: ${count(jobs.length + behind)} could not be saved at exit (${errCode(e)})`);
   }
 }
 {
