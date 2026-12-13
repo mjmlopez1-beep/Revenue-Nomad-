@@ -81,7 +81,9 @@ check("5. Home: today's other moves wait while step 1 is open", /data-today-wait
 check("6. every join button keeps the owner's Find your way in (owner audit 2026-12-03)", /JOIN_CTA = "Find your way in"/.test(sl) && !/JOIN_FORM_CTA/.test(sl));
 check("6. after the join form: one minute of set-up, then the first company", /LAND_LINE = "New to Merlin\? One minute of set-up, then your first company\."/.test(jf));
 check("7. the journey has no Hide (owner: a skipped step comes back)", !/data-strip-hide|tp_jstrip_hide_/.test(jr));
-check("7. the path legend only with paths to compare, and no pointing words", /routes\.length > 1 && <GraphLegend/.test(warm) && !/Point at or tap/.test(warm));
+// The relationship map (RelMap.tsx, owner 2026-12-13) draws the legend: "Other paths" only with paths to compare.
+const relmap = src("app/post/ui3/RelMap.tsx");
+check("7. the path legend only with paths to compare, and no pointing words", /shown\.length > 1 && \(/.test(relmap) && /Other paths/.test(relmap) && /<RelMap/.test(warm) && !/Point at or tap/.test(warm) && !/Point at or tap/.test(relmap));
 check("7. the spend question names the thing: See email, See phone", /"See email"/.test(ui) && /"See phone"/.test(ui));
 for (const [f, s] of [["IntroAsk.tsx", ask], ["JourneyInvite.tsx", inv], ["Warm.tsx", warm]] as const) check(`copy: no em dash in ${f}`, !s.includes("—"));
 

@@ -566,7 +566,7 @@ function stateOf(card: Card, field: "email" | "phone", clay: ReturnType<typeof u
  * The drafted note (MoveNote's NoteSheet): in the member's voice, opened in their mail or copied; nothing is sent without their tap.
  * `facts`: the note's facts as the page has them (a note to whoever decides, with nobody named yet). `to` null: nobody named.
  */
-export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts }: { draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null }) {
+export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, intro = false }: { draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null; /** An ask for an introduction (the relationship map, Ask for an intro): the pipeline logs it as one. */ intro?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const google = draft.m.way.kind === "know" ? draft.m.way.person.google : false;
@@ -583,10 +583,10 @@ export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts }: {
       personKey={to ? personDraftKey(draft.m.id, to.name) : null}
       sentLabel="Mark as sent"
       onClose={onClose}
-      sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
-      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, ...who })}
+      sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
+      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who })}
       // Mark as sent: the deal to Sent (made there when there is none), the touch logged, "Moved to Sent." with Undo.
-      onSent={(ch) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, ...who }), onClose())}
+      onSent={(ch) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who }), onClose())}
       onClaude={onAgent}
     />
   );

@@ -26,9 +26,9 @@ import { CONNECT_WHAT, CONNECT_WHAT_FREE } from "./importModel";
 import { useSkinArt } from "./skinArt";
 import { GoogleFastest, SampleWarmPath } from "./SampleWarm";
 import { BallArt } from "../ball";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { LOCKED_WAYS_WHY, routeTextOf, type RouteStepView, type RouteText, type RouteView } from "@/lib/paths/types";
+import { LOCKED_WAYS_WHY, routeTextOf, type RouteText, type RouteView } from "@/lib/paths/types";
 import { PATH_LEVEL_HINT, PATH_LEVEL_WORDS, routeLabel, routeLevel, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { NoEmail } from "../NoEmail";
@@ -51,7 +51,8 @@ import { icpEmpty } from "../model";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, Wait } from "./parts";
 import { coFacts, coLine, coName, coTitle, initialsOf, numWord, oneRoutePerTarget } from "./model";
-import { Graph, GraphLegend } from "./Graph";
+import { RelMap, ReachSheet, RequestsView } from "./RelMap";
+import { roleSignal } from "./relmapModel";
 import { WarmHome } from "./Network";
 import { PersonBtn, PersonDraftSheet, useClayBack, type PersonRef } from "./PersonCard";
 import type { RouteNode } from "@/lib/paths/types";
@@ -114,7 +115,7 @@ export function Ui3Warm() {
   const [co, setCoRaw] = useState<string | null>(() => focus?.id ?? c.shell.wayCo ?? lastCo);
   const setCo = (id: string) => ((lastCo = id), setCoRaw(id), setAlt(0));
   // The first view is the list (home); one company's way in opens when something named the company (focus, ?w=).
-  const [view, setView] = useState<"home" | "path" | "all" | "plan">(() => (focus?.id || c.shell.wayCo ? "path" : "home"));
+  const [view, setView] = useState<"home" | "path" | "all" | "plan" | "requests">(() => (focus?.id || c.shell.wayCo ? "path" : "home"));
   // Where the step-by-step plan goes back to: the path, or Every way in when it was opened from there.
   const [planBack, setPlanBack] = useState<"path" | "all">("path");
   // The menu's Warm Paths (the shell drops ?w=) brings the first view back.
@@ -141,6 +142,8 @@ export function Ui3Warm() {
   const [alt, setAlt] = useState(0);
   const [pick, setPick] = useState(false);
   const [ask, setAsk] = useState(!!focus?.ask);
+  // "Who do you want to reach?": search first, a person or a company with a warm way in (RelMap.tsx ReachSheet).
+  const [reach, setReach] = useState(false);
   // The one list (data.ts warmList) behind the nav's count, Home and My Network: companies that need the member first.
   const rows = useMemo(() => warmList(warm.data), [warm.data]);
   const lockedN = lockedWarm(warm.data);
@@ -161,7 +164,7 @@ export function Ui3Warm() {
   }, [rows.length, targets.all, myFn, hasIcp]);
   const pastRoutes = past.ways;
   // No company's way in is read while the list shows.
-  const id = view === "home" ? null : co ?? rows[0]?.id ?? null;
+  const id = view === "home" || view === "requests" ? null : co ?? rows[0]?.id ?? null;
   const i = id ? c.byId.get(id) ?? null : null;
   const way = useWayIn(id);
   // One route a person: never "Direct connection" and "Direct outreach" to the same person side by side.
@@ -211,6 +214,29 @@ export function Ui3Warm() {
           </button>
         </div>
         <PageShell template="list" legacy className={view === "all" ? "wp-main" : undefined}>{view === "all" ? <LegacyWarm /> : <LegacyWay company={id!} phone={c.phone} infos={c.infos} onBack={() => setView(planBack)} />}</PageShell>
+      </>
+    );
+
+  // Requests: the member's asks, each with who it waits on (their plans), and Explore a target when there are none.
+  const reachSheet = reach ? (
+    <ReachSheet rows={rows} onClose={() => setReach(false)} onEvery={() => (setReach(false), setView("all"))} onPick={(to) => (setReach(false), setCo(to), setView("path"))} />
+  ) : null;
+  if (view === "requests")
+    return (
+      <>
+        <div className="u3 u3-backbar">
+          <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView(id || co ? "path" : "home")}>
+            <Ic n="back" />
+            Back to your warm paths
+          </button>
+        </div>
+        <PageShell template="list">
+          <div className="u3-wrap">
+            <Band title="Requests" lede="The introductions you asked for, and who each one waits on." />
+            <RequestsView onOpen={(to) => (setCo(to), setView("path"))} onExplore={() => setReach(true)} />
+          </div>
+          {reachSheet}
+        </PageShell>
       </>
     );
 
@@ -417,8 +443,6 @@ export function Ui3Warm() {
       away from {target?.company || target?.locked ? name : `${whoAt} at ${name}`}.
     </>
   );
-  /** How the first link reads: its band only where Merlin derives one, else how the two are connected (model.ts howWords). */
-  const firstLine = howWords(route?.links[0]) ?? route?.why;
   /**
    * The route in words, before any drawing: from the route itself once it is here, else from Warm paths' own list
    * (WarmRow.route, loaded with the page and the row Home's "ready" reads), so who to approach shows even while the
@@ -470,21 +494,6 @@ export function Ui3Warm() {
                   </>
                 )}
               </div>
-              {route && (
-                <div className="wp-start">
-                  {first ? (
-                    <PersonBtn r={nodeRef(first)}>
-                      <Av name={first.label} s={44} hid={first.locked} />
-                    </PersonBtn>
-                  ) : (
-                    <Av name={me.name} s={44} you pic={me.picture} />
-                  )}
-                  <div>
-                    <b>{first ? `Start with ${first.label.split(" ")[0]}.` : `Write to ${targetFirst}.`}</b>
-                    <span className="m-sub">{firstLine}</span>
-                  </div>
-                </div>
-              )}
               <div className="m-toolbar">
                 {route && type && kindWord && (
                   <Chip kind={direct ? "forest" : "cobalt"} sm title={PATH_LEVEL_HINT[level ?? "cold"]}>
@@ -493,15 +502,20 @@ export function Ui3Warm() {
                     </span>
                   </Chip>
                 )}
-                {routes.length > 1 && (
-                  <button type="button" className="m-btn m-btn-secondary" onClick={() => setAlt(a === 0 ? 1 : 0)}>
-                    {a === 0 ? `Explore ${routes.length - 1} alternative ${routes.length > 2 ? "paths" : "path"}` : "Back to the strongest path"}
+                <span className="wp-tools">
+                  <button type="button" className="m-btn m-btn-secondary" onClick={() => setReach(true)} data-rm-search>
+                    <Ic n="search" />
+                    Find someone
                   </button>
-                )}
+                  <button type="button" className="m-btn m-btn-ghost" onClick={() => setView("requests")} data-rm-requests-open>
+                    Requests
+                  </button>
+                </span>
               </div>
             </div>
 
-            {text && id && (
+            {/* The route in words while the drawing is on its way (or failed): once the map is here, its panel says the same. */}
+            {text && id && (!route || mapState !== "ready") && (
               <TextRoute
                 t={text}
                 company={name}
@@ -527,64 +541,27 @@ export function Ui3Warm() {
               <MapWait state={mapState} hasText={!!text} onRetry={() => void way.reload()} />
             ) : route ? (
               <>
-                <section className="m-panel gr-panel" data-map-state="ready">
-                  <Graph routes={routes} act={a} onPick={setAlt} youInitials={initialsOf(me.name)} youSub={me.title || "You"} />
-                  {/* The legend and how to switch only when there is more than one path to compare (fresh-eyes cross-hover). */}
-                  {routes.length > 1 && <GraphLegend hint="Tap the other path to switch." />}
-                </section>
-                <ol className="wp-steps" style={{ "--n": route.links.length } as CSSProperties}>
-                  {route.links.map((l, k) => {
-                    const from = route.nodes[k];
-                    const to = route.nodes[k + 1];
-                    const step: RouteStepView | undefined = route.steps[k];
-                    const fromName = from.role === "you" ? "You" : from.label.split(" ")[0];
-                    return (
-                      <li key={k}>
-                        <span className="m-bignum">{k + 1}</span>
-                        <p className="m-eyebrow muted">{k === 0 ? (from.role === "you" ? "You reach out" : step?.who ?? "First") : `${fromName} may introduce you`}</p>
-                        <p className="pair">
-                          {from.role === "you" ? (
-                            <>
-                              <Av name={me.name} s={28} you pic={me.picture} />
-                              {fromName}
-                            </>
-                          ) : (
-                            <PersonBtn r={nodeRef(from)}>
-                              <Av name={from.label} s={28} hid={from.locked} />
-                              {fromName}
-                            </PersonBtn>
-                          )}
-                          <Ic n="arrow" />
-                          {to.company ? (
-                            <>
-                              <Av name={to.label} s={28} hid={to.locked} />
-                              <b>{to.label}</b>
-                            </>
-                          ) : (
-                            <PersonBtn r={nodeRef(to)}>
-                              <Av name={to.label} s={28} hid={to.locked} />
-                              <b>{to.label}</b>
-                            </PersonBtn>
-                          )}
-                        </p>
-                        <p className="m-sub">{l.words}</p>
-                        <div className="st-ft">
-                          {l.rel && (
-                            <Chip kind="soft" sm title="From how recently you were in touch: your Google contacts and calendar, or messages on Merlin">
-                              {l.rel} relationship
-                            </Chip>
-                          )}
-                          {l.from && (
-                            <Chip kind="forest" sm>
-                              From {l.from.charAt(0).toLowerCase()}
-                              {l.from.slice(1)}
-                            </Chip>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
+                {/* The relationship map (RelMap.tsx): Map or Compare, Top path only or Show all, the selected introduction's evidence and its one button. */}
+                <div data-map-state="ready">
+                  <RelMap
+                    routes={routes}
+                    way={way.data}
+                    companyId={id!}
+                    company={name}
+                    i={i}
+                    sel={a}
+                    onSel={setAlt}
+                    onAsk={(r) => {
+                      const k = routes.indexOf(r);
+                      if (k >= 0) setAlt(k);
+                      setAsk(true);
+                    }}
+                    rows={rows}
+                    onCompany={(to) => setCo(to)}
+                    onSignal={i ? () => c.openCompany(i.c.id) : undefined}
+                    signal={roleSignal(targets.rows.find((r) => r.i.c.id === id)?.role ?? null)}
+                  />
+                </div>
                 {(way.data?.peers ?? 0) > 0 && (
                   <p className="m-sub wp-fellows">
                     <Ic n="info" />
@@ -624,6 +601,7 @@ export function Ui3Warm() {
       {noteTo && target && <PersonDraftSheet r={nodeRef(target)} onClose={() => setNoteTo(false)} onNone={() => ((noneRef.current = true), setNoteTo(false), setAsk(true))} />}
       {/* Before the drawing: the note to the first person on the route in words. With no note to draft, their company's page has every way to reach them. */}
       {textNote && !route && <PersonDraftSheet r={textNote} onClose={() => setTextNote(null)} onNone={() => (setTextNote(null), id ? c.openCompany(id) : undefined)} />}
+      {reachSheet}
       {ask && route && id && (
         <AskSheet
           route={route}
