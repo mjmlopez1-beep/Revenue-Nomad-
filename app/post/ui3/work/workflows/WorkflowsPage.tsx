@@ -553,6 +553,10 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
     onMade(r.id);
   };
   const liveN = list.workflows.filter((x) => x.on && x.live).length;
+  const leadK = startShown.find((st) => {
+    const had = madeFrom(list.workflows, st.t);
+    return !(had && had.on && had.live !== null);
+  })?.k;
   return (
     <>
       <p className="w-help wf3-lead">Ready-made business development strategies. Each sets up in under a minute, and nothing runs until you make it live.</p>
@@ -567,8 +571,10 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
             {startShown.map((st) => {
               const had = madeFrom(list.workflows, st.t);
               const isOn = !!had && had.on && had.live !== null;
+              // One main button a view: the first starter not on yet leads; the rest turn on with the same tap, in the quiet button.
+              const lead = st.k === leadK;
               return (
-                <div key={st.k} className={`wf-tcard wf3-scard${st.featured ? " featured" : ""}`} data-starter={st.k}>
+                <div key={st.k} className={`wf-tcard wf3-scard${st.featured ? " featured" : ""}${lead ? " lead" : ""}`} data-starter={st.k}>
                   <span className="wf3-free">Free</span>
                   <h3>{st.t}</h3>
                   <p>{st.say}</p>
@@ -587,7 +593,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
                         </button>
                       </div>
                     ) : (
-                      <button type="button" className="m-btn m-btn-primary wf3-on" disabled={!!busy} aria-busy={busy === st.k || undefined} onClick={() => void turnOn(st)}>
+                      <button type="button" className={`m-btn ${lead ? "m-btn-primary" : "m-btn-secondary"} wf3-on`} disabled={!!busy} aria-busy={busy === st.k || undefined} onClick={() => void turnOn(st)}>
                         {busy === st.k ? "Turning it on" : "Turn it on"}
                       </button>
                     )}
