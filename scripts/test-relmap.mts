@@ -220,7 +220,8 @@ const taps = [".rm-seg button", ".rm-filter", ".rm-via", ".ui3 .m-btn.rm-go", ".
   return [sel, m ? Number(m[1]) : 0] as const;
 });
 check("every tap is at least 44px tall", taps.every(([, h]) => h >= 44), taps);
-check("big words: names and evidence at 16px or more", /\.rm-nm \{[^}]*font: 600 16px/.test(css) && /\.rm-ev p \{[^}]*17px/.test(css) && /\.rm-who-n \{[^}]*clamp\(26px/.test(css));
+check("big words: names and evidence at 16px, the person's name at 28px", /\.rm-nm \{[^}]*font: 600 16px/.test(css) && /\.rm-ev p \{[^}]*16px/.test(css) && /\.rm-who-n \{[^}]*28px/.test(css));
+check("only the six type sizes (scripts/test-layout.mts): 12, 14, 16, 20, 28, 40", [...css.matchAll(/font(?:-size)?:[^;}]*?(\d+)px/g)].every((m) => ["12", "14", "16", "20", "28", "40"].includes(m[1])) && !/clamp\(/.test(css));
 check("a phone layout under 560px, and the graph measures its own width (no sideways scroll at 390px)", /@media \(max-width: 560px\)/.test(css) && /ResizeObserver/.test(rm) && /const phone = W < 520/.test(rm));
 check("Merlin's own tokens, no new theme colors", !/#[0-9a-f]{3,6}\b/i.test(css));
 
