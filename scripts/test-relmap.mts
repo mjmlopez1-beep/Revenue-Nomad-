@@ -232,5 +232,15 @@ check("Best path only beside other paths", /const bestAt = best && lanes > 1 \?/
 check("every icon on the map has a size", !/<Ic n=/.test(rm) && /\.rm-seg svg, \.rm-filter svg \{ width: 20px; height: 20px;/.test(css));
 check("the row words take the compare grid's area only inside a compare row", /\.rm-row > \.rm-row-t \{ grid-area: t; \}/.test(css) && !/^\.rm-row-t \{[^}]*grid-area/m.test(css));
 
+// The brand pass (owner via coordinator, 2026-12-13; docs/brand.md, docs/design-system.md).
+const rule = (sel: string) => (new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[2] ?? "");
+check("brand: the selected path is a solid deepest gold, other paths a dashed gold; never forest", /stroke: var\(--m-gold-ink\)/.test(rule(".rm-line.on")) && /stroke: var\(--m-gold\)/.test(rule(".rm-line")) && /stroke-dasharray: \d/.test(rule(".rm-line")) && /--m-gold-ink/.test(rule(".rm-legend i")) && /dashed var\(--m-gold\)/.test(rule(".rm-legend i.dash")) && !/--m-forest/.test(css.replace(/, var\(--m-forest-[a-z]+\)/g, "")));
+check("brand: a plain panel, no dotted grid; no blue or purple tokens", !/radial-gradient/.test(css) && !/--m-(co|cobalt|blue|purple|violet)/.test(css));
+check("brand: Top path only and the strength of Find someone and Requests are the flat secondary (no outline)", /border: 0/.test(rule(".rm-filter")) && /--m-quiet/.test(rule(".rm-filter")) && /className="m-btn m-btn-secondary" onClick=\{\(\) => setReach\(true\)\}/.test(src("app/post/ui3/Warm.tsx")) && /className="m-btn m-btn-secondary" onClick=\{\(\) => setView\("requests"\)\}/.test(src("app/post/ui3/Warm.tsx")));
+check("brand: the one primary on the panel is the lime m-btn-primary", /m-btn m-btn-primary rm-go/.test(rm));
+check("brand: the header's kind of way in is a gold discovery chip, never cobalt", /<Chip kind=\{cold \? "soft" : "gold"\} sm/.test(src("app/post/ui3/Warm.tsx")));
+check("brand: corners 8 chips and inputs, 12 buttons, 16 cards, 20 the panel; no card shadow", /border-radius: 8px/.test(rule(".rm-chip")) && /border-radius: 8px/.test(rule(".rm-best").replace(/\n/g, "")) && /border-radius: 12px/.test(rule(".rm-filter")) && /border-radius: 12px/.test(rule(".rm-via").replace(/\n/g, "")) && /border-radius: 16px/.test(rule(".rm-cool")) && /border-radius: 20px/.test(rule(".rm")) && /box-shadow: none/.test(rule(".rm")) && !/var\(--m-sh-/.test(css));
+check("brand: strength chips on the state and discovery tokens (Strong success, Familiar gold, Unverified quiet)", /--m-ok-wash/.test(rule(".rm-chip")) && /--m-gold-wash/.test(rule(".rm-chip.familiar")) && /--m-quiet/.test(rule(".rm-chip.unverified")));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -1184,7 +1184,7 @@ html[data-skin="merlin"] .ui3 .pc-sec .m-eyebrow { color: var(--m-muted); }
 
 /* app/post/ui3/relmap.css */
 html[data-skin="merlin"] .rm-seg button.on { background: var(--m-panel); }
-html[data-skin="merlin"] .rm-row.on { background: var(--m-forest-wash); }
+html[data-skin="merlin"] .rm-row.on { background: var(--m-bg-2); }
 
 /* app/post/ui3/shell.css */
 html[data-skin="merlin"] .tp-app.ui3 .tp-main-page.u3p { background: var(--m-bg); }

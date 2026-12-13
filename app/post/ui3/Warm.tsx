@@ -496,7 +496,7 @@ export function Ui3Warm() {
               </div>
               <div className="m-toolbar">
                 {route && type && kindWord && (
-                  <Chip kind={direct ? "forest" : "cobalt"} sm title={PATH_LEVEL_HINT[level ?? "cold"]}>
+                  <Chip kind={cold ? "soft" : "gold"} sm title={PATH_LEVEL_HINT[level ?? "cold"]}>
                     <span className="wp-type" data-route-type={type} data-path-level={level ?? undefined} data-level-word={level ? PATH_LEVEL_WORDS[level] : undefined}>
                       {kindWord}
                     </span>
@@ -507,7 +507,7 @@ export function Ui3Warm() {
                     <Ic n="search" />
                     Find someone
                   </button>
-                  <button type="button" className="m-btn m-btn-ghost" onClick={() => setView("requests")} data-rm-requests-open>
+                  <button type="button" className="m-btn m-btn-secondary" onClick={() => setView("requests")} data-rm-requests-open>
                     Requests
                   </button>
                 </span>
