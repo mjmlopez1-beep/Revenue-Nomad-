@@ -10,7 +10,7 @@
 
 .rm-field { margin-top: 18px; border-top: 1px solid var(--m-line); background: var(--m-panel); padding: 18px 20px 14px; }
 .rm-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.rm-count { margin: 0; font: 700 12px/1.3 var(--m-f-text); letter-spacing: .1em; text-transform: uppercase; color: var(--m-muted); }
+.rm-count { margin: 0; font: 600 14px/1.3 var(--m-f-text); color: var(--m-muted); }
 .rm-filter { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: var(--m-quiet, var(--m-bg-2)); color: var(--m-ink); font: 600 16px/1 var(--m-f-text); cursor: pointer; }
 .rm-filter:hover { background: var(--m-quiet-hover, var(--m-line)); }
 .rm-filter[aria-pressed="true"] { background: var(--m-ink); color: var(--m-panel); }
@@ -53,7 +53,7 @@
 
 .rm-panel { padding: 22px 20px 0; border-top: 1px solid var(--m-line); }
 .rm-ph { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.rm-eyebrow { margin: 0; font: 700 12px/1.3 var(--m-f-text); letter-spacing: .12em; text-transform: uppercase; color: var(--m-muted); }
+.rm-eyebrow { margin: 0; font: 600 14px/1.3 var(--m-f-text); color: var(--m-muted); }
 .rm-who { margin-top: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--m-line); }
 .rm-who-b { display: flex; align-items: center; gap: 16px; padding: 0; border: 0; background: none; color: var(--m-ink); text-align: left; font: inherit; }
 .rm-who-b > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -127,4 +127,5 @@
 .m-panel .rm.rm-compact { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .m-panel .rm.rm-compact .rm-field { border-top: 1px solid var(--m-line); }
 .rm-seg svg, .rm-filter svg { width: 20px; height: 20px; flex: none; }
-.rm-best svg { width: 15px; height: 15px; flex: none; }
+/* Warm Paths' header: the kind of way in is one gold chip at its own width (Warm.tsx, Chip kind gold), corners 8. */
+.u3p .m-toolbar > .m-chip:has(> .wp-type) { align-self: flex-start; flex: none; width: auto; border-radius: 8px; }

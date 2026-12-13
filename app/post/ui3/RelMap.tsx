@@ -218,7 +218,6 @@ export function PathGraph({ routes, sel, onSel, compact = false }: { routes: Rou
       </svg>
       {bestAt && (
         <span className="rm-best" style={{ left: bestAt.x, top: Math.max(0, bestAt.y - av / 2 - 34) }} data-rm-best>
-          <Ic size={20} n="star" />
           Best path
         </span>
       )}
