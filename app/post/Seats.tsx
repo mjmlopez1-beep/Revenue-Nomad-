@@ -760,10 +760,18 @@ export function SeatCard({
           if (onToggle && !(ev.target as HTMLElement).closest("button")) onToggle();
         }}
       >
-        <button type="button" className="ys-co" onClick={() => ui.openCompany(i.c.id, e.id)} title="Open the company">
-          <CompanyLogo name={i.c.name} domain={i.c.iconDomain ?? i.domain} hidden={i.c.hidden} seed={i.c.id} />
-          <span className="ys-co-name">{i.c.hidden ? <LockedName seed={i.c.id} /> : name}</span>
-        </button>
+        {/* The role leads, as on every seat card: the seat's title, then the company under it, small. */}
+        <span className={`ys-seat-id${role ? " has-role" : ""}`}>
+          {role && (
+            <span className="ys-role-lead" title={role}>
+              {role}
+            </span>
+          )}
+          <button type="button" className="ys-co" onClick={() => ui.openCompany(i.c.id, e.id)} title="Open the company">
+            <CompanyLogo name={i.c.name} domain={i.c.iconDomain ?? i.domain} hidden={i.c.hidden} seed={i.c.id} />
+            <span className="ys-co-name">{i.c.hidden ? <LockedName seed={i.c.id} /> : name}</span>
+          </button>
+        </span>
         <span className="ys-seat-what">
           {fn && (
             <button
@@ -781,11 +789,6 @@ export function SeatCard({
               {fn}
               <IconPencil size={11} />
             </button>
-          )}
-          {role && (
-            <span className="ys-role" title={role}>
-              {role}
-            </span>
           )}
         </span>
         {left > 0 ? (

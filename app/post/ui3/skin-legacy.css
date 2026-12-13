@@ -1058,6 +1058,7 @@ html[data-skin="merlin"] .sp-table tbody td { border-bottom: 1px solid #ecefed; 
 html[data-skin="merlin"] .sp-table tbody tr.on > td:not(.sp-td-exp) { background: #e7ede8; }
 html[data-skin="merlin"] .sp-detail-tr > td { background: #e7ede8; }
 html[data-skin="merlin"] .sp-phone-tabs { background: #f5f7f6; }
+html[data-skin="merlin"] .sp-phone-tabs .wb-btab.on { border-color: var(--line-strong); background: #fff; }
 
 /* app/post/send/send.css */
 html[data-skin="merlin"] .sd-when-b.on { border-color: var(--pine); background: var(--pine-8); color: var(--pine); }

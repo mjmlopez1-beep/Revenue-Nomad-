@@ -247,6 +247,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Your seats leads with the seat, as every seat card does: its title is the row's boldest words, the company medium. */
+.sp-table .sp-td-seat .sp-two > :first-child {
+  font-weight: 700;
+  color: var(--ink);
+}
+.sp-table .sp-co-t strong {
+  font-weight: 500;
+}
 .sp-guess > td {
   background: var(--volt-soft);
 }
@@ -497,6 +505,10 @@
 .sp-phone {
   padding: 0 0 16px;
 }
+/* The floating "Add what you know" (48px, 16px off the foot): the list ends well clear of it, so it never covers the last card. */
+.sp-phone:has(> .tp-fab) {
+  padding-bottom: calc(104px + env(safe-area-inset-bottom));
+}
 .sp-phone-tabs {
   position: sticky;
   top: 0;
@@ -504,13 +516,23 @@
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
   background: #f7f8f7;
-  overflow-x: auto;
 }
+/* Each tab is its own button with its own edge, and never shrinks under its words ("21,267Ended"): at 360 to 412px the
+   three wrap onto a second line instead of running together. */
 .sp-phone-tabs .wb-bottom-tabs {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .sp-phone-tabs .wb-btab {
+  flex: none;
+  padding: 0 10px;
+  max-width: 100%;
   white-space: nowrap;
+  border-color: var(--line);
+}
+.sp-phone-tabs .wb-btab.on {
+  border-color: var(--line-strong);
+  background: #fff;
 }
 .sp-phone .ys-page {
   padding: 16px;

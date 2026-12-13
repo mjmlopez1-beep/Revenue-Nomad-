@@ -7898,3 +7898,60 @@ div.tp-pcard-when {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---------- the seat card (Cards.tsx EngCard): the role leads (owner, Dec 13, 2026) ---------- */
+/* The role is the headline, the largest and boldest words on the card. */
+.tp-pcard.tp-scard .tp-scard-role {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -9px;
+  font-size: var(--m-fs-20);
+  line-height: 26px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+/* The company under it: a small logo and its name, medium weight. */
+.tp-pcard.tp-scard .tp-scard-co {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 8px;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--body-ink);
+}
+.tp-pcard.tp-scard .tp-scard-co .logo {
+  width: 24px;
+  height: 24px;
+}
+.tp-pcard.tp-scard .tp-scard-co-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-pcard.tp-scard .tp-scard-co-name.tp-hidden-name {
+  overflow: visible;
+  font-weight: 500;
+}
+/* One facts line, quiet: it wraps rather than cut the hiring note off. */
+.tp-pcard.tp-scard .tp-scard-facts {
+  margin-top: 6px;
+  font-family: inherit;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+  white-space: normal;
+  overflow: visible;
+}
+.tp-pcard.tp-scard .tp-scard-fact {
+  white-space: nowrap;
+}
+.tp-pcard.tp-scard .tp-pcard-fns {
+  margin-top: 10px;
+}
