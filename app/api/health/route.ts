@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { health, warmTables } from "@/lib/table";
+import { loopProbe } from "@/lib/slow";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,9 @@ export const dynamic = "force-dynamic";
  * damaged state file or a volume that is not mounted never goes live. No rate limit, and it
  * never writes the state. The first good answer starts building the members' tables' shared part (warmTables).
  */
-export async function GET() {
+export async function GET(req: Request) {
+  // The perf suite's probe of the thread's pauses (lib/slow.ts loopProbe), on a test server only.
+  if (process.env.RN_LOOP_PROBE === "1" && new URL(req.url).searchParams.get("loop") !== null) return NextResponse.json({ loop: loopProbe() }, { headers: { "cache-control": "no-store" } });
   const h = await health().catch(() => ({ ok: false as const, seed: "missing" as const, state: "down" as const, disk: "failed" as const }));
   // Up: the shared part of the members' tables is built now, in the background, once (lib/table.ts warmTables).
   if (h.ok) void warmTables();

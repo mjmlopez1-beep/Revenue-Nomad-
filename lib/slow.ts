@@ -155,3 +155,24 @@ export function slowReset(): void {
   lines = 0;
   dropped = 0;
 }
+
+/**
+ * The perf suite's probe (scripts/test-perf-load.mts): the longest the thread stood still, and the 99th percentile,
+ * since the last ask. Its own histogram (10 ms resolution), started on the first ask, so nothing runs until a check
+ * asks. Answered by GET /api/health?loop=1 only with RN_LOOP_PROBE=1 (never in production).
+ */
+let probe: IntervalHistogram | null = null;
+export function loopProbe(): { maxMs: number; p99Ms: number } | null {
+  try {
+    if (!probe) {
+      probe = monitorEventLoopDelay({ resolution: 10 });
+      probe.enable();
+      return { maxMs: 0, p99Ms: 0 };
+    }
+    const out = { maxMs: Math.round(probe.max / 1e6), p99Ms: Math.round(probe.percentile(99) / 1e6) };
+    probe.reset();
+    return out;
+  } catch {
+    return null;
+  }
+}
