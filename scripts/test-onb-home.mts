@@ -104,7 +104,7 @@ async function open(width: number, who: string) {
 const btn = (page: Page, name: RegExp) => page.getByRole("button", { name }).first();
 const onHome = (page: Page, timeout = 30_000) =>
   page
-    .waitForFunction(() => !document.querySelector("[data-finish-error]") && !/Finish: open Home|Looks right/.test(document.body.innerText) && /Good (morning|afternoon|evening)|Your best move today|Your map/.test(document.querySelector("main")?.innerText ?? ""), null, { timeout })
+    .waitForFunction(() => !document.querySelector("[data-finish-error]") && !/Finish: open Home|Looks right/.test(document.body.innerText) && /Good (morning|afternoon|evening)|Hello\b|Your best move today|Your map/.test(document.querySelector("main")?.innerText ?? ""), null, { timeout })
     .then(() => true, () => false);
 
 /** The by-hand steps up to step 3 ("Like your past clients"). */
