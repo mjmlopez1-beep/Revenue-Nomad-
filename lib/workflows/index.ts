@@ -26,6 +26,7 @@ import { emailsFrom, runnerOf, v2Any, v2Of } from "./v2mode";
 import { callTriggersOn, callsInfo } from "../calls";
 import { signalsFor } from "../signals/flag";
 import { p3For } from "../proposals/p3/flag";
+import { peek } from "../cow";
 
 export { workflowsOn, runEvents, approveRun, remindersDue, type WfEvent };
 
@@ -82,7 +83,7 @@ export function viewOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): Wor
     };
   });
   // From the credit history itself: every line a workflow spent carries its name.
-  const spent30 = s.ledger.filter((l) => l.memberId === m.id && l.wf && l.at >= month).reduce((n, l) => n + Math.max(0, -l.delta), 0);
+  const spent30 = peek(s.ledger).filter((l) => l.memberId === m.id && l.wf && l.at >= month).reduce((n, l) => n + Math.max(0, -l.delta), 0);
   return {
     on: true,
     plan: { tier: plan.tier, flows: plan.flows, paid: plan.paid, proposals: plan.proposals, evidence: plan.evidence, ...(plan.soon ? { soon: plan.soon } : {}) },

@@ -13,7 +13,7 @@
  *  4. The save in lib/table.ts uses it: a change's answer and the state in memory are what a deep copy gave.
  */
 import { isDeepStrictEqual } from "node:util";
-import { draftOf, isDraft } from "../lib/cow";
+import { draftOf, isDraft, peek, readOf } from "../lib/cow";
 
 let passed = 0;
 let failed = 0;
@@ -174,6 +174,41 @@ const hasDraft = (v: unknown, seen: Set<unknown>): boolean => {
 }
 
 /* ---------- 4. the save uses it ---------- */
+{
+  // peek: what a draft holds now, for a pass that only reads, with no draft for each value it reads.
+  const base = { rows: Array.from({ length: 5 }, (_, i) => ({ n: i })), other: { a: 1 } };
+  const d = draftOf(base);
+  const r = d.root as typeof base;
+  check("peek of an untouched part is the base itself", peek(r.rows) === base.rows);
+  r.rows[2].n = 20;
+  r.rows.push({ n: 5 });
+  const seen = peek(r.rows);
+  check("peek sees a change below and a value added", seen.map((x) => x.n).join(",") === "0,1,20,3,4,5" && seen !== base.rows && seen[0] === base.rows[0], seen.map((x) => x.n));
+  check("peek leaves the base as it was", base.rows.length === 5 && base.rows[2].n === 2);
+  check("peek of what is not a draft is itself", peek(base.other) === base.other && peek(5) === 5);
+  const out = d.finish() as typeof base;
+  check("and after finish, peek reads the result", peek(r.rows) === out.rows || peek(r.rows).map((x) => x.n).join(",") === "0,1,20,3,4,5");
+}
+{
+  // readOf: the whole draft as it is now with no draft anywhere in it, for a pass that reads the whole state.
+  const base = { rows: Array.from({ length: 4 }, (_, i) => ({ n: i, deep: { k: i } })), other: { a: 1 }, map: { x: { v: 1 }, y: { v: 2 } } };
+  const d = draftOf(base);
+  const r = d.root as typeof base;
+  check("readOf of an untouched draft is the base itself", readOf(r) === base && readOf(r.rows) === base.rows);
+  void r.rows[1].deep.k;
+  check("reading makes no difference to it", readOf(r) === base);
+  r.rows[2].deep.k = 20;
+  r.map.y.v = 3;
+  (r as Record<string, unknown>).moved = r.other;
+  const v = readOf(r) as typeof base & { moved: { a: number } };
+  const noDraft = (x: unknown): boolean => x === null || typeof x !== "object" || (!isDraft(x) && Object.values(x as object).every(noDraft));
+  check("readOf holds no draft at any depth", noDraft(v));
+  check("readOf sees every change", v.rows[2].deep.k === 20 && v.map.y.v === 3 && v.moved.a === 1 && v.rows.length === 4, v);
+  check("readOf shares what did not change", v.other === base.other && v.rows[0] === base.rows[0] && v.map.x === base.map.x && v.rows[2] !== base.rows[2]);
+  check("and the base is as it was", base.rows[2].deep.k === 2 && base.map.y.v === 2 && !("moved" in base));
+  const out = d.finish() as typeof base;
+  check("after finish it is the result", readOf(r) === out);
+}
 {
   const { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");

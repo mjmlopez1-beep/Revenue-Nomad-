@@ -16,6 +16,7 @@ import { emailEnabled, sendEmail } from "../email";
 import { publicBase } from "../links";
 import { addSignIn } from "../signin";
 import { closeHiddenFor, soonFor } from "../soon";
+import { peek } from "../cow";
 
 const DAY = 86_400_000;
 /** "November 18", with the year when it isn't this one. */
@@ -290,7 +291,7 @@ export async function handleWebhook(raw: string, signature: string | null, origi
     const idx = T.memberIndex(seed, s);
     const o = applyEvent(s.billing, ev, { nowMs, memberOf: memberOf(s, idx.all), tierOf: stripe.tierOfPrice });
     const at = new Date(nowMs).toISOString();
-    for (const gr of o.grants) if (!s.ledger.some((l) => l.reason === gr.reason && l.ref === gr.ref)) s.ledger.push({ ...gr, at });
+    for (const gr of o.grants) if (!peek(s.ledger).some((l) => l.reason === gr.reason && l.ref === gr.ref)) s.ledger.push({ ...gr, at });
     // A proposal pack paid for: the hook records it and grants the member its 10 proposals (lib/proposals/aiUsage.ts), once per payment ref.
     if (o.aiPack) onAiPackPaid(s.billing, o.aiPack.memberId, o.aiPack.ref, nowMs, s);
     let mail: { to: string; first: string; link: string; interval: "month" | "year"; tier: Tier; from: string; till: string } | null = null;

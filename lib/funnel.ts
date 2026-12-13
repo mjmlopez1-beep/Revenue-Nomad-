@@ -20,6 +20,7 @@
  */
 import type { State } from "./table";
 import { planOf } from "./plan";
+import { peek } from "./cow";
 import { activityTimes } from "./health";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -62,7 +63,7 @@ export const windowFrom = (nowMs: number, days: number) => dayOf(nowMs - (days -
 export function openedMembers(s: State): Set<string> {
   const out = new Set<string>(Object.keys(s.firstOpen ?? {}));
   for (const [id, cos] of Object.entries(s.planOpens ?? {})) if (Object.keys(cos ?? {}).length) out.add(id);
-  for (const l of s.ledger) if (l.reason === "unlock" && !l.undone && l.ref.endsWith(".identity")) out.add(l.memberId);
+  for (const l of peek(s.ledger)) if (l.reason === "unlock" && !l.undone && l.ref.endsWith(".identity")) out.add(l.memberId);
   for (const v of s.lockedViews ?? []) out.add(v.memberId);
   return out;
 }
