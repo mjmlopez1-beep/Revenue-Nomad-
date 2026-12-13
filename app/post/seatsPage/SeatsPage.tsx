@@ -21,8 +21,8 @@ import { Count, ListFailed, ListLoading } from "../loadState";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { IconPlus } from "../../ui/shared";
 import { CardList } from "../Cards";
-import { endedTest, rowsFor } from "../model";
-import { seatsLine } from "@/lib/countRules";
+import { activeCount, endedTest, rowsFor } from "../model";
+import { chipCount, seatsLine } from "@/lib/countRules";
 import { Seats } from "../Seats";
 import { PageStrip } from "../shell/PageStrip";
 import { useApp } from "../shell/pages";
@@ -74,11 +74,29 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
   const counts = useMemo(() => {
     const all = rowsFor("engagements", c.infos);
     const ended = endedTest(ENDED_MONTHS, []);
-    return { all: all.length, ended: all.filter(ended).length, mine: seats.length };
+    // No count of every seat (All shows none): only the scoped tabs are counted, and Ended lately only while it is under
+    // half of every seat (lib/countRules.ts chipCount).
+    return { all: null, ended: chipCount(all.filter(ended).length, all.length, false), mine: seats.length, total: all.length } as Record<SeatTab, number | null> & { total: number };
   }, [c.infos, seats.length]);
 
   // The list on screen for the open data tab, with the member's filters (the ideal client among them) applied.
-  const listN = at !== "data" || c.waiting || t.recordType !== "engagements" ? null : tab === "all" ? t.facets.tabs?.[t.tab] ?? null : tab === "ended" ? t.facets.ended?.[ENDED_MONTHS] ?? null : null;
+  // All with nothing on says no number; with a filter, the ideal client or a search on it says the filtered list's own.
+  const allScoped = activeCount(t.filters) + (t.filters.icp ? 1 : 0) > 0 || !!t.query?.trim();
+  // Ended lately on its own (its filter the only one on) is a preset over every seat: narrow only (chipCount).
+  const endedScoped = activeCount(t.filters) - 1 + (t.filters.icp ? 1 : 0) > 0 || !!t.query?.trim();
+  const endedN = t.facets.ended?.[ENDED_MONTHS];
+  const listN =
+    at !== "data" || c.waiting || t.recordType !== "engagements"
+      ? null
+      : tab === "all"
+        ? allScoped
+          ? (t.facets.tabs?.[t.tab] ?? null)
+          : null
+        : tab === "ended"
+          ? endedN === undefined
+            ? null
+            : chipCount(endedN, counts.total, endedScoped)
+          : null;
   const go = (k: SeatTab) => {
     if (k === tab) return;
     if (k === "mine") return c.openSeats();
@@ -96,15 +114,22 @@ export function SeatsPage({ at }: { at: "data" | "mine" }) {
       {(["all", "ended", "mine"] as SeatTab[]).map((k) => (
         <button key={k} type="button" role="tab" aria-selected={k === tab} className={`wb-btab${k === tab ? " on" : ""}`} onClick={() => go(k)}>
           {c.phone ? <span aria-hidden>{SHORT[k]}</span> : TITLE[k]}
-          {/* Every seat on Merlin waits for the whole table: a skeleton until then, never a low number (trust audit, 2026-12-04). */}
-          {c.phone && <span className="sr-only">{TITLE[k]}</span>} ·{" "}
-          {k === tab && listN != null && listN !== counts[k] ? (
-            // Filters on: the list beside the tab is a part of it, and the tab says so ("18 of 166"), never 166 over 18 rows (QA audit DATA-6).
-            <span className="num" data-seats-list={listN} data-seats-all={counts[k]} title={seatsLine(counts[k], listN)}>
-              {listN.toLocaleString("en-US")} of {counts[k].toLocaleString("en-US")}
-            </span>
-          ) : (
-            <Count n={c.waiting && k !== "mine" ? null : counts[k]} className="num" />
+          {/* No count on All: a member never learns how many seats Merlin holds (owner decision 2026-12-13, lib/countRules.ts
+              scopedCount). Ended lately and Yours are scoped sets: they say theirs, the filtered list's own number with
+              filters on, never "18 of 166". */}
+          {c.phone && <span className="sr-only">{TITLE[k]}</span>}
+          {/* A wide Ended lately (over half of every seat, nothing else on) says no count either (chipCount). */}
+          {(k === "mine" || (k === tab && listN != null) || (k === "ended" && (c.waiting || counts.ended != null))) && (
+            <>
+              {" · "}
+              {k === tab && listN != null ? (
+                <span className="num" data-seats-list={listN} title={seatsLine(listN)}>
+                  {listN.toLocaleString("en-US")}
+                </span>
+              ) : (
+                <Count n={c.waiting && k !== "mine" ? null : counts[k]} className="num" />
+              )}
+            </>
           )}
         </button>
       ))}

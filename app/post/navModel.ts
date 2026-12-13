@@ -86,7 +86,10 @@ export interface NavInput {
   pipelineN?: number | null;
   unread: number;
   radarNew: number;
-  /** Companies, seats and people on file (null while only the first screen is here). */
+  /**
+   * Companies, seats and people on file (null while only the first screen is here). Never drawn: the rail and the
+   * sidebar never say how big Merlin is (owner decision 2026-12-13, lib/countRules.ts scopedCount).
+   */
   totals: Record<RecordType, number> | null;
   hiringN: number | null;
   /** Fractionals in the directory (null until known). */
@@ -121,12 +124,12 @@ export function currentKey(x: Pick<NavInput, "page" | "recordType" | "tab" | "cu
 /** The sidebar, top to bottom: Home, Find, Community (Peers and Messages), Yours, Earn, then the foot. */
 export function navItems(x: NavInput): NavItem[] {
   const on = currentKey(x);
-  const t = x.totals;
+  // No count on Companies, Seats or Decision makers: each would be the size of the whole of Merlin (lib/countRules.ts scopedCount).
   const items: Omit<NavItem, "current">[] = [
     { key: "today", label: "Home", group: "home", icon: "home", href: x.hrefs.today, page: "today" },
-    { key: "companies", label: "Companies", group: "find", icon: "companies", href: x.hrefs.companies, page: "table", count: t ? t.companies : null },
-    { key: "engagements", label: "Seats", group: "find", icon: "seats", href: x.hrefs.engagements, page: "table", count: t ? t.engagements : null },
-    { key: "people", label: "Decision makers", group: "find", icon: "people", href: x.hrefs.people, page: "table", count: t ? t.people : null },
+    { key: "companies", label: "Companies", group: "find", icon: "companies", href: x.hrefs.companies, page: "table" },
+    { key: "engagements", label: "Seats", group: "find", icon: "seats", href: x.hrefs.engagements, page: "table" },
+    { key: "people", label: "Decision makers", group: "find", icon: "people", href: x.hrefs.people, page: "table" },
     { key: "radar", label: FEATURE_NAME, group: "find", icon: "radar", href: x.hrefs.page("radar"), page: "radar", badge: x.radarNew, badgeOf: "new today" },
     // Where you can get in (network/Ways.tsx): every company that fits, by the member's best way in. With Your network, like the paths it is built from.
     ...(x.network ? [{ key: "getin", label: "Where you can get in", group: "find" as const, icon: "getin" as const, href: x.hrefs.page("getin"), page: "getin" as const }] : []),
@@ -303,19 +306,19 @@ export function currentKey2(x: Pick<NavInput2, "page" | "recordType" | "tab" | "
 
 /**
  * The member's own things (Warm paths, Pipeline, Proposals, Messages) show no count while they have
- * none, as on a first visit in the mockup; Merlin's own data (Companies, People, Seats) always does.
+ * none, as on a first visit in the mockup. Merlin's own data (Companies, People, Seats, Fractionals)
+ * never does: each would be the size of the whole of Merlin (owner decision 2026-12-13).
  */
 /** The rail, top to bottom (Rail.dc.html). Warm paths needs ways in (Your network, or the files on their own). Evidence Bank is Close's: without it, the item carries the plan's pill and opens the upgrade. */
 export function navItems2(x: NavInput2): NavItem2[] {
   const on = currentKey2(x);
-  const t = x.totals;
   const p = x.hrefs.page;
   const items: Omit<NavItem2, "current">[] = [
     { key: "today", label: "Home", group: "top", icon: "home", href: x.hrefs.today, page: "today" },
     { key: "find", label: "Find", group: "top", icon: "find", href: x.hrefs.find, page: "find" },
-    { key: "companies", label: "Companies", group: "data", icon: "companies", href: x.hrefs.companies, page: "table", count: t ? t.companies : null },
-    { key: "people", label: "People", group: "data", icon: "people", href: x.hrefs.people, page: "table", count: t ? t.people : null },
-    { key: "engagements", label: "Seats", group: "data", icon: "seats", href: x.hrefs.engagements, page: "table", count: t ? t.engagements : null },
+    { key: "companies", label: "Companies", group: "data", icon: "companies", href: x.hrefs.companies, page: "table" },
+    { key: "people", label: "People", group: "data", icon: "people", href: x.hrefs.people, page: "table" },
+    { key: "engagements", label: "Seats", group: "data", icon: "seats", href: x.hrefs.engagements, page: "table" },
     { key: "radar", label: FEATURE_NAME, group: "signals", icon: "radar", href: p("radar"), page: "radar", count: x.radarN ?? null, spoken: x.radarN ? `${withCommas(x.radarN)} companies` : undefined },
     {
       key: "hiring", label: "Hiring now", group: "signals", icon: "hiring", href: x.hrefs.hiring, page: "table",
@@ -334,7 +337,7 @@ export function navItems2(x: NavInput2): NavItem2[] {
         ? { pill: { text: SOON_TAG, kind: "beta" as const }, spoken: SOON_TAG.toLowerCase() }
         : { pill: x.close ? { text: "New", kind: "new" as const } : { text: x.closeHidden ? "Pro" : "Ultra", kind: "plan" as const }, ...(x.close ? {} : { gated: true, spoken: x.closeHidden ? "on the Pro plan" : "on the Ultra plan" }) }),
     },
-    { key: "fractionals", label: "Fractionals", group: "community", icon: "fractionals", href: p("peers"), page: "peers", count: x.fractionalsN ?? null },
+    { key: "fractionals", label: "Fractionals", group: "community", icon: "fractionals", href: p("peers"), page: "peers" },
     { key: "messages", label: "Messages", group: "community", icon: "messages", href: p("messages"), page: "messages", count: x.unread || null, spoken: x.unread ? `${x.unread} unread` : undefined },
     { key: "alerts", label: "Alerts and workflows", group: "automate", icon: "alerts", href: p("alerts"), page: "alerts", pill: { text: "Beta", kind: "beta" } },
     { key: "agent", label: "Agent access", group: "automate", icon: "agent", href: p("agent"), page: "agent" },

@@ -33,7 +33,7 @@ import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
 import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICING_MODELS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, HIRE_REASONS, SOURCED_VIA, STATUSES, RELATIONSHIPS, type Entity } from "../tableFields";
 import {
-  EMPTY_FILTERS, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, lockedInEngagement, lockedOf, mySeats, rowsFor, shown, sortRows,
+  EMPTY_FILTERS, activeCount, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, lockedInEngagement, lockedOf, mySeats, rowsFor, shown, sortRows,
   fractionalLeadFns, fullTimeLead,
   type CoInfo, type FactRef, type Filters, type SortKey,
 } from "@/app/post/model";
@@ -54,7 +54,7 @@ import { benchRead, parseRate } from "../rates";
 import { FEATURE_NAME } from "../radar/types";
 import { NetworkProblem, accountLine, myNetworkForClaude, saveFromClaude } from "../google"; // [google network]
 import { memberCounts } from "../counts";
-import { fileLine, hiringLine, knownLine, rolesLine, seatsLine, warmLine } from "../countRules";
+import { fileLine, hiringLine, knownLine, rolesLine, warmLine } from "../countRules";
 import { EARN_CAP_SAY } from "../priceWords";
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
@@ -649,8 +649,11 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
   const limit = clampLimit(a.limit, 10, 25);
   const offset = Math.max(0, Math.floor(Number(a.offset) || 0));
   const page = rows.slice(offset, offset + limit);
+  // How many matched only once something narrows the list: with nothing asked it would be every company on Merlin,
+  // which a member never learns (owner decision 2026-12-13, lib/countRules.ts scopedCount).
+  const narrowed = tab !== "all" || !!q.trim() || !!place || activeCount(f) > 0 || !!a.fractional_friendly || !!hired || !!notYet;
   return {
-    total: rows.length,
+    ...(narrowed ? { total: rows.length } : {}),
     showing: page.length,
     ...(offset + page.length < rows.length ? { next_offset: offset + page.length } : {}),
     companies: page.map((r) => {
@@ -797,10 +800,12 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
 
 export async function listOpenRoles(ctx: Ctx, a: RoleArgs): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
-  const { roles, days } = openRoles(mv, a);
+  const { roles, days, criteria } = openRoles(mv, a);
   const limit = clampLimit(a.limit, 15, 40);
+  // How many only once something narrows the list: with nothing asked it is every open role on Merlin (owner decision 2026-12-13).
+  const narrowed = !!days || Object.values(criteria).some((v) => (Array.isArray(v) ? v.length > 0 : !!v));
   return {
-    total: roles.length,
+    ...(narrowed ? { total: roles.length } : {}),
     showing: Math.min(limit, roles.length),
     ...(days ? { opened_in_the_last_days: days } : {}),
     roles: roles.slice(0, limit).map(({ i, e }) => roleOut(i, e, mv)),
@@ -860,8 +865,9 @@ async function countsOut(member: Member, mv: MemberView): Promise<ToolOut> {
     counts: {
       ...(c.people ? { people_you_know: knownLine(c.people.known), ...(files.length ? { from_your_files: files } : {}) } : {}),
       ...(c.warm ? { warm_paths: warmLine(c.warm.companies) } : {}),
-      hiring_now: `${hiringLine(c.hiring)}, with ${rolesLine(c.hiring)}`,
-      seats: seatsLine(c.seats.onFile),
+      // Only scoped by the member's function or ideal client: with neither it would be every company hiring on Merlin.
+      ...(c.hiring.fn || c.hiring.icp ? { hiring_now: `${hiringLine(c.hiring)}, with ${rolesLine(c.hiring)}` } : {}),
+      // No count of every seat on Merlin (owner decision 2026-12-13): the member's own seats are in my_account's seats list.
     },
   };
 }

@@ -31,7 +31,7 @@ import { REFERRAL_BONUS, functionOf } from "./tableFields";
 import { looksLikeTestAccount } from "./peersCore";
 import { nameMayShow, type PersonPlace } from "./california";
 import { networkOn, type MemberNetwork } from "./google/types";
-import { inviteEmail, knownEmail, remindEmail } from "./growMail";
+import { collabEmail, inviteEmail, knownEmail, remindEmail } from "./growMail";
 import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
 import { foundFor } from "./paths";
@@ -133,10 +133,10 @@ export interface GrowNote {
   link: string;
 }
 
-function noteOf(seed: Seed, s: State, me: Member, target: { name: string | null; email: string | null; path: string; fn: string | null; seatCos: string[] }, nowMs: number): GrowNote {
+function noteOf(seed: Seed, s: State, me: Member, target: { name: string | null; email: string | null; path: string; fn: string | null; seatCos: string[]; key?: string }, nowMs: number): GrowNote {
   const f = favorFor(seed, s, me, { first: target.name, fn: target.fn, seatCos: target.seatCos });
   const w = favorWords(f);
-  const why = !target.email ? null : refuseSend(seed, s, me, target.email, nowMs);
+  const why = !target.email ? null : refuseSend(seed, s, me, target.email, nowMs, target.key);
   // The copied note uses the member's own link, which doesn't close: it says nothing about 7 days.
   const note = w.note.replace(/ The link is open for \d+ days\.$/, "");
   return {
@@ -150,14 +150,18 @@ function noteOf(seed: Seed, s: State, me: Member, target: { name: string | null;
 }
 
 /** Why Merlin won't email this address for this member, or null. */
-function refuseSend(seed: Seed, s: State, me: Member, email: string, nowMs: number): string | null {
+function refuseSend(seed: Seed, s: State, me: Member, email: string, nowMs: number, key?: string): string | null {
   const e = cleanEmail(email);
   if (!e) return "That doesn't look like an email yet, like pat@company.com.";
   if (e === me.email.toLowerCase()) return "That's your own email.";
   if (memberEmails(seed, s).has(e)) return "They're on Merlin already.";
   const g = s.grow;
   const k = mailKey(e);
+  if (key && g?.noInvite?.includes(key)) return "They asked not to be invited again.";
   if (g?.noMail.includes(k)) return "They asked Merlin not to email them. Copy the invite and send it yourself.";
+  // Invite to collaborate: one invite from Merlin per person in REINVITE_DAYS, whoever taps (owner 2026-12-13).
+  if (key && g?.invites.some((x) => !x.self && !!x.sent && (x.to === k || x.rec === key) && nowMs - Date.parse(x.sent) < REINVITE_DAYS * DAY))
+    return `Merlin invited them in the last ${REINVITE_DAYS} days. Copy the invite and send it yourself.`;
   if (looksLikeTestAccount({ email: e }, madeUp(seed))) return "That address can't get email.";
   if (g?.invites.some((x) => x.by === me.id && x.to === k && inviteStage(x, nowMs) !== "closed" && inviteStage(x, nowMs) !== "joined" && !x.self)) return "Your invite to them is still open.";
   if (g && capRoom(g, addrKey(e), nowMs) <= 0) return "Merlin has emailed them enough this week. Copy the invite and send it yourself.";
@@ -183,7 +187,8 @@ async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | nu
   if (q.who) {
     const { inviteeFor } = await import("./peers");
     const hit = inviteeFor(seed, s, me, q.who, nowMs);
-    return hit ? { name: hit.name, email: hit.email, path: hit.path, fn: hit.fn, seatCos: hit.seatCos } : null;
+    // The address Merlin holds (never sent to the page): Merlin sends on the member's tap without showing it.
+    return hit ? { name: hit.name, email: hit.held, path: hit.path, fn: hit.fn, seatCos: hit.seatCos, key: hit.key } : null;
   }
   const email = cleanEmail(q.email);
   if (!email) return null;
@@ -306,7 +311,7 @@ export async function growOffer(token: string | null, nowMs = Date.now()): Promi
 /* ---------- the actions ---------- */
 
 type GrowAction =
-  | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; how?: "send" | "copy" | "linkedin" | "gmail" }
+  | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
   | { type: "grow.inviteMany"; ids: string[] | "all" }
   | { type: "grow.offerSeen" };
 
@@ -350,25 +355,47 @@ export async function performGrow(token: string | null, raw: { type: string } & 
       if (!me) throw new ActionError(SIGNED_OUT);
       const g = growOf(s);
       const first = (t.name ?? "").split(" ")[0] || "them";
+      const key = "key" in t ? t.key : undefined;
+      // "Don't invite me again" holds for every member and every way of inviting.
+      if (key && g.noInvite?.includes(key)) throw new ActionError(`${first} asked not to be invited again.`);
       if (how !== "send") {
         // The member sends it themselves: kept for Health and the join, never emailed by Merlin, no address kept.
-        const k = t.email ? mailKey(t.email) : `n:${randomBytes(6).toString("hex")}`;
+        const k = t.email ? mailKey(t.email) : key ? `n:${createHash("sha256").update(key).digest("hex").slice(0, 16)}` : `n:${randomBytes(6).toString("hex")}`;
         const had = g.invites.find((x) => x.by === me.id && x.to === k && x.self && inviteStage(x, nowMs) === "open");
         if (had) return { message: "", id: had.id };
-        const inv: MailInvite = { id: newId(), by: me.id, to: k, src: "one", at: new Date(nowMs).toISOString(), self: true, path: t.path };
+        const inv: MailInvite = { id: newId(), by: me.id, to: k, src: "one", at: new Date(nowMs).toISOString(), self: true, path: t.path, ...(key ? { rec: key } : {}) };
         g.invites.push(inv);
         return { message: "", id: inv.id };
       }
       if (!t.email) throw new ActionError(`Merlin doesn't have ${first}'s email. Copy the invite and send it yourself.`);
-      const why = refuseSend(seed, s, me, t.email, nowMs);
+      const why = refuseSend(seed, s, me, t.email, nowMs, key);
       if (why) throw new ActionError(why);
       if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Copy the invite and send it yourself.");
       if (madeToday(g.invites.filter((x) => !x.self), me.id, "one", nowMs) >= ONE_DAILY) throw new ActionError(`You can send ${ONE_DAILY} invites a day this way. Send more tomorrow.`);
       const at = new Date(nowMs).toISOString();
-      const inv: MailInvite = { id: newId(), by: me.id, to: mailKey(t.email), email: t.email.toLowerCase(), ...(t.name ? { name: t.name } : {}), src: "one", at, path: t.path };
+      const note = typeof a.note === "string" ? a.note.replace(/\r/g, "").trim().slice(0, 2000) : "";
+      const collab = !!key && !!note;
+      const inv: MailInvite = {
+        id: newId(),
+        by: me.id,
+        to: mailKey(t.email),
+        email: t.email.toLowerCase(),
+        ...(t.name ? { name: t.name } : {}),
+        src: "one",
+        at,
+        path: t.path,
+        ...(key ? { rec: key } : {}),
+        // Invite to collaborate: the member's own words, sent once (no reminder).
+        ...(collab ? { note, collab: true as const } : {}),
+      };
       if (!capTake(g, addrKey(t.email), nowMs)) throw new ActionError("Merlin has emailed them enough this week. Copy the invite and send it yourself.");
       inv.sent = at;
       g.invites.push(inv);
+      if (collab) {
+        const link = `${base}/i/${inv.id}`;
+        const stop = `${base}/api/grow/stop?i=${encodeURIComponent(inv.id)}`;
+        return { message: `Sent. Merlin emailed ${first} your note.`, send: { inv: inv.id, to: inv.email!, mail: collabEmail({ inviter: me.name, note, link, stopUrl: stop }), stop }, id: inv.id };
+      }
       const { mail, stop } = inviteMailOf(seed, s, me, inv, base, fav);
       return { message: `Sent. Merlin emailed ${first} your invite. It is open for ${INVITE_OPEN_DAYS} days.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
     });
@@ -461,9 +488,10 @@ export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: 
 }
 
 /** The invite a "Don't email me again" link names is on file. Nothing changes: the link's page asks first. */
-export async function stopMailKnown(id: string): Promise<boolean> {
+export async function stopMailKnown(id: string): Promise<false | "mail" | "collab"> {
   const s = await loadState();
-  return !!s.grow?.invites.some((x) => x.id === String(id ?? ""));
+  const inv = s.grow?.invites.find((x) => x.id === String(id ?? ""));
+  return !inv ? false : inv.collab || inv.rec ? "collab" : "mail";
 }
 
 /** "Don't email me again" from an invite: the address goes on Merlin's never-email list (as a one-way hash). */
@@ -473,6 +501,8 @@ export async function stopMail(id: string): Promise<boolean> {
     const inv = g.invites.find((x) => x.id === String(id ?? ""));
     if (!inv) return false;
     if (!g.noMail.includes(inv.to)) g.noMail.push(inv.to);
+    // An Invite to collaborate names the person too: no member invites them again, by email or any other way.
+    if (inv.rec && !(g.noInvite ??= []).includes(inv.rec)) g.noInvite.push(inv.rec);
     // Nothing more goes to them from any invite: queued ones are dropped, open ones get no reminder.
     for (const x of g.invites)
       if (x.to === inv.to && !x.joined) {

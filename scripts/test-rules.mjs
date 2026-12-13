@@ -308,7 +308,8 @@ section("role", async () => {
     const v = await who.view();
     const c = v.companies.find((x) => x.id === coId);
     const e = c?.engagements.find((x) => x.source === "Demand scan");
-    return { open: v.stats.openRoles, hidden: c?.hidden, status: e?.cells.status?.v, from: e?.cells.status?.from, closed: e?.closed, holder: e?.cells.operator?.s, engs: c?.engagements.length, id: e?.id, credits: v.me.credits, yours: e?.yours };
+    // Every open role on Merlin is an admin's count (owner decision 2026-12-13): a member's view carries no stats.
+    return { open: (await adm.view()).stats.openRoles, hidden: c?.hidden, status: e?.cells.status?.v, from: e?.cells.status?.from, closed: e?.closed, holder: e?.cells.operator?.s, engs: c?.engagements.length, id: e?.id, credits: v.me.credits, yours: e?.yours };
   };
   const b0 = await look(B);
   const eid = b0.id;
@@ -440,7 +441,7 @@ section("role", async () => {
   const seedTry = await H.act({ type: "fill", entity: "engagement", id: se.id, field: "operator", value: "Jane Madeup" });
   const bv = await B.view();
   const seedAfter = engOf(bv, se.id);
-  check("a made-up name on a seed open role is refused, and it stays open", seedTry.status === 400 && seedTry.json?.error === SELF_ONLY && seedAfter?.closed === null && seedAfter.company.hidden === true && bv.stats.openRoles === b0.open, { status: seedTry.status, closed: seedAfter?.closed, hidden: seedAfter?.company.hidden });
+  check("a made-up name on a seed open role is refused, and it stays open", seedTry.status === 400 && seedTry.json?.error === SELF_ONLY && seedAfter?.closed === null && seedAfter.company.hidden === true && (await adm.view()).stats.openRoles === b0.open && bv.stats.openRoles === undefined, { status: seedTry.status, closed: seedAfter?.closed, hidden: seedAfter?.company.hidden });
 });
 
 // ECON-1: confirm and report must not hand over a hidden company's website, LinkedIn or HQ.

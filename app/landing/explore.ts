@@ -46,13 +46,14 @@ export const scopeLine = (fn: string, industry: string | null, country: string |
 /**
  * The line under the tabs: what each count holds and how they relate, in the scope picked.
  * "In Technology, any industry, any country: 2,123 companies have a CTO seat or role on file, 41 of
- * them hiring now. 17,301 other companies hired fractionals in other functions and no CTO yet."
+ * them hiring now. Other companies hired fractionals in other functions and no CTO yet."
  */
 export function populationLine(c: { all?: number; hiring: number; notYet: number }, fn: string, industry: string | null, country: string | null): string {
   const noun = seatNoun(fn);
   const all = c.all ?? 0;
   const co = (n: number) => (n === 1 ? "company" : "companies");
   const first = `${fmt(all)} ${co(all)} ${all === 1 ? "has" : "have"} a ${noun} seat or role on file${all ? `, ${fmt(c.hiring)} of them hiring now` : ""}.`;
-  const third = c.notYet ? ` ${fmt(c.notYet)} other ${co(c.notYet)} hired fractionals in other functions and no ${noun} yet.` : "";
+  // Never how many: "all" and "notyet" together would add up to every company on file (owner decision 2026-12-13).
+  const third = c.notYet ? ` Other companies hired fractionals in other functions and no ${noun} yet.` : "";
   return `In ${scopeLine(fn, industry, country)}: ${first}${third}`;
 }

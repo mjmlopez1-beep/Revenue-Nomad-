@@ -440,7 +440,14 @@ export function HiringNow() {
     />
   );
   const filterN = activeCount(t.filters);
-  const foot = footWords({ view, shown: rows.length, total: open.length, mine: mineN, myFn, filtered: filterN > 0 || chips.size > 0, pitched: pitchedN, icpOn: hc.icpOn });
+  /**
+   * Every open role in every function, with no ideal client, filter or search on: that would be every open role on
+   * Merlin, which a member never sees counted (owner decision 2026-12-13, lib/countRules.ts scopedCount). The member's
+   * function, the ideal client, a filter, a search, Pitched and Closed lately are scoped and keep their counts.
+   */
+  const wide = !hc.icpOn && filterN === 0 && !t.query.trim();
+  const wideNow = wide && (view === "all" || !myFn);
+  const foot = footWords({ view, shown: rows.length, total: open.length, mine: mineN, myFn, filtered: filterN > 0 || chips.size > 0, pitched: pitchedN, icpOn: hc.icpOn, wide });
   const footGo = (to: HireView | "clear") => (to === "clear" ? (t.clearFilters(), setChips(new Set())) : setView(to));
   const scan = c.view.scan;
   // Any role on file, whatever the filters: "the first scan runs this week" only while Merlin has none at all.
@@ -451,7 +458,11 @@ export function HiringNow() {
       ? opens.left > 0
         ? `Trial: ${opens.left} of ${opens.of} free opens left today`
         : cappedCount(opens.of)
-      : `${n(rows.length)} of ${words(base.length)} · ${n(rows.filter((r) => r.e && newThisWeek(r.e)).length)} new this week`,
+      : wideNow && view !== "closed" && view !== "pitched"
+        ? chips.size > 0
+          ? words(rows.length)
+          : ""
+        : `${n(rows.length)} of ${words(base.length)} · ${n(rows.filter((r) => r.e && newThisWeek(r.e)).length)} new this week`,
     scanWords,
   ]
     .filter(Boolean)
@@ -461,18 +472,26 @@ export function HiringNow() {
   const chipped = chips.size > 0;
   const chipCos = chipped && view !== "closed" ? [...new Map(rows.map((r) => [r.i.c.id, r.i])).values()] : [];
   const openN = view === "closed" ? (myFn ? tabN.mine : tabN.all) : tabN[view];
-  const ofWords = (shown: number, own: number) => (chipped && view !== "closed" ? partOf(shown, own) : n(own));
+  const ofWords = (shown: number, own: number) => (wideNow && view !== "closed" ? (chipped ? n(shown) : null) : chipped && view !== "closed" ? partOf(shown, own) : n(own));
+  /** " · 12" beside a bottom tab, or nothing where the count would be every open role on Merlin. */
+  const tabTail = (w: string | null) =>
+    w == null ? null : (
+      <>
+        {" · "}
+        <span className="num">{w}</span>
+      </>
+    );
   const bottom = (
     <div className="wb-bottom">
       <div role="tablist" aria-label="Lists with these filters" className="wb-bottom-tabs">
         <button type="button" role="tab" aria-selected={view !== "closed"} className={`wb-btab${view !== "closed" ? " on" : ""}`} onClick={() => view === "closed" && setView(myFn ? "mine" : "all")}>
-          Open roles · <span className="num">{ofWords(rows.length, openN)}</span>
+          Open roles{tabTail(ofWords(rows.length, openN))}
         </button>
         <button type="button" role="tab" aria-selected={false} className="wb-btab" onClick={() => t.setRecordType("companies")}>
-          Companies hiring · <span className="num">{ofWords(chipCos.length, t.typeCounts.companies)}</span>
+          Companies hiring{tabTail(ofWords(chipCos.length, t.typeCounts.companies))}
         </button>
         <button type="button" role="tab" aria-selected={false} className="wb-btab" onClick={() => t.setRecordType("people")}>
-          People at these companies · <span className="num">{ofWords(chipCos.reduce((k, i) => k + i.people.length, 0), t.typeCounts.people)}</span>
+          People at these companies{tabTail(ofWords(chipCos.reduce((k, i) => k + i.people.length, 0), t.typeCounts.people))}
         </button>
         <button type="button" role="tab" aria-selected={view === "closed"} className={`wb-btab${view === "closed" ? " on" : ""}`} onClick={() => setView("closed")}>
           Closed in the last 30 days · <span className="num">{chipped && view === "closed" ? partOf(rows.length, closed.length) : n(closed.length)}</span>
@@ -630,7 +649,6 @@ export function HiringNow() {
   const icpParts = hasIcp ? icpLabel(me.icp).split(" · ") : [];
   // The ideal client's line: how many of every open role fit it, the same count whether its filter is on or off.
   const fitN = hasIcp ? hc.fit.all.length : 0;
-  const everyN = hc.everyone.all.length;
   const picked = shownRows.filter((r) => selected.has(r.key));
   const drawer =
     aside === "alert" ? (
@@ -680,17 +698,24 @@ export function HiringNow() {
         <div className="wb-toolbar hn-toolbar" role="toolbar" aria-label="Table">
           <div role="tablist" aria-label="Views" className="hn-views">
             {views.map((v) => (
-              <button key={v} type="button" role="tab" data-view={v} data-count={viewN(v)} aria-selected={view === v} className={`hn-vtab${view === v ? " on" : ""}`} onClick={() => setView(v)}>
-                {viewLabel(v)} · <span className="num">{n(viewN(v))}</span>
+              <button key={v} type="button" role="tab" data-view={v} data-count={v === "all" && wide ? undefined : viewN(v)} aria-selected={view === v} className={`hn-vtab${view === v ? " on" : ""}`} onClick={() => setView(v)}>
+                {viewLabel(v)}
+                {/* All functions with nothing on is every open role on Merlin: no count (owner decision 2026-12-13). */}
+                {!(v === "all" && wide) && (
+                  <>
+                    {" · "}
+                    <span className="num">{n(viewN(v))}</span>
+                  </>
+                )}
               </button>
             ))}
           </div>
           <button type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-expanded={panel === "cols"} onClick={() => setPanel(panel === "cols" ? null : "cols")}>
             {cols.length} of {allCols.length} columns
           </button>
-          <span className="wb-tb-quiet num">
-            {n(rows.length)} of {words(base.length)}
-          </span>
+          {!(wideNow && view !== "closed" && view !== "pitched" && !chips.size) && (
+            <span className="wb-tb-quiet num">{wideNow && view !== "closed" && view !== "pitched" ? words(rows.length) : `${n(rows.length)} of ${words(base.length)}`}</span>
+          )}
           <button ref={filterRef} type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb${filterN ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={panel === "filter"} onClick={() => setPanel(panel === "filter" ? null : "filter")}>
             <IconFilter size={14} /> Filter{filterN ? ` · ${filterN}` : ""}
           </button>
@@ -754,7 +779,7 @@ export function HiringNow() {
               </span>
             ))}
             <span>
-              {n(fitN)} of {n(everyN)} open roles fit it{myFn && view === "all" && t.filters.icp && !hc.mine.length && hc.everyone.mine.length ? `, none of them in ${myFn}` : ""}.
+              {n(fitN)} open {fitN === 1 ? "role fits" : "roles fit"} it{myFn && view === "all" && t.filters.icp && !hc.mine.length && hc.everyone.mine.length ? `, none of them in ${myFn}` : ""}.
             </span>
             <button type="button" className="hn-mini" aria-pressed={t.filters.icp} onClick={() => t.setFilters({ ...t.filters, icp: !t.filters.icp })}>
               {t.filters.icp ? "Show everyone" : "Show only these"}
@@ -770,8 +795,10 @@ export function HiringNow() {
             <span className="hn-keep">{view === "mine" && myFn ? `Function: ${myFn}` : "Every function"}</span>
             <span>
               {myFn
-                ? `${words(listedMine, "mine")}, ${n(freshMine)} new this week. ${n(open.length - mineN)} more in other functions${hc.icpOn ? " in your ideal client" : ""}.`
-                : `${words(open.length, "all")}, ${n(freshMine)} new this week.`}
+                ? `${words(listedMine, "mine")}, ${n(freshMine)} new this week. ${wide ? "More" : n(open.length - mineN)} in other functions${hc.icpOn ? " in your ideal client" : ""}.`
+                : wide
+                  ? "Every open role on file, in every function."
+                  : `${words(open.length, "all")}, ${n(freshMine)} new this week.`}
             </span>
             <button type="button" className="tp-flink" onClick={c.openProfile}>
               Change your ideal client

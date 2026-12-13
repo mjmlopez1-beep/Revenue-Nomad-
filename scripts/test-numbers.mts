@@ -290,8 +290,9 @@ async function main() {
 
   console.log("\n6. Seats");
   const seats = await open("/?t=seats");
-  const st = { list: num(await seats.getAttribute("[data-seats-list]", "data-seats-list").catch(() => null)), all: num(await seats.getAttribute("[data-seats-list]", "data-seats-all").catch(() => null)), rows: num(/of ([\d,]+) rows/.exec(await text(seats))?.[1]) };
-  check(`All seats says its list as a part of every seat ("${st.list} of ${st.all}"), and the table lists that part`, st.list !== null && st.all !== null && st.list < st.all && st.rows === st.list && /filtered to your ideal client/i.test(await text(seats)), st);
+  const st = { list: num(await seats.getAttribute("[data-seats-list]", "data-seats-list").catch(() => null)), all: await seats.getAttribute("[data-seats-list]", "data-seats-all").catch(() => null), rows: num(/([\d,]+) rows\b/.exec(await text(seats))?.[1]), of: /\d+ of [\d,]+/.test(await seats.locator(".wb-bottom-tabs").innerText().catch(() => "")) };
+  // Owner decision 2026-12-13: with the ideal client on, All says the filtered list's own count, never "18 of 166".
+  check(`All seats with the ideal client on says its filtered list ("${st.list}"), never a part of every seat, and the table lists that many`, st.list !== null && st.all === null && !st.of && st.rows === st.list && /filtered to your ideal client/i.test(await text(seats)), st);
 
   console.log("\n7. Hiring now");
   const hire = await open("/?v=hiring&t=seats");
@@ -332,8 +333,14 @@ async function main() {
     const s = await state();
     const chipN = qf ? await tg.getAttribute(`[data-qf="${qf}"]`, "data-count").catch(() => null) : null;
     if (JSON.stringify(s.tabs) !== JSON.stringify(first.tabs)) bad.push(`${tab}+${qf}: the tab counts moved to ${JSON.stringify(s.tabs)}`);
-    if (s.own !== s.tabs[tab]) bad.push(`${tab}+${qf}: the list says it is of ${s.own}, the tab says ${s.tabs[tab]}`);
-    if (qf ? chipN !== null && chipN !== "" && chipN !== s.n : s.n !== s.tabs[tab]) bad.push(`${tab}+${qf}: ${s.n} listed, the ${qf ? `filter shows ${chipN}` : `tab shows ${s.tabs[tab]}`}`);
+    // All Companies never says how many companies Merlin holds (owner decision 2026-12-13): no tab count, no "of", and
+    // with nothing on no list count; a quick filter on it says the filtered rows only.
+    if (tab === "all") {
+      if (s.tabs.all !== undefined || s.own !== null) bad.push(`${tab}+${qf}: All Companies carries a count (tab ${s.tabs.all}, of ${s.own})`);
+      if (!qf && s.n !== null) bad.push(`${tab}+${qf}: All Companies with nothing on says ${s.n}`);
+      if (qf && chipN !== null && chipN !== "" && chipN !== s.n) bad.push(`${tab}+${qf}: ${s.n} listed, the filter shows ${chipN}`);
+    } else if (s.own !== s.tabs[tab]) bad.push(`${tab}+${qf}: the list says it is of ${s.own}, the tab says ${s.tabs[tab]}`);
+    if (tab !== "all" && (qf ? chipN !== null && chipN !== "" && chipN !== s.n : s.n !== s.tabs[tab])) bad.push(`${tab}+${qf}: ${s.n} listed, the ${qf ? `filter shows ${chipN}` : `tab shows ${s.tabs[tab]}`}`);
     if (tab === "saved" && s.adds > 0) bad.push(`${tab}+${qf}: ${s.adds} rows under Your targets offer Add to targets`);
     if (qf && s.n === "0" && Number(s.own) > 0) {
       emptied++;

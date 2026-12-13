@@ -5,7 +5,8 @@
  * functions): the member's view as buildView builds it (every lock and plan rule already applied), their ways in
  * (lib/paths pathsView counts), Warm paths (warmView) and the pipeline. The page gets the rows from `from` on, their
  * companies packed as the full view packs them (lib/viewWire.ts), and every count on the whole list: the tabs, the
- * quick filters, the question tiles and the list's own total.
+ * quick filters, the question tiles and the list's own count. Never All Companies' own count, nor its list's with
+ * nothing on (targetsModel memberCounts): a member never learns how many companies Merlin holds.
  *
  * The lists are kept a short while for the member (TARGETS_KEEP_MS, while the state is unchanged and on the same UTC
  * day), so Show more and the next scroll answer in milliseconds instead of building the table again.
@@ -19,7 +20,7 @@ import type { CompanyRec, Me } from "./tableTypes";
 import type { WarmRow } from "./paths/types";
 import { lastWrite } from "./readShare";
 import { deriveAll, type CoInfo } from "@/app/post/model";
-import { askKey, baseRows, targetLists, targetRows, targetsCounts, targetsList, type TargetLists, type TargetsAsk, type TargetsCounts } from "@/app/post/ui3/targetsModel";
+import { askKey, baseRows, memberCounts, targetLists, targetRows, targetsCounts, targetsList, type TargetLists, type TargetsAsk, type TargetsCounts } from "@/app/post/ui3/targetsModel";
 
 /** Rows a page carries. */
 export const TARGETS_PAGE = 50;
@@ -114,7 +115,8 @@ export async function targetsPage(token: string | null, ask: TargetsAsk, from = 
       from: start,
       next: start + page.length < rows.length ? start + page.length : null,
       rows: page.map((r) => ({ id: r.i.c.id, own: r.own, ways: r.ways, warm: r.warm, lockedWay: r.lockedWay, inPipe: r.inPipe })),
-      counts: targetsCounts(k.lists, base, rows.length, k.infos, k.me, nowMs),
+      // Never every company's count (All Companies' tab, or its list with nothing on): memberCounts.
+      counts: memberCounts(targetsCounts(k.lists, base, rows.length, k.infos, k.me, nowMs), ask, k.me),
       pathsOn: k.pathsOn,
       version: k.viewVersion,
     },

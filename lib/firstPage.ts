@@ -13,7 +13,7 @@
  * `off`: the onboarding presets the member took off in this browser (TradingPost presetsOff).
  * Server side only.
  */
-import { buildView } from "./table";
+import { buildView, sealStats } from "./table";
 import { todayView } from "./today";
 import { radarView } from "./radar";
 import { radarRangeOf } from "./radar/types";
@@ -110,5 +110,6 @@ export function firstView(view: View, place: string, off = "", from = 0, more: S
   // The rates are the Rates page's, which waits for the full view.
   const { benchmarks: _b, ...rest } = view;
   void _b;
-  return { ...rest, companies: view.companies.filter((c) => ids.has(c.id)).map(packCompany), packed: true } as View & { packed: true };
+  // Never the sizes of the whole of Merlin (sealStats, owner decision 2026-12-13).
+  return sealStats({ ...rest, companies: view.companies.filter((c) => ids.has(c.id)).map(packCompany), packed: true } as View & { packed: true });
 }

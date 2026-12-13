@@ -519,7 +519,7 @@ async function main() {
   check("my_account: alerts explain email isn't set up", /Email isn't set up/.test(acc.out?.weekly_email ?? ""), acc.out?.weekly_email);
 
   const s1 = await tool(at, "search_companies", { limit: 25 });
-  check("search_companies returns companies with ids, fit and locked counts", s1.out?.total > 0 && s1.out.companies.every((c) => c.id && c.fit && typeof c.locked_facts === "number"), s1.out?.total);
+  check("search_companies returns companies with ids, fit and locked counts, and no total with no filter (owner decision 2026-12-13)", s1.out?.companies?.length > 0 && !("total" in s1.out) && s1.out.companies.every((c) => c.id && c.fit && typeof c.locked_facts === "number"), Object.keys(s1.out ?? {}));
   const scores = s1.out?.companies.map((c) => c.fit_score) ?? [];
   check("ranked best fit first, as the table", scores.every((v, i) => i === 0 || scores[i - 1] >= v), scores);
   const TIERS = ["Hiring now", "Repeat hirer", "Recent seat", "Past seat", "Posting closed", "Full-time only", "No seats"];
@@ -606,7 +606,7 @@ async function main() {
   const allNames = JSON.stringify((await A.view()).companies.map((c) => c.name));
   check("and the app's table has no placeholder company", !/"(Private Company|Stealth Startup|Confidential|A Series B SaaS company|Start- Up)"/.test(allNames));
   const lrAll = await tool(at, "list_open_roles", { limit: 40 });
-  check("list_open_roles lists open roles newest first", lrAll.out?.total >= 1 && (lrAll.out.roles ?? []).every((r, i, xs) => i === 0 || (xs[i - 1].listed_since ?? "") >= (r.listed_since ?? "")), lrAll.out?.total);
+  check("list_open_roles lists open roles newest first, with no total when nothing narrows it", (lrAll.out?.roles ?? []).length >= 1 && !("total" in lrAll.out) && (lrAll.out.roles ?? []).every((r, i, xs) => i === 0 || (xs[i - 1].listed_since ?? "") >= (r.listed_since ?? "")), Object.keys(lrAll.out ?? {}));
 
   const rb = await tool(at, "rate_benchmarks", {});
   check("rate_benchmarks answers with groups by function and revenue", Array.isArray(rb.out?.rows) && rb.out.rows.every((r) => r.function && r.client_revenue && r.monthly && r.hourly), rb.out?.rows?.length);

@@ -176,7 +176,7 @@ function FindBox({ company, intent, role, value, onPick, onInvite, children }: {
                     <b>{p.name}</b>
                     <span>{p.title || p.why}</span>
                   </span>
-                  <Chip className="pe-chip">{p.invited ? "Invited" : "Not on Merlin yet"}</Chip>
+                  <Chip className="pe-chip">{p.invited ? "Invited" : "Not on Merlin"}</Chip>
                   <button type="button" className="btn btn-sm pe-invite-b" onClick={() => onInvite(p)}>
                     Invite {p.first}
                   </button>

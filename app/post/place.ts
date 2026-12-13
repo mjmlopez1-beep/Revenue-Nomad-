@@ -229,7 +229,6 @@ export interface FirstList {
   n: number;
   facets: Facets;
   typeCounts: Record<RecordType, number>;
-  totals: Record<RecordType, number>;
   hiringLift: number;
   icpSplit: { match: number; maybe: number } | null;
   outside: number;
@@ -328,7 +327,7 @@ export function listAt(infos: CoInfo[], me: Me, place: Place, off: Set<string>):
       n: rows.length,
       facets,
       typeCounts,
-      totals: { companies: infos.length, engagements: infos.reduce((n, i) => n + i.engs.length, 0), people: infos.reduce((n, i) => n + i.people.length, 0) },
+      // No totals of companies, seats or people: a member never learns how big Merlin is (owner decision 2026-12-13).
       hiringLift,
       icpSplit,
       outside,

@@ -680,9 +680,10 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
   const countries = useMemo(() => countriesByCount(companies), [companies]);
   const count = useMemo(() => {
     const list = c.infos.filter((i) => !isFirm(i.c));
-    if (icpEmpty(d.icp)) return { match: list.length, hiring: list.filter((i) => i.engs.some(isOpenRole)).length, all: list.length };
+    // With no ideal client the match is every company on Merlin: never counted for a member (owner decision 2026-12-13).
+    if (icpEmpty(d.icp)) return null;
     const m = list.filter((i) => fitsIcp(d.icp, i.c));
-    return { match: m.length, hiring: m.filter((i) => i.engs.some(isOpenRole)).length, all: list.length };
+    return { match: m.length, hiring: m.filter((i) => i.engs.some(isOpenRole)).length };
   }, [c.infos, d.icp]);
   // Their own function can't come before them; taking off the only pick leaves it unanswered.
   const rest = d.before === null ? null : d.before.filter((x) => x !== d.fn);
@@ -697,7 +698,7 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
     // The table follows the ideal client, as Your profile's sheet did.
     c.table.setFilters({ ...c.table.filters, icp: !icpEmpty(d.icp) });
     setDraft(undefined);
-    say(`Saved. Find, Crystal Ball and your lists now lead with these ${count.match.toLocaleString("en-US")} companies.`);
+    say(count ? `Saved. Find, Crystal Ball and your lists now lead with these ${count.match.toLocaleString("en-US")} companies.` : "Saved. Find, Crystal Ball and your lists show every company until you set an ideal client.");
   };
   const n = (x: number) => (c.waiting ? "…" : x.toLocaleString("en-US"));
   // Settings draws before the whole table is here (shell/pages.tsx drawsWhileWaiting). This part alone lists every
@@ -732,21 +733,21 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
           dirty={dirty}
           busy={busy}
           onSave={() => void save()}
-          note={dirty ? `You have changes that are not saved yet. ${n(count.match)} companies match.` : "Nothing to save. Changing this never spends a credit."}
+          note={dirty ? `You have changes that are not saved yet.${count ? ` ${n(count.match)} companies match.` : ""}` : "Nothing to save. Changing this never spends a credit."}
           alt={!icpEmpty(d.icp) ? { text: "Clear all", go: () => setDraft({ ...d, icp: EMPTY_ICP }) } : undefined}
         />
       </div>
       <Side kicker="WHAT THIS CHANGES" label="What this changes" foot="Lists you already saved keep their own filters.">
         <span className="st-big">
-          <strong className="num">{n(count.match)}</strong>
-          <span>companies on Merlin {icpEmpty(d.icp) ? "in all, with no ideal client set" : `match, of ${n(count.all)}`}</span>
+          {count ? <strong className="num">{n(count.match)}</strong> : null}
+          <span>{count ? "companies on Merlin match" : "Pick an industry, a size or a country to see how many companies match."}</span>
         </span>
         <SideLines
           lines={[
             { k: "Find", v: "Starts filtered to these", go: () => c.openPage("find") },
-            { k: "Companies", v: `Your ideal client view · ${n(count.match)} rows`, go: () => (c.table.setRecordType("companies"), c.openPage("table")) },
+            { k: "Companies", v: count ? `Your ideal client view · ${n(count.match)} rows` : "Your ideal client view", go: () => (c.table.setRecordType("companies"), c.openPage("table")) },
             { k: "Crystal Ball", v: "Ranks these by fit and by who you know", go: () => c.openPage("radar") },
-            { k: "Hiring now", v: `${n(count.hiring)} of them have an open role`, go: () => (c.table.setRecordType("engagements"), c.table.setTab("hiring"), c.openPage("table")) },
+            { k: "Hiring now", v: count ? `${n(count.hiring)} of them have an open role` : "Companies with an open role", go: () => (c.table.setRecordType("engagements"), c.table.setTab("hiring"), c.openPage("table")) },
             { k: "Alerts and workflows", v: "New matches reach you by email", go: () => c.openPage("alerts") },
           ]}
         />

@@ -1,0 +1,136 @@
+/* Invite to collaborate (app/post/CollabInvite.tsx): the same in every look. Big, plain taps: 44px at least. */
+.collab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid var(--pine, #0f3d33);
+  border-radius: 999px;
+  background: var(--pine, #0f3d33);
+  color: #fff;
+  font: inherit;
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.collab-btn:hover {
+  filter: brightness(1.1);
+}
+.collab-btn:focus-visible,
+.collab-primary:focus-visible,
+.collab-secondary:focus-visible,
+.collab-ghost:focus-visible {
+  outline: 3px solid var(--focus, #2a6df4);
+  outline-offset: 2px;
+}
+.collab-btn.fy-wide,
+.collab-btn.fr-wide,
+.collab-btn.collab-wide {
+  width: 100%;
+}
+.collab-done {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--surface-2, #efeae2);
+  color: var(--ink, #14231f);
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.collab {
+  display: grid;
+  gap: 12px;
+}
+.collab-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2, #efeae2);
+  font-size: var(--m-fs-16);
+}
+.collab-who span {
+  font-size: var(--m-fs-14);
+  color: var(--muted, #5d6b66);
+}
+.collab-l {
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  color: var(--ink, #14231f);
+}
+.collab-text {
+  width: 100%;
+  min-height: 170px;
+  max-height: 50vh;
+  resize: vertical;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+}
+.collab-how,
+.collab-foot {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted, #5d6b66);
+}
+.collab-err {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--red, #b42318);
+}
+.collab-acts {
+  display: grid;
+  gap: 8px;
+}
+.collab-primary,
+.collab-secondary,
+.collab-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.collab-primary {
+  border: 0;
+  background: var(--pine, #0f3d33);
+  color: #fff;
+}
+.collab-secondary {
+  border: 1.5px solid var(--line, #d9d2c5);
+  background: #fff;
+  color: var(--ink, #14231f);
+}
+.collab-ghost {
+  border: 0;
+  background: none;
+  color: var(--muted, #5d6b66);
+}
+.collab-primary[disabled],
+.collab-secondary[disabled],
+.collab-primary[aria-disabled="true"],
+.collab-secondary[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (min-width: 720px) {
+  .collab-acts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

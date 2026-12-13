@@ -14,6 +14,7 @@
  * highlighted lock on the first row ("Open your first company. Free on the trial"), Tools closed,
  * and a one-line strip that moves to the next step (save the list with an alert) once it opens.
  */
+import { chipCount, hiringScoped } from "@/lib/countRules";
 import { evidencePlan } from "@/lib/billing/rules";
 import { keepPlace } from "../ui3/model";
 import { markOpened, useFlashRow } from "../keepOpened";
@@ -277,16 +278,29 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
     setLimit(pageSize);
     setSelected(new Set());
   }, [type, viewKey, filters, pageSize]);
+  // Scoped: a view other than All (the ideal client, a preset, a saved list) or a filter on. An unscoped list never says
+  // its size, nor do the tabs and the View menu's All (owner decision 2026-12-13, lib/countRules.ts scopedCount).
+  const scoped = viewKey !== "all" || activeCount(filters) > 0 || !!bind?.listName;
   const counts = useMemo(() => {
-    const n = (t: RecordType) => applyFilters(rowsFor(t, infos), eff, tab, "", me, true).rows.length;
+    const n = (t: RecordType) => (scoped ? applyFilters(rowsFor(t, infos), eff, tab, "", me, true).rows.length : null);
     return { companies: n("companies"), people: n("people"), engagements: n("engagements") };
-  }, [infos, eff, tab, me]);
+  }, [infos, eff, tab, me, scoped]);
   const views: ViewOption[] = useMemo(() => {
     const n = (t: Tab, icp: boolean) => applyFilters(all, { ...filters, icp }, t, "", me, true).rows.filter((r) => !icp || fitsIcp(me.icp, r.i.c)).length;
     const out: ViewOption[] = [];
     if (hasIcp) out.push({ key: "icp", label: "Your ideal client", hint: ((w) => w.charAt(0).toUpperCase() + w.slice(1))(icpSourceWords(me)), n: n("all", true) });
-    out.push({ key: "all", label: type === "companies" ? "All companies" : "All", n: n("all", false) });
-    for (const t of TABS) if (t.key !== "all") out.push({ key: t.key, label: t.key === "following" ? "You follow" : t.key === "unlocked" ? "You opened" : t.label, hint: t.hint, n: n(t.key, false) });
+    out.push({ key: "all", label: type === "companies" ? "All companies" : "All", n: activeCount(filters) > 0 ? n("all", false) : undefined });
+    // Unfiltered, a preset (Repeat hirers, Hiring now) says its count only while it is narrow (lib/countRules.ts chipCount),
+    // and Hiring now none for a member with no function and no ideal client. You follow and You opened are the member's own.
+    const filtered = activeCount(filters) > 0;
+    const total = filtered ? 0 : n("all", false);
+    const presetN = (t: Tab) => {
+      const k = n(t, false);
+      if (t !== "repeat" && t !== "hiring") return k;
+      if (t === "hiring" && !filtered && !hiringScoped(me)) return undefined;
+      return chipCount(k, total, filtered) ?? undefined;
+    };
+    for (const t of TABS) if (t.key !== "all") out.push({ key: t.key, label: t.key === "following" ? "You follow" : t.key === "unlocked" ? "You opened" : t.label, hint: t.hint, n: presetN(t.key) });
     return out;
   }, [all, filters, me, hasIcp, type]);
   // A saved list open here is named as itself in the view picker, with its own count, never as "Your ideal client" (A48).
@@ -480,7 +494,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
               ))}
             </select>
           </label>
-          <span className="wb-phone-n num">{sorted.length.toLocaleString("en-US")} {sorted.length === 1 ? "row" : "rows"}</span>
+          {scoped && <span className="wb-phone-n num">{sorted.length.toLocaleString("en-US")} {sorted.length === 1 ? "row" : "rows"}</span>}
         </div>
         {first && viewKey === "icp" && hasIcp && <p className="wb-icp-line">Filtered to your ideal client, {icpSourceWords(me)}.</p>}
         <CardList type={type} rows={inView} me={me} onOpen={openRow} tab={tab} />
@@ -536,6 +550,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
         onColsReset={() => saveCols(defaultCols(type))}
         inView={inView.length}
         total={sorted.length}
+        scoped={scoped}
         pageSize={pageSize}
         onPageSize={setPageSize}
         filterN={filterN}

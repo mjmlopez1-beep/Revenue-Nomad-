@@ -29,6 +29,7 @@
  * be turned off from the account menu (WCAG 2.1.4), for speech input and for anyone who
  * types into the page by accident.
  */
+import { chipCount, hiringScoped } from "@/lib/countRules";
 import { setTargetsMode } from "./ui3/targetsMode";
 import { SKIN_ATTR } from "@/lib/skin";
 import { ArtVariantFlag, SKIN_NEW_ART, SkinArtCtx } from "./ui3/skinArt";
@@ -678,8 +679,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const hasIndustry = useMemo(() => pf?.has.industry ?? infos.some((i) => i.c.cells.industry?.s === "value"), [infos, pf]);
   const hasRoles = useMemo(() => pf?.has.roles ?? infos.some(hasRoleDates), [infos, pf]);
   const totals = useMemo(
-    () => pf?.totals ?? { companies: infos.length, engagements: infos.reduce((n, i) => n + i.engs.length, 0), people: infos.reduce((n, i) => n + i.people.length, 0) },
-    [infos, pf],
+    () => ({ companies: infos.length, engagements: infos.reduce((n, i) => n + i.engs.length, 0), people: infos.reduce((n, i) => n + i.people.length, 0) }),
+    [infos],
   );
   // The member's own seats (they are the linked seat holder) and what is missing on them.
   const seats = useMemo(() => mySeats(infos, me), [infos, me]);
@@ -873,6 +874,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const visible = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
   /** How many rows the list has: the whole table's count while only its first page is here. */
   const listN = first ? first.n : sorted.length;
+  /**
+   * The list is scoped: a search, a tab other than All, a filter or the ideal client on. Only then does it say how many
+   * rows it holds. An unfiltered All never says Merlin's size (owner decision 2026-12-13, lib/countRules.ts scopedCount).
+   */
+  const listScoped = !!q.trim() || tab !== "all" || activeCount(eff) > 0 || icpApplies(eff, tab, me);
   /*
    * The radar's list (page "radar", Radar.tsx): a range of the member's signals (Today, Last 7
    * days, Last 30 days), or one day, the page the email's and Slack's links open (?sig=). Both
@@ -2212,12 +2218,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const typeTitle = (t: RecordType) =>
     searchCounts
       ? `${plural(searchCounts[t], TYPE_NOUN[t][0], TYPE_NOUN[t][1])} match ${q.trim()}`
-      : typeCounts[t] === totals[t]
-        ? `${plural(totals[t], TYPE_NOUN[t][0], TYPE_NOUN[t][1])} on file`
-        : `${typeCounts[t]} in this view, of ${totals[t]} on file`;
-  // A list's count beside its name: what this view holds, and when the view holds fewer, "of" what is on file, so the
-  // Seats count here and the seats on file elsewhere never read as two answers to one question (lib/countRules.ts).
-  const typeCountText = (t: RecordType) => (searchCounts || typeCounts[t] === totals[t] ? typeCounts[t].toLocaleString("en-US") : `${typeCounts[t].toLocaleString("en-US")} of ${totals[t].toLocaleString("en-US")}`);
+      : listScoped
+        ? `${plural(typeCounts[t], TYPE_NOUN[t][0], TYPE_NOUN[t][1])} in this view`
+        : `Every ${TYPE_NOUN[t][0]} on Merlin`;
+  // A list's count beside its name, only on a scoped view: what it holds, never "of" what is on file (lib/countRules.ts scopedCount).
+  const typeCountText = (t: RecordType) => (listScoped ? typeCounts[t].toLocaleString("en-US") : "");
   const recordSwitch = (
     <div className={`tp-rtype${searchCounts ? " searching" : ""}`} role="group" aria-label={searchCounts ? "Matches in each list" : "What to list"}>
       {RECORD_TYPES.map((t) => (
@@ -2294,7 +2299,15 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   }, [waiting, tab, myFn, allFns, searching, facets.hiringMine, unpreset, me.icp, allRows, q, cellMe]);
   const hiringLift = first ? first.hiringLift : hiringLiftLive;
   const hiringN = !myFn || allFns || searching ? facets.tabs.hiring : tab === "hiring" ? listN : facets.hiringMine || hiringLift;
-  const tabCount = (t: Tab) => (t === "hiring" ? hiringN : facets.tabs[t]);
+  /*
+   * All never says its size. Unfiltered, a preset tab (Repeat hirers, Hiring now across every function) says its count
+   * only while it is narrow (lib/countRules.ts chipCount), and Hiring now says none for a member with no function and no
+   * ideal client. The member's own tabs (Following, Unlocked) always say theirs.
+   */
+  const filtScoped = !!q.trim() || activeCount(eff) > 0 || icpApplies(eff, tab, me);
+  const hiringShown: number | null = filtScoped ? hiringN : !hiringScoped(me) ? null : !myFn || allFns ? chipCount(hiringN, facets.tabs.all, false) : hiringN;
+  const tabCount = (t: Tab) =>
+    t === "hiring" ? (hiringShown ?? "") : t === "all" ? (listScoped ? facets.tabs.all : "") : t === "repeat" ? (chipCount(facets.tabs.repeat, facets.tabs.all, filtScoped) ?? "") : facets.tabs[t];
   const viewButtons = TABS.map((t) => (
         <button
           key={t.key}
@@ -2306,7 +2319,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         >
           {t.label}
           {/* Every view shows what it lists, All too, so the count agrees with the list switch above it. The count on Hiring now is solid ember (open roles you can win today). When something more urgent has the ember, it steps back to an ember outline. */}{" "}
-          <span className={`num tp-cnt${t.key === "hiring" && hiringN > 0 ? (emberTaken === 0 ? " tp-cnt-live" : " tp-cnt-quiet") : ""}`}>{tabCount(t.key)}</span>
+          <span className={`num tp-cnt${t.key === "hiring" && (hiringShown ?? 0) > 0 ? (emberTaken === 0 ? " tp-cnt-live" : " tp-cnt-quiet") : ""}`}>{tabCount(t.key)}</span>
         </button>
       ));
   // Phones: what to list (Companies, Seats or People, a short menu) is the list's title in the top bar, so it needs no row of its own (decision 16).
@@ -2413,10 +2426,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   ));
   const more = !waiting && sorted.length > limit && (
     <button type="button" className="tp-more-btn" onClick={() => setLimit((l) => l + PAGE)}>
-      Show {Math.min(PAGE, sorted.length - limit)} more{" "}
-      <span className="num tp-more-of">
-        {limit} of {sorted.length} shown
-      </span>
+      Show {Math.min(PAGE, sorted.length - limit)} more
     </button>
   );
 
@@ -2717,8 +2727,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     return placeUrl(me, { t: x.t, v: x.v, s: x.s, f: x.f, q: x.q, c: null, p: "table", all: x.all });
   };
   const hiringNav = useMemo(
-    () => (waiting ? null : placeRows(infos, cellMe, { t: "engagements", v: "hiring", s: null, f: hiringFilters, q: "", c: null, p: null, all: false, sig: null, home: false }, presetsOff(cellMe)).length),
-    [waiting, infos, cellMe, hiringFilters],
+    // No count for a member with no function and no ideal client: it would be every open role on Merlin (lib/countRules.ts hiringScoped).
+    () => (waiting || !hiringScoped(me) ? null : placeRows(infos, cellMe, { t: "engagements", v: "hiring", s: null, f: hiringFilters, q: "", c: null, p: null, all: false, sig: null, home: false }, presetsOff(cellMe)).length),
+    [waiting, infos, cellMe, hiringFilters, me],
   );
   const followingNav = useMemo(() => (waiting ? null : infos.filter((i) => i.c.following).length), [waiting, infos]);
   /** Each saved view's matches and what is new in it since the last visit, on the whole table. */
@@ -2865,7 +2876,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     </p>
   );
   /** "72 companies", said again to screen readers when it changes. */
-  const countText = `${plural(listN, noun[0], noun[1])}${qt ? ` matching ${qt}` : ""}`;
+  const countText = listScoped ? `${plural(listN, noun[0], noun[1])}${qt ? ` matching ${qt}` : ""}` : `Every ${noun[0]} on Merlin`;
   const skip = (e: React.MouseEvent) => {
     // Move focus without a hash in the address bar (it would be a history entry of its own).
     e.preventDefault();
@@ -3069,14 +3080,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
             </span>
           ) : (
           <span>
-            <b className="num">{listN}</b>
-            {tab !== "all" ? (
-              <>
-                {" "}
-                of <span className="num">{facets.tabs.all}</span>
-              </>
-            ) : null}{" "}
-            matching <span className="tp-q">{qt}</span>
+            <b className="num">{listN}</b> matching <span className="tp-q">{qt}</span>
           </span>
           )}
           {tab !== "all" && listN > 0 && (
@@ -3153,7 +3157,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
                 <b className="num">{foundRows.length}</b> found by its exact name
               </>
             ) : (
-              <>
+              listScoped && <>
                 <b className="num">{listN}</b> {listN === 1 ? noun[0] : noun[1]}
                 {qt && (
                   <>
@@ -3919,7 +3923,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
                   </button>
                 )}
                 <button type="button" className="btn btn-pine btn-lg tp-grow" onClick={() => setSideOverlay(false)}>
-                  Show {plural(listN, noun[0], noun[1])}
+                  {listScoped ? `Show ${plural(listN, noun[0], noun[1])}` : "Show the list"}
                 </button>
               </div>
             }

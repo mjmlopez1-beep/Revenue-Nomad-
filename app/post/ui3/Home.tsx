@@ -12,7 +12,7 @@ import { PageShell } from "./frames";
 import { greetingAt, localHour } from "@/lib/localDay";
 import { memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useState } from "react";
-import { hiringLine, hiringOf } from "@/lib/countRules";
+import { hiringLine, hiringOf, hiringScoped } from "@/lib/countRules";
 import { buildMove, type MovesWire } from "@/lib/moves";
 import { DealMoves, FirstMove, Firsts, FreeToday, leadMove, useDealMoves } from "./HomeMoves";
 import { FEATURE_NAME, heldWords } from "@/lib/radar/types";
@@ -121,7 +121,9 @@ export function Ui3Home() {
   // Fit and hiring in the member's function now, the one count (lib/countRules.ts hiringOf): onboarding, Target Companies,
   // Hiring now and the connector say the same number in the same words (hiringLine).
   const hiring = useMemo(() => hiringOf(c.infos, me), [c.infos, me]);
-  const hiringN = hiring.companies;
+  // No function and no ideal client: the count would be every open role on Merlin, so the lede names none (hiringScoped).
+  const hiringAny = hiring.companies > 0;
+  const hiringN = hiringScoped(me) ? hiring.companies : 0;
   const nfn = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
   const hiringWords = (n: number) => hiringLine({ ...hiring, companies: n }, numWord);
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
@@ -332,13 +334,13 @@ export function Ui3Home() {
                   <p className="m-sub">
                     {(!data && !hp.failed) || (earlyN > 0 && !ball.length)
                       ? "Reading your Crystal Ball."
-                      : hiringN > 0
+                      : hiringAny
                         ? `No early signals this week.`
                         : newN === 0 && heldN > 0
                           ? `Nothing new this week. ${heldWords(heldN).replace(/^./, (x) => x.toUpperCase())}.`
                           : "Nothing new this week."}
                   </p>
-                  {hiringN > 0 && !ball.length ? (
+                  {hiringAny && !ball.length ? (
                     <button type="button" className="m-btn m-btn-secondary m-btn-sm" style={{ marginTop: 10 }} onClick={() => hp.roles.go()}>
                       See Hiring now
                       <Ic n="arrow" />

@@ -30,6 +30,7 @@ import { cardCases } from "./evidenceWire";
 import { initials } from "./initials";
 import { picFor } from "./pictureCore";
 import { claimToken } from "./claimToken";
+import { nameMayShow, type PersonPlace } from "./california";
 import { fractionalInternals as F, inviteCode, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { ownTitle as profileTitle } from "./memberName";
 import { clientsFromIcp, clientsFromSeats, clientsLine, fitsIcp, levelOf, levelRank, shortName, type ClientCo, type Clients, type Level } from "./fractionalsCore";
@@ -207,6 +208,11 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
   const ball = ballOf(seed, s, me, nowMs);
   const code = inviteCode(me.id);
   const myInvites = new Map((s.seatInvites ?? []).filter((x) => x.by === me.id).map((x) => [x.engagementId, x.at] as const));
+  // Invite to collaborate (lib/grow.ts): the member's own invites by person, and the people who asked not to be invited again.
+  const myCollab = new Map<string, string>();
+  for (const x of s.grow?.invites ?? []) if (x.by === me.id && x.rec && !(myCollab.get(x.rec)! > x.at)) myCollab.set(x.rec, x.at);
+  const noInvite = new Set(s.grow?.noInvite ?? []);
+  const inUs = (companyId: string) => T.geoOf(g.companies.get(companyId), s).country === "United States";
   const blocks = (a: string, b: string) => (s.blocks?.[a] ?? []).includes(b);
   const lastWith = new Map<string, { id: string; at: string }>();
   for (const c of s.conversations ?? []) {
@@ -323,14 +329,21 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
       }
     }
     // Not on Merlin yet, and the viewer sees who it is: Invite to connect, by a seat whose company they can see (the link names it).
-    if (!b.on && full && !you)
+    // Never someone who asked not to be invited again, took their name off a seat, is in California, or works outside
+    // the US (owner 2026-12-13): no invite is offered at all, and the page says "Not on Merlin" with no button.
+    const inviteOk = !noInvite.has(`r:${rec.id}`) && !engs.some((e) => !!s.names?.removed?.[e.id]) && engs.every((e) => inUs(e.companyId));
+    if (!b.on && full && !you && inviteOk)
       for (const e of engs) {
         if (!known.has(e.companyId)) continue;
         const sees = T.cellOf(s, me, e, "engagement", "operator", idx).s === "value";
         if (!F.invitable(s, idx, me, e, sees)) continue;
+        const op = T.valueOf(e, s, "operator");
+        if (op && !nameMayShow(op as PersonPlace)) break;
         const t = claimToken(e.id);
         if (!t) break;
-        const at = myInvites.get(e.id) ?? [...myInvites.entries()].find(([id]) => b.seats.includes(id))?.[1];
+        const seatAt = myInvites.get(e.id) ?? [...myInvites.entries()].find(([id]) => b.seats.includes(id))?.[1];
+        const collabAt = myCollab.get(`r:${rec.id}`);
+        const at = seatAt && collabAt ? (seatAt > collabAt ? seatAt : collabAt) : (seatAt ?? collabAt);
         rec.invite = { path: `/claim/${t}?ref=${encodeURIComponent(code)}`, seat: T.pubId(e.id), ...(at ? { at } : {}) };
         break;
       }

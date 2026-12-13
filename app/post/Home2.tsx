@@ -332,11 +332,11 @@ function SixSteps({ six, me, run, big, onHide }: { six: SixStepsT; me: Me; run: 
 function QuickStarts(p: Home2Props) {
   const { me, first, infos } = p;
   const fit = useMemo(() => (p.waiting ? null : icpFitCount(infos, me.icp)), [p.waiting, me.icp, infos]);
-  const total = p.waiting ? null : infos.length;
+  // Never how many companies Merlin holds (owner decision 2026-12-13, lib/countRules.ts scopedCount).
   const dayN = p.data?.newCount ?? 0;
   const fn = me.function && me.function !== "Other" ? me.function : null;
   const cards: { t: string; d: string; f: string; to: Go }[] = [
-    { t: "Find companies", d: `Filter ${total !== null ? total.toLocaleString("en-US") : "every"} companies that hire fractionals, or describe who you want.`, f: fit !== null ? `${fit.toLocaleString("en-US")} fit your ideal client` : "Set your ideal client first", to: { go: p.openFind } },
+    { t: "Find companies", d: "Filter every company that hires fractionals, or describe who you want.", f: fit !== null ? `${fit.toLocaleString("en-US")} fit your ideal client` : "Set your ideal client first", to: { go: p.openFind } },
     { t: YOUR_FEATURE, d: `Companies likely to hire a fractional ${fn ? `${fn} leader` : "leader"} next.${me.proOpens ? " These open free on your plan." : ""}`, f: dayN ? `${plural(dayN, "company", "companies")} today` : "Open it", to: p.radar },
     first
       ? { t: "Hiring now", d: "Open fractional roles, newest first, with the posted rate when there is one.", f: "Free to look", to: p.roles }

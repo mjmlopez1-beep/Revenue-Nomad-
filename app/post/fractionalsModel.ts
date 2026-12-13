@@ -231,7 +231,7 @@ export const FX_VIEWS: { key: FxView; label: string }[] = [
 export type FxChip = "on" | "off" | "diff" | "same" | "clevel" | "open" | "ev" | "unlocked" | "us";
 export const FX_CHIPS: { key: FxChip; label: string }[] = [
   { key: "on", label: "On Merlin" },
-  { key: "off", label: "Not on Merlin yet" },
+  { key: "off", label: "Not on Merlin" },
   { key: "diff", label: "Other functions" },
   { key: "same", label: "Your function" },
   { key: "clevel", label: "C-level" },
@@ -469,7 +469,7 @@ export function askFx(text: string, industries: string[], fns: string[]): FxAsk 
   if (take(/\b(i know|you know|people i know|already know|know)\b/)) (view = "know"), said.push("You know");
   if (take(/\b(referred me|referred you|referred a company|referrals? (for|to) (me|you)|passed me|passed you|passed a lead|sent me a lead)\b/)) (view = "passed"), said.push("Referred you a company");
   if (take(/\b(takes? leads|open to leads|taking leads|wants? leads|leads)\b/)) f.chips.push("open"), said.push("Open to leads");
-  if (take(/\b(not on merlin|invite|not a member)\b/)) f.chips.push("off"), said.push("Not on Merlin yet");
+  if (take(/\b(not on merlin|invite|not a member)\b/)) f.chips.push("off"), said.push("Not on Merlin");
   else if (take(/\b(on merlin|members?)\b/)) f.chips.push("on"), said.push("On Merlin");
   if (take(/\b(evidence|case studies|case study|cases|proof)\b/)) f.chips.push("ev"), said.push("Shows evidence");
   if (take(/\b(c-level|c level|chief|executive)\b/)) f.chips.push("clevel"), said.push("C-level");

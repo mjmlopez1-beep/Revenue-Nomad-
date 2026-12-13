@@ -27,6 +27,7 @@ import { ConnectButton, openConversation } from "./Messages";
 import { Avatar, PassSheet, TeamSheet, TeamSpace } from "./PeerSheets";
 import { peersAct, takePeersWant, usePeers } from "./peersStore";
 import { Fractionals } from "./Fractionals";
+import { CollabButton } from "./CollabInvite";
 import type { CoInfo } from "./model";
 import { Prop } from "../ui/fractions/lazy";
 import { Chip, EmptyState, PageHead } from "../ui/system";
@@ -244,7 +245,7 @@ function PeerCard({ r, infos }: { r: PeerRec; infos: CoInfo[] }) {
           </Chip>
         )}
         {r.why && <Chip className="pe-chip">{r.why}</Chip>}
-        {!r.onMerlin && <Chip className="pe-chip">Not on Merlin yet</Chip>}
+        {!r.onMerlin && !r.invite && <Chip className="pe-chip">Not on Merlin</Chip>}
       </div>
       {r.working.length > 0 && (
         <p className="pe-line">
@@ -289,9 +290,11 @@ function PeerCard({ r, infos }: { r: PeerRec; infos: CoInfo[] }) {
             </button>
           </>
         ) : r.invite ? (
-          <a className={`btn btn-sm ${pine}`} href={r.invite.path} onClick={(e) => (e.preventDefault(), ui.openPage("fractionals"))}>
-            Invite to connect
-          </a>
+          <CollabButton
+            p={{ who: `s:${r.invite.seat}`, name: r.name, fn: r.fn ?? null, path: r.invite.path, at: r.invite.at }}
+            me={ui.me.name}
+            className="btn-sm"
+          />
         ) : (
           <button type="button" className="btn btn-sm" onClick={() => ui.openPage("fractionals")}>
             Find them in Every fractional

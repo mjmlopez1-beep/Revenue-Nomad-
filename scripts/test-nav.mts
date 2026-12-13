@@ -174,8 +174,8 @@ async function main() {
   check("'notifications' finds it from Home's search", nm.navMatches("notifications", all).some((it) => it.key === "notifications"));
   check("People reads Decision makers", all.find((it) => it.key === "people")?.label === "Decision makers");
   check("each saved view by name, with its new matches", all.find((it) => it.key === "view:v1")?.label === "Open Sales roles" && all.find((it) => it.key === "view:v1")?.badge === 2);
-  check("counts: the lists, Hiring now, unread, Crystal Ball's new, credits", all.find((it) => it.key === "companies")?.count === 40 && all.find((it) => it.key === "hiring")?.count === 14 && all.find((it) => it.key === "messages")?.badge === 2 && all.find((it) => it.key === "radar")?.badge === 3 && all.find((it) => it.key === "credits")?.count === 25);
-  check("no count drawn before the whole table is here", nm.navItems(input({ totals: null, hiringN: null })).filter((it) => ["companies", "engagements", "people", "hiring"].includes(it.key)).every((it) => it.count === null));
+  check("counts: Hiring now, unread, Crystal Ball's new, credits; never the whole table's size on Companies, Seats or People (owner decision 2026-12-13)", ["companies", "engagements", "people"].every((k) => (all.find((it) => it.key === k)?.count ?? null) === null) && all.find((it) => it.key === "hiring")?.count === 14 && all.find((it) => it.key === "messages")?.badge === 2 && all.find((it) => it.key === "radar")?.badge === 3 && all.find((it) => it.key === "credits")?.count === 25);
+  check("no count drawn before the whole table is here", nm.navItems(input({ totals: null, hiringN: null })).filter((it) => ["companies", "engagements", "people", "hiring"].includes(it.key)).every((it) => it.count == null));
 
   // Admin-only and live-only items.
   const member = nm.navItems(input());
@@ -432,7 +432,7 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
   check("Hiring now: ember only when the screen's ember allows it", hot?.pill?.kind === "hot" && hot.pill.text === "14" && !quiet?.pill && quiet?.count === 14);
   const fresh = nm.navItems2(in2({ pipelineN: 0, networkN: 0, unread: 0, proposalsN: 0 }));
   check("the member's own things show no count while they have none", ["pipeline", "warm", "messages", "proposals"].every((k) => fresh.find((it) => it.key === k)?.count == null));
-  check("Merlin's own data keeps its count", fresh.find((it) => it.key === "companies")?.count === 40);
+  check("Merlin's whole data shows no count (owner decision 2026-12-13)", ["companies", "engagements", "people", "fractionals"].every((k) => fresh.find((it) => it.key === k)?.count == null));
   check("no Warm paths while Your network is off", !nm.navItems2(in2({ network: false })).some((it) => it.key === "warm"));
   check("Pilot metrics for an admin only", !nm.navItems2(in2()).some((it) => it.key === "metrics") && all.find((it) => it.key === "metrics")?.group === "workspace");
   check("no export anywhere in the rail", !all.some((it) => /export|csv|download/i.test(it.label)));

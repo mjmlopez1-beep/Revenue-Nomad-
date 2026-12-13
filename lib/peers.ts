@@ -745,8 +745,10 @@ export async function peerFind(token: string | null, companyPub: string, q: stri
 /** The fractional a result's id names ("r:<record id>"), as the viewer may invite them, or null. */
 function inviteeOf(seed: Seed, s: State, x: Ctx, whoRaw: unknown, nowMs: number) {
   const who = String(whoRaw ?? "");
-  if (!who.startsWith("r:")) return null;
-  const rec = fractionalRecords(seed, s, x.me, nowMs).find((r) => r.id === who.slice(2));
+  // "r:<record id>" (a fractional's card), or "s:<seat id>" (a seat holder's row on a company): the same person's record.
+  if (!who.startsWith("r:") && !who.startsWith("s:")) return null;
+  const id = who.slice(2);
+  const rec = fractionalRecords(seed, s, x.me, nowMs).find((r) => (who.startsWith("r:") ? r.id === id : r.invite?.seat === id || r.seats.some((st) => st.id === id)));
   const ok = rec ? inviteSeat(x, rec) : null;
   return rec && ok ? { rec, ...ok } : null;
 }
@@ -882,14 +884,41 @@ export async function joinInviteTo(token: string | null, who: string, nowMs = Da
  * address only when the member has it already (reachOf), the seat's claim link with the member's code,
  * their function and the companies their seats are at (internal ids). Null when they can't be invited.
  */
-export function inviteeFor(seed: Seed, s: State, me: Member, who: string, nowMs: number): { name: string; email: string | null; path: string; fn: string | null; seatCos: string[]; company: string | null } | null {
+export function inviteeFor(
+  seed: Seed,
+  s: State,
+  me: Member,
+  who: string,
+  nowMs: number,
+): { name: string; email: string | null; held: string | null; key: string; path: string; fn: string | null; seatCos: string[]; company: string | null } | null {
   const x = ctxOf(seed, s, me, nowMs);
   const hit = inviteeOf(seed, s, x, who, nowMs);
   if (!hit) return null;
   const e = x.g.engagements.get(hit.seatId);
   const { to } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
   const seatCos = [...new Set(hit.rec.seats.map((st) => x.pubCompany.get(st.co)).filter((v): v is string => !!v))];
-  return { name: hit.name, email: to, path: hit.rec.invite!.path, fn: hit.rec.fn, seatCos, company: e ? x.companyName(e.companyId) : null };
+  return { name: hit.name, email: to, held: to ?? heldEmail(s, x, hit.seatId, hit.name), key: `r:${hit.rec.id}`, path: hit.rec.invite!.path, fn: hit.rec.fn, seatCos, company: e ? x.companyName(e.companyId) : null };
+}
+
+/**
+ * An address Merlin holds for the person, whether or not the member may see it: a person on file at the seat's company
+ * by the same name, or the seat holder's own account (a member who never signed in). Used only to send an Invite to
+ * collaborate on the member's tap, and never sent to the page.
+ */
+function heldEmail(s: State, x: Ctx, seatId: string, name: string): string | null {
+  const ok = (v: unknown) => (typeof v === "string" && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v.trim()) ? v.trim() : null);
+  const e = x.g.engagements.get(seatId);
+  if (!e) return null;
+  const op = T.valueOf(e, s, "operator");
+  const holder = op ? T.seatHolder(s, x.idx, e.id, op) : null;
+  if (holder && ok(holder.email)) return ok(holder.email);
+  const key = normName(name);
+  for (const pn of x.g.contacts.values()) {
+    if (pn.companyId !== e.companyId || normName(T.live(pn, s, "name") ?? "") !== key) continue;
+    const v = ok(T.live(pn, s, "email"));
+    if (v) return v;
+  }
+  return null;
 }
 
 /**

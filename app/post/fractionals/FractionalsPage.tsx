@@ -26,6 +26,7 @@
  * never listed. Free on every plan; nothing here spends a credit but a locked company's own unlock, which
  * asks first (ui.unlock). No export.
  */
+import { CollabButton } from "../CollabInvite";
 import { NotForMe } from "../NotForMe";
 import { Avatar } from "../../ui/Avatar";
 import { evidenceLine, evidencePlan } from "@/lib/billing/rules";
@@ -220,6 +221,8 @@ export function FractionalsPage() {
   const rows = fxSort.rows;
   const counts = useMemo(() => fxViewCounts(records, ctx), [records, ctx]);
   const chipN = useMemo(() => fxChipCounts(records, viewNow, f, ctx), [records, viewNow, f, ctx]);
+  // A chip's count over every fractional on file would say how many there are: counts only once a view or filter is on (lib/countRules.ts scopedCount).
+  const chipScoped = viewNow !== "all" || fxAny(f);
   const pick = useMemo(() => fxPickers(records, viewNow, ctx), [records, viewNow, ctx]);
   const fill = useMemo(() => fxFill(rows), [rows]);
   useEffect(() => setN(STEP), [viewNow, f]);
@@ -306,7 +309,8 @@ export function FractionalsPage() {
           <select value={viewNow} onChange={(e) => (setView(e.target.value as FxView), setBottom("dir"))}>
             {FX_VIEWS.map((v) => (
               <option key={v.key} value={v.key}>
-                {v.label} · {countText(data ? counts[v.key] : null)}
+                {v.label}
+                {v.key === "all" ? "" : ` · ${countText(data ? counts[v.key] : null)}`}
               </option>
             ))}
           </select>
@@ -315,7 +319,8 @@ export function FractionalsPage() {
         <div role="tablist" aria-label="Views" className="fy-tabs">
           {FX_VIEWS.map((v) => (
             <button key={v.key} type="button" role="tab" aria-selected={viewNow === v.key && bottom === "dir"} className={`fy-tab${viewNow === v.key && bottom === "dir" ? " on" : ""}`} onClick={() => (setView(v.key), setBottom("dir"))}>
-              {v.label} {data || !failed ? <Count n={data ? counts[v.key] : null} className="fy-tab-n num" /> : null}
+              {/* All is every fractional on file: never counted (owner decision 2026-12-13, lib/countRules.ts scopedCount). */}
+              {v.label} {v.key !== "all" && (data || !failed) ? <Count n={data ? counts[v.key] : null} className="fy-tab-n num" /> : null}
             </button>
           ))}
         </div>
@@ -375,7 +380,7 @@ export function FractionalsPage() {
         const on = f.chips.includes(x.key);
         return (
           <button key={x.key} type="button" aria-pressed={on} className={`fy-chip${on ? " on" : ""}`} onClick={() => (setF(fxFlip(f, x.key)), setAsked(null))}>
-            {x.label} <span className="num fy-chip-n">{chipN[x.key].toLocaleString("en-US")}</span>
+            {x.label}{chipScoped ? <> <span className="num fy-chip-n">{chipN[x.key].toLocaleString("en-US")}</span></> : null}
           </button>
         );
       })}
@@ -511,7 +516,8 @@ export function FractionalsPage() {
   ];
   const shown = rows.slice(0, n);
   const subOf = (r: FractionalRec) =>
-    !r.onMerlin ? (r.invite?.at ? `Invited ${timeAgo(r.invite.at)}` : "Not on Merlin yet") : r.memberId && muted.has(r.memberId) ? "Muted" : peerBy.get(keyOf(r))?.thread?.words ?? (r.name && /\.$/.test(r.name) ? "First name only for now" : "On Merlin");
+    // Not on Merlin: the row's own button is the invite (RowAction), so the line says so only where no invite can go.
+    !r.onMerlin ? (r.invite ? leadTitle(r) : "Not on Merlin") : r.memberId && muted.has(r.memberId) ? "Muted" : peerBy.get(keyOf(r))?.thread?.words ?? (r.name && /\.$/.test(r.name) ? "First name only for now" : "On Merlin");
   const table = (
     <div className="wb-scroll fy-scroll">
       <table className="wb-table fy-table">
@@ -617,9 +623,11 @@ export function FractionalsPage() {
       )}
     </div>
   );
+  /** The list is scoped (a view other than All, or a filter on): only then does it say how many it holds. */
+  const fxScoped = viewNow !== "all" || fxAny(f);
   const more = rows.length > n && bottom === "dir" && (
     <button type="button" className="btn fy-more" onClick={() => setN((x) => x + STEP)}>
-      Show {Math.min(STEP, rows.length - n)} more of {rows.length.toLocaleString("en-US")}
+      Show {fxScoped ? Math.min(STEP, rows.length - n) : STEP} more
     </button>
   );
 
@@ -636,7 +644,7 @@ export function FractionalsPage() {
         leadsWith={[...(peers?.inbox ?? []), ...(peers?.sent ?? [])].filter((l) => !!open.memberId && l.who.id === open.memberId)}
         muted={!!open.memberId && muted.has(open.memberId)}
         myFn={ctx.myFn}
-        pos={at >= 0 ? `${at + 1} of ${rows.length.toLocaleString("en-US")}` : three.includes(open) ? "Suggested" : "Not in this view"}
+        pos={at >= 0 ? (fxScoped ? `${at + 1} of ${rows.length.toLocaleString("en-US")}` : `Number ${at + 1} in this list`) : three.includes(open) ? "Suggested" : "Not in this view"}
         onMove={move}
         onClose={() => setPanel(null)}
         seatIndex={seatIndex}
@@ -710,7 +718,7 @@ export function FractionalsPage() {
                 ? "Fellow fractionals are free to see on every plan. A message never costs a credit."
                 : !data
                   ? failed ?? "Loading fractionals"
-                  : `Showing ${Math.min(n, rows.length).toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}. Free on every plan${peers ? ` · ${peers.passesLeft} of 10 referrals left today` : ""}`}
+                  : `${fxScoped ? `Showing ${Math.min(n, rows.length).toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}. ` : ""}Free on every plan${peers ? ` · ${peers.passesLeft} of 10 referrals left today` : ""}`}
           </span>
         </div>
       </div>
@@ -762,7 +770,8 @@ function headlineOf(view: FxView, records: FractionalRec[], rows: FractionalRec[
   const others = records.filter((r) => !r.you);
   const on = (list: FractionalRec[]) => list.filter((r) => r.onMerlin).length;
   if (filtered) return `${plural(rows.length, "row matches", "rows match")} these filters`;
-  if (view === "all") return `${others.length.toLocaleString("en-US")} fractionals on file. ${on(others).toLocaleString("en-US")} are on Merlin.`;
+  // Every fractional on file is never counted (owner decision 2026-12-13): the view says what it is instead.
+  if (view === "all") return "Every fractional on file. Message the ones on Merlin from their card.";
   if (view === "same") {
     const same = others.filter((r) => r.fits);
     return `${same.length.toLocaleString("en-US")} ${same.length === 1 ? "fractional serves" : "fractionals serve"} companies like yours. ${on(same).toLocaleString("en-US")} are on Merlin.`;
@@ -836,12 +845,10 @@ export function FractionalContact({ r, reload }: { r: FractionalRec; reload: () 
   );
 }
 
-/** The one action in a row: Invite (not on Merlin, the member can see a seat's company), See who (a locked name, free), or the Message icon. */
+/** The one action in a row: Invite to collaborate (not on Merlin, the member can see a seat's company), See who (a locked name, free), or the Message icon. */
 export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () => Promise<void>; wide?: boolean }) {
   const ui = useUi();
-  const [inviting, setInviting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
   if (r.you) return null;
   if (r.memberId)
     return wide ? null : (
@@ -864,15 +871,9 @@ export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () =>
         See who · free
       </button>
     );
-  if (r.invite)
-    return (
-      <>
-        <button ref={btn} type="button" className={`fy-invite${wide ? " fy-wide" : ""}`} aria-label={`Invite ${nameOf(r)} to connect`} onClick={() => setInviting(true)}>
-          {wide ? "Invite to connect" : "Invite"}
-        </button>
-        {inviting && <InviteSheet r={r} onClose={() => setInviting(false)} restore={() => btn.current} reload={reload} />}
-      </>
-    );
+  // Invite to collaborate (app/post/CollabInvite.tsx), or "Invited <date>" once the member has.
+  if (r.invite && r.name)
+    return <CollabButton p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at }} me={ui.me.name} className={wide ? "fy-wide" : ""} onDone={() => void reload()} stop />;
   return null;
 }
 
@@ -1133,7 +1134,8 @@ export function CardPanel({
         )}
         <div className="fy-tags">
           {!r.onMerlin ? (
-            <span className="fy-pill">{r.invite?.at ? `Invited ${timeAgo(r.invite.at)}` : "Not on Merlin yet"}</span>
+            // The invite is the button below (RowAction); with none possible, a plain "Not on Merlin".
+            !r.invite && <span className="fy-pill">Not on Merlin</span>
           ) : (
             <>
               <span className="fy-pill fy-pill-mint">On Merlin{r.since ? ` since ${fmtMonth(r.since.slice(0, 7))}` : ""}</span>
@@ -1164,8 +1166,8 @@ export function CardPanel({
             <FractionalContact r={r} reload={reload} />
             {/* Their email from the member's own Clay: Invite to Merlin above is the invite, addressed to them. */}
             {!clayEmail && <RowAction r={r} reload={reload} wide />}
-            {r.invite && !clayEmail && <span className="fy-note">Merlin does not have their email. You send the note yourself. When they join through your link you are connected, and you both earn credits.</span>}
-            {!r.invite && !r.locked && <span className="fy-note">Open one of their companies to invite them to connect.</span>}
+            {r.invite && !clayEmail && <span className="fy-note">When Merlin has their email, it sends your note without showing it to you. If not, you send it yourself. When they join through your link you are connected, and you both earn credits.</span>}
+            {!r.invite && !r.locked && <span className="fy-note">Open one of their companies to invite them to collaborate.</span>}
           </div>
         )}
         <div role="tablist" aria-label="Card" className="wb-tabs fy-cardtabs">

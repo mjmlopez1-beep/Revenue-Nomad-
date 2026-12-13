@@ -13,6 +13,7 @@
  * Runs (rate, end month, a holder out of the directory, companies) are the workbench's: one quote,
  * one confirm, one button.
  */
+import { chipCount } from "@/lib/countRules";
 import { Loading } from "../states";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AskVocab } from "@/lib/ask";
@@ -25,7 +26,7 @@ import { SaveViewSheet } from "../Hunt";
 import { NoteSheet } from "../MoveNote";
 import { PassSheet } from "../PeerSheets";
 import { store } from "../hooks";
-import { absolutePlace, activeCount, criteriaOf, hiredOn, icpEmpty, icpSourceWords, isOpenRole, namedFn, suggestHiredFn, withIcpSpelled, type CoInfo, type Row, type SortKey, type Tab } from "../model";
+import { absolutePlace, activeCount, criteriaOf, rowsFor, hiredOn, icpEmpty, icpSourceWords, isOpenRole, namedFn, suggestHiredFn, withIcpSpelled, type CoInfo, type Row, type SortKey, type Tab } from "../model";
 import { SidePanel, useUi } from "../ui";
 import { pipelineAct } from "../pipelineStore";
 import { askGo, useApp } from "../shell/pages";
@@ -115,6 +116,8 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
     });
 
   /* ----- views and filters ----- */
+  // Every seat, for the narrow-preset test: unscoped, no filter but Ended lately is on, so this is the list's whole.
+  const seatTotal = useMemo(() => rowsFor("engagements", c.infos).length, [c.infos]);
   const hasIcp = !icpEmpty(me.icp);
   const tabView = (k: string) => {
     if (k === "ended" || k === "all") {
@@ -124,15 +127,19 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
     t.setTab(k as Tab);
     t.setFilters(endedFilters(t.filters, "all"));
   };
+  const viewKey = ended ? "ended" : t.tab === "all" ? "all" : t.tab;
+  const filterN = activeCount(t.filters) + (t.filters.icp ? 1 : 0) - (ended ? 1 : 0);
+  // Unfiltered, a preset says its count only while it is narrow: one over half of every seat would all but say how many
+  // Merlin holds (lib/countRules.ts chipCount). You opened and You follow are the member's own and always say theirs.
+  const seatScoped = filterN > 0 || !!t.query?.trim();
+  const narrow = (k: number | undefined) => (k === undefined ? undefined : (chipCount(k, seatTotal, seatScoped) ?? undefined));
   const views: ViewOption[] = [
-    { key: "all", label: "All seats", n: ended ? undefined : t.facets.tabs?.all },
-    { key: "ended", label: "Ended in the last 90 days", hint: "A company whose fractional just left often hires again", n: t.facets.ended?.[ENDED_MONTHS] },
-    { key: "repeat", label: "Repeat hirers", n: ended ? undefined : t.facets.tabs?.repeat },
+    { key: "all", label: "All seats" },
+    { key: "ended", label: "Ended in the last 90 days", hint: "A company whose fractional just left often hires again", n: narrow(t.facets.ended?.[ENDED_MONTHS]) },
+    { key: "repeat", label: "Repeat hirers", n: ended ? undefined : narrow(t.facets.tabs?.repeat) },
     { key: "unlocked", label: "You opened", n: ended ? undefined : t.facets.tabs?.unlocked },
     { key: "following", label: "You follow", n: ended ? undefined : t.facets.tabs?.following },
   ];
-  const viewKey = ended ? "ended" : t.tab === "all" ? "all" : t.tab;
-  const filterN = activeCount(t.filters) + (t.filters.icp ? 1 : 0) - (ended ? 1 : 0);
   const filterPanel = () => <FilterPanel f={t.filters} setF={(f) => t.setFilters(f)} facets={t.facets} me={me} />;
   const hired = hiredOn(t.filters);
   const toggleHired = () => {
@@ -302,6 +309,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
         onColsReset={() => saveCols(defaultCols("engagements"))}
         inView={inView.length}
         total={sorted.length}
+        scoped={viewKey !== "all" || filterN > 0 || !!t.query}
         pageSize={pageSize}
         onPageSize={setPageSize}
         filterN={Math.max(0, filterN)}

@@ -220,7 +220,7 @@ async function main() {
   const stageJs = read("public/brand/skin/stage3d.js");
   check("the stage tells screen readers no Sample either", !/"Sample\. "/.test(stageJs));
   check("the rings turn on a clock, not on scroll, eased out as they close, off under reduced motion", /var RING = \{/.test(stageJs) && /RING\.a\[i\] \* k/.test(stageJs) && /function turning\(\) \{\s*if \(reduce \|\| S\.scatter <= 0\.001\) return false;/.test(stageJs) && /rings: function/.test(stageJs));
-  check("the counts are the view's own", w1.includes("1,234") && w1.includes("567") && w1.includes("42"));
+  check("no count of what Merlin holds, even when the view carries one (owner decision 2026-12-13): the figures are how membership works", !w1.includes("1,234") && !w1.includes("567") && !/companies on file|seats on file|open roles? now/.test(w1) && w1.includes("functions covered") && w1.includes("credits to start"));
   check("the questions are there", /lp-faq/.test(h1) && /What does it cost\?/.test(w1));
   check("Works with is there (the logos line)", /lp-works/.test(h1) && /Slack/.test(w1));
   check("the garden picture, with words for it: the path's five stops in order", /src="\/brand\/skin\/garden\.webp"/.test(h1) && /alt="A terraced garden\. A golden path climbs from a point marked You, past a fractional need signal and a mutual contact, up the stairs to an introduction, and on to an archway marked Contract signed\."/.test(h1));
@@ -503,7 +503,7 @@ async function main() {
   const pref = T.publicBenchFrom({ ...B, rows: [row("Ops", "All", stat(90, 9000, 9000, 9000), stat(1)), ...B.rows] } as never, "2026-11-15T00:00:00.000Z");
   check("a cohort with a spread is preferred over a bigger one with none", pref?.function === "Sales");
   const nb = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({ skin: true }), onSignedIn: () => {} })));
-  check("no benchmark when no function reaches the floor (the counts show instead)", !nb.includes("Live benchmark") && nb.includes("companies on file"));
+  check("no benchmark when no function reaches the floor (how membership works shows instead)", !nb.includes("Live benchmark") && nb.includes("functions covered") && !nb.includes("companies on file"));
   showPlans({ closeHidden: false, soon: [] });
   const routeSrc = read("app/api/table/route.ts");
   check("the signed-out view carries the benchmark only with the switch on (on or optin)", /skinMode\(\) !== "off" \? await publicBenchLive\(\) : \{\}/.test(routeSrc));

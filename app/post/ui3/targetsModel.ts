@@ -6,7 +6,7 @@
  */
 import type { Me } from "@/lib/tableTypes";
 import type { WarmRow } from "@/lib/paths/types";
-import { hiringNowTest, hiringOf } from "@/lib/countRules";
+import { chipCount, hiringNowTest, hiringOf, hiringScoped } from "@/lib/countRules";
 import { ownCompanyIds } from "@/lib/matchRules";
 import { raisedWithin } from "@/lib/funding/types";
 import { icpFitCount, type CoInfo } from "../model";
@@ -161,11 +161,10 @@ export function targetsAsk(o: { tab?: string | null; tile?: string | null; q?: s
  * "Who fits my ideal client?" in one line: how many match most of it, and how many of those fit every part (the
  * number set-up and Find call "fit"). Two different counts, each named for what it is.
  */
-export function idealTileWords(most: number, fit: number | null, all?: number | null): string {
+export function idealTileWords(most: number, fit: number | null): string {
   const n = (x: number) => x.toLocaleString("en-US");
-  // With every company's count: the tile's scope said, so it never reads as the tab's own chip ("Matches most of your
-  // ideal client (23)" under Opportunities) with another number (owner screenshot audit, 2026-12-11).
-  const of = all != null && all >= most ? `${n(most)} of all ${n(all)} companies ${most === 1 && all === 1 ? "matches" : "match"}` : `${n(most)} ${most === 1 ? "company matches" : "companies match"}`;
+  // Never "of all N companies": a member never learns how many companies Merlin holds (owner decision 2026-12-13).
+  const of = `${n(most)} ${most === 1 ? "company matches" : "companies match"}`;
   const a = `${of} most of your ideal client, from the facts on file.`;
   return fit == null ? a : `${a} ${fit === 0 ? "None fits" : fit === 1 ? "1 fits" : `${n(fit)} fit`} every part.`;
 }
@@ -194,13 +193,17 @@ export const QF_WORDS: Record<QF, { l: string; is: string; are: string }> = {
 const num = (n: number) => n.toLocaleString("en-US");
 
 /** A tab's own companies in a sentence: "your 7 watched companies", "the 3 companies in your pipeline". */
-export function tabOwnWords(tab: TabK, own: number): string {
+export function tabOwnWords(tab: TabK, own: number | null): string {
+  // All Companies is every company on Merlin: never counted (owner decision 2026-12-13).
+  if (tab === "all" || own == null) return "the companies here";
   const cos = own === 1 ? "company" : "companies";
   if (tab === "watching") return `your ${num(own)} watched ${cos}`;
   if (tab === "saved") return `the ${num(own)} ${cos} in your pipeline`;
-  if (tab === "opps") return `your ${num(own)} ${own === 1 ? "opportunity" : "opportunities"}`;
-  return `the ${num(own)} ${cos}`;
+  return `your ${num(own)} ${own === 1 ? "opportunity" : "opportunities"}`;
 }
+
+/** The list is scoped: a tab of the member's own (Opportunities, In pipeline, Watching) or All with a question, chip or search on. */
+export const targetsScoped = (a: TargetsAsk) => a.tab !== "all" || a.tile !== "all" || !!a.q || !!a.qf;
 
 /**
  * The list's heading and its empty state, from the ask and the server's counts (QA audit FUNC-6). A tab's own count
@@ -208,8 +211,11 @@ export function tabOwnWords(tab: TabK, own: number): string {
  * An empty list caused by a filter says which filter and how many companies the tab still holds, and offers to clear
  * it ("None of your 7 watched companies are hiring now. Clear filter"), never the words of a tab that holds nothing.
  */
-export function targetsWords(a: TargetsAsk, x: { n: number; own: number; hasIcp: boolean; savedOnly?: number }): { head: string; empty: { kind: "icp" | "filter" | "tab"; b: string; s: string; l: string } | null; filters: string[] } {
-  const { n, own } = x;
+export function targetsWords(a: TargetsAsk, x: { n: number | null; own: number | null; hasIcp: boolean; savedOnly?: number }): { head: string; empty: { kind: "icp" | "filter" | "tab"; b: string; s: string; l: string } | null; filters: string[] } {
+  // All Companies unfiltered has no count (the server sends none): it is never empty while Merlin holds a company.
+  const n = x.n ?? (a.tab === "all" ? 1 : 0);
+  const own = a.tab === "all" ? (x.own ?? null) : (x.own ?? 0);
+  const has = own == null || own > 0;
   const chip = a.qf ? QF_WORDS[a.qf] : null;
   // Every filter on, as a sentence says it of several companies.
   const filters = [a.tile === "hiring" ? "are hiring for your expertise" : a.tile === "ideal" ? "match most of your ideal client" : "", chip ? chip.are : "", a.q ? `match \u201c${a.q}\u201d` : ""].filter(Boolean);
@@ -218,17 +224,17 @@ export function targetsWords(a: TargetsAsk, x: { n: number; own: number; hasIcp:
   const tail = chip ? `, ${chip.l.toLowerCase()}` : "";
   let head: string;
   if (a.tile === "ideal" && !x.hasIcp) head = "Say who your ideal client is first.";
-  else if (!n && filtered && own > 0) head = `None of ${tabOwnWords(a.tab, own)} ${join(filters)}.`;
+  else if (!n && filtered && has) head = `None of ${tabOwnWords(a.tab, own)} ${join(filters)}.`;
   else if (a.tab === "saved") head = n ? `${numWord(n)} ${n === 1 ? "company" : "companies"} in your pipeline${tail}.` : "Nothing in your pipeline yet.";
   else if (a.tab === "watching") head = n ? `Watching ${numWord(n).toLowerCase()} ${n === 1 ? "company" : "companies"}${tail}. Merlin tells you when ${n === 1 ? "it moves" : "one moves"}.` : "You're not watching any companies yet.";
-  else if (a.tab === "all") head = n ? `${num(n)} ${n === 1 ? "company" : "companies"} you could talk to${tail}.` : "No companies match this yet.";
+  else if (a.tab === "all") head = x.n == null || !filtered ? `Every company on Merlin you could talk to${tail}.` : n ? `${num(n)} ${n === 1 ? "company" : "companies"} you could talk to${tail}.` : "No companies match this yet.";
   else head = n ? `${n === 1 ? "One company is" : `${numWord(n)} companies are`} hiring for your expertise or ${n === 1 ? "fits" : "fit"} well with a way in${tail}.` : "No opportunities yet.";
   if (n) return { head, empty: null, filters };
   const empty: { kind: "icp" | "filter" | "tab"; b: string; s: string; l: string } =
     a.tile === "ideal" && !x.hasIcp
       ? { kind: "icp", b: "No ideal client yet.", s: "Say who you want as clients and Merlin finds the companies that match.", l: "Set your ideal client" }
-      : filtered && own > 0
-        ? { kind: "filter", b: `No match with ${filters.length === 1 ? "this filter" : "these filters"} on.`, s: `${own === 1 ? "The 1 company here is" : `All ${num(own)} companies here are`} still on this tab. Clear the ${filters.length === 1 ? "filter" : "filters"} to see ${own === 1 ? "it" : "them"}.`, l: filters.length === 1 ? "Clear filter" : "Clear filters" }
+      : filtered && has
+        ? { kind: "filter", b: `No match with ${filters.length === 1 ? "this filter" : "these filters"} on.`, s: `${own == null ? "Every company here is" : own === 1 ? "The 1 company here is" : `All ${num(own)} companies here are`} still on this tab. Clear the ${filters.length === 1 ? "filter" : "filters"} to see ${own === 1 ? "it" : "them"}.`, l: filters.length === 1 ? "Clear filter" : "Clear filters" }
         : a.tab === "saved"
           ? { kind: "tab", b: "Nothing in your pipeline yet.", s: "Tap Add to targets on a company's row, and it waits for you here.", l: "See all companies" }
           : a.tab === "watching"
@@ -251,8 +257,10 @@ export function targetsList(l: TargetLists, a: TargetsAsk, nowMs = Date.now()) {
 
 /** Every number the page shows, on every company (never only the rows on screen). */
 export interface TargetsCounts {
-  tabs: Record<TabK, number>;
-  qf: Record<QF, number>;
+  /** Each tab's own companies. All Companies is null on what the server sends (memberCounts): every company on Merlin is never counted. */
+  tabs: Record<Exclude<TabK, "all">, number> & { all: number | null };
+  /** Each quick filter's companies. Null on what the server sends for a chip that would say close to Merlin's size (memberCounts). */
+  qf: Record<QF, number | null>;
   /**
    * Companies that match most of the ideal client, of the facts on file (isGoodFit), the member's own left out
    * ("Who fits my ideal client?"). Wider than `fit`: a part not on file never counts against a company here.
@@ -263,13 +271,30 @@ export interface TargetsCounts {
    * Settings and Find call "fit". Null with no ideal client. Said beside `ideal`, so the two never read as one number.
    */
   fit: number | null;
-  /** Companies hiring in the member's function (lib/countRules.ts hiringOf): the "Who's hiring" tile. */
-  hiring: number;
+  /** Companies hiring in the member's function (lib/countRules.ts hiringOf): the "Who's hiring" tile. Null with no function and no ideal client. */
+  hiring: number | null;
   hiddenN: number;
-  /** Rows in the list on screen. */
-  n: number;
+  /** Rows in the list on screen. Null on what the server sends for All Companies with nothing on (memberCounts). */
+  n: number | null;
   /** Companies under In pipeline that were saved before Saved was folded into the pipeline and are not in it. */
   savedOnly?: number;
+}
+
+/**
+ * The counts as a member may see them (owner decision 2026-12-13, lib/countRules.ts scopedCount): All Companies' own
+ * count is never sent, and nor is the list's while it is All Companies with no question, chip or search on.
+ */
+export function memberCounts(c: TargetsCounts, a: TargetsAsk, me?: MeLike): TargetsCounts {
+  // A chip counts the tab's rows. On All Companies with no question or search those are every company, so a chip over
+  // half of them says none (lib/countRules.ts chipCount), and Hiring now says none for a member with no function and no
+  // ideal client (hiringScoped).
+  const total = c.tabs.all ?? 0;
+  const baseScoped = a.tab !== "all" || a.tile !== "all" || !!a.q;
+  const hireOk = !me || hiringScoped(me);
+  const qf = Object.fromEntries(
+    Object.entries(c.qf).map(([k, v]) => [k, v === null ? null : !baseScoped && !hireOk && (k === "hiring" || k === "new") ? null : chipCount(v, total, baseScoped)]),
+  ) as Record<QF, number | null>;
+  return { ...c, qf, hiring: hireOk ? c.hiring : null, tabs: { ...c.tabs, all: null }, n: targetsScoped(a) ? c.n : null };
 }
 
 export function targetsCounts(l: TargetLists, base: TRow[], n: number, infos: readonly CoInfo[], me: MeLike, nowMs = Date.now()): TargetsCounts {

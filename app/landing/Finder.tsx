@@ -95,8 +95,8 @@ interface PreviewAnswer {
     hiring: number;
     holders: number;
     all?: number;
-    repeat: number;
-    anyHire: number;
+    repeat?: number;
+    anyHire?: number;
   };
   /** With a country picked: how many of each count are in it. The rest have no country on file yet. */
   inCountry?: { hired: number; notYet: number; hiring: number; holders: number; all: number } | null;
@@ -108,11 +108,7 @@ interface PreviewAnswer {
 
 /** Counted across every function, from an answer with no industry or country picked. */
 export interface Totals {
-  /** Companies that hired any fractional. */
-  anyHire: number;
-  /** Companies with 2 or more fractional hires, or hires in 2 or more functions. */
-  repeat: number;
-  /** Functions a visitor can pick. */
+  /** Functions a visitor can pick. Never a count of every company (owner decision 2026-12-13). */
   functions: number;
 }
 
@@ -314,7 +310,7 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
         if (a.example !== undefined) onExample?.(a.example);
         if (!a.industry && !a.country) {
           sent.current = true;
-          onTotals?.({ anyHire: a.counts.anyHire, repeat: a.counts.repeat, functions: a.options.functions.length });
+          onTotals?.({ functions: a.options.functions.length });
         }
         setAnswer(a);
         setFailed(false);
@@ -371,7 +367,7 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
   /** With a country picked, what the tab's count holds: "28 in the United States, plus 1,328 where the country isn't on file yet". */
   const inC = mine && answer.country ? answer.inCountry : null;
   const splitKey = view === "hiring" ? "hiring" : view === "notyet" ? "notYet" : "all";
-  const split = c && inC && answer?.country ? countrySplit(tabCount(view) ?? 0, inC[splitKey], answer.country) : null;
+  const split = c && inC && answer?.country && view !== "notyet" ? countrySplit(tabCount(view) ?? 0, inC[splitKey], answer.country) : null;
   // "customer success" in running text, but RevOps and AI GTM keep their capitals.
   const fnLow = /^[A-Z][a-z]+( [A-Z][a-z]+)*$/.test(shownFn) ? shownFn.toLowerCase() : shownFn;
   /** What to say when the tab has no rows: widen the filters only when one is set. */
@@ -384,14 +380,16 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
       return `No open ${withCommas(fnLow)} roles on file right now. Merlin checks every week. Try ${viewLabel("all", shownFn)} to see the companies that hired a fractional ${noun}.`;
     if (view === "notyet") return `Every company on file that hires fractionals has hired a fractional ${noun} already.`;
     return c && c.notYet > 0
-      ? `No fractional ${withCommas(noun)} seats on file yet. ${fmt(c.notYet)} companies hire fractionals in other functions, so they are good places to start. Join, add a seat you held and earn credits.`
+      ? `No fractional ${withCommas(noun)} seats on file yet. Companies that hire fractionals in other functions are good places to start. Join, add a seat you held and earn credits.`
       : `No fractional ${withCommas(noun)} seats on file yet. Join, add a seat you held and earn credits.`;
   };
   const ctaText =
     ask === "rates"
       ? "Join free to see rate benchmarks"
       : moreN > 0
-        ? `Join free to see all ${fmt(total)}`
+        ? view === "notyet"
+          ? "Join free to see them all"
+          : `Join free to see all ${fmt(total)}`
         : here && rows.length === 0
           ? view === "all" && !scoped && c?.notYet
             ? "Join free to see these companies"
@@ -535,10 +533,12 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
               <div className="lp-tabs" role="tablist" aria-label="Which companies">
                 {VIEWS.map((v) => {
                   const n = tabCount(v);
+                  // "No fractional CTO yet" is nearly every company on file: never counted, so Merlin's size can't be added up
+                  // (owner decision 2026-12-13, lib/countRules.ts scopedCount).
                   return (
                     <button key={v} type="button" role="tab" aria-selected={v === view} aria-describedby={c ? `${id}-pop` : undefined} className={`lp-tab${v === view ? " is-on" : ""}`} onClick={() => setAsk(v)}>
                       {viewLabel(v, shownFn)}
-                      {n != null ? <span className="lp-tab-n num">{fmt(n)}</span> : <span className="lp-tab-n lp-skel" aria-label="Loading" />}
+                      {v === "notyet" ? null : n != null ? <span className="lp-tab-n num">{fmt(n)}</span> : <span className="lp-tab-n lp-skel" aria-label="Loading" />}
                     </button>
                   );
                 })}

@@ -102,6 +102,7 @@ async function open(width: number, who: string) {
 }
 
 const btn = (page: Page, name: RegExp) => page.getByRole("button", { name }).first();
+// Home's greeting is the member's hour (lib/localDay.ts greetingAt): "Hello" before 5 in the morning, so a run in the small hours finds Home too.
 const onHome = (page: Page, timeout = 30_000) =>
   page
     .waitForFunction(() => !document.querySelector("[data-finish-error]") && !/Finish: open Home|Looks right/.test(document.body.innerText) && /Good (morning|afternoon|evening)|Hello\b|Your best move today|Your map/.test(document.querySelector("main")?.innerText ?? ""), null, { timeout })

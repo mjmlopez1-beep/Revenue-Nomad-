@@ -241,11 +241,14 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
   const openRec = open ? records.find((r) => r.id === open) ?? null : null;
   const at = openRec ? rows.findIndex((r) => r.id === openRec.id) : -1;
   const shownRows = rows.slice(0, n);
+  /** The list is scoped (a view other than All, or a filter on): only then does it say how many it holds. */
+  const fxScoped = view !== "all" || fxAny(f);
 
   return (
     <>
       <div className="w-toolbar cm3-tools">
-        <Chips items={FX_VIEWS.map((v) => ({ k: v.key, label: v.label, n: data ? counts[v.key] : undefined }))} on={view} set={(k) => (setView(k), setAsked(null))} label="Views" cls="cm3-views" />
+        {/* All is every fractional on file: never counted (owner decision 2026-12-13, lib/countRules.ts scopedCount). */}
+        <Chips items={FX_VIEWS.map((v) => ({ k: v.key, label: v.label, n: data && v.key !== "all" ? counts[v.key] : undefined }))} on={view} set={(k) => (setView(k), setAsked(null))} label="Views" cls="cm3-views" />
         <form
           className="cm-ask"
           onSubmit={(e) => {
@@ -263,7 +266,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
       <div className="w-chiprow cm3-chips" role="group" aria-label="Narrow the list">
         {FX_CHIPS.filter((x) => ((x.key !== "same" && x.key !== "diff") || ctx.myFn) && (chipN[x.key] > 0 || f.chips.includes(x.key))).map((x) => (
           <button key={x.key} type="button" className="m-chip sm" aria-pressed={f.chips.includes(x.key)} onClick={() => (setF(fxFlip(f, x.key)), setAsked(null))}>
-            {CHIP_WORDS[x.key] ?? x.label} ({chipN[x.key].toLocaleString("en-US")})
+            {CHIP_WORDS[x.key] ?? x.label}{fxScoped ? ` (${chipN[x.key].toLocaleString("en-US")})` : ""}
           </button>
         ))}
         {fxAny(f) && (
@@ -274,7 +277,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
       </div>
       <div className="w-row cm3-count">
         <span className="m-small" role="status">
-          {!data ? (failed ? "Fellow fractionals didn't load." : "Finding fractionals") : asked && fxAny(f) ? `Merlin set ${asked.said.join(", ") || "these filters"}. ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "fractional matches" : "fractionals match"}.` : `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "fractional" : "fractionals"}`}
+          {!data ? (failed ? "Fellow fractionals didn't load." : "Finding fractionals") : asked && fxAny(f) ? `Merlin set ${asked.said.join(", ") || "these filters"}. ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "fractional matches" : "fractionals match"}.` : fxScoped ? `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "fractional" : "fractionals"}` : "Every fractional on file"}
         </span>
         <span className="w-sp" />
         <span className="m-seg" role="group" aria-label="Layout">
@@ -333,7 +336,8 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
                     <div className="m-name">
                       <span>{nameOf(r)}</span>
                     </div>
-                    <small>{!r.onMerlin ? "Not on Merlin yet" : r.memberId && muted.has(r.memberId) ? "Muted" : ctx.know.get(keyOf(r))?.from ?? "On Merlin"}</small>
+                    {/* Not on Merlin: the row's own button is Invite to collaborate (RowAction); a plain line only where no invite can go. */}
+                    {!(!r.onMerlin && r.invite) && <small>{!r.onMerlin ? "Not on Merlin" : r.memberId && muted.has(r.memberId) ? "Muted" : ctx.know.get(keyOf(r))?.from ?? "On Merlin"}</small>}
                   </div>
                 </div>
                 <span className="m-ph-hide" role="cell">
@@ -363,7 +367,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
       )}
       {rows.length > n && (
         <button type="button" className="m-btn m-btn-sm m-btn-secondary cm3-more" onClick={() => setN((x) => x + STEP)}>
-          Show {Math.min(STEP, rows.length - n)} more of {rows.length.toLocaleString("en-US")}
+          Show {fxScoped ? Math.min(STEP, rows.length - n) : STEP} more
         </button>
       )}
       {openRec && (
@@ -376,7 +380,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
             leadsWith={[...(peers?.inbox ?? []), ...(peers?.sent ?? [])].filter((l) => !!openRec.memberId && l.who.id === openRec.memberId)}
             muted={!!openRec.memberId && muted.has(openRec.memberId)}
             myFn={ctx.myFn}
-            pos={at >= 0 ? `${at + 1} of ${rows.length.toLocaleString("en-US")}` : "Not in this view"}
+            pos={at >= 0 ? (fxScoped ? `${at + 1} of ${rows.length.toLocaleString("en-US")}` : `Number ${at + 1} in this list`) : "Not in this view"}
             onMove={(d: number) => {
               const next = rows[at < 0 ? 0 : at + d];
               if (next) setOpen(next.id);
@@ -410,7 +414,10 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
         <div style={{ minWidth: 0 }}>
           <b>{nameOf(r)}</b>
           <small>{r.title ?? leadTitle(r)}</small>
-          <span className={`cm3-avail${lw === "Open" ? " on" : ""}`}>{!r.onMerlin ? "Not on Merlin yet" : muted ? "Muted" : lw === "Open" ? "Open to leads" : lw === "Not now" ? "Not taking leads now" : "On Merlin"}</span>
+          {/* Not on Merlin: the card's own button is Invite to collaborate (RowAction, below); a plain line only where no invite can go. */}
+          {!(!r.onMerlin && r.invite) && (
+            <span className={`cm3-avail${lw === "Open" ? " on" : ""}`}>{!r.onMerlin ? "Not on Merlin" : muted ? "Muted" : lw === "Open" ? "Open to leads" : lw === "Not now" ? "Not taking leads now" : "On Merlin"}</span>
+          )}
         </div>
       </div>
       {expertise.length > 0 && (

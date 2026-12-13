@@ -19,6 +19,7 @@
  * Nothing goes out without the member's tap: Message on Merlin and Invite to connect open the note
  * first, and every spend is the record's own unlock (it quotes and asks first).
  */
+import { CollabButton } from "../CollabInvite";
 import { HowThis } from "../HowThis";
 import { IntroAsk } from "../IntroAsk";
 import { chosenVoice } from "@/lib/voice";
@@ -140,7 +141,7 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
             {t === "reports" && !fn ? "Decision maker" : TAG_WORDS[t]}
           </Chip>
         ))}
-        {!x.p && <Chip sm>Not on Merlin yet</Chip>}
+        {!x.p && <Chip sm>Not on Merlin</Chip>}
       </span>
       {x.p ? <PersonContacts r={r} profile compact /> : x.k?.email || (x.name && !i.c.hidden) ? <PersonContacts r={r} compact /> : <span className="m-small cvp-yours">{x.k?.why ?? "In your own contacts"}</span>}
       <span className="cvp-acts">
@@ -185,7 +186,8 @@ function SeatRow({ i, w, onRecord }: { i: CoInfo; w: SeatWay; onRecord: () => vo
         <Chip kind="cobalt" sm>
           Fellow fractional
         </Chip>
-        <Chip sm>{w.s.member ? "On Merlin" : w.s.name ? "Not on Merlin yet" : w.s.holder === "company" ? "Opens with the company" : "Who it is: 1 credit"}</Chip>
+        {/* Not on Merlin with an invite: the row's button is Invite to collaborate (HolderAct), so no label. */}
+        {!(w.s.name && !w.s.member && w.s.invite) && <Chip sm>{w.s.member ? "On Merlin" : w.s.name ? "Not on Merlin" : w.s.holder === "company" ? "Opens with the company" : "Who it is: 1 credit"}</Chip>}
       </span>
       <HolderReach i={i} s={w.s} compact />
       <span className="cvp-acts">
@@ -598,6 +600,8 @@ export function HolderAct({ i, w, onRecord }: { i: CoInfo; w: Pick<SeatWay, "s" 
   if (!name) return null;
   // Not on Merlin: find them on LinkedIn, with the ask for an introduction drafted (fresh-eyes new-cmo-warm-intro-2).
   if (w.act === "profile") return <IntroAsk ui3 name={name} what={s.what} company={i.c.hidden ? null : i.c.name} myFn={ui.me.function} myName={ui.me.name} />;
+  // Not on Merlin: Invite to collaborate (app/post/CollabInvite.tsx), found by the seat, or "Invited <date>".
+  if (w.act === "invite" && s.invite) return <CollabButton p={{ who: `s:${s.id}`, name, fn: s.fn ?? null, path: s.invite.path, at: s.invite.at }} me={ui.me.name} />;
   return (
     <>
       <button type="button" className={`m-btn m-btn-sm ${w.act === "merlin" ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setDraft(holderDraft(i, s, w.act as "merlin" | "invite"))} title={w.act === "merlin" ? `${first(name)} is on Merlin. You see the note before it goes.` : `${first(name)} isn't on Merlin yet. The note carries their seat's claim link, and you send it yourself.`}>
@@ -623,7 +627,7 @@ export function SeatWayList({ i, ways, onRecord, max = 3 }: { i: CoInfo; ways: S
             <Av name={w.s.name ?? ""} s={36} hid={!w.s.name} pic={w.s.name ? w.s.e.holderPic : null} />
             <span className="cvw-t">
               <b>{w.line}</b>
-              <small>{[w.s.role ?? (w.s.fn ? `${w.s.fn} seat` : null), seatDates(w.s), w.s.member ? "On Merlin" : w.s.invite ? "Not on Merlin yet" : null].filter(Boolean).join(" · ")}</small>
+              <small>{[w.s.role ?? (w.s.fn ? `${w.s.fn} seat` : null), seatDates(w.s), w.s.member ? "On Merlin" : null].filter(Boolean).join(" · ")}</small>
             </span>
             <HolderAct i={i} w={w} onRecord={onRecord} />
           </li>

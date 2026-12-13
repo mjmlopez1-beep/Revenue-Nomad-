@@ -177,7 +177,7 @@ const monthName = (iso: string) => new Date(iso).toLocaleDateString("en-US", { m
 
 /** The one line under the benchmark and under the counts (owner, 2026-12-02: about three words, no paragraphs). */
 export const BENCH_LINE = "Real rates, shared.";
-export const COUNTS_LINE = "Real counts, live.";
+export const COUNTS_LINE = "Free to join.";
 
 /** The benchmark in words, shown under the scale (messaging audit M20): the middle half and the median, as the server computes them. Never an invented number. */
 export const benchSay = (b: PublicBench) =>
@@ -354,11 +354,12 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   const closeSignIn = useCallback(() => setSignIn({ open: false, note: null, tone: "info" }), []);
   const supportHref = support ? mailto(support, "Merlin question") : null;
 
+  // Never how big Merlin is (owner decision 2026-12-13, lib/countRules.ts scopedCount): no count of companies, seats or
+  // open roles on file, here or in what the server sends signed out. Only numbers about how membership works.
   const figures: [number | undefined, string][] = [
-    [s?.companies, "companies on file"],
-    [s?.engagements, "fractional seats on file"],
-    [s?.openRoles, s?.openRoles === 1 ? "open role now" : "open roles now"],
     [COVERED.length, "functions covered"],
+    [starter, "credits to start"],
+    [1, "credit for each fact you add"],
   ];
 
   return (
@@ -447,8 +448,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
             ) : (
             <figure className="mk-bench">
                 <div className="mk-bench-top">
-                  <span className="mk-label mk-gold">Live on Merlin</span>
-                  <span className="mk-label">Counted across every function</span>
+                  <span className="mk-label mk-gold">On Merlin</span>
+                  <span className="mk-label">How membership works</span>
                 </div>
                 <dl className="mk-figures">
                   {figures.map(([n, label]) => (
