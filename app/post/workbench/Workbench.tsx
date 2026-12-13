@@ -79,7 +79,7 @@ const WbRow = memo(function WbRow({ r, n, type, cols, mine, on, onPick, onOpen, 
             {hero}
           </td>
         ) : (
-          <td key={c.id} className={`wb-td${c.id === "company" ? " wb-td-co" : ""}${c.num ? " num" : ""}`}>
+          <td key={c.id} className={`wb-td${c.id === "company" ? " wb-td-co" : ""}${type === "engagements" && c.id === "role" ? " wb-td-seat" : ""}${c.num ? " num" : ""}`}>
             {cell?.(c.id, r) ?? cellOf(type, c.id, r, mine)}
           </td>
         ),

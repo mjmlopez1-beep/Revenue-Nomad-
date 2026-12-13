@@ -2134,11 +2134,11 @@ export const FN_WEIGHT = { hiring: 30, gap: 24, ended: 20, noLeader: 14 } as con
  * "Best fit for you": a company that matches the member's ideal client and has a gap in their
  * function (no seat in it yet, fractionals hired in others, hires lately) ranks first. `reason`
  * is the one line under the name: "Software · 51–200 · $5M–$20M · hired Sales in 2025 · no
- * Marketing seat".
+ * Marketing seat". `note` is the one hiring note of it a seat card shows ("no Marketing seat", else "hired Sales in 2025").
  */
-export function bestFit(i: CoInfo, me: Pick<Me, "icp" | "function">): { score: number; reason: string; match: IcpMatch | null } {
+export function bestFit(i: CoInfo, me: Pick<Me, "icp" | "function">): { score: number; reason: string; match: IcpMatch | null; note: string | null } {
   const c = i.c;
-  if (isFirm(c)) return { score: -100, reason: "A fractional firm", match: "no" };
+  if (isFirm(c)) return { score: -100, reason: "A fractional firm", match: "no", note: "A fractional firm" };
   const match = icpMatch(me.icp, c);
   const fn = namedFn(me.function);
   const icp = me.icp;
@@ -2169,7 +2169,9 @@ export function bestFit(i: CoInfo, me: Pick<Me, "icp" | "function">): { score: n
   const others = [...new Set([...hired, ...frac])].filter((f) => f !== me.function);
   score += Math.min(3, others.length);
   if (i.c.friendly.recent > 0) score += 2;
-  if (lastOther) bits.push(lastOther.year ? `hired ${lastOther.fn} in ${lastOther.year}` : `hired ${lastOther.fn}`);
+  const otherNote = lastOther ? (lastOther.year ? `hired ${lastOther.fn} in ${lastOther.year}` : `hired ${lastOther.fn}`) : null;
+  if (otherNote) bits.push(otherNote);
+  const fnAt = bits.length;
   const led = fullTimeLead(i, fn);
   // DATA-4: the member's function is a strong weight (FN_WEIGHT), well above any other part inside the same ideal client
   // tier: an open role in it, a gap in it where fractionals were hired elsewhere, a seat in it that ended, then a company
@@ -2194,9 +2196,11 @@ export function bestFit(i: CoInfo, me: Pick<Me, "icp" | "function">): { score: n
   } else if (fn && hired.includes(fn)) score -= 1;
   else if (fn) score += FN_WEIGHT.noLeader;
   // A maybe says what isn't on file, so the member sees why it sits under the confirmed matches.
+  // The one hiring note a seat card adds to its facts line: the member's own function first, else the latest hire in another.
+  const note = bits.length > fnAt ? bits[fnAt] : otherNote;
   const unknown = match === "maybe" ? icpUnknown(me.icp, c) : null;
   if (unknown) bits.push(unknown);
-  return { score, reason: bits.join(" · "), match };
+  return { score, reason: bits.join(" · "), match, note };
 }
 
 /* ---------- facts to add ---------- */

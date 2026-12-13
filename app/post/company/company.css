@@ -453,8 +453,16 @@
   gap: 3px;
 }
 .co-seat-role {
-  font-weight: 700;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  font-weight: 800;
   color: var(--ws-ink, #0a1a13);
+}
+.co-seat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .co-details {
   padding: 0;

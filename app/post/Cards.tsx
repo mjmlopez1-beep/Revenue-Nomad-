@@ -12,10 +12,10 @@
  * and carries its own button, Unlock company for a locked company, Open for one the member knows.
  */
 import { memo } from "react";
-import type { Me } from "@/lib/tableTypes";
+import type { EngagementRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconLock, IconStar, LockedName, LockedSite, fmtMonth, val } from "../ui/shared";
-import { cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type HireCtx, type Row, type Tab } from "./model";
+import { bestFit, cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type HireCtx, type Row, type Tab } from "./model";
 import { YourSeat, earnNote, useCellUi } from "./ui";
 import { Fit, FnChips, HeldBy, HireLine, LOCKED_TIP, RowFact, SignalLines, UnlockedTag, type SignalRows } from "./Tables";
 import { RoleDate } from "./RoleDate";
@@ -27,9 +27,11 @@ import { useFitWhy } from "./Hunt";
  * The card's title is a heading with a button in it, so a keyboard (a desktop at 200% zoom gets
  * these cards) can reach and open every record. A tap anywhere on the card does the same.
  */
-function Head({ r, right, onOpen }: { r: Row; right?: React.ReactNode; onOpen: (r: Row) => void }) {
+function Head({ r, right, onOpen, noWhy }: { r: Row; right?: React.ReactNode; onOpen: (r: Row) => void; noWhy?: boolean }) {
   const i = r.i;
-  const why = useFitWhy(i);
+  // `noWhy`: the card's facts line already says the company's facts (and the one note of the why that it adds), never twice.
+  const fitWhy = useFitWhy(i);
+  const why = noWhy ? null : fitWhy;
   const open = (e: React.MouseEvent) => {
     e.stopPropagation();
     onOpen(r);
@@ -120,8 +122,10 @@ function firmo(c: Row["i"]["c"]): string[] {
   return [val(c.cells.industry), emp && `${emp} employees`, rev && `${rev} revenue`, val(c.cells.hq)].filter(Boolean) as string[];
 }
 
-function FirmoLine({ c }: { c: Row["i"]["c"] }) {
+/** `note`: while the list is sorted by best fit, the one hiring note of the why ("no Sales seat"), on the same line, so the facts show once. */
+function FirmoLine({ c, note }: { c: Row["i"]["c"]; note?: string | null }) {
   const line = firmo(c);
+  if (note) line.push(note);
   return <div className="tp-pcard-line">{line.length ? line.join(" · ") : <span className="tp-faint">No industry, size, revenue or HQ on file yet</span>}</div>;
 }
 
@@ -165,11 +169,12 @@ const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, h
   const rate = e && !held && shownCell(e.cells.rate);
   // The seat shown has no holder on file, but another seat here does: say so, so the card isn't read as "nobody on file".
   const otherHolder = !c.hidden && !!e && !known(e.cells.operator) && !e.yours && i.engs.some((x) => x !== e && known(x.cells.operator));
+  const fitOn = !!useFitWhy(i);
   return (
     <div className="tp-pcard" onClick={() => onOpen(r)} data-row={r.key}>
-      {/* The line under the header already gives a hidden company's industry, size and region. */}
-      <Head r={r} right={<Fit i={i} />} onOpen={onOpen} />
-      <FirmoLine c={c} />
+      {/* The line under the header gives the company's industry, size, revenue and HQ, and while sorted by best fit its one hiring note: said once. */}
+      <Head r={r} right={<Fit i={i} />} onOpen={onOpen} noWhy />
+      <FirmoLine c={c} note={fitOn ? bestFit(i, me).note : null} />
       {(i.fns.length > 0 || own) && (
         <div className="tp-pcard-fns">
           {own && <YourSeat id={own.id} />}
@@ -245,34 +250,94 @@ const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, h
   );
 });
 
+/** "Sep 2025 to Mar 2026", "Sep 2025 to now" or "Sep 2025": when the seat ran, from what the card can already see. */
+function seatWhen(e: EngagementRec): string | null {
+  const start = val(e.cells.start);
+  if (!start) return null;
+  const end = val(e.cells.end);
+  if (end && end !== "Ongoing") return fmtMonth(start) === fmtMonth(end) ? fmtMonth(start) : `${fmtMonth(start)} to ${fmtMonth(end)}`;
+  return val(e.cells.status) === "Active" || end === "Ongoing" ? `${fmtMonth(start)} to now` : fmtMonth(start);
+}
+
+/** The seat card's one facts line: industry · size · revenue, then the one hiring note that matters ("hiring Sales now"). */
+function SeatFacts({ i, me }: { i: Row["i"]; me: Me }) {
+  const c = i.c;
+  const emp = val(c.cells.employees);
+  const line = [val(c.cells.industry), emp && `${emp} employees`, val(c.cells.revenue), bestFit(i, me).note].filter(Boolean) as string[];
+  // Each fact keeps its words together ("$5M–$20M" never breaks at its dash); the line wraps between them.
+  return (
+    <div className="tp-pcard-line tp-scard-facts">
+      {line.length
+        ? line.map((x, k) => (
+            <span key={k}>
+              {k > 0 && " · "}
+              <span className="tp-scard-fact">{x}</span>
+            </span>
+          ))
+        : "No industry, size or revenue on file yet"}
+    </div>
+  );
+}
+
+/**
+ * A seat card leads with the seat: the role is the headline (a heading with a button in it, so a
+ * keyboard reaches and opens every record), the company sits under it, small, and the card's tap
+ * opens the record as before. The role shows here exactly where its row used to show it: a value
+ * at a company the member can see, or an open role's title at a locked one. Anything else keeps
+ * its row (the lock or the add), under a headline made of the function ("Sales seat").
+ */
 const EngCard = memo(function EngCard({ r, me, onOpen, top }: { r: Row; me: Me; onOpen: (r: Row) => void; top: boolean }) {
   const e = r.e!;
   const i = r.i;
-  const at = i.c.hidden ? "this company" : i.c.name;
+  const hidden = i.c.hidden;
+  const at = hidden ? "this company" : i.c.name;
   const t = (field: string) => ({ entity: "engagement" as const, id: e.id, field });
   const fn = val(e.cells.function);
   const type = val(e.cells.type);
-  const start = val(e.cells.start);
   const openRole = isOpenRole(e);
+  const role = e.cells.role?.s === "value" && (!hidden || openRole) ? e.cells.role.v : null;
+  const when = e.opened ? null : seatWhen(e);
   // The rate row only when there is a rate to see or unlock (adding one is in the record).
-  const rate = e.cells.rate?.s === "value" || (e.cells.rate?.s === "locked" && !i.c.hidden);
+  const rate = e.cells.rate?.s === "value" || (e.cells.rate?.s === "locked" && !hidden);
+  const open = (ev: React.MouseEvent) => {
+    ev.stopPropagation();
+    onOpen(r);
+  };
   return (
-    <div className="tp-pcard" onClick={() => onOpen(r)} data-row={r.key}>
-      <Head r={r} onOpen={onOpen} />
-      <FirmoLine c={i.c} />
+    <div className="tp-pcard tp-scard" onClick={() => onOpen(r)} data-row={r.key}>
+      <h3 className="tp-pcard-h tp-scard-h">
+        <button type="button" className="tp-pcard-open tp-scard-role" onClick={open} title={role ?? undefined}>
+          {role ?? (fn ? `${fn} seat` : "Fractional seat")}
+          <span className="sr-only">{hidden ? ", at a locked company. Open the record to see what unlocking it shows." : `, at ${i.c.name}. Open the record.`}</span>
+        </button>
+      </h3>
+      <div className={`tp-scard-co${hidden ? " tp-co-hidden" : ""}`} title={hidden ? LOCKED_TIP : i.c.name} aria-hidden={hidden || undefined}>
+        {hidden ? <CompanyLogo name="" domain={null} hidden seed={i.c.id} /> : <CompanyLogo name={i.c.name} domain={i.c.iconDomain ?? i.domain} seed={i.c.id} />}
+        {hidden ? (
+          <span className="tp-scard-co-name tp-hidden-name">
+            <LockedName seed={i.c.id} shown={i.c.shownName} />
+          </span>
+        ) : (
+          <span className="tp-scard-co-name">{i.c.name}</span>
+        )}
+        {!hidden && i.c.following && (
+          <span className="tp-co-star" title="You follow this company">
+            <IconStar size={11} filled />
+            <span className="sr-only">, followed</span>
+          </span>
+        )}
+        {!hidden && i.c.unlocked && i.c.friendly.open > 0 && <UnlockedTag />}
+      </div>
+      <SeatFacts i={i} me={me} />
       <div className="tp-pcard-fns">
         {fn ? <span className={`chip tp-fn${fn === me.function ? " tp-fn-me" : ""}`}>{fn}</span> : <RowFact t={t("function")} at={at} cell={e.cells.function} addLabel="Function" />}
         {type ? <span className="chip tp-fn">{type}</span> : null}
-        {start && !e.opened && <span className="num tp-pcard-when">{fmtMonth(start)}</span>}
+        {openRole && !e.opened && <span className="chip tp-fn">Open role</span>}
+        {when && <span className="num tp-pcard-when">{when}</span>}
         <RoleDate e={e} />
       </div>
-      {i.c.hidden ? (
+      {hidden ? (
         <>
-          {openRole && e.cells.role?.s === "value" && (
-            <div className="tp-pfacts">
-              <Fact label="Open role">{e.cells.role.v}</Fact>
-            </div>
-          )}
           {!openRole && (e.cells.operator?.s === "locked" || e.claimable || e.yours) && (
             <div className="tp-pfacts">
               <Fact label="Held by">
@@ -291,8 +356,8 @@ const EngCard = memo(function EngCard({ r, me, onOpen, top }: { r: Row; me: Me; 
         </>
       ) : (
         <div className="tp-pfacts">
-          {/* Who held the seat and their role are one purchase: while both are locked, one row and one lock for the two. */}
-          {!seatBothLocked(e) && (
+          {/* Who held the seat and their role are one purchase: while both are locked, one row and one lock for the two. A role on file is the headline. */}
+          {!seatBothLocked(e) && !role && (
             <Fact label={openRole ? "Open role" : "Role"}>
               <RowFact t={t("role")} at={at} cell={e.cells.role} cover={coverOf(i, e, "role")} noun={seatNoun(e, "role")} what={seatWhat(e, "role")} />
             </Fact>
@@ -324,7 +389,7 @@ const PersonCard = memo(function PersonCard({ r, onOpen }: { r: Row; onOpen: (r:
   const titleAddable = p.cells.title?.s !== "empty" || p.cells.name?.s !== "locked";
   return (
     <div className="tp-pcard" onClick={() => onOpen(r)} data-row={r.key}>
-      <Head r={r} onOpen={onOpen} />
+      <Head r={r} onOpen={onOpen} noWhy />
       <FirmoLine c={i.c} />
       <div className="tp-pcard-fns">
         {title ? (

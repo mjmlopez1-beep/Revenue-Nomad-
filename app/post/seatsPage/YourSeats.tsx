@@ -365,7 +365,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         <td>
           <CoCell i={i} name={i.c.name} facts={coFacts(i)} />
         </td>
-        <td>
+        <td className="sp-td-seat">
           <Two t={shown(e.cells.role) ?? (shown(e.cells.function) ? `${shown(e.cells.function)} seat` : "Title to add")} sub={whenWords(e) ?? "Dates to add"} />
         </td>
         <td>
@@ -557,7 +557,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
                     <td>
                       <CoCell i={i} name={i.c.name} facts={coFacts(i)} />
                     </td>
-                    <td>
+                    <td className="sp-td-seat">
                       <Two t={shown(e.cells.role) ?? `${shown(e.cells.function) ?? "A fractional"} seat`} sub={whenWords(e) ?? undefined} />
                     </td>
                     <td>

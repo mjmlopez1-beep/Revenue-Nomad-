@@ -132,6 +132,38 @@
   letter-spacing: -0.01em;
   color: var(--ink);
 }
+/* The role leads (as on the seat cards): the seat's title on top, the company under it at medium weight. */
+.ys-seat-id {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.ys-role-lead {
+  max-width: 100%;
+  font-size: var(--m-fs-20);
+  line-height: 26px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.ys-seat-id.has-role .ys-co-name {
+  font-weight: 500;
+  color: var(--body-ink);
+}
+.ys-seat-id.has-role .ys-co .logo {
+  width: 24px;
+  height: 24px;
+}
+/* With the role on top the header is two lines: its count sits level with the role. */
+.ys-seat-head:has(> .ys-seat-id.has-role) {
+  align-items: flex-start;
+}
+.ys-seat-head:has(> .ys-seat-id.has-role) > :is(.ys-count, .ys-complete) {
+  padding-top: 3px;
+}
 .ys-co:hover .ys-co-name {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -756,8 +788,11 @@ button.ys-yours:hover {
   gap: 4px 10px;
   padding: 8px 8px 12px 16px;
 }
-.tp-phone .ys-co {
+.tp-phone .ys-seat-id {
   flex: 1 1 55%;
+}
+.tp-phone .ys-co {
+  max-width: 100%;
   min-height: 44px;
 }
 .tp-phone .ys-seat-what {

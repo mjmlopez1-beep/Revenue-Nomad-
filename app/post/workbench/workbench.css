@@ -1007,3 +1007,15 @@
 .wb-scroll:not(:has(.wb-table .plus1)) .wb-lead:not(:has([data-hidden-cols])) {
   display: none;
 }
+
+/* A seat table leads with the seat (owner, Dec 13, 2026): its title is the row's boldest words, the company beside it is medium weight. */
+.wb-table-engagements .wb-td-seat {
+  font-weight: 700;
+  color: var(--ink);
+}
+.wb-table-engagements .wb-td-seat .sp-sub {
+  font-weight: 400;
+}
+.wb-table-engagements .wb-td-co .tp-co-name {
+  font-weight: 500;
+}

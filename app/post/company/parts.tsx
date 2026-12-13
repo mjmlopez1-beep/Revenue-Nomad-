@@ -128,11 +128,14 @@ export function SeatTable({ i, onDetails, nameOf }: { i: CoInfo; onDetails: (id:
             <div key={e.id} className="co-tr" role="row" data-row={e.id}>
               <Cell>
                 <span className="co-seat">
-                  {fn && <span className={`chip tp-fn${fn === mine ? " tp-fn-me" : ""}${isOpenRole(e) ? " tp-fn-hiring" : ""}`}>{fn}</span>}
+                  {/* The role leads, as on every seat card; its function and status under it. */}
                   <span className="co-seat-role">{seatCell("role", r, mine)}</span>
-                  <span className="co-sub">
-                    {isOpenRole(e) ? "Open role" : status ?? ""}
-                    {e.yours ? " · your seat" : ""}
+                  <span className="co-seat-meta">
+                    {fn && <span className={`chip tp-fn${fn === mine ? " tp-fn-me" : ""}${isOpenRole(e) ? " tp-fn-hiring" : ""}`}>{fn}</span>}
+                    <span className="co-sub">
+                      {isOpenRole(e) ? "Open role" : status ?? ""}
+                      {e.yours ? " · your seat" : ""}
+                    </span>
                   </span>
                   {named.length > 0 && (
                     <span className="co-seat-by">
