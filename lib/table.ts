@@ -3060,7 +3060,7 @@ const proOpens = (s: State, memberId: string, nowMs: number) => accessFor(s, mem
 /**
  * What a member's plan opens (tableFields OPEN_LINE), with billing live:
  *   "open"     Pro and Close: everything on Merlin shows, with no credit and no daily cap, except a
- *              person's email and phone (PAID_DETAILS, 1 credit each, where a fellow fractional added them).
+ *              person's email and phone (PAID_DETAILS, 1 credit each, where one is on file).
  *   "trial"    the trial: the same, at companies the member opened in the trial (State.planOpens, up
  *              to TRIAL_OPENS_DAILY a UTC day) or already knows (knownCompanies). Others stay locked.
  *   "credits"  Free, and every member while billing isn't live: credits, give to get, as before.
@@ -3267,7 +3267,7 @@ export const trialOpensOver = (left: number) =>
 /** The trial: said after a company opened in full (TRIAL_OPENS_DAILY a day), with how many are left today. */
 export const PRO_OPEN_FREE = "Free in your trial.";
 /** What still costs a credit in the trial (PAID_DETAILS), said with every trial open: never "everything" while an email is locked. */
-export const TRIAL_PAID_SAY = "Emails and phone numbers are 1 credit each, where a member has added them.";
+export const TRIAL_PAID_SAY = "Emails and phone numbers are 1 credit each, where one is on file.";
 export const proOpenLine = (left: number) =>
   left > 0
     ? `${PRO_OPEN_FREE} ${TRIAL_PAID_SAY} ${left} of today's ${TRIAL_OPENS_DAILY} companies left.`

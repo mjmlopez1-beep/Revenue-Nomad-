@@ -300,7 +300,7 @@ export const OPEN_LINE = "Pro opens everything. Credits are only for email and p
 /** OPEN_LINE's short form, for anywhere past the plans themselves (said once in full, under the plans). */
 export const OPEN_SHORT = "On Pro, only email and phone numbers cost credits.";
 /** The trial's rule, said beside OPEN_LINE. */
-export const TRIAL_RULE = `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, free. Only emails and phone numbers cost a credit each, where a member has added them.`;
+export const TRIAL_RULE = `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, free. Only emails and phone numbers cost a credit each, where one is on file.`;
 /** The trial in one line, without naming a plan (fresh-eyes new-cmo-warm-intro-7): "Your 14-day trial". */
 export const trialWords = (days: number) => `Your ${days}-day trial`;
 /** @deprecated The old name: companies a UTC day the trial opens in full (TRIAL_OPENS_DAILY). */

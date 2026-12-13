@@ -334,8 +334,8 @@ async function main() {
     const free = { ...base, plan: { name: "free", tier: "free", hadTrial: true } as never };
     check("the trial's pill: companies left today and credits, never unlocks", D.trialPillWords(trial) === "40 companies left today · 12 credits" && D.unlocksLeftWords(trial) === null, D.trialPillWords(trial));
     check("Close and Pro: no unlocks left today, no daily unlock line", D.unlocksLeftWords(close) === null && L.unlockLimitLine(close, []) === null && L.unlockLimitLine(trial, []) === null);
-    check("Close reads its own rule", D.planRuleLine(close) === "On Ultra everything is open. Credits are only for email and phone numbers, where a member has added them.");
-    check("Pro reads its own rule", D.planRuleLine(pro) === "On Pro everything is open. Credits are only for email and phone numbers, where a member has added them.");
+    check("Close reads its own rule", D.planRuleLine(close) === "On Ultra everything is open. Credits are only for email and phone numbers, where one is on file.");
+    check("Pro reads its own rule", D.planRuleLine(pro) === "On Pro everything is open. Credits are only for email and phone numbers, where one is on file.");
     check("a paying member never reads 'Spend a credit to see one someone else added' or the trial", !/Spend a credit|trial/.test(D.planRuleLine(close) + D.planRuleLine(pro)));
     check("Free reads earning and spending", /Spend a credit to see one someone else added/.test(D.planRuleLine(free)));
     check("Free's banner on Home, with true numbers", D.freeBannerWords(free, "Crystal Ball") === "You're on Free: 12 credits, 1 Crystal Ball company free a day. Upgrade to open everything." && D.freeBannerWords(close, "Crystal Ball") === null && D.freeBannerWords(trial, "Crystal Ball") === null);
@@ -358,11 +358,11 @@ async function main() {
   const PW2 = await import("../lib/priceWords.ts");
   const TF2 = await import("../lib/tableFields.ts");
   const TB2 = await import("../lib/table.ts");
-  check("the contact price says it applies where a member has added one", /where a member has added it\.$/.test(PW2.CREDIT_RULES.contact), PW2.CREDIT_RULES.contact);
-  check("the trial rule and the trial open toast say so too", /where a member has added them\.$/.test(TF2.TRIAL_RULE) && /where a member has added them\.$/.test(TB2.TRIAL_PAID_SAY));
+  check("the contact price says it applies where one is on file", /where one is on file\.$/.test(PW2.CREDIT_RULES.contact), PW2.CREDIT_RULES.contact);
+  check("the trial rule and the trial open toast say so too", /where one is on file\.$/.test(TF2.TRIAL_RULE) && /where one is on file\.$/.test(TB2.TRIAL_PAID_SAY));
   const FM = await import("../app/post/find/findModel.ts");
   const PM = await import("../app/post/people/peopleModel.ts");
-  check("the find and people strips say it on every plan", (["pro", "trial", "free"] as const).every((k) => /where a member has added one\./.test(FM.NOTES.people(false, k))) && /where a member has added one\./.test(PM.peopleStripWords("pro", 3)) && /where a member has added one\./.test(PM.peopleStripWords("trial", 3)));
+  check("the find and people strips say it on every plan", (["pro", "trial", "free"] as const).every((k) => /where one is on file\./.test(FM.NOTES.people(false, k))) && /where one is on file\./.test(PM.peopleStripWords("pro", 3)) && /where one is on file\./.test(PM.peopleStripWords("trial", 3)));
   const rdl = (f: string) => readFileSync(path.join(root, f), "utf8");
   check("the trial line: free in the trial, 40 a day, Free's prices after", PW2.TRIAL_THEN_FREE === "In your 14-day trial a company opens free, up to 40 a day. The credit prices here are Free's, after the trial.", PW2.TRIAL_THEN_FREE);
   check("the landing's price table leads with it", /lp-free-lead">[^<]*\{TRIAL_THEN_FREE\}/.test(rdl("app/landing/Landing.tsx")));

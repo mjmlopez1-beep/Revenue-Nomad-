@@ -1100,7 +1100,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
                     <span className="cy-radio" aria-hidden />
                     <span className="cy-so-t">
                       <b>Merlin credits</b>
-                      <small>1 credit when a member has added their email. Counts toward your monthly limit.</small>
+                      <small>1 credit for their email, where one is on file. Counts toward your monthly limit.</small>
                       <span className="wf-pill cr">1 credit</span>
                     </span>
                   </button>

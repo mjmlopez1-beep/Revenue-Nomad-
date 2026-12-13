@@ -194,9 +194,9 @@ export const onPaidPlan = (me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">
  */
 export function planRuleLine(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">> & Pick<Me, "earnCap">): string {
   const k = planKind(me);
-  if (k === "close") return "On Ultra everything is open. Credits are only for email and phone numbers, where a member has added them.";
-  if (k === "pro") return "On Pro everything is open. Credits are only for email and phone numbers, where a member has added them.";
-  if (k === "trial") return `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, each with everything on it. Credits are only for email and phone numbers, where a member has added them.`;
+  if (k === "close") return "On Ultra everything is open. Credits are only for email and phone numbers, where one is on file.";
+  if (k === "pro") return "On Pro everything is open. Credits are only for email and phone numbers, where one is on file.";
+  if (k === "trial") return `Your trial opens up to ${TRIAL_OPENS_DAILY} companies a day, each with everything on it. Credits are only for email and phone numbers, where one is on file.`;
   return `Add a fact you know and you earn a credit, up to ${me.earnCap} a day. Spend a credit to see one someone else added.`;
 }
 

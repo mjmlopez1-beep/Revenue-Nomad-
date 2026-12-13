@@ -321,7 +321,7 @@ export function threeLines(
   return [
     // A paying member never reads Free's starting credits: everything is open on their plan.
     me.openAll
-      ? { n: "0", t: "Everything is open on your plan.", s: "Only email and phone numbers a member added cost credits." }
+      ? { n: "0", t: "Everything is open on your plan.", s: "Only email and phone numbers cost credits, where one is on file." }
       : {
           n: String(starter),
           t: `You start with ${starter} credits.`,

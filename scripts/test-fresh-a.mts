@@ -119,12 +119,12 @@ const fnFrom = (file: string, name: string) => {
 {
   const T = await import("../lib/table");
   const line = T.proOpenLine(39);
-  eq("the trial's toast line", line, "Free in your trial. Emails and phone numbers are 1 credit each, where a member has added them. 39 of today's 40 companies left.");
-  check("the last one says so too", /Emails and phone numbers are 1 credit each, where a member has added them\. That was the last of today's 40/.test(T.proOpenLine(0)));
+  eq("the trial's toast line", line, "Free in your trial. Emails and phone numbers are 1 credit each, where one is on file. 39 of today's 40 companies left.");
+  check("the last one says so too", /Emails and phone numbers are 1 credit each, where one is on file\. That was the last of today's 40/.test(T.proOpenLine(0)));
   const tbl = read("lib/table.ts");
   check("the open toast never says everything is open", /message = only \? `Opened \$\{named\}\. \$\{line\}`/.test(tbl) && !/opened with everything on \$\{trialCos/.test(tbl) && !/`Opened \$\{named\} with everything/.test(tbl));
   const F = await import("../lib/tableFields");
-  check("the trial's rule names what costs a credit, not everything", F.TRIAL_RULE === "Your trial opens up to 40 companies a day, free. Only emails and phone numbers cost a credit each, where a member has added them." && !/everything/.test(F.TRIAL_RULE));
+  check("the trial's rule names what costs a credit, not everything", F.TRIAL_RULE === "Your trial opens up to 40 companies a day, free. Only emails and phone numbers cost a credit each, where one is on file." && !/everything/.test(F.TRIAL_RULE));
   eq("the trial in set-up, without a plan's name", F.trialWords(14), "Your 14-day trial");
   const auto = read("app/onboard/AutoSetup.tsx");
   check("set-up's Your setup: no Close trial", /\{trialWords\(TRIAL_DAYS\)\} starts when you confirm, no card\. \{TRIAL_RULE\}/.test(auto) && !/TRIAL_LABEL/.test(auto));
