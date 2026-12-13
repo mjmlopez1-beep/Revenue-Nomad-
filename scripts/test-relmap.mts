@@ -224,5 +224,12 @@ check("big words: names and evidence at 16px or more", /\.rm-nm \{[^}]*font: 600
 check("a phone layout under 560px, and the graph measures its own width (no sideways scroll at 390px)", /@media \(max-width: 560px\)/.test(css) && /ResizeObserver/.test(rm) && /const phone = W < 520/.test(rm));
 check("Merlin's own tokens, no new theme colors", !/#[0-9a-f]{3,6}\b/i.test(css));
 
+// Visual review at 390px (2026-12-13): a company's own name keeps its capital; one path alone gets no Best path badge;
+// icons are sized; a list row's words are never pushed out by the compare row's grid areas.
+check("a company named as the target keeps its capital; a described decider reads in lower case", M.firstOf({ label: "Fernwood Qahealth", company: true, locked: false, role: "target" } as never) === "Fernwood Qahealth" && M.firstOf({ label: "Whoever decides there", company: true, locked: true, role: "target" } as never) === "whoever decides there");
+check("Best path only beside other paths", /const bestAt = best && lanes > 1 \?/.test(rm));
+check("every icon on the map has a size", !/<Ic n=/.test(rm) && /\.rm-seg svg, \.rm-filter svg \{ width: 20px; height: 20px;/.test(css));
+check("the row words take the compare grid's area only inside a compare row", /\.rm-row > \.rm-row-t \{ grid-area: t; \}/.test(css) && !/^\.rm-row-t \{[^}]*grid-area/m.test(css));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

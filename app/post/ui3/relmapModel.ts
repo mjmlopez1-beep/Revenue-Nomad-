@@ -53,7 +53,10 @@ export const STRENGTH_HINT: Record<Strength, string> = {
 export function firstOf(n: Pick<RouteNode, "label" | "locked" | "company" | "role"> | null | undefined): string {
   if (!n) return "them";
   if (n.role === "you") return "You";
-  if (n.locked || n.company) return n.label.charAt(0).toLowerCase() + n.label.slice(1);
+  // A described person ("Whoever decides there", "Their CEO") reads in lower case mid-sentence; a company's own
+  // name ("Fernwood Health") keeps its capital.
+  if ((n.locked || n.company) && /^(the|their|whoever|someone|a|an)\b/i.test(n.label)) return n.label.charAt(0).toLowerCase() + n.label.slice(1);
+  if (n.locked || n.company) return n.label;
   return n.label.split(" ")[0];
 }
 /** The same, starting a sentence. */

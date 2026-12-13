@@ -85,11 +85,11 @@ export function RelMap({ routes, way, companyId, company, i, sel, onSel, onAsk, 
       {many && (
         <div className="rm-seg" role="tablist" aria-label="How to see your paths">
           <button type="button" role="tab" aria-selected={mode === "map"} className={mode === "map" ? "on" : ""} onClick={() => setMode("map")}>
-            <Ic n="network" />
+            <Ic size={20} n="network" />
             Map
           </button>
           <button type="button" role="tab" aria-selected={mode === "compare"} className={mode === "compare" ? "on" : ""} onClick={() => setMode("compare")}>
-            <Ic n="layers" />
+            <Ic size={20} n="layers" />
             Compare
           </button>
         </div>
@@ -102,7 +102,7 @@ export function RelMap({ routes, way, companyId, company, i, sel, onSel, onAsk, 
           </p>
           {many && (
             <button type="button" className="rm-filter" aria-pressed={topOnly} onClick={() => (setTopOnly((x) => !x), onSel(0))} data-rm-filter={topOnly ? "top" : "all"}>
-              <Ic n="sliders" />
+              <Ic size={20} n="sliders" />
               {topOnly ? "Show all" : "Top path only"}
             </button>
           )}
@@ -162,8 +162,9 @@ export function PathGraph({ routes, sel, onSel, compact = false }: { routes: Rou
   const top = 46;
   const pad = Math.min(phone ? 50 : 96, W / 6);
   const lanes = routes.length;
-  const H = top + lanes * lane + 6;
   const laneY = (k: number) => top + k * lane + av / 2 + 8;
+  // Room under the last lane for its avatar's name and role; a direct path's lane has only its line.
+  const H = laneY(lanes - 1) + (routes[lanes - 1]?.between === 0 ? 28 : av / 2 + 70);
   const midY = lanes === 1 ? laneY(0) : (laneY(0) + laneY(lanes - 1)) / 2;
   // Each target once, at the middle of its lanes.
   const targets = new Map<string, number[]>();
@@ -203,7 +204,8 @@ export function PathGraph({ routes, sel, onSel, compact = false }: { routes: Rou
   };
   const order = routes.map((_, k) => k).filter((k) => k !== sel).concat(routes[sel] ? [sel] : []);
   const best = routes[0];
-  const bestAt = best ? (best.nodes.length > 2 ? ptOf(best, 1) : { x: W / 2, y: laneY(0) }) : null;
+  // "Best path" only beside other paths: one path alone is not a choice.
+  const bestAt = best && lanes > 1 ? (best.nodes.length > 2 ? ptOf(best, 1) : { x: W / 2, y: laneY(0) }) : null;
   return (
     <div className="rm-graph" ref={box} style={{ height: H, "--av": `${av}px` } as CSSProperties} data-rm-lanes={lanes}>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
@@ -216,7 +218,7 @@ export function PathGraph({ routes, sel, onSel, compact = false }: { routes: Rou
       </svg>
       {bestAt && (
         <span className="rm-best" style={{ left: bestAt.x, top: Math.max(0, bestAt.y - av / 2 - 34) }} data-rm-best>
-          <Ic n="star" />
+          <Ic size={20} n="star" />
           Best path
         </span>
       )}
@@ -348,7 +350,7 @@ function ConnectorPanel({ route, way, companyId, i, onAsk, compact, signal, onSi
       <ul className="rm-ev">
         {lines.map((l, n) => (
           <li key={n}>
-            <Ic n={n === 0 ? "team" : "link"} />
+            <Ic size={20} n={n === 0 ? "team" : "link"} />
             <div>
               <b>{l.title}</b>
               <p>{l.words}</p>
@@ -365,22 +367,22 @@ function ConnectorPanel({ route, way, companyId, i, onAsk, compact, signal, onSi
       )}
       <button type="button" className="m-btn m-btn-primary rm-go" onClick={go} data-rm-act={act.kind}>
         {act.label}
-        <Ic n="arrow" />
+        <Ic size={20} n="arrow" />
       </button>
       <p className="rm-private">
-        <Ic n="lock" />
+        <Ic size={20} n="lock" />
         Only you can see this map
       </p>
       {why && (
         <div className="rm-now" data-rm-now>
-          <Ic n="bolt" />
+          <Ic size={20} n="bolt" />
           <p>
             <b>Why now</b> {why}
           </p>
           {onSignal && (
             <button type="button" className="m-btn m-btn-ghost rm-sig" onClick={onSignal}>
               See signal
-              <Ic n="arrow" />
+              <Ic size={20} n="arrow" />
             </button>
           )}
         </div>
@@ -410,7 +412,7 @@ function OtherReach({ routes, sel, rows, companyId, onSel, onCompany }: { routes
             </span>
             <button type="button" className="rm-via" onClick={() => go(x)}>
               {x.via}
-              <Ic n="arrow" />
+              <Ic size={20} n="arrow" />
             </button>
           </li>
         ))}
@@ -434,7 +436,7 @@ export function ReachSheet({ rows, onPick, onClose, onEvery }: { rows: readonly 
             Who do you want to reach?
           </h2>
           <button type="button" className="m-iconbtn plain" aria-label="Close" onClick={onClose}>
-            <Ic n="x" />
+            <Ic size={20} n="x" />
           </button>
         </div>
         <input className="rm-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="A person or a company" aria-label="A person or a company" autoComplete="off" />
@@ -447,7 +449,7 @@ export function ReachSheet({ rows, onPick, onClose, onEvery }: { rows: readonly 
                   <b>{p.hid ? capFirst(p.name) : p.name}</b>
                   {p.sub && <small>{p.sub}</small>}
                 </span>
-                <Ic n="arrow" />
+                <Ic size={20} n="arrow" />
               </button>
             </li>
           ))}
@@ -457,7 +459,7 @@ export function ReachSheet({ rows, onPick, onClose, onEvery }: { rows: readonly 
             <p>{q.trim() ? "Nobody by that name has a warm way in yet." : "No warm way in yet. Connect your network to see who can introduce you."}</p>
             <button type="button" className="m-btn m-btn-secondary" onClick={onEvery}>
               See every company that fits
-              <Ic n="arrow" />
+              <Ic size={20} n="arrow" />
             </button>
           </div>
         )}
@@ -485,7 +487,7 @@ export function RequestsView({ onOpen, onExplore }: { onOpen: (company: string) 
         <p className="m-sub">When you ask someone for an introduction, it shows here with who it waits on.</p>
         <button type="button" className="m-btn m-btn-primary rm-go" onClick={onExplore}>
           Explore a target
-          <Ic n="arrow" />
+          <Ic size={20} n="arrow" />
         </button>
       </section>
     );
@@ -501,7 +503,7 @@ export function RequestsView({ onOpen, onExplore }: { onOpen: (company: string) 
             </span>
             <button type="button" className="m-btn m-btn-secondary" onClick={() => onOpen(r.company)}>
               Open
-              <Ic n="arrow" />
+              <Ic size={20} n="arrow" />
             </button>
           </li>
         ))}

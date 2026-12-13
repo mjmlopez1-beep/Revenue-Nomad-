@@ -35,7 +35,8 @@
 .rm-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "av t chip" "why why why"; align-items: center; gap: 10px 14px; width: 100%; padding: 16px 12px; border: 0; border-radius: 14px; background: transparent; color: var(--m-ink); text-align: left; cursor: pointer; font: inherit; }
 .rm-row.on { background: var(--m-forest-wash); }
 .rm-row > .m-av { grid-area: av; }
-.rm-row-t { grid-area: t; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rm-row > .rm-row-t { grid-area: t; }
+.rm-row-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rm-row-t b { font: 600 17px/1.3 var(--m-f-text); overflow-wrap: anywhere; }
 .rm-row-t small { color: var(--m-muted); font: 400 15px/1.35 var(--m-f-text); }
 .rm-row .rm-chip { grid-area: chip; }
@@ -119,3 +120,5 @@
 /* Inside the company page's How you get in panel: no second card around it. */
 .m-panel .rm.rm-compact { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .m-panel .rm.rm-compact .rm-field { border-top: 1px solid var(--m-line); }
+.rm-seg svg, .rm-filter svg { width: 20px; height: 20px; flex: none; }
+.rm-best svg { width: 15px; height: 15px; flex: none; }
