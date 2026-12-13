@@ -29,7 +29,7 @@
 .rm-lbl { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; margin-top: 4px; padding: 2px 8px 4px; border-radius: 8px; background: var(--m-panel); }
 .rm-nm { margin-top: 0; max-width: 100%; font: 600 16px/1.25 var(--m-f-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rm-sub { max-width: 100%; color: var(--m-muted); font: 400 14px/1.3 var(--m-f-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rm-best { position: absolute; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 8px; background: var(--m-gold-wash); box-shadow: inset 0 0 0 1.5px var(--m-gold); color: var(--m-gold-ink); font: 700 14px/1.2 var(--m-f-text); white-space: nowrap; z-index: 1; }
+.rm-best { position: absolute; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 8px; background: var(--m-garden, var(--m-forest-3)); color: var(--m-panel); /* owner, Dec 13: the Best path pill in the line's green so it pops; white on garden passes 8.7:1 */ font: 700 14px/1.2 var(--m-f-text); white-space: nowrap; z-index: 1; }
 .rm-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--m-muted); font: 400 14px/1.3 var(--m-f-text); }
 .rm-legend li { display: inline-flex; align-items: center; gap: 10px; }
 .rm-legend i { display: inline-block; width: 34px; height: 0; border-top: 4px solid var(--m-garden, var(--m-forest-3)); border-radius: 2px; }
