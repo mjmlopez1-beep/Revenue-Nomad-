@@ -33,6 +33,30 @@ export function giveWay(sliceMs = 20): Promise<void> | void {
   return breathe().then(() => void (gaveAt = performance.now()));
 }
 
+/**
+ * Work written in steps (a generator that yields between pieces) run to the end in one piece: what a caller that cannot
+ * wait (a draft, a sync answer) gets. The steps give the very answer runStepsPaced gives.
+ */
+export function runSteps<T>(steps: Generator<void, T, void>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+/**
+ * The same steps, calling `pause` between pieces (giveWay through lib/table.ts pauseFor: it hands the thread away once a
+ * slice has gone by). No pause: in one piece.
+ */
+export async function runStepsPaced<T>(steps: Generator<void, T, void>, pause: (() => Promise<void> | void) | null): Promise<T> {
+  if (!pause) return runSteps(steps);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    const w = pause();
+    if (w) await w;
+  }
+}
+
 const plain = (v: object): boolean => {
   const p = Object.getPrototypeOf(v);
   return p === Object.prototype || p === null;

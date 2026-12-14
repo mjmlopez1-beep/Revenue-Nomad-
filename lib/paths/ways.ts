@@ -20,7 +20,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { crystalRowsOf } from "../radar";
+import { crystalReady, crystalRowsOf } from "../radar";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts, useFactsBlind } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -1749,6 +1749,7 @@ export async function wayIn(token: string | null, pub: unknown, nowMs = Date.now
   if (!w) return null;
   const id = internalOf(w.seed, w.s, pub);
   if (!id) return { none: true };
+  await crystalReady(w.seed, w.s, w.m, nowMs);
   // A copy: the kept answer is shared (wayInOf), and the peers' count is this read's own.
   const v = { ...wayInOf(w.seed, w.s, w.m, id, nowMs) };
   // How many peers serve companies like this one (Refer it to a fractional's own picks): a count only.
@@ -1767,6 +1768,7 @@ export async function getInView(token: string | null, nowMs = Date.now()): Promi
   if (!pathsOn()) return { on: false };
   const w = await who(token);
   if (!w) return null;
+  await crystalReady(w.seed, w.s, w.m, nowMs);
   // The one warm-paths number in layers (lib/paths/layers.ts), five numbers: the map's rows stay as they are.
   return { ...getInOf(w.seed, w.s, w.m, nowMs), layers: warmLayersOf(w.seed, w.s, w.m, nowMs).counts };
 }
@@ -1776,6 +1778,8 @@ export async function warmView(token: string | null, nowMs = Date.now()): Promis
   if (!pathsOn()) return { on: false };
   const w = await who(token);
   if (!w) return null;
+  // Crystal Ball's days in slices first (lib/radar crystalReady): Warm paths ranks by them, and on a miss they held the thread.
+  await crystalReady(w.seed, w.s, w.m, nowMs);
   return warmOf(w.seed, w.s, w.m, nowMs);
 }
 
@@ -1784,6 +1788,7 @@ export async function planLines(token: string | null, nowMs = Date.now()): Promi
   if (!pathsOn()) return { on: false };
   const w = await who(token);
   if (!w) return null;
+  await crystalReady(w.seed, w.s, w.m, nowMs);
   return { plans: planLinesOf(w.seed, w.s, w.m, nowMs) };
 }
 

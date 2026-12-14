@@ -12064,6 +12064,8 @@ export const tableInternals = {
   valueMoment, alertViewsOf, freeNow, closeNow, freeCompaniesLeft, closeUseOf, keepOf, billingRef, balance, grantPlanCredits,
   // The next-client radar (lib/radar) reads hires and open roles the way the table does, and records its product signals.
   belowLead, offBarRole, isUnseen, addSignal,
+  // A long read of the served state gives the thread back as it goes (Crystal Ball's days, lib/radar dayRowsPaced).
+  pauseFor,
   // How a Crystal Ball company opens for the member today (its email's buttons say the same).
   crystalOf,
   // Own sites (lib/ownsites): Undo takes every found email back, with refunds; members whose own choice keeps them out of view are never read.

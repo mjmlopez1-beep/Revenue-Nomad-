@@ -19,7 +19,7 @@ import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
 import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
 import { recentWorkLine } from "../warmNote";
-import { crystalCompanyIds, crystalRowsOf } from "../radar";
+import { crystalCompanyIds, crystalReady, crystalRowsOf } from "../radar";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -781,6 +781,8 @@ export async function pathsView(token: string | null, nowMs = Date.now()): Promi
   const { seed, s, m } = w;
   const p = pathsOf(s, m.id);
   const f = foundFor(seed, s, m, nowMs);
+  // Crystal Ball's days in slices first (lib/radar crystalReady): the ball and the introduction plans below read them.
+  if (f.byCompany.size || f.byContact.size) await crystalReady(seed, s, m, nowMs);
   const tally = knownTally(seed, s, m, nowMs);
   let ball = new Set<string>();
   // The Crystal Ball reads the whole table (seconds on the real seed after any change): only worth it when there is a way in to place.
@@ -879,6 +881,7 @@ export async function accountPathsLine(member: Member, nowMs = Date.now()): Prom
   if (!pathsOn()) return {};
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const { warmOf } = await import("./ways");
+  await crystalReady(seed, s, member, nowMs);
   const wc = warmOf(seed, s, member, nowMs).warmCount;
   if (!wc || !wc.companies) return {};
   const head = `${warmLine(wc.companies)} through people you know or a fellow fractional, the count Warm Paths shows.`;

@@ -42,6 +42,7 @@
  */
 import { tableInternals as T, type Seed, type State } from "../table";
 import { isDraft } from "../cow";
+import { runSteps } from "../stateCopy";
 import { countryKey } from "../mcp/alerts";
 import { beforeOrder } from "@/app/onboard/firstView";
 import type { CoInfo } from "@/app/post/model";
@@ -479,11 +480,20 @@ const KIND_RANK: Record<RawSignal["kind"], number> = { role: 0, seat: 1, departu
 
 /** The signals for this member, ranked by score (most likely first); ties by kind (roles first), then newest. */
 export function signalsFor(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Scored[] {
+  return runSteps(signalsForSteps(all, p, ctx));
+}
+/** Signals scored between two yields of signalsForSteps. */
+const SCORE_PIECE = 256;
+/** signalsFor in steps: it yields every SCORE_PIECE signals scored, so a long list gives the thread back between them (lib/radar dayRowsPaced). */
+export function* signalsForSteps(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Generator<void, Scored[], void> {
   const w = (x: Scored) => x.score * warmthMultiplier(ctx.warmth?.(x.companyId)); // [google network]
-  return all
-    .map((x) => scoreFor(x, p, ctx))
-    .filter((x): x is Scored => !!x)
-    .sort((a, b) => w(b) - w(a) || KIND_RANK[a.kind] - KIND_RANK[b.kind] || b.atMs - a.atMs || a.key.localeCompare(b.key));
+  const out: Scored[] = [];
+  for (let i = 0; i < all.length; i++) {
+    const x = scoreFor(all[i], p, ctx);
+    if (x) out.push(x);
+    if (i % SCORE_PIECE === SCORE_PIECE - 1) yield;
+  }
+  return out.sort((a, b) => w(b) - w(a) || KIND_RANK[a.kind] - KIND_RANK[b.kind] || b.atMs - a.atMs || a.key.localeCompare(b.key));
 }
 
 /** What goes by email and Slack: everything but Low (Low stays on the page). */

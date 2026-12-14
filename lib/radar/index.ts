@@ -65,7 +65,8 @@
  */
 import { timed } from "../slow";
 import { createHmac, timingSafeEqual } from "crypto";
-import { isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { runSteps, runStepsPaced } from "../stateCopy";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
@@ -73,8 +74,8 @@ import { billingLive, gated, hasPro, type PlanRecord } from "../plan";
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
-import { companyFacts, detectSignals, fundingCompanies, observedTransitions, recentFills, recordHeadcount, signalDates, standingSignals, type RawSignal } from "./signals";
-import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
+import { companyFacts, detectSignals, fundingCompanies, observedTransitions, passesReady, recentFills, recordHeadcount, signalDates, standingSignals, type RawSignal } from "./signals";
+import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, signalsForSteps, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
 import { bandOf, noWindow } from "./predict";
@@ -388,27 +389,93 @@ const keptDays = (nowMs: number) => Array.from({ length: RADAR_KEEP_VIEW_DAYS + 
  */
 type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRow[]>; raw: RawSignal[] };
 /**
- * A member's Crystal Ball days, kept for the served state, the seed and the minute: Home's first screen, Warm paths, a
- * company's way in, the pipeline and the full table each read them on one load, and each used to work them out again
- * over the whole table (seconds on the real seed). A new state (any change) or a new minute works them out again.
- * Read it, never change it.
+ * Parts of the state a member's Crystal Ball days never read (dayRowsSteps, and the passes and scores it calls): a commit
+ * that touched only these keeps the days worked out on the state before it (lib/table.ts carriedAcross), as Warm paths
+ * are kept (lib/paths/ways.ts WAY_BLIND). Under load another member's follows, credits and sign-ins land every second, and
+ * each one used to work every member's days out again over the whole table. scripts/test-warmfix.mts reads what the days
+ * read and fails when one of these is read.
  */
-const dayRowsMemo = new WeakMap<State, { seed: Seed; minute: number; by: Map<string, DayRows> }>();
+export const CRYSTAL_BLIND: ReadonlySet<string> = new Set([
+  "follows", "ledger", "held", "signals", "ips", "lockedViews", "firstOpen", "visitDays", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows",
+  "digest", "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "emailGrants", "tokens", "aiUsage", "aiDrafts", "messageAi",
+  "evidenceAi", "auditAi", "outbox", "companyNotes", "personDrafts", "about", "websites", "moves", "found", "findMisses", "inviteJoins", "setupDrafts",
+  "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "leadersRun", "leadersDaily", "ownSitesJob",
+  "starterJob", "sentLinks", "myTemplates", "memberSignatures", "unlocks", "verifications", "confirms", "conversations", "actnow", "routes",
+  "routeStats", "proposals", "documents", "voice", "seen", "n", "at", "firstAt", "hist", "rises",
+]);
+/**
+ * A member's Crystal Ball days, kept for the seed and the UTC day: Home's first screen, Warm paths, a company's way in, the
+ * pipeline and the full table each read them on one load, and each used to work them out again over the whole table
+ * (seconds on the real seed). Kept on the served state, and carried to the next one when no commit between touched a part
+ * they read (CRYSTAL_BLIND). A new UTC day, or a commit that touched what they read, works them out again. Read it, never change it.
+ */
+type DayKept = { seed: Seed; day: string; by: Map<string, DayRows>; going: Map<string, Promise<DayRows>> };
+const dayRowsMemo = new WeakMap<State, DayKept>();
+/** The newest days kept, with the commit they were kept on: a later state takes them over (carriedAcross). */
+let dayRowsLast: { ver: number; kept: DayKept } | null = null;
 let dayRowsBuilds = 0;
 /** For the checks (scripts/test-warmfix.mts): how many times a member's Crystal Ball days were worked out, not read from the memo. */
 export const dayRowsStats = () => ({ builds: dayRowsBuilds });
+/** The days kept for a served state (carried from the newest kept when nothing they read changed since). */
+function dayKeptFor(c: Ctx): DayKept {
+  const day = dayOfMs(c.nowMs);
+  const memo = dayRowsMemo.get(c.s);
+  if (memo && memo.seed === c.seed && memo.day === day) return memo;
+  const ver = committedVersion(c.s) ?? 0;
+  const last = dayRowsLast;
+  const carried = last && last.kept.seed === c.seed && last.kept.day === day && carriedAcross(last.ver, c.s, CRYSTAL_BLIND) ? last.kept : null;
+  const kept: DayKept = carried ?? { seed: c.seed, day, by: new Map(), going: new Map() };
+  dayRowsMemo.set(c.s, kept);
+  if (!last || last.ver <= ver) dayRowsLast = { ver, kept };
+  return kept;
+}
+const dayRowsKey = (m: Member, wanted: string[], opts: { standing?: boolean }) => `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
+function keepDayRows(kept: DayKept, k: string, rows: DayRows): DayRows {
+  if (kept.by.size > 400) kept.by.clear();
+  kept.by.set(k, rows);
+  return rows;
+}
 function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows {
   if (!isCommittedState(c.s)) return dayRowsOf(c, m, wanted, opts);
-  const minute = Math.floor(c.nowMs / 60_000);
-  let memo = dayRowsMemo.get(c.s);
-  if (!memo || memo.seed !== c.seed || memo.minute !== minute) dayRowsMemo.set(c.s, (memo = { seed: c.seed, minute, by: new Map() }));
-  const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
-  let hit = memo.by.get(k);
-  if (!hit) {
-    if (memo.by.size > 400) memo.by.clear();
-    memo.by.set(k, (hit = timed("crystal", () => dayRowsOf(c, m, wanted, opts))));
-  }
-  return hit;
+  const kept = dayKeptFor(c);
+  const k = dayRowsKey(m, wanted, opts);
+  return kept.by.get(k) ?? keepDayRows(kept, k, timed("crystal", () => dayRowsOf(c, m, wanted, opts)));
+}
+/** The last build of a member's days in slices: the next one starts when it is done (dayRowsPaced). */
+let dayRowsTurn: Promise<void> = Promise.resolve();
+/**
+ * The same days, worked out in slices on the served state: every VIEW_SLICE_MS the thread goes to whatever else waits
+ * (lib/table.ts pauseFor), so a load that has to work them out no longer holds the server (a load test saw pauses of
+ * 1.9 seconds, 4.7 in production). Asked twice meanwhile, both wait for the one build. One build at a time (dayRowsTurn):
+ * the builds of members asking at once each gave the thread away on their own clock, and one turn of the loop ran a slice
+ * of every one of them back to back. The very rows dayRows gives.
+ */
+async function dayRowsPaced(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): Promise<DayRows> {
+  if (!isCommittedState(c.s)) return dayRowsOf(c, m, wanted, opts);
+  const kept = dayKeptFor(c);
+  const k = dayRowsKey(m, wanted, opts);
+  const hit = kept.by.get(k) ?? kept.going.get(k);
+  if (hit) return hit;
+  const turn = dayRowsTurn;
+  const p = (async () => {
+    await turn;
+    try {
+      return await timed("crystal", async () => {
+        const pause = T.pauseFor(c.s);
+        // The whole-table passes the days read, in slices too, once for every member asking meanwhile (signals.ts passesReady).
+        if (wanted.length) await passesReady(c.seed, c.s, c.nowMs, Math.min(...wanted.map(dayStart)), pause);
+        return keepDayRows(kept, k, await runStepsPaced(dayRowsSteps(c, m, wanted, opts), pause));
+      });
+    } finally {
+      kept.going.delete(k);
+    }
+  })();
+  kept.going.set(k, p);
+  dayRowsTurn = p.then(
+    () => undefined,
+    () => undefined,
+  );
+  return p;
 }
 /** Each seat by its public id, once per graph (a graph never changes): every member's Crystal Ball read it. */
 const seatsByPubKept = new WeakMap<object, Map<string, ReturnType<typeof T.graph>["engagements"] extends Map<string, infer E> ? E : never>>();
@@ -417,11 +484,15 @@ function seatsByPub(g: ReturnType<typeof T.graph>) {
   if (!m) seatsByPubKept.set(g, (m = new Map([...g.engagements.values()].map((e) => [T.pubId(e.id), e]))));
   return m;
 }
-function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows {
+/** A member's Crystal Ball days worked out in one piece (a draft's, or a sync caller's on a miss). */
+const dayRowsOf = (c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows => runSteps(dayRowsSteps(c, m, wanted, opts));
+/** A member's Crystal Ball days in steps: it yields between pieces of work, so a paced caller can give the thread away. */
+function* dayRowsSteps(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): Generator<void, DayRows, void> {
   dayRowsBuilds++;
   const { seed, s, nowMs } = c;
   // [ux ws3] No Ideal Fractional Profile yet: the page reads it as any company (the morning run still needs one).
   const p: RadarProfile = { ...profileOf(seed, s, m.id, functionFor(s, m)), any: true };
+  yield;
   const ready = !!p.fn;
   const byDay = new Map<string, RadarSentRow[]>();
   if (!ready || !wanted.length) return { p, ready, byDay, raw: [] };
@@ -430,8 +501,10 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   // Days nothing went out: the signals that happened that day (and never went out another day).
   const fromMs = Math.min(...wanted.map(dayStart));
   const raw = detectSignals(seed, s, fromMs, nowMs);
+  yield;
   // [google network] the page ranks by who the member knows too (networkWarmth: nothing with RN_GOOGLE off).
-  const scored = signalsFor(raw, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
+  const scored = yield* signalsForSteps(raw, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
+  yield;
   const live = scored.filter((x) => !keptKeys.has(x.key));
   // A kept row reads as its signal scores for the member now, where the signal is still in view (its band and why-now as the
   // page shows them; its line, and what the email said, stay): for a member who tuned their ball (lib/radar/tune.ts), and for
@@ -447,6 +520,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   // Each row dated by its event as the table has it now (signals.ts signalDates): a row kept with a delivery says what it
   // said when it went out, but its date is the event's, so one sent this week about an old hire is not "new this week".
   const dateOf = signalDates(seed, s, nowMs);
+  yield;
   const redated = (x: RadarSentRow): RadarSentRow => {
     const d = dateOf(x.k);
     if (!d) return x;
@@ -463,6 +537,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   // What is still true today (signals.ts standingSignals): open roles still open, a window still open, a gap still there.
   // A kept row is judged by these too, and the page lists open roles (and, for a ball with nothing else in it, the rest).
   const standing = standingSignals(seed, s, nowMs);
+  yield;
   const rawBy = new Map([...standing, ...raw].map((x) => [x.key, x]));
   const facts = new Map<string, ReturnType<typeof companyFacts>>();
   const factsOf = (co: string) => (facts.has(co) ? facts.get(co)! : (facts.set(co, companyFacts(c.g, s, co)), facts.get(co)!));
@@ -489,6 +564,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   // A seat in the member's function there was filled recently (signals.ts FILLED_MONTHS): no opening for them, whenever
   // the row was kept. Its tenure mark, and an open role still to fill, stay.
   const fills = recentFills(seed, s, nowMs);
+  yield;
   const seatFilled = (x: RadarSentRow) => x.kind !== "tenure" && x.kind !== "role" && !!p.fn && (fills.get(x.c) ?? []).some((f) => f.fn === p.fn);
   // Only a day kept before the member last changed their profile (Profile.icpAt) is judged again: what went out under
   // the profile they have now stands as it went out.
@@ -497,6 +573,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   for (const [d, rows] of Object.entries(kept)) {
     const mine = changed && d <= changed ? rows.filter(stillYours) : rows;
     judged.set(d, { rows: mine, dropped: mine.length < rows.length });
+    yield;
   }
   const keptMine = new Set([...judged.values()].flatMap((x) => x.rows.map((y) => y.k)));
   const liveAll = scored.filter((x) => !keptMine.has(x.key));
@@ -507,7 +584,8 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   const today = dayOfMs(nowMs);
   const extra: RadarSentRow[] = [];
   if (opts.standing && wanted.includes(today)) {
-    const sc = signalsFor(standing, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
+    const sc = yield* signalsForSteps(standing, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
+    yield;
     // Listed already means listed on a day the page's ranges show (the last 30): a role Merlin first saw on the 31st kept
     // day (kept for an email's link) would otherwise be in no range and never standing either, so Crystal Ball read 0 on day
     // one while onboarding counted it (lib/idealClient.ts dayOneCounts, the same rule).
@@ -532,6 +610,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
     const onFile = rows.filter((x) => c.g.companies.has(x.c));
     // [ux ws3] Any company (no profile yet): the day's most likely companies, not every one (the rows come most likely first).
     byDay.set(d, icpIsEmpty(p.icp) ? firstCompanies(onFile, ANY_COMPANY_MAX) : onFile);
+    yield;
   }
   return { p, ready, byDay, raw };
 }
@@ -545,6 +624,17 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
 export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number): Set<string> {
   const { byDay } = dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
   return new Set([...byDay.values()].flatMap((rows) => rows.map((x) => x.c)));
+}
+
+/**
+ * The member's Crystal Ball days (the ones crystalCompanyIds and crystalRowsOf read) worked out ahead, in slices, so a sync
+ * read that follows on the same state finds them kept instead of working them out in one piece (Warm paths, a way in,
+ * the paths page). Nothing for a draft (it is read as it is), and never a refusal: a read that fails here
+ * fails where it is read.
+ */
+export async function crystalReady(seed: Seed, s: State, m: Member, nowMs: number): Promise<void> {
+  if (!isCommittedState(s)) return;
+  await dayRowsPaced(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true }).catch(() => undefined);
 }
 
 /**
@@ -619,7 +709,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const kept = keptDays(nowMs);
   // The page's ranges read today's open roles too (and, on a member's first day, what is still true today); a day asked
   // for by its link (an email's, Slack's) lists what it listed, and the latest day Home reads is the deliveries' and events'.
-  const { p, ready, byDay, raw } = dayRows(c, m, ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list, { standing: ranged });
+  const { p, ready, byDay, raw } = await dayRowsPaced(c, m, ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list, { standing: ranged });
   // How recent a signal must be (types.ts sigInRange, bandByAge; owner audit 2026-12-03): every row reads the strength its
   // age allows, and the page's ranges and the latest day Home reads list only signals that happened in the last 30 days (or
   // are true today: an open role, a gap). A raise under FUNDING_SIGNAL_MIN_USD kept before that rule is no signal either.
@@ -858,7 +948,12 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
   const c = ctxOf(seed, s0, nowMs);
   const counts = observedTransitions(seed, s0);
   const mailOn = emailEnabled();
+  // One member at a time, the thread given back between them (and while a member's signals are scored): a run reads every
+  // member over the whole table, and in one piece it held the server for as long (lib/table.ts pauseFor).
+  const pause = T.pauseFor(s0);
+  const scoreAll = (xs: RawSignal[], p: RadarProfile) => runStepsPaced(signalsForSteps(xs, p, { counts, nowMs }), pause);
   for (const m of c.idx.all) {
+    await pause?.();
     try {
       if (!signedIn(c, m.id)) continue;
       // Notifications: how often the email comes (daily, twice a week, weekly or off), and Crystal Ball in Slack on or off, apart.
@@ -885,14 +980,14 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
       // A member Crystal Ball never wrote to yet (they just joined): the open roles in their function are news to them, so
       // their first one goes out with them, however long ago the scan first saw each. Later, an open role is news once, when the scan sees it.
       const unsentKey = (x: Scored) => !sent[x.key] && !(x.of && sent[x.of]) && !(x.sameAs ?? []).some((k) => sent[k]);
-      const firstOnes = p && !mem?.lastAt ? signalsFor(standing.filter((x) => x.kind === "role"), p, { counts, nowMs }).filter(unsentKey) : [];
-      const events = p ? signalsFor(all, p, { counts, nowMs }).filter(unsentKey) : [];
+      const firstOnes = p && !mem?.lastAt ? (await scoreAll(standing.filter((x) => x.kind === "role"), p)).filter(unsentKey) : [];
+      const events = p ? (await scoreAll(all, p)).filter(unsentKey) : [];
       const evKeys = new Set(events.map((x) => x.key));
       const extraRoles = firstOnes.filter((x) => !(x.of && evKeys.has(x.of)));
       const mine = capHistoryFunding(extraRoles.length ? [...events, ...extraRoles].sort((a, b) => b.score - a.score || a.key.localeCompare(b.key)) : events);
       // The day (pickDaily): High and Medium events, at most RADAR_DAY_MAX companies (a roll-up email more, RADAR_ROLLUP_MAX),
       // filled with standing states to RADAR_DAY_MIN when fewer fresh events reach them; no company twice inside 30 days unless something new happened.
-      const still = p ? signalsFor(firstOnes.length ? standing.filter((x) => x.kind !== "role") : standing, p, { counts, nowMs }) : [];
+      const still = p ? await scoreAll(firstOnes.length ? standing.filter((x) => x.kind !== "role") : standing, p) : [];
       const picked = pickDaily(mine, still, { sent, shown: mem?.shown, out: mem?.out }, nowMs, RADAR_ROLLUP_MAX[email ? every : "daily"]);
       // Nothing new for them (only companies that are still a good time): no post, and no email unless a follow-up came due.
       // The page still lists the companies today; an email about follow-ups alone lists no company.
@@ -1008,7 +1103,9 @@ export async function radarInstant(nowIso?: string): Promise<number> {
   if (!all.length) return 0;
   const counts = observedTransitions(seed, s);
   let n = 0;
+  const pause = T.pauseFor(s);
   for (const m of pros) {
+    await pause?.();
     const p = readyProfile(c, m);
     if (!p) continue;
     const sent = sentKeys(s, m.id);

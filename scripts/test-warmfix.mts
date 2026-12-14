@@ -236,6 +236,34 @@ async function main() {
   await W.warmView(RITA);
   check("another member in the same minute reads the same whole-table passes (none run again)", signals.passStats().builds === p0, signals.passStats().builds - p0);
   check("Home's first payload stays small (under 20 KB)", JSON.stringify(f).length < 20_000, JSON.stringify(f).length);
+  // Carried across commits that touch nothing the days read (radar CRYSTAL_BLIND): another member's follow, a credit.
+  const ball0 = JSON.stringify(await radar.radarView(JO, null, undefined, "auto"));
+  const dC = radar.dayRowsStats().builds;
+  await t.tableInternals.mutate((d) => void (d.follows = { ...(d.follows ?? {}), mem_rita: [IDS[2]] }));
+  await t.tableInternals.mutate((d) => void (d.ledger = [...(d.ledger ?? []), { memberId: "mem_rita", delta: 1, reason: "made-up", at: new Date().toISOString() }]));
+  const ball1 = JSON.stringify(await radar.radarView(JO, null, undefined, "auto"));
+  check("Crystal Ball's days are carried across a follow and a credit (not worked out again)", radar.dayRowsStats().builds === dC, radar.dayRowsStats().builds - dC);
+  check("and the carried view is the one worked out before", ball1 === ball0);
+  await t.tableInternals.mutate((d) => void (d.profiles = { ...d.profiles, mem_jo: { ...d.profiles.mem_jo, title: "Fractional VP Sales." } }));
+  await radar.radarView(JO, null, undefined, "auto");
+  check("but worked out again after a change they read (a profile)", radar.dayRowsStats().builds > dC);
+  // Blind means blind: nothing named in CRYSTAL_BLIND is read while a member's days are worked out (on a copy: a draft is never kept).
+  {
+    const read = new Set<string>();
+    const s0 = await t.loadState();
+    const spy = new Proxy({ ...s0 } as object, {
+      get: (o, k, r) => (typeof k === "string" && read.add(k), Reflect.get(o, k, r)),
+      has: (o, k) => (typeof k === "string" && read.add(k), Reflect.has(o, k)),
+      ownKeys: (o) => (read.add("*"), Reflect.ownKeys(o)),
+    });
+    for (const id of ["mem_jo", "mem_rita"]) radar.crystalCompanyIds(await t.loadSeed(), spy as never, (await t.memberById(id))!, Date.now());
+    const bad = [...read].filter((k) => radar.CRYSTAL_BLIND.has(k) || k === "*");
+    check("a member's Crystal Ball days read no part named blind (CRYSTAL_BLIND)", read.size > 0 && !bad.length, bad);
+  }
+  // Worked out in slices on the served state: the thread is given back between pieces (lib/stateCopy.ts runStepsPaced).
+  const rSrc = src("lib/radar/index.ts");
+  check("the page's Crystal Ball is worked out in slices (dayRowsPaced), keyed by the UTC day, never the minute", /await dayRowsPaced\(c, m,/.test(rSrc) && /runStepsPaced\(dayRowsSteps\(/.test(rSrc) && !/Math\.floor\(c\.nowMs \/ 60_000\)/.test(rSrc));
+  check("the morning run gives the thread back between members", /for \(const m of c\.idx\.all\) \{\n    await pause\?\.\(\);/.test(rSrc));
   const tSrc = src("lib/radar/signals.ts");
   check("only the served state's passes are kept, never a draft an action is changing", /if \(!isCommittedState\(s\)\) return f\(\);/.test(tSrc) && /if \(!isCommittedState\(c\.s\)\) return dayRowsOf/.test(src("lib/radar/index.ts")));
   const waysSrc = src("lib/paths/ways.ts");

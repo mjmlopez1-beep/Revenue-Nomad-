@@ -39,6 +39,7 @@
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
 import { carriedAcross, committedVersion, isCommittedState, sameRecords, tableInternals as T, type Seed, type State } from "../table";
+import { runSteps, runStepsPaced } from "../stateCopy";
 import { isFullTimeRole } from "../matchRules";
 import { FRACTIONAL_TYPES } from "../tableFields";
 import { hireMonth, monthsAgo } from "../hired";
@@ -297,8 +298,8 @@ let passBuilds = 0;
 export const passStats = () => ({ builds: passBuilds });
 /** The last passes kept, and the state they were worked out on: a later state whose records read the same takes them over. */
 let lastPass: { s: State; seed: Seed; minute: number; by: Map<string, unknown> } | null = null;
-function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => X): X {
-  if (!isCommittedState(s)) return f();
+/** The passes kept for a served state and the minute (carried from the last state when its records read the same). */
+function passBox(seed: Seed, s: State, nowMs: number): { by: Map<string, unknown> } {
   const minute = Math.floor(nowMs / 60_000);
   let m = passMemo.get(s);
   if (!m || m.seed !== seed || m.minute !== minute) {
@@ -308,12 +309,53 @@ function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => 
     passMemo.set(s, (m = { seed, minute, by: carried ?? new Map() }));
   }
   lastPass = { s, seed, minute, by: m.by };
+  return m;
+}
+function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => X): X {
+  if (!isCommittedState(s)) return f();
+  const m = passBox(seed, s, nowMs);
   if (m.by.has(key)) return m.by.get(key) as X;
   if (m.by.size > 64) m.by.clear();
   passBuilds++;
   const x = f();
   m.by.set(key, x);
   return x;
+}
+
+/** A pass being worked out in slices, by the passes it will be kept with: everyone asking meanwhile waits for the one. */
+const passGoing = new WeakMap<Map<string, unknown>, Map<string, Promise<unknown>>>();
+/** passKept, worked out in steps that give the thread away (`pause`, lib/table.ts pauseFor) on the served state. The same answer. */
+async function passPaced<X>(seed: Seed, s: State, nowMs: number, key: string, steps: () => Generator<void, X, void>, pause: (() => Promise<void> | void) | null): Promise<X> {
+  if (!pause || !isCommittedState(s)) return passKept(seed, s, nowMs, key, () => runSteps(steps()));
+  const box = passBox(seed, s, nowMs);
+  if (box.by.has(key)) return box.by.get(key) as X;
+  let going = passGoing.get(box.by);
+  if (!going) passGoing.set(box.by, (going = new Map()));
+  const was = going.get(key);
+  if (was) return was as Promise<X>;
+  const g = going;
+  const p = runStepsPaced(steps(), pause)
+    .then((x) => {
+      if (!box.by.has(key)) {
+        if (box.by.size > 64) box.by.clear();
+        passBuilds++;
+        box.by.set(key, x);
+      }
+      return box.by.get(key) as X;
+    })
+    .finally(() => g.delete(key));
+  g.set(key, p);
+  return p;
+}
+/**
+ * The whole-table passes a member's Crystal Ball days read (the events since `sinceMs`, and the states still true today),
+ * worked out ahead in slices on the served state, once for every member asking meanwhile (lib/radar dayRowsPaced): each
+ * held the thread for a few hundred milliseconds after every change to the table. What they give is unchanged.
+ */
+export async function passesReady(seed: Seed, s: State, nowMs: number, sinceMs: number, pause: (() => Promise<void> | void) | null): Promise<void> {
+  if (!pause || !isCommittedState(s)) return;
+  await passPaced(seed, s, nowMs, `detect:${sinceMs}`, () => detectSignalsSteps(seed, s, sinceMs, nowMs, []), pause);
+  await passPaced(seed, s, nowMs, "standing", () => standingSignalsSteps(seed, s, nowMs), pause);
 }
 
 const countsMemo = new WeakMap<State, TransitionCounts>();
@@ -520,14 +562,24 @@ const gapDate = (s: State, companyId: string, fn: string, nowMs: number): Pick<R
 export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = []): RawSignal[] {
   return funding.length ? detectSignalsOf(seed, s, sinceMs, nowMs, funding) : passKept(seed, s, nowMs, `detect:${sinceMs}`, () => detectSignalsOf(seed, s, sinceMs, nowMs, funding));
 }
+/** Records read between two yields of a pass worked out in steps. */
+const PASS_PIECE = 500;
 function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): RawSignal[] {
+  return runSteps(detectSignalsSteps(seed, s, sinceMs, nowMs, funding));
+}
+/** detectSignals in steps: it yields between its parts, and every PASS_PIECE records inside one. */
+function* detectSignalsSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): Generator<void, RawSignal[], void> {
+  let n = 0;
   const r = readTable(seed, s, nowMs);
+  yield;
   const { g, tracks, push, out, addedOf } = r;
   const inWindow = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= nowMs;
 
+  yield;
   // 1. Adjacent hires: leadership seats that came into the table in the window.
   const added = seatAddedTimes(seed, s);
   for (const e of g.engagements.values()) {
+    if (++n % PASS_PIECE === 0) yield;
     const at = added.get(T.pubId(e.id));
     if (at === undefined || !inWindow(at)) continue;
     const fn = named(T.fnOf(e, s));
@@ -537,11 +589,13 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     push({ key: `hire:${T.pubId(e.id)}`, kind: "adjacent", at: new Date(at).toISOString(), atMs: at, happened: monthDay(ym, nowMs), companyId: e.companyId, engagementId: e.id, fn, title: null, ym, addedMs: at });
   }
 
+  yield;
   // 1b. Adjacent hires that came in earlier (a seat that came with the seed came in when it was built), whose timing
   // window may open in this window: each once more (key "…:open"), on a day of the month spread by the seat
   // (predict.ts windowOpensMs), scored per member (lib/radar/match.ts keeps it only when their window opens now and
   // it reads Medium or High).
   for (const e of g.engagements.values()) {
+    if (++n % PASS_PIECE === 0) yield;
     const at = addedOf(e);
     if (at === undefined || !Number.isFinite(at) || at > sinceMs) continue;
     const ym = hireMonth(T.live(e, s, "start"));
@@ -555,8 +609,10 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     push({ key: `${key}:open`, of: key, kind: "adjacent", at: new Date(first).toISOString(), atMs: first, happened: monthDay(ym, nowMs), companyId: e.companyId, engagementId: e.id, fn, title: null, ym, addedMs: at, reopen: { from: sinceMs, to: nowMs } });
   }
 
+  yield;
   // 2. Open roles the scan first saw in the window.
   for (const t of tracks.values()) {
+    if (++n % PASS_PIECE === 0) yield;
     const at = Date.parse(t.firstSeen);
     if (t.closedAt || !inWindow(at) || T.isUnseen(t)) continue;
     const posted = Date.parse(t.postedAt ?? "");
@@ -574,8 +630,10 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     push({ key: `role:${T.pubId(e.id)}`, kind: "role", at: t.firstSeen, happened: (Number.isFinite(posted) && posted <= nowMs ? new Date(posted).toISOString() : t.firstSeen).slice(0, 10), companyId: e.companyId, engagementId: e.id, fn, title });
   }
 
+  yield;
   // 3. Seats that just ended: the end (or the status Ended) was recorded in the window.
   for (const e of g.engagements.values()) {
+    if (++n % PASS_PIECE === 0) yield;
     const end = s.values[`${e.id}.end`];
     const status = s.values[`${e.id}.status`];
     const endAt = end && end.status === "live" && hireMonth(end.value) ? Date.parse(end.at) : NaN;
@@ -591,6 +649,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     push({ key: `end:${T.pubId(e.id)}`, kind: "seat", at: new Date(at).toISOString(), atMs: at, ...(ym ? { happened: monthDay(ym, nowMs) } : {}), companyId: e.companyId, engagementId: e.id, fn, title: null, endReason: T.live(e, s, "endReason") });
   }
 
+  yield;
   // 4. Funding, from the source (SEC filings with RN_FUNDING=1, else nothing).
   for (const f of funding) {
     const at = Date.parse(f.at);
@@ -602,6 +661,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     push({ key: `fund:${T.pubId(f.companyId)}:${on}`, kind: "funding", at: new Date(at).toISOString(), atMs: at, happened: on, companyId: f.companyId, engagementId: null, fn: null, title: null, round: f.round, amount: f.amount, ...(f.note ? { fundNote: f.note } : {}), ...(f.history ? { history: true as const } : {}) });
   }
 
+  yield;
   // 5. First sales hires posted, or a jump in them (the career feeds' counts).
   for (const [companyId, rec] of Object.entries(s.salesBuild ?? {})) {
     if (!g.companies.has(companyId)) continue;
@@ -612,6 +672,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     }
   }
 
+  yield;
   // 6. A leader gone from the company's own website.
   for (const x of s.leaderDepartures ?? []) {
     const at = Date.parse(x.at);
@@ -619,9 +680,11 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     push({ key: `gone:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "departure", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, gone: { kind: x.kind, level: x.level } });
   }
 
+  yield;
   // 7. Tenure: an active fractional seat reached the months seats like it usually last (predict.ts TENURE_MARKS), on a
   // day of that month spread by the seat. Only when the seat was on file by then: else it is a standing state.
   for (const e of g.engagements.values()) {
+    if (++n % PASS_PIECE === 0) yield;
     const t = tenureSeat(e, s, tracks, nowMs);
     if (!t) continue;
     const at = addedOf(e);
@@ -633,9 +696,11 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     }
   }
 
+  yield;
   // 8. Rehire: a fractional seat that ended REHIRE_MONTHS[0] months ago (counted from its latest possible end, a
   // year alone read as its December), while still inside REHIRE_MONTHS[1] of its earliest. On a day spread by the seat.
   for (const e of g.engagements.values()) {
+    if (++n % PASS_PIECE === 0) yield;
     const x = endedSeat(e, s, tracks, nowMs);
     if (!x) continue;
     const at = addedOf(e);
@@ -645,6 +710,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     push({ key: `rehire:${T.pubId(e.id)}`, kind: "rehire", at: new Date(ms).toISOString(), atMs: ms, happened: monthIdxDay(x.span.to, nowMs), companyId: e.companyId, engagementId: e.id, fn: x.fn, title: null, endReason: T.live(e, s, "endReason"), ended: { end: x.end, months: REHIRE_MONTHS[0] } });
   }
 
+  yield;
   // 9. A new leader on the company's own website, read OK both times (State.leaderArrivals, lib/table.ts saveLeaders).
   for (const x of s.leaderArrivals ?? []) {
     const at = Date.parse(x.at);
@@ -652,6 +718,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     push({ key: `arrive:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "arrival", at: new Date(at).toISOString(), atMs: at, happened: sinceDay(x.since, nowMs) ?? x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, arrived: { kind: x.kind, level: x.level, ...(x.since ? { since: x.since } : {}) } });
   }
 
+  yield;
   // 10. A burst of full-time hires in a function besides sales (the career feeds' counts, State.teamBuild).
   for (const [companyId, byFn] of Object.entries(s.teamBuild ?? {})) {
     if (!g.companies.has(companyId)) continue;
@@ -663,6 +730,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
       }
   }
 
+  yield;
   // 11. The size band rose to one the research ties a seat to (State.headcount, recordHeadcount).
   for (const [companyId, h] of Object.entries(s.headcount ?? {})) {
     if (!g.companies.has(companyId)) continue;
@@ -674,6 +742,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     }
   }
 
+  yield;
   // 12. A leadership gap confirmed by a team page read in the window (the same reading of the page: the same key).
   for (const companyId of Object.keys(s.leaders ?? {})) {
     for (const x of gapsAt(r, s, companyId, nowMs)) {
@@ -753,11 +822,18 @@ export function standingSignals(seed: Seed, s: State, nowMs: number): RawSignal[
   return passKept(seed, s, nowMs, "standing", () => standingSignalsOf(seed, s, nowMs));
 }
 function standingSignalsOf(seed: Seed, s: State, nowMs: number): RawSignal[] {
+  return runSteps(standingSignalsSteps(seed, s, nowMs));
+}
+/** standingSignals in steps: it yields between its parts, and every PASS_PIECE records inside one. */
+function* standingSignalsSteps(seed: Seed, s: State, nowMs: number): Generator<void, RawSignal[], void> {
+  let n = 0;
   const r = readTable(seed, s, nowMs);
+  yield;
   const { g, tracks, push, out, addedOf } = r;
   const at = new Date(nowMs).toISOString();
   const nowM = monthOfMs(nowMs);
   for (const e of g.engagements.values()) {
+    if (++n % PASS_PIECE === 0) yield;
     const on = addedOf(e);
     if (on === undefined || on > nowMs) continue;
     const pub = T.pubId(e.id);
@@ -776,11 +852,13 @@ function standingSignalsOf(seed: Seed, s: State, nowMs: number): RawSignal[] {
     if (x && nowM >= x.span.to + REHIRE_MONTHS[0] && nowM <= x.span.from + REHIRE_MONTHS[1])
       push({ key: `still:rehire:${pub}`, sameAs: [`rehire:${pub}`], standing: true, kind: "rehire", at, atMs: nowMs, happened: monthIdxDay(x.span.to, nowMs), companyId: e.companyId, engagementId: e.id, fn: x.fn, title: null, endReason: T.live(e, s, "endReason"), ended: { end: x.end, months: nowM - x.span.to } });
   }
+  yield;
   // Open roles still open: the strongest signal there is (match.ts ROLE_P), true today however long ago the scan first saw
   // them, so a member who joins after the posting still sees it. Dated by the posting's own day, else the day Merlin first
   // had it. A role the scan stopped seeing, or one under the bar, is no signal.
   for (const x of openRoles(r, s, nowMs))
     push({ key: `still:role:${T.pubId(x.e.id)}`, of: `role:${T.pubId(x.e.id)}`, sameAs: [`role:${T.pubId(x.e.id)}`], standing: true, kind: "role", at, atMs: nowMs, happened: x.day, companyId: x.e.companyId, engagementId: x.e.id, fn: x.fn, title: x.title });
+  yield;
   for (const companyId of Object.keys(s.leaders ?? {}))
     for (const x of gapsAt(r, s, companyId, nowMs)) push({ key: `still:${x.key}`, sameAs: [x.key], standing: true, kind: "gap", at, atMs: nowMs, ...gapDate(s, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
   return out;
