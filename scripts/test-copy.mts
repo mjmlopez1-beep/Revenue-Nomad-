@@ -87,7 +87,9 @@ const MAIL = [
 ];
 // Every step a member takes in another app (Claude's and ChatGPT's connectors among them), read by the pages above.
 const STEPS = ["lib/externalSteps.ts"];
-const MEMBER = [...APP, ...LANDING, ...MAIL, ...STEPS];
+// Keepsakes' names, tooltips and the bell's line (lib/keepsakes/catalog.ts), read by the shelves and the tick.
+const KEEP = ["lib/keepsakes/catalog.ts"];
+const MEMBER = [...APP, ...LANDING, ...MAIL, ...STEPS, ...KEEP];
 
 console.log("\n1. No em dash where a member reads");
 const dash = scan([...MEMBER, ...PUBLIC], /—/, () => false, (l) => REGEXY.test(l));

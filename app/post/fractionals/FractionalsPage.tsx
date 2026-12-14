@@ -84,6 +84,7 @@ import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import "../workbench/workbench.css";
 import "./fractionals2.css";
 import { ClayFill } from "../clay/Clay";
+import { CardShelf } from "../keepsakes/Shelf";
 import { clayValueOf, useClay } from "../clayClient";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { withCommas } from "@/lib/withCommas";
@@ -1134,6 +1135,7 @@ export function CardPanel({
             {r.city && <span className="fy-sub">Based in {r.city}</span>}
           </p>
         )}
+        <CardShelf shelf={r.keepsakes} />
         <div className="fy-tags">
           {!r.onMerlin ? (
             // Connect is the button below (RowAction); where nobody can connect with them, no label at all.
