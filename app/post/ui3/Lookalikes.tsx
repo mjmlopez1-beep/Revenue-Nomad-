@@ -4,7 +4,7 @@ import { PageShell } from "./frames";
 
 /**
  * Lookalikes in the new design ("Repeat your success", find-design/v5): pick one of your past
- * clients (the companies of your own seats), see its profile (the traits on file: industry, revenue,
+ * clients (the companies of your own seats), see its profile (the traits on file: industry, who it sells to, revenue,
  * size, region, the functions it hired, repeat hiring; turn one off to widen the list), the top match
  * compared trait by trait with its demand, way in and why it fits, and more companies like it with
  * how many traits they share. Every match is Find's own lookalike logic (find/lookalikes.ts): never
@@ -15,7 +15,7 @@ import { useMemo, useState } from "react";
 import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
-import { LIKE_TRAITS, applyFilters, likeParts, raisedTest, regionOf, repeatHirer, rowsFor, shown, type CoInfo, type LikeTrait } from "../model";
+import { LIKE_TRAITS, applyFilters, likeParts, raisedTest, regionOf, repeatHirer, rowsFor, sellsToOf, shown, type CoInfo, type LikeTrait } from "../model";
 import { defaultSeeds, likeFilters, profileOf, rankLike, thenFact, withoutTrait, type LikeRow } from "../find/lookalikes";
 import { kindLabel } from "../crystal/crystalModel";
 import { tuneGroupOf } from "@/lib/radar/tune";
@@ -31,6 +31,7 @@ import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 
 const TRAIT: Record<LikeTrait, { l: string; ic: IconName }> = {
   industry: { l: "Industry", ic: "building" },
+  sellsTo: { l: "Sells to", ic: "target" },
   revenue: { l: "Revenue", ic: "pipe" },
   employees: { l: "Size", ic: "network" },
   region: { l: "Region", ic: "pin" },
@@ -38,7 +39,7 @@ const TRAIT: Record<LikeTrait, { l: string; ic: IconName }> = {
   repeat: { l: "Repeat hirer", ic: "loop" },
 };
 const valOf = (i: CoInfo, k: LikeTrait): string =>
-  (k === "industry" ? shown(i.c.cells.industry) : k === "employees" ? thenFact(i, "employees") : k === "revenue" ? thenFact(i, "revenue") : k === "region" ? regionOf(i.c) : k === "fns" ? (i.fnState.hired.length ? `Hired ${i.fnState.hired.join(", ")}` : null) : repeatHirer(i) ? "Yes" : "Not yet") ??
+  (k === "industry" ? shown(i.c.cells.industry) : k === "sellsTo" ? sellsToOf(i.c).join(", ") || null : k === "employees" ? thenFact(i, "employees") : k === "revenue" ? thenFact(i, "revenue") : k === "region" ? regionOf(i.c) : k === "fns" ? (i.fnState.hired.length ? `Hired ${i.fnState.hired.join(", ")}` : null) : repeatHirer(i) ? "Yes" : "Not yet") ??
   "Not on file";
 const bandOf = (same: number, of: number) => (same >= of && of > 0 ? "Same on every trait" : same >= Math.max(2, of - 1) ? "Strong match" : same >= Math.ceil(of / 2) ? "Good match" : "Some overlap");
 

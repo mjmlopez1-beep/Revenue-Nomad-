@@ -777,12 +777,14 @@ export const EMPTY_FILTERS: Filters = {
 
 /* ---------- lookalikes: how many of a profile's traits a company shares ---------- */
 
-export type LikeTrait = "industry" | "employees" | "revenue" | "region" | "fns" | "repeat";
-export const LIKE_TRAITS: LikeTrait[] = ["industry", "revenue", "employees", "region", "fns", "repeat"];
-const LIKE_PREFIX: Record<string, LikeTrait> = { i: "industry", e: "employees", r: "revenue", g: "region", f: "fns" };
+export type LikeTrait = "industry" | "sellsTo" | "employees" | "revenue" | "region" | "fns" | "repeat";
+export const LIKE_TRAITS: LikeTrait[] = ["industry", "sellsTo", "revenue", "employees", "region", "fns", "repeat"];
+const LIKE_PREFIX: Record<string, LikeTrait> = { i: "industry", s: "sellsTo", e: "employees", r: "revenue", g: "region", f: "fns" };
+/** Who a company sells to, as the values on file (Sells to holds up to three industries). */
+export const sellsToOf = (c: CompanyRec): string[] => picksOf(fieldDef("company", "sellsTo") ?? { sep: "; " }, shown(c.cells.sellsTo));
 /** A profile's tokens read back: the values of each trait, the seeds, and the traits a company must share. */
 export function likeParts(tokens: readonly string[]) {
-  const vals: Record<LikeTrait, Set<string>> = { industry: new Set(), employees: new Set(), revenue: new Set(), region: new Set(), fns: new Set(), repeat: new Set() };
+  const vals: Record<LikeTrait, Set<string>> = { industry: new Set(), sellsTo: new Set(), employees: new Set(), revenue: new Set(), region: new Set(), fns: new Set(), repeat: new Set() };
   const seeds = new Set<string>();
   let min = 0;
   for (const t of tokens) {
@@ -806,6 +808,8 @@ export function likeShared(parts: ReturnType<typeof likeParts>, r: Row): LikeTra
     const v = parts.vals[k];
     const hit =
       k === "industry" ? v.has(shown(c.cells.industry) ?? "") :
+      // Shared when any value overlaps; a company with none on file can't share it (likeTest doesn't count it either).
+      k === "sellsTo" ? sellsToOf(c).some((x) => v.has(x)) :
       k === "employees" ? v.has(shown(c.cells.employees) ?? "") :
       k === "revenue" ? v.has(shown(c.cells.revenue) ?? "") :
       k === "region" ? v.has(regionOf(c) ?? "") :
@@ -829,7 +833,9 @@ export function likeTest(tokens: readonly string[], countries: readonly string[]
     const c = countryOf(r.i.c);
     return !c || want.has(countryKey(c));
   };
-  return (r) => !parts.seeds.has(r.i.c.id) && !memberSets.pipeline?.has(r.i.c.id) && here(r) && likeShared(parts, r).length >= parts.min;
+  // Sells to counts only where both sides have it on file: a company with none is held to the other traits alone.
+  const minFor = (r: Row) => (parts.vals.sellsTo.size && !sellsToOf(r.i.c).length ? Math.min(parts.min, parts.traits.length - 1) : parts.min);
+  return (r) => !parts.seeds.has(r.i.c.id) && !memberSets.pipeline?.has(r.i.c.id) && here(r) && likeShared(parts, r).length >= Math.max(1, minFor(r));
 }
 /** "in the US or the UK", the country choice a lookalike list keeps to, or "" with none. */
 export const likeCountryWords = (countries: readonly string[] | null | undefined): string => {

@@ -147,5 +147,36 @@ check("Ask reads 'more like my past clients' as Lookalikes", ask("Find more like
   check("the same answers twice give the same number (Back and forward never change it)", likeStep(inf, me, ["c_seed_one"], [], us.icp).ranked.length === step.ranked.length);
 }
 
+/* ---------- who a company sells to (owner, 2026-12-14): a trait, shared on any overlap, counted only where both have it on file ---------- */
+{
+  const withSells = (c: CompanyRec, v: string | null) => ({ ...c, cells: { ...c.cells, sellsTo: v ? val(v) : EMPTY } }) as CompanyRec;
+  const cs = [
+    withSells(co("Tower Seed", { industry: "SaaS", employees: "51–200", fns: ["Sales"], mine: true }), "Property Management; Commercial Real Estate"),
+    withSells(co("Same Buyers", { industry: "SaaS", employees: "51–200", fns: ["Finance"] }), "Property Management"),
+    withSells(co("Other Buyers", { industry: "SaaS", employees: "51–200", fns: ["Finance"] }), "Restaurants"),
+    withSells(co("No Buyers On File", { industry: "SaaS", employees: "51–200", fns: ["Finance"] }), null),
+  ];
+  const inf = deriveAll(cs);
+  const tk = profileOf(inf.filter((i) => i.c.id === "c_tower_seed"));
+  check("the profile reads who the seed sells to", tk.includes("s:Property Management") && tk.includes("s:Commercial Real Estate"), tk);
+  check("Sells to is a chip with its values", traitChips(tk).some((c) => c.k === "sellsTo" && c.label === "sells to Property Management or Commercial Real Estate"), traitChips(tk));
+  const rows = (t: string[]) => applyFilters(rowsFor("companies", inf), { ...EMPTY_FILTERS, like: t }, "all", "", me, true).rows.map((r) => r.i.c.id).sort();
+  // Industry, who it sells to and size: a company must share all three, or both others when it has no Sells to on file.
+  const three = ["i:SaaS", "s:Property Management", "s:Commercial Real Estate", "e:51–200", "x:c_tower_seed"];
+  const got = rows(three);
+  check("one overlapping value is enough to share it", got.includes("c_same_buyers"), got);
+  check("a company that sells to others shares only industry and size: left out", !got.includes("c_other_buyers"), got);
+  check("a company with no Sells to on file is held to the other traits alone (industry and size)", got.includes("c_no_buyers_on_file"), got);
+  const ranked = rankLike(rowsFor("companies", inf), three);
+  const sb = ranked.find((x) => x.row.i.c.id === "c_same_buyers")!;
+  check("the shared trait says why", sb.shared.includes("sellsTo") && /customers/.test(sb.why), sb);
+  check("one without it on file never counts it as shared", !ranked.find((x) => x.row.i.c.id === "c_no_buyers_on_file")!.shared.includes("sellsTo"));
+  const off = withoutTrait(three, "sellsTo");
+  check("it turns off like the other traits", !off.some((t) => t.startsWith("s:")) && rows(off).includes("c_other_buyers"), rows(off));
+  const onlySells = ["s:Property Management", "x:c_tower_seed"];
+  check("a profile of Sells to alone never lists a company with none on file", same(rows(onlySells), ["c_same_buyers"]), rows(onlySells));
+  check("the profile round-trips in the address", same(decodeFilters(encodeFilters({ ...EMPTY_FILTERS, like: tk })).like, tk));
+}
+
 console.log(`\n${failed ? "FAILED" : "ok"}: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

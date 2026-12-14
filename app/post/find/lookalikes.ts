@@ -4,8 +4,9 @@
  *
  *   seeds      by default the companies where the member held a seat (Your seats); the member adds
  *              or removes any company they can see (a current client, a won deal).
- *   profile    read from the seeds: their industries, employee bands, revenue bands, HQ regions,
- *              the functions they hired fractionally, and repeat hirer when most of them are one.
+ *   profile    read from the seeds: their industries, who they sell to, employee bands, revenue bands,
+ *              HQ regions, the functions they hired fractionally, and repeat hirer when most of them
+ *              are one. Who they sell to counts only against a company with Sells to on file.
  *              Written as trait tokens in Filters.like (app/post/model.ts), so the table and a saved
  *              list read it the same way, and shown as chips the member can take off.
  *   matches    companies sharing at least 3 of the traits (all of them when fewer are known),
@@ -18,7 +19,7 @@
  */
 import type { IcpDropped, Me } from "@/lib/tableTypes";
 import {
-  EMPTY_FILTERS, LIKE_TRAITS, applyFilters, likeParts, likeShared, mySeats, regionOf, repeatHirer, rowsFor, shown,
+  EMPTY_FILTERS, LIKE_TRAITS, applyFilters, likeParts, likeShared, mySeats, regionOf, repeatHirer, rowsFor, sellsToOf, shown,
   type CoInfo, type Filters, type LikeTrait, type Row,
 } from "../model";
 import { RN_EMPLOYEES, RN_REVENUE, industryWords } from "@/lib/tableFields";
@@ -48,6 +49,7 @@ export function profileOf(seeds: CoInfo[], dropped?: IcpDropped | null): string[
   const off = (k: "industries" | "employees" | "revenue", v: string) => (dropped?.[k] ?? []).some((x) => x.trim().toLowerCase() === v.trim().toLowerCase());
   const add = (set: Set<string>, v: string | null | undefined, k?: "industries" | "employees" | "revenue") => v && !(k && off(k, v)) && set.add(v);
   const ind = new Set<string>();
+  const sells = new Set<string>();
   const emp = new Set<string>();
   const rev = new Set<string>();
   const reg = new Set<string>();
@@ -55,6 +57,7 @@ export function profileOf(seeds: CoInfo[], dropped?: IcpDropped | null): string[
   let rep = 0;
   for (const i of seeds) {
     add(ind, shown(i.c.cells.industry), "industries");
+    for (const v of sellsToOf(i.c)) sells.add(v);
     add(emp, thenFact(i, "employees"), "employees");
     add(rev, thenFact(i, "revenue"), "revenue");
     add(reg, regionOf(i.c));
@@ -63,6 +66,7 @@ export function profileOf(seeds: CoInfo[], dropped?: IcpDropped | null): string[
   }
   return [
     ...[...ind].map((v) => `i:${v}`),
+    ...[...sells].map((v) => `s:${v}`),
     ...RN_EMPLOYEES.filter((v) => emp.has(v)).map((v) => `e:${v}`),
     ...RN_REVENUE.filter((v) => rev.has(v)).map((v) => `r:${v}`),
     ...[...reg].map((v) => `g:${v}`),
@@ -74,7 +78,7 @@ export function profileOf(seeds: CoInfo[], dropped?: IcpDropped | null): string[
 
 /** The profile without one trait (its chip taken off). */
 export const withoutTrait = (tokens: string[], k: LikeTrait) => {
-  const pre = { industry: "i:", employees: "e:", revenue: "r:", region: "g:", fns: "f:", repeat: "rep" }[k];
+  const pre = { industry: "i:", sellsTo: "s:", employees: "e:", revenue: "r:", region: "g:", fns: "f:", repeat: "rep" }[k];
   return tokens.filter((t) => !t.startsWith(pre));
 };
 
@@ -98,6 +102,7 @@ export function traitChips(tokens: string[]): { k: LikeTrait; label: string }[] 
     if (!v.size) continue;
     const label =
       k === "industry" ? industryWords([...v]).map((x) => x.replace(" (all)", "")).join(", ") :
+      k === "sellsTo" ? `sells to ${[...v].join(" or ")}` :
       k === "employees" ? bandWords(RN_EMPLOYEES, v, " people") :
       k === "revenue" ? bandWords(RN_REVENUE, v) :
       k === "region" ? [...v].join(", ") :
@@ -117,7 +122,7 @@ export function profileWords(tokens: string[]): string {
   return `Built from ${n === 1 ? "1 past client" : `${n} past clients`}${chips.length ? `: ${chips.join(", ")}` : ", with nothing on file to match yet"}.`;
 }
 
-const WHY: Record<LikeTrait, string> = { industry: "industry", employees: "size", revenue: "revenue", region: "region", fns: "functions hired", repeat: "a repeat hirer" };
+const WHY: Record<LikeTrait, string> = { industry: "industry", sellsTo: "customers", employees: "size", revenue: "revenue", region: "region", fns: "functions hired", repeat: "a repeat hirer" };
 
 export interface LikeRow {
   row: Row;
