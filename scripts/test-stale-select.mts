@@ -226,11 +226,28 @@ try {
 
   /* ----- Proposals: the tab kept through Back ----- */
   await page.goto(`${srv.base}/?p=proposals`, { waitUntil: "load" });
+  // Proposals is coming soon unless RN_PROPOSALS=on (lib/soon.ts, production's default): the page is the Coming soon page,
+  // with no tabs to keep. It must come back whole through another page and Back. With RN_PROPOSALS=on its tabs are checked.
+  if (!/^(1|on|true|yes)$/i.test((process.env.RN_PROPOSALS ?? "").trim())) {
+    const soonSel = "main [data-soon='proposals']";
+    await page.waitForSelector(soonSel, { timeout: 30_000 }).catch(() => null);
+    const soonPage = async () => page.evaluate((sel) => { const el = document.querySelector(sel); return { shown: !!el, contracts: !!el && [...el.querySelectorAll("a,button")].some((b) => /Open Contracts/.test(b.textContent ?? "")), tabs: document.querySelectorAll("main .pl3-tabs [role='tab'], main .pr3-chips [data-chip]").length }; }, soonSel);
+    const s1 = await soonPage();
+    ok("Proposals coming soon: the Coming soon page, with Open Contracts and no tabs", s1.shown && s1.contracts && s1.tabs === 0, JSON.stringify(s1));
+    await page.locator('aside.m-nav [data-nav="radar"]').first().click();
+    await cbReady();
+    await page.goBack();
+    await page.waitForSelector(soonSel, { timeout: 30_000 }).catch(() => null);
+    await settle(800);
+    ok("another page, then Back: the Coming soon page again", (await soonPage()).shown, page.url());
+    await whole("Proposals coming soon, through Back: whole");
+  }
   const tabSel = "main .pl3-tabs [role='tab'], main .pr3-chips [data-chip], main [role='tablist'] [role='tab']";
-  await page.waitForSelector(tabSel, { timeout: 30_000 }).catch(() => null);
+  const propsOn = /^(1|on|true|yes)$/i.test((process.env.RN_PROPOSALS ?? "").trim());
+  if (propsOn) await page.waitForSelector(tabSel, { timeout: 30_000 }).catch(() => null);
   const tabs = page.locator(tabSel);
-  const nTabs = await tabs.count();
-  ok("Proposals shows its status tabs", nTabs > 2, `${nTabs} tabs`);
+  const nTabs = propsOn ? await tabs.count() : 0;
+  if (propsOn) ok("Proposals shows its status tabs", nTabs > 2, `${nTabs} tabs`);
   if (nTabs > 2) {
     const pick = tabs.nth(3);
     const label = ((await pick.textContent()) ?? "").replace(/\s*\(?\d+\)?\s*$/, "").trim();

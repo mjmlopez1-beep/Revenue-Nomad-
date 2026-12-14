@@ -15,6 +15,11 @@
 #
 #   TYPES_CHECKED=1   the workflow ran npx tsc --noEmit in its own step: the types suite is listed as skipped
 #   SUITE_TIMEOUT     seconds before one suite is stopped (default 900)
+#   PROD_DEFAULTS=1   run with production's feature flags: RN_ULTRA and RN_PROPOSALS unset (off), as the Dockerfile
+#                     and the deployed service leave them, instead of both on as scripts/test-all.sh sets them for CI.
+#                     The flag-sensitive suites check what each value means (scripts/test-plan-matrix.mts and others).
+#   ONLY_SUITES       run only these suites (scripts/test-all.sh); the rest are listed as skipped
+#                     ONLY_SUITES=flag-sensitive runs FLAG_SUITES below (CI's "test (production defaults)" job)
 set -u
 cd "$(dirname "$0")/.."
 
@@ -39,6 +44,28 @@ OUT="$(cd "$OUT" && pwd)"
 rm -rf "$OUT/logs"
 
 node scripts/make-test-seed.mjs "$OUT/test-seed.json" || exit 2
+
+# The flags production runs with: neither is set there, so both are off (lib/soon.ts ultraOn, proposalsOn).
+# Set to empty, not unset: scripts/test-all.sh turns an unset one on for the CI pass.
+if [ "${PROD_DEFAULTS:-}" = "1" ]; then
+  export RN_ULTRA="" RN_PROPOSALS=""
+  echo "test-ci: production's defaults: RN_ULTRA and RN_PROPOSALS off"
+else
+  echo "test-ci: CI's flags: RN_ULTRA=${RN_ULTRA-on} RN_PROPOSALS=${RN_PROPOSALS-on}"
+fi
+# The flag-sensitive suites: those whose checks change with RN_ULTRA and RN_PROPOSALS (plans, prices, the trial's
+# name, Coming soon, Proposals, the Deal desk, the workflows that watch proposals, the pages that show them). Found by
+# running every suite both ways and comparing (2026-12-13), with each suite that reads either flag. The rest give the
+# same result either way. ONLY_SUITES=flag-sensitive runs these.
+FLAG_SUITES="plan-matrix agentplg beta billing call-triggers close-merge company-page contracts copy dealdesk documents
+  evidence evidence-page func journey legal mcp nav overlays personas plg prices proposals proposals3 skin stale-select
+  stripe-e2e today trustfix wf3 workflows workflows2 yours-bar"
+if [ "${ONLY_SUITES:-}" = "flag-sensitive" ]; then
+  ONLY_SUITES="$(printf '%s' "$FLAG_SUITES" | tr -s ' \n' ' ')"
+fi
+if [ -n "${ONLY_SUITES:-}" ]; then
+  export ONLY_SUITES ONLY_WHY="${ONLY_WHY:-not flag-sensitive: it runs in the CI flags pass}"
+fi
 
 SKIPS=""
 if [ "${TYPES_CHECKED:-}" = "1" ]; then

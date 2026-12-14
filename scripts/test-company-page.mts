@@ -216,7 +216,10 @@ async function main() {
   check("a seat with no start is left out; an open role is a mark at the day it was listed, in the one word set (no posting day: Seen by Merlin)", !tl.bars.some((b) => b.id === "e5") && bar("e6").kind === "open" && /^Seen by Merlin 2026-11/.test(bar("e6").when));
   check("no bar runs past now", tl.bars.every((b) => b.left + b.width <= 1 + 1e-9));
   check("a record opens at its focus's tab: a seat, a listed role, a person, else Overview", Mo.tabFor(info, "e2") === "seats" && Mo.tabFor(info, "e6") === "roles" && Mo.tabFor(info, null) === "overview" && Mo.tabFor(info, "nobody") === "overview");
-  check("the primary action follows the stage", Mo.primaryFor(null).go === "add" && Mo.primaryFor("reach").go === "ways" && Mo.primaryFor("meeting").go === "proposals" && Mo.primaryFor("won").go === "seat" && Mo.primaryFor("lost").go === "pipeline");
+  // Proposals open, and coming soon (lib/soon.ts, production's default: a deal past the reply goes to the pipeline); the default follows what is shown.
+  check("the primary action follows the stage (Proposals open)", Mo.primaryFor(null, false).go === "add" && Mo.primaryFor("reach", false).go === "ways" && Mo.primaryFor("meeting", false).go === "proposals" && Mo.primaryFor("won", false).go === "seat" && Mo.primaryFor("lost", false).go === "pipeline");
+  check("  with Proposals coming soon, a deal past the reply goes to the pipeline, never the builder", Mo.primaryFor(null, true).go === "add" && Mo.primaryFor("reach", true).go === "ways" && (["replied", "meeting", "proposal"] as const).every((x) => Mo.primaryFor(x, true).go === "pipeline") && Mo.primaryFor("won", true).go === "seat" && Mo.primaryFor("lost", true).go === "pipeline");
+  check("  and with nothing passed it follows what is shown now", Mo.primaryFor("meeting").go === ((await import("../lib/soon")).proposalsSoonNow() ? "pipeline" : "proposals"));
   const hiddenInfo = M.deriveAll([{ ...info.c, hidden: true }])[0];
   const nm = Mo.nextMoveOf(hiddenInfo, null, { freeOpen: true });
   check("at a locked company the next move is to open it, free when it is, in three steps", nm.title === "Open this company" && /free for you today/.test(nm.body) && nm.steps?.length === 3 && nm.go === "open");

@@ -317,25 +317,39 @@ async function pages() {
   console.log("\nThe pages: FUNC-7, FUNC-2");
   {
     const p = await open("/?p=proposals");
-    const status = await p.evaluate(() => [...document.querySelectorAll("[data-status]")].map((e) => e.getAttribute("data-status")));
-    check('Proposals lists the draft as "Draft, finish first"', status.includes("Draft, finish first"), status);
-    await p.goto(`${BASE}/?p=proposals&pr=${JO.proposal}`, { waitUntil: "networkidle" }).catch(() => {});
-    await p.waitForSelector("[data-send-blocked], [data-send-open]", { timeout: 20_000 }).catch(() => {});
-    const send = await p.evaluate(() => ({ blocked: [...document.querySelectorAll("[data-send-blocked]")].map((b) => (b as HTMLElement).innerText.replace(/\s+/g, " ").trim()), open: document.querySelectorAll("[data-send-open]").length }));
-    check("in the editor, Send for signature says how many blanks are left and does not open the send sheet", send.blocked.length > 0 && /\d+ blanks? left/.test(send.blocked[0]) && send.open === 0, send);
-    if (send.blocked.length) {
-      await p.locator("[data-send-blocked]").first().click();
-      await p.waitForTimeout(900);
-      const after = await p.evaluate(() => ({ dialogs: [...document.querySelectorAll('[role="dialog"]')].filter((x) => /signature/i.test((x as HTMLElement).innerText)).length, focus: document.activeElement?.tagName ?? "", cls: document.activeElement?.className ?? "" }));
-      check("pressing it jumps to the first blank instead of sending", after.dialogs === 0, after);
+    // Proposals is coming soon unless RN_PROPOSALS=on (lib/soon.ts, production's default): the page and the editor's address
+    // open the Coming soon page, which says the draft is kept, and nothing can be sent from it. Contracts is checked either way.
+    const propsOn = /^(1|on|true|yes)$/i.test((shared.RN_PROPOSALS ?? "").trim());
+    if (!propsOn) {
+      const soonOf = () => p.evaluate(() => { const el = document.querySelector("main [data-soon='proposals']") as HTMLElement | null; return { shown: !!el, kept: !!el?.querySelector("[data-soon-kept]"), send: document.querySelectorAll("[data-send-open], [data-send-blocked]").length }; });
+      const s1 = await soonOf();
+      check("Proposals coming soon: Proposals is the Coming soon page, saying the draft is kept", s1.shown && s1.kept && s1.send === 0, s1);
+      await p.goto(`${BASE}/?p=proposals&pr=${JO.proposal}`, { waitUntil: "networkidle" }).catch(() => {});
+      await p.waitForSelector("main [data-soon='proposals']", { timeout: 20_000 }).catch(() => {});
+      const s2 = await soonOf();
+      check("  the draft's own address opens it too: no editor, nothing to send", s2.shown && s2.send === 0, s2);
     }
-    const deck = p.locator("button", { hasText: /^Deck$/ }).first();
-    if (await deck.count()) {
-      await deck.click();
-      await p.waitForTimeout(1200);
-      const pdf = await p.evaluate(() => ({ blocked: document.querySelectorAll("[data-pdf-blocked]").length, free: document.querySelectorAll("[data-pdf]").length }));
-      check("in the deck, Download PDF is blocked while blanks remain", pdf.blocked > 0 && pdf.free === 0, pdf);
-    } else check("in the deck, Download PDF is blocked while blanks remain", false, "no Deck button");
+    const status = propsOn ? await p.evaluate(() => [...document.querySelectorAll("[data-status]")].map((e) => e.getAttribute("data-status"))) : [];
+    if (propsOn) check('Proposals lists the draft as "Draft, finish first"', status.includes("Draft, finish first"), status);
+    if (propsOn) {
+      await p.goto(`${BASE}/?p=proposals&pr=${JO.proposal}`, { waitUntil: "networkidle" }).catch(() => {});
+      await p.waitForSelector("[data-send-blocked], [data-send-open]", { timeout: 20_000 }).catch(() => {});
+      const send = await p.evaluate(() => ({ blocked: [...document.querySelectorAll("[data-send-blocked]")].map((b) => (b as HTMLElement).innerText.replace(/\s+/g, " ").trim()), open: document.querySelectorAll("[data-send-open]").length }));
+      check("in the editor, Send for signature says how many blanks are left and does not open the send sheet", send.blocked.length > 0 && /\d+ blanks? left/.test(send.blocked[0]) && send.open === 0, send);
+      if (send.blocked.length) {
+        await p.locator("[data-send-blocked]").first().click();
+        await p.waitForTimeout(900);
+        const after = await p.evaluate(() => ({ dialogs: [...document.querySelectorAll('[role="dialog"]')].filter((x) => /signature/i.test((x as HTMLElement).innerText)).length, focus: document.activeElement?.tagName ?? "", cls: document.activeElement?.className ?? "" }));
+        check("pressing it jumps to the first blank instead of sending", after.dialogs === 0, after);
+      }
+      const deck = p.locator("button", { hasText: /^Deck$/ }).first();
+      if (await deck.count()) {
+        await deck.click();
+        await p.waitForTimeout(1200);
+        const pdf = await p.evaluate(() => ({ blocked: document.querySelectorAll("[data-pdf-blocked]").length, free: document.querySelectorAll("[data-pdf]").length }));
+        check("in the deck, Download PDF is blocked while blanks remain", pdf.blocked > 0 && pdf.free === 0, pdf);
+      } else check("in the deck, Download PDF is blocked while blanks remain", false, "no Deck button");
+    }
     await p.close();
     const c = await open("/?p=contracts");
     await c.locator("button", { hasText: "Send for signature" }).first().click().catch(() => {});

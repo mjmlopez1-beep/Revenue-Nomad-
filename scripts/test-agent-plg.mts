@@ -152,11 +152,13 @@ async function main() {
   }
 
   console.log("\nFree: no agent access (Pro and Ultra only)");
+  // The plan words name only the plans on sale as the server started (lib/billing/rules.ts AGENT_PLAN): Pro alone while Ultra is coming soon.
+  const agentWords = (await import("../lib/soon")).closeHiddenOn() ? "Agent access is on Pro. Move to Pro" : "Agent access is on Pro and Ultra";
   {
     const j = await agent("mem_free");
     for (const [tool, args] of [["prep_meeting", { company: CEDAR }], ["find_clients", {}], ["draft_outreach", { company: CEDAR }], ["weekly_changes", {}]] as [string, Record<string, unknown>][]) {
       const r = await j.call(tool, args);
-      check(`${tool} on Free: refused with the plan words and an upgrade link, nothing named`, r.isError && /Agent access is on Pro and Ultra/.test(r.text) && /from=agent/.test(r.text) && !/Cedar|Dana/.test(r.text), r.text.slice(0, 300));
+      check(`${tool} on Free: refused with the plan words and an upgrade link, nothing named`, r.isError && r.text.includes(agentWords) && /from=agent/.test(r.text) && !/Cedar|Dana/.test(r.text), r.text.slice(0, 300));
     }
     await j.client.close();
   }

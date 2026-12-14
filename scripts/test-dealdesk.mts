@@ -215,6 +215,23 @@ const cov = blocks.find((b) => b.kind === "cover")!;
 const sum = blocks.find((b) => b.kind === "summary")!;
 check("the page is live with a link, and Merlin emailed nobody", v1.state === "live" && !!LINK && !mails.length, v1.state);
 
+// Proposals is coming soon unless RN_PROPOSALS=on (lib/soon.ts, production's default): the Deal desk's workflows watch
+// proposals, so each one is refused, saying so, and nothing is saved. The rest of this suite is the Deal desk as built,
+// with Proposals on (CI runs it with both settings).
+if (!(await import("../lib/soon.ts")).proposalsOn()) {
+  const said: Record<string, string> = {};
+  for (const p of WD.DESK_PRESETS) {
+    said[p.k] = await V2.save(JOR, { name: p.t, mode: "advanced", cap: null, warn: null, version: p.version() }).then(
+      async (r) => (await V2.remove(JOR, r.id), "saved"),
+      (e: Error) => e.message,
+    );
+  }
+  // The four that watch a proposal; the case studies email after a sales call watches calls, and saves (it stops if a proposal was accepted).
+  const onProposals = WD.DESK_PRESETS.filter((p) => p.needs !== "calls");
+  check("Proposals coming soon: every Deal desk workflow on a proposal is refused, saying it is coming soon", onProposals.length === 4 && onProposals.every((p) => /coming soon/.test(said[p.k])), said);
+  check("  the case studies email after a sales call still saves", WD.DESK_PRESETS.filter((p) => p.needs === "calls").every((p) => said[p.k] === "saved"), said);
+  process.env.RN_PROPOSALS = "on";
+}
 // The member's Deal desk workflows, live before anything happens (v2 graphs, as the Templates tab saves them).
 const made: Record<string, string> = {};
 for (const p of WD.DESK_PRESETS) {

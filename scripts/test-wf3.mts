@@ -302,6 +302,13 @@ async function main() {
   const offSave = await route("POST", { op: "save", name: "Recap", mode: "simple", cap: 60, version: SM.compileSimple(SM.SIMPLE_CALL) });
   check("…with RN_CALL_TRIGGERS off the save is refused in plain words", offSave.status === 400 && /Calls aren't switched on/.test(offSave.j.error ?? ""), offSave);
 
+  // Proposals is coming soon unless RN_PROPOSALS=on (lib/soon.ts, production's default): the quiet proposal template can't be saved, and says so.
+  // The rest runs it as built, with Proposals on (CI runs this suite with both settings).
+  if (!(await import("../lib/soon")).proposalsOn()) {
+    const soonSave = await route("POST", { op: "save", name: "Follow up on a quiet proposal", mode: "simple", cap: 60, version: SM.compileSimple(SM.SIMPLE_OPENED) });
+    check("Proposals coming soon: the quiet proposal template is refused in plain words, nothing saved", soonSave.status === 400 && /coming soon/.test(soonSave.j.error ?? "") && !((await st()).workflows?.mem_c?.graphs ?? []).some((g) => g.name === "Follow up on a quiet proposal"), soonSave);
+    process.env.RN_PROPOSALS = "on";
+  }
   // The quiet proposal, live: opened, three days, still unanswered, a follow-up to who signs, waiting for the tap.
   sendSwitch(true);
   await grant();

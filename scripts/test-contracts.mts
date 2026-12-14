@@ -109,6 +109,8 @@ function docx(paragraphs: string[]): Uint8Array {
 }
 
 async function main() {
+  // The contract gates (placing fields, sending) are Ultra's while Ultra is on sale, and Pro's while it is coming soon (lib/soon.ts closeHiddenOn, production's default).
+  const TOP = (await import("../lib/soon")).closeHiddenOn() ? "Pro" : "Ultra";
   const T = await import("../lib/table");
   const D = await import("../lib/documents/detect");
   const SM = await import("../lib/documents/smart");
@@ -194,7 +196,7 @@ async function main() {
   const link = mails.find((m) => m.to === "dana@cedarpine.example")?.text.match(/\/sign\/(ds_[^\s"<]+)/)?.[1] ?? "";
   const sv = await DS.docSignerView(link, { ip: "203.0.113.9", ua: "Mozilla/5.0 (made-up signer browser)" }, BASE);
   check("  the signer's own fields come with their title filled in to check", sv.fields.length === 4 && sv.fields.some((f) => f.kind === "text" && f.prefill), sv.fields);
-  check("read: the plan gate (Free and Pro see the upgrade)", /403 Merlin placing the fields for you is on Ultra/.test((await refused(SM.readContract(FRE, (await DS.uploadDocument(FRE, "x.pdf", await SA.makeSamplePdf("stacked"), BASE)).id, BASE))) ?? ""));
+  check(`read: the plan gate (${TOP === "Pro" ? "Free sees" : "Free and Pro see"} the upgrade)`, new RegExp(`403 Merlin placing the fields for you is on ${TOP}`).test((await refused(SM.readContract(FRE, (await DS.uploadDocument(FRE, "x.pdf", await SA.makeSamplePdf("stacked"), BASE)).id, BASE))) ?? ""));
   check("read: another member's document isn't theirs", /404/.test((await refused(SM.readContract(OTH, up.id, BASE))) ?? ""));
   const blank = await DS.uploadDocument(JOR, SA.SAMPLE_NAME.none, await SA.makeSamplePdf("none"), BASE);
   check("read: a contract with no signature lines says so, nothing placed", !(await SM.readContract(JOR, blank.id, BASE)).reading.found);
@@ -305,7 +307,7 @@ async function main() {
   check("  without an id: the member's contracts", (list.documents as { document_id: string }[]).some((d) => d.document_id === up2.id));
   const yes = await C.sendDocumentTool(jctx, { document_id: up2.id, confirm: true });
   check("  with confirm: true, sent", yes.confirmed === true && (await DS.getDocument(JOR, up2.id, BASE)).status === "sent" && mails.length === mailsBefore + 1, yes);
-  check("  the plan gate", /Ultra/.test((await refused(C.sendDocumentTool(fctx, { document_id: (await DS.uploadDocument(FRE, "y.pdf", await SA.makeSamplePdf("two-column"), BASE)).id, confirm: true }))) ?? ""));
+  check(`  the plan gate names ${TOP}`, new RegExp(`on ${TOP}`).test((await refused(C.sendDocumentTool(fctx, { document_id: (await DS.uploadDocument(FRE, "y.pdf", await SA.makeSamplePdf("two-column"), BASE)).id, confirm: true }))) ?? ""));
 
   /* ---------- 7. start from the call ---------- */
   const terms = SC.readTerms("We agreed on $11k a month for a 6-month term with 30 days notice. Around two days a week. We start on December 1.");

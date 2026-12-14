@@ -13,6 +13,10 @@
 #   SERVE_SEED=<file>    the serve suites' servers run on this seed (RN_INTEL_SEED) and their checks
 #                        read it (SEED_FILE), instead of data/intel-seed.json
 #   SKIP_SUITES=<list>   suites not to run, one "name|reason" a line: each is listed as skipped with its reason
+#   ONLY_SUITES=<names>  run only these suites (space or comma separated); every other one is listed as skipped,
+#                        with ONLY_WHY as its reason
+#   MOCK_BASE=<port>     the journeys', personas' and first-run walks' fakes listen on MOCK_BASE, +1 and +2
+#                        (default PORT+50), so a run can keep every port in a narrow range
 #   SUITE_TIMEOUT=<secs> stop a suite that runs longer (it fails)
 #   LOG_DIR=<dir>        keep every suite's output there (else a temporary folder, removed when all passed)
 #   SUMMARY_JSON=<file>  also write the run's JSON summary there
@@ -21,9 +25,12 @@
 set -u
 cd "$(dirname "$0")/.."
 PORT="${PORT:-4600}"
+MOCK_BASE="${MOCK_BASE:-$((PORT + 50))}"
 # Ultra and the proposal builder are off by default in code (lib/soon.ts, owner decision 2026-12-12).
-# The suites keep testing them as built, so they run with both on; the beta suite and the "beta"
-# journeys turn them off again to check the defaults members get.
+# The suites keep testing them as built, so they run with both on unless the caller sets them: set to
+# empty (RN_ULTRA= RN_PROPOSALS=) they are off, as production runs (scripts/test-ci.sh PROD_DEFAULTS=1).
+# The suites that depend on them read them and check what each value means; the beta suite and the
+# "beta" journeys turn them off again to check the defaults members get.
 export RN_ULTRA="${RN_ULTRA-on}" RN_PROPOSALS="${RN_PROPOSALS-on}"
 # The servers are started with these as RN_SUPPORT_EMAIL and RN_INTRO_EMAIL, and the checks expect them in View.contact.
 SUPPORT_EMAIL="support-qa@example.com"
@@ -45,6 +52,10 @@ fi
 
 # skipped <name>: the reason SKIP_SUITES gives for not running this suite, or nothing.
 skipped() {
+  if [ -n "${ONLY_SUITES:-}" ] && ! printf '%s\n' "$ONLY_SUITES" | tr ', ' '\n\n' | grep -qxF "$1"; then
+    echo "${ONLY_WHY:-not in ONLY_SUITES}"
+    return
+  fi
   printf '%s\n' "${SKIP_SUITES:-}" | awk -F'|' -v n="$1" '$1 == n { sub(/^[^|]*\|/, ""); print; exit }'
 }
 
@@ -324,6 +335,11 @@ run billing npx tsx scripts/test-billing.mts
 run stripe-e2e npx tsx scripts/test-stripe-e2e.mts
 # The beta launch (scripts/test-beta.mts): the 14-day trial (a running one keeps its end), the beta link marking a member with no discount anywhere (no beta price in the rules, plans, banner or emails; every checkout has the promotion code box and no coupon), Health's beta counts, Proposals and Evidence Bank "Coming soon" (RN_SOON: rows, cards, workflow holds, the APIs refusing a member and answering an admin, Contracts still listed), Close hidden (RN_CLOSE_HIDDEN: Free and Pro only, Close refused, its live gates open on Pro, a paid Close kept), and the trial emails. In process.
 run beta npx tsx scripts/test-beta.mts
+# The plan matrix (scripts/test-plan-matrix.mts): Free, the trial, Pro, Ultra, a lapsed, a paused and a new member, and one
+# moving through the plans (trial, Pro in the trial, Ultra and back, cancelled, lapsed), each checked for what is locked and
+# open, credits, the Workflows limits, "Coming soon", checkout entry points and no dead ends, under the flags as set
+# (RN_ULTRA, RN_PROPOSALS): CI runs it with both on and with production's defaults. In process, fake Stripe.
+run plan-matrix npx tsx scripts/test-plan-matrix.mts
 # Plans, credits and upgrade moments (the PLG decisions): Pro opens everything, fellow fractionals free, contact details paid, PlanPill, Free / Pro / Close and the landing pricing, the three choices at 0 credits, the trial summary, Keep Pro or Keep Close for an active Close user, no Free earning taper (25 a day for good) with the clock moved. In process.
 run plg npx tsx scripts/test-plg.mts
 # Open data on paid plans ("Pro opens everything"): Pro and Close see everything with 0 credits but email and phone (1 credit each, peer-added only), the email finder private to its runner, the trial's 40 companies a UTC day in full (the 41st refused, Open all's quote), trial end and cancel relock except paid, contributed or held, Free unchanged, California and directory privacy on Pro, per-member rate limits and Health's counts, the one line. In process.
@@ -511,7 +527,7 @@ run qafix3 npx tsx scripts/test-qafix3.mts
 JSEED="${SERVE_SEED:-$TMP/journey-seed.json}"
 [ -n "${SERVE_SEED:-}" ] || node scripts/make-test-seed.mjs "$JSEED" > /dev/null
 node scripts/test-journey.mjs --state "$JSEED" "$TMP/journey-state.json" > /dev/null
-JMOCK=$((PORT + 50))
+JMOCK=$((MOCK_BASE))
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" JOURNEY_MOCK="$JMOCK" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=journey-id-secret RN_SCHEDULER=0 \
   RN_UI3=on RN_WORKFLOWS=1 RN_WORKFLOWS_V2=optin RN_PROPOSALS2=1 RN_CONTRACTS2=1 \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_journey_made_up STRIPE_WEBHOOK_SECRET=whsec_journey_made_up STRIPE_API_URL="http://127.0.0.1:$JMOCK/stripe" \
@@ -589,7 +605,7 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN
 # score per persona go to PERSONA_OUT/findings.json with the screenshots (default: a folder under the logs).
 PSTATE="$TMP/persona-state.json"
 node scripts/test-personas.mjs --state "$JSEED" "$PSTATE" > /dev/null
-PMOCK=$((PORT + 51))
+PMOCK=$((MOCK_BASE + 1))
 SERVE_SEED="$JSEED" SERVE_STATE="$PSTATE" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=journey-id-secret RN_SCHEDULER=0 \
   RN_SKIN=1 RN_UI3=on RN_WORKFLOWS=1 RN_WORKFLOWS_V2=optin RN_PROPOSALS2=1 RN_CONTRACTS2=1 \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_persona_made_up STRIPE_WEBHOOK_SECRET=whsec_persona_made_up STRIPE_API_URL="http://127.0.0.1:$PMOCK/stripe" \
@@ -605,7 +621,7 @@ SERVE_SEED="$JSEED" SERVE_STATE="$PSTATE" RN_PUBLIC_URL="http://localhost:$PORT"
 FSTATE="$TMP/fresh-state.json"
 cp "$TMP/journey-state.json" "$FSTATE"
 node scripts/fresh-eyes.mjs --state "$JSEED" "$FSTATE" > /dev/null
-FMOCK=$((PORT + 52))
+FMOCK=$((MOCK_BASE + 2))
 SERVE_SEED="$JSEED" SERVE_STATE="$FSTATE" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=fresh-id-secret RN_SCHEDULER=0 RN_SKIN=1 RN_UI3=on \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_fresh_made_up STRIPE_WEBHOOK_SECRET=whsec_fresh_made_up STRIPE_API_URL="http://127.0.0.1:$FMOCK/stripe" \
   STRIPE_PRICE_MONTH=price_f_m STRIPE_PRICE_YEAR=price_f_y STRIPE_PRICE_CLOSE_MONTH=price_f_cm STRIPE_PRICE_CLOSE_YEAR=price_f_cy STRIPE_PRICE_TOPUP=price_f_top STRIPE_PRICE_AIPACK=price_f_ai \

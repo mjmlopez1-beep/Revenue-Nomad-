@@ -335,11 +335,23 @@ async function main() {
   const before = calls.length;
   check("off: the tick does nothing and asks no recorder", (await C.callTick(t0)) === 0 && calls.length === before);
   check("off: the builder offers no call trigger", !(((await W.workflowsFor(JT)) as { calls?: unknown }).calls));
-  check("off: a call workflow doesn't save", /switched on/.test(await refused(act(JT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "proposal" }], call: { sales: true, agreed: ["proposal"] } }))));
+  // Production's defaults (lib/soon.ts): Proposals coming soon, so the proposal steps say that first; the follow-up email is not part of it.
+  const So = await import("../lib/soon");
+  const PROPS_ON = So.proposalsOn();
+  if (PROPS_ON) check("off: a call workflow doesn't save", /switched on/.test(await refused(act(JT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "proposal" }], call: { sales: true, agreed: ["proposal"] } }))));
+  else check("off: a call workflow doesn't save (the follow-up email; the proposal step is coming soon)", /switched on/.test(await refused(act(JT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "followup" }], call: { sales: true, agreed: [] } }))) && /coming soon/.test(await refused(act(JT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "proposal" }], call: { sales: true, agreed: ["proposal"] } }))));
   process.env.RN_CALL_TRIGGERS = "1";
 
   /* ---------- plan gates ---------- */
   console.log("\nPlan gates");
+  if (!PROPS_ON) {
+    const callFlow = (key: string) => ({ type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key }], call: {} }) as const;
+    check("Proposals coming soon: drafting the proposal and preparing it for Claude are refused on Pro and on Ultra, saying so", (await Promise.all([RT, JT].flatMap((tok) => ["proposal", "claude"].map((k) => refused(act(tok, callFlow(k))))))).every((m) => /coming soon/.test(m)));
+  }
+  // The gates as built, with Ultra and Proposals on sale (CI runs this suite with both settings).
+  process.env.RN_ULTRA = "on";
+  process.env.RN_PROPOSALS = "on";
+  delete process.env.RN_CLOSE_HIDDEN;
   check("Free: the follow-up email is part of Pro", /part of pro/i.test(await refused(act(FT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "followup" }], call: {} }))));
   check("Pro: drafting the proposal is part of Close", partOfTop(await refused(act(RT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "proposal" }], call: {} }))));
   check("Pro: preparing it for Claude is part of Close", partOfTop(await refused(act(RT, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "claude" }], call: {} }))));

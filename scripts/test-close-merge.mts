@@ -201,6 +201,7 @@ function png(w = 60, h = 16, seed = 3): string {
 }
 
 async function main() {
+  const PROPS_ON = (await import("../lib/soon")).proposalsOn();
   const T = await import("../lib/table");
   const PS = await import("../lib/proposals/store");
   const DS = await import("../lib/documents/store");
@@ -311,7 +312,10 @@ async function main() {
   check("the connector: draft_proposal_from_call with a granola_note_id reads the call through Merlin's Granola connection", viaTool.saved === true && viaTool.transcript_kept === false && (await PS.getProposal(JOR, String(viaTool.proposal_id), BASE)).signer?.email === "dana@cedarpine.example", viaTool);
   check("  Close only: a Free member's note id is refused", /Ultra/.test((await refused(MG.granolaForDraft("mem_fre", NOTE))) ?? "") && /Ultra/.test((await refused(MP.draftFromCall(fctx, { granola_note_id: NOTE }))) ?? ""));
   const toolsOn = Object.keys((MSV.makeServer(jctx) as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
-  check("  the connector's tools with Granola on: C1's three, C4's one, and the rest", ["draft_proposal_from_call", "change_proposal", "send_document_for_signature", "list_granola_calls", "create_or_update_proposal", "send_proposal_for_signature"].every((t) => toolsOn.includes(t)) && toolsOn.length === 38, toolsOn.length); // set_up_my_merlin (owner, 2026-12-03), the three Evidence Bank tools (lib/mcp/evidence.ts) too, and the four bundled jobs (lib/mcp/jobs.ts). ways_in now registers with ways in on (RN_PATHS), not only with Google
+  // While Proposals is coming soon (RN_PROPOSALS unset, production's default) the seven builder tools are not registered (lib/mcp/server.ts); the contract's send and the Granola list stay.
+  const builderTools = ["draft_proposal_from_call", "change_proposal", "create_or_update_proposal", "send_proposal_for_signature", "get_proposal", "get_proposal_kit", "list_proposal_templates"];
+  if (PROPS_ON) check("  the connector's tools with Granola on: C1's three, C4's one, and the rest", ["draft_proposal_from_call", "change_proposal", "send_document_for_signature", "list_granola_calls", "create_or_update_proposal", "send_proposal_for_signature"].every((t) => toolsOn.includes(t)) && toolsOn.length === 38, toolsOn.length);
+  else check("  the connector's tools with Granola on, Proposals coming soon: the contract's send and list_granola_calls, no builder tool, the rest", ["send_document_for_signature", "list_granola_calls"].every((t) => toolsOn.includes(t)) && builderTools.every((t) => !toolsOn.includes(t)) && toolsOn.length === 38 - builderTools.length, toolsOn.length); // set_up_my_merlin (owner, 2026-12-03), the three Evidence Bank tools (lib/mcp/evidence.ts) too, and the four bundled jobs (lib/mcp/jobs.ts). ways_in now registers with ways in on (RN_PATHS), not only with Google
   for (const k of ["RN_AI_DRAFTS", "ANTHROPIC_API_KEY", "RN_AI_MODEL", "RN_AI_TEST_BASE_URL"]) delete process.env[k];
 
   /* ================= 2. tracking on the client's page ================= */
@@ -508,7 +512,10 @@ async function main() {
   const yes = await MP.sendForSignature(jctx, { proposal_id: madeP.id, signer_name: "Dana Whitfield", signer_email: "dana@quillstone.example", my_signature: "after", link_days: 90, confirm: true });
   const sentP = await PS.getProposal(JOR, madeP.id, BASE);
   check("  with confirm: sent, the link 90 days, the member countersigns after", yes.confirmed === true && yes.link === "Works for 90 days" && sentP.send?.memberMode === "after" && Math.round((Date.parse(sentP.send.expiresAt!) - Date.now()) / DAY) === 90, [yes, sentP.send?.expiresAt]);
-  check("the instructions and the tools say so", /pass pricing there instead of one price/.test(MSV.INSTRUCTIONS) && /link_days: 14, 30, 60 or 90, or 0 for no end date/.test(MSV.INSTRUCTIONS) && /list_granola_calls is among your tools/.test(MSV.INSTRUCTIONS) && /granola_note_id/.test(MSV.INSTRUCTIONS));
+  // The builder's instructions as they read once Proposals is on; while it is coming soon the connector says so instead (lib/mcp/server.ts instructionsFor).
+  const openWords = MSV.instructionsFor(false);
+  check("the instructions and the tools say so", /pass pricing there instead of one price/.test(openWords) && /link_days: 14, 30, 60 or 90, or 0 for no end date/.test(openWords) && /list_granola_calls is among your tools/.test(openWords) && /granola_note_id/.test(openWords) && MSV.INSTRUCTIONS === MSV.instructionsFor(!PROPS_ON));
+  if (!PROPS_ON) check("  Proposals coming soon: the instructions say so, and lead to no builder tool", /Proposals are coming soon on Merlin/.test(MSV.INSTRUCTIONS) && !/create_or_update_proposal|draft_proposal_from_call|granola_note_id/.test(MSV.INSTRUCTIONS));
 
   /* ================= 8. the member's saved signature on a contract they sign last ================= */
   console.log("\n8. the saved signature in the contracts flow");

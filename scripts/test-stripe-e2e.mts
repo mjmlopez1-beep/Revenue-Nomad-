@@ -306,6 +306,28 @@ async function fakeRun() {
   eq("Pro, yearly, to the year's end, this month's credits now", [pyA.plan?.name, pyA.plan?.interval, near(pyA.plan!.proUntil, yEnd), pyA.credits - py0], ["pro", "year", true, R.PRO_CREDITS]);
   check("a yearly plan's later months grant again, once each (dueGrantRef by month)", R.dueGrantRef(await recOf("m_py"), Date.now() + 40 * DAY) === "plan.in_py1.1" && R.dueGrantRef(await recOf("m_py"), Date.now() + 70 * DAY) === "plan.in_py1.2");
 
+  /* ---------- Ultra and the proposal pack while they are coming soon ---------- */
+  // As the server's flags have them (lib/soon.ts): off, as production runs, nothing here can be bought. Checked first, then
+  // the Ultra and pack sections below run as built (RN_ULTRA and RN_PROPOSALS on) and the flags are put back after them.
+  const So = await import("../lib/soon.ts");
+  const flagsWere = { u: process.env.RN_ULTRA, p: process.env.RN_PROPOSALS, h: process.env.RN_CLOSE_HIDDEN };
+  if (So.closeHiddenOn()) {
+    console.log("\nUltra coming soon (RN_ULTRA off, as production runs)");
+    const before = reqs.length;
+    const no = await billing("m_cm", { op: "checkout", interval: "month", tier: "close" });
+    check("Checkout for Ultra is refused, pointing to Pro, and nothing reaches Stripe", no.status === 400 && /Ultra is coming soon/.test(no.error ?? "") && /Pro has everything/.test(no.error ?? "") && !reqs.slice(before).some((r) => r.path === "/v1/checkout/sessions"), no);
+    const noY = await billing("m_cy", { op: "checkout", interval: "year", tier: "close" });
+    check("yearly too", noY.status === 400 && /Ultra is coming soon/.test(noY.error ?? ""), noY);
+  }
+  if (So.soonList().includes("proposals")) {
+    console.log("\nProposals coming soon (RN_PROPOSALS off, as production runs)");
+    const no = await billing("m_cm", { op: "aipack" });
+    check("the proposal pack isn't sold, said plainly", no.status === 400 && /Proposals are coming soon/.test(no.error ?? ""), no);
+  }
+  process.env.RN_ULTRA = "on";
+  process.env.RN_PROPOSALS = "on";
+  delete process.env.RN_CLOSE_HIDDEN;
+
   /* ---------- Close monthly, then the proposal pack ---------- */
   console.log("\nClose monthly, then the proposal pack (10 more proposals for $15)");
   const noPack = await billing("m_cm", { op: "aipack" });
@@ -360,6 +382,12 @@ async function fakeRun() {
   }
 
   /* ---------- the top-up ---------- */
+  // The flags back as the server has them.
+  for (const [k, v] of [["RN_ULTRA", flagsWere.u], ["RN_PROPOSALS", flagsWere.p], ["RN_CLOSE_HIDDEN", flagsWere.h]] as const) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+
   console.log("\nThe top-up");
   const tp = await billing("m_tu", { op: "topup" });
   const tf = lastSession();

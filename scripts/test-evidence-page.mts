@@ -122,7 +122,10 @@ async function main() {
   check("Close only: with billing off (no plan) nothing is gated", M.evidenceOpen(null) && M.evidenceOpen(undefined));
   const U = await import("../app/post/evidence/Upgrade");
   const up = renderToStaticMarkup(h(U.EvidenceUpgrade, { tier: "pro" }));
-  check("the upgrade screen says what Evidence Bank does and offers the Ultra plan", up.includes("Evidence Bank is part of Ultra") && up.includes("See the Ultra plan") && up.includes("Private by default") && up.includes("Built from your seats") && up.includes("You are on Pro"), up);
+  // While Ultra is coming soon (lib/soon.ts, production's default) Evidence Bank is on Pro: the screen offers Pro, and only Free reaches it.
+  const evHidden = (await import("../lib/soon")).planShow().closeHidden;
+  const evTop = evHidden ? "Pro" : "Ultra";
+  check(`the upgrade screen says what Evidence Bank does and offers the ${evTop} plan`, up.includes(`Evidence Bank is part of ${evTop}`) && up.includes(`See the ${evTop} plan`) && up.includes("Private by default") && up.includes("Built from your seats") && up.includes(evHidden ? "You are on Free" : "You are on Pro") && (!evHidden || !/Ultra/.test(up)), up);
   check("the upgrade screen shows no case study and no client", !/Northwind|data-case/.test(up));
   const ev = src("app/post/evidence/Evidence.tsx");
   check("the page draws the upgrade screen, and nothing else, without Close", /if \(!open\)\s*return \(\s*<>\s*\{header\}\s*<EvidenceUpgrade/.test(ev) && ev.indexOf("evidenceOpen(c.me.plan)") > 0 && ev.indexOf("<Bank />") > ev.indexOf("<EvidenceUpgrade"));

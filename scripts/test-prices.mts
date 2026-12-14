@@ -263,7 +263,10 @@ async function main() {
     const qOff = q({});
     const qOn = q({ workflows: true, google: true });
     check("Questions: workflows and Google are asked only when on", !qOff.has("What are workflows?") && !qOff.has("What does Merlin do with my Google account?") && qOn.has("What are workflows?") && qOn.has("What does Merlin do with my Google account?"));
-    check("Questions: workflows say Beta, drafts only, and the plan gates", /in Beta/.test(qOn.get("What are workflows?")!) && /Nothing is ever sent for you/.test(qOn.get("What are workflows?")!) && /Free has 1 workflow with the free steps, Pro up to 10 with the steps that cost credits, and Ultra up to 25/.test(qOn.get("What are workflows?")!));
+    // The gates as the server runs them (lib/soon.ts): while Ultra isn't on sale Pro has Ultra's workflow limit (planFor), so the answer names Free and Pro only.
+    const ultraSold = !(await import("../lib/soon")).closeHiddenOn();
+    const wfSay = ultraSold ? /Free has 1 workflow with the free steps, Pro up to 10 with the steps that cost credits, and Ultra up to 25/ : /Free has 1 workflow with the free steps, and Pro up to 25 with the steps that cost credits/;
+    check(`Questions: workflows say Beta, drafts only, and the plan gates (${ultraSold ? "Free, Pro and Ultra" : "Free and Pro, with Ultra coming soon"})`, /in Beta/.test(qOn.get("What are workflows?")!) && /Nothing is ever sent for you/.test(qOn.get("What are workflows?")!) && wfSay.test(qOn.get("What are workflows?")!) && (ultraSold || !/Ultra/.test(qOn.get("What are workflows?")!)), qOn.get("What are workflows?"));
     check("Questions: Google is private, never shown to another member, never an email's text", /never shown to another member or an admin/.test(qOn.get("What does Merlin do with my Google account?")!) && /never its subject or text/.test(qOn.get("What does Merlin do with my Google account?")!));
     check("Questions: a warm way in names Google only when on", !/Google/.test(qOff.get("How does Merlin find a warm way in?")!) && /or Google/.test(qOn.get("How does Merlin find a warm way in?")!) && /connections file/.test(qOff.get("How does Merlin find a warm way in?")!));
     check("Questions: alerts, lookalikes, Agent access and Evidence Bank are asked", ["How do alerts work?", "What are lookalikes?", "Can I use Merlin from Claude or another assistant?", "What is the Evidence Bank?"].every((k) => qOff.has(k)));
@@ -286,8 +289,17 @@ async function main() {
     check("with workflows on the last panel is Workflows, with Beta, and only then", on.at(-1)!.label === "Workflows" && on.at(-1)!.beta === true && !off.some((f) => f.beta) && !/workflow/i.test(say(off)));
     check("the first three panels are the same either way", JSON.stringify(on.slice(0, 3).map((f) => [f.label, f.head, f.body])) === JSON.stringify(off.slice(0, 3).map((f) => [f.label, f.head, f.body])));
     const close = off.find((f) => f.key === "close")!;
-    check("Close it: send the proposal, get it signed", close.head.join("") === "Send the proposal, get it signed" && close.tone === "deep");
-    check("Close it names Pipeline, a proposal from your call, e-signature, opens, Evidence Bank and the Ultra plan", ["Pipeline", "proposal from your call", "e-signature", "when they open it", "Evidence Bank", "Ultra plan"].every((w) => close.body.includes(w)), close.body);
+    // As the server's switches have it (lib/soon.ts): Proposals open or "Coming soon" (RN_PROPOSALS), Ultra on sale or not (RN_ULTRA).
+    const So0 = await import("../lib/soon");
+    const propsOpen = !So0.soonList().includes("proposals");
+    const plan = So0.closeHiddenOn() ? "On Pro" : "Ultra plan";
+    if (propsOpen) {
+      check("Close it: send the proposal, get it signed", close.head.join("") === "Send the proposal, get it signed" && close.tone === "deep");
+      check(`Close it names Pipeline, a proposal from your call, e-signature, opens, Evidence Bank and the plan (${plan})`, ["Pipeline", "proposal from your call", "e-signature", "when they open it", "Evidence Bank", plan].every((w) => close.body.includes(w)), close.body);
+    } else {
+      check("Proposals coming soon: Close it is send the contract, get it signed", close.head.join("") === "Send the contract, get it signed" && close.tone === "deep", close.head);
+      check(`Close it names Pipeline, your own contract, e-signature, opens and the plan (${plan}), and says Proposals are coming soon`, ["Pipeline", "your own contract", "e-signature", "when they open it", plan, "Proposals drafted from your call", "coming soon"].every((w) => close.body.includes(w)) && !/Merlin drafts the proposal/.test(close.body), close.body);
+    }
     const wf = on.at(-1)!.body;
     check("Workflows (the owner's words): funding, leadership changes and new roles trigger the next steps; research the company, find the right contact, draft outreach; credits before it runs; outreach waits as a draft", ["funding rounds", "leadership changes", "new roles", "research the company", "find the right contact", "draft outreach", "credits before it runs", "waits as a draft"].every((w) => wf.includes(w)), wf);
     check("what the old table alone said is still on the page: Lookalikes and Hiring now in a panel, Agent access in the Alerts panel and the questions", /Lookalikes/.test(off[0].body) && /Hiring now/.test(off[0].body) && /your own assistant, such as Claude/.test(off.at(-1)!.body) && faqItems(25, true, false, {}).some(([q]) => /Claude or another assistant/.test(q)));
@@ -302,7 +314,9 @@ async function main() {
   const R = await import("../lib/billing/rules");
   const CP = await import("../lib/billing/compare");
   check("the third plan is Ultra, its prices unchanged", R.TIER_NAME.close === "Ultra" && R.TIER_NAME.pro === "Pro" && CP.PLANS.map((p) => p.name).join(",") === "Free,Pro,Ultra" && R.PRICES.month === 59 && R.PRICES.year === 590 && R.PRICES.closeMonth === 79 && R.PRICES.closeYear === 790);
-  check("the trial is the Ultra trial, in one constant", R.TRIAL_NAME === "Ultra trial" && R.TRIAL_LABEL === `${R.TRIAL_DAYS}-day Ultra trial` && R.keepWords("close") === "Keep Ultra" && R.keepWords("pro") === "Choose Pro");
+  // The trial is named after the top plan on sale (lib/soon.ts closeHiddenOn): the Ultra trial, or the Pro trial while Ultra is coming soon.
+  const trialOf = (await import("../lib/soon")).closeHiddenOn() ? "Pro trial" : "Ultra trial";
+  check(`the trial is the ${trialOf}, in one constant`, R.TRIAL_NAME === trialOf && R.TRIAL_LABEL === `${R.TRIAL_DAYS}-day ${trialOf}` && R.keepWords("close") === "Keep Ultra" && R.keepWords("pro") === "Choose Pro", R.TRIAL_LABEL);
   check(
     "what Pro leaves out is each a row where Close does more than Pro",
     CP.PRO_LEAVES_OUT.join("|") === "Sending for signature|Your own templates|Merlin drafting|The pipeline moving to Won when they sign" &&

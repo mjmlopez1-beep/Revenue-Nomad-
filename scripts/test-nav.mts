@@ -183,7 +183,9 @@ async function main() {
   check("no Plan and billing while billing is off", !member.some((it) => it.key === "billing"));
   check("no Your network while it is off", !member.some((it) => it.key === "network"));
   check("an admin gets Pilot metrics, in the foot", all.find((it) => it.key === "metrics")?.group === "foot");
-  check("the plan's line: the trial's days left", nm.planLine(trial) === "Ultra trial · 9 days left" && nm.planLine({ ...trial, trialEndsAt: null, trialDaysLeft: 1 }) === "Ultra trial · last day" && nm.planLine({ ...trial, name: "pro" }) === "Pro" && nm.planLine(undefined) === null);
+  // The trial is named after the top plan on sale (lib/billing/rules.ts TRIAL_NAME): Pro while Ultra is coming soon, production's default.
+  const trialName = (await import("../lib/soon")).planShow().closeHidden ? "Pro trial" : "Ultra trial";
+  check(`the plan's line: the trial's days left (${trialName})`, nm.planLine(trial) === `${trialName} · 9 days left` && nm.planLine({ ...trial, trialEndsAt: null, trialDaysLeft: 1 }) === `${trialName} · last day` && nm.planLine({ ...trial, name: "pro" }) === "Pro" && nm.planLine(undefined) === null);
 
   // Exactly one item on, the right one.
   const on = (x: Partial<NavInput>) => nm.navItems(input({ admin: true, plan: trial, network: true, ...x })).filter((it) => it.current).map((it) => it.key);
