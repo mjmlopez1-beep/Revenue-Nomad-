@@ -199,7 +199,7 @@ async function main() {
   check("e-signature stays, as Contracts, on Ultra", row("Contracts and e-signature")?.[3] === "Send your own contracts for e-signature, unlimited" && row("Drop in a contract, fields placed for you")?.[3] !== "Coming soon");
   check("no row sells a proposal or a case any more", soonRows.every((r) => r.slice(1).every((c) => c === "Coming soon" || !/proposal|Evidence Bank/i.test(c))), soonRows.filter((r) => r.slice(1).some((c) => c !== "Coming soon" && /proposal|Evidence Bank/i.test(c))));
   const closeCard = C.plansShown().find((p) => p.key === "close")!;
-  check("the Ultra card reads as contracts, with Proposals and Evidence Bank coming soon", /own contracts/.test(closeCard.line) && /Proposals and Evidence Bank are coming soon/.test(closeCard.line), closeCard.line);
+  check("the Ultra card reads as contracts, with Evidence Bank coming soon and Proposals never teased", /own contracts/.test(closeCard.line) && /Evidence Bank is coming soon/.test(closeCard.line) && !/Proposals/.test(closeCard.line), closeCard.line);
   check("what Pro leaves out names contracts, not proposals", C.proLeavesOut().every((x) => !/proposal|template|drafting/i.test(x)));
   check("Pro's story: Ultra adds the contract", R.proStory() === R.PRO_STORY_SOON);
   R.showPlans({ closeHidden: true, soon: ["proposals", "evidence"] });

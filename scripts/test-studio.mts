@@ -353,9 +353,9 @@ console.log("Loading shell");
   // Owner audit 2026-12-03: the loading frame matches the app it opens. The look before the new design keeps the lockup on
   // the light sidebar; the new design (Me.ui3) draws its dark sidebar with the mark it shows (app/ui/BrandMark.tsx NavMark).
   check("the member's shell: the sidebar with the lockup, the white top bar with it under 1024px", skel.includes(': <Logo height={30} label={null} />') && skel.includes('<span className="sk-top-logo">{u3 ? mark(24) : <Logo height={30} />}</span>') && /\.sk-top\{height:56px;[^}]*background:var\(--surface\);border-bottom:1px solid var\(--line\)\}/.test(root));
-  check("owner audit 2026-12-03: the new design's shell is its dark sidebar with its own mark, never the old lockup", /<NavMark skin=\{u3 === "u3s"\}/.test(skel) && /\.sk-u3 \.sk-rail\{[^}]*background:#0f3a2f\}/.test(root) && /\.sk-u3s \.sk-rail\{background:#0b1d18\}/.test(root));
+  check("owner audit 2026-12-03: the new design's shell is its dark sidebar with its own mark, never the old lockup", /<NavMark height=\{h\} \/>/.test(skel) && /\.sk-u3 \.sk-rail\{[^}]*background:#0b1d18\}/.test(root));
   check("nothing in the member's shell is pine (no pine bar to flash)", !/\.sk-(bar|top|rail)[^{]*\{[^}]*var\(--pine\)/.test(root));
-  check("the visitor's shell: the landing's own dark bar with the new mark, never the old lockup", skel.includes("<NavMark skin height={30} />") && !skel.includes('<Logo tone="white" height={54} />') && root.includes(".sk-lpbar{height:64px;background:#0b1d18}"));
+  check("the visitor's shell: the landing's own dark bar with the new mark, never the old lockup", skel.includes("<NavMark height={30} />") && !skel.includes('<Logo tone="white" height={54} />') && root.includes(".sk-lpbar{height:64px;background:#0b1d18}"));
   // Phase 2: a 429 keeps the app's shell and says Merlin is busy, with one Try now, and tries again by itself.
   // Owner audit 2026-12-03: the frame is told the look the server expects (look={look}), so it can draw the new design.
   check("did not load and too many requests use the error page's shape, in the member's shell", root.includes("<Skeleton member={member} look={look} where={where} problem={loadProblem(failed, load)} />") && /if \(f\.status === 429\)[\s\S]{0,120}<Problem title=\{BUSY_TITLE\} onRetry=\{retry\} retryLabel="Try now" reload=\{false\}>/.test(root) && !root.includes("Too many requests at once"));
@@ -366,7 +366,8 @@ console.log("Loading shell");
   check("the 404's pine bar has the white lockup", nf.includes('<Logo tone="white" height={30} />'));
   if (process.env.BASE) {
     const page = await fetch(`${process.env.BASE}/`).then((r) => r.text());
-    check("served: the page's first HTML is the shell with the new mark in it, never the old lockup", page.includes('class="sk sk-lp"') && /class="sk-lpbar"[\s\S]{0,400}\/brand\/skin\/mark-on-dark\.svg/.test(page) && !/class="sk-lpbar"[\s\S]{0,400}viewBox="0 0 811 240"/.test(page), page.slice(0, 300));
+    // The brand is the only look, so a visitor's first HTML is the landing page itself (lib/rootStart.ts), its header with the new mark.
+    check("served: the page's first HTML is the landing page with the new mark in its header, never the old lockup", /class="mk-header"[\s\S]{0,600}\/brand\/skin\/mark-on-dark\.svg/.test(page) && !/viewBox="0 0 811 240"/.test(page), page.slice(0, 300));
     check("served: the link preview in the page's metadata", /<meta property="og:image" content="[^"]*\/brand\/merlin-og-banner\.png"/.test(page));
     const og = await fetch(`${process.env.BASE}/brand/merlin-og-banner.png`);
     check("served: the link preview image", og.ok && og.headers.get("content-type") === "image/png");
