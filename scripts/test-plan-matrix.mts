@@ -236,8 +236,11 @@ async function main() {
     check("the trial gets no monthly credits (they come with each paid month)", !(await t.loadState()).ledger.some((l) => l.memberId === mid("trial") && l.reason === "plan"));
 
     // A paid month's 100 credits land on a visit, once.
+    // Both balances are read before any visit: the first visit also starts the hourly billing sweep, which grants every
+    // paid member's month in the background and could land before a later member's balance was read.
+    const paidBefore = { pro: (await view("pro")).credits, ultra: (await view("ultra")).credits };
     for (const k of ["pro", "ultra"] as const) {
-      const before = (await view(k)).credits;
+      const before = paidBefore[k];
       await t.billingVisit(tokOf(k));
       await t.billingVisit(tokOf(k));
       const after = (await view(k)).credits;
