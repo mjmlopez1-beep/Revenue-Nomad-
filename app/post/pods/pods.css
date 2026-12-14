@@ -161,7 +161,7 @@
 .pd-map-cn { font-size: 12px; font-weight: 600; color: var(--pd-ink2); background: rgba(255, 255, 255, .85); padding: 0 3px; border-radius: 4px; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .pd-map-co.big .pd-map-cn { font-size: 12px; color: var(--pd-ink); }
 /* On a phone only the companies 3 or more of you reach keep their name on the map; the lists below name the rest. */
-@media (max-width: 600px) { .pd-map-co:not(.big) .pd-map-cn { display: none; } .pd-map-m { font-size: 12px; } }
+@media (max-width: 600px) { .pd-map-cn { display: none; } .pd-map-m { font-size: 12px; } }
 .pd-add { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--pd-line); font-size: 14px; color: var(--pd-muted); }
 .pd-add b { font-size: 28px; color: var(--pd-ink); margin-right: 4px; }
 .pd-add.big b { font-size: 40px; }
