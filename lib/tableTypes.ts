@@ -170,7 +170,7 @@ export interface EngagementRec {
    * sent it (one record per member and seat). Left out on every other seat, and on a server
    * without the seed key (no claim links).
    */
-  invite?: { path: string; at?: string };
+  invite?: { path: string; at?: string; n?: number; connected?: true };
   /** A seat holder on Merlin whose name the viewer sees here: their picture (lib/pictureCore.ts). Left out otherwise. */
   holderPic?: Pic;
   /**
@@ -1838,7 +1838,11 @@ export interface SeatTags {
 }
 export type FractionalSeat = { id: string; co: string; now: boolean; tags?: undefined } | { id?: undefined; co?: undefined; now: boolean; tags: SeatTags };
 /** The same record with every seat's ids: on the server only (lib/fractionals.ts fractionalRecords), never sent. */
-export type FractionalRecFull = Omit<FractionalRec, "seats"> & { seats: { id: string; co: string; now: boolean }[] };
+export type FractionalRecFull = Omit<FractionalRec, "seats"> & {
+  seats: { id: string; co: string; now: boolean }[];
+  /** Server only (lib/peers.ts inviteSeat): the seat and link peer search's team-up and referral invites use. */
+  team?: { path: string; seat: string };
+};
 
 export interface FractionalRec {
   /** The record's public id (an HMAC). */
@@ -1885,8 +1889,15 @@ export interface FractionalRec {
   /** Members: their public member id (Message), and the conversation already open with them. */
   memberId?: string;
   conversationId?: string;
-  /** Not on Merlin yet, and the viewer can invite them: a seat's claim link with the viewer's invite code, the seat it is for, and when they marked it sent. */
-  invite?: { path: string; seat: string; at?: string };
+  /**
+   * Connect (lib/connectCore.ts): not on Merlin yet and the viewer may connect with them. The join link with the viewer's
+   * invite code, the seat it is for, the viewer's last send and how many (connectStage reads them), and `connected` once
+   * they joined through the viewer's link.
+   */
+  /** `seat`: only for a seat at a company the viewer sees (a locked company's seat id never goes out). */
+  invite?: { path: string; seat?: string; at?: string; n?: number; connected?: true };
+  /** A member on Merlin the viewer is connected with (lib/paths/links.ts linksOf): their card reads "Connected". */
+  connected?: true;
   /**
    * They hold or held seats at companies in the viewer's Crystal Ball (any day it keeps): how many
    * companies ("Serves 2 companies in your Crystal Ball"), whether one of those seats is current,

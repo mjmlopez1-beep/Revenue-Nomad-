@@ -130,6 +130,7 @@ const REGISTERED: [string, string, string][] = [
   ["CIRCLE_POSTS_DAILY", "lib/peersCore.ts", "Circle posts a day (refused in words, test-peers)."],
   ["SECTION_MAX", "lib/peersCore.ts", "Rows a peers section shows."],
   ["INVITE_DAILY", "lib/peersCore.ts", "Invites recorded a day (refused in words, test-peers)."],
+  ["CONNECT_MAX", "lib/connectCore.ts", "Connect sends from one member to one person, ever (explained in words: \"You've sent 3. Merlin won't send more.\", test-connect)."],
   ["UNLOCK_QUOTE_MAX", "lib/unlockBatch.ts", "Items one bulk quote reads."],
   ["MOVES_MAX", "lib/moves.ts", "Today's moves shown."],
   ["MAX_PAGES", "lib/websites/find.ts", "Pages read finding a website."],

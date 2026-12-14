@@ -49,7 +49,11 @@ export function linksOf(seed: Seed, s: State, me: Pick<Member, "id">): Links {
     if (!had || since < had.since) out.set(id, { why: had && since >= had.since ? had.why : why, since });
   };
   for (const p of s.grow?.pairs ?? []) if (p.a === me.id || p.b === me.id) put(p.a === me.id ? p.b : p.a, "mutual", p.at);
-  for (const i of s.grow?.invites ?? []) if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
+  for (const i of s.grow?.invites ?? []) {
+    if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
+    // Connect (lib/connectCore.ts): the person who joined through it is connected with the member too, both ways.
+    else if (i.collab && i.joined === me.id) put(i.by, "invited", i.joinedAt ?? i.at);
+  }
   for (const i of s.peers?.invites ?? []) if (i.by === me.id && i.joined) put(i.joined, "invited", i.joinedAt ?? i.at);
   for (const m of s.members) if (m.referredBy === me.id) put(m.id, "invited", m.at);
   for (const q of s.peers?.passes ?? []) if (q.by === me.id || q.to === me.id) put(q.by === me.id ? q.to : q.by, "partner", q.at);

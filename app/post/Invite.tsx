@@ -6,7 +6,7 @@
  *  - InvitePanel, "Invite a fractional": a message written for the member's function with their
  *    invite link in it. Share it on a phone, Email it, or Copy message. The zero-credits wall opens
  *    it in place, and Get started and the account menu open it in a sheet.
- *  - InviteConnect, now Invite to collaborate (app/post/CollabInvite.tsx) on a seat holder who isn't on Merlin.
+ *  - InviteConnect, now Connect (app/post/ConnectInvite.tsx) on a seat holder who isn't on Merlin.
  *    The older note below (InviteSheet) is kept for reference only: a note to them
  *    (their first name, the seat, the member's function and kind of clients, lib/partners.ts) ending
  *    in the seat's claim link with the member's invite code. Copy message, Find them on LinkedIn
@@ -15,7 +15,7 @@
  *    is recorded (one per member and seat, "Invited Nov 18"), with the note as the member left it:
  *    it is the first message of the conversation that opens when they claim the seat.
  */
-import { CollabButton } from "./CollabInvite";
+import { ConnectInvite } from "./ConnectInvite";
 import { shown } from "./model";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EngagementRec } from "@/lib/tableTypes";
@@ -153,8 +153,8 @@ export function InvitePanel({ fn, code, onSent }: { fn: string | null; code: str
 export function InviteConnect({ e, name }: { e: EngagementRec; name: string; company?: string; emailTo?: string | null }) {
   const ui = useUi();
   if (!e.invite) return null;
-  // Invite to collaborate (app/post/CollabInvite.tsx): the seat's holder, found by the seat. "Invited <date>" once sent.
-  return <CollabButton p={{ who: `s:${e.id}`, name, fn: shown(e.cells.function) ?? null, path: e.invite.path, at: e.invite.at }} me={ui.me.name} />;
+  // Connect (app/post/ConnectInvite.tsx): the seat's holder, found by the seat. "Connection pending" once sent, "Connected" once they join.
+  return <ConnectInvite p={{ who: `s:${e.id}`, name, fn: shown(e.cells.function) ?? null, path: e.invite.path, at: e.invite.at, n: e.invite.n, connected: e.invite.connected }} me={ui.me.name} />;
 }
 
 function InviteSheet({

@@ -30,7 +30,6 @@ import { initials } from "./initials";
 import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
 import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
-import { nameMayShow, type PersonPlace } from "./california";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
 import { fractionalRecords } from "./fractionals";
 import { directoryCount } from "@/app/post/fractionalsModel";
@@ -45,6 +44,7 @@ import { settingsLink } from "./messages";
 import { STAGE_WORDS, emptyPipeline, entryAt, isOpen, openEntry, openLead } from "./pipeline";
 import type { StoredConversation } from "./messageState";
 import { isTestRecordName } from "./scan/clean";
+import { starterPersonId } from "./starter/types";
 import type { Action, ActionResult, FractionalRecFull as FractionalRec } from "./tableTypes";
 import {
   CIRCLE_MAX, DECLINE_WHYS, DECLINE_WORDS, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
@@ -196,6 +196,14 @@ const openRolesAt = (x: Ctx, companyId: string) => [...x.g.engagements.values()]
 const linkShut = (x: Ctx, companyId: string) => x.hiddenCo(companyId) && !(T.accessFor(x.s, x.me.id, x.nowMs) === "trial" && T.trialOpensLeft(x.s, x.me.id, x.nowMs) > 0);
 
 /** A peer card. `rec`: their directory record as the viewer may see it, when they have one. */
+/** A Connect as it goes out: without the seat's id when the viewer doesn't see that seat's company (owner decision 2026-12-10). */
+function wireInvite(x: Ctx, inv: NonNullable<FractionalRec["invite"]>): NonNullable<FractionalRec["invite"]> {
+  const e = inv.seat ? x.g.engagements.get(x.pubSeat.get(inv.seat) ?? "") : undefined;
+  if (e && !x.hiddenCo(e.companyId)) return inv;
+  const { seat: _seat, ...rest } = inv;
+  return rest;
+}
+
 function peerCard(x: Ctx, memberId: string | null, rec: FractionalRec | undefined, known?: { name: string; from: KnownFrom[]; why: string }): PeerRec {
   const name = memberId ? x.nameOf(memberId) : known?.name ?? rec?.name ?? "A fractional";
   const fn = memberId ? x.fnOfMember(memberId) ?? rec?.fn ?? null : rec?.fn ?? null;
@@ -239,7 +247,8 @@ function peerCard(x: Ctx, memberId: string | null, rec: FractionalRec | undefine
     if (toThem || fromThem) card.passed = { toThem, fromThem };
     const teams = x.p.teams.filter((t) => t.status === "active" && ((t.by === x.me.id && t.with === memberId) || (t.with === x.me.id && t.by === memberId))).map((t) => t.id);
     if (teams.length) card.teams = teams;
-  } else if (rec?.invite) card.invite = rec.invite;
+    if (rec?.connected) card.connected = true;
+  } else if (rec?.invite) card.invite = wireInvite(x, rec.invite);
   return card;
 }
 
@@ -641,16 +650,16 @@ const fnScore = (fn: string | null, title: string, q: string) => {
  *  - every seat of theirs is in the United States (someone outside it is never shown);
  *  - the name doesn't read as a test account's.
  */
-function inviteSeat(x: Ctx, rec: FractionalRec): { seatId: string; name: string } | null {
-  if (rec.onMerlin || rec.you || rec.locked || !rec.name || !rec.invite) return null;
-  const seatId = x.pubSeat.get(rec.invite.seat);
+function inviteSeat(x: Ctx, rec: FractionalRec, connect = false): { seatId: string; name: string } | null {
+  // The rules were read for the record already (lib/fractionals.ts recordsFor, lib/table.ts connectOk): `invite` (Connect)
+  // and `team` (team-up and referral) are there only when the viewer may invite them that way.
+  const src = connect ? rec.invite : rec.team;
+  if (rec.onMerlin || rec.you || rec.locked || !rec.name || !src) return null;
+  const seatId = src.seat ? x.pubSeat.get(src.seat) : undefined;
   const e = seatId ? x.g.engagements.get(seatId) : undefined;
-  if (!e || x.hiddenCo(e.companyId)) return null;
-  if (x.s.names?.removed?.[e.id]) return null;
-  const op = T.valueOf(e, x.s, "operator");
-  if (!op || op.status !== "live" || !nameMayShow(op as PersonPlace)) return null;
-  const us = (coPub: string) => T.geoOf(x.g.companies.get(x.pubCompany.get(coPub) ?? ""), x.s).country === "United States";
-  if (!us(T.pubId(e.companyId)) || !rec.seats.every((st) => us(st.co))) return null;
+  if (!e || x.s.names?.removed?.[e.id]) return null;
+  // A team-up or referral names the company: only one the viewer sees.
+  if (!connect && x.hiddenCo(e.companyId)) return null;
   if (looksLikeTestAccount({ name: rec.name })) return null;
   return { seatId: e.id, name: rec.name };
 }
@@ -726,6 +735,7 @@ function findOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: s
       best,
       onMerlin: false,
       ...(invited ? { invited: true } : {}),
+      ...(rec.invite ? { connect: wireInvite(x, rec.invite) } : {}),
       score: (best ? 100 : 0) + match * 10,
     });
   }
@@ -743,13 +753,13 @@ export async function peerFind(token: string | null, companyPub: string, q: stri
 }
 
 /** The fractional a result's id names ("r:<record id>"), as the viewer may invite them, or null. */
-function inviteeOf(seed: Seed, s: State, x: Ctx, whoRaw: unknown, nowMs: number) {
+function inviteeOf(seed: Seed, s: State, x: Ctx, whoRaw: unknown, nowMs: number, connect = false) {
   const who = String(whoRaw ?? "");
   // "r:<record id>" (a fractional's card), or "s:<seat id>" (a seat holder's row on a company): the same person's record.
   if (!who.startsWith("r:") && !who.startsWith("s:")) return null;
   const id = who.slice(2);
-  const rec = fractionalRecords(seed, s, x.me, nowMs).find((r) => (who.startsWith("r:") ? r.id === id : r.invite?.seat === id || r.seats.some((st) => st.id === id)));
-  const ok = rec ? inviteSeat(x, rec) : null;
+  const rec = fractionalRecords(seed, s, x.me, nowMs).find((r) => (who.startsWith("r:") ? r.id === id : (!!r.invite?.seat && r.invite.seat === id) || r.seats.some((st) => st.id === id)));
+  const ok = rec ? inviteSeat(x, rec, connect) : null;
   return rec && ok ? { rec, ...ok } : null;
 }
 
@@ -758,7 +768,7 @@ function inviteeOf(seed: Seed, s: State, x: Ctx, whoRaw: unknown, nowMs: number)
  * (Google or LinkedIn, matched to this fractional as Fractionals you already know matches it), or a
  * person on file at the seat's company by the same name whose email or LinkedIn the viewer unlocked.
  */
-function reachOf(seed: Seed, s: State, x: Ctx, rid: string, seatId: string, name: string, nowMs: number): { to: string | null; profile: string | null } {
+function reachOf(seed: Seed, s: State, x: Ctx, rid: string, seatId: string, name: string, nowMs: number): { to: string | null; profile: string | null; mine: boolean } {
   let to: string | null = null;
   let profile: string | null = null;
   try {
@@ -777,6 +787,9 @@ function reachOf(seed: Seed, s: State, x: Ctx, rid: string, seatId: string, name
   } catch {
     /* their own contacts couldn't be read: no address from them */
   }
+  const okMail = (v: string | null) => !!v && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v);
+  // From the member's own contacts (Google contacts, Gmail's address headers, their own files).
+  const mine = okMail(to);
   const e = x.g.engagements.get(seatId);
   if (e && (!to || !profile)) {
     const key = normName(name);
@@ -790,7 +803,7 @@ function reachOf(seed: Seed, s: State, x: Ctx, rid: string, seatId: string, name
       profile ??= cell("linkedin");
     }
   }
-  return { to: to && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(to) ? to : null, profile: profile && /linkedin\.com\/in\//i.test(profile) ? profile : null };
+  return { to: to && okMail(to) ? to : null, profile: profile && /linkedin\.com\/in\//i.test(profile) ? profile : null, mine };
 }
 
 /** GET ?peers=invite&c=ID&who=r:…&for=team|refer[&role=ID]: what the invite step needs. Null when it can't be invited from here. */
@@ -811,7 +824,7 @@ export async function peerInviteTo(token: string | null, companyPub: string, who
     name: hit.name,
     first: firstOf(hit.name),
     company,
-    link: hit.rec.invite!.path,
+    link: hit.rec.team!.path,
     profile,
     to,
     intent,
@@ -876,7 +889,7 @@ export async function joinInviteTo(token: string | null, who: string, nowMs = Da
   const e = x.g.engagements.get(hit.seatId);
   const company = e ? x.companyName(e.companyId) : null;
   const { to, profile } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
-  return { id: who, name: hit.name, first: firstOf(hit.name), company, link: hit.rec.invite!.path, profile, to, note: joinNote(firstOf(hit.name), company, REFERRAL_BONUS) };
+  return { id: who, name: hit.name, first: firstOf(hit.name), company, link: hit.rec.team!.path, profile, to, note: joinNote(firstOf(hit.name), company, REFERRAL_BONUS) };
 }
 
 /**
@@ -890,14 +903,44 @@ export function inviteeFor(
   me: Member,
   who: string,
   nowMs: number,
-): { name: string; email: string | null; held: string | null; key: string; path: string; fn: string | null; seatCos: string[]; company: string | null } | null {
+): {
+  name: string;
+  email: string | null;
+  held: string | null;
+  /** Where `held` came from: the member's own contacts, or one Merlin holds (a fellow fractional's, Merlin's starter set, their own account). */
+  from: "contacts" | "held" | null;
+  key: string;
+  path: string;
+  fn: string | null;
+  seatCos: string[];
+  /** Every seat of theirs (internal ids), for the seat rows' Connect state. */
+  seats: string[];
+  seatId: string;
+  company: string | null;
+  invite: NonNullable<FractionalRec["invite"]>;
+} | null {
   const x = ctxOf(seed, s, me, nowMs);
-  const hit = inviteeOf(seed, s, x, who, nowMs);
+  const hit = inviteeOf(seed, s, x, who, nowMs, true);
   if (!hit) return null;
   const e = x.g.engagements.get(hit.seatId);
-  const { to } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
+  const { to, mine } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
   const seatCos = [...new Set(hit.rec.seats.map((st) => x.pubCompany.get(st.co)).filter((v): v is string => !!v))];
-  return { name: hit.name, email: to, held: to ?? heldEmail(s, x, hit.seatId, hit.name), key: `r:${hit.rec.id}`, path: hit.rec.invite!.path, fn: hit.rec.fn, seatCos, company: e ? x.companyName(e.companyId) : null };
+  const seats = hit.rec.seats.map((st) => x.pubSeat.get(st.id)).filter((v): v is string => !!v);
+  const held = to ?? heldEmail(s, x, hit.seatId, hit.name);
+  return {
+    name: hit.name,
+    email: to,
+    held,
+    from: !held ? null : to && mine ? "contacts" : "held",
+    key: `r:${hit.rec.id}`,
+    path: hit.rec.invite!.path,
+    fn: hit.rec.fn,
+    seatCos,
+    seats,
+    seatId: hit.seatId,
+    company: e && !x.hiddenCo(e.companyId) ? x.companyName(e.companyId) : null,
+    invite: hit.rec.invite!,
+  };
 }
 
 /**
@@ -912,6 +955,9 @@ function heldEmail(s: State, x: Ctx, seatId: string, name: string): string | nul
   const op = T.valueOf(e, s, "operator");
   const holder = op ? T.seatHolder(s, x.idx, e.id, op) : null;
   if (holder && ok(holder.email)) return ok(holder.email);
+  // Merlin's starter set: the fractional's own record on the seat (lib/starter/types.ts starterPersonId).
+  const starter = x.g.contacts.get(starterPersonId(e.id));
+  if (starter && ok(T.live(starter, s, "email"))) return ok(T.live(starter, s, "email"));
   const key = normName(name);
   for (const pn of x.g.contacts.values()) {
     if (pn.companyId !== e.companyId || normName(T.live(pn, s, "name") ?? "") !== key) continue;

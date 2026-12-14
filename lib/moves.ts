@@ -139,7 +139,7 @@ export type Way =
       name: string | null;
       /** A member on Merlin now (Message), or not yet with a claim link (Invite to connect). */
       member: boolean;
-      invite: { path: string; at?: string } | null;
+      invite: { path: string; at?: string; n?: number; connected?: true } | null;
       /** Their address, only when a person on file there has their name and the member unlocked the email. */
       email: string | null;
     }

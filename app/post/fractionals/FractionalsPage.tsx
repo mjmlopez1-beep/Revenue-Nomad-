@@ -26,7 +26,7 @@
  * never listed. Free on every plan; nothing here spends a credit but a locked company's own unlock, which
  * asks first (ui.unlock). No export.
  */
-import { CollabButton } from "../CollabInvite";
+import { ConnectInvite, ConnectedPill } from "../ConnectInvite";
 import { NotForMe } from "../NotForMe";
 import { Avatar } from "../../ui/Avatar";
 import { evidenceLine, evidencePlan } from "@/lib/billing/rules";
@@ -516,8 +516,9 @@ export function FractionalsPage() {
   ];
   const shown = rows.slice(0, n);
   const subOf = (r: FractionalRec) =>
-    // Not on Merlin: the row's own button is the invite (RowAction), so the line says so only where no invite can go.
-    !r.onMerlin ? (r.invite ? leadTitle(r) : "Not on Merlin") : r.memberId && muted.has(r.memberId) ? "Muted" : peerBy.get(keyOf(r))?.thread?.words ?? (r.name && /\.$/.test(r.name) ? "First name only for now" : "On Merlin");
+    // Not on Merlin: the row's own button is Connect (RowAction), and where nobody can connect with them the line is their
+    // title, a neutral fact. Never a "Not on Merlin" label.
+    !r.onMerlin ? (r.invite?.connected ? "Connected" : leadTitle(r)) : r.memberId && muted.has(r.memberId) ? "Muted" : r.connected ? "Connected" : peerBy.get(keyOf(r))?.thread?.words ?? (r.name && /\.$/.test(r.name) ? "First name only for now" : "On Merlin");
   const table = (
     <div className="wb-scroll fy-scroll">
       <table className="wb-table fy-table">
@@ -591,7 +592,8 @@ export function FractionalsPage() {
             <Face r={r} />
             <span className="fy-who-t">
               <span className="fy-name">{nameOf(r)}</span>
-              <span className="fy-sub">{subOf(r)}</span>
+              {/* The title is the card's next line: the sub line never says it twice. */}
+              {subOf(r) !== leadTitle(r) && <span className="fy-sub">{subOf(r)}</span>}
             </span>
           </button>
           <span className="fy-card-t">
@@ -845,7 +847,7 @@ export function FractionalContact({ r, reload }: { r: FractionalRec; reload: () 
   );
 }
 
-/** The one action in a row: Invite to collaborate (not on Merlin, the member can see a seat's company), See who (a locked name, free), or the Message icon. */
+/** The one action in a row: Connect (not on Merlin), See who (a locked name, free), or the Message icon. */
 export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () => Promise<void>; wide?: boolean }) {
   const ui = useUi();
   const [busy, setBusy] = useState(false);
@@ -871,9 +873,9 @@ export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () =>
         See who · free
       </button>
     );
-  // Invite to collaborate (app/post/CollabInvite.tsx), or "Invited <date>" once the member has.
+  // Connect (app/post/ConnectInvite.tsx): "Connect", then "Connection pending" with the date, then "Connected".
   if (r.invite && r.name)
-    return <CollabButton p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at }} me={ui.me.name} className={wide ? "fy-wide" : ""} onDone={() => void reload()} stop />;
+    return <ConnectInvite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected }} me={ui.me.name} className={wide ? "fy-wide" : ""} onDone={() => void reload()} stop />;
   return null;
 }
 
@@ -1134,11 +1136,12 @@ export function CardPanel({
         )}
         <div className="fy-tags">
           {!r.onMerlin ? (
-            // The invite is the button below (RowAction); with none possible, a plain "Not on Merlin".
-            !r.invite && <span className="fy-pill">Not on Merlin</span>
+            // Connect is the button below (RowAction); where nobody can connect with them, no label at all.
+            null
           ) : (
             <>
               <span className="fy-pill fy-pill-mint">On Merlin{r.since ? ` since ${fmtMonth(r.since.slice(0, 7))}` : ""}</span>
+              {r.connected && <ConnectedPill />}
               {r.name && /\.$/.test(r.name) && <span className="fy-pill">First name only for now</span>}
               {r.leads === "open" ? <span className="fy-pill fy-pill-mint">Open to leads</span> : r.leads === "off" ? <span className="fy-pill">Not taking leads now</span> : null}
               {muted && <span className="fy-pill">Muted</span>}
@@ -1166,8 +1169,7 @@ export function CardPanel({
             <FractionalContact r={r} reload={reload} />
             {/* Their email from the member's own Clay: Invite to Merlin above is the invite, addressed to them. */}
             {!clayEmail && <RowAction r={r} reload={reload} wide />}
-            {r.invite && !clayEmail && <span className="fy-note">When Merlin has their email, it sends your note without showing it to you. If not, you send it yourself. When they join through your link you are connected, and you both earn credits.</span>}
-            {!r.invite && !r.locked && <span className="fy-note">Open one of their companies to invite them to collaborate.</span>}
+            {r.invite && !r.invite.at && !clayEmail && <span className="fy-note">Merlin sends your note from you and never shows their email. When they join through your link, you&apos;re connected.</span>}
           </div>
         )}
         <div role="tablist" aria-label="Card" className="wb-tabs fy-cardtabs">

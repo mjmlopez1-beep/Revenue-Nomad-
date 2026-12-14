@@ -18,7 +18,7 @@
  *    its free facts and "Unlock company · 2 credits".
  * The art: one header prop, never by a data row. Never violet.
  */
-import { CollabButton } from "./CollabInvite";
+import { ConnectInvite, ConnectedPill } from "./ConnectInvite";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EngagementRec, FractionalRec, FractionalsView, Icp, SeatTags } from "@/lib/tableTypes";
 import { clientKinds, myWords } from "@/lib/partners";
@@ -494,10 +494,10 @@ export function Avatar({ r, size = "md" }: { r: FractionalRec; size?: "md" | "lg
   );
 }
 
-/** "On Merlin", "You", or "Not on Merlin" where no invite can go (otherwise the row's own button is Invite to collaborate). */
+/** "On Merlin", "Connected" or "You". Someone not on Merlin has the row's own Connect button, or no label at all. */
 function Status({ r }: { r: FractionalRec }) {
   if (r.you) return <span className="fr-status fr-status-on">You{r.hidden ? ", hidden from others" : ""}</span>;
-  return r.onMerlin ? <span className="fr-status fr-status-on">On Merlin</span> : r.invite ? null : <span className="fr-status">Not on Merlin</span>;
+  return r.onMerlin ? <span className="fr-status fr-status-on">{r.connected ? "Connected" : "On Merlin"}</span> : null;
 }
 
 function Who({ r }: { r: FractionalRec }) {
@@ -612,10 +612,9 @@ function Action({ r, reload, wide }: { r: FractionalRec; reload: () => Promise<v
   }
   if (r.onMerlin && r.memberId)
     return <ConnectButton member={{ id: r.memberId, first: r.first ?? "them" }} conversationId={r.conversationId} label="Message" className={`btn btn-sm${w}`} shared={sharedOf(r)} />;
-  // Invite to collaborate (app/post/CollabInvite.tsx), or "Invited <date>" once the member has.
+  // Connect (app/post/ConnectInvite.tsx): "Connect", then "Connection pending" with the date, then "Connected".
   if (r.invite && r.name)
-    return <CollabButton p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at }} me={ui.me.name} className={w.trim()} onDone={() => void reload()} stop />;
-  if (!r.onMerlin) return <span className="fr-muted fr-act-note">Unlock one of their companies to invite them</span>;
+    return <ConnectInvite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected }} me={ui.me.name} className={w.trim()} onDone={() => void reload()} stop />;
   return null;
 }
 
@@ -668,7 +667,7 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
   };
   const sent = async () => {
     setBusy(true);
-    const out = await ui.act({ type: "invite", engagementId: r.invite!.seat, note: text }, { quiet: true });
+    const out = r.invite?.seat ? await ui.act({ type: "invite", engagementId: r.invite.seat, note: text }, { quiet: true }) : { ok: true };
     setBusy(false);
     if (out.ok) {
       toast(`Marked as sent. When ${first} joins through your link, you're connected.`);
@@ -684,7 +683,7 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
           <span className="fr-who-t">
             <span className="fr-name">{r.name}</span>
             <span className="fr-sub">
-              {leadTitle(r)} · Not on Merlin
+              {leadTitle(r)}
             </span>
           </span>
           {why && (
@@ -718,7 +717,9 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
             <a
               className="btn btn-pine"
               href={`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`${me.name.split(/\s+/)[0] ?? me.name} invited you to Merlin`)}&body=${encodeURIComponent(text)}`}
-              onClick={() => void ui.act({ type: "invite", engagementId: r.invite!.seat, note: text }, { quiet: true }).then(() => reload())}
+              onClick={() => {
+                if (r.invite?.seat) void ui.act({ type: "invite", engagementId: r.invite.seat, note: text }, { quiet: true }).then(() => reload());
+              }}
             >
               Email it from my mail
             </a>
@@ -820,9 +821,8 @@ function Record({
             <span className="fr-tag fr-tag-on">
               <IconCheck size={12} /> On Merlin{r.since ? ` since ${fmtMonth(r.since.slice(0, 7))}` : ""}
             </span>
-          ) : r.invite ? null : (
-            <span className="fr-tag">Not on Merlin</span>
-          )}
+          ) : null}
+          {r.connected && <ConnectedPill />}
           {r.unlocked && <span className="fr-tag-note">You unlocked {they === "they" ? "them" : they}</span>}
           <BallChip r={r} />
         </p>

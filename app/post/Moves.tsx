@@ -36,6 +36,7 @@ import { CRYSTAL_USED_UNLOCK, roleTermsLine, TOMORROW_LINE } from "./todayModel"
 import { loadPipeline } from "./pipelineStore";
 import "./moves.css";
 import { Chip, WarmthChip } from "../ui/system";
+import { ConnectInvite } from "./ConnectInvite";
 import { withCommas } from "@/lib/withCommas";
 
 /*
@@ -613,8 +614,9 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
           </div>
         </div>
         <p className="mv-who-line">
-          {way.member ? <Chip tone="mint">On Merlin</Chip> : <Chip>Not on Merlin</Chip>}
-          <span>{way.member ? "Message them there" : way.invite?.at ? "You invited them" : way.invite ? "Your note invites them" : "Held the seat"}</span>
+          {/* Not on Merlin: Connect takes the place of the label (app/post/ConnectInvite.tsx), or nothing where nobody can connect with them. */}
+          {way.member ? <Chip tone="mint">On Merlin</Chip> : way.invite ? <ConnectInvite p={{ who: `s:${way.seatId}`, name: way.name, fn: way.fn ?? null, path: way.invite.path, at: way.invite.at, n: way.invite.n, connected: way.invite.connected }} me={ui.me.name} /> : null}
+          <span>{way.member ? "Message them there" : way.invite ? "" : "Held the seat"}</span>
         </p>
         <Find m={m} companyId={companyId} />
       </>

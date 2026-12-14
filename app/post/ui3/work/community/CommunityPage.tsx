@@ -336,8 +336,8 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
                     <div className="m-name">
                       <span>{nameOf(r)}</span>
                     </div>
-                    {/* Not on Merlin: the row's own button is Invite to collaborate (RowAction); a plain line only where no invite can go. */}
-                    {!(!r.onMerlin && r.invite) && <small>{!r.onMerlin ? "Not on Merlin" : r.memberId && muted.has(r.memberId) ? "Muted" : ctx.know.get(keyOf(r))?.from ?? "On Merlin"}</small>}
+                    {/* Not on Merlin: the row's own button is Connect (RowAction), or nothing where nobody can connect with them. */}
+                    {r.onMerlin && <small>{r.memberId && muted.has(r.memberId) ? "Muted" : r.connected ? "Connected" : ctx.know.get(keyOf(r))?.from ?? "On Merlin"}</small>}
                   </div>
                 </div>
                 <span className="m-ph-hide" role="cell">
@@ -414,9 +414,9 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
         <div style={{ minWidth: 0 }}>
           <b>{nameOf(r)}</b>
           <small>{r.title ?? leadTitle(r)}</small>
-          {/* Not on Merlin: the card's own button is Invite to collaborate (RowAction, below); a plain line only where no invite can go. */}
-          {!(!r.onMerlin && r.invite) && (
-            <span className={`cm3-avail${lw === "Open" ? " on" : ""}`}>{!r.onMerlin ? "Not on Merlin" : muted ? "Muted" : lw === "Open" ? "Open to leads" : lw === "Not now" ? "Not taking leads now" : "On Merlin"}</span>
+          {/* Not on Merlin: the card's own button is Connect (RowAction, below), or nothing where nobody can connect with them. */}
+          {r.onMerlin && (
+            <span className={`cm3-avail${lw === "Open" ? " on" : ""}`}>{muted ? "Muted" : r.connected ? "Connected" : lw === "Open" ? "Open to leads" : lw === "Not now" ? "Not taking leads now" : "On Merlin"}</span>
           )}
         </div>
       </div>
