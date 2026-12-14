@@ -1,6 +1,6 @@
 /**
  * Keepsakes, the words and the order (owner, Dec 2026): what each trinket on a member's shelf is
- * called, what earned it, and what earns it while it is still ahead. Pure, with no server import,
+ * called and what the member did to earn it. Pure, with no server import,
  * so the app, the server and the suite read the same words.
  *
  * A keepsake travels as a key and the day it was earned (KeepsakeWire). The key names the trinket
@@ -43,12 +43,13 @@ export function repTier(score: number | null | undefined): { min: number; name: 
 /** What the seal says under it, on every shelf. */
 export const SEAL_LABEL = "Reputation Index";
 
-/** One keepsake as it travels: its key, the day it was earned (ISO), and the seal's score. `faint`: still ahead (the member's own shelf only). */
+/** One keepsake as it travels: its key, the day it was earned (ISO), the seal's score, and a referral keepsake's real count. */
 export interface KeepsakeWire {
   k: string;
   at?: string;
   score?: number;
-  faint?: true;
+  /** Referrals other fractionals took (crystals only), the count its tooltip names. */
+  n?: number;
 }
 
 /** A member's card in Fractionals: the keepsakes they earned and how many referrals other fractionals took. */
@@ -57,25 +58,30 @@ export interface PublicShelf {
   referrals: number;
 }
 
-/** Me.keepsakes: the member's own shelf, with the faint ones, and their settings. */
+/** Me.keepsakes: the member's own shelf (only what they earned), the ones they haven't seen yet, and their link. */
 export interface OwnShelf {
-  /** Every keepsake but the crystals, earned or faint. */
+  /** Every keepsake earned, a grown one at its highest tier only. Empty: no shelf shows. */
   items: KeepsakeWire[];
-  /** The whole row of referral crystals, earned or faint. */
-  crystals: KeepsakeWire[];
   referrals: number;
-  /** "Show my keepsakes on my card" (Profile.keepsakesOff off). */
-  shown: boolean;
+  /** Earned since keepsakes arrived and not yet seen: the first-earn overlay shows each once (keepsakeSeen). */
+  fresh: KeepsakeWire[];
   /** Their Revenue Nomad operator id (Profile.rnOperator), for the profile link field. */
   rnOperator: string | null;
+  /** The profile link field shows: only with the Revenue Nomad integration on (RN_REPUTATION_SYNC). */
+  link: boolean;
 }
 
 export type ArtKind = "lantern" | "quill" | "book" | "crystal" | "candle" | "compass" | "teapot" | "seal";
 
 const WORDS = ["", "One", "Two", "Three", "Four", "Five"];
 const CRYSTAL_NAMES: Record<number, string> = { 1: "First crystal", 5: "Crystal pair", 15: "Crystal cluster", 40: "Gold orb" };
-const CRYSTAL_LABELS: Record<number, string> = { 1: "First", 5: "Pair", 15: "Cluster", 40: "Gold orb" };
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const CRYSTAL_TITLES: Record<number, string> = { 1: "the First Crystal", 5: "the Crystal Pair", 15: "the Crystal Cluster", 40: "the Gold Orb" };
+const CANDLES: Record<number, string> = { 1: "the One-Year Candle", 2: "the Two-Year Candle", 3: "the Three-Year Candle", 4: "the Four-Year Candle", 5: "the Five-Year Candle" };
+
+/** Who a tooltip is about: a member's first name on their card, or the member themself ("you") on their own shelf. */
+export type Who = { first: string } | "you";
+const subj = (w: Who) => (w === "you" ? "You" : w.first);
+const poss = (w: Who) => (w === "you" ? "your" : `${w.first}'s`);
 
 export interface KeepsakeWords {
   art: ArtKind;
@@ -83,14 +89,10 @@ export interface KeepsakeWords {
   tier: number;
   /** The label under it on the shelf. */
   label: string;
-  /** A faint one's label and tooltip name when it differs: the function, never a tier ("Giver", its threshold in the tooltip). */
-  faintName?: string;
   /** The tooltip's name. */
   name: string;
-  /** What it was for (earned), one sentence. */
-  line: string;
-  /** What earns it (faint), one sentence. */
-  ahead: string;
+  /** The overlay's "You earned ..." name: "the Founder's Lantern". */
+  title: string;
 }
 
 /** The words for a key, or null for a key this version doesn't know. */
@@ -99,41 +101,66 @@ export function wordsOf(k: string, score?: number): KeepsakeWords | null {
   const n = Number(nRaw);
   switch (base) {
     case "founding":
-      return { art: "lantern", tier: 1, label: "Founding member", name: "Founding member", line: `One of the first ${FOUNDING_MAX} members of Merlin.`, ahead: `For the first ${FOUNDING_MAX} members of Merlin.` };
+      return { art: "lantern", tier: 1, label: "Founding member", name: "Founding member", title: "the Founder's Lantern" };
     case "quill":
-      return { art: "quill", tier: 1, label: "Quill", name: "Quill", line: "A first fact added that stayed on the record.", ahead: "Add a fact that stays on the record." };
+      return { art: "quill", tier: 1, label: "Quill", name: "Quill", title: "the Quill" };
     case "giver": {
       const t = GIVER_TIERS.indexOf(n as (typeof GIVER_TIERS)[number]);
       if (t < 0) return null;
-      return { art: "book", tier: t + 1, label: `Giver: ${n}`, faintName: "Giver", name: `Giver: ${n} credits given back`, line: "Credits earned by adding and confirming facts.", ahead: `Earn ${n} credits by adding or confirming facts.` };
+      return { art: "book", tier: t + 1, label: `Giver: ${n}`, name: `Giver: ${n} credits given back`, title: "the Giver's Book" };
     }
     case "crystal": {
       const t = CRYSTAL_TIERS.indexOf(n as (typeof CRYSTAL_TIERS)[number]);
       if (t < 0) return null;
-      const name = CRYSTAL_NAMES[n];
-      return {
-        art: "crystal",
-        tier: t + 1,
-        label: CRYSTAL_LABELS[n],
-        name,
-        line: n === 1 ? "1 referral taken by another fractional." : `${n} referrals taken by other fractionals.`,
-        ahead: n === 1 ? "Refer a company that another fractional takes." : `Refer ${n} companies that other fractionals take.`,
-      };
+      return { art: "crystal", tier: t + 1, label: CRYSTAL_NAMES[n], name: CRYSTAL_NAMES[n], title: CRYSTAL_TITLES[n] };
     }
     case "years":
       if (!(n >= 1 && n <= YEARS_MAX)) return null;
-      return { art: "candle", tier: n, label: `${WORDS[n]} ${n === 1 ? "year" : "years"}`, name: `${WORDS[n]} ${n === 1 ? "year" : "years"}`, line: `${plural(n, "year", "years")} on Merlin.`, ahead: n === 1 ? "Stay on Merlin for a year." : `Stay on Merlin for ${n} years.` };
+      return { art: "candle", tier: n, label: `${WORDS[n]} ${n === 1 ? "year" : "years"}`, name: `${WORDS[n]} ${n === 1 ? "year" : "years"} on Merlin`, title: CANDLES[n] };
     case "invite":
-      return { art: "compass", tier: 1, label: "First invite", name: "First invite", line: "An invited fractional joined Merlin.", ahead: "Invite a fractional who joins Merlin." };
+      return { art: "compass", tier: 1, label: "First invite", name: "First invite", title: "the Compass" };
     case "pod":
-      return { art: "teapot", tier: 1, label: "Pod founder", name: "Pod founder", line: `Started a pod that grew to ${POD_MIN} members.`, ahead: `Start a pod that grows to ${POD_MIN} members.` };
+      return { art: "teapot", tier: 1, label: "Pod founder", name: "Pod founder", title: "the Teapot" };
     case "seal": {
       const t = repTier(score);
       if (!t) return null;
-      return { art: "seal", tier: REP_TIERS.length - REP_TIERS.indexOf(t), label: SEAL_LABEL, name: `${t.name} reputation, ${score}`, line: `${t.line}. Scored by Revenue Nomad.`, ahead: "" };
+      return { art: "seal", tier: REP_TIERS.length - REP_TIERS.indexOf(t), label: SEAL_LABEL, name: `${t.name} reputation, ${score}`, title: "the Reputation Index seal" };
     }
   }
   return null;
+}
+
+/**
+ * What the member did to earn it, in the past tense, with real counts only: "Dana gave 250 credits'
+ * worth by adding and confirming facts." On a card it names the member, on their own shelf "you".
+ */
+export function didLine(w: KeepsakeWire, who: Who): string {
+  const x = wordsOf(w.k, w.score);
+  if (!x) return "";
+  const S = subj(who);
+  const n = Number(w.k.split(":")[1]);
+  switch (x.art) {
+    case "lantern":
+      return `${S} joined among Merlin's first ${FOUNDING_MAX} members.`;
+    case "quill":
+      return `${S} added a fact that stayed on Merlin's record.`;
+    case "book":
+      return `${S} gave ${n} credits' worth by adding and confirming facts.`;
+    case "crystal": {
+      const took = Math.max(n, w.n ?? 0);
+      return took === 1 ? `Another fractional took ${poss(who)} first referral.` : `Other fractionals took ${took} of ${poss(who)} referrals.`;
+    }
+    case "candle":
+      return `${S} ${who === "you" ? "have" : "has"} been on Merlin for ${n === 1 ? "a year" : `${n} years`}.`;
+    case "compass":
+      return `${S} brought a fractional onto Merlin.`;
+    case "teapot":
+      return `${S} started a pod that grew to ${POD_MIN} members.`;
+    case "seal": {
+      const t = repTier(w.score)!;
+      return `${t.line}. Scored by Revenue Nomad.`;
+    }
+  }
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -143,14 +170,20 @@ export function monthYear(iso: string | undefined): string {
   return d && Number.isFinite(d.getTime()) ? `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}` : "";
 }
 
-/** The tooltip, as one block of sentences: "Gold orb. 40 referrals taken by other fractionals. Earned Sep 2026." */
-export function tooltipOf(w: KeepsakeWire): { name: string; body: string } | null {
+/** The tooltip: its name, and what they did with the month: "Other fractionals took 42 of Dana's referrals. Earned Sep 2026." */
+export function tooltipOf(w: KeepsakeWire, who: Who): { name: string; body: string } | null {
   const x = wordsOf(w.k, w.score);
   if (!x) return null;
-  if (w.faint) return { name: x.faintName ?? x.name, body: x.ahead };
   const when = monthYear(w.at);
   const dated = when ? (x.art === "seal" ? ` As of ${when}.` : ` Earned ${when}.`) : "";
-  return { name: x.name, body: `${x.line}${dated}` };
+  return { name: x.name, body: `${didLine(w, who)}${dated}` };
+}
+
+/** The first-earn overlay's words: "You earned the Founder's Lantern" and what they did. */
+export function overlayOf(w: KeepsakeWire): { headline: string; line: string } | null {
+  const x = wordsOf(w.k, w.score);
+  if (!x) return null;
+  return { headline: `You earned ${x.title}`, line: didLine(w, "you") };
 }
 
 /** The one celebratory line of the in-app notice when a keepsake is earned. */
@@ -161,3 +194,6 @@ export function noticeLine(k: string, score?: number): string {
   if (x.art === "seal") return `Your Reputation Index seal is on your shelf: ${x.name}.`;
   return `Merlin put a new keepsake on your shelf: ${x.name}.`;
 }
+
+/** A keepsake's family: "giver:250" is "giver". A grown family shows only its highest tier. */
+export const familyOf = (k: string) => k.split(":")[0];

@@ -4,19 +4,23 @@
  *  1. The rules, pure (lib/keepsakes/compute.ts, catalog.ts): founding (the first 100 by account creation, test members
  *     left out), quill (a first fact still live), giver (credits earned by giving, its tiers, spending never counts, a fill
  *     taken back or a confirmation credit taken back never counts), referral crystals (passes taken by another fractional,
- *     its tiers, only the highest on a card, the whole row on your own shelf), years, first invite, the pod hook (false
- *     until pods exist, no faint teapot), the seal (the tier from the score by Revenue Nomad's table, hidden under 50 and
- *     with no score, never faint), the tooltip's words and the faint ones' words.
+ *     its tiers, only the highest on a shelf), years, first invite, the pod hook (false until pods exist), the seal (the
+ *     tier from the score by Revenue Nomad's table, hidden under 50 and with no score), the tooltip in the past tense
+ *     (naming the member on a card, "you" on your own shelf), only keepsakes earned on any shelf (nothing faint or ahead),
+ *     and the first-earn overlay's list (once per keepsake, one per family, never the backfill).
  *  2. The reputation link and page: any form of the profile link keeps the operator id only; the score read from a page.
  *  3. RN_KEEPSAKES off: nothing changes (no shelf on Me or a card, the tick stores nothing, the settings refused).
  *  4. RN_KEEPSAKES on: the tick stores every shelf with its version, one bell line per keepsake earned (never twice, old
- *     ones quiet on the first run), Me's own shelf, a card as others see it, the toggle that hides it, no credits or plan
- *     from keepsakes, no list of members and no totals.
- *  5. The admin route: admins only, set and clear a score, the seal follows.
- *  6. The reputation sync (RN_REPUTATION_SYNC) against a local fixture page: the link saved from Settings, one polite read
- *     a day with a user agent that names no person, the score and its date stored, an admin's score left alone. Nothing
- *     is fetched but the fixture.
- *  7. The copy rules on every word keepsakes show.
+ *     ones quiet on the first run), Me's own shelf, a card as others see it, no switch to hide it (an old opt-out field
+ *     still loads and is dropped), no credits or plan from keepsakes, no list of members and no totals. The first-earn
+ *     overlay: the backfill pops none, a keepsake earned later pops once, seen on every device once tapped, the bell's
+ *     line for it marked read, several at once one tap each.
+ *  5. The seal held back: with RN_REPUTATION_SYNC unset, no seal and no profile link field anywhere, even with a score on
+ *     file. The admin route: admins only, set and clear a score.
+ *  6. RN_REPUTATION_SYNC on: the seal follows the score; the sync against a local fixture page: the link saved from
+ *     Settings, one polite read a day with a user agent that names no person, the score and its date stored, an admin's
+ *     score left alone. Nothing is fetched but the fixture.
+ *  7. The copy rules on every word keepsakes show, and the overlay's reduced motion.
  *
  *   npx tsx scripts/test-keepsakes.mts
  */
@@ -37,6 +41,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 const DAY = 86_400_000;
 const NOW = Date.now();
+const NOW_ISO_FUTURE = () => new Date(NOW + DAY).toISOString();
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 const YEAR = 365.25 * DAY;
 
@@ -117,34 +122,62 @@ check("pod founder: the hook is false until pod data exists", !pods.podsLive() &
 check("seal: a score of 85 on file earns the seal", !!dana.e.seal);
 check("seal: a score under 50 earns no seal", !sam.e.seal);
 
-const rec = (r: { e: Record<string, string>; r: number }) => ({ ...r, told: [] });
+const rec = (r: { e: Record<string, string>; r: number }, seen?: string[]) => ({ ...r, told: [], ...(seen ? { seen } : {}) });
 const pub = core.publicShelf(rec(dana), input.reputation.dana)!;
 check("card: only the highest crystal, book and candle show", same(pub.items.map((x) => x.k), ["founding", "crystal:40", "seal", "giver:250", "years:3", "invite", "quill"]) || same(pub.items.map((x) => x.k), ["crystal:40", "seal", "giver:250", "years:3", "invite", "quill"]), pub.items.map((x) => x.k));
-check("card: only keepsakes earned, never a faint one", pub.items.every((x) => !x.faint && x.at));
+check("card: only keepsakes earned, each dated", pub.items.every((x) => x.at));
 check("card: the referrals count is hers alone", pub.referrals === 42);
-check("card: carries her keepsakes and referrals only (no ranks, no totals)", same(Object.keys(pub).sort(), ["items", "referrals"]) && pub.items.every((x) => Object.keys(x).every((k) => ["k", "at", "score"].includes(k))));
+check("card: carries her keepsakes and referrals only (no ranks, no totals)", same(Object.keys(pub).sort(), ["items", "referrals"]) && pub.items.every((x) => Object.keys(x).every((k) => ["k", "at", "score", "n"].includes(k))));
 check("card: nothing earned and no referral: no shelf", core.publicShelf(rec({ e: {}, r: 0 }), undefined) === null);
-const own = core.ownShelf(rec(lee), undefined, { pods: false, shown: true, rnOperator: null });
-check("own shelf: faint ones for what is still ahead", own.items.some((x) => x.k === "quill" && x.faint) && own.items.some((x) => x.k === "giver:10" && x.faint) && own.items.some((x) => x.k === "years:1" && x.faint) && own.items.some((x) => x.k === "invite" && x.faint));
-check("own shelf: the whole row of crystals, faint until earned", same(own.crystals.map((x) => [x.k, !!x.faint]), [["crystal:1", true], ["crystal:5", true], ["crystal:15", true], ["crystal:40", true]]));
-const ownDana = core.ownShelf(rec(dana), input.reputation.dana, { pods: false, shown: true, rnOperator: "dana-rivers" });
-check("own shelf: every crystal earned shows in the row", ownDana.crystals.every((x) => !x.faint));
-check("own shelf: the founding lantern is never faint (it can't be earned later)", !core.ownShelf(rec({ e: {}, r: 0 }), undefined, { pods: false, shown: true, rnOperator: null }).items.some((x) => x.k === "founding"));
-check("own shelf: no faint teapot while pods are not live", !own.items.some((x) => x.k === "pod") && core.ownShelf(rec(lee), undefined, { pods: true, shown: true, rnOperator: null }).items.some((x) => x.k === "pod" && x.faint));
-check("own shelf: no seal and no faint placeholder without a score", !own.items.some((x) => x.k === "seal"));
+const LINK = { since: undefined, rnOperator: null, link: false };
+const own = core.ownShelf(rec(lee), undefined, LINK);
+const ownDana = core.ownShelf(rec(dana), input.reputation.dana, { ...LINK, rnOperator: "dana-rivers", link: true });
+check("own shelf: only what was earned, the same keepsakes her card shows", same(ownDana.items, pub.items));
+check("own shelf: nothing faint and nothing still ahead (no tier ladder)", ![...own.items, ...ownDana.items].some((x) => "faint" in x) && !("crystals" in ownDana) && ownDana.items.filter((x) => x.k.startsWith("crystal")).length === 1);
+check("own shelf: nothing earned is an empty shelf", core.ownShelf(rec({ e: {}, r: 0 }), undefined, LINK).items.length === 0);
+check("own shelf: no switch to hide it", !("shown" in ownDana));
+check("own shelf: no seal without a score", !core.ownShelf(rec(dana), undefined, LINK).items.some((x) => x.k === "seal"));
 check("own shelf: the seal with its score when one is on file", ownDana.items.some((x) => x.k === "seal" && x.score === 85));
+check("own shelf: no teapot while pods are not live", !ownDana.items.some((x) => x.k === "pod"));
+
+// The first-earn overlay's list.
+const SINCE = ago(50 * DAY);
+check("overlay: the backfill pops none (everything earned before keepsakes arrived)", core.freshOf(rec(dana), input.reputation.dana, NOW_ISO_FUTURE()).length === 0);
+check("overlay: nothing before keepsakes have run once", core.freshOf(rec(dana), input.reputation.dana, undefined).length === 0);
+const after = { e: { ...dana.e, "giver:1000": ago(DAY), "years:4": ago(2 * DAY) }, r: 42 };
+const freshKeys = core.freshOf(rec(after), input.reputation.dana, ago(10 * DAY)).map((x) => x.k);
+check("overlay: a keepsake earned after keepsakes arrived pops", same(freshKeys, ["years:4", "giver:1000"]), freshKeys);
+const grown = { e: { ...dana.e, "giver:1000": ago(DAY) }, r: 42 };
+check("overlay: one per family, its highest tier (two tiers crossed at once pop once)", same(core.freshOf(rec(grown), undefined, SINCE).map((x) => x.k).filter((k) => k.startsWith("giver")), ["giver:1000"]));
+const st = { v: core.KEEPSAKES_VERSION, at: ago(0), since: ago(10 * DAY), m: { dana: rec(after) } };
+const ids = core.seeKeepsakes(st, "dana", ["giver:1000"]);
+check("overlay: tapped away, it never pops again (the whole family seen)", core.freshOf(st.m.dana, undefined, st.since).map((x) => x.k).join() === "years:4" && ids.includes("keepsake:giver:1000") && ids.includes("keepsake:giver:250"), { ids, fresh: core.freshOf(st.m.dana, undefined, st.since) });
+check("overlay: a key it doesn't know marks nothing", core.seeKeepsakes(st, "dana", ["nope", 7]).length === 0 && core.seeKeepsakes(st, "nobody", ["years:4"]).length === 0);
 
 // The seal's tiers, exactly as Revenue Nomad publishes them.
 const tiers: [number, string | null][] = [[100, "Apex"], [90, "Apex"], [89, "Elite"], [80, "Elite"], [79, "Trusted"], [70, "Trusted"], [69, "Proven"], [60, "Proven"], [59, "Emerging"], [50, "Emerging"], [49, null], [0, null]];
 check("seal: the tier from the score by the published table", tiers.every(([n, t]) => (cat.repTier(n)?.name ?? null) === t), tiers.map(([n]) => cat.repTier(n)?.name ?? null));
-check("seal: the tier line and its source are the tooltip", cat.tooltipOf({ k: "seal", score: 85, at: "2026-09-02T00:00:00.000Z" })?.body === "Deep record of reviewed outcomes. Scored by Revenue Nomad. As of Sep 2026.", cat.tooltipOf({ k: "seal", score: 85, at: "2026-09-02T00:00:00.000Z" }));
+check("seal: the tier line and its source are the tooltip", cat.tooltipOf({ k: "seal", score: 85, at: "2026-09-02T00:00:00.000Z" }, { first: "Dana" })?.body === "Deep record of reviewed outcomes. Scored by Revenue Nomad. As of Sep 2026.", cat.tooltipOf({ k: "seal", score: 85, at: "2026-09-02T00:00:00.000Z" }, { first: "Dana" }));
 check('seal: its label reads "Reputation Index"', cat.wordsOf("seal", 85)?.label === "Reputation Index");
-check("seal: no words for a score under 50", cat.wordsOf("seal", 45) === null && cat.tooltipOf({ k: "seal", score: 12 }) === null);
-const orb = cat.tooltipOf({ k: "crystal:40", at: "2026-09-14T10:00:00.000Z" })!;
-check('tooltip: "Gold orb. 40 referrals taken by other fractionals. Earned Sep 2026."', `${orb.name}. ${orb.body}` === "Gold orb. 40 referrals taken by other fractionals. Earned Sep 2026.", orb);
-check('giver: labelled "Giver" with its tier count', cat.wordsOf("giver:250")?.name === "Giver: 250 credits given back" && cat.wordsOf("giver:250")?.label === "Giver: 250");
-check('faint giver: named by its function, "Giver", with the threshold in the tooltip', cat.wordsOf("giver:10")?.faintName === "Giver" && cat.tooltipOf({ k: "giver:10", faint: true })?.name === "Giver" && /10 credits/.test(cat.tooltipOf({ k: "giver:10", faint: true })?.body ?? ""));
-check("faint: each tells what earns it", ["quill", "giver:10", "crystal:1", "crystal:5", "years:1", "invite", "pod"].every((k) => (cat.tooltipOf({ k, faint: true })?.body ?? "").length > 10));
+check("seal: no words for a score under 50", cat.wordsOf("seal", 45) === null && cat.tooltipOf({ k: "seal", score: 12 }, "you") === null);
+const orb = cat.tooltipOf({ k: "crystal:40", at: "2026-09-14T10:00:00.000Z", n: 42 }, { first: "Dana" })!;
+check('tooltip: "Gold orb. Other fractionals took 42 of Dana\'s referrals. Earned Sep 2026."', `${orb.name}. ${orb.body}` === "Gold orb. Other fractionals took 42 of Dana's referrals. Earned Sep 2026.", orb);
+const PAST: [string, string, string][] = [
+  ["founding", "Dana joined among Merlin's first 100 members.", "You joined among Merlin's first 100 members."],
+  ["quill", "Dana added a fact that stayed on Merlin's record.", "You added a fact that stayed on Merlin's record."],
+  ["giver:250", "Dana gave 250 credits' worth by adding and confirming facts.", "You gave 250 credits' worth by adding and confirming facts."],
+  ["crystal:1", "Another fractional took Dana's first referral.", "Another fractional took your first referral."],
+  ["years:3", "Dana has been on Merlin for 3 years.", "You have been on Merlin for 3 years."],
+  ["years:1", "Dana has been on Merlin for a year.", "You have been on Merlin for a year."],
+  ["invite", "Dana brought a fractional onto Merlin.", "You brought a fractional onto Merlin."],
+  ["pod", "Dana started a pod that grew to 3 members.", "You started a pod that grew to 3 members."],
+];
+check("tooltip: what she did, in the past tense, naming her on a card", PAST.every(([k, d]) => cat.didLine({ k }, { first: "Dana" }) === d), PAST.map(([k]) => cat.didLine({ k }, { first: "Dana" })));
+check('tooltip: "you" on your own shelf', PAST.every(([k, , y]) => cat.didLine({ k }, "you") === y), PAST.map(([k]) => cat.didLine({ k }, "you")));
+check("tooltip: a referral keepsake names the real count taken, never less than its tier", cat.didLine({ k: "crystal:5", n: 7 }, { first: "Dana" }) === "Other fractionals took 7 of Dana's referrals." && cat.didLine({ k: "crystal:5" }, "you") === "Other fractionals took 5 of your referrals.");
+check("tooltip: nothing says what earns the next one", ![...PAST.map(([k]) => cat.tooltipOf({ k, at: ago(DAY) }, "you")!.body)].some((b) => /\b(earn|next|reach|until|more to)\b/i.test(b)));
+check('giver: labelled with the tier earned, "Giver: 250"', cat.wordsOf("giver:250")?.name === "Giver: 250 credits given back" && cat.wordsOf("giver:250")?.label === "Giver: 250");
+check('overlay words: "You earned the Founder\'s Lantern" and what they did', same(cat.overlayOf({ k: "founding" }), { headline: "You earned the Founder's Lantern", line: "You joined among Merlin's first 100 members." }), cat.overlayOf({ k: "founding" }));
 check("years: One year through Five years", [1, 2, 3, 4, 5].map((n) => cat.wordsOf(`years:${n}`)?.label).join(",") === "One year,Two years,Three years,Four years,Five years");
 
 /* ---------- 2. the profile link and the page ---------- */
@@ -259,7 +292,7 @@ check("off: a card has no keepsakes", !!(await cardOf("mem_lee", "Dana Rivers"))
 const offTick = await ks.keepsakeTick(NOW, true);
 const sOff = await t.loadState();
 check("off: the tick stores nothing and rings no bell", offTick.changed === 0 && !sOff.keepsakes && !(sOff.inbox?.mem_dana ?? []).length);
-check("off: the settings are refused", !(await act("mem_dana", { keepsakesShown: false })).ok && !(await act("mem_dana", { rnProfile: "revenuenomad.com/operators/x" })).ok);
+check("off: the settings are refused", !(await act("mem_dana", { keepsakeSeen: ["founding"] })).ok && !(await act("mem_dana", { rnProfile: "revenuenomad.com/operators/x" })).ok);
 check("off: the admin route is refused", (await admin("mem_ada", { op: "set", email: "mem_dana@example.com", score: 80 })).status === 409);
 
 /* ---------- 4. on ---------- */
@@ -268,6 +301,7 @@ process.env.RN_KEEPSAKES = "1";
 const before = await t.loadState();
 const ledgerBefore = JSON.stringify(before.ledger);
 const billingBefore = JSON.stringify(before.billing ?? null);
+check("no hide option: an old opt-out field on a profile still loads, and is dropped", !!before.profiles.mem_sam && !("keepsakesOff" in before.profiles.mem_sam), before.profiles.mem_sam);
 const tick = await ks.keepsakeTick(NOW, true);
 const s1 = await t.loadState();
 check("tick: every member's shelf stored with the version", s1.keepsakes?.v === core.KEEPSAKES_VERSION && !!s1.keepsakes?.m.mem_dana && !!s1.keepsakes?.m.mem_lee, s1.keepsakes);
@@ -283,67 +317,108 @@ check("tick: no heavy work on a request (Me reads the stored record)", tick.chan
 check("never credits or a plan: the ledger and billing untouched by keepsakes", JSON.stringify(s2.ledger) === ledgerBefore && JSON.stringify(s2.billing ?? null) === billingBefore);
 
 const meD = await meOf("mem_dana");
-check("own shelf on Me, with the faint ones", !!meD?.keepsakes && [...meD.keepsakes.items, ...meD.keepsakes.crystals].some((x) => x.faint) && meD.keepsakes.crystals.length === 4, meD?.keepsakes);
-check("own shelf: the crystal row shows First and Pair earned, Cluster and Gold orb faint", same(meD!.keepsakes!.crystals.map((x) => !!x.faint), [false, false, true, true]));
+check("own shelf on Me: only what she earned", !!meD?.keepsakes && meD.keepsakes.items.length >= 5 && meD.keepsakes.items.every((x) => x.at && !("faint" in x)) && !("crystals" in meD.keepsakes), meD?.keepsakes);
+check("own shelf: one referral keepsake, the tier earned", same(meD!.keepsakes!.items.filter((x) => x.k.startsWith("crystal")).map((x) => x.k), ["crystal:5"]));
 const card = await cardOf("mem_lee", "Dana Rivers");
-check("card: as others see it, earned only, with her referrals", !!card?.keepsakes && card.keepsakes.referrals === 5 && card.keepsakes.items.every((x) => !x.faint) && card.keepsakes.items.filter((x) => x.k.startsWith("crystal")).length === 1, card?.keepsakes);
-check("card: the highest crystal only", card?.keepsakes?.items.find((x) => x.k.startsWith("crystal"))?.k === "crystal:5");
+check("card: as others see it, earned only, with her referrals", !!card?.keepsakes && card.keepsakes.referrals === 5 && card.keepsakes.items.filter((x) => x.k.startsWith("crystal")).length === 1, card?.keepsakes);
+check("card: the highest crystal only, with the real count taken", same(card?.keepsakes?.items.find((x) => x.k.startsWith("crystal")), { k: "crystal:5", at: s1.keepsakes!.m.mem_dana.e["crystal:5"], n: 5 }), card?.keepsakes?.items);
 const samCard = await cardOf("mem_lee", "Sam Hidden");
-check("toggle: a member who hid their shelf shows none (no referrals either)", !!samCard && !samCard.keepsakes);
-check("toggle: default shown", meD!.keepsakes!.shown === true);
-check("toggle: off from Settings", (await act("mem_dana", { keepsakesShown: false })).ok && !(await cardOf("mem_lee", "Dana Rivers"))?.keepsakes && (await meOf("mem_dana"))!.keepsakes!.shown === false);
-check("toggle: on again", (await act("mem_dana", { keepsakesShown: true })).ok && !!(await cardOf("mem_lee", "Dana Rivers"))?.keepsakes);
-check("own shelf: your own card never carries faint ones to others", !JSON.stringify((await fr.fractionalsView("tok-mem_lee"))?.records ?? []).includes('"faint"'));
+check("no hide option: a member who had hidden their shelf shows it now", !!samCard?.keepsakes?.items.some((x) => x.k === "giver:10"), samCard?.keepsakes);
+check("no hide option: no switch on Me and the old setting does nothing", !("shown" in meD!.keepsakes!) && !(await act("mem_dana", { keepsakesShown: false } as never)).message.includes("hidden") && !!(await cardOf("mem_lee", "Dana Rivers"))?.keepsakes);
 check("no leaderboard: nothing on a card ranks or totals members", !/rank|total|top|leader/i.test(JSON.stringify(card?.keepsakes)));
 
-/* ---------- 5. the admin route ---------- */
-console.log("\n5. The admin route");
+// The first-earn overlay.
+check("overlay: the backfill pops none (every keepsake earned before keepsakes arrived is seen)", (await meOf("mem_dana"))!.keepsakes!.fresh.length === 0 && (await meOf("mem_lee"))!.keepsakes!.fresh.length === 0 && (await meOf("mem_sam"))!.keepsakes!.fresh.length === 0);
+check("overlay: keepsakes arriving is written down once", !!s1.keepsakes?.since && s2.keepsakes?.since === s1.keepsakes.since);
+// Later, Dana's 15th referral is taken and Lee keeps a first fact and gives 10 credits back.
+const LATER = NOW + 2 * DAY;
+await t.tableInternals.mutate((d) => {
+  for (let i = 0; i < 10; i++) d.peers!.passes.push({ ...d.peers!.passes[0], id: `lq${i}`, at: new Date(LATER - DAY).toISOString(), answeredAt: new Date(LATER - 3_600_000).toISOString() });
+  d.values["c_kite.employees"] = { value: "51–200", by: "mem_lee", at: new Date(LATER - 3_600_000).toISOString(), status: "live" } as never;
+  d.ledger.push({ memberId: "mem_lee", delta: 10, reason: "fill", ref: "c_kite.employees", at: new Date(LATER - 3_600_000).toISOString() } as never);
+});
+await ks.keepsakeTick(LATER, true);
+const freshD = (await meOf("mem_dana"))!.keepsakes!.fresh;
+check("overlay: a keepsake earned later pops for her", same(freshD.map((x) => x.k), ["crystal:15"]), freshD);
+const freshL = (await meOf("mem_lee"))!.keepsakes!.fresh.map((x) => x.k);
+check("overlay: several new at once, each its own (one tap each)", freshL.length === 2 && freshL.includes("quill") && freshL.includes("giver:10"), freshL);
+check("overlay: the bell has its line too, unread", ((await t.loadState()).inbox?.mem_dana ?? []).some((x) => x.id === "keepsake:crystal:15" && !x.read));
+check("overlay: tapped away", (await act("mem_dana", { keepsakeSeen: ["crystal:15"] })).ok);
+check("overlay: never again, on any device (seen on the server)", (await meOf("mem_dana"))!.keepsakes!.fresh.length === 0 && (await t.loadState()).keepsakes!.m.mem_dana.seen!.includes("crystal:15"));
+check("overlay: the bell's line for it is marked read, so the two never both ask", ((await t.loadState()).inbox?.mem_dana ?? []).find((x) => x.id === "keepsake:crystal:15")?.read === true);
+await ks.keepsakeTick(LATER + 3_600_000, true);
+check("overlay: still never again after the next tick", (await meOf("mem_dana"))!.keepsakes!.fresh.length === 0);
+check("overlay: one tapped, the next one still waits", (await act("mem_lee", { keepsakeSeen: ["quill"] })).ok && same((await meOf("mem_lee"))!.keepsakes!.fresh.map((x) => x.k), ["giver:10"]));
+check("overlay: seen by one member is never seen for another", (await meOf("mem_lee"))!.keepsakes!.fresh.length === 1);
+
+/* ---------- 5. the seal, held back ---------- */
+console.log("\n5. The seal held back (RN_REPUTATION_SYNC unset)");
 check("admin route: a member who isn't an admin is refused", (await admin("mem_lee", { op: "set", email: "mem_dana@example.com", score: 80 })).status === 403);
 const set = await admin("mem_ada", { op: "set", email: "mem_dana@example.com", score: 85 });
 check("admin route: sets a score with its date", set.status === 200 && (set.j.reputation as { score?: number; src?: string })?.score === 85 && (set.j.reputation as { src?: string })?.src === "admin", set);
 check("admin route: a score outside 0 to 100 is refused", (await admin("mem_ada", { op: "set", email: "mem_dana@example.com", score: 140 })).status === 400);
-const sealCard = (await cardOf("mem_lee", "Dana Rivers"))?.keepsakes?.items.find((x) => x.k === "seal");
-check("seal: shows on the card with its score once one is on file", sealCard?.score === 85, sealCard);
-check("seal: the notice names its tier", ((await t.loadState()).inbox?.mem_dana ?? []).some((x) => x.id === "keepsake:seal" && /Elite reputation, 85/.test(x.line)));
-check("admin route: clear takes the seal off, with no faint placeholder", (await admin("mem_ada", { op: "clear", email: "mem_dana@example.com" })).status === 200 && !(await cardOf("mem_lee", "Dana Rivers"))?.keepsakes?.items.some((x) => x.k === "seal") && !(await meOf("mem_dana"))!.keepsakes!.items.some((x) => x.k === "seal"));
+await ks.keepsakeTick(LATER + 2 * 3_600_000, true);
+const heldMe = (await meOf("mem_dana"))!.keepsakes!;
+check("held back: no seal on her card, with a score on file", !(await cardOf("mem_lee", "Dana Rivers"))?.keepsakes?.items.some((x) => x.k === "seal"));
+check("held back: no seal on her own shelf, and no overlay for it", !heldMe.items.some((x) => x.k === "seal") && !heldMe.fresh.some((x) => x.k === "seal"));
+check("held back: no notice for it", !((await t.loadState()).inbox?.mem_dana ?? []).some((x) => x.id === "keepsake:seal"));
+check("held back: no profile link field, and saving one is refused", heldMe.link === false && heldMe.rnOperator === null && !(await act("mem_dana", { rnProfile: "revenuenomad.com/operators/dana-rivers" })).ok);
+check("held back: the sync reads nothing", (await ks.reputationTick(NOW, { force: true, gapMs: 1 })).read === 0 && hits.length === 0);
 
-/* ---------- 6. the sync ---------- */
-console.log("\n6. The reputation sync");
-check("sync: off by default", (await ks.reputationTick(NOW, { force: true, gapMs: 1 })).read === 0 && hits.length === 0);
+/* ---------- 6. the seal on, and the sync ---------- */
+console.log("\n6. RN_REPUTATION_SYNC on");
+process.env.RN_REPUTATION_SYNC = "1";
+await ks.keepsakeTick(LATER + 3 * 3_600_000, true);
+const sealCard = (await cardOf("mem_lee", "Dana Rivers"))?.keepsakes?.items.find((x) => x.k === "seal");
+check("seal: shows on the card with its score once on", sealCard?.score === 85, sealCard);
+check("seal: the notice names its tier", ((await t.loadState()).inbox?.mem_dana ?? []).some((x) => x.id === "keepsake:seal" && /Elite reputation, 85/.test(x.line)));
+check("seal: the profile link field is there", (await meOf("mem_dana"))!.keepsakes!.link === true);
+check("admin route: clear takes the seal off", (await admin("mem_ada", { op: "clear", email: "mem_dana@example.com" })).status === 200 && !(await cardOf("mem_lee", "Dana Rivers"))?.keepsakes?.items.some((x) => x.k === "seal") && !(await meOf("mem_dana"))!.keepsakes!.items.some((x) => x.k === "seal"));
 check("link: a link elsewhere is refused in Settings", !(await act("mem_dana", { rnProfile: "https://evil.example/operators/dana" })).ok);
 check("link: saved from Settings as the operator id only", (await act("mem_dana", { rnProfile: "https://www.revenuenomad.com/operators/dana-rivers/?ref=card" })).ok && (await t.loadState()).profiles.mem_dana.rnOperator === "dana-rivers");
 check("link: Me reads it back", (await meOf("mem_dana"))!.keepsakes!.rnOperator === "dana-rivers");
-process.env.RN_REPUTATION_SYNC = "1";
 const r1 = await ks.reputationTick(NOW, { force: true, gapMs: 1 });
 const s3 = await t.loadState();
 check("sync: reads the linked profile and stores the score with its date", r1.read === 1 && s3.reputation?.mem_dana?.score === 92 && s3.reputation.mem_dana.src === "sync" && !!s3.reputation.mem_dana.at, { r1, rep: s3.reputation });
 check("sync: one polite GET with a user agent that names no person", hits.length === 1 && hits[0].url === "/operators/dana-rivers" && /^MerlinReputationSync\//.test(hits[0].ua) && !/dana|ada|@/i.test(hits[0].ua), hits);
 await ks.reputationTick(NOW + 3_600_000, { force: true, gapMs: 1 });
 check("sync: at most once a day per profile", hits.length === 1);
-await ks.keepsakeTick(NOW + 120_000, true);
+await ks.keepsakeTick(LATER + 4 * 3_600_000, true);
 check("seal: the tier label comes from the score (92 is Apex)", (await cardOf("mem_lee", "Dana Rivers"))?.keepsakes?.items.find((x) => x.k === "seal")?.score === 92 && cat.wordsOf("seal", 92)?.name === "Apex reputation, 92");
 await admin("mem_ada", { op: "set", email: "mem_dana@example.com", score: 71 });
 await ks.reputationTick(NOW + 2 * DAY, { force: true, gapMs: 1 });
 check("sync: an admin's score is an override the sync leaves alone", (await t.loadState()).reputation?.mem_dana?.score === 71 && hits.length === 1);
 check("sync: nothing fetched but the fixture", strays.length === 0, strays);
+delete process.env.RN_REPUTATION_SYNC;
+check("held back again: the seal goes once the integration is off", (await ks.keepsakeTick(LATER + 5 * 3_600_000, true), !(await cardOf("mem_lee", "Dana Rivers"))?.keepsakes?.items.some((x) => x.k === "seal")) && (await meOf("mem_dana"))!.keepsakes!.link === false);
 
-/* ---------- 7. the copy rules ---------- */
-console.log("\n7. Copy");
+/* ---------- 7. the copy rules and the screens ---------- */
+console.log("\n7. Copy and screens");
 const words: string[] = [];
 const keys = ["founding", "quill", ...cat.GIVER_TIERS.map((n) => `giver:${n}`), ...cat.CRYSTAL_TIERS.map((n) => `crystal:${n}`), ...[1, 2, 3, 4, 5].map((n) => `years:${n}`), "invite", "pod"];
 for (const k of keys) {
   const w = cat.wordsOf(k)!;
-  words.push(w.label, w.name, w.line, w.ahead, cat.noticeLine(k));
+  const o = cat.overlayOf({ k, n: 42 })!;
+  words.push(w.label, w.name, cat.didLine({ k, n: 42 }, { first: "Dana" }), cat.didLine({ k, n: 42 }, "you"), o.headline, o.line, cat.noticeLine(k));
 }
-for (const n of [50, 65, 75, 85, 95]) words.push(cat.wordsOf("seal", n)!.name, cat.wordsOf("seal", n)!.line, cat.noticeLine("seal", n));
-const ui = ["app/post/keepsakes/Shelf.tsx", "app/post/settings/SettingsPage.tsx"].map((f) => readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "..", f), "utf8")).join("\n");
-words.push("Faint ones are still ahead. Only you see them.");
-check("copy: no em dash", !words.some((w) => w.includes("—")) && !/—/.test(readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "..", "app/post/keepsakes/Shelf.tsx"), "utf8")));
+for (const n of [50, 65, 75, 85, 95]) words.push(cat.wordsOf("seal", n)!.name, cat.didLine({ k: "seal", score: n }, "you"), cat.overlayOf({ k: "seal", score: n })!.headline, cat.noticeLine("seal", n));
+const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
+const src = (f: string) => readFileSync(path.join(root, f), "utf8");
+const ui = ["app/post/keepsakes/Shelf.tsx", "app/post/keepsakes/Overlay.tsx", "app/post/settings/SettingsPage.tsx"].map(src).join("\n");
+check("copy: no em dash", !words.some((w) => w.includes("\u2014")) && !/\u2014/.test(src("app/post/keepsakes/Shelf.tsx") + src("app/post/keepsakes/Overlay.tsx")));
 check("copy: no AI words", !words.some((w) => /\bAI\b|artificial/i.test(w)));
 check("copy: never opens with a bare It or This", !words.some((w) => /^(It|This)\b/.test(w)));
 check("copy: Merlin speaks, never we", !words.some((w) => /\bwe\b|\bour\b/i.test(w)));
-check("copy: the own shelf's line, word for word", ui.includes("Faint ones are still ahead. Only you see them."));
 check("copy: every supporting line is 12 words or fewer", words.every((w) => w.split(/\s+/).length <= 12), words.filter((w) => w.split(/\s+/).length > 12));
+check("no toggle: no switch, setting or words to hide keepsakes anywhere", !/keepsakesShown|keepsakesOff|Show my keepsakes|hidden from other members/.test(ui + src("lib/table.ts").split("\n").filter((l) => !/the old "Show my keepsakes|"keepsakesOff" in p/.test(l)).join("\n") + src("lib/fractionals.ts")));
+const ksUi = src("app/post/keepsakes/Shelf.tsx") + src("app/post/keepsakes/Overlay.tsx") + src("app/post/keepsakes/shelf.css") + src("app/post/settings/SettingsPage.tsx").split("/* ---------- Your shelf")[1].split("/* ---------- Ideal client")[0];
+check("no faint items: no faint, ahead or ladder words on any screen", !/faint|Faint ones|still ahead|Referral crystals|\bahead\b/i.test(ksUi) && !/faint|ahead:/.test(src("lib/keepsakes/catalog.ts")));
+check("no empty-state explainer: Settings shows the section only with something earned or the link on", /me\.keepsakes\.items\.length > 0 \|\| me\.keepsakes\.link/.test(src("app/post/settings/SettingsPage.tsx")) && /\{shelf\.link && \(/.test(src("app/post/settings/SettingsPage.tsx")));
+const css = src("app/post/keepsakes/shelf.css");
+const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+check("overlay: reduced motion is a plain fade (no pop, glow or sparkle)", reduced.length > 30 && [".ks-pop-art", ".ks-pop-glow", ".ks-pop-spark"].every((c) => reduced.includes(c)) && /animation: ks-fade/.test(reduced));
+check("overlay: one button of 1 to 4 words, a dialog, and it marks the keepsake seen", /role="dialog"/.test(src("app/post/keepsakes/Overlay.tsx")) && /keepsakeSeen: \[w\.k\]/.test(src("app/post/keepsakes/Overlay.tsx")) && /"Nice, next one" : "Nice"/.test(src("app/post/keepsakes/Overlay.tsx")));
+check("overlay: on every page of the app", /<KeepsakeOverlay \/>/.test(src("app/post/TradingPost.tsx")));
 
 fixture.close();
 rmSync(dir, { recursive: true, force: true });

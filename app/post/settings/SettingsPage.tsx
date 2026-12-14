@@ -65,7 +65,7 @@ import { PicturePicker } from "./PicturePicker";
 import { Avatar } from "../../ui/Avatar";
 import { withCommas } from "@/lib/withCommas";
 import { SIGHT_SETTING } from "@/lib/paths/types";
-import { OwnShelf } from "../keepsakes/Shelf";
+import { Shelf } from "../keepsakes/Shelf";
 
 type Flash = { t: string; err?: boolean } | null;
 const SLACK_WORDS = {
@@ -570,7 +570,7 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
           </div>
         </div>
         <SaveBar text="Save profile" dirty={dirty} busy={busy} onSave={() => void save()} note={dirty ? "You have changes that are not saved yet." : me.headline ? "Nothing to save." : "Add one line about you, then save."} />
-        {me.keepsakes && <KeepsakesSec shelf={me.keepsakes} say={say} />}
+        {me.keepsakes && (me.keepsakes.items.length > 0 || me.keepsakes.link) && <KeepsakesSec shelf={me.keepsakes} say={say} />}
       </div>
       <Side kicker="YOUR CARD IN FRACTIONALS" label="Your card" foot="Other members see this card. Clients never do. Choose who sees it in Privacy.">
         <CardPreview draft={d} draftName={nameErr ? undefined : nameNow || undefined} />
@@ -587,7 +587,11 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
 
 /* ---------- Your shelf (lib/keepsakes, RN_KEEPSAKES) ---------- */
 
-/** Your own shelf with the faint ones, whether other members see it, and your Revenue Nomad profile link (the seal's source). */
+/**
+ * Your own shelf, only what you earned (no heading while it is empty), then your Revenue Nomad profile
+ * link (the seal's source), which shows only with the integration on (RN_REPUTATION_SYNC). Nothing at
+ * all with neither.
+ */
 function KeepsakesSec({ shelf, say }: { shelf: NonNullable<ReturnType<typeof useApp>["me"]["keepsakes"]>; say: (t: string, err?: boolean) => void }) {
   const c = useApp();
   const [busy, setBusy] = useState<string | null>(null);
@@ -600,36 +604,35 @@ function KeepsakesSec({ shelf, say }: { shelf: NonNullable<ReturnType<typeof use
     setBusy(null);
     say(r.message || (r.ok ? "Saved." : "That didn't go through. Try again."), !r.ok);
   };
+  const has = shelf.items.length > 0;
   return (
-    <section className="ks-sec" aria-labelledby="ks-own-h">
-      <div className="ks-sec-head">
-        <h2 id="ks-own-h">Your shelf</h2>
-        <p className="st-field-h">Faint ones are still ahead. Only you see them.</p>
-      </div>
-      <OwnShelf shelf={shelf} />
-      <SwitchRow
-        t="Show my keepsakes on my card"
-        d="Members see only the ones you earned."
-        on={shelf.shown}
-        busy={busy === "shown"}
-        onFlip={() => void act("shown", { type: "settings", keepsakesShown: !shelf.shown })}
-      />
-      <form
-        className="st-field"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void act("rn", { type: "settings", rnProfile: link });
-        }}
-      >
-        <label className="st-field-l" htmlFor="ks-rn">
-          Your Revenue Nomad profile link
-        </label>
-        <input id="ks-rn" className="input" value={link} maxLength={200} inputMode="url" autoComplete="url" placeholder="revenuenomad.com/operators/your-name" onChange={(e) => setLink(e.target.value)} />
-        <span className="st-field-h">Merlin reads your Reputation Index from it once a day.</span>
-        <button type="submit" className="btn btn-sm" disabled={busy === "rn" || link.trim() === saved} aria-busy={busy === "rn"}>
-          Save link
-        </button>
-      </form>
+    <section className="ks-sec" aria-labelledby={has ? "ks-own-h" : "ks-rn-l"}>
+      {has && (
+        <>
+          <div className="ks-sec-head">
+            <h2 id="ks-own-h">Your shelf</h2>
+          </div>
+          <Shelf items={shelf.items} who="you" label="Your keepsakes" />
+        </>
+      )}
+      {shelf.link && (
+        <form
+          className="st-field"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act("rn", { type: "settings", rnProfile: link });
+          }}
+        >
+          <label className="st-field-l" id="ks-rn-l" htmlFor="ks-rn">
+            Your Revenue Nomad profile link
+          </label>
+          <input id="ks-rn" className="input" value={link} maxLength={200} inputMode="url" autoComplete="url" placeholder="revenuenomad.com/operators/your-name" onChange={(e) => setLink(e.target.value)} />
+          <span className="st-field-h">Merlin reads your Reputation Index from it once a day.</span>
+          <button type="submit" className="btn btn-sm" disabled={busy === "rn" || link.trim() === saved} aria-busy={busy === "rn"}>
+            Save link
+          </button>
+        </form>
+      )}
     </section>
   );
 }
