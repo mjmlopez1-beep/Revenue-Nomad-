@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { HowThis } from "../HowThis";
-import { BOARD_COLUMNS, BOARD_FILTERS, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, STEP_SAY, type BoardColumn, type StepStatus } from "@/lib/pods/core";
+import { BOARD_COLUMNS, BOARD_FILTERS, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, STEP_SAY, count, plural, type BoardColumn, type StepStatus } from "@/lib/pods/core";
 import { findMembers, getMate, getReach, getShare, type FoundMember, type MateNetwork, type PodPageView, type ReachCompany, type ShareViewData, type TargetView } from "./api";
 import { Back, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
 import { LEVEL_SAY } from "./PodViz";
@@ -234,7 +234,7 @@ export function Reach({ pod, run }: { pod: PodPageView; run: Run }) {
               <Logo t={c} />
               <h3 className="pd-h2">{c.name}</h3>
             </div>
-            {!data.reach ? <p className="pd-line">{`${c.count} ${c.count === 1 ? "person" : "people"} your pod knows here`}</p> : null}
+            {!data.reach ? <p className="pd-line">{`${count(c.count, "person", "people")} your pod knows here`}</p> : null}
             <ul className="pd-list">
               {c.people.map((p, i) => {
                 const k = `${c.id}:${i}`;
@@ -486,9 +486,9 @@ export function GiveTake({ pod, go }: { pod: PodPageView; go: Go }) {
               </span>
             </div>
             <div className="pd-stats">
-              <Stat n={m.give.intros} label="Intros made" />
-              <Stat n={m.give.passed} label="Referrals passed" />
-              <Stat n={m.give.received} label="Referrals received" />
+              <Stat n={m.give.intros} label={plural(m.give.intros, "Intro made", "Intros made")} />
+              <Stat n={m.give.passed} label={plural(m.give.passed, "Referral passed", "Referrals passed")} />
+              <Stat n={m.give.received} label={plural(m.give.received, "Referral received", "Referrals received")} />
             </div>
             {!m.me ? (
               <div className="pd-acts">
@@ -585,11 +585,11 @@ export function Share({ go, run }: { go: Go; run: Run }) {
           <section className="pd-card">
             <Tag>Sources</Tag>
             <div className="pd-switchrow">
-              <span className="pd-grow"><b>Google contacts</b><span className="pd-muted">{`${d.counts.google.toLocaleString("en-US")} people at companies on Merlin`}</span></span>
+              <span className="pd-grow"><b>Google contacts</b><span className="pd-muted">{`${count(d.counts.google, "person", "people")} at companies on Merlin`}</span></span>
               <Switch on={d.google} label="Google contacts" onChange={(on) => again({ op: "source", source: "google", on })} />
             </div>
             <div className="pd-switchrow">
-              <span className="pd-grow"><b>Your connections file</b><span className="pd-muted">{`${d.counts.file.toLocaleString("en-US")} people at companies on Merlin`}</span></span>
+              <span className="pd-grow"><b>Your connections file</b><span className="pd-muted">{`${count(d.counts.file, "person", "people")} at companies on Merlin`}</span></span>
               <Switch on={d.file} label="Your connections file" onChange={(on) => again({ op: "source", source: "file", on })} />
             </div>
           </section>

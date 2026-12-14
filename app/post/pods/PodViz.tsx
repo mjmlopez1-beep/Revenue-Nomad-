@@ -5,7 +5,7 @@
  * company node; line thickness says 1, 2, or 3 or more of you. Every number comes from the pod's own data.
  */
 import { Avatar } from "../../ui/Avatar";
-import { CLOSEST_COLUMNS, curve, strokeFor, type PodLevel } from "@/lib/pods/core";
+import { CLOSEST_COLUMNS, bend, curve, strokeFor, type PodLevel } from "@/lib/pods/core";
 import type { MateView, PodPageView, TargetView } from "./api";
 
 export const LEVEL_SAY: Record<PodLevel, string> = { inside: "Inside now", worked: "Worked there", knows: "Knows someone inside", two: "2 steps away", none: "No path yet" };
@@ -36,8 +36,9 @@ export function Legend() {
 export function Closest({ t, members }: { t: TargetView; members: MateView[] }) {
   const ROW = 96;
   const H = members.length * ROW;
-  const X: Record<PodLevel, number> = { none: 6, two: 30, knows: 48, worked: 66, inside: 82 };
-  const NODE = 95;
+  // Columns in percent of the width. Inside now stays well left of the company node, so a line never doubles back.
+  const X: Record<PodLevel, number> = { none: 6, two: 26, knows: 42, worked: 58, inside: 72 };
+  const NODE = 92;
   const cy = H / 2;
   const levelOf = (m: MateView) => t.ties.find((y) => y.mate === m.id)?.level ?? "none";
   const sameCount = (l: PodLevel) => members.filter((m) => levelOf(m) === l).length;
@@ -60,7 +61,7 @@ export function Closest({ t, members }: { t: TargetView; members: MateView[] }) 
             return (
               <path
                 key={m.id}
-                d={curve(X[l] + 3, y, NODE - 3, cy)}
+                d={curve(X[l] + 3, y, NODE - 4, Math.abs(y - cy) < 6 ? cy + 6 : cy)}
                 fill="none"
                 stroke={LINE[l]}
                 strokeWidth={strokeFor(sameCount(l))}
@@ -122,7 +123,8 @@ export function NetworkMap({ pod, shown }: { pod: PodPageView; shown: TargetView
             const b = cp.get(t.id);
             if (!a || !b) return null;
             const three = t.together >= 3;
-            return <path key={`${t.id}-${y.mate}`} d={curve(a.x, a.y, b.x, b.y)} fill="none" stroke={three ? "#e9a92c" : "#c9d0cc"} strokeOpacity={three ? 0.9 : 0.8} strokeWidth={strokeFor(t.together)} strokeLinecap="round" strokeDasharray={y.level === "two" ? "5 6" : undefined} />;
+            const e = bend(a.x, a.y, b.x, b.y, 10);
+            return <path key={`${t.id}-${y.mate}`} d={curve(a.x, a.y, e.x, e.y)} fill="none" stroke={three ? "#e9a92c" : "#c9d0cc"} strokeOpacity={three ? 0.9 : 0.8} strokeWidth={strokeFor(t.together)} strokeLinecap="round" strokeDasharray={y.level === "two" ? "5 6" : undefined} />;
           }),
         )}
       </svg>

@@ -371,8 +371,22 @@ async function main() {
   console.log("\n10. The words and the lines");
   const d = C.curve(40, 100, 400, 220);
   check("every line is a smooth cubic curve that leaves the avatar horizontally", /^M40,100 C[\d.]+,100 [\d.]+,220 400,220$/.test(d) && !/ L/.test(d), d);
-  const v = C.curve(300, 40, 300, 300);
-  check("a pod-mate straight above the company still gets a curve, never a straight line", /^M300,40 C(?!300,)[\d.]+,40 (?!300,)[\d.]+,300 300,300$/.test(v), v);
+  // No self-loop and no overshoot: both control points stay between the two ends on the x axis, for ends far apart, close
+  // together (Inside now next to the company node on a phone) and one straight above the other.
+  const ctrl = (d: string) => (d.match(/^M([\d.-]+),[\d.-]+ C([\d.-]+),[\d.-]+ ([\d.-]+),[\d.-]+ ([\d.-]+),[\d.-]+$/) ?? []).slice(1).map(Number);
+  const pairs: [number, number, number, number][] = [[40, 100, 400, 220], [75, 300, 88, 288], [85, 290, 88, 288], [88, 100, 85, 300], [300, 40, 300, 300], [500, 20, 20, 500], [0, 0, 0.5, 400]];
+  const overshoot = pairs.filter(([x1, y1, x2, y2]) => {
+    const [a, c1, c2, b] = ctrl(C.curve(x1, y1, x2, y2));
+    const lo = Math.min(a, b) - 0.05;
+    const hi = Math.max(a, b) + 0.05;
+    return a === undefined || c1 < lo || c1 > hi || c2 < lo || c2 > hi;
+  });
+  check("no line loops or overshoots its node: control points stay between the ends on the x axis", overshoot.length === 0, overshoot);
+  const bent = [[300, 40, 300, 300], [100, 300, 400, 300], [300, 300, 302, 301]].every(([x1, y1, x2, y2]) => {
+    const e = C.bend(x1, y1, x2, y2, 10);
+    return Math.abs(e.x - x1) >= 10 && Math.abs(e.y - y1) >= 10;
+  });
+  check("ends lined up on one axis are moved apart, so no map line is ever straight", bent);
   check("line thickness for 1, 2, and 3 or more of you", C.strokeFor(1) < C.strokeFor(2) && C.strokeFor(2) < C.strokeFor(3) && C.strokeFor(3) === C.strokeFor(7));
   check("sizes read in words: 51 to 200, 1,001 or more", C.sizeWords("51–200") === "51 to 200" && C.sizeWords("1,001+") === "1,001 or more");
   const srcFiles = ["lib/pods/core.ts", "lib/pods/index.ts", ...readdirSync("app/post/pods").filter((f) => /\.tsx?$/.test(f)).map((f) => `app/post/pods/${f}`)];
@@ -381,6 +395,14 @@ async function main() {
   check("no AI words in any pods string", !strings.some((x) => /\bAI\b(?! GTM)/.test(x)), strings.filter((x) => /\bAI\b(?! GTM)/.test(x)).slice(0, 5));
   const pageSrc = srcFiles.filter((f) => f.startsWith("app/")).map((f) => readFileSync(f, "utf8")).join("\n");
   check('"Only your pod sees this" is drawn by one footer, once per screen', (pageSrc.match(/ONLY_POD\}/g) ?? []).length === 1, (pageSrc.match(/ONLY_POD\}/g) ?? []).length);
+  // Counts read in the singular for 1: "1 company", never "1 companies". A number dropped in front of a plural word must go through
+  // plural() or count() (lib/pods/core.ts).
+  const PLURALS = "companies|ways in|people|pod-mates|steps|cards|targets|functions|intros|referrals|contacts";
+  const bare = new RegExp(`(?:\\$\\{|\\{)[a-z][\\w.]*(?:\\([\\w.]*\\))?\\}(?:</b>)?\\s(?:${PLURALS})\\b`, "g");
+  const bareHits = srcFiles.flatMap((f) => [...readFileSync(f, "utf8").matchAll(bare)].map((m) => `${f}: ${m[0]}`));
+  check("every count says 1 company, 1 way in, 1 person: no number in front of a fixed plural", bareHits.length === 0, bareHits);
+  check("the plural helper: 1 company, 2 companies, 1 way in, 1,204 people", C.count(1, "company", "companies") === "1 company" && C.count(2, "company", "companies") === "2 companies" && C.plural(1, "way in", "ways in") === "way in" && C.count(1204, "person", "people") === "1,204 people");
+  check('Reach by pod-mate lists most reach first and says so ("Most reach first"), never "Sorted by name"', /byReach = \[\.\.\.pod\.members\]\.sort\(\(a, b\) => reachOf\(b\.id\) - reachOf\(a\.id\)/.test(pageSrc) && pageSrc.includes("Most reach first") && (pageSrc.match(/Sorted by name/g) ?? []).length === 1);
   check("no straight lines on the network map or Who's closest (no <line>, no L segments)", !/<line\b/.test(pageSrc) && !/["'`]M[^"'`]* L/.test(pageSrc));
 }
 

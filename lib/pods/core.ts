@@ -265,11 +265,22 @@ export function giveTake(p: StoredPod, id: string): { intros: number; passed: nu
  * horizontally and eases into the node, never straight segments.
  */
 export function curve(x1: number, y1: number, x2: number, y2: number): string {
-  // Straight above or below the company (the map's top and bottom pod-mates): still a curve, leaving sideways and easing in.
-  const dx = Math.abs(x2 - x1) < 24 ? Math.max(48, Math.abs(y2 - y1) * 0.35) : (x2 - x1) * 0.55;
+  // Both control points sit between the two ends on the x axis, so the line never loops or overshoots the node, however
+  // close the two ends are. Callers keep the ends apart on both axes (bend), so the line is never straight.
+  const dx = (x2 - x1) * 0.5;
   const r = (n: number) => Math.round(n * 10) / 10;
   return `M${r(x1)},${r(y1)} C${r(x1 + dx)},${r(y1)} ${r(x2 - dx)},${r(y2)} ${r(x2)},${r(y2)}`;
 }
+/** Where a line should end so it bends: at least `gap` away from the start on both axes (the end moves, never the start). */
+export function bend(x1: number, y1: number, x2: number, y2: number, gap: number): { x: number; y: number } {
+  const x = Math.abs(x2 - x1) < gap ? x1 + (x2 >= x1 ? gap : -gap) : x2;
+  const y = Math.abs(y2 - y1) < gap ? y1 + (y2 >= y1 ? gap : -gap) : y2;
+  return { x, y };
+}
+/** The word for a count: "company" for 1, "companies" for any other number. */
+export const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+/** A count and its word: "1 company", "16 companies", "1,204 people". */
+export const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${plural(n, one, many)}`;
 /** Line thickness for 1, 2, or 3 or more of you. */
 export const strokeFor = (n: number) => (n >= 3 ? 6 : n === 2 ? 4 : 2);
 

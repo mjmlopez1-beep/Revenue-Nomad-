@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone } from "../shell/pages";
 import { HowThis } from "../HowThis";
-import { ONLY_POD, POD_MAX_SAY, gapLine, type PodLevel } from "@/lib/pods/core";
+import { ONLY_POD, POD_MAX_SAY, count, gapLine, plural, type PodLevel } from "@/lib/pods/core";
 import { act, getJoin, getList, getPod, type PodPageView, type PodsListView, type TargetView } from "./api";
 import { Closest, Legend, NetworkMap, Ring } from "./PodViz";
 import { Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
@@ -145,7 +145,7 @@ function PodsList({ go, run }: { go: Go; run: Run }) {
               {p.members.map((m) => (
                 <Avatar key={m.id} name={m.name} id={m.id} pic={m.pic} s={32} label={m.name} />
               ))}
-              <span className="pd-muted">{`${p.size} ${p.size === 1 ? "person" : "people"}`}</span>
+              <span className="pd-muted">{count(p.size, "person", "people")}</span>
             </div>
             <div className="pd-acts">
               <button type="button" className="pd-btn primary" onClick={() => go({ k: "pod", id: p.id, tab: "targets" })}>Open the pod</button>
@@ -278,7 +278,7 @@ function PodHead({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
           ) : (
             <h1 className="pd-h1">{pod.name}</h1>
           )}
-          <p className="pd-sub">{`${pod.isLeader ? "You lead it" : `${leader?.first ?? "Someone"} leads it`} · ${pod.size} of ${pod.max} people`}</p>
+          <p className="pd-sub">{`${pod.isLeader ? "You lead it" : `${leader?.first ?? "Someone"} leads it`} · ${pod.size} of ${count(pod.max, "person", "people")}`}</p>
         </div>
         <div className="pd-head-acts">
           <div className="pd-avs tight">
@@ -339,7 +339,7 @@ function PodHome({ pod, tab, go, run, reload }: { pod: PodPageView; tab: Tab; go
       ) : null}
       <section className="pd-card pd-cover">
         <Tag>Who covers what</Tag>
-        <h2 className="pd-h2">{`Your pod covers ${pod.coverage.covered.length} ${pod.coverage.covered.length === 1 ? "function" : "functions"}`}</h2>
+        <h2 className="pd-h2">{`Your pod covers ${count(pod.coverage.covered.length, "function", "functions")}`}</h2>
         <div className="pd-tiles">
           {pod.coverage.covered.map((c) => (
             <div key={c.fn} className="pd-tile">
@@ -487,10 +487,13 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const shown = withPath.slice(0, 12);
   const n = pod.members.length;
   const who = NUM_WORD[n] ?? String(n);
-  const head = pod.map.alone.companies > 0 && pod.map.together.companies >= 2 * pod.map.alone.companies ? `${who} of you reach ${Math.floor(pod.map.together.companies / pod.map.alone.companies)} times more companies` : `${who} of you reach ${pod.map.together.companies} ${pod.map.together.companies === 1 ? "company" : "companies"}`;
+  const head = pod.map.alone.companies > 0 && pod.map.together.companies >= 2 * pod.map.alone.companies ? `${who} of you reach ${Math.floor(pod.map.together.companies / pod.map.alone.companies)} times more companies` : `${who} of you reach ${count(pod.map.together.companies, "company", "companies")}`;
   const together = withPath.filter((t) => t.together >= 2).sort((a, b) => b.together - a.together).slice(0, 5);
   const best = withPath.slice(0, 5);
   const reachOf = (id: string) => withPath.filter((t) => t.ties.some((y) => y.mate === id)).length;
+  // Most reach first, so the pod sees in one look who reaches the most companies; ties by name.
+  const nameOf = (m: (typeof pod.members)[number]) => (m.me ? "You" : m.first);
+  const byReach = [...pod.members].sort((a, b) => reachOf(b.id) - reachOf(a.id) || nameOf(a).localeCompare(nameOf(b)));
   const top = withPath[0];
   return (
     <div className="pd-page">
@@ -505,24 +508,24 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
             <li><span className="pd-dot pd-dot-ring" aria-hidden="true" />2 of you</li>
             <li><span className="pd-dot pd-dot-small" aria-hidden="true" />1 of you</li>
           </ul>
-          <p className="pd-muted">{`Showing your ${shown.length} closest targets of ${withPath.length}.`}</p>
+          <p className="pd-muted">{`Showing your ${shown.length} closest ${plural(shown.length, "target", "targets")} of ${withPath.length}.`}</p>
         </section>
         <aside className="pd-side">
           <section className="pd-card">
             <Tag>How reach adds up</Tag>
             <div className="pd-add">
               <span className="pd-add-k">Alone</span>
-              <span><b>{pod.map.alone.companies}</b> companies</span>
-              <span><b>{pod.map.alone.ways}</b> ways in</span>
+              <span><b>{pod.map.alone.companies}</b> {plural(pod.map.alone.companies, "company", "companies")}</span>
+              <span><b>{pod.map.alone.ways}</b> {plural(pod.map.alone.ways, "way in", "ways in")}</span>
             </div>
             <div className="pd-add big">
               <span className="pd-add-k">{`With your pod of ${n}`}</span>
-              <span><b>{pod.map.together.companies}</b> companies</span>
-              <span><b>{pod.map.together.ways}</b> ways in</span>
+              <span><b>{pod.map.together.companies}</b> {plural(pod.map.together.companies, "company", "companies")}</span>
+              <span><b>{pod.map.together.ways}</b> {plural(pod.map.together.ways, "way in", "ways in")}</span>
             </div>
             <div className="pd-three">
               <b>{pod.map.three}</b>
-              <span>companies where 3 or more of you can get in</span>
+              <span>{`${plural(pod.map.three, "company", "companies")} where 3 or more of you can get in`}</span>
             </div>
           </section>
         </aside>
@@ -547,15 +550,15 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
         <section className="pd-card">
           <Tag tone="gold">Reach by pod-mate</Tag>
           <ul className="pd-list">
-            {pod.members.map((m) => (
+            {byReach.map((m) => (
               <li key={m.id}>
                 <Avatar name={m.name} id={m.id} pic={m.pic} s={28} label={m.first} />
-                <span className="pd-grow">{m.me ? "You" : m.first}</span>
-                <span><b>{reachOf(m.id)}</b> companies</span>
+                <span className="pd-grow">{nameOf(m)}</span>
+                <span><b>{reachOf(m.id)}</b> {plural(reachOf(m.id), "company", "companies")}</span>
               </li>
             ))}
           </ul>
-          <p className="pd-muted">Sorted by name</p>
+          <p className="pd-muted">Most reach first</p>
         </section>
       </div>
       {top ? (
