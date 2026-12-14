@@ -22,6 +22,7 @@
  *   PERF_SUSTAIN_S=30   seconds of the sustained mixed load (memory stability)
  *   PERF_LOG=1          print the server's slow sections and pauses at the end
  *   PERF_SOFT=1         print the numbers, exit 0 whatever they are (for measuring an old build)
+ *   PERF_NODE_OPTIONS   the server's Node options (default --max-old-space-size=1024, as the Dockerfile sets)
  *
  * No private data and no network: every name, company and token is made up, in a temporary folder removed at the end.
  */
@@ -75,14 +76,12 @@ Object.assign(env, {
   NODE_ENV: "production",
   // PERF_CPU_PROF=<dir>: a CPU profile of the server, written when it stops (node --cpu-prof).
   // PERF_HEAP_PROF=<dir>: a sampling heap profile of what is still held when it stops (node --heap-prof).
-  ...(process.env.PERF_CPU_PROF || process.env.PERF_HEAP_PROF
-    ? {
-        NODE_OPTIONS: [
-          process.env.PERF_CPU_PROF ? `--cpu-prof --cpu-prof-dir=${process.env.PERF_CPU_PROF}` : "",
-          process.env.PERF_HEAP_PROF ? `--heap-prof --heap-prof-dir=${process.env.PERF_HEAP_PROF}` : "",
-        ].join(" ").trim(),
-      }
-    : {}),
+  // The heap's cap production runs with (the Dockerfile's NODE_OPTIONS); PERF_NODE_OPTIONS replaces it.
+  NODE_OPTIONS: [
+    process.env.PERF_NODE_OPTIONS ?? "--max-old-space-size=1024",
+    process.env.PERF_CPU_PROF ? `--cpu-prof --cpu-prof-dir=${process.env.PERF_CPU_PROF}` : "",
+    process.env.PERF_HEAP_PROF ? `--heap-prof --heap-prof-dir=${process.env.PERF_HEAP_PROF}` : "",
+  ].join(" ").trim(),
 });
 let serverLog = "";
 const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -151,8 +150,13 @@ const sampler = setInterval(() => {
 
 /* ---------- the thread's pauses, by the server itself ---------- */
 let probeOn = false;
-async function loop(): Promise<{ maxMs: number; p99Ms: number } | null> {
+type MemPeak = { rss: number; heapUsed: number; heapTotal: number; external: number; arrayBuffers: number };
+const memPeaks: { phase: string; mem: MemPeak }[] = [];
+let phase = "start";
+async function loop(): Promise<{ maxMs: number; p99Ms: number; mem?: MemPeak | null } | null> {
   const r = await fetch(`${BASE}/api/health?loop=1`).then((r) => r.json(), () => null);
+  // The server's memory at its resident peak since the last read, by phase (where an RSS gap comes from).
+  if (r?.loop?.mem) memPeaks.push({ phase, mem: r.loop.mem });
   return r && r.loop ? r.loop : null;
 }
 probeOn = !!(await loop());
@@ -232,6 +236,8 @@ await loop();
 const logFrom0 = serverLog.length;
 
 /* ---------- 1. Home's first byte while the others load ---------- */
+await loop();
+phase = "1 home";
 console.log("\n1. Home's first byte, while 24 members load their tables and another writes");
 const homeTtfb: number[] = [];
 const firstTtfb: number[] = [];
@@ -252,19 +258,26 @@ check(`Home's page: first byte under ${T.firstByte} ms (worst of ${ROUNDS})`, pc
 check(`Home's first screen: first byte under ${T.firstByte} ms (worst of ${ROUNDS})`, pct(firstTtfb, 100) < T.firstByte, Math.round(pct(firstTtfb, 100)));
 
 /* ---------- 2. the full table: 25 members at once ---------- */
+await loop();
+phase = "2 table25";
 console.log("\n2. The full table, 25 members at once, while another writes");
 const t25: number[] = [];
+/** How the server answered each (Server-Timing's desc: built, joined, kept, kept-stale). */
+const hows: Record<string, number> = {};
 let slowest25: Got | null = null;
 for (let r = 0; r < ROUNDS; r++) {
   await sleep(600);
   const all = await Promise.all(ACTIVE.map((m) => get("/api/table?compact=1", m)));
   for (const g of all) {
+    const how = /desc="([^"]+)"/.exec(String(g.headers["server-timing"] ?? ""))?.[1] ?? String(g.status);
+    hows[how] = (hows[how] ?? 0) + 1;
     t25.push(g.ms);
     if (!slowest25 || g.ms > slowest25.ms) slowest25 = g;
   }
   if (!all.every((g) => g.status === 200)) check("every table answers 200", false, all.map((g) => g.status));
 }
 console.log(`  ${summary(t25)}`);
+console.log(`  how each was answered: ${JSON.stringify(hows)}`);
 if (slowest25?.headers["server-timing"]) console.log(`  the slowest, by the server: ${slowest25.headers["server-timing"]}`);
 check(`the full table, 25 members at once: P95 under ${T.table} ms`, pct(t25, 95) < T.table, pct(t25, 95));
 // PERF_STOP_AFTER=2: stop here (with a profile asked for, it is written now, while the tables are still held).
@@ -276,6 +289,8 @@ if (process.env.PERF_STOP_AFTER === "2") {
 }
 
 /* ---------- 3. the full table: 20 at once from one member ---------- */
+await loop();
+phase = "3 table20";
 console.log("\n3. The full table, 20 at once from one member, while another writes");
 const t20: number[] = [];
 for (let r = 0; r < ROUNDS; r++) {
@@ -294,6 +309,8 @@ check(`the full table, 20 at once from one member: P95 under ${T.table} ms`, pct
 }
 
 /* ---------- 4. Warm paths ---------- */
+await loop();
+phase = "4 warm";
 console.log("\n4. Warm paths and a company's way in, while another writes");
 const warm25: number[] = [];
 for (let r = 0; r < ROUNDS; r++) {
@@ -324,6 +341,8 @@ check(`a company's way in, 30 at once: P95 under ${T.warm} ms`, pct(way30, 95) <
 check(`a company's introduction paths, 30 at once: P95 under ${T.warm} ms`, pct(company30, 95) < T.warm, pct(company30, 95));
 
 /* ---------- 5. the thread during ordinary writes ---------- */
+await loop();
+phase = "5 writes";
 console.log("\n5. The thread's pauses during ordinary writes (a few members reading)");
 await loop();
 const logFrom = serverLog.length;
@@ -341,6 +360,8 @@ console.log(`  ${writes - writesBefore} writes, ${lightReads * 3} light reads: t
 check(`no pause of the thread over ${T.pause} ms during ordinary writes`, quietMax <= T.pause, quietMax);
 
 /* ---------- 6. sustained mixed load: memory, and the pauses under it ---------- */
+await loop();
+phase = "6 sustained";
 console.log(`\n6. Sustained mixed load for ${SUSTAIN_S} seconds`);
 await loop();
 const sustainFrom = Date.now();
@@ -385,6 +406,8 @@ const result = {
   warm25P95: pct(warm25, 95), way30P95: pct(way30, 95), company30P95: pct(company30, 95),
   homeTtfbMax: pct(homeTtfb, 100), firstTtfbMax: pct(firstTtfb, 100), pauseWritesMax: quietMax, pauseLoadMax: busyMax, peakRssMb: peakRss, writeP95: pct(writeMs, 95),
 };
+await loop();
+for (const p of memPeaks) console.log(`  memory at its peak, ${p.phase}: rss ${p.mem.rss} MB, heap ${p.mem.heapUsed}/${p.mem.heapTotal} MB, external ${p.mem.external} MB (Buffers ${p.mem.arrayBuffers} MB)`);
 console.log(`\nPERF_JSON ${JSON.stringify(result)}`);
 await stopGently();
 if (process.env.PERF_LOG === "1") console.log(`\nThe server's log:\n${serverLog.slice(-20_000)}`);
