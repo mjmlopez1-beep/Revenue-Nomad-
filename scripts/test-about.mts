@@ -446,7 +446,7 @@ eq(
   "saveAbout stores a login page's marketing site",
   await table.saveAbout(
     [
-      { companyId: "c_slow", s: "filled", text: "Slow Co is online residential property management software for condos and HOAs.", hash: "hs", host: "slowco.io", login: true, site: { domain: "slowco.io", url: "https://slowco.io/", from: "tld" } },
+      { companyId: "c_slow", s: "filled", text: "Slow Co is online residential property management software for condos and HOAs.", hash: "hs", host: "slowco-home.test", login: true, site: { domain: "slowco-home.test", url: "https://slowco-home.test/", from: "tld" } },
       { companyId: "c_parked", s: "filled", text: "Parked Co is online residential property management software for condos and HOAs.", hash: "hp", host: "parked.test" },
     ],
     null,
@@ -455,13 +455,13 @@ eq(
   ["filled", "filled"],
 );
 st = stateOnDisk();
-eq("  the status says login page, with the URL used and how it was found", [st.about.companies.c_slow.login, st.about.companies.c_slow.site], [true, { domain: "slowco.io", url: "https://slowco.io/", from: "tld", of: "slow.test" }]);
+eq("  the status says login page, with the URL used and how it was found", [st.about.companies.c_slow.login, st.about.companies.c_slow.site], [true, { domain: "slowco-home.test", url: "https://slowco-home.test/", from: "tld", of: "slow.test" }]);
 check("  the website on file is never written over", !st.values["c_slow.website"] && (await table.buildView("tok-ada")).companies.find((c) => c.name === "Slow Co")?.cells.website?.s === slowBefore?.cells.website?.s, st.values["c_slow.website"]);
 eq("  IT Services from a generic label becomes SaaS on a software About, a system value by website", st.values["c_slow.industry"], { value: "SaaS", by: "website", at: AT, status: "live" });
 eq("  a member's own industry stays", st.values["c_parked.industry"].value, "Property Management");
 eq("  nobody earns", st.ledger.length, ledgerBefore);
 const due600 = (await table.aboutTargets(at(600)())).find((t) => t.companyId === "c_slow");
-eq("  the next read goes to the marketing site found", due600?.site, { domain: "slowco.io", from: "tld" });
+eq("  the next read goes to the marketing site found", due600?.site, { domain: "slowco-home.test", from: "tld" });
 
 /* ---------- triggers ---------- */
 console.log("\nTriggers");
