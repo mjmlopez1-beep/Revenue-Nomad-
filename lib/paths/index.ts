@@ -480,7 +480,8 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
     if (ver !== null) {
       foundCarry.delete(k);
       foundCarry.set(k, { seed, ver, hit });
-      if (foundCarry.size > 500) foundCarry.delete(foundCarry.keys().next().value!);
+      // A Found holds the state it was worked out on (its `me`): only the last few members' are carried (lib/paths/ways.ts CARRY_PINNED).
+      if (foundCarry.size > 8) foundCarry.delete(foundCarry.keys().next().value!);
     }
   }
   return hit;

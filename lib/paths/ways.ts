@@ -92,6 +92,8 @@ const cxMemo = new WeakMap<State, Map<string, Cx>>();
  * member's follows) is read from the state asked for (wayInOf).
  */
 const cxCarry = new Map<string, { ver: number; cx: Cx }>();
+/** Carried answers that hold their state (a Cx, a member's ways in), at most. */
+export const CARRY_PINNED = 8;
 function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   const ver = committedVersion(s);
   if (ver === null) return cxBuild(seed, s, m, nowMs);
@@ -107,7 +109,9 @@ function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   if (cx !== was?.cx) {
     cxCarry.delete(k);
     cxCarry.set(k, { ver, cx });
-    if (cxCarry.size > 300) cxCarry.delete(cxCarry.keys().next().value!);
+    // A carried Cx holds the state it was built on, and with it every answer kept for that state: only the last few
+    // members' are carried (a cap of 300 ran the perf suite's server out of its 1 GB heap, 2026-12-14).
+    if (cxCarry.size > CARRY_PINNED) cxCarry.delete(cxCarry.keys().next().value!);
   }
   return cx;
 }
