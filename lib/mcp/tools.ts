@@ -1733,7 +1733,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
               // Merlin's own draft greets them by name and says when they last met: for someone from Google it stays on Home.
               ...(kept
                 ? { drafting: `Merlin's own draft is on Merlin's Home, with their name. Here, write it with ${NAME_PLACEHOLDER} where the name goes, and the member fills it in.` }
-                : { merlin_draft: ((d) => ({ subject: d.subject, body: d.body }))(draftNote(facts, voice)) }),
+                : ((d) => (d.gate ? { not_enough: { title: d.gate.title, missing: d.gate.missing, fixes: d.gate.fixes.map((x) => x.label) } } : { merlin_draft: { subject: d.subject, body: d.body } }))(draftNote(facts, voice))),
             },
           }
         : {}),

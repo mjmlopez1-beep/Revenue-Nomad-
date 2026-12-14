@@ -31,6 +31,7 @@ import { firstOf } from "./partners";
 import { shortName } from "./fractionalsCore";
 import { sourceLine, type WarmTie } from "./warmNote";
 import type { PathSource } from "./paths/types";
+import { companyStory, titleFit, type MemberProof, type StoryCompany } from "./outreachStory";
 
 /* ---------- what the server sends ---------- */
 
@@ -123,6 +124,8 @@ export interface MoveMe {
   before?: string[];
   icp?: Icp | null;
   crystal?: "all" | "one" | "used";
+  /** Their proof for a note (Me.proof): their seats and Evidence Bank results, private to them (lib/outreachStory.ts). */
+  proof?: MemberProof | null;
 }
 
 /* ---------- a move, as it is shown ---------- */
@@ -174,6 +177,8 @@ export type Way =
       posted?: boolean;
       /** The posting's link when the member can see it; "locked" when it costs its credit. */
       posting: string | "locked" | null;
+      /** A public posting shows it (the demand scan, or a posting on file): else only a member told the exchange, and a note never states it. */
+      public?: boolean;
     }
   | { kind: "none" };
 
@@ -224,6 +229,8 @@ export interface Move {
   signal?: string | null;
   /** One sentence on the member's recent work (their Evidence Bank), for a warm note. */
   recent?: string | null;
+  /** The company's story facts from the member's own record (lib/outreachStory.ts companyStory): what every note is written from. */
+  story?: StoryCompany | null;
 }
 
 /** Free facts a note to the buyer may use to say why now ("When a SaaS company is past $5M and has a fractional CMO…"). */
@@ -385,6 +392,8 @@ export function bestBuyer(c: Pick<CompanyRec, "people" | "engagements">, fn: str
     (b.p.cells.name?.s === "value" ? 0 : 1000) +
     (BUYER_RANK[b.rel ?? ""] ?? 1) * 100 +
     (b.e && fn && cellV(b.e.cells.function) === fn ? 0 : 10) +
+    // The title closest to the member's function: a CRO for Sales, a CFO for Finance (lib/outreachStory.ts titleFit).
+    titleFit(cellV(b.p.cells.title), fn) * 3 +
     (isDecisionMaker(cellV(b.p.cells.title)) ? 0 : 1);
   return all.map((b, k) => ({ b, k })).sort((x, y) => rank(x.b) - rank(y.b) || x.k - y.k)[0].b;
 }
@@ -569,6 +578,7 @@ function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
     since: e.posted ?? e.opened ?? null,
     posted: !!e.posted,
     posting: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null,
+    public: e.source === "Demand scan" || p?.s === "value" || p?.s === "locked",
   };
 }
 
@@ -588,7 +598,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
   const role = openRole(c, row, me);
   const hiring = !!role;
   const find = way.kind === "know" || way.kind === "buyer" ? null : findBuyer(c, me);
-  const base = { id: c.id, name: c.hidden ? row.name ?? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring, open: role ? roleWay(role) : null, band: row.band ?? null, why: moveWhy(row), way, find };
+  const base = { id: c.id, name: c.hidden ? row.name ?? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring, open: role ? roleWay(role) : null, band: row.band ?? null, why: moveWhy(row), way, find, story: companyStory(c, row, me.function) };
   const fnWord = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   if (c.hidden) {
     const line =
@@ -670,7 +680,7 @@ export function buyerNoteMove(c: CompanyRec, b: BuyerOnFile, me: MoveMe, row: Ra
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   const h = way.ctx.hired;
   const why = moveWhy(row) || (h && way.ctx.gap && fn ? `They hired ${hiredWords(h.role, h.fn).replace(/^their /, "a ")} and have no fractional ${fn} seat on file.` : "");
-  return { id: c.id, name: c.hidden ? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring: false, open: null, band: row.band ?? null, why, way, do: "buyer", title: "", line: "", find: null };
+  return { id: c.id, name: c.hidden ? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring: false, open: null, band: row.band ?? null, why, way, do: "buyer", title: "", line: "", find: null, story: companyStory(c, row, me.function) };
 }
 
 /**
@@ -713,6 +723,8 @@ export interface PersonNoteIn {
   /** The card's signal, a clause after the company's name, and the member's recent work: a warm note's facts. */
   signal?: string | null;
   recent?: string | null;
+  /** The company's story facts (lib/outreachStory.ts companyStory), from the page's own record of it. */
+  story?: StoryCompany | null;
 }
 
 /**
@@ -725,7 +737,7 @@ export function personNoteMove(a: PersonNoteIn): { m: Move; row: RadarRow } | nu
   if (!k && !r) return null;
   const row: RadarRow = role ? { id: co.id, kinds: ["role"], lines: [`Open role: ${role.title}`] } : { id: co.id, kinds: [], lines: [] };
   const open: Move["open"] = role ? { kind: "role", seatId: role.seatId, title: role.title, fn: null, since: null, posting: null } : null;
-  const base = { id: co.id, name: co.name, hidden: false, facts: "", hiring: !!role, open, band: null, why: a.why ?? "", title: "", line: "", ...(a.signal ? { signal: a.signal } : {}), ...(a.recent ? { recent: a.recent } : {}) };
+  const base = { id: co.id, name: co.name, hidden: false, facts: "", hiring: !!role, open, band: null, why: a.why ?? "", title: "", line: "", ...(a.signal ? { signal: a.signal } : {}), ...(a.recent ? { recent: a.recent } : {}), ...(a.story ? { story: a.story } : {}) };
   const email = a.email && a.email !== "locked" ? a.email : null;
   if (k) {
     const person: KnowPerson = {

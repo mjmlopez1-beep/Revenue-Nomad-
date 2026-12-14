@@ -29,7 +29,12 @@ const seed = {
     { id: "c_ember", fields: { name: "Ember Analytics", website: "ember.example", industry: "Software Development", employees: "51-200", hq: "Chicago, IL" } },
     { id: "c_fjord", fields: { name: "Fjord Health", website: "fjord.example", industry: "Hospitals and Health Care", employees: "201-500", hq: "Seattle, WA" } },
   ],
-  engagements: [{ id: "e_north_ops", companyId: "c_north", fields: { source: "Published engagement", role: "Fractional COO", function: "Operations", type: "Fractional", start: "2025-01", status: "Active" } }],
+  engagements: [
+    { id: "e_north_ops", companyId: "c_north", fields: { source: "Published engagement", role: "Fractional COO", function: "Operations", type: "Fractional", start: "2025-01", status: "Active" } },
+    // Seats each company hired and ended: the true reason a drafted note rests on (lib/outreachStory.ts needs a trigger on file).
+    { id: "e_north_past", companyId: "c_north", fields: { source: "Published engagement", role: "Fractional Head of Operations", function: "Operations", type: "Fractional", start: "2025-06", end: "2026-03", status: "Ended" } },
+    { id: "e_ember_past", companyId: "c_ember", fields: { source: "Published engagement", role: "Fractional COO", function: "Operations", type: "Fractional", start: "2025-06", end: "2026-03", status: "Ended" } },
+  ],
   contacts: [
     { id: "p_north_ceo", companyId: "c_north", fields: { name: "Dana Whit", title: "CEO", relationship: "Decision maker", email: "dana@northwind.example" } },
     { id: "p_ember_ceo", companyId: "c_ember", fields: { name: "Rowan Vale", title: "CEO", relationship: "Decision maker", email: "rowan@ember.example" } },
@@ -167,6 +172,10 @@ async function main() {
   // D3: Find their email paid for the address, but the note to approve had nobody in To.
   sendSwitch(true);
   await grant();
+  // The member's own proof for a drafted note (lib/outreachStory.ts drafts only with a trigger and proof on file): one ready case with a result.
+  await T.mutate((d) => {
+    ((d as unknown as { evidence: Record<string, unknown[]> }).evidence ??= {}).mem_c = [{ id: "k_wf3", status: "ready", clientLabel: "A software company, 51 to 200 people", clientNamed: false, industry: "Data & Analytics", size: "51\u2013200", fn: "Operations", answers: { problem: "Orders shipped late every month because planning lived in three separate spreadsheets.", did: "I moved planning into one weekly operating review and gave each team lead a clear owner role." }, outcomes: [{ k: "on-time delivery", before: "70%", after: "95%" }], createdAt: iso(t0), updatedAt: iso(t0) }];
+  });
   const wfEmail = await mkSimple("Email on", { ...SIMPLE, email: true, follow: { pipe: true, reply: true, replyDays: 4, followup: true } });
   await W.runEvents([ev("seat", "seat:e1", "c_ember", RADAR)]);
   await settle();

@@ -26,20 +26,24 @@ import { SendIcon, SendPromise, ToInput, WhenPick, draftKey, useApprove, whenAt,
 import { useSend, whenSent } from "./send/sendStore";
 import { NoEmail } from "./NoEmail";
 import { useRecipientEmail } from "./recipient";
+import { companyStory } from "@/lib/outreachStory";
+import { useAppMaybe } from "./shell/pages";
+import { GatePanel } from "./MoveNote";
 import "./movenote.css";
 
 export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
   const toast = useToast();
   const company = rec.name ?? "the company";
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
-  const draft = useMemo(
-    () =>
-      draftFollowUp(
-        { to: rec.to.name, company, stage: rec.stage, channel: rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}) },
-        me.voice ?? null,
-      ),
-    [rec, f, me, company, fn, paper],
-  );
+  // What a follow-up may add: the company's own record and the member's proof (lib/outreachStory.ts followUpStory).
+  const info = useAppMaybe()?.byId.get(rec.company) ?? null;
+  const draft = useMemo(() => {
+    const story = info && !info.c.hidden ? { company: companyStory(info.c, null, fn), proof: me.proof ?? null, sentDay: (f?.sentAt ?? rec.dates.sent ?? null)?.slice(0, 10) ?? null, as: fn ? `a fractional ${fn} leader` : "a fractional leader" } : null;
+    return draftFollowUp(
+      { to: rec.to.name, company, stage: rec.stage, channel: rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}), story },
+      me.voice ?? null,
+    );
+  }, [rec, f, me, company, fn, paper, info]);
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
   const [done, setDone] = useState(false);
@@ -95,6 +99,26 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
     toast(ok ? "Follow-up copied. Paste it where you wrote to them." : "That didn't copy. Select the note and copy it yourself.", !ok);
     if (ok) void used(false);
   };
+  if (draft.gate)
+    return (
+      <Sheet
+        title={`A follow-up to ${rec.to.name ? firstOf(rec.to.name) : rec.to.label}`}
+        onClose={onClose}
+        dialog
+        className="mn-sheet"
+        footer={
+          <div className="mn-foot">
+            <button type="button" className="btn mn-go" onClick={onClose}>
+              Close
+            </button>
+          </div>
+        }
+      >
+        <div className="mn">
+          <GatePanel gate={draft.gate} companyId={rec.company} onDone={onClose} />
+        </div>
+      </Sheet>
+    );
   return (
     <Sheet
       title={`A follow-up to ${rec.to.name ? firstOf(rec.to.name) : rec.to.label}`}

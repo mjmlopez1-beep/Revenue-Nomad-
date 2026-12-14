@@ -151,7 +151,7 @@ check("lead status words", M.leadStatus(lead({ status: "new" })) === "Waiting fo
 console.log("\nDraft with Merlin, from a template");
 const me = { first: "Jordan", name: "Jordan Avery", title: "Fractional VP Sales", clients: "software companies of 11 to 500 people" };
 const intro = D.draftMessage({ reason: "intro", to: "Rita", me, seat: "the fractional CRO seat", company: "Halcyon Freight" });
-check("an intro request: their first name, the seat and company, the ask", intro.startsWith("Hi Rita, I saw you held the fractional CRO seat at Halcyon Freight.") && /introducing me to the person who hires there\?$/.test(intro), intro);
+check("an intro request: their first name, the seat and company, the ask", intro.startsWith("Hi Rita, I'm writing because you held the fractional CRO seat at Halcyon Freight.") && /introducing me to the person who hires there\?$/.test(intro), intro);
 const lockedDraft = D.draftMessage({ reason: "intro", to: "Rita", me, seat: "the fractional CRO seat", company: null });
 check("a company still locked is never named: 'a company on my list'", lockedDraft.includes("at a company on my list") && !lockedDraft.includes("Halcyon"), lockedDraft);
 const v = { greeting: "Hey {first},", signoff: "Cheers,", name: "first", length: "medium", formality: "casual", contractions: false, exclamations: "never", emoji: true, opener: "direct", phrases: ["Talk soon"] } as const;

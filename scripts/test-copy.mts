@@ -324,10 +324,9 @@ check('search dates read "since May 2026", never "from 2026-05"', SM.startWords(
   check('a line\'s values read as a list: "SMB software, SaaS. Money in usually means hiring"', parts.more === "SMB software, SaaS. Money in usually means hiring", parts);
   check("cleanList: one list, lower-case plain words, own capitals kept, empties and repeats out", MR.cleanList(["SMB Software", "SaaS", "", null, "saas", "Health Care."]) === "SMB software, SaaS, Health care");
 
-  const J = await import("../lib/mcp/jobs");
-  const V = await import("../lib/voice");
-  const v = V.styleOf(null);
-  const note = J.outreachNote(v, { first: null, myFirst: "Jordan", myFull: "Jordan Avery", myAs: "an interim CFO", company: "nTop", why: "nTop has an open VP Sales role" });
+  // The connector's cold note is the outreach engine's (lib/moveNote.ts draftNote, lib/outreachStory.ts).
+  const MN = await import("../lib/moveNote");
+  const note = MN.draftNote({ kind: "roleCold", company: "nTop", to: null, since: null, saw: null, me: { first: "Jordan", name: "Jordan Avery", as: "an interim CRO", fn: "Sales", clients: null }, seat: null, role: "VP Sales", link: null, story: { company: { name: "nTop", locked: false, industry: "SaaS", size: "51-200", revenue: null, region: null, shape: null, triggers: [{ id: "t:role:e1", kind: "role", fn: "Sales", title: "VP Sales", day: null, from_label: "An open role", field: "seat:e1" }] }, proof: { cases: [], seats: [{ fn: "Sales", industry: "SaaS", size: "51-200", revenue: null }] }, tie: null } } as never, null);
   check('a connector draft to nobody named greets "Hi there," (never a placeholder or an empty name)', /^(Hi there,|Hello,|Hey there,)/.test(note.body) && !/\[|\{first\}|undefined|null/.test(note.body), note.body);
 
   // tidyLine on what a template can leave behind.

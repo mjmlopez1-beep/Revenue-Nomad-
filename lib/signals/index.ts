@@ -340,7 +340,8 @@ export async function draftFor(token: string | null, pub: unknown, nowMs = Date.
   const { stepDraft } = await import("../workflows/steps");
   const top = row.chips[0];
   const fn = (await signalsIn(seed, s, nowMs)).find((x) => x.companyId === companyId && x.kind === top.kind)?.fn ?? null;
-  const d = await stepDraft(s, m, SAW[top.kind] ?? "actnow", row.name, fn);
+  const d = await stepDraft(s, m, SAW[top.kind] ?? "actnow", row.name, fn, null, companyId);
+  if (!d.body) throw new SignalsProblem(d.gate ?? "Not enough to make this relevant yet.");
   return { subject: d.subject, body: d.body, company: row.name };
 }
 

@@ -276,7 +276,12 @@ async function freeSteps(cx: Ctx, keys: WfStepKey[], status: Map<WfStepKey, RunS
       }
       // Someone I know changed jobs: a note to that person, to reconnect, never to who decides there.
       const person = ev.trigger === "known" && typeof ev.fields?.Person === "string" && ev.fields.Person ? ev.fields.Person : null;
-      const d = ev.trigger === "known" ? await reconnectDraft(now.s, m, now.name, person) : await stepDraft(now.s, m, ev.trigger, now.name, ev.fn ?? null);
+      const d: { subject: string; body: string; gate?: string } = ev.trigger === "known" ? await reconnectDraft(now.s, m, now.name, person) : await stepDraft(now.s, m, ev.trigger, now.name, ev.fn ?? null, null, ev.companyId);
+      if (!d.body) {
+        // Not enough to make a note relevant yet (lib/outreachStory.ts): nothing is drafted, and the step says what is missing.
+        put(k, "skipped", d.gate ?? "Not enough to make this relevant yet.");
+        continue;
+      }
       const id = newWfId("drf");
       await T.mutate((dd) => {
         const w = wfIn(dd, m.id);

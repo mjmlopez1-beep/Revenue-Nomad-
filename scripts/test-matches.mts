@@ -226,9 +226,9 @@ async function main() {
   check("a sentence on its own stays a sentence", MR.sentenceParts(["A seat like yours may need cover"]) === "A seat like yours may need cover");
   const PL = await import("../lib/pipeline");
   check('"Follow up at nTop" with nobody known; the name when there is one', PL.followUpWords({ stage: "sent", channel: "email", to: {}, days: 2, stageDays: 2, follow: 0 } as never, "nTop").title === "Follow up at nTop" && PL.followUpWords({ stage: "sent", channel: "email", to: { name: "Sam Ito" }, days: 2, stageDays: 2, follow: 0 } as never, "nTop").title === "Follow up with Sam at nTop");
-  const J = await import("../lib/mcp/jobs");
-  const V = await import("../lib/voice");
-  const n = J.outreachNote(V.styleOf(null), { first: null, myFirst: "Pat", myFull: "Pat Rowe", myAs: "an interim CRO", company: "nTop", why: "nTop has an open VP Sales role" });
+  // The connector's cold note is the outreach engine's (lib/moveNote.ts draftNote, lib/outreachStory.ts).
+  const MN = await import("../lib/moveNote");
+  const n = MN.draftNote({ kind: "roleCold", company: "nTop", to: null, since: null, saw: null, me: { first: "Pat", name: "Pat Rowe", as: "an interim CRO", fn: "Sales", clients: null }, seat: null, role: "VP Sales", link: null, story: { company: { name: "nTop", locked: false, industry: "SaaS", size: "51-200", revenue: null, region: null, shape: null, triggers: [{ id: "t:role:e1", kind: "role", fn: "Sales", title: "VP Sales", day: null, from_label: "An open role", field: "seat:e1" }] }, proof: { cases: [], seats: [{ fn: "Sales", industry: "SaaS", size: "51-200", revenue: null }] }, tie: null } } as never, null);
   check("a note to nobody named opens Hi there, and nothing in it is broken", n.body.startsWith("Hi there,") && !MR.UNTIDY.test(n.body) && !/\[/.test(n.body), n.body);
   check("tidyLine mends a template's leftovers", MR.tidyLine("Follow up with them at nTop..") === "Follow up at nTop." && MR.tidyLine("At undefined Acme , today") === "At Acme, today");
 

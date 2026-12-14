@@ -2,7 +2,8 @@
  * A warm note to someone in the member's own network (owner, 2026-12-13: "it reads like a cold email, but they came from
  * my own contacts"), and the plain words around it: where the person came from, and why there is no email.
  *
- * The note is built from facts on file only, never invented shared history:
+ * The note is written by the one outreach engine (lib/outreachStory.ts): this file gives it the tie, from facts on file
+ * only, never invented shared history:
  *
  *   when they connected   the LinkedIn export's Connected On day, the first or last email or meeting day from the
  *                         member's Google metadata (dates only, never what was written), or messages on Merlin
@@ -185,14 +186,9 @@ export function openingLine(tie: WarmTie, nowMs = Date.now()): { line: WarmTone;
     const when = monthWords(tie.connected, nowMs);
     const recent = daysSince(tie.connected, nowMs) < 60;
     if (recent) return { line: same("Good to be connected."), recent: true };
-    return {
-      line: {
-        casual: `It's been a while since we connected on LinkedIn${when ? `, back in ${when}` : ""}.`,
-        neutral: `It's been a while since we connected on LinkedIn${when ? `, back in ${when}` : ""}.`,
-        formal: `It's been some time since we connected on LinkedIn${when ? `, back in ${when}` : ""}.`,
-      },
-      recent: false,
-    };
+    // Never the connection's date or where it was made: a bare connection is not shared history.
+    void when;
+    return { line: { casual: "It's been a while since we connected.", neutral: "It's been a while since we connected.", formal: "It's been some time since we connected." }, recent: false };
   }
   if (tie.first) {
     const when = monthWords(tie.first.date, nowMs);
@@ -217,52 +213,35 @@ export function recallLine(tie: WarmTie): WarmTone | null {
   return same(`I think you were at ${t.them} ${when}.`);
 }
 
-/** "I noticed Larkfield lists no Sales leader on its team page." Null without a signal. */
-export function signalLine(company: string, signal: string | null | undefined): WarmTone | null {
-  const s = flat(signal).replace(/[.!]+$/, "");
-  if (!s || !flat(company)) return null;
-  return { casual: `Noticed ${company} ${lowerFirst(s)}.`, neutral: `I noticed ${company} ${lowerFirst(s)}.`, formal: `I noticed that ${company} ${lowerFirst(s)}.` };
+/**
+ * The tie lines a company note may open with: first-hand shared history only (owner, 2026-12-14). When they last met,
+ * emailed or messaged (the member's own record of it, no date), and a company both were at the same time. Never a bare
+ * connection, its date, or where each of them was when they were at different places: none of that is a relationship.
+ */
+export function historyLines(tie: WarmTie, nowMs = Date.now()): string[] {
+  const out: string[] = [];
+  // A touch they both took part in: the last one (any but a bare LinkedIn connection), else the first email, meeting or message.
+  // A meeting is "met"; an email, a message or a touch from Google is "spoke". Never a date or a count.
+  const met = tie.last && tie.last.how !== "linkedin" ? tie.last : tie.first && tie.first.how !== "linkedin" && tie.first.how !== "touch" ? tie.first : null;
+  if (met) {
+    const verb = met.how === "meeting" ? "met" : "spoke";
+    out.push(daysSince(met.date, nowMs) < 60 && met === tie.last ? `Hope you've been well since we last ${verb}.` : `It's been a while since we last ${verb}.`);
+  }
+  const t = tie.then;
+  if (t?.me && t.them && flat(t.me).toLowerCase() === flat(t.them).toLowerCase()) out.push(`We overlapped at ${flat(t.me)}.`);
+  // A bare connection: both know they are connected, so it is first-hand (owner, 2026-12-14). Never its date.
+  if (!out.length && (tie.connected || tie.record)) out.push(tie.connected ? WARM_LINKEDIN : WARM_CONTACT);
+  return out;
 }
 
-/**
- * The warm note's sentences in order, each fact-backed, with the indices a short note keeps and how they group into
- * paragraphs. `me`: the member as the note says them ("a fractional VP Sales"), their function and ideal client.
- * With no connection record at all there is no opening: the note starts with the signal or the work, and never claims a tie.
+/** The opener for someone the member is connected with but has never really talked to. */
+export const WARM_LINKEDIN = "We're connected on LinkedIn but have never properly talked, so I wanted to introduce myself.";
+export const WARM_CONTACT = "We've never properly talked, so I wanted to introduce myself.";
+
+/*
+ * The warm note's sentences are the outreach engine's now (lib/outreachStory.ts, docs/outreach-logic.md): the tie's
+ * opening and recall lines above lead it, then the company's trigger, the member's proof, a short guess and the ask.
  */
-export function warmSentences(
-  f: { company: string; warm: WarmFacts; me: { as: string; fn: string | null; clients: string | null }; wantIntro?: boolean },
-  nowMs = Date.now(),
-): { sentences: WarmTone[]; short: number[]; groups: number[][]; recentOpen: boolean } {
-  const open = openingLine(f.warm.tie, nowMs);
-  const recall = recallLine(f.warm.tie);
-  const sig = signalLine(f.company, f.warm.signal);
-  const clients = f.me.clients ? f.me.clients.replace(/(\d)\s*[–-]\s*(\d)/g, "$1 to $2") : null;
-  const fn = f.me.fn;
-  const work: WarmTone = sig
-    ? fn
-      ? {
-          casual: `That's usually when ${fn} needs an owner, which is the work I do as ${f.me.as}${clients ? ` for ${clients}` : ""}.`,
-          neutral: `That's usually when ${fn} needs an owner, which is the work I do as ${f.me.as}${clients ? ` for ${clients}` : ""}.`,
-          formal: `In my experience that's when ${fn} needs an owner, which is the work I do as ${f.me.as}${clients ? ` for ${clients}` : ""}.`,
-        }
-      : same(`That's the kind of moment I help with as ${f.me.as}${clients ? `, working with ${clients}` : ""}.`)
-    : same(`I've been working as ${f.me.as}${clients ? ` with ${clients}` : ""}, and ${f.company} came up for me.`);
-  const recent = flat(f.warm.recent) ? same(flat(f.warm.recent)) : null;
-  const ask: WarmTone = f.wantIntro
-    ? { casual: `Open to pointing me to whoever owns ${fn ?? "that"} there?`, neutral: `Would you be open to pointing me to whoever owns ${fn ?? "that"} there?`, formal: `Would you be willing to point me to whoever is responsible for ${fn ?? "that"} there?` }
-    : { casual: "Open to a quick conversation?", neutral: "Would you be open to a quick conversation?", formal: "Would you be open to a brief conversation?" };
-  const sentences: WarmTone[] = [];
-  const at = (x: WarmTone | null) => (x ? sentences.push(x) - 1 : -1);
-  const iOpen = at(open?.line ?? null);
-  const iRecall = at(open ? recall : null);
-  const iSig = at(sig);
-  const iWork = at(work);
-  const iRecent = at(recent);
-  const iAsk = at(ask);
-  const groups = [[iOpen, iRecall], [iSig, iWork], [iRecent], [iAsk]].map((g) => g.filter((i) => i >= 0)).filter((g) => g.length);
-  const short = [iOpen, iSig >= 0 ? iSig : iWork, iAsk].filter((i) => i >= 0);
-  return { sentences, short, groups, recentOpen: !!open?.recent };
-}
 
 /* ---------- the member's recent work ---------- */
 
@@ -282,7 +261,7 @@ export function recentWorkLine(c: { client: string; outcomes?: readonly { k: str
 }
 
 /**
- * A card's demand line as a clause after the company's name, for "I noticed <company> ...", or null when it doesn't read
+ * A card's demand line as a clause after the company's name, or null when it doesn't read
  * as one (then the note says nothing about it rather than guess): "No Sales leader on their team page (checked Nov 2026)"
  * -> "lists no Sales leader on its team page", "Hired a fractional CMO 2 months ago" -> "hired a fractional CMO 2 months
  * ago", "A fractional Sales seat ended" -> "recently ended a fractional Sales seat".

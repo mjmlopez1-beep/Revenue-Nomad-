@@ -518,7 +518,11 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
         const person = known && typeof run.item.Person === "string" && run.item.Person ? run.item.Person : null;
         if (cx.test && (!now.open || !now.name)) {
           // A test on a locked sample: a sample note, the company's name left out until a live run opens it.
-          const d = known ? await reconnectDraft(now.s, m, "Example company", person) : await stepDraft(now.s, m, ev.trigger as WfTrigger, "Example company", ev.fn ?? null);
+          const d = known ? await reconnectDraft(now.s, m, "Example company", person) : await stepDraft(now.s, m, ev.trigger as WfTrigger, "Example company", ev.fn ?? null, null, null, true);
+          if (!d.body) {
+            put(cx, n, "done", "Test: a live run drafts a note only with a real reason to write now and proof from your own work, both on file. Nothing was saved.", 0);
+            continue;
+          }
           run.item["Draft subject"] = oneLineWf(d.subject, 160);
           run.item["Draft body"] = String(d.body).slice(0, WF_LIMITS.body);
           put(cx, n, "done", "Test: a sample note. A live run names the company once it opens. Nothing was saved.", 0, { output: { "Draft subject": d.subject, "Draft body": d.body } });
@@ -528,7 +532,15 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
           locked(n);
           continue;
         }
-        const d = known ? await reconnectDraft(now.s, m, now.name, person) : await stepDraft(now.s, m, ev.trigger as WfTrigger, now.name, ev.fn ?? null, await deciderName(m, run.event.company));
+        // Someone I know changed jobs: a reconnect note to that person (never to who decides there).
+        let d: { subject: string; body: string; gate?: string } = known ? await reconnectDraft(now.s, m, now.name, person) : await stepDraft(now.s, m, ev.trigger as WfTrigger, now.name, ev.fn ?? null, await deciderName(m, run.event.company), ev.companyId);
+        // A test with nothing on file to rest a note on yet: the sample's shape, so the member sees what a live run would write.
+        if (!d.body && cx.test && !known) d = await stepDraft(now.s, m, ev.trigger as WfTrigger, now.name, ev.fn ?? null, null, null, true);
+        if (!d.body) {
+          // Not enough to make a note relevant yet (lib/outreachStory.ts): nothing is drafted, the step says what is missing.
+          put(cx, n, "skipped", d.gate ?? "Not enough to make this relevant yet.");
+          continue;
+        }
         run.item["Draft subject"] = oneLineWf(d.subject, 160);
         run.item["Draft body"] = String(d.body).slice(0, WF_LIMITS.body);
         // Who it is to: who decides there, only when their email is open to the member (Find their email, or opened before).
@@ -765,7 +777,9 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
         // with no company to write about, the step holds and nothing is drafted (an Approve, then send after it skips).
         const now = ev.companyId ? await companyOpen(m, ev.companyId) : null;
         if (now?.open && now.name) {
-          const d = await stepDraft(now.s, m, ev.trigger as WfTrigger, now.name, ev.fn ?? null);
+          let d = await stepDraft(now.s, m, ev.trigger as WfTrigger, now.name, ev.fn ?? null, null, ev.companyId);
+          if (!d.body && cx.test) d = await stepDraft(now.s, m, ev.trigger as WfTrigger, now.name, ev.fn ?? null, null, null, true);
+          if (!d.body) return void put(cx, n, "skipped", d.gate ?? "Not enough to make this relevant yet.");
           subject = d.subject;
           body = d.body;
         } else if (cx.test) {

@@ -383,3 +383,71 @@
 .vo-card .vo-when {
   margin-top: 10px;
 }
+
+/* ---------- not enough to make it relevant yet, and the angles (lib/outreachStory.ts) ---------- */
+.mn-gate {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--r-card);
+  background: var(--pine-8);
+}
+.mn-gate-h {
+  margin: 0;
+  font-size: var(--m-fs-20);
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.mn-gate-miss {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+}
+.mn-gate-fixes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+.mn-gate-fix {
+  min-height: 48px;
+  justify-content: center;
+  font-size: var(--m-fs-16);
+}
+/* The two angles: one segmented control (docs/brand.md), the picked side a solid quiet fill with evergreen words. */
+.mn-angles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.mn-angle {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--body-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mn-angle.on {
+  background: var(--m-ink, #0b1d18);
+  color: #fff;
+}
+.mn-angle:focus-visible {
+  outline: 3px solid var(--m-focus, var(--pine));
+  outline-offset: 2px;
+}
+.mn-priv {
+  display: block;
+  margin-top: 8px;
+}

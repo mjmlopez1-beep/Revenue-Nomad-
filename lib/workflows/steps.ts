@@ -14,7 +14,7 @@
 import { randomBytes } from "node:crypto";
 import { ActionError, perform, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { Action } from "../tableTypes";
-import { STEPS, type WfStepKey, type WfTrigger, sawOf } from "./types";
+import { STEPS, type WfStepKey, type WfTrigger } from "./types";
 
 type FactRef = { entity: "company" | "engagement" | "contact"; id: string; field: string };
 export const newWfId = (p: string) => `${p}_${randomBytes(6).toString("base64url")}`;
@@ -209,55 +209,74 @@ export async function deciderContact(m: Member, companyPub: string | null): Prom
   return b && email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? { name: cellV(b.p.cells.name)!, email } : null;
 }
 
-/** Draft a note: the move note's template in the member's voice, to who decides when the member can see them (else nobody by name). Only for a company the member can see. */
-export async function stepDraft(s: State, m: Member, trigger: WfTrigger, company: string, fn: string | null, to: string | null = null): Promise<{ subject: string; body: string }> {
+/**
+ * Draft a note: the outreach engine in the member's voice (lib/outreachStory.ts through lib/moveNote.ts draftNote), to who
+ * decides when the member can see them (else nobody by name). Only for a company the member can see. With `companyId`
+ * (internal) the story is the company's own record: a true trigger and the member's proof, or no note (`gate`, an empty
+ * body: the step holds and says what is missing). Without it there is nothing to rest a note on, so it never drafts.
+ */
+export async function stepDraft(s: State, m: Member, trigger: WfTrigger, company: string, fn: string | null, to: string | null = null, companyId: string | null = null, sample = false): Promise<{ subject: string; body: string; gate?: string }> {
+  void fn;
   const { draftNote } = await import("../moveNote");
   const { functionFor } = await import("../notify/index");
+  const { companyStory } = await import("../outreachStory");
   const myFn = functionFor(s, m);
   const f = myFn && myFn !== "Other" && myFn !== "Executive" ? myFn : null;
   const first = T.firstName(m.name);
+  let story = null as import("../moveNote").NoteFacts["story"];
+  if (sample) {
+    // A test on a sample: the shape of the note a live run would write, on example facts the member can see are examples
+    // (the trigger the workflow watches, their proof in brackets). Never saved, never sent; a live run uses only what is on file.
+    const day = new Date().toISOString().slice(0, 7);
+    const kind = trigger === "role" ? "role" : trigger === "leader" ? "leaderLeft" : trigger === "funding" ? "funding" : "pastHire";
+    const t = { id: "t:sample", kind, fn: f, title: kind === "role" ? (f ? `${f} leader` : null) : null, day: kind === "role" ? null : kind === "pastHire" ? day.slice(0, 4) : day, from_label: "The workflow's trigger", field: "sample" } as import("../outreachStory").Trigger;
+    story = {
+      company: { name: company, locked: false, industry: "Example", size: null, revenue: null, region: null, triggers: [t], shape: null },
+      proof: { cases: [{ id: "k:sample", client: "a client like this one", industry: "Example", size: null, revenue: null, fn: f, outcome: { k: "[your result]", before: "[before]", after: "[after]" }, took: null }], seats: [] },
+      tie: null,
+    };
+  } else if (companyId) {
+    const { memberView } = await import("../mcp/view");
+    const mv = await memberView(m);
+    const i = mv.byId.get(T.pubId(companyId));
+    if (i && !i.c.hidden) story = { company: companyStory(i.c, null, f), proof: mv.view.me?.proof ?? null, tie: null };
+  }
   const d = draftNote(
     {
       kind: "buyer",
       company,
       to: to ? { name: to, email: null, from: null } : null,
       since: null,
-      saw: sawOf(trigger, company, fn),
+      saw: null,
       me: { first, name: m.name, as: f ? `a fractional ${f} leader` : "a fractional leader", fn: f, clients: null },
       seat: null,
       role: null,
       link: null,
+      story,
     },
     s.voice?.[m.id] ?? null,
   );
+  if (d.gate) return { subject: d.gate.title, body: "", gate: `${d.gate.title}. ${d.gate.missing.join(" ")}` };
   return { subject: d.subject, body: d.body };
 }
 
 /**
  * Reconnect at the right time: a note to the person the member knows, who just started at a new
- * company, in the member's voice. It is to them alone (never to who decides there), and only ever a
- * draft for the member's tap.
+ * company. It is to them alone (never to who decides there), and only ever a draft for the member's tap.
+ * It is a personal note, not a pitch to the company, so it is not the outreach engine's (lib/outreachStory.ts
+ * needs a company trigger and the member's proof); it says only what is true: they started there.
  */
 export async function reconnectDraft(s: State, m: Member, company: string, person: string | null): Promise<{ subject: string; body: string }> {
-  const { draftNote } = await import("../moveNote");
-  const { functionFor } = await import("../notify/index");
-  const myFn = functionFor(s, m);
-  const f = myFn && myFn !== "Other" && myFn !== "Executive" ? myFn : null;
-  const d = draftNote(
-    {
-      kind: "know",
-      company,
-      to: person ? { name: person, email: null, from: "your own contacts" } : null,
-      since: null,
-      saw: `you started at ${company}`,
-      me: { first: T.firstName(m.name), name: m.name, as: f ? `a fractional ${f} leader` : "a fractional leader", fn: f, clients: null },
-      seat: null,
-      role: null,
-      link: null,
-    },
-    s.voice?.[m.id] ?? null,
-  );
-  return { subject: d.subject, body: d.body };
+  void s;
+  const first = person ? T.firstName(person) : null;
+  const me = T.firstName(m.name);
+  const body = [
+    first ? `Hi ${first},` : "Hi,",
+    `Congratulations: you started at ${company}. I'd love to hear how the first weeks are going.`,
+    "If it would help as you settle in, I'm happy to compare notes.",
+    ...(me ? [me] : []),
+  ].join("\n\n");
+  return { subject: `Congratulations on ${company}`, body };
 }
 
 /** Start an Evidence Bank draft (Close): an empty case to fill, the client hidden. */

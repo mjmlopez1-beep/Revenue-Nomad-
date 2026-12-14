@@ -1,6 +1,8 @@
 /**
  * The drafted note for a move (Home's "Your three moves today", lib/moves.ts): the facts it may
- * use, a template for each situation (someone the member knows, asking for an intro, the seat
+ * use, and the words. Every note to a company (someone the member knows there, the buyer, an open role, an intro ask)
+ * is written by the one outreach engine, lib/outreachStory.ts (docs/outreach-logic.md): a true trigger, the member's
+ * closest proof, a short guess and a fitting ask, or nothing and the gate. Peer notes keep a template for each situation (someone the member knows, asking for an intro, the seat
  * holder, an invite to connect, an open role), the member's voice applied to it (lib/voice.ts), and
  * the links that open it in their own mail. No service writes a note: the words are these
  * templates, filled with facts already on the member's own screen. Never a locked fact, a rate or
@@ -17,7 +19,8 @@ import { clientKinds, firstOf, myWords, seatWords, sharedLine, type SharedCompan
 import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
 import { hiredWords, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
 import type { IntroAsk } from "./paths/intro";
-import { openingLine, warmSentences, type WarmFacts, type WarmTie } from "./warmNote";
+import { historyLines, openingLine, sourceNames, type WarmFacts, type WarmTie } from "./warmNote";
+import { hiringManager, roleWords, storyNote, type StoryLine, type Gate, type MemberProof, type Story, type StoryCompany, type StoryFact, type StoryIn, type StoryTie, type Trigger } from "./outreachStory";
 
 const flat = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 /** "Hired a ..." -> "hired a ...", "A fractional ..." -> "a fractional ...". "I", "SaaS" and "CRO" stay as they are. */
@@ -67,6 +70,12 @@ export interface NoteFacts {
    * recent work. With it the note is warm: when they connected, where each was then, the signal, the work, a soft ask.
    */
   warm?: WarmFacts | null;
+  /**
+   * The story's facts (lib/outreachStory.ts, docs/outreach-logic.md): the company's triggers and free facts from the
+   * member's own record of it, the member's proof (their seats and Evidence Bank results), and the warm path. Every
+   * outreach note is written from these and nothing else, or not drafted at all (the gate).
+   */
+  story?: { company: StoryCompany; proof: MemberProof | null; tie?: StoryTie | null } | null;
 }
 
 /** "SaaS", "software", "manufacturing": the industry as a note says it before "company". Null when it reads badly there. */
@@ -144,10 +153,13 @@ export function patternClaims(p: BuyerCtx | null | undefined, fn: string | null,
   return out;
 }
 
-/** Every claim this note makes about the company, with its field on the record. Only a note to the buyer makes any. */
+/**
+ * Every claim this note makes, with where it is on file: the facts its story cites (lib/outreachStory.ts), the company's
+ * and the member's own. The note's sheet lists them under the draft.
+ */
 export function noteClaims(f: NoteFacts | null | undefined): NoteClaim[] {
-  if (!f || f.kind !== "buyer") return [];
-  return patternClaims(f.pattern, f.me.fn, !!f.saw && /\bhired\b/i.test(f.saw));
+  if (!f || !STORY_KINDS.has(f.kind)) return [];
+  return (draftNote(f).facts ?? []).map((x) => ({ says: x.says, from: x.from, field: x.field }));
 }
 
 /** A role's title as a note may say it: no bracket, no rate, no company after "at". */
@@ -193,6 +205,46 @@ export function sawClause(row: RadarRow, company: string): string | null {
 
 /** The facts for a move's note, or null when the move has nothing to draft (a locked company, a locked seat holder). */
 export function noteFacts(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs = Date.now()): NoteFacts | null {
+  const f = noteFactsBase(m, row, me, origin, nowMs);
+  if (!f) return null;
+  return STORY_KINDS.has(f.kind) ? { ...f, story: storyCtxOf(m, me, f, nowMs) } : f;
+}
+
+/** The notes the outreach engine writes: every note about a company. Peer notes (a seat holder, an invite, an ask) keep their templates. */
+export const STORY_KINDS: ReadonlySet<NoteKind> = new Set<NoteKind>(["know", "knowHolder", "intro", "buyer", "role", "roleCold", "firstTouch"]);
+
+/**
+ * The story's facts for a move: the company's (Move.story, from its record), else what the move itself carries (its open
+ * role, the buyer's free facts); the member's proof (MoveMe.proof); and the warm path (someone they know: the dated tie's
+ * opening and recall lines, nothing else).
+ */
+export function storyCtxOf(m: Move, me: MoveMe, f: Pick<NoteFacts, "kind" | "warm">, nowMs = Date.now()): NonNullable<NoteFacts["story"]> {
+  const company: StoryCompany = m.story ?? fallbackCompany(m);
+  let tie: StoryTie | null = null;
+  if (m.way.kind === "know") {
+    const w = f.warm ?? null;
+    // First-hand shared history only (lib/warmNote.ts historyLines): never a bare connection or its date.
+    const p = m.way.person;
+    const who = flat(p.name).split(" ")[0] || "They";
+    const names = p.src?.length ? sourceNames(p.src, p.gsrc) : [];
+    const via = names.length ? `${who} is in your ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}` : `${who} is someone you know`;
+    tie = { kind: "known", lines: w ? historyLines(w.tie, nowMs) : [], via };
+  }
+  return { company, proof: me.proof ?? null, tie };
+}
+
+/** A company's story from the move alone (no record at hand): its open role, with the posting's own day only. */
+function fallbackCompany(m: Move): StoryCompany {
+  const triggers: Trigger[] = [];
+  if (m.open) {
+    const pub = m.open.public ?? (!!m.open.posting || !!m.open.posted);
+    triggers.push({ id: `t:role:${m.open.seatId}`, kind: "role", fn: m.open.fn, title: roleWords(m.open.title), day: m.open.posted ? m.open.since : null, from_label: pub ? "An open role" : "An open role a member added", field: `seat:${m.open.seatId}`, ...(pub ? {} : { private: true }) });
+  }
+  const ctx = m.way.kind === "buyer" ? m.way.ctx : null;
+  return { name: m.hidden ? null : m.name, locked: m.hidden, industry: ctx?.industry ?? null, size: null, revenue: ctx?.revenue ?? null, region: null, triggers, shape: null };
+}
+
+function noteFactsBase(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs = Date.now()): NoteFacts | null {
   if (m.hidden || !m.name) return null;
   const kind: NoteKind | null =
     m.do === "message"
@@ -272,135 +324,54 @@ interface Template {
   groups?: number[][];
   /** The opening already asks after them ("Hope you've been well since..."): no small talk before it. */
   noSmalltalk?: boolean;
+  /** The outreach engine's: the gate (no note), its stories (angles), and the facts they cite. */
+  gate?: Gate;
+  stories?: { story: Story; t: Template }[];
+  facts?: StoryFact[];
 }
 
-/** The warm note's template (lib/warmNote.ts warmSentences). */
-function warmTemplate(f: NoteFacts & { warm: WarmFacts }, subject: string): Template {
-  const w = warmSentences({ company: f.company, warm: f.warm, me: f.me, wantIntro: f.kind === "intro" || !!f.wantIntro });
-  return { subject, sentences: w.sentences, short: w.short, groups: w.groups, noSmalltalk: w.recentOpen };
+/** A note the outreach engine wrote (lib/outreachStory.ts): its stories in order, or the gate. */
+function storyTemplate(f: NoteFacts): Template {
+  const st = f.story ?? { company: { name: f.company, locked: false, industry: null, size: null, revenue: null, region: null, triggers: [], shape: null }, proof: null, tie: null };
+  const r = storyNote(storyInOf(f, st));
+  if (!r.ok) return { subject: "", sentences: [], short: [], gate: r.gate, facts: r.facts };
+  // The member's voice: the ask reads in their tone, and a short voice keeps the tie's first line, the reason, the proof and
+  // the ask (the bridge goes first).
+  const toned = (l: StoryLine): Tone =>
+    l.part === "ask"
+      ? { casual: l.text.replace("could I send a", "could I send over a"), neutral: l.text, formal: l.text.replace("could I send a", "may I send you a").replace("I can send a short note", "I would be glad to send a short note") }
+      : same(l.text);
+  const asTemplate = (x: Story): Template => ({
+    subject: x.subject,
+    sentences: x.lines.map(toned),
+    short: x.lines.map((l, k) => (l.part === "bridge" || (l.part === "tie" && x.lines.findIndex((y) => y.part === "tie") !== k) ? -1 : k)).filter((k) => k >= 0),
+    groups: x.groups,
+    noSmalltalk: x.lines.some((l) => l.part === "tie" && /^Hope you've been well/.test(l.text)),
+  });
+  return { ...asTemplate(r.stories[0]), stories: r.stories.map((x) => ({ story: x, t: asTemplate(x) })), facts: r.facts };
 }
+
+/** The engine's input for a note: who it goes to (by name, or the posting's hiring manager by role), and how it asks. */
+export function storyInOf(f: NoteFacts, st: NonNullable<NoteFacts["story"]>): StoryIn {
+  const intro = f.kind === "intro" || f.kind === "knowHolder" || f.kind === "role" || (f.kind === "firstTouch" && !!f.wantIntro);
+  const to = f.to ? { name: f.to.name, title: null } : f.kind === "roleCold" ? { name: null, title: null, role: hiringManager(f.role) } : null;
+  return { company: st.company, me: { first: f.me.first, name: f.me.name, as: f.me.as, fn: f.me.fn, proof: st.proof }, to, tie: st.tie ?? null, mode: intro ? "intro" : f.kind === "roleCold" ? "role" : "talk" };
+}
+
+const same = (x: string): Tone => ({ casual: x, neutral: x, formal: x });
 
 function template(f: NoteFacts): Template {
+  // Every note about a company: the outreach engine, or the gate.
+  if (STORY_KINDS.has(f.kind)) return storyTemplate(f);
   const co = f.company;
   const me = f.me.as;
   const fn = f.me.fn;
-  // Someone in the member's own network: the warm note (lib/warmNote.ts) for a catch-up, a first touch or an intro.
-  if (f.warm && (f.kind === "know" || f.kind === "firstTouch" || f.kind === "intro")) {
-    const tied = !!openingLine(f.warm.tie);
-    const subject = f.kind === "intro" || f.wantIntro ? `An introduction at ${co}?` : !tied ? (fn ? `${fn} at ${co}` : `A thought on ${co}`) : fn ? `Catching up, and a thought on ${fn}` : "Catching up";
-    return warmTemplate({ ...f, warm: f.warm }, subject);
-  }
-  // Elsewhere (a seat they hold, an open role, asking for an introduction) the warm opening, when there is one, says how
-  // long it has been from the dated tie on file.
-  const warmOpen = f.warm ? openingLine(f.warm.tie) : null;
-  const since: Tone = warmOpen
-    ? warmOpen.line
+  const since: Tone = f.warm && openingLine(f.warm.tie)
+    ? openingLine(f.warm.tie)!.line
     : f.since
     ? { casual: `It's been a minute since ${f.since}.`, neutral: `It's been since ${f.since}, which is too long.`, formal: `It's been some time since we last spoke in ${f.since}.` }
     : { casual: "It's been a minute.", neutral: "It's been a little while.", formal: "It's been some time since we last spoke." };
-  const saw: Tone = f.saw
-    ? { casual: `Saw ${f.saw}.`, neutral: `I saw ${f.saw}.`, formal: `I noticed that ${f.saw.replace(/^that /, "")}.` }
-    : { casual: `${co} came up for me this week.`, neutral: `${co} came up for me this week.`, formal: `${co} came to my attention this week.` };
   switch (f.kind) {
-    case "know":
-      return {
-        subject: fn ? `Catching up, and a thought on ${fn}` : "Catching up",
-        sentences: [
-          since,
-          saw,
-          fn
-            ? {
-                casual: `That's usually when ${fn} starts needing an owner, and that's what I do as ${me}.`,
-                neutral: `That's usually when ${fn} starts to need an owner, which is the work I do as ${me}.`,
-                formal: `In my experience that's when ${fn} begins to need an owner, which is the work I do as ${me}.`,
-              }
-            : {
-                casual: `That's usually when a team needs an extra pair of senior hands, and that's what I do as ${me}.`,
-                neutral: `That's usually when a team needs senior help for a while, which is the work I do as ${me}.`,
-                formal: `In my experience that's when a team needs senior help for a time, which is the work I do as ${me}.`,
-              },
-          {
-            casual: "No pitch. Happy to share what I'd look at in the first 30 days.",
-            neutral: "No pitch, but I'd be glad to share what I'd look at in the first 30 days.",
-            formal: "I'd be glad to share what I'd review in the first 30 days, with no obligation.",
-          },
-          { casual: "Up for 20 minutes next week?", neutral: "Worth 20 minutes next week?", formal: "Would you have 20 minutes next week?" },
-        ],
-        short: [1, 2, 4],
-      };
-    case "knowHolder": {
-      // Their own contact holds a seat there: they know how the company buys, and who decides.
-      const seat = f.held?.seat ?? "a seat";
-      const hold = f.held && !f.held.now ? "held" : "hold";
-      return {
-        subject: `${co}, and a quick question`,
-        sentences: [
-          since,
-          {
-            casual: `${co} came up for me this week, and I know you ${hold} ${seat} there.`,
-            neutral: `${co} came up for me this week, and I know you ${hold} ${seat} there.`,
-            formal: `${co} came to my attention this week, and I understand you ${hold} ${seat} there.`,
-          },
-          {
-            casual: `I'm looking at them for ${fn ?? "fractional"} work, which is what I do as ${me}.`,
-            neutral: `I'm looking at them for ${fn ?? "fractional"} work, which is what I do as ${me}.`,
-            formal: `I'm considering them for ${fn ?? "fractional"} work, which is what I do as ${me}.`,
-          },
-          { casual: "Happy to send referrals your way too.", neutral: "I'm glad to send referrals your way too.", formal: "I'd be glad to send referrals your way in return." },
-          {
-            casual: `Who decides on ${fn ?? "that"} there, and would you point me their way?`,
-            neutral: `Who decides on ${fn ?? "that"} there, and would you be open to pointing me their way?`,
-            formal: `Who decides on ${fn ?? "that"} there, and would you be willing to point me their way?`,
-          },
-        ],
-        short: [1, 2, 4],
-      };
-    }
-    case "buyer": {
-      // To the buyer on file: the signal, the pattern it fits, what the member does. Short, and no pitch.
-      const hire = !!f.saw && /\bhired\b/i.test(f.saw);
-      const pat = patternLine(f.pattern, fn, hire) ?? {
-        casual: `That's usually when ${fn ?? "a team"} starts needing a senior owner for a while.`,
-        neutral: `That's usually when ${fn ?? "a team"} starts to need a senior owner for a while.`,
-        formal: `In my experience that's when ${fn ?? "a team"} begins to need a senior owner for a time.`,
-      };
-      const clients = f.me.clients ? ` for ${f.me.clients}` : "";
-      return {
-        subject: fn ? `${fn} at ${co}` : `A thought on ${co}`,
-        sentences: [
-          saw,
-          pat,
-          { casual: `That's the work I do as ${me}${clients}.`, neutral: `That's the work I do as ${me}${clients}.`, formal: `That's the work I do as ${me}${clients}.` },
-          {
-            casual: "No pitch. Happy to share what I'd look at in the first 30 days.",
-            neutral: "No pitch, but I'd be glad to share what I'd look at in the first 30 days.",
-            formal: "I'd be glad to share what I'd review in the first 30 days, with no obligation.",
-          },
-          { casual: "Up for 20 minutes next week?", neutral: "Worth 20 minutes next week?", formal: "Would you have 20 minutes next week?" },
-        ],
-        short: [0, 1, 4],
-      };
-    }
-    case "intro":
-      return {
-        subject: `An introduction at ${co}?`,
-        sentences: [
-          since,
-          saw,
-          {
-            casual: `I work with teams like that as ${me}, and I'd love to meet whoever owns ${fn ?? "that"} there.`,
-            neutral: `I work with teams like that as ${me}, and I'd like to meet whoever owns ${fn ?? "that"} there.`,
-            formal: `I work with comparable teams as ${me}, and I'd value meeting whoever is responsible for ${fn ?? "that"} there.`,
-          },
-          { casual: "You know the team way better than I do.", neutral: "You know the team far better than I do.", formal: "You know the team far better than I do." },
-          {
-            casual: "Open to making an intro if I send a short note you can forward?",
-            neutral: "Would you be open to an introduction if I send a short note you can forward?",
-            formal: "Would you be willing to introduce me if I send a short note you can forward?",
-          },
-        ],
-        short: [1, 2, 4],
-      };
     case "holderMessage":
     case "holderInvite": {
       const seat = f.seat ?? "a fractional seat";
@@ -408,12 +379,12 @@ function template(f: NoteFacts): Template {
       return {
         subject: `Your seat at ${co}`,
         sentences: [
-          { casual: `Saw you held ${seat} at ${co}.`, neutral: `I saw you held ${seat} at ${co}.`, formal: `I noticed that you held ${seat} at ${co}.` },
+          { casual: `You held ${seat} at ${co}, so you know how they buy.`, neutral: `You held ${seat} at ${co}, so you know how they buy.`, formal: `You held ${seat} at ${co}, so you know how they buy.` },
           { casual: `I'm ${me} working with ${kinds}.`, neutral: `I'm ${me} and I work with ${kinds}.`, formal: `I'm ${me} and I work with ${kinds}.` },
           {
-            casual: `I'm looking at ${co}${fn ? ` for ${fn} work` : ""}, and you know how they buy.`,
-            neutral: `I'm looking at ${co}${fn ? ` for ${fn} work` : ""}, and you know how they buy.`,
-            formal: `I'm considering ${co}${fn ? ` for ${fn} work` : ""}, and you know how they buy.`,
+            casual: `I'm looking at ${co}${fn ? ` for ${fn} work` : ""}, the same kind of seat.`,
+            neutral: `I'm looking at ${co}${fn ? ` for ${fn} work` : ""}, the same kind of seat.`,
+            formal: `I'm considering ${co}${fn ? ` for ${fn} work` : ""}, the same kind of seat.`,
           },
           {
             casual: "I'd love ten minutes on how the seat came about, and I'm happy to send referrals your way.",
@@ -451,28 +422,6 @@ function template(f: NoteFacts): Template {
         ],
         short: [0, 1, 4],
         ...(f.link ? { tail: `I'm on Merlin, a data exchange for fractional operators. Connect with me there:\n${f.link}` } : {}),
-      };
-    }
-    case "role": {
-      const role = f.role ? `an open ${f.role} role` : `an open fractional${fn ? ` ${fn}` : ""} role`;
-      return {
-        subject: f.role ? `The ${f.role} role at ${co}` : `The open role at ${co}`,
-        sentences: [
-          since,
-          { casual: `Saw ${co} posted ${role}.`, neutral: `I saw ${co} posted ${role}.`, formal: `I noticed that ${co} posted ${role}.` },
-          {
-            casual: `That's what I do as ${me}, so I've applied through the posting.`,
-            neutral: `That's the work I do as ${me}, so I've applied through the posting.`,
-            formal: `That's the work I do as ${me}, and I've applied through the posting.`,
-          },
-          { casual: "Wanted you to hear it from me first.", neutral: "I wanted you to hear it from me, not from the pile.", formal: "I wanted you to hear it from me directly." },
-          {
-            casual: "Could you point me to whoever's running the search?",
-            neutral: "Could you point me to whoever is running the search?",
-            formal: "Would you be able to point me to whoever is leading the search?",
-          },
-        ],
-        short: [1, 2, 4],
       };
     }
     case "ask": {
@@ -532,61 +481,8 @@ function template(f: NoteFacts): Template {
         short: [1, 2, 4],
       };
     }
-    case "firstTouch": {
-      // Someone the member is connected to but hasn't met: who they are to each other, the open role in the member's function
-      // when there is one, the work the member does (their own title and ideal client), and a short ask. Nothing invented.
-      const hiring = f.role ? `${/^[aeiou]/i.test(f.role) ? "an" : "a"} ${f.role.replace(/^(Fractional|Interim|Part-time)\b/, (w) => w.toLowerCase())}` : null;
-      const clients = f.me.clients ? f.me.clients.replace(/(\d)\s*[–-]\s*(\d)/g, "$1 to $2") : null;
-      const work: Tone = hiring
-        ? clients
-          ? { casual: `I do that work for ${clients}.`, neutral: `I do that work for ${clients}.`, formal: `That is the work I do for ${clients}.` }
-          : { casual: `That's the work I do as ${me}.`, neutral: `That's the work I do as ${me}.`, formal: `That is the work I do as ${me}.` }
-        : { casual: `I'm ${me}${clients ? ` working with ${clients}` : ""}.`, neutral: `I'm ${me}${clients ? ` and I work with ${clients}` : ""}.`, formal: `I'm ${me}${clients ? ` and I work with ${clients}` : ""}.` };
-      const why: Tone = hiring
-        ? { casual: `Saw ${co} is hiring ${hiring}.`, neutral: `I saw ${co} is hiring ${hiring}.`, formal: `I noticed that ${co} is hiring ${hiring}.` }
-        : saw;
-      return {
-        subject: f.wantIntro ? `An introduction at ${co}?` : f.role ? `The ${f.role} role at ${co}` : fn ? `${fn} at ${co}` : `A thought on ${co}`,
-        sentences: [
-          { casual: "We're connected but haven't met.", neutral: "We're connected but haven't met.", formal: "We're connected, though we haven't met." },
-          why,
-          work,
-          f.wantIntro
-            ? { casual: `I'd love to meet whoever owns ${fn ?? "that"} there.`, neutral: `I'd like to meet whoever owns ${fn ?? "that"} there.`, formal: `I'd value meeting whoever is responsible for ${fn ?? "that"} there.` }
-            : { casual: "Happy to share what I'd look at first.", neutral: "I'd be glad to share what I'd look at first.", formal: "I'd be glad to share what I would review first." },
-          f.wantIntro
-            ? { casual: "Open to pointing me their way?", neutral: "Would you be open to pointing me their way?", formal: "Would you be willing to point me their way?" }
-            : { casual: "Open to 20 minutes next week?", neutral: "Open to 20 minutes next week?", formal: "Would you have 20 minutes next week?" },
-        ],
-        short: [1, 2, 4],
-      };
-    }
-    case "roleCold": {
-      const role = f.role ? `the open ${f.role} role` : `the open fractional${fn ? ` ${fn}` : ""} role`;
-      return {
-        subject: f.role ? `The ${f.role} role at ${co}` : `The open role at ${co}`,
-        sentences: [
-          { casual: `I'm writing about ${role} at ${co}.`, neutral: `I'm writing about ${role} at ${co}.`, formal: `I'm writing regarding ${role} at ${co}.` },
-          {
-            casual: `I'm ${me}, and this is the work I do${f.me.clients ? ` for ${f.me.clients}` : ""}.`,
-            neutral: `I'm ${me}, and this is the work I do${f.me.clients ? ` for ${f.me.clients}` : ""}.`,
-            formal: `I'm ${me}, and this is the work I do${f.me.clients ? ` for ${f.me.clients}` : ""}.`,
-          },
-          {
-            casual: "I'd start with a short working session on what the first 90 days should cover.",
-            neutral: "I'd start with a short working session on what the first 90 days should cover.",
-            formal: "I'd propose starting with a short working session on what the first 90 days should cover.",
-          },
-          {
-            casual: "I work part-time by design, so you get senior judgment without a full-time hire.",
-            neutral: "I work part-time by design, so you get senior judgment without a full-time hire.",
-            formal: "I work part-time by design, which gives you senior judgment without a full-time hire.",
-          },
-          { casual: "Could we find 20 minutes this week?", neutral: "Could we find 20 minutes this week?", formal: "Would you have 20 minutes this week?" },
-        ],
-        short: [0, 1, 4],
-      };
-    }
+    default:
+      return storyTemplate(f);
   }
 }
 
@@ -598,9 +494,18 @@ export interface NoteDraft {
   to: NoteFacts["to"];
   /** The style it was written in came from the member's saved voice. */
   voiced: boolean;
+  /**
+   * Not enough to make this relevant yet (lib/outreachStory.ts): no note, what is missing and the one-tap fixes. Subject
+   * and body are empty then, and nothing may be sent.
+   */
+  gate?: Gate | null;
+  /** The angles the data supports (trigger-led, proof-led), each written in the voice: the member picks one. The first is subject and body. */
+  variants?: { angle: Story["angle"]; label: string; subject: string; body: string; cites: string[] }[];
+  /** The facts on file this draft rests on, with where each is (the sheet lists them). */
+  facts?: StoryFact[];
 }
 
-const SMALLTALK: Tone = { casual: "Hope you're doing well.", neutral: "Hope you're well.", formal: "I hope this finds you well." };
+const SMALLTALK: Tone = { casual: "Hope you're doing well.", neutral: "Hope you're well.", formal: "I hope you are well." };
 
 /**
  * The note for a move, written from its template in the member's voice (lib/voice.ts): their
@@ -611,6 +516,17 @@ const SMALLTALK: Tone = { casual: "Hope you're doing well.", neutral: "Hope you'
 export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null): NoteDraft {
   const v = voice ? styleOf(voice) : NEUTRAL_VOICE;
   const t = template(f);
+  if (t.gate) return { kind: f.kind, subject: "", body: "", to: f.to, voiced: !!voice, gate: t.gate, variants: [], facts: t.facts ?? [] };
+  if (t.stories?.length) {
+    const variants = t.stories.map(({ story, t: tt }) => ({ angle: story.angle, label: story.label, ...renderTemplate(f, tt, v), cites: [...new Set(story.lines.flatMap((l) => l.cites))].filter((x) => x !== "ask") }));
+    const used = new Set(variants[0].cites);
+    return { kind: f.kind, subject: variants[0].subject, body: variants[0].body, to: f.to, voiced: !!voice, gate: null, variants, facts: (t.facts ?? []).filter((x) => used.has(x.id)) };
+  }
+  return { kind: f.kind, ...renderTemplate(f, t, v), to: f.to, voiced: !!voice };
+}
+
+/** A template in the member's voice: greeting, the sentences in their tone and length, small talk, sign-off. */
+function renderTemplate(f: NoteFacts, t: Template, v: VoiceStyle): { subject: string; body: string } {
   const tone = v.formality;
   const fix = (x: string) => (v.contractions ? x : expandContractions(x));
   const picked = (v.length === "short" ? t.short.map((k) => t.sentences[k]) : t.sentences).map((x) => fix(x[tone]));
@@ -649,7 +565,7 @@ export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null
   const sign = [signoff, name].filter(Boolean).join("\n");
   if (sign) lines.push(sign);
   // Tidied at the source (lib/matchRules.ts): no "undefined", no doubled stop, no space before one, never "with them at".
-  return { kind: f.kind, subject: tidyLine(t.subject), body: tidyLine(lines.join("\n\n")), to: f.to, voiced: !!voice };
+  return { subject: tidyLine(t.subject), body: tidyLine(lines.join("\n\n")) };
 }
 
 /** The sentences a note's own template wrote (its greeting, sign-off, small talk, claim link and stock phrase aside): 3 or 5. */

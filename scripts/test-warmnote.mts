@@ -182,9 +182,13 @@ async function main() {
 
   /* ---------- 4. the warm note: clause selection ---------- */
   console.log("\nthe warm note");
-  const me = { name: "Nia Fieldqa", title: "Fractional VP Sales", function: "Sales", icp: { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [] } };
-  const note = (known: Parameters<typeof personNoteMove>[0]["known"], o: { signal?: string | null; recent?: string | null; role?: boolean; intro?: boolean } = {}) => {
-    const n = personNoteMove({ company: { id: "c_now", name: "Copperleaf Analytics" }, known, record: null, email: known?.email ?? null, role: o.role ? { seatId: "e1", title: "Fractional VP Sales" } : null, signal: o.signal ?? null, recent: o.recent ?? null, intro: o.intro });
+  // The note itself is the outreach engine's (lib/outreachStory.ts, owner 2026-12-14): the dated warm tie leads, then one
+  // true reason now and the member's own proof, or no note at all (scripts/test-outreach-story.mts covers the engine).
+  const proof = { cases: [{ id: "k1", client: "A SaaS company, $10M to $50M", industry: "SaaS", size: "51-200", revenue: null, fn: "Sales", outcome: { k: "win rate", before: "22%", after: "31%" }, took: null }], seats: [] };
+  const me = { name: "Nia Fieldqa", title: "Fractional VP Sales", function: "Sales", icp: { industries: ["SaaS"], employees: ["51–200"], revenue: [], countries: [] }, proof };
+  const story = { name: "Copperleaf Analytics", locked: false, industry: "SaaS", size: "51-200", revenue: null, region: null, shape: null, triggers: [{ id: "t:left:Sales", kind: "leaderLeft" as const, fn: "Sales", day: day(-40).slice(0, 7), from_label: "A leadership change", field: "signal:departure" }] };
+  const note = (known: Parameters<typeof personNoteMove>[0]["known"], o: { signal?: string | null; recent?: string | null; role?: boolean; intro?: boolean; bare?: boolean } = {}) => {
+    const n = personNoteMove({ company: { id: "c_now", name: "Copperleaf Analytics" }, known, record: null, email: known?.email ?? null, role: o.role ? { seatId: "e1", title: "Fractional VP Sales" } : null, signal: o.signal ?? null, recent: o.recent ?? null, intro: o.intro, ...(o.bare ? {} : { story }) });
     const f = noteFacts(n!.m, n!.row, me as never, "", NOW)!;
     return { f, d: draftNote(f, NEUTRAL_VOICE) };
   };
@@ -193,61 +197,67 @@ async function main() {
   const signal = W.signalOf("No Sales leader on their team page (checked Nov 2026)");
   check("a card's line as a clause: 'lists no Sales leader on its team page'", signal === "lists no Sales leader on its team page", signal);
   check("a line that isn't a clause is dropped, not guessed", W.signalOf("An emerging Sales opportunity") === null);
-  const a = note({ ...base, last: day(-120), warm: full }, { signal, recent: "Recently I worked with a SaaS company, $10M to $50M, where win rate went from 22% to 31%." });
+  const a = note({ ...base, last: day(-120), warm: full }, { signal });
   const body = a.d.body;
   console.log(`  full history:\n${body.replace(/^/gm, "    | ")}`);
-  check("full: greets them by first name", /^Hi Jordan,/.test(body));
-  check("full: when they last emailed, from the date on file", body.includes("It's been a while since we last emailed, back in"), body);
-  check("full: gentle recall with both companies, dated", body.includes("I think I was at Larkfield Robotics when we first connected, and you were at Saltmarsh Payments."), body);
-  check("full: the company's signal from the card", body.includes("I noticed Copperleaf Analytics lists no Sales leader on its team page."));
-  check("full: the member's function and ideal client", /That's usually when Sales needs an owner, which is the work I do as a fractional VP Sales for SaaS companies/.test(body), body);
-  check("full: the recent work line", body.includes("Recently I worked with a SaaS company, $10M to $50M, where win rate went from 22% to 31%."));
-  check("full: a soft ask for a quick conversation", body.includes("Would you be open to a quick conversation?"));
-  check("full: never the cold first touch", !/haven't met|20 minutes/.test(body));
-  check("full: a warm subject", a.d.subject === "Catching up, and a thought on Sales", a.d.subject);
+  check("full: greets them by first name", /^Hi Jordan,/.test(body), body);
+  check("full: when they last emailed, from the date on file", body.includes("It's been a while since we last spoke.") && !/back in|\b\d+ emails?\b/.test(body), body);
+  // 2026-12-14: different companies then is not shared history; only a company both were at is said.
+  check("full: no recall of where each was when it isn't shared", !/I think I was|you were at|Saltmarsh/.test(body), body);
+  check("full: one true reason now, never surveillance ('team page', 'I noticed')", /Since your Sales leader moved on/.test(body) && !/team page|I noticed|website/i.test(body), body);
+  check("full: the member's own result", body.includes("I took the win rate from 22% to 31%."), body);
+  check("full: a specific, low-friction ask", /could I send a one-page plan for the first 30 days\?/.test(body), body);
+  check("full: never the cold first touch", !/haven't met|20 minutes|came up for me/.test(body));
+  check("full: a plain subject", a.d.subject === "Sales at Copperleaf Analytics", a.d.subject);
 
   const partial: Tie = { connected: "2023-03-02", first: null, last: null, then: null, record: true };
-  const b = note({ ...base, name: "Casey Brightqa", warm: partial }, { role: true });
-  console.log(`  partial history:\n${b.d.body.replace(/^/gm, "    | ")}`);
-  check("partial: since they connected on LinkedIn, with the month and year", b.d.body.includes("It's been a while since we connected on LinkedIn, back in March 2023."), b.d.body);
+  const roleStory = { ...story, triggers: [{ id: "t:role:e1", kind: "role" as const, fn: "Sales", title: "Fractional VP Sales", day: day(-12), hours: "20", from_label: "An open role", field: "seat:e1" }] };
+  const b = (() => {
+    const n = personNoteMove({ company: { id: "c_now", name: "Copperleaf Analytics" }, known: { ...base, name: "Casey Brightqa", warm: partial }, record: null, email: null, role: { seatId: "e1", title: "Fractional VP Sales" }, signal: null, recent: null, story: roleStory });
+    const f = noteFacts(n!.m, n!.row, me as never, "", NOW)!;
+    return { f, d: draftNote(f, NEUTRAL_VOICE) };
+  })();
+  console.log(`  partial history, an open role:\n${b.d.body.replace(/^/gm, "    | ")}`);
+  check("partial: a bare LinkedIn connection opens warm, never its date", b.d.body.includes("We're connected on LinkedIn but have never properly talked, so I wanted to introduce myself.") && !/March 2023|2023/.test(b.d.body), b.d.body);
   check("partial: no recall clause without an overlapping date and role", !/I think I was|you were at/.test(b.d.body));
-  check("partial: the open role is the signal", b.d.body.includes("I noticed Copperleaf Analytics is hiring a fractional VP Sales."), b.d.body);
-  check("partial: no recent-work line without an Evidence Bank case", !/Recently I worked/.test(b.d.body));
+  check("partial: the open role is the reason now", /your fractional VP Sales role/.test(b.d.body), b.d.body);
 
   const none: Tie = { connected: null, first: null, last: null, then: null, record: true };
   const c = note({ ...base, name: "Dana Brookqa", src: ["csv"] as never, warm: none });
   console.log(`  no history:\n${c.d.body.replace(/^/gm, "    | ")}`);
-  check("no history, a record on file: 'It's been a while since we connected'", c.d.body.includes("It's been a while since we connected."), c.d.body);
-  check("no history: no date, no recall, no signal invented", !/back in|I think|I noticed/.test(c.d.body), c.d.body);
+  check("no history, a contacts file record: the warm opener, no LinkedIn, no date", c.d.body.includes("We've never properly talked, so I wanted to introduce myself.") && !/LinkedIn|It's been a while/.test(c.d.body), c.d.body);
+  check("no history: no date, no recall, nothing invented", !/back in|I think|I noticed/.test(c.d.body), c.d.body);
   const noRecord: Tie = { connected: null, first: null, last: null, then: null, record: false };
   const d0 = note({ ...base, name: "Dana Brookqa", src: [] as never, warm: noRecord });
-  check("no connection record at all: never 'It's been a while since we connected', never 'We're connected'", !/It's been a while|We're connected/.test(d0.d.body) && /quick conversation\?/.test(d0.d.body), d0.d.body);
+  check("no connection record at all: never 'It's been a while since we connected', never 'We're connected'", !/It's been a while|We're connected/.test(d0.d.body) && /one-page plan/.test(d0.d.body), d0.d.body);
   const recentT: Tie = { connected: null, first: null, last: { date: day(-10), how: "meeting" }, then: null, record: true };
   const e = note({ ...base, warm: recentT });
   check("met 10 days ago: never 'a while'", e.d.body.includes("Hope you've been well since we last met.") && !/a while/.test(e.d.body), e.d.body);
   const intro = note({ ...base, last: day(-120), warm: full }, { intro: true });
-  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last emailed") && intro.d.body.includes("pointing me to whoever owns Sales there?") && intro.d.subject === "An introduction at Copperleaf Analytics?", intro.d.body);
+  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last spoke") && /introducing me to whoever leads Sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction at Copperleaf Analytics?", intro.d.body);
   const short = draftNote(a.f, { ...NEUTRAL_VOICE, length: "short" });
-  check("a short voice keeps the opening, the signal and the ask", short.body.includes("It's been a while since") && short.body.includes("I noticed Copperleaf") && short.body.includes("quick conversation?") && !/I think I was/.test(short.body), short.body);
+  check("a short voice keeps the opening, the reason and the ask", short.body.includes("It's been a while since") && /Since your Sales leader moved on/.test(short.body) && /one-page plan/.test(short.body), short.body);
+  const gated = note({ ...base, last: day(-120), warm: full }, { bare: true });
+  check("nothing true to say now: no note, the gate says what is missing", !gated.d.body && gated.d.gate?.title === "Not enough to make this relevant yet", gated.d);
   // The tie from the server's entry, as the page builds it (tieOf).
   const tj = W.tieOf(jordan ?? {});
   check("the page's tie from the server's entry: connected, first, last and then", tj.connected === connectedJordan && tj.first?.date === day(-240) && tj.last?.how === "email" && tj.then?.me === "Larkfield Robotics" && tj.record, tj);
   check("the page passes it into the shared note (PersonCard personNote -> lib/moves personNoteMove -> lib/moveNote noteFacts)", /warm: tieOf\(k\)/.test(src("app/post/ui3/PersonCard.tsx")) && /warmFactsOf\(m, base\.saw\)/.test(src("lib/moveNote.ts")) && /\.\.\.\(k\.warm \? \{ warm: k\.warm \} : \{\}\)/.test(src("lib/moves.ts")));
   check("Home's moves and the connector share it: a known person's last touch makes the note warm", (() => {
-    const n = personNoteMove({ company: { id: "c1", name: "Copperleaf Analytics" }, known: { ...base, last: day(-200), warmth: "Fading" }, record: null, email: null, role: null });
+    const n = personNoteMove({ company: { id: "c1", name: "Copperleaf Analytics" }, known: { ...base, last: day(-200), warmth: "Fading" }, record: null, email: null, role: null, story });
     const f = noteFacts(n!.m, n!.row, me as never, "", NOW)!;
-    return !!f.warm && draftNote(f, NEUTRAL_VOICE).body.includes("It's been a while since we were last in touch, back in");
+    return !!f.warm && draftNote(f, NEUTRAL_VOICE).body.includes("It's been a while since we last spoke.");
   })());
 
   /* ---------- 5. nothing invented ---------- */
   console.log("\nnothing invented");
-  const allowed = new Set(["Hi", "Jordan", "Casey", "Dana", "It's", "I", "I've", "I'm", "That's", "Larkfield", "Robotics", "Saltmarsh", "Payments", "Copperleaf", "Analytics", "Sales", "SaaS", "VP", "LinkedIn", "Would", "Recently", "Nia", "Best,", "March", "Hope", "Good", "Open", "In", "Noticed", "Catching", "I'd"]);
+  const allowed = new Set(["Hi", "Jordan", "Casey", "Dana", "It's", "I", "I've", "I'm", "That's", "Larkfield", "Robotics", "Saltmarsh", "Payments", "Copperleaf", "Analytics", "Sales", "SaaS", "VP", "LinkedIn", "Would", "Recently", "Nia", "Best,", "March", "Hope", "Good", "Open", "In", "Noticed", "Catching", "I'd", "Since", "At", "While", "If", "With", "Once", "We're", "We've", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
   for (const m of MONTHS()) allowed.add(m);
   const caps = (t: string) => [...t.matchAll(/(?:^|[\s,(])([A-Z][\w']*)/g)].map((x) => x[1]).filter((w) => !allowed.has(w) && !allowed.has(w.replace(/[,.]$/, "")));
   const bodies = [a.d.body, b.d.body, c.d.body, d0.d.body, e.d.body, intro.d.body, short.body];
   const stray = bodies.flatMap(caps);
   check("every name, company and month in the notes comes from the facts given", stray.length === 0, [...new Set(stray)]);
-  check("no number in a note that isn't in its facts (dates and the recent-work line aside)", bodies.every((t) => (t.match(/\d+/g) ?? []).every((n) => ["2023", "10", "50", "22", "31", "51", "200", String(new Date(NOW).getUTCFullYear() - 1), String(new Date(NOW).getUTCFullYear() - 2)].includes(n))), bodies.map((t) => t.match(/\d+/g)));
+  check("no number in a note that isn't in its facts (dates and the recent-work line aside)", bodies.every((t) => (t.match(/\d+/g) ?? []).every((n) => ["2023", "10", "50", "22", "31", "51", "200", "30", "20", String(new Date(NOW - 12 * DAY).getUTCDate()), String(new Date(NOW).getUTCFullYear() - 1), String(new Date(NOW).getUTCFullYear() - 2)].includes(n))), bodies.map((t) => t.match(/\d+/g)));
   check("recall only from the server's dated overlap: no 'then' means no recall", !W.recallLine({ ...full, then: null }));
   check("a recent-work line only from a case: none without one", W.recentWorkLine(null) === null && W.recentWorkLine({ client: "A SaaS company, $10M to $50M", outcomes: [] }) === "Recently I worked with a SaaS company, $10M to $50M.");
 

@@ -50,7 +50,7 @@ const W = await import("../lib/partners.ts");
 const opener = W.seatOpener({ first: "Pella", role: "Fractional CMO", fn: "Marketing", company: "Alpha Partner Co", myTitle: "Fractional VP Sales", myFn: "Sales" });
 check(
   "Message: the owner's opener",
-  opener === "Hi Pella, I saw you held the fractional CMO seat at Alpha Partner Co. I work with similar companies as a fractional VP Sales. Open to swapping notes and referrals?",
+  opener === "Hi Pella, you held the fractional CMO seat at Alpha Partner Co. I work with similar companies as a fractional VP Sales. Open to swapping notes and referrals?",
   opener,
 );
 check("Message: a role without Fractional, and no role, read right", W.seatWords("VP Marketing", "Marketing") === "the fractional VP Marketing seat" && W.seatWords(null, "Finance") === "the fractional Finance seat" && W.seatWords("Interim CFO", null) === "the interim CFO seat");
@@ -62,7 +62,7 @@ check("kinds of clients from an Ideal Fractional Profile", W.clientKinds(icp) ==
 check("no profile, no kinds", W.clientKinds(null) === null && W.clientKinds({ industries: [], employees: [], revenue: [], countries: [] }) === null);
 const link = `https://merlin.example.com/claim/${"A".repeat(22)}?ref=abcd1234`;
 const note = W.inviteNote({ first: "Pella", role: "Fractional CMO", fn: "Marketing", company: "Alpha Partner Co", myTitle: "Fractional VP Sales", myFn: "Sales", icp, link });
-check("Invite: the note has their first name, the seat, the member's function and kind of clients, and the link", /^Hi Pella, I saw you held the fractional CMO seat at Alpha Partner Co\. I'm a fractional VP Sales and I work with SaaS companies of 51–200 people in the US\./.test(note) && note.endsWith(link), note);
+check("Invite: the note has their first name, the seat, the member's function and kind of clients, and the link", /^Hi Pella, you held the fractional CMO seat at Alpha Partner Co\. I'm a fractional VP Sales and I work with SaaS companies of 51–200 people in the US\./.test(note) && note.endsWith(link), note);
 check("Invite: it never says where the name came from", !/linkedin|sales nav|public profile|found you/i.test(note));
 check("Invite: no colons or em dashes in its sentences", !/—/.test(note) && !/[a-z]:\s/i.test(note.replace(link, "")));
 const first = W.connectText("Ivy", note);
@@ -225,12 +225,12 @@ check(
   pp?.next_step === "Invite to connect" && pp.invite_link === `https://merlin.example.com/claim/${claimTok("e_pt_pella")}?ref=${veraCode}`,
   pp,
 );
-check("connector: with the note the app writes, and what happens when they claim it", !!pp?.suggested_note?.startsWith("Hi Pella, I saw you held the fractional CMO seat at Alpha Partner Co.") && pp.suggested_note.includes(pp.invite_link!) && /conversation opens between you/.test(pp.how ?? ""), pp);
+check("connector: with the note the app writes, and what happens when they claim it", !!pp?.suggested_note?.startsWith("Hi Pella, you held the fractional CMO seat at Alpha Partner Co.") && pp.suggested_note.includes(pp.invite_link!) && /conversation opens between you/.test(pp.how ?? ""), pp);
 check("connector: no Revenue Nomad intro inbox anywhere", !/intro/i.test(JSON.stringify(wp)) && !/ask_revenue_nomad/.test(JSON.stringify(await MCP.getCompany(ctx, { company: "Alpha Partner Co" }))));
 await T.perform(vera.token, { type: "unlock", entity: "engagement", id: pub("e_pt_sam"), field: "operator" }).catch(() => null); // nothing to buy now
 wp = await paths();
 const sp = wp.find((w) => w.seat_id === pub("e_pt_sam"));
-check("connector: a seat holder who is on Merlin reads Message, with the opener", sp?.next_step === "Message Sam" && !sp.invite_link && !!sp.suggested_message?.startsWith("Hi Sam, I saw you held the fractional RevOps Lead seat"), sp);
+check("connector: a seat holder who is on Merlin reads Message, with the opener", sp?.next_step === "Message Sam" && !sp.invite_link && !!sp.suggested_message?.startsWith("Hi Sam, you held the fractional RevOps Lead seat"), sp);
 const g1 = (await MCP.getCompany(ctx, { company: "Alpha Partner Co" })) as { seats: { id: string; reach_them?: Path }[] };
 check("connector: the seat says the same", g1.seats.find((x) => x.id === pub("e_pt_pella"))?.reach_them?.next_step === "Invite to connect");
 

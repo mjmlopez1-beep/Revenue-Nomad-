@@ -281,8 +281,11 @@ async function main() {
   const bk = await (await postR(J, { op: "back" })).json();
   check("Bring them back: Northwind returns, Not now stays", bk.view.rows.some((r: { id: string }) => r.id === pub("c_north")) && !bk.view.rows.some((r: { id: string }) => r.id === pub("c_cedar")));
   await postR(J, { op: "back", id: pub("c_cedar") });
-  const dr = await (await postR(J, { op: "draft", id: pub("c_north") })).json();
-  check("Draft a note: a draft for the member, naming the company, nothing sent", typeof dr.subject === "string" && /Northwind/.test(`${dr.subject} ${dr.body}`) && outbox.length === 0, dr);
+  const drR = await postR(J, { op: "draft", id: pub("c_north") });
+  const dr = await drR.json();
+  // The outreach engine (lib/outreachStory.ts): a note only with a true trigger and the member's own proof on file. This
+  // member has no case or seat that fits yet, so Draft a note says what is missing, and nothing is sent or kept.
+  check("Draft a note: with no proof on file, no note, and the words say what is missing, nothing sent", drR.status === 400 && /^Not enough to make this relevant yet\./.test(String(dr.error)) && /Proof that fits/.test(String(dr.error)) && outbox.length === 0, dr);
   const drF = await postR(FR, { op: "draft", id: pub("c_cedar") });
   check("Draft a note at a locked company: open it first (a note names it)", drF.status === 400 && /Open the company first/.test((await drF.json()).error));
   check("a draft is never kept", !JSON.stringify(await t.loadState()).includes(String(dr.subject)));
