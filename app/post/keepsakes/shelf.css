@@ -1,0 +1,180 @@
+/* Keepsakes (Shelf.tsx): the dark shelf, phone first. Every rule is scoped to .ks-*. */
+.ks-panel {
+  --ks-wood: #d7b57d;
+  --ks-wood-d: #a9814c;
+  --ks-tip: #0c1f1a;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 8px 8px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #14392f 0%, #0d2620 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.ks-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ks-rail {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 74px;
+  height: 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--ks-wood) 0%, var(--ks-wood-d) 100%);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
+}
+.ks-cell {
+  position: relative;
+  min-width: 0;
+}
+.ks-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 2px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.ks-btn:focus-visible {
+  outline: 2px solid var(--volt, #2ee59d);
+  outline-offset: 2px;
+}
+.ks-art {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.ks-art .fx {
+  position: relative;
+  z-index: 1;
+}
+.ks-label {
+  margin-top: 16px;
+  min-height: 32px;
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 600;
+  text-align: center;
+  color: #eef5f1;
+  overflow-wrap: anywhere;
+}
+.ks-score {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+  line-height: 1;
+}
+.ks-score-dark {
+  color: #0b2a21;
+}
+/* Faint: still ahead. The same shape, toned into the panel. */
+.ks-faint .fx path,
+.ks-faint .fx circle,
+.ks-faint .fx rect {
+  fill: #2b5246;
+  stroke: #2b5246;
+}
+.ks-faint .ks-label {
+  color: #94afa5;
+  font-weight: 500;
+}
+.ks-tip {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% - 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 230px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ks-tip);
+  color: #f4f8f6;
+  font-size: 13.5px;
+  line-height: 19px;
+  text-align: left;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+.ks-tip strong {
+  color: var(--volt, #2ee59d);
+  font-size: 14.5px;
+}
+.ks-tip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -7px;
+  border: 7px solid transparent;
+  border-top-color: var(--ks-tip);
+}
+.ks-first .ks-tip {
+  left: 0;
+  transform: none;
+}
+.ks-first .ks-tip::after {
+  left: 36px;
+}
+.ks-last .ks-tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.ks-last .ks-tip::after {
+  left: auto;
+  right: 29px;
+}
+/* On a card and in Settings. */
+.ks-card,
+.ks-own {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ks-refs {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.ks-h {
+  margin: 6px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.ks-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ks-sec-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ks-sec-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.ks-sec-head p {
+  margin: 0;
+}
