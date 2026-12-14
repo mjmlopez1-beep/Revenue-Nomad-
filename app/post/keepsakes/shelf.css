@@ -62,7 +62,7 @@
 .ks-label {
   margin-top: 16px;
   min-height: 32px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 16px;
   font-weight: 600;
   text-align: center;
@@ -120,7 +120,7 @@
   border-radius: 12px;
   background: var(--ks-tip);
   color: #f4f8f6;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 19px;
   text-align: left;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
@@ -128,7 +128,7 @@
 }
 .ks-tip strong {
   color: var(--volt, #2ee59d);
-  font-size: 14.5px;
+  font-size: 14px;
 }
 .ks-tip::after {
   content: "";
@@ -164,7 +164,7 @@
 }
 .ks-refs {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
 }
 .ks-h {
