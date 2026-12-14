@@ -2,8 +2,8 @@
 
 /**
  * A locked company's one button (owner 2026-12-14): "Unlock · 2 credits" with the lock. A tap unlocks the company there and
- * then, through the record's own unlock (ui.unlock: the same server path, its question before a spend and its Undo), and the
- * page shows the company open in place. No offer panel, no trip down the page.
+ * then, through the record's own unlock (ui.unlock: the same server path), with no question first: the toast after it carries
+ * Undo. The page shows the company open in place. No offer panel, no trip down the page.
  *
  *   - Free's company of the day, Crystal Ball's one free a day, or the trial: the same button, "Unlock free" with what is left.
  *   - Short of the price: the label stays, and the tap opens the ways to get credits (ZeroCredits), never a silent no.
@@ -49,7 +49,8 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
       sendSignal("wall", "identity");
       return setZero(true);
     }
-    await ui.unlock({ entity: "company", id, field: "identity" }, { onWall: () => setZero(true), ...(fromBall ? { from: "crystal" as const } : {}) });
+    // The owner: "When they click, unlock it." No question first: the toast after it carries Undo (the record's own safety net).
+    await ui.unlock({ entity: "company", id, field: "identity" }, { onWall: () => setZero(true), asked: true, ...(fromBall ? { from: "crystal" as const } : {}) });
   };
   return (
     <>

@@ -215,7 +215,10 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const recentFact = !c.shell.radar.data && events.some((e) => now - Date.parse(`${e.at}T12:00:00Z`) <= SIGNAL_FULL_DAYS * DAY);
   const need = role?.mine ? "Hiring now" : role ? "Hiring" : sigWords ?? (recentFact ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now");
   // The headline names the company (never a bare "It"): a locked company with no shown name reads "This company".
-  const who = i.c.hidden && !i.c.shownName ? "This company" : coName(i);
+  const unnamed = i.c.hidden && !i.c.shownName;
+  const who = unnamed ? "This company" : coName(i);
+  // The same inside a sentence ("No sign this company is hiring yet"): a name keeps its capitals, the locked label does not.
+  const whoMid = unnamed ? "this company" : who;
   const needHead = role?.mine
     ? `${who} is hiring in your function now`
     : role
@@ -225,10 +228,10 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
           ? `${who} is likely to hire soon`
           : st.word === "Medium"
             ? `${who} may hire soon`
-            : `An early sign ${who} may hire`
+            : `An early sign ${whoMid} may hire`
         : recentFact
-          ? `An early sign ${who} may hire`
-          : `No sign ${who} is hiring yet`;
+          ? `An early sign ${whoMid} may hire`
+          : `No sign ${whoMid} is hiring yet`;
   const firstSig = radar?.sigs?.[0] ?? null;
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal yet";
   const via = best?.nodes.find((n) => n.role === "person");

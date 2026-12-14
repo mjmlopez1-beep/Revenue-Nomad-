@@ -19,8 +19,8 @@
  *  8. In Chromium, at 1440 x 900 and as an iPhone 13: Home and the company page load with the company named, with
  *     no console error, no page error and no 5xx.
  *  9. A locked company on Free, in Chromium at 1440 and 390: one button, "Unlock · 2 credits", and no "Everything on
- *     file"; a tap (and the spend's own question) unlocks it over HTTP for 2 credits and the page names it in place; at
- *     zero credits the same button opens the out-of-credits wall and spends nothing.
+ *     file"; one tap unlocks it over HTTP for 2 credits with no question first, the page names it in place, and the
+ *     toast's Undo gives the credits back; at zero credits the same button opens the out-of-credits wall, spends nothing.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
@@ -645,16 +645,21 @@ console.log("\n8. In Chromium, at 1440 x 900 and as an iPhone 13");
       await page.screenshot({ path: shot(`${label}-before`) }).catch(() => {});
       const c0 = await credits("m_lock");
       await unlock.first().click();
-      // The spend's own question (needsSpendConfirm: 2 credits asks first), then yes.
-      const dlg = page.getByRole("dialog").filter({ hasText: /2 credits\?/ });
-      const asked = await dlg.waitFor({ timeout: 5000 }).then(() => true, () => false);
-      if (asked) await dlg.getByRole("button", { name: /2 credits/ }).last().click();
+      // One tap unlocks it (the owner: "When they click, unlock it"): no question first, the toast carries Undo.
+      const asked = (await page.getByRole("dialog").filter({ hasText: /2 credits\?/ }).count()) > 0;
       const named = await page.waitForFunction((n: string) => document.body.innerText.includes(n), coName, { timeout: 15_000 }).then(() => true, () => false);
       await page.waitForTimeout(1200);
       const c1 = await credits("m_lock");
-      check(`${label}: a tap asks first, then unlocks it over HTTP for 2 credits`, asked && c0 - c1 === 2, { asked, c0, c1 });
+      check(`${label}: one tap unlocks it over HTTP for 2 credits, with no question first`, !asked && c0 - c1 === 2, { asked, c0, c1 });
       check(`${label}: the page shows the company open in place: its name and website, no Unlock button`, named && (await page.getByText(/\.example/).count()) > 0 && (await unlock.count()) === 0, { named });
+      const undo = page.getByRole("button", { name: /^Undo$/ });
+      const hasUndo = await undo.first().isVisible().catch(() => false);
+      check(`${label}: the toast says what it spent and offers Undo`, hasUndo && /Unlocked [^.]+ for 2 credits/.test(await page.locator("body").innerText()));
       await page.screenshot({ path: shot(`${label}-after`) }).catch(() => {});
+      if (hasUndo) await undo.first().click();
+      await page.waitForTimeout(2000);
+      const c2 = await credits("m_lock");
+      check(`${label}: Undo gives the 2 credits back and locks it again`, c2 === c0 && (await page.getByRole("button", { name: /^Unlock · 2 credits$/ }).first().waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false)), { c0, c2 });
       check(`${label}: no page errors`, errors.length === 0, errors.slice(0, 5));
       await ctx.close();
 
