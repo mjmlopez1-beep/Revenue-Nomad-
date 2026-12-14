@@ -41,7 +41,7 @@ export function repTier(score: number | null | undefined): { min: number; name: 
   return REP_TIERS.find((t) => score >= t.min && score <= 100) ?? null;
 }
 /** What the seal says under it, on every shelf. */
-export const SEAL_LABEL = "Reputation Index, from Revenue Nomad";
+export const SEAL_LABEL = "Reputation Index";
 
 /** One keepsake as it travels: its key, the day it was earned (ISO), and the seal's score. `faint`: still ahead (the member's own shelf only). */
 export interface KeepsakeWire {
@@ -130,7 +130,7 @@ export function wordsOf(k: string, score?: number): KeepsakeWords | null {
     case "seal": {
       const t = repTier(score);
       if (!t) return null;
-      return { art: "seal", tier: REP_TIERS.length - REP_TIERS.indexOf(t), label: SEAL_LABEL, name: `${t.name} reputation, ${score}`, line: `${t.line}.`, ahead: "" };
+      return { art: "seal", tier: REP_TIERS.length - REP_TIERS.indexOf(t), label: SEAL_LABEL, name: `${t.name} reputation, ${score}`, line: `${t.line}. Scored by Revenue Nomad.`, ahead: "" };
     }
   }
   return null;

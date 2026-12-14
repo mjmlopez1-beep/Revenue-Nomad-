@@ -137,8 +137,8 @@ check("own shelf: the seal with its score when one is on file", ownDana.items.so
 // The seal's tiers, exactly as Revenue Nomad publishes them.
 const tiers: [number, string | null][] = [[100, "Apex"], [90, "Apex"], [89, "Elite"], [80, "Elite"], [79, "Trusted"], [70, "Trusted"], [69, "Proven"], [60, "Proven"], [59, "Emerging"], [50, "Emerging"], [49, null], [0, null]];
 check("seal: the tier from the score by the published table", tiers.every(([n, t]) => (cat.repTier(n)?.name ?? null) === t), tiers.map(([n]) => cat.repTier(n)?.name ?? null));
-check("seal: the tier line is the tooltip", cat.tooltipOf({ k: "seal", score: 85, at: "2026-09-02T00:00:00.000Z" })?.body === "Deep record of reviewed outcomes. As of Sep 2026.", cat.tooltipOf({ k: "seal", score: 85, at: "2026-09-02T00:00:00.000Z" }));
-check('seal: its label reads "Reputation Index, from Revenue Nomad"', cat.wordsOf("seal", 85)?.label === "Reputation Index, from Revenue Nomad");
+check("seal: the tier line and its source are the tooltip", cat.tooltipOf({ k: "seal", score: 85, at: "2026-09-02T00:00:00.000Z" })?.body === "Deep record of reviewed outcomes. Scored by Revenue Nomad. As of Sep 2026.", cat.tooltipOf({ k: "seal", score: 85, at: "2026-09-02T00:00:00.000Z" }));
+check('seal: its label reads "Reputation Index"', cat.wordsOf("seal", 85)?.label === "Reputation Index");
 check("seal: no words for a score under 50", cat.wordsOf("seal", 45) === null && cat.tooltipOf({ k: "seal", score: 12 }) === null);
 const orb = cat.tooltipOf({ k: "crystal:40", at: "2026-09-14T10:00:00.000Z" })!;
 check('tooltip: "Gold orb. 40 referrals taken by other fractionals. Earned Sep 2026."', `${orb.name}. ${orb.body}` === "Gold orb. 40 referrals taken by other fractionals. Earned Sep 2026.", orb);
