@@ -15,6 +15,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+// Ultra and the proposal builder (RN_ULTRA, RN_PROPOSALS) are off by default in code. This suite tests them as built, so it
+// turns them on when they are unset, as scripts/test-all.sh does; the production defaults are checked in scripts/test-wffix.mts.
+process.env.RN_ULTRA ??= "on";
+process.env.RN_PROPOSALS ??= "on";
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-calls-"));
 const MIN = 60_000;

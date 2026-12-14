@@ -281,7 +281,8 @@ export async function watchEvents(seed: Seed, s: State, found: WatchFound, nowMs
     const views = T.alertViewsOf(s, m.id, s.connector?.alerts?.[m.id] ?? [], nowMs).filter((v) => listIds.has(v.id));
     const companyTriggers = [...triggers].some((t) => t !== "known" && TRIGGERS[t].company);
     const listCos = views.length && companyTriggers && (found.signals.length || found.facts.size) ? await listCompanies(m, views).catch(() => new Map<string, Map<string, unknown>>()) : new Map<string, Map<string, unknown>>();
-    const ball = flows.some((f) => f.scope.kind === "radar") ? crystalCompanyIds(seed, s, m, nowMs) : new Set<string>();
+    // Someone you know changed jobs reads it too: a workflow can check whether it is at a company in my Crystal Ball.
+    const ball = flows.some((f) => f.scope.kind === "radar" || f.trigger === "known") ? crystalCompanyIds(seed, s, m, nowMs) : new Set<string>();
     const follows = new Set(s.follows[m.id] ?? []);
     const where = (companyId: string) => {
       const pub = T.pubId(companyId);
@@ -323,7 +324,9 @@ export async function watchEvents(seed: Seed, s: State, found: WatchFound, nowMs
         const line = knownLine(mv, name, locked);
         // A name from the member's Google account stays on their own screens: email and Slack read "Someone you know".
         const lineOut = mv.person.src === "google" ? knownLine({ ...mv, leader: { ...mv.leader, californian: true } }, name, locked) : undefined;
-        out.push({ memberId, key: `known:${mv.leader.key}`, trigger: "known", at: mv.leader.at, companyId: mv.leader.companyId, line, ...(lineOut ? { lineOut } : {}), href: href(mv.leader.companyId), fn: mv.leader.fn });
+        // Who it is, for a reconnect note to them alone (Reconnect at the right time): named only where the line names them.
+        const person = name && !mv.leader.californian && mv.person.name ? mv.person.name : null;
+        out.push({ memberId, key: `known:${mv.leader.key}`, trigger: "known", at: mv.leader.at, companyId: mv.leader.companyId, line, ...(lineOut ? { lineOut } : {}), href: href(mv.leader.companyId), fn: mv.leader.fn, ...where(mv.leader.companyId), ...(person ? { fields: { Person: person } } : {}) });
       }
     }
   }

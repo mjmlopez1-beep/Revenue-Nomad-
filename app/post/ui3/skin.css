@@ -724,3 +724,30 @@ html[data-skin="merlin"] .tp-app .tp-top .tp-credits.low { border-color: #8a4b00
 html[data-skin="merlin"] .tp-cnt-quiet { border-color: #f2b63a; color: #7a540c; }
 /* Pipeline's due and overdue marks (work.css --w-hot): the warning pair, not coral. */
 html[data-skin="merlin"] .ui3 .w3 { --w-hot: #8a4b00; --w-hot-wash: #fcf1dc; }
+
+/* ----- Workflows (app/post/ui3/work/workflows): the Start free cards, the sheets after Turn it on, the condition
+   editor, the paths and the Coming soon state, in the brand. One lime button a view: on Templates it is the first
+   Start free card that is not on yet (WorkflowsPage.tsx "lead"); every other card's button is the quiet secondary.
+   "Coming soon" and "Free" are plain labels, not discovery, so neither is gold. Why a step can't run is danger with
+   its words; which version a test ran is a quiet note. Corners 8, 12, 16 and 20 only. ----- */
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf-tgrid .wf-tcard .m-btn-primary:not(.wf3-scard.lead .wf3-on) { background: var(--m-quiet); color: #0b1d18; border: 1px solid transparent; box-shadow: none; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf-tgrid .wf-tcard .m-btn-primary:not(.wf3-scard.lead .wf3-on):hover:not(:disabled) { background: var(--m-quiet-hover); }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-scard, .ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-scard.featured { border-color: var(--m-line); box-shadow: none; border-radius: 16px; background: var(--m-panel); }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-free { border-radius: 999px; background: var(--m-leaf-wash); color: var(--m-garden); font-weight: 600; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-soon { border-radius: 999px; background: var(--m-quiet); color: var(--m-ink-2); font-weight: 600; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-saw { border-radius: 12px; background: var(--m-bg-2); color: var(--m-ink); }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-testwhich { border-radius: 8px; background: var(--m-quiet); color: var(--m-ink); font-weight: 600; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-limit-acts .m-btn { border-radius: 12px; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-limit-acts .m-btn-ghost { background: transparent; color: var(--m-ink); }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-warn { border-radius: 12px; background: var(--m-danger-wash); color: var(--m-danger); }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf-pill.warn { border-radius: 999px; background: var(--m-danger-wash); color: var(--m-danger); border-color: transparent; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-cond-row { border-radius: 12px; background: var(--m-bg-2); border-color: var(--m-line); }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-cond-join { border: 0; border-radius: 999px; background: var(--m-quiet); color: #0b1d18; font-weight: 600; text-transform: none; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-cond-say { border-radius: 8px; background: var(--m-bg-2); color: var(--m-ink); }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-path { border-radius: 12px; border-color: var(--m-line); background: var(--m-panel); }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-cond select, .ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-cond input { border-radius: 8px; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-cond-x.w-btn-danger { color: var(--m-danger); }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf3-path .wf-elabel { border: 0; border-radius: 999px; background: var(--m-quiet); color: #0b1d18; font-weight: 600; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 .wf-tcard h3 { font-weight: 700; letter-spacing: -.01em; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 :is(.wf3-match, .wf3-yesno) { border-radius: 12px; }
+.ui3.ui3[data-skin="merlin"] .w3.w3 :is(.wf3-match, .wf3-yesno) button { border-radius: 8px; }

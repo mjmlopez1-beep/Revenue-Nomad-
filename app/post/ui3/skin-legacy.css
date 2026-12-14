@@ -1300,6 +1300,7 @@ html[data-skin="merlin"] .ui3 .w3 .wf3-tl-stage.g1 .wf3-mn { background: #8c7f35
 html[data-skin="merlin"] .ui3 .w3 .wf3-tl-stage.g2 .wf3-mn { background: #4b5a33; }
 html[data-skin="merlin"] .ui3 .w3 .wf3-tl-stage.g3 .wf3-mn { background: #0b1d18; }
 html[data-skin="merlin"] .ui3 .w3 .wf3-tl-stage.g4 .wf3-mn { background: #3f6b5a; }
+html[data-skin="merlin"] .ui3 .w3 .wf-pill.warn { background: var(--w-hot-wash); }
 
 /* app/post/verify.css */
 html[data-skin="merlin"] .vf-panel-done { border: 1px solid #b9c7bf; background: #e7ede8; }

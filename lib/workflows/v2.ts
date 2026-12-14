@@ -25,13 +25,24 @@ import { describe } from "./describe";
 import { emailsFrom, v2Of } from "./v2mode";
 import { TRIAL_OPENS_DAILY } from "../tableFields";
 import { signalsFor } from "../signals/flag";
+import { WORKFLOW_PLAN } from "../billing/rules";
+import { ultraOn } from "../soon";
 
 export { v2On };
 export class V2Problem extends Error {
-  constructor(message: string, readonly status = 400) {
+  constructor(message: string, readonly status = 400, readonly data?: Record<string, unknown>) {
     super(message);
   }
 }
+/** Free keeps this many workflows saved (drafts and paused ones), so a second template can wait, off, beside the live one. */
+export const FREE_SAVED = 5;
+/** The limit said at the moment it applies: turning on one more workflow than the plan's live workflows. */
+export const liveLimitWords = (flows: number, other: string | null) =>
+  flows === 1
+    ? other
+      ? `Free includes 1 live workflow. ${other} is on now. Turn it off to use this one, or see Pro for up to ${WORKFLOW_PLAN.pro.flows} live workflows.`
+      : `Free includes 1 live workflow. See Pro for up to ${WORKFLOW_PLAN.pro.flows} live workflows.`
+    : `Your plan includes ${flows} live workflows.${other ? ` Turn one off first, like ${other}.` : " Turn one off first."}`;
 const SIGNED_OUT = "You're signed out. Sign in again to change your workflows.";
 const GONE = "That workflow is gone.";
 /** Simple mode saves only with a monthly credit limit: the runner stops spending at it and asks first (graphRun.ts, the cap). */
@@ -86,6 +97,10 @@ export async function list(token: string | null, nowMs = Date.now()) {
     // Merlin's own switches a template may need (funding filings, call triggers, sending from Gmail, My signals): a template says so before Use template.
     // Deal desk's templates are offered with the new Proposals on for this member, and never while Proposals is coming soon for them.
     switches: { ...(await switches()), signals: signalsFor(m.email), desk: (await import("../proposals/p3/flag")).p3For(m.email) && !gates.soon?.proposals },
+    // Ultra on sale (RN_ULTRA): off, what needs Ultra reads Coming soon, never a plan nobody can buy.
+    ultra: ultraOn(),
+    // How many workflows can be on at once (Free: 1), said before the member turns one on.
+    liveLimit: gatesOf(s, m, nowMs).flows,
     // Sending from the member's own Gmail (RN_SEND): on for Merlin, and whether this member has connected it.
     gmail: (await import("../send")).sendStateFor(s, m.id),
     workflows: graphsOf(w).map(({ g, stored }) => {
@@ -169,7 +184,9 @@ export async function save(token: string | null, raw: Record<string, unknown>, n
     const w = wfIn(d, m.id);
     w.graphs ??= [];
     const had = cur ? w.graphs.find((x) => x.id === cur.g.id) : undefined;
-    if (!cur && graphsOf(w).length >= flows) throw new V2Problem(flows === 1 ? "Free keeps one workflow. Change the one you have, or see what Pro includes." : `Your plan keeps ${flows} workflows. Remove one first.`);
+    // Free: one live workflow, and a few saved beside it (off) to switch to. Turning one on is where the live limit is said.
+    const keeps = flows === 1 ? FREE_SAVED : flows;
+    if (!cur && graphsOf(w).length >= keeps) throw new V2Problem(flows === 1 ? `Free keeps ${FREE_SAVED} workflows, with 1 live. Remove one you don't use, or see what Pro includes.` : `Your plan keeps ${flows} workflows. Remove one first.`);
     if (had) {
       Object.assign(had, { draft: version, name: name || had.name, ...cw, updatedAt: at, ...(raw.notifyOnFail === undefined ? {} : { notifyOnFail: raw.notifyOnFail !== false }) });
       if (mode) had.mode = mode;
@@ -190,6 +207,39 @@ export async function save(token: string | null, raw: Record<string, unknown>, n
     w.graphs.push(g);
     return { id: g.id, message: "Saved as a draft, and off. Make it live, then turn it on." };
   });
+}
+
+/**
+ * Turn a starter template on in one tap: saved, made live and switched on. At the plan's live
+ * workflows (Free: 1) nothing is saved and the limit is said, with the workflow that is on; with
+ * `swap` that one is turned off first (the member's own choice, on the same screen).
+ */
+export async function start(token: string | null, raw: Record<string, unknown>, nowMs = Date.now()) {
+  const m = await who(token);
+  const s = await loadState();
+  const { flows } = gatesOf(s, m, nowMs);
+  const w = s.workflows?.[m.id];
+  const swap = typeof raw.swap === "string" ? raw.swap : null;
+  const others = graphsOf(w).filter((x) => x.g.on && x.g.live && x.g.id !== raw.id && x.g.id !== swap);
+  if (others.length >= flows) throw new V2Problem(liveLimitWords(flows, others[0]?.g.name ?? null), 409, { code: "live_limit", limit: flows, other: others[0] ? { id: others[0].g.id, name: others[0].g.name } : null });
+  // Check it before anything changes: a template that can't be saved changes nothing, the swap included.
+  const at = new Date(nowMs).toISOString();
+  if (!(typeof raw.id === "string" && raw.id)) {
+    let probe: G.GraphVersion;
+    try {
+      probe = G.cleanVersion(raw.version, 1, at);
+    } catch (e) {
+      throw new V2Problem(e instanceof Error ? e.message : "That didn't save.");
+    }
+    const check = G.checkGraph(probe, gatesOf(s, m, nowMs).gates, (await import("./index")).pricesFor(s, m.id, nowMs), await switches(), listsOf(s, m.id));
+    if (!check.ok) throw new V2Problem(check.problems[0]);
+  }
+  if (swap) await setOn(token, swap, false);
+  const id = typeof raw.id === "string" && raw.id ? raw.id : (await save(token, { ...raw, op: "save" }, nowMs)).id;
+  const cur = ownGraph((await loadState()).workflows?.[m.id], id).g;
+  if (cur.draft) await makeLive(token, id, nowMs);
+  await setOn(token, id, true);
+  return { id, message: `${cur.name} is on. Merlin watches for it now.` };
 }
 
 /** Make live: the draft runs from now on. Runs in flight finish on the version they started with. */
@@ -221,8 +271,14 @@ export async function setOn(token: string | null, id: unknown, on: boolean) {
   const { g, stored } = ownGraph(s.workflows?.[m.id], id);
   if (on && !g.live) throw new V2Problem("Make it live first.");
   const at = new Date().toISOString();
+  const { flows } = gatesOf(s, m, Date.now());
   return T.mutate((d) => {
     const w = wfIn(d, m.id);
+    if (on && !g.on) {
+      // The plan's live workflows (Free: 1), said at the moment the member turns one more on, with what they can do.
+      const others = graphsOf(w).filter((x) => x.g.id !== g.id && x.g.on && x.g.live);
+      if (others.length >= flows) throw new V2Problem(liveLimitWords(flows, others[0]?.g.name ?? null), 409, { code: "live_limit", limit: flows, other: others[0] ? { id: others[0].g.id, name: others[0].g.name } : null });
+    }
     // Today's workflow not saved as a graph: its own switch, exactly as Alerts turns it.
     const x = stored ? w.graphs?.find((y) => y.id === g.id) : w.flows.find((y) => y.id === g.id);
     if (!x) throw new V2Problem(GONE, 404);
@@ -288,17 +344,41 @@ export async function remove(token: string | null, id: unknown) {
 
 /* ---------- runs ---------- */
 
-export async function test(token: string | null, id: unknown, sample: unknown, origin?: string) {
+/** Which version a test ran, in the words the page says above the result. */
+export const TEST_WHICH = {
+  unsaved: "Testing your unsaved changes",
+  unpublished: "Testing your changes, not published yet",
+  draft: "Testing your draft, not live yet",
+  live: "Testing the live version",
+} as const;
+export type TestWhich = keyof typeof TEST_WHICH;
+const sameGraph = (a: Pick<G.GraphVersion, "nodes" | "edges">, b: Pick<G.GraphVersion, "nodes" | "edges"> | null) =>
+  !!b && JSON.stringify({ n: a.nodes.map((x) => [x.id, x.type, x.name, x.on, x.settings, x.onError ?? "stop"]), e: a.edges.map((x) => [x.from, x.out, x.to]) }) === JSON.stringify({ n: b.nodes.map((x) => [x.id, x.type, x.name, x.on, x.settings, x.onError ?? "stop"]), e: b.edges.map((x) => [x.from, x.out, x.to]) });
+
+export async function test(token: string | null, id: unknown, sample: unknown, origin?: string, screen?: unknown) {
   const m = await who(token);
-  const r = (sample && typeof sample === "object" ? sample : {}) as { fields?: unknown; company?: unknown };
+  const s0 = await loadState();
+  const { g: cur } = ownGraph(s0.workflows?.[m.id], id);
+  // The version on the member's screen, unsaved changes included: a test runs what they see, checked the same way a save is.
+  let ver: G.GraphVersion | null = null;
+  if (screen && typeof screen === "object") {
+    try {
+      ver = G.cleanVersion(screen, (cur.draft ?? cur.live)?.v ?? 0, new Date().toISOString());
+    } catch (e) {
+      throw new V2Problem(e instanceof Error ? e.message : "That didn't test.");
+    }
+  }
+  const saved = cur.draft ?? cur.live;
+  const which: TestWhich = ver && !sameGraph(ver, saved) ? "unsaved" : cur.draft ? (cur.live ? "unpublished" : "draft") : "live";
+  const r = (sample && typeof sample === "object" ? sample : {}) as { fields?: unknown; company?: unknown; line?: unknown };
   const fields: G.Fields = {};
   if (r.fields && typeof r.fields === "object")
     for (const [k, v] of Object.entries(r.fields as Record<string, unknown>).slice(0, 20)) {
       const key = G.fieldName(k);
       if (key) fields[key] = typeof v === "number" || typeof v === "boolean" ? v : String(v ?? "").slice(0, G.V2_LIMITS.field);
     }
-  const run = await wrap(() => testRun(m.id, String(id ?? ""), { fields, company: typeof r.company === "string" ? r.company : null }, origin));
-  return { run, message: "Tested. Nothing was spent or sent." };
+  const run = await wrap(() => testRun(m.id, String(id ?? ""), { fields, company: typeof r.company === "string" ? r.company : null, line: typeof r.line === "string" ? r.line.slice(0, 200) : null }, origin, Date.now(), ver && which === "unsaved" ? ver : null));
+  return { run, which, label: TEST_WHICH[which], version: ver && which === "unsaved" ? ver : saved, message: `${TEST_WHICH[which]}. Nothing was spent or sent.` };
 }
 
 export async function runs(token: string | null, id: unknown) {

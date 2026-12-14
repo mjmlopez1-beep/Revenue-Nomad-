@@ -110,8 +110,8 @@ export const RUNS_LIST_LINE = "Every run of this workflow, tests included (marke
 /* ---------- a template's gate (wf3) ---------- */
 
 export interface TemplateGate {
-  /** ok: Use template. pro, close: the plan it needs. off: one of Merlin's own switches isn't on yet. */
-  kind: "ok" | "pro" | "close" | "off";
+  /** ok: Use template. pro, close: the plan it needs. off: one of Merlin's own switches isn't on yet. soon: Coming soon, said plainly. */
+  kind: "ok" | "pro" | "close" | "off" | "soon";
   /** The button's words when it can't be used, and the line that says why. */
   label: string;
   why: string;
@@ -121,7 +121,8 @@ export interface TemplateGate {
  * (research and drafting are Pro; a proposal's follow-up is Close) and Merlin's own switches (funding
  * filings, call triggers). A template never offers a button that would only answer with an error.
  */
-export function templateGate(cfg: SimpleCfg, plan: { paid: boolean; proposals: boolean }, sw: { funding: boolean; calls: boolean; signals?: boolean } | undefined): TemplateGate {
+export function templateGate(cfg: SimpleCfg, plan: { paid: boolean; proposals: boolean }, sw: { funding: boolean; calls: boolean; signals?: boolean } | undefined, launch?: Launch): TemplateGate {
+  if (cfg.trigger === "opened" && launch && !ultraReady(launch)) return COMING_SOON;
   if (cfg.trigger === "actnow" && sw && !sw.signals) return { kind: "off", label: "Not available yet", why: "My signals isn't switched on for you yet, so nothing would set this off." };
   if (cfg.trigger === "funding" && sw && !sw.funding) return { kind: "off", label: "Not available yet", why: "Funding filings aren't switched on for Merlin yet, so nothing would set this off." };
   if (cfg.trigger === "call" && sw && !sw.calls) return { kind: "off", label: "Not available yet", why: "Call triggers aren't switched on for Merlin yet, so nothing would set this off." };
@@ -129,6 +130,17 @@ export function templateGate(cfg: SimpleCfg, plan: { paid: boolean; proposals: b
   if (!plan.paid) return { kind: "pro", label: "On Pro", why: "Research and drafting are on Pro" };
   return { kind: "ok", label: "Use template", why: "" };
 }
+
+/** What isn't on sale yet: proposals still coming (RN_PROPOSALS) or Ultra not offered (RN_ULTRA). */
+export interface Launch {
+  proposalsSoon: boolean;
+  ultra: boolean;
+}
+export const ultraReady = (l: Launch) => !l.proposalsSoon && l.ultra;
+/** A template that needs what isn't out yet: shown, said plainly, never a locked or broken button. */
+export const COMING_SOON: TemplateGate = { kind: "soon", label: "Coming soon", why: "Proposals and the deal desk are coming soon. This one opens when they do." };
+/** The call templates stay out of the list while call triggers are off: nothing would ever set them off. */
+export const hiddenWhileCallsOff = (trigger: string, needs: string | null | undefined, calls: boolean) => !calls && (trigger === "call" || needs === "calls");
 
 /* ---------- a run, said plainly (wf3: the run timeline) ---------- */
 

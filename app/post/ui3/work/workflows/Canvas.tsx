@@ -11,7 +11,8 @@
  * Phones get the step list, branches indented, a tap opens the step.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import type { GEdge, GNode, GraphVersion, NodeType } from "@/lib/workflows/graph";
+import { casesOf, conditionProblem, outsOf, type GEdge, type GNode, type GraphVersion, type NodeType } from "@/lib/workflows/graph";
+import { ConditionEditor, SwitchEditor } from "./Conditions";
 import { Sheet, Switch } from "../parts";
 import { WIc, type WIconName } from "../icons";
 import type { CatItem } from "./WorkflowsPage";
@@ -23,8 +24,20 @@ const G_ICON: Record<string, WIconName> = { trigger: "bolt", find: "search", ai:
 const G_NAME: Record<string, string> = { trigger: "When this happens", find: "Find in Merlin", ai: "Merlin writes", logic: "Logic", act: "Do", notify: "Tell me" };
 const OUT_WORDS: Record<string, string> = { fits: "Fits", no: "No", yes: "Yes", replied: "Replied", none: "No reply", sent: "Sent", skipped: "Skipped", expired: "Expired", unsure: "Unsure", other: "Other" };
 const groupOf = (t: string) => (t.startsWith("trig.") ? "trigger" : t.split(".")[0]);
+/** A path's name: Yes, Fits, a Switch's case value, Other. */
+const outName = (n: GNode | undefined, out: string) => {
+  const c = /^case:(\d+)$/.exec(out);
+  if (c && n) return casesOf(n.settings)[Number(c[1]) - 1]?.value || `Path ${c[1]}`;
+  return OUT_WORDS[out] ?? out.replace(/^(case|label):/, "");
+};
+/** What's on the screen now, saved or not: the editor's Test runs this. */
+export interface OnScreen {
+  nodes: GNode[];
+  edges: GEdge[];
+  dirty: boolean;
+}
 
-export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: GraphVersion; catalog: CatItem[]; holds: Record<string, string>; busy: boolean; save: (v: Pick<GraphVersion, "nodes" | "edges">) => void; phone: boolean; side: ReactNode }) {
+export function Canvas({ ver, catalog, holds, busy, save, phone, side, onScreen }: { ver: GraphVersion; catalog: CatItem[]; holds: Record<string, string>; busy: boolean; save: (v: Pick<GraphVersion, "nodes" | "edges">) => void; phone: boolean; side: ReactNode; onScreen?: (v: OnScreen) => void }) {
   const [nodes, setNodes] = useState<GNode[]>(() => structuredClone(ver.nodes));
   const [edges, setEdges] = useState<GEdge[]>(() => structuredClone(ver.edges));
   const [sel, setSel] = useState<string | null>(null);
@@ -34,6 +47,11 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
   const by = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const catBy = useMemo(() => new Map(catalog.map((x) => [x.type, x])), [catalog]);
   const cur = sel ? by.get(sel) ?? null : null;
+  // Where Add a step puts the new one: after the selected step, on the path picked (Add a step on this path).
+  const [onPath, setOnPath] = useState<string | null>(null);
+  useEffect(() => {
+    onScreen?.({ nodes, edges, dirty });
+  }, [nodes, edges, dirty, onScreen]);
 
   // Layout: the graph's own positions, in the world. The view (pan and zoom) places the world in the canvas.
   const P = (n: GNode) => n.pos;
@@ -160,22 +178,41 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
     const after = cur ?? nodes[nodes.length - 1];
     const id = `n_${Math.random().toString(36).slice(2, 10)}`;
     const info = catBy.get(type)!;
-    const n: GNode = { id, type, name: info.name, on: true, settings: {}, pos: { x: after.pos.x, y: after.pos.y + 140 } };
-    const outs = catBy.get(after.type)?.outs ?? ["main"];
-    const out = outs[0] ?? "main";
+    const outs = outsOf(after);
+    const out = onPath && outs.includes(onPath) ? onPath : (outs[0] ?? "main");
+    // A path that isn't the first sits beside the line, so each branch reads apart.
+    const k = Math.max(0, outs.indexOf(out));
+    const dx = outs.length > 1 ? (k - (outs.length - 1) / 2) * (W + 40) : 0;
+    const n: GNode = { id, type, name: info.name, on: true, settings: {}, pos: { x: after.pos.x + dx, y: after.pos.y + 140 } };
     const next = edges.find((e) => e.from === after.id && e.out === out);
     // Below the step it follows: what came after it moves down, and the new step sits in the line.
-    setNodes((ns) => [...ns.map((x) => (x.pos.y > after.pos.y && Math.abs(x.pos.x - after.pos.x) < W ? { ...x, pos: { ...x.pos, y: x.pos.y + 140 } } : x)), n]);
-    setEdges((es) => [...es.filter((e) => e !== next), { id: `e_${id}`, from: after.id, out, to: id }, ...(next ? [{ id: `e_${id}_n`, from: id, out: (info.outs[0] ?? "main"), to: next.to }] : [])]);
+    setNodes((ns) => [...ns.map((x) => (x.pos.y > after.pos.y && Math.abs(x.pos.x - n.pos.x) < W ? { ...x, pos: { ...x.pos, y: x.pos.y + 140 } } : x)), n]);
+    setEdges((es) => [...es.filter((e) => e !== next), { id: `e_${id}`, from: after.id, out, to: id }, ...(next ? [{ id: `e_${id}_n`, from: id, out: (outsOf(n)[0] ?? "main"), to: next.to }] : [])]);
     setCat(false);
+    setOnPath(null);
     setSel(id);
+  };
+  /** A Switch path removed: its line goes, and the paths after it move up one (case:3 becomes case:2). */
+  const removeCase = (nodeId: string, i: number) => {
+    const n = by.get(nodeId);
+    if (!n) return;
+    const cases = (Array.isArray(n.settings.cases) ? n.settings.cases : []).filter((_, j) => j !== i);
+    update(nodeId, (x) => ({ ...x, settings: { ...x.settings, cases } }));
+    setEdges((es) =>
+      es
+        .filter((e) => !(e.from === nodeId && e.out === `case:${i + 1}`))
+        .map((e) => {
+          const m = e.from === nodeId ? /^case:(\d+)$/.exec(e.out) : null;
+          return m && Number(m[1]) > i + 1 ? { ...e, out: `case:${Number(m[1]) - 1}` } : e;
+        }),
+    );
   };
 
   const curve = (e: GEdge) => {
     const a = by.get(e.from);
     const b = by.get(e.to);
     if (!a || !b) return null;
-    const outs = catBy.get(a.type)?.outs ?? ["main"];
+    const outs = outsOf(a);
     const k = Math.max(0, outs.indexOf(e.out));
     const pa = P(a);
     const pb = P(b);
@@ -202,7 +239,8 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
               <span>
                 <b>{n.name}</b>
                 <small>
-                  {into && into.out !== "main" ? `${OUT_WORDS[into.out] ?? into.out} · ` : ""}
+                  {into && into.out !== "main" ? `${outName(by.get(into.from), into.out)} · ` : ""}
+                  {conditionProblem(n) ? "Needs a condition · " : ""}
                   {G_NAME[groupOf(n.type)]}
                   {holds[n.id] ? ` · ${holds[n.id]}` : ""}
                   {n.on ? "" : " · Off"}
@@ -236,7 +274,36 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
             <Switch sm on={cur.on} label="Step on" set={(v) => update(cur.id, (n) => ({ ...n, on: v }))} />
           </div>
         )}
-        <Settings n={cur} set={(s) => update(cur.id, (n) => ({ ...n, settings: s }))} />
+        {conditionProblem(cur) && (
+          <p className="wf3-warn" role="alert">
+            <WIc n="x" /> <span>{conditionProblem(cur)} It can&apos;t be saved or go live until then.</span>
+          </p>
+        )}
+        {cur.type === "logic.if" || cur.type === "logic.filter" ? (
+          <ConditionEditor n={cur} set={(s) => update(cur.id, (n) => ({ ...n, settings: s }))} />
+        ) : cur.type === "logic.switch" ? (
+          <SwitchEditor n={cur} set={(s) => update(cur.id, (n) => ({ ...n, settings: s }))} onRemoveCase={(i) => removeCase(cur.id, i)} />
+        ) : (
+          <Settings n={cur} set={(s) => update(cur.id, (n) => ({ ...n, settings: s }))} />
+        )}
+        {outsOf(cur).length > 1 && (
+          <div className="wf3-paths" aria-label="Paths">
+            <b className="wf3-cond-h">Paths</b>
+            {outsOf(cur).map((out) => {
+              const e = edges.find((x) => x.from === cur.id && x.out === out);
+              const to = e ? by.get(e.to) : null;
+              return (
+                <div key={out} className="wf3-path">
+                  <span className={`wf-elabel ${["fits", "yes", "replied", "sent"].includes(out) ? "yes" : "no"}`}>{outName(cur, out)}</span>
+                  <span className="wf3-path-to">{to ? <>Then: <b>{to.name}</b></> : "Nothing yet: the run ends here."}</span>
+                  <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => (setOnPath(out), setCat(true))}>
+                    <WIc n="plus" /> Add a step on this path
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {groupOf(cur.type) !== "trigger" && (
           <label className="w-field">
             <span>If this step fails</span>
@@ -250,7 +317,7 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
         {holds[cur.id] && <p className="wf-pill plan">{holds[cur.id]}</p>}
       </div>
       <div className="wf-pf">
-        <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setCat(true)}>
+        <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => (setOnPath(null), setCat(true))}>
           <WIc n="plus" /> Add a step after
         </button>
         {groupOf(cur.type) !== "trigger" && (
@@ -265,7 +332,7 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
   return (
     <div className="wf3-adv">
       <div className="wf3-advbar">
-        <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setCat(true)}>
+        <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => (setOnPath(null), setCat(true))}>
           <WIc n="plus" /> Add a step
         </button>
         <span className="m-small">{dirty ? "Changes on this page, not saved yet." : phone ? "Select a step for its settings." : "Select a step for its settings. Drag a step to move it, drag the background to pan, scroll to zoom."}</span>
@@ -308,7 +375,7 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
                 const k = curve(e);
                 return k && e.out !== "main" ? (
                   <span key={`l${e.id}`} className={`wf-elabel ${["fits", "yes", "replied", "sent"].includes(e.out) ? "yes" : "no"}`} style={{ left: k.mx, top: k.my }}>
-                    {OUT_WORDS[e.out] ?? e.out.replace(/^(case|label):/, "")}
+                    {outName(by.get(e.from), e.out)}
                   </span>
                 ) : null;
               })}
@@ -320,6 +387,7 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
                     <span className="wf-badges">
                       {ci?.paid && <span className="wf-pill cr">Credits</span>}
                       {holds[n.id] && <span className="wf-pill plan">{holds[n.id]}</span>}
+                      {conditionProblem(n) && <span className="wf-pill warn">Needs a condition</span>}
                       {ci?.sends && <span className="wf-pill lock">Your tap</span>}
                     </span>
                     <span className="wf-nh">
@@ -364,7 +432,7 @@ export function Canvas({ ver, catalog, holds, busy, save, phone, side }: { ver: 
         </Sheet>
       )}
       {cat && (
-        <Sheet title="Add a step" onClose={() => setCat(false)} lg>
+        <Sheet title={onPath && cur ? `Add a step on the ${outName(cur, onPath)} path` : "Add a step"} onClose={() => (setCat(false), setOnPath(null))} lg>
           <label className="w-search">
             <WIc n="search" />
             <input value={q} placeholder="Search steps" aria-label="Search steps" onChange={(e) => setQ(e.target.value)} />
