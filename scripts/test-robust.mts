@@ -718,6 +718,8 @@ console.log("\nThe API's routes");
     "api/activity",
     // The owner's data accuracy report (lib/table.ts accuracyReport): an admin's cookie only, never as "See it as a member"; counts only.
     "api/admin/accuracy",
+    // Reputation Index override (lib/keepsakes): an admin's cookie only, never as "See it as a member"; off with RN_KEEPSAKES.
+    "api/admin/reputation",
     // Starter emails (lib/starter): an admin's cookie only, never as "See it as a member"; counts only.
     "api/admin/starter",
     // Test members (lib/testMembers.ts): an admin's cookie only, never as "See it as a member".
