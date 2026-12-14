@@ -2,17 +2,18 @@
 
 /**
  * Keepsakes on a shelf (lib/keepsakes, RN_KEEPSAKES): a dark pine panel with wooden rails, four
- * trinkets a rail, a label under each. A tap, a hover or focus shows a dark tooltip with the name,
- * what it was for and the month it was earned; on the member's own shelf a faint one says what
- * earns it. One tooltip at a time; Escape or a tap elsewhere closes it.
+ * trinkets a rail, a label under each. Only keepsakes earned, never one still to reach. A tap, a
+ * hover or focus shows a dark tooltip with the name, what the member did to earn it (past tense,
+ * naming them on a card and "you" on your own shelf) and the month. One tooltip at a time; Escape or
+ * a tap elsewhere closes it.
  *
- *   <Shelf items={rec.keepsakes.items} />        a member's card, as others see it (Fractionals)
- *   <OwnShelf shelf={me.keepsakes} />            your own shelf, with the faint ones (Settings, Profile and card)
+ *   <CardShelf shelf={rec.keepsakes} first="Dana" />   a member's card, as others see it (Fractionals)
+ *   <Shelf items={me.keepsakes.items} who="you" />      your own shelf (Settings, Profile and card)
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { Fx } from "../../ui/fractions/art";
 import { KEEP_BOX, SEAL_CENTER_Y, keepsakeArt, sealFaceLight } from "../../ui/fractions/keepsakes";
-import { tooltipOf, wordsOf, type KeepsakeWire, type OwnShelf as OwnShelfWire } from "@/lib/keepsakes/catalog";
+import { tooltipOf, wordsOf, type KeepsakeWire, type Who } from "@/lib/keepsakes/catalog";
 import "./shelf.css";
 
 const PER_ROW = 4;
@@ -26,7 +27,7 @@ const artOf = (art: Parameters<typeof keepsakeArt>[0], tier: number) => {
   return v;
 };
 
-export function Shelf({ items, label = "Keepsakes" }: { items: KeepsakeWire[]; label?: string }) {
+export function Shelf({ items, who, label = "Keepsakes" }: { items: KeepsakeWire[]; who: Who; label?: string }) {
   const [open, setOpen] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const uid = useId().replace(/[^A-Za-z0-9]/g, "");
@@ -40,7 +41,7 @@ export function Shelf({ items, label = "Keepsakes" }: { items: KeepsakeWire[]; l
     document.addEventListener("keydown", esc);
     return () => (document.removeEventListener("pointerdown", away), document.removeEventListener("keydown", esc));
   }, [open]);
-  const shown = items.map((w) => ({ w, x: wordsOf(w.k, w.score), t: tooltipOf(w) })).filter((r) => r.x && r.t);
+  const shown = items.map((w) => ({ w, x: wordsOf(w.k, w.score), t: tooltipOf(w, who) })).filter((r) => r.x && r.t);
   if (!shown.length) return null;
   const rows: (typeof shown)[] = [];
   for (let i = 0; i < shown.length; i += PER_ROW) rows.push(shown.slice(i, i + PER_ROW));
@@ -55,7 +56,7 @@ export function Shelf({ items, label = "Keepsakes" }: { items: KeepsakeWire[]; l
             const on = open === i;
             const seal = x!.art === "seal";
             return (
-              <div key={w.k} role="listitem" className={`ks-cell${w.faint ? " ks-faint" : ""}${c === 0 ? " ks-first" : c === PER_ROW - 1 ? " ks-last" : ""}`}>
+              <div key={w.k} role="listitem" className={`ks-cell${c === 0 ? " ks-first" : c === PER_ROW - 1 ? " ks-last" : ""}`}>
                 <button
                   type="button"
                   className="ks-btn"
@@ -76,7 +77,7 @@ export function Shelf({ items, label = "Keepsakes" }: { items: KeepsakeWire[]; l
                       </span>
                     )}
                   </span>
-                  <span className="ks-label">{w.faint ? (x!.faintName ?? x!.label) : x!.label}</span>
+                  <span className="ks-label">{x!.label}</span>
                 </button>
                 {on && (
                   <span id={tipId} role="tooltip" className="ks-tip">
@@ -94,7 +95,7 @@ export function Shelf({ items, label = "Keepsakes" }: { items: KeepsakeWire[]; l
 }
 
 /** A member's card in Fractionals: "<n> referrals" and their keepsakes. Nothing when they have none. */
-export function CardShelf({ shelf }: { shelf: { items: KeepsakeWire[]; referrals: number } | undefined }) {
+export function CardShelf({ shelf, first }: { shelf: { items: KeepsakeWire[]; referrals: number } | undefined; first: string | undefined }) {
   if (!shelf || (!shelf.items.length && !shelf.referrals)) return null;
   return (
     <div className="ks-card">
@@ -102,20 +103,9 @@ export function CardShelf({ shelf }: { shelf: { items: KeepsakeWire[]; referrals
       {shelf.items.length > 0 && (
         <>
           <h3 className="ks-h">Keepsakes</h3>
-          <Shelf items={shelf.items} />
+          <Shelf items={shelf.items} who={{ first: first?.trim() || "This fractional" }} />
         </>
       )}
-    </div>
-  );
-}
-
-/** Your own shelf: every keepsake, the faint ones still ahead, and the row of referral crystals. */
-export function OwnShelf({ shelf }: { shelf: OwnShelfWire }) {
-  return (
-    <div className="ks-own">
-      <Shelf items={shelf.items} label="Your keepsakes" />
-      <h3 className="ks-h">Referral crystals</h3>
-      <Shelf items={shelf.crystals} label="Referral crystals" />
     </div>
   );
 }

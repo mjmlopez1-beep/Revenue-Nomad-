@@ -3,10 +3,10 @@
  *
  * HOOK: pods are being built on the branch pods-wip and are not merged. Until pod data is in the
  * state, nobody has started a pod, so podFounderAt answers null for everyone and the teapot shows
- * on no shelf, not even as a faint one (podsLive is false). When pods land:
+ * on no shelf (podsLive is false). When pods land:
  *   1. read the pods from the state here (each pod's founder, its members and when each joined),
  *   2. answer the day the member's own pod reached POD_MIN members (ISO), else null,
- *   3. make podsLive true, so the faint teapot shows on a member's own shelf,
+ *   3. make podsLive true,
  *   4. bump KEEPSAKES_VERSION (lib/keepsakes/compute.ts) so every shelf is worked out again.
  * Nothing else changes: the tick, the shelves and the notice read the teapot like any other.
  */

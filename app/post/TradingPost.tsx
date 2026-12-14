@@ -68,6 +68,7 @@ import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, tellCappe
 import { companyOpensNow } from "./price";
 import { Seats } from "./Seats";
 import { earnRoom, pickMove, useMoveDismissals } from "./NextMove";
+import { KeepsakeOverlay } from "./keepsakes/Overlay";
 import { AvatarMenu, CreditsPill, CreditsPopover, TopBar, TopHosts, useRadarNew } from "./TopBar";
 import { MessagesPage, useUnread } from "./Messages";
 import { Loading } from "./states";
@@ -3719,6 +3720,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       <Ui3HeaderCtx.Provider value={ui3Api}>
       <SkinArtCtx.Provider value={ui3 && SKIN_NEW_ART}>
       {ui3 ? <ArtVariantFlag /> : null}
+      {/* The first-earn overlay: a keepsake earned and not seen yet pops once (lib/keepsakes, RN_KEEPSAKES). */}
+      <KeepsakeOverlay />
       <div className={`tp-app tp-${layout}${ui2 ? " tp-ui2" : ""}${ui3 ? " ui3" : ""}${emberTaken >= 2 ? " tp-ember-full" : ""}${navSide ? ` tp-navside${navCollapsed ? " tp-nav-folded" : ""}` : " tp-navbar"}${onScreen === "today" ? " tp-on-home" : ""}`} data-skin={ui3 ? SKIN_ATTR : undefined}>
         {/* The first Tab stop: past the sidebar, to the list or the page. */}
         <a href={page === "table" && !RecordPage && !ui3Page ? "#tp-results" : "#tp-page"} className="tp-skip" onClick={skip}>

@@ -1135,7 +1135,7 @@ export function CardPanel({
             {r.city && <span className="fy-sub">Based in {r.city}</span>}
           </p>
         )}
-        <CardShelf shelf={r.keepsakes} />
+        <CardShelf shelf={r.keepsakes} first={r.first ?? r.name?.split(" ")[0]} />
         <div className="fy-tags">
           {!r.onMerlin ? (
             // Connect is the button below (RowAction); where nobody can connect with them, no label at all.

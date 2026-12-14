@@ -10,6 +10,11 @@
  * keepsakes earned more than BACKFILL_QUIET_MS before are put on the shelf without a line, so turning
  * keepsakes on does not ring every bell at once.
  *
+ * The first-earn overlay (app/post/keepsakes/Overlay.tsx) shows each keepsake earned after keepsakes
+ * arrived (KeepsakesState.since, set on the first run) once per member, on any device: Me.keepsakes.fresh,
+ * until the member taps it away (the keepsakeSeen action, compute.ts seeKeepsakes). On the first run
+ * every keepsake already earned is marked seen, so the backfill pops nothing.
+ *
  * The Reputation Index (lib/keepsakes/reputation.ts): reputationTick reads linked profiles
  * (RN_REPUTATION_SYNC), and setReputation is the admins' override (app/api/admin/reputation).
  */
@@ -36,7 +41,8 @@ const sameRec = (a: KeepRec | undefined, b: { e: Record<string, string>; r: numb
 
 /** What changed since the stored records: members whose record differs, and members whose record is gone. */
 function changes(s: State, nowMs: number) {
-  const now = computeAll(s, nowMs, (id) => podFounderAt(s, id));
+  // The seal waits for the Revenue Nomad integration (owner, Dec 2026): no reputation read while RN_REPUTATION_SYNC is off.
+  const now = computeAll(repSyncOn() ? s : { ...s, reputation: undefined }, nowMs, (id) => podFounderAt(s, id));
   const stored = s.keepsakes;
   const fresh = !stored || stored.v !== KEEPSAKES_VERSION;
   const diff = [...now].filter(([id, r]) => fresh || !sameRec(stored?.m[id], r));
@@ -59,7 +65,10 @@ export async function keepsakeTick(nowMs = Date.now(), force = false): Promise<{
     await T.mutate((s) => {
       const { diff, gone, fresh } = changes(s, nowMs);
       const at = new Date(nowMs).toISOString();
-      const st: KeepsakesState = s.keepsakes && !fresh ? s.keepsakes : { v: KEEPSAKES_VERSION, at, m: { ...(s.keepsakes?.m ?? {}) } };
+      const st: KeepsakesState = s.keepsakes && !fresh ? s.keepsakes : { v: KEEPSAKES_VERSION, at, ...(s.keepsakes?.since ? { since: s.keepsakes.since } : {}), m: { ...(s.keepsakes?.m ?? {}) } };
+      // The first run: everything earned so far is the backfill, on the shelf with no overlay.
+      const backfill = !st.since;
+      if (backfill) st.since = at;
       st.v = KEEPSAKES_VERSION;
       st.at = at;
       st.m = { ...st.m };
@@ -80,7 +89,8 @@ export async function keepsakeTick(nowMs = Date.now(), force = false): Promise<{
         const top = new Map<string, (typeof lines)[number]>();
         for (const l of lines) top.set(l.id.replace(/:\d+$/, ""), l);
         out.told += pushInbox(s, id, [...top.values()]);
-        st.m[id] = { e: { ...r.e }, r: r.r, told: [...told] };
+        const seen = backfill ? Object.keys(r.e) : (was?.seen ?? []);
+        st.m[id] = { e: { ...r.e }, r: r.r, told: [...told], ...(seen.length ? { seen: [...seen] } : {}) };
         out.changed++;
       }
       s.keepsakes = st;

@@ -28,6 +28,7 @@
  */
 import { cardCases } from "./evidenceWire";
 import { keepsakesOn, publicShelf } from "./keepsakes/compute";
+import { repSyncOn } from "./keepsakes/reputation";
 import { initials } from "./initials";
 import { picFor } from "./pictureCore";
 import { fractionalInternals as F, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -241,6 +242,8 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
   const ownCard = new Set(base.filter((b) => b.member).map((b) => b.member!.id));
   const out: FractionalRecFull[] = [];
   const keep = keepsakesOn();
+  // The Reputation Index seal shows only once the Revenue Nomad integration is on (RN_REPUTATION_SYNC).
+  const seal = repSyncOn();
   for (const b0 of base) {
     const fm = !b0.member ? found.get(b0.gi) : undefined;
     if (fm && ownCard.has(fm)) continue;
@@ -325,9 +328,9 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
       if (prof?.city) rec.city = prof.city;
     }
     // Their keepsakes (lib/keepsakes, RN_KEEPSAKES): only what they earned, as the tick stored it, while they are in the
-    // directory and show their shelf. Never on a short or locked record, never past "Show my keepsakes on my card" off.
-    if (keep && b.member && !you && optedIn && !prof?.keepsakesOff) {
-      const shelf = publicShelf(s.keepsakes?.m[b.member.id], s.reputation?.[b.member.id]);
+    // directory. Never on a short or locked record. Keepsakes always show: there is no switch to hide them.
+    if (keep && b.member && !you && optedIn) {
+      const shelf = publicShelf(s.keepsakes?.m[b.member.id], seal ? s.reputation?.[b.member.id] : undefined);
       if (shelf) rec.keepsakes = shelf;
     }
     // Companies in common, from the seats this record lists: both held a seat there, else the viewer's pipeline, else their Crystal Ball.

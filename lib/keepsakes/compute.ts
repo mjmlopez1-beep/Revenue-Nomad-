@@ -17,23 +17,29 @@
  *   pod       lib/keepsakes/pods.ts podFounderAt (null until pods exist)
  *   seal      State.reputation: the Reputation Index on file, REP_MIN and up
  */
-import { CRYSTAL_TIERS, FOUNDING_MAX, GIVER_TIERS, REP_MIN, YEARS_MAX, repTier, type KeepsakeWire, type OwnShelf, type PublicShelf } from "./catalog";
+import { CRYSTAL_TIERS, FOUNDING_MAX, GIVER_TIERS, REP_MIN, YEARS_MAX, familyOf, repTier, type KeepsakeWire, type OwnShelf, type PublicShelf } from "./catalog";
 
 /** Bump to work every shelf out again (a new keepsake, a changed rule). */
-export const KEEPSAKES_VERSION = 1;
+export const KEEPSAKES_VERSION = 2;
 
 /** RN_KEEPSAKES: off by default. "1", "on" or "true" turns keepsakes on. */
 export const keepsakesOn = (env: Record<string, string | undefined> = process.env): boolean => /^(1|on|true)$/i.test(env.RN_KEEPSAKES ?? "");
 
-/** What the tick stores per member: each keepsake earned and when, the referrals taken, and the keys the member was told about. */
+/**
+ * What the tick stores per member: each keepsake earned and when, the referrals taken, the keys the
+ * bell was told about, and the keys whose first-earn overlay the member has seen (keepsakeSeen).
+ */
 export interface KeepRec {
   e: Record<string, string>;
   r: number;
   told: string[];
+  seen?: string[];
 }
 export interface KeepsakesState {
   v: number;
   at: string;
+  /** When keepsakes first ran: anything earned before it is on the shelf already, with no overlay (the backfill). */
+  since?: string;
   m: Record<string, KeepRec>;
 }
 /** The Reputation Index on file for a member: the score (0 to 100), the day it was read, and where from. */
@@ -147,7 +153,12 @@ const topOf = (e: Record<string, string>, base: string, tiers: readonly number[]
   return null;
 };
 const YEARS = [1, 2, 3, 4, 5] as const;
-const wire = (rec: KeepRec | undefined, k: string, rep?: RepRec): KeepsakeWire => ({ k, ...(rec?.e[k] ? { at: rec.e[k] } : {}), ...(k === "seal" && rep ? { score: rep.score } : {}) });
+const wire = (rec: KeepRec | undefined, k: string, rep?: RepRec): KeepsakeWire => ({
+  k,
+  ...(rec?.e[k] ? { at: rec.e[k] } : {}),
+  ...(k === "seal" && rep ? { score: rep.score } : {}),
+  ...(k.startsWith("crystal:") && rec ? { n: rec.r } : {}),
+});
 
 /** A member's card, as other members see it: only what they earned, the highest crystal, book and candle. Empty when nothing is earned. */
 export function publicShelf(rec: KeepRec | undefined, rep: RepRec | undefined): PublicShelf | null {
@@ -168,29 +179,45 @@ export function publicShelf(rec: KeepRec | undefined, rep: RepRec | undefined): 
 }
 
 /**
- * The member's own shelf: what they earned and, faint, what is still ahead. The founding lantern is
- * never ahead (it can't be earned later), the teapot only once pods are live, and the seal never
- * faint: it shows only with a score on file.
+ * The keepsakes a member earned since keepsakes arrived (`since`) and has not seen: one per family,
+ * its highest tier, so three tiers crossed at once pop once. Before `since` is the backfill: never.
  */
-export function ownShelf(rec: KeepRec | undefined, rep: RepRec | undefined, o: { pods: boolean; shown: boolean; rnOperator: string | null }): OwnShelf {
-  const e = rec?.e ?? {};
-  const faint = (k: string): KeepsakeWire => ({ k, faint: true });
-  const earnedOr = (k: string) => (e[k] ? wire(rec, k, rep) : faint(k));
-  const grown = (base: string, tiers: readonly number[]) => {
-    const top = topOf(e, base, tiers);
-    return top ? wire(rec, top, rep) : faint(`${base}:${tiers[0]}`);
-  };
-  const items: KeepsakeWire[] = [];
-  if (e.founding) items.push(wire(rec, "founding", rep));
-  items.push(earnedOr("quill"), grown("giver", GIVER_TIERS), earnedOr("invite"));
-  if (e.pod || o.pods) items.push(earnedOr("pod"));
-  items.push(grown("years", YEARS));
-  if (e.seal && rep && repTier(rep.score)) items.push(wire(rec, "seal", rep));
-  return {
-    items,
-    crystals: CRYSTAL_TIERS.map((n) => earnedOr(`crystal:${n}`)),
-    referrals: rec?.r ?? 0,
-    shown: o.shown,
-    rnOperator: o.rnOperator,
-  };
+export function freshOf(rec: KeepRec | undefined, rep: RepRec | undefined, since: string | undefined): KeepsakeWire[] {
+  if (!rec || !since) return [];
+  const seen = new Set(rec.seen ?? []);
+  const top = new Map<string, string>();
+  for (const [k, at] of Object.entries(rec.e)) {
+    if (seen.has(k) || at < since) continue;
+    if (k === "seal" && !(rep && repTier(rep.score))) continue;
+    const f = familyOf(k);
+    const was = top.get(f);
+    if (!was || Number(k.split(":")[1] ?? 0) > Number(was.split(":")[1] ?? 0)) top.set(f, k);
+  }
+  return [...top.values()].sort((a, b) => (rec.e[a] < rec.e[b] ? -1 : rec.e[a] > rec.e[b] ? 1 : a.localeCompare(b))).map((k) => wire(rec, k, rep));
+}
+
+/**
+ * `rep` is undefined while the seal is held back (RN_REPUTATION_SYNC off): then no seal anywhere.
+ *
+ * The member's own shelf: only what they earned, as their card shows it (a grown keepsake at its
+ * highest tier, never one still to reach), the ones they haven't seen yet, and their profile link.
+ */
+export function ownShelf(rec: KeepRec | undefined, rep: RepRec | undefined, o: { since: string | undefined; rnOperator: string | null; link: boolean }): OwnShelf {
+  const pub = publicShelf(rec, rep);
+  return { items: pub?.items ?? [], referrals: rec?.r ?? 0, fresh: freshOf(rec, rep, o.since), rnOperator: o.rnOperator, link: o.link };
+}
+
+/**
+ * The member saw the first-earn overlay for these keys ("Nice"): every earned key of the same family
+ * is marked seen, so a lower tier never pops after a higher one. Returns the bell's line ids for them
+ * (lib/inbox.ts "keepsake:<key>"), to be marked read: the bell and the overlay never both ask.
+ */
+export function seeKeepsakes(st: KeepsakesState | undefined, memberId: string, keys: unknown): string[] {
+  const rec = st?.m[memberId];
+  if (!rec || !Array.isArray(keys)) return [];
+  const fams = new Set(keys.filter((k): k is string => typeof k === "string" && k.length <= 40).map(familyOf));
+  const add = Object.keys(rec.e).filter((k) => fams.has(familyOf(k)));
+  if (!add.length) return [];
+  rec.seen = [...new Set([...(rec.seen ?? []), ...add])];
+  return add.map((k) => `keepsake:${k}`);
 }

@@ -162,7 +162,7 @@ import { NoteProblem, addNote, editNote, forgetCompany as forgetCompanyNotes, me
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
 import { forgetCompanyEvidence, forgetMemberEvidence, mergeCompanyEvidence, type EvidenceState } from "./evidence/types";
 import { creditsMeterOf, meterBell, type BuyCtx, type CreditsMeter, type MeterBellMark } from "./creditsMeter";
-import { forgetAlerts, logAlert, pushInbox, type AlertLogRow, type InboxEntry, type MemberAlertPrefs, type WatchState } from "./inbox";
+import { forgetAlerts, logAlert, markRead, pushInbox, type AlertLogRow, type InboxEntry, type MemberAlertPrefs, type WatchState } from "./inbox";
 import { exportWorkflows, forgetWorkflows, type WorkflowsState } from "./workflows/types";
 import { v2For } from "./workflows/v2mode";
 import { signalsFor } from "./signals/flag";
@@ -197,9 +197,8 @@ import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { heavyLoad, useStateVersion } from "./readShare";
 import { deriveRec } from "./viewWire";
-import { keepsakesOn, ownShelf, type KeepsakesState, type RepRec } from "./keepsakes/compute";
-import { podsLive } from "./keepsakes/pods";
-import { parseOperatorId } from "./keepsakes/reputation";
+import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
+import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -511,8 +510,6 @@ interface Profile {
   journey?: { invite?: string; invited?: string[] };
   /** Why they left (lib/leaving.ts): the one optional question when they cancel a paid plan or close their account. The reason and when only. */
   leaving?: LeavingRec;
-  /** Turned "Show my keepsakes on my card" off (lib/keepsakes, RN_KEEPSAKES): other members see no shelf and no referrals count. Absent: shown. */
-  keepsakesOff?: boolean;
   /** "Your Revenue Nomad profile link": the operator id only (lib/keepsakes/reputation.ts parseOperatorId), read by the reputation sync. */
   rnOperator?: string;
 }
@@ -1489,6 +1486,8 @@ export async function loadState(): Promise<State> {
       if (n) console.log(`Kept ${n} paid Pro member${n === 1 ? "" : "s"} on Pro, with Ultra until their next renewal.`);
       s.flags.closeTier = true;
     }
+    // Keepsakes always show on the card (owner, Dec 2026): the old "Show my keepsakes on my card" switch's field goes.
+    for (const p of Object.values(s.profiles ?? {})) if (p && "keepsakesOff" in p) delete (p as { keepsakesOff?: unknown }).keepsakesOff;
     // Target arrived (lib/pipeline.ts): peers' leads stored at Sent though nothing went out from the member yet move there. Once; every other deal stays.
     if (!s.flags.reachStage) {
       let n = 0;
@@ -7374,7 +7373,7 @@ async function fullView(
       ...(prof.headline ? { headline: prof.headline } : {}),
       ...(prof.city ? { city: prof.city } : {}),
       // Their shelf (lib/keepsakes, RN_KEEPSAKES): read from what the tick stored, nothing worked out here.
-      ...(keepsakesOn() ? { keepsakes: ownShelf(s.keepsakes?.m[me.id], s.reputation?.[me.id], { pods: podsLive(s), shown: !prof.keepsakesOff, rnOperator: prof.rnOperator ?? null }) } : {}),
+      ...(keepsakesOn() ? { keepsakes: ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }) } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),
@@ -10983,9 +10982,17 @@ export async function perform(
                 : "Your name shows on your seats again.",
             };
           }
-          // Keepsakes (lib/keepsakes, RN_KEEPSAKES): "Show my keepsakes on my card", and "Your Revenue Nomad profile link".
-          if (typeof a.keepsakesShown === "boolean" || typeof a.rnProfile === "string") {
+          // Keepsakes (lib/keepsakes, RN_KEEPSAKES): the first-earn overlay was tapped away. Seen on every device from now
+          // on, and the bell's line for the same keepsake is marked read, so the two never both ask.
+          if (Array.isArray(a.keepsakeSeen)) {
             if (!keepsakesOn()) throw new ActionError("Keepsakes are not on yet.");
+            const ids = seeKeepsakes(s.keepsakes, me.id, a.keepsakeSeen.slice(0, 20));
+            if (ids.length) markRead(s, me.id, ids);
+            return { message: "" };
+          }
+          // Keepsakes (lib/keepsakes, RN_KEEPSAKES): "Your Revenue Nomad profile link". Keepsakes always show on the card.
+          if (typeof a.rnProfile === "string") {
+            if (!keepsakesOn() || !repSyncOn()) throw new ActionError("Your Revenue Nomad profile link is not on yet.");
             const p = { ...(s.profiles[me.id] ?? {}) };
             let message = "";
             if (typeof a.rnProfile === "string") {
@@ -11008,11 +11015,6 @@ export async function perform(
                 }
               }
               message = op ? "Saved. Merlin reads your Reputation Index within a day." : "Your Revenue Nomad profile link is off your profile.";
-            }
-            if (typeof a.keepsakesShown === "boolean") {
-              if (a.keepsakesShown) delete p.keepsakesOff;
-              else p.keepsakesOff = true;
-              message = a.keepsakesShown ? "Your keepsakes show on your card." : "Your keepsakes are hidden from other members.";
             }
             s.profiles[me.id] = p;
             return { message };
