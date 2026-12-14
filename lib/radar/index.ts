@@ -66,7 +66,7 @@
 import { timed } from "../slow";
 import { createHmac, timingSafeEqual } from "crypto";
 import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { runSteps, runStepsPaced } from "../stateCopy";
+import { giveWay, runSteps, runStepsPaced } from "../stateCopy";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
@@ -409,7 +409,7 @@ export const CRYSTAL_BLIND: ReadonlySet<string> = new Set([
  * (seconds on the real seed). Kept on the served state, and carried to the next one when no commit between touched a part
  * they read (CRYSTAL_BLIND). A new UTC day, or a commit that touched what they read, works them out again. Read it, never change it.
  */
-type DayKept = { seed: Seed; day: string; by: Map<string, DayRows>; going: Map<string, Promise<DayRows>> };
+type DayKept = { seed: Seed; day: string; by: Map<string, DayRows>; going: Map<string, { p: Promise<DayRows>; front: () => void }> };
 const dayRowsMemo = new WeakMap<State, DayKept>();
 /** The newest days kept, with the commit they were kept on: a later state takes them over (carriedAcross). */
 let dayRowsLast: { ver: number; kept: DayKept } | null = null;
@@ -441,40 +441,87 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   const k = dayRowsKey(m, wanted, opts);
   return kept.by.get(k) ?? keepDayRows(kept, k, timed("crystal", () => dayRowsOf(c, m, wanted, opts)));
 }
-/** The last build of a member's days in slices: the next one starts when it is done (dayRowsPaced). */
+/** How long the requesting member's own page build runs between breaths (RN_FRONT_SLICE_MS). */
+const FRONT_SLICE_MS = Number(process.env.RN_FRONT_SLICE_MS) > 0 ? Number(process.env.RN_FRONT_SLICE_MS) : 100;
+/** The last background build of a member's days in slices: the next one starts when it is done (dayRowsPaced). */
 let dayRowsTurn: Promise<void> = Promise.resolve();
+/** The last page build (a member's own radarView): page builds go one at a time too, ahead of background builds. */
+let frontTurn: Promise<void> = Promise.resolve();
+/** Page builds queued or under way: background builds wait until there are none. */
+let frontBuilds = 0;
+let frontWaiters: (() => void)[] = [];
+async function behindFronts(): Promise<void> {
+  while (frontBuilds > 0) await new Promise<void>((done) => frontWaiters.push(done));
+}
+function frontDone(): void {
+  if (--frontBuilds > 0) return;
+  const ws = frontWaiters;
+  frontWaiters = [];
+  for (const w of ws) w();
+}
+const settled = (p: Promise<unknown>): Promise<void> =>
+  p.then(
+    () => undefined,
+    () => undefined,
+  );
 /**
  * The same days, worked out in slices on the served state: every VIEW_SLICE_MS the thread goes to whatever else waits
  * (lib/table.ts pauseFor), so a load that has to work them out no longer holds the server (a load test saw pauses of
- * 1.9 seconds, 4.7 in production). Asked twice meanwhile, both wait for the one build. One build at a time (dayRowsTurn):
- * the builds of members asking at once each gave the thread away on their own clock, and one turn of the loop ran a slice
- * of every one of them back to back. The very rows dayRows gives.
+ * 1.9 seconds, 4.7 in production). Asked twice meanwhile, both wait for the one build. The very rows dayRows gives.
+ *
+ * `front`: the member's own page asked (radarView), and their first visit waits on it. Page builds go first, one at a
+ * time (frontTurn), in longer stretches (FRONT_SLICE_MS) so the sliced loads of other members do not stretch them out.
+ * Background builds (crystalReady, warming Warm paths and a way in) go one at a time too (dayRowsTurn: each gave the
+ * thread away on its own clock, and one turn of the loop ran a slice of every one back to back), and only while no
+ * page build is queued. A page asking for days a background build has queued takes that build to the front.
  */
-async function dayRowsPaced(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): Promise<DayRows> {
+async function dayRowsPaced(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}, front = false): Promise<DayRows> {
   if (!isCommittedState(c.s)) return dayRowsOf(c, m, wanted, opts);
   const kept = dayKeptFor(c);
   const k = dayRowsKey(m, wanted, opts);
-  const hit = kept.by.get(k) ?? kept.going.get(k);
+  const hit = kept.by.get(k);
   if (hit) return hit;
+  const was = kept.going.get(k);
+  if (was) {
+    if (front) was.front();
+    return was.p;
+  }
+  let started = false;
+  let counted = false;
+  let frontGate: Promise<void> = Promise.resolve();
+  let promote = () => {};
+  const promoted = new Promise<void>((done) => (promote = done));
+  let p!: Promise<DayRows>;
+  const toFront = () => {
+    if (started || counted) return;
+    counted = true;
+    frontBuilds++;
+    frontGate = frontTurn;
+    frontTurn = settled(p);
+    promote();
+  };
   const turn = dayRowsTurn;
-  const p = (async () => {
-    await turn;
+  p = (async () => {
+    await null;
+    if (!counted) await Promise.race([turn.then(behindFronts), promoted]);
+    if (counted) await frontGate;
+    started = true;
     try {
       return await timed("crystal", async () => {
-        const pause = T.pauseFor(c.s);
+        const sliced = T.pauseFor(c.s);
+        const pause = sliced && counted ? () => giveWay(FRONT_SLICE_MS) : sliced;
         // The whole-table passes the days read, in slices too, once for every member asking meanwhile (signals.ts passesReady).
         if (wanted.length) await passesReady(c.seed, c.s, c.nowMs, Math.min(...wanted.map(dayStart)), pause);
         return keepDayRows(kept, k, await runStepsPaced(dayRowsSteps(c, m, wanted, opts), pause));
       });
     } finally {
       kept.going.delete(k);
+      if (counted) frontDone();
     }
   })();
-  kept.going.set(k, p);
-  dayRowsTurn = p.then(
-    () => undefined,
-    () => undefined,
-  );
+  kept.going.set(k, { p, front: toFront });
+  if (front) toFront();
+  else dayRowsTurn = settled(p);
   return p;
 }
 /** Each seat by its public id, once per graph (a graph never changes): every member's Crystal Ball read it. */
@@ -709,7 +756,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const kept = keptDays(nowMs);
   // The page's ranges read today's open roles too (and, on a member's first day, what is still true today); a day asked
   // for by its link (an email's, Slack's) lists what it listed, and the latest day Home reads is the deliveries' and events'.
-  const { p, ready, byDay, raw } = await dayRowsPaced(c, m, ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list, { standing: ranged });
+  const { p, ready, byDay, raw } = await dayRowsPaced(c, m, ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list, { standing: ranged }, true);
   // How recent a signal must be (types.ts sigInRange, bandByAge; owner audit 2026-12-03): every row reads the strength its
   // age allows, and the page's ranges and the latest day Home reads list only signals that happened in the last 30 days (or
   // are true today: an open role, a gap). A raise under FUNDING_SIGNAL_MIN_USD kept before that rule is no signal either.
