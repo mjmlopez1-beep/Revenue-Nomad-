@@ -535,7 +535,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
           ))}
         {card.acts.openCo && i && c.record?.info.c.id !== i.c.id && (
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (onClose(), c.openCompany(i.c.id))}>
-            {i.c.hidden ? "See what opens the company" : "Open the company"}
+            {i.c.hidden ? "See the company" : "Open the company"}
             <Ic n="arrow" />
           </button>
         )}
@@ -736,7 +736,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
       </button>
     );
   // A locked company's email or phone: no action of its own. The head says "Opens with the company" with the lock, and
-  // nothing else (owner 2026-12-08: never "On Merlin: unlock it" beside it). The company's own "See what opens it" at the
+  // nothing else (owner 2026-12-08: never "On Merlin: unlock it" beside it). The company's own Unlock button at the
   // top is the one way to open it.
   else if (s.k === "missing") {
     const parts: ReactNode[] = [];

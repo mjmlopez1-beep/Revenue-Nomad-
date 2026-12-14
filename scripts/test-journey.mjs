@@ -366,31 +366,22 @@ async function journeyB() {
   page.on("request", (r) => r.method() === "POST" && r.url().endsWith("/api/table") && posts.push(r.postData() ?? ""));
   await page.goto(`${BASE}/?c=${co(K).id}`);
   await settle(page);
-  const unlockBtn = page.getByRole("button", { name: /^(Unlock|Open) company for 2 credits/ }).filter({ visible: true }).first();
+  // Owner 2026-12-14: the locked company's head has one button, "Unlock · 2 credits", that unlocks it there (no offer panel).
+  const unlockBtn = page.getByRole("button", { name: /^Unlock · 2 credits$/ }).filter({ visible: true }).first();
+  await unlockBtn.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(1500);
-  await clickFor(page, page.getByRole("button", { name: "See what opens it" }), unlockBtn);
+  check("the locked page has one Unlock button and no Everything on file", (await page.getByRole("button", { name: /^Unlock · 2 credits$/ }).filter({ visible: true }).count()) === 1 && !/Everything on file|See what opens/.test(await page.locator("main").innerText()));
   check("the record names the price on its button before anything is spent", /2 credits/.test(await unlockBtn.innerText()));
-  await unlockBtn.click();
-  const dlg = page.getByRole("dialog").filter({ hasText: /for 2 credits\?/ });
-  await dlg.waitFor({ timeout: 5000 });
-  const dlgText = (await dlg.innerText()).replace(/\s+/g, " ");
-  check("the confirm shows the quote: 2 credits, 23 left after", /Open this company for 2 credits\?/.test(dlgText) && /23 credits left after/.test(dlgText), dlgText);
-  await evidence(page, "unlock confirm (quote)");
-  // Cancel: nothing spent.
-  await dlg.getByRole("button", { name: "Not now" }).click();
-  await page.waitForTimeout(800);
-  check("Not now closes the confirm", (await page.getByRole("dialog").filter({ hasText: /for 2 credits\?/ }).count()) === 0);
-  check("cancel spends nothing: balance 25, no ledger line, no unlock sent", (await balanceOf("free")) === 25 && spentLines(await ledgerOf("free")).length === 0 && !posts.some((p) => /"type":"unlock/.test(p)), posts);
-  // Confirm, with a double click on the confirm button: one unlock, 2 credits.
-  await unlockBtn.click();
-  await dlg.waitFor({ timeout: 5000 });
-  const confirm = dlg.getByRole("button", { name: /^(Unlock · |Open for )2 credits/ });
-  await confirm.dblclick().catch(() => {});
+  // One tap unlocks it (the owner: "When they click, unlock it"): no question first; the toast after it carries Undo.
+  // A double click on the button: one unlock, 2 credits.
+  await unlockBtn.dblclick().catch(() => {});
   await page.waitForTimeout(2500);
+  check("no question before the spend: the tap is the yes", (await page.getByRole("dialog").filter({ hasText: /for 2 credits\?/ }).count()) === 0);
+  check("the toast says what it spent and offers Undo", (await page.getByRole("button", { name: /^Undo$/ }).count()) > 0);
   await evidence(page, "unlocked");
   const after = await balanceOf("free");
   const spent = spentLines(await ledgerOf("free"));
-  check("confirm (double-clicked) debits exactly the quote, once: 25 -> 23", after === 23, { after, spent });
+  check("one tap (double-clicked) debits exactly the quote, once: 25 -> 23", after === 23, { after, spent });
   check("one ledger line of -2 for that company", spent.length === 1 && spent[0].delta === -2, spent);
   const sentUnlocks = posts.filter((p) => /"type":"unlock/.test(p)).length;
   note("unlock requests the double click sent", sentUnlocks);
@@ -1388,26 +1379,23 @@ async function journeyK() {
   check("Escape closes the drawer", (await drawer.count()) === 0);
   check("…and focus returns to the deal it was opened from", ret3.name === opener.name || new RegExp(seedCo(13).fields.name).test(ret3.name), { ret3, opener });
 
-  // The unlock confirm by keyboard (Free): Escape is Not now.
+  // The unlock by keyboard (Free): Enter on the button unlocks it.
   const fctx = await contextFor("free");
   const fp = await fctx.newPage();
   await fp.goto(`${BASE}/?c=${co(20).id}`);
   await settle(fp);
-  const ub = fp.getByRole("button", { name: /^(Unlock|Open) company for 2 credits/ }).filter({ visible: true }).first();
+  const ub = fp.getByRole("button", { name: /^Unlock · 2 credits$/ }).filter({ visible: true }).first();
+  await ub.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   await fp.waitForTimeout(1500);
-  await clickFor(fp, fp.getByRole("button", { name: "See what opens it" }), ub);
   if (await ub.count()) {
     const bal = await balanceOf("free");
     await ub.focus();
     await fp.keyboard.press("Enter");
-    await fp.waitForTimeout(700);
-    const inC = await focusInfo(fp);
-    check("Enter opens the spend confirm with focus in it", inC.inDialog, inC);
-    await evidence(fp, "keyboard spend confirm");
-    await fp.keyboard.press("Escape");
-    await fp.waitForTimeout(500);
-    const r4 = await focusInfo(fp);
-    check("Escape is Not now: nothing spent, focus back on the unlock button", (await balanceOf("free")) === bal && /(Unlock|Open) company/.test(r4.name), r4);
+    await fp.waitForTimeout(2500);
+    // By keyboard the same: Enter on the button unlocks it at once, for 2 credits, and the page names it.
+    check("Enter on the Unlock button unlocks it: 2 credits, no question first", (await balanceOf("free")) === bal - 2 && (await fp.getByRole("dialog").filter({ hasText: /for 2 credits\?/ }).count()) === 0);
+    check("…and the page names the company in place", (await fp.getByText(seedCo(20).fields.name).count()) > 0);
+    await evidence(fp, "keyboard unlock");
   } else check("the unlock button is reachable", false);
   await fctx.close();
   await ctx.close();

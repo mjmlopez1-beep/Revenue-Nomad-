@@ -822,7 +822,8 @@ export function GetCredits({ plan, onEarn, className }: { plan?: PlanView; onEar
   return (
     <div className={`bl-get${className ? ` ${className}` : ""}`} role="group" aria-label="Ways to get credits">
       {onEarn && (
-        <button type="button" className="btn btn-sm btn-volt" onClick={onEarn}>
+        // One lime here (docs/brand.md): Pro is the primary way to get credits; earning one is the quiet button beside it.
+        <button type="button" className="btn btn-sm" onClick={onEarn}>
           {EARN_ONE}
         </button>
       )}

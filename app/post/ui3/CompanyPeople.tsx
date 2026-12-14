@@ -334,12 +334,8 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
         ) : hm.person ? (
           <p className="m-sub cvp-none">You know them: they are under People you know.</p>
         ) : i.c.hidden ? (
-          <div className="cvp-none cvp-act">
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onRecord}>
-              <Ic n="lock" />
-              See what opens the company
-            </button>
-          </div>
+          // A locked company: its people open with it, by the head's one Unlock button (owner 2026-12-14: no button of their own here).
+          <p className="m-sub cvp-none">Opens with the company</p>
         ) : (
           <div className="cvp-none cvp-act" data-find-leader>
             {find && (
@@ -413,14 +409,6 @@ export function PeoplePanel({ i, list, line, fn, ways, onRecord }: { i: CoInfo; 
               <Ic n="down" />
             </button>
           )}
-        </div>
-      )}
-      {i.c.hidden && list.length > 0 && (
-        <div className="m-panel-b">
-          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onRecord}>
-            <Ic n="lock" />
-            See what opens the company
-          </button>
         </div>
       )}
     </section>
@@ -583,13 +571,8 @@ export function HolderAct({ i, w, onRecord }: { i: CoInfo; w: Pick<SeatWay, "s" 
   const [draft, setDraft] = useState<{ m: Move; row: RadarRow } | null>(null);
   const s = w.s;
   const name = s.name;
-  if (w.act === "company")
-    return (
-      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onRecord}>
-        <Ic n="lock" />
-        See what opens the company
-      </button>
-    );
+  // A locked company's seat holder opens with the company, by the head's one Unlock button: no button of its own (owner 2026-12-14).
+  if (w.act === "company") return null;
   if (w.act === "see")
     return (
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" title="Merlin quotes the price and asks before it spends." onClick={() => void ui.unlock({ entity: "engagement", id: s.id, field: "operator" })}>

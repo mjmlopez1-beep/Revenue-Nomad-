@@ -32,7 +32,7 @@ import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, RowMenu, Traits, Wait, type MenuItem } from "./parts";
-import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCount, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
+import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
 import { RelMap } from "./RelMap";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
@@ -44,7 +44,7 @@ import { takeCompanyIntent } from "./companyIntent";
 import { usePipeline } from "../pipelineStore";
 import { EARN_WORDS, earnAmt, earnMark, earnOf } from "./personModel";
 import { useUi } from "../ui";
-import { LockedPair, lockedPairOn } from "../LockedPair";
+import { UnlockCoButton, toUnlockButton } from "./UnlockCoButton";
 import { companyWayKind, coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
 import { WAY_IN_WORDS } from "@/lib/wayIn";
 import { CompanyNoteSheet, ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel, refOf } from "./CompanyPeople";
@@ -80,14 +80,10 @@ export function Ui3Company() {
   const crumbs = pageCrumb ? from : [{ label: "Explore" }, { label: "Target Companies", href: from[from.length - 1]?.href, go: rec.onClose }];
   const api = useUi3Header();
   useUi3Head(crumbs.length ? crumbs : [{ label: "Explore" }, { label: "Target Companies" }], coName(i));
-  // A locked company: See what opens it shows the offer (what opens, the price, Unlock) at the top of the record, then goes to it.
-  const [gateFor, setGateFor] = useState<string | null>(null);
+  // A locked company (owner 2026-12-14): one button in the head, Unlock with its price, that unlocks it there and then. No
+  // offer panel and no breakdown of what is on file: a move that needs the company open goes up to that button.
   const locked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);
-  const onRecord = () => {
-    if (!locked) return toRecord();
-    setGateFor(i.c.id);
-    setTimeout(() => (document.getElementById("co-gates") ?? document.getElementById("co-record"))?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
-  };
+  const onRecord = () => (locked ? toUnlockButton() : toRecord());
   return (
     <>
       <div className="u3 u3-cvtabs">
@@ -108,10 +104,14 @@ export function Ui3Company() {
         )}
       </div>
       {/* One company page: what Merlin knows first, then the full record (its facts, seats, ways in, roles, notes and deal) under it. Each person shows once, in People to target. */}
-      <Intel i={i} onRecord={onRecord}>
+      <Intel i={i} onRecord={onRecord} crystal={!!rec.crystal}>
         <Ui3HeaderCtx.Provider value={api ? { ...api, top: (h) => <>{h.hosts}</> } : null}>
-          <h2 className="lt-sec" id="co-record-h">Everything on file</h2>
-          <Record embedded gate={locked && gateFor === i.c.id} />
+          {!locked && (
+            <h2 className="lt-sec" id="co-record-h">
+              Everything on file
+            </h2>
+          )}
+          <Record embedded />
         </Ui3HeaderCtx.Provider>
       </Intel>
     </>
@@ -123,14 +123,11 @@ function toRecord() {
   document.getElementById("co-record")?.scrollIntoView({ block: "start", behavior: "smooth" });
 }
 
-function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; children?: React.ReactNode }) {
+function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => void; crystal: boolean; children?: React.ReactNode }) {
   const c = useApp();
   const me = c.me;
   const id = i.c.id;
   const toast = useToast();
-  const ui = useUi();
-  // Free, locked, fits the ideal client: the two choices sit right under the name.
-  const pair = lockedPairOn(me, !!ui.fitsLocked?.(id));
   useClayBack();
   const acts = useCoActs();
   const t = useTargets();
@@ -218,7 +215,10 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
   const recentFact = !c.shell.radar.data && events.some((e) => now - Date.parse(`${e.at}T12:00:00Z`) <= SIGNAL_FULL_DAYS * DAY);
   const need = role?.mine ? "Hiring now" : role ? "Hiring" : sigWords ?? (recentFact ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now");
   // The headline names the company (never a bare "It"): a locked company with no shown name reads "This company".
-  const who = i.c.hidden && !i.c.shownName ? "This company" : coName(i);
+  const unnamed = i.c.hidden && !i.c.shownName;
+  const who = unnamed ? "This company" : coName(i);
+  // The same inside a sentence ("No sign this company is hiring yet"): a name keeps its capitals, the locked label does not.
+  const whoMid = unnamed ? "this company" : who;
   const needHead = role?.mine
     ? `${who} is hiring in your function now`
     : role
@@ -228,10 +228,10 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
           ? `${who} is likely to hire soon`
           : st.word === "Medium"
             ? `${who} may hire soon`
-            : `An early sign ${who} may hire`
+            : `An early sign ${whoMid} may hire`
         : recentFact
-          ? `An early sign ${who} may hire`
-          : `No sign ${who} is hiring yet`;
+          ? `An early sign ${whoMid} may hire`
+          : `No sign ${whoMid} is hiring yet`;
   const firstSig = radar?.sigs?.[0] ?? null;
   const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal yet";
   const via = best?.nodes.find((n) => n.role === "person");
@@ -260,7 +260,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
   const draftRef = tailRef ?? leaderRef;
   const [noteTo, setNoteTo] = useState<PersonRef | "company" | null>(null);
   const openDraft = () => setNoteTo(draftRef ?? "company");
-  /** The company is still locked for the member: its main button is See what opens it, and the tiles offer no move of their own. */
+  /** The company is still locked for the member: its main button is Unlock, and the tiles offer no move of their own. */
   const tileLocked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);
   // A note marked sent here already: the button says so and drafts the follow-up (Mark as sent answers with the pipeline, so this changes at once).
   const sentHere = !!usePipeline(false).view?.entries.some((e) => e.company === id && !!e.dates.sent);
@@ -356,7 +356,6 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
                 </span>
               ) : null}
             </p>
-            {i.c.hidden && <p className="m-small">{lockedLine(!!i.c.shownName)}</p>}
             {!i.c.hidden && i.c.warm && (
               <p className="m-small" data-warm-open={i.c.warm}>
                 {WARM_OPEN_WORDS[i.c.warm]}
@@ -365,10 +364,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
           </div>
           <div className="cv-acts">
             {tileLocked ? (
-              <button type="button" className="m-btn m-btn-primary" onClick={onRecord}>
-                <Ic n="lock" />
-                See what opens it
-              </button>
+              <UnlockCoButton i={i} crystal={crystal} />
             ) : !row?.inPipe ? (
               // Step 1: the company goes into the member's targets (the pipeline's first stage, Target).
               <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" onClick={() => void addPipe()}>
@@ -406,7 +402,6 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
           </div>
         </header>
         {referOpen && <PassButton company={id} from="record" open onClose={() => setReferOpen(false)} />}
-        {pair && <LockedPair id={id} />}
 
         <div className="cv-sum">
           <div className="cv-cell">
@@ -621,7 +616,7 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               )}
             </div>
             <div className="m-panel-b">
-              <OpenRoles i={i} onRecord={onRecord} />
+              <OpenRoles i={i} />
               {events.length ? (
                 <>
                   <Timeline events={events} />
@@ -774,9 +769,9 @@ const postedOn = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleD
 
 /**
  * The open roles behind the signal (owner beta 2026-12-03): each with its posted date, function and seniority where known,
- * and its stored posting, one tap away. A role whose posting isn't open to the member yet says what opens it.
+ * and its stored posting, one tap away. A role at a locked company shows its free facts; its posting opens with the company.
  */
-function OpenRoles({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
+function OpenRoles({ i }: { i: CoInfo }) {
   const roles: OpenRoleLine[] = useMemo(() => openRolesOf(i), [i]);
   if (!roles.length) return null;
   return (
@@ -797,11 +792,6 @@ function OpenRoles({ i, onRecord }: { i: CoInfo; onRecord: () => void }) {
                   <Ic n="link" />
                   The posting
                 </a>
-              ) : i.c.hidden ? (
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onRecord}>
-                  <Ic n="lock" />
-                  See what opens it
-                </button>
               ) : null}
             </li>
           );

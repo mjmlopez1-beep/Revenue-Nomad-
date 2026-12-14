@@ -896,6 +896,8 @@ html:has(.tp-app.tp-tablet) {
 /* At 0 credits: facts to add here instead of a failed unlock. */
 .tp-zero {
   display: grid;
+  /* One column the popover's width: a long line (the invite) wraps instead of pushing the buttons past its edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .tp-zero-h {
@@ -6991,6 +6993,9 @@ div.tp-pcard-when {
 }
 .tp-zero .tp-zero-back {
   justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
 }
 .tp-invite-sheet .tp-invite {
   padding-bottom: 8px;
