@@ -83,6 +83,8 @@ export interface KeepsakeWords {
   tier: number;
   /** The label under it on the shelf. */
   label: string;
+  /** A faint one's label and tooltip name when it differs: the function, never a tier ("Giver", its threshold in the tooltip). */
+  faintName?: string;
   /** The tooltip's name. */
   name: string;
   /** What it was for (earned), one sentence. */
@@ -103,7 +105,7 @@ export function wordsOf(k: string, score?: number): KeepsakeWords | null {
     case "giver": {
       const t = GIVER_TIERS.indexOf(n as (typeof GIVER_TIERS)[number]);
       if (t < 0) return null;
-      return { art: "book", tier: t + 1, label: `Giver: ${n}`, name: `Giver: ${n} credits given back`, line: "Credits earned by adding and confirming facts.", ahead: `Earn ${n} credits by adding or confirming facts.` };
+      return { art: "book", tier: t + 1, label: `Giver: ${n}`, faintName: "Giver", name: `Giver: ${n} credits given back`, line: "Credits earned by adding and confirming facts.", ahead: `Earn ${n} credits by adding or confirming facts.` };
     }
     case "crystal": {
       const t = CRYSTAL_TIERS.indexOf(n as (typeof CRYSTAL_TIERS)[number]);
@@ -145,7 +147,7 @@ export function monthYear(iso: string | undefined): string {
 export function tooltipOf(w: KeepsakeWire): { name: string; body: string } | null {
   const x = wordsOf(w.k, w.score);
   if (!x) return null;
-  if (w.faint) return { name: x.name, body: x.ahead };
+  if (w.faint) return { name: x.faintName ?? x.name, body: x.ahead };
   const when = monthYear(w.at);
   const dated = when ? (x.art === "seal" ? ` As of ${when}.` : ` Earned ${when}.`) : "";
   return { name: x.name, body: `${x.line}${dated}` };
