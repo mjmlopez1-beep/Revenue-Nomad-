@@ -147,7 +147,7 @@ async function rules() {
     if (M.ctxProblems(c, x, me).length) bad++;
   }
   check(`across all ${n} companies in view, no note context states what the record does not`, bad === 0, bad);
-  check("a templated note lists where each claim comes from", typeof N.noteClaims === "function" && /data-note-sources/.test(src("app/post/MoveNote.tsx")));
+  check("the note sheet shows the note with no explanation blocks above it (owner, Dec 14)", typeof N.noteClaims === "function" && !/data-note-sources|What this note rests on|Shown to you only|Why now\./.test(src("app/post/MoveNote.tsx")));
   check("one function decides the way in: someone you know, an intro, who decides, a seat holder, the role", W.wayInKind({ know: true, buyer: true, holder: true, role: true }) === "know" && W.wayInKind({ buyer: true, holder: true, role: true }) === "buyer" && W.wayInKind({ holder: true, role: true }) === "holder" && W.wayInKind({ role: true }) === "role" && W.wayInKind({}) === "none");
   const users = ["lib/moves.ts", "app/post/crystal/crystalModel.ts", "app/post/ui3/coIntel.ts", "app/post/ui3/Crystal.tsx"];
   check("Home, Crystal Ball (cards and table) and the company page all call it", users.every((f) => /wayInKind\(/.test(src(f))), users.filter((f) => !/wayInKind\(/.test(src(f))));

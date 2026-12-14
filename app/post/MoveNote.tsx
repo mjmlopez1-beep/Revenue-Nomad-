@@ -136,10 +136,6 @@ export function NoteSheet({
   // The angle the member picked (lib/outreachStory.ts: lead with the timing, or with their result).
   const [angle, setAngle] = useState(0);
   const variants = draft?.variants ?? [];
-  const claims = useMemo(() => {
-    const cites = new Set(variants[angle]?.cites ?? []);
-    return (draft?.facts ?? []).filter((x) => cites.has(x.id) || !variants.length);
-  }, [draft, variants, angle]);
   const kept = usePersonDraft(personKey);
   const [subject, setSubject] = useState(kept.draft?.subject ?? draft?.subject ?? "");
   const [body, setBody] = useState(kept.draft?.body ?? draft?.body ?? "");
@@ -402,44 +398,10 @@ export function NoteSheet({
               {way.kind === "know" && !hideWarmth ? <WhoWarmth w={way.person.warmth} strength={!!intro} /> : null}
             </div>
           ) : null}
-          {intro ? (
-            facts.kind === "introAsk" || facts.kind === "ask" ? (
-              <IntroBlock plan={intro.plan} first={intro.first} strength={intro.strength} />
-            ) : (
-              <>
-                {m.why ? (
-                  <p className="mn-now">
-                    <b>Why now.</b> {m.why}
-                  </p>
-                ) : null}
-                {intro.plan || intro.strength ? (
-                  <p className="mn-now">
-                    <b>Why {intro.first}:</b> {intro.plan?.why ?? intro.strength}
-                  </p>
-                ) : null}
-              </>
-            )
-          ) : m.why ? (
-            <p className="mn-now">
-              <b>Why now.</b> {m.why}
-            </p>
+          {/* The note speaks for itself (owner, Dec 14): no "Why now" or source lines above it. An intro ask keeps its plan. */}
+          {intro && (facts.kind === "introAsk" || facts.kind === "ask") ? (
+            <IntroBlock plan={intro.plan} first={intro.first} strength={intro.strength} />
           ) : null}
-          {/* What the draft rests on, each with where it is on file (QA audit FUNC-1, lib/outreachStory.ts): nothing else is stated. */}
-          {claims.length > 0 && (
-            <p className="mn-now" data-note-sources>
-              {claims.some((x) => !x.private) && (
-                <>
-                  <b>What this note rests on.</b> {claims.filter((x) => !x.private).map((x) => `${x.from}: ${x.says}`).join(" · ")}
-                </>
-              )}
-              {/* A fellow member's facts (lib/outreachStory.ts isPrivate): they chose the timing, the note never states them. */}
-              {claims.some((x) => x.private) && (
-                <span className={claims.some((x) => !x.private) ? "mn-priv" : undefined} data-note-private>
-                  <b>Shown to you only. The note never mentions these.</b> {claims.filter((x) => x.private).map((x) => `${x.from}: ${x.says}`).join(" · ")}
-                </span>
-              )}
-            </p>
-          )}
           {variants.length > 1 && (
             <div className="mn-angles" role="radiogroup" aria-label="How the note opens" data-note-angles>
               {variants.map((v, k) => (
