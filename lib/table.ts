@@ -85,7 +85,7 @@ import {
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
-import { STANDARD_FIELDS, toStandard } from "./industryMap";
+import { STANDARD_FIELDS, readsAsSoftware, refineIndustry, toStandard } from "./industryMap";
 import { companyFirm, memberHoldsSeat, purgeFirms, seedFirmIds, type FirmReview, type RemovedFirms } from "./firmRemoval";
 import type {
   Action, ActionResult, AdminStats, BenchRate, BenchmarkRow, Benchmarks, PublicBench, Cell, RateStat, CompanyRec, EngagementRec, Friendly, LedgerRow, Me, OnboardDraft, PartnersView, PersonRec,
@@ -14489,7 +14489,19 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   const out: AboutTarget[] = [];
   for (const node of graph(seed, s).companies.values()) {
     const due = aboutDue(s, node, nowMs);
-    if (due) out.push({ companyId: node.id, name: node.name, domain: due.domain, prev: due.prev, ...(due.sells ? { sells: true } : {}) });
+    if (!due) continue;
+    // The website the company's LinkedIn page lists, when our records hold one on another domain; and a marketing site found before.
+    const li = siteKey(node.seedFields.linkedinWebsite ?? "");
+    const found = due.prev?.site && due.prev.site.of === due.domain ? { domain: due.prev.site.domain, from: due.prev.site.from } : null;
+    out.push({
+      companyId: node.id,
+      name: node.name,
+      domain: due.domain,
+      prev: due.prev,
+      ...(due.sells ? { sells: true } : {}),
+      ...(li && !li.includes("/") && li !== due.domain ? { linkedinSite: li } : {}),
+      ...(found ? { site: found } : {}),
+    });
   }
   return out.sort((a, b) => Number(!!a.prev) - Number(!!b.prev) || (a.prev?.at ?? "").localeCompare(b.prev?.at ?? ""));
 }
@@ -14545,6 +14557,17 @@ export function saveAbout(outcomes: AboutOutcome[], run: AboutRunSummary | null,
       // How it sells, from the same read. The status keeps when the site was last tried for it, whatever the About came to.
       const st = about.companies[o.companyId];
       if (!st) continue;
+      // A website that is a login page, and the marketing site read in its place: a system suggestion, never the website itself.
+      if (o.host || o.s === "filled" || o.login) {
+        if (o.login) st.login = true;
+        else delete st.login;
+        const website = siteKey(live(node, s, "website"));
+        if (o.site && website) st.site = { ...o.site, of: website };
+        else delete st.site;
+      } else {
+        if (prev?.login) st.login = true;
+        if (prev?.site) st.site = prev.site;
+      }
       if (sellsOn && o.sellsTried) {
         st.sellsAt = now;
         if (o.sells) (st.sellsOk = true), writeSells(s, node, o.sells, now);
@@ -14575,11 +14598,35 @@ export function saveAbout(outcomes: AboutOutcome[], run: AboutRunSummary | null,
       const status: AboutStatus = { s: "filled", at: now, ...(o.hash ? { hash: o.hash } : {}), ...(o.host ? { host: o.host } : {}) };
       if (ours && (stored.value === o.text || (o.hash && prev?.hash === o.hash))) {
         about.companies[o.companyId] = status;
+        industryFromAbout(node, stored.value);
         return "unchanged";
       }
       s.values[k] = { value: o.text, by: ABOUT_BY, at: now, status: "live" };
       about.companies[o.companyId] = status;
+      industryFromAbout(node, o.text);
       return "filled";
+    }
+
+    /**
+     * The industry the company's own words give (lib/industryMap.ts refineIndustry): "IT Services"
+     * from a generic tech label becomes SaaS on a software About, and "property management software"
+     * makes a software company. A system value by "website", only where no member or admin set the
+     * industry (one of ours is replaced; our records' value stays underneath).
+     */
+    function industryFromAbout(node: CompanyNode, text: string) {
+      const k = fkey(node.id, "industry");
+      const stored = s.values[k];
+      if (stored && (stored.by !== ABOUT_BY || stored.status !== "live")) return;
+      const current = stored?.status === "live" ? stored.value : node.seedFields.industry ?? null;
+      const base = stored ? node.seedFields.industry ?? null : current;
+      const next = refineIndustry(base, `${node.name} ${text}`);
+      if (next && next !== current) {
+        s.values[k] = { value: next, by: ABOUT_BY, at: now, status: "live" };
+        delete s.verifications[k];
+      } else if (!next && stored) {
+        delete s.values[k];
+        delete s.verifications[k];
+      }
     }
   });
 }

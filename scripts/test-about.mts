@@ -27,7 +27,7 @@ const seed = {
     { id: "c_seeded", fields: { name: "Seeded Co", website: "og.test", about: "Seeded Co makes the original seed text that must never be replaced by a website." } },
     { id: "c_admin", fields: { name: "Admin Co", website: "ld.test" } },
     { id: "c_parked", fields: { name: "Parked Co", website: "parked.test" } },
-    { id: "c_slow", fields: { name: "Slow Co", website: "https://www.slow.test/home" } },
+    { id: "c_slow", fields: { name: "Slow Co", website: "https://www.slow.test/home", industry: "IT Services and IT Consulting" } },
     { id: "c_noweb", fields: { name: "No Web Co" } },
     { id: "c_shared", fields: { name: "Shared Co", website: "linkedin.com/company/shared-co" } },
   ],
@@ -42,7 +42,11 @@ writeFileSync(
     companies: [], engagements: [], contacts: [], unlocks: {}, verifications: {}, members: [], ledger: [], profiles: {}, follows: {},
     referralPaid: [], reportLog: [], held: [], benchRates: [], signals: [], notMine: {}, seen: {},
     scan: { lastRunAt: null, sources: [], roles: {} }, digest: { lastSentAt: null, sent: 0, members: {} }, flags: {},
-    values: { "c_admin.about": { value: "Admin Co is described here by an admin, and that text stays as it is.", by: "m1", at: new Date().toISOString(), status: "live" } },
+    values: {
+      "c_admin.about": { value: "Admin Co is described here by an admin, and that text stays as it is.", by: "m1", at: new Date().toISOString(), status: "live" },
+      // A member's own industry: an About never replaces it.
+      "c_parked.industry": { value: "Property Management", by: "m2", at: new Date().toISOString(), status: "live" },
+    },
   }),
 );
 Object.assign(process.env, {
@@ -204,6 +208,17 @@ const sites: Record<string, (req: IncomingMessage, res: ServerResponse) => void 
     send(r, html(`<meta name="description" content="${LONG}">`));
   },
   "e500.test": (_q, r) => send(r, "oops", 500, "text/plain"),
+  // A website that is a login page (owner audit 2026-12-14, BuildingLink): the marketing site lives on another domain.
+  "buildinglink.com": (_q, r) => redirect(r, `http://auth.buildinglink.com:${PORT}/Account/Login?ReturnUrl=%2F`),
+  "auth.buildinglink.com": (_q, r) => send(r, `<!doctype html><html><head><title>Log In - BuildingLink</title></head><body><form><input name="u"><input type="password" name="p"><button>Log In</button></form></body></html>`),
+  "buildinglink.io": (_q, r) =>
+    send(r, `<!doctype html><html><head><title>BuildingLink | Property management software</title><meta name="description" content="BuildingLink is online residential property management software for condos, HOAs and multifamily buildings."></head><body><h1>Run every building from one place</h1></body></html>`),
+  "gk.test": (_q, r) => send(r, html("", "<h1>Sign in to your account</h1><form><input type=password></form>")),
+  "gatekeeper-home.test": (_q, r) => send(r, html(`<meta name="description" content="Gate Keeper makes visitor check-in kiosks for office buildings and campuses across the country.">`)),
+  "canon.test": (q, r) => ((q.url ?? "/") === "/" ? redirect(r, `http://canon.test:${PORT}/signin`) : send(r, `<!doctype html><html><head><title>Welcome</title><link rel="canonical" href="https://canonco-home.test/"></head><body><h1>Sign in</h1></body></html>`)),
+  "canonco-home.test": (_q, r) => send(r, `<!doctype html><html><head><title>Canonco | Fleet software</title><meta name="description" content="Canonco is fleet management software for trucking companies and their dispatchers."></head><body></body></html>`),
+  "lonely.test": (_q, r) => send(r, html("", "<h1>Log in</h1>")),
+  "lonely.io": (_q, r) => send(r, `<!doctype html><html><head><title>Something else entirely</title><meta name="description" content="A different business that happens to own this name on another ending."></head></html>`),
 };
 function send(r: ServerResponse, body: string, status = 200, type = "text/html; charset=utf-8") {
   r.writeHead(status, { "content-type": type });
@@ -395,6 +410,58 @@ eq("one request per host at a time", maxActive, 1);
 maxActive = 0;
 await Promise.all(many.map((t) => aboutOne(t, fo)));
 check("  (without the gate they would overlap)", maxActive > 1, maxActive);
+
+/* ---------- a website that is a login page ---------- */
+console.log("\nA website that is a login page");
+
+const { loginReason, canonicalsOf, namesCompany } = await import("../lib/about/run");
+eq("login: a sign-in host", loginReason("https://auth.acme.com/", "<title>Acme</title>"), "login host");
+eq("login: app. and signin. hosts too", [loginReason("https://app.acme.com/", ""), loginReason("https://signin.acme.com/x", ""), loginReason("https://login.acme.com/", "")], ["login host", "login host", "login host"]);
+eq("login: a sign-in path", [loginReason("https://acme.com/login", ""), loginReason("https://acme.com/users/signin?next=/", ""), loginReason("https://acme.com/Account/Login", "")], ["login path", "login path", "login path"]);
+eq("login: a title that is only a sign-in form", loginReason("https://acme.com/", "<title>Log In - Acme</title>"), "login form");
+eq("login: a main heading that is only a sign-in form", loginReason("https://acme.com/", "<title>Acme</title><h1>Sign in to your account</h1>"), "login form");
+eq("login: a marketing homepage is not one", loginReason("https://www.acme.com/", "<title>Acme | Payroll software</title><h1>Payroll in minutes</h1><a href='/login'>Log in</a>"), null);
+eq("canonical and og:url hosts", canonicalsOf(`<link rel="canonical" href="https://a.example/x"><meta property="og:url" content="https://b.example/">`, "https://login.c.example/"), ["a.example", "b.example"]);
+check("the company's name in the title or og:site_name", namesCompany("<title>BuildingLink | Property software</title>", "BuildingLink, Inc.") && namesCompany(`<meta property="og:site_name" content="Building Link">`, "BuildingLink") && !namesCompany("<title>Other</title>", "BuildingLink"));
+
+const lt = (companyId: string, name: string, domain: string, more: Record<string, unknown> = {}) => ({ companyId, name, domain, prev: null, ...more });
+let lo = await aboutOne(lt("x_bl", "BuildingLink", "buildinglink.com", { sells: true }), fo, undefined, 0);
+check("BuildingLink: the login page leads to buildinglink.io (same name on .io, the title names the company)", lo.s === "filled" && lo.login === true && lo.site?.domain === "buildinglink.io" && lo.site?.from === "tld" && /^http:\/\/buildinglink\.io:\d+\/$/.test(lo.site?.url ?? ""), lo);
+check("  its About is the marketing site's", lo.s === "filled" && /residential property management software/.test(lo.text ?? ""), lo.text);
+eq("  and it sells to Property Management", lo.sells?.sellsTo, ["Property Management"]);
+lo = await aboutOne(lt("x_gk", "Gate Keeper", "gk.test", { linkedinSite: "gatekeeper-home.test" }), fo, undefined, 0);
+check("the website the LinkedIn page lists comes first", lo.s === "filled" && lo.site?.domain === "gatekeeper-home.test" && lo.site?.from === "linkedin", lo);
+lo = await aboutOne(lt("x_cn", "Canonco", "canon.test"), fo, undefined, 0);
+check("a canonical address on the login page that points to another domain", lo.s === "filled" && lo.site?.domain === "canonco-home.test" && lo.site?.from === "canonical", lo);
+lo = await aboutOne(lt("x_lonely", "Lonely Co", "lonely.test"), fo, undefined, 0);
+eq("a same-name site whose title doesn't name the company is turned down", [lo.s, lo.why, lo.login, lo.site ?? null], ["skipped", "website is a login page", true, null]);
+lo = await aboutOne(lt("x_bl2", "BuildingLink", "buildinglink.com", { site: { domain: "buildinglink.io", from: "tld" } }), fo, undefined, 0);
+check("a marketing site found before is read straight away", lo.s === "filled" && lo.site?.domain === "buildinglink.io" && lo.login === true, lo);
+
+// Storing it: the website stays as it is, the marketing site is a system suggestion, the URL used is kept.
+const AT = at(500)();
+const ledgerBefore = stateOnDisk().ledger.length;
+const slowBefore = (await table.buildView("tok-ada")).companies.find((c) => c.name === "Slow Co");
+eq(
+  "saveAbout stores a login page's marketing site",
+  await table.saveAbout(
+    [
+      { companyId: "c_slow", s: "filled", text: "Slow Co is online residential property management software for condos and HOAs.", hash: "hs", host: "slowco.io", login: true, site: { domain: "slowco.io", url: "https://slowco.io/", from: "tld" } },
+      { companyId: "c_parked", s: "filled", text: "Parked Co is online residential property management software for condos and HOAs.", hash: "hp", host: "parked.test" },
+    ],
+    null,
+    AT,
+  ),
+  ["filled", "filled"],
+);
+st = stateOnDisk();
+eq("  the status says login page, with the URL used and how it was found", [st.about.companies.c_slow.login, st.about.companies.c_slow.site], [true, { domain: "slowco.io", url: "https://slowco.io/", from: "tld", of: "slow.test" }]);
+check("  the website on file is never written over", !st.values["c_slow.website"] && (await table.buildView("tok-ada")).companies.find((c) => c.name === "Slow Co")?.cells.website?.s === slowBefore?.cells.website?.s, st.values["c_slow.website"]);
+eq("  IT Services from a generic label becomes SaaS on a software About, a system value by website", st.values["c_slow.industry"], { value: "SaaS", by: "website", at: AT, status: "live" });
+eq("  a member's own industry stays", st.values["c_parked.industry"].value, "Property Management");
+eq("  nobody earns", st.ledger.length, ledgerBefore);
+const due600 = (await table.aboutTargets(at(600)())).find((t) => t.companyId === "c_slow");
+eq("  the next read goes to the marketing site found", due600?.site, { domain: "slowco.io", from: "tld" });
 
 /* ---------- triggers ---------- */
 console.log("\nTriggers");

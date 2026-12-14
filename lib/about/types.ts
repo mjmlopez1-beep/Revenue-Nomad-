@@ -28,6 +28,23 @@ export interface AboutStatus {
   host?: string;
   sellsAt?: string;
   sellsOk?: true;
+  /** The website on file led to a login page (lib/about/run.ts loginReason). */
+  login?: true;
+  /**
+   * The company's own marketing site, found because the website on file (`of`) is a login page: a
+   * system suggestion only, never written over the website. `url` is the page read, `from` how it was
+   * found (the LinkedIn page's website, the login page's canonical address, or the same name on .io, .co
+   * or .com). Read in place of the website for as long as the website on file stays `of`.
+   */
+  site?: AboutSite & { of: string };
+}
+
+/** How a company's marketing site was found when its website on file is a login page. */
+export type AboutSiteFrom = "linkedin" | "canonical" | "tld";
+export interface AboutSite {
+  domain: string;
+  url: string;
+  from: AboutSiteFrom;
 }
 
 /** The company facts read from its own website (lib/about/sells.ts), each one value on its pick list. Deal size and sales cycle are never read. */
@@ -66,6 +83,10 @@ export interface AboutTarget {
   domain: string;
   prev: AboutStatus | null;
   sells?: boolean;
+  /** The website the company's LinkedIn page lists (seed field linkedinWebsite), when on file and not the website itself. */
+  linkedinSite?: string;
+  /** The marketing site found before, read in place of a website that is a login page. */
+  site?: { domain: string; from: AboutSiteFrom };
 }
 
 /** What one company's try came to. `text` only when filled. */
@@ -80,6 +101,10 @@ export interface AboutOutcome {
   sellsTried?: true;
   /** What its pages say, when they were read (empty values where the site doesn't say). Left out when the site was not reached. */
   sells?: SellFacts;
+  /** The website led to a login page. */
+  login?: true;
+  /** The marketing site read in its place, when one was found. */
+  site?: AboutSite;
 }
 
 /** The run under way in this process (one at a time), for Pilot metrics. */

@@ -20,10 +20,11 @@
  */
 import { createHash } from "node:crypto";
 import { saveAbout, aboutTargets, loadState, type AboutSaved } from "../table";
-import { extractAbout, pageJunk } from "./extract";
+import { cleanText, extractAbout, pageJunk, titleOf } from "./extract";
 import { fetchHomepage, fetchPageAt, fetchRobotsTxt, registrable, robotsAllowsPath, startUrl, testAllowance, type FetchOpts, type Page } from "./fetch";
-import { readSells, sellLinks, type SellPage } from "./sells";
-import type { SellFacts } from "./types";
+import { readSells, sellLinks, sellsToFromAbout, type SellPage } from "./sells";
+import { RN_INDUSTRIES, SELLS_TO_MAX } from "../tableFields";
+import type { AboutSiteFrom, SellFacts } from "./types";
 import { ABOUT_DAILY_LIMIT, aboutEnabled, aboutProgress, type AboutOutcome, type AboutRunSummary, type AboutTarget } from "./types";
 import { isDue, settingOf } from "../schedule";
 import { withCommas } from "../withCommas";
@@ -78,28 +79,174 @@ export async function sellsOf(t: AboutTarget, home: Extract<Page, { ok: true }>,
   return readSells(pages);
 }
 
+/* ---------- a website that is a login page ---------- */
+
+/** Hosts that hold an app's sign-in, not the company's own site. */
+const LOGIN_HOST = /^(?:auth|login|app|signin|sso)\./i;
+const LOGIN_PATH = /\/(?:log-?in|sign-?in)(?:[/?#.]|$)|\/account\/log-?in\b/i;
+/** A title or main heading that is only a sign-in form: "Log In - BuildingLink", "Sign in to your account", "Resident login". */
+const LOGIN_HEADING = /^(?:(?:member|resident|user|customer|client|staff|account|secure) )?(?:log ?in|sign ?in)\b|^welcome back\b|\b(?:log|sign) ?in to (?:your|continue|access)\b|^(?:member|resident|user|customer|client|staff|secure) login\b/i;
+
+/** The first h1's words, cleaned. */
+const h1Of = (html: string) => cleanText(/<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i.exec(html.slice(0, 200_000))?.[1] ?? "");
+
+/**
+ * Why the page a website led to is a login page, or null when it is not one: it ended on a sign-in
+ * host (auth., login., app., signin.), on a sign-in path (/login, /signin, /account/login), or its
+ * title or main heading is only a sign-in form.
+ */
+export function loginReason(url: string, html: string): string | null {
+  let u: URL | null = null;
+  try {
+    u = new URL(url);
+  } catch {
+    u = null;
+  }
+  if (u && LOGIN_HOST.test(u.hostname)) return "login host";
+  if (u && LOGIN_PATH.test(u.pathname)) return "login path";
+  if (LOGIN_HEADING.test(titleOf(html)) || LOGIN_HEADING.test(h1Of(html)) || pageJunk(html) === "login wall") return "login form";
+  return null;
+}
+
+const attrOf = (tag: string, name: string) => {
+  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(tag);
+  return m ? (m[1] ?? m[2] ?? m[3] ?? "").trim() : "";
+};
+/** The page's canonical address and og:url, each when it is a full http(s) address. */
+export function canonicalsOf(html: string, base: string): string[] {
+  const out: string[] = [];
+  const head = html.slice(0, 200_000);
+  for (const m of head.matchAll(/<link\b[^>]*>/gi)) if (/\bcanonical\b/i.test(attrOf(m[0], "rel"))) out.push(attrOf(m[0], "href"));
+  for (const m of head.matchAll(/<meta\b[^>]*>/gi)) if (/^og:url$/i.test(attrOf(m[0], "property") || attrOf(m[0], "name"))) out.push(attrOf(m[0], "content"));
+  const urls: string[] = [];
+  for (const h of out) {
+    try {
+      const u = new URL(h, base);
+      if ((u.protocol === "http:" || u.protocol === "https:") && !urls.includes(u.hostname.toLowerCase())) urls.push(u.hostname.toLowerCase());
+    } catch {
+      /* not an address */
+    }
+  }
+  return urls;
+}
+const siteNameOf = (html: string) => {
+  for (const m of html.slice(0, 200_000).matchAll(/<meta\b[^>]*>/gi)) if (/^og:site_name$/i.test(attrOf(m[0], "property") || attrOf(m[0], "name"))) return cleanText(attrOf(m[0], "content"));
+  return "";
+};
+const squash = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+/** Whether the page's title or og:site_name holds the company's name ("BuildingLink, Inc." in "BuildingLink | Property software"). */
+export function namesCompany(html: string, name: string): boolean {
+  const n = squash(name.replace(/,?\s+(?:inc|llc|l\.l\.c|ltd|limited|corp|corporation|co|company|gmbh|plc)\.?$/i, ""));
+  if (n.length < 3) return false;
+  return [titleOf(html), siteNameOf(html)].some((t) => squash(t).includes(n));
+}
+
+
+/**
+ * The company's own marketing site when its website on file led to a login page, tried in this
+ * order: (a) the website its LinkedIn page lists, when it is on file and on another domain; (b) a
+ * canonical or og:url on the login page that points to another domain, when that page names the
+ * company; (c) the same name on .io, .co or .com, when that page's title or og:site_name names the
+ * company. Each through the same fetcher and its safety rules, and never another login page.
+ */
+export async function marketingSite(
+  t: AboutTarget,
+  login: Extract<Page, { ok: true }>,
+  opts: FetchOpts,
+  fetchPage: (domain: string, o: FetchOpts) => Promise<Page>,
+): Promise<{ page: Extract<Page, { ok: true }>; domain: string; from: AboutSiteFrom } | null> {
+  const own = registrable(t.domain.replace(/^https?:\/\//, "").replace(/[/?#].*$/, ""));
+  const tried = new Set<string>([own, registrable(login.host)]);
+  const attempt = async (domain: string, from: AboutSiteFrom, needName: boolean) => {
+    const site = registrable(domain);
+    if (!site || tried.has(site)) return null;
+    tried.add(site);
+    let page: Page;
+    try {
+      page = await fetchPage(domain, opts);
+    } catch {
+      return null;
+    }
+    if (!page.ok || loginReason(page.url, page.html) || pageJunk(page.html)) return null;
+    if (needName && !namesCompany(page.html, t.name)) return null;
+    return { page, domain, from };
+  };
+  if (t.linkedinSite) {
+    const got = await attempt(t.linkedinSite.replace(/^https?:\/\//, "").replace(/[/?#].*$/, ""), "linkedin", false);
+    if (got) return got;
+  }
+  for (const host of canonicalsOf(login.html, login.url)) {
+    const got = await attempt(host, "canonical", true);
+    if (got) return got;
+  }
+  const label = own.split(".")[0];
+  if (label && /^[a-z0-9-]{2,63}$/.test(label))
+    for (const tld of ["io", "co", "com"]) {
+      const got = await attempt(`${label}.${tld}`, "tld", true);
+      if (got) return got;
+    }
+  return null;
+}
+
 /** One company: read its homepage and find its About text, or why not. With `t.sells`, how it sells too (sellsOf). */
 export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: (domain: string, o: FetchOpts) => Promise<Page> = fetchHomepage, delayMs = DELAY_MS): Promise<AboutOutcome> {
   const tried = t.sells ? { sellsTried: true as const } : {};
+  // The marketing site found before for a website that is a login page: read it straight away.
+  const known = t.site ? await readKnown(t.site.domain) : null;
   let page: Page;
-  try {
-    page = await fetchPage(t.domain, opts);
-  } catch (e) {
-    return { companyId: t.companyId, s: "failed", why: e instanceof Error ? e.message.slice(0, 80) : "error", ...tried };
+  if (known) page = known;
+  else {
+    try {
+      page = await fetchPage(t.domain, opts);
+    } catch (e) {
+      return { companyId: t.companyId, s: "failed", why: e instanceof Error ? e.message.slice(0, 80) : "error", ...tried };
+    }
   }
   if (!page.ok) return { companyId: t.companyId, s: page.kind, why: page.reason, ...tried };
+  let read = t;
+  let found: AboutOutcome["site"];
+  let login = !!known;
+  if (known && t.site) {
+    read = { ...t, domain: t.site.domain };
+    found = { domain: t.site.domain, url: known.url, from: t.site.from };
+  } else if (loginReason(page.url, page.html)) {
+    login = true;
+    const alt = await marketingSite(t, page, opts, fetchPage);
+    if (!alt) return { companyId: t.companyId, s: "skipped", why: "website is a login page", host: page.host, login: true, ...tried };
+    page = alt.page;
+    read = { ...t, domain: alt.domain };
+    found = { domain: alt.domain, url: alt.page.url, from: alt.from };
+  }
+  const where = { ...(login ? { login: true as const } : {}), ...(found ? { site: found } : {}) };
   let sells: SellFacts | undefined;
   if (t.sells) {
     try {
-      sells = await sellsOf(t, page, opts, delayMs);
+      sells = await sellsOf(read, page, opts, delayMs);
     } catch {
       sells = undefined;
     }
   }
-  const more = { ...tried, ...(sells ? { sells } : {}) };
   const got = extractAbout(page.html, t.name);
+  // "<industry> software" in the About is who the company sells to, as plainly as a heading says it.
+  if (sells && got.ok) {
+    const fromAbout = sellsToFromAbout(got.text);
+    if (fromAbout.length) {
+      const all = new Set([...sells.sellsTo, ...fromAbout]);
+      sells = { ...sells, sellsTo: RN_INDUSTRIES.filter((i) => all.has(i)).slice(0, SELLS_TO_MAX) };
+    }
+  }
+  const more = { ...tried, ...(sells ? { sells } : {}), ...where };
   if (!got.ok) return { companyId: t.companyId, s: "skipped", why: got.reason, host: page.host, ...more };
   return { companyId: t.companyId, s: "filled", text: got.text, hash: hashText(got.text), host: page.host, ...more };
+
+  async function readKnown(domain: string): Promise<Extract<Page, { ok: true }> | null> {
+    try {
+      const p = await fetchPage(domain, opts);
+      return p.ok && !loginReason(p.url, p.html) && !pageJunk(p.html) ? p : null;
+    } catch {
+      return null;
+    }
+  }
 }
 
 /** At most one request per host at a time: each caller waits for the one before it on that host. */
