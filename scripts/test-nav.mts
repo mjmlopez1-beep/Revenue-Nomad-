@@ -303,7 +303,7 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
   check("new look: nothing listed twice", new Set(keys).size === keys.length);
   check("new look: the labels are the mockup's", ["Home", "Find", "Companies", "People", "Seats", "Crystal Ball", "Hiring now", "Warm paths", "Pipeline", "Proposals", "Contracts", "Evidence Bank", "Fractionals", "Messages", "Alerts and workflows", "Agent access", "Rate benchmarks", "Credits and usage", "Settings"].every((l) => all.some((it) => it.label === l)));
   const pagesOf = new Set(all.map((it) => it.page));
-  const notListed = nm.APP_PAGES2.filter((p) => !pagesOf.has(p) && !["partners", "fractionals", "network", "getin", "integrations", "notifications", "billing", "seats"].includes(p));
+  const notListed = nm.APP_PAGES2.filter((p) => !pagesOf.has(p) && !["partners", "fractionals", "network", "getin", "integrations", "notifications", "billing", "seats", "pods"].includes(p));
   check("new look: every page has its item (old pages under their new home)", notListed.length === 0, notListed);
   // Each link opens its page in the new look.
   const wrong = all.filter((it) => {
@@ -329,7 +329,7 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
     ["Proposals at Contracts", { page: "proposals", contracts: true }, "contracts"],
     ["Proposals", { page: "proposals" }, "proposals"],
     ["Your seats (Seats)", { page: "seats" }, "engagements"],
-    ...nm.APP_PAGES2.filter((p) => !["today", "table", "seats", "proposals"].includes(p)).map(
+    ...nm.APP_PAGES2.filter((p) => !["today", "table", "seats", "proposals", "pods"].includes(p)).map(
       (p) =>
         [
           p,
@@ -342,6 +342,12 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
     const got = on2(x);
     check(`new look: one item on for ${name}: ${want}`, got.length === 1 && got[0] === want, got);
   }
+  // Pods (RN_PODS, off by default): no item while off; with it on, Pods sits right under Find and is the one item on.
+  check("new look: no Pods item while Pods is off", !all.some((it) => it.key === "pods"));
+  const withPods = nm.navItems2(in2({ admin: true, pods: true }));
+  check("new look: Pods sits under Find", withPods.map((it) => it.key).slice(0, 3).join(",") === "today,find,pods", withPods.map((it) => it.key).slice(0, 3));
+  const podsOn2 = nm.navItems2(in2({ admin: true, pods: true, page: "pods" })).filter((it) => it.current).map((it) => it.key);
+  check("new look: one item on for pods: pods", podsOn2.length === 1 && podsOn2[0] === "pods", podsOn2);
 
   // Every old address opens the right page, in both looks.
   const P = (q: string, ui2: boolean) => parsePlace(me, q, new Set(), undefined, { ui2 });
