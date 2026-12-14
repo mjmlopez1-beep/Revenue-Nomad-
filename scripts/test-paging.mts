@@ -209,7 +209,6 @@ Object.assign(env, {
   RN_ID_SECRET: "paging-id-secret-made-up",
   RN_SCHEDULER: "0",
   RN_DIGEST: "0",
-  RN_SKIN: "1",
   RN_UI3: "on",
   RN_ADMIN_EMAILS: ADMIN.email,
   NODE_ENV: "production",

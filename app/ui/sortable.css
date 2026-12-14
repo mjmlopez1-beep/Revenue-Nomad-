@@ -48,7 +48,7 @@
   opacity: 1;
 }
 .sh-btn:focus-visible {
-  outline: 2px solid var(--pine, #073f2f);
+  outline: 2px solid var(--pine, #0b1d18);
   outline-offset: 1px;
 }
 /* A right-aligned (number) column keeps its words against the numbers: the arrow goes first. */

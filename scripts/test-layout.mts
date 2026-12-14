@@ -158,7 +158,7 @@ if (pw && BUILT) {
   const seedFile = path.join(dir, "seed.json");
   spawnSync(process.execPath, [path.join(ROOT, "scripts/make-test-seed.mjs"), seedFile], { cwd: ROOT, stdio: "ignore" });
   spawnSync(process.execPath, [path.join(ROOT, "scripts/test-journey.mjs"), "--state", seedFile, path.join(dir, "intel.json")], { cwd: ROOT, stdio: "ignore" });
-  const env: NodeJS.ProcessEnv = { ...process.env, RN_INTEL_SEED: seedFile, RN_DATA_DIR: dir, RN_STARTER_CREDITS: "25", RN_ADMIN_EMAILS: "admin-qa@example.com", RN_SCAN_TEST: "1", RN_CRON_SECRET: "qa-cron", RN_LOGO_LOOKUP: "off", RN_FREE_COMPANY: "off", RN_SKIN: "1", RN_UI3: "on", RN_WORKFLOWS: "1", RN_PROPOSALS2: "1", RN_CONTRACTS2: "1", RN_SCHEDULER: "0", RN_DIGEST: "0" };
+  const env: NodeJS.ProcessEnv = { ...process.env, RN_INTEL_SEED: seedFile, RN_DATA_DIR: dir, RN_STARTER_CREDITS: "25", RN_ADMIN_EMAILS: "admin-qa@example.com", RN_SCAN_TEST: "1", RN_CRON_SECRET: "qa-cron", RN_LOGO_LOOKUP: "off", RN_FREE_COMPANY: "off", RN_UI3: "on", RN_WORKFLOWS: "1", RN_PROPOSALS2: "1", RN_CONTRACTS2: "1", RN_SCHEDULER: "0", RN_DIGEST: "0" };
   for (const k of ["RESEND_API_KEY", "STRIPE_SECRET_KEY", "RN_BILLING", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT"]) delete env[k];
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   try {

@@ -206,7 +206,7 @@ async function main() {
   check("a sign-in cookie: the page says so with rn_in=1", said.length === 1 && /^rn_in=1;/.test(said[0]) && setCookies(inn).length === 1, setCookies(inn));
   check("rn_in is readable by the page, for the whole site", !/httponly/i.test(said[0] ?? "") && /path=\//i.test(said[0] ?? ""), said[0]);
   // Phase 2 (lib/rootStart.ts): the server draws the app's frame for a browser with the sign-in cookie, so a member never
-  // sees the landing page's bar first; without it, the landing page's (or the landing page itself, RN_SKIN on).
+  // sees the landing page's bar first; without it, the landing page itself.
   check("and the page draws the app's frame for it (the sidebar), the landing page's bar without it", /class="sk-rail"/.test(innHtml) && !/class="sk-lpbar"/.test(innHtml) && !/class="sk-rail"/.test(outHtml), { a: innHtml.length, b: outHtml.length });
   const onAddress = await get("/?c=c_anything&v=hiring", "rn_table=whoever-this-is");
   check("on any of the app's addresses", setCookies(onAddress).some((c) => /^rn_in=1;/.test(c)));

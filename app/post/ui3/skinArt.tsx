@@ -1,5 +1,5 @@
 /**
- * The new design's pictures in the "A familiar way in" brand (RN_SKIN), used selectively (owner,
+ * The new design's pictures in the "A familiar way in" brand, used selectively (owner,
  * 2026-12-01). Every piece is a crop of the brand's garden illustration (Figma component
  * Illustration/Garden, exported as vectors to public/brand/skin/garden/), drawn at one scale so the
  * line weight is the same everywhere:
@@ -16,7 +16,7 @@
  * baked in: where words belong (Warm Paths) they are live text over it.
  *
  * Art (illustrations.tsx) and WArt (work/art.tsx) draw these in place of the Fractions scenes while
- * SkinArtCtx is on (TradingPost: the new design with Me.skin). Off, they draw exactly what they did.
+ * SkinArtCtx is on (TradingPost: the design, RN_UI3). Off (server components, the older design), the Fractions scenes.
  */
 import * as React from "react";
 
@@ -29,7 +29,7 @@ const R = React as unknown as { createContext?: (v: boolean) => Ctx; useContext?
 /** The owner picked the art system (2026-12-01): on wherever SkinArtCtx is on. */
 export const SKIN_NEW_ART = true;
 const ctx: Ctx | null = R.createContext ? R.createContext(false) : null;
-/** On while the brand is on for this member in the new design (TradingPost provides it, in the browser). */
+/** On inside the app's design (TradingPost provides it, in the browser): there the garden pieces replace the Fractions scenes. */
 export const SkinArtCtx = ctx as Ctx;
 export const useSkinArt = (): boolean => {
   const use = R.useContext;
@@ -79,9 +79,6 @@ export const ART_KEY = "rn_art3";
 export function ArtVariantFlag(): null {
   const eff = (React as unknown as { useEffect?: (f: () => void, d: unknown[]) => void }).useEffect;
   eff?.(() => {
-    // The brand on the whole page, sheets and toasts drawn outside the app's root included (globals.css, html[data-skin]).
-    // app/layout.tsx sets it before the first paint from the cookie; this covers a member who has the brand without it (optin).
-    document.documentElement.dataset.skin = "merlin";
     const ok = (x: string | null): x is string => !!x && (ART_VARIANTS as readonly string[]).includes(x);
     const q = new URLSearchParams(window.location.search).get("art");
     let v: string | null = ok(q) ? q : null;

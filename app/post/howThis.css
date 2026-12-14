@@ -2,7 +2,7 @@
 .how-this { margin-top: 8px; }
 .how-this-b {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
-  font: inherit; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-forest-ink, #155240);
+  font: inherit; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-forest-ink, #183329);
 }
 .how-this-b svg { transition: transform 0.15s ease; }
 .how-this-b[aria-expanded="true"] svg { transform: rotate(180deg); }

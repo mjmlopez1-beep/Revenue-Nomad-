@@ -499,7 +499,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
     <div className="su">
       <header className="su-top">
         <span className="su-brand">
-          <BrandMark skin={view.me?.skin} height={30} />
+          <BrandMark height={30} />
         </span>
         <span className="su-left">
           Getting set up · <strong>{timeLeftWords(key)}</strong>

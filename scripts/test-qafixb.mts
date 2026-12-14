@@ -517,7 +517,7 @@ async function searchUi3() {
   const unlocks = Object.fromEntries(companies.map((c) => [`${c.id}.identity`, ["mem_sr"]]));
   writeFileSync(path.join(sdir, "intel.json"), JSON.stringify({ ledger: [], values: {}, unlocks, seen: { mem_sr: iso(-3 * DAY) }, profiles: { mem_sr: { function: "Sales", onboarded: true, icp, before: ["Marketing"], fractionals: true } } }));
   const env: NodeJS.ProcessEnv = { ...process.env, RN_DATA_DIR: sdir, RN_INTEL_SEED: path.join(sdir, "intel-seed.json"), RN_STARTER_CREDITS: "25", RN_ADMIN_EMAILS: "admin-qafixb-search@example.com", RN_SCAN_TEST: "1", RN_LOGO_LOOKUP: "off", RN_DIGEST: "0", RN_FREE_COMPANY: "off", RN_UI3: "on", RN_UI2: "on" };
-  for (const k of ["RN_INTEL_SEED_KEY", "RESEND_API_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_GOOGLE", "RN_BILLING", "STRIPE_SECRET_KEY", "RN_SKIN"]) delete env[k];
+  for (const k of ["RN_INTEL_SEED_KEY", "RESEND_API_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_GOOGLE", "RN_BILLING", "STRIPE_SECRET_KEY"]) delete env[k];
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { env, stdio: ["ignore", "pipe", "pipe"] });
   let log = "";
   server.stdout.on("data", (d) => (log += d));

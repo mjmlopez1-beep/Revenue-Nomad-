@@ -578,7 +578,7 @@ async function main() {
     // My Network's strongest warm paths say what they are and stop there (owner, 2026-12-11): the invite screen and Home's tile tell the story.
     check("the invite screen and Home's tile tell it", /\{COLD_STOP\}/.test(read("app/post/ui3/InviteKnown.tsx")) && /t\.words\.why/.test(read("app/post/ui3/GrowTile.tsx")) && C.tileWords({ fractionals: 1, paths: 1, newWeek: 0 }).why === "Stop cold pitching. Go in warm through fractionals you know.");
     const owner = ["The fractional world. Connected.", "Your next Fractional client is looking for you.", "More operators move into fractional work every year. Cut through noise and stand out.", "Real rates, shared."];
-    const landing = ["app/landing/Landing.tsx", "app/landing/skin/SkinLanding.tsx"].map((p) => { try { return read(p); } catch { return ""; } }).join("\n");
+    const landing = ["app/landing/skin/SkinLanding.tsx"].map((p) => { try { return read(p); } catch { return ""; } }).join("\n");
     check("the owner's lines stand as written wherever they are", owner.every((l) => !landing.includes(l.slice(0, 20)) || landing.includes(l)));
 
     // 7e. Sent with Merlin: the line, its tagged link, the Close switch, and Admin Health's counts.

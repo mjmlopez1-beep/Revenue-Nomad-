@@ -7,17 +7,17 @@
  */
 
 .tp-app.tp-ui2 {
-  --ws-ground: #fafaf7;
-  --ws-line: #e2e6e3;
-  --ws-hair: #eef1ef;
-  --ws-strong: #cdd4d0;
-  --ws-ink: #0a1a13;
-  --ws-body: #28322d;
-  --ws-muted: #5b6661;
-  --ws-mint: #e8f3ee;
-  --ws-mint-line: #b9d9ca;
-  --ws-deep: #0b6b45;
-  --ws-quiet: #f1f3f2;
+  --ws-ground: #fbf9f4;
+  --ws-line: #dde2df;
+  --ws-hair: #ecefed;
+  --ws-strong: #86938d;
+  --ws-ink: #0b1d18;
+  --ws-body: #26352f;
+  --ws-muted: #5b6a64;
+  --ws-mint: #e7ede8;
+  --ws-mint-line: #b9c7bf;
+  --ws-deep: #3f6b5a;
+  --ws-quiet: #ecefed;
   background: var(--ws-ground);
 }
 .tp-ui2 .tp-col {
@@ -561,7 +561,7 @@
   padding: 8px 12px;
   border: 1px solid var(--ws-line);
   border-radius: 10px;
-  background: #f7f8f7;
+  background: #f5f7f6;
   font: inherit;
   font-size: var(--m-fs-14);
   color: var(--ws-body);
@@ -615,7 +615,7 @@
   gap: 6px 12px;
   padding: 8px 8px 8px 16px;
   margin: 12px 18px 0;
-  background: #f7f8f7;
+  background: #f5f7f6;
   border: 1px solid var(--ws-line);
   border-radius: 10px;
   font-size: var(--m-fs-14);
@@ -764,7 +764,7 @@
 .ws-steps button:focus-visible,
 .ws-more a:focus-visible,
 .ws-more button:focus-visible {
-  outline: 3px solid var(--ws-deep, #0b6b45);
+  outline: 3px solid var(--ws-deep, #3f6b5a);
   outline-offset: 2px;
 }
 
@@ -774,7 +774,7 @@
   margin: 32px auto;
   padding: 24px;
   background: #fff;
-  border: 1px solid var(--ws-line, #e2e6e3);
+  border: 1px solid var(--ws-line, #dde2df);
   border-radius: 14px;
   display: flex;
   flex-direction: column;
@@ -794,7 +794,7 @@
   margin: 0;
 }
 .ws-head-search .tp-search input::placeholder {
-  color: var(--ws-muted, #5b6661);
+  color: var(--ws-muted, #5b6a64);
 }
 
 /* ---------- What's new (WhatsNew.tsx): the release notes, once ---------- */

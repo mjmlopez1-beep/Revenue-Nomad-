@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
 // Self-hosted type: one family for everything, domains and links included.
 import "@fontsource-variable/schibsted-grotesk/wght.css";
-// The brand's faces (RN_SKIN): declared here so every page can use them; a face downloads only where a rule uses it.
+// The brand's face (docs/brand.md): declared here so every page can use it.
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "./globals.css";
 // Sortable table headers (app/ui/sortable.tsx), here so the component stays free of a CSS import (the in-process tests load it).
 import "./ui/sortable.css";
 import { siteUrl } from "@/lib/site";
-import { BRAND_SCRIPT } from "@/lib/skin";
+import { SKIN_ATTR } from "@/lib/skin";
 import { PUBLIC_TITLE } from "./landing/title";
 
 /** The public page's one title, shared with the landing page (app/landing/title.ts). */
@@ -42,31 +42,20 @@ export const generateMetadata = (): Metadata => ({
 
 /**
  * viewport-fit=cover lets the safe-area padding in the CSS take effect (a phone on its side keeps
- * content clear of the notch). The browser's own bar takes the pine of the top bar.
+ * content clear of the notch). The browser's own bar takes the evergreen of the sidebar.
  */
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#073F2F",
+  themeColor: "#0B1D18",
 };
-
-/**
- * The brand (RN_SKIN, lib/skin.ts) on every page before the first paint: middleware.ts sets the rn_skin cookie while it is
- * on, and this marks the page so globals.css (html[data-skin]) draws it in the brand's type, colours and buttons. Off: no
- * cookie, no mark, nothing changes. The attribute is added before React starts, so <html> takes no hydration warning.
- */
-const SKIN_MARK = `try{if(/(?:^|;\\s*)rn_skin=1(?:;|$)/.test(document.cookie))document.documentElement.setAttribute("data-skin","merlin")}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // data-brand: the public pages' brand (app/legal/brand.css), set before the first paint from the cookie middleware.ts
-    // sends with this very answer while RN_SKIN is on for this browser. Static pages read it too; nothing else does.
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: BRAND_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: SKIN_MARK }} />
-      </head>
+    // The brand on every page (docs/brand.md): data-skin is what globals.css and the app's stylesheets hang the brand's
+    // type, colours and buttons on; data-brand the same for the public pages (app/legal/brand.css).
+    <html lang="en" data-skin={SKIN_ATTR} data-brand={SKIN_ATTR} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

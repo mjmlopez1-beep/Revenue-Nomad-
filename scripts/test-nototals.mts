@@ -261,7 +261,7 @@ async function main() {
     check("the toolbar's rows button: \"N rows\" only when scoped, never \"of total rows\"", /scoped/.test(tb) && !/of \{[^}]*total[^}]*\} rows/.test(tb));
     const fx = rd("app/post/fractionals/FractionalsPage.tsx");
     check("Fractionals: no \"Show N more of TOTAL\"", !/more of \{/.test(fx));
-    const land = rd("app/landing/Landing.tsx") + rd("app/landing/skin/SkinLanding.tsx");
+    const land = rd("app/landing/skin/SkinLanding.tsx");
     check("the landing pages name no open-role or new-role count", !/open roles right now/.test(land) && !/new roles this week/.test(land));
     const home = rd("app/post/Home2.tsx");
     check("Home's search names no company count", !/Filter \{/.test(home));

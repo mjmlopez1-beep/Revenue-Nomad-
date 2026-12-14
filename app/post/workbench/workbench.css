@@ -20,7 +20,7 @@
   font-family: inherit;
 }
 .wb :is(button, a, input):focus-visible {
-  outline: 3px solid #0b6b45;
+  outline: 3px solid #3f6b5a;
   outline-offset: 2px;
 }
 
@@ -31,14 +31,14 @@
   align-items: center;
   gap: 6px 12px;
   padding: 8px 18px;
-  background: #f7f8f7;
+  background: #f5f7f6;
   border-bottom: 1px solid var(--line);
   line-height: 20px;
   color: var(--ink);
 }
 .wb-strip-done {
-  background: #e8f3ee;
-  border-bottom-color: #b9d9ca;
+  background: #e7ede8;
+  border-bottom-color: #b9c7bf;
 }
 .wb-strip-t {
   flex: 1 1 320px;
@@ -75,7 +75,7 @@
   cursor: pointer;
 }
 .wb-tb:hover {
-  background: #f6f8f7;
+  background: #f5f7f6;
 }
 .wb-tb-strong {
   color: var(--ink);
@@ -134,10 +134,10 @@
   cursor: pointer;
 }
 .wb-mi:hover {
-  background: #f1f3f2;
+  background: #ecefed;
 }
 .wb-mi.on {
-  background: #e8f3ee;
+  background: #e7ede8;
   font-weight: 700;
 }
 .wb-mi-t {
@@ -185,7 +185,7 @@
   cursor: pointer;
 }
 .wb-col:hover {
-  background: #f6f8f7;
+  background: #f5f7f6;
 }
 .wb-col.fixed {
   cursor: default;
@@ -222,7 +222,7 @@
 .wb-chip {
   padding: 3px 10px;
   border-radius: 999px;
-  background: #f1f3f2;
+  background: #ecefed;
   color: var(--ink);
   font-weight: 600;
 }
@@ -232,7 +232,7 @@
   align-items: center;
   gap: 8px;
   padding: 10px 18px;
-  background: #f7f8f7;
+  background: #f5f7f6;
   border-bottom: 1px solid var(--line);
 }
 .wb-ask > :first-child:not(.wb-askchip) {
@@ -361,14 +361,14 @@
   z-index: 2;
 }
 .wb-head th {
-  background: #f7f8f7;
+  background: #f5f7f6;
   padding: 9px 10px 2px;
   font-size: var(--m-fs-14);
   font-weight: 700;
   color: var(--body-ink);
   text-align: left;
   white-space: nowrap;
-  border-right: 1px solid #eef1ef;
+  border-right: 1px solid #ecefed;
 }
 .wb-head th.num {
   text-align: right;
@@ -413,10 +413,10 @@
   cursor: pointer;
 }
 .wb-fill td {
-  background: #f7f8f7;
+  background: #f5f7f6;
   padding: 0 10px 7px;
   border-bottom: 1px solid var(--line);
-  border-right: 1px solid #eef1ef;
+  border-right: 1px solid #ecefed;
   font-size: var(--m-fs-12);
   font-weight: 600;
   color: var(--muted);
@@ -429,7 +429,7 @@
   display: block;
   height: 3px;
   border-radius: 2px;
-  background: #e2e6e3;
+  background: #dde2df;
   margin-bottom: 3px;
   max-width: 120px;
 }
@@ -437,7 +437,7 @@
   display: block;
   height: 3px;
   border-radius: 2px;
-  background: #0b6b45;
+  background: #3f6b5a;
 }
 .wb-table tbody tr {
   cursor: pointer;
@@ -446,16 +446,16 @@
   background: var(--row-hover);
 }
 .wb-table tbody tr.wb-on td {
-  background: #f1f8f4;
+  background: #e7ede8;
 }
 .wb-table tbody tr:focus-visible {
-  outline: 3px solid #0b6b45;
+  outline: 3px solid #3f6b5a;
   outline-offset: -3px;
 }
 .wb-table tbody td {
   padding: 8px 10px;
-  border-bottom: 1px solid #eef1ef;
-  border-right: 1px solid #eef1ef;
+  border-bottom: 1px solid #ecefed;
+  border-right: 1px solid #ecefed;
   height: 40px;
   vertical-align: middle;
   max-width: 280px;
@@ -523,7 +523,7 @@
   color: var(--muted);
 }
 .wb-hero {
-  background: #e8f3ee !important;
+  background: #e7ede8 !important;
   outline: 2px solid var(--pine);
   outline-offset: -2px;
   cursor: default;
@@ -596,7 +596,7 @@
   gap: 8px;
   padding: 0 12px;
   border-radius: 10px;
-  background: #f3f5f4;
+  background: #ecefed;
   color: var(--muted);
 }
 .wb-tools-search input {
@@ -623,7 +623,7 @@
   cursor: pointer;
 }
 .wb-iconbtn:hover {
-  background: #f1f3f2;
+  background: #ecefed;
 }
 .wb-tabs {
   display: flex;
@@ -666,7 +666,7 @@
 }
 .wb-item:hover {
   border-color: var(--line-strong);
-  background: #fbfcfb;
+  background: #ffffff;
 }
 .wb-item-t {
   display: flex;
@@ -695,11 +695,11 @@
   padding: 2px 8px;
 }
 .wb-cost.free {
-  background: #e8f3ee;
-  color: #0b6b45;
+  background: #e7ede8;
+  color: #3f6b5a;
 }
 .wb-cost.paid {
-  background: #f1f3f2;
+  background: #ecefed;
   color: var(--body-ink);
 }
 .wb-cost.gate {
@@ -772,7 +772,7 @@
   padding: 0 11px;
 }
 .wb-scope input {
-  accent-color: #073f2f;
+  accent-color: #0b1d18;
   width: 16px;
   height: 16px;
   margin: 0;
@@ -785,7 +785,7 @@
   color: var(--muted);
 }
 .wb-total {
-  background: #f3f5f4;
+  background: #ecefed;
   border-radius: 10px;
   padding: 12px;
   display: flex;
@@ -829,7 +829,7 @@
   gap: 4px 12px;
   padding: 6px 12px;
   border-top: 1px solid var(--line);
-  background: #f7f8f7;
+  background: #f5f7f6;
   font-size: var(--m-fs-14);
 }
 .wb-bottom-tabs {
@@ -848,9 +848,9 @@
   cursor: pointer;
 }
 .wb-btab.on {
-  border-color: var(--line-strong);
-  background: #fff;
-  color: var(--ink);
+  border-color: #0b1d18;
+  background: #0b1d18;
+  color: #fff;
   font-weight: 700;
 }
 .wb-btab-add {
@@ -930,21 +930,21 @@
 }
 .wb-ev-t {
   font-weight: 600;
-  color: #0a1a13;
+  color: #0b1d18;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .wb-ev-why {
   font-size: var(--m-fs-12);
-  color: #5b6661;
+  color: #5b6a64;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .wb-ev[data-label="Same"] .wb-ev-why > strong,
 .wb-ev[data-label="Close"] .wb-ev-why > strong {
-  color: #073f2f;
+  color: #0b1d18;
 }
 .wb-pill-btn {
   cursor: pointer;

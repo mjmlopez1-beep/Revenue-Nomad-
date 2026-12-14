@@ -151,7 +151,7 @@ if (pw && BUILT) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     RN_INTEL_SEED: seedFile, RN_DATA_DIR: dir, RN_STARTER_CREDITS: "25", RN_ADMIN_EMAILS: "admin-qa@example.com", RN_SCAN_TEST: "1", RN_CRON_SECRET: "qa-cron", RN_LOGO_LOOKUP: "off", RN_FREE_COMPANY: "off",
-    RN_SKIN: "1", RN_UI3: "on", RN_SCHEDULER: "0", RN_DIGEST: "0",
+    RN_UI3: "on", RN_SCHEDULER: "0", RN_DIGEST: "0",
     RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_d9_made_up", STRIPE_WEBHOOK_SECRET: "whsec_d9_made_up", STRIPE_PRICE_MONTH: "price_d9_m", STRIPE_PRICE_YEAR: "price_d9_y", STRIPE_PRICE_CLOSE_MONTH: "price_d9_cm", STRIPE_PRICE_CLOSE_YEAR: "price_d9_cy", STRIPE_PRICE_TOPUP: "price_d9_top", STRIPE_PRICE_AIPACK: "price_d9_ai",
   };
   for (const k of ["RESEND_API_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET"]) delete env[k];

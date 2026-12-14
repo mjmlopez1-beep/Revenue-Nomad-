@@ -4,7 +4,7 @@
  *
  *   npm run build && A11Y_PORT=7633 npx tsx scripts/test-a11y.mts      exits 1 on any failure
  *
- * Its own server (next start on A11Y_PORT, the new look: RN_UI3=on, RN_SKIN=1), on a made-up seed in
+ * Its own server (next start on A11Y_PORT, the new look: RN_UI3=on), on a made-up seed in
  * a temporary folder, removed at the end. Every person and company is made up. Billing is live with a
  * made-up key and Stripe pointed at a closed local port, email is off, and nothing leaves the machine.
  *
@@ -101,7 +101,6 @@ Object.assign(env, {
   RN_ID_SECRET: "a11y-id-secret-made-up",
   RN_SCHEDULER: "0",
   RN_DIGEST: "0",
-  RN_SKIN: "1",
   RN_UI3: "on",
   RN_BILLING: "1",
   STRIPE_SECRET_KEY: "sk_test_a11y_made_up",

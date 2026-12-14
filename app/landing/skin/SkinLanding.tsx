@@ -1,9 +1,8 @@
 "use client";
 
 /**
- * Merlin's landing page in the "A familiar way in" brand (RN_SKIN, lib/skin.ts), ported from the
- * owner's story page (merlin-home story.html). Root draws it in place of Landing.tsx while the
- * switch says so; with the switch off nothing here loads.
+ * Merlin's landing page in the "A familiar way in" brand (docs/brand.md), ported from the owner's
+ * story page (merlin-home story.html). The server draws it for every visitor (ServerLanding.tsx).
  *
  * In order: the hero (evergreen ground, the garden with the gold path, the join form), Works with
  * (the tools Merlin connects to, those the server has on), the story in chapters (each with a small
@@ -11,7 +10,7 @@
  * (from the billing rules: the trial, Free and Pro, Close only while it is shown; the same prices for
  * a visitor who came through the beta link), questions (faq.ts), and the join form again.
  *
- * Kept from Landing.tsx: the join form and sign-in dialog, the beta link's panel (beta.ts), the
+ * Kept from the first landing page: the join form and sign-in dialog, the beta link's panel (beta.ts), the
  * inviter's note, the account note (?closed=1, ?restore=gone), and the counts filling in when the
  * view lands. The header's button is solid lime at every scroll (owner audit 2026-12-03), and every button that
  * starts joining says the same words (JOIN_CTA). The hero fills the first screen with Works with at its foot.
@@ -36,7 +35,7 @@ import SignIn from "../SignIn";
 import { Questions } from "../Questions";
 import WorksWith from "../WorksWith";
 import { accountNoteOf, contactOf, mailto, signInFailText } from "../contact";
-import type { LandingProps } from "../Landing";
+import type { LandingProps } from "./landingCtx";
 import StoryStage from "./StoryStage";
 import LandingPreview from "./LandingPreview";
 import type { PublicBench } from "@/lib/tableTypes";
@@ -65,7 +64,7 @@ export const soonLine = (names: string[]) =>
 const FAQ_FIRST = 6;
 const fmt = (n: number) => n.toLocaleString("en-US");
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
-/** Every function Merlin covers, as Landing.tsx counts them. */
+/** Every function Merlin covers. */
 const COVERED = FUNCTIONS.filter((f) => f !== "Other");
 
 /**
@@ -140,7 +139,7 @@ export function SkinLogo({ dark = true }: { dark?: boolean }) {
   );
 }
 
-/** First name of the member whose invite link brought this visitor (as Landing.tsx). */
+/** First name of the member whose invite link brought this visitor . */
 function useInviter(): string | null {
   const [inviter, setInviter] = useState<string | null>(null);
   useEffect(() => {
@@ -582,7 +581,6 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
         starter={starter}
         onSignedIn={onSignedIn}
         onJoin={toJoin}
-        brand
       />
     </div>
   );

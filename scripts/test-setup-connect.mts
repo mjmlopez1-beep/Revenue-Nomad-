@@ -113,7 +113,7 @@ writeFileSync(
     },
   }),
 );
-const env: NodeJS.ProcessEnv = { ...process.env, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_STARTER_CREDITS: "25", RN_SCAN_TEST: "1", RN_LOGO_LOOKUP: "off", RN_SCHEDULER: "0", RN_DIGEST: "0", RN_FREE_COMPANY: "off", RN_SKIN: "1", RN_UI3: "on" };
+const env: NodeJS.ProcessEnv = { ...process.env, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_STARTER_CREDITS: "25", RN_SCAN_TEST: "1", RN_LOGO_LOOKUP: "off", RN_SCHEDULER: "0", RN_DIGEST: "0", RN_FREE_COMPANY: "off", RN_UI3: "on" };
 for (const k of ["RN_INTEL_SEED_KEY", "RESEND_API_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_GOOGLE", "RN_BILLING", "STRIPE_SECRET_KEY"]) delete env[k];
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
@@ -151,7 +151,7 @@ try {
     try {
       const open = async (token: string, width = 1440, height = 900) => {
         const ctx = await browser.newContext({ viewport: { width, height } });
-        await ctx.addCookies([{ name: "rn_table", value: token, url: BASE }, { name: "rn_skin", value: "1", url: BASE }]);
+        await ctx.addCookies([{ name: "rn_table", value: token, url: BASE }]);
         const page = await ctx.newPage();
         await page.goto(`${BASE}/`);
         await page.getByRole("button", { name: /^Build your ideal client/ }).click({ timeout: 30_000 });

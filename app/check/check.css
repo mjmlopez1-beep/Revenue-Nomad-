@@ -12,9 +12,9 @@
   justify-items: center;
   gap: 4px;
   padding: 36px 16px;
-  border: 2px dashed #cdd4d0;
+  border: 2px dashed #86938d;
   border-radius: 12px;
-  background: #f3f5f4;
+  background: #ecefed;
   text-align: center;
   cursor: pointer;
 }
@@ -23,7 +23,7 @@
   background: #e9f2ee;
 }
 .ck-drop:focus-within {
-  outline: 3px solid #0b6b45;
+  outline: 3px solid #3f6b5a;
   outline-offset: 2px;
 }
 .ck-drop-h {
@@ -65,7 +65,7 @@
   color: #cfe8dd;
 }
 .ck-answer[data-result="changed"] {
-  border: 2px solid #ff5a1f;
+  border: 2px solid #f2b63a;
 }
 .ck-answer-h {
   font-size: 18px;

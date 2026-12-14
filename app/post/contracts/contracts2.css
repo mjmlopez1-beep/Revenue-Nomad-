@@ -2,7 +2,7 @@
    SendSheet.tsx) and the detail (DocDetail.tsx). Everything under c2-. */
 
 /* A colour for each signer: the member green, the others in order. */
-[data-c="0"] { --sc: #2f6fdb; --sc-soft: #e3ecfb; }
+[data-c="0"] { --sc: #2f6fdb; --sc-soft: #e9efeb; }
 [data-c="1"] { --sc: #d9622b; --sc-soft: #fbe7dc; }
 [data-c="2"] { --sc: #7a4fd0; --sc-soft: #eee6fa; }
 [data-c="3"] { --sc: #0f8c9c; --sc-soft: #ddf2f4; }
@@ -36,7 +36,7 @@
 /* ---------- status pills ---------- */
 .c2-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: var(--m-fs-14); line-height: 18px; font-weight: 700; white-space: nowrap; background: var(--surface-2); color: var(--muted); }
 .c2-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.c2-pill[data-k="awaiting"] { background: #e3ecfb; color: #1f53b3; }
+.c2-pill[data-k="awaiting"] { background: #e9efeb; color: #3a5449; }
 .c2-pill[data-k="you"] { background: #fff1c7; color: #7a5300; }
 .c2-pill[data-k="completed"] { background: var(--volt-soft); color: var(--volt-ink); }
 .c2-pill[data-k="declined"] { background: #fdecef; color: var(--red); }
@@ -135,7 +135,7 @@
 .c2-kinds { display: grid; gap: 6px; }
 .c2-kind { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-btn); background: var(--surface); font: inherit; font-size: var(--m-fs-14); color: var(--ink); cursor: grab; text-align: left; }
 .c2-kind[aria-pressed="true"] { border-color: var(--pine); box-shadow: 0 0 0 2px var(--volt-soft); }
-.c2-kind-i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #fbe7dc; color: #b23a0a; font-size: var(--m-fs-12); font-weight: 800; }
+.c2-kind-i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #fbe7dc; color: #b3261e; font-size: var(--m-fs-12); font-weight: 800; }
 .c2-each { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; font-size: var(--m-fs-14); }
 .c2-each li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .c2-each li[data-ok="true"] { color: var(--volt-ink); font-weight: 700; }

@@ -1,8 +1,8 @@
 /*
  * The plan cards and "Compare every feature" (app/post/Billing.tsx PlanCards and CompareTable; owner, 2026-12-12):
  * Free, Pro and Ultra side by side (stacked on a phone), each its price, a short checklist and one button; Ultra
- * "Coming soon" until it is on sale. Brand: evergreen #0B1D18, lime #C9F24D (the one primary), gold #F2B63A for the
- * lead tag, tide #1D6A7A for quiet links, Plus Jakarta Sans. Corners 16 on a card, 12 on a button.
+ * "Coming soon" until it is on sale. Brand: evergreen #0B1D18, lime #C9F24D (the one primary), evergreen for the
+ * lead tag (gold is for discovery only), tide #1D6A7A for quiet links, Plus Jakarta Sans. Corners 16 on a card, 12 on a button.
  */
 .pc-top {
   display: flex;
@@ -26,8 +26,8 @@
   font-weight: 600;
 }
 .pc-interval .chip.chip-on {
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(11 29 24 / 14%);
+  background: #0b1d18;
+  color: #fff;
 }
 
 .bl-plans.pc-grid {
@@ -69,8 +69,8 @@
   left: 20px;
   padding: 2px 10px;
   border-radius: 999px;
-  background: #f2b63a;
-  color: #0b1d18;
+  background: #0b1d18;
+  color: #fff;
   font-size: 12px;
   line-height: 20px;
   font-weight: 700;

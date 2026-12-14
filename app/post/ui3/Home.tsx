@@ -32,7 +32,6 @@ import { useUi3Head } from "./head";
 import { setDealFocus } from "./dealFocus";
 import { askOf, goTargets, knownCount, useTargets, useWarmShared, setWarmFocus, warmList, warmTotal } from "./data";
 import { Art } from "./illustrations";
-import { useSkinArt } from "./skinArt";
 import { Ic } from "./icons";
 import { JourneyPanel } from "./Journey";
 import { AfterTrialCard } from "./AfterTrial";
@@ -89,7 +88,6 @@ export const HOME_STAGES = [
 ] as const;
 
 export function Ui3Home() {
-  const skin = useSkinArt();
   const c = useApp();
   const hp = c.legacy.homeProps;
   const me = c.me;
@@ -215,7 +213,7 @@ export function Ui3Home() {
   return (
     <PageShell template="summary">
       <div className="u3-wrap">
-        {/* The terrace band (RN_SKIN): a door lit while Crystal Ball shows companies below. */}
+        {/* The terrace band: a door lit while Crystal Ball shows companies below. */}
         <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
         {/* Set-up put off (Not now): a quiet way back, where they left it. */}
         <FinishSetup me={me} />
@@ -357,7 +355,7 @@ export function Ui3Home() {
             </section>
 
             <section className="m-panel m-tabbed nextmove" aria-labelledby="h-nm">
-              <p className="m-eyebrow tab forest">{skin ? "Warm Paths" : "Your next move"}</p>
+              <p className="m-eyebrow tab forest">Warm Paths</p>
               <div className="nm-art">
                 <Art name="signpost" />
               </div>
@@ -384,14 +382,13 @@ export function Ui3Home() {
                 ) : (
                   <>
                     <h2 className="m-h2" id="h-nm">
-                      {skin ? "Turn your network into opportunity." : "Find your best warm path."}
+                      Turn your network into opportunity.
                     </h2>
-                    <p className="m-sub">{skin ? "Find the right mutual connections and get introduced." : "See who can introduce you at the companies you want."}</p>
+                    <p className="m-sub">Find the right mutual connections and get introduced.</p>
                     <div className="nm-acts">
                       <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("warm")}>
-                        {skin ? null : <Ic n="route" />}
-                        {skin ? "Find your warm intros" : "Open Warm Paths"}
-                        {skin ? <Ic n="arrow" /> : null}
+                        Find your warm intros
+                        <Ic n="arrow" />
                       </button>
                     </div>
                   </>

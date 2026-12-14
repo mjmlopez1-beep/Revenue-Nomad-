@@ -185,15 +185,19 @@
   padding: 0;
   margin-bottom: 10px;
 }
+/* A choice: the flat secondary (#ECEFED, evergreen words, no outline) until it is picked, then solid (docs/brand.md). */
 .as-pick {
   min-height: 40px;
   padding: 0 14px;
-  border-radius: 20px;
-  border: 1px solid var(--m-line-2);
-  background: var(--m-panel);
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--m-quiet, #ecefed);
   font-size: 14px;
   font-weight: 500;
-  color: var(--m-ink-2);
+  color: var(--m-ink);
+}
+.as-pick:hover:not(.on) {
+  background: var(--m-quiet-hover, #dde2df);
 }
 /*
  * A picked chip takes the action pair (--m-action under --m-on-action), never forest under on-action: in the new brand
@@ -545,8 +549,8 @@
   min-height: 56px;
   padding: 10px 14px;
   border-radius: 12px;
-  border: 1px solid var(--m-line-2);
-  background: var(--m-panel);
+  border: 1px solid transparent;
+  background: var(--m-quiet, #ecefed);
   font: inherit;
   font-size: 16px;
   font-weight: 600;
@@ -554,8 +558,8 @@
   text-align: left;
   cursor: pointer;
 }
-.as-fn:hover {
-  border-color: var(--m-forest);
+.as-fn:hover:not(.on) {
+  background: var(--m-quiet-hover, #dde2df);
 }
 .as-fn.on {
   background: var(--m-action);

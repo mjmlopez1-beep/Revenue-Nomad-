@@ -307,7 +307,7 @@ async function main() {
     check("and Messages and Fractionals in the questions", /message them inside Merlin/.test(qs.get("How do I reach the fractional who held a seat?")!) && qs.has("What is Fractionals?"));
     check("no LinkedIn, em dash, export or download in any panel", !/linkedin|—|export|download|\bcsv\b/i.test(say(on) + say(off)));
     const src = readFileSync("app/landing/Features.tsx", "utf8");
-    check("Everything in Merlin is gone: no table, no anchor, no styles", !/Everything in Merlin|id="everything"|lp-all/.test(src) && !/\.lp-all/.test(readFileSync("app/landing/landing.css", "utf8")) && !/#everything/.test(readFileSync("app/landing/Landing.tsx", "utf8")));
+    check("Everything in Merlin is gone: no table, no anchor, no styles", !/Everything in Merlin|id="everything"|lp-all/.test(src) && !/\.lp-all/.test(readFileSync("app/landing/landing.css", "utf8")) && !/#everything/.test(readFileSync("app/landing/skin/SkinLanding.tsx", "utf8")));
   }
 
   console.log("\nThe plans' names: Free, Pro and Ultra, and the Ultra trial");
@@ -379,7 +379,7 @@ async function main() {
   check("the find and people strips say it on every plan", (["pro", "trial", "free"] as const).every((k) => /where one is on file\./.test(FM.NOTES.people(false, k))) && /where one is on file\./.test(PM.peopleStripWords("pro", 3)) && /where one is on file\./.test(PM.peopleStripWords("trial", 3)));
   const rdl = (f: string) => readFileSync(path.join(root, f), "utf8");
   check("the trial line: free in the trial, 40 a day, Free's prices after", PW2.TRIAL_THEN_FREE === "In your 14-day trial a company opens free, up to 40 a day. The credit prices here are Free's, after the trial.", PW2.TRIAL_THEN_FREE);
-  check("the landing's price table leads with it", /lp-free-lead">[^<]*\{TRIAL_THEN_FREE\}/.test(rdl("app/landing/Landing.tsx")));
+  check("the landing's plans say the trial's rule under the prices: 40 companies a day, then Pro's no cap", /\{OPENS_RULE\} \{PRO_NO_CAP\}/.test(rdl("app/landing/skin/SkinLanding.tsx")) && /The trial opens up to 40 companies a day/.test(TF2.OPENS_RULE));
   check("the landing's workflow steps say the trial opens them free", /Free in the trial, then \$\{COMPANY_PRICE_SAY\}/.test(rdl("app/landing/Features.tsx")));
   console.log("\nCheckout's days and the yearly price, said one way");
   const RB = await import("../lib/billing/rules.ts");

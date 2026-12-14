@@ -253,7 +253,7 @@ async function main() {
   console.log("\nWhere they are linked");
   // The landing page is drawn in the browser (app/Root.tsx), so its footer is checked in its source: next to the data page's link.
   const home = await get("/");
-  const foot = /<footer className="lp-foot">[\s\S]*?<\/footer>/.exec(src("app/landing/Landing.tsx"))?.[0] ?? "";
+  const foot = /<footer className="mk-foot">[\s\S]*?<\/footer>/.exec(src("app/landing/skin/SkinLanding.tsx"))?.[0] ?? "";
   check("the landing page's footer links Privacy and Terms, next to the data page", home.status === 200 && /href="\/data"[\s\S]{0,120}href="\/privacy"[\s\S]{0,80}href="\/terms"/.test(foot), home.status);
   const sign = await get("/sign/not-a-real-link");
   check("the signing page links Privacy and Terms", sign.status === 200 && bodyOf(sign.html).includes('href="/privacy"') && bodyOf(sign.html).includes('href="/terms"'), sign.status);

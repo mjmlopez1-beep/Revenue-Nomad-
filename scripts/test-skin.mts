@@ -1,13 +1,13 @@
 /**
- * Checks of the "A familiar way in" brand behind RN_SKIN (lib/skin.ts, app/landing/skin, app/post/ui3/skin.css):
+ * Checks of the "A familiar way in" brand, the only look (lib/skin.ts, app/landing/skin, app/post/ui3/skin.css):
  *
  *   npx tsx scripts/test-skin.mts                       in process (exits 1 on any failure)
- *   BASE=http://localhost:PORT npx tsx scripts/test-skin.mts   also against a server started with RN_SKIN=1
+ *   BASE=http://localhost:PORT npx tsx scripts/test-skin.mts   also against a running server
  *
- *  1. The switch: unset (and anything not 1/on/true/yes/optin) is off; optin reaches admins only.
- *  2. Off changes nothing: Me and the signed-out view carry nothing of it, middleware sets no cookie
- *     (and drops a stale one), Root draws today's Landing, the new design's root gets no data-skin.
- *  3. On: Me.skin for everyone, View.live.skin signed out, the cookie set, Root draws SkinLanding.
+ *  1. No switch: nothing reads RN_SKIN, Me.skin or live.skin; there is no code path for the old look.
+ *  2. Whatever RN_SKIN says, Me carries nothing of it and middleware sets no cookie (and drops the old one);
+ *     every visitor gets the brand's landing page; <html> and the design's root carry data-skin.
+ *  3. (gone with the switch)
  *  4. The new landing page renders with both join forms, the sign-in dialog's trigger, the beta link's
  *     panel (only through the beta link: the normal trial, no beta price or discount), pricing as the rules say (14-day trial; Pro only
  *     while Close is hidden; monthly first; Close and its price while it is shown), the questions,
@@ -82,82 +82,52 @@ async function main() {
   const { middleware } = await import("../middleware");
   const { NextRequest } = await import("next/server");
 
-  /* ---------- 1. the switch ---------- */
-  check("RN_SKIN unset: off", sk.skinMode() === "off");
-  for (const v of ["", "0", "off", "no", "maybe"]) {
-    process.env.RN_SKIN = v;
-    check(`RN_SKIN=${JSON.stringify(v)}: off`, sk.skinMode() === "off");
-  }
-  for (const v of ["1", "on", " TRUE ", "yes"]) {
-    process.env.RN_SKIN = v;
-    check(`RN_SKIN=${JSON.stringify(v)}: on`, sk.skinMode() === "on");
-  }
-  process.env.RN_SKIN = "optin";
-  check("RN_SKIN=optin", sk.skinMode() === "optin");
-  check("optin: an admin", sk.skinFor("admin-skin@example.com") === true);
-  check("optin: not a member", sk.skinFor("mo.skin@example.com") === false && sk.skinFor(null) === false);
-  check("on: everyone", sk.skinFor("mo.skin@example.com", "on") && sk.skinFor(null, "on"));
-  check("off: nobody, an admin included", !sk.skinFor("admin-skin@example.com", "off"));
-  delete process.env.RN_SKIN;
+  /* ---------- 1. one look: no switch ---------- */
+  const skinSrc = read("lib/skin.ts");
+  check("lib/skin.ts has no switch: no skinMode or skinFor, nothing reads RN_SKIN", !("skinMode" in sk) && !("skinFor" in sk) && !/process\.env/.test(skinSrc) && sk.SKIN_ATTR === "merlin");
+  const appSrc = ["app/Root.tsx", "app/layout.tsx", "middleware.ts", "lib/rootStart.ts", "lib/table.ts", "app/api/table/route.ts", "app/post/TradingPost.tsx", "app/onboard/AutoSetup.tsx", "app/ui/BrandMark.tsx"].map(read).join("\n");
+  check("no code path for the old look: nothing asks RN_SKIN, Me.skin or live.skin", !/skinMode|skinFor|me\.skin|live\?\.skin|RN_SKIN ===|\bSKIN_COOKIE/.test(appSrc));
 
   const landSkinCss = read("app/landing/skin/skin.css");
-  /* ---------- 2 and 3. through the server and the middleware ---------- */
+  /* ---------- 2. through the server and the middleware ---------- */
   const mw = (url: string, cookie?: string) => {
     const req = new NextRequest(url, { headers: cookie ? { cookie } : {} });
     const res = middleware(req);
     return res.headers.get("set-cookie") ?? "";
   };
-  {
+  for (const v of [undefined, "", "0", "1", "optin"]) {
+    if (v === undefined) delete process.env.RN_SKIN;
+    else process.env.RN_SKIN = v;
     const a = await t.buildView("tok-adm-skin");
     const m = await t.buildView("tok-mem-skin");
-    check("off: Me carries nothing of it (an admin either)", a.me!.skin === undefined && m.me!.skin === undefined);
-    check("off: no cookie for the page", !/rn_skin/.test(mw("http://localhost/")));
-    check("off: ?skin=1 sets nothing", !/rn_skin=1/.test(mw("http://localhost/?skin=1")));
-    check("off: a stale cookie is dropped", /rn_skin=;/.test(mw("http://localhost/", "rn_skin=1")));
-    check("off: the sign-in cookie's rule is as before", /rn_in=1/.test(mw("http://localhost/", "rn_table=x")) && !/rn_in/.test(mw("http://localhost/")));
-  }
-  process.env.RN_SKIN = "optin";
-  {
-    const a = await t.buildView("tok-adm-skin");
-    const m = await t.buildView("tok-mem-skin");
-    check("optin: the admin has it", a.me!.skin === true);
-    check("optin: a member does not", m.me!.skin === undefined);
-    check("optin: visitors get no cookie by default", !/rn_skin=1/.test(mw("http://localhost/")));
-    check("optin: /?skin=1 previews it, kept in a cookie", /rn_skin=1/.test(mw("http://localhost/?skin=1")));
-    check("optin: the kept preview is not set again", mw("http://localhost/", "rn_skin=1") === "" || !/rn_skin/.test(mw("http://localhost/", "rn_skin=1")));
-    check("optin: /?skin=0 drops it", /rn_skin=;/.test(mw("http://localhost/?skin=0", "rn_skin=1")));
-  }
-  process.env.RN_SKIN = "1";
-  {
-    const m = await t.buildView("tok-mem-skin");
-    check("on: every member has it", m.me!.skin === true);
-    check("on: the cookie is set for the page", /rn_skin=1/.test(mw("http://localhost/")) && /rn_skin=1/.test(mw("http://localhost/beta")));
+    const say = v === undefined ? "unset" : JSON.stringify(v);
+    check(`RN_SKIN ${say} changes nothing: Me has no skin field (an admin either)`, !("skin" in a.me!) && !("skin" in m.me!));
+    check(`RN_SKIN ${say}: the page gets no brand cookie, ?skin=1 included`, !/rn_skin=1/.test(mw("http://localhost/")) && !/rn_skin=1/.test(mw("http://localhost/?skin=1")) && !/rn_skin=1/.test(mw("http://localhost/beta")));
   }
   delete process.env.RN_SKIN;
+  check("a browser still holding the old switch's cookie has it taken off", /rn_skin=;/.test(mw("http://localhost/", "rn_skin=1")));
+  check("the sign-in cookie's rule is as before", /rn_in=1/.test(mw("http://localhost/", "rn_table=x")) && !/rn_in/.test(mw("http://localhost/")));
 
-  // The signed-out view's live.skin, as the route writes it.
+  // The signed-out view carries no switch, and the live benchmark always.
   const route = read("app/api/table/route.ts");
-  check("the signed-out view says live.skin only while it is on", /\.\.\.\(skinMode\(\) === "on" \? \{ skin: true as const \} : \{\}\)/.test(route));
-  // Root: the cookie or live.skin picks the new page, else today's.
+  check("the signed-out view has no live.skin, and carries the live benchmark", !/skin: true as const/.test(route) && /\.\.\.\(await publicBenchLive\(\)\)/.test(route));
+  // Root: the brand's landing page is the only one.
   const rootSrc = read("app/Root.tsx");
-  check("Root draws SkinLanding only when the server drew it, on the cookie or live.skin, else Landing", /const Land = drawn === "landing" \|\| skinHere\(\) \|\| !!view\?\.live\?\.skin \? SkinLanding : Landing;/.test(rootSrc));
+  check("Root draws the brand's landing page (SkinLanding) for every visitor; the old Landing is gone", /const Land = SkinLanding;/.test(rootSrc) && !/landing\/Landing"/.test(rootSrc) && (() => { try { read("app/landing/Landing.tsx"); return false; } catch { return true; } })());
   // Phase 2: the server draws the landing page for a visitor (lib/rootStart.ts), so its words are in the HTML.
   check("the server places the landing page itself for a visitor (ServerLanding), Root gives it its props, the same node before and after the view", /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/page.tsx")) && /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/.test(read("app/beta/page.tsx")) && /<LandingCtx\.Provider value=\{\{ view: view \?\? null, onSignedIn: joined/.test(rootSrc));
   {
     const RS = await import("../lib/rootStart");
     const ck = (m: Record<string, string>) => (n: string) => m[n];
-    process.env.RN_SKIN = "1";
     check("rootStart: a sign-in cookie is the app's frame", RS.rootStart({}, ck({ rn_table: "x" })) === "member");
-    check("rootStart: a visitor with the brand on gets the landing page from the server", RS.rootStart({}, ck({})) === "landing" && RS.rootStart({ c: "abc" }, ck({})) === "landing");
+    check("rootStart: every visitor gets the landing page from the server, with or without the old cookie", RS.rootStart({}, ck({})) === "landing" && RS.rootStart({ c: "abc" }, ck({})) === "landing" && RS.rootStart({ skin: "0" }, ck({})) === "landing");
     check("rootStart: links that act first keep the loading frame", ["k", "in", "sig", "welcome", "closed", "restore"].every((k) => RS.rootStart({ [k]: "1" }, ck({})) === null) && RS.rootStart({ p: "messages" }, ck({})) === null);
-    process.env.RN_SKIN = "optin";
-    check("rootStart optin: only the preview's cookie or ?skin=1", RS.rootStart({}, ck({})) === null && RS.rootStart({ skin: "1" }, ck({})) === "landing" && RS.rootStart({}, ck({ rn_skin: "1" })) === "landing" && RS.rootStart({ skin: "0" }, ck({ rn_skin: "1" })) === null);
-    delete process.env.RN_SKIN;
-    check("rootStart off: today's loading frame", RS.rootStart({}, ck({})) === null && RS.rootStart({}, ck({ rn_table: "x" })) === "member");
   }
-  check("Root downloads the new page's code only when the cookie says so", /else if \(skinHere\(\)\) void import\("\.\/landing\/skin\/SkinLanding"\);\s*else void import\("\.\/landing\/Landing"\);/.test(rootSrc));
+  check("Root downloads the landing page's code for a visitor", /else void import\("\.\/landing\/skin\/SkinLanding"\);/.test(rootSrc));
   const tp = read("app/post/TradingPost.tsx");
-  check("the new design's root gets data-skin only when Me.skin (and the new design is on)", /data-skin=\{ui3 && me\.skin \? SKIN_ATTR : undefined\}/.test(tp));
+  check("the design's root always carries data-skin", /data-skin=\{ui3 \? SKIN_ATTR : undefined\}/.test(tp));
+  const layout = read("app/layout.tsx");
+  check("every page carries the brand on <html> from the first byte (data-skin and data-brand), no script needed", /<html lang="en" data-skin=\{SKIN_ATTR\} data-brand=\{SKIN_ATTR\}/.test(layout) && !/BRAND_SCRIPT|SKIN_MARK/.test(layout));
 
   /* ---------- 4. the new landing page ---------- */
   const React = (await import("react")).default;
@@ -185,7 +155,7 @@ async function main() {
   void _t;
 
   // Close hidden, Proposals and Evidence Bank soon: the beta's own setup.
-  const h1 = render({ workflows: false, google: false, closeHidden: true, soon: ["proposals", "evidence"], skin: true });
+  const h1 = render({ workflows: false, google: false, closeHidden: true, soon: ["proposals", "evidence"] });
   const w1 = text(h1);
   check("the brand's root (.mk, data-skin)", /class="lp mk" data-skin="merlin"/.test(h1));
   check("two join forms (hero and closing)", (h1.match(/lp-join-input/g) ?? []).length === 2, (h1.match(/lp-join-input/g) ?? []).length);
@@ -231,7 +201,7 @@ async function main() {
   }
 
   // Through the beta link.
-  const h2 = render({ workflows: true, google: false, closeHidden: true, soon: ["proposals", "evidence"], skin: true }, "/beta");
+  const h2 = render({ workflows: true, google: false, closeHidden: true, soon: ["proposals", "evidence"] }, "/beta");
   const w2 = text(h2);
   const panel2 = text(h2.match(/<div class="mk-panel" data-beta[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? "");
   check("the beta link: the panel says they are joining the beta, with the normal trial (betaJoin), once", panel2 === `You're joining the Merlin beta. ${betaJoin()}` && betaJoin() === "The 14-day Pro trial, no card. It ends into Free on its own." && w2.split("joining the Merlin beta").length === 2, panel2);
@@ -240,7 +210,7 @@ async function main() {
   check("joining from the beta page still uses the shared form (it sends the beta mark)", /betaNow\(\)/.test(read("app/landing/JoinForm.tsx")));
 
   // Close shown (RN_CLOSE_HIDDEN unset), nothing soon.
-  const h3 = render({ workflows: true, google: true, skin: true }, "/beta");
+  const h3 = render({ workflows: true, google: true }, "/beta");
   const w3 = text(h3);
   check("Close shown: Free, Pro and Close", /data-plan="close"/.test(h3) && w3.includes(`$${PRICES.closeMonth} a month, or $${PRICES.closeYear} a year`));
   check("Close shown: the trial is the Close trial", w3.includes(`${TRIAL_DAYS}-day Ultra trial`));
@@ -277,12 +247,13 @@ async function main() {
   const shellCss = read("app/post/ui3/shell.css");
   // Audit 2026-12-10: the skin's font on .m-brand brought the word back on phones (Workflows, Plan and billing) and it ran into search.
   check("phone top bar: the mark alone at phone width, with a rule the skin's wordmark font cannot outrank", /@media \(max-width: 440px\) \{ \.ui3 \.m-mtop a\.m-brand \{ font-size: 0;/.test(shellCss) && /\.ui3\[data-skin="merlin"\] \.m-brand \{ font:/.test(read("app/post/ui3/skin.css")));
-  check("the app's dark sidebar and phone top bar: a lime/volt focus ring on everything there", /\.ui3 :is\(\.m-nav, \.m-mtop\) \{ --m-focus: var\(--m-nav-focus\); \}/.test(shellCss) && /\.ui3 :is\(\.m-nav, \.m-mtop\) :focus-visible \{ outline: 2px solid var\(--m-nav-focus\)/.test(shellCss) && /--m-nav-focus: #c9f24d/.test(read("app/post/ui3/skin.css")) && /--m-nav-focus: #2ee59d/.test(read("app/post/ui3/ui3.css")));
+  check("the app's dark sidebar and phone top bar: a lime/volt focus ring on everything there", /\.ui3 :is\(\.m-nav, \.m-mtop\) \{ --m-focus: var\(--m-nav-focus\); \}/.test(shellCss) && /\.ui3 :is\(\.m-nav, \.m-mtop\) :focus-visible \{ outline: 2px solid var\(--m-nav-focus\)/.test(shellCss) && /--m-nav-focus: #c9f24d/.test(read("app/post/ui3/skin.css")) && /--m-nav-focus: #c9f24d/.test(read("app/post/ui3/ui3.css")) && !/#2ee59d/i.test(read("app/post/ui3/ui3.css")));
   // The brand is light only (audit 2026-12-09: the Theme control did nothing under it but darken the page's edge).
   const ShellMod = await import("../app/post/ui3/Shell");
-  check("the brand is light only: the page is marked light whatever theme was stored or the device prefers", (["light", "dark", "system"] as const).every((x) => ShellMod.themeShown(x, true) === "light") && ShellMod.themeShown("dark", false) === "dark" && ShellMod.themeShown("system", false) === "system");
-  check("the brand has no Theme control, in the gear's menu or under More on a phone", !ShellMod.themeChoice(true) && ShellMod.themeChoice(false) && /useUi3Theme\(!!c\.me\.skin\)/.test(read("app/post/ui3/Frame.tsx")) && /themeChoice\(!!c\.me\.skin\) \? \{ theme, setTheme \} : \{\}/.test(read("app/post/ui3/Frame.tsx")) && (read("app/post/ui3/Shell.tsx").match(/\{theme && setTheme && \(/g) ?? []).length === 2);
-  check("the brand's page edge stays paper: its rule comes after the dark ones and outweighs them", /html\[data-theme="dark"\]:has\(\.tp-app\.ui3\) body \{ background: #0f1412; \}\n[^\n]*\nhtml\[data-skin="merlin"\]\[data-skin="merlin"\]:has\(\.tp-app\.ui3\) body \{ background: #fbf9f4; \}/.test(shellCss));
+  const shellSrc = read("app/post/ui3/Shell.tsx");
+  check("the brand is light only: the page is always marked light, whatever the device prefers (Shell.tsx useUi3Light)", typeof ShellMod.useUi3Light === "function" && /el\.setAttribute\("data-theme", "light"\)/.test(shellSrc) && /useUi3Light\(\);/.test(read("app/post/ui3/Frame.tsx")) && !("themeChoice" in ShellMod) && !("useUi3Theme" in ShellMod));
+  check("no Theme control, in the gear's menu or under More on a phone", !/aria-label="Theme"/.test(shellSrc) && !/\{theme && setTheme && \(/.test(shellSrc));
+  check("the page edge stays paper and the design keeps no dark theme", /html:has\(\.tp-app\.ui3\) body \{ background: #fbf9f4; \}/.test(shellCss) && !/data-theme="dark"|prefers-color-scheme: dark/.test(read("app/post/ui3/ui3.css") + shellCss));
 
   /* ---------- 5. tokens and fonts ---------- */
   const appSkin = read("app/post/ui3/skin.css");
@@ -326,14 +297,25 @@ async function main() {
   const underSkin = (one: string) => /\.ui3(\.ui3)?\[data-skin="merlin"\]|^html\[data-skin="merlin"\]/.test(one);
   const strayApp = appSel.filter((s) => parts(s).some((one) => !underSkin(one)));
   check("every rule of the app's skin.css is under data-skin=\"merlin\" (off: nothing matches)", appSel.length > 5 && strayApp.length === 0, strayApp);
-  // The older stylesheets' literal old-palette colours (scripts/make-skin-legacy.mts): current, and every rule under html[data-skin].
-  const legacy = read("app/post/ui3/skin-legacy.css");
-  const { build: buildLegacy } = await import("./make-skin-legacy.mts");
-  check("skin-legacy.css is current with the stylesheets (run scripts/make-skin-legacy.mts)", buildLegacy() === legacy);
-  const legSel = selectors(legacy);
-  const strayLeg = legSel.filter((s) => parts(s).some((one) => !/^html\[data-skin="merlin"\] /.test(one)));
-  check("every rule of skin-legacy.css is under html[data-skin=\"merlin\"], and it maps the old volt ink and ember", legSel.length > 100 && strayLeg.length === 0 && !/#0b6b45|#ff5a1f|#073f2f/i.test(legacy.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\[[^\]]*\]/g, "")), strayLeg.slice(0, 5));
-  check("skin-legacy.css loads before skin.css (skin.css wins a tie) and on the signing pages", /import "\.\/skin-legacy\.css";\nimport "\.\/skin\.css";/.test(read("app/post/ui3/fonts.ts")) && /skin-legacy\.css/.test(read("app/legal/brand.ts")));
+  // The older stylesheets carry the brand's colours themselves (skin-legacy.css, which restated them under the switch, is gone).
+  check("skin-legacy.css and its generator are gone, and nothing imports them", (() => { try { read("app/post/ui3/skin-legacy.css"); return false; } catch { return true; } })() && (() => { try { read("scripts/make-skin-legacy.mts"); return false; } catch { return true; } })() && !/skin-legacy/.test(read("app/post/ui3/fonts.ts") + read("app/legal/brand.ts")));
+  {
+    const { readdirSync, statSync } = await import("node:fs");
+    const walk = (d: string, out: string[] = []): string[] => { for (const n of readdirSync(path.join(root, d))) { const p = `${d}/${n}`; if (statSync(path.join(root, p)).isDirectory()) walk(p, out); else if (p.endsWith(".css")) out.push(p); } return out; };
+    // The first palette's working colours (old pine, volt ink, ember, the warm cream ground), outside the landing page,
+    // the Fractions pictures, the member's own quote and the older tokens globals.css still maps under data-skin.
+    const OLD = /#(073f2f|0b6b45|ff5a1f|b23a0a|f7f3ec|103e32|7856b5)\b/i;
+    const keep = /^app\/(landing\/|ui\/fractions\/|post\/proposals3\/quote\/|globals\.css$)/;
+    const stray: string[] = [];
+    for (const f of walk("app").filter((f) => !keep.test(f))) {
+      const css = read(f).replace(/\/\*[\s\S]*?\*\//g, "");
+      // dark-theme rules and the member's own document keep their own colours
+      const light = css.replace(/@media \(prefers-color-scheme: dark\)\s*\{[\s\S]*?\}\s*\}/g, "").split("}").filter((r) => !/data-theme="dark"|\.pe-canvas|\[data-own-doc\]|\[data-third-party\]|:root:not\(\[data-theme/.test(r));
+      for (const r of light) if (OLD.test(r)) stray.push(`${f}: ${r.trim().slice(0, 80)}`);
+    }
+    check("the app's stylesheets carry no colour of the first palette (old pine, volt ink, ember, cream, amethyst)", stray.length === 0, stray.slice(0, 6));
+  }
+  check("the old faces are gone from the app, signing and proposal pages: no Fraunces or Geist", !/fraunces|geist/i.test(["app/post/ui3/ui3.css", "app/post/ui3/fonts.ts", "app/sign/client3.css", "app/sign/page3.css", "app/sign/Client3.tsx", "app/post/proposals3/Proposals3.tsx", "app/post/proposals3/quote/quote.css"].map(read).join("\n")));
   const landSel = selectors(landSkin);
   const strayLand = landSel.filter((s) => parts(s).some((one) => !/^(\.mk\b|\.mk-|:is\(\.mk-)/.test(one)));
   check("every rule of the landing's skin.css is its own (.mk or mk- classes)", landSel.length > 20 && strayLand.length === 0, strayLand);
@@ -369,9 +351,9 @@ async function main() {
   check("the pieces: Crystal Ball, Network and Fractionals headers, Home's next move, Network's empty state", ["titleBall", "titleCamp", "community", "signpost", "bridgeCamps"].every((k) => SA.SKIN_ART_NAMES.includes(k)) && SA.SKIN_ART_NAMES.length === 5);
   check("no header art on Home, Warm Paths, Pipeline or the other pages", ["titleHome", "titleSign", "pipeline", "titleSpy", "evidence", "proposals", "contracts"].every((k) => SA.skinArt(k) === ""));
   const offArt = renderToStaticMarkup(React.createElement(IL.Art, { name: "titleHome" }));
-  check("switch off: Art draws exactly the old scene", offArt.includes(IL.MI.titleHome()) && !offArt.includes("u3-gart"));
+  check("outside the app (set-up, server pages: no SkinArtCtx), Art draws the scene in the brand's tones", offArt.includes(IL.MI.titleHome()) && !offArt.includes("u3-gart"));
   const onArt = renderToStaticMarkup(React.createElement(SA.SkinArtCtx.Provider, { value: true }, React.createElement(IL.Art, { name: "titleBall" }), React.createElement(WA.WArt, { name: "community" }), React.createElement(IL.Art, { name: "titleHome" })));
-  check("switch on: the crops of the garden, and nothing where the brand draws nothing", (onArt.match(/u3-[gh]art /g) ?? []).length === 2 && !onArt.includes(IL.MI.titleHome()) && !onArt.includes(IL.MI.titleBall()));
+  check("inside the app: the crops of the garden, and nothing where the brand draws nothing", (onArt.match(/u3-[gh]art /g) ?? []).length === 2 && !onArt.includes(IL.MI.titleHome()) && !onArt.includes(IL.MI.titleBall()));
   const allArt = SA.SKIN_ART_NAMES.map((k) => SA.skinArt(k)).join("");
   check("the pieces: no words baked in, lime only for the you dot, people only as illustrations", !/<text|data:image\/(png|jpe?g)/.test(allArt) && (allArt.match(/#C9F24D/g) ?? []).length === (allArt.match(/r="8" fill="#C9F24D"/g) ?? []).length && (allArt.match(/<image /g) ?? []).every(() => true) && !/\.(png|jpe?g)"/.test(allArt));
   const garden = read("public/brand/skin/garden/garden-paper.svg");
@@ -401,12 +383,12 @@ async function main() {
   const bcss = read("app/post/ball.css");
   check("Merlin's crystal ball: one drawing, decorative, its gold path and stars moving in CSS only and still for reduced motion", /aria-hidden="true"/.test(ball) && /class="cb-path"/.test(ball) && (ball.match(/class="cb-star"/g) ?? []).length === 4 && /@keyframes cb-draw/.test(bcss) && /@keyframes cb-blink/.test(bcss) && /prefers-reduced-motion: reduce\) \{\s*\.cb-ball :is\(\.cb-draw, \.cb-star\) \{\s*animation: none;/.test(bcss));
   check("a load past its patience is where the ball shows: never the everyday wait", /slow \? \(\s*<>\s*<BallArt/.test(read("app/post/states.tsx")) && !/BallArt/.test(read("app/post/bones.tsx")));
-  check("the art system is on for the brand (owner's pick), switched by Me.skin in the new design", SA.SKIN_NEW_ART === true && /value=\{ui3 && !!me\.skin && SKIN_NEW_ART\}/.test(read("app/post/TradingPost.tsx")));
+  check("the art system is on in the app's design (owner's pick), with no switch", SA.SKIN_NEW_ART === true && /value=\{ui3 && SKIN_NEW_ART\}/.test(read("app/post/TradingPost.tsx")));
   // The older pieces stay hidden by default (the terraces) and with ?art=none; the compared treatments behind ?art= only.
   const noArt = 'html:is(:not([data-art]), [data-art="none"]) .ui3[data-skin="merlin"]';
   check("by default and with ?art=none no older art: header art, Home's card art, Warm Paths' picture and Network's tree are hidden", [".m-band-art { display: none !important; }", ".u3p .nextmove .nm-art { display: none; }", ".u3p .wp-g-art { display: none; }", ".nw-empty-art:has(.u3-gart-tree) { display: none; }"].every((r) => skcss.includes(`${noArt} ${r}`)));
   check("by default and with ?art=none Warm Paths' empty state tells its story as chips: You, Mutual contact, Introduction", skcss.includes(`${noArt} .u3p .wp-g-steps { display: flex;`) && /<ol className="wp-g-steps"[\s\S]*>You<[\s\S]*>Mutual contact<[\s\S]*>Introduction</.test(read("app/post/ui3/Warm.tsx")));
-  check("the compared treatments stay behind ?art= in this browser only (none, a to e, p1 to p3)", JSON.stringify(SA.ART_VARIANTS) === JSON.stringify(["none", "a", "b", "c", "d", "e", "p1", "p2", "p3"]) && /\{ui3 && me\.skin \? <ArtVariantFlag \/> : null\}/.test(read("app/post/TradingPost.tsx")) && ["p1", "p2", "p3"].every((k) => skcss.includes(`html[data-art="${k}"]`)));
+  check("the compared treatments stay behind ?art= in this browser only (none, a to e, p1 to p3)", JSON.stringify(SA.ART_VARIANTS) === JSON.stringify(["none", "a", "b", "c", "d", "e", "p1", "p2", "p3"]) && /\{ui3 \? <ArtVariantFlag \/> : null\}/.test(read("app/post/TradingPost.tsx")) && ["p1", "p2", "p3"].every((k) => skcss.includes(`html[data-art="${k}"]`)));
 
   /* ---------- 9b. "03 · Terraces in daylight", the default decoration (owner's Figma pick) ---------- */
   const TR = await import("../app/post/ui3/terrace");
@@ -426,7 +408,7 @@ async function main() {
   const listHeads = bandOf(true, React.createElement(P3.Band, { title: "Crystal Ball", lede: "A line.", terrace: lit })) + bandOf(true, React.createElement(WP.Band, { title: "Pipeline", sub: "A line.", terrace: unlit }));
   check("terraces: never on a list page's head (one line, the list starts on the first screen)", !/m-terrace/.test(listHeads) && (listHeads.match(/class="lt-title"/g) ?? []).length === 2, listHeads.slice(0, 300));
   check("terraces: the band renders in both page headers with the brand on, aria-hidden, inline SVG only", /<span class="m-terrace" aria-hidden="true"/.test(onB) && /<span class="m-terrace" aria-hidden="true"/.test(onW) && /<svg class="m-terrace-arches"/.test(onB) && !/<img|<image|url\(|\.png|\.webp|<animate|<text/.test(onB + onW));
-  check("terraces: switch off (no Me.skin), no band and the header as before", !/m-terrace/.test(offB + offW) && /<h1 class="m-display m-h1">Crystal Ball<\/h1>/.test(offB) && /<header class="m-band"><h1/.test(offB));
+  check("terraces: no switch, the band draws wherever a page asks for it", /<span class="m-terrace" aria-hidden="true"/.test(offB) && /<span class="m-terrace" aria-hidden="true"/.test(offW) && /<h1 class="m-display m-h1">Crystal Ball<\/h1>/.test(offB));
   const gold = (h: string) => (h.match(/#f8d584/gi) ?? []).length;
   check("terraces: lit means exactly one door in gold-light, unlit none; 4 arches and 3 as asked", gold(onB) === 1 && gold(onW) === 0 && (onB.match(/class="m-terrace-arch( lit)?"/g) ?? []).length === 4 && (onW.match(/class="m-terrace-arch"/g) ?? []).length === 3 && /m-terrace-arch lit/.test(onB) && !/ lit"/.test(onW));
   check("terraces: the brand's colours only (the quiet band, line, paper, gold-light), flat planes, no outlines or gradients", [onB, onW].every((h) => (h.match(/#[0-9a-f]{6}/gi) ?? []).every((x) => ["#ecefed", "#dde2df", "#fbf9f4", "#f8d584"].includes(x.toLowerCase()))) && !/Gradient|stroke="#0b1d18"/.test(onB + onW) && TR.T_BAND === "#ecefed" && TR.T_GOLD_LIGHT === "#f8d584");
@@ -443,7 +425,7 @@ async function main() {
   check("terraces: the words keep clear of the arches; on phones the band grows and the arches sit below the words; no sideways scroll", skcss.includes(`${terr} .m-terraced > :not(.m-terrace) { position: relative; z-index: 1; max-width: min(720px, calc(100% - var(--t-w) - 62px)); }`) && /@media \(max-width: 760px\) \{[^@]*\.m-band > \.m-terraced \{ gap: 6px; padding-bottom: 56px; \}[^@]*\.m-terraced > :not\(\.m-terrace\) \{ max-width: 100%; \}[^@]*\.m-terrace-arches \{ right: -16px; width: calc\(var\(--t-w\) \* 40 \/ 96\); height: 40px; \}/.test(skcss) && skcss.includes(`${terr} .tp-main-page.u3p:has(.m-terrace) { overflow-x: clip; }`));
   // Owner, 2026-12-11: Warm Paths' empty state draws Merlin's crystal ball (app/post/ball.tsx) where the terraces' door was.
   const steps = renderToStaticMarkup(React.createElement(TR.TerraceSteps));
-  check("the empty states: Warm Paths' crystal ball, Pipeline's small steps (never lit); aria-hidden", gold(steps) === 0 && /aria-hidden="true"/.test(steps) && /<BallArt size=\{160\} \/>/.test(warmSrc) && !/TerraceDoor/.test(warmSrc) && /className="wp-g-door wp-g-ball" aria-hidden="true"/.test(warmSrc) && /<TerraceSteps \/>/.test(pp) && /\{skin && \(\s*<span className="pl3-first-art" aria-hidden="true">/.test(pp) && skcss.includes(`${terr} .u3p .wp-g-door { display: block;`) && /pl3-first-art \{ display: block;/.test(skcss));
+  check("the empty states: Warm Paths' crystal ball, Pipeline's small steps (never lit); aria-hidden", gold(steps) === 0 && /aria-hidden="true"/.test(steps) && /<BallArt size=\{160\} \/>/.test(warmSrc) && !/TerraceDoor/.test(warmSrc) && /className="wp-g-door wp-g-ball" aria-hidden="true"/.test(warmSrc) && /<TerraceSteps \/>/.test(pp) && /<span className="pl3-first-art" aria-hidden="true">/.test(pp) && skcss.includes(`${terr} .u3p .wp-g-door { display: block;`) && /pl3-first-art \{ display: block;/.test(skcss));
   check("terraces: empty-state art under 220px tall (Figma principles), no motion", skcss.includes(`${terr} .u3p .wp-g-door.wp-g-ball { width: 160px; }`) && /viewBox="0 0 96 64"/.test(steps) && !/@keyframes|animation/.test(skcss.slice(skcss.indexOf("03 · Terraces in daylight"))));
   // Getting started's step 3 on Home (both looks): "Map your warm paths", straight to the contact import.
   const GS = await import("../app/post/getStarted");
@@ -490,7 +472,7 @@ async function main() {
   // Rendered as story.html's block.
   win("/");
   showPlans({ closeHidden: true, soon: [] });
-  const bh = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({ skin: true, bench: pb }), onSignedIn: () => {} })));
+  const bh = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({ bench: pb }), onSignedIn: () => {} })));
   delete (globalThis as Record<string, unknown>).window;
   delete (globalThis as Record<string, unknown>).localStorage;
   check("the live benchmark block reads as built, with one short line under it (owner, 2026-12-02)", bh.includes("Live benchmark") && bh.includes("Shared by members, November 2026") && bh.includes("Fractional sales leader") && bh.includes("Based on 76 fractionals") && bh.includes("Median $7,500") && bh.includes("$4,000") && bh.includes("$12,000") && bh.includes(SkinLandingMod.BENCH_LINE), bh.slice(bh.indexOf("Live benchmark"), bh.indexOf("Live benchmark") + 700));
@@ -502,11 +484,11 @@ async function main() {
   check("no spread: no band and no \"$X to $X\", the median alone", !/mk-bench-band/.test(fh) && !/\$12,000 to \$12,000/.test(text(fh)) && text(fh).includes("Median $12,000") && !text(fh).includes("Most fractional"), text(fh));
   const pref = T.publicBenchFrom({ ...B, rows: [row("Ops", "All", stat(90, 9000, 9000, 9000), stat(1)), ...B.rows] } as never, "2026-11-15T00:00:00.000Z");
   check("a cohort with a spread is preferred over a bigger one with none", pref?.function === "Sales");
-  const nb = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({ skin: true }), onSignedIn: () => {} })));
+  const nb = text(renderToStaticMarkup(React.createElement(SkinLanding, { view: view({}), onSignedIn: () => {} })));
   check("no benchmark when no function reaches the floor (how membership works shows instead)", !nb.includes("Live benchmark") && nb.includes("functions covered") && !nb.includes("companies on file"));
   showPlans({ closeHidden: false, soon: [] });
   const routeSrc = read("app/api/table/route.ts");
-  check("the signed-out view carries the benchmark only with the switch on (on or optin)", /skinMode\(\) !== "off" \? await publicBenchLive\(\) : \{\}/.test(routeSrc));
+  check("the signed-out view always carries the benchmark (no switch)", /\.\.\.\(await publicBenchLive\(\)\)/.test(routeSrc) && !/skinMode/.test(routeSrc));
 }
 
 /** In the page: the contrast of an element's text against the first opaque ground behind it (WCAG 2). */
@@ -670,19 +652,20 @@ main()
   })
   .then(async () => {
     if (BASE) {
-      // Against a server started with RN_SKIN=1 (scripts/test-all.sh): the page's cookie and the signed-out view.
+      // Against a running server (scripts/test-all.sh): no brand cookie, no switch in the signed-out view, the brand on <html>.
       globalThis.fetch = realFetch;
       try {
         const page = await fetch(`${BASE}/`, { redirect: "manual" });
-        check("server (RN_SKIN=1): the page sets the cookie", /rn_skin=1/.test(page.headers.get("set-cookie") ?? ""), page.headers.get("set-cookie"));
+        check("server: the page sets no brand cookie (there is no switch)", !/rn_skin=1/.test(page.headers.get("set-cookie") ?? ""), page.headers.get("set-cookie"));
         const beta = await fetch(`${BASE}/beta`, { redirect: "manual" });
-        check("server: the beta link answers and sets it too", beta.status === 200 && /rn_skin=1/.test(beta.headers.get("set-cookie") ?? ""));
+        check("server: the beta link answers, with no brand cookie either", beta.status === 200 && !/rn_skin=1/.test(beta.headers.get("set-cookie") ?? ""));
         const v = (await (await fetch(`${BASE}/api/table`)).json()) as { live?: { skin?: boolean } };
-        check("server: the signed-out view says live.skin", v.live?.skin === true, v.live);
+        check("server: the signed-out view carries no switch", v.live !== undefined && !("skin" in (v.live ?? {})), v.live);
         // Phase 2: the page's HTML itself carries the landing page's words (view-source, crawlers, link previews).
         {
           const html = await (await fetch(`${BASE}/`)).text();
           const words = text(html);
+          check("server: the page's <html> carries the brand from the first byte", /<html lang="en" data-skin="merlin" data-brand="merlin"/.test(html), html.slice(0, 200));
           const want = ["The fractional world. Connected.", "Know who is likely to hire", "See who is about to hire.", "Know what the seat pays before you price it.", "Start free and upgrade when it pays for itself.", "What members ask first.", "Find your way in.", "Merlin by Revenue Nomad", "Remove my name"];
           check("server: the HTML has the hero, the chapters, rates, plans, questions and footer", want.every((w) => words.includes(w)), want.filter((w) => !words.includes(w)));
           check("server: the plans' cards are in the HTML", /data-plan="free"/.test(html) && /data-plan="pro"/.test(html));

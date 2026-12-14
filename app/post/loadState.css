@@ -23,7 +23,7 @@
   font-size: var(--m-fs-16);
   line-height: 24px;
   font-weight: 700;
-  color: var(--m-ink, var(--ink, #2a2218));
+  color: var(--m-ink, var(--ink, #0b1d18));
 }
 .ld-line {
   display: block;

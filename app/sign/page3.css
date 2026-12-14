@@ -4,7 +4,7 @@
  * Looks: paper, the client's colour, dark, or the member's picture; narrow, normal or wide; three spacings.
  * Layouts: text, title, timeline (an accordion), the operator's bio, a three-column grid, success stories.
  */
-.pe-canvas { --m-f-display: "Fraunces Variable", "Fraunces", "Iowan Old Style", Georgia, serif; --m-f-text: "Geist Variable", "Geist", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+.pe-canvas { --m-f-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif; --m-f-text: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
 .pe-dates { margin: 14px 0 0; font-size: 13.5px; opacity: .7; }
 .pe-canvas { --c-cover: #103e32; --c-on-cover: #f7f3ec; --c-accent: #103e32; --c-on-accent: #f7f3ec; --c-ink: #15211b; --c-paper: #fbf8f2; background: var(--c-paper); color: #2f3a34; font: 400 17px/1.6 var(--m-f-text); min-height: 100%; }
 .pe-block { position: relative; padding: 76px 24px; background: var(--c-paper); background-size: cover; background-position: center; }
@@ -13,9 +13,9 @@
 .w-narrow > .pe-in { max-width: 560px; } .w-wide > .pe-in { max-width: 1040px; }
 .pe-label { margin: 0 0 22px; font: 400 clamp(20px, 3.4vw, 27px)/1.2 var(--m-f-display); letter-spacing: -.01em; color: var(--c-ink); }
 .pe-h, .pe-canvas h3 { font-family: var(--m-f-display); letter-spacing: -.02em; margin: 0; text-wrap: balance; }
-.pe-h { font-weight: 300; font-size: clamp(34px, 6.6vw, 56px); line-height: 1.1; color: var(--c-accent); margin-bottom: 26px; }
+.pe-h { font-weight: 800; font-size: clamp(34px, 6.6vw, 56px); line-height: 1.1; color: var(--c-accent); margin-bottom: 26px; }
 .pe-body { font-size: 17px; } .pe-body p, .pe-lead p { margin: 0 0 14px; } .pe-body ul, .pe-lead ul { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 6px; }
-.pe-body h3, .pe-lead h3 { font-weight: 400; font-size: 26px; line-height: 1.2; color: var(--c-ink); margin: 26px 0 12px; }
+.pe-body h3, .pe-lead h3 { font-weight: 700; font-size: 26px; line-height: 1.2; color: var(--c-ink); margin: 26px 0 12px; }
 .pe-body a, .pe-lead a { color: var(--c-accent); text-underline-offset: 3px; }
 .pe-lead { margin-bottom: 26px; }
 .pe-body ul, .pe-lead ul { list-style: disc outside; } .pe-body li, .pe-lead li { display: list-item; }
@@ -52,7 +52,7 @@
 .pe-bio-row h3 { margin: 0; opacity: .85; }
 .pe-stories { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
 .pe-stories article { padding: 22px; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 6px; background: color-mix(in srgb, currentColor 3%, transparent); }
-.pe-stories h3 { font-weight: 400; font-size: 22px; line-height: 1.2; color: var(--c-ink); margin: 0 0 10px; } .pe-stories p { margin: 0 0 10px; font-size: 15.5px; }
+.pe-stories h3 { font-weight: 700; font-size: 22px; line-height: 1.2; color: var(--c-ink); margin: 0 0 10px; } .pe-stories p { margin: 0 0 10px; font-size: 15.5px; }
 .pe-story-who { font: 600 12px/1 var(--m-f-text) !important; letter-spacing: .12em; text-transform: uppercase; color: var(--c-accent); }
 .pe-stories ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; } .pe-stories li { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); padding-top: 6px; }
 .pe-quotes { margin-top: 26px; display: grid; gap: 14px; } .pe-quotes blockquote { margin: 0; padding-left: 18px; border-left: 3px solid var(--c-accent); font: 400 20px/1.4 var(--m-f-display); }

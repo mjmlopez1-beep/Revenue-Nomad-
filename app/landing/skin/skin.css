@@ -1,5 +1,5 @@
 /*
- * The landing page in the "A familiar way in" brand (RN_SKIN, SkinLanding.tsx), from the owner's
+ * The landing page in the "A familiar way in" brand (SkinLanding.tsx), from the owner's
  * story page and the brand guidelines (Figma BG13 palette, BG17 type, BG23 components, BG24 themes).
  * Everything is under .mk, so nothing here reaches any other page. The shared join form, sign-in
  * dialog, Works with line and questions keep their own layout (landing.css, worksWith.css,

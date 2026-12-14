@@ -4,7 +4,7 @@
  *
  *   npm run build && CRIT_PORT=4870 npx tsx scripts/test-critical.mts      exits 1 on any failure
  *
- * A server of its own (next start on CRIT_PORT, the new look: RN_UI3=on, RN_SKIN=1), on a made-up seed in a
+ * A server of its own (next start on CRIT_PORT, the new look: RN_UI3=on), on a made-up seed in a
  * temporary folder, with billing live against a fake Stripe, Google against a fake Google, and Clay against a fake
  * Clay, all on 127.0.0.1 (the shapes scripts/test-stripe-e2e.mts, test-journey.mjs and test-clay.mts use). Nothing
  * leaves the machine. Each path must pass with no 5xx from any request and, in the browser, no console error.
@@ -319,7 +319,6 @@ Object.assign(env, {
   RN_ID_SECRET: "crit-id-secret-made-up",
   RN_SCHEDULER: "0",
   RN_DIGEST: "0",
-  RN_SKIN: "1",
   RN_UI3: "on",
   RN_BILLING: "1",
   STRIPE_SECRET_KEY: STRIPE_KEY,

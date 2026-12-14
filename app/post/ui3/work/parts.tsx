@@ -16,7 +16,6 @@
  * Nothing here holds data: each page reads and acts through the app's own APIs.
  */
 import { TerraceHead, Wait, avFs, type TerraceOpt } from "../parts";
-import { useSkinArt } from "../skinArt";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CompanyLogo } from "../../../ui/shared";
 import { menuKeys, useLayer } from "../../ui";

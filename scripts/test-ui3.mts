@@ -214,7 +214,9 @@ async function main() {
   for (const [cls, prop] of [["nw-list", "background: transparent"], ["nw-row", "margin-top: 0"], ["nw-co", "padding: 0"], ["wp-bar", "border-bottom: 0"]] as const)
     check(`.${cls} (also the current look's) is reset in the new design`, new RegExp(`\\.u3p \\.${cls} \\{[^}]*${prop}`).test(css));
   const pkg = read("package.json");
-  check("the fonts are bundled, no Google Fonts link", /@fontsource-variable\/fraunces/.test(pkg) && /@fontsource-variable\/geist"/.test(pkg) && !/fonts\.googleapis/.test(css + shell + read("app/post/ui3/fonts.ts")));
+  const fonts = read("app/post/ui3/fonts.ts");
+  check("the brand's fonts are bundled (Plus Jakarta Sans, Young Serif for the wordmark), no Google Fonts link", /@fontsource-variable\/plus-jakarta-sans"/.test(pkg) && /@fontsource\/young-serif"/.test(pkg) && /plus-jakarta-sans\/wght\.css/.test(fonts) && /young-serif\/400\.css/.test(fonts) && !/fonts\.googleapis/.test(css + shell + fonts));
+  check("the old faces are gone: no Fraunces or Geist loaded or named in the design", !/fraunces|geist/i.test(css + fonts));
 
   /* ---------- the fit, split in two: criteria of the ideal client on file, and the buying signals apart ---------- */
   const { deriveAll } = await import("../app/post/model");

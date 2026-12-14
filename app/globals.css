@@ -1430,12 +1430,10 @@ body:has(.m-tabbar) .toasts {
 }
 .fd-tile, .wp-tile, .pz-ini, .ct-tile, .nw-ini, .ms2-tile { position: relative; overflow: hidden; }
 
-/* ---------- the brand everywhere (RN_SKIN, lib/skin.ts) ----------
- * html[data-skin="merlin"] is set before the first paint from the rn_skin cookie (app/layout.tsx, set by middleware.ts on
- * every page while the brand is on) and by the app for a member who has it (TradingPost). Under it the older pages, what
- * is drawn outside the new design's root (sheets, the person card, toasts) and the public pages take the brand's type,
- * colours and buttons (app/post/ui3/skin.css, app/landing/skin/skin.css), so no page mixes two looks or two button
- * systems. Off: nothing here matches, and today's look is unchanged.
+/* ---------- the brand everywhere (docs/brand.md) ----------
+ * html[data-skin="merlin"] is on every page (app/layout.tsx draws it on <html>). Under it the older pages, what is drawn
+ * outside the design's root (sheets, the person card, toasts) and the public pages take the brand's type, colours and
+ * buttons (app/post/ui3/skin.css, app/landing/skin/skin.css), so no page mixes two looks or two button systems.
  *
  * Type: Plus Jakarta Sans for the interface, headings, labels and figures. Colour: pine becomes the evergreen,
  * volt (earning) the lime, the mint tint the evergreen wash. Buttons: one primary (lime, evergreen words: .btn-pine,
@@ -1581,17 +1579,6 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
 .ui3 {
   --earn-paper: var(--m-panel);
   --earn-ink: var(--m-ink);
-}
-/* The new design's dark theme (the brand's skin is light only): a mint coin and wash on the dark panel. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .ui3:not([data-skin="merlin"]) {
-    --earn: #8fdcb9;
-    --earn-ink: #eef0ea;
-  }
-}
-:root[data-theme="dark"] .ui3:not([data-skin="merlin"]) {
-  --earn: #8fdcb9;
-  --earn-ink: #eef0ea;
 }
 :is(.m-give, .hn-earn, .ppl-earn, .pb-earn) {
   display: inline-flex;
@@ -1796,3 +1783,144 @@ html[data-skin="merlin"] .btn.btn-ghost:hover {
 .av > .av-img { object-fit: cover; }
 .av.av-logo > .av-img { object-fit: contain; background: #fff; padding: 16%; box-sizing: border-box; }
 .av.av-logo::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(11, 29, 24, 0.12); }
+
+/* SVG icons that carry a colour of the first palette as an attribute (stroke="#0B6B45"): the brand's colour instead
+ * (html:root: as strong as the brand layer it came from). An attribute loses to any rule. */
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#073f2f" i] { stroke: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#073f2f" i] { fill: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#0e5640" i] { stroke: #183329; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#0e5640" i] { fill: #183329; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#103e32" i] { stroke: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#103e32" i] { fill: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#155240" i] { stroke: #183329; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#155240" i] { fill: #183329; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#2f7a5f" i] { stroke: #3f6b5a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#2f7a5f" i] { fill: #3f6b5a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#0b6b45" i] { stroke: #3f6b5a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#0b6b45" i] { fill: #3f6b5a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#14a069" i] { stroke: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#14a069" i] { fill: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#e8fbf2" i] { stroke: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#e8fbf2" i] { fill: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#d9fbea" i] { stroke: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#d9fbea" i] { fill: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#e8f3ee" i] { stroke: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#e8f3ee" i] { fill: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#b9d9ca" i] { stroke: #b9c7bf; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#b9d9ca" i] { fill: #b9c7bf; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#ff5a1f" i] { stroke: #f2b63a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#ff5a1f" i] { fill: #f2b63a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#b23a0a" i] { stroke: #b3261e; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#b23a0a" i] { fill: #b3261e; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#fff4ef" i] { stroke: #fcebe9; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#fff4ef" i] { fill: #fcebe9; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#0a1a13" i] { stroke: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#0a1a13" i] { fill: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#15211b" i] { stroke: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#15211b" i] { fill: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#28322d" i] { stroke: #26352f; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#28322d" i] { fill: #26352f; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#5b6661" i] { stroke: #5b6a64; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#5b6661" i] { fill: #5b6a64; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#68716c" i] { stroke: #5b6a64; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#68716c" i] { fill: #5b6a64; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#e2e6e3" i] { stroke: #dde2df; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#e2e6e3" i] { fill: #dde2df; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#cdd4d0" i] { stroke: #86938d; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#cdd4d0" i] { fill: #86938d; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#f3f5f4" i] { stroke: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#f3f5f4" i] { fill: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#f1f3f2" i] { stroke: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#f1f3f2" i] { fill: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#eef1ef" i] { stroke: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#eef1ef" i] { fill: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#f6f8f7" i] { stroke: #f5f7f6; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#f6f8f7" i] { fill: #f5f7f6; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#fafaf7" i] { stroke: #fbf9f4; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#fafaf7" i] { fill: #fbf9f4; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#f7f3ec" i] { stroke: #fbf9f4; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#f7f3ec" i] { fill: #fbf9f4; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#808a85" i] { stroke: #86938d; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#808a85" i] { fill: #86938d; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#f7f8f7" i] { stroke: #f5f7f6; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#f7f8f7" i] { fill: #f5f7f6; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#fbfcfb" i] { stroke: #ffffff; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#fbfcfb" i] { fill: #ffffff; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#fcfcfb" i] { stroke: #ffffff; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#fcfcfb" i] { fill: #ffffff; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#f1f8f4" i] { stroke: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#f1f8f4" i] { fill: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#f7fbf9" i] { stroke: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#f7fbf9" i] { fill: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#e3e7e5" i] { stroke: #dde2df; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#e3e7e5" i] { fill: #dde2df; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#c9d1cc" i] { stroke: #86938d; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#c9d1cc" i] { fill: #86938d; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#e8eee9" i] { stroke: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#e8eee9" i] { fill: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#9fb5ad" i] { stroke: #93ab9f; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#9fb5ad" i] { fill: #93ab9f; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#ffe7a8" i] { stroke: #fdf3dc; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#ffe7a8" i] { fill: #fdf3dc; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#2a2218" i] { stroke: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#2a2218" i] { fill: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#6b4a0a" i] { stroke: #7a540c; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#6b4a0a" i] { fill: #7a540c; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#b8a888" i] { stroke: #86938d; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#b8a888" i] { fill: #86938d; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#2c8a8a" i] { stroke: #4e7f3f; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#2c8a8a" i] { fill: #4e7f3f; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#7856b5" i] { stroke: #4b5a33; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#7856b5" i] { fill: #4b5a33; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#5b3f94" i] { stroke: #183329; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#5b3f94" i] { fill: #183329; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#3b2768" i] { stroke: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#3b2768" i] { fill: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#f5f0fd" i] { stroke: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#f5f0fd" i] { fill: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#6b4da8" i] { stroke: #2c5346; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#6b4da8" i] { fill: #2c5346; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#7c5db8" i] { stroke: #356255; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#7c5db8" i] { fill: #356255; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#4a3384" i] { stroke: #213f35; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#4a3384" i] { fill: #213f35; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#2b1d4f" i] { stroke: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#2b1d4f" i] { fill: #0b1d18; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#efe6fb" i] { stroke: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#efe6fb" i] { fill: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#b59be6" i] { stroke: #93ab9f; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#b59be6" i] { fill: #93ab9f; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#7ea3ee" i] { stroke: #b9c7bf; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#7ea3ee" i] { fill: #b9c7bf; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#f3e8f5" i] { stroke: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#f3e8f5" i] { fill: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#efe4f7" i] { stroke: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#efe4f7" i] { fill: #ecefed; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#e3e8f7" i] { stroke: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#e3e8f7" i] { fill: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#ddf0f7" i] { stroke: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#ddf0f7" i] { fill: #e7ede8; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#e8effc" i] { stroke: #e9efeb; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#e8effc" i] { fill: #e9efeb; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#e3ecfb" i] { stroke: #e9efeb; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#e3ecfb" i] { fill: #e9efeb; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#e8eefb" i] { stroke: #e9efeb; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#e8eefb" i] { fill: #e9efeb; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#1f53b3" i] { stroke: #3a5449; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#1f53b3" i] { fill: #3a5449; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#23408e" i] { stroke: #3a5449; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#23408e" i] { fill: #3a5449; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#1f4fbf" i] { stroke: #1d6a7a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#1f4fbf" i] { fill: #1d6a7a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#3d6cc7" i] { stroke: #5e7a6e; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#3d6cc7" i] { fill: #5e7a6e; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#c58a2e" i] { stroke: #c98a1e; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#c58a2e" i] { fill: #c98a1e; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#9c6a1c" i] { stroke: #8c7f35; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#9c6a1c" i] { fill: #8c7f35; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#5c6a63" i] { stroke: #5b6a64; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#5c6a63" i] { fill: #5b6a64; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#b76143" i] { stroke: #3f6b5a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#b76143" i] { fill: #3f6b5a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#a5543a" i] { stroke: #3f6b5a; }
+html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#a5543a" i] { fill: #3f6b5a; }

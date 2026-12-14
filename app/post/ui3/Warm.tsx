@@ -23,7 +23,6 @@ import { Failed } from "../states";
 import { cappedCount } from "@/lib/priceWords";
 import { HowThis } from "../HowThis";
 import { CONNECT_WHAT, CONNECT_WHAT_FREE } from "./importModel";
-import { useSkinArt } from "./skinArt";
 import { GoogleFastest, SampleWarmPath } from "./SampleWarm";
 import { BallArt } from "../ball";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -62,7 +61,7 @@ const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPag
 
 let lastCo: string | null = null;
 
-/** Warm Paths' terrace band (RN_SKIN): never lit, the page shows paths, not what Merlin found. */
+/** Warm Paths' terrace band: never lit, the page shows paths, not what Merlin found. */
 const TERRACE = { lit: false, arches: 4 };
 
 /** Warm Paths before any of the member's own contacts are in: an introduction needs someone they know (new-cmo-warm-intro-2). */
@@ -97,8 +96,6 @@ export function Ui3Warm() {
   // A file imported or removed on this page (the Connect your network picker): the ways in changed, so the list is read again.
   const pathsNow = usePaths();
   const pathsV = pathsNow.version;
-  // The brand's art (RN_SKIN): the empty state's arches and crystal ball.
-  const skinArt = useSkinArt();
   // On Free a company the member has a warm path into opens with no credit (owner decision 2026-12-10): said before the work.
   const freePlan = !c.me.openAll && !c.me.proOpens;
   // The ways in arriving for the first time is not a change: counted as one, a full page load read the list twice (PERF-2).
@@ -312,9 +309,8 @@ export function Ui3Warm() {
             {/* Payoff before the work (data audit 2026-12-12): one made-up warm path marked Example, then the fastest real way in. */}
             <SampleWarmPath />
             {google ? <GoogleFastest go={google} /> : null}
-            {skinArt ? (
-            // No warm path yet, and none waiting at a locked company. The brand (RN_SKIN): three painted arches, You, Mutual
-            // contact and Introduction on the gold path (live labels, never baked into the picture), then the one way to start.
+            {/* No warm path yet, and none waiting at a locked company: three painted arches, You, Mutual contact and
+                Introduction on the gold path (live labels, never baked into the picture), then the one way to start. */}
             <section className="m-panel wp-garden" aria-labelledby="wp-g-h" data-grow-map="empty">
               <div className="wp-g-art" aria-hidden="true">
                 <span className="wp-g-lab you">You</span>
@@ -353,26 +349,6 @@ export function Ui3Warm() {
                 </button>
               </div>
             </section>
-          ) : (
-            <section className="m-panel gp-empty" aria-labelledby="wp-e-h" data-grow-map="empty">
-              <div className="empty">
-                <b id="wp-e-h">{pastRoutes.length ? "Your own contacts aren't here yet." : "No warm paths yet: Merlin doesn't know who you know."}</b>
-                <span className="m-sub" data-warm-opens={freePlan ? "" : undefined}>
-                  {freePlan ? CONNECT_WHAT_FREE : CONNECT_WHAT}
-                </span>
-                <div className="nm-acts">
-                  <button type="button" className={`m-btn ${google ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} onClick={connect} data-empty-connect>
-                    <Ic n="plus" />
-                    Connect your network
-                  </button>
-                  <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => setView("all")}>
-                    <span data-every-way={warm.data ? allN : undefined}>{warm.data ? everyWayWords(allN) : "Every way in"}</span>
-                    <Ic n="arrow" />
-                  </button>
-                </div>
-              </div>
-            </section>
-            )}
             </>
           )
         }

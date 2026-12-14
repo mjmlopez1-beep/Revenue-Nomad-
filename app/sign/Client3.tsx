@@ -22,8 +22,7 @@
  * the member's own visits (lib/close/server.ts recordBeacon).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import "@fontsource-variable/fraunces/full.css";
-import "@fontsource-variable/geist/wght.css";
+import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import type { SignerView } from "@/lib/proposals/types";
 import type { Client3 } from "@/lib/proposals/p3/types";
 import { PER, defaultPick, money$, totals, type Money, type MoneyPick } from "@/lib/proposals/p3/money";

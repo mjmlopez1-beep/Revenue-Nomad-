@@ -50,7 +50,7 @@
 .p3-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .p3-seg { display: inline-flex; background: var(--m-bg-2); border-radius: 10px; padding: 3px; }
 .p3-seg button { border: 0; background: none; padding: 0 14px; min-height: 38px; border-radius: 8px; font: 600 var(--m-fs-14)/1 var(--m-f-text); color: var(--m-muted); cursor: pointer; }
-.p3-seg button.on { background: var(--m-panel); color: var(--m-ink); box-shadow: var(--m-sh-1); }
+.p3-seg button.on { background: var(--m-ink); color: var(--m-panel); box-shadow: none; }
 .p3-steps { list-style: none; margin: 0 0 14px; padding: 0; display: flex; gap: 6px 18px; flex-wrap: wrap; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
 .p3-steps li { display: inline-flex; align-items: center; gap: 8px; }
 .p3-steps span { width: 24px; height: 24px; border-radius: 99px; display: inline-grid; place-items: center; background: var(--m-bg-2); font-size: var(--m-fs-12); }
@@ -104,7 +104,7 @@
 .p3-preview { border-radius: var(--m-r-lg); overflow: hidden; box-shadow: var(--m-sh-2); max-width: 900px; margin: 0 auto; }
 .p3-banner { background: var(--m-am-wash); color: var(--m-am-ink); padding: 12px 18px; font-size: var(--m-fs-14); font-weight: 600; }
 .p3-present { position: fixed; inset: 0; z-index: 80; background: #fbf8f2; overflow: auto; }
-.p3-present-bar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 16px; background: rgba(21, 33, 27, .92); color: #f7f3ec; font-size: var(--m-fs-14); }
+.p3-present-bar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 16px; background: rgba(21, 33, 27, .92); color: #fbf9f4; font-size: var(--m-fs-14); }
 .p3-modal { position: fixed; inset: 0; z-index: 90; background: rgba(15, 20, 18, .5); display: grid; place-items: center; padding: 16px; } .p3-modal .p3-card { width: 100%; max-width: 560px; padding: 26px; }
 .p3-link { display: flex; gap: 8px; } .p3-link .p3-input { font: 500 var(--m-fs-14)/1 var(--m-f-text); font-variant-numeric: tabular-nums; }
 
@@ -167,10 +167,10 @@ input.p3-name:hover:not(:disabled) { border-color: var(--m-line-2); } input.p3-n
 /* Controls over a block, at its top left, on hover or focus. */
 .p3-ctl { position: absolute; z-index: 5; left: 10px; top: 10px; display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #fff; border: 1px solid rgba(21, 33, 27, .16); box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .3); opacity: 0; transition: opacity .12s; }
 .c3-slot:hover .p3-ctl, .c3-block:focus-within .p3-ctl, .c3-block.c3-on .p3-ctl { opacity: 1; }
-.p3-ctl button { width: 30px; height: 30px; border: 0; border-radius: 7px; background: none; color: #15211b; font-size: var(--m-fs-16); cursor: pointer; } .p3-ctl button:hover { background: #f2ede4; } .p3-ctl button:disabled { opacity: .3; }
+.p3-ctl button { width: 30px; height: 30px; border: 0; border-radius: 7px; background: none; color: #0b1d18; font-size: var(--m-fs-16); cursor: pointer; } .p3-ctl button:hover { background: #f2ede4; } .p3-ctl button:disabled { opacity: .3; }
 /* The + between two blocks. */
 .p3-plus { position: relative; height: 0; z-index: 6; display: flex; justify-content: center; }
-.p3-plus > button { position: absolute; top: -14px; width: 28px; height: 28px; border-radius: 99px; border: 1px solid rgba(21, 33, 27, .2); background: #fff; color: #15211b; font-size: var(--m-fs-20); line-height: 1; cursor: pointer; opacity: 0; transition: opacity .12s; box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .3); }
+.p3-plus > button { position: absolute; top: -14px; width: 28px; height: 28px; border-radius: 99px; border: 1px solid rgba(21, 33, 27, .2); background: #fff; color: #0b1d18; font-size: var(--m-fs-20); line-height: 1; cursor: pointer; opacity: 0; transition: opacity .12s; box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .3); }
 .c3-slot:hover .p3-plus > button, .p3-plus.open > button, .p3-plus > button:focus-visible { opacity: 1; }
 .p3-plus .p3-menu { top: 18px; left: 50%; transform: translateX(-50%); }
 .p3-stage .c3-block.c3-on { outline: 2px solid var(--m-amethyst); outline-offset: -2px; }

@@ -1,8 +1,7 @@
 /*
  * The public pages (Terms, Privacy, Where your data goes, Remove my name, a claim link, the 404) in the
  * "A familiar way in" brand, so a visitor who taps a footer link on the landing page stays in the same look
- * (owner audit 2026-12-04). Only while the brand is on for this browser: app/layout.tsx marks <html> with
- * data-brand="merlin" from the rn_skin cookie middleware.ts sets (RN_SKIN, lib/skin.ts). Off, nothing here applies.
+ * (owner audit 2026-12-04). app/layout.tsx marks <html> with data-brand="merlin" on every page.
  * The pages keep their layout (claim.css, data.css, legal.css); the brand's tokens, type and wordmark replace the old ones.
  */
 html[data-brand="merlin"] :is(.cl, .nf) {

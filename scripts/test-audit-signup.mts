@@ -65,7 +65,7 @@ Object.assign(process.env, {
   RN_EMAIL_FROM: "Merlin <post@example.com>",
   RN_EMAIL_API_URL: "http://127.0.0.1:9/fake-email",
 });
-for (const k of ["RN_BILLING", "STRIPE_SECRET_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_SKIN", "RN_CLOSE_HIDDEN", "RN_SOON", "RN_EMAIL_REPLY_TO", "RN_ADMIN_EMAILS"]) delete process.env[k];
+for (const k of ["RN_BILLING", "STRIPE_SECRET_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_CLOSE_HIDDEN", "RN_SOON", "RN_EMAIL_REPLY_TO", "RN_ADMIN_EMAILS"]) delete process.env[k];
 
 type Mail = { to: string; subject: string; text: string; html: string };
 const mails: Mail[] = [];

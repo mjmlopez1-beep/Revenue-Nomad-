@@ -17,7 +17,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .ctg:focus-visible {
-  outline: 2px solid #073f2f;
+  outline: 2px solid #0b1d18;
   outline-offset: 2px;
   border-radius: 10px;
 }
@@ -31,7 +31,7 @@
   box-sizing: border-box;
   padding: 3px;
   border-radius: 999px;
-  background: #c9d1cc;
+  background: #86938d;
   display: flex;
   justify-content: flex-start;
   transition: background 0.15s;
@@ -44,7 +44,7 @@
   box-shadow: 0 1px 2px rgba(7, 63, 47, 0.25);
 }
 .ctg.on .ctg-track {
-  background: #073f2f;
+  background: #0b1d18;
   justify-content: flex-end;
 }
 .ctg.pending .ctg-track {

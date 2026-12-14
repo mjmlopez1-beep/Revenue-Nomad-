@@ -63,7 +63,6 @@ const shared: NodeJS.ProcessEnv = {
   RN_ID_SECRET: "qa-data-made-up",
   RN_SCHEDULER: "0",
   RN_DIGEST: "0",
-  RN_SKIN: "1",
   RN_UI3: "on",
   RN_BILLING: "1",
   RN_WORKFLOWS: "1",

@@ -158,7 +158,6 @@ Object.assign(env, {
   RN_ID_SECRET: "sec-id-secret-made-up",
   RN_SCHEDULER: "0",
   RN_DIGEST: "0",
-  RN_SKIN: "1",
   RN_UI3: "on",
   // Contracts on, so a PDF is drawn in the browser (pdf.js and its worker) under the policy.
   RN_CONTRACTS2: "1",
@@ -539,7 +538,7 @@ console.log("\n3. The response headers and the cookies (SEC-3)");
   check("the sign-in cookie is HttpOnly, Secure over https, SameSite=Lax", /; HttpOnly/i.test(set) && /; Secure/i.test(set) && /; SameSite=lax/i.test(set), set.replace(/rn_table=[^;]+/, "rn_table=…"));
   const pg = await fetch(`${BASE}/`, { headers: { cookie: `rn_table=${TOK.m_peer}`, "x-forwarded-proto": "https", "x-forwarded-for": "10.77.1.1" } });
   const flags = pg.headers.getSetCookie?.() ?? [];
-  check("the cookies a script may read name nobody: rn_in=1 and rn_skin=1 only", flags.length > 0 && flags.every((c) => /^(rn_in|rn_skin)=1;/.test(c) && /; Secure/i.test(c) && /; SameSite=lax/i.test(c)), flags);
+  check("the cookies a script may read name nobody: rn_in=1 only (the brand's old rn_skin flag is gone)", flags.length > 0 && flags.every((c) => /^rn_in=1;/.test(c) && /; Secure/i.test(c) && /; SameSite=lax/i.test(c)), flags);
 }
 
 /* =====================================================================================
@@ -686,7 +685,7 @@ console.log("\n5. In Chromium: no policy violation on any kind of page, and the 
     check(`${label}: no Content-Security-Policy violation on any app page`, seen.violations.length === 0, seen.violations.slice(0, 6));
     check(`${label}: no console or page error on any app page`, seen.errors.length === 0, seen.errors.slice(0, 6));
     const jar = await page.evaluate(() => document.cookie);
-    check(`${label}: document.cookie holds no sign-in cookie, only flags that name nobody`, !/rn_table|rn_wait|tok-sec/.test(jar) && jar.split(";").map((x) => x.trim()).filter(Boolean).every((c) => /^(rn_in|rn_skin|rn_as_member)=[01]$/.test(c)), jar);
+    check(`${label}: document.cookie holds no sign-in cookie, only flags that name nobody`, !/rn_table|rn_wait|tok-sec/.test(jar) && jar.split(";").map((x) => x.trim()).filter(Boolean).every((c) => /^(rn_in|rn_as_member)=[01]$/.test(c)), jar);
     const inPage = await page.evaluate((t) => document.documentElement.innerHTML.includes(t) || JSON.stringify({ ...localStorage }).includes(t) || JSON.stringify({ ...sessionStorage }).includes(t), TOK[who]);
     check(`${label}: the sign-in token is nowhere in the page or its storage`, inPage === false);
 

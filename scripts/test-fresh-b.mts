@@ -1,6 +1,6 @@
 /**
  * The fresh-eyes walkthrough's flow findings (docs/fresh-eyes.md, first run 2026-12-05): things a member couldn't do, or that
- * led nowhere. Source checks in process, then, with BASE set (a server with RN_SKIN=1 and RN_UI3=on on the journey's made-up
+ * led nowhere. Source checks in process, then, with BASE set (a server with and RN_UI3=on on the journey's made-up
  * seed and state), the same in Chromium at 1440 and as an iPhone 13:
  *
  *  1. new-cmo-warm-intro-1: the company page's Draft a note opens the note, every time (the Next move and the header's
@@ -265,6 +265,6 @@ async function browser() {
 }
 
 if (BASE) await browser();
-else console.log("SKIP the Chromium checks: set BASE (a server with RN_SKIN=1 RN_UI3=on on the journey's made-up seed and state)");
+else console.log("SKIP the Chromium checks: set BASE (a server with RN_UI3=on on the journey's made-up seed and state)");
 console.log(`${passes} passed, ${failures} failed`);
 if (failures) process.exit(1);

@@ -12,7 +12,6 @@ import { CompanyLogo, initials } from "../../ui/shared";
 import { menuKeys, useLayer } from "../ui";
 import type { CoInfo } from "../model";
 import { Art, type ArtName } from "./illustrations";
-import { useSkinArt } from "./skinArt";
 import { TerraceBand, archesWidth } from "./terrace";
 import { Ic, type IconName } from "./icons";
 import { fitCountWords } from "@/lib/idealClient";
@@ -27,7 +26,7 @@ export type TerraceOpt = { lit: boolean; arches: number };
 
 /**
  * The compact title band: eyebrow, the display heading, a line, and a small scene at the right.
- * `terrace` (the brand's "Terraces in daylight", RN_SKIN only): the eyebrow, heading and line stand on
+ * `terrace` (the brand's "Terraces in daylight"): the eyebrow, heading and line stand on
  * a bone band with arches cut into its lower edge; anything in `extra` sits below it, on the page.
  */
 /**
@@ -40,7 +39,6 @@ export function Band({ eyebrow, ec, title, lede, extra }: { art?: ArtName; eyebr
 
 /** The summary page's (Home's) title band: eyebrow, the greeting, a line, and a small scene at the right. */
 export function SummaryBand({ art, eyebrow, ec, title, lede, extra, tight, terrace }: { art?: ArtName; eyebrow?: ReactNode; ec?: string; title: ReactNode; lede?: ReactNode; extra?: ReactNode; tight?: boolean; terrace?: TerraceOpt }) {
-  const skin = useSkinArt();
   const head = (
     <>
       {eyebrow && <p className={`m-eyebrow${ec ? ` ${ec}` : ""}`}>{eyebrow}</p>}
@@ -51,7 +49,7 @@ export function SummaryBand({ art, eyebrow, ec, title, lede, extra, tight, terra
   return (
     <header className={`m-band${tight ? " tight" : ""}`}>
       {art && <Art name={art} className="m-band-art" />}
-      {terrace && skin ? <TerraceHead t={terrace}>{head}</TerraceHead> : head}
+      {terrace ? <TerraceHead t={terrace}>{head}</TerraceHead> : head}
       {extra}
     </header>
   );

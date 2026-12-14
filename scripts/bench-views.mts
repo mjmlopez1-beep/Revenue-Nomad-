@@ -35,7 +35,7 @@ const coAt = args.indexOf("--companies");
 const N = Math.max(200, Number(coAt >= 0 ? args[coAt + 1] : 7400) || 7400);
 const ADMIN = MADE_UP_ADMIN;
 const made = madeUpSeed(dataDir, path.join(dir, "seed.json"), N);
-Object.assign(process.env, { RN_DATA_DIR: dataDir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: ADMIN, RN_LOGO_LOOKUP: "off", RN_SCHEDULER: "0", RN_DIGEST: "0", RN_SKIN: "1", RN_UI3: "on", RN_STARTER_CREDITS: "25", RN_SLOW: "off" });
+Object.assign(process.env, { RN_DATA_DIR: dataDir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: ADMIN, RN_LOGO_LOOKUP: "off", RN_SCHEDULER: "0", RN_DIGEST: "0", RN_UI3: "on", RN_STARTER_CREDITS: "25", RN_SLOW: "off" });
 for (const k of ["RN_INTEL_SEED_KEY", "RN_BILLING", "RN_SCAN", "RN_RADAR", "RESEND_API_KEY", "ANTHROPIC_API_KEY", "RN_BACKUP_S3_ENDPOINT"]) delete process.env[k];
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 

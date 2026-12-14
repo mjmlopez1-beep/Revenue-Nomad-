@@ -3,11 +3,11 @@
  *
  *   npx tsx scripts/test-public-bar.mts                                   source checks only
  *   BASE=http://localhost:PORT PUBLIC_NEW=<a member not onboarded yet> npx tsx scripts/test-public-bar.mts
- *                                                                         plus Chromium, against a server with RN_SKIN=1
+ *                                                                         plus Chromium, against a running server
  *
  *  1. The public pages in the brand: the footer's pages (Terms, Privacy, Where your data goes, Remove my name, a claim
- *     link) and the 404 carry data-brand="merlin" from the rn_skin cookie, Plus Jakarta type and the "merlin" wordmark,
- *     with the old MERLIN wordmark hidden; with the brand off (no cookie) nothing changes.
+ *     link) and the 404 carry data-brand="merlin" (set on <html> by app/layout.tsx, for everyone), Plus Jakarta type and
+ *     the "merlin" wordmark, with the old MERLIN wordmark hidden.
  *  2. The join form's error on the dark ground reads (contrast 4.5:1 or more); the sign-in dialog shows the brand's
  *     archway and no old Nomad; a clicked link that failed says how to get a new one.
  *  3. On a phone the landing page's header and footer controls hit at 44px tall.
@@ -59,16 +59,11 @@ async function playwright(): Promise<any> {
 async function sourceChecks() {
   console.log("\nSource");
   const skin = await import("../lib/skin");
-  // The head script: marks <html> only when the cookie says the brand is on.
-  const run = (cookie: string) => {
-    const attrs: Record<string, string> = {};
-    new Function("document", skin.BRAND_SCRIPT)({ cookie, documentElement: { setAttribute: (k: string, v: string) => (attrs[k] = v) } });
-    return attrs[skin.BRAND_ATTR] ?? null;
-  };
-  check("the brand script marks <html> with the rn_skin cookie, and only then", run("a=1; rn_skin=1") === "merlin" && run("rn_skin=1") === "merlin" && run("rn_skin=0") === null && run("") === null && run("xrn_skin=1") === null);
-  check("app/layout.tsx runs the brand script in <head>", /BRAND_SCRIPT/.test(src("app/layout.tsx")) && /suppressHydrationWarning/.test(src("app/layout.tsx")));
+  // The brand is the only look: app/layout.tsx marks <html> itself, with no head script and no cookie.
+  const layout = src("app/layout.tsx");
+  check("app/layout.tsx marks <html> with the brand for everyone (data-brand, data-skin), with no head script", skin.BRAND_ATTR === "data-brand" && skin.SKIN_ATTR === "merlin" && /<html lang="en" data-skin=\{SKIN_ATTR\} data-brand=\{SKIN_ATTR\}/.test(layout) && !/BRAND_SCRIPT|SKIN_MARK|<script/.test(layout) && !("BRAND_SCRIPT" in skin));
   const mw = await import("../middleware");
-  check("middleware sets the brand's cookie on the footer's pages too", (["/", "/beta", "/terms", "/privacy", "/data", "/remove", "/claim/:path*"].every((p) => (mw.config.matcher as string[]).includes(p)) || (mw.config.matcher as string[]).some((m) => m === "/((?!api/|_next/|.*\\.).*)")), mw.config.matcher);
+  check("middleware runs on the footer's pages too", (["/", "/beta", "/terms", "/privacy", "/data", "/remove", "/claim/:path*"].every((p) => (mw.config.matcher as string[]).includes(p)) || (mw.config.matcher as string[]).some((m) => m === "/((?!api/|_next/|.*\\.).*)")), mw.config.matcher);
   for (const f of ["app/legal/styles.ts", "app/data/page.tsx", "app/remove/page.tsx", "app/claim/[token]/page.tsx", "app/not-found.tsx"])
     check(`${f} loads the public brand`, /legal\/brand"|"\.\/brand"/.test(src(f)));
   const css = src("app/legal/brand.css");
@@ -81,7 +76,7 @@ async function sourceChecks() {
   check("the profile link's form says its own error (noValidate), not the browser's bubble", /className="as-way-form"[\s\S]{0,200}noValidate/.test(as));
   const c = await import("../app/landing/contact");
   check("a clicked link that failed says how to get a new one", /Get a new one below/.test(c.signInFailText("That link didn't work.", "clicked")));
-  check("the sign-in dialog on the brand's page shows the archway, no Nomad", /brand \? <img className="lp-dialog-arch"/.test(src("app/landing/SignIn.tsx")) && /\n\s+brand\n\s+\/>/.test(src("app/landing/skin/SkinLanding.tsx")));
+  check("the sign-in dialog shows the brand's archway, no Nomad", /<img className="lp-dialog-arch"/.test(src("app/landing/SignIn.tsx")) && !/NomadArt|Doorway/.test(src("app/landing/SignIn.tsx")));
 }
 
 async function browserChecks() {
@@ -115,12 +110,12 @@ async function browserChecks() {
       check("the 404 shows the brand's archway, not the old scene, and leads home", nf.art > 0 && nf.old === 0 && nf.home === "/", nf);
       check("no page errors on the public pages", errs.length === 0, errs);
       await ctx.close();
-      // The brand off for this browser (no cookie, and the cookie can't be set on a 404): today's look.
+      // A fresh browser with no cookies at all: the 404 is in the brand too.
       const off = await br.newContext({ viewport: { width: 1440, height: 900 } });
       const p2 = await off.newPage();
       await p2.goto(`${BASE}/no-such-page`, { waitUntil: "networkidle" });
       // The middleware now covers every page (one matcher), so a 404 takes the brand like the rest; it must still render as a 404.
-      check("a missing page still shows the not-found page", (await p2.evaluate(() => !!document.querySelector(".nf"))));
+      check("a missing page still shows the not-found page, in the brand with no cookie", await p2.evaluate(() => !!document.querySelector(".nf") && document.documentElement.getAttribute("data-brand") === "merlin"));
       await off.close();
     }
 

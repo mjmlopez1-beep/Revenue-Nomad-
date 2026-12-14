@@ -4095,11 +4095,12 @@ button.tp-fs-row:active {
 .tp-seg-b:hover {
   color: var(--ink);
 }
+/* The chosen segment is solid (docs/brand.md: selected = solid), never a white tile on the track. */
 .tp-seg-b.on {
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--ink);
+  color: #ffffff;
   font-weight: 700;
-  box-shadow: 0 0 0 1px var(--line);
+  box-shadow: none;
 }
 .tp-picked .tp-dsec {
   margin-top: 0;

@@ -96,7 +96,7 @@ function madeUpSeed(): { file: string } {
 }
 
 const seedInfo = real ? null : madeUpSeed();
-Object.assign(process.env, { RN_DATA_DIR: dataDir, RN_LOGO_LOOKUP: "off", RN_SCHEDULER: "0", RN_DIGEST: "0", RN_SKIN: "1", RN_UI3: "on", RN_STARTER_CREDITS: "25" });
+Object.assign(process.env, { RN_DATA_DIR: dataDir, RN_LOGO_LOOKUP: "off", RN_SCHEDULER: "0", RN_DIGEST: "0", RN_UI3: "on", RN_STARTER_CREDITS: "25" });
 if (seedInfo) {
   process.env.RN_INTEL_SEED = seedInfo.file;
   delete process.env.RN_INTEL_SEED_KEY;

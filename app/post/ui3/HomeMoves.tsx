@@ -374,7 +374,7 @@ export function FreeToday({ me }: { me: Me }) {
   return (
     <section className="m-panel m-tabbed h-freeplan h-freeday" aria-labelledby="h-freeday">
       <div className="m-panel-b">
-        <p className="m-eyebrow tab gold">You&apos;re on Free</p>
+        <p className="m-eyebrow tab">You&apos;re on Free</p>
         <h2 className="m-h3" id="h-freeday">
           Open to you today
         </h2>

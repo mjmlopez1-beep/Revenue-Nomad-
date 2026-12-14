@@ -1,6 +1,6 @@
 /**
  * "03 · Terraces in daylight" (the owner's pick, Figma v5NPYAWOQeTeZezEfsCfSm, page 1:4): the brand's
- * decoration in the product (RN_SKIN), drawn as flat planes in inline SVG. No outlines, no gradients,
+ * decoration in the product, drawn as flat planes in inline SVG. No outlines, no gradients,
  * no pictures, no motion.
  *
  *   TerraceArches  the arches cut into the lower edge of the quiet band a page header stands on

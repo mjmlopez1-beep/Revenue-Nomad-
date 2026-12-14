@@ -3714,9 +3714,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       <FitWhyCtx.Provider value={fitWhy}>
       <AppCtxProvider value={ctx}>
       <Ui3HeaderCtx.Provider value={ui3Api}>
-      <SkinArtCtx.Provider value={ui3 && !!me.skin && SKIN_NEW_ART}>
-      {ui3 && me.skin ? <ArtVariantFlag /> : null}
-      <div className={`tp-app tp-${layout}${ui2 ? " tp-ui2" : ""}${ui3 ? " ui3" : ""}${emberTaken >= 2 ? " tp-ember-full" : ""}${navSide ? ` tp-navside${navCollapsed ? " tp-nav-folded" : ""}` : " tp-navbar"}${onScreen === "today" ? " tp-on-home" : ""}`} data-skin={ui3 && me.skin ? SKIN_ATTR : undefined}>
+      <SkinArtCtx.Provider value={ui3 && SKIN_NEW_ART}>
+      {ui3 ? <ArtVariantFlag /> : null}
+      <div className={`tp-app tp-${layout}${ui2 ? " tp-ui2" : ""}${ui3 ? " ui3" : ""}${emberTaken >= 2 ? " tp-ember-full" : ""}${navSide ? ` tp-navside${navCollapsed ? " tp-nav-folded" : ""}` : " tp-navbar"}${onScreen === "today" ? " tp-on-home" : ""}`} data-skin={ui3 ? SKIN_ATTR : undefined}>
         {/* The first Tab stop: past the sidebar, to the list or the page. */}
         <a href={page === "table" && !RecordPage && !ui3Page ? "#tp-results" : "#tp-page"} className="tp-skip" onClick={skip}>
           {page === "table" && !RecordPage && !ui3Page ? `Skip to the ${phone ? "list" : "table"}` : "Skip to the page"}

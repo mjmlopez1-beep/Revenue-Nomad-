@@ -3,7 +3,7 @@
 
 /* ---------- signal colors: brand evergreen, lime, gold and moss, plus plum, sky and coral (text 4.5:1 or better) ---------- */
 .u3p {
-  --sg-gold-bg: #fcf1d8; --sg-gold-ink: #6b4a0a; --sg-gold-dot: #e0a42a;
+  --sg-gold-bg: #fcf1d8; --sg-gold-ink: #7a540c; --sg-gold-dot: #e0a42a;
   --sg-moss-bg: #e4ecdf; --sg-moss-ink: #34502a; --sg-moss-dot: #6f8f4e;
   --sg-plum-bg: #f1e6f2; --sg-plum-ink: #5d2f63; --sg-plum-dot: #9a5aa3;
   --sg-sky-bg: #e1eff3; --sg-sky-ink: #1f5263; --sg-sky-dot: #3f8ea6;
@@ -14,20 +14,6 @@
   --sg-building-bg: #c9f24d; --sg-building-ink: #0b1d18;
   --sg-early-bg: transparent; --sg-early-ink: #3c4b43; --sg-early-line: #cfc8b6;
   --sg-tip-bg: #0b1d18; --sg-tip-ink: #f3efe6;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .ui3:not([data-skin="merlin"]) .u3p {
-    --sg-gold-bg: #3a2e12; --sg-gold-ink: #f6dc9f; --sg-moss-bg: #25311f; --sg-moss-ink: #c9dbb8; --sg-plum-bg: #33223a; --sg-plum-ink: #e8cdec;
-    --sg-sky-bg: #19303a; --sg-sky-ink: #bfe1ec; --sg-ever-bg: #1d2c26; --sg-ever-ink: #cfe0d6; --sg-lime-bg: #2c3812; --sg-lime-ink: #dcf59a;
-    --sg-coral-bg: #3d231b; --sg-coral-ink: #f6c8b8; --sg-strong-bg: #cfe0d6; --sg-strong-ink: #0b1d18; --sg-early-ink: #c8d2cc; --sg-early-line: #4b5a52;
-    --sg-tip-bg: #f3efe6; --sg-tip-ink: #0b1d18;
-  }
-}
-:root[data-theme="dark"] .ui3:not([data-skin="merlin"]) .u3p {
-  --sg-gold-bg: #3a2e12; --sg-gold-ink: #f6dc9f; --sg-moss-bg: #25311f; --sg-moss-ink: #c9dbb8; --sg-plum-bg: #33223a; --sg-plum-ink: #e8cdec;
-  --sg-sky-bg: #19303a; --sg-sky-ink: #bfe1ec; --sg-ever-bg: #1d2c26; --sg-ever-ink: #cfe0d6; --sg-lime-bg: #2c3812; --sg-lime-ink: #dcf59a;
-  --sg-coral-bg: #3d231b; --sg-coral-ink: #f6c8b8; --sg-strong-bg: #cfe0d6; --sg-strong-ink: #0b1d18; --sg-early-ink: #c8d2cc; --sg-early-line: #4b5a52;
-  --sg-tip-bg: #f3efe6; --sg-tip-ink: #0b1d18;
 }
 
 /* ---------- a chip ---------- */

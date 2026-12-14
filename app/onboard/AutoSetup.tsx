@@ -535,9 +535,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const invited = me.invitedBy ? invitedParts(me.invitedBy.first, me.invitedBy.both, REFERRAL_BONUS) : null;
 
   return (
-    <div className="ui3 u3 as" data-skin={me.skin ? SKIN_ATTR : undefined}>
+    <div className="ui3 u3 as" data-skin={SKIN_ATTR}>
       <header className="as-top">
-        <BrandMark skin={me.skin} height={28} />
+        <BrandMark height={28} />
         <span className="as-top-r">
           <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Look around first. Your answers so far are kept, and Home has Finish setting up.">
             Not now

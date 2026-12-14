@@ -363,7 +363,7 @@ async function main() {
     check("no em dash, no tool words, no \"we\" in the new copy", !/—/.test(words) && !/["'`>][^"'`<]*\b(AI(?! GTM| go-to-market)|artificial intelligence)\b/.test(words) && !/["'`>]\s*We\b(?! both)|\bwe'll\b|\bwe're\b/.test(words));
   }
 
-  /* ---------- 10. under the brand (RN_SKIN=1, app/post/ui3/skin.css) ---------- */
+  /* ---------- 10. under the brand (app/post/ui3/skin.css) ---------- */
   console.log("\n10. Under the brand");
   {
     const skin = read("app/post/ui3/skin.css").replace(/\/\*[\s\S]*?\*\//g, "");

@@ -2,7 +2,7 @@
 
 /**
  * Decides what to show:
- *   signed out            -> Landing (marketing page, join, sign in)
+ *   signed out            -> the landing page (landing/skin: marketing page, join, sign in)
  *   signed in, first run  -> Onboarding (who you are, ideal clients, who comes before you, the first view, your seats, your link)
  *   signed in             -> TradingPost (the app)
  * Handles ?k=CODE sign-in links and ?ref=CODE invite links. Every other query key (the app's
@@ -33,7 +33,6 @@ import { showPlans } from "@/lib/billing/rules";
 import { keepBeta } from "./landing/beta";
 import { sentFromUrl } from "@/lib/sentWith";
 import { keepSent } from "./landing/sent";
-import { SKIN_COOKIE } from "@/lib/skin";
 import { Problem } from "./ui/Problem";
 import { Loading } from "./post/states";
 import { addressWait } from "./post/boneOf";
@@ -78,8 +77,9 @@ const signedInHere = () => {
   }
 };
 /**
- * The look this browser last drew the app in ("u3s" the new design with the new brand, "u3" the new design, "-" the
- * look before it): the loading frame draws the same sidebar and logo, so nothing snaps from one to the other.
+ * The look this browser last drew the app in ("u3s" the design in the brand, "-" the look before it; "u3", written
+ * before the brand was the only look, reads as "u3s"): the loading frame draws the same sidebar and logo, so nothing
+ * snaps from one to the other.
  */
 const LOOK = "tp_look";
 const readLook = (): string | null => {
@@ -92,7 +92,7 @@ const readLook = (): string | null => {
 const writeLook = (me: Me | null | undefined) => {
   if (!me) return;
   try {
-    window.localStorage.setItem(LOOK, me.ui2 && me.ui3 ? (me.skin ? "u3s" : "u3") : "-");
+    window.localStorage.setItem(LOOK, me.ui2 && me.ui3 ? "u3s" : "-");
   } catch {}
 };
 /** Draw and load the member's app first: the hint says so, or the server saw the sign-in cookie. */
@@ -148,34 +148,22 @@ const SKELETON_CSS = `
   .sk-hero{margin-top:40px}
 }
 @media (max-width:640px){.sk-lpbar{height:56px}.sk-lpbar-in{padding:0 16px}.sk-lpbar .logo-svg{height:40px!important;width:auto!important}}
-.sk-u3{background:#f7f3ec}
-.sk-u3s{background:#fbf9f4}
-.sk-u3 .sk-rail{width:252px;border-right:0;background:#0f3a2f}
-.sk-u3s .sk-rail{background:#0b1d18}
+.sk-u3{background:#fbf9f4}
+.sk-u3 .sk-rail{width:252px;border-right:0;background:#0b1d18}
 .sk-u3 .sk-rail-top{height:auto;padding:22px 24px 26px}
 .sk-u3 .sk-rail-lines{padding:8px 26px;gap:22px}
-.sk-u3 .sk-rail .sk-line{background:rgba(246,242,232,.13)}
+.sk-u3 .sk-rail .sk-line{background:rgba(245,247,246,.13)}
 .sk-u3 .sk-col{background:transparent}
 .sk-u3 .sk-top{height:64px;padding:0 40px;background:transparent;border-bottom:0}
-.sk-u3 .sk-search{flex:0 1 340px;margin-left:auto;border-radius:99px;background:rgba(15,58,47,.07)}
+.sk-u3 .sk-search{flex:0 1 340px;margin-left:auto;border-radius:99px;background:rgba(11,29,24,.07)}
 .sk-u3 .sk-main{padding:12px 40px}
 .sk-u3 .sk-main-u3{padding-top:0}
 .sk .st-retry{min-height:44px;padding:0 16px;border:1px solid #dde2df;border-radius:12px;background:#fff;color:#0b1d18;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.sk-u3 .sk-line{background:rgba(15,58,47,.1)}
-.sk-u3 .sk-frame{border-color:rgba(15,58,47,.12);border-radius:16px;background:#fffdf9}
-.sk-u3s .sk-frame{border-color:#dde2df;background:#ffffff}
-.sk-u3 .sk-row{border-top-color:rgba(15,58,47,.08)}
+.sk-u3 .sk-line{background:rgba(11,29,24,.1)}
+.sk-u3 .sk-frame{border-color:#dde2df;border-radius:16px;background:#ffffff}
+.sk-u3 .sk-row{border-top-color:rgba(11,29,24,.08)}
 @media (max-width:1100px){.sk-u3 .sk-rail{width:212px}.sk-u3 .sk-top,.sk-u3 .sk-main{padding-left:28px;padding-right:28px}}
-@media (max-width:1023px){.sk-u3 .sk-top{height:58px;padding:0 16px;background:#0f3a2f}.sk-u3s .sk-top{background:#0b1d18}.sk-u3 .sk-search{display:none}.sk-u3 .sk-main{padding:12px 16px}}
-@media (prefers-color-scheme:dark){
-  .sk-u3:not(.sk-u3s){background:#0f1412}
-  .sk-u3:not(.sk-u3s) .sk-rail{background:#0a1f19}
-  .sk-u3:not(.sk-u3s) .sk-line{background:rgba(246,242,232,.09)}
-  .sk-u3:not(.sk-u3s) .sk-frame{background:#161d1a;border-color:#26302b}
-  .sk-u3:not(.sk-u3s) .sk-row{border-top-color:#26302b}
-  .sk-u3:not(.sk-u3s) .sk-search{background:rgba(246,242,232,.07)}
-  .sk-u3:not(.sk-u3s) .bn{--m-bone:rgba(246,242,232,.1);--m-bone-2:rgba(246,242,232,.06);--m-panel:#161d1a;--m-line:#26302b;--m-bg-2:#26302b;--m-ink:#eef0ea}
-}
+@media (max-width:1023px){.sk-u3 .sk-top{height:58px;padding:0 16px;background:#0b1d18}.sk-u3 .sk-search{display:none}.sk-u3 .sk-main{padding:12px 16px}}
 `;
 
 /**
@@ -191,7 +179,7 @@ function Skeleton({ member, problem, look = null, where = "" }: { member?: boole
   const app = member ?? hinted;
   // The look: this browser's memory of the last one drawn, else what the server's switches say (lib/rootStart.ts rootLook).
   const seen = useSyncExternalStore(noSubscribe, readLook, () => null);
-  const u3 = seen === "u3" || seen === "u3s" ? seen : seen === "-" ? null : look;
+  const u3 = seen === "u3" || seen === "u3s" ? "u3s" : seen === "-" ? null : look;
   // The page the address names: its shape and its name (the server hands over the query it read: app/page.tsx).
   const at = addressWait(useSyncExternalStore(noSubscribe, readSearch, () => where));
   const bars = (n: number, cls: string) =>
@@ -209,7 +197,7 @@ function Skeleton({ member, problem, look = null, where = "" }: { member?: boole
         <div className="sk-lpbar">
           <div className="sk-lpbar-in">
             {/* The public page's own logo (landing/skin SkinLogo): the new mark and "merlin", never the old lockup. */}
-            <NavMark skin height={30} />
+            <NavMark height={30} />
           </div>
         </div>
         {problem ?? (
@@ -223,9 +211,9 @@ function Skeleton({ member, problem, look = null, where = "" }: { member?: boole
       </div>
     );
   // The new design: its dark sidebar with the logo it draws (app/ui/BrandMark.tsx NavMark), never the old lockup on a light one.
-  const mark = (h: number) => (u3 ? <NavMark skin={u3 === "u3s"} height={h} /> : <Logo height={30} label={null} />);
+  const mark = (h: number) => (u3 ? <NavMark height={h} /> : <Logo height={30} label={null} />);
   return (
-    <div className={`sk${u3 ? ` sk-u3${u3 === "u3s" ? " sk-u3s" : ""}` : ""}`} role={problem ? undefined : "status"} aria-busy={!problem}>
+    <div className={`sk${u3 ? " sk-u3 sk-u3s" : ""}`} role={problem ? undefined : "status"} aria-busy={!problem}>
       <style>{SKELETON_CSS}</style>
       <div className="sk-body">
         <div className="sk-rail" aria-hidden>
@@ -292,22 +280,12 @@ function loadProblem(f: { text: string; status: number }, retry: () => void) {
 const appLoading = () => <Skeleton member />;
 const pageLoading = () => <Skeleton member={false} />;
 // Each screen is its own chunk: signed-out visitors never download the app, members never download the landing page.
-const Landing = dynamic(() => import("./landing/Landing"), { ssr: false, loading: pageLoading });
 /**
- * The new brand's landing page (RN_SKIN, lib/skin.ts): its own chunk, downloaded only when the switch says so.
- * For a visitor the server draws it itself (app/page.tsx hands it in as `landing`, ServerLanding.tsx): its words
- * are in the page's first HTML, and the 3D story, the counts and the forms hydrate on top. This one is for the
- * pages the server leaves to the browser (a sign-in link that failed, an account note).
+ * The landing page: its own chunk. For a visitor the server draws it itself (app/page.tsx hands it in as `landing`,
+ * ServerLanding.tsx): its words are in the page's first HTML, and the 3D story, the counts and the forms hydrate on
+ * top. This one is for the pages the server leaves to the browser (a sign-in link that failed, an account note).
  */
 const SkinLanding = dynamic(() => import("./landing/skin/SkinLanding"), { ssr: false, loading: pageLoading });
-/** middleware.ts said the new brand's landing page is the one to draw (RN_SKIN on, or the optin preview). */
-const skinHere = () => {
-  try {
-    return new RegExp(`(?:^|;\\s*)${SKIN_COOKIE}=1(?:;|$)`).test(document.cookie);
-  } catch {
-    return false;
-  }
-};
 /**
  * `viewReady` false: onboarding opened from the join answer alone (its `me`), with no companies
  * yet. The full table is on its way in the background, and the view is replaced when it lands.
@@ -398,8 +376,7 @@ if (typeof window !== "undefined") {
       })
       .catch(() => null);
   if (member) void loadTradingPost();
-  else if (skinHere()) void import("./landing/skin/SkinLanding");
-  else void import("./landing/Landing");
+  else void import("./landing/skin/SkinLanding");
 }
 
 /** The address keys that say where the app opens (a company, a page, a list and its filters). */
@@ -1031,9 +1008,7 @@ function App({ start: drawn = null, beta = false, landing = null, look = null, w
 
   // What the plan words follow (lib/soon.ts planShow): Close hidden and what is "Coming soon", from Me, or signed out from View.live.
   if (view) showPlans(view.me ? { closeHidden: !!view.me.closeHidden, soon: view.me.soon?.keys ?? [] } : { closeHidden: !!view.live?.closeHidden, soon: view.live?.soon ?? [] });
-  // The new brand's landing page (RN_SKIN): the page's cookie says so before the view arrives, and the signed-out view's live.skin after.
-  // The server drew it (start "landing"), or the page's cookie says so, or the signed-out view's live.skin.
-  const Land = drawn === "landing" || skinHere() || !!view?.live?.skin ? SkinLanding : Landing;
+  const Land = SkinLanding;
   // The server saw a sign-in cookie: the app's frame from the first paint, never the landing page's bar.
   const member = drawn === "member" ? true : undefined;
   // Drawn on the server: SkinLanding's first render matches that HTML (anything only this browser knows comes after it).

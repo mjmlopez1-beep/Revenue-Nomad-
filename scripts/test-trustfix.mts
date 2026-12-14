@@ -17,7 +17,7 @@
  *
  *   npx tsx scripts/test-trustfix.mts
  *   BASE=http://localhost:PORT npx tsx scripts/test-trustfix.mts      (a server on the journey's made-up seed and state,
- *       RN_SKIN=1 RN_UI3=on RN_PROPOSALS3=on RN_BILLING=1; see scripts/test-all.sh)
+ *       RN_UI3=on RN_PROPOSALS3=on RN_BILLING=1; see scripts/test-all.sh)
  *   SHOTS=<dir> also saves the screenshots (1440x900 and 390x844, deviceScaleFactor 2).
  * Every person and company is made up.
  */
@@ -257,7 +257,6 @@ async function browser() {
       const ctx = await br.newContext({ viewport: vp, deviceScaleFactor: 2, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
       await ctx.addCookies([
         { name: "rn_table", value: token, url: BASE },
-        { name: "rn_skin", value: "1", url: BASE },
       ]);
       const pg = await ctx.newPage();
       // A slow answer for the whole table: the first screen draws, the rest holds back.
@@ -323,7 +322,6 @@ async function browser() {
       const ctx = await br.newContext({ viewport: vp, deviceScaleFactor: 2, timezoneId: "America/New_York", ...(phone ? { isMobile: true, hasTouch: true } : {}) });
       await ctx.addCookies([
         { name: "rn_table", value: CLOSE, url: BASE },
-        { name: "rn_skin", value: "1", url: BASE },
       ]);
       const pg = await ctx.newPage();
       await pg.goto(`${BASE}/?p=pipeline`, { waitUntil: "networkidle" });

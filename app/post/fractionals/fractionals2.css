@@ -100,17 +100,17 @@
   border-radius: 999px;
   padding: 2px 9px;
   white-space: nowrap;
-  background: #f1f3f2;
-  color: #28322d;
-  border: 1px solid #f1f3f2;
+  background: #ecefed;
+  color: #26352f;
+  border: 1px solid #ecefed;
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 .fy-pill-mint {
-  background: #e8f3ee;
+  background: #e7ede8;
   color: var(--pine);
-  border-color: #b9d9ca;
+  border-color: #b9c7bf;
   font-weight: 700;
 }
 .fy-pill-volt {
@@ -122,7 +122,7 @@
 .fy-hot {
   padding: 1px 8px;
   border-radius: 999px;
-  background: #ff5a1f;
+  background: #f2b63a;
   color: #fff;
   font-size: var(--m-fs-12);
   font-weight: 700;
@@ -133,7 +133,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #0a1a13;
+  color: #0b1d18;
   flex-shrink: 0;
   flex-grow: 0;
 }
@@ -176,7 +176,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
   gap: 10px;
   padding: 10px 18px;
-  background: #f7f8f7;
+  background: #f5f7f6;
   border-bottom: 1px solid var(--line);
 }
 .fy-leadcol {
@@ -208,7 +208,7 @@
   align-items: center;
   gap: 6px 10px;
   padding-top: 6px;
-  border-top: 1px solid #eef1ef;
+  border-top: 1px solid #ecefed;
 }
 .fy-lead-focus {
   outline: 2px solid var(--pine);
@@ -236,7 +236,7 @@
 .fy-leadempty {
   margin: 0;
   padding-top: 6px;
-  border-top: 1px solid #eef1ef;
+  border-top: 1px solid #ecefed;
   font-size: var(--m-fs-14);
   line-height: 18px;
 }
@@ -263,7 +263,7 @@
   border-bottom: 3px solid transparent;
   background: transparent;
   font-size: var(--m-fs-14);
-  color: #28322d;
+  color: #26352f;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -288,7 +288,7 @@
   padding: 0 12px;
   border: 0;
   background: #fff;
-  color: #28322d;
+  color: #26352f;
   font-size: var(--m-fs-14);
   cursor: pointer;
 }
@@ -356,7 +356,7 @@
 .fy-headline {
   margin-left: auto;
   font-size: var(--m-fs-14);
-  color: #28322d;
+  color: #26352f;
 }
 .fy-chips {
   /* The containing block of the pickers' hidden labels (sr-only, absolute): on a phone, where the row scrolls, they stay inside it instead of widening the page. */
@@ -376,12 +376,12 @@
   font-size: var(--m-fs-14);
   border: 1px solid var(--line-strong);
   background: #fff;
-  color: #28322d;
+  color: #26352f;
   cursor: pointer;
 }
 .fy-chip.on {
   border-color: var(--pine);
-  background: #e8f3ee;
+  background: #e7ede8;
   color: var(--pine);
   font-weight: 700;
 }
@@ -394,14 +394,14 @@
   border-radius: 999px;
   border: 1px solid var(--line-strong);
   background: #fff;
-  color: #28322d;
+  color: #26352f;
   font: inherit;
   font-size: var(--m-fs-14);
   max-width: 170px;
 }
 .fy-picker.on select {
   border-color: var(--pine);
-  background: #e8f3ee;
+  background: #e7ede8;
   color: var(--pine);
   font-weight: 700;
 }
@@ -430,7 +430,7 @@
 .fy-ichip {
   padding: 3px 10px;
   border-radius: 999px;
-  background: #f1f3f2;
+  background: #ecefed;
   color: var(--ink);
   font-weight: 600;
 }
@@ -464,9 +464,9 @@
 }
 .fy-src {
   padding: 4px 10px;
-  border: 1px solid #b9d9ca;
+  border: 1px solid #b9c7bf;
   border-radius: 999px;
-  background: #e8f3ee;
+  background: #e7ede8;
   color: var(--ink);
   font-weight: 600;
 }
@@ -613,7 +613,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 10px;
   padding: 12px 18px;
-  background: var(--ground, #fafaf7);
+  background: var(--ground, #fbf9f4);
 }
 .fy-card {
   min-width: 0;
@@ -744,7 +744,7 @@
   padding: 2px 8px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
-  color: #28322d;
+  color: #26352f;
   font-size: var(--m-fs-12);
 }
 .fy-seats {
@@ -778,7 +778,7 @@
   flex-direction: column;
   gap: 1px;
   padding-top: 8px;
-  border-top: 1px solid #eef1ef;
+  border-top: 1px solid #ecefed;
   font-size: var(--m-fs-14);
   line-height: 20px;
   color: var(--ink);
@@ -800,7 +800,7 @@
 }
 .fy-mine-first {
   border: 2px solid var(--pine);
-  background: #e8f3ee;
+  background: #e7ede8;
 }
 .fy-own {
   display: flex;
@@ -826,7 +826,7 @@
   display: flex;
   flex-direction: column;
   padding: 4px 0;
-  border-top: 1px solid #eef1ef;
+  border-top: 1px solid #ecefed;
 }
 .fy-sw-b {
   min-height: 36px;
@@ -854,10 +854,10 @@
   box-sizing: border-box;
   display: flex;
   justify-content: flex-start;
-  background: #808a85;
+  background: #86938d;
 }
 .fy-track.on {
-  background: #0b6b45;
+  background: #3f6b5a;
   justify-content: flex-end;
 }
 .fy-track > span {
@@ -868,7 +868,7 @@
 }
 .fy-mynet {
   padding-top: 6px;
-  border-top: 1px solid #eef1ef;
+  border-top: 1px solid #ecefed;
   display: flex;
   flex-direction: column;
   font-size: var(--m-fs-14);

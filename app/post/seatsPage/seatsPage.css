@@ -69,7 +69,7 @@
   width: 32px;
   height: 18px;
   border-radius: 999px;
-  background: #808a85;
+  background: #86938d;
   transition: background var(--t);
 }
 .sp-track > span {
@@ -133,11 +133,11 @@
   white-space: nowrap;
 }
 .sp-tag-ok {
-  background: #e8f3ee;
+  background: #e7ede8;
   color: var(--volt-ink);
 }
 .sp-tag-wait {
-  background: #f1f3f2;
+  background: #ecefed;
   color: var(--body-ink);
 }
 .sp-held {
@@ -181,8 +181,8 @@
   z-index: 2;
   padding: 9px 10px;
   border-bottom: 1px solid var(--line);
-  border-right: 1px solid #eef1ef;
-  background: #f7f8f7;
+  border-right: 1px solid #ecefed;
+  background: #f5f7f6;
   text-align: left;
   vertical-align: top;
   font-size: var(--m-fs-14);
@@ -204,13 +204,13 @@
 .sp-table tbody td {
   height: 60px;
   padding: 6px 10px;
-  border-bottom: 1px solid #eef1ef;
-  border-right: 1px solid #eef1ef;
+  border-bottom: 1px solid #ecefed;
+  border-right: 1px solid #ecefed;
   vertical-align: middle;
   color: var(--ink);
 }
 .sp-table tbody tr.on > td:not(.sp-td-exp) {
-  background: #f7fbf9;
+  background: #e7ede8;
 }
 .sp-td-exp {
   width: 40px;
@@ -302,7 +302,7 @@
 .sp-detail-tr > td {
   height: auto !important;
   padding: 0 !important;
-  background: #f7fbf9;
+  background: #e7ede8;
 }
 
 /* A guess, open: why Merlin thinks so, what confirming does, what it earns, and the title. */
@@ -515,7 +515,7 @@
   z-index: 5;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
-  background: #f7f8f7;
+  background: #f5f7f6;
 }
 /* Each tab is its own button with its own edge, and never shrinks under its words ("21,267Ended"): at 360 to 412px the
    three wrap onto a second line instead of running together. */
@@ -531,8 +531,8 @@
   border-color: var(--line);
 }
 .sp-phone-tabs .wb-btab.on {
-  border-color: var(--line-strong);
-  background: #fff;
+  border-color: #0b1d18;
+  background: #0b1d18; color: #fff;
 }
 .sp-phone .ys-page {
   padding: 16px;

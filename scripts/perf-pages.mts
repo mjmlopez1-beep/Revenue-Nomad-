@@ -91,7 +91,6 @@ export async function startMadeUp(port: number, n: number, extraEnv: Record<stri
     RN_LOGO_LOOKUP: "off",
     RN_SCHEDULER: "0",
     RN_DIGEST: "0",
-    RN_SKIN: "1",
     RN_UI3: "on",
     RN_STARTER_CREDITS: "25",
     RN_SCAN_TEST: "1",

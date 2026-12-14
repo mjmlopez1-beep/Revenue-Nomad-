@@ -21,11 +21,11 @@
   min-height: 36px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: var(--m-fs-14); font-weight: 600; text-align: left; cursor: pointer;
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--pine);
 }
-.ak-sug.on { border-color: var(--pine); background: #e8f3ee; }
+.ak-sug.on { border-color: var(--pine); background: #e7ede8; }
 .ak-pane .ak-sugs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
 .ak-pane .ak-sugs-l { flex-basis: auto; }
 .ak-pane .ak-sug { min-height: 44px; padding: 8px 12px; border-radius: 10px; color: var(--ink); font-weight: 400; line-height: 19px; }
-.ak-plan { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #e8f3ee; font-size: var(--m-fs-14); line-height: 20px; color: var(--ink); }
+.ak-plan { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #e7ede8; font-size: var(--m-fs-14); line-height: 20px; color: var(--ink); }
 .ak-where { margin: 0; display: flex; gap: 8px; align-items: flex-start; }
 .ak-where svg { flex: 0 0 16px; margin-top: 2px; color: var(--pine); }
 .ak-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }

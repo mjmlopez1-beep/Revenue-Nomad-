@@ -21,7 +21,7 @@
   min-width: 0;
 }
 .kn-list li + li {
-  border-top: 1px solid #eef1ef;
+  border-top: 1px solid #ecefed;
 }
 .kn-row {
   display: flex;
@@ -38,10 +38,10 @@
   cursor: pointer;
 }
 .kn-row:hover {
-  background: #fafaf7;
+  background: #fbf9f4;
 }
 .kn-row:focus-visible {
-  outline: 2px solid var(--pine, #073f2f);
+  outline: 2px solid var(--pine, #0b1d18);
   outline-offset: -2px;
 }
 .kn-main {
@@ -60,5 +60,5 @@
 .kn-go {
   flex: none;
   font-size: var(--m-fs-20);
-  color: var(--pine, #073f2f);
+  color: var(--pine, #0b1d18);
 }

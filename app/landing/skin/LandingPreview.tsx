@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Who hires a fractional in your function?" on the live landing page (SkinLanding, RN_SKIN): one
+ * "Who hires a fractional in your function?" on the live landing page (SkinLanding): one
  * button per function (every function, never a sample), and the answer in place: counts and a few
  * companies described by their free facts (industry, size, revenue, region, the functions they hired
  * fractionals for, how many open roles), never named and never a person (GET /api/preview,

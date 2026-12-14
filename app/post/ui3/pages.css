@@ -138,7 +138,7 @@
 .u3p .fc-case { display: flex; gap: 10px; padding-top: 16px; border-top: 1px solid rgba(245, 240, 253, .2); font-size: var(--m-fs-14); }
 .u3p .fc-case svg { width: 20px; height: 20px; flex: none; }
 .u3p .fc-case small { display: block; font-size: var(--m-fs-14); color: rgba(245, 240, 253, .78); }
-.u3p .fc-art { height: 150px; margin: 8px -24px 0; --i-l1: #6b4da8; --i-l2: #7c5db8; --i-l3: #4a3384; --i-deep: #2b1d4f; --i-sand: #efe6fb; --i-l4: #b59be6; --i-cobalt: #7ea3ee; }
+.u3p .fc-art { height: 150px; margin: 8px -24px 0; --i-l1: #2c5346; --i-l2: #356255; --i-l3: #213f35; --i-deep: #0b1d18; --i-sand: #ecefed; --i-l4: #93ab9f; --i-cobalt: #b9c7bf; }
 .u3p .fc-art svg { width: 100%; height: 100%; display: block; }
 .u3p .prof-h { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 16px 24px 12px; }
 .u3p .prof-h svg { width: 18px; height: 18px; transition: transform .2s; }
@@ -219,7 +219,7 @@
 .u3p .gr-c { stroke: var(--m-panel); stroke-width: 3; transition: stroke .15s; }
 .u3p .gr-n:hover .gr-c, .u3p .gr-n:focus-visible .gr-c { stroke: var(--m-cobalt); }
 .u3p .gr-dm { fill: none; stroke: var(--m-gold); stroke-width: 2; stroke-dasharray: 3 4; }
-.u3p .gr-i { font: 600 var(--m-fs-14) var(--m-f-text); fill: #2a2218; pointer-events: none; }
+.u3p .gr-i { font: 600 var(--m-fs-14) var(--m-f-text); fill: #0b1d18; pointer-events: none; }
 .u3p .gr-i.you { fill: #fff; }
 .u3p .gr-nm { font: 650 var(--m-fs-14) var(--m-f-text); fill: var(--m-ink); paint-order: stroke; stroke: var(--m-panel); stroke-width: 6px; stroke-linejoin: round; }
 .u3p .gr-rl { font: 400 var(--m-fs-14) var(--m-f-text); fill: var(--m-muted); paint-order: stroke; stroke: var(--m-panel); stroke-width: 6px; stroke-linejoin: round; }
@@ -944,7 +944,7 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .cb-st.building b { background: var(--m-gold-wash, var(--m-am-wash)); color: var(--m-gold-ink, var(--m-am-ink)); }
 .u3p .cb-st small { color: var(--m-muted); font-size: var(--m-fs-12); }
 .u3p .cb-cap { margin: 4px 0 16px; padding: 10px 16px; border-radius: 12px; background: var(--m-bg-2); color: var(--m-ink-2); }
-/* The live accent: the brand volt, lime under the skin (RN_SKIN). */
+/* The live accent: lime. */
 .ui3 { --m-live: var(--volt, #2ee59d); }
 .ui3[data-skin="merlin"] { --m-live: #c9f24d; }
 /* Under a short list: what Merlin watches, kind by kind, across the page's width. */

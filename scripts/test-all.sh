@@ -484,8 +484,8 @@ run layout env LAYOUT_PORT="$PORT" npx tsx scripts/test-layout.mts
 run stale-select env STALE_PORT="$PORT" npx tsx scripts/test-stale-select.mts
 # The owner audit's app shell (scripts/test-shell-audit.mts, 2026-12-03): sidebar clicks draw in place with no table download, nav and bell counts from one source that hold still, the loading frame in the app's own look, one name per page (Target Companies, Workflows at ?p=workflows), breadcrumbs that drop a parent whole, the sidebar the same on every page, Coming soon under one line. In process.
 run shell-audit npx tsx scripts/test-shell-audit.mts
-# The "A familiar way in" brand (RN_SKIN, lib/skin.ts, app/landing/skin, app/post/ui3/skin.css): off changes nothing (no Me.skin, no live.skin, no cookie, today's Landing, no data-skin), optin for admins in the app and a /?skin=1 preview of the landing page, on for everyone; the new landing page with both join forms, Sign in, the beta link's panel (the normal trial, no beta price), pricing by the rules (14-day trial, Pro only while Close is hidden, monthly first), the questions, Works with and the view's own counts; the brand's tokens and fonts, every rule scoped; no em dashes, AI words, LinkedIn or percentages. A made-up seed in process, then against a server started with RN_SKIN=1.
-RN_SKIN=1 serve skin npx tsx scripts/test-skin.mts
+# The Merlin brand, the only look (lib/skin.ts, app/landing/skin, app/post/ui3/skin.css): no switch (nothing reads RN_SKIN, no Me.skin, no live.skin, no brand cookie and the old one taken off, <html> marked in app/layout.tsx), no old palette, Fraunces or Geist left; the landing page with both join forms, Sign in, the beta link's panel (the normal trial, no beta price), pricing by the rules (14-day trial, Pro only while Close is hidden, monthly first), the questions, Works with and the view's own counts; the brand's tokens and fonts, every rule scoped; no em dashes, AI words, LinkedIn or percentages. A made-up seed in process, then against a server.
+serve skin npx tsx scripts/test-skin.mts
 # The owner audit of 2026-12-03, homepage and sign-up (scripts/test-audit-signup.mts): the hero fills the first screen with Works with at its foot and two columns to 900px, chapter 06 is Contracts and the story names no made-up price or count, the plans' differing rows with Coming soon on one line and the trial's 40 a day beside Pro's none, one join label, a solid header button, one title, the code above the link in the emails, Welcome back for a returning email, and the waiting screen signing itself in (the laptop follows the phone only on its Yes) through the route with a fake mail API. In process.
 run audit-signup npx tsx scripts/test-audit-signup.mts
 # The new design's people and give-to-get (scripts/test-ux4.mts): RN_CLAY off, 1 and optin (admins only; everyone else gets exactly what off answers, nothing sent to Clay); the shared person card's payload by plan and rule (a locked company described never named, name and title one purchase, email and phone 1 credit after the name, Find with Clay never in California, outside the US or at a company Merlin can't place, Message on Merlin or a drafted note, never sent by itself); the "Add · +1 credit" chips only where the server pays (+1, credit after it's checked at a company where the member's own seat waits, none past the cap or the pick-list limit, two a row at most); paid confirmations (a fact another member added pays its first 3 confirmers 1 credit each, then shows Verified <month year>; your own fact refused; one per member each time it is open; 12 months on it opens for one paid re-verification; the cap and the pending rule hold; Confirm · +1 chips only where it pays; the words on the credits page, FAQ, Terms, onboarding and the connector); a fact proven wrong takes back confirmation credits paid in the last 90 days (89 taken, 91 kept), never below 0, with a ledger line and a bell note, once). In process, on a made-up seed.
@@ -538,17 +538,17 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" JOURNEY_MOCK="$JMOCK" 
   RN_GOOGLE=1 RN_SEND=1 GOOGLE_CLIENT_ID=journey-client.apps.example GOOGLE_CLIENT_SECRET=journey-secret-made-up RN_GOOGLE_API_TEST="http://127.0.0.1:$JMOCK/google" \
   serve journey node scripts/test-journey.mjs
 
-# Phase 2 quality in Chromium (scripts/test-quality.mts) on the journey's made-up seed and state, RN_SKIN=1 and RN_UI3=on: one toast at a
+# Phase 2 quality in Chromium (scripts/test-quality.mts) on the journey's made-up seed and state, and RN_UI3=on: one toast at a
 # time from one live region, the deal's note textarea and its counter, Add a deal's inline value error and options, 44px targets on Pipeline
 # and Workflows, Target Companies as a table, no /api/workflows2 while v2 is off, a 429 keeping the shell and trying again, no sideways
 # scroll at 375, onboarding's link check, account menu, Not now and the deep link kept.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve quality env QUALITY_TOKEN=tok-ci-qa60-cffh0000 QUALITY_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-quality.mts
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve quality env QUALITY_TOKEN=tok-ci-qa60-cffh0000 QUALITY_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-quality.mts
 
 # The top bar's search under stress (scripts/test-search-stress.mts, QA pass 2026-12-05, fixed 2026-12-06), in process and on the journey's
 # made-up seed and state with billing on (Free, Pro, Close and the trial as they are): a website and a LinkedIn company link in every form,
 # accents, a typo, pages and actions, a state by name, the best match first, typing that spends no lookups, a refused lookup said in the
 # box, nothing locked named or sent on Free, the exact lookup's forms, and 20 members loading the table at once.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on \
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_search_made_up STRIPE_WEBHOOK_SECRET=whsec_search_made_up \
   STRIPE_PRICE_MONTH=price_s_m STRIPE_PRICE_YEAR=price_s_y STRIPE_PRICE_CLOSE_MONTH=price_s_cm STRIPE_PRICE_CLOSE_YEAR=price_s_cy STRIPE_PRICE_TOPUP=price_s_top STRIPE_PRICE_AIPACK=price_s_ai \
   serve search-stress npx tsx scripts/test-search-stress.mts
@@ -557,27 +557,27 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on \
 # journey's made-up seed and state: Esc with nothing open stays on the page and closes Your card and How credits work, How credits work
 # shown whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
 # contacts, the invite's honest credit line, and the person invited seeing who invited them on the first visit.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve community-bar env COMMUNITY_TOKEN=tok-ci-qa60-cffh0000 npx tsx scripts/test-community-bar.mts
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve community-bar env COMMUNITY_TOKEN=tok-ci-qa60-cffh0000 npx tsx scripts/test-community-bar.mts
 # Fresh-eyes flow fixes (scripts/test-fresh-b.mts): Draft a note opens the note or says why with the one fix, Warm Paths before an import, the intro ask to a past fractional, the invite sheet's email field, the header HQ and the Full record's ⋯, the journey's first step on Home, the strip's hide button, Join free. In process, then in a browser at 1440 and on an iPhone 13.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve fresh-b env FRESH_TRIAL=tok-ci-qa63-cxre0000 FRESH_FREE=tok-ci-qa60-cffh0000 npx tsx scripts/test-fresh-b.mts
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve fresh-b env FRESH_TRIAL=tok-ci-qa63-cxre0000 FRESH_FREE=tok-ci-qa60-cffh0000 npx tsx scripts/test-fresh-b.mts
 # Trust at the moment of decision (scripts/test-trustfix.mts, outside audit 2026-12-04), in process and in Chromium at 1440 and 390 on
 # the journey's made-up seed and state: a slow table never shows "0" or "No one matches" (People, Hiring now), the pipeline's summary and
 # cards on the member's own day across zones and midnight, People's scope and filters beside the count, How you know them before emails,
 # credit labels at the action matching the ledger after it, one credits pill, and Proposals' counts including the earlier-way drafts.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_PROPOSALS2=1 RN_PROPOSALS3=on RN_CONTRACTS2=1 RN_WORKFLOWS=1 RN_SCHEDULER=0 \
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_PROPOSALS2=1 RN_PROPOSALS3=on RN_CONTRACTS2=1 RN_WORKFLOWS=1 RN_SCHEDULER=0 \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve trustfix npx tsx scripts/test-trustfix.mts
-# The public audit's bar (scripts/test-public-bar.mts) on the same seed with RN_SKIN=1: legal pages, /data, /remove, /claim and the
+# The public audit's bar (scripts/test-public-bar.mts) on the same seed: legal pages, /data, /remove, /claim and the
 # 404 in the Merlin brand (and the old look with no skin cookie), 44px phone header and footer targets, the hero's join error and the
 # picked onboarding chips at 4.5:1, the sign-in dialog's arch, a bad ?k= link's note, and onboarding's Back and Forward.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on serve public-bar env PUBLIC_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-public-bar.mts
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve public-bar env PUBLIC_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-public-bar.mts
 # The quality bar in Chromium (scripts/test-bar.mts, docs/QUALITY-BAR.md "How it's checked"): every public page and every page in the
 # signed-in navigation, for Free, Pro, the trial and a member not set up yet, at 1440 and 390, on the journey's made-up seed and state with
 # the brand, the new design and billing on. Fails on console, page and hydration errors, failed requests, broken images, internal links
 # that 404, sideways scroll, the copy rules (scripts/copyRules.mts), a button outside the one system or off its sizes, a font outside the
 # brand's, an empty state with no button, a phone target under 44, words cut off and controls drawn over each other.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_ULTRA=off RN_PROPOSALS=off RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_ULTRA=off RN_PROPOSALS=off RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve bar npx tsx scripts/test-bar.mts
@@ -586,14 +586,14 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN
 # each dialog, drawer, menu, popover and panel that opens checks it is on the shared layer (app/ui/layer.tsx), takes focus, keeps Tab
 # inside while it is modal, closes on Escape and hands focus back. Then by name: Find's panels, the Seats Tools panel, the pipeline's
 # deal drawer and the proposal editor (Escape closes a menu and never leaves the editor).
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_PROPOSALS2=1 RN_PROPOSALS3=on RN_CONTRACTS2=1 RN_WORKFLOWS=1 RN_WORKFLOWS_V2=on RN_SCHEDULER=0 \
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_PROPOSALS2=1 RN_PROPOSALS3=on RN_CONTRACTS2=1 RN_WORKFLOWS=1 RN_WORKFLOWS_V2=on RN_SCHEDULER=0 \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve overlays npx tsx scripts/test-overlays.mts
 # Short cards (scripts/test-short-cards.mts, CLAUDE.md "Every interaction is easy, simple, foolproof and beautiful"; owner, Dec 6, 2026):
 # the main member screens for Free, the trial and Pro, at 390 and 1440, on the same made-up seed and state as the bar. Fails on a card
 # with more than one supporting line, a supporting line over 12 words, a sentence twice on one screen, or a "What this page is for" banner.
-SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_SKIN=1 RN_UI3=on RN_ULTRA=off RN_PROPOSALS=off RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_ULTRA=off RN_PROPOSALS=off RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve short-cards npx tsx scripts/test-short-cards.mts
@@ -609,7 +609,7 @@ PSTATE="$TMP/persona-state.json"
 node scripts/test-personas.mjs --state "$JSEED" "$PSTATE" > /dev/null
 PMOCK=$((MOCK_BASE + 1))
 SERVE_SEED="$JSEED" SERVE_STATE="$PSTATE" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=journey-id-secret RN_SCHEDULER=0 \
-  RN_SKIN=1 RN_UI3=on RN_WORKFLOWS=1 RN_WORKFLOWS_V2=optin RN_PROPOSALS2=1 RN_CONTRACTS2=1 \
+  RN_UI3=on RN_WORKFLOWS=1 RN_WORKFLOWS_V2=optin RN_PROPOSALS2=1 RN_CONTRACTS2=1 \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_persona_made_up STRIPE_WEBHOOK_SECRET=whsec_persona_made_up STRIPE_API_URL="http://127.0.0.1:$PMOCK/stripe" \
   STRIPE_PRICE_MONTH=price_p_m STRIPE_PRICE_YEAR=price_p_y STRIPE_PRICE_CLOSE_MONTH=price_p_cm STRIPE_PRICE_CLOSE_YEAR=price_p_cy STRIPE_PRICE_TOPUP=price_p_top STRIPE_PRICE_AIPACK=price_p_ai \
   RESEND_API_KEY=re_persona_made_up RN_EMAIL_FROM="Merlin <post@example.com>" RN_EMAIL_API_URL="http://127.0.0.1:$PMOCK/fake-email" \
@@ -624,7 +624,7 @@ FSTATE="$TMP/fresh-state.json"
 cp "$TMP/journey-state.json" "$FSTATE"
 node scripts/fresh-eyes.mjs --state "$JSEED" "$FSTATE" > /dev/null
 FMOCK=$((MOCK_BASE + 2))
-SERVE_SEED="$JSEED" SERVE_STATE="$FSTATE" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=fresh-id-secret RN_SCHEDULER=0 RN_SKIN=1 RN_UI3=on \
+SERVE_SEED="$JSEED" SERVE_STATE="$FSTATE" RN_PUBLIC_URL="http://localhost:$PORT" RN_ID_SECRET=fresh-id-secret RN_SCHEDULER=0 RN_UI3=on \
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_fresh_made_up STRIPE_WEBHOOK_SECRET=whsec_fresh_made_up STRIPE_API_URL="http://127.0.0.1:$FMOCK/stripe" \
   STRIPE_PRICE_MONTH=price_f_m STRIPE_PRICE_YEAR=price_f_y STRIPE_PRICE_CLOSE_MONTH=price_f_cm STRIPE_PRICE_CLOSE_YEAR=price_f_cy STRIPE_PRICE_TOPUP=price_f_top STRIPE_PRICE_AIPACK=price_f_ai \
   RESEND_API_KEY=re_fresh_made_up RN_EMAIL_FROM="Merlin <post@example.com>" RN_EMAIL_API_URL="http://127.0.0.1:$FMOCK/fake-email" \

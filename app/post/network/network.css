@@ -318,7 +318,7 @@
   color: var(--volt-ink);
 }
 .nw-l-fading {
-  background: #f3f5f4;
+  background: #ecefed;
   color: var(--muted);
 }
 .nw-l-cold {
@@ -1254,7 +1254,7 @@ button.np-co-name:hover {
   width: 32px;
   height: 32px;
   border-radius: 999px;
-  background: #f3f5f4;
+  background: #ecefed;
   color: var(--body-ink);
   font-size: var(--m-fs-14);
   font-weight: 700;
@@ -1414,7 +1414,7 @@ button.np-co-name:hover {
   margin: 0;
   padding: 8px 10px;
   border-radius: 10px;
-  background: #f3f5f4;
+  background: #ecefed;
   font-size: var(--m-fs-14);
   line-height: 19px;
   color: var(--body-ink);

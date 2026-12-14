@@ -6,6 +6,24 @@
  * and a server component can't pass functions.
  */
 import { createContext } from "react";
-import type { LandingProps } from "../Landing";
+import type { View } from "../../ui/shared";
+
+export interface LandingProps {
+  /**
+   * Signed-out view: only `stats`, `email` and `contact` are filled; companies is empty.
+   * Null while it loads: the page shows at once and the counts fill in when it arrives.
+   */
+  view: View | null;
+  /** Call after a successful join (no email provider) or sign-in, to load the signed-in view. */
+  onSignedIn: () => Promise<void> | void;
+  /** A personal link (?k=) that did not sign the visitor in: Sign in opens with this message. */
+  signInError?: string | null;
+  /** Sign in opens at once with this note (a link to a message, followed while signed out). */
+  signInNote?: string | null;
+  /** The page is the beta link (/beta), as the server saw the address (app/beta/page.tsx). */
+  beta?: boolean;
+  /** The server drew this page (lib/rootStart.ts): the first render matches its HTML, and what only this browser knows comes after. */
+  hydrate?: boolean;
+}
 
 export const LandingCtx = createContext<LandingProps | null>(null);

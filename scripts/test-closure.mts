@@ -223,8 +223,8 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const gone = await restoreGet(new NextRequest(`${BASE}/api/account/restore?k=${"y".repeat(32)}`, { headers: { "x-forwarded-for": "203.0.113.9" } }));
   check("a restore link that no longer works opens the home page at ?restore=gone, signed out", gone.status === 303 && /\/\?restore=gone$/.test(gone.headers.get("location") ?? "") && !gone.cookies.get("rn_table"), [gone.status, gone.headers.get("location")]);
-  const landing = src("app/landing/Landing.tsx");
-  check("the landing page draws the note in the design system's sand Callout, as a status, above the hero", /accountNoteOf\(window\.location\.search\)/.test(landing) && /<Callout tone="sand" role="status" className="lp-account-note">\s*\{accountNote\}\s*<\/Callout>/.test(landing) && landing.indexOf("lp-account-note") < landing.indexOf("lp-h1") && /\.lp-account-note \{/.test(src("app/landing/landing.css")));
+  const landing = src("app/landing/skin/SkinLanding.tsx");
+  check("the landing page draws the note as a status, above the headline", /accountNoteOf\(window\.location\.search\)/.test(landing) && /<p className="mk-note" role="status">\s*\{accountNote\}\s*<\/p>/.test(landing) && landing.indexOf("mk-note") < landing.indexOf("mk-display") && /\.mk-note \{/.test(src("app/landing/skin/skin.css")));
 
   console.log(`\n${passes} passed, ${failures} failed`);
   done(failures ? 1 : 0);

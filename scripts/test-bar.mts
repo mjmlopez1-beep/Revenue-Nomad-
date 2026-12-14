@@ -31,7 +31,7 @@
  *   BASE=http://localhost:PORT SEED_FILE=<the made-up seed> npx tsx scripts/test-bar.mts
  *
  * The server runs on the journey's made-up seed and state (scripts/make-test-seed.mjs, node scripts/test-journey.mjs
- * --state), with RN_SKIN=1, RN_UI3=on and billing on; scripts/test-all.sh starts it. The members are the journey's:
+ * --state), with RN_UI3=on and billing on; scripts/test-all.sh starts it. The members are the journey's:
  * Free, Pro, Close, the trial and one not set up yet. Optional: BAR_PLANS=free,pro to walk fewer plans, BAR_ONLY=<regex>
  * to walk only matching paths, BAR_SHOTS=<dir> to keep a screenshot of every page, BAR_JSON=<file> for every finding.
  * Every person and company on screen is made up.
@@ -122,11 +122,11 @@ const TOOL_PAGES = /[?&]p=(integrations|settings|workflows|billing|evidence|netw
 
 /**
  * The brand's colours (docs/brand.md, Figma BG13): evergreens, paper and bone, ink and moss, sage and mist, lime for action and gold
- * for discovery. With the brand on (RN_SKIN=1, as this suite's server runs) no page shows the old design's colours: amethyst, cobalt,
+ * for discovery. The brand is the only look, so no page shows the old design's colours: amethyst, cobalt,
  * volt and ember by hue, and the old pine, forest and gold by value. Errors keep their red. Other companies' own marks (a sign-in
  * button's logo, a connected app's tile) and a member's own document are theirs, not the brand's.
  */
-const BRAND_ON = /^(1|on|true|yes)$/i.test((process.env.RN_SKIN ?? "1").trim());
+const BRAND_ON = true;
 const OLD_HEX: Record<string, string> = {
   "#073f2f": "pine", "#0e5640": "pine", "#103e32": "forest", "#1d5a47": "forest", "#2f7a5f": "forest", "#155240": "forest", "#0f3a2f": "forest", "#164a3c": "forest", "#2c5e4c": "forest",
   "#0b6b45": "volt ink", "#e8fbf2": "volt soft", "#d6a04d": "old gold", "#8a5f17": "old gold", "#fbefdb": "old gold", "#f1d7a8": "old gold", "#ffc12e": "saffron", "#b23a0a": "ember ink",

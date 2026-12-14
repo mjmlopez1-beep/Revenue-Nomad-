@@ -191,7 +191,7 @@ export function Ui3Crystal() {
               ? "Any company, where signals show it may be planning or ready for its next fractional hire."
               : "Companies that fit your ideal client profile, where signals show they may be planning or ready for their next fractional hire."
           }
-          // The terrace band (RN_SKIN): a door lit while there are signals.
+          // The terrace band: a door lit while there are signals.
           terrace={{ lit: rows.length > 0, arches: 4 }}
           extra={
             <div className="cb-meta">

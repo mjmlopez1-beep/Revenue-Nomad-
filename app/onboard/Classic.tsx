@@ -516,7 +516,7 @@ export default function Onboarding({ view, act, onDone, onSkip, viewReady = true
     <div className="ob">
       <header className="ob-top">
         <span className="ob-brand">
-          <BrandMark skin={view.me?.skin} height={36} />
+          <BrandMark height={36} />
         </span>
         <span className="ob-credits num" title="Your balance">
           <span className="ob-coin" aria-hidden>

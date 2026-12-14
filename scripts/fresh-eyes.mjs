@@ -16,7 +16,7 @@
  *                               [--goals new-cmo-warm-intro,invite-friend] [--devices desktop,iphone]
  *
  * The server is the usual test server on the made-up seed (scripts/make-test-seed.mjs), started on a state
- * from scripts/test-journey.mjs --state with this script's --state added, RN_SKIN=1 RN_UI3=on. For the goals
+ * from scripts/test-journey.mjs --state with this script's --state added, RN_UI3=on. For the goals
  * that need email or Google, also point the server at the fakes this script serves on 127.0.0.1:<mock>
  * (nothing leaves the machine): RN_SCAN_TEST=1 RESEND_API_KEY=re_fresh_made_up RN_EMAIL_FROM="Merlin <post@example.com>"
  * RN_EMAIL_API_URL=http://127.0.0.1:<mock>/fake-email RN_GOOGLE=1 GOOGLE_CLIENT_ID=fresh.apps.example

@@ -195,9 +195,9 @@ button.vf-row:active {
 }
 .vf-panel-done {
   padding: 10px 12px;
-  border: 1px solid #b9d9ca;
+  border: 1px solid #b9c7bf;
   border-radius: var(--r-card);
-  background: #e8f3ee;
+  background: #e7ede8;
   color: var(--ink);
   font-size: var(--m-fs-14);
   line-height: 20px;

@@ -50,7 +50,7 @@
 .u3p .cvn-steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
 .u3p .cvn-steps > li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .u3p .cvn-steps small { color: var(--m-muted, #6b6b6b); }
-.u3p .cvn-n { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 700; font-size: var(--m-fs-14); background: var(--m-cobalt-wash, #e8eefb); color: var(--m-cobalt-ink, #23408e); }
+.u3p .cvn-n { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 700; font-size: var(--m-fs-14); background: var(--m-cobalt-wash, #e9efeb); color: var(--m-cobalt-ink, #3a5449); }
 .u3p .cvn-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
 .u3p .cvn-acts .pc-inline { flex-basis: 100%; }
 

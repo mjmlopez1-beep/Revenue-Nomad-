@@ -137,7 +137,6 @@ export function makeWorld(opts: { companies?: number; history?: boolean } = {}) 
     RN_INTEL_SEED_KEY: Buffer.from("made-up-perf-claim-key-000000001").toString("base64"),
     RN_SCHEDULER: "0",
     RN_DIGEST: "0",
-    RN_SKIN: "1",
     RN_UI3: "on",
     RN_WORKFLOWS: "on",
     RN_BILLING: "1",

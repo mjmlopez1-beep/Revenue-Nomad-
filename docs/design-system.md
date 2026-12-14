@@ -3,9 +3,9 @@
 > **The brand is "A Familiar Way In"** (Figma, Brand Guidelines V1.0). Start with
 > [docs/brand.md](brand.md): the Figma file is the source, with the palette, the accent rule
 > (lime is action, gold is discovery) and where the code lives (`app/post/ui3/skin.css`,
-> `app/legal/brand.css`, `lib/skin.ts`). Once `RN_SKIN=1` is set for everyone, the pine, volt,
-> ember and violet rules and the token values below are retired: they describe the old look,
-> which shows only while `RN_SKIN` is unset. The layout, type scale and component rules still apply.
+> `app/legal/brand.css`, `lib/skin.ts`). The brand is the only look: the pine, volt, ember and
+> violet rules and the old token values below are retired. The layout, type scale and component
+> rules still apply, in the brand's colours, Plus Jakarta Sans and radii 8/12/16/20.
 
 The rules every Merlin surface keeps: the app, the landing page, the emails, the link preview.
 The best surfaces already follow them (the landing page, onboarding, the Crystal Ball email, the
@@ -85,11 +85,11 @@ the title of a problem page; the landing page keeps its display sizes).
 - **One filled button a view.** Pine for the primary action. Volt only where the click earns a
   credit. Everything else is outline or ghost.
 
-### Under the Merlin brand (RN_SKIN, `html[data-skin="merlin"]`)
+### Under the Merlin brand (`html[data-skin="merlin"]`)
 
-The brand is set on `<html>` before the first paint (the rn_skin cookie, read by an inline script in
-`app/layout.tsx`), so every page, old or new, draws in one system. `app/globals.css` maps the older
-tokens onto the brand's: `--font` is Plus Jakarta Sans, `--mono` Geist Mono, `--pine` evergreen
+The brand is set on `<html>` by `app/layout.tsx` for every page, so every page, old or new, draws
+in one system. `app/globals.css` maps the older
+tokens onto the brand's: `--font` is Plus Jakarta Sans (no mono face), `--pine` evergreen
 `#0b1d18`, `--volt` lime `#c9f24d`, paper and line colours from `app/landing/skin/tokens.css`.
 Young Serif is the wordmark's alone.
 

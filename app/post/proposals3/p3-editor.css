@@ -18,7 +18,7 @@
 .pe-ghost:hover { background: var(--m-bg-2); } .pe-ghost:disabled { opacity: .5; }
 .pe-count { min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; border: 0; background: var(--m-gold-wash); color: var(--m-gold-ink); font: 700 var(--m-fs-14)/1 var(--m-f-text); display: grid; place-items: center; cursor: pointer; box-shadow: inset 0 0 0 1px var(--m-gold-soft); }
 .pe-count.clear { background: var(--m-forest-wash); color: var(--m-forest-ink); box-shadow: none; }
-.pe-share { height: 36px; padding: 0 16px; border: 0; border-radius: 6px; background: var(--m-forest); color: #f7f3ec; font: 600 var(--m-fs-14)/1 var(--m-f-text); cursor: pointer; }
+.pe-share { height: 36px; padding: 0 16px; border: 0; border-radius: 6px; background: var(--m-forest); color: #fbf9f4; font: 600 var(--m-fs-14)/1 var(--m-f-text); cursor: pointer; }
 .pe-share:hover { background: var(--m-forest-2); }
 .pe-topmenu { position: absolute; top: 48px; right: 8px; z-index: 20; width: 250px; padding: 6px; background: var(--m-panel, #fff); border: 1px solid var(--m-line); border-radius: 8px; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .4); display: grid; }
 .pe-topmenu button { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border: 0; background: none; border-radius: 6px; font: 500 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-ink-2); text-align: left; cursor: pointer; }
@@ -86,20 +86,20 @@ span.pe-ed { display: inline-block; min-width: 60px; }
 .pe-pop [role="menu"] > p, .pe-pop[role="menu"] > p { text-transform: none; letter-spacing: 0; font: 400 var(--m-fs-12)/1.4 var(--m-f-text); }
 .pe-pop-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px 8px; } .pe-pop-row span { flex-basis: 100%; font: 600 var(--m-fs-12)/1.6 var(--m-f-text); letter-spacing: .08em; text-transform: uppercase; color: #79817a; }
 .pe-pop-row button, .pe-seg button { border: 1px solid rgba(21, 33, 27, .16); background: #fff; border-radius: 6px; padding: 6px 9px; font: 500 var(--m-fs-12)/1 var(--m-f-text); color: inherit; cursor: pointer; }
-.pe-pop-row button[aria-pressed="true"], .pe-seg button[aria-pressed="true"] { background: #15211b; color: #fff; border-color: #15211b; }
+.pe-pop-row button[aria-pressed="true"], .pe-seg button[aria-pressed="true"] { background: #0b1d18; color: #fff; border-color: #0b1d18; }
 .pe-sws { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 4px 4px; }
 .pe-sws button { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid transparent; background: none; border-radius: 6px; font: 500 var(--m-fs-14)/1 var(--m-f-text); color: inherit; cursor: pointer; }
-.pe-sws button:hover { background: #f2ede4; } .pe-sws button[aria-pressed="true"] { border-color: #15211b; }
+.pe-sws button:hover { background: #f2ede4; } .pe-sws button[aria-pressed="true"] { border-color: #0b1d18; }
 .pe-seg { display: flex; gap: 4px; padding: 0 8px 8px; } .pe-seg button { flex: 1; }
 /* the + on the boundary */
 .pe-plus { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 0; display: grid; justify-items: center; }
 .pe-plus::before { content: ""; position: absolute; left: 0; right: 0; top: -14px; height: 28px; }
 .pe-plus > button { position: relative; transform: translateY(-50%); width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(21, 33, 27, .2); background: #fff; color: #3a4640; display: grid; place-items: center; cursor: pointer; box-shadow: 0 2px 8px -3px rgba(0, 0, 0, .35); }
-.pe-plus > button:hover, .pe-plus.open > button { background: #15211b; color: #fff; }
+.pe-plus > button:hover, .pe-plus.open > button { background: #0b1d18; color: #fff; }
 .pe-plus.drop::after { content: "Drop it here"; position: absolute; top: -17px; left: 12%; right: 12%; height: 34px; border: 2px dashed var(--m-cobalt); border-radius: 8px; background: color-mix(in srgb, var(--m-cobalt) 14%, #fff); color: var(--m-co-ink); font: 600 var(--m-fs-14)/30px var(--m-f-text); text-align: center; pointer-events: none; }
 .pe-new { top: 20px; left: 50%; transform: translateX(-50%); width: 300px; }
 .pe-new > button span { display: grid; gap: 2px; } .pe-new em { font: 400 var(--m-fs-12)/1.3 var(--m-f-text); font-style: normal; color: #5c625c; }
-.pe-selbar { position: fixed; z-index: 60; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 8px; background: #15211b; color: #fff; box-shadow: 0 12px 26px -12px rgba(0, 0, 0, .6); }
+.pe-selbar { position: fixed; z-index: 60; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 8px; background: #0b1d18; color: #fff; box-shadow: 0 12px 26px -12px rgba(0, 0, 0, .6); }
 .pe-selbar button { width: 32px; height: 30px; border: 0; background: none; color: inherit; border-radius: 5px; font: 600 var(--m-fs-14)/1 var(--m-f-display); display: grid; place-items: center; cursor: pointer; } .pe-selbar button:hover { background: rgba(255, 255, 255, .16); }
 
 /* ---------- library panel ---------- */
@@ -150,7 +150,7 @@ span.pe-ed { display: inline-block; min-width: 60px; }
 .ps-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--m-faint); } .ps-dot.live { background: var(--m-gold); } .ps-dot.accepted { background: var(--m-forest-3); } .ps-dot.declined, .ps-dot.expired { background: #b4553f; }
 .ps-split { position: relative; display: flex; gap: 1px; }
 .ps-btn { height: 32px; padding: 0 12px; border: 1px solid var(--m-line-2); background: var(--m-panel, #fff); border-radius: 5px; font: 600 var(--m-fs-14)/1 var(--m-f-text); color: var(--m-ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.ps-btn.solid { background: var(--m-forest); border-color: var(--m-forest); color: #f7f3ec; } .ps-btn:disabled { opacity: .45; cursor: default; }
+.ps-btn.solid { background: var(--m-forest); border-color: var(--m-forest); color: #fbf9f4; } .ps-btn:disabled { opacity: .45; cursor: default; }
 .ps-split .ps-btn:first-child { border-radius: 5px 0 0 5px; } .ps-caret { padding: 0 8px; border-radius: 0 5px 5px 0; }
 .ps-drop { position: absolute; z-index: 3; top: 36px; right: 0; width: 170px; padding: 5px; background: var(--m-panel, #fff); border: 1px solid var(--m-line); border-radius: 7px; box-shadow: 0 14px 30px -14px rgba(0, 0, 0, .45); display: grid; }
 .ps-drop button { padding: 9px 10px; border: 0; background: none; border-radius: 5px; text-align: left; font: 500 var(--m-fs-14)/1 var(--m-f-text); color: var(--m-ink); cursor: pointer; } .ps-drop button:hover:not(:disabled) { background: var(--m-bg-2); } .ps-drop button:disabled { color: var(--m-faint); cursor: default; }

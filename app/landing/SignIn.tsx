@@ -14,7 +14,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { IconX, post } from "../ui/shared";
 import { mailto, signInFailText } from "./contact";
-import { Doorway, NomadArt } from "../ui/fractions/lazy";
 import { useLinkWait } from "./linkWait";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
@@ -44,8 +43,6 @@ export interface SignInProps {
   onSignedIn: () => Promise<void> | void;
   /** "New here?" goes back to the join form. */
   onJoin: () => void;
-  /** The new brand's landing page (SkinLanding): the brand's archway beside the form, and no Nomad by the title. */
-  brand?: boolean;
 }
 
 /**
@@ -115,7 +112,7 @@ function LostLink({ support, emailOn }: { support: string | null; emailOn: boole
   );
 }
 
-export default function SignIn({ open, onClose, emailOn, starter, note, noteTone = "info", support, onSignedIn, onJoin, brand = false }: SignInProps) {
+export default function SignIn({ open, onClose, emailOn, starter, note, noteTone = "info", support, onSignedIn, onJoin }: SignInProps) {
   const [code, setCode] = useState("");
   const [codeErr, setCodeErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -311,14 +308,13 @@ export default function SignIn({ open, onClose, emailOn, starter, note, noteTone
   return (
     <div className="lp-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={panelRef} className="lp-dialog lp-dialog-pic" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`}>
-        {/* Beside the form on a wide screen: the doorway, quiet, on a mint panel. On a phone the Nomad alone, small, by the title. */}
+        {/* Beside the form on a wide screen: the brand's archway. */}
         <div className="lp-dialog-art" aria-hidden>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {brand ? <img className="lp-dialog-arch" src="/brand/skin/art/arch.webp" srcSet="/brand/skin/art/arch.webp 1x, /brand/skin/art/arch@2x.webp 2x" alt="" /> : <Doorway />}
+          <img className="lp-dialog-arch" src="/brand/skin/art/arch.webp" srcSet="/brand/skin/art/arch.webp 1x, /brand/skin/art/arch@2x.webp 2x" alt="" />
         </div>
         <div className="lp-dialog-head">
           <h2 id={`${id}-h`}>Sign in</h2>
-          {brand ? null : <NomadArt pose="wave" height={40} className="lp-dialog-nomad" />}
           <button type="button" className="btn btn-ghost btn-sm lp-dialog-x" onClick={onClose} aria-label="Done">
             <IconX />
           </button>

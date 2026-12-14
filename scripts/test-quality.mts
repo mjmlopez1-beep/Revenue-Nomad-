@@ -1,5 +1,5 @@
 /**
- * Phase 2 quality checks in a real browser, against a running server (RN_SKIN=1, RN_UI3=on) on a made-up seed:
+ * Phase 2 quality checks in a real browser, against a running server (RN_UI3=on) on a made-up seed:
  *
  *   BASE=http://localhost:PORT QUALITY_TOKEN=<an onboarded member's token> QUALITY_NEW=<a member not onboarded yet> npx tsx scripts/test-quality.mts
  *

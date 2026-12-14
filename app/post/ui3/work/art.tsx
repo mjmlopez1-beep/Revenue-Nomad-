@@ -78,7 +78,7 @@ export type WorkArt = keyof typeof SCENES;
 
 /** One scene, inline (our own static drawing, no member text in it). Decorative. */
 export function WArt({ name, className }: { name: WorkArt; className?: string }) {
-  // The brand's line drawing while it is on (RN_SKIN, ../skinArt.tsx); otherwise exactly the scene as before.
+  // The brand's line drawing inside the app (SkinArtCtx, ../skinArt.tsx); elsewhere (set-up, server pages) the scene.
   const skin = useSkinArt() ? skinArt(name) : null;
   return <div className={className} aria-hidden="true" dangerouslySetInnerHTML={{ __html: skin ?? SCENES[name]() }} />;
 }

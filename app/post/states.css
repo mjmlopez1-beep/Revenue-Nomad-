@@ -9,7 +9,7 @@
   min-height: 240px;
   padding: var(--m-sp-5, 40px) var(--m-sp-2, 16px);
   text-align: center;
-  color: var(--m-ink, #15211b);
+  color: var(--m-ink, #0b1d18);
   font-family: var(--m-f-text, inherit);
 }
 .st-state .st-title {

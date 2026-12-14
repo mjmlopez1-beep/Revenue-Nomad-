@@ -85,7 +85,7 @@ Object.assign(process.env, {
   RN_PUBLIC_URL: "https://post.example.com",
   RN_LOGO_LOOKUP: "off",
 });
-for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_DIGEST", "RN_DIGEST_ALL", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_BILLING", "RN_SKIN"]) delete process.env[k];
+for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_DIGEST", "RN_DIGEST_ALL", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_BILLING"]) delete process.env[k];
 
 async function main() {
   /* ---------- the visit counter ---------- */

@@ -197,7 +197,7 @@ These are not on the public pages, or are phrased there conservatively, until so
 ## Where things are
 
 - Pages: `app/privacy/Privacy.tsx`, `app/terms/Terms.tsx`, shared look `app/legal/LegalShell.tsx`. Effective date and versions: `LEGAL_EFFECTIVE`, `PRIVACY_VERSION`, `TERMS_VERSION`. Bump a version and the date with every change.
-- Links: the landing footer (`app/landing/Landing.tsx`), Your credits (`app/post/Settings.tsx` `DataLink`), each Connect Google (`app/post/network/Network.tsx` `GooglePolicyLink`), the signing page and signed copy (`app/sign/Sign.tsx` `SignLegal`), the data page.
+- Links: the landing footer (`app/landing/skin/SkinLanding.tsx`), Your credits (`app/post/Settings.tsx` `DataLink`), each Connect Google (`app/post/network/Network.tsx` `GooglePolicyLink`), the signing page and signed copy (`app/sign/Sign.tsx` `SignLegal`), the data page.
 - Checks: `scripts/test-legal.mts` (in `scripts/test-all.sh` as `legal`).
 - The Limited Use sentence, as on the page:
 

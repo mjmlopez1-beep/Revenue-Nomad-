@@ -3,11 +3,8 @@
    .m-nav + .tp-col). Everything is under .ui3, the class the app's root
    carries while RN_UI3 is on.
    ===================================================================== */
-html:has(.tp-app.ui3) body { background: #f7f3ec; }
-@media (prefers-color-scheme: dark) { html:not([data-theme="light"]):has(.tp-app.ui3) body { background: #0f1412; } }
-html[data-theme="dark"]:has(.tp-app.ui3) body { background: #0f1412; }
-/* The brand is light only: its page edge stays paper, whatever theme was stored and whatever the device prefers. */
-html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background: #fbf9f4; }
+/* The brand is light only: the page edge stays paper, whatever the device prefers. */
+html:has(.tp-app.ui3) body { background: #fbf9f4; }
 
 .tp-app.ui3 { background: var(--m-bg); }
 .tp-app.ui3 .tp-col { background: var(--m-bg); }
@@ -79,8 +76,6 @@ html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background:
 .ui3 .u3-gear button { padding: 8px 10px; }
 .ui3 .u3-menu-rule { padding: 0; margin-bottom: 6px; }
 .ui3 .u3-menu-sec { padding: 12px 10px 6px; font: 600 var(--m-fs-12)/1 var(--m-f-text); color: var(--m-faint); border-top: 1px solid var(--m-line); margin-top: 6px; }
-.ui3 .u3-theme { display: flex; margin: 4px 6px 6px; }
-.ui3 .u3-theme button { flex: 1; justify-content: center; display: inline-flex; align-items: center; padding: 0 10px; }
 
 /* ---------- phones and tablets: forest top bar, tab bar, More ---------- */
 .ui3 header.m-mtop { display: flex; position: sticky; top: 0; z-index: 30; align-items: center; gap: 8px; height: calc(58px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 12px 0 16px; background: var(--m-nav); color: var(--m-nav-hi); }
@@ -179,8 +174,6 @@ html[data-skin="merlin"][data-skin="merlin"]:has(.tp-app.ui3) body { background:
 /* The skin sets the wordmark's font on .m-brand with the same weight as the rule here, and it loads later, so the word came back on phones and ran into the search button. a.m-brand outranks it: on a phone the bar shows the mark alone, on every page. */
 @media (max-width: 440px) { .ui3 .m-mtop a.m-brand { font-size: 0; letter-spacing: 0; gap: 0; flex: none; min-width: 44px; min-height: 44px; justify-content: center; margin-left: -10px; overflow: hidden; } }
 /* a lettered logo tile keeps its light tint in dark mode, so its letters stay readable (the brand's skin is light only) */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ui3:not([data-skin="merlin"]) .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; } }
-:root[data-theme="dark"] .ui3:not([data-skin="merlin"]) .m-logo > span.logo { background: #e9e2d4 !important; color: #1d2a23 !important; }
 
 /* Keyboard focus on the dark sidebar and the phone's dark top bar: the lime/volt ring (--m-nav-focus), never the page's dark ink,
    on every focusable thing there. A light menu that opens from them (the account menu) goes back to ink. */

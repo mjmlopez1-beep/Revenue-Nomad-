@@ -69,10 +69,10 @@ const set = (k: string, v: string | undefined) => (v === undefined ? delete proc
 try {
   set("RN_UI2", undefined);
   set("RN_UI3", "on");
-  set("RN_SKIN", "1");
-  check("rootLook: the new design with the new brand", RS.rootLook() === "u3s");
-  set("RN_SKIN", undefined);
-  check("rootLook: the new design", RS.rootLook() === "u3");
+  set("1");
+  check("rootLook: the new design, in the brand", RS.rootLook() === "u3s");
+  set(undefined);
+  check("rootLook: the new design is in the brand whatever the retired RN_SKIN says", RS.rootLook() === "u3s");
   set("RN_UI3", "optin");
   check("rootLook: optin is the member's own choice, so the server draws the frame as before (the browser's last look decides)", RS.rootLook() === null);
   set("RN_UI3", "on");
@@ -81,7 +81,7 @@ try {
 } finally {
   set("RN_UI2", keep.ui2);
   set("RN_UI3", keep.ui3);
-  set("RN_SKIN", keep.skin);
+  set(keep.skin);
 }
 
 /* ---------- the wiring, read as source ---------- */
@@ -112,11 +112,11 @@ check("bell: TradingPost says when the whole table is in", /ready=\{!waiting\}/.
 
 // 3. The loading frame.
 const skel = between(root, "function Skeleton(", "const appLoading");
-check("frame: the new design's frame draws its own mark, the new brand's with Me.skin", /<NavMark skin=\{u3 === "u3s"\}/.test(skel) && /sk-u3/.test(skel));
+check("frame: the new design's frame draws its own mark, the brand's", /<NavMark height=\{h\} \/>/.test(skel) && /sk-u3/.test(skel));
 check("frame: the look is this browser's last one, else the server's switches", /readLook/.test(skel) && /: look;/.test(skel) && /writeLook\(f\.view\.me\)/.test(root) && /writeLook\(r\.view\.me\)/.test(root));
 check("frame: the server hands the look to the frame", /look=\{start === "member" \? rootLook\(\) : null\}/.test(read("app/page.tsx")) && /look=\{start === "member" \? rootLook\(\) : null\}/.test(read("app/beta/page.tsx")));
-check("frame: its sidebar is the app's forest, its width the app's", /\.sk-u3 \.sk-rail\{width:252px;border-right:0;background:#0f3a2f\}/.test(root) && /--m-nav: #0f3a2f/.test(read("app/post/ui3/ui3.css")) && /--m-nav-w: 252px/.test(read("app/post/ui3/ui3.css")));
-check("frame: the look hint holds no member data", /me\.ui2 && me\.ui3 \? \(me\.skin \? "u3s" : "u3"\) : "-"/.test(root));
+check("frame: its sidebar is the app's evergreen, its width the app's", /\.sk-u3 \.sk-rail\{width:252px;border-right:0;background:#0b1d18\}/.test(root) && /--m-nav: #0b1d18/.test(read("app/post/ui3/ui3.css")) && /--m-nav-w: 252px/.test(read("app/post/ui3/ui3.css")));
+check("frame: the look hint holds no member data", /me\.ui2 && me\.ui3 \? "u3s" : "-"/.test(root));
 const bm = read("app/ui/BrandMark.tsx");
 check("frame: NavMark is the new brand's mark on dark, or the new design's", /export function NavMark/.test(bm) && /\/brand\/skin\/mark-on-dark\.svg/.test(bm));
 

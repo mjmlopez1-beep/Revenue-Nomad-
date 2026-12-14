@@ -1,7 +1,8 @@
 /* =====================================================================
-   The "A familiar way in" brand over the new design (RN_SKIN, lib/skin.ts).
-   It applies only where the new design's root carries data-skin="merlin"
-   (TradingPost sets it from Me.skin); without it nothing here matches.
+   The "A familiar way in" brand's component rules over the design
+   (docs/brand.md). The design's root carries data-skin="merlin" (TradingPost,
+   set-up) and so does <html> on every page (app/layout.tsx); the selectors
+   hang on it. The base tokens are the brand's (ui3.css).
 
    The product is light: paper ground, a dark evergreen sidebar, data in
    ink. Lime is only a button fill with evergreen text (one primary per
@@ -9,14 +10,9 @@
    and interface, labels and data (figures tabular), Young Serif for the
    wordmark only. Palette: Figma brand guidelines BG13 (variables).
 
-   The selector is :root plus a doubled .ui3.ui3, so these tokens beat the
-   dark theme's (ui3.css :root:not([data-theme]) .ui3, whose weight would
-   tie a plain doubled class and then win on load order on a phone): the brand's product theme is light (Figma BG24: the
-   product is light, marketing is dark), whatever the device's setting.
    A sheet drawn inside the app is its own .ui3 box (the invite sheet, a
-   fractional's card, the import picker), which would declare the old
-   design's tokens again (ui3.css .ui3): the nested selector gives it the
-   brand's too.
+   fractional's card, the import picker): the nested selector gives it the
+   brand's tokens too.
    ===================================================================== */
 :root .ui3.ui3[data-skin="merlin"], :root .ui3[data-skin="merlin"] .ui3.ui3 {
   /* ground and ink */
@@ -444,7 +440,7 @@ html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art)
 
 
 /* =====================================================================
-   The rest of the app under the brand (RN_SKIN, audit 2026-12-09).
+   The rest of the app in the brand (audit 2026-12-09).
    What the older pages still drew in the old palette, brought into the
    brand here so the switch stays one flag. Scoped to html[data-skin],
    which the app sets for a member with the brand, so sheets, the
@@ -452,7 +448,7 @@ html:not([data-art]) .ui3[data-skin="merlin"] .w3 .pl3-first:has(.pl3-first-art)
    ===================================================================== */
 
 /* The new look's shell tokens (app/post/shell/shell.css .tp-ui2), which the company record, rates and the shell's
- * strips read: the brand's paper, lines and inks (after skin-legacy.css, which restates shell.css's own). */
+ * strips read: the brand's paper, lines and inks. */
 html[data-skin="merlin"] .tp-app.tp-ui2 {
   --ws-ground: var(--m-bg, #fbf9f4);
   --ws-line: #dde2df;
@@ -580,7 +576,6 @@ html[data-skin="merlin"] :is(.intro-ask .btn.btn-pine, .rt-ask-form .btn.btn-pin
 .ui3[data-skin="merlin"] { --m-r-lg: 16px; }
 .ui3[data-skin="merlin"] .m-panel, .ui3[data-skin="merlin"] :is(.m-iconbtn, .m-search) { box-shadow: none; }
 .ui3[data-skin="merlin"] .m-sheet { border-radius: 20px; }
-.ui3[data-skin="merlin"] .m-seg button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--m-line-2); }
 
 /* ----- Counts and badges: gold is what Merlin found (a Crystal Ball count), evergreen words on it (8.9:1). ----- */
 .ui3[data-skin="merlin"] :is(.m-tabbar .bd, .u3-more-grid .m-badge, .m-nav-item .m-badge) { background: #f2b63a; color: #0b1d18; }
@@ -651,7 +646,7 @@ html[data-skin="merlin"], html[data-skin="merlin"] .ui3 { --r-chip: 8px; }
 html[data-skin="merlin"] :is(.chip, .ui3 .m-chip, .ui3 .m-chip.sm, .ui3 .m-fchip, .wb-chip, .st-chip, .rt-chip, .pz-chip, .ppl-chip, .pb-chip, .p2-chip, .ob-chip,
   .nm-chip, .mv-chip, .ms2-chip, .hunt-chip, .fy-chip, .fr-chip, .fd-chip, .cy-chip, .sp-chip, .cv-chip, .ac-chip, .su-chip, .ys-chip, .al-chip, .w3-pr-doc .p2-filter) { border-radius: var(--r-chip); font-family: var(--m-f-text, inherit); }
 html[data-skin="merlin"] :is(.st-chip.on, .rt-chip.on, .ppl-chip.on, .fy-chip.on, .fd-chip.on, .su-chip.on, .ys-chip.chip-on, .pz-chip[aria-checked="true"], .hunt-chip[aria-pressed="true"], .al-chip[aria-pressed="true"], .ob-chip[aria-pressed="true"]) { background: var(--m-garden, #24503a); border-color: var(--m-garden, #24503a); color: #fbf9f4; }
-/* Settings' and set-up's picked ideal-client chips: the older sheets' pale-green ground (skin-legacy.css, more specific)
+/* Settings' and set-up's picked ideal-client chips: the older sheets' pale-green ground (more specific)
    left the light words white on pale green (tester 2026-12-12). The brand pick wins there too. */
 html[data-skin="merlin"] :is(.st-hunt, .su-sell-b) .hunt-chip.hunt-chip.chip-on:is([aria-pressed="true"], [aria-checked="true"], :not([aria-pressed])) { background: var(--m-garden, #24503a); border-color: var(--m-garden, #24503a); color: #fbf9f4; }
 /* A company's tile, wherever it shows (CompanyLogo .logo, the new design's .m-logo, the pages' letter tiles): a square

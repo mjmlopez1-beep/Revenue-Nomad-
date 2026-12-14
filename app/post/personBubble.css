@@ -3,12 +3,12 @@
  * table, under the name it belongs to. Pine for actions, volt only for "+ Add · earn 1".
  */
 .tp-pop.pb {
-  border: 2px solid var(--pine, #073f2f);
+  border: 2px solid var(--pine, #0b1d18);
   border-radius: 14px;
   background: #fff;
   box-shadow: 0 6px 24px rgba(10, 26, 19, 0.12);
   padding: 0;
-  color: var(--body-ink, #28322d);
+  color: var(--body-ink, #26352f);
   font-size: var(--m-fs-14);
   line-height: 20px;
   /* Above its own scrim (.tp-pop-scrim, 79), which takes the outside tap that closes it: under it, the card's own buttons only closed it. */
@@ -18,7 +18,7 @@
   font-family: inherit;
 }
 .pb :is(button, a):focus-visible {
-  outline: 3px solid #0b6b45;
+  outline: 3px solid #3f6b5a;
   outline-offset: 2px;
 }
 .pb-in {
@@ -37,8 +37,8 @@
   height: 40px;
   flex: 0 0 40px;
   border-radius: 50%;
-  background: #e8f3ee;
-  color: #0a1a13;
+  background: #e7ede8;
+  color: #0b1d18;
   font-size: var(--m-fs-14);
   font-weight: 800;
   display: flex;
@@ -54,7 +54,7 @@
 }
 .pb-who strong {
   font-size: var(--m-fs-16);
-  color: #0a1a13;
+  color: #0b1d18;
   overflow-wrap: anywhere;
 }
 .pb-x {
@@ -64,17 +64,17 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #28322d;
+  color: #26352f;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
 }
 .pb-x:hover {
-  background: #f1f3f2;
+  background: #ecefed;
 }
 .pb-muted {
-  color: #5b6661;
+  color: #5b6a64;
   font-size: var(--m-fs-14);
 }
 .pb-chips {
@@ -88,18 +88,18 @@
   border-radius: 999px;
   padding: 2px 8px;
   background: #fff;
-  color: #28322d;
-  border: 1px solid #cdd4d0;
+  color: #26352f;
+  border: 1px solid #86938d;
 }
 .pb-chip-dm {
-  background: #e8f3ee;
-  color: #073f2f;
-  border-color: #b9d9ca;
+  background: #e7ede8;
+  color: #0b1d18;
+  border-color: #b9c7bf;
 }
 .pb-sec {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid #eef1ef;
+  border-top: 1px solid #ecefed;
 }
 .pb-line {
   display: grid;
@@ -108,12 +108,12 @@
   align-items: center;
   min-height: 40px;
   padding: 6px 0;
-  border-bottom: 1px solid #eef1ef;
+  border-bottom: 1px solid #ecefed;
 }
 .pb-k {
   font-size: var(--m-fs-14);
   font-weight: 600;
-  color: #5b6661;
+  color: #5b6a64;
 }
 .pb-v {
   display: flex;
@@ -130,11 +130,11 @@
 }
 .pb-sub {
   font-size: var(--m-fs-14);
-  color: #5b6661;
+  color: #5b6a64;
 }
 .pb-as {
   font-size: var(--m-fs-14);
-  color: #28322d;
+  color: #26352f;
 }
 .pb-warm {
   font-size: var(--m-fs-12);
@@ -144,29 +144,29 @@
   white-space: nowrap;
 }
 .pb-warm-strong {
-  background: #073f2f;
+  background: #0b1d18;
   color: #fff;
 }
 .pb-warm-good {
-  background: #e8f3ee;
-  color: #073f2f;
-  border: 1px solid #b9d9ca;
+  background: #e7ede8;
+  color: #0b1d18;
+  border: 1px solid #b9c7bf;
 }
 .pb-warm-fading {
   background: #fff;
-  color: #28322d;
-  border: 1px solid #808a85;
+  color: #26352f;
+  border: 1px solid #86938d;
 }
 .pb-warm-cold {
-  background: #f1f3f2;
-  color: #5b6661;
+  background: #ecefed;
+  color: #5b6a64;
 }
 .pb-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-weight: 600;
-  color: var(--pine, #073f2f);
+  color: var(--pine, #0b1d18);
 }
 /* The earn button: app/globals.css, "earn buttons". */
 .pb-earn {
@@ -178,16 +178,16 @@
   flex-direction: column;
   gap: 2px;
   padding: 10px 12px;
-  border: 1px solid #b9d9ca;
+  border: 1px solid #b9c7bf;
   border-radius: 10px;
-  background: #f7fbf9;
+  background: #e7ede8;
 }
 .pb-card-k {
   font-size: var(--m-fs-12);
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #0b6b45;
+  color: #3f6b5a;
 }
 .pb-card-go {
   align-self: flex-start;
@@ -206,10 +206,10 @@
   align-items: center;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid #b9d9ca;
+  border: 1px solid #b9c7bf;
   border-radius: 999px;
-  background: #e8f3ee;
-  color: #073f2f;
+  background: #e7ede8;
+  color: #0b1d18;
   font-size: var(--m-fs-14);
   font-weight: 700;
 }
@@ -220,9 +220,9 @@
   justify-content: space-between;
   gap: 8px;
   padding-top: 8px;
-  border-top: 1px solid #eef1ef;
+  border-top: 1px solid #ecefed;
   font-size: var(--m-fs-14);
-  color: #5b6661;
+  color: #5b6a64;
 }
 .pb-foot > span {
   flex: 1 1 260px;
@@ -239,23 +239,23 @@
   min-height: 36px;
   justify-content: center;
   font: inherit;
-  color: #0a1a13;
+  color: #0b1d18;
 }
 .pb-name-t {
   font-weight: 700;
   text-decoration: underline;
-  text-decoration-color: #b9d9ca;
+  text-decoration-color: #b9c7bf;
   text-underline-offset: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .pb-name:hover .pb-name-t {
-  text-decoration-color: var(--pine, #073f2f);
+  text-decoration-color: var(--pine, #0b1d18);
 }
 .pb-name-s {
   font-size: var(--m-fs-14);
-  color: #5b6661;
+  color: #5b6a64;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -286,7 +286,7 @@
   right: auto;
   z-index: auto;
   display: inline-flex;
-  color: #28322d;
+  color: #26352f;
 }
 .tp-pop.pb .pb-link {
   display: inline-flex;
@@ -297,7 +297,7 @@
   background: none;
   font: inherit;
   font-weight: 600;
-  color: var(--pine, #073f2f);
+  color: var(--pine, #0b1d18);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -306,9 +306,9 @@
   flex-direction: column;
   gap: 2px;
   padding: 10px 12px;
-  border: 1px solid #b9d9ca;
+  border: 1px solid #b9c7bf;
   border-radius: 10px;
-  background: #f7fbf9;
+  background: #e7ede8;
   box-shadow: none;
 }
 .tp-pop.pb .pb-chips {

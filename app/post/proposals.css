@@ -1378,7 +1378,7 @@ textarea.pp-field-in {
 }
 .cu-swatch,
 .cu-field {
-  --sc: #0b6b45;
+  --sc: #3f6b5a;
   --sc-soft: rgba(46, 229, 157, 0.22);
 }
 .cu-swatch[data-who="me"],
@@ -1496,7 +1496,7 @@ textarea.pp-field-in {
   gap: 4px;
   padding: 12px 14px;
   border-radius: var(--r-card);
-  background: #f3f5f4;
+  background: #ecefed;
   font-size: var(--m-fs-14);
   line-height: 20px;
 }
@@ -1599,7 +1599,7 @@ textarea.pp-field-in {
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--r-btn);
-  background: #f3f5f4;
+  background: #ecefed;
   font-size: var(--m-fs-14);
   line-height: 20px;
 }
@@ -1674,7 +1674,7 @@ textarea.pp-field-in {
   max-width: 92%;
   padding: 10px 12px;
   border-radius: 12px 12px 2px 12px;
-  background: #f3f5f4;
+  background: #ecefed;
   font-size: var(--m-fs-14);
   line-height: 20px;
 }
@@ -1767,7 +1767,7 @@ textarea.pp-field-in {
   min-width: 0;
   padding: 10px 12px;
   border-radius: var(--r-btn);
-  background: #f3f5f4;
+  background: #ecefed;
   font-size: var(--m-fs-14);
 }
 .ci-now {
@@ -1961,7 +1961,7 @@ textarea.pp-field-in {
   gap: 12px;
   padding: 20px;
   border-radius: 14px;
-  background: #f3f5f4;
+  background: #ecefed;
 }
 .sc-used-t {
   font-size: var(--m-fs-12);

@@ -65,7 +65,7 @@
   fill: var(--surface-2);
 }
 .ch-range-mid {
-  fill: #9fb5ad;
+  fill: #93ab9f;
 }
 .ch-range-med {
   fill: var(--pine);
@@ -113,7 +113,7 @@
   border-radius: 3px;
 }
 .ch-keymark-mid {
-  background: #9fb5ad;
+  background: #93ab9f;
 }
 .ch-keymark-you {
   width: 10px;

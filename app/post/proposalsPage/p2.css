@@ -9,7 +9,7 @@
 .p2-send,
 .p2-paste,
 .p2-rail-sheet {
-  --p2-ground: #fafaf7;
+  --p2-ground: #fbf9f4;
   --p2-line: #e6e7e1;
   --p2-line2: #d7d9d1;
   --p2-ink: #14201b;
@@ -32,7 +32,7 @@
   box-sizing: border-box;
 }
 .tp-app .tp-main-page:has(> .p2) {
-  background: var(--p2-ground, #fafaf7);
+  background: var(--p2-ground, #fbf9f4);
 }
 .p2-head {
   display: flex;

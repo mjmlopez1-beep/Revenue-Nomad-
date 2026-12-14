@@ -71,7 +71,6 @@ const env: NodeJS.ProcessEnv = {
   RN_ID_SECRET: "qa-data-made-up",
   RN_SCHEDULER: "0",
   RN_DIGEST: "0",
-  RN_SKIN: "1",
   RN_UI3: "on",
   RN_BILLING: "1",
   STRIPE_SECRET_KEY: "sk_test_made_up",

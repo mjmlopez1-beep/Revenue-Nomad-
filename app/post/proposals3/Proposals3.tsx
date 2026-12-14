@@ -14,8 +14,7 @@
  * never stored. Nothing is sent to a client without the member's tap.
  */
 import { useEffect, useState } from "react";
-import "@fontsource-variable/fraunces/full.css";
-import "@fontsource-variable/geist/wght.css";
+import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "../ui3/ui3.css";
 import type { ProposalsView } from "@/lib/proposals/types";
 import type { View3 } from "@/lib/proposals/p3/server";
