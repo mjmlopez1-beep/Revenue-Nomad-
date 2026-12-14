@@ -486,6 +486,8 @@ export interface Me {
    * The foundSeats action answers. Empty when there are none.
    */
   foundSeats?: FoundSeat[];
+  /** Their own shelf of keepsakes, faint ones included (lib/keepsakes, RN_KEEPSAKES). Absent while keepsakes are off. */
+  keepsakes?: import("./keepsakes/catalog").OwnShelf;
   /** Their card in Fractionals: one line about them and where they are based (Profile.headline, city). */
   headline?: string;
   city?: string;
@@ -1549,7 +1551,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean } }
+  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; keepsakesShown?: boolean; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.
@@ -1916,6 +1918,8 @@ export interface FractionalRec {
   ball?: { n: number; now: boolean; names: string[] };
   /** Evidence Bank cases they chose to show on their card (Close): the title and one outcome each, the client hidden unless they named it. */
   cases?: { title: string; outcome?: string }[];
+  /** Their keepsakes, as other members see them (lib/keepsakes, RN_KEEPSAKES): members in the directory who show their shelf. */
+  keepsakes?: import("./keepsakes/catalog").PublicShelf;
   /** Their one line about themselves and where they are based (Profile.headline, city): members in the directory, and the viewer's own record. */
   headline?: string;
   city?: string;

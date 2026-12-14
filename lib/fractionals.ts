@@ -27,6 +27,7 @@
  * Never a person key, a source id, an email, or a member's Google network.
  */
 import { cardCases } from "./evidenceWire";
+import { keepsakesOn, publicShelf } from "./keepsakes/compute";
 import { initials } from "./initials";
 import { picFor } from "./pictureCore";
 import { fractionalInternals as F, isAdmin, loadSeed, normName, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -239,6 +240,7 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
   const found = F.foundOf(seed, s, g);
   const ownCard = new Set(base.filter((b) => b.member).map((b) => b.member!.id));
   const out: FractionalRecFull[] = [];
+  const keep = keepsakesOn();
   for (const b0 of base) {
     const fm = !b0.member ? found.get(b0.gi) : undefined;
     if (fm && ownCard.has(fm)) continue;
@@ -321,6 +323,12 @@ function recordsFor(seed: Seed, s: State, me: Member, nowMs = Date.now()): Fract
     if (b.member && (you || optedIn)) {
       if (prof?.headline) rec.headline = prof.headline;
       if (prof?.city) rec.city = prof.city;
+    }
+    // Their keepsakes (lib/keepsakes, RN_KEEPSAKES): only what they earned, as the tick stored it, while they are in the
+    // directory and show their shelf. Never on a short or locked record, never past "Show my keepsakes on my card" off.
+    if (keep && b.member && !you && optedIn && !prof?.keepsakesOff) {
+      const shelf = publicShelf(s.keepsakes?.m[b.member.id], s.reputation?.[b.member.id]);
+      if (shelf) rec.keepsakes = shelf;
     }
     // Companies in common, from the seats this record lists: both held a seat there, else the viewer's pipeline, else their Crystal Ball.
     if (!you) {
