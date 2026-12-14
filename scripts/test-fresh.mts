@@ -240,6 +240,49 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
   check("a way in reads no part named blind", !wayRead.length, wayRead);
 }
 
+/* ---------- 5. money is on the disk before it is answered ---------- */
+{
+  const fsMod = await import("node:fs");
+  const pathMod = await import("node:path");
+  const statePath = pathMod.join(process.env.RN_DATA_DIR!, "intel.json");
+  const onDisk = (marker: string) => fsMod.readFileSync(statePath, "utf8").includes(marker);
+  // A slow disk: each write's sync takes 1.5 seconds, longer than the 1 second a write under load waits for it.
+  const realOpen = fsMod.promises.open;
+  (fsMod.promises as { open: unknown }).open = async (...args: Parameters<typeof realOpen>) => {
+    const fh = await realOpen(...args);
+    const sync = fh.sync.bind(fh);
+    fh.sync = async () => (await new Promise((r) => setTimeout(r, 1500)), sync());
+    return fh;
+  };
+  // Under load: a heavy read held open (lib/readShare.ts), so a write does not wait for the disk unless it is money.
+  let release = () => {};
+  const held = R.shareRead(C, "held-open", () => new Promise((r) => (release = () => r({ status: 200, value: {} }))));
+  await new Promise((r) => setTimeout(r, 20));
+  await T.saved();
+  const t0 = Date.now();
+  await mutate((s) => void (s.follows = { ...obj(s, "follows"), [C]: ["c_pf_quietmark"] }));
+  const quiet = { ms: Date.now() - t0, onDisk: onDisk("c_pf_quietmark") };
+  check("under load, a write that is not money is answered within about a second, before a slow disk has it", quiet.ms < 1400 && !quiet.onDisk, quiet);
+  await T.saved();
+  for (const [name, f] of [
+    ["a plan change (billing)", (s: S) => {
+      const b = obj(s, "billing") as { members?: Record<string, unknown> };
+      s.billing = { ...b, members: { ...(b.members ?? {}), [C]: { proUntil: new Date(Date.now() + 9e9).toISOString(), tier: "pro", comp: "moneymark-plan" } } };
+    }],
+    ["credits bought (a top-up)", (s: S) => void (s.ledger = [...arr(s, "ledger"), { memberId: C, delta: 50, reason: "topup", ref: "topup.moneymark-topup", at: new Date().toISOString() }])],
+  ] as const) {
+    const marker = name.startsWith("a plan") ? "moneymark-plan" : "moneymark-topup";
+    const t1 = Date.now();
+    await mutate(f);
+    const got = { ms: Date.now() - t1, onDisk: onDisk(marker) };
+    check(`under load, ${name} is answered only once its bytes are on the disk`, got.onDisk && got.ms >= 1400, got);
+  }
+  release();
+  await held;
+  (fsMod.promises as { open: unknown }).open = realOpen;
+  await T.saved();
+}
+
 rmSync(W.dir, { recursive: true, force: true });
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

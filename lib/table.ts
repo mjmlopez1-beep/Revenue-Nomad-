@@ -1804,7 +1804,6 @@ async function flush(): Promise<void> {
         touchedBy.set(commits, touched);
         touchedBy.delete(commits - 64);
         noteFresh(committed, next, touched, commits);
-        if (process.env.RN_TOUCH_LOG === "1") console.log(`touched ${commits}: ${touched ? [...touched].join(",") : "(whole)"} -> ${((w) => (w === "all" ? "all" : [...w].join(",")))(forcedBy(committed, next, touched))}`);
         unsaved += done.length;
         warmShared();
         persist();
@@ -1812,6 +1811,14 @@ async function flush(): Promise<void> {
         // used to be. Under load the next batch is not held up: this batch's callers hear back once the change is on
         // the disk or after DURABLE_WAIT_MS, whichever is first (persist is already writing it), so an answered change
         // is at most about one write of the state from the disk. A failed write is tried again either way.
+        // Money (a plan, a payment, credits bought: moneyTouched) is answered only once it is on the disk, quiet or
+        // not, with no cap: a crash never loses a paid change, and a failed write fails the request (Stripe sends again).
+        if (moneyTouched(committed, next, touched)) {
+          const answer = () => done.forEach((d, i) => d.job.resolve(outs[i]));
+          const refuse = (e: unknown) => done.forEach((d) => d.job.reject(e));
+          void saved().then(answer, refuse);
+          continue;
+        }
         if (viewLoad() + heavyLoad() === 0) await saved().catch(() => {});
         else {
           const answer = () => done.forEach((d, i) => d.job.resolve(outs[i]));
@@ -1829,10 +1836,26 @@ async function flush(): Promise<void> {
 
 /* ---------- the state on the disk ---------- */
 
+/** Credits a member paid for (lib/billing: a paid month's credits, a top-up bought). */
+const MONEY_REASONS = new Set(["plan", "topup"]);
+/**
+ * A commit that changed money: the billing part (plans, payments, packs, ends), or a ledger line of credits bought.
+ * A commit whose parts are not known counts as money. Its callers hear back only once it is on the disk (flush).
+ */
+export function moneyTouched(a: State, b: State, touched: ReadonlySet<string> | null): boolean {
+  if (!touched) return true;
+  if (touched.has("billing") && a.billing !== b.billing) return true;
+  if (!touched.has("ledger") || a.ledger === b.ledger) return false;
+  const xs = a.ledger ?? [];
+  const ys = b.ledger ?? [];
+  for (let i = 0; i < ys.length; i++) if (xs[i] !== ys[i] && MONEY_REASONS.has(ys[i].reason)) return true;
+  return false;
+}
+
 /**
  * Under load, how long a change's caller waits at most for it to reach the disk before hearing back (flush). The worst
  * loss on a crash is then the changes answered in the last (one write of the state minus this), when a write takes
- * longer than this; none when a write is quicker.
+ * longer than this; none when a write is quicker. Never money (moneyTouched): that always waits for the disk.
  */
 const DURABLE_WAIT_MS = 1000;
 /** Resolves once the state served now is on the disk, or after `ms`, whichever is first. */
