@@ -123,7 +123,8 @@ export function NetworkMap({ pod, shown }: { pod: PodPageView; shown: TargetView
             const b = cp.get(t.id);
             if (!a || !b) return null;
             const three = t.together >= 3;
-            const e = bend(a.x, a.y, b.x, b.y, 10);
+            // A pod-mate in line with a company bends in to the node's edge: further on a big node, so the bend shows.
+            const e = bend(a.x, a.y, b.x, b.y, three ? 20 : 8);
             return <path key={`${t.id}-${y.mate}`} d={curve(a.x, a.y, e.x, e.y)} fill="none" stroke={three ? "#e9a92c" : "#c9d0cc"} strokeOpacity={three ? 0.9 : 0.8} strokeWidth={strokeFor(t.together)} strokeLinecap="round" strokeDasharray={y.level === "two" ? "5 6" : undefined} />;
           }),
         )}
