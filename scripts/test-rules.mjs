@@ -42,6 +42,20 @@ const fail = (name, detail) => (failures++, console.log(`FAIL ${name}${detail ==
 const check = (name, ok, detail) => (ok ? pass(name) : fail(name, detail));
 const skip = (name, why) => console.log(`SKIP ${name}: ${why}`);
 
+/**
+ * Another member's ordinary change may reach a member up to 3 seconds late (lib/fresh.ts, owner's delegate 2026-12-13):
+ * a check of one reads again for up to 3.5 seconds before it judges. Never used for the member's own change, privacy,
+ * credits, money, plans or an admin's view: those are checked at once.
+ */
+async function othersChange(read, ok, ms = 3500) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await read();
+    if (ok(v) || Date.now() > end) return v;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 /* ---------- http ---------- */
 
 async function call(method, path, { token, ipAddr, body, headers = {} } = {}) {
@@ -1271,8 +1285,7 @@ section("company", async () => {
   check("a seed member who never signed in is a name, not a Member", !!before2 && before2.member === undefined, before2 ? { member: before2.member } : "seat not found");
   const holder = new Client("Seed holder", nextIp(), sm.token);
   await holder.view();
-  await new Promise((r) => setTimeout(r, 300));
-  const after2 = await holderCell();
+  const after2 = await othersChange(holderCell, (c) => !!c?.member);
   check("once they sign in, the seat holder shows as a Member", !!after2?.member && after2.member.you === false, after2 ? { member: !!after2.member } : "seat not found");
 });
 
@@ -1453,8 +1466,9 @@ section("person", async () => {
   check("a person with no title yet: unlocking the name opens the name", l1.status === 200 && l1.json?.message === "Unlocked a person's name for 1 credit." && (await B.view()).me.credits === STARTER - PRICE - 2, l1.json);
   const LATER = `Head of Later ${RUN}`;
   const fillT = await A.act({ type: "fill", entity: "contact", id: lp.id, field: "title", value: LATER });
-  const lpB = peopleOf(await B.view()).find((p) => p.id === lp.id);
-  const lpC = peopleOf(await C.view()).find((p) => p.id === lp.id);
+  const lpB = await othersChange(async () => peopleOf(await B.view()).find((p) => p.id === lp.id), (p) => p?.cells.title?.v === LATER);
+  // C may not have the person yet (A added them): read until they show, then their title must be locked.
+  const lpC = await othersChange(async () => peopleOf(await C.view()).find((p) => p.id === lp.id), (p) => !!p?.cells.title && p.cells.title.s !== "empty");
   check("a title added later shows free to the member who holds the name", fillT.status === 200 && lpB?.cells.title?.v === LATER && (await B.view()).me.credits === STARTER - PRICE - 2, lpB?.cells.title);
   check("and stays locked for a member who doesn't", lpC?.cells.title?.s === "locked", lpC?.cells.title);
 

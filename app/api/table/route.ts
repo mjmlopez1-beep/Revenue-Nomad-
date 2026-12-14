@@ -345,8 +345,10 @@ function keepView(key: string, b: Pick<Built, "version" | "ver" | "startedAt" | 
 function keptView(key: string, enc: Enc | null, member: string | undefined, ifNoneMatch: string | null, asked: number, refresh: () => void): NextResponse | null {
   const k = keptViews.get(key);
   const now = Date.now();
-  if (!k || !enc || k.enc !== enc || !member || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.startedAt / 86_400_000)) return null;
-  const may = k.version === viewVersion() ? { ok: true, stale: false, refresh: false } : mayServe(member, k.ver, k.startedAt, lastWrite(member), now);
+  if (!k || !enc || k.enc !== enc || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.startedAt / 86_400_000)) return null;
+  // No member (an admin: they review and moderate, so they always see the state as it is): only a current view.
+  const may = k.version === viewVersion() ? { ok: true, stale: false, refresh: false } : member ? mayServe(member, k.ver, k.startedAt, lastWrite(member), now) : null;
+  if (!may) return null;
   if (!may.ok) return null;
   if (may.refresh) refresh();
   const timing = { "server-timing": serverTiming(null, performance.now() - asked, may.stale ? "kept-stale" : "kept") };
@@ -744,7 +746,9 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   const key = viewKey(token, asMember, packed);
   // Root's refresh sends the ETag of the table it holds: unchanged, a 304 and the version, not the table again.
   const inm = req.headers.get("if-none-match");
-  const member = (await memberForToken(token))?.id;
+  const who = await memberForToken(token);
+  // An admin is never served a view behind the state (lib/fresh.ts): their reviews and counts act on what is there now.
+  const member = who && !isAdmin(who) ? who.id : undefined;
   const asked = performance.now();
   const pre = asked - (entered.get(req) ?? asked);
   // A kept view served while it may be (lib/fresh.ts): the next one is built in the background, one build per member at a time.

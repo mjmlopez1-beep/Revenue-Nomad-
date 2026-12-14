@@ -58,6 +58,20 @@ function check(name, ok, detail) {
 }
 const skip = (name, why) => console.log(`SKIP ${name}: ${why}`);
 
+/**
+ * Another member's ordinary change may reach a member up to 3 seconds late (lib/fresh.ts, owner's delegate 2026-12-13):
+ * a check of one reads again for up to 3.5 seconds before it judges. Never used for the member's own change, privacy,
+ * credits, money, plans or an admin's view: those are checked at once.
+ */
+async function othersChange(read, ok, ms = 3500) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await read();
+    if (ok(v) || Date.now() > end) return v;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 /* ---------- http ---------- */
 
 async function call(method, path, { token, ipAddr, body, headers = {} } = {}) {
@@ -554,7 +568,7 @@ section("bench", async () => {
   const rates = ["$6k/mo", "$8k/mo", "$9k/mo", "$10k/mo", "$12k/mo"];
   const seats = [];
   for (let i = 0; i < 5; i++) seats.push(await T[i].c.act({ type: "add", company: (await host()).name, newEngagement: true, operatorMemberId: "me", engagementFields: { operator: "Seat Holder", function: plain.function, revenue: plain.revenue, pricing: "Monthly retainer", rate: rates[i] } }));
-  const g1 = rowOf(await A.view(), plain.function, plain.revenue).monthly;
+  const g1 = await othersChange(async () => rowOf(await A.view(), plain.function, plain.revenue).monthly, (g) => g.n === 5);
   check("five members' rates show a median for the group", seats.every((s) => s.status === 200) && g1.n === 5 && typeof g1.median === "number", g1);
   await adm.act({ type: "adminRemove", entity: "engagement", id: seats[0].json?.id, field: "rate" });
   const g2 = rowOf(await A.view(), plain.function, plain.revenue).monthly;

@@ -67,6 +67,15 @@ await expect("a person taken away", "all", (s) => void (s.contacts = arr(s, "con
 await expect("a company added", [], (s) => void (s.companies = [...arr(s, "companies"), { id: "c_fresh1", by: A, at: new Date().toISOString(), name: "Freshco" }]));
 await expect("a company changed in place", "all", (s) => void (s.companies = arr(s, "companies").map((c) => (c.id === "c_fresh1" ? { ...c, name: "Freshco Two" } : c))));
 await expect("a fact that is not a place (industry)", [], (s) => void (s.values = { ...obj(s, "values"), "c_pf1.industry": { v: "SaaS", by: A, at: new Date().toISOString() } }));
+await expect("a fact reported (who may see it)", "all", (s) => {
+  const v = obj(s, "values") as Record<string, Record<string, unknown>>;
+  s.values = { ...v, "c_pf1.industry": { ...v["c_pf1.industry"], status: "reported", reporters: [B] } };
+});
+await expect("a fact taken away", "all", (s) => {
+  const v = { ...(obj(s, "values") as Record<string, unknown>) };
+  delete v["c_pf1.industry"];
+  s.values = v;
+});
 for (const field of ["hq", "country", "region", "location", "operator"])
   await expect(`a fact of where or who (${field})`, "all", (s) => void (s.values = { ...obj(s, "values"), [`c_pf2.${field}`]: { v: `x-${field}`, by: A, at: new Date().toISOString() } }));
 await expect("an unlock", [A], (s) => void (s.unlocks = { ...obj(s, "unlocks"), "c_pf3.name": [A] }));
@@ -106,6 +115,9 @@ for (const k of ["names", "closures", "forgets", "grow", "flags", "ownEmails", "
   });
   if (!had) await mutate((s) => void delete s[k]);
 }
+await expect("a scan's run", "all", (s) => void (s.scan = { ...obj(s, "scan"), lastRunAt: new Date().toISOString() }));
+await expect("a private rate added", [], (s) => void (s.benchRates = [...arr(s, "benchRates"), { id: "b_fresh", memberId: A, fn: "Sales", kind: "monthly", amount: 9000, at: new Date().toISOString() }]));
+await expect("a private rate taken away", "all", (s) => void (s.benchRates = arr(s, "benchRates").filter((b) => b.id !== "b_fresh")));
 await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.now() }));
 
 /* ---------- 2. the rule ---------- */

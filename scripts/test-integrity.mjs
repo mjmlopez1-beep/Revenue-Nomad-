@@ -34,6 +34,20 @@ const fail = (name, detail) => (failures++, console.log(`FAIL ${name}${detail ==
 const check = (name, ok, detail) => (ok ? pass(name) : fail(name, detail));
 const skip = (name, why) => console.log(`SKIP ${name}: ${why}`);
 
+/**
+ * Another member's ordinary change may reach a member up to 3 seconds late (lib/fresh.ts, owner's delegate 2026-12-13):
+ * a check of one reads again for up to 3.5 seconds before it judges. Never used for the member's own change, privacy,
+ * credits, money, plans or an admin's view: those are checked at once.
+ */
+async function othersChange(read, ok, ms = 3500) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await read();
+    if (ok(v) || Date.now() > end) return v;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 /* ---------- http ---------- */
 
 async function call(method, path, { token, ipAddr, body } = {}) {
@@ -297,7 +311,7 @@ section("people", async () => {
   );
   check("only the empty field earned, and there is still one person", bView.me.credits === STARTER + 1 - PRICE && peopleOf(companyNamed(bView, coName)).length === 1, { credits: bView.me.credits, people: peopleOf(companyNamed(bView, coName)).length });
   check("their email shows to them, and the name and title stay locked", bPerson?.cells.email?.v === "morgan.ellery@example.com" && bPerson.cells.name?.s === "locked" && bPerson.cells.title?.s === "locked", bPerson?.cells);
-  const aName = personOf(await A.view(), pid)?.cells.name;
+  const aName = await othersChange(async () => personOf(await A.view(), pid)?.cells.name, (x) => x?.s === "value" && x.ver === 1);
   check("the name shows one confirmation", aName?.s === "value" && aName.ver === 1, aName);
 
   // A third member with nothing new: a confirmation only, and the second one pays the author.

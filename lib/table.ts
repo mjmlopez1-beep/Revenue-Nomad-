@@ -2750,14 +2750,16 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
  *
  *  - FRESH_QUIET: parts that gate neither (follows, people added, sign-in times, a member's own drafts and pipeline...).
  *    A change to them may be late for other members (their own changes are never late: lib/readShare.ts lastWrite).
- *  - FRESH_APPEND: companies, seats and people members add: one added may be late, one taken away or changed may not.
+ *  - FRESH_APPEND: companies, seats, people and private rates members add: one added may be late, one taken away or changed may not.
  *  - FRESH_BY_KEY: parts keyed by member id (a plan's trial opens, opened-by-name, blocks, a member's files and network):
  *    the members whose entry changed (and, for blocks, whom they block or unblock).
  *  - FRESH_BY_ROW: lists of rows naming a member (credits, credits held, reports): the members of the rows that changed.
  *  - unlocks: the members added to or taken off an unlock. billing: the members whose plan, payments or end changed.
  *  - conversations: both members of a conversation that changed (a block lives there too).
  *  - values: a company's place (hq, country, region, location) or a seat holder (operator: their name, their place,
- *    name hiding): everyone. Any other fact may be late.
+ *    name hiding), or who may see a fact (a report, a review, a removal: its status or reporters): everyone. Any other
+ *    new or edited fact may be late.
+ *  - a scan's run (scan): everyone. It runs a few times a day, and members and admins read what it opened next.
  *  - anything else, and any part not named here (profiles: opt-outs and hidden names; names, closures, grow, flags, close,
  *    forgets, namesHidden, ownEmails, firm review...): everyone.
  * scripts/test-fresh.mts checks each of these forces at once, and the quiet ones may be late.
@@ -2767,13 +2769,13 @@ const FRESH_QUIET = new Set([
   "pipeline", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
   "memberSignatures", "evidence", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
-  "leadersDaily", "ownSitesJob", "starterJob", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "scan", "n", "at",
+  "leadersDaily", "ownSitesJob", "starterJob", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
-  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "leaderReports", "seatInvites", "benchRates",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "leaderReports", "seatInvites",
   "starterPeople", "starterSeats", "companyMerges",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
-const FRESH_APPEND = new Set(["companies", "engagements", "contacts"]);
+const FRESH_APPEND = new Set(["companies", "engagements", "contacts", "benchRates"]);
 const FRESH_BY_KEY = new Set(["planOpens", "finds", "found", "blocks", "network", "paths"]);
 const FRESH_BY_ROW = new Set(["ledger", "held", "reportLog", "roleClaims", "seatClaims", "pendingSeats"]);
 const FRESH_VALUE_FIELDS = new Set(["hq", "country", "region", "location", "operator"]);
@@ -2853,8 +2855,17 @@ export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null
     if (k === "values") {
       const xa = (x ?? {}) as Record<string, unknown>;
       const ya = (y ?? {}) as Record<string, unknown>;
-      for (const key in ya) if (xa[key] !== ya[key] && FRESH_VALUE_FIELDS.has(key.slice(key.lastIndexOf(".") + 1))) return "all";
-      for (const key in xa) if (!(key in ya) && FRESH_VALUE_FIELDS.has(key.slice(key.lastIndexOf(".") + 1))) return "all";
+      for (const key in ya) {
+        if (xa[key] === ya[key]) continue;
+        if (FRESH_VALUE_FIELDS.has(key.slice(key.lastIndexOf(".") + 1))) return "all";
+        // A report, a review or a removal (who may see the fact) reaches everyone at once; a new or edited fact may be late.
+        const u = xa[key] as FieldValue | undefined;
+        const v = ya[key] as FieldValue | undefined;
+        if (u && (u.status !== v?.status || u.reporters?.length !== v?.reporters?.length || u.reportedBy !== v?.reportedBy)) return "all";
+        if (!u && v && v.status && v.status !== "live") return "all";
+      }
+      // A fact taken away: everyone.
+      for (const key in xa) if (!(key in ya)) return "all";
       continue;
     }
     return "all";
