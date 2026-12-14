@@ -223,6 +223,7 @@ async function main() {
   const reachPro = await P.reachView(PRO, POD, "", "");
   const reachS = json(reachPro);
   check("Our reach names Dana for Pat, with Jordan as the one who knows her", reachS.includes("Dana Whitfield") && reachPro.companies.some((c) => c.people.some((x) => x.name === "Dana Whitfield" && x.ask?.first === "Jordan")));
+  check("each pod-mate who knows a person can be asked: every knower carries its own key", reachPro.companies.every((c) => c.people.every((x) => x.knowers.every((k) => typeof k.key === "string" && k.key.length > 0))));
   check("never an email or a phone through pods (reach, page, network, share)", noContactDetails(reachPro) && noContactDetails(proPod) && noContactDetails(await P.mateView(PRO, POD, pub("mem_jo"))) && noContactDetails(await P.shareView(JO)));
   const byCompany = await P.reachView(PRO, POD, "www.northwindclinics.example", "");
   const byName = await P.reachView(PRO, POD, "northwind", "");

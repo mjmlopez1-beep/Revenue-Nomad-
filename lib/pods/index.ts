@@ -595,7 +595,8 @@ export interface ReachPerson {
   name: string;
   hidden: boolean;
   title: string;
-  knowers: { mate: string; first: string; label: TieLabel }[];
+  /** Everyone in the pod who knows them, each with the key to ask that pod-mate for this person. */
+  knowers: { mate: string; first: string; label: TieLabel; key: string }[];
   /** The best pod-mate to ask, and the contact key to ask about. */
   ask: { mate: string; first: string; key: string } | null;
 }
@@ -653,7 +654,7 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
         const show = personShows(x, c, priv);
         const k = c.nameKey ?? c.key;
         const was = people.get(k);
-        const knower = { mate: T.pubId(pm.id), first: firstOf(x, pm.id), label: c.label };
+        const knower = { mate: T.pubId(pm.id), first: firstOf(x, pm.id), label: c.label, key: c.key };
         if (was) {
           was.knowers.push(knower);
           if (tieRank(c.label) < was.rank) {

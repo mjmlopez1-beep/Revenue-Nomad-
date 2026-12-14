@@ -57,7 +57,8 @@
 .pd-flash.bad { background: #7a2a12; }
 .pd-only { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 32px 0 0; color: var(--pd-muted); font-size: 14px; }
 
-/* avatars and rings */
+/* avatars and rings: a picture is the size its place asks for (--s, from Avatar s) */
+.pd-root .av { display: inline-block; flex: none; width: var(--s, 40px); height: var(--s, 40px); border-radius: 50%; vertical-align: middle; }
 .pd-avs { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pd-avs.tight > .av + .av { margin-left: -10px; }
 .pd-avs .av, .pd-list .av { box-shadow: 0 0 0 2px #fff; border-radius: 50%; }

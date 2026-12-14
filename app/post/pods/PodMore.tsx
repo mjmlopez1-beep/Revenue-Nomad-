@@ -239,7 +239,7 @@ export function Reach({ pod, run }: { pod: PodPageView; run: Run }) {
               {c.people.map((p, i) => {
                 const k = `${c.id}:${i}`;
                 const chosen = p.knowers.find((x) => x.mate === pick[k]) ?? (p.ask ? p.knowers.find((x) => x.mate === p.ask!.mate) : null);
-                const key = chosen?.mate === p.ask?.mate ? p.ask?.key : undefined;
+                const key = chosen?.key;
                 return (
                   <li key={k} className="pd-person">
                     <span className="pd-grow">
