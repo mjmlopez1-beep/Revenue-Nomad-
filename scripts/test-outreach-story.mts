@@ -274,8 +274,13 @@ for (const { label, i } of ins) {
 {
   // Fixed cases first.
   const tie0: WarmTie = { connected: "2023-03-02", first: null, last: null, then: null, record: true };
-  check("history: a bare connection says nothing", historyLines(tie0, NOW).length === 0, historyLines(tie0, NOW));
-  check("history: different companies then is not shared history", historyLines({ ...tie0, then: { at: "2023-03-02", me: "Brightwater", them: "Copperleaf" } }, NOW).length === 0);
+  const WARM_LI = "We're connected on LinkedIn but have never properly talked, so I wanted to introduce myself.";
+  check("history: a bare LinkedIn connection opens warm, never its date", historyLines(tie0, NOW).join(" ") === WARM_LI, historyLines(tie0, NOW));
+  check("history: a contacts file row with no LinkedIn connection never says LinkedIn", historyLines({ ...tie0, connected: null }, NOW).join(" ") === "We've never properly talked, so I wanted to introduce myself.");
+  check("history: different companies then is not shared history, only the connection", historyLines({ ...tie0, then: { at: "2023-03-02", me: "Brightwater", them: "Copperleaf" } }, NOW).join(" ") === WARM_LI);
+  check("history: no record at all says nothing", historyLines({ ...tie0, connected: null, record: false }, NOW).length === 0);
+  const spoke = historyLines({ ...tie0, last: { date: "2025-06-10", how: "email" } }, NOW).join(" ");
+  check("history: a Google contact they emailed, with no date or count", spoke === "It's been a while since we last spoke.", spoke);
   check("history: a company both were at is", historyLines({ ...tie0, then: { at: "2023-03-02", me: "Brightwater", them: "Brightwater" } }, NOW).join(" ") === "We overlapped at Brightwater.");
   const met = historyLines({ ...tie0, last: { date: "2025-06-10", how: "meeting" } }, NOW).join(" ");
   check("history: a past meeting, with no date", met === "It's been a while since we last met.", met);
@@ -366,7 +371,7 @@ for (const { label, i } of ins) {
       if (priv.length && !pubT.length && MONTH.test(t)) bad.push("a month");
       for (const y of t.match(/\b20\d\d\b/g) ?? []) if (!pubYears.has(y)) bad.push(`year ${y}`);
       for (const x of priv) if (x.fn && x.fn !== myFn && !pubT.some((p) => p.fn === x.fn) && new RegExp(`\\b${x.fn}\\b`).test(t)) bad.push(`their ${x.fn} hire`);
-      if (/connected on|since we connected/i.test(t) || connWords.some((c) => t.includes(c))) bad.push("connection date");
+      if (/connected on LinkedIn,|since we connected|back in/i.test(t) || connWords.some((c) => t.includes(c))) bad.push("connection date");
       if (priv.some((x) => x.kind === "role") && !pubT.some((x) => x.kind === "role") && /\brole\b/i.test(t)) bad.push("a member's role");
       check(`fuzz world ${w}: nothing only the exchange knows`, bad.length === 0, { bad, t });
     }
@@ -375,6 +380,35 @@ for (const { label, i } of ins) {
   }
   check("fuzz: enough notes drafted to mean something", notes > 300, notes);
   check("fuzz: many come from worlds where every reason to write is private", privOnly > 100, privOnly);
+}
+
+
+/* ---------- the warm opener: every warm kind has one, a cold note never does (owner, 2026-12-14) ---------- */
+
+{
+  const OPENER = /^(We're connected on LinkedIn but have never properly talked|We've never properly talked|It's been a while since we last (met|spoke)|Hope you've been well since we last (met|spoke)|We overlapped at|We both know|Sam Ortiz suggested)/;
+  const kinds: [string, WarmTie][] = [
+    ["a bare LinkedIn connection", { connected: "2022-04-10", first: null, last: null, then: null, record: true }],
+    ["a contacts file row", { connected: null, first: null, last: null, then: null, record: true }],
+    ["they last met", { connected: null, first: null, last: { date: "2025-03-01", how: "meeting" }, then: null, record: true }],
+    ["a Google contact they emailed", { connected: null, first: null, last: { date: "2025-03-01", how: "email" }, then: null, record: true }],
+    ["they overlapped at a company", { connected: "2020-01-15", first: null, last: null, then: { at: "2020-01-15", me: "Brightwater", them: "Brightwater" }, record: true }],
+  ];
+  const companies: [string, StoryCompany][] = [["posting", posting], ["private only", pastHire]];
+  for (const [kn, wt] of kinds)
+    for (const [cn, co] of companies) {
+      const r = storyNote({ company: co, me: me(proof), to: { name: "Morgan Pike", title: "CRO" }, tie: { kind: "known", lines: historyLines(wt, NOW), via: "Morgan is in your LinkedIn connections" }, nowMs: NOW });
+      for (const x of r.ok ? r.stories : []) {
+        const t = allText(x.lines);
+        check(`warm (${kn}, ${cn}, ${x.angle}): opens warm`, OPENER.test(t), t);
+        check(`warm (${kn}, ${cn}, ${x.angle}): no date, no count, introduced once`, !/\b(19|20)\d\d\b|\b\d+ (emails?|meetings?)\b/.test(t) && (t.match(/introduce myself/g) ?? []).length <= 1, t);
+      }
+      check(`warm (${kn}, ${cn}): drafts`, r.ok, r);
+    }
+  for (const [ln, i] of [["posting", ins[0].i], ["past hire", ins[3].i], ["gap", ins[2].i]] as const) {
+    const r = storyNote({ ...i, tie: null });
+    for (const x of r.ok ? r.stories : []) check(`cold (${ln}, ${x.angle}): never the warm opener`, !/connected on LinkedIn|never properly talked|since we last|overlapped at/.test(allText(x.lines)), allText(x.lines));
+  }
 }
 
 /* ---------- the app's drafter ---------- */

@@ -201,7 +201,7 @@ async function main() {
   const body = a.d.body;
   console.log(`  full history:\n${body.replace(/^/gm, "    | ")}`);
   check("full: greets them by first name", /^Hi Jordan,/.test(body), body);
-  check("full: when they last emailed, from the date on file", body.includes("It's been a while since we last emailed.") && !/back in/.test(body), body);
+  check("full: when they last emailed, from the date on file", body.includes("It's been a while since we last spoke.") && !/back in|\b\d+ emails?\b/.test(body), body);
   // 2026-12-14: different companies then is not shared history; only a company both were at is said.
   check("full: no recall of where each was when it isn't shared", !/I think I was|you were at|Saltmarsh/.test(body), body);
   check("full: one true reason now, never surveillance ('team page', 'I noticed')", /Since your Sales leader moved on/.test(body) && !/team page|I noticed|website/i.test(body), body);
@@ -218,14 +218,14 @@ async function main() {
     return { f, d: draftNote(f, NEUTRAL_VOICE) };
   })();
   console.log(`  partial history, an open role:\n${b.d.body.replace(/^/gm, "    | ")}`);
-  check("partial: a bare connection says nothing, never its date", !/connected|March 2023|2023/.test(b.d.body), b.d.body);
+  check("partial: a bare LinkedIn connection opens warm, never its date", b.d.body.includes("We're connected on LinkedIn but have never properly talked, so I wanted to introduce myself.") && !/March 2023|2023/.test(b.d.body), b.d.body);
   check("partial: no recall clause without an overlapping date and role", !/I think I was|you were at/.test(b.d.body));
   check("partial: the open role is the reason now", /your fractional VP Sales role/.test(b.d.body), b.d.body);
 
   const none: Tie = { connected: null, first: null, last: null, then: null, record: true };
   const c = note({ ...base, name: "Dana Brookqa", src: ["csv"] as never, warm: none });
   console.log(`  no history:\n${c.d.body.replace(/^/gm, "    | ")}`);
-  check("no history, a record on file: nothing about the connection", !/connected|It's been a while/.test(c.d.body), c.d.body);
+  check("no history, a contacts file record: the warm opener, no LinkedIn, no date", c.d.body.includes("We've never properly talked, so I wanted to introduce myself.") && !/LinkedIn|It's been a while/.test(c.d.body), c.d.body);
   check("no history: no date, no recall, nothing invented", !/back in|I think|I noticed/.test(c.d.body), c.d.body);
   const noRecord: Tie = { connected: null, first: null, last: null, then: null, record: false };
   const d0 = note({ ...base, name: "Dana Brookqa", src: [] as never, warm: noRecord });
@@ -234,7 +234,7 @@ async function main() {
   const e = note({ ...base, warm: recentT });
   check("met 10 days ago: never 'a while'", e.d.body.includes("Hope you've been well since we last met.") && !/a while/.test(e.d.body), e.d.body);
   const intro = note({ ...base, last: day(-120), warm: full }, { intro: true });
-  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last emailed") && /introducing me to whoever leads Sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction at Copperleaf Analytics?", intro.d.body);
+  check("asking for an introduction: the warm opening and the intro ask", intro.d.body.includes("It's been a while since we last spoke") && /introducing me to whoever leads Sales at Copperleaf Analytics\?/.test(intro.d.body) && intro.d.subject === "An introduction at Copperleaf Analytics?", intro.d.body);
   const short = draftNote(a.f, { ...NEUTRAL_VOICE, length: "short" });
   check("a short voice keeps the opening, the reason and the ask", short.body.includes("It's been a while since") && /Since your Sales leader moved on/.test(short.body) && /one-page plan/.test(short.body), short.body);
   const gated = note({ ...base, last: day(-120), warm: full }, { bare: true });
@@ -246,12 +246,12 @@ async function main() {
   check("Home's moves and the connector share it: a known person's last touch makes the note warm", (() => {
     const n = personNoteMove({ company: { id: "c1", name: "Copperleaf Analytics" }, known: { ...base, last: day(-200), warmth: "Fading" }, record: null, email: null, role: null, story });
     const f = noteFacts(n!.m, n!.row, me as never, "", NOW)!;
-    return !!f.warm && draftNote(f, NEUTRAL_VOICE).body.includes("It's been a while since we were last in touch.");
+    return !!f.warm && draftNote(f, NEUTRAL_VOICE).body.includes("It's been a while since we last spoke.");
   })());
 
   /* ---------- 5. nothing invented ---------- */
   console.log("\nnothing invented");
-  const allowed = new Set(["Hi", "Jordan", "Casey", "Dana", "It's", "I", "I've", "I'm", "That's", "Larkfield", "Robotics", "Saltmarsh", "Payments", "Copperleaf", "Analytics", "Sales", "SaaS", "VP", "LinkedIn", "Would", "Recently", "Nia", "Best,", "March", "Hope", "Good", "Open", "In", "Noticed", "Catching", "I'd", "Since", "At", "While", "If", "With", "Once", "We're", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
+  const allowed = new Set(["Hi", "Jordan", "Casey", "Dana", "It's", "I", "I've", "I'm", "That's", "Larkfield", "Robotics", "Saltmarsh", "Payments", "Copperleaf", "Analytics", "Sales", "SaaS", "VP", "LinkedIn", "Would", "Recently", "Nia", "Best,", "March", "Hope", "Good", "Open", "In", "Noticed", "Catching", "I'd", "Since", "At", "While", "If", "With", "Once", "We're", "We've", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
   for (const m of MONTHS()) allowed.add(m);
   const caps = (t: string) => [...t.matchAll(/(?:^|[\s,(])([A-Z][\w']*)/g)].map((x) => x[1]).filter((w) => !allowed.has(w) && !allowed.has(w.replace(/[,.]$/, "")));
   const bodies = [a.d.body, b.d.body, c.d.body, d0.d.body, e.d.body, intro.d.body, short.body];

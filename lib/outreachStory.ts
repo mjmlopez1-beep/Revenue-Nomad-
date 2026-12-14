@@ -576,8 +576,8 @@ function factsOf(i: StoryIn, ts: Trigger[], ps: PickedProof[]): StoryFact[] {
     out.push({ id: t.id, says: hours ? `${says}, about ${hours} hours a week` : says, from: t.from_label, field: t.field, ...(isPrivate(t) ? { private: true } : {}) });
   }
   for (const p of ps) out.push({ id: p.id, says: proofLine(p).replace(/\.$/, ""), from: p.kind === "case" ? "Your Evidence Bank" : "Your seats", field: p.kind === "case" ? `evidence:${p.c.id}` : "member.seats" });
-  // The path itself is the member's; the note says only the history (or who both know), never where the contact came from.
-  if (i.tie) out.push({ id: "tie", says: flat(i.tie.via) || (i.tie.kind === "known" ? "someone you know" : `you both know ${i.tie.name}`), from: "Your warm path", field: "member.tie", ...(i.tie.kind === "known" ? { private: true } : {}) });
+  // The path is first-hand: the note opens with it (lib/warmNote.ts historyLines), so it is not a private fact.
+  if (i.tie) out.push({ id: "tie", says: flat(i.tie.via) || (i.tie.kind === "known" ? "someone you know" : `you both know ${i.tie.name}`), from: "Your warm path", field: "member.tie", ...(i.tie.kind === "known" && !(i.tie.lines ?? []).length ? { private: true } : {}) });
   return out;
 }
 
@@ -629,9 +629,11 @@ export function storyNote(i: StoryIn): StoryResult {
   const as = flat(i.me.as) || (fn ? `a fractional ${fn} leader` : "a fractional leader");
   // A path with no history to say (a bare connection) still chose who this goes to: the member's panel shows it.
   const via = i.tie && !tie.length ? ["tie"] : [];
+  // The warm opener already introduces the member: the reason now is said without introducing them twice.
+  const introduced = tie.some((l) => /introduce myself/.test(l.text));
   const now: StoryLine = stage
-    ? { part: "now", text: `I'm ${as} for ${stageMatch(p, i.company)}, so I wanted to introduce myself.`, cites: [t.id, p.id, ...via] }
-    : { part: "now", text: `${leadClause(t, nowMs)}, I wanted to introduce myself as ${as}.`, cites: [t.id, ...via] };
+    ? { part: "now", text: introduced ? `I'm ${as} for ${stageMatch(p, i.company)}.` : `I'm ${as} for ${stageMatch(p, i.company)}, so I wanted to introduce myself.`, cites: [t.id, p.id, ...via] }
+    : { part: "now", text: introduced ? `I'm ${as}, and ${lowerFirst(leadClause(t, nowMs))} the timing seemed right.` : `${leadClause(t, nowMs)}, I wanted to introduce myself as ${as}.`, cites: [t.id, ...via] };
   const me: StoryLine = { part: "me", text: proofLine(p), cites: [p.id] };
   const bridge: StoryLine = { part: "bridge", text: stage ? stageBridge(fn) : bridgeLine(t, fn), cites: [t.id] };
   const ask0 = askLine(i, t);

@@ -221,15 +221,22 @@ export function recallLine(tie: WarmTie): WarmTone | null {
 export function historyLines(tie: WarmTie, nowMs = Date.now()): string[] {
   const out: string[] = [];
   // A touch they both took part in: the last one (any but a bare LinkedIn connection), else the first email, meeting or message.
+  // A meeting is "met"; an email, a message or a touch from Google is "spoke". Never a date or a count.
   const met = tie.last && tie.last.how !== "linkedin" ? tie.last : tie.first && tie.first.how !== "linkedin" && tie.first.how !== "touch" ? tie.first : null;
   if (met) {
-    const verb = met === tie.last ? LAST_WORDS[met.how] : FIRST_WORDS[met.how];
-    out.push(daysSince(met.date, nowMs) < 60 && met === tie.last ? `Hope you've been well since we ${verb}.` : `It's been a while since we ${verb}.`);
+    const verb = met.how === "meeting" ? "met" : "spoke";
+    out.push(daysSince(met.date, nowMs) < 60 && met === tie.last ? `Hope you've been well since we last ${verb}.` : `It's been a while since we last ${verb}.`);
   }
   const t = tie.then;
   if (t?.me && t.them && flat(t.me).toLowerCase() === flat(t.them).toLowerCase()) out.push(`We overlapped at ${flat(t.me)}.`);
+  // A bare connection: both know they are connected, so it is first-hand (owner, 2026-12-14). Never its date.
+  if (!out.length && (tie.connected || tie.record)) out.push(tie.connected ? WARM_LINKEDIN : WARM_CONTACT);
   return out;
 }
+
+/** The opener for someone the member is connected with but has never really talked to. */
+export const WARM_LINKEDIN = "We're connected on LinkedIn but have never properly talked, so I wanted to introduce myself.";
+export const WARM_CONTACT = "We've never properly talked, so I wanted to introduce myself.";
 
 /*
  * The warm note's sentences are the outreach engine's now (lib/outreachStory.ts, docs/outreach-logic.md): the tie's

@@ -55,13 +55,16 @@ A note may state only:
 
 1. **What is public.** An open role a posting shows (the demand scan, or a posting link on file), a leadership change
    on the company's own site, a raise, headcount growth, sales roles posted.
-2. **What the member knows first-hand.** Their own proof, and how they know the person: when they last met, emailed
-   or messaged (no date), or a company both were at the same time.
+2. **What the member knows first-hand.** Their own proof, and how they know the person. A note to the member's own
+   contact never reads cold: "It's been a while since we last met" (a meeting), "It's been a while since we last
+   spoke" (an email or message), "We overlapped at X" (a company both were at), and for a bare connection "We're
+   connected on LinkedIn but have never properly talked, so I wanted to introduce myself" (or "We've never properly
+   talked..." for a contacts file row). Never a date or a count.
 
 Facts from the exchange decide who, when and which angle, but never appear in the note: a seat's end month, a seat's
 hours or rate, a past fractional hire (its year and function), who held a seat, an open role only a member reported.
 These triggers are `isPrivate` in lib/outreachStory.ts (seatEnding, seatYear, pastHire, and any trigger flagged
-`private`). A bare LinkedIn connection, or its date, is never said either.
+`private`). A connection's date is never said.
 
 When every reason to write is private, the timing is the member's own: "I'm a fractional VP Sales for SaaS companies
 like yours, so I wanted to introduce myself", from the proof that matched the company. With no trigger at all, the gate
@@ -89,8 +92,7 @@ rate, a holder, a past hire's year or function, a member-reported role, or a con
    file; and one specific next step (a one-page plan for the first 30 days).
 
 A real warm path leads the note: "Sam Ortiz suggested I reach out" only once an intro was made; otherwise
-"We both know Sam Ortiz". To someone the member knows, only first-hand history opens it ("It's been a while
-since we last met", "We overlapped at Brightwater"), never a bare connection or its date.
+"We both know Sam Ortiz". To someone the member knows, the warm opener leads it (see "What a note may say"), never a date or a count.
 
 Every sentence carries the ids of the facts it rests on (`StoryLine.cites`). The suite builds drafts from a fact
 list and checks each sentence cites one.
