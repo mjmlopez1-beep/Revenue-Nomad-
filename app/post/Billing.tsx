@@ -1223,7 +1223,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
           <h2 className="tp-card-h" id="bl-ai-kept-h">
             Your proposal pack is kept
           </h2>
-          <p className="cr-note">{planShow().soon.includes("proposals") ? "Proposals are coming soon. Your pack never expires: it waits until they open." : `New proposals are on ${closeHidden() ? "Pro" : "Ultra"}. Your pack never expires: it\u2019s used once you\u2019re on ${closeHidden() ? "Pro" : "Ultra"}.`}</p>
+          <p className="cr-note">{planShow().soon.includes("proposals") ? "Your pack never expires: it is kept until Proposals opens in Merlin." : `New proposals are on ${closeHidden() ? "Pro" : "Ultra"}. Your pack never expires: it\u2019s used once you\u2019re on ${closeHidden() ? "Pro" : "Ultra"}.`}</p>
         </section>
       )}
 

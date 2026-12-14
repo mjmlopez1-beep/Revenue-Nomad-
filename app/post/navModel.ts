@@ -58,7 +58,7 @@ export interface SavedViewNav {
 
 export interface NavInput {
   page: AppPageKey;
-  /** "Coming soon" for the member (Me.soon, lib/soon.ts): Proposals keeps its name with the tag. */
+  /** "Coming soon" for the member (Me.soon, lib/soon.ts): Proposals is left out of the nav. */
   soon?: SoonKey[];
   /** The table's place: what it lists and its view, and the saved view it is (null: none). */
   recordType: RecordType;
@@ -141,7 +141,7 @@ export function navItems(x: NavInput): NavItem[] {
     // Your pipeline (Pipeline.tsx): the member's deals, moved by what Merlin sees.
     { key: "pipeline", label: "Your pipeline", group: "yours", icon: "pipeline", href: x.hrefs.page("pipeline"), page: "pipeline", count: x.pipelineN ?? null },
     // Proposals (Proposals.tsx): the member's own, written from templates that won and sent for signature. Next to the pipeline.
-    { key: "proposals", label: "Proposals", group: "yours", icon: "proposals", href: x.hrefs.page("proposals"), page: "proposals", ...(x.soon?.includes("proposals") ? { hint: SOON_TAG } : {}) },
+    ...(x.soon?.includes("proposals") ? [] : [{ key: "proposals", label: "Proposals", group: "yours" as const, icon: "proposals" as const, href: x.hrefs.page("proposals"), page: "proposals" as const }]),
     { key: "following", label: "Following", group: "yours", icon: "following", href: x.hrefs.following, page: "table", count: x.followingN },
     { key: "seats", label: "Your seats", group: "yours", icon: "yourseats", href: x.hrefs.page("seats"), page: "seats", hint: x.seatsMissing ? `${x.seatsMissing} to fill in` : undefined },
     ...(x.network ? [{ key: "network", label: "Your network", group: "yours" as const, icon: "network" as const, href: x.hrefs.page("network"), page: "network" as const, count: x.networkN ?? null }] : []),
@@ -246,7 +246,7 @@ export interface NavInput2 {
   admin: boolean;
   /** The member has Close (or the Close trial, or billing is off): Evidence Bank is theirs. */
   close: boolean;
-  /** "Coming soon" for the member (Me.soon, lib/soon.ts): the entry keeps its name with the tag and opens the Coming soon page. */
+  /** "Coming soon" for the member (Me.soon, lib/soon.ts): Proposals is left out; Evidence Bank keeps its name with the tag and opens the Coming soon page. */
   soon?: SoonKey[];
   /** Close is hidden (Me.closeHidden): a gated entry names Pro, not Close. */
   closeHidden?: boolean;
@@ -327,9 +327,8 @@ export function navItems2(x: NavInput2): NavItem2[] {
     },
     ...(x.network || x.paths ? [{ key: "warm", label: "Warm paths", group: "signals" as const, icon: "warm" as const, href: p("warm"), page: "warm" as const, count: x.networkN || null }] : []),
     { key: "pipeline", label: "Pipeline", group: "close", icon: "pipeline", href: p("pipeline"), page: "pipeline", count: x.pipelineN || null, spoken: x.pipelineN ? `${x.pipelineN} open deals` : undefined },
-    x.soon?.includes("proposals")
-      ? { key: "proposals", label: "Proposals", group: "close", icon: "proposals", href: p("proposals"), page: "proposals", pill: { text: SOON_TAG, kind: "beta" }, spoken: SOON_TAG.toLowerCase() }
-      : { key: "proposals", label: "Proposals", group: "close", icon: "proposals", href: p("proposals"), page: "proposals", count: x.proposalsN || null },
+    // Proposals held back (RN_PROPOSALS off, lib/soon.ts): no entry at all, never a Coming soon teaser (owner, rel40).
+    ...(x.soon?.includes("proposals") ? [] : [{ key: "proposals", label: "Proposals", group: "close" as const, icon: "proposals" as const, href: p("proposals"), page: "proposals" as const, count: x.proposalsN || null }]),
     { key: "contracts", label: "Contracts", group: "close", icon: "contracts", href: x.hrefs.contracts, page: "contracts", pill: { text: "New", kind: "new" } },
     {
       key: "evidence", label: "Evidence Bank", group: "close", icon: "evidence", href: p("evidence"), page: "evidence",

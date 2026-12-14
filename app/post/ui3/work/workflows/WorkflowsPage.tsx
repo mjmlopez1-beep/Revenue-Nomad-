@@ -531,18 +531,18 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
   const launch = { proposalsSoon: !!list.plan.soon?.proposals, ultra: !!list.ultra };
   const calls = list.switches?.calls !== false;
   // My signals only where it is on; the call templates stay out while call triggers are off (nothing would set them off).
+  // Proposals not out yet, or Ultra not on sale: a template that needs them stays out of the list (no teaser, no lock that leads nowhere).
+  const gateOf = (t: (typeof TEMPLATES)[number]) => templateGate(t.cfg, list.plan, list.switches, launch);
   const tpls = uniqueByName(
-    TEMPLATES.filter((t) => (t.cfg.trigger !== "actnow" || !!list.switches?.signals) && !hiddenWhileCallsOff(t.cfg.trigger, null, calls)),
+    TEMPLATES.filter((t) => (t.cfg.trigger !== "actnow" || !!list.switches?.signals) && !hiddenWhileCallsOff(t.cfg.trigger, null, calls) && gateOf(t).kind !== "soon"),
     (t) => t.t,
   );
   const shown = tpls.filter((t) => goal === "All" || t.goal === goal);
-  // Proposals not out yet, or Ultra not on sale: its templates say Coming soon, never a lock that leads nowhere.
-  const gateOf = (t: (typeof TEMPLATES)[number]) => templateGate(t.cfg, list.plan, list.switches, launch);
   const starters = STARTERS.filter((x) => !tpls.some((t) => nameKeyOf(t.t) === nameKeyOf(x.t)));
   const startShown = starters.filter((x) => goal === "All" || x.goal === goal);
   // Deal desk (lib/workflows/desk.ts): drafts, tells and reminders only, nothing goes to a client without the member's tap.
-  // Coming soon until the new Proposals and Ultra are out. Each template once by name: a Deal desk one never repeats a strategy above.
-  const desk = uniqueByName([...tpls.map((t) => ({ k: "", t: t.t })), ...DESK_PRESETS.filter((p) => !hiddenWhileCallsOff("", p.needs, calls))], (p) => p.t).filter((p): p is DeskPreset => p.k !== "");
+  // Left out until the new Proposals and Ultra are out. Each template once by name: a Deal desk one never repeats a strategy above.
+  const desk = uniqueByName([...tpls.map((t) => ({ k: "", t: t.t })), ...DESK_PRESETS.filter((p) => !hiddenWhileCallsOff("", p.needs, calls))], (p) => p.t).filter((p): p is DeskPreset => p.k !== "").filter((p) => deskGate(p, list, launch).kind !== "soon");
   const deskShown = goal === "All" || goal === "Deal desk" ? desk : [];
   const useDesk = async (p: DeskPreset) => {
     setBusy(p.k);
@@ -560,7 +560,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
   return (
     <>
       <p className="w-help wf3-lead">Ready-made business development strategies. Each sets up in under a minute, and nothing runs until you make it live.</p>
-      <Chips items={GOALS.filter((g) => g !== "Deal desk" || desk.length).map((g) => ({ k: g, label: g, n: g === "All" ? tpls.length + desk.length + starters.length : g === "Deal desk" ? desk.length : tpls.filter((t) => t.goal === g).length + starters.filter((x) => x.goal === g).length }))} on={goal} set={setGoal} label="Goals" />
+      <Chips items={GOALS.filter((g) => g === "All" || (g === "Deal desk" ? desk.length > 0 : tpls.some((t) => t.goal === g) || starters.some((x) => x.goal === g))).map((g) => ({ k: g, label: g, n: g === "All" ? tpls.length + desk.length + starters.length : g === "Deal desk" ? desk.length : tpls.filter((t) => t.goal === g).length + starters.filter((x) => x.goal === g).length }))} on={goal} set={setGoal} label="Goals" />
       {startShown.length > 0 && (
         <section className="wf3-start" aria-labelledby="wf3-start-h">
           <h2 id="wf3-start-h" className="w-h4">
@@ -613,7 +613,6 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
       <div className="wf-tgrid">
         {shown.map((t) => (
           <div key={t.k} className="wf-tcard">
-            {gateOf(t).kind === "soon" && <span className="wf3-soon">Coming soon</span>}
             <h3>{t.t}</h3>
             <p>{t.say}</p>
             <MiniStages cfg={t.cfg} />
@@ -641,7 +640,6 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
               const v = p.version();
               return (
                 <div key={p.k} className="wf-tcard" data-desk={p.k}>
-                  {gate.kind === "soon" && <span className="wf3-soon">Coming soon</span>}
                   <h3>{p.t}</h3>
                   <p>{p.say}</p>
                   <ol className="wf3-mini">

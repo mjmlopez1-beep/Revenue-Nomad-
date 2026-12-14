@@ -140,8 +140,8 @@ export function rowsSoon(rows: [string, string, string, string][], show: PlanSho
 export function plansShown(show: PlanShow = planShow()): ShownPlan[] {
   const props = show.soon.includes("proposals");
   const ev = show.soon.includes("evidence");
-  const soonNames = [props ? "Proposals" : null, ev ? "Evidence Bank" : null].filter(Boolean) as string[];
-  const soonSay = soonNames.length ? ` ${soonNames.join(" and ")} ${soonNames.length > 1 ? "are" : "is"} coming soon.` : "";
+  // Proposals held back (RN_PROPOSALS off) is never teased (owner, rel40): only Evidence Bank, when RN_SOON names it, is said as coming.
+  const soonSay = ev ? " Evidence Bank is coming soon." : "";
   const out = PLANS.map((p) => ({ ...p }) as ShownPlan);
   if (show.closeHidden) {
     const pro = out.find((p) => p.key === "pro")!;
@@ -172,10 +172,9 @@ export function rowsShown(rows: [string, string, string, string][], show: PlanSh
 export function rowsLive(rows: ShownRow[]): ShownRow[] {
   return rows.filter((r) => !r.slice(1).every((c) => c === SOON_TAG));
 }
-/** The one line under the plan table: "Coming soon: Proposals, Evidence Bank." Null when nothing is coming. */
+/** The one line under the plan table: "Coming soon: Evidence Bank." Null when nothing is coming. Proposals held back is never teased (owner, rel40). */
 export function soonTableLine(show: PlanShow = planShow()): string | null {
-  const names = [show.soon.includes("proposals") ? "Proposals" : null, show.soon.includes("evidence") ? "Evidence Bank" : null].filter(Boolean);
-  return names.length ? `${SOON_TAG}: ${names.join(", ")}.` : null;
+  return show.soon.includes("evidence") ? `${SOON_TAG}: Evidence Bank.` : null;
 }
 
 /** What Pro leaves out that Close has (the trial's Pro card): none while Close is hidden; contracts, not proposals, while Proposals is coming soon. */

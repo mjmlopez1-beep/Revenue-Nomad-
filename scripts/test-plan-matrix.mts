@@ -379,7 +379,7 @@ async function main() {
     const soonNames = So.soonList();
     check("the plan table has no Proposals row with a price while Proposals is coming soon", PROPS || !table.some((r) => /^(Proposals|Merlin drafting from your call)$/.test(r[0])), table.map((r) => r[0]));
     check(`the plan table has ${ULTRA ? "three" : "two"} plan columns`, table.every((r) => r.length === (ULTRA ? 4 : 3)), table[0]);
-    check("Coming soon is said once under the table when something is", (C.soonTableLine() !== null) === soonNames.length > 0, C.soonTableLine());
+    check("Coming soon is said once under the table for Evidence Bank only, never Proposals held back", (C.soonTableLine() !== null) === soonNames.includes("evidence") && !/Proposals/.test(C.soonTableLine() ?? ""), C.soonTableLine());
   }
 
   /* ---------- 7. a member moving through the plans ---------- */

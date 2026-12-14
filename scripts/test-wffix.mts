@@ -7,7 +7,7 @@
  *   4. Free gets 1 live workflow and workflows that start free: on in one tap, a sample to see it work,
  *      and a second turn-on says the limit at that moment with the way through.
  *   5. Reconnect at the right time goes to the person who changed jobs only, with no automatic follow-up.
- *   6. Ultra and proposal templates say Coming soon; the call templates hide while call triggers are off.
+ *   6. Ultra and proposal templates stay out of the list until they are out; the call templates hide while call triggers are off.
  *   7. The new outcome templates run on existing triggers and steps, each on the plan it says.
  *
  * In process, on a made-up seed in a temporary data dir, fetch replaced. Run with RN_ULTRA and
@@ -292,15 +292,15 @@ async function main() {
   check("its outbox note isn't addressed to anyone else", outbox.every((i) => i.to !== "dana@northwind.example"), outbox);
 
   /* ---------- 6. template states ---------- */
-  console.log("\n6. Coming soon, and the call templates hidden while call triggers are off");
+  console.log("\n6. Not out yet: left out, and the call templates hidden while call triggers are off");
   const prod = { proposalsSoon: true, ultra: false };
   const ready = { proposalsSoon: false, ultra: true };
   check("production defaults: the quiet proposal template says Coming soon, not a lock", P.templateGate(SM.SIMPLE_OPENED, plan(true), sw, prod).kind === "soon" && P.templateGate(SM.SIMPLE_OPENED, plan(false), sw, prod).label === "Coming soon");
   check("…Ultra on sale but proposals still soon: Coming soon too", P.templateGate(SM.SIMPLE_OPENED, plan(true), sw, { proposalsSoon: true, ultra: true }).kind === "soon");
   check("both out: the plan says it as before (Ultra, or Use template)", P.templateGate(SM.SIMPLE_OPENED, { paid: true, proposals: false }, sw, ready).kind === "close" && P.templateGate(SM.SIMPLE_OPENED, { paid: true, proposals: true }, sw, ready).kind === "ok");
-  check("a Coming soon template is a plain disabled button with its reason, never a dead end", /gate\.kind === "off" \|\| gate\.kind === "soon"\)[\s\S]{0,160}disabled title=\{gate\.why\}/.test(page) && /\{gateOf\(t\)\.kind === "soon" && <span className="wf3-soon">Coming soon<\/span>\}/.test(page) && P.COMING_SOON.why === "Proposals and the deal desk are coming soon. This one opens when they do.");
+  check("a template that needs what isn't out yet stays out of the list: no Coming soon teaser, no tag, no disabled button", /TEMPLATES\.filter\(\(t\) => [^\n]*gateOf\(t\)\.kind !== "soon"\)/.test(page) && !/wf3-soon/.test(page) && !/>Coming soon</.test(page));
   const deskSoon = DESK_PRESETS.filter((p) => !P.hiddenWhileCallsOff("", p.needs, false));
-  check("five Ultra and proposal templates show Coming soon: the quiet proposal and four Deal desk", 1 + deskSoon.length === 5 && /if \(!list\.switches\?\.desk \|\| !ultraReady\(launch\)\) return COMING_SOON;/.test(page) && !/const desk = list\.switches\?\.desk \?/.test(page));
+  check("the quiet proposal and the four Deal desk templates stay out while Ultra or proposals aren't out", 1 + deskSoon.length === 5 && /if \(!list\.switches\?\.desk \|\| !ultraReady\(launch\)\) return COMING_SOON;/.test(page) && /\.filter\(\(p\) => deskGate\(p, list, launch\)\.kind !== "soon"\)/.test(page) && !/const desk = list\.switches\?\.desk \?/.test(page));
   check("the two call templates are hidden while call triggers are off, shown when on", P.hiddenWhileCallsOff("call", null, false) && P.hiddenWhileCallsOff("", "calls", false) && !P.hiddenWhileCallsOff("call", null, true) && DESK_PRESETS.filter((p) => P.hiddenWhileCallsOff("", p.needs, false)).length === 1 && /!hiddenWhileCallsOff\(t\.cfg\.trigger, null, calls\)/.test(page));
   // The list says whether Ultra is on sale, from the switch: Coming soon follows the real flags.
   flags(false);

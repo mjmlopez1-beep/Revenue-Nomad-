@@ -333,7 +333,8 @@ async function main() {
   const badTwo = await route("POST", { op: "save", name: "Two", version: { nodes: [N("t", "trig.manual"), N("t2", "trig.webhook"), N("b", "notify.bell")], edges: [E("t", "b"), E("t2", "b")] } });
   check("save refuses a second trigger", badTwo.status === 400 && /one trigger/.test(badTwo.j.error ?? ""), badTwo);
   const lst0 = await route("GET");
-  check("the list has the catalog and the member's workflows", lst0.status === 200 && Array.isArray(lst0.j.catalog) && (lst0.j.catalog as { type: string; stub: string | null }[]).some((c) => c.type === "act.docs" && !!c.stub), lst0.j.error);
+  check("the list has the catalog and the member's workflows", lst0.status === 200 && Array.isArray(lst0.j.catalog) && (lst0.j.catalog as { type: string }[]).some((c) => c.type === "find.open"), lst0.j.error);
+  check("the catalog offers no node that isn't connected yet (no disabled dead end)", Array.isArray(lst0.j.catalog) && (lst0.j.catalog as { type: string; stub: string | null }[]).every((c) => !c.stub) && !(lst0.j.catalog as { type: string }[]).some((c) => ["act.docs", "act.reply", "trig.visitor", "trig.chat"].includes(c.type)));
   const mk = async (name: string, nodes: ReturnType<typeof N>[], edges: ReturnType<typeof E>[], more: Record<string, unknown> = {}) => {
     const s1 = await route("POST", { op: "save", name, version: { nodes, edges }, ...more });
     if (s1.status !== 200) throw new Error(`save ${name}: ${s1.j.error}`);

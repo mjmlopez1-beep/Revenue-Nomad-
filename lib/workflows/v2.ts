@@ -93,7 +93,8 @@ export async function list(token: string | null, nowMs = Date.now()) {
     opens: { access: T.accessFor(s, m.id, nowMs), trialDaily: TRIAL_OPENS_DAILY, left: T.trialOpensLeft(s, m.id, nowMs) },
     // "Enters my Act now list" only for a member My signals is on for (RN_SIGNALS).
     // A node that needs a feature "Coming soon" for the member (RN_SOON) is left out of the catalog: saving one is refused (checkGraph).
-    catalog: catalogFor(gates).filter((x) => (x.type !== "trig.actnow" || signalsFor(m.email)) && !G.nodeSoon(x.type, gates)),
+    // So is a node that isn't connected yet (a stub): a tile that can only be disabled is a dead end (owner, rel40).
+    catalog: catalogFor(gates).filter((x) => (x.type !== "trig.actnow" || signalsFor(m.email)) && !G.nodeSoon(x.type, gates) && !x.stub),
     // Merlin's own switches a template may need (funding filings, call triggers, sending from Gmail, My signals): a template says so before Use template.
     // Deal desk's templates are offered with the new Proposals on for this member, and never while Proposals is coming soon for them.
     switches: { ...(await switches()), signals: signalsFor(m.email), desk: (await import("../proposals/p3/flag")).p3For(m.email) && !gates.soon?.proposals },

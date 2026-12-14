@@ -157,7 +157,7 @@ async function main() {
   const shown = C.rowsShown(C.PLAN_ROWS, show);
   const live = C.rowsLive(shown);
   check("22. no Coming soon row in the plan table", shown.some((r) => r.slice(1).every((c) => c === "Coming soon")) && !live.some((r) => r.slice(1).every((c) => c === "Coming soon")));
-  check('22. one line says what is coming: "Coming soon: Proposals, Evidence Bank."', C.soonTableLine(show) === "Coming soon: Proposals, Evidence Bank.", C.soonTableLine(show));
+  check('22. one line says what is coming, never Proposals held back: "Coming soon: Evidence Bank."', C.soonTableLine(show) === "Coming soon: Evidence Bank." && C.soonTableLine({ closeHidden: true, soon: ["proposals"] } as never) === null, C.soonTableLine(show));
   check("22. nothing coming, no line", C.soonTableLine({ closeHidden: true, soon: [] } as never) === null);
 
   /* ---------- 25: the greeting ---------- */
