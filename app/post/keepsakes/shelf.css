@@ -83,6 +83,17 @@
 .ks-score-dark {
   color: #0b2a21;
 }
+/* The shelf's own colours, so the trinkets keep their brand colours on the dark panel whatever the skin. */
+.fxc-k-lime { fill: #c9f24d; stroke: #c9f24d; }
+.fxc-k-mint { fill: #2ee59d; stroke: #2ee59d; }
+.fxc-k-mintd { fill: #1a9e6c; stroke: #1a9e6c; }
+.fxc-k-gold { fill: #f2b63a; stroke: #f2b63a; }
+.fxc-k-goldhi { fill: #ffd76a; stroke: #ffd76a; }
+.fxc-k-amber { fill: #ff8a3d; stroke: #ff8a3d; }
+.fxc-k-bone { fill: #e2d6bd; stroke: #e2d6bd; }
+.fxc-k-paper { fill: #f7f1e3; stroke: #f7f1e3; }
+.fxc-k-ink { fill: #0b2a21; stroke: #0b2a21; }
+.fxc-k-pine { fill: #14392f; stroke: #14392f; }
 /* Faint: still ahead. The same shape, toned into the panel. */
 .ks-faint .fx path,
 .ks-faint .fx circle,
