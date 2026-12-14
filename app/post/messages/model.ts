@@ -61,6 +61,8 @@ export function leadsByConversation(leads: readonly LeadRec[] | null | undefined
 
 export function kindOf(c: ConversationRec, x: Pick<ThreadCtx, "intros" | "leads">): Kind {
   if (c.kind === "team") return "team";
+  // An intro ask from a pod-mate (lib/pods): an intro, free on every plan.
+  if (c.kind === "pod") return "intro";
   if (c.kind === "invite") return "invite";
   if (c.kind === "partners") return x.leads.has(c.id) ? "lead" : "peer";
   return x.intros.has(c.id) ? "intro" : "q";
@@ -125,6 +127,8 @@ export function matches(q: string, c: ConversationRec, lead?: LeadRec | null): b
 /** The list row's second line: the company and the seat, or what it is about. */
 export function rowAbout(c: ConversationRec, k: Kind, lead?: LeadRec | null): string {
   if (k === "lead") return companyWords(c, lead);
+  if (c.pod) return "Your pod";
+  if (c.podAsk) return c.podAsk.line;
   if (k === "peer") return "No seat in question";
   const co = companyWords(c);
   return [co, k === "team" ? "your team" : c.about.seat].filter(Boolean).join(" · ") || "No seat in question";
@@ -144,6 +148,8 @@ const seatAt = (c: ConversationRec) => `${c.about.seat ? `${c.about.seat} ` : ""
 export function aboutLine(c: ConversationRec, k: Kind, lead?: LeadRec | null): string {
   const first = c.with.first;
   if (k === "peer") return "Fellow fractionals on Merlin. No seat in question.";
+  if (c.pod) return c.pod.members.length ? `Your pod with ${c.pod.members.join(", ")}.` : "Your pod. Invite people from the pod page.";
+  if (c.podAsk) return `${c.podAsk.line}.`;
   if (k === "team") return `Your team thread on ${lower(companyWords(c) || "a company")}.`;
   if (k === "lead" && lead) return lead.side === "to-you" ? `Referred to you by ${first}: ${lower(companyWords(c, lead))}.` : `Referred to ${first}: ${lower(companyWords(c, lead))}.`;
   if (k === "invite") return `Their seat at ${lower(companyWords(c) || "a company")}.`;
@@ -154,6 +160,8 @@ export function aboutLine(c: ConversationRec, k: Kind, lead?: LeadRec | null): s
 export function contextLine(c: ConversationRec, k: Kind, lead?: LeadRec | null): string {
   const first = c.with.first;
   const co = lower(companyWords(c) || "a company");
+  if (c.pod) return "Your pod's group thread. Everyone in the pod reads it.";
+  if (c.podAsk) return c.podAsk.mine ? `You asked ${first} for an intro. Nothing goes out until ${first} makes it.` : `${first} in your pod asked you for an intro. Free on every plan.`;
   switch (k) {
     case "peer":
       return c.started ? `You found ${first} in the Fractionals directory.` : `${first} found you in the Fractionals directory and wants to connect.`;

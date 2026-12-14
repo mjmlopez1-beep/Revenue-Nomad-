@@ -801,12 +801,17 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
             )}
           </span>
         </div>
-        {c.status === "open" && !c.blocked && !c.started && (
+        {c.pod && (
+          <button type="button" className="ms2-btn" onClick={() => app.openPage("pods")}>
+            Open the pod
+          </button>
+        )}
+        {!c.pod && !c.podAsk && c.status === "open" && !c.blocked && !c.started && (
           <button type="button" className="ms2-btn" disabled={!!busy} title={`${c.with.first} sees that you are not taking intros right now. Write again any time to reopen it.`} onClick={() => void run("close", { type: "message.close", conversationId: c.id }, (r) => r.message && toast(r.message))}>
             Not now
           </button>
         )}
-        {c.blocked ? (
+        {c.pod ? null : c.blocked ? (
           <button type="button" className="ms2-plain" disabled={!!busy} onClick={() => void run("block", { type: "message.block", conversationId: c.id, on: false }, (r) => r.message && toast(r.message))}>
             Unblock
           </button>
@@ -816,7 +821,7 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
           </button>
         )}
       </header>
-      {(kind === "intro" || kind === "q") && <IntroLine c={c} bar />}
+      {(kind === "intro" || kind === "q") && !c.podAsk && <IntroLine c={c} bar />}
       {asking && !c.blocked && (
         <div className="ms2-ask" role="group" aria-label={`Block ${c.with.first}?`}>
           <span>Block {c.with.first}? They cannot start a conversation with you, and this one closes. They see that you are not taking intros right now.</span>
@@ -831,6 +836,7 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
       <div ref={scrollRef} className="ms2-scroll" aria-live="polite" aria-relevant="additions">
         <p className="ms2-context">{contextLine(c, kind, lead)}</p>
         {lead && <LeadCard l={lead} first={c.with.first} />}
+        {c.podAsk && <PodAskCard c={c} put={put} />}
         {c.messages.map((msg, i) => (
           <div key={msg.id}>
             {i === firstNew && (
@@ -841,6 +847,7 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
               </div>
             )}
             <div className={`ms2-msg${msg.mine ? " mine" : ""}`}>
+              {c.pod && !msg.mine && msg.who && <div className="ms2-msg-who">{msg.who}</div>}
               <div className={`ms2-bubble${msg.removed ? " removed" : ""}`}>{msg.removed ? "Removed by an admin." : msg.text}</div>
               <div className="ms2-msg-foot">
                 <span className="num">{when(msg.at)}</span>
@@ -889,6 +896,50 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
       </div>
       {c.canSend && composer}
     </section>
+  );
+}
+
+/** An intro ask from a pod-mate (lib/pods): Make the intro or Not now, by the member's own tap. Free on every plan. */
+function PodAskCard({ c, put }: { c: ConversationRec; put: (c: ConversationRec) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const ask = c.podAsk!;
+  const answer = async (to: "made" | "no") => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await fetch("/api/pods", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "answer", conv: c.id, answer: to }) });
+      const j = (await r.json().catch(() => ({}))) as { message?: string; error?: string };
+      if (!r.ok || j.error) return setErr(j.error ?? "That didn't go through. Try again.");
+      put({ ...c, podAsk: { ...ask, status: to }, ...(to === "no" ? { status: "closed" as const } : {}) });
+      if (j.message) toast(j.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="ms2-podask">
+      <span className="ms2-podask-tag">Intro ask</span>
+      <b>{ask.line}</b>
+      {ask.status === "open" && !ask.mine ? (
+        <span className="ms2-podask-acts">
+          <button type="button" className="ms2-btn ms2-btn-pine ms2-btn-l" disabled={busy} onClick={() => void answer("made")}>
+            Make the intro
+          </button>
+          <button type="button" className="ms2-btn ms2-btn-l" disabled={busy} onClick={() => void answer("no")}>
+            Not now
+          </button>
+        </span>
+      ) : (
+        <span>{ask.status === "made" ? "The intro is made." : ask.status === "no" ? "Not now. The ask is closed." : `Waiting on ${c.with.first}.`}</span>
+      )}
+      {err && (
+        <span className="ms2-err" role="alert">
+          {err}
+        </span>
+      )}
+    </div>
   );
 }
 

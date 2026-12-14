@@ -1843,3 +1843,10 @@ button.ms2-co-name:hover {
 .ms2-phone .ms2-list-foot {
   margin-top: 0;
 }
+
+/* Pods in Messages: who wrote in a pod thread, and an intro ask from a pod-mate. */
+.ms2-msg-who { font-size: 13px; font-weight: 600; color: var(--m-muted, #5b6a64); margin: 0 0 2px 4px; }
+.ms2-podask { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 14px; padding: 16px; border-radius: 14px; background: #fdf3dc; border: 1px solid #f6dc9f; font-size: 15px; }
+.ms2-podask b { font-size: 17px; }
+.ms2-podask-tag { align-self: flex-start; padding: 2px 10px; border-radius: 7px; background: #fff; color: #7a540c; font-weight: 600; font-size: 13px; }
+.ms2-podask-acts { display: flex; flex-wrap: wrap; gap: 10px; }

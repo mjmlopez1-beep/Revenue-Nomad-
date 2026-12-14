@@ -156,6 +156,11 @@ run msgfix npx tsx scripts/test-msgfix.mts
 run gate npx tsx scripts/test-gate.mts
 # The copy guard (scripts/test-copy.mts): member-facing strings with no em dash, no "AI" in the app's own words, "Claude" only where a member connects their own, "Merlin" speaking (not "Revenue Nomad" or "we"), no LinkedIn on the public pages, and the Phase 2 rewrites. Reads the source, in process.
 run copy npx tsx scripts/test-copy.mts
+# Pods (lib/pods, app/post/pods, scripts/test-pods.mts): one ideal client, up to 8 people, names only when both sides said yes, never an email or a phone, California and abroad names hidden, a locked company described on Free, only real counts, smooth curves. In process on a made-up seed, with RN_PODS=1 and RN_POD_REACH=1.
+run pods env RN_PODS=1 RN_POD_REACH=1 npx tsx scripts/test-pods.mts
+# Pods over HTTP (scripts/test-pods-http.mts): with the flag off (the default) every answer is { on: false }; with it on, signed out reads nothing and a POST from another site is refused.
+serve pods-off npx tsx scripts/test-pods-http.mts
+RN_PODS=1 RN_POD_REACH=1 serve pods-http env PODS_ON=1 npx tsx scripts/test-pods-http.mts
 # Outside steps stay current (scripts/test-external-steps.mts, lib/externalSteps.ts, docs/external-steps.md): every app's steps in another app (LinkedIn, Claude, ChatGPT, Claude Code, Cursor, Google, Granola, Fathom, Slack) carry the vendor's help page and a check no older than 45 days, no UI file spells out another app's menu words itself, and the surfaces read the module. In process, reads the source.
 run external-steps npx tsx scripts/test-external-steps.mts
 # Stage 8: Rate benchmarks and Credits and usage in the new look (tabs and old addresses, the working of What should I charge on the server's floors, ledger kinds with Other and Workflows, ways to earn, no export). In process.
