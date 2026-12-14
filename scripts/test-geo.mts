@@ -234,6 +234,46 @@ ind("Marketing Services", "Advertising & Media Agencies");
 ind("Hospitals and Health Care", "Healthcare Providers & Health Systems", "Regional hospital system");
 ind("Artificial Intelligence, Transportation; SaaS", "Deep Tech / AI");
 ind("Xyzzy", null);
+// Generic tech labels (owner audit 2026-12-14, BuildingLink): only the company's own words decide, never the label's.
+const BL = "BuildingLink BuildingLink is the leading software platform for condos, HOAs, multifamily and property managers, with a resident app for every building.";
+ind("IT Services and IT Consulting", "SaaS", BL);
+ind("Technology, Information and Internet", "SaaS", BL);
+ind("Information Technology & Services", "SaaS", BL);
+ind("Internet", "SaaS", BL);
+ind("Software & IT Services", "SaaS", BL);
+ind("Software & IT Services", "SaaS", BL, true);
+ind("IT Services and IT Consulting", "SMB Software", "Ledgerly Invoicing software for small businesses and freelancers");
+ind("IT Services and IT Consulting", "Enterprise Software", "Corelane A SaaS ERP for large organizations");
+ind("Technology, Information and Internet", "Fintech", "Paywell A fintech app for payments between friends");
+ind("IT Services and IT Consulting", "IT Services", "Bluepeak IT Bluepeak is a managed services provider (MSP) offering IT support and help desk for small businesses.");
+ind("IT Services and IT Consulting", "IT Services", "Acme Systems We are a systems integrator for the software platforms our clients run.");
+ind("Information Technology & Services", "IT Services", "Nimbus Partners IT consulting and outsourcing for mid-size firms");
+ind("Technology, Information and Internet", "Cybersecurity", "Shieldline A cybersecurity platform for hospitals");
+ind("IT Services and IT Consulting", "IT Services");
+ind("Technology, Information and Internet", "IT Services");
+ind("Information Technology & Services", "IT Services");
+ind("Internet", "IT Services");
+ind("IT Services and IT Consulting", "IT Services", "Quorum Group We help companies with technology");
+// "<industry> software" in the company's own words (owner, 2026-12-14): a software company, and who it sells to.
+const SYN = await import("../lib/about/synonyms");
+const SELLS = await import("../lib/about/sells");
+const selfCase = (text: string, sells: string[], label = "Real Estate") => {
+  ind(label, "SaaS", text);
+  check(`"${text}" sells to ${sells.join(", ")}`, JSON.stringify(SELLS.sellsToFromAbout(text)) === JSON.stringify(sells), SELLS.sellsToFromAbout(text));
+};
+selfCase("Online residential property management software", ["Property Management"]);
+selfCase("Property Management Software for every building", ["Property Management"], "IT Services and IT Consulting");
+selfCase("Condo Cloud is HOA software for boards and managers", ["Property Management"]);
+selfCase("Brightsmile makes dental practice software", ["Healthcare Providers & Health Systems"], "Hospitals and Health Care");
+selfCase("Tablewise is restaurant POS software for independent owners", ["Restaurants"], "Food & Restaurants");
+selfCase("Software for dental practices and clinics", ["Healthcare Providers & Health Systems"], "Medical Practices");
+ind("IT Services and IT Consulting", "IT Services", "Forge Labs We are a software development agency that builds apps for startups");
+ind("Business Consulting and Services", "Consulting & Advisory", "Forge Labs We are a software development agency that builds apps for startups");
+check("a software development agency names no customer industry", SYN.selfDescribed("We are a software development agency").length === 0 && SELLS.sellsToFromAbout("We are a software development agency").length === 0);
+check("a member's own pick on today's list is kept, whatever the About says", IM.industryOf("Property Management", "Online residential property management software") === "Property Management");
+check("refineIndustry: IT Services on file moves to SaaS on a software About, an MSP stays", IM.refineIndustry("IT Services", BL) === "SaaS" && IM.refineIndustry("IT Services", "Bluepeak is a managed services provider") === null && IM.refineIndustry("IT Services", "") === null);
+check("refineIndustry: Property Management on file moves to SaaS on 'property management software', SaaS stays", IM.refineIndustry("Property Management", "Online residential property management software") === "SaaS" && IM.refineIndustry("SaaS", "Online residential property management software") === null);
+check("readsAsSoftware: a software About under a generic label", IM.readsAsSoftware(BL) && !IM.readsAsSoftware("Bluepeak is a managed services provider for IT support") && !IM.readsAsSoftware(""));
 for (const old of Object.keys(IM.OLD_INDUSTRY_DEFAULTS)) {
   const d = IM.OLD_INDUSTRY_DEFAULTS[old];
   check(`the earlier tag ${old} maps onto the list (or stays empty)`, d === null || F.RN_INDUSTRIES.includes(d), d);

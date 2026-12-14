@@ -87,6 +87,13 @@ eq("Solutions > Healthcare in the nav", read(`<nav><a href="/solutions/healthcar
 eq("an industries menu by its address", read(`<a href="/industries/life-sciences">Life Sciences</a><a href="/industries/insurance">Insurance</a>`).sellsTo, [INSURE, PHARMA]);
 eq("an industries menu by its heading, whatever the links' addresses", read(`<div>Industries</div><ul><li><a href="/a">Banking</a></li><li><a href="/b">Legal</a></li></ul>`).sellsTo, [BANKS, "Law Firms & Legal Departments"]);
 eq("a slug says it when the link's words don't", read(`<a href="/industries/financial-services"><img alt=""></a>`).sellsTo, [BANKS]);
+// "<industry> software" as the company's own words (owner, 2026-12-14): one strong signal in the description, title or a heading.
+eq("an About that says 'residential property management software' sells to Property Management", read("<p>Welcome.</p>", `<title>BuildingLink</title><meta name="description" content="Online residential property management software for condos and HOAs.">`).sellsTo, ["Property Management"]);
+eq("a heading that says 'HOA software'", read("<h2>HOA software your board will love</h2>").sellsTo, ["Property Management"]);
+eq("a title that says 'restaurant POS software'", read("<p>Hi.</p>", "<title>Tablewise | Restaurant POS software</title>").sellsTo, ["Restaurants"]);
+eq("a 'dental practice software' description", read("<p>Hi.</p>", `<title>Brightsmile</title><meta name="description" content="Dental practice software that fills your schedule.">`).sellsTo, [HEALTH]);
+eq("one such line in running text alone is not enough (two signals for prose)", read("<p>Our team once built dental practice software for a friend.</p>").sellsTo, []);
+eq("a software development agency names no customer", read("<h1>A software development agency for startups</h1>").sellsTo, []);
 eq("two independent mentions in the text", read("<p>We build tools for hospitals of every kind.</p><section><p>Our support team is trusted by health systems in 12 states.</p></section>").sellsTo, [HEALTH]);
 eq("one mention in the text is not enough", read("<p>We build tools for hospitals of every kind.</p>").sellsTo, []);
 eq("the same sentence twice (header and footer) is one mention", read("<p>Built for hospitals everywhere.</p><footer><p>Built for hospitals everywhere.</p></footer>").sellsTo, []);

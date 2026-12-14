@@ -12,6 +12,7 @@
  * holding the range's middle (geometric, so "$10M-$50M" is $20M–$50M and "51-200" is 51–200).
  */
 import { RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE } from "./tableFields";
+import { selfDescribed } from "./about/synonyms";
 
 const key = (raw: unknown) =>
   String(raw ?? "")
@@ -229,7 +230,7 @@ const FAMILIES: Record<string, { def: string | null; rules: [RegExp, string][] }
       [/managed services|\bmsp\b|it consulting|it services|systems integrat|outsourc|it support/, "IT Services"],
       [/artificial intelligence|machine learning|\bai\b/, "Deep Tech / AI"],
       [/analytics|data infrastructure|business intelligence/, "Data & Analytics"],
-      [/saas|software as a service|platform|software development|\bapp\b/, "SaaS"],
+      [/saas|software as a service|platform|software development|\bsoftware\b|\bapps?\b/, "SaaS"],
     ],
   },
   "Transportation & Logistics": {
@@ -452,6 +453,76 @@ function resolve(target: string, text: string): string | null {
 }
 
 /**
+ * The generic tech labels LinkedIn and others give almost any tech company ("IT Services and IT
+ * Consulting", "Technology, Information and Internet", "Internet"), and the earlier tag the seed
+ * reads them into. The label's own words say nothing about what the company does, so only the
+ * company's words (its name and About) pick the value (genericTech).
+ */
+const GENERIC_TECH = new Set(
+  [
+    "IT Services and IT Consulting", "Information Technology & Services", "Information Technology and Services", "Information Technology",
+    "Technology, Information and Internet", "Internet", "Software & IT Services",
+  ].map(key),
+);
+/** The company runs or resells other companies' IT: an MSP, IT consulting, a systems integrator, outsourcing. */
+const IT_SERVICE_WORDS =
+  /managed (it )?services?|managed service provider|\bmsps?\b|\bit consult|it consulting|\bit services\b|\bit support\b|systems? integrat|\boutsourc|help ?desk services|staff augmentation|software (development|engineering) (agency|agencies|company|companies|firm|firms|services|shop|studio|partner|team for hire)|custom software|(app|web|software) development (agency|agencies|services|studio|shop)|\bdev shop|development agency|digital agency|nearshore|offshore/;
+/** The company sells its own software. */
+const SOFTWARE_WORDS = /\bsoftware\b|\bsaas\b|software as a service|\bplatform\b|\bapps?\b|cloud based|cloud-based/;
+/** Whether a generic tech label's company reads as a software company by its own words (and not as IT services). */
+export function readsAsSoftware(context: string): boolean {
+  const w = key(context);
+  return !!w && SOFTWARE_WORDS.test(w) && !IT_SERVICE_WORDS.test(w);
+}
+/**
+ * A generic tech label read through the company's own words alone, or undefined when the company
+ * has no words (the caller keeps today's result). Security, hosting and telecom keep their values;
+ * IT services words give IT Services; software words give SaaS, or a closer software value the
+ * Software family names (SMB Software, Enterprise Software, Fintech, Developer Tools and others).
+ */
+function genericTech(target: string, context: string): string | null | undefined {
+  const w = key(context);
+  if (!w) return undefined;
+  const fam = FAMILIES["Software & IT Services"];
+  // Cybersecurity, data centers and telecom first, as the family reads them.
+  for (const [re, tag] of fam.rules.slice(0, 3)) if (re.test(w)) return tag;
+  if (IT_SERVICE_WORDS.test(w)) return "IT Services";
+  if (SOFTWARE_WORDS.test(w)) return resolve("@Software", w);
+  return resolve(target, w);
+}
+
+/** Values that already say the company sells software: a self-description never moves one of these. */
+const SOFTWARE_VALUES = new Set(["SaaS", "SMB Software", "Enterprise Software", "Cybersecurity", "Developer Tools", "Deep Tech / AI", "Data & Analytics", "Marketplace", "Fintech", "EdTech", "Payments & Fintech Infrastructure", "AgTech & Food Innovation"]);
+/**
+ * Whether the company's own words call it software made for an industry: "property management
+ * software", "HOA software", "software for dental practices", "a restaurant POS platform"
+ * (lib/about/synonyms.ts selfDescribed), and not an agency that builds software for others.
+ */
+export function selfSoftware(context: string): boolean {
+  const w = key(context);
+  return !!w && !IT_SERVICE_WORDS.test(w) && selfDescribed(String(context ?? "")).length > 0;
+}
+/**
+ * What the company's own words make of an industry already on file, or null when they change
+ * nothing. IT Services (the value every generic tech label gave) is read again through the words
+ * alone (genericTech); any other value that is not software moves to SaaS, or a closer software
+ * value, when the words say "<industry> software". Used for an About read from the website
+ * (lib/table.ts saveAbout) and the owner's accuracy report.
+ */
+export function refineIndustry(current: string | null | undefined, context: string): string | null {
+  const w = key(context);
+  if (!w) return null;
+  if (current === "IT Services") {
+    const g = genericTech("IT Services", context);
+    return g && g !== current ? g : null;
+  }
+  if (current && SOFTWARE_VALUES.has(current)) return null;
+  if (!selfSoftware(context)) return null;
+  const v = resolve("@Software", w);
+  return v && v !== current ? v : null;
+}
+
+/**
  * An industry as one of RN_INDUSTRIES, or null when nothing is close enough. `context` is the
  * company's own words (its name and About): they pick between close values ("pharmaceutical"
  * is Pharma & Biotech, "staffing" Staffing & Recruiting). `legacy`: the value is one of our
@@ -460,12 +531,24 @@ function resolve(target: string, text: string): string | null {
  * its first name that maps.
  */
 export function industryOf(raw: unknown, context = "", legacy = false): string | null {
+  const base = industryBase(raw, context, legacy);
+  // "Property management software" in the company's own words: a software company, whatever a source's label says.
+  // A value already on today's list (a member's own pick, or one read before) is taken as it is.
+  const exact = RN_INDUSTRIES.includes(String(raw ?? "").trim()) && !legacy;
+  if (String(raw ?? "").trim() && !exact && !(base && SOFTWARE_VALUES.has(base)) && selfSoftware(context)) return resolve("@Software", key(context));
+  return base;
+}
+function industryBase(raw: unknown, context: string, legacy: boolean): string | null {
   const text = String(raw ?? "").trim();
   if (!text) return null;
   const table = industryTable();
   // An earlier tag's own words ("Hardware & Networking", "Energy & Mining") say nothing about which value in it fits: only the company's do.
   const words = key(FAMILIES[text] ? context : `${text} ${context}`);
   const k = key(text);
+  if (GENERIC_TECH.has(k)) {
+    const own = genericTech(table.get(k) ?? "@Software & IT Services", context);
+    if (own !== undefined) return own;
+  }
   if (legacy && FAMILIES[text]) return resolve(`@${text}`, words);
   const whole = table.get(k);
   if (whole) return resolve(whole, words);
