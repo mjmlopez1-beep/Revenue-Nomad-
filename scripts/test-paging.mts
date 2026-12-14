@@ -414,7 +414,13 @@ for (const [label, who] of [["Pro-like", PRO], ["Free", FREE]] as const) {
   check("unchanged: 304, no body, the version in x-view-version", b.status === 304 && b.wire === 0 && !!b.headers["x-view-version"], { status: b.status, wire: b.wire });
   // Another member's change somewhere this member never sees: the version moves, the table doesn't.
   const po = await post("/api/table", { action: { type: "follow", companyId: ids[600], on: true } }, OTHER);
-  const c = await get("/api/table?compact=1", PRO, { "accept-encoding": "br", "if-none-match": etag });
+  // A kept view may answer for up to STALE_MS (lib/fresh.ts) after somebody else's change while its rebuild runs in the
+  // background, still with the old version; ask again until the rebuilt one answers.
+  let c = await get("/api/table?compact=1", PRO, { "accept-encoding": "br", "if-none-match": etag });
+  for (let i = 0; i < 20 && c.status === 304 && c.headers["x-view-version"] === b.headers["x-view-version"]; i++) {
+    await sleep(500);
+    c = await get("/api/table?compact=1", PRO, { "accept-encoding": "br", "if-none-match": etag });
+  }
   check("another member's change this member doesn't see: still 304, the new version said", c.status === 304 && c.headers["x-view-version"] !== b.headers["x-view-version"], { status: c.status, v: [b.headers["x-view-version"], c.headers["x-view-version"]], post: [po.status, JSON.stringify(po.json).slice(0, 300)] });
   // The member's own change: the whole table again, with a new ETag.
   const pp = await post("/api/table", { action: { type: "follow", companyId: ids[7], on: true } }, PRO);
