@@ -74,10 +74,11 @@ async function snapshotsByDay(dir: string): Promise<{ day: string; files: string
   return [...days.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([day, files]) => ({ day, files }));
 }
 
-export async function snapshot(dataDir: string, json: string): Promise<void> {
+/** `json`: the state's text, or a way to make it (only made when a snapshot or an upload is due, once a day or hour). */
+export async function snapshot(dataDir: string, json: string | (() => string)): Promise<void> {
   const day = today();
   let gz: Buffer | null = null;
-  const zipped = async () => (gz ??= await gzip(Buffer.from(json, "utf8")));
+  const zipped = async () => (gz ??= await gzip(Buffer.from(typeof json === "function" ? json() : json, "utf8")));
   if (snappedDay !== day) {
     const dir = path.join(dataDir, "backups");
     const file = path.join(dir, `intel-${day}.json.gz`);

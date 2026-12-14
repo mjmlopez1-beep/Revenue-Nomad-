@@ -1809,9 +1809,15 @@ async function flush(): Promise<void> {
         warmShared();
         persist();
         // Quiet (no table or heavy read waiting): the change is on the disk before its caller hears back, as every save
-        // used to be. Under load the caller hears back at once and the write follows in the background (persist), so a
-        // write never holds members' reads up. A failed write is tried again either way (and saved() says so).
+        // used to be. Under load the next batch is not held up: this batch's callers hear back once the change is on
+        // the disk or after DURABLE_WAIT_MS, whichever is first (persist is already writing it), so an answered change
+        // is at most about one write of the state from the disk. A failed write is tried again either way.
         if (viewLoad() + heavyLoad() === 0) await saved().catch(() => {});
+        else {
+          const answer = () => done.forEach((d, i) => d.job.resolve(outs[i]));
+          void onDiskOrAfter(DURABLE_WAIT_MS).then(answer, answer);
+          continue;
+        }
       }
       done.forEach((d, i) => d.job.resolve(outs[i]));
     }
@@ -1822,6 +1828,18 @@ async function flush(): Promise<void> {
 }
 
 /* ---------- the state on the disk ---------- */
+
+/**
+ * Under load, how long a change's caller waits at most for it to reach the disk before hearing back (flush). The worst
+ * loss on a crash is then the changes answered in the last (one write of the state minus this), when a write takes
+ * longer than this; none when a write is quicker.
+ */
+const DURABLE_WAIT_MS = 1000;
+/** Resolves once the state served now is on the disk, or after `ms`, whichever is first. */
+function onDiskOrAfter(ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([saved().catch(() => {}), new Promise<void>((r) => (timer = setTimeout(r, ms)))]).finally(() => clearTimeout(timer));
+}
 
 /** The state last written to the disk (the one loaded, at first), and the changes committed since. */
 let persisted: State | null = null;
@@ -1854,14 +1872,19 @@ function persist(): void {
           await fs.mkdir(DATA_DIR, { recursive: true });
           dirReady = true;
         }
-        const json = await timed("state.json", () => persistJson(s, SAVE_SLICE_MS()));
-        sized("state", json.length);
+        const pieces = await timed("state.json", () => persistJson(s, SAVE_SLICE_MS()));
+        sized("state", pieces.reduce((n, p) => n + p.length, 0));
         const tmp = STATE_PATH + ".tmp";
-        // On the disk before the rename, so a host crash leaves the old file or the new one, never a cut one.
+        // On the disk before the rename, so a host crash leaves the old file or the new one, never a cut one. Written
+        // a megabyte at a time with a breath between (writeFile of the whole text turned all of it into bytes in one go
+        // on the server's thread, and held a second copy of it as a Buffer: 2026-12-14).
         await timed("state.disk", async () => {
           const fh = await fs.open(tmp, "w");
           try {
-            await fh.writeFile(json, "utf8");
+            for (const chunk of chunksOf(pieces, WRITE_CHUNK)) {
+              await fh.write(Buffer.from(chunk, "utf8"));
+              await breathe();
+            }
             await fh.sync();
           } finally {
             await fh.close();
@@ -1874,7 +1897,7 @@ function persist(): void {
         const ready = persistWaiters.filter((w) => w.s === s || !servedStates.has(w.s) || stateVersions.get(w.s)! <= stateVersions.get(s)!);
         persistWaiters = persistWaiters.filter((w) => !ready.includes(w));
         for (const w of ready) w.resolve();
-        await timed("state.snapshot", () => snapshot(DATA_DIR, json));
+        await timed("state.snapshot", () => snapshot(DATA_DIR, () => pieces.join("")));
       } catch (e) {
         dirReady = false;
         if (Date.now() - persistFailedAt > 60_000) {
@@ -1911,8 +1934,8 @@ export function saved(): Promise<void> {
  * (lib/cow.ts), so everything else is the same object and is not written out again. A slice of 0 or less, and every
  * PERSIST_FULL_MS, makes it from nothing kept.
  */
-async function persistJson(s: State, slice: number): Promise<string> {
-  if (!(slice > 0)) return JSON.stringify(s);
+async function persistJson(s: State, slice: number): Promise<string[]> {
+  if (!(slice > 0)) return [JSON.stringify(s)];
   const nowMs = Date.now();
   if (nowMs - persistFullAt > PERSIST_FULL_MS) {
     persistFullAt = nowMs;
@@ -1969,12 +1992,52 @@ async function persistJson(s: State, slice: number): Promise<string> {
     await rest();
     return j;
   };
-  const out: string[] = [];
+  // The pieces of the text in order (joined, they are the whole JSON): never one string of the whole state.
+  const out: string[] = ["{"];
   for (const k of Object.keys(s)) {
     const j = await part((s as unknown as Record<string, unknown>)[k]);
-    if (j !== undefined) out.push(`${JSON.stringify(k)}:${j}`);
+    if (j !== undefined) out.push(`${out.length > 1 ? "," : ""}${JSON.stringify(k)}:`, j);
   }
-  return `{${out.join(",")}}`;
+  out.push("}");
+  return out;
+}
+
+/** The size of each write of the state file, in characters (about a megabyte). */
+const WRITE_CHUNK = 1 << 20;
+/**
+ * Pieces of text regrouped into strings of about `size` characters (a long piece is cut, never inside a surrogate
+ * pair, so each one turns into bytes on its own), in order.
+ */
+export function* chunksOf(pieces: string[], size: number): Generator<string> {
+  let buf: string[] = [];
+  let n = 0;
+  for (const p of pieces) {
+    let at = 0;
+    while (p.length - at > 0) {
+      let take = Math.min(size - n, p.length - at);
+      const end = at + take;
+      if (end < p.length) {
+        const c = p.charCodeAt(end - 1);
+        if (c >= 0xd800 && c <= 0xdbff) take--;
+      }
+      if (take <= 0) {
+        // Only a high surrogate would fit: this chunk ends here, and the pair starts the next one.
+        yield buf.join("");
+        buf = [];
+        n = 0;
+        continue;
+      }
+      buf.push(at === 0 && take === p.length ? p : p.slice(at, at + take));
+      n += take;
+      at += take;
+      if (n >= size) {
+        yield buf.join("");
+        buf = [];
+        n = 0;
+      }
+    }
+  }
+  if (n > 0) yield buf.join("");
 }
 
 /**
