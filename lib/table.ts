@@ -197,6 +197,9 @@ import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { heavyLoad, useStateVersion } from "./readShare";
 import { deriveRec } from "./viewWire";
+import { keepsakesOn, ownShelf, type KeepsakesState, type RepRec } from "./keepsakes/compute";
+import { podsLive } from "./keepsakes/pods";
+import { parseOperatorId } from "./keepsakes/reputation";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -508,6 +511,10 @@ interface Profile {
   journey?: { invite?: string; invited?: string[] };
   /** Why they left (lib/leaving.ts): the one optional question when they cancel a paid plan or close their account. The reason and when only. */
   leaving?: LeavingRec;
+  /** Turned "Show my keepsakes on my card" off (lib/keepsakes, RN_KEEPSAKES): other members see no shelf and no referrals count. Absent: shown. */
+  keepsakesOff?: boolean;
+  /** "Your Revenue Nomad profile link": the operator id only (lib/keepsakes/reputation.ts parseOperatorId), read by the reputation sync. */
+  rnOperator?: string;
 }
 /** One open role the weekly scan follows: when it was first and last listed, and when it closed. */
 interface RoleTrack {
@@ -931,6 +938,12 @@ export interface State extends MessagingState {
   actnow?: import("./signals/types").ActNowState;
   /** Member-added companies folded into the same company on file (lib/companyMerge.ts): the copy's record and any fact the survivor already had. */
   companyMerges?: CompanyMergeRecord[];
+  /** Keepsakes (lib/keepsakes, RN_KEEPSAKES): every member's keepsakes as the tick last worked them out, with the version. */
+  keepsakes?: KeepsakesState;
+  /** The Reputation Index from Revenue Nomad per member (lib/keepsakes/reputation.ts): the score, its date, sync or admin. */
+  reputation?: Record<string, RepRec>;
+  /** The reputation sync's last read of each member's profile (ISO), success or not: at most once a day. */
+  repSync?: { tried: Record<string, string> };
 }
 
 /** State.closures[memberId]. */
@@ -2798,7 +2811,7 @@ const FRESH_QUIET = new Set([
   "leadersDaily", "ownSitesJob", "starterJob", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "leaderReports", "seatInvites",
-  "starterPeople", "starterSeats", "companyMerges",
+  "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
 const FRESH_APPEND = new Set(["companies", "engagements", "contacts", "benchRates"]);
@@ -7360,6 +7373,8 @@ async function fullView(
       // Their card in Fractionals: one line about them, where they are based, and Open to leads.
       ...(prof.headline ? { headline: prof.headline } : {}),
       ...(prof.city ? { city: prof.city } : {}),
+      // Their shelf (lib/keepsakes, RN_KEEPSAKES): read from what the tick stored, nothing worked out here.
+      ...(keepsakesOn() ? { keepsakes: ownShelf(s.keepsakes?.m[me.id], s.reputation?.[me.id], { pods: podsLive(s), shown: !prof.keepsakesOff, rnOperator: prof.rnOperator ?? null }) } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),
@@ -10968,6 +10983,40 @@ export async function perform(
                 : "Your name shows on your seats again.",
             };
           }
+          // Keepsakes (lib/keepsakes, RN_KEEPSAKES): "Show my keepsakes on my card", and "Your Revenue Nomad profile link".
+          if (typeof a.keepsakesShown === "boolean" || typeof a.rnProfile === "string") {
+            if (!keepsakesOn()) throw new ActionError("Keepsakes are not on yet.");
+            const p = { ...(s.profiles[me.id] ?? {}) };
+            let message = "";
+            if (typeof a.rnProfile === "string") {
+              const raw = a.rnProfile.trim();
+              const op = raw ? parseOperatorId(raw) : null;
+              if (raw && !op) throw new ActionError("Paste the link to your profile on revenuenomad.com, like revenuenomad.com/operators/your-name.");
+              if (op !== (p.rnOperator ?? null)) {
+                if (op) p.rnOperator = op;
+                else delete p.rnOperator;
+                // A new link is read on the next sync; the old link's score stays only if an admin set it.
+                if (s.reputation?.[me.id]?.src === "sync") {
+                  const rep = { ...s.reputation };
+                  delete rep[me.id];
+                  s.reputation = rep;
+                }
+                if (s.repSync?.tried[me.id]) {
+                  const tried = { ...s.repSync.tried };
+                  delete tried[me.id];
+                  s.repSync = { tried };
+                }
+              }
+              message = op ? "Saved. Merlin reads your Reputation Index within a day." : "Your Revenue Nomad profile link is off your profile.";
+            }
+            if (typeof a.keepsakesShown === "boolean") {
+              if (a.keepsakesShown) delete p.keepsakesOff;
+              else p.keepsakesOff = true;
+              message = a.keepsakesShown ? "Your keepsakes show on your card." : "Your keepsakes are hidden from other members.";
+            }
+            s.profiles[me.id] = p;
+            return { message };
+          }
           // Warm paths' layer 3 (lib/paths/layers.ts): connected fractionals see the companies this member can reach, never who.
           if (typeof a.sightShare === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
@@ -11641,6 +11690,10 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.integrations?.members);
   // The bell's inbox, the alert log, the alerts' switches and the watch's keys (lib/inbox.ts).
   forgetAlerts(s, id);
+  // Their keepsakes, their Reputation Index and its sync's last read (lib/keepsakes).
+  del(s.keepsakes?.m);
+  del(s.reputation);
+  del(s.repSync?.tried);
   // Their workflows, runs, reminders and drafted notes (lib/workflows).
   forgetWorkflows(s, id);
   // My signals and their Act now marks (lib/signals).
