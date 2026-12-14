@@ -466,6 +466,11 @@ run warmpaths npx tsx scripts/test-warmpaths.mts
 run tielabel npx tsx scripts/test-tielabel.mts
 # Invites and referrals as a contract (scripts/test-referrals.mts): the join through an invite link and its email through a fake mailer, the joiner linked to the inviter, the inviter's email once, the bonus once (replay, double sign-up and self-invite pay nothing extra), REFERRAL_LIMIT, and credits only, never Pro. In process.
 run referrals npx tsx scripts/test-referrals.mts
+# Keepsakes (scripts/test-keepsakes.mts, lib/keepsakes, RN_KEEPSAKES; owner, Dec 2026): each rule on made-up data (founding, quill, giver and
+# its tiers, referral crystals, years, first invite, the pod hook, the Reputation Index seal and its published tiers), off changes nothing,
+# the tick stores every shelf with its version and rings the bell once a keepsake, the card and your own shelf with the faint ones, the
+# toggle, no credits or plan, the admin route, the reputation sync against a local fixture page, and the copy rules. In process.
+run keepsakes npx tsx scripts/test-keepsakes.mts
 # Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
 run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
