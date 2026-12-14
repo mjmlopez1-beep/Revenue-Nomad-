@@ -493,8 +493,8 @@ export function Messages2() {
         composer={
           <Composer
             k={open.id}
-            label={`Reply to ${open.with.first}`}
-            to={open.with.first}
+            label={open.pod ? "Write to your pod" : `Reply to ${open.with.first}`}
+            to={open.pod ? "Your pod" : open.with.first}
             canSend={open.canSend}
             rows={phone ? 2 : 4}
             ai={ai}
@@ -552,7 +552,13 @@ export function Messages2() {
 
   const side = (
     <aside className="ms2-side" aria-label="About this conversation">
-      {wp && <PersonCard p={wp} rec={wp.id ? recByMember.get(wp.id) ?? null : null} blocked={!!open?.blocked} onProfile={() => (wp.id && openFractionalFor(wp.id), app.openPage("fractionals"))} />}
+      {open?.pod && m === "thread" ? (
+        <div className="ms2-pane">
+          <span className="ms2-pane-h">In this pod</span>
+          <p className="ms2-small">{open.pod.members.length ? `You, ${open.pod.members.join(", ")}` : "Just you so far"}</p>
+        </div>
+      ) : null}
+      {wp && !(open?.pod && m === "thread") && <PersonCard p={wp} rec={wp.id ? recByMember.get(wp.id) ?? null : null} blocked={!!open?.blocked} onProfile={() => (wp.id && openFractionalFor(wp.id), app.openPage("fractionals"))} />}
       <div role="tablist" aria-label="Context" className="ms2-ctabs">
         {(
           [
@@ -567,7 +573,7 @@ export function Messages2() {
           </button>
         ))}
       </div>
-      {tab === "about" && (
+      {tab === "about" && !(open?.pod && m === "thread") && (
         <>
           <Common rec={wp?.id ? recByMember.get(wp.id) ?? null : null} first={wp?.first ?? ""} skip={ctxCo} entries={pipe?.entries ?? []} firstVisit={first} />
           {ctxCo && (
@@ -856,7 +862,7 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
                 ) : msg.reported ? (
                   <span>You reported this message. An admin sees this one message and nothing else from the conversation.</span>
                 ) : (
-                  !msg.mine && (
+                  !msg.mine && !c.pod && (
                     <button type="button" className="ms2-report" aria-label="Report this message" disabled={!!busy} onClick={() => void run("report", { type: "message.report", conversationId: c.id, messageId: msg.id }, (r) => r.message && toast(r.message))}>
                       Report
                     </button>
