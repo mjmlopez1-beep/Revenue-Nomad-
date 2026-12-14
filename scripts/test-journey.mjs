@@ -76,6 +76,14 @@ if (process.argv[2] === "--state") {
     seen: Object.fromEntries(ids.map((id) => [id, ago(DAY)])),
     profiles: { [m("free").id]: onb("Sales"), [m("pro").id]: onb("Sales"), [m("close").id]: onb("Sales"), [m("trial").id]: onb("Sales", { industries: ["Industrial Manufacturing"], employees: [], revenue: [], countries: [] }), [m("free2").id]: onb("Sales"), [m("wf").id]: onb("Sales"),
       [m("fin").id]: onb("Finance", { industries: ["Fintech"], employees: [], revenue: [], countries: [] }), [m("mkt").id]: onb("Marketing", { industries: ["E-Commerce"], employees: [], revenue: [], countries: [] }) },
+    // Each persona's own proof (lib/outreachStory.ts drafts only with a reason now and proof on file): one ready case with a
+    // result at a client of the made-up seed's usual size and revenue, in the persona's own function.
+    evidence: Object.fromEntries(
+      [["wf", "Sales"], ["trial", "Sales"], ["fin", "Finance"], ["mkt", "Marketing"]].map(([k, fn]) => [
+        m(k).id,
+        [{ id: `k_journey_${k}`, status: "ready", clientLabel: "A software company, 11 to 50 people", clientNamed: false, industry: "Software", size: "11\u201350", revenue: "$5M\u2013$20M", fn, answers: { problem: `The ${fn.toLowerCase()} plan lived in three spreadsheets and nobody owned the weekly numbers.`, did: `I set one weekly ${fn.toLowerCase()} review and gave each lead a clear owner role.` }, outcomes: [{ k: "on-time plan", before: "60%", after: "90%" }], createdAt: ago(20 * DAY), updatedAt: ago(20 * DAY) }],
+      ]),
+    ),
     aiDrafts: { [m("close").id]: ago(5 * DAY), [m("wf").id]: ago(5 * DAY), [m("fin").id]: ago(5 * DAY) },
     billing: {
       members: { [m("free").id]: ended, [m("free2").id]: ended, [m("pro").id]: paid("pro", 1), [m("close").id]: paid("close", 2), [m("trial").id]: trial, [m("wf").id]: paid("close", 3), [m("fin").id]: trial, [m("mkt").id]: trial },

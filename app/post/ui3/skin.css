@@ -509,9 +509,9 @@ html[data-skin="merlin"] :is(.cnu-be, .cnu-key-e) { background: #4e7f3f; border-
 /* The record's "+1" earn mark: the earn wash (globals.css --earn-wash), evergreen words. */
 html[data-skin="merlin"] .co-earn { background: color-mix(in srgb, #c9f24d 30%, #ffffff); color: #0b1d18; }
 
-/* Messages: the screen's primary is lime with evergreen words; chips and tags on bone. */
-html[data-skin="merlin"] .ms2-btn-pine { background: #c9f24d; border-color: #c9f24d; color: #0b1d18; }
-html[data-skin="merlin"] .ms2-btn-pine:hover:not(:disabled) { background: #d5f56e; border-color: #d5f56e; }
+/* Messages: Send is the screen's one lime button (.m-btn-primary); the suggested reason is solid evergreen; chips and tags on bone. */
+html[data-skin="merlin"] .ms2-btn-pine { background: #0b1d18; border-color: #0b1d18; color: #fff; }
+html[data-skin="merlin"] .ms2-btn-pine:hover:not(:disabled) { background: #183329; border-color: #183329; }
 html[data-skin="merlin"] :is(.ms2-btn-on, .ms2-btn-mint) { border-color: #b9c7bf; }
 html[data-skin="merlin"] .ms2-btn-on { background: #e7ede8; }
 html[data-skin="merlin"] :is(.ms2-tag, .ms2-kind-plain) { background: #ecefed; }

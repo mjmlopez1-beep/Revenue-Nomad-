@@ -84,7 +84,7 @@ console.log("\n3. One loading, one empty, one error state");
   check("Failed always has Try again (retry is required)", /retry: \(\) => void; mark/.test(s) && /data-retry/.test(s) && /Try again/.test(s));
   check("the list loading and failed states use them", /<Loading/.test(read("app/post/loadState.tsx")) && /<Failed/.test(read("app/post/loadState.tsx")));
   check("ui3 Wait, Empty and Failed delegate to them", /<Loading/.test(read("app/post/ui3/parts.tsx")) && /StEmpty|<Empty/.test(read("app/post/ui3/work/parts.tsx")) && /StFailed/.test(read("app/post/ui3/work/parts.tsx")));
-  check("the first-load placeholder is light under the skin", /\.sk-u3:not\(\.sk-u3s\)/.test(read("app/Root.tsx")));
+  check("the first-load placeholder is light under the skin", /\.sk-u3\{background:#fbf9f4\}/.test(read("app/Root.tsx")) && !/sk-u3s/.test(read("app/Root.tsx")));
 }
 
 /* ---------- 4. Type and spacing tokens ---------- */

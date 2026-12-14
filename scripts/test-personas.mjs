@@ -67,6 +67,10 @@ if (process.argv[2] === "--state") {
         : onb("Marketing", US(["E-Commerce", "Health Care"]));
       state.billing.members[id] = role === "trial" ? trial : role === "pro" ? paid("pro", ++n) : role === "close" ? paid("close", ++n) : ended;
       if (role === "close") state.aiDrafts[id] = ago(5 * DAY);
+      // The CFO on the trial has her own proof (lib/outreachStory.ts drafts only with a reason now and proof on file): one
+      // ready case with a result at a client of the made-up seed's usual size and revenue.
+      if (role === "trial")
+        (state.evidence ??= {})[id] = [{ id: `k_persona_${i}`, status: "ready", clientLabel: "A software company, 11 to 50 people", clientNamed: false, industry: "Software", size: "11\u201350", revenue: "$5M\u2013$20M", fn: "Finance", answers: { problem: "Month-end close took three weeks because the numbers lived in separate spreadsheets.", did: "I moved the close into one checklist with a clear owner for every line and a weekly review." }, outcomes: [{ k: "days to close the month", before: "21", after: "8" }], createdAt: ago(20 * DAY), updatedAt: ago(20 * DAY) }];
     }
   writeFileSync(out, JSON.stringify(state));
   console.log(`persona state for ${Object.values(ROLES).flat().length} made-up members -> ${out}`);

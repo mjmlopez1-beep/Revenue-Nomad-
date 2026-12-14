@@ -64,7 +64,8 @@ check("in a table or fact row: inline words at the row's size, underlined, no fi
 check("in a row the 44 target is padding behind the words, the row keeps its height", /padding: 12px 4px;\s*margin: -12px -4px;/.test(inrow) && /line-height: 20px;/.test(inrow) && /@media \(max-width: 767px\) \{[\s\S]*?:is\(\.m-give\.sm, \.pc-dl dd \.m-give\) \{\s*min-height: 44px;/.test(css));
 check("in a row the coin is smaller and the plus icon goes", /:is\(\.m-give\.sm, \.pc-dl dd \.m-give\)\[data-earn\]::before \{[^}]*height: 17px;/.test(css) && /:is\(\.m-give\.sm, \.pc-dl dd \.m-give\) svg \{\s*display: none;/.test(css));
 check("the fit table: Not on file · Enrich, on one line of words", /\{NOT_ON_FILE\}\s*\{" · "\}\s*<EnrichBtn/.test(src("app/post/ui3/Company.tsx")) && /className="m-give sm"/.test(src("app/post/ui3/Company.tsx")));
-check("the dark theme has its own coin and wash, the brand's light skin keeps lime", /:root\[data-theme="dark"\] \.ui3:not\(\[data-skin="merlin"\]\) \{\s*--earn: #8fdcb9;/.test(css) && /prefers-color-scheme: dark/.test(css));
+// One look (task 196): the brand's light skin is the only one, so the coin stays lime and no dark override recolours it.
+check("the brand's light skin keeps lime: the coin is the volt, and no dark theme recolours it", /--earn: var\(--volt\);/.test(css) && !/\.ui3:not\(\[data-skin="merlin"\]\)/.test(css) && !/--earn: #8fdcb9;/.test(css));
 check("the coin: the button's own number, read aloud as nothing extra", /content: "\+" attr\(data-earn\) \/ "";/.test(css));
 check("the coin replaces the plus icon", /\[data-earn\] > svg:first-child \{\s*display: none;/.test(css));
 check("one small flat coin for the earn buttons, the sheet's +1 per row and the add form's +1", /\[data-earn\]::before,\s*\.ac-plus,\s*\.tp-plus1 \{[^}]*height: 20px;[^}]*border-radius: 999px;\s*background: var\(--earn\);/.test(css) && !/gradient/.test(css));
