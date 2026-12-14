@@ -110,6 +110,13 @@
 .ui3 .gp-chip.l2 { background: var(--gp-2); }
 .ui3 .gp-chip.l1 { background: var(--m-gold-wash); color: var(--m-gold-ink); }
 .ui3 .gp-chip.l3 { background: transparent; color: var(--m-gold-ink); box-shadow: inset 0 0 0 1.5px var(--gp-3); border: 1.5px dashed var(--gp-3); padding: 2.5px 8.5px; box-shadow: none; }
+/* The tie's chip (lib/paths/tieLabel.ts): contact this year in colour, history in ink, nothing on record quiet. */
+.ui3 .gp-chip.t-strong { background: var(--m-forest-wash); color: var(--m-forest-ink); }
+.ui3 .gp-chip.t-warm { background: var(--m-gold-wash); color: var(--m-gold-ink); }
+.ui3 .gp-chip.t-established { background: var(--m-panel-2); color: var(--m-ink-2); }
+.ui3 .gp-chip.t-dormant { background: transparent; color: var(--m-muted); border: 1.5px dashed var(--m-line-2); padding: 2.5px 8.5px; }
+.ui3 .gp-chip.t-connected, .ui3 .gp-chip.t-through-your-pod { background: transparent; color: var(--m-muted); border: 1.5px solid var(--m-line); padding: 2.5px 8.5px; }
+.ui3 .gp-ev { font-size: var(--m-fs-14); color: var(--m-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui3 .gp-act { min-height: 44px; white-space: nowrap; }
 .ui3 .gp-short { display: none; }
 .ui3 .gp-all { width: 100%; min-height: 48px; justify-content: center; font-size: var(--m-fs-16); margin-top: 4px; }

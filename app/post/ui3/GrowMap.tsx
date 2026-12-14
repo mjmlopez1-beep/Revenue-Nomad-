@@ -8,7 +8,10 @@
  *
  *   - The top STRONG_MAX warm paths, ranked by the strength of the path first (Connected on Merlin, then You know them,
  *     then Their line of sight), then by how well the company fits the member's ideal client (lib/growCore.ts buildMap).
- *     Each row: the company's tile and name, "via <person>, <how>", one strength chip and one action. The first row's
+ *     A tie with contact this year (Strong or Warm, lib/paths/tieLabel.ts) comes first: never a tie last touched six
+ *     years ago above one from this year at a company of similar fit (owner, 2026-12-14).
+ *     Each row: the company's tile and name, "via <person>, <how>", the tie's one line of evidence ("3 LinkedIn
+ *     messages, last October 2020"), one tie chip (Strong, Warm, Established, Dormant, Connected) and one action. The first row's
  *     action is the page's one lime button: the next thing to do. Fewer paths show what exists, never empty slots.
  *   - See all N warm paths opens every one in place, in the same order and the same rows, with a filter by strength
  *     and a sort. Under it, every company that fits, warm or not (Every way in, the old Warm Paths list).
@@ -24,6 +27,7 @@ import type { MapView } from "@/lib/grow";
 import { SIGHT_MAP_LINE, linkAsk, linkHow, nudgeWords, seeAllWords, sightAsk, sightWords, strongest, topWords, type MapCo, type MapFr, type MapNudge } from "@/lib/growCore";
 import type { GrowNote } from "@/lib/grow";
 import { LAYER_WORDS, type WarmLayer } from "@/lib/paths/types";
+import { TIE_HINT } from "@/lib/paths/tieLabel";
 import { CONNECT_WHAT, CONNECT_WHAT_FREE } from "./importModel";
 import { everyWayWords } from "@/lib/countRules";
 import { loadGrowMap, loadGrowNote, sendInvite } from "../growStore";
@@ -90,6 +94,8 @@ interface Path {
   midFr?: MapFr;
   midRef?: PersonRef;
   via: string;
+  /** The tie's one line of evidence, or null. */
+  line?: string | null;
   act: { label: string; short?: string; aria: string; run: () => void; ask?: boolean; nudge?: boolean };
 }
 
@@ -149,16 +155,26 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
   const byId = new Map(m.cos.map((x) => [x.id, x]));
   const openCo = (co: MapCo) => c.openCompany(co.id);
 
-  const pathOf = (co: MapCo): Path => {
+  // The tie's line, said of the person the row names: through a fractional when the tie is with them, else someone the
+  // member knows there (layer 2's other way in).
+  const lineOf = (co: MapCo, mid: MapFr | null): string | null => {
+    const t = co.tie;
+    if (!t?.line) return null;
+    if (co.layer === 1 || (mid && t.via === mid.id)) return t.line;
+    return t.via ? null : `You know someone there: ${t.line}`;
+  };
+  // The fractional the row names: the one the best tie is with, else the first.
+  const pick = (co: MapCo, ids: string[]) => (co.tie?.via && ids.includes(co.tie.via) ? frById.get(co.tie.via) : undefined) ?? ids.map((id) => frById.get(id)).find((x): x is MapFr => !!x);
+  const pathOf0 = (co: MapCo): Path => {
     const name = co.name ?? co.about;
     if (co.layer === 2) {
-      const f = co.via.map((id) => frById.get(id)).find((x): x is MapFr => !!x);
+      const f = pick(co, co.via);
       if (f)
         return { co, name, mid: f.name, midHow: linkHow(!!co.seated?.includes(f.id)), midFr: f, via: `via ${f.name}, ${linkHow(!!co.seated?.includes(f.id))}`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: `Ask ${f.name} about ${name}`, run: () => setFr({ f, say: linkAsk(f.name, co.name, co.about) }) } };
       return { co, name, mid: null, midHow: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
     }
     if (co.layer === 3) {
-      const f = co.sight.map((id) => frById.get(id)).find((x): x is MapFr => !!x);
+      const f = pick(co, co.sight);
       if (f)
         return { co, name, mid: f.name, midHow: "who can reach someone there", midFr: f, via: `via ${f.name}, who can reach someone there`, act: { label: `Ask ${firstOf(f.name)}`, short: "Ask", aria: sightWords(f.name).ask, run: () => setFr({ f, say: sightAsk(f.name, co.name, co.about) }), ask: true } };
       return { co, name, mid: null, midHow: null, via: "via a fractional you're connected with", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
@@ -170,6 +186,10 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
     const x = m.nudges.find((y) => y.co === co.id);
     if (x) return { co, name, mid: x.first, midHow: "someone you know there", via: `via ${x.first}, someone you know there`, act: { label: `Invite ${x.first}`, short: "Invite", aria: nudgeWords(x.first), run: () => setNudge(x), nudge: true } };
     return { co, name, mid: null, midHow: null, via: co.know > 1 ? `via ${n(co.know)} people you know there` : "via someone you know there", act: { label: "Open company", aria: `Open ${name}`, run: () => openCo(co) } };
+  };
+  const pathOf = (co: MapCo): Path => {
+    const p = pathOf0(co);
+    return { ...p, line: lineOf(co, p.midFr ?? null) };
   };
   const paths: Path[] = strongest(m.cos).map(pathOf);
   const more = Math.max(0, k.paths - paths.length);
@@ -237,9 +257,20 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
             {p.co.isNew && <span className="gm-new">New</span>}
           </b>
           <span className="gp-via">{p.via}</span>
+          {p.line && (
+            <span className="gp-ev" data-tie-line>
+              {p.line}
+            </span>
+          )}
         </span>
       </button>
-      <span className={`gp-chip l${p.co.layer}`}>{LAYER_WORDS[p.co.layer]}</span>
+      {p.co.tie ? (
+        <span className={`gp-chip t-${p.co.tie.label.toLowerCase().replace(/\s+/g, "-")}`} title={TIE_HINT[p.co.tie.label]} data-tie={p.co.tie.label}>
+          {p.co.tie.label}
+        </span>
+      ) : (
+        <span className={`gp-chip l${p.co.layer}`}>{LAYER_WORDS[p.co.layer]}</span>
+      )}
       {/* The first row's action is the page's one main action (lime): the strongest way in, the next thing to do. */}
       <button type="button" className={`m-btn ${i === 0 ? "m-btn-primary" : "m-btn-secondary"} gp-act`} onClick={p.act.run} aria-label={p.act.aria} {...(p.act.ask ? { "data-ask-intro": true } : {})} {...(p.act.nudge ? { "data-nudge": true } : {})}>
         <span className="gp-long">{p.act.label}</span>

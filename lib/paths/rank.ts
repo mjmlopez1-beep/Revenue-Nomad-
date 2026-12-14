@@ -52,8 +52,8 @@ export const ZONE_WORDS: Record<Zone, { title: string; hint: string }> = {
 export type Evidence =
   /** Meetings and emails from the member's own Google network: counts and the last day only. */
   | { kind: "met"; meetings: number; emails: number; both?: boolean; last: string | null }
-  /** Messages on Merlin between the two, and the last one (day). */
-  | { kind: "messages"; count: number; last: string | null }
+  /** Messages on Merlin between the two, and the last one (day). `both`: each of them wrote. */
+  | { kind: "messages"; count: number; last: string | null; both?: boolean }
   /** Someone at a company where the member holds or held a seat: their client. */
   | { kind: "client"; active: boolean; endYear: number | null }
   /** The two held seats at the same company at the same time. */

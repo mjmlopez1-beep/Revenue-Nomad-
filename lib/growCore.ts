@@ -27,6 +27,7 @@
  */
 
 import { LAYER_WORDS, type WarmLayer } from "./paths/types";
+import { isFresh, tieRank, type TieLabel } from "./paths/tieLabel";
 import { initials } from "./initials";
 
 /* ---------- the story ---------- */
@@ -533,6 +534,20 @@ export interface MapCoIn {
    */
   fit?: number;
   sizeMiss?: boolean;
+  /** The member's best tie on this path (lib/paths/tieLabel.ts), or none on file. */
+  tie?: MapTie | null;
+}
+/**
+ * The member's best tie on a path: its label, the day of its last contact and its one line ("3 LinkedIn messages, last
+ * October 2020"). `via`: the connected fractional it is with (public id), when it is one; `key`: the member's own key for
+ * the contact it is with, at a company they can see. Never a name here.
+ */
+export interface MapTie {
+  label: TieLabel;
+  last: string | null;
+  line: string | null;
+  via?: string | null;
+  key?: string | null;
 }
 export interface MapFr {
   id: string;
@@ -563,6 +578,8 @@ export interface MapCo {
   /** Connected fractionals who can reach someone there (their ids). */
   sight: string[];
   know: number;
+  /** The member's best tie on this path, or null. */
+  tie: MapTie | null;
 }
 /** Someone the member knows at a company on the map, not on Merlin yet: invite them and the path gets stronger. `id` names them for this member alone. */
 export interface MapNudge {
@@ -605,14 +622,17 @@ export function buildMap(frsIn: MapFrIn[], cosIn: MapCoIn[], own: Set<string>, h
   const fresh = (iso: string | null | undefined) => !!iso && nowMs - Date.parse(iso) < NEW_DAYS * DAY && Date.parse(iso) <= nowMs + DAY;
   const all: MapCo[] = cosIn
     .filter((c) => !own.has(c.id))
-    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, seated: c.seated ?? [], sight: c.sight, know: c.know }));
-  // Owner decision 2026-12-11 (My Network's strongest warm paths): by the strength of the path first, Connected on
-  // Merlin, then You know them, then Their line of sight; within a layer by fit (DATA-9: a company outside the ideal
-  // client's size last); then how many ways in. Never by the number of people known there alone, which put the biggest
-  // companies first.
+    .map((c) => ({ id: c.id, name: c.name, about: c.about, locked: !c.name, layer: c.layer, ways: (c.viaN ?? c.via.length) + c.sight.length + c.know, isNew: c.layer !== 1 && fresh(c.since), target: c.target, via: c.via, seated: c.seated ?? [], sight: c.sight, know: c.know, tie: c.tie ?? null }));
+  // Owner decision 2026-12-14: a tie with contact this year (Strong or Warm, lib/paths/tieLabel.ts) first, so a tie
+  // last touched six years ago never sits above one from this year at a company of similar fit. Then, as decided
+  // 2026-12-11 (My Network's strongest warm paths): by the strength of the path, Connected on Merlin, then You know
+  // them, then Their line of sight; within a layer by fit (DATA-9: a company outside the ideal client's size last);
+  // then the tie's label; then how many ways in. Never by the number of people known there alone, which put the
+  // biggest companies first.
   const fitOf = new Map(cosIn.map((c) => [c.id, { fit: c.fit ?? 0, miss: !!c.sizeMiss }]));
   const fitCmp = (a: MapCo, b: MapCo) => Number(fitOf.get(a.id)?.miss ?? false) - Number(fitOf.get(b.id)?.miss ?? false) || (fitOf.get(b.id)?.fit ?? 0) - (fitOf.get(a.id)?.fit ?? 0);
-  all.sort((a, b) => LAYER_RANK[b.layer] - LAYER_RANK[a.layer] || fitCmp(a, b) || b.ways - a.ways || Number(b.isNew) - Number(a.isNew) || Number(b.target) - Number(a.target) || (a.name ?? a.about).localeCompare(b.name ?? b.about) || a.id.localeCompare(b.id));
+  const fresh1 = (c: MapCo) => Number(isFresh(c.tie?.label));
+  all.sort((a, b) => fresh1(b) - fresh1(a) || LAYER_RANK[b.layer] - LAYER_RANK[a.layer] || fitCmp(a, b) || tieRank(a.tie?.label) - tieRank(b.tie?.label) || b.ways - a.ways || Number(b.isNew) - Number(a.isNew) || Number(b.target) - Number(a.target) || (a.name ?? a.about).localeCompare(b.name ?? b.about) || a.id.localeCompare(b.id));
   const frs: MapFr[] = frsIn.map((f) => ({
     id: f.id,
     name: f.name,

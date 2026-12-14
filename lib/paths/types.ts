@@ -28,6 +28,7 @@ import type { NetSource, Warmth } from "../google/types";
 import type { IntroPlanView } from "./intro";
 import type { OddsBand, PathBand, PathLevel, RouteType, WayBand, Zone } from "./rank";
 import type { ExportStore } from "../linkedin/types";
+import type { TieLabel } from "./tieLabel";
 
 /* ---------- what is kept ---------- */
 
@@ -310,6 +311,10 @@ export interface KnownPersonView {
   last: string | null;
   /** "Meeting", "Email", "Message" for the last touch, or null. */
   lastKind: "Meeting" | "Email" | "Message" | null;
+  /** How the member's tie with them reads (lib/paths/tieLabel.ts): Strong, Warm, Established, Dormant or Connected. */
+  tie?: TieLabel;
+  /** The one line behind it: "3 LinkedIn messages, last October 2020". */
+  tieLine?: string | null;
   /** Their email and public profile as the member's own file gave them, or null. */
   email: string | null;
   profile: string | null;

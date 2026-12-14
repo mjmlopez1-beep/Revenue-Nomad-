@@ -36,6 +36,9 @@ import { connectDraft, connectLimit, connectStage, connectSubject, connectWhy, t
 import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
 import { foundFor } from "./paths";
+import { contactEvidence, tieCmp, tieView, type TieGrade } from "./paths/tieLabel";
+import type { Evidence } from "./paths/rank";
+import type { CoLayer } from "./paths/layers";
 import { worldOf } from "./paths/world";
 import { inCalifornia } from "./california";
 import {
@@ -805,6 +808,31 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
   const icp = T.idealIcpOf(seed, s, me.id);
   const one = (v: string | null | undefined) => (v ? [v] : []);
   const frs: MapFrIn[] = [...L.links].map(([id, k]) => ({ id: T.pubId(id), name: T.memberNameById(seed, s, id, me.id), title: ownTitle(s.profiles[id] ?? {}) || "", why: k.why, since: k.since, shares: L.sightFrom.includes(id) }));
+  // The member's best tie on each path (lib/paths/tieLabel.ts), from their own sources: the people they know there
+  // (layer 1), those and the fractionals they are connected with who open it (layer 2), or the fractionals who can
+  // reach someone there (layer 3). The same people the row names.
+  const f = foundFor(seed, s, me, nowMs);
+  const byMember = new Map<string, Evidence[]>();
+  for (const c of f.contacts.values()) if (c.member) byMember.set(c.member, [...(byMember.get(c.member) ?? []), ...contactEvidence(c)]);
+  const frEvidence = (id: string): Evidence[] => [...(byMember.get(id) ?? []), { kind: "linked" }];
+  const tieOf = (x: CoLayer, hidden: boolean): MapCoIn["tie"] => {
+    let best: (TieGrade & { line: string | null; via?: string; key?: string }) | null = null;
+    const take = (ev: Evidence[], who: { via?: string; key?: string }) => {
+      if (!ev.length) return;
+      const t = tieView(ev, nowMs);
+      if (!best || tieCmp(t, best) < 0) best = { ...t, ...who };
+    };
+    if (x.layer !== 3)
+      for (const key of x.keys) {
+        const c = f.contacts.get(key);
+        if (!c) continue;
+        take(c.member && L.links.has(c.member) ? [...contactEvidence(c), ...frEvidence(c.member)] : contactEvidence(c), c.member && L.links.has(c.member) ? { via: c.member, key } : { key });
+      }
+    for (const id of x.layer === 2 ? x.links : x.layer === 3 ? x.sight : []) take(frEvidence(id), { via: id });
+    if (!best) return null;
+    const b = best as TieGrade & { line: string | null; via?: string; key?: string };
+    return { label: b.label, last: b.last, line: b.line, ...(b.via && !hidden ? { via: T.pubId(b.via) } : {}), ...(b.key && !hidden ? { key: b.key } : {}) };
+  };
   const cos: MapCoIn[] = [];
   for (const [id, x] of L.cos) {
     const c = g.companies.get(id);
@@ -825,6 +853,7 @@ function mapFor(seed: Seed, s: State, me: Member, nowMs: number): MapView {
       sight: x.sight.map((m) => T.pubId(m)),
       know: x.keys.length,
       since: x.since,
+      tie: tieOf(x, hidden),
       ...(icp ? ((p) => ({ fit: fitOrder(p), sizeMiss: p.parts.employees === false }))(practiceFit(icp, hidden ? { industries: one(T.live(c, s, "industry")), employees: one(T.live(c, s, "employees")) } : T.fitFactsOf(c, s))) : {}),
     });
   }

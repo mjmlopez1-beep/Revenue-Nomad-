@@ -19,14 +19,16 @@ import { PageShell } from "./frames";
  *      relationships worth nurturing. Every action opens the drafted note in the member's own voice (MoveNote's
  *      NoteSheet: who, why now, the shared history); nothing goes out without their tap.
  *
- * The relationship band shows only where Merlin derives one (Google or messages); nothing is shown
- * for a contacts file alone. Never another member's network: only the member's own sources.
+ * How well the member knows each person is one word from lib/paths/tieLabel.ts (Strong, Warm, Established, Dormant,
+ * Connected), from the dated contact on file: the same words as the strongest warm paths' chips. Never another
+ * member's network: only the member's own sources.
  */
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLayer } from "../ui";
 import dynamic from "next/dynamic";
 import type { Me } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
+import { TIE_HINT, tieRank, type TieLabel } from "@/lib/paths/tieLabel";
 import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
 import { useApp } from "../shell/pages";
@@ -65,7 +67,7 @@ const ImportPicker = dynamic(() => import("./ImportPicker").then((m) => m.Import
 
 type Grp = "opps" | "dm" | "clients" | "fellows";
 type Tab = "opps" | "all" | "cos";
-type QF = "hire" | "emerge" | "strong" | "fading";
+type QF = "hire" | "emerge" | "strong" | "dormant";
 type Src = "google" | "file" | "messages" | "member";
 type Act = { k: "intro" | "discuss" | "reconnect"; l: string; ic: IconName };
 
@@ -75,7 +77,10 @@ const FRACTIONAL_TITLE = /\b(fractional|interim|advisor|consultant)\b/i;
 interface Person {
   p: KnownPersonView;
   i: CoInfo | null;
+  /** The old band, for the drafted note's warmth chip (MoveNote) alone. */
   band: RelBand | null;
+  /** How the tie reads (lib/paths/tieLabel.ts): what this page shows, sorts and filters by. */
+  tie: TieLabel | null;
   /** Gold: an open role there. Purple: Crystal Ball's predicted demand. Never both. */
   demand: { k: "hire"; line: string } | { k: "emerge"; line: string } | null;
   dm: boolean;
@@ -104,13 +109,16 @@ function evidence(x: Person, clientCos: Set<string>, byId: Map<string, CoInfo>):
 /** The person card's ref for someone the member knows: their own key, the record they are, and how they know them. */
 const refOf = (x: Person, how: string[] = []): PersonRef => ({ companyId: x.p.company, knownKey: x.p.key, recordId: x.p.record, label: x.p.name, named: true, how });
 
+/** Real history and no contact this year: worth a reconnect. */
+const quiet = (x: Person) => x.tie === "Established" || x.tie === "Dormant";
+
 /**
  * One action a person, by the situation. Someone who decides there is never asked for an intro to
  * themself: Discuss opportunity where there is demand, else Reconnect (acceptance F19).
  */
 function actionOf(x: Person): Act {
   if (x.dm) return x.demand ? { k: "discuss", l: "Discuss opportunity", ic: "cal" } : { k: "reconnect", l: "Reconnect", ic: "cal" };
-  if (x.band === "Fading" || x.band === "Cold") return { k: "reconnect", l: "Reconnect", ic: "cal" };
+  if (quiet(x)) return { k: "reconnect", l: "Reconnect", ic: "cal" };
   if (x.demand) return { k: "intro", l: "Request an intro", ic: "send" };
   return { k: "reconnect", l: "Reconnect", ic: "cal" };
 }
@@ -217,7 +225,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
           const own = !!p.company && clientCos.has(p.company);
           const demand = own ? null : tr?.role && tr.hire ? { k: "hire" as const, line: tr.role.title } : rr ? { k: "emerge" as const, line: rr.lines[0]?.split(" · ")[0] ?? oppTitle(rr, fn) } : null;
           // A fellow fractional is a fellow member on Merlin: the one count on the card, the chip and the line below (acceptance F32).
-          return { p, i, band: relOfWarmth(p.warmth), demand, dm: !!p.title && DM_TITLE.test(p.title) && !FRACTIONAL_TITLE.test(p.title), client: own, fellow: !!p.member, t: tr };
+          return { p, i, band: relOfWarmth(p.warmth), tie: p.tie ?? null, demand, dm: !!p.title && DM_TITLE.test(p.title) && !FRACTIONAL_TITLE.test(p.title), client: own, fellow: !!p.member, t: tr };
         }),
     [k.known, c.byId, byT, radarOf, clientCos, fn],
   );
@@ -230,8 +238,8 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
   const QFS: { k: QF; l: string; ic: IconName; f: (x: Person) => boolean }[] = [
     { k: "hire", l: "Hiring now", ic: "brief", f: (x) => x.demand?.k === "hire" },
     { k: "emerge", l: "Emerging demand", ic: "sparkle", f: (x) => x.demand?.k === "emerge" },
-    { k: "strong", l: "Strong", ic: "network", f: (x) => x.band === "Strong" },
-    { k: "fading", l: "Fading", ic: "trend", f: (x) => x.band === "Fading" },
+    { k: "strong", l: "Strong", ic: "network", f: (x) => x.tie === "Strong" },
+    { k: "dormant", l: "Dormant", ic: "trend", f: (x) => x.tie === "Dormant" },
   ];
   const SRC: { k: Src; l: string; f: (x: Person) => boolean }[] = [
     { k: "google", l: GOOGLE_FILTER, f: (x) => x.p.src.includes("google") },
@@ -239,12 +247,12 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
     { k: "messages", l: "Messages on Merlin", f: (x) => x.p.src.includes("messages") },
     { k: "member", l: "Fellow fractionals", f: (x) => x.fellow },
   ];
-  const due = (x: Person) => (x.demand ? (x.demand.k === "hire" ? 0 : 1) : x.band === "Fading" || x.band === "Cold" ? 2 : 3);
+  const due = (x: Person) => (x.demand ? (x.demand.k === "hire" ? 0 : 1) : quiet(x) ? 2 : 3);
   const lastMs = (x: Person) => (x.p.last ? Date.parse(`${x.p.last}T12:00:00Z`) : 0);
   // Opportunities: one row per company and role, never one per person there (owner audit 2026-12-07). The person on the
   // row is the best way to it: someone who decides first, then the strongest relationship, then the latest touch.
   const opps = useMemo(() => {
-    const rank = (x: Person) => (x.dm ? 0 : 4) + (x.band === "Strong" ? 0 : x.band === "Good" ? 1 : x.band === "Fading" ? 2 : 3);
+    const rank = (x: Person) => (x.dm ? 0 : 10) + tieRank(x.tie);
     const xs = people.filter((x) => !!x.demand && !!x.i).sort((a, b) => rank(a) - rank(b) || lastMs(b) - lastMs(a));
     return new Set(onePerKey(xs, (x) => roleKey(x.i!.c.id, x.demand!.line, x.demand!.k)));
   }, [people]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -266,11 +274,10 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
     for (const x of people) if (x.i) m.set(x.i.c.id, [...(m.get(x.i.c.id) ?? []), x]);
     // DATA-9: by fit first (a company outside the ideal client's size last), then the strongest relationship there,
     // then demand, and only then how many people the member knows there (which put the biggest companies first).
-    const BAND: Record<string, number> = { Strong: 3, Good: 2, Fading: 1, Cold: 0 };
     const fitOf = (ps: Person[]) => ps[0].t?.fit ?? null;
     const miss = (ps: Person[]) => Number(!!fitOf(ps)?.traits.some((x) => x.key === "employees" && !x.on && !x.unknown));
     const order = (ps: Person[]) => fitOf(ps)?.order ?? -1;
-    const strength = (ps: Person[]) => Math.max(...ps.map((x) => BAND[x.band ?? ""] ?? 0));
+    const strength = (ps: Person[]) => -Math.min(...ps.map((x) => tieRank(x.tie)));
     return [...m.entries()]
       .map(([id, ps]) => ({ i: ps[0].i!, ps, demand: ps[0].demand }))
       .sort((a, b) => miss(a.ps) - miss(b.ps) || order(b.ps) - order(a.ps) || strength(b.ps) - strength(a.ps) || Number(!!b.demand) - Number(!!a.demand) || b.ps.length - a.ps.length);
@@ -284,22 +291,25 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
     }
     setDraft({ ...n, intro: a.k === "intro", first: x.p.name.split(" ")[0], strength: x.band });
   };
-  const nurture = people.filter((x) => (x.band === "Fading" || x.band === "Cold") && x.i && !x.i.c.hidden && (!!x.demand || (!!x.t && isGoodFit(x.t.fit)) || !!x.t?.saved)).sort((a, b) => Number(!!b.demand) - Number(!!a.demand) || lastMs(b) - lastMs(a)).slice(0, 4);
+  const nurture = people.filter((x) => quiet(x) && x.i && !x.i.c.hidden && (!!x.demand || (!!x.t && isGoodFit(x.t.fit)) || !!x.t?.saved)).sort((a, b) => Number(!!b.demand) - Number(!!a.demand) || lastMs(b) - lastMs(a)).slice(0, 4);
   // New this week: a role posted, or a signal that happened, in the last seven days (its own day, never the day Merlin saw it).
   const hot = people.filter((x) => (x.demand?.k === "hire" && !!x.t?.role?.fresh) || (x.demand?.k === "emerge" && !!x.i && ((at) => !!at && Date.now() - Date.parse(`${at}T12:00:00Z`) < 7 * 86_400_000)(latestAt(radarOf.get(x.i.c.id)?.sigs ?? [])))).length;
-  // The person on a strongest warm path at each company (GrowMap's rows): someone who decides first, then the strongest
-  // relationship, then the latest touch. "via Priya Raman, decision maker there".
+  // The person on a strongest warm path at each company (GrowMap's rows): the one the map's best tie is with (its key,
+  // lib/grow.ts mapFor), so the row's line of evidence is theirs; else someone who decides first, then the strongest
+  // tie, then the latest touch. "via Priya Raman, decision maker there".
   const bestAt = useMemo(() => {
-    const BAND: Record<string, number> = { Strong: 3, Good: 2, Fading: 1, Cold: 0 };
-    const beats = (a: Person, b: Person) => Number(a.dm) - Number(b.dm) || (BAND[a.band ?? ""] ?? -1) - (BAND[b.band ?? ""] ?? -1) || lastMs(a) - lastMs(b);
+    const beats = (a: Person, b: Person) => Number(a.dm) - Number(b.dm) || tieRank(b.tie) - tieRank(a.tie) || lastMs(a) - lastMs(b);
+    const tieKey = new Map((map.m?.cos ?? []).filter((x) => x.tie?.key).map((x) => [x.id, x.tie!.key!]));
     const out = new Map<string, Person>();
     for (const x of people) {
       if (!x.i || x.client) continue;
       const was = out.get(x.i.c.id);
-      if (!was || beats(x, was) > 0) out.set(x.i.c.id, x);
+      const key = tieKey.get(x.i.c.id);
+      if (was && key && was.p.key === key) continue;
+      if (!was || (key && x.p.key === key) || beats(x, was) > 0) out.set(x.i.c.id, x);
     }
     return out;
-  }, [people]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [people, map.m]); // eslint-disable-line react-hooks/exhaustive-deps
   const whoAt = (id: string) => {
     const x = bestAt.get(id);
     return x ? { name: x.p.name, how: x.dm ? "decision maker there" : x.p.title, key: x.p.key, record: x.p.record } : null;
@@ -495,19 +505,20 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                                   <b title={x.p.name}>{x.p.name}</b>
                                 </PersonBtn>
                                 {x.p.title && <small>{x.p.title}</small>}
-                                {x.band && (
+                                {x.tie && (
                                   <button
                                     type="button"
-                                    className={`m-rel ${x.band.toLowerCase()}`}
+                                    className={`m-rel ${x.tie.toLowerCase()}`}
+                                    data-tie={x.tie}
                                     aria-haspopup="dialog"
-                                    aria-label={`${x.band} relationship. Why?`}
+                                    aria-label={`${x.tie}. Why?`}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
                                       setPop({ key: x.p.key, x: r.left, y: r.bottom + 6 });
                                     }}
                                   >
-                                    {x.band}
+                                    {x.tie}
                                   </button>
                                 )}
                               </div>
@@ -603,7 +614,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                     <div>
                       <h2 className="m-h2">Relationships worth nurturing</h2>
                       <p className="m-sub" style={{ marginTop: 6 }}>
-                        Fading or cold, at companies you want to work with.
+                        No contact in the last year, at companies you want to work with.
                       </p>
                     </div>
                   </div>
@@ -616,7 +627,11 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                               <Av name={x.p.name} s={40} />
                               <span>
                                 <b>{x.p.name}</b>
-                                {x.band && <span className={`m-rel ${x.band.toLowerCase()}`}>{x.band}</span>}
+                                {x.tie && (
+                                  <span className={`m-rel ${x.tie.toLowerCase()}`} data-tie={x.tie} title={TIE_HINT[x.tie]}>
+                                    {x.tie}
+                                  </span>
+                                )}
                               </span>
                             </PersonBtn>
                           </div>
@@ -719,15 +734,16 @@ function DemandChip({ d }: { d: { k: "hire" | "emerge" } }) {
   );
 }
 
-/** Why a band: the evidence behind it, only what Merlin has. */
+/** Why a tie reads as it does: the evidence behind it, only what Merlin has. */
 function RelPop({ x, at, clientCos, byId, onClose }: { x: Person; at: { x: number; y: number }; clientCos: Set<string>; byId: Map<string, CoInfo>; onClose: () => void }) {
   const p = x.p;
   const rows: [IconName, string, ReactNode][] = [];
   if (p.last) rows.push(["cal", p.lastKind === "Meeting" ? "Last met" : p.lastKind === "Email" ? "Last emailed" : "Last in touch", `${agoWords(p.last)}`]);
+  if (p.tieLine && p.tieLine !== p.why) rows.push(["chat", "Last contact", p.tieLine]);
   rows.push(["trend", "How often", p.why]);
   const how = evidence(x, clientCos, byId).filter((e) => e.ic !== "cal" && e.t !== p.why)[0];
   if (how) rows.push(["network", "How you know them", how.t]);
-  const from = [p.src.includes("google") ? "your Google contacts and calendar (dates only, never what was said)" : null, p.src.includes("messages") ? "your messages on Merlin" : null].filter(Boolean).join(" and ");
+  const from = [p.src.includes("google") ? "your Google contacts and calendar (dates only, never what was said)" : null, p.src.includes("messages") ? "your messages on Merlin" : null, p.src.includes("linkedin") ? "your LinkedIn files (counts and dates only)" : null].filter(Boolean).join(", ");
   const left = Math.max(12, Math.min(at.x, (typeof window !== "undefined" ? window.innerWidth : 1200) - 312));
   // On the one overlay system, and kept whole on the screen: it opens above its chip when there is no room below.
   const ref = useRef<HTMLDivElement>(null);
@@ -738,8 +754,8 @@ function RelPop({ x, at, clientCos, byId, onClose }: { x: Person; at: { x: numbe
     setTop(Math.max(8, Math.min(at.y, window.innerHeight - h - 8)));
   }, [at.y]);
   return (
-    <div ref={ref} className="m-menu relpop" role="dialog" aria-modal="true" aria-label={`Why ${x.band}`} style={{ position: "fixed", left, top }} onClick={(e) => e.stopPropagation()}>
-      <p className="m-eyebrow muted">{x.band} relationship</p>
+    <div ref={ref} className="m-menu relpop" role="dialog" aria-modal="true" aria-label={`Why ${x.tie}`} style={{ position: "fixed", left, top }} onClick={(e) => e.stopPropagation()}>
+      <p className="m-eyebrow muted">{x.tie}</p>
       <dl>
         {rows.map(([ic, k, v]) => (
           <div key={k}>
@@ -751,7 +767,7 @@ function RelPop({ x, at, clientCos, byId, onClose }: { x: Person; at: { x: numbe
           </div>
         ))}
       </dl>
-      <p className="m-small">Strong within 3 weeks, Good within 2 months, Fading within 4 months, else Cold. From {from || "your own sources"}.</p>
+      <p className="m-small">{x.tie ? `${TIE_HINT[x.tie]}. ` : ""}Strong is both ways in the last 3 months, Warm within 12 months, Established is real history since, Dormant is over 2 years ago, Connected is no contact on record. From {from || "your own sources"}.</p>
       <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={onClose}>
         Close
       </button>

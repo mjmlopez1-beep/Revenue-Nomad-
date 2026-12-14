@@ -133,6 +133,8 @@ export interface Contact {
   /** A member the member wrote to on Merlin (or who wrote to them): how many messages, the last one's day, and the conversation (the member's own). */
   msgCount?: number;
   msgLast?: string | null;
+  /** Each side wrote in that conversation. */
+  msgBoth?: boolean;
   conv?: string | null;
   /** From the member's own LinkedIn data export (lib/linkedin): messages each way and the first and last day, never the words. */
   liMsg?: { sent: number; received: number; first: string; last: string };

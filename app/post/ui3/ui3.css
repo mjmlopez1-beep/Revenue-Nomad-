@@ -235,6 +235,8 @@
 .ui3 .m-rel.fading i b:nth-child(-n+2) { background: var(--m-gold); }
 .ui3 .m-rel.cold i b:nth-child(1) { background: var(--m-faint); }
 .ui3 .m-rel.strong { color: var(--m-forest-ink); } .ui3 .m-rel.fading { color: var(--m-gold-ink); } .ui3 .m-rel.cold { color: var(--m-muted); }
+/* The tie's words (lib/paths/tieLabel.ts): Strong and Warm in colour, Established in ink, Dormant and Connected quiet. */
+.ui3 .m-rel.warm { color: var(--m-gold-ink); } .ui3 .m-rel.established { color: var(--m-ink-2); } .ui3 .m-rel.dormant, .ui3 .m-rel.connected { color: var(--m-muted); }
 
 /* ---------- panels and cards ---------- */
 .ui3 .m-panel { background: var(--m-panel); border: 1px solid var(--m-line); border-radius: var(--m-r-lg); box-shadow: var(--m-sh-1); }

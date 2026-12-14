@@ -33,6 +33,7 @@ import { styleOf, type VoiceProfile } from "../voice";
 import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WORDS } from "./csv";
 import { findAll, leadersOfContact, monthIdx, type Contact, type ContactTarget, type Me, type World } from "./find";
 import { firstWord, personKey } from "./match";
+import { contactEvidence, tieView } from "./tieLabel";
 import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
 import { directoryOf, worldOf } from "./world";
 import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
@@ -248,6 +249,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
       was.nameKey ??= c.nameKey;
       was.msgCount ??= c.msgCount;
       was.msgLast ??= c.msgLast;
+      was.msgBoth ??= c.msgBoth;
       was.conv ??= c.conv;
       was.liMsg ??= c.liMsg;
       was.vouch ??= c.vouch;
@@ -272,6 +274,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
       key: `m:${other}`, name: om.name, first: firstWord(om.name), nameKey: personKey(om.name), title: null, companyId: null, email: om.email?.toLowerCase() ?? null,
       slug: null, linkedin: null, src: ["messages"], warmth, shown: warmth, why: `Messages on Merlin, last ${lastWords(last, nowMs) ?? "a while ago"}`, met: true, connected: null, member: other,
       msgCount: cv.messages.filter((x) => !x.removed).length, msgLast: last.slice(0, 10), conv: cv.id,
+      msgBoth: cv.messages.some((x) => !x.removed && x.by === m.id) && cv.messages.some((x) => !x.removed && x.by === other),
       ...(om.email ? { emailFrom: "messages" as const } : {}),
     };
     const was = out.get(c.key);
@@ -965,6 +968,7 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
     const lastKind = !last ? null : last === lastMet && lastMet ? (lastMeeting ? "Meeting" : "Email") : "Message";
     const connected = c.connected && /^\d{4}-\d{2}-\d{2}$/.test(c.connected) ? c.connected : null;
     const then = seen ? thenOf(world, me, m.id, minDay(connected, first), at, c.companyId) : null;
+    const tv = tieView(contactEvidence(c), nowMs);
     people.push({
       key: c.key,
       name: c.name,
@@ -976,6 +980,8 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
       why: c.why,
       last,
       lastKind,
+      tie: tv.label,
+      tieLine: tv.line,
       email,
       ...(email && emailFrom ? { emailFrom } : {}),
       ...(c.gsrc?.length ? { gsrc: c.gsrc } : {}),

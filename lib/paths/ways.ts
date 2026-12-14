@@ -322,7 +322,7 @@ function youEvidence(cx: Cx, c: Contact | null, directory: string | null, bridge
   if ((c.meetings ?? 0) > 0 || (c.emails ?? 0) > 0) ev.push({ kind: "met", meetings: c.meetings ?? 0, emails: c.emails ?? 0, both: c.both, last: c.lastMet ?? null });
   // Saved in their Google contacts or their own contacts file, never met.
   else if (c.src.includes("google") || c.src.includes("csv")) ev.push({ kind: "contact" });
-  if (c.msgCount) ev.push({ kind: "messages", count: c.msgCount, last: c.msgLast ?? null });
+  if (c.msgCount) ev.push({ kind: "messages", count: c.msgCount, last: c.msgLast ?? null, both: !!c.msgBoth });
   if (c.member) ev.push({ kind: "peer" });
   // Warm paths' layer 2: a fractional the member is connected with on Merlin, both sides linked.
   if (c.member && cx.f.me.linked?.has(c.member)) ev.push({ kind: "linked" });
