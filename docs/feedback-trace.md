@@ -113,7 +113,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | Clay for contacts: never a California company | Clay for contacts | `scripts/test-clay.mts` | `a contact at a company with its HQ in California: never sent` |
 | Dec 4 | Clay for contacts: never outside the US | Clay for contacts | `scripts/test-clay.mts` | `a contact at a company outside the US: never sent` |
 | Dec 4 | Clay for contacts: the outcome is the member's alone | Clay for contacts | `scripts/test-clay.mts` | `the outcome is kept for Jordan alone, under k` |
-| Dec 4 | Loading screen: the new mark, never the old lockup | loading logo | `scripts/test-studio.mts` | `served: the page's first HTML is the shell with the new mark in it, never the old lockup` |
+| Dec 4 | Loading screen: the new mark, never the old lockup | loading logo | `scripts/test-studio.mts` | `served: the page's first HTML is the landing page with the new mark in its header, never the old lockup` |
 | Dec 4 | The visitor's shell: the new mark on the dark bar | loading logo | `scripts/test-studio.mts` | `the visitor's shell: the landing's own dark bar with the new mark, never the old lockup` |
 
 ## December 8: peer growth release (rel18)
