@@ -47,7 +47,7 @@ writeFileSync(
     seen: { mem_c: seen },
     profiles: { mem_c: { function: "Operations", onboarded: true } },
     // Casey's own proof for a drafted note: one ready case with a result at a client like Northwind.
-    evidence: { mem_c: [{ id: "k_wfsafe", status: "ready", clientLabel: "A clinic group, 51 to 200 people", clientNamed: false, industry: "Health Care", size: "51\u2013200", fn: "Operations", answers: { problem: "Patients waited weeks for a first visit because scheduling lived in three systems.", did: "I put scheduling in one weekly review and gave each site lead a clear owner role." }, outcomes: [{ k: "days to first visit", before: "21", after: "9" }], createdAt: seen, updatedAt: seen }] },
+    evidence: { mem_c: [{ id: "k_wfsafe", status: "ready", clientLabel: "A clinic group, 51 to 200 people", clientNamed: false, title: "A result on file", role: "", start: "", end: "", hours: "", motion: "", soldTo: "", problems: [], workType: [], workedWith: [], text: "", textBy: "member", showOnCard: false, usedIn: [], revenue: "", industry: "Health Care", size: "51\u2013200", fn: "Operations", answers: { numbers: "", problem: "Patients waited weeks for a first visit because scheduling lived in three systems.", did: "I put scheduling in one weekly review and gave each site lead a clear owner role." }, outcomes: [{ k: "days to first visit", before: "21", after: "9" }], createdAt: seen, updatedAt: seen }] },
     follows: {},
     connector: { clients: [], grants: [], alerts: { mem_c: [{ id: "al_casey001", name: "Every company", createdAt: seen, place: "v=all&t=companies", alert: { on: false, triggers: ["role"], every: "instant", email: false, slack: false, bell: false } }] } },
   }),

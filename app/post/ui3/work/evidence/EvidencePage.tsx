@@ -376,7 +376,7 @@ function Bank() {
                 <span role="cell" className="ev3-st">
                   <St tone={TONE[st.tone]}>{st.word}</St>
                 </span>
-                <div className="m-rowact w-racts m-ph-z" onClick={(e) => e.stopPropagation()}>
+                <div className="m-rowact w-racts m-ph-z" role="cell" onClick={(e) => e.stopPropagation()}>
                   {proposalsSoonNow() ? null : (
                     <button type="button" className="m-btn m-btn-sm m-btn-secondary" disabled={st.tone !== "ready"} title={st.tone !== "ready" ? "Finish it first: a proposal uses ready case studies" : undefined} onClick={() => proposalWithCases(c, [x.id], null)}>
                       Use in proposal

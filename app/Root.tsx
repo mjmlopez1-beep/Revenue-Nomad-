@@ -213,7 +213,7 @@ function Skeleton({ member, problem, look = null, where = "" }: { member?: boole
   // The new design: its dark sidebar with the logo it draws (app/ui/BrandMark.tsx NavMark), never the old lockup on a light one.
   const mark = (h: number) => (u3 ? <NavMark height={h} /> : <Logo height={30} label={null} />);
   return (
-    <div className={`sk${u3 ? " sk-u3 sk-u3s" : ""}`} role={problem ? undefined : "status"} aria-busy={!problem}>
+    <div className={`sk${u3 ? " sk-u3" : ""}`} role={problem ? undefined : "status"} aria-busy={!problem}>
       <style>{SKELETON_CSS}</style>
       <div className="sk-body">
         <div className="sk-rail" aria-hidden>

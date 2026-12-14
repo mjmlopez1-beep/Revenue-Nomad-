@@ -81,7 +81,7 @@ if (process.argv[2] === "--state") {
     evidence: Object.fromEntries(
       [["wf", "Sales"], ["trial", "Sales"], ["fin", "Finance"], ["mkt", "Marketing"]].map(([k, fn]) => [
         m(k).id,
-        [{ id: `k_journey_${k}`, status: "ready", clientLabel: "A software company, 11 to 50 people", clientNamed: false, industry: "Software", size: "11\u201350", revenue: "$5M\u2013$20M", fn, answers: { problem: `The ${fn.toLowerCase()} plan lived in three spreadsheets and nobody owned the weekly numbers.`, did: `I set one weekly ${fn.toLowerCase()} review and gave each lead a clear owner role.` }, outcomes: [{ k: "on-time plan", before: "60%", after: "90%" }], createdAt: ago(20 * DAY), updatedAt: ago(20 * DAY) }],
+        [{ id: `k_journey_${k}`, status: "ready", clientLabel: "A software company, 11 to 50 people", clientNamed: false, title: "A result on file", role: "", start: "", end: "", hours: "", motion: "", soldTo: "", problems: [], workType: [], workedWith: [], text: "", textBy: "member", showOnCard: false, usedIn: [], industry: "Software", size: "11\u201350", revenue: "$5M\u2013$20M", fn, answers: { numbers: "", problem: `The ${fn.toLowerCase()} plan lived in three spreadsheets and nobody owned the weekly numbers.`, did: `I set one weekly ${fn.toLowerCase()} review and gave each lead a clear owner role.` }, outcomes: [{ k: "on-time plan", before: "60%", after: "90%" }], createdAt: ago(20 * DAY), updatedAt: ago(20 * DAY) }],
       ]),
     ),
     aiDrafts: { [m("close").id]: ago(5 * DAY), [m("wf").id]: ago(5 * DAY), [m("fin").id]: ago(5 * DAY) },
@@ -857,7 +857,12 @@ async function journeyE() {
     await req("GET", "/api/table", { as: who });
     await sleep(1500);
   }
-  let run = await until(async () => (await wfRuns(who, wf.id)).filter((r) => !r.test)[runs0] ?? null, 15_000, 1000);
+  // The run to follow is Qaco48's (its role is the main event, and the note below goes to its buyer): the outreach engine
+  // (lib/outreachStory.ts) drafts only with a reason now and proof that fits, so a run at a company with nothing on file
+  // (Qaco71, name and site only) holds its draft with the reason instead, checked below.
+  const runOf48 = (rs) => rs.find((r) => /Qaco48\b/.test(r.line ?? "")) ?? null;
+  let run = await until(async () => runOf48((await wfRuns(who, wf.id)).filter((r) => !r.test)), 15_000, 1000);
+  if (!run) run = (await wfRuns(who, wf.id)).filter((r) => !r.test)[runs0] ?? null;
   if (run) note("the run as it first stood", (await req("GET", `/api/workflows2?id=${wf.id}&run=${run.id}`, { as: who })).json?.run?.nodes?.map((n) => ({ node: n.node, status: n.status, note: n.note ?? null, error: n.error ?? null })));
   check("the event (a new role in the member's function) starts a run by itself", !!run, (await wfRuns(who, wf.id)).length);
   if (!run) {
@@ -866,6 +871,10 @@ async function journeyE() {
     run = await until(async () => (await wfRuns(who, wf.id)).filter((r) => !r.test)[runs0] ?? null, 10_000, 1000);
   }
   check("the run waits at the approval, nothing sent", run?.status === "waiting" && gmailSent.length === sent0, run && { status: run.status, wait: run.wait });
+  const bare = (await wfRuns(who, wf.id)).find((r) => !r.test && /Qaco71\b/.test(r.line ?? ""));
+  const bareNodes = bare ? (await req("GET", `/api/workflows2?id=${wf.id}&run=${bare.id}`, { as: who })).json?.run?.nodes ?? [] : [];
+  const bareDraft = bareNodes.find((n) => n.node === "s_draft");
+  check("at a company with nothing on file the draft holds with the reason, and nothing waits to be sent", !!bare && bareDraft?.status === "skipped" && /^Not enough to make this relevant yet\./.test(bareDraft?.note ?? "") && !(bare.status === "waiting" && bare.waiting === "send"), bare && { status: bare.status, waiting: bare.waiting, draft: bareDraft });
   const ib = await inboxOf(who);
   // The approval is asked in the bell: a yes/no question carries the run (ask.run); a note to approve says so and opens the outbox.
   check("the approval is asked in the bell", (ib?.items ?? []).some((x) => x.ask?.run === run?.id || /^A note waits for (your tap|you)/.test(x.line ?? "")), ib?.items?.map((x) => x.line));
