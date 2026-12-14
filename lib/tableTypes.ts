@@ -349,6 +349,8 @@ export interface Me {
   /** Pro and Close, billing live: everything opens with no credit and no daily cap, except a person's email and phone (1 credit each). */
   openAll?: true;
   /** Get started: a first note went out (a deal at Sent, an invite or a conversation), and Google or LinkedIn connections are in. */
+  /** Pods are on (RN_PODS). `reach`: names pass between pod-mates (RN_POD_REACH); otherwise counts only. */
+  pods?: { reach: boolean };
   started?: {
     note: boolean;
     network: boolean;
@@ -882,6 +884,9 @@ export interface SavedViewRec {
 export interface MessageRec {
   id: string;
   mine: boolean;
+  /** In a pod's thread: who wrote it (their first name), and their picture. */
+  who?: string;
+  pic?: Pic;
   at: string;
   text: string;
   /** The viewer reported this message (it goes to the admins' review list). */
@@ -903,9 +908,13 @@ export interface ConversationRec {
    * by itself when a seat holder claimed their seat through the other member's invite (Invite to
    * connect); `started` is the inviter. Left out on a conversation about a seat a member unlocked.
    */
-  kind?: "partners" | "invite" | "team";
+  kind?: "partners" | "invite" | "team" | "pod";
   /** A team's shared thread (kind team): the team's id, for its space on Peers. */
   teamId?: string;
+  /** A pod's group thread (Talk, lib/pods): its members by first name. `with` names the pod. */
+  pod?: { id: string; members: string[] };
+  /** An intro ask from a pod-mate (kind pod): the line, and the answer once given. Free on every plan. */
+  podAsk?: { line: string; status: "open" | "made" | "no"; mine: boolean };
   /** The other member: name, title and public id. Never their email or phone. */
   with: { id?: string; name: string; first: string; title: string; pic?: Pic };
   about: {

@@ -28,6 +28,7 @@ import { addSignIn } from "./signin";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
 import type { Action, ActionResult, ConversationRec, MessageRec } from "./tableTypes";
 import { emptyPipeline, openEntry } from "./pipeline";
+import { podsOn } from "./pods/core";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -116,6 +117,8 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
     started: c.a === me.id,
     ...(c.kind ? { kind: c.kind } : {}),
     ...(c.teamId ? { teamId: c.teamId } : {}),
+    // An intro ask from a pod-mate (lib/pods): the person's title and the company as the viewer sees it, never a name.
+    ...(c.podAsk ? { podAsk: { line: `Intro ask from your pod: ${c.podAsk.title} at ${hidden ? "This company" : g.companies.get(c.about.companyId)?.name ?? "This company"}`, status: c.podAsk.status, mine: c.a === me.id } } : {}),
     // Their picture: a headshot or logo only where their name shows to `me` (lib/pictureCore.ts photoShows).
     with: { ...(other ? { id: T.pubId(otherId), pic: picFor(s.profiles[otherId]?.picture, otherId, photoShows(s, otherId, me.id), T.pubId) } : {}), name, first: T.firstName(name), title: other ? ownTitle(s.profiles[otherId]) : "" },
     about: {
@@ -143,7 +146,14 @@ export async function listConversations(token: string | null): Promise<{ convers
   // A real member never sees a conversation a test made (lib/testRecords.ts).
   const shown = T.conversationShown(seed, s, me.id);
   const mine = (s.conversations ?? []).filter((c) => (c.a === me.id || c.b === me.id) && shown(c)).sort((x, y) => lastAt(y).localeCompare(lastAt(x)));
-  return { conversations: mine.map((c) => recFor(seed, s, me, c)), unread: unreadCount(s, me.id, shown) };
+  const convs = mine.map((c) => recFor(seed, s, me, c));
+  // Pods (lib/pods, RN_PODS): each pod's group thread, under Teams.
+  if (podsOn()) {
+    const { podThreads } = await import("./pods");
+    convs.push(...podThreads(seed, s, me));
+    convs.sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
+  }
+  return { conversations: convs, unread: unreadCount(s, me.id, shown) };
 }
 
 /** GET /api/table?unread=1: just the count, for the badge. */
@@ -281,6 +291,16 @@ export async function afterConnect(conversationId: string, origin?: string): Pro
 type Outcome = { message: string; convId?: string; notify?: { to: string; subject: string; text: string; html: string } };
 
 export async function performMessage(token: string | null, a: MessageAction, origin?: string): Promise<ActionResult> {
+  // A pod's group thread (lib/pods): written and read there.
+  const podConv = "conversationId" in a && typeof a.conversationId === "string" && a.conversationId.startsWith("pod_") ? a.conversationId.slice(4) : null;
+  if (podConv && podsOn() && (a.type === "message.send" || a.type === "message.read")) {
+    const P = await import("./pods");
+    await P.podAct(token, a.type === "message.send" ? { op: "talk", pod: podConv, text: (a as { text?: unknown }).text } : { op: "read", pod: podConv });
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const me = memberByToken(seed, token, s);
+    const rec = me ? P.podThreads(seed, s, me).find((c) => c.id === a.conversationId) : undefined;
+    return { message: "", id: a.conversationId, ...(rec ? { conversation: rec } : {}), unread: me ? unreadCount(s, me.id, T.conversationShown(seed, s, me.id)) : 0 };
+  }
   const base = (publicBase() || origin || "").replace(/\/$/, "");
   const out = await T.mutate((s, seed): Outcome & { rec?: ConversationRec; unread: number } => {
     const me = memberByToken(seed, token, s);

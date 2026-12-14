@@ -28,7 +28,9 @@ export interface StoredConversation {
   a: string;
   b: string;
   about: { companyId: string; engagementId: string };
-  kind?: "partners" | "invite" | "team";
+  kind?: "partners" | "invite" | "team" | "pod";
+  /** kind pod: an intro ask from a pod-mate (lib/pods). The person's title only, never their name, email or phone. */
+  podAsk?: { pod: string; ask: string; title: string; status: "open" | "made" | "no" };
   /**
    * kind team: the shared thread of two members pursuing `about.companyId` together (lib/peers.ts
    * TeamUp.conversationId). `a` invited `b`.
