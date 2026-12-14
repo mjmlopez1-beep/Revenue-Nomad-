@@ -469,12 +469,14 @@ const st2 = stateOnDisk();
 check("its finds are stored usable, by person key", st2.ownEmails[personKeyOf("SNAV-AVERY-001")]?.email === "avery@quinlanadvisory.test" && !st2.ownEmails[personKeyOf("SNAV-AVERY-001")].pending, st2.ownEmails);
 const caseyStored = st2.ownEmails[personKeyOf("SNAV-CASEY-003")];
 check("a generic inbox on a one-person site is stored flagged invites only", caseyStored?.email === "hello@wrenpartners.test" && caseyStored.invitesOnly === true && caseyStored.how === "generic inbox, one-person site" && !st2.ownEmails[personKeyOf("SNAV-AVERY-001")].invitesOnly, caseyStored);
-await table.tableInternals.mutate(() => {});
+// A new state (a change that writes nothing keeps the state, and what was worked out from it, as it was): the switch is read again.
+await table.tableInternals.mutate((d) => void ((d as unknown as Record<string, unknown>).ownSitesSwitchTest = Date.now()));
 sal = await view("tok-sal-own");
 check("switch off: nothing usable anywhere (no record, no address in the member's table)", ownPeople(sal).length === 0 && !JSON.stringify(sal).includes("quinlanadvisory") && !JSON.stringify(sal).includes("@wrenpartners"));
 
 process.env.RN_OWNSITES = "1";
-await table.tableInternals.mutate(() => {});
+// A new state (a change that writes nothing keeps the state, and what was worked out from it, as it was): the switch is read again.
+await table.tableInternals.mutate((d) => void ((d as unknown as Record<string, unknown>).ownSitesSwitchTest = Date.now()));
 sal = await view("tok-sal-own");
 const recs = ownPeople(sal);
 const averyRecs = recs.filter(({ e }) => e.cells.operator.s === "locked" || e.cells.operator.s === "value").filter(({ c }) => /Clientco A|Secondco A/.test(c.name));

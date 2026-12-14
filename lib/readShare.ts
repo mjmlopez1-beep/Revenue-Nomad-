@@ -10,8 +10,11 @@
  *  - a read already being worked out for the member is joined, never started again (one flight per key), also
  *    when somebody else changed something meanwhile: with a change landing every few seconds, each one used to start
  *    the same read again and none of them ever answered (2026-12-09). A read under way longer than JOIN_MS is not joined;
- *  - its answer, turned into JSON once, is kept for SHARE_MS while the state is unchanged: any write,
- *    by anyone, starts a new answer (a member must never read another's change late, e.g. a refund);
+ *  - its answer, turned into JSON once, is kept for SHARE_MS while the state is unchanged. After somebody else's
+ *    change it may still be served while that change is under STALE_MS old (lib/fresh.ts mayServe, owner's delegate
+ *    2026-12-14), and the next answer is worked out in the background when a heavy slot is free. A change that gates
+ *    privacy or money for the member (a refund, a plan, an unlock, a block, a hiding rule: lib/table.ts forcedBy)
+ *    starts a new answer at once;
  *  - anything the member changes themself (any request that is not a GET, through lib/apiGuard.ts
  *    guarded) forgets their kept answers at once, so they never read their own change late;
  *  - at most HEAVY_AT_ONCE reads are worked out side by side across all members; the rest wait in line
@@ -20,6 +23,7 @@
  * Kept in memory, one server, bounded by entries and bytes.
  */
 import { Busy } from "./viewQueue";
+import { mayServe } from "./fresh";
 import { MIN_COMPRESS, compressText, type Enc } from "./compress";
 
 /** How long an answer is kept for the member who asked (and joined by anyone asking meanwhile). */
@@ -34,12 +38,19 @@ export const HEAVY_WAITING = 200;
 /** A read's answer as it is sent: the status, the JSON text (or the bytes), and the headers to send it with. */
 export type Shared = { status: number; body: string | Uint8Array<ArrayBuffer>; headers: Record<string, string> };
 
-type Entry = { member: string; p: Promise<Shared>; at: number; done: Shared | null; bytes: number };
+/** `at`: when it was asked, then when it was answered; `startedAt`: when it was asked; `ver`: the state version then. */
+type Entry = { member: string; p: Promise<Shared>; at: number; startedAt: number; ver: number; done: Shared | null; bytes: number };
 const entries = new Map<string, Entry>();
 /** A read under way is joined for this long past its start, whatever changed meanwhile (the member's own change aside). */
 export const JOIN_MS = 30_000;
 /** The reads under way, by member and read (any state version): what a new ask joins. */
 const flying = new Map<string, Entry>();
+/** The key of the last answer worked out for each member's read (member and read): served stale while lib/fresh.ts allows. */
+const lastKey = new Map<string, string>();
+/** A stale answer is served at most this long after it was worked out (a few of its values move with the clock). */
+const STALE_KEEP_MS = 60_000;
+let stale = 0;
+const utcDay = (ms: number) => Math.floor(ms / 86_400_000);
 let bytes = 0;
 let works = 0;
 let joins = 0;
@@ -53,6 +64,8 @@ export function useStateVersion(fn: () => number | string): void {
 
 let active = 0;
 const waiting: (() => void)[] = [];
+/** Heavy reads under way or waiting now (lib/table.ts spaces its commits while there are any). */
+export const heavyLoad = (): number => active + waiting.length;
 async function heavySlot<T>(work: () => Promise<T>): Promise<T> {
   if (active < HEAVY_AT_ONCE) active++;
   else {
@@ -72,6 +85,8 @@ function drop(key: string) {
   const e = entries.get(key);
   if (!e) return;
   entries.delete(key);
+  const fk = key.slice(0, key.lastIndexOf("\u0000"));
+  if (lastKey.get(fk) === key) lastKey.delete(fk);
   bytes -= e.bytes;
 }
 
@@ -83,26 +98,45 @@ function trim() {
 }
 
 function shareWork(member: string, what: string, work: () => Promise<Shared>, nowMs: number): Promise<Shared> {
+  const ver = Number(versionOf()) || 0;
   const key = `${member}\u0000${what}\u0000${versionOf()}`;
   const e = entries.get(key);
-  if (e && (!e.done || nowMs - e.at < SHARE_MS)) {
+  const shared = (x: Entry) => {
     joins++;
+    // Said in the answer's x-read header (the checks count the reads worked out: scripts/test-load-burst.mts).
+    return x.p.then((r) => ({ ...r, headers: { ...r.headers, "x-read": "shared" } }));
+  };
+  if (e && (!e.done || nowMs - e.at < SHARE_MS)) {
     // Most recently used last, so trim drops the oldest first.
     entries.delete(key);
     entries.set(key, e);
-    // Said in the answer's x-read header (the checks count the reads worked out: scripts/test-load-burst.mts).
-    return e.p.then((r) => ({ ...r, headers: { ...r.headers, "x-read": "shared" } }));
+    return shared(e);
   }
   if (e) drop(key);
-  // The same read under way from before somebody else's change: joined (the member's own change forgets it, forgetReads).
   const fk = `${member}\u0000${what}`;
   const f = flying.get(fk);
-  if (f && !f.done && nowMs - f.at < JOIN_MS) {
-    joins++;
-    return f.p.then((r) => ({ ...r, headers: { ...r.headers, "x-read": "shared" } }));
+  /** An answer begun on an older state may still serve (lib/fresh.ts mayServe): within STALE_MS of somebody else's change. */
+  const serves = (x: Entry) => mayServe(member, x.ver, x.startedAt, lastWrite(member), nowMs);
+  // The last answer worked out for this read, on an older state: served while it may be, and worked out again in the background.
+  const lk = lastKey.get(fk);
+  const last = lk !== undefined ? entries.get(lk) : undefined;
+  if (last?.done && last.ver < ver && nowMs - last.at < STALE_KEEP_MS && utcDay(last.startedAt) === utcDay(nowMs)) {
+    const may = serves(last);
+    if (may.ok) {
+      stale++;
+      if (may.refresh && !(f && !f.done) && heavyLoad() < HEAVY_AT_ONCE) void start(member, fk, key, ver, work, nowMs).catch(() => {});
+      return shared(last);
+    }
   }
+  // The same read under way from before somebody else's change: joined while it may serve (the member's own change forgets it, forgetReads).
+  if (f && !f.done && nowMs - f.startedAt < JOIN_MS && serves(f).ok) return shared(f);
+  return start(member, fk, key, ver, work, nowMs);
+}
+
+/** Work a read out in one of the heavy slots, as the answer for `key` (member, read, state version). */
+function start(member: string, fk: string, key: string, ver: number, work: () => Promise<Shared>, nowMs: number): Promise<Shared> {
   works++;
-  const entry: Entry = { member, p: Promise.resolve({ status: 200, body: "", headers: {} }), at: nowMs, done: null, bytes: 0 };
+  const entry: Entry = { member, p: Promise.resolve({ status: 200, body: "", headers: {} }), at: nowMs, startedAt: nowMs, ver, done: null, bytes: 0 };
   flying.set(fk, entry);
   const landed = () => {
     if (flying.get(fk) === entry) flying.delete(fk);
@@ -118,6 +152,11 @@ function shareWork(member: string, what: string, work: () => Promise<Shared>, no
         bytes += entry.bytes;
         // Only an answer is kept; an error status is asked again next time.
         if (r.status >= 400) drop(key);
+        else {
+          const was = lastKey.get(fk);
+          const prev = was !== undefined ? entries.get(was) : undefined;
+          if (!prev || prev.ver <= ver) lastKey.set(fk, key);
+        }
         trim();
       }
       return r;
@@ -214,13 +253,15 @@ export function forgetReads(member: string | null | undefined): void {
 }
 
 /** For the checks and admin Health: reads worked out, reads that joined one, answers kept, their bytes, the line. */
-export const readShareStats = () => ({ works, joins, kept: entries.size, bytes, active, waiting: waiting.length });
+export const readShareStats = () => ({ works, joins, stale, kept: entries.size, bytes, active, waiting: waiting.length });
 
 /** Tests only. */
 export function readShareReset(): void {
   entries.clear();
   flying.clear();
+  lastKey.clear();
   wrote.clear();
+  stale = 0;
   bytes = 0;
   works = 0;
   joins = 0;

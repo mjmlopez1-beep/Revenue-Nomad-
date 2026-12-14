@@ -186,14 +186,35 @@ export function packView(v: View): View {
 const packedJson = new WeakMap<CompanyRec, string>();
 /** Where the companies go in packedViewJson: the key with a value nothing else in a view holds (made up per process). */
 const SLOT = `\u0000companies:${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}\u0000`;
+/**
+ * A record that is another with one string swapped wherever it occurs (lib/table.ts withCode: a member's own invite code
+ * in the shared record's "Invite to connect" links), `n` times. Its packed JSON is the other's with the swap, made from
+ * the other's kept JSON instead of written again; a count that doesn't match writes it whole.
+ */
+type Derived = { base: CompanyRec; from: string; to: string; n: number };
+const derived = new WeakMap<CompanyRec, Derived>();
+export function deriveRec(d: CompanyRec, base: CompanyRec, from: string, to: string, n: number): void {
+  derived.set(d, { base, from, to, n });
+}
+export const derivedOf = (c: CompanyRec): Derived | undefined => derived.get(c);
+/** The derived record's JSON from its base's (`baseJson`), or undefined when the swap doesn't count up. */
+export function swapped(d: Derived, baseJson: string): string | undefined {
+  const parts = baseJson.split(d.from);
+  return parts.length - 1 === d.n ? parts.join(d.to) : undefined;
+}
+/** A record's packed JSON, kept with it. */
+function jsonOf(c: CompanyRec): string {
+  let j = packedJson.get(c);
+  if (j !== undefined) return j;
+  const d = derived.get(c);
+  if (d) j = swapped(d, jsonOf(d.base));
+  if (j === undefined) j = JSON.stringify(packCompany(c));
+  packedJson.set(c, j);
+  return j;
+}
 /** JSON.stringify(packView(v)), byte for byte, from each company's kept JSON. Server side. */
 export function packedViewJson(v: View): string {
-  const parts = v.companies.map((c) => {
-    let j = packedJson.get(c);
-    if (j === undefined) packedJson.set(c, (j = JSON.stringify(packCompany(c))));
-    return j;
-  });
-  return around(v, parts.join(","));
+  return around(v, v.companies.map(jsonOf).join(","));
 }
 /** The view's JSON with its companies' JSON (joined by commas) in their place. */
 function around(v: View, companies: string): string {
@@ -221,7 +242,7 @@ export async function packedViewJsonSliced(v: View, wait: () => Promise<void> | 
   let n = 0;
   for (const c of v.companies) {
     if (packedJson.has(c)) continue;
-    packedJson.set(c, JSON.stringify(packCompany(c)));
+    jsonOf(c);
     if ((++n & 15) === 0) await wait();
   }
   await wait();
@@ -229,11 +250,7 @@ export async function packedViewJsonSliced(v: View, wait: () => Promise<void> | 
   const runs: string[] = [];
   for (let i = 0; i < v.companies.length; i += 512) {
     const parts: string[] = [];
-    for (const c of v.companies.slice(i, i + 512)) {
-      let j = packedJson.get(c);
-      if (j === undefined) packedJson.set(c, (j = JSON.stringify(packCompany(c))));
-      parts.push(j);
-    }
+    for (const c of v.companies.slice(i, i + 512)) parts.push(jsonOf(c));
     runs.push(parts.join(","));
     await wait();
   }

@@ -549,7 +549,11 @@ console.log("\n7. Fix a fact");
   const fx = await act("m_pro", { type: "fix", entity: "company", id: FIXCO, field: "industry", value: "SaaS" });
   check("the fix says what happens next", fx.status === 200 && /^Fixed the industry\. You see SaaS now\./.test(fx.json?.message ?? ""), fx.json);
   const ind = async (as: string) => (await view(as)).companies.find((c: { id: string }) => c.id === FIXCO)?.cells?.industry;
-  check("the fixer sees the fix, another member sees the fact as it is with the fix to pick", (await ind("m_pro"))?.v === "SaaS" && /Retail/.test((await ind("m_tri"))?.v ?? "") && (await ind("m_tri"))?.fix?.v === "SaaS", [await ind("m_pro"), await ind("m_tri")]);
+  // The fixer's own change at once; another member's view may be up to 3 seconds behind it (lib/fresh.ts): read again until then.
+  const mine = await ind("m_pro");
+  let theirs = await ind("m_tri");
+  for (const end = Date.now() + 3500; !(theirs?.fix?.v === "SaaS") && Date.now() < end; theirs = await ind("m_tri")) await sleep(250);
+  check("the fixer sees the fix, another member sees the fact as it is with the fix to pick", mine?.v === "SaaS" && /Retail/.test(theirs?.v ?? "") && theirs?.fix?.v === "SaaS", [mine, theirs]);
   const pick = await act("m_tri", { type: "pickFix", entity: "company", id: FIXCO, field: "industry", pick: "fix" });
   check("another member agrees", pick.status === 200 && !pick.json?.error, pick.json);
   check("now everyone sees SaaS", (await ind("m_peer"))?.v === "SaaS", await ind("m_peer"));

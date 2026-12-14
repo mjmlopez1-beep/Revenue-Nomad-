@@ -8,8 +8,9 @@
  *     key, a Date), and stringifySliced gives the very text JSON.stringify gives.
  *  2. A save on the 14 MB state: the thread is never held longer than about 150 ms (the longest gap between the ticks
  *     of a 5 ms timer, the median of five saves). The same save with RN_SAVE_SLICE_MS=0 is printed beside it.
- *  3. 130 changes made at once, with more arriving while a save is under way, all land, in memory and in the file; a
- *     change that throws is refused alone. The state file, read again and again meanwhile, is always whole valid JSON.
+ *  3. 130 changes made at once, with more arriving while a save is under way, all land, in memory at once and in the
+ *     file once saved() says so; a change that throws is refused alone. The state file, read again and again
+ *     meanwhile, is always whole valid JSON.
  *  4. Shutdown: a process told to stop (SIGTERM, then exit, as Next does it) with changes waiting and a save under way
  *     leaves every one of them in the file, whole; one with nothing waiting writes nothing.
  */
@@ -46,12 +47,14 @@ if (process.argv[2] === "child") {
   const [, , , dir, mode] = process.argv;
   setUp(dir, -1);
   process.env.RN_SLOW = "off";
-  const T = (await import("../lib/table")).tableInternals;
+  const TB = await import("../lib/table");
+  const T = TB.tableInternals;
   // As Next's own handler: the signal ends the process through process.exit.
   process.on("SIGTERM", () => process.exit(0));
   await T.mutate(put("first", 1) as never);
+  await TB.saved();
   if (mode === "waiting") {
-    // One save under way (its copy has begun), two more changes behind it, none awaited.
+    // One change in memory and its write under way, two more changes behind it, none awaited.
     void T.mutate(put("under-way", 2) as never);
     await sleep(8);
     void T.mutate(put("queued-a", 3) as never);
@@ -144,12 +147,15 @@ try {
     return Math.round(worst);
   };
   const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  // A change is answered from memory; saved() waits for its write to the disk, so each save is measured whole.
+  const save = (v: unknown) => T.mutate(put("mem_sv1", v) as never).then(() => TB.saved());
   await T.mutate(put("warm", 0) as never); // the day's first save also writes the daily backup
+  await TB.saved();
   const sliced: number[] = [];
-  for (let i = 0; i < 5; i++) sliced.push(await gapDuring(() => T.mutate(put("mem_sv1", { run: i }) as never)));
+  for (let i = 0; i < 5; i++) sliced.push(await gapDuring(() => save({ run: i })));
   process.env.RN_SAVE_SLICE_MS = "0";
   const whole: number[] = [];
-  for (let i = 0; i < 5; i++) whole.push(await gapDuring(() => T.mutate(put("mem_sv1", { whole: i }) as never)));
+  for (let i = 0; i < 5; i++) whole.push(await gapDuring(() => save({ whole: i })));
   delete process.env.RN_SAVE_SLICE_MS;
   console.log(`     longest hold of the thread per save, ms: sliced ${sliced.join(" ")} (median ${median(sliced)}); in one piece ${whole.join(" ")} (median ${median(whole)})`);
   check("a save on a 14 MB state never holds the thread longer than about 150 ms", median(sliced) <= 150, sliced);
@@ -193,6 +199,8 @@ try {
       }
     }
     const outs = await Promise.all(jobs);
+    const inMemory = TB.stateVersion() - before;
+    await TB.saved();
     reading = false;
     await reader;
     const now = (await TB.loadState()) as unknown as Drafts;
@@ -203,7 +211,7 @@ try {
     check("all 130 are in the state in memory", all.every((i) => now.setupDrafts?.[`many-${i}`] === i));
     check("all 130 are in the file", all.every((i) => disk.setupDrafts?.[`many-${i}`] === i));
     check("a change that throws is refused alone, and nothing of it is kept", (await bad) === "refused on purpose" && !("spoiled" in (now.setupDrafts ?? {})) && !("spoiled" in (disk.setupDrafts ?? {})), await bad);
-    check("they were saved in batches, not one write each", TB.stateVersion() - before >= 2 && TB.stateVersion() - before <= 12, TB.stateVersion() - before);
+    check("they were saved in batches, not one write each", inMemory >= 2 && inMemory <= 12, inMemory);
     check(`the state file was whole valid JSON every time it was read meanwhile (${reads} reads)`, reads >= 3 && cut === 0, { reads, cut });
     check("the file is the state in memory, to the letter", readFileSync(file, "utf8") === JSON.stringify(now));
     check("no temporary file is left", !readdirSync(path.join(dir, "data")).some((f) => f.endsWith(".tmp")), readdirSync(path.join(dir, "data")));

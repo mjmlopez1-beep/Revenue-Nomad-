@@ -15,7 +15,7 @@
  *    which change nothing this member sees.
  */
 import { createHash } from "crypto";
-import { packCompany, packedViewEnds } from "./viewWire";
+import { derivedOf, packCompany, packedViewEnds, swapped } from "./viewWire";
 import type { CompanyRec, View } from "./tableTypes";
 
 type Kept = { bytes: Buffer; hash: Buffer };
@@ -26,7 +26,10 @@ const COMMA = Buffer.from(",");
 function keptOf(c: CompanyRec): Kept {
   let k = kept.get(c);
   if (k === undefined) {
-    const bytes = Buffer.from(JSON.stringify(packCompany(c)), "utf8");
+    // A record that is a shared one with the member's own invite code (derivedOf): the shared record's bytes with the swap.
+    const d = derivedOf(c);
+    const text = (d && swapped(d, keptOf(d.base).bytes.toString("utf8"))) ?? JSON.stringify(packCompany(c));
+    const bytes = Buffer.from(text, "utf8");
     k = { bytes, hash: createHash("sha1").update(bytes).digest() };
     kept.set(c, k);
   }

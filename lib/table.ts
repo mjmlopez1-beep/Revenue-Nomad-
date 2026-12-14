@@ -138,9 +138,11 @@ import { mergeFunctions, mergeTop } from "./leaders/pick";
 import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
-import { inSlot } from "./viewQueue";
+import { inSlot, viewLoad } from "./viewQueue";
 import { sized, timed, took } from "./slow";
+import { forceFresh, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
+import { draftOf, peek, readOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
@@ -192,7 +194,8 @@ import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
 import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
-import { useStateVersion } from "./readShare";
+import { heavyLoad, useStateVersion } from "./readShare";
+import { deriveRec } from "./viewWire";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -1224,6 +1227,25 @@ useStateVersion(stateVersion);
  * shared between requests, since it is never changed in place (a change is a new state).
  */
 export const isCommittedState = (s: State) => served(s);
+/** The commit a served state came from (0 for the state as loaded); null for a draft or anything else. */
+export const committedVersion = (s: State): number | null => (served(s) ? stateVersions.get(s) ?? 0 : null);
+/**
+ * Work worked out on the served state of commit `from` still holds on served state `s`: every commit since touched only
+ * parts in `blind` (parts that work never reads). The carry the graph has (carryGraph), for any per-state answer: Warm
+ * paths and a company's way in (lib/paths/ways.ts) are kept across a follow, a credit or a sign-in instead of worked out
+ * again. False when unsure (a draft, a commit too old to be remembered, a commit made with a whole copy).
+ */
+export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>): boolean {
+  const to = committedVersion(s);
+  if (to === null || to < from) return false;
+  if (to === from) return true;
+  for (let v = from + 1; v <= to; v++) {
+    const t = touchedBy.get(v);
+    if (!t) return false;
+    for (const k of t) if (!blind.has(k)) return false;
+  }
+  return true;
+}
 /**
  * Every state the server has served, the one now and the ones before it. None of them is ever changed in place, so
  * what was worked out from one (its graph, its indexes) stays true of it. A long build gives the thread back as it
@@ -1430,7 +1452,7 @@ export async function loadState(): Promise<State> {
       }
     }
     for (const b of s.benchRates ?? []) if (b.revenue) b.revenue = currentValue("revenue", b.revenue);
-    for (const l of s.ledger) {
+    for (const l of peek(s.ledger)) {
       if (l.delta !== 0 || (l.reason !== "referral" && l.reason !== "confirm")) continue;
       if (!s.held.some((h) => h.memberId === l.memberId && h.ref === l.ref && h.reason === l.reason))
         s.held.push({ memberId: l.memberId, delta: l.reason === "referral" ? REFERRAL_BONUS : 1, reason: l.reason, ref: l.ref, at: l.at });
@@ -1439,7 +1461,7 @@ export async function loadState(): Promise<State> {
     // would leave below 0 gets one row lifting them to 0. Runs once per lowering.
     if (s.flags.starterFloor === undefined || STARTER_CREDITS < s.flags.starterFloor) {
       const sums = new Map<string, number>();
-      for (const l of s.ledger) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
+      for (const l of peek(s.ledger)) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
       const at = new Date().toISOString();
       for (const [memberId, sum] of sums)
         if (STARTER_CREDITS + sum < 0) s.ledger.push({ memberId, delta: -(STARTER_CREDITS + sum), reason: "adjust", ref: "starter.floor", at });
@@ -1506,6 +1528,8 @@ export async function loadState(): Promise<State> {
       } else cleanupDue = true;
     }
     serve(s);
+    // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
+    persisted = s;
     stateDown = null;
     if (cleanupDue) setImmediate(() => void import("./testCleanup").then((m) => m.runTestCleanup()).catch(() => console.error("Test records cleanup could not start.")));
     return s;
@@ -1599,7 +1623,7 @@ function refundOngoingEnds(s: State, seed: Seed, now = new Date().toISOString())
     if (value !== "Ongoing") continue;
     if (!paid) {
       paid = new Map();
-      for (const l of s.ledger) {
+      for (const l of peek(s.ledger)) {
         if ((l.reason !== "unlock" && l.reason !== "refund") || !l.ref.endsWith(".end")) continue;
         const pk = `${l.memberId} ${l.ref}`;
         paid.set(pk, (paid.get(pk) ?? 0) - l.delta);
@@ -1615,31 +1639,78 @@ function refundOngoingEnds(s: State, seed: Seed, now = new Date().toISOString())
   return back;
 }
 
-function mutate<T>(fn: (s: State, seed: Seed) => T): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
+function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean } = {}): Promise<T> {
+  const p = new Promise<T>((resolve, reject) => {
     queue.push({ fn, resolve: resolve as (v: unknown) => void, reject });
     if (!flushing) void flush();
   });
+  // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
+  return opts.durable ? p.then(async (v) => (await saved(), v)) : p;
 }
 
 /**
- * A save never holds the thread for long (lib/stateCopy.ts): the copy of the committed state and the JSON are made in
- * slices of SAVE_SLICE_MS, with the thread handed back between them, and the save starts on a turn of its own, after
- * whatever its caller was doing. The file was never the hold-up: it is written, synced and renamed off the thread.
- * RN_SAVE_SLICE_MS=0 does the copy and the JSON in one piece each, as before.
+ * A save never holds the thread for long, and a change never waits for the disk:
+ *  - each batch of changes runs on a draft of the committed state that copies only what it changes (lib/cow.ts), so a
+ *    change costs what it touches, not the whole state (on production's 14 MB the copy alone took about 200 ms);
+ *  - the result is served, and each change answered, at once; the state is written to the disk after, by one writer
+ *    that always writes the latest state (persist): changes that land while a write is under way go out together with
+ *    the next one. The file is still written whole, synced and renamed (a crash leaves the old file or the new one).
+ *    The JSON of each part of the state nothing changed is kept from the write before (persistJson), so a write costs
+ *    the parts that changed; every PERSIST_FULL_MS it is written whole, from nothing kept.
+ *  - saved() waits until the state served now is on the disk; mutate(fn, { durable: true }) answers only then.
+ *  - at exit every change not on the disk yet is written (flushAtExit).
+ * RN_SAVE_SLICE_MS=0 copies the whole state for each batch and writes its JSON in one piece, as before (RN_COW=0
+ * copies the whole state, in slices).
  */
 const SAVE_SLICE_MS = () => {
   const v = process.env.RN_SAVE_SLICE_MS;
   return v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : 20;
 };
-/** The changes a save has taken from the queue and not yet committed (or refused). With `queue`, everything not on the disk yet. */
+const cowOn = () => process.env.RN_COW !== "0" && SAVE_SLICE_MS() > 0;
+/** The changes a save has taken from the queue and not yet committed (or refused). With `queue`, everything not in memory yet. */
 let taken: Job[] | null = null;
+/** The parts of the state (top-level keys) the last commits changed, by commit number: what was worked out from the others still holds. */
+const touchedBy = new Map<number, ReadonlySet<string> | null>();
+/**
+ * The top-level parts of the state changed by the commits after `version` up to now, or null when that is not known
+ * (a commit made with a whole copy, or one too old to be remembered).
+ */
+export function touchedSince(version: number): Set<string> | null {
+  const out = new Set<string>();
+  for (let v = version + 1; v <= commits; v++) {
+    const t = touchedBy.get(v);
+    if (!t) return null;
+    for (const k of t) out.add(k);
+  }
+  return out;
+}
+
+/**
+ * While members' tables or heavy reads are under way, commits are at least this far apart (RN_COMMIT_GAP_MS, 0 for
+ * none): the changes that arrive meanwhile go in together. Each new state is read again whole by the reads that follow
+ * it (its graph, the shared parts, each member's Crystal Ball), so a writer saving several times a second used to make
+ * every reader work each one out again, and keep each one in memory while it did (2026-12-13 load test: out of memory).
+ * With nothing being read, a change is committed at once.
+ */
+const COMMIT_GAP_MS = () => {
+  const n = Number.parseInt(process.env.RN_COMMIT_GAP_MS ?? "", 10);
+  return Number.isFinite(n) && n >= 0 ? n : 750;
+};
+let lastCommitAt = 0;
+async function commitGap(): Promise<void> {
+  const gap = COMMIT_GAP_MS();
+  if (!gap) return;
+  const left = lastCommitAt + gap - Date.now();
+  if (left <= 0 || viewLoad() + heavyLoad() === 0) return;
+  await new Promise((r) => setTimeout(r, Math.min(left, gap)));
+}
 
 async function flush(): Promise<void> {
   flushing = true;
   try {
     while (queue.length) {
       const slice = SAVE_SLICE_MS();
+      await commitGap();
       if (slice > 0) await breathe();
       const batch = queue.splice(0, BATCH);
       if (!retiredChecked) {
@@ -1656,8 +1727,18 @@ async function flush(): Promise<void> {
         for (const j of batch) j.reject(e);
         continue;
       }
-      // The committed state is never changed in place and only this loop replaces it, so it can be copied over several turns.
-      const fresh = () => timed("state.clone", () => cloneSliced(committed, slice));
+      const cow = cowOn();
+      // A draft that copies what changes (cow), else a whole copy. The committed state is never changed in place and only
+      // this loop replaces it, so it can be copied over several turns.
+      type Run = { root: State; finish: () => State; settle: <V>(v: V) => V; touched: () => ReadonlySet<string> | null };
+      const fresh = async (): Promise<Run> => {
+        if (cow) {
+          const d = timed("state.clone", () => draftOf(committed));
+          return { root: d.root, finish: d.finish, settle: d.settle, touched: d.touched };
+        }
+        const c = await timed("state.clone", () => cloneSliced(committed, slice));
+        return { root: c, finish: () => c, settle: (v) => v, touched: () => null };
+      };
       /** Run jobs on a fresh draft; a job that throws is rejected and the rest re-run without it. */
       const replay = async (jobs: Job[]) => {
         for (;;) {
@@ -1666,33 +1747,33 @@ async function flush(): Promise<void> {
           let failed = -1;
           for (let i = 0; i < jobs.length; i++) {
             try {
-              outs.push(jobs[i].fn(d, seed));
+              outs.push(jobs[i].fn(d.root, seed));
             } catch (e) {
               jobs[i].reject(e);
               failed = i;
               break;
             }
           }
-          if (failed < 0) return { draft: d, done: jobs.map((job, i) => ({ job, out: outs[i] })) };
+          if (failed < 0) return { run: d, done: jobs.map((job, i) => ({ job, out: outs[i] })) };
           jobs = jobs.filter((_, i) => i !== failed);
         }
       };
-      let draft: State;
+      let run: Run;
       let done: { job: Job; out: unknown }[] = [];
       try {
-        draft = await fresh();
+        run = await fresh();
         // A change that threw may have written part of itself into the draft (bonuses held at the
         // cap are paid before the action is checked). The draft is rebuilt without it, but only
-        // when something still depends on it: the next change in the batch, or the write.
+        // when something still depends on it: the next change in the batch, or the commit.
         let spoiled = false;
         const rebuild = async () => {
-          ({ draft, done } = await replay(done.map((d) => d.job)));
+          ({ run, done } = await replay(done.map((d) => d.job)));
           spoiled = false;
         };
         for (const job of batch) {
           if (spoiled) await rebuild();
           try {
-            done.push({ job, out: timed("state.change", () => job.fn(draft, seed)) });
+            done.push({ job, out: timed("state.change", () => job.fn(run.root, seed)) });
           } catch (e) {
             job.reject(e);
             spoiled = true;
@@ -1704,39 +1785,48 @@ async function flush(): Promise<void> {
           continue;
         }
         if (spoiled) await rebuild();
-        if (!dirReady) {
-          await fs.mkdir(DATA_DIR, { recursive: true });
-          dirReady = true;
-        }
-        // The draft is this save's alone until it is committed, so its JSON can be made over several turns too.
-        const json = await timed("state.json", () => stringifySliced(draft, slice));
-        sized("state", json.length);
-        const tmp = STATE_PATH + ".tmp";
-        // On the disk before the rename, so a host crash leaves the old file or the new one, never a cut one.
-        await timed("state.disk", async () => {
-          const fh = await fs.open(tmp, "w");
-          try {
-            await fh.writeFile(json, "utf8");
-            await fh.sync();
-          } finally {
-            await fh.close();
-          }
-          await fs.rename(tmp, STATE_PATH);
-        });
-        serve(draft);
-        taken = null;
-        commits++;
-        stateVersions.set(draft, commits);
-        warmShared();
-        await timed("state.snapshot", () => snapshot(DATA_DIR, json));
       } catch (e) {
         taken = null;
-        dirReady = false;
-        // Every change of the batch that has no answer yet gets this one (one already refused keeps its own).
         for (const j of batch) j.reject(e);
         continue;
       }
-      for (const d of done) d.job.resolve(d.out);
+      const next = run.finish();
+      const outs = done.map((d) => run.settle(d.out));
+      taken = null;
+      // Nothing changed (every change only read, or wrote what was there): the state served stays the one it was.
+      if (next !== committed) {
+        const touched = run.touched();
+        serve(next);
+        carryGraph(seed, committed, next, touched);
+        commits++;
+        lastCommitAt = Date.now();
+        stateVersions.set(next, commits);
+        touchedBy.set(commits, touched);
+        touchedBy.delete(commits - 64);
+        noteFresh(committed, next, touched, commits);
+        unsaved += done.length;
+        warmShared();
+        persist();
+        // Quiet (no table or heavy read waiting): the change is on the disk before its caller hears back, as every save
+        // used to be. Under load the next batch is not held up: this batch's callers hear back once the change is on
+        // the disk or after DURABLE_WAIT_MS, whichever is first (persist is already writing it), so an answered change
+        // is at most about one write of the state from the disk. A failed write is tried again either way.
+        // Money (a plan, a payment, credits bought: moneyTouched) is answered only once it is on the disk, quiet or
+        // not, with no cap: a crash never loses a paid change, and a failed write fails the request (Stripe sends again).
+        if (moneyTouched(committed, next, touched)) {
+          const answer = () => done.forEach((d, i) => d.job.resolve(outs[i]));
+          const refuse = (e: unknown) => done.forEach((d) => d.job.reject(e));
+          void saved().then(answer, refuse);
+          continue;
+        }
+        if (viewLoad() + heavyLoad() === 0) await saved().catch(() => {});
+        else {
+          const answer = () => done.forEach((d, i) => d.job.resolve(outs[i]));
+          void onDiskOrAfter(DURABLE_WAIT_MS).then(answer, answer);
+          continue;
+        }
+      }
+      done.forEach((d, i) => d.job.resolve(outs[i]));
     }
   } finally {
     flushing = false;
@@ -1744,41 +1834,274 @@ async function flush(): Promise<void> {
   }
 }
 
+/* ---------- the state on the disk ---------- */
+
+/** Credits a member paid for (lib/billing: a paid month's credits, a top-up bought). */
+const MONEY_REASONS = new Set(["plan", "topup"]);
+/**
+ * A commit that changed money: the billing part (plans, payments, packs, ends), or a ledger line of credits bought.
+ * A commit whose parts are not known counts as money. Its callers hear back only once it is on the disk (flush).
+ */
+export function moneyTouched(a: State, b: State, touched: ReadonlySet<string> | null): boolean {
+  if (!touched) return true;
+  if (touched.has("billing") && a.billing !== b.billing) return true;
+  if (!touched.has("ledger") || a.ledger === b.ledger) return false;
+  const xs = a.ledger ?? [];
+  const ys = b.ledger ?? [];
+  for (let i = 0; i < ys.length; i++) if (xs[i] !== ys[i] && MONEY_REASONS.has(ys[i].reason)) return true;
+  return false;
+}
+
+/**
+ * Under load, how long a change's caller waits at most for it to reach the disk before hearing back (flush). The worst
+ * loss on a crash is then the changes answered in the last (one write of the state minus this), when a write takes
+ * longer than this; none when a write is quicker. Never money (moneyTouched): that always waits for the disk.
+ */
+const DURABLE_WAIT_MS = 1000;
+/** Resolves once the state served now is on the disk, or after `ms`, whichever is first. */
+function onDiskOrAfter(ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([saved().catch(() => {}), new Promise<void>((r) => (timer = setTimeout(r, ms)))]).finally(() => clearTimeout(timer));
+}
+
+/** The state last written to the disk (the one loaded, at first), and the changes committed since. */
+let persisted: State | null = null;
+let unsaved = 0;
+let persisting: Promise<void> | null = null;
+let persistWaiters: { s: State; resolve: () => void; reject: (e: unknown) => void }[] = [];
+/** A write that failed is tried again after this, doubling to PERSIST_RETRY_MAX_MS while it keeps failing. */
+const PERSIST_RETRY_MS = 500;
+const PERSIST_RETRY_MAX_MS = 30_000;
+/** The JSON is made from nothing kept at least this often (anything changed in place since still reaches the file). */
+const PERSIST_FULL_MS = 60_000;
+let persistFullAt = 0;
+let persistFailedAt = 0;
+/** The JSON of each part and large collection's entry of the state, kept by the object (a committed object never changes). */
+let jsonKept = new WeakMap<object, string>();
+
+/** Write the state served now, after whatever write is under way (the latest state wins: no state is written twice). */
+function persist(): void {
+  if (persisting) return;
+  persisting = (async () => {
+    let wait = PERSIST_RETRY_MS;
+    while (stateCache && stateCache !== persisted) {
+      const s = stateCache;
+      const n = unsaved;
+      // Changes a few milliseconds apart go out in one write.
+      await breathe();
+      if (stateCache !== s) continue;
+      try {
+        if (!dirReady) {
+          await fs.mkdir(DATA_DIR, { recursive: true });
+          dirReady = true;
+        }
+        const pieces = await timed("state.json", () => persistJson(s, SAVE_SLICE_MS()));
+        sized("state", pieces.reduce((n, p) => n + p.length, 0));
+        const tmp = STATE_PATH + ".tmp";
+        // On the disk before the rename, so a host crash leaves the old file or the new one, never a cut one. Written
+        // a megabyte at a time with a breath between (writeFile of the whole text turned all of it into bytes in one go
+        // on the server's thread, and held a second copy of it as a Buffer: 2026-12-14).
+        await timed("state.disk", async () => {
+          const fh = await fs.open(tmp, "w");
+          try {
+            for (const chunk of chunksOf(pieces, WRITE_CHUNK)) {
+              await fh.write(Buffer.from(chunk, "utf8"));
+              await breathe();
+            }
+            await fh.sync();
+          } finally {
+            await fh.close();
+          }
+          await fs.rename(tmp, STATE_PATH);
+        });
+        persisted = s;
+        unsaved = Math.max(0, unsaved - n);
+        wait = PERSIST_RETRY_MS;
+        const ready = persistWaiters.filter((w) => w.s === s || !servedStates.has(w.s) || stateVersions.get(w.s)! <= stateVersions.get(s)!);
+        persistWaiters = persistWaiters.filter((w) => !ready.includes(w));
+        for (const w of ready) w.resolve();
+        await timed("state.snapshot", () => snapshot(DATA_DIR, () => pieces.join("")));
+      } catch (e) {
+        dirReady = false;
+        if (Date.now() - persistFailedAt > 60_000) {
+          persistFailedAt = Date.now();
+          console.error(`state: a write to the disk failed (${errCode(e)}); trying again`);
+        }
+        // Whoever waits for this state on the disk hears of it; the state stays served and is written on the next try.
+        const failing = persistWaiters;
+        persistWaiters = [];
+        for (const w of failing) w.reject(e);
+        await new Promise((r) => setTimeout(r, wait).unref?.());
+        wait = Math.min(PERSIST_RETRY_MAX_MS, wait * 2);
+      }
+    }
+  })().finally(() => {
+    persisting = null;
+    if (stateCache && stateCache !== persisted) persist();
+  });
+}
+
+/** Resolves once the state served now is on the disk (at once when it is). Rejects when that write fails. */
+export function saved(): Promise<void> {
+  const s = stateCache;
+  if (!s || s === persisted) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    persistWaiters.push({ s, resolve, reject });
+    persist();
+  });
+}
+
+/**
+ * The state's JSON, the very text JSON.stringify gives, made from the kept JSON of each part (and of each entry of a
+ * large collection) whose object is the same as at the write before. A change copies only what it changes
+ * (lib/cow.ts), so everything else is the same object and is not written out again. A slice of 0 or less, and every
+ * PERSIST_FULL_MS, makes it from nothing kept.
+ */
+async function persistJson(s: State, slice: number): Promise<string[]> {
+  if (!(slice > 0)) return [JSON.stringify(s)];
+  const nowMs = Date.now();
+  if (nowMs - persistFullAt > PERSIST_FULL_MS) {
+    persistFullAt = nowMs;
+    jsonKept = new WeakMap();
+  }
+  const kept = jsonKept;
+  let t = performance.now();
+  const rest = async () => {
+    if (performance.now() - t >= slice) {
+      await breathe();
+      t = performance.now();
+    }
+  };
+  /** One value's JSON (undefined: none, as JSON.stringify leaves a key out). */
+  const one = (v: unknown): string | undefined => {
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    const hit = kept.get(v);
+    if (hit !== undefined) return hit;
+    const j = JSON.stringify(v);
+    if (j !== undefined) kept.set(v, j);
+    return j;
+  };
+  const plainObj = (v: object) => {
+    const p = Object.getPrototypeOf(v);
+    return p === Object.prototype || p === null;
+  };
+  /** A part of the state: kept whole, else made from its entries' kept JSON when it is a large collection. */
+  const part = async (v: unknown): Promise<string | undefined> => {
+    if (v === null || typeof v !== "object") return JSON.stringify(v);
+    const hit = kept.get(v);
+    if (hit !== undefined) return hit;
+    let j: string | undefined;
+    if (Array.isArray(v) && v.length >= 64 && typeof (v as { toJSON?: unknown }).toJSON !== "function") {
+      const out = new Array<string>(v.length);
+      for (let i = 0; i < v.length; i++) {
+        out[i] = one(v[i]) ?? "null";
+        if ((i & 255) === 255) await rest();
+      }
+      j = `[${out.join(",")}]`;
+    } else if (!Array.isArray(v) && plainObj(v) && typeof (v as { toJSON?: unknown }).toJSON !== "function") {
+      const keys = Object.keys(v);
+      if (keys.length < 64) j = JSON.stringify(v);
+      else {
+        const out: string[] = [];
+        for (let i = 0; i < keys.length; i++) {
+          const c = one((v as Record<string, unknown>)[keys[i]]);
+          if (c !== undefined) out.push(`${JSON.stringify(keys[i])}:${c}`);
+          if ((i & 255) === 255) await rest();
+        }
+        j = `{${out.join(",")}}`;
+      }
+    } else j = JSON.stringify(v);
+    if (j !== undefined) kept.set(v, j);
+    await rest();
+    return j;
+  };
+  // The pieces of the text in order (joined, they are the whole JSON): never one string of the whole state.
+  const out: string[] = ["{"];
+  for (const k of Object.keys(s)) {
+    const j = await part((s as unknown as Record<string, unknown>)[k]);
+    if (j !== undefined) out.push(`${out.length > 1 ? "," : ""}${JSON.stringify(k)}:`, j);
+  }
+  out.push("}");
+  return out;
+}
+
+/** The size of each write of the state file, in characters (about a megabyte). */
+const WRITE_CHUNK = 1 << 20;
+/**
+ * Pieces of text regrouped into strings of about `size` characters (a long piece is cut, never inside a surrogate
+ * pair, so each one turns into bytes on its own), in order.
+ */
+export function* chunksOf(pieces: string[], size: number): Generator<string> {
+  let buf: string[] = [];
+  let n = 0;
+  for (const p of pieces) {
+    let at = 0;
+    while (p.length - at > 0) {
+      let take = Math.min(size - n, p.length - at);
+      const end = at + take;
+      if (end < p.length) {
+        const c = p.charCodeAt(end - 1);
+        if (c >= 0xd800 && c <= 0xdbff) take--;
+      }
+      if (take <= 0) {
+        // Only a high surrogate would fit: this chunk ends here, and the pair starts the next one.
+        yield buf.join("");
+        buf = [];
+        n = 0;
+        continue;
+      }
+      buf.push(at === 0 && take === p.length ? p : p.slice(at, at + take));
+      n += take;
+      at += take;
+      if (n >= size) {
+        yield buf.join("");
+        buf = [];
+        n = 0;
+      }
+    }
+  }
+  if (n > 0) yield buf.join("");
+}
+
 /**
  * When the process ends (SIGTERM from a deploy, where Next finishes the open requests and then exits; or any other
- * exit), every change still waiting is saved before it goes: the ones in the queue and the ones a save had taken but
- * not yet committed. Nothing can be awaited at that point, so this one save is done in one piece: the changes run on
- * a copy of the committed state, and the result is written, synced and renamed over the state file under a temporary
- * name of its own (a write still under way has the usual one). A change that throws is left out, as in any save.
- * With nothing waiting, nothing is written.
+ * exit), every change not on the disk yet is saved before it goes: the state served (when its write had not finished)
+ * and the changes in the queue and the ones a save had taken but not yet committed. Nothing can be awaited at that
+ * point, so this one save is done in one piece: the changes run on a copy of the committed state, and the result is
+ * written, synced and renamed over the state file under a temporary name of its own (a write still under way has the
+ * usual one). A change that throws is left out, as in any save. With nothing waiting, nothing is written.
  */
 function flushAtExit(): void {
   let jobs = [...(taken ?? []), ...queue];
   taken = null;
   queue.length = 0;
-  if (!jobs.length) return;
   const committed = stateCache;
+  const behind = !!committed && committed !== persisted ? unsaved : 0;
+  if (!jobs.length && !behind) return;
   const seed = seedCache?.seed;
-  if (!committed || !seed) {
+  if (!committed || (jobs.length && !seed)) {
     console.error(`state: ${jobs.length} waiting change${jobs.length === 1 ? "" : "s"} could not be saved at exit (the state was not loaded)`);
     return;
   }
+  const count = (n: number) => `${n} waiting change${n === 1 ? "" : "s"}`;
   try {
-    let draft: State;
-    for (;;) {
-      draft = structuredClone(committed);
-      let failed = -1;
-      for (let i = 0; i < jobs.length && failed < 0; i++) {
-        try {
-          jobs[i].fn(draft, seed);
-        } catch {
-          failed = i;
+    let draft: State = committed;
+    if (jobs.length) {
+      for (;;) {
+        draft = structuredClone(committed);
+        let failed = -1;
+        for (let i = 0; i < jobs.length && failed < 0; i++) {
+          try {
+            jobs[i].fn(draft, seed!);
+          } catch {
+            failed = i;
+          }
         }
+        if (failed < 0) break;
+        jobs = jobs.filter((_, i) => i !== failed);
       }
-      if (failed < 0) break;
-      jobs = jobs.filter((_, i) => i !== failed);
     }
-    if (!jobs.length) return;
+    if (!jobs.length && !behind) return;
     const tmp = STATE_PATH + ".exit.tmp";
     const fd = openSync(tmp, "w");
     try {
@@ -1788,9 +2111,10 @@ function flushAtExit(): void {
       closeSync(fd);
     }
     renameSync(tmp, STATE_PATH);
-    console.log(`state: ${jobs.length} waiting change${jobs.length === 1 ? "" : "s"} saved at exit`);
+    persisted = committed;
+    console.log(`state: ${count(jobs.length + behind)} saved at exit`);
   } catch (e) {
-    console.error(`state: ${jobs.length} waiting change${jobs.length === 1 ? "" : "s"} could not be saved at exit (${errCode(e)})`);
+    console.error(`state: ${count(jobs.length + behind)} could not be saved at exit (${errCode(e)})`);
   }
 }
 {
@@ -1900,6 +2224,8 @@ function graph(seed: Seed, s: State): Graph {
   return r.value;
 }
 function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
+  // A draft a change is making (mutate): read as it is now, with no draft made for each record read (lib/cow.ts readOf).
+  s = readOf(s);
   let step = 0;
   const g: Graph = { companies: new Map(), engagements: new Map(), contacts: new Map() };
   // A firm in the seed (an admin added its name after the seed was built) is left out, unless a member holds a seat there.
@@ -2059,7 +2385,8 @@ interface PersonIdx {
   groupOf: Map<string, number>;
   byRid: Map<string, number>;
 }
-const personIdxs = new WeakMap<Graph, PersonIdx>();
+/** By graph, then by state: a graph is kept across a change it doesn't read (carryGraph), and the index reads more than the graph does. */
+const personIdxs = new WeakMap<Graph, WeakMap<State, PersonIdx>>();
 /** A record's public id: an HMAC of the member's id, or of its first seat's id. Never the person key. */
 const recordIds = new Map<string, string>();
 const recordId = (member: string | null, seats: string[]) => {
@@ -2073,7 +2400,7 @@ const recordId = (member: string | null, seats: string[]) => {
   return id;
 };
 function personIndex(g: Graph, s: State): PersonIdx {
-  const hit = personIdxs.get(g);
+  const hit = personIdxs.get(g)?.get(s);
   if (hit) return hit;
   const seed = graphSeeds.get(g)!;
   const idx = memberIndex(seed, s);
@@ -2098,7 +2425,9 @@ function personIndex(g: Graph, s: State): PersonIdx {
     out.byRid.set(rid, out.groups.length);
     out.groups.push({ seats, member, rid });
   }
-  personIdxs.set(g, out);
+  let byState = personIdxs.get(g);
+  if (!byState) personIdxs.set(g, (byState = new WeakMap()));
+  byState.set(s, out);
   return out;
 }
 /** The fractional a seat belongs to, read from the graph its node was built in. */
@@ -2346,7 +2675,7 @@ const claimsToday = (s: State, memberId: string, nowMs: number) =>
  */
 function refundPaid(s: State, k: string, now: string, why?: LedgerEntry["why"]): number {
   const net = new Map<string, number>();
-  for (const l of s.ledger) {
+  for (const l of peek(s.ledger)) {
     if (l.ref !== k || (l.reason !== "unlock" && l.reason !== "refund")) continue;
     net.set(l.memberId, (net.get(l.memberId) ?? 0) - l.delta);
   }
@@ -2411,6 +2740,186 @@ function viewGraph(seed: Seed, s: State): Graph {
   viewGraphs.set(s, { seed, g });
   return g;
 }
+/**
+ * The top-level parts of the state the graph reads (graphSteps, and what it calls), with a margin: scripts/test-viewparts.mts
+ * checks that a graph built on its state reads nothing else.
+ */
+const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed"]);
+/** Parts a change may touch and keep the graph: credits, unlocks, confirmations, follows and the rest no graph reads. */
+let graphBlind: Set<string> | null = null;
+const graphBlindSet = () =>
+  (graphBlind ??= new Set(
+    [...NOBODY_BLIND, "unlocks", "verifications", "confirms", "follows", "ledger", "held", "referralPaid", "reportLog", "signals", "seen", "ips", "radar", "lockedViews"].filter((k) => !GRAPH_READS.has(k)),
+  ));
+/**
+ * A change that touched only parts no graph reads (a follow, an unlock, a confirmation, credits) keeps the graph of the
+ * state before it for the new one, instead of every reader building it again (about half a second on the test table,
+ * for each change). Only top-level parts the draft saw written count (lib/cow.ts touched); without that, nothing is kept.
+ */
+let graphsCarried = 0;
+function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null): void {
+  if (!touched || !touched.size) return;
+  const blind = graphBlindSet();
+  for (const k of touched) if (!blind.has(k)) return;
+  const hit = viewGraphs.get(a);
+  if (!hit || hit.seed !== seed) return;
+  viewGraphs.set(b, hit);
+  graphsCarried++;
+}
+/*
+ * What gates privacy or money (lib/fresh.ts, owner's delegate 2026-12-13): a change to any of these is never served late.
+ * A member's table, Warm paths and way in may be up to STALE_MS behind another member's change, except when the change
+ * reaches one of these for them: then nothing worked out before it is served to them again.
+ *
+ *  - FRESH_QUIET: parts that gate neither (follows, people added, sign-in times, a member's own drafts and pipeline...).
+ *    A change to them may be late for other members (their own changes are never late: lib/readShare.ts lastWrite).
+ *  - FRESH_APPEND: companies, seats, people and private rates members add: one added may be late, one taken away or changed may not.
+ *  - FRESH_BY_KEY: parts keyed by member id (a plan's trial opens, opened-by-name, blocks, a member's files and network):
+ *    the members whose entry changed (and, for blocks, whom they block or unblock).
+ *  - FRESH_BY_ROW: lists of rows naming a member (credits, credits held, reports): the members of the rows that changed.
+ *  - unlocks: the members added to or taken off an unlock. billing: the members whose plan, payments or end changed.
+ *  - conversations: both members of a conversation that changed (a block lives there too).
+ *  - values: a company's place (hq, country, region, location) or a seat holder (operator: their name, their place,
+ *    name hiding), or who may see a fact (a report, a review, a removal: its status or reporters): everyone. Any other
+ *    new or edited fact may be late.
+ *  - a scan's run (scan): everyone. It runs a few times a day, and members and admins read what it opened next.
+ *  - anything else, and any part not named here (profiles: opt-outs and hidden names; names, closures, grow, flags, close,
+ *    forgets, namesHidden, ownEmails, firm review...): everyone.
+ * scripts/test-fresh.mts checks each of these forces at once, and the quiet ones may be late.
+ */
+const FRESH_QUIET = new Set([
+  "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays",
+  "pipeline", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
+  "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
+  "memberSignatures", "evidence", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
+  "leadersDaily", "ownSitesJob", "starterJob", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
+  "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "leaderReports", "seatInvites",
+  "starterPeople", "starterSeats", "companyMerges",
+]);
+/** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
+const FRESH_APPEND = new Set(["companies", "engagements", "contacts", "benchRates"]);
+const FRESH_BY_KEY = new Set(["planOpens", "finds", "found", "blocks", "network", "paths"]);
+const FRESH_BY_ROW = new Set(["ledger", "held", "reportLog", "roleClaims", "seatClaims", "pendingSeats"]);
+const FRESH_VALUE_FIELDS = new Set(["hq", "country", "region", "location", "operator"]);
+let freshForced = 0;
+/** The members a commit from `a` to `b` reached in what gates privacy or money; "all" for everyone; none: an empty set. */
+export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null): Set<string> | "all" {
+  if (!touched) return "all";
+  const out = new Set<string>();
+  const A = a as unknown as Record<string, unknown>;
+  const B = b as unknown as Record<string, unknown>;
+  const keyed = (x: unknown, y: unknown, also?: (k: string, u: unknown, v: unknown) => void) => {
+    const xa = (x ?? {}) as Record<string, unknown>;
+    const ya = (y ?? {}) as Record<string, unknown>;
+    for (const k in ya) if (xa[k] !== ya[k]) out.add(k), also?.(k, xa[k], ya[k]);
+    for (const k in xa) if (!(k in ya)) out.add(k), also?.(k, xa[k], undefined);
+  };
+  const rows = (x: unknown, y: unknown, who: (r: Record<string, unknown>) => unknown) => {
+    const xs = (Array.isArray(x) ? x : []) as Record<string, unknown>[];
+    const ys = (Array.isArray(y) ? y : []) as Record<string, unknown>[];
+    const n = Math.max(xs.length, ys.length);
+    for (let i = 0; i < n; i++) {
+      if (xs[i] === ys[i]) continue;
+      for (const r of [xs[i], ys[i]]) {
+        const m = r ? who(r) : null;
+        if (typeof m === "string") out.add(m);
+        else if (r) return false;
+      }
+    }
+    return true;
+  };
+  for (const k of touched) {
+    if (FRESH_QUIET.has(k)) continue;
+    const x = A[k];
+    const y = B[k];
+    if (x === y) continue;
+    if (FRESH_APPEND.has(k)) {
+      const xs = (Array.isArray(x) ? x : []) as unknown[];
+      const ys = (Array.isArray(y) ? y : []) as unknown[];
+      if (ys.length < xs.length) return "all";
+      for (let i = 0; i < xs.length; i++) if (xs[i] !== ys[i]) return "all";
+      continue;
+    }
+    if (FRESH_BY_KEY.has(k)) {
+      keyed(x, y, k === "blocks" ? (_m, u, v) => { for (const o of [...((u as string[]) ?? []), ...((v as string[]) ?? [])]) out.add(o); } : undefined);
+      continue;
+    }
+    if (FRESH_BY_ROW.has(k)) {
+      if (!rows(x, y, (r) => r.memberId)) return "all";
+      continue;
+    }
+    if (k === "unlocks") {
+      keyed(x, y);
+      // keyed added the unlock keys: they name no member. The members on each changed unlock, either side.
+      const xa = (x ?? {}) as Record<string, string[]>;
+      const ya = (y ?? {}) as Record<string, string[]>;
+      for (const key of [...out]) {
+        out.delete(key);
+        const before = new Set(xa[key] ?? []);
+        const after = new Set(ya[key] ?? []);
+        for (const m of after) if (!before.has(m)) out.add(m);
+        for (const m of before) if (!after.has(m)) out.add(m);
+      }
+      continue;
+    }
+    if (k === "billing") {
+      const xb = (x ?? {}) as Partial<BillingState>;
+      const yb = (y ?? {}) as Partial<BillingState>;
+      keyed(xb.members, yb.members);
+      for (const part of ["payments", "aiPacks", "ended"] as const) if (xb[part] !== yb[part] && !rows(xb[part], yb[part], (r) => r.memberId)) return "all";
+      continue;
+    }
+    if (k === "conversations") {
+      if (!rows(x, y, (r) => r.a)) return "all";
+      rows(x, y, (r) => r.b);
+      continue;
+    }
+    if (k === "values") {
+      const xa = (x ?? {}) as Record<string, unknown>;
+      const ya = (y ?? {}) as Record<string, unknown>;
+      for (const key in ya) {
+        if (xa[key] === ya[key]) continue;
+        if (FRESH_VALUE_FIELDS.has(key.slice(key.lastIndexOf(".") + 1))) return "all";
+        // A report, a review or a removal (who may see the fact) reaches everyone at once; a new or edited fact may be late.
+        const u = xa[key] as FieldValue | undefined;
+        const v = ya[key] as FieldValue | undefined;
+        if (u && (u.status !== v?.status || u.reporters?.length !== v?.reporters?.length || u.reportedBy !== v?.reportedBy)) return "all";
+        if (!u && v && v.status && v.status !== "live") return "all";
+      }
+      // A fact taken away: everyone.
+      for (const key in xa) if (!(key in ya)) return "all";
+      continue;
+    }
+    return "all";
+  }
+  return out;
+}
+/** The commit `b` (version `v`) was served: the members it reached in privacy or money read nothing older again. */
+function noteFresh(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
+  noteCommit(v);
+  const who = forcedBy(a, b, touched);
+  if (who === "all" || who.size) {
+    freshForced++;
+    forceFresh(who, v);
+  }
+}
+/** For the checks: how many commits forced members' answers fresh. */
+export const freshForcedCount = () => freshForced;
+
+/** For the checks: the top-level parts read while a graph is built from the state now, and how many graphs were kept across a change. */
+export async function graphReads(): Promise<{ read: string[]; known: string[]; carried: number }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const read = new Set<string>();
+  const spy = new Proxy(s, {
+    get: (t, k, r) => (typeof k === "string" && read.add(k), Reflect.get(t, k, r)),
+    has: (t, k) => (typeof k === "string" && read.add(k), Reflect.has(t, k)),
+    ownKeys: (t) => (read.add("*"), Reflect.ownKeys(t)),
+  });
+  personIndex(graph(seed, spy), spy);
+  return { read: [...read].sort(), known: [...GRAPH_READS].sort(), carried: graphsCarried };
+}
+
 /** Public id of every company, seat and person in a graph -> the internal id of its company. */
 const companyByPub = new WeakMap<Graph, Map<string, string>>();
 /**
@@ -2668,13 +3177,14 @@ const FIELD_KEYS = new Set(ALL_FIELDS.map((x) => x.f.key));
 
 export function balance(s: State, memberId: string): number {
   let b = STARTER_CREDITS;
-  for (const e of s.ledger) if (e.memberId === memberId) b += e.delta;
+  // peek: inside a change, every line read through the draft would be a draft of its own (lib/cow.ts). Read only.
+  for (const e of peek(s.ledger)) if (e.memberId === memberId) b += e.delta;
   return b;
 }
 
 /** Credits earned in the rolling 24 hours before `nowMs`, and when earning reopens if at the cap. */
 function earning(s: State, memberId: string, nowMs: number): { earned: number; resetsAt: string | null } {
-  const recent = s.ledger
+  const recent = peek(s.ledger)
     .filter((l) => l.memberId === memberId && l.delta > 0 && EARNING.has(l.reason) && !l.undone && nowMs - Date.parse(l.at) < DAY)
     .sort((a, b) => a.at.localeCompare(b.at));
   const earned = recent.reduce((n, l) => n + l.delta, 0);
@@ -2720,7 +3230,7 @@ function releaseHeld(s: State, memberId: string, now: string): void {
 
 /** Pay a fact's credit onto the 0 row it earned at first (dated now, so it counts in today's 25). */
 function payFillRow(s: State, memberId: string, ref: string, delta: number, now: string, reason: "fill" | "verify" = "fill"): void {
-  const i = s.ledger.findIndex((l) => l.memberId === memberId && l.reason === reason && l.ref === ref && l.delta === 0 && !l.undone);
+  const i = peek(s.ledger).findIndex((l) => l.memberId === memberId && l.reason === reason && l.ref === ref && l.delta === 0 && !l.undone);
   if (i < 0) {
     s.ledger.push({ memberId, delta, reason, ref, at: now });
     return;
@@ -2752,7 +3262,7 @@ function waitCosFor(s: State, memberId: string): string[] {
 
 function pendingFor(s: State, memberId: string): number {
   let n = 0;
-  for (const l of s.ledger)
+  for (const l of peek(s.ledger))
     if (l.memberId === memberId && l.why === "pending" && !l.undone && s.values[l.ref]?.status === "live" && (l.reason === "fill" ? s.values[l.ref].by === memberId : l.reason === "verify" && (s.verifications[l.ref] ?? []).includes(memberId))) n++;
   return n;
 }
@@ -2806,7 +3316,7 @@ function inviteesPaid(s: State, inviter: string, nowMs: number): number {
     if (!ref.endsWith(".referral") || invitee === ownReferrer) return;
     firstPaid.set(invitee, Math.min(firstPaid.get(invitee) ?? Infinity, Date.parse(at)));
   };
-  for (const l of s.ledger) if (l.memberId === inviter && l.reason === "referral" && l.delta > 0) note(l.ref, l.at);
+  for (const l of peek(s.ledger)) if (l.memberId === inviter && l.reason === "referral" && l.delta > 0) note(l.ref, l.at);
   for (const h of s.held) if (h.memberId === inviter && h.reason === "referral") note(h.ref, h.at);
   return [...firstPaid.values()].filter((t) => nowMs - t < 30 * DAY).length;
 }
@@ -3011,7 +3521,7 @@ const refRecord = (ref: string) => ref.slice(0, Math.max(0, ref.lastIndexOf(".")
 
 /** A member's fills on records in the rolling 24 hours before `nowMs` (benchmark-only rates are not on a record). */
 const fillsToday = (s: State, memberId: string, nowMs: number) =>
-  s.ledger.filter((l) => l.memberId === memberId && l.reason === "fill" && !l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY);
+  peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "fill" && !l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY);
 
 /** Company pick-list answers a member saved, and was paid for, in the rolling 24 hours before `nowMs`, leaving out companies `exempt` names. */
 function sellToday(s: State, memberId: string, nowMs: number, exempt: (companyId: string) => boolean = () => false): { saved: number; earned: number } {
@@ -3041,7 +3551,7 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
   // Counted in credits: a company (COMPANY_PRICE) counts as that many unlocks, so day one's limit stays the starter credits.
   // The free company of the day counts the same as a paid one. A company opened free from Crystal Ball doesn't count (the member's own Crystal Ball bounds those),
   // and nor do the trial's opens (TRIAL_OPENS_DAILY bounds those), or the free opens Pro had before it opened everything.
-  for (const l of s.ledger)
+  for (const l of peek(s.ledger))
     if (l.memberId === memberId && l.reason === "unlock" && nowMs - Date.parse(l.at) < DAY && !CRYSTAL_WHY.has(l.why ?? "") && l.why !== "plan" && !(l.why === "free" && planOpenAt(s, memberId, l.at)))
       used += l.why === "free" ? COMPANY_PRICE : Math.max(1, -l.delta);
   const joinedAt = s.members.find((m) => m.id === memberId)?.at;
@@ -3072,7 +3582,7 @@ function freeCompaniesLeft(s: State, memberId: string, nowMs: number): number {
   if (process.env.RN_SCAN_TEST === "1" && process.env.RN_FREE_COMPANY === "off") return 0;
   if (gated(planRec(s, memberId), nowMs)) return 0;
   const today = new Date(nowMs).toISOString().slice(0, 10);
-  const used = s.ledger.filter((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "free" && l.at.slice(0, 10) === today).length;
+  const used = peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "free" && l.at.slice(0, 10) === today).length;
   return Math.max(0, 1 - used);
 }
 /** For Health: companies the trial opened today (UTC), and members who used all of today's. Counts only. */
@@ -3165,8 +3675,8 @@ function movePlanOpens(s: State, seed: Seed | null): number {
   for (const e of seed?.engagements ?? []) coOfEng.set(e.id, e.companyId);
   for (const e of s.engagements) coOfEng.set(e.id, e.companyId);
   const paidRefs = new Set<string>();
-  for (const l of s.ledger) if (l.reason === "unlock" && l.delta < 0) paidRefs.add(`${l.memberId}|${l.ref}`);
-  for (const l of s.ledger) {
+  for (const l of peek(s.ledger)) if (l.reason === "unlock" && l.delta < 0) paidRefs.add(`${l.memberId}|${l.ref}`);
+  for (const l of peek(s.ledger)) {
     if (l.reason !== "unlock" || (l.why !== "free" && l.why !== "crystal") || !l.ref.endsWith(".identity")) continue;
     if (!planOpenAt(s, l.memberId, l.at)) continue;
     const companyId = l.ref.slice(0, -".identity".length);
@@ -3255,7 +3765,7 @@ function crystalOf(s: State, memberId: string, nowMs: number): "all" | "one" | "
   if (hasPro(rec, nowMs)) return "all";
   if (!gated(rec, nowMs)) return null;
   const today = new Date(nowMs).toISOString().slice(0, 10);
-  return s.ledger.some((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "crystalFull" && l.at.slice(0, 10) === today) ? "used" : "one";
+  return peek(s.ledger).some((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "crystalFull" && l.at.slice(0, 10) === today) ? "used" : "one";
 }
 /** The credit history's words for it (LedgerRow.reason). */
 export const FREE_COMPANY_LINE = "Free company of the day";
@@ -3571,6 +4081,7 @@ let memberIndexCache: { seed: Seed; s: State; idx: MemberIndex } | null = null;
 /** The index of a served state other than the latest asked for (a long build still reading the state before a save). */
 const memberIndexes = new WeakMap<State, { seed: Seed; idx: MemberIndex }>();
 function memberIndex(seed: Seed, s: State): MemberIndex {
+  s = readOf(s);
   if (memberIndexCache && memberIndexCache.seed === seed && memberIndexCache.s === s) return memberIndexCache.idx;
   if (served(s)) {
     const hit = memberIndexes.get(s);
@@ -4331,6 +4842,7 @@ function seedTracks(seed: Seed, s: State): (RoleTrack & { key: string })[] {
 }
 /** Every followed role by engagement id, seed roles included. */
 function buildTracks(seed: Seed, s: State): Tracks {
+  s = readOf(s);
   const t: Tracks = new Map();
   for (const [key, r] of Object.entries(s.scan.roles)) t.set(r.engagementId, { ...r, key });
   for (const r of seedTracks(seed, s)) t.set(r.engagementId, r);
@@ -4862,6 +5374,7 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   if (me && !opts.fresh) {
     await prepare(seed, s);
     const asMember = !!opts.asMember && isAdmin(me);
+    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me));
     if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember));
     return timed("table.member:all", () => memberView(seed, s, me, asMember));
   }
@@ -4911,16 +5424,45 @@ interface SharedPart {
   /** Nobody's stats (their facts count every company's known and locked facts). */
   stats: View["stats"];
 }
-type SharedEntry = { seed: Seed; s: State; at: number; day: string; p: Promise<SharedPart>; ready?: boolean };
-let shared: SharedEntry | null = null;
+type SharedEntry = { seed: Seed; s: State; at: number; day: string; p: Promise<SharedPart>; ready?: boolean; cls?: string };
+/**
+ * The kept parts of one viewer every member's table shares: Nobody's (memberView), and Open's (openView), a member on
+ * Pro or Close who has nothing to do with any company. The one in use, the last built whole, and how often each was built.
+ */
+interface PartStore {
+  viewer: Member;
+  /** The timing labels' name (lib/slow.ts): "shared" or "open". */
+  label: string;
+  cur: SharedEntry | null;
+  whole: SharedEntry | null;
+  refreshing: boolean;
+  builds: number;
+  patches: number;
+}
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-let sharedBuilds = 0;
-let sharedPatches = 0;
+const NOBODY_PARTS: PartStore = { viewer: NOBODY, label: "shared", cur: null, whole: null, refreshing: false, builds: 0, patches: 0 };
 /** For the checks: how many times the shared part was built whole, and from the one before. */
-export const sharedViewStats = () => ({ builds: sharedBuilds, patches: sharedPatches });
+export const sharedViewStats = () => ({ builds: NOBODY_PARTS.builds, patches: NOBODY_PARTS.patches });
+/**
+ * Open: a member on Pro with nothing on file, as Nobody is on Free. Every company reads the same to every member on Pro
+ * or Close who has nothing to do with it (openOwn says what does), but for the invite code in "Invite to connect"
+ * links, which openView swaps for the member's own (withCode). So the records of their tables are built once, for Open,
+ * instead of once a member (viewerPart: about a second each on the test table, for each of many members at once). It
+ * never goes out as anyone's Me, and nothing is ever saved for it.
+ */
+const OPEN_VIEWER: Member = { id: "\u0000open", name: "\u0000", email: "", title: "", token: "\u0000open" };
+/** Open's plan: Pro for ever. planRec answers it for Open alone; nothing is ever saved under its id. */
+const OPEN_PLAN: PlanRecord = { tier: "pro", proUntil: "9999-12-31T00:00:00.000Z" };
+const OPEN_PARTS: PartStore = { viewer: OPEN_VIEWER, label: "open", cur: null, whole: null, refreshing: false, builds: 0, patches: 0 };
+/** For the checks: how many times the open part was built whole, and from the one before. */
+export const openViewStats = () => ({ builds: OPEN_PARTS.builds, patches: OPEN_PARTS.patches });
+/** The open part is used (RN_OPEN_PART=0 builds each member's records alone, as viewerPart did for everyone), with billing live only. */
+const openPartsOn = () => process.env.RN_OPEN_PART !== "0" && billingLive();
 
 /** When a member's table last read the shared part: warming it after a change is worth it only while members load tables. */
 let sharedAskedAt = 0;
+/** The same for the open part (openView): a table of a member on Pro or Close. */
+let openAskedAt = 0;
 /** After a change, the shared part is built again in the background once the state has been quiet this long... */
 const WARM_AFTER_MS = 750;
 /** ...while a member's table was built in the last this long. */
@@ -4937,6 +5479,11 @@ function warmShared() {
       const [seed, s] = await Promise.all([loadSeed(), loadState()]);
       await sharedPart(seed, s);
     }).catch(() => {});
+    if (openAskedAt && Date.now() - openAskedAt <= WARM_WHILE_MS && openPartsOn())
+      void inSlot(async () => {
+        const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+        await sharedPart(seed, s, false, OPEN_PARTS);
+      }).catch(() => {});
   }, WARM_AFTER_MS);
   warmTimer.unref?.();
 }
@@ -5103,6 +5650,18 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
       for (const m of ys.slice(xs.length)) who.add(m.id);
       continue;
     }
+    if (key === "contacts") {
+      // People added (appended, nothing else about the list changed): the company each was added at. A person on a seat
+      // reaches the seat's record too: built whole.
+      const xs = (x ?? []) as State["contacts"];
+      const ys = (y ?? []) as State["contacts"];
+      if (ys.length < xs.length || xs.some((p, i) => p !== ys[i] && !sameJson(p, ys[i]))) return null;
+      for (const p of ys.slice(xs.length)) {
+        if (p.engagementId || !p.companyId) return null;
+        out.add(p.companyId);
+      }
+      continue;
+    }
     if (key === "about") {
       // A status for a company that is not on the table changes no record.
       for (const id of aboutChanges(x as AboutState | undefined, y as AboutState | undefined)) if (gb.companies.has(id) || ga.companies.has(id)) out.add(id);
@@ -5132,12 +5691,18 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
   for (const id of ia0) if (!ib0.has(id)) who.add(id);
   for (const id of ib0) if (!ia0.has(id)) who.add(id);
   // The same companies, seats and people in both, in the same order (the table's order breaks ties by it).
-  if (ga.companies.size !== gb.companies.size || ga.engagements.size !== gb.engagements.size || ga.contacts.size !== gb.contacts.size) return null;
+  if (ga.companies.size !== gb.companies.size || ga.engagements.size !== gb.engagements.size) return null;
   const ia = ga.companies.keys();
   for (const id of gb.companies.keys()) if (ia.next().value !== id) return null;
   // And each seat and person still at the company it was at.
   for (const e of gb.engagements.values()) if (ga.engagements.get(e.id)?.companyId !== e.companyId) return null;
-  for (const c of gb.contacts.values()) if (ga.contacts.get(c.id)?.companyId !== c.companyId || ga.contacts.get(c.id)?.engagementId !== c.engagementId) return null;
+  // A person new on the record only at a company built again already (a person added, above).
+  for (const c of gb.contacts.values()) {
+    const was = ga.contacts.get(c.id);
+    if (!was && !c.engagementId && out.has(c.companyId)) continue;
+    if (was?.companyId !== c.companyId || was?.engagementId !== c.engagementId) return null;
+  }
+  for (const id of ga.contacts.keys()) if (!gb.contacts.has(id)) return null;
   // sameRecords (alsoBlind) keeps whole-table passes across a change: a member joining stays a change for those.
   if (who.size && (alsoBlind || !whoseSeats(who, a, b, ga, gb, out))) return null;
   return out;
@@ -5222,29 +5787,27 @@ const NOBODY_PATCH_MAX = 400;
  * reads up to 20 s, the slowest all within one 2-second window).
  */
 export const SHARED_REFRESH_MS = 4 * 60_000;
-/** The last shared part built whole (in the background or not): a later change is patched onto it when it is newer than `shared`. */
-let sharedWhole: SharedEntry | null = null;
-let sharedRefreshing = false;
-function refreshShared(nowMs: number) {
+/** Built in the background meanwhile: refreshShared builds the part whole again before it runs out. */
+function refreshShared(nowMs: number, st: PartStore) {
   // Run out already: the table asking builds it whole itself.
-  if (sharedRefreshing || !shared || nowMs - shared.at < SHARED_REFRESH_MS || nowMs - shared.at >= SHARED_KEEP_MS) return;
-  if (sharedWhole && sharedWhole !== shared && nowMs - sharedWhole.at < SHARED_REFRESH_MS) return;
-  sharedRefreshing = true;
+  if (st.refreshing || !st.cur || nowMs - st.cur.at < SHARED_REFRESH_MS || nowMs - st.cur.at >= SHARED_KEEP_MS) return;
+  if (st.whole && st.whole !== st.cur && nowMs - st.whole.at < SHARED_REFRESH_MS) return;
+  st.refreshing = true;
   void inSlot(async () => {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     // Built whole meanwhile (a table found the old one run out): nothing to do.
-    if (sharedWhole && Date.now() - sharedWhole.at < SHARED_REFRESH_MS) return;
-    await sharedPart(seed, s, true);
+    if (st.whole && Date.now() - st.whole.at < SHARED_REFRESH_MS) return;
+    await sharedPart(seed, s, true, st);
   })
     .catch(() => {})
-    .finally(() => (sharedRefreshing = false));
+    .finally(() => (st.refreshing = false));
 }
 /**
  * Build the shared part once the server is up (the first good GET /api/health, which the host's health check and the
  * test servers ask for before anything else), so the first members' tables after a restart don't wait for it (Dec 11
  * release review: 25 members arriving at once on a fresh server, the first tables waited for the shared part before
  * anything else). Once per process, in the view queue, written in slices like any table. RN_WARM_TABLE=off leaves it
- * to the first table asked for. Never throws.
+ * to the first table asked for. Never throws. With billing live, the open part (openView) is built next.
  */
 let tablesWarmed = false;
 export function warmTables(): Promise<void> {
@@ -5254,33 +5817,53 @@ export function warmTables(): Promise<void> {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     sharedAskedAt = Date.now();
     await sharedPart(seed, s);
-  }).catch(() => {});
+  })
+    .then(() =>
+      openPartsOn()
+        ? inSlot(async () => {
+            const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+            await sharedPart(seed, s, false, OPEN_PARTS);
+          })
+        : undefined,
+    )
+    .catch(() => {});
 }
-/** The shared part for this state, built once however many members ask for it at the same time. */
-function sharedPart(seed: Seed, s: State, whole = false): Promise<SharedPart> {
+/**
+ * What the open part hangs on besides the state's records: whether billing is live and the flags (viewerClass for
+ * Open). Nobody's part has nothing more.
+ */
+const partClass = (s: State, st: PartStore, nowMs: number) => (st === NOBODY_PARTS ? "" : viewerClass(s, st.viewer, false, nowMs));
+/**
+ * The shared part for this state (Nobody's records, or Open's with `st`), built once however many members ask for it at
+ * the same time.
+ */
+function sharedPart(seed: Seed, s: State, whole = false, st: PartStore = NOBODY_PARTS): Promise<SharedPart> {
   const nowMs = Date.now();
-  if (!whole) refreshShared(nowMs);
+  if (!whole) refreshShared(nowMs, st);
   const day = utcDay(nowMs);
-  const fresh = (x: SharedEntry | null): x is SharedEntry => !!x && x.seed === seed && x.day === day && nowMs - x.at < SHARED_KEEP_MS;
+  const cls = partClass(s, st, nowMs);
+  const fresh = (x: SharedEntry | null): x is SharedEntry => !!x && x.seed === seed && x.day === day && nowMs - x.at < SHARED_KEEP_MS && (x.cls ?? "") === cls;
   // A part built whole in the background since (refreshShared), once it is done: newer than the one in use.
-  const newer = fresh(sharedWhole) && sharedWhole.ready && (!fresh(shared) || sharedWhole.at > shared.at) ? sharedWhole : null;
-  if (!whole && !newer && fresh(shared) && shared.s === s) return shared.p;
+  const newer = fresh(st.whole) && st.whole.ready && (!fresh(st.cur) || st.whole.at > st.cur.at) ? st.whole : null;
+  if (!whole && !newer && fresh(st.cur) && st.cur.s === s) return st.cur.p;
   // The one before, still fresh by the clock: build only the companies a change reached (nobodyChanges).
-  const before = whole ? null : (newer ?? (fresh(shared) ? shared : null));
+  const before = whole ? null : (newer ?? (fresh(st.cur) ? st.cur : null));
   if (before && before.s === s) {
-    shared = before;
+    st.cur = before;
     return before.p;
   }
+  const who = st.viewer;
   const p = (async (): Promise<SharedPart> => {
     await prepare(seed, s);
     const g = viewGraph(seed, s);
     const prev = before ? await before.p.catch(() => null) : null;
     await pauseFor(s)?.();
+    // Open's records hang on more than the state's facts (viewerClass): `before` was kept only while that read the same.
     const changed = prev && prev.s !== s ? timed("table.changes", () => changesKept(prev.s, s, viewGraph(seed, prev.s), g)) : null;
     await pauseFor(s)?.();
     if (prev && changed && changed.size <= NOBODY_PATCH_MAX) {
-      sharedPatches++;
-      const v = await timed("table.patch:all", () => fullView(seed, s, NOBODY, false, changed, false));
+      st.patches++;
+      const v = await timed(st === NOBODY_PARTS ? "table.patch:all" : `table.${st.label}.patch:all`, () => fullView(seed, s, who, false, changed, false));
       const fresh = new Map(v.companies.map((c) => [c.id, c]));
       const recs = new Map<string, CompanyRec>();
       let people = 0;
@@ -5299,8 +5882,8 @@ function sharedPart(seed: Seed, s: State, whole = false): Promise<SharedPart> {
       // fullView's stats for a few companies count those only: the whole table's are worked out here, as fullView counts them.
       return { seed, s, at: prev.at, day, recs, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts } };
     }
-    sharedBuilds++;
-    const v = await timed("table.shared:all", () => fullView(seed, s, NOBODY, false, null, false));
+    st.builds++;
+    const v = await timed(`table.${st.label}:all`, () => (st === NOBODY_PARTS ? fullView(seed, s, who, false, null, false) : fullView(seed, s, who, false, null, false, false, null, "none")));
     const byPub = new Map(v.companies.map((c) => [c.id, c]));
     const recs = new Map<string, CompanyRec>();
     for (const id of g.companies.keys()) {
@@ -5312,18 +5895,18 @@ function sharedPart(seed: Seed, s: State, whole = false): Promise<SharedPart> {
   // Only the committed state is kept (a draft inside mutate() changes in place), and a build that failed is not.
   if (s === stateCache) {
     // Built from the one before, it is as old as that one was (SharedPart.at) once it is done.
-    const entry: SharedEntry = { seed, s, at: before ? before.at : nowMs, day, p, ready: false };
+    const entry: SharedEntry = { seed, s, at: before ? before.at : nowMs, day, p, ready: false, cls };
     // Built whole in the background while the one in use is still fresh: the tables go on with that one until this is done.
-    if (!whole || !fresh(shared)) shared = entry;
-    if (!before) sharedWhole = entry;
+    if (!whole || !fresh(st.cur)) st.cur = entry;
+    if (!before) st.whole = entry;
     p.then(
       (part) => {
         entry.ready = true;
-        if (shared === entry) entry.at = part.at;
+        if (st.cur === entry) entry.at = part.at;
       },
       () => {
-        if (shared === entry) shared = null;
-        if (sharedWhole === entry) sharedWhole = null;
+        if (st.cur === entry) st.cur = null;
+        if (st.whole === entry) st.whole = null;
       },
     );
   }
@@ -5392,6 +5975,11 @@ async function buildMarks(g: Graph, s: State, pause: (() => Promise<void> | void
   }
   for (const k in s.unlocks) {
     for (const who of s.unlocks[k]) mark(who, nodeOfKey(k));
+    // A seat holder's email from their own firm's website, paid for on one of their records, shows on each (ownEmailHeld).
+    if (k.endsWith(".email")) {
+      const own = g.contacts.get(nodeOfKey(k))?.own;
+      if (own) for (const who of s.unlocks[k]) for (const q of own.peers) mark(who, q);
+    }
     await rest();
   }
   for (const r of s.reportLog) {
@@ -5403,7 +5991,7 @@ async function buildMarks(g: Graph, s: State, pause: (() => Promise<void> | void
     const c = coOf(nodeOfKey(k));
     if (c) open.add(c);
   }
-  for (const l of s.ledger) {
+  for (const l of peek(s.ledger)) {
     mark(l.memberId, nodeOfKey(l.ref));
     await rest();
   }
@@ -5466,7 +6054,7 @@ function ownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member, base: It
   for (const r of s.reportLog) if (r.memberId === me.id) add(nodeOfKey(r.ref));
   // A fix waiting for a second member reads differently for every member (its maker sees it, the rest can pick), never for Nobody.
   for (const k in s.fixes ?? {}) if (s.fixes![k].status === "open") add(nodeOfKey(k));
-  for (const l of s.ledger) if (l.memberId === me.id) add(nodeOfKey(l.ref));
+  for (const l of peek(s.ledger)) if (l.memberId === me.id) add(nodeOfKey(l.ref));
   for (const e of s.engagements) if (e.by === me.id) add(e.id);
   for (const c of s.companies) if (c.by === me.id) out.add(c.id);
   for (const b of s.benchRates) if (b.by === me.id) add(b.engagementId);
@@ -5498,8 +6086,17 @@ function ownMarked(g: Graph, s: State, idx: MemberIndex, me: Member, marks?: Mar
  * builds whole: scripts/test-viewcache.mts compares the two for every member it can.
  */
 /** Nobody's record of a locked company with its name for the trial's lists, the name where fullView writes it (after `hidden`), so the JSON is the same text. */
+/** withShownName's answer by shared record: the same for every member in the trial, so its bytes are written once (lib/viewBytes.ts). */
+const shownKept = new WeakMap<CompanyRec, { name: string; rec: CompanyRec }>();
 function withShownName(rec: CompanyRec, name: string | undefined): CompanyRec {
   if (name === undefined) return rec;
+  const hit = shownKept.get(rec);
+  if (hit && hit.name === name) return hit.rec;
+  const made = shownNameOf(rec, name);
+  shownKept.set(rec, { name, rec: made });
+  return made;
+}
+function shownNameOf(rec: CompanyRec, name: string): CompanyRec {
   const out: Record<string, unknown> = {};
   for (const k in rec) {
     out[k] = (rec as unknown as Record<string, unknown>)[k];
@@ -5549,6 +6146,14 @@ function viewerClass(s: State, me: Member, asMember: boolean, nowMs: number): st
   return JSON.stringify([
     isAdmin(me) && !asMember, asMember, acc, acc === "trial" && trialOpensLeft(s, me.id, nowMs) > 0, billingLive(),
     me.id, me.name, me.email, me.title, s.profiles[me.id] ?? null, planRec(s, me.id) ?? null, s.flags ?? null, inviteCode(me.id),
+    // Parts of the state nobodyChanges passes over that a viewer's records read: who asked not to be invited again (every
+    // invite offered), the viewer's own invites to collaborate (when, on those seats), and whom they talk with or block
+    // (whose picture shows to them: photoShows).
+    s.grow?.noInvite ?? null,
+    (s.grow?.invites ?? []).filter((x) => x.by === me.id && x.rec).map((x) => [x.rec, x.at]),
+    (s.conversations ?? []).filter((c) => c.a === me.id || c.b === me.id).map((c) => (c.a === me.id ? c.b : c.a)),
+    s.blocks?.[me.id] ?? null,
+    Object.keys(s.blocks ?? {}).filter((o) => s.blocks![o].includes(me.id)),
   ]);
 }
 interface ViewerPart extends SharedPart {
@@ -5657,6 +6262,160 @@ async function viewerView(seed: Seed, s: State, me: Member, asMember: boolean): 
   let open = 0;
   for (const [id, rec] of part.recs) {
     const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? rec;
+    companies.push(r);
+    facts += r.facts.known + r.facts.locked;
+    if (r.friendly.tier === "High" || r.friendly.tier === "Medium") friendly++;
+    open += r.friendly.open;
+  }
+  companies.sort(companyOrder);
+  let people = 0;
+  for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
+  // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.
+  const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
+  return { ...v, companies, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
+}
+
+/* ---------- a table for a member on Pro or Close: Open's records, and their own companies ---------- */
+
+/**
+ * The companies each member's name is on by seat: the seats they hold (seatHolder, or picked by their id), and every
+ * seat of a record that is theirs or folded into them (foundOf). Done once for a served state, in slices.
+ */
+const heldKept = new WeakMap<State, { g: Graph; p: Promise<Map<string, Set<string>>> }>();
+function heldOf(seed: Seed, g: Graph, s: State): Promise<Map<string, Set<string>>> {
+  if (!served(s)) return buildHeld(seed, g, s, null);
+  let k = heldKept.get(s);
+  if (!k || k.g !== g) {
+    heldKept.set(s, (k = { g, p: buildHeld(seed, g, s, pauseFor(s)) }));
+    k.p.catch(() => heldKept.delete(s));
+  }
+  return k.p;
+}
+async function buildHeld(seed: Seed, g: Graph, s: State, pause: (() => Promise<void> | void) | null): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>();
+  const add = (who: string, companyId: string | undefined) => {
+    if (!companyId) return;
+    let set = out.get(who);
+    if (!set) out.set(who, (set = new Set()));
+    set.add(companyId);
+  };
+  if (graphSeeds.has(g)) {
+    const pi = personIndex(g, s);
+    const folded = foundOf(seed, s, g);
+    pi.groups.forEach((gr, gi) => {
+      const who = gr.member ?? folded.get(gi);
+      if (who) for (const id of gr.seats) add(who, g.engagements.get(id)?.companyId);
+    });
+  }
+  const idx = memberIndex(seed, s);
+  let stretch = performance.now();
+  let n = 0;
+  for (const e of g.engagements.values()) {
+    const v = valueOf(e, s, "operator");
+    if (v) {
+      const h = seatHolder(s, idx, e.id, v);
+      if (h) add(h.id, e.companyId);
+      if (v.memberId) add(v.memberId, e.companyId);
+    }
+    if ((++n & 1023) === 0 && pause) {
+      took("table.held", stretch);
+      await pause();
+      stretch = performance.now();
+    }
+  }
+  took("table.held", stretch);
+  return out;
+}
+/**
+ * The companies whose record reads differently for a member on Pro or Close than for Open, built for them alone (each
+ * other company is Open's record with their own invite code): what something on file names them at (ownCompanies,
+ * without what they know, which opens nothing more on a plan that opens everything), what they opened in the trial and
+ * ran the email finder at (with the same person's other records from their own website), their seats waiting, the
+ * seats their name is on (heldOf), the seats of members whose picture shows to them and not to Open (they talk, or
+ * either blocked the other: photoShows), and the seats of fractionals they invited to collaborate.
+ */
+function openOwn(g: Graph, s: State, idx: MemberIndex, me: Member, marks: Marks | null, held: Map<string, Set<string>>): Set<string> {
+  const out = ownCompanies(g, s, idx, me, [], marks);
+  const coOf = (nodeId: string) => (g.companies.has(nodeId) ? nodeId : (g.engagements.get(nodeId)?.companyId ?? g.contacts.get(nodeId)?.companyId));
+  for (const id in s.planOpens?.[me.id] ?? {}) if (g.companies.has(id)) out.add(id);
+  for (const id in s.finds?.[me.id] ?? {}) {
+    const c = coOf(id);
+    if (c) out.add(c);
+    for (const q of g.contacts.get(id)?.own?.peers ?? []) {
+      const cq = coOf(q);
+      if (cq) out.add(cq);
+    }
+  }
+  for (const p of s.pendingSeats ?? []) if (p.memberId === me.id && g.companies.has(p.companyId)) out.add(p.companyId);
+  for (const c of held.get(me.id) ?? []) out.add(c);
+  const others = new Set<string>();
+  for (const c of s.conversations ?? []) {
+    if (c.a === me.id) others.add(c.b);
+    else if (c.b === me.id) others.add(c.a);
+  }
+  for (const o of s.blocks?.[me.id] ?? []) others.add(o);
+  for (const o in s.blocks ?? {}) if (s.blocks![o].includes(me.id)) others.add(o);
+  for (const o of others) for (const c of held.get(o) ?? []) out.add(c);
+  const invites = (s.grow?.invites ?? []).filter((x) => x.by === me.id && x.rec);
+  if (invites.length && graphSeeds.has(g)) {
+    const pi = personIndex(g, s);
+    for (const x of invites) {
+      const n = x.rec!.startsWith("r:") ? pi.byRid.get(x.rec!.slice(2)) : undefined;
+      if (n !== undefined) for (const id of pi.groups[n].seats) {
+        const c = g.engagements.get(id)?.companyId;
+        if (c) out.add(c);
+      }
+    }
+  }
+  return out;
+}
+/**
+ * Open's record with `to`'s invite code in its "Invite to connect" links, in place of Open's: the record fullView builds
+ * for that member. Kept with Open's record for the last members who asked (each a few records' worth), and its packed
+ * bytes made from Open's (lib/viewWire.ts deriveRec). A record with no invite is Open's own.
+ */
+const codeKept = new WeakMap<CompanyRec, Map<string, CompanyRec>>();
+const CODES_KEPT = 64;
+function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
+  let n = 0;
+  for (const e of rec.engagements) if (e.invite) n++;
+  if (!n || from === to) return rec;
+  let m = codeKept.get(rec);
+  if (!m) codeKept.set(rec, (m = new Map()));
+  const hit = m.get(to);
+  if (hit) return hit;
+  const fromQ = `?ref=${encodeURIComponent(from)}`;
+  const toQ = `?ref=${encodeURIComponent(to)}`;
+  const d: CompanyRec = { ...rec, engagements: rec.engagements.map((e) => (e.invite ? { ...e, invite: { ...e.invite, path: e.invite.path.split(fromQ).join(toQ) } } : e)) };
+  deriveRec(d, rec, `${fromQ}"`, `${toQ}"`, n);
+  if (m.size >= CODES_KEPT) m.delete(m.keys().next().value!);
+  m.set(to, d);
+  return d;
+}
+/**
+ * The table of a member on Pro or Close (not an admin): Open's record of every company (the open part, built once for
+ * everyone on those plans), the companies that read differently for them built now (openOwn), and their Me, credit
+ * history, benchmarks and scan summary, in the table's order. The same view fullView builds whole:
+ * scripts/test-viewparts.mts compares the two.
+ */
+async function openView(seed: Seed, s: State, me: Member): Promise<View> {
+  openAskedAt = Date.now();
+  const part = await sharedPart(seed, s, false, OPEN_PARTS);
+  const g = viewGraph(seed, s);
+  await pauseFor(s)?.();
+  const [marks, held] = await Promise.all([marksOf(g, s), heldOf(seed, g, s)]);
+  const own = timed("table.own", () => openOwn(g, s, memberIndex(seed, s), me, marks, held));
+  const v = await fullView(seed, s, me, false, own, true, false, null, "whole");
+  await pauseFor(s)?.();
+  const mine = new Map(v.companies.map((c) => [c.id, c]));
+  const from = inviteCode(OPEN_VIEWER.id);
+  const to = inviteCode(me.id);
+  const companies: CompanyRec[] = [];
+  let facts = 0;
+  let friendly = 0;
+  let open = 0;
+  for (const [id, rec] of part.recs) {
+    const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? withCode(rec, from, to);
     companies.push(r);
     facts += r.facts.known + r.facts.locked;
     if (r.friendly.tier === "High" || r.friendly.tier === "Medium") friendly++;
@@ -6419,7 +7178,7 @@ async function fullView(
     let companiesUnlocked = 0;
     let contactsUnlocked = 0;
     const put = (l: LedgerEntry, r: LedgerRow) => ledger.push(l.wf ? { ...r, wf: l.wf } : r);
-    for (const l of s.ledger) {
+    for (const l of peek(s.ledger)) {
       if (l.memberId !== me.id) continue;
       // A fact waiting for the member's seat to be confirmed is not counted as added until it is paid ("You added N facts" stays true).
       if (countsAsAdded(l)) added++;
@@ -6878,7 +7637,7 @@ function digestOn() {
  */
 function lockedViewStats(s: State, nowMs: number): NonNullable<AdminStats["lockedViews"]> {
   const bought = new Map<string, string>(); // `${member} ${company}` -> first unlock day
-  for (const l of s.ledger) {
+  for (const l of peek(s.ledger)) {
     if (l.reason !== "unlock" || !l.ref.endsWith(".identity")) continue;
     const k = `${l.memberId} ${refRecord(l.ref)}`;
     const d = l.at.slice(0, 10);
@@ -6942,7 +7701,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
   stretch = performance.now();
   // Balances of everyone who has shown up: joined, signed in, onboarded or in the ledger.
   const sums = new Map<string, number>();
-  for (const l of s.ledger) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
+  for (const l of peek(s.ledger)) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
   const active = new Set<string>([...sums.keys(), ...Object.keys(s.seen), ...Object.keys(s.profiles), ...s.members.map((m) => m.id)]);
   const balances = [...active].filter((id) => idx.byId.has(id)).map((id) => STARTER_CREDITS + (sums.get(id) ?? 0)).sort((a, b) => a - b);
   const median = balances.length ? balances[Math.floor((balances.length - 1) / 2)] : STARTER_CREDITS;
@@ -6950,7 +7709,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
 
   const top = (reason: "fill" | "unlock") => {
     const n = new Map<string, number>();
-    for (const l of s.ledger) {
+    for (const l of peek(s.ledger)) {
       if (l.reason !== reason || l.undone) continue;
       const dot = l.ref.indexOf(".");
       const id = l.ref.slice(0, dot);
@@ -6965,7 +7724,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
   let unlocks = 0;
   let adds7 = 0;
   let unlocks7 = 0;
-  for (const l of s.ledger) {
+  for (const l of peek(s.ledger)) {
     const recent = nowMs - Date.parse(l.at) < WEEK;
     if (l.reason === "fill" && !l.undone) (adds++, recent && adds7++);
     else if (l.reason === "unlock") (unlocks++, recent && unlocks7++);
@@ -7077,7 +7836,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
         company: g.companies.get(p.companyId)?.name ?? "",
         engagementId: pubId(p.engagementId),
         at: p.at,
-        credits: s.ledger.filter((l) => l.memberId === p.memberId && l.reason === "fill" && l.why === "pending" && !l.undone && refCompany(s, g, l.ref) === p.companyId && s.values[l.ref]?.status === "live").length,
+        credits: peek(s.ledger).filter((l) => l.memberId === p.memberId && l.reason === "fill" && l.why === "pending" && !l.undone && refCompany(s, g, l.ref) === p.companyId && s.values[l.ref]?.status === "live").length,
       })),
     pro: { interested: Object.values(s.profiles).filter((p) => p.proInterest).length, views, byWhere },
     topUnlocked: top("unlock"),
@@ -7864,7 +8623,7 @@ export async function perform(
     const refundUnlockers = (k: string) => {
       if (!paidUnlocks) {
         paidUnlocks = new Map();
-        for (const l of s.ledger) {
+        for (const l of peek(s.ledger)) {
           if (l.reason !== "unlock" && l.reason !== "refund") continue;
           const pk = `${l.memberId} ${l.ref}`;
           paidUnlocks.set(pk, (paidUnlocks.get(pk) ?? 0) - l.delta);
@@ -7891,8 +8650,8 @@ export async function perform(
       delete s.verifications[k];
       let taken = 0;
       if (!isSystem(cur.by)) {
-        const paid = s.ledger.filter((l) => l.memberId === cur.by && l.ref === k && (l.reason === "fill" || l.reason === "confirm")).reduce((n, l) => n + l.delta, 0);
-        const back = s.ledger.filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal").reduce((n, l) => n + l.delta, 0);
+        const paid = peek(s.ledger).filter((l) => l.memberId === cur.by && l.ref === k && (l.reason === "fill" || l.reason === "confirm")).reduce((n, l) => n + l.delta, 0);
+        const back = peek(s.ledger).filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal").reduce((n, l) => n + l.delta, 0);
         taken = Math.max(0, paid + back);
         if (taken > 0) s.ledger.push({ memberId: cur.by, delta: -taken, reason: "reversal", ref: k, at: now, ...(why ? { why } : {}) });
         s.held = s.held.filter((h) => !(h.reason === "confirm" && h.ref === k));
@@ -7912,7 +8671,12 @@ export async function perform(
     };
     const clawConfirms = (k: string) => {
       // Waiting or held confirmation credits for it are simply never paid.
-      for (const l of s.ledger) if (l.reason === "verify" && l.ref === k && l.why === "pending" && !l.back) (l.back = true), delete l.why;
+      peek(s.ledger).forEach((x, i) => {
+        if (x.reason !== "verify" || x.ref !== k || x.why !== "pending" || x.back) return;
+        const l = s.ledger[i];
+        l.back = true;
+        delete l.why;
+      });
       s.held = s.held.filter((h) => !(h.reason === "verify" && h.ref === k));
       const cut = nowMs - CONFIRM_CLAWBACK_DAYS * DAY;
       for (const l of [...s.ledger]) {
@@ -7941,7 +8705,7 @@ export async function perform(
       const ref = `bench.${s.benchRates[i].id}`;
       s.benchRates.splice(i, 1);
       // The credit it earned now belongs to the rate on the record, so removing that rate takes it back.
-      for (const l of s.ledger) if (l.memberId === me.id && l.ref === ref) l.ref = k;
+      peek(s.ledger).forEach((x, i) => x.memberId === me.id && x.ref === ref && (s.ledger[i].ref = k));
       movedRate = true;
       return true;
     };
@@ -8260,7 +9024,7 @@ export async function perform(
       if (!list.includes(me.id)) {
         s.verifications[nk] = [...list, me.id];
         trustNow = null; // a confirmation can make the name's author count (trustOf)
-        if (!isSystem(nv.by) && nv.by !== STARTER_BY && list.length + 1 >= 2 && !s.ledger.some((l) => l.reason === "confirm" && l.ref === nk) && !s.held.some((h) => h.reason === "confirm" && h.ref === nk))
+        if (!isSystem(nv.by) && nv.by !== STARTER_BY && list.length + 1 >= 2 && !peek(s.ledger).some((l) => l.reason === "confirm" && l.ref === nk) && !s.held.some((h) => h.reason === "confirm" && h.ref === nk))
           grant(s, nv.by, 1, "confirm", nk, now);
       }
       return { node: into as Node, earned, merged: true, kept, typed };
@@ -8353,7 +9117,7 @@ export async function perform(
           const t0 = Date.parse(at);
           if (!rec || !Number.isFinite(t0) || nowMs - t0 > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) throw new ActionError(UNDO_TOO_LATE);
           const lines: number[] = [];
-          s.ledger.forEach((l, i) => l.memberId === me.id && l.reason === "unlock" && l.at === at && lines.push(i));
+          peek(s.ledger).forEach((l, i) => l.memberId === me.id && l.reason === "unlock" && l.at === at && lines.push(i));
           if (!lines.length) throw new ActionError(UNDO_TOO_LATE);
           const last = Math.max(...lines);
           const since = (x: string | undefined) => !!x && Date.parse(x) >= t0;
@@ -9142,7 +9906,7 @@ export async function perform(
           }
           // Credits back later (payLeaderBack) only when the member unlocked this company in the last LEADER_BACK_DAYS, from a Crystal Ball card.
           const recent = (iso: string) => nowMs - Date.parse(iso) <= LEADER_BACK_DAYS * DAY_MS;
-          const unlockedLately = s.ledger.some((l) => l.memberId === me.id && l.reason === "unlock" && l.ref === `${c.id}.identity` && recent(l.at));
+          const unlockedLately = peek(s.ledger).some((l) => l.memberId === me.id && l.reason === "unlock" && l.ref === `${c.id}.identity` && recent(l.at));
           const onCard = Object.entries(s.radar?.members?.[me.id]?.days ?? {}).some(([day, rows]) => recent(`${day}T23:59:59.000Z`) && rows.some((x) => x.c === c.id));
           list.push({ by: me.id, role, at: now, ...(unlockedLately && onCard ? { backDue: true as const } : {}) });
           const earned = awardFill(`${c.id}.${FT_LEADER_REF}${fn}`);
@@ -9321,7 +10085,7 @@ export async function perform(
           if (cur.by === me.id) throw new ActionError("You added this one. Edit it instead of reporting it.");
           if (cur.kept?.includes(me.id)) throw new ActionError("An admin reviewed this fact and kept it, so you can't report it again.");
           // A rate shared for the benchmarks only is not a fact on a record, so it doesn't count here.
-          if (!paid && !own && !s.ledger.some((l) => l.memberId === me.id && l.reason === "fill" && l.delta > 0 && !l.undone && !l.ref.startsWith("bench.")))
+          if (!paid && !own && !peek(s.ledger).some((l) => l.memberId === me.id && l.reason === "fill" && l.delta > 0 && !l.undone && !l.ref.startsWith("bench.")))
             throw new ActionError("Reporting opens once you've added a fact of your own. Add one first.");
           if (s.reportLog.filter((r) => r.memberId === me.id && nowMs - Date.parse(r.at) < DAY).length >= REPORT_DAILY_MAX)
             throw new ActionError(`You've reported ${REPORT_DAILY_MAX} facts in 24 hours, which is the limit. Try again tomorrow.`);
@@ -9409,7 +10173,7 @@ export async function perform(
           const n = list.length + 1;
           // The member who added a fact earns +1 once two other members confirm it (once per fact;
           // it counts toward the daily cap and is held if the author is at it).
-          if (!isSystem(cur.by) && cur.by !== STARTER_BY && list.length + 1 >= 2 && !s.ledger.some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
+          if (!isSystem(cur.by) && cur.by !== STARTER_BY && list.length + 1 >= 2 && !peek(s.ledger).some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
             grant(s, cur.by, 1, "confirm", k, now);
           // Confirming a fact from Merlin's own records or research earns nothing: said plainly, never a silent 0.
           const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? ` ${CONFIRM_SYSTEM_SAY}` : " It's already verified, so confirming earns nothing until it opens again.";
@@ -9476,7 +10240,7 @@ export async function perform(
               const paid = s.ledger
                 .filter((l) => l.memberId === cur.by && l.ref === k && (l.reason === "fill" || l.reason === "confirm") && !l.undone && Date.parse(l.at) >= cut)
                 .reduce((n, l) => n + l.delta, 0);
-              const back = s.ledger.filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal" && Date.parse(l.at) >= cut).reduce((n, l) => n + l.delta, 0);
+              const back = peek(s.ledger).filter((l) => l.memberId === cur.by && l.ref === k && l.reason === "reversal" && Date.parse(l.at) >= cut).reduce((n, l) => n + l.delta, 0);
               const taken = Math.max(0, paid + back);
               s.held = s.held.filter((h) => !(h.memberId === cur.by && h.ref === k && (h.reason === "fill" || h.reason === "confirm")));
               if (taken > 0) {
@@ -9603,7 +10367,7 @@ export async function perform(
           s.benchRates = s.benchRates.filter((b) => {
             if (b.by !== target.id) return true;
             const ref = `bench.${b.id}`;
-            const paid = s.ledger.filter((l) => l.memberId === target.id && l.ref === ref).reduce((n, l) => n + l.delta, 0);
+            const paid = peek(s.ledger).filter((l) => l.memberId === target.id && l.ref === ref).reduce((n, l) => n + l.delta, 0);
             if (paid > 0) s.ledger.push({ memberId: target.id, delta: -paid, reason: "reversal", ref, at: now });
             rates++;
             return false;
@@ -9724,7 +10488,7 @@ export async function perform(
           if (!r) throw new ActionError(RATE_HELP);
           const mine = s.benchRates.filter((b) => b.by === me.id);
           // Every save writes a "fill" row for bench.<id>, paid or not, and removing the rate keeps it.
-          const savedToday = s.ledger.filter((l) => l.memberId === me.id && l.reason === "fill" && l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY).length;
+          const savedToday = peek(s.ledger).filter((l) => l.memberId === me.id && l.reason === "fill" && l.ref.startsWith("bench.") && nowMs - Date.parse(l.at) < DAY).length;
           if (savedToday >= BENCH_DAILY_MAX) throw new ActionError(`You can share ${BENCH_DAILY_MAX} rates for the benchmarks a day. Share the next one tomorrow.`);
           /**
            * Tied to a seat: one the member holds, or one they added that has a role and names
@@ -10666,7 +11430,7 @@ export async function perform(
     let holdersUnlocked = 0;
     let companiesUnlocked = 0;
     let contactsUnlocked = 0;
-    for (const l of s.ledger) {
+    for (const l of peek(s.ledger)) {
       if (l.memberId !== me.id) continue;
       // The same rule as the member's view (countsAsAdded): the two disagreed before, so getting started said a step was done and then not done.
       if (countsAsAdded(l)) added++;
@@ -12014,7 +12778,7 @@ export async function touch(token: string | null | undefined, ip?: string): Prom
 /* ---------- plans and payments (lib/plan.ts, lib/billing) ---------- */
 
 /** A member's plan record, as stored (undefined: Free, or billing never ran). */
-const planRec = (s: State, memberId: string): PlanRecord | undefined => s.billing?.members[memberId];
+const planRec = (s: State, memberId: string): PlanRecord | undefined => (memberId === OPEN_VIEWER.id ? OPEN_PLAN : s.billing?.members[memberId]);
 /** Free's limits apply to this member now. Never while billing isn't live: then nothing is gated. */
 function freeNow(s: State, memberId: string, nowMs = Date.now()): boolean {
   return gated(planRec(s, memberId), nowMs);
@@ -12247,7 +13011,7 @@ function buyCtxOf(s: State, memberId: string, nowMs: number): BuyCtx {
 /** Me.meter: the share of this period's credits left. */
 function meterFor(s: State, memberId: string, nowMs: number): CreditsMeter {
   const rec = planRec(s, memberId);
-  return creditsMeterOf({ rows: s.ledger, memberId, balance: balance(s, memberId), nowMs, onPaidPlan: billingLive() && planOf(rec, nowMs) === "pro", plan: rec });
+  return creditsMeterOf({ rows: peek(s.ledger), memberId, balance: balance(s, memberId), nowMs, onPaidPlan: billingLive() && planOf(rec, nowMs) === "pro", plan: rec });
 }
 /** After a spend (inside the write): the bell's line at 80% used and at 0, each once a period. */
 function meterBellIn(s: State, memberId: string, nowMs: number): void {

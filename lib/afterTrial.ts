@@ -18,6 +18,7 @@
 import type { State } from "./table";
 import { valueCounts } from "./billing/emails";
 import { planOf, type PlanRecord } from "./plan";
+import { peek } from "./cow";
 
 export type AfterTrialLane = "aha" | "halfway" | "gave" | "quiet";
 /** The lanes in the order they are tried: the first that applies wins. */
@@ -61,7 +62,7 @@ export function laneFacts(s: LaneState, memberId: string): LaneFacts {
   const net = s.network?.[memberId];
   const files = (s as LaneState & { paths?: Record<string, { linkedin?: unknown; csv?: unknown }> }).paths?.[memberId];
   const gave =
-    s.ledger.some((l) => l.memberId === memberId && l.reason === "fill" && !l.undone && !l.ref.startsWith("bench.") && inTrial(l.at)) ||
+    peek(s.ledger).some((l) => l.memberId === memberId && l.reason === "fill" && !l.undone && !l.ref.startsWith("bench.") && inTrial(l.at)) ||
     s.engagements.some((e) => e.by === memberId && inTrial(e.at));
   return {
     network: !!net?.google || !!net?.gmail || !!files?.linkedin || !!files?.csv,

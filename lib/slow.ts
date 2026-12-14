@@ -155,3 +155,37 @@ export function slowReset(): void {
   lines = 0;
   dropped = 0;
 }
+
+/**
+ * The perf suite's probe (scripts/test-perf-load.mts): the longest the thread stood still, and the 99th percentile,
+ * since the last ask. Its own histogram (10 ms resolution), started on the first ask, so nothing runs until a check
+ * asks. Answered by GET /api/health?loop=1 only with RN_LOOP_PROBE=1 (never in production).
+ */
+let probe: IntervalHistogram | null = null;
+/** The probe's memory peaks since it was last read (MB): resident, the JS heap, and memory outside it (Buffers among it). */
+type MemPeak = { rss: number; heapUsed: number; heapTotal: number; external: number; arrayBuffers: number };
+let memPeak: MemPeak | null = null;
+function sampleMem() {
+  const u = process.memoryUsage();
+  const mb = (x: number) => Math.round(x / 1048576);
+  const now: MemPeak = { rss: mb(u.rss), heapUsed: mb(u.heapUsed), heapTotal: mb(u.heapTotal), external: mb(u.external), arrayBuffers: mb(u.arrayBuffers) };
+  // The sample at the resident peak, whole: which part was large when the process was largest.
+  if (!memPeak || now.rss > memPeak.rss) memPeak = now;
+}
+export function loopProbe(): { maxMs: number; p99Ms: number; mem?: MemPeak | null } | null {
+  try {
+    if (!probe) {
+      probe = monitorEventLoopDelay({ resolution: 10 });
+      probe.enable();
+      setInterval(sampleMem, 250).unref();
+      return { maxMs: 0, p99Ms: 0 };
+    }
+    sampleMem();
+    const out = { maxMs: Math.round(probe.max / 1e6), p99Ms: Math.round(probe.percentile(99) / 1e6), mem: memPeak };
+    memPeak = null;
+    probe.reset();
+    return out;
+  } catch {
+    return null;
+  }
+}

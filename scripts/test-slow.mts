@@ -148,6 +148,9 @@ const quiet = () => {
   R.readShareReset();
   let version = 1;
   R.useStateVersion(() => version);
+  // Each change is a commit lib/fresh.ts hears of, as lib/table.ts tells it.
+  const F = await import("../lib/fresh");
+  const bump = (v: number) => ((version = v), F.noteCommit(v));
   let works = 0;
   const work = async () => {
     const n = ++works;
@@ -158,40 +161,44 @@ const quiet = () => {
 
   const a = R.shareRead("mA", "known", work);
   await sleep(10);
-  version = 2;
+  bump(2);
   const b = R.shareRead("mA", "known", work);
   const [ra, rb] = await Promise.all([a, b]);
   check("a read under way is joined after somebody else's change", works === 1 && n(ra) === 1 && n(rb) === 1 && rb.headers["x-read"] === "shared", { works, h: rb.headers });
 
-  const c = await R.shareRead("mA", "known", work);
-  check("an answered read is not kept past a change", n(c) === 2, n(c));
+  // Somebody else's change may reach the member up to STALE_MS late (lib/fresh.ts), never later.
+  const c0 = await R.shareRead("mA", "known", work);
+  check("within 3 seconds of somebody else's change, the answered read is still served", n(c0) === 1 && works === 1, n(c0));
+  const c = await R.shareRead("mA", "known", work, Date.now() + F.STALE_MS + 10);
+  check("an answered read is not kept past a change once it is 3 seconds old", n(c) === 2, n(c));
 
   const d = R.shareRead("mA", "known", work);
   check("an answered read is shared on the same version", n(await d) === 2);
 
-  version = 3;
+  bump(3);
   const e = R.shareRead("mA", "known", work);
   await sleep(10);
   R.forgetReads("mA");
-  version = 4;
+  bump(4);
   const f = R.shareRead("mA", "known", work);
   const [re, rf] = await Promise.all([e, f]);
   check("the member's own change is never served by a read from before it", n(re) !== n(rf), [n(re), n(rf)]);
 
-  version = 5;
+  bump(5);
   const g = R.shareRead("mA", "known", work);
   await sleep(10);
-  version = 6;
+  bump(6);
   const h = R.shareRead("mB", "known", work);
   const [rg, rh] = await Promise.all([g, h]);
   check("one member never joins another member's read", n(rg) !== n(rh), [n(rg), n(rh)]);
 
-  version = 7;
+  bump(7);
   const t0 = Date.now();
-  const i = R.shareRead("mA", "known", work, t0 - R.JOIN_MS - 1000);
+  // A read with no answer kept yet (an answer kept is served while it may be, lib/fresh.ts, and nothing is joined then).
+  const i = R.shareRead("mA", "known-new", work, t0 - R.JOIN_MS - 1000);
   await sleep(10);
-  version = 8;
-  const j = R.shareRead("mA", "known", work, t0);
+  bump(8);
+  const j = R.shareRead("mA", "known-new", work, t0);
   const [ri, rj] = await Promise.all([i, j]);
   check("a read under way for longer than JOIN_MS is not joined", n(ri) !== n(rj), [n(ri), n(rj)]);
   check("JOIN_MS is 30 seconds", R.JOIN_MS === 30_000);

@@ -16,6 +16,7 @@ import { memberById } from "@/lib/table";
 import { CORS, SCOPE, mcpUrl, plansInfoOnly, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
 import { checkAccess, isOpenAIClient } from "@/lib/mcp/oauth";
 import { makeServer } from "@/lib/mcp/server";
+import { forgetReads } from "@/lib/readShare";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -71,6 +72,8 @@ async function handle(req: NextRequest): Promise<Response> {
       return NextResponse.json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, { status: 400, headers: CORS });
     }
 
+    // A tool may change something of the member's own: their kept answers go before and after it, so the app shows it at once (lib/fresh.ts).
+    forgetReads(who.member.id);
     const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
@@ -89,6 +92,7 @@ async function handle(req: NextRequest): Promise<Response> {
       }
       return new Response(await res.arrayBuffer(), { status: res.status, headers });
     } finally {
+      forgetReads(who.member.id);
       void server.close().catch(() => {});
     }
   } catch (e) {

@@ -410,6 +410,13 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   }
   return hit;
 }
+/** Each seat by its public id, once per graph (a graph never changes): every member's Crystal Ball read it. */
+const seatsByPubKept = new WeakMap<object, Map<string, ReturnType<typeof T.graph>["engagements"] extends Map<string, infer E> ? E : never>>();
+function seatsByPub(g: ReturnType<typeof T.graph>) {
+  let m = seatsByPubKept.get(g);
+  if (!m) seatsByPubKept.set(g, (m = new Map([...g.engagements.values()].map((e) => [T.pubId(e.id), e]))));
+  return m;
+}
 function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows {
   dayRowsBuilds++;
   const { seed, s, nowMs } = c;
@@ -461,7 +468,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   const factsOf = (co: string) => (facts.has(co) ? facts.get(co)! : (facts.set(co, companyFacts(c.g, s, co)), facts.get(co)!));
   // A kept row whose signal Merlin can't read any more: its function, from the seat its key names, still has to be the
   // member's (an open role, an ended seat, a tenure mark), or another one (a hire in another function), as matchWhy reads it.
-  const seatOfPub = new Map([...c.g.engagements.values()].map((e) => [T.pubId(e.id), e]));
+  const seatOfPub = seatsByPub(c.g);
   const fnFits = (x: RadarSentRow): boolean => {
     const [kind, pub] = x.k.replace(/^still:/, "").split(":");
     const e = seatOfPub.get(pub ?? "");

@@ -24,6 +24,9 @@ const waiting: (() => void)[] = [];
  * may hand its slot on before it is done (`release`), for a last part that holds little and runs off the server's
  * thread (the table's compression); the slot is handed on once either way.
  */
+/** Table builds under way or waiting for a slot now (lib/table.ts spaces its commits while there are any). */
+export const viewLoad = (): number => active + waiting.length;
+
 export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void): Promise<T> {
   if (active < MAX_ACTIVE) active++;
   else {
@@ -57,10 +60,10 @@ export async function inSlot<T>(work: (release: () => void) => Promise<T>, onSta
  * every few seconds, each one used to start the same member's build again and none of them was ever sent (2026-12-09).
  */
 export type Flight<T> = { p: Promise<T>; started: number | null; at?: number };
-export function shared<T>(flights: Map<string, Flight<T>>, key: string, version: () => number, work: (release: () => void) => Promise<T>, serves?: (startedAt: number) => boolean): Promise<T> {
+export function shared<T>(flights: Map<string, Flight<T>>, key: string, version: () => number, work: (release: () => void) => Promise<T>, serves?: (startedAt: number, startedVersion: number) => boolean): Promise<T> {
   const cur = flights.get(key);
   // Still in line (it will read the state when it starts), or started on the state as it is now.
-  if (cur && (cur.started === null || cur.started === version() || (cur.at !== undefined && !!serves?.(cur.at)))) return cur.p;
+  if (cur && (cur.started === null || cur.started === version() || (cur.at !== undefined && !!serves?.(cur.at, cur.started)))) return cur.p;
   const flight: Flight<T> = { p: Promise.resolve(null as T), started: null };
   flight.p = inSlot(work, () => {
     flight.started = version();

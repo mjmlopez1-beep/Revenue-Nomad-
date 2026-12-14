@@ -13,11 +13,15 @@
  *     contacts, a message): the shared part and each viewer's records are built from the ones before, never whole,
  *     and a save that touches nothing a record reads builds no company again for Nobody;
  *  3. what one member did never shows in another's table (an unlock, a follow, a name on a fact);
- *  4. after 60 random things done by random members with saves between them;
+ *  4. after 70 random things done by random members with saves between them;
  *  5. with a slice so short that every pause gives the thread away, while changes land in the middle of a build: the
  *     build answers for the state it began on, whole and the same;
  *  6. Pilot metrics are counted once per state however often the admin loads, and again after a change;
- *  7. after the clock moves past SHARED_KEEP_MS a viewer's records are built whole again.
+ *  7. after the clock moves past SHARED_KEEP_MS a viewer's records are built whole again;
+ *  8. members on Pro and Close share Open's records (openView), built once a state: each gets Invite to connect with
+ *     their own code, a seat holder's photo shows only to a member they talk with, a member's own invite to collaborate
+ *     says when on their seat alone, and someone who asked not to be invited is offered to nobody;
+ *  9. a change no graph reads (a follow) keeps the graph, and the tables are still the ones built whole.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,6 +40,7 @@ const members = [
   { id: "m_adm", name: "Ada Partsadmin", email: "admin-parts@example.com", title: "Admin", token: "tok-adm-parts" },
   { id: "m_pro", name: "Pru Partspro", email: "pro-parts@example.com", title: "Fractional CMO", token: "tok-pro-parts" },
   { id: "m_pro2", name: "Pia Partspro", email: "pro2-parts@example.com", title: "Fractional CFO", token: "tok-pro2-parts" },
+  { id: "m_clo", name: "Cleo Partsclose", email: "close-parts@example.com", title: "Fractional COO", token: "tok-clo-parts" },
   { id: "m_tri", name: "Tay Partstrial", email: "trial-parts@example.com", title: "Fractional CRO", token: "tok-tri-parts" },
   { id: "m_fre", name: "Fay Partsfree", email: "free-parts@example.com", title: "Fractional VP Sales", token: "tok-fre-parts" },
   { id: "m_hol", name: "Hal Partsholder", email: "holder-parts@example.com", title: "Fractional CRO", token: "tok-hol-parts" },
@@ -69,6 +74,7 @@ writeFileSync(
       members: {
         m_pro: { proUntil: new Date(NOW + 200 * DAY).toISOString(), tier: "pro", comp: "test" },
         m_pro2: { proUntil: new Date(NOW + 200 * DAY).toISOString(), tier: "pro", comp: "test" },
+        m_clo: { proUntil: new Date(NOW + 200 * DAY).toISOString(), tier: "close", comp: "test" },
         m_tri: { trialStartedAt: ago(3), trialEndsAt: new Date(NOW + 11 * DAY).toISOString() },
         m_fre: { trialStartedAt: ago(30), trialEndsAt: ago(16) },
         m_hol: { trialStartedAt: ago(30), trialEndsAt: ago(16) },
@@ -93,8 +99,10 @@ Object.assign(process.env, {
   STRIPE_WEBHOOK_SECRET: "whsec_test_parts",
   STRIPE_PRICE_MONTH: "price_month_parts",
   STRIPE_PRICE_YEAR: "price_year_parts",
+  // A made-up seed key, for claim links (Invite to connect). The seed is the JSON above: nothing is ever opened with it.
+  RN_INTEL_SEED_KEY: Buffer.from("made-up-viewparts-claim-key-0001").toString("base64"),
 });
-for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_FREE_COMPANY", "RESEND_API_KEY", "RN_GOOGLE", "RN_INTEL_SEED_KEY", "RN_VIEW_SLICE_MS", "RN_VIEWER_PARTS"]) delete process.env[k];
+for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_FREE_COMPANY", "RESEND_API_KEY", "RN_GOOGLE", "RN_VIEW_SLICE_MS", "RN_VIEWER_PARTS"]) delete process.env[k];
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 const realNow = Date.now.bind(Date);
 let skew = 0;
@@ -113,19 +121,30 @@ async function main() {
   const W = await import("../lib/viewWire");
   const VB = await import("../lib/viewBytes");
   const C = await import("../lib/stateCopy");
-  const TOK = Object.fromEntries(members.map((m) => [m.id.slice(2), m.token])) as Record<"adm" | "pro" | "pro2" | "tri" | "fre" | "hol", string>;
+  const TOK = Object.fromEntries(members.map((m) => [m.id.slice(2), m.token])) as Record<"adm" | "pro" | "pro2" | "clo" | "tri" | "fre" | "hol", string>;
   const pub = t.tableInternals.pubId;
   const act = (tok: string, a: unknown) => t.perform(tok, a as Parameters<typeof t.perform>[1], BASE);
   const tried = (tok: string, a: unknown) => act(tok, a).then(() => true, () => false);
   const mutate = (f: (s: Record<string, unknown>) => void) => t.tableInternals.mutate(f as never);
+  /**
+   * A viewer's table as answered and built whole, of one state: a background job's save (the radar's run, in steps) can
+   * land between the two builds, and then both are asked for again.
+   */
+  const pair = async (tok: string, asMember = false) => {
+    for (let i = 0; ; i++) {
+      const v = await t.buildView(tok, { asMember });
+      const w = await t.buildView(tok, { asMember, fresh: true });
+      if (v.version === w.version || i >= 5) return [v, w] as const;
+    }
+  };
   /** Each viewer's table as answered, and built whole: the same JSON, or who differs. Admins also as a member. */
   const parity = async (label: string, toks: string[] = Object.values(TOK)) => {
     const bad: string[] = [];
     for (const tok of toks) {
       for (const asMember of tok === TOK.adm ? [false, true] : [false]) {
-        const v = await t.buildView(tok, { asMember });
+        const [v, w] = await pair(tok, asMember);
         const a = JSON.stringify(v);
-        const b = JSON.stringify(await t.buildView(tok, { asMember, fresh: true }));
+        const b = JSON.stringify(w);
         if (a !== b) {
           bad.push(`${tok}${asMember ? " as member" : ""}`);
           // Where they part, by name only (made-up data).
@@ -154,6 +173,78 @@ async function main() {
   check("a member on Pro sees every company named, with no Pilot metrics", pro0.companies.length === N && pro0.companies.every((c) => !c.hidden) && !adm0.me?.asMember && !pro0.admin && !pro0.me?.admin, pro0.companies.filter((c) => c.hidden).length);
   check("a member on Free sees companies locked", (await t.buildView(TOK.fre)).companies.some((c) => c.hidden));
   check("an admin seeing as a member has no Pilot metrics", !(await t.buildView(TOK.adm, { asMember: true })).admin);
+
+  /* ---------- 9. the graph, kept across a change it doesn't read ---------- */
+  {
+    const r = await t.graphReads();
+    const extra = r.read.filter((k) => !r.known.includes(k));
+    check("a graph reads no part of the state outside the ones a change must not touch to keep it", !extra.length, extra);
+    const g0 = t.tableInternals.graph(await t.loadSeed(), await t.loadState());
+    await act(TOK.fre, { type: "follow", companyId: pub("c_p6"), on: true });
+    const g1 = t.tableInternals.graph(await t.loadSeed(), await t.loadState());
+    check("a follow keeps the graph", g1 === g0 && (await t.graphReads()).carried > r.carried);
+    await parity("after a follow that kept the graph");
+    await act(TOK.adm, { type: "fill", entity: "company", id: pub("c_p6"), field: "ownership", value: "Bootstrapped" });
+    const g2 = t.tableInternals.graph(await t.loadSeed(), await t.loadState());
+    check("a fact builds it again", g2 !== g1);
+    await parity("after a fact that built the graph again");
+  }
+
+  /* ---------- 8. members on Pro and Close: Open's records, with their own ---------- */
+  {
+    const o0 = t.openViewStats();
+    await Promise.all([TOK.pro, TOK.pro2, TOK.clo].map((tok) => t.buildView(tok)));
+    check("Open's records are built once for every member on Pro or Close on one state", t.openViewStats().builds - o0.builds <= 1 && t.openViewStats().patches === o0.patches, [o0, t.openViewStats()]);
+    // e_p5's holder is a seed member who never signed in: each viewer is offered Invite to connect, with their own code.
+    const inv = async (tok: string) => (await rec(tok, "c_p5")).engagements.find((e) => e.id === pub("e_p5"))?.invite?.path ?? "";
+    const [a, b] = [await inv(TOK.pro), await inv(TOK.pro2)];
+    check("each member on Pro gets Invite to connect with their own invite code", a.includes(`ref=${t.inviteCode("m_pro")}`) && b.includes(`ref=${t.inviteCode("m_pro2")}`) && a !== b, [a, b]);
+    // Hal (holder of e_p0) has a photo and hasn't joined the directory: it shows to a member he talks with, and to nobody else.
+    await mutate((s) => {
+      const p = s.profiles as Record<string, Record<string, unknown>>;
+      p.m_hol = { ...p.m_hol, picture: { kind: "photo", v: "v1" } };
+    });
+    await mutate((s) => {
+      const at = new Date().toISOString();
+      ((s.conversations ??= []) as unknown[]).push({ id: "cvparts1", a: "m_pro", b: "m_hol", about: { companyId: "c_p0", engagementId: "e_p0" }, messages: [{ id: "mparts1", by: "m_pro", at, text: "Hello" }], readAt: {}, status: "open", createdAt: at });
+    });
+    const pic = async (tok: string) => (await rec(tok, "c_p0")).engagements.find((e) => e.id === pub("e_p0"))?.holderPic as { src?: string } | undefined;
+    check("a seat holder's photo shows to the Pro member they talk with, not to another", !!(await pic(TOK.pro))?.src && !(await pic(TOK.pro2))?.src, [await pic(TOK.pro), await pic(TOK.pro2)]);
+    await parity("after a Pro member starts talking with a seat holder");
+    await mutate((s) => {
+      ((s.blocks ??= {}) as Record<string, string[]>).m_hol = ["m_pro"];
+    });
+    check("and not once either blocks the other", !(await pic(TOK.pro))?.src, await pic(TOK.pro));
+    await parity("after a seat holder blocks a Pro member");
+    // Invite to collaborate (lib/grow.ts), from a Pro member to e_p15's fractional: their invite there says when.
+    const seedNow = await t.loadSeed();
+    const sNow = await t.loadState();
+    const F = t.fractionalInternals;
+    const pi = F.personIndex(F.viewGraph(seedNow, sNow), sNow);
+    const gi = pi.groupOf.get("e_p15");
+    check("e_p15 is a fractional's seat", gi !== undefined);
+    if (gi !== undefined) {
+      const recKey = `r:${pi.groups[gi].rid}`;
+      await mutate((s) => {
+        const g = (s.grow ??= {}) as Record<string, unknown>;
+        ((g.invites ??= []) as unknown[]).push({ id: "gparts1", by: "m_clo", to: "n:parts", src: "one", at: new Date().toISOString(), self: true, path: "/?ref=x", rec: recKey });
+      });
+      const at = async (tok: string) => (await rec(tok, "c_p15")).engagements.find((e) => e.id === pub("e_p15"))?.invite?.at;
+      check("a Close member's invite to collaborate says when on their seat, and on nobody else's", !!(await at(TOK.clo)) && !(await at(TOK.pro)), [await at(TOK.clo), await at(TOK.pro)]);
+      await parity("after a Close member invites a fractional to collaborate");
+      // Who asked not to be invited again: offered to no one, Open's records built whole for it.
+      await mutate((s) => {
+        const g = (s.grow ??= {}) as Record<string, unknown>;
+        ((g.noInvite ??= []) as unknown[]).push(recKey);
+      });
+      check("someone who asked not to be invited again is offered to no member on Pro", !(await rec(TOK.pro, "c_p15")).engagements.find((e) => e.id === pub("e_p15"))?.invite);
+      await parity("after a fractional asks not to be invited again");
+    }
+    // With the open part off, each member's records are built alone, the same tables.
+    process.env.RN_OPEN_PART = "0";
+    await parity("with the open part off", [TOK.pro, TOK.pro2, TOK.clo]);
+    delete process.env.RN_OPEN_PART;
+  }
 
   /* ---------- 6. Pilot metrics once per state ---------- */
   const a0 = t.adminBlockStats().counts;
@@ -204,6 +295,14 @@ async function main() {
   const checked1 = (await rec(TOK.fre, "c_p7")).checkedAt ?? null;
   check("the company just read says so in every table (when Merlin last checked it)", !!checked1 && checked1 !== checked0 && (await rec(TOK.adm, "c_p7")).checkedAt === checked1 && (await rec(TOK.pro, "c_p7")).checkedAt === checked1, [checked0, checked1]);
   await parity("after the About job saves website reads");
+  {
+    // A person added at a company builds that company again, not the whole shared part.
+    const s0 = t.sharedViewStats();
+    const added = await tried(TOK.adm, { type: "addPerson", companyId: pub("c_p11"), person: { name: "Bea Partsadd", title: "CFO" } });
+    for (const tok of Object.values(TOK)) await t.buildView(tok);
+    check("a person added builds the shared part from the one before, not whole", added && t.sharedViewStats().builds === s0.builds && t.sharedViewStats().patches > s0.patches, [added, s0, t.sharedViewStats()]);
+    await parity("after a person is added");
+  }
 
   sh = t.sharedViewStats();
   vw = t.viewerViewStats();
@@ -245,10 +344,10 @@ async function main() {
   const OWN = ["VC-backed", "Bootstrapped", "PE-backed"];
   let wrong = 0;
   let done = 0;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 70; i++) {
     const tok = toks[rnd(toks.length)];
     const c = `c_p${rnd(N)}`;
-    const kind = rnd(9);
+    const kind = rnd(10);
     const ok =
       kind === 0 ? await tried(tok, { type: "unlock", entity: "company", id: pub(c), field: "identity" })
       : kind === 1 ? await tried(tok, { type: "fill", entity: "company", id: pub(c), field: "ownership", value: OWN[rnd(3)] })
@@ -258,19 +357,20 @@ async function main() {
       : kind === 5 ? await tried(tok, { type: "fill", entity: "company", id: pub(c), field: "employees", value: "51–200" })
       : kind === 6 ? await tried(tok, { type: "unlock", entity: "engagement", id: pub(`e_p${rnd(N)}`), field: rnd(2) ? "rate" : "operator" })
       : kind === 7 ? (await saveAbout([rnd(N), rnd(N)], i), true)
+      : kind === 8 ? await tried(tok, { type: "addPerson", companyId: pub(c), person: { name: `Ann Partsq${String.fromCharCode(97 + (i % 26))}`, title: "VP Sales" } })
       : (await mutate((s) => void (((s.schedule ??= {}) as Record<string, unknown>).partsNote = i)), true);
     if (ok) done++;
     const bad: string[] = [];
     for (const who of toks) {
-      const a = JSON.stringify(await t.buildView(who));
-      if (a !== JSON.stringify(await t.buildView(who, { fresh: true }))) bad.push(`${who} after step ${i} (kind ${kind} by ${tok})`);
+      const [v, w] = await pair(who);
+      if (JSON.stringify(v) !== JSON.stringify(w)) bad.push(`${who} after step ${i} (kind ${kind} by ${tok})`);
     }
     if (bad.length) {
       wrong++;
       console.log(`  ${bad.join("; ")}`);
     }
   }
-  check("after each of 60 random things by random members, every viewer's table is the one built whole", wrong === 0 && done >= 30, { wrong, done });
+  check("after each of 70 random things by random members, every viewer's table is the one built whole", wrong === 0 && done >= 30, { wrong, done });
   await parity("after the random run");
 
   /* ---------- 5. slices, with changes landing mid-build ---------- */
