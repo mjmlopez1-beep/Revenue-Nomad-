@@ -35,6 +35,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { Move } from "@/lib/moves";
 import { buyerCtx, fromGoogle, personNoteMove } from "@/lib/moves";
 import { draftNote, gmailLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { tieOf } from "@/lib/warmNote";
 import { normalizeHq } from "@/lib/geo";
 import { verifiedWords } from "@/lib/confirmWords";
 import { useToast } from "../../ui/shared";
@@ -157,7 +158,16 @@ export function personNote(
   p: PersonRec | null,
   k: KnownPersonView | null,
   rec: { name: string; title: string | null; rel: string | null } | null,
-  opts: { intro?: boolean; dm?: boolean; why?: string | null; /** An address the member's own Clay found for them (private to the member). */ email?: string | null } = {},
+  opts: {
+    intro?: boolean;
+    dm?: boolean;
+    why?: string | null;
+    /** An address the member's own Clay found for them (private to the member). */
+    email?: string | null;
+    /** The card's signal as a clause after the company's name, and the member's recent work: the warm note's (lib/warmNote.ts). */
+    signal?: string | null;
+    recent?: string | null;
+  } = {},
 ): { m: Move; row: RadarRow } | null {
   if (!i || i.c.hidden) return null;
   const em = p?.cells.email;
@@ -166,13 +176,18 @@ export function personNote(
   const role = r && r.mine ? { seatId: r.e.id, title: r.title } : null;
   return personNoteMove({
     company: { id: i.c.id, name: i.c.name },
-    known: k ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: !!opts.dm } : null,
+    // Someone in the member's own network: the dated tie on file and where they came from, for the warm note and its no-email line.
+    known: k
+      ? { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: fromGoogle(k.src), dm: !!opts.dm, warm: tieOf(k), src: [...k.src], ...(k.gsrc?.length ? { gsrc: [...k.gsrc] } : {}), profile: k.profile, record: k.record }
+      : null,
     record: !k && p && rec ? { id: p.id, engagementId: p.engagementId, name: rec.name, title: rec.title, rel: rec.rel } : null,
     email,
     role,
     ctx: buyerCtx(i.c, me, null),
     intro: opts.intro,
     why: opts.why,
+    signal: opts.signal ?? null,
+    recent: opts.recent ?? null,
   });
 }
 
@@ -551,7 +566,7 @@ function stateOf(card: Card, field: "email" | "phone", clay: ReturnType<typeof u
  * The drafted note (MoveNote's NoteSheet): in the member's voice, opened in their mail or copied; nothing is sent without their tap.
  * `facts`: the note's facts as the page has them (a note to whoever decides, with nobody named yet). `to` null: nobody named.
  */
-export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts }: { draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null }) {
+export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts, intro = false }: { draft: { m: Move; row: RadarRow }; to: { name: string; role: string | null } | null; hideWarmth: boolean; onClose: () => void; onAgent: () => void; facts?: NoteFacts | null; /** An ask for an introduction (the relationship map, Ask for an intro): the pipeline logs it as one. */ intro?: boolean }) {
   const c = useApp();
   const toast = useToast();
   const google = draft.m.way.kind === "know" ? draft.m.way.person.google : false;
@@ -568,10 +583,10 @@ export function DraftSheet({ draft, to, hideWarmth, onClose, onAgent, facts }: {
       personKey={to ? personDraftKey(draft.m.id, to.name) : null}
       sentLabel="Mark as sent"
       onClose={onClose}
-      sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
-      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, ...who })}
+      sendAs={{ effect: { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, channel: "email", ...who }, kind: "network", onGmailSent: () => void loadPipeline(true) }}
+      onUsed={() => void pipelineAct({ type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who })}
       // Mark as sent: the deal to Sent (made there when there is none), the touch logged, "Moved to Sent." with Undo.
-      onSent={(ch) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro: false, ...who }), onClose())}
+      onSent={(ch) => (ch === "merlin" ? undefined : void markAsSent(toast, { type: "pipeline.sent", companyId: draft.m.id, from: "network", intro, ...who }), onClose())}
       onClaude={onAgent}
     />
   );

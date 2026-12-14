@@ -17,7 +17,8 @@ import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, t
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
-import { networkOn, whenWords, type MemberNetwork, type Warmth } from "../google/types";
+import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
+import { recentWorkLine } from "../warmNote";
 import { crystalCompanyIds, crystalRowsOf } from "../radar";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts } from "../radar/signals";
@@ -30,7 +31,7 @@ import { alertMatches, type SavedSearch } from "../mcp/alerts";
 import { clientKinds, myWords } from "../partners";
 import { styleOf, type VoiceProfile } from "../voice";
 import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WORDS } from "./csv";
-import { findAll, leadersOfContact, type Contact, type ContactTarget, type Me, type World } from "./find";
+import { findAll, leadersOfContact, monthIdx, type Contact, type ContactTarget, type Me, type World } from "./find";
 import { firstWord, personKey } from "./match";
 import { linkMatch, ownDomains, pathsOn, placeConnection, placeContact, shownName } from "./place";
 import { directoryOf, worldOf } from "./world";
@@ -237,7 +238,9 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
       was.met ||= c.met;
       was.title ??= c.title;
       was.companyId ??= c.companyId;
+      if (!was.email && c.email) was.emailFrom = c.emailFrom ?? null;
       was.email ??= c.email;
+      if (c.gsrc?.length) was.gsrc = [...new Set([...(was.gsrc ?? []), ...c.gsrc])];
       was.slug ??= c.slug;
       was.linkedin ??= c.linkedin;
       was.connected ??= c.connected;
@@ -269,6 +272,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
       key: `m:${other}`, name: om.name, first: firstWord(om.name), nameKey: personKey(om.name), title: null, companyId: null, email: om.email?.toLowerCase() ?? null,
       slug: null, linkedin: null, src: ["messages"], warmth, shown: warmth, why: `Messages on Merlin, last ${lastWords(last, nowMs) ?? "a while ago"}`, met: true, connected: null, member: other,
       msgCount: cv.messages.filter((x) => !x.removed).length, msgLast: last.slice(0, 10), conv: cv.id,
+      ...(om.email ? { emailFrom: "messages" as const } : {}),
     };
     const was = out.get(c.key);
     if (!was || ["Hot", "Warm", "Fading"].indexOf(warmth) < ["Hot", "Warm", "Fading"].indexOf(was.warmth ?? "Fading")) {
@@ -296,6 +300,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
           ...(seat ? { seats: [seat] } : {}),
           src: ["google"], warmth: p.warmth, shown: (p.meetings > 0 || p.emails > 0) && p.last ? p.warmth : null, why: p.why, met: p.meetings > 0 || p.emails > 0, connected: null, member: email ? (w.memberByEmail.get(email) ?? null) : null,
           meetings: p.meetings, emails: p.emails, both: p.both, firstMet: p.first, lastMet: p.last,
+          gsrc: [...p.src], ...(email ? { emailFrom: emailSourceOf(p.src) } : {}),
         });
       }
     }
@@ -323,7 +328,7 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
     put({
       key, name, first: firstWord(name), nameKey: personKey(name), title: r.p ?? null, companyId, email, slug: r.u ?? null,
       linkedin: r.u ? linkedinUrl(r.u) : null, src: ["linkedin"], warmth: tieWarmth(lw, vf, nowMs), why: tie ?? (r.d ? `LinkedIn connection since ${r.d.slice(0, 4)}` : "LinkedIn connection"), met: false,
-      connected: r.d ?? null, member,
+      connected: r.d ?? null, member, ...(email ? { emailFrom: "linkedin" as const } : {}),
       ...(lw ? { liMsg: { sent: lw.sent, received: lw.received, first: lw.first, last: lw.last } } : {}),
       ...(vf ? { vouch: vf } : {}),
     });
@@ -357,10 +362,99 @@ export function contactsOf(seed: Seed, s: State, m: Member, nowMs = Date.now()):
     if (!companyId && !member) continue;
     put({
       key, name, first: firstWord(name), nameKey: personKey(name), title: r.t ?? null, companyId, email, slug: null,
-      linkedin: null, src: ["csv"], warmth: null, why: "In your contacts file", met: false, connected: null, member,
+      linkedin: null, src: ["csv"], warmth: null, why: "In your contacts file", met: false, connected: null, member, ...(email ? { emailFrom: "csv" as const } : {}),
     });
   }
   return { contacts: [...out.values()], matched, csvMatched, byLink };
+}
+
+/** Which of the member's Google sources an address came from: their saved contacts first, then Gmail, then Calendar. */
+function emailSourceOf(src: readonly NetSource[] | undefined): "contacts" | "gmail" | "calendar" {
+  const g = src ?? [];
+  return g.includes("contacts") ? "contacts" : g.includes("gmail") || g.includes("claude") ? "gmail" : "calendar";
+}
+
+/** One sighting of a person in the member's own Google metadata: an address, where it placed them, and the days (never what was written). */
+interface OwnSighting {
+  email: string;
+  /** The company on Merlin the address placed them at (internal id), or null for one at no company on file. */
+  companyId: string | null;
+  first: string | null;
+  last: string | null;
+  meetings: number;
+  from: "contacts" | "gmail" | "calendar" | "linkedin" | "csv";
+}
+
+/**
+ * Everyone in the member's own sources with an address, by full name (personKey): their Google metadata (Contacts, Gmail,
+ * Calendar, at a company on Merlin or at none), their contacts file and their LinkedIn connections file. Addresses only,
+ * never a message's words. People the member set aside and the member themself are left out.
+ */
+function ownSightings(s: State, m: Member): Map<string, OwnSighting[]> {
+  const out = new Map<string, OwnSighting[]>();
+  const n = (s as WithPaths).network?.[m.id];
+  const self = selfTest(m, n);
+  const notPeople = new Set((n?.notPeople ?? []).map((x) => x.toLowerCase()));
+  const add = (name: string | null | undefined, x: OwnSighting) => {
+    const nk = personKey(name ?? "");
+    const email = x.email.trim().toLowerCase();
+    if (!nk || !nk.includes(" ") || !email.includes("@") || notPeople.has(email) || self({ email, name })) return;
+    const list = out.get(nk) ?? [];
+    if (!list.some((y) => y.email === email && y.companyId === x.companyId)) list.push({ ...x, email });
+    out.set(nk, list);
+  };
+  if (networkOn() && n)
+    for (const src of [n.con, n.gm, n.cal, n.claude]) {
+      if (!src) continue;
+      for (const [companyId, co] of Object.entries(src.companies ?? {}))
+        for (const p of co.people ?? []) if (p.email) add(p.name, { email: p.email, companyId, first: p.first ?? null, last: p.last ?? null, meetings: p.meetings ?? 0, from: emailSourceOf(p.src) });
+      for (const p of src.loose ?? []) if (p.email) add(p.name, { email: p.email, companyId: null, first: p.first ?? null, last: p.last ?? null, meetings: p.meetings ?? 0, from: emailSourceOf(p.src) });
+    }
+  const mine = pathsOf(s, m.id);
+  for (const r of mine?.csv?.rows ?? []) if (r.e) add(shownName(r.n), { email: r.e, companyId: null, first: null, last: null, meetings: 0, from: "csv" });
+  for (const r of mine?.linkedin?.rows ?? []) if (r.e) add(shownName(`${r.f} ${r.l}`), { email: r.e, companyId: null, first: null, last: null, meetings: 0, from: "linkedin" });
+  return out;
+}
+
+/**
+ * Before any screen says "No email yet" for someone the member knows: an address they already have, from their own sources
+ * (ownSightings), for the same full name. One address only: two different ones for that name is a guess, so none. An
+ * address at the company they are at now wins over others.
+ */
+export function ownEmailFor(c: Pick<Contact, "nameKey" | "companyId" | "email">, seen: Map<string, OwnSighting[]>): { email: string; from: OwnSighting["from"] } | null {
+  if (c.email || !c.nameKey || !c.nameKey.includes(" ")) return null;
+  const all = seen.get(c.nameKey) ?? [];
+  const pick = (xs: OwnSighting[]) => {
+    const emails = [...new Set(xs.map((x) => x.email))];
+    return emails.length === 1 ? xs.find((x) => x.email === emails[0])! : null;
+  };
+  const here = c.companyId ? all.filter((x) => x.companyId === c.companyId) : [];
+  const x = (here.length ? pick(here) : null) ?? pick(all);
+  return x ? { email: x.email, from: x.from } : null;
+}
+
+/** "YYYY-MM-DD" days, the earliest and the latest. */
+const minDay = (...xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x && /^\d{4}-\d{2}/.test(x)).sort()[0] ?? null;
+const maxDay = (...xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x && /^\d{4}-\d{2}/.test(x)).sort().pop() ?? null;
+
+/**
+ * Where each of them was at the earliest dated tie, for a warm note's gentle recall (lib/warmNote.ts): the member's own
+ * seat whose months cover that day, and the contact's company from their Google metadata at the same address, dated on
+ * both sides around that day, at a company other than the one they are at now. Only companies the member can see.
+ */
+function thenOf(w: World, me: Me, memberId: string, at: string | null, sightings: OwnSighting[], nowCompany: string | null): { at: string; me: string | null; them: string | null } | null {
+  if (!at) return null;
+  const idx = monthIdx(at);
+  if (idx === null) return null;
+  const person = w.personOfMember.get(memberId) ?? null;
+  const mine = (person ? (w.persons.get(person)?.seats ?? []) : [])
+    .map((id) => w.seats.get(id))
+    .filter((x): x is NonNullable<typeof x> => !!x && x.from !== null && x.to !== null && x.from <= idx && idx <= x.to && me.visible(x.companyId))
+    .sort((a, b) => (b.from ?? 0) - (a.from ?? 0))[0];
+  const meAt = mine ? (w.companies.get(mine.companyId)?.name ?? null) : null;
+  const them = sightings.find((x) => !!x.companyId && x.companyId !== nowCompany && !!x.first && !!x.last && x.first.slice(0, 10) <= at && at <= x.last.slice(0, 10) && me.visible(x.companyId));
+  const themAt = them ? (w.companies.get(them.companyId!)?.name ?? null) : null;
+  return meAt || themAt ? { at, me: meAt, them: themAt } : null;
 }
 
 /** The member's "Not a relationship" keys. */
@@ -793,6 +887,8 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
   let messages = 0;
   const locked = new Set<string>();
   let lockedPeople = 0;
+  // An address the member already has for someone with none on their entry (ownEmailFor), and their dated sightings.
+  const seenAll = ownSightings(s, m);
   for (const c of contacts) {
     if (c.src.includes("messages")) messages++;
     // The member themself is never someone they know.
@@ -822,12 +918,25 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
       }
     }
     const recs = seen ? leadersOfContact(world, c).filter((l) => l.companyId === c.companyId) : [];
-    const lastMet = c.lastMet ?? null;
+    const own = ownEmailFor(c, seenAll);
+    const email = c.email ?? own?.email ?? null;
+    const emailFrom = c.email ? (c.emailFrom ?? null) : (own?.from ?? null);
+    // Their sightings at that same address in the member's own Google metadata, dated (days only, never what was written):
+    // the first and last touch, and where they were then.
+    const at = email ? (seenAll.get(c.nameKey ?? "") ?? []).filter((x) => x.email === email.toLowerCase() && (x.first || x.last)) : [];
+    const lastSeen = at.filter((x) => !!x.last).sort((a, b) => (a.last! < b.last! ? 1 : -1))[0] ?? null;
+    const lastMet = maxDay(c.lastMet, lastSeen?.last);
+    const lastMeeting = lastMet && lastMet === (c.lastMet ?? null) ? (c.meetings ?? 0) > 0 : (lastSeen?.meetings ?? 0) > 0;
+    const firstSeen = at.filter((x) => !!x.first).sort((a, b) => (a.first! < b.first! ? -1 : 1))[0] ?? null;
+    const first = minDay(c.firstMet, firstSeen?.first);
+    const firstMeeting = first && first === (c.firstMet ?? null) ? (c.meetings ?? 0) > 0 : (firstSeen?.meetings ?? 0) > 0;
     // The last touch Merlin may date: a meeting or email (Google metadata) or a message on Merlin. A LinkedIn export's
     // message days stay in the evidence words (`why`), never as "Last message on Merlin".
     const msg = c.msgLast ?? null;
     const last = lastMet && (!msg || lastMet >= msg) ? lastMet : msg;
-    const lastKind = !last ? null : last === lastMet && lastMet ? ((c.meetings ?? 0) > 0 ? "Meeting" : "Email") : "Message";
+    const lastKind = !last ? null : last === lastMet && lastMet ? (lastMeeting ? "Meeting" : "Email") : "Message";
+    const connected = c.connected && /^\d{4}-\d{2}-\d{2}$/.test(c.connected) ? c.connected : null;
+    const then = seen ? thenOf(world, me, m.id, minDay(connected, first), at, c.companyId) : null;
     people.push({
       key: c.key,
       name: c.name,
@@ -839,7 +948,12 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
       why: c.why,
       last,
       lastKind,
-      email: c.email,
+      email,
+      ...(email && emailFrom ? { emailFrom } : {}),
+      ...(c.gsrc?.length ? { gsrc: c.gsrc } : {}),
+      ...(connected ? { connected } : {}),
+      ...(first ? { first: first.slice(0, 10), firstKind: firstMeeting ? ("Meeting" as const) : ("Email" as const) } : {}),
+      ...(then ? { then } : {}),
       profile: c.linkedin,
       record: recs.length === 1 ? T.pubId(recs[0].id) : null,
       member: c.member ? T.pubId(c.member) : null,
@@ -849,7 +963,16 @@ export async function knownView(token: string | null, nowMs = Date.now()): Promi
     });
   }
   people.sort((a, b) => b.r - a.r || a.name.localeCompare(b.name));
+  // One sentence on the member's recent work, from their own newest ready Evidence Bank case, while it is open to them.
+  let recent: string | null = null;
+  try {
+    const ev = await import("../evidence/store");
+    if (ev.evidenceOpen(s, m.id, nowMs)) recent = recentWorkLine(ev.readyAllIn(s, m.id)[0] ?? null);
+  } catch {
+    recent = null;
+  }
   return {
+    ...(recent ? { recent } : {}),
     people: people.slice(0, KNOWN_MAX).map(({ r: _r, ...x }) => x), // eslint-disable-line @typescript-eslint/no-unused-vars
     // One count of warm paths at locked companies, the one Warm Paths and the import show (foundFor's lockedWays).
     locked: hide ? foundFor(seed, s, m, nowMs).lockedWays.size : locked.size,

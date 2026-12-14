@@ -209,7 +209,7 @@ async function main() {
       model.mapStateOf({ data: {}, failed: false, off: false }, true) === "ready",
   );
   const warmSrc = src("app/post/ui3/Warm.tsx");
-  check("the route in words never waits on the drawing: it renders before and outside the map's states", warmSrc.indexOf("<TextRoute") > 0 && warmSrc.indexOf("<TextRoute") < warmSrc.indexOf("<MapWait") && warmSrc.indexOf("<MapWait") < warmSrc.indexOf("<Graph routes"));
+  check("the route in words never waits on the drawing: it renders before and outside the map's states", warmSrc.indexOf("<TextRoute") > 0 && warmSrc.indexOf("<TextRoute") < warmSrc.indexOf("<MapWait") && warmSrc.indexOf("<MapWait") < warmSrc.indexOf("<RelMap"));
   check("Try again reads the way in again", /<MapWait state=\{mapState\} hasText=\{!!text\} onRetry=\{\(\) => void way\.reload\(\)\}/.test(warmSrc));
   const ways = src("app/post/network/useWays.ts");
   check("a read that hangs is given up (AbortController, GET_TIMEOUT_MS) and reads as failed, never a loader for good", /new AbortController\(\)/.test(ways) && /GET_TIMEOUT_MS = \d/.test(ways) && /signal: ac\.signal/.test(ways));

@@ -142,9 +142,10 @@ async function main() {
   const ne = src("app/post/NoEmail.tsx");
   check("Find <first> on LinkedIn: a link in a new tab, the note copied in the tap, a line saying so", /Find \{who\} on LinkedIn/.test(ne) && /target="_blank"/.test(ne) && /rel="noopener noreferrer"/.test(ne) && /copyText\(find\.note\)/.test(ne) && /Your note is copied\. Paste it in a LinkedIn message/.test(ne));
   check("Add their email (+1 credit coin): the record's own add-a-fact editor", /earnMark\(earnAmt\(earn\), `Add \$\{first/.test(ne) && /^\s*Add their email$/m.test(ne) && /ui\.edit\(e\.currentTarget, \{ entity: "contact", id: personId, field: "email" \}\)/.test(ne));
-  check("nothing is sent from it: no fetch, no act", !/fetch\(|\.act\(/.test(ne));
+  // 2026-12-13 warm note: the one act allowed is the member's own free email finder on the record ({ type: "findEmail" }); it looks, it never sends.
+  check("nothing is sent from it: no fetch, no act but the free find on the record", !/fetch\(/.test(ne) && (ne.match(/\.act\(/g) ?? []).length === (ne.match(/\.act\(\{ type: "findEmail", id: personId! \}\)/g) ?? []).length);
   const mn = src("app/post/MoveNote.tsx");
-  check("the drafted note offers both, the company only where it shows, the note as it reads now", /find=\{to\?\.name \? \{ name: to\.name, company: m\.hidden \? null : m\.name, note: body \} : null\}/.test(mn) && /onUsed=\{record\}/.test(mn) && /addAt=\{buyer\?\.name && buyer\.email === null && !m\.hidden \? m\.id : null\}/.test(mn));
+  check("the drafted note offers both, the company only where it shows, the note as it reads now", /find=\{to\?\.name \? \{ name: to\.name, company: m\.hidden \? null : m\.name, note: body(, profile: way\.kind === "know" \? way\.person\.profile \?\? null : null)? \} : null\}/.test(mn) && /onUsed=\{record\}/.test(mn) && /addAt=\{buyer\?\.name && buyer\.email === null && !m\.hidden \? m\.id : null\}/.test(mn));
   check("the person card offers it beside No email on file, a locked company never named", /<FindOnLinkedIn/.test(card) && /company: i && !i\.c\.hidden \? i\.c\.name : null/.test(card));
   check("No paid email lookup was added (an owner decision)", !/lookupEmail|emailFinder|findEmail\(/.test(ne + mn));
 

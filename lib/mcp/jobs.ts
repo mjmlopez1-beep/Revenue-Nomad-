@@ -27,13 +27,14 @@ import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, COMPANY_PRICE_SAY }
 import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
 import { shown, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
-import { gmailLink } from "../moveNote";
-import { isBuyer } from "../moves";
+import { draftNote, gmailLink, noteFacts } from "../moveNote";
+import { fromGoogle, isBuyer, personNoteMove } from "../moves";
+import { tieOf } from "../warmNote";
 import { styleOf, expandContractions, type VoiceStyle } from "../voice";
 import { addressProblem } from "../send";
 import { neverWhy } from "../clay/rules";
 import { bareFunction } from "../partners";
-import { pathsOn } from "../paths/index";
+import { knownView, pathsOn } from "../paths/index";
 import { pipelineViewFor } from "../pipelineActions";
 import { STAGE_WORDS } from "../pipeline";
 import { listProposals } from "../proposals/store";
@@ -280,7 +281,25 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       : i.fnState.hired.length
         ? `${i.c.name} has worked with fractional leaders before`
         : `what ${i.c.name} is building`;
-  const note = outreachNote(v, { first, myFirst: myFull.split(/\s+/)[0], myFull, myAs: bareFunction(me.title) ? `a fractional ${bareFunction(me.title)} leader` : me.title ? `${/^[aeiou]/i.test(me.title.trim()) ? "an" : "a"} ${me.title.trim()}` : fn ? `a fractional ${fn} leader` : "a fractional leader", company: i.c.name, why });
+  // Someone in the member's own network (their LinkedIn connections or contacts file, matched to this record): the one warm
+  // note the app drafts to them (lib/moveNote.ts, lib/warmNote.ts), from facts on file only. Never someone from their Google
+  // account: the connector passes no Google person's history on (todays_moves holds the same line).
+  const kv = p && pathsOn() ? await knownView(ctx.member.token).catch(() => null) : null;
+  const k = kv && "people" in kv ? (kv.people.find((x) => x.record === p!.id && !x.away && !fromGoogle(x.src)) ?? null) : null;
+  const warmNote = (() => {
+    if (!k) return null;
+    const n = personNoteMove({
+      company: { id: i.c.id, name: i.c.name },
+      known: { name: k.name, title: k.title, email: k.email, warmth: k.warmth, last: k.last, why: k.why, google: false, dm: true, warm: tieOf(k), src: [...k.src], profile: k.profile, record: k.record },
+      record: null,
+      email: null,
+      role: open && shown(open.cells.role) ? { seatId: open.id, title: shown(open.cells.role)! } : null,
+      recent: kv && "recent" in kv ? (kv.recent ?? null) : null,
+    });
+    const f = n ? noteFacts(n.m, n.row, { name: me.name, title: me.title, function: me.function }) : null;
+    return f ? ((d) => ({ subject: d.subject, body: d.body }))(draftNote(f, voice)) : null;
+  })();
+  const note = warmNote ?? outreachNote(v, { first, myFirst: myFull.split(/\s+/)[0], myFull, myAs: bareFunction(me.title) ? `a fractional ${bareFunction(me.title)} leader` : me.title ? `${/^[aeiou]/i.test(me.title.trim()) ? "an" : "a"} ${me.title.trim()}` : fn ? `a fractional ${fn} leader` : "a fractional leader", company: i.c.name, why });
   // The address: the member's own lookup (recipientModel), then the send rules, then never California, outside the US or opted out.
   const rcpt = p ? recipientEmail({ record: p, companyId: i.c.id }) : null;
   let gmail: string | null = null;

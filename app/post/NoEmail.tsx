@@ -21,6 +21,7 @@ import { useUiMaybe } from "./ui";
 import { copyText } from "./hooks";
 import { earnAmt, earnMark, earnOf, type ClayNever } from "./ui3/personModel";
 import { ClayAdd, ClayButton, ClayValue, useClayFind } from "./clay/Clay";
+import { useClay } from "./clayClient";
 import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
 
@@ -48,8 +49,8 @@ export interface NoEmailProps {
   clayAt?: { kind: ClayKind; id: string; never?: ClayNever | null } | null;
   /** Another way to reach them the page has (Message on Merlin). */
   also?: ReactNode;
-  /** The new design's buttons (m-btn) or the classic ones (btn). */
-  look?: "ui3" | "classic";
+  /** The new design's buttons (m-btn), the classic ones (btn), or the note sheet's own (big, clear buttons in order). */
+  look?: "ui3" | "classic" | "sheet";
   /**
    * Find them on LinkedIn: their full name, the company as the member sees it (null at a locked one, never named), and the
    * note as it reads now. The note is copied and a people search opens in a new tab.
@@ -59,9 +60,24 @@ export interface NoEmailProps {
   onUsed?: () => void;
   /** Their record's email is empty and the member may add it: the company's public id, for what adding it earns. */
   addAt?: string | null;
+  /**
+   * The note sheet's own look (owner, 2026-12-13): one plain line saying why there is no email (`why`, e.g. "Your LinkedIn
+   * connections file didn't include Justin's email."), then the real options as clear buttons in order: find the email
+   * (with its cost), Enrich with Clay (only once the member connected Clay), Copy note, and their LinkedIn.
+   */
+  why?: string | null;
+  /** Their record's email is empty and the email finder can look for it (free, private to the member). */
+  findFree?: boolean;
+  /** Copy the note: the sheet's own Copy, placed in the order above. */
+  copy?: () => void;
 }
 
-export function NoEmail({ first, personId, locked, clay, clayAt, also, look = "classic", find, onUsed, addAt }: NoEmailProps) {
+export function NoEmail(props: NoEmailProps) {
+  if (props.look === "sheet") return <NoEmailSheet {...props} />;
+  return <NoEmailLine {...props} />;
+}
+
+function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "classic", find, onUsed, addAt }: NoEmailProps) {
   const ui = useUiMaybe();
   const btn = look === "ui3" ? "m-btn m-btn-secondary m-btn-sm" : "btn";
   const canAdd = !locked && !!personId && !!addAt && !!ui;
@@ -90,6 +106,74 @@ export function NoEmail({ first, personId, locked, clay, clayAt, also, look = "c
   );
 }
 
+/**
+ * The note sheet's no-email block: why, in one line, then the options as big buttons in a sensible order, never a dead end.
+ *
+ *   1. find the email   on Merlin and locked: "See Dana's email · 1 credit"; empty, and the email finder can look: "Find email · free"
+ *   2. Enrich with Clay only when the member connected Clay (someone Merlin never sends to Clay: switched off, with why)
+ *   3. Copy note        always
+ *   4. their LinkedIn   "Open Dana's LinkedIn" with their profile from the member's own file, else "Find Dana on LinkedIn"
+ *
+ * The first way to reach them is the strong button: the email when it can be had, else their LinkedIn (it copies the note too).
+ */
+function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, findFree, copy, addAt }: NoEmailProps) {
+  const ui = useUiMaybe();
+  const { status } = useClay();
+  const connected = !!status?.on && !!status.connected && !status.broken;
+  const clayFor = !locked && connected ? clayAt ?? null : null;
+  const canSee = !!locked && !!personId && !!ui;
+  const canFind = !locked && !!findFree && !!personId && !!ui;
+  const [finding, setFinding] = useState(false);
+  const who = first?.trim() || "them";
+  const strongFirst = canSee || canFind;
+  return (
+    <div className="ne ne-sheet" data-noemail role="status">
+      <span className="ne-t" data-noemail-why>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="m3 7 9 6 9-6" />
+        </svg>
+        <span>{locked ? lockedEmailWords(first) : why || noEmailWords(first)}</span>
+      </span>
+      <span className="ne-a">
+        {canSee ? (
+          <button type="button" className="ne-btn ne-primary ne-wide" data-ne-opt="see" title="It's on Merlin. Merlin quotes the price and asks before it spends, and you can undo it." onClick={() => void ui!.unlock({ entity: "contact", id: personId!, field: "email" })}>
+            See {first?.trim() ? `${first.trim()}'s` : "their"} email · 1 credit
+          </button>
+        ) : null}
+        {canFind ? (
+          <button
+            type="button"
+            className="ne-btn ne-primary ne-wide"
+            data-ne-opt="find"
+            disabled={finding}
+            aria-busy={finding}
+            title="Merlin looks for it. It may come back empty. Only you see what it finds."
+            onClick={async () => {
+              setFinding(true);
+              await ui!.act({ type: "findEmail", id: personId! });
+              setFinding(false);
+            }}
+          >
+            {finding ? "Finding" : "Find email · free"}
+          </button>
+        ) : null}
+        {clayFor ? (
+          <span className="ne-wide" data-ne-opt="clay">
+            <NoEmailClay kind={clayFor.kind} id={clayFor.id} first={first ?? null} never={clayFor.never ?? null} addAt={!!addAt && clayFor.kind === "p" && clayFor.id === personId ? addAt : null} />
+          </span>
+        ) : null}
+        {copy ? (
+          <button type="button" className="ne-btn" data-ne-opt="copy" onClick={copy}>
+            Copy note
+          </button>
+        ) : null}
+        {find ? <FindOnLinkedIn find={find} first={who === "them" ? null : who} btn={`ne-btn${strongFirst || clayFor ? "" : " ne-primary"}`} onUsed={onUsed} /> : null}
+      </span>
+    </div>
+  );
+}
+
 /** "Find Dana on LinkedIn": the note copied, a LinkedIn people search in a new tab (a plain link: nothing is sent), and a line saying so. */
 export function FindOnLinkedIn({ find, first, btn, onUsed }: { find: NonNullable<NoEmailProps["find"]>; first: string | null; btn: string; onUsed?: () => void }) {
   const [copied, setCopied] = useState<boolean | null>(null);
@@ -104,6 +188,7 @@ export function FindOnLinkedIn({ find, first, btn, onUsed }: { find: NonNullable
         target="_blank"
         rel="noopener noreferrer"
         data-find-linkedin
+        data-ne-opt="linkedin"
         title={`Copies your note and opens ${find.profile ? `${who}'s LinkedIn` : `a LinkedIn search for ${find.name}`} in a new tab. Nothing is sent.`}
         onClick={() => {
           // The copy starts inside the tap, so the browser allows it; the link opens the search as it would anyway.
@@ -113,7 +198,7 @@ export function FindOnLinkedIn({ find, first, btn, onUsed }: { find: NonNullable
           });
         }}
       >
-        Find {who} on LinkedIn
+        {find.profile && href === find.profile ? <>Open {who}&apos;s LinkedIn</> : <>Find {who} on LinkedIn</>}
       </a>
       {copied !== null && (
         <span className="ne-sub ne-line" role="status" data-note-copied={copied ? "1" : "0"}>

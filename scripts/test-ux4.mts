@@ -446,7 +446,7 @@ async function main() {
   for (const f of words) check(`${f} says confirming earns`, /CONFIRM_RULE|CONFIRM_FIRST|confirm a fact another member added|Confirming a fact another member added|confirm what other members added/i.test(read(f)));
   check("Target Companies' rows take their chips from rowGives", /rowGives\(c\.me/.test(read("app/post/ui3/Targets.tsx")) && /<GiveChips gives=\{gives\}/.test(read("app/post/ui3/Targets.tsx")));
   check("My Network's rows take their chips from personGives", /personGives\(me/.test(read("app/post/ui3/Network.tsx")));
-  check("every person avatar on My Network, Target Companies, Warm Paths, Crystal Ball and the company page opens the card", ["Network", "Targets", "Warm", "Crystal", "Company"].every((f) => /<PersonBtn /.test(read(`app/post/ui3/${f}.tsx`))));
+  check("every person avatar on My Network, Target Companies, Warm Paths, Crystal Ball and the company page opens the card", ["Network", "Targets", "Warm", "Crystal", "Company"].every((f) => /<PersonBtn /.test(read(`app/post/ui3/${f}.tsx`)) || (/<RelMap/.test(read(`app/post/ui3/${f}.tsx`)) && /<PersonBtn /.test(read("app/post/ui3/RelMap.tsx")))));
   const card = read("app/post/ui3/PersonCard.tsx");
   check("the card spends only through the record's own unlock (it asks first and offers Undo)", /ui\.unlock\(/.test(card) && !/type: "unlock"/.test(card));
   check("the card never sends by itself: Message on Merlin waits for Send, Gmail opens a draft", /Send on Merlin/.test(card) && /gmailLink\(/.test(card) && !/message\.send"/.test(card));

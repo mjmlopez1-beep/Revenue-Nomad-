@@ -53,6 +53,7 @@ passes 4.5:1 and every control outline 3:1.
 - **Warm paths are gold**, told apart by strength, not by other hues: Connected on Merlin is the
   strongest (solid, the deepest gold), You know them is gold, Their line of sight is the weakest
   (a dashed, hollow gold). "New this week" is a ring and the word "New", never colour alone.
+- The selected or strongest path on a map is a solid green line (owner, Dec 13, 2026); other paths stay dashed gold. Its Best path pill is the same green with white words, so it pops.
 - **States** have their own three colours (the table above): success, warning and danger, each on its wash and always
   with a word. Hiring now is discovery, so it is gold. Coral is retired.
 - **Marketing is dark, the product is light.** The app stays light whatever the device's setting.

@@ -26,7 +26,7 @@ import { buyerWhat, knowLine, type Move } from "@/lib/moves";
 import { draftNote, gmailLink, mailtoLink, noteClaims, noteFacts, type NoteFacts } from "@/lib/moveNote";
 import { firstOf } from "@/lib/partners";
 import { webLink } from "@/lib/links";
-import { IconExternal, initials, useToast } from "../ui/shared";
+import { IconExternal, useToast } from "../ui/shared";
 import { copyText } from "./hooks";
 import { Sheet, useUi } from "./ui";
 import { startSeatMessage, openConversation } from "./Messages";
@@ -43,6 +43,10 @@ import { loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
 import { RECIPIENT_WORDS, useClayTarget, useRecipientEmail } from "./recipient";
 import { NoEmail, lockedEmailWords } from "./NoEmail";
+import { noEmailWhy } from "@/lib/warmNote";
+import { useKnown } from "./network/usePaths";
+import { useAppMaybe } from "./shell/pages";
+import { Avatar } from "../ui/Avatar";
 import "./movenote.css";
 
 const MAX = 2000;
@@ -138,7 +142,11 @@ export function NoteSheet({
     name: m.way.kind === "know" || m.way.kind === "buyer" ? facts?.to?.name ?? null : null,
     personId: m.way.kind === "buyer" && m.way.name ? m.way.personId : null,
   });
-  const own = useRecipientEmail({ companyId: m.id, name: facts?.to?.name ?? null, personId: m.way.kind === "buyer" ? m.way.personId : null, clayAt });
+  const own = useRecipientEmail({ companyId: m.id, name: facts?.to?.name ?? null, personId: m.way.kind === "buyer" ? m.way.personId : m.way.kind === "know" ? m.way.person.record ?? null : null, clayAt });
+  // Someone the member knows: Google connected (the no-email line says it was looked at too), and their record's email on Merlin.
+  const googleOn = !!useKnown().known?.sources.google;
+  const app = useAppMaybe();
+  const knownRec = m.way.kind === "know" && m.way.person.record && !m.hidden ? app?.byId.get(m.id)?.people.find((x) => x.p.id === (m.way.kind === "know" ? m.way.person.record : null))?.p ?? null : null;
   const ownEmail = own?.email ?? null;
   const [toAddr, setToAddr] = useState(facts?.to?.email ?? ownEmail ?? "");
   // An address the member unlocked (or added, or their Clay found) while the note is open becomes its To, unless they typed one of their own.
@@ -257,19 +265,25 @@ export function NoteSheet({
               // No address on file for them: say so, with the next steps (unlock it; or find them on LinkedIn with the note
               // copied, add their email for a credit, Enrich with Clay), never a bare Gmail. Nothing is sent from here.
               <NoEmail
+                look="sheet"
                 first={first}
-                personId={buyer?.personId ?? null}
-                locked={buyer?.email === "locked"}
+                personId={buyer?.personId ?? knownRec?.id ?? null}
+                locked={buyer?.email === "locked" || knownRec?.cells.email?.s === "locked"}
                 clay={!!buyer?.name}
                 clayAt={m.hidden ? null : clayAt}
-                find={to?.name ? { name: to.name, company: m.hidden ? null : m.name, note: body } : null}
+                find={to?.name ? { name: to.name, company: m.hidden ? null : m.name, note: body, profile: way.kind === "know" ? way.person.profile ?? null : null } : null}
                 onUsed={record}
                 addAt={buyer?.name && buyer.email === null && !m.hidden ? m.id : null}
+                why={way.kind === "know" ? noEmailWhy(first, way.person.src, googleOn) : null}
+                findFree={knownRec?.cells.email?.s === "empty" && !!knownRec.cells.email.find}
+                copy={() => void copy()}
               />
             )}
-            <button type="button" className="btn mn-go" onClick={() => void copy()}>
-              Copy note
-            </button>
+            {gmail ? (
+              <button type="button" className="btn mn-go" onClick={() => void copy()}>
+                Copy note
+              </button>
+            ) : null}
             {gmail && (
               <a className="mn-other" href={mailtoLink(mailTo, subject, body)} onClick={record}>
                 Another mail app
@@ -308,9 +322,7 @@ export function NoteSheet({
         <div className="mn-why">
           {to ? (
             <div className="mn-who">
-              <span className="mv-av" aria-hidden>
-                {initials(to.name)}
-              </span>
+              <Avatar name={to.name} className="mv-av" px={44} label="" />
               <div className="mv-who-t">
                 <span className="mn-who-n">{to.name}</span>
                 <span className="mv-who-s">
@@ -383,7 +395,7 @@ export function NoteSheet({
                   {buyer?.email === "locked"
                     ? `${lockedEmailWords(first)} Or copy the note.`
                     : to
-                      ? `No email yet for ${first}. Copy the note, or find their email first.`
+                      ? `No email yet for ${first}.`
                       : "Whoever the posting names. Copy the note and send it where the posting says."}
                 </span>
               )}

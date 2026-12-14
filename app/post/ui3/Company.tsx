@@ -33,7 +33,7 @@ import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./d
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, RowMenu, Traits, Wait, type MenuItem } from "./parts";
 import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, lockedLine, fitCount, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
-import { Graph, GraphLegend } from "./Graph";
+import { RelMap } from "./RelMap";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
 import { PassButton } from "../PeerSheets";
@@ -705,11 +705,24 @@ function Intel({ i, onRecord, children }: { i: CoInfo; onRecord: () => void; chi
               <Wait line="Finding your warm path" shape="lines" rows={4} />
             ) : best ? (
               <>
-                <Graph routes={routes} act={alt} onPick={setAlt} compact youInitials={initialsOf(me.name)} youSub={me.title || "You"} />
-                <div className="m-panel-b">
-                  <p className="m-sub">{routes[Math.min(alt, routes.length - 1)].because || routes[Math.min(alt, routes.length - 1)].why}</p>
-                  <SeatWayList i={i} ways={sways} onRecord={onRecord} max={2} />
-                </div>
+                {/* The relationship map (RelMap.tsx), compact: Map or Compare, the selected introduction's evidence and its one button. */}
+                <RelMap
+                  routes={routes}
+                  way={way.data}
+                  companyId={id}
+                  company={coName(i)}
+                  i={i}
+                  sel={alt}
+                  onSel={setAlt}
+                  compact
+                  // A route with nobody of the member's own to write to: its drafted ask on Warm Paths (the full path, the ask open).
+                  onAsk={() => (setWarmFocus(id, true), c.openPage("warm"))}
+                />
+                {sways.length > 0 && (
+                  <div className="m-panel-b">
+                    <SeatWayList i={i} ways={sways} onRecord={onRecord} max={2} />
+                  </div>
+                )}
               </>
             ) : sways.length ? (
               <div className="m-panel-b">

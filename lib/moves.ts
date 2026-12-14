@@ -26,9 +26,11 @@ import { wayInKind } from "./wayIn";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
 import type { RadarBand, RadarRow } from "./radar/types";
-import { isDecisionMaker, type Warmth } from "./google/types";
+import { isDecisionMaker, type NetSource, type Warmth } from "./google/types";
 import { firstOf } from "./partners";
 import { shortName } from "./fractionalsCore";
+import { sourceLine, type WarmTie } from "./warmNote";
+import type { PathSource } from "./paths/types";
 
 /* ---------- what the server sends ---------- */
 
@@ -65,6 +67,15 @@ export interface KnowPerson {
   notMet?: boolean;
   /** Their address is one the member unlocked on Merlin, not one from their own contacts. */
   unlocked?: boolean;
+  /** The dated tie on file (lib/warmNote.ts), when the page has it: the note is warm from facts only. */
+  warm?: WarmTie;
+  /** The member's own sources they came from, for the exact source line and why there is no email (lib/warmNote.ts). */
+  src?: PathSource[];
+  gsrc?: NetSource[];
+  /** Their LinkedIn profile from the member's own connections file, for "Open <first>'s LinkedIn". */
+  profile?: string | null;
+  /** Their person record on Merlin (public id), when one matches: its email may be found or seen there. */
+  record?: string | null;
 }
 
 /** One move as the server sends it: the company, its Crystal Ball row, and who the member knows there. */
@@ -209,6 +220,10 @@ export interface Move {
   line: string;
   /** Nobody who decides is on file, at a company the member can see: where to look for them. */
   find?: FindBuyer | null;
+  /** The company's signal as the card shows it, a clause after its name ("lists no Sales leader on its team page"). */
+  signal?: string | null;
+  /** One sentence on the member's recent work (their Evidence Bank), for a warm note. */
+  recent?: string | null;
 }
 
 /** Free facts a note to the buyer may use to say why now ("When a SaaS company is past $5M and has a fractional CMO…"). */
@@ -669,7 +684,22 @@ export const notMetYet = (k: { warmth?: Warmth | null; last?: string | null; why
 export interface PersonNoteIn {
   company: { id: string; name: string };
   /** Someone in the member's own network (their contacts, Google, messages on Merlin). */
-  known: { name: string; title: string | null; email: string | null; warmth: Warmth | null; last: string | null; why?: string | null; google: boolean; dm: boolean } | null;
+  known: {
+    name: string;
+    title: string | null;
+    email: string | null;
+    warmth: Warmth | null;
+    last: string | null;
+    why?: string | null;
+    google: boolean;
+    dm: boolean;
+    /** The dated tie, the sources, their LinkedIn profile and record (KnowPerson): the warm note and its no-email line. */
+    warm?: WarmTie;
+    src?: PathSource[];
+    gsrc?: NetSource[];
+    profile?: string | null;
+    record?: string | null;
+  } | null;
   /** The person on Merlin's record, when there is one and no known contact. */
   record: { id: string; engagementId: string | null; name: string; title: string | null; rel: string | null } | null;
   /** Any address the member can see for them: their own contacts first, else an email they unlocked on Merlin. */
@@ -680,6 +710,9 @@ export interface PersonNoteIn {
   /** Ask them for an introduction (My Network's Request an intro), not to talk themselves. */
   intro?: boolean;
   why?: string | null;
+  /** The card's signal, a clause after the company's name, and the member's recent work: a warm note's facts. */
+  signal?: string | null;
+  recent?: string | null;
 }
 
 /**
@@ -692,10 +725,18 @@ export function personNoteMove(a: PersonNoteIn): { m: Move; row: RadarRow } | nu
   if (!k && !r) return null;
   const row: RadarRow = role ? { id: co.id, kinds: ["role"], lines: [`Open role: ${role.title}`] } : { id: co.id, kinds: [], lines: [] };
   const open: Move["open"] = role ? { kind: "role", seatId: role.seatId, title: role.title, fn: null, since: null, posting: null } : null;
-  const base = { id: co.id, name: co.name, hidden: false, facts: "", hiring: !!role, open, band: null, why: a.why ?? "", title: "", line: "" };
+  const base = { id: co.id, name: co.name, hidden: false, facts: "", hiring: !!role, open, band: null, why: a.why ?? "", title: "", line: "", ...(a.signal ? { signal: a.signal } : {}), ...(a.recent ? { recent: a.recent } : {}) };
   const email = a.email && a.email !== "locked" ? a.email : null;
   if (k) {
-    const person: KnowPerson = { name: k.name, title: k.title, email: k.email || email, warmth: k.warmth ?? "Cold", last: k.last, meetings: 0, emails: 0, dm: k.dm, google: k.google, notMet: notMetYet(k), ...(!k.email && email ? { unlocked: true } : {}) };
+    const person: KnowPerson = {
+      name: k.name, title: k.title, email: k.email || email, warmth: k.warmth ?? "Cold", last: k.last, meetings: 0, emails: 0, dm: k.dm, google: k.google, notMet: notMetYet(k),
+      ...(!k.email && email ? { unlocked: true } : {}),
+      ...(k.warm ? { warm: k.warm } : {}),
+      ...(k.src?.length ? { src: k.src } : {}),
+      ...(k.gsrc?.length ? { gsrc: k.gsrc } : {}),
+      ...(k.profile ? { profile: k.profile } : {}),
+      ...(k.record ? { record: k.record } : {}),
+    };
     return { m: { ...base, why: a.why ?? (role ? "" : "You know someone here."), way: { kind: "know", person }, do: a.intro ? "intro" : "message" }, row };
   }
   const p = r!;
@@ -843,12 +884,15 @@ export function sinceMonth(last: string | null, nowMs = Date.now()): string | nu
   return w.slice(3).replace(new RegExp(` ${now - 1}$`), " last year");
 }
 
-/** "Last met in March · 4 meetings", "Last email Nov 5 · 12 emails", or "From your contacts". */
+/** "Last met in March · 4 meetings", "Last email Nov 5 · 12 emails", or where they came from ("From your LinkedIn connections"). */
 export function knowLine(p: KnowPerson, nowMs = Date.now()): string {
   const when = lastMetWords(p.last, nowMs);
   const n = p.meetings ? `${p.meetings} ${p.meetings === 1 ? "meeting" : "meetings"}` : p.emails ? `${p.emails} ${p.emails === 1 ? "email" : "emails"}` : "";
-  const head = when ? `${p.meetings || !p.emails ? "Last met" : "Last email"} ${when}` : "";
-  return [head, n].filter(Boolean).join(" · ") || "From your contacts";
+  // The dated tie says how they were last in touch (a Gmail address only: emailed, never "met").
+  const how = p.warm?.last && p.warm.last.date === p.last ? p.warm.last.how : null;
+  const verb = how === "email" ? "Last emailed" : how === "meeting" ? "Last met" : how ? "Last in touch" : p.meetings || !p.emails ? "Last met" : "Last email";
+  const head = when ? `${verb} ${when}` : "";
+  return [head, n].filter(Boolean).join(" · ") || (p.src?.length ? sourceLine(p.src, p.gsrc) : null) || "From your contacts";
 }
 
 /** "Posted 2 days ago" from the posting's own day; a day Merlin first saw it reads "Seen by Merlin 2 days ago" (lib/roleDates.ts). */
