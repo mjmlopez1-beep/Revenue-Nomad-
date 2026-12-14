@@ -766,6 +766,8 @@ console.log("\nThe API's routes");
     // api/picture/[id], a headshot by public id, served only to a viewer who may see that member's name.
     "api/picture",
     "api/picture/[id]",
+    // Pods (lib/pods, RN_PODS): the member's cookie, only pods they are in, never an email or a phone; { on: false } while the switch is off.
+    "api/pods",
     // The landing page's live preview (lib/preview.ts describedPreview): public on purpose; companies described, never named, no people; 60 a minute an address.
     "api/preview",
     "api/proposals",

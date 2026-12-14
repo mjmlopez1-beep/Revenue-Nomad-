@@ -91,6 +91,14 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["POD_MAX", "lib/pods/core.ts", "People in one pod (owner spec, 2026-12-14): the invite and the link say \"A pod holds up to 8 people\" when it applies (checked at its edge in test-pods)."],
+  ["REACH_MAX", "lib/pods/core.ts", "People Our reach lists at once (owner spec); a search narrows it (checked in test-pods)."],
+  ["NAME_MAX", "lib/pods/core.ts", "Characters a pod's name keeps; the field stops typing there (maxLength)."],
+  ["NOTE_MAX", "lib/pods/core.ts", "Characters a note to the pod keeps (what a client needs, a board card); the field stops typing there."],
+  ["STEP_MAX", "lib/pods/core.ts", "Characters one plan step keeps; the field stops typing there."],
+  ["STEPS_MAX", "lib/pods/core.ts", "Steps one plan holds; past it the member reads \"A plan holds up to 20 steps.\""],
+  ["CARDS_MAX", "lib/pods/core.ts", "Cards one pod's board holds (a storage bound); past it the member reads \"The board holds up to 200 cards. Clear a few first.\""],
+  ["TALK_MAX", "lib/pods/core.ts", "Characters one message in a pod's thread keeps, as a message anywhere in Messages (the composer counts to 2,000)."],
   ["MAX_PIXELS", "lib/picture.ts", "Pixels a headshot may have before it is refused undecoded (a guard against decompression bombs); the member sees the can't-be-read words."],
   ["CLEANED_MAX", "lib/personName.ts", "Spellings of a name whose reading is kept in memory; past it the kept ones are dropped and read again (checked in test-slow)."],
   ["MAP_COS_MAX", "lib/growCore.ts", "Companies Your map lists (the strongest first); every company with a warm path is still counted (rel20)."],
