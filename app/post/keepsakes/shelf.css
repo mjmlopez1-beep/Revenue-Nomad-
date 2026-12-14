@@ -94,12 +94,15 @@
 .fxc-k-paper { fill: #f7f1e3; stroke: #f7f1e3; }
 .fxc-k-ink { fill: #0b2a21; stroke: #0b2a21; }
 .fxc-k-pine { fill: #14392f; stroke: #14392f; }
-/* Faint: still ahead. The same shape, toned into the panel. */
+/* Faint: still ahead. The same shape as one pale silhouette at about 35%, readable on a phone and clearly not earned. */
+.ks-faint .fx {
+  opacity: 0.35;
+}
 .ks-faint .fx path,
 .ks-faint .fx circle,
 .ks-faint .fx rect {
-  fill: #2b5246;
-  stroke: #2b5246;
+  fill: #e6f2ec;
+  stroke: #e6f2ec;
 }
 .ks-faint .ks-label {
   color: #94afa5;
@@ -188,4 +191,10 @@
 }
 .ks-sec-head p {
   margin: 0;
+}
+/* The profile link and Save link stay clear of the phone's tab bar (60px and the safe area) when scrolled to or focused. */
+.ks-sec .st-field,
+.ks-sec .st-field .input,
+.ks-sec .st-field .btn {
+  scroll-margin-bottom: calc(76px + env(safe-area-inset-bottom));
 }

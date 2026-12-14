@@ -143,6 +143,7 @@ check("seal: no words for a score under 50", cat.wordsOf("seal", 45) === null &&
 const orb = cat.tooltipOf({ k: "crystal:40", at: "2026-09-14T10:00:00.000Z" })!;
 check('tooltip: "Gold orb. 40 referrals taken by other fractionals. Earned Sep 2026."', `${orb.name}. ${orb.body}` === "Gold orb. 40 referrals taken by other fractionals. Earned Sep 2026.", orb);
 check('giver: labelled "Giver" with its tier count', cat.wordsOf("giver:250")?.name === "Giver: 250 credits given back" && cat.wordsOf("giver:250")?.label === "Giver: 250");
+check('faint giver: named by its function, "Giver", with the threshold in the tooltip', cat.wordsOf("giver:10")?.faintName === "Giver" && cat.tooltipOf({ k: "giver:10", faint: true })?.name === "Giver" && /10 credits/.test(cat.tooltipOf({ k: "giver:10", faint: true })?.body ?? ""));
 check("faint: each tells what earns it", ["quill", "giver:10", "crystal:1", "crystal:5", "years:1", "invite", "pod"].every((k) => (cat.tooltipOf({ k, faint: true })?.body ?? "").length > 10));
 check("years: One year through Five years", [1, 2, 3, 4, 5].map((n) => cat.wordsOf(`years:${n}`)?.label).join(",") === "One year,Two years,Three years,Four years,Five years");
 

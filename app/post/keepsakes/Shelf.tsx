@@ -76,7 +76,7 @@ export function Shelf({ items, label = "Keepsakes" }: { items: KeepsakeWire[]; l
                       </span>
                     )}
                   </span>
-                  <span className="ks-label">{x!.label}</span>
+                  <span className="ks-label">{w.faint ? (x!.faintName ?? x!.label) : x!.label}</span>
                 </button>
                 {on && (
                   <span id={tipId} role="tooltip" className="ks-tip">
