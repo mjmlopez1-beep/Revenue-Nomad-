@@ -642,6 +642,8 @@ run california npx tsx scripts/test-california.mts
 run ask npx tsx scripts/test-ask.mts
 run company-page npx tsx scripts/test-company-page.mts
 run lookalikes npx tsx scripts/test-lookalikes.mts
+# The owner's data accuracy report (app/api/admin/accuracy, lib/table.ts accuracyReport): admins only, counts only (no name, website or About), each count on a made-up seed, and 40 random company ids, ids only. In process.
+run accuracy npx tsx scripts/test-accuracy.mts
 run sources npx tsx scripts/test-sources.mts
 run workbench npx tsx scripts/test-workbench.mts
 # The owner's first-time audit, the app pages (scripts/test-audit-pages.mts): a recruiter posting is never a hiring signal and Target Companies sorts by fit first; My Network and Target Companies at a 1,040px laptop; My Network's empty list with no filter on; Warm Paths' one label a path and its loading picker; Rate benchmarks' heading and no Pro badge in the trial; Add from a list and Send for signature once; Workflows' names wrap; Fractionals' two tabs and How credits work. In process.

@@ -14728,6 +14728,85 @@ async function aboutStats(s: State, g: Graph, nowMs: number, pause: (() => Promi
   };
 }
 
+/* ---------- the owner's accuracy report (app/api/admin/accuracy) ---------- */
+
+/** The owner's data accuracy report: counts only, never a name, a website or an About. */
+export interface AccuracyReport {
+  at: string;
+  companies: number;
+  /** Labeled IT Services, with an About that reads as software (lib/industryMap.ts readsAsSoftware). */
+  itServicesReadsAsSoftware: number;
+  /** Whose industry the company's own words would change (refineIndustry): our records' or the website's value, and a member's (never changed). */
+  industryWouldChange: number;
+  industryWouldChangeMemberSet: number;
+  /** A website of its own and no About. */
+  websiteNoAbout: number;
+  /** Websites that led to a login page, and of those how many have a marketing site found. */
+  loginPages: number;
+  loginPagesWithSite: number;
+  /** No Sells to on file. */
+  noSellsTo: number;
+  about: { withWebsite: number; withAbout: number; coverage: number; read: number; due: number; perDay: number; daysLeft: number };
+  /** Public company ids picked at random for a manual spot-check. Ids only. */
+  sample: string[];
+}
+
+/** By whom a value is ours rather than a member's: our records, the website reader, the website finder, the scan. */
+const SYSTEM_BY = new Set(["seed", ABOUT_BY, "found", "scan"]);
+
+export async function accuracyReport(nowMs = Date.now(), sampleSize = 40, rand: () => number = Math.random): Promise<AccuracyReport> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = graph(seed, s);
+  const r: AccuracyReport = {
+    at: new Date(nowMs).toISOString(),
+    companies: 0,
+    itServicesReadsAsSoftware: 0,
+    industryWouldChange: 0,
+    industryWouldChangeMemberSet: 0,
+    websiteNoAbout: 0,
+    loginPages: 0,
+    loginPagesWithSite: 0,
+    noSellsTo: 0,
+    about: { withWebsite: 0, withAbout: 0, coverage: 0, read: 0, due: 0, perDay: ABOUT_DAILY_LIMIT, daysLeft: 0 },
+    sample: [],
+  };
+  const ids: string[] = [];
+  for (const node of g.companies.values()) {
+    r.companies++;
+    ids.push(node.id);
+    const about = live(node, s, "about");
+    const ind = valueOf(node, s, "industry");
+    const words = `${node.name} ${about ?? ""}`;
+    if (ind?.value === "IT Services" && about && readsAsSoftware(about)) r.itServicesReadsAsSoftware++;
+    if (ind && refineIndustry(ind.value, words)) {
+      if (SYSTEM_BY.has(ind.by)) r.industryWouldChange++;
+      else r.industryWouldChangeMemberSet++;
+    }
+    const site = siteKey(live(node, s, "website"));
+    const own = !!site && !site.includes("/");
+    if (own) r.about.withWebsite++;
+    if (about) r.about.withAbout++;
+    if (own && !about) r.websiteNoAbout++;
+    const st = s.about?.companies[node.id];
+    if (st?.s === "filled") r.about.read++;
+    if (st?.login) {
+      r.loginPages++;
+      if (st.site) r.loginPagesWithSite++;
+    }
+    if (!live(node, s, "sellsTo")) r.noSellsTo++;
+    if (aboutDue(s, node, nowMs)) r.about.due++;
+  }
+  r.about.coverage = r.about.withWebsite ? Math.round((r.about.withAbout / r.about.withWebsite) * 1000) / 10 : 0;
+  r.about.daysLeft = Math.ceil(r.about.due / ABOUT_DAILY_LIMIT);
+  // A partial shuffle: the first sampleSize places hold a random pick.
+  for (let k = 0; k < Math.min(sampleSize, ids.length); k++) {
+    const j = k + Math.floor(rand() * (ids.length - k));
+    [ids[k], ids[j]] = [ids[j], ids[k]];
+  }
+  r.sample = ids.slice(0, Math.min(sampleSize, ids.length)).map(pubId);
+  return r;
+}
+
 /* ---------- who leads each function, from company websites (lib/leaders) ---------- */
 
 /** A fractional firm or agency (lib/firmRemoval.ts): its team page lists the fractionals it places, not its own leaders. */
