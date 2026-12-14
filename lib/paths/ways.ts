@@ -28,6 +28,8 @@ import { oddsFor, ownSeatTest } from "../google/odds";
 import type { HireOdds } from "../google/types";
 import { alertMatches, type SavedSearch } from "../mcp/alerts";
 import * as P from "../pipeline";
+import { followUpStory, storyNote, storyText } from "../outreachStory";
+import { storyCompanyFor, storyProofOf } from "../table";
 import { peerPicks } from "../peers";
 import { PATH_RAW, personOfContact, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { factsOf, foundFor, pathsOn, shownName, who, type Found } from "./index";
@@ -634,7 +636,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
       email: null,
       note: {
         subject: `${co}: a question from a fellow fractional`,
-        body: `Hi ${first},\n\nI saw on Merlin that you ${x.active ? "hold" : "held"} the ${fnW} seat at ${co}. I'm ${as}, and ${co} looks like a company I could help. Would you be open to 15 minutes on how they work${d ? `, or an intro to ${t.first} if it fits` : ""}?\n\nThanks either way,\n${sign}`,
+        body: `Hi ${first},\n\nYou ${x.active ? "hold" : "held"} the ${fnW} seat at ${co}, so you know how they work better than anyone. I'm ${as}. Would you be open to 15 minutes on what they need next${d ? `, or an intro to ${t.first} if it fits` : ""}?\n\nThanks either way,\n${sign}`,
       },
       tie: 0,
       hired: d?.hired ?? 0,
@@ -715,7 +717,7 @@ function whyOf(d: Draft, sig: Signals, nowMs: number): string {
   return `${first}${between >= 2 ? ` It takes ${between === 2 ? "one more hand-off" : `${between - 1} more hand-offs`}.` : ""} ${second}`;
 }
 
-function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals): RouteStepView[] {
+function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals, companyId: string): RouteStepView[] {
   const between = d.nodes.length - 2;
   const t = d.targetFirst;
   const T0 = cap(t);
@@ -724,26 +726,44 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
   const voice = cx.f.me.words;
   const sign = firstOf(cx.m.name);
   // A follow-up goes to the address the first note went to, when the member has it (Open in Gmail needs it: never an empty To).
-  const nudge = (to: string, email: string | null = null): RouteNote => ({
-    to,
-    subject: `Following up on ${co}`,
-    body: `Hi ${to}, just checking in on my note about ${co}. Happy to send two lines you can forward if that makes it easier. Thanks either way.\n\n${sign}`,
-    email,
-  });
+  // The note and its follow-up come from the outreach engine (lib/outreachStory.ts): one true reason now and the member's
+  // closest proof, or no note at all. A follow-up adds one new thing, or there is none.
+  const story = storyCompanyFor(cx.seed, cx.s, companyId, cx.fn, !!companyName, cx.nowMs);
+  const proof = storyProofOf(cx.seed, cx.s, cx.m.id, cx.nowMs);
+  const meS = { first: sign, name: cx.m.name, as: voice.as || (cx.fn ? `a fractional ${cx.fn} leader` : "a fractional leader"), fn: cx.fn, proof };
+  const named = (x: string) => (x.startsWith("their") || x.startsWith("whoever") ? null : x);
+  const nudge = (to: string, email: string | null = null, mode: "talk" | "intro" = "talk"): RouteNote | null => {
+    if (!story) return null;
+    const r = followUpStory({ company: story, me: meS, to: { name: named(to), title: null }, mode, nowMs: cx.nowMs }, { day: new Date(cx.nowMs).toISOString().slice(0, 10) });
+    if (!r.ok) return null;
+    return { to, subject: r.subject, body: `Hi ${named(to) ?? "there"},\n\n${r.lines.map((l) => l.text).join(" ")}\n\n${sign}`, email };
+  };
   /** The note's button: Open in Gmail only with their address on file; else the note is copied (the page says no email is on file). */
   const mailWords = (email: string | null) => (email ? "Open in Gmail with the note" : "Copy the note");
   if (between === 0) {
     const direct = d.links[0]?.words === "You have never met";
-    const body = direct
-      ? `Hi ${t.startsWith("their") || t.startsWith("whoever") ? "there" : t}, I saw ${co} ${sig.openRole ? `is hiring for a ${lc(sig.openRole).replace(/^open /, "")}` : "has worked with fractional leaders before"}. I'm ${voice.as || "a fractional leader"}${voice.clients ? ` and I help ${voice.clients}` : ""}. Worth 20 minutes to see if I can help?\n\n${sign}`
-      : d.note?.body ?? "";
-    const note: RouteNote = { to: t.startsWith("whoever") ? t : T0, subject: direct ? `A fractional ${cx.fn ? `${cx.fn} leader` : "leader"} for ${co}` : (d.note?.subject ?? `About ${co}`), body, email: direct ? null : d.email };
+    let noteEmail: string | null = null;
+    const r = direct && story ? storyNote({ company: story, me: meS, to: { name: named(t), title: null }, mode: "talk", nowMs: cx.nowMs }) : null;
+    if (direct && (!r || !r.ok)) {
+      // Nothing true to lead with: no note, and what would make one relevant (the gate's own words).
+      const gate = r && !r.ok ? r.gate : null;
+      out.push({
+        n: 1, kind: "ask", who: "Your move", title: "Not enough to make this relevant yet", detail: gate ? `${gate.missing.join(" ")} ${gate.fixes.map((x) => x.label).join(", ")}.` : "Nothing on file yet makes a note to them relevant.",
+        note: null, nudge: null, act: null, primary: "I wrote to them my own way", alt: null, cant: null,
+      });
+    } else {
+    const body = direct && r && r.ok ? `Hi ${named(t) ?? "there"},\n\n${storyText(r.stories[0])}\n\n${sign}` : d.note?.body ?? "";
+    void sig;
+    void lc;
+    const note: RouteNote = { to: t.startsWith("whoever") ? t : T0, subject: direct && r && r.ok ? r.stories[0].subject : (d.note?.subject ?? `About ${co}`), body, email: direct ? null : d.email };
     out.push({
       n: 1, kind: "ask", who: "Your move", title: `Send ${t} a short note`, detail: direct ? "Built around why now. Sent from your own email." : "You know each other. Keep it short and specific.",
       note, nudge: null, act: d.act.kind === "message" ? d.act : { kind: "note", first: T0 }, primary: d.act.kind === "message" ? `Send to ${T0} on Merlin` : mailWords(note.email), alt: "Edit the note", cant: null,
     });
+    noteEmail = note.email;
+    }
     // A reply and a meeting are possible next steps, never promised (owner review, simulated operators 1).
-    out.push({ n: 2, kind: "wait", who: `Waiting on ${T0}`, title: `See if ${t} replies`, detail: `Sent today. A reply isn't certain: Merlin suggests one follow-up on ${nudgeDay(cx.nowMs)}.`, note: null, nudge: nudge(T0, note.email), act: null, primary: `${T0} replied`, alt: "No reply yet", cant: "No reply after the follow-up" });
+    out.push({ n: 2, kind: "wait", who: `Waiting on ${T0}`, title: `See if ${t} replies`, detail: `Sent today. A reply isn't certain: Merlin suggests one follow-up on ${nudgeDay(cx.nowMs)}.`, note: null, nudge: nudge(T0, noteEmail), act: null, primary: `${T0} replied`, alt: "No reply yet", cant: "No reply after the follow-up" });
     out.push({ n: 3, kind: "meet", who: "Your move", title: `If ${t} replies, meet`, detail: `Only if ${t} replies and wants to talk. Then pick a time that works.`, note: null, nudge: null, act: null, primary: "Meeting booked", alt: null, cant: null });
     return out;
   }
@@ -760,7 +780,7 @@ function stepsOfDraft(cx: Cx, d: Draft, companyName: string | null, sig: Signals
     out.push({
       n: k + 2, kind: "wait", who: `Waiting on ${cap(who)}`, title: k === 0 ? `${cap(who)} may introduce you to ${next}` : `${cap(who)} may bring you to ${next}`,
       detail: k === 0 ? `Sent today. An intro isn't certain: Merlin checks back with you on ${nudgeDay(cx.nowMs)}.` : `If ${cap(d.firsts[k - 1])} introduced you, ${cap(who)} can raise you with ${next}.`,
-      note: null, nudge: nudge(cap(who), k === 0 ? d.email : null), act: null, primary: `${cap(who)} made the intro`, alt: "No reply yet", cant: k === 0 ? `${cap(who)} can't help` : `${cap(who)} can't help`,
+      note: null, nudge: nudge(cap(who), k === 0 ? d.email : null, "intro"), act: null, primary: `${cap(who)} made the intro`, alt: "No reply yet", cant: k === 0 ? `${cap(who)} can't help` : `${cap(who)} can't help`,
     });
   }
   out.push({ n: between + 2, kind: "meet", who: "Your move", title: `If ${t} replies, meet`, detail: `Only if ${t} replies to the intro and wants to talk. Then pick a time that works.`, note: null, nudge: null, act: null, primary: "Meeting booked", alt: null, cant: null });
@@ -819,7 +839,7 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals): Built {
     why: whyOf(d, sig, cx.nowMs),
     // A past fractional there (a seat that ended, held by someone other than the member): the third step names them.
     how: howOf(d, (cx.engsAt.get(companyId) ?? []).some((id) => ((x) => !!x && !x.active && !cx.mySeats.some((m) => m.id === x.id))(cx.w.seats.get(id)))),
-    steps: stepsOfDraft(cx, d, name, sig),
+    steps: stepsOfDraft(cx, d, name, sig, companyId),
     because: "",
     fresh: freshOf(d.tops.map((t) => t.e), cx.nowMs),
     src: d.src,

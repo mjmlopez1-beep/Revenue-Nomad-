@@ -306,6 +306,20 @@ const sortKeys = (x: unknown): unknown =>
   Array.isArray(x) ? x.map(sortKeys) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sortKeys((x as Record<string, unknown>)[k])])) : x;
 const same = (a: unknown, b: unknown) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
 const sentences = (s: string) => s.split(/(?<=[.!?])\s+/).filter(Boolean);
+/**
+ * The outreach engine (lib/outreachStory.ts) drafts only with one true trigger and the member's own proof. The members in
+ * this seed have no Evidence Bank case, so the note tests hand each note a made-up case that fits the company (and, where
+ * the record has no trigger of its own, a made-up past hire): the voice, mail links and privacy checks then read a real
+ * note. scripts/test-outreach-story.mts covers the engine and its gate.
+ */
+type NF = NonNullable<ReturnType<typeof M.noteFacts>>;
+const prove = (f: NF): NF => {
+  if (!f.story) return f;
+  const co = f.story.company;
+  const company = { ...co, industry: co.industry ?? "SaaS", triggers: co.triggers.length ? co.triggers : [{ id: "t:hire:made-up", kind: "pastHire" as const, fn: "Marketing", day: "2025", from_label: "A seat they hired", field: "seat:made-up" }] };
+  const proof = { cases: [{ id: "k_test", client: "a company like yours", industry: company.industry, size: company.size, revenue: company.revenue, fn: f.me.fn, outcome: { k: "pipeline coverage", before: "1.5x", after: "3x" }, took: "one quarter" }], seats: [] };
+  return { ...f, story: { ...f.story, company, proof } };
+};
 
 async function main() {
   const T = await import("../lib/table");
@@ -471,17 +485,18 @@ async function main() {
   check("a buyer on file means nothing to look up", bm.find === null && M.findBuyer(embr, tesMe) === null);
   const rhea = (bm.way as { personId: string }).personId;
   check("their name and title: nothing to buy in the trial", /Nothing here is locked/.test(String(await act(TES, { type: "unlock", entity: "contact", id: rhea, field: "name" }).catch((e: Error) => e.message))) && (await credits(TES)) === tesC0, [tesC0, await credits(TES)]);
-  let bf = M.noteFacts(bm, embrRow, tesMe, BASE)!;
+  let bf = prove(M.noteFacts(bm, embrRow, tesMe, BASE)!);
   let bd = M.draftNote(bf, null);
   check("the note is the buyer's, to her by name, with no address yet", bf.kind === "buyer" && bf.to?.name === "Rhea Vance" && bf.to.email === null && bd.body.startsWith("Hi Rhea,\n\n"), bf.to);
   check(
     "it says why now from the signal and the pattern the company fits, in the member's words",
     // The seat's role shows in the trial (the company is open in full), so the pattern names it.
-    /I saw Emberline Software just raised a round\./.test(bd.body) && bd.body.includes("When a SaaS company is past $5M and has a fractional CMO and no fractional RevOps seat yet, RevOps is usually what needs an owner next.") && /a fractional Head of RevOps/.test(bd.body),
+    // The outreach engine (lib/outreachStory.ts): the fractional they brought in, then the member's own result, never "I saw".
+    /Since you brought in a fractional for Marketing in \d{4}, I wanted to introduce myself as a fractional Head of RevOps\./.test(bd.body) && /Once Marketing has an owner, RevOps is often the next piece/.test(bd.body) && !/I saw|came up for me|I noticed/.test(bd.body),
     bd.body,
   );
   const bShort = M.draftNote(bf, VOICES_SHORT);
-  check("short: the signal, the pattern and the ask", sentences(bShort.body.replace(/^Hey Rhea,\n\n/, "").replace(/\n\nCheers,\nTess$/, "")).length === 3 && /When a SaaS company/.test(bShort.body), bShort.body);
+  check("short: the reason, the proof and the ask", sentences(bShort.body.replace(/^Hey Rhea,\n\n/, "").replace(/\n\nCheers,\nTess$/, "")).length === 3 && /Since you brought in/.test(bShort.body) && !/next piece/.test(bShort.body), bShort.body);
   check("never 'no RevOps leader' without their team page read", !/no RevOps leader/.test(bd.body) && M.patternLine({ ...bf.pattern!, noLeader: true }, "RevOps")!.neutral.includes("but no RevOps leader yet"));
   check("after a hire signal it says what follows the hire, not the hire twice", M.patternLine(bf.pattern, "RevOps", true)!.neutral === "When a SaaS company past $5M makes that hire, RevOps is usually what needs an owner next.");
   check("no rate (the revenue band is a free fact), no address, nothing she hasn't opened", !RATE.test(bd.body.replace("past $5M", "")) && M.revenueWord("$5M–$20M") === "past $5M" && M.revenueWord("Under $1M") === null && M.industryWord("SaaS") === "SaaS" && M.industryWord("Manufacturing") === "manufacturing" && !/@/.test(bd.body) && !found(bd.body, ["Bastian", "Philippa", "Marisol", "Ivo"]).length);
@@ -616,7 +631,7 @@ async function main() {
     { name: "an open role", h: tes, id: P.tall, kind: "roleCold", tok: TES },
   ];
   // Asking for an intro: Corvid is done for Morgan now, so read it from the day before she marked it.
-  const introFacts = M.noteFacts(mCorv, mor.today.moves!.list.find((w) => w.id === P.corv)!.row, mor.today.me, BASE)!;
+  const introFacts = prove(M.noteFacts(mCorv, mor.today.moves!.list.find((w) => w.id === P.corv)!.row, mor.today.me, BASE)!);
   const VOICES: Record<string, VoiceStyle> = {
     casual: { greeting: "Hey {first},", signoff: "Cheers,", name: "first", length: "short", formality: "casual", contractions: true, exclamations: "sometimes", emoji: true, opener: "smalltalk", phrases: ["Hope the week's treating you well", "No rush at all"] },
     formal: { greeting: "Dear {first},", signoff: "Regards,", name: "full", length: "medium", formality: "formal", contractions: false, exclamations: "never", emoji: false, opener: "direct", phrases: [] },
@@ -626,7 +641,8 @@ async function main() {
   const allNotes: { who: string; tok: string; text: string }[] = [];
   for (const c of cases) {
     const m = moveOf(c.h, c.id);
-    const facts = M.noteFacts(m, rowOf(c.h, c.id), c.h.today.me, BASE);
+    const facts0 = M.noteFacts(m, rowOf(c.h, c.id), c.h.today.me, BASE);
+    const facts = facts0 ? prove(facts0) : null;
     check(`${c.name}: a note is drafted, of the right kind`, !!facts && facts.kind === c.kind, facts?.kind);
     if (!facts) continue;
     for (const [vn, v] of [["plain", null], ...Object.entries(VOICES)] as [string, VoiceStyle | null][]) {
@@ -652,32 +668,32 @@ async function main() {
   // 2026-12-13 warm note (lib/warmNote.ts): someone the member knows gets the warm note from facts on file only, so the
   // old catch-up wording ("It's been since April, which is too long", "No pitch", "20 minutes") is replaced; clauses whose
   // facts are missing (where each was then, recent work) are dropped, so this one reads in four sentences, not five.
-  check("someone you know: the relationship, the why now, her own function", /^Catching up, and a thought on RevOps\nHi Dana,\n\nIt's been a while since we last (met|emailed|were in touch), back in [A-Z][a-z]+( \d{4})?\.\n\nI noticed Larkfield Robotics hired a fractional CRO 2 months ago\./.test(text("someone you know")) && /a fractional Head of RevOps/.test(text("someone you know")) && /\n\nMorgan$/.test(text("someone you know")), text("someone you know"));
+  check("someone you know: the relationship, the why now, her own function", /^RevOps at Larkfield Robotics\nHi Dana,\n\nIt's been a while since we last (met|emailed|were in touch), back in [A-Z][a-z]+( \d{4})?\. Since you brought in a fractional for Sales in \d{4}, /.test(text("someone you know")) && /a fractional Head of RevOps/.test(text("someone you know")) && /\n\nMorgan$/.test(text("someone you know")), text("someone you know"));
   check("asking for an intro asks for one", /introduc/i.test(text("asking for an intro")) && /^An introduction at Corvid Health\?\nHi Priya,/.test(text("asking for an intro")), text("asking for an intro"));
-  check("the seat holder: the seat she can see, and no word on what it paid", /I saw you held the fractional CRO seat at Saltmarsh Energy\./.test(text("the seat holder on Merlin")) && /^Your seat at Saltmarsh Energy\nHi Hana,/.test(text("the seat holder on Merlin")), text("the seat holder on Merlin"));
+  check("the seat holder: the seat she can see, and no word on what it paid", /You held the fractional CRO seat at Saltmarsh Energy, so you know how they buy\./.test(text("the seat holder on Merlin")) && /^Your seat at Saltmarsh Energy\nHi Hana,/.test(text("the seat holder on Merlin")), text("the seat holder on Merlin"));
   const claim = `${BASE}${(tCopp.way as { invite: { path: string } }).invite.path}`;
   check("an invite to connect ends in the seat's claim link, in every voice", ["plain", ...Object.keys(VOICES)].every((vn) => text("an invite to connect", vn).includes(claim) && /Claim it with this link/.test(text("an invite to connect", vn))), text("an invite to connect"));
-  check("an open role: the title without its rate, and the posting", /the open Fractional VP RevOps role at Tallgrass Analytics/.test(text("an open role")) && !/9k/.test(text("an open role")), text("an open role"));
-  check("an open role with nobody to write to greets nobody by name", /^The Fractional VP RevOps role at Tallgrass Analytics\nHi there,/.test(text("an open role")), text("an open role"));
+  check("an open role: the title without its rate, never a day the posting didn't give", /With your fractional VP RevOps role open, /.test(text("an open role")) && !/9k|since/.test(text("an open role")), text("an open role"));
+  check("an open role with nobody to write to greets nobody by name", /^Your fractional VP RevOps role\nHi there,/.test(text("an open role")) && !/Whoever/.test(text("an open role")), text("an open role"));
   check("Merlin never says where a name came from", allNotes.every((n) => !/linkedin|sales navigator|public profile/i.test(n.text)));
 
   // The voice, setting by setting, on one move.
-  const knowFacts = M.noteFacts(moveOf(morNow, P.lark), rowOf(morNow, P.lark), morNow.today.me, BASE)!;
+  const knowFacts = prove(M.noteFacts(moveOf(morNow, P.lark), rowOf(morNow, P.lark), morNow.today.me, BASE)!);
   const plain = M.draftNote(knowFacts, null);
   const body = (v: Partial<VoiceStyle>) => M.draftNote(knowFacts, { ...V.NEUTRAL_VOICE, ...v }).body;
-  check("no voice: the plain template, the four sentences with facts on file, signed with her first name", !plain.voiced && M.templateSentences(knowFacts, null).length === 4 && M.templateSentences(knowFacts, null).every((s) => plain.body.includes(s)) && plain.body.startsWith("Hi Dana,\n\n") && plain.body.endsWith("\n\nMorgan"), plain.body);
+  check("no voice: the plain template, the four sentences with facts on file, signed with her first name", !plain.voiced && M.templateSentences(knowFacts, null).length === 5 && M.templateSentences(knowFacts, null).every((s) => plain.body.includes(s)) && plain.body.startsWith("Hi Dana,\n\n") && plain.body.endsWith("\n\nMorgan"), plain.body);
   check("plain: no exclamation mark, no emoji", !/!/.test(plain.body) && !/\p{Extended_Pictographic}/u.test(plain.body));
   check("greeting: each form", body({ greeting: "Hey {first}," }).startsWith("Hey Dana,\n") && body({ greeting: "{first}," }).startsWith("Dana,\n") && body({ greeting: "Dear {first}," }).startsWith("Dear Dana,\n") && body({ greeting: "none" }).startsWith("It's been a while since"));
   check("sign-off and name: each form", body({ signoff: "Best,", name: "first" }).endsWith("\n\nBest,\nMorgan") && body({ signoff: "Thanks,", name: "none" }).endsWith("\n\nThanks,") && body({ signoff: "Regards,", name: "full" }).endsWith("\n\nRegards,\nMorgan Hale") && !/Morgan$/.test(body({ signoff: "none", name: "none" })));
   const short = M.templateSentences(knowFacts, { ...V.NEUTRAL_VOICE, length: "short" });
-  check("short is three sentences, medium four (every clause with facts)", short.length === 3 && short.every((s) => body({ length: "short" }).includes(s)) && sentences(body({ length: "short", greeting: "none", name: "none" })).length === 3 && sentences(body({ greeting: "none", name: "none" })).length === 4, sentences(body({ length: "short", greeting: "none", name: "none" })));
-  check("tone: casual, neutral and formal read differently", new Set([body({ formality: "casual" }), body({ formality: "neutral" }), body({ formality: "formal" })]).size === 3 && /Would you be open to a brief conversation\?/.test(body({ formality: "formal" })) && /^Open to a quick conversation\?/m.test(body({ formality: "casual" })) && /Would you be open to a quick conversation\?/.test(body({ formality: "neutral" })));
+  check("short drops the bridge: four sentences, medium five (every clause with facts)", short.length === 4 && short.every((s) => body({ length: "short" }).includes(s)) && sentences(body({ length: "short", greeting: "none", name: "none" })).length === 4 && sentences(body({ greeting: "none", name: "none" })).length === 5, sentences(body({ length: "short", greeting: "none", name: "none" })));
+  check("tone: casual, neutral and formal read differently", new Set([body({ formality: "casual" }), body({ formality: "neutral" }), body({ formality: "formal" })]).size === 3 && /may I send you a one-page plan/.test(body({ formality: "formal" })) && /could I send over a one-page plan/.test(body({ formality: "casual" })) && /could I send a one-page plan/.test(body({ formality: "neutral" })));
   const CONTRACTION = /\b(I'm|I'd|I've|it's|that's|you're|don't|isn't|we're|whoever's)\b/i;
-  check("contractions: with and without", CONTRACTION.test(body({})) && !CONTRACTION.test(body({ contractions: false })) && /It has been a while since/.test(body({ contractions: false })) && /That is usually when/.test(body({ contractions: false })), body({ contractions: false }));
-  check("contractions off holds in every tone and situation", [...cases.map((c) => M.noteFacts(moveOf(c.h, c.id), rowOf(c.h, c.id), c.h.today.me, BASE)!), introFacts].every((f) => (["casual", "neutral", "formal"] as const).every((formality) => !CONTRACTION.test(M.draftNote(f, { ...V.NEUTRAL_VOICE, formality, contractions: false }).body.replace(/we're connected/, "")))));
+  check("contractions: with and without", CONTRACTION.test(body({})) && !CONTRACTION.test(body({ contractions: false })) && /It has been a while since/.test(body({ contractions: false })) && /\bIt has been\b/.test(body({ contractions: false })), body({ contractions: false }));
+  check("contractions off holds in every tone and situation", [...cases.map((c) => prove(M.noteFacts(moveOf(c.h, c.id), rowOf(c.h, c.id), c.h.today.me, BASE)!)), introFacts].every((f) => (["casual", "neutral", "formal"] as const).every((formality) => !CONTRACTION.test(M.draftNote(f, { ...V.NEUTRAL_VOICE, formality, contractions: false }).body.replace(/we're connected/, "")))));
   check("exclamation marks: never, or exactly one", !/!/.test(body({ exclamations: "never" })) && (body({ exclamations: "sometimes" }).match(/!/g) ?? []).length === 1 && (body({ exclamations: "sometimes", signoff: "Thanks," }).match(/!/g) ?? []).length === 1 && (body({ exclamations: "sometimes", opener: "smalltalk" }).match(/!/g) ?? []).length === 1, body({ exclamations: "sometimes" }));
   check("emoji: none, or one", (body({ emoji: true }).match(/\p{Extended_Pictographic}/gu) ?? []).length === 1 && !/\p{Extended_Pictographic}/u.test(body({ emoji: false })));
-  check("small talk first, or straight to the point", /^Hi Dana,\n\nHope you're well\. It's been a while since/.test(body({ opener: "smalltalk" })) && /^Hi Dana,\n\nIt's been a while since/.test(body({ opener: "direct" })) && /I hope this finds you well\./.test(body({ opener: "smalltalk", formality: "formal" })));
+  check("small talk first, or straight to the point", /^Hi Dana,\n\nHope you're well\. It's been a while since/.test(body({ opener: "smalltalk" })) && /^Hi Dana,\n\nIt's been a while since/.test(body({ opener: "direct" })) && /I hope you are well\./.test(body({ opener: "smalltalk", formality: "formal" })) && !/hope this finds you/i.test(body({ opener: "smalltalk", formality: "formal" })));
   const phrases = ["Hope the week's treating you well", "No rush at all", "Talk soon"];
   const used = (b: string) => phrases.filter((p) => b.includes(p));
   check("a stock phrase goes in where it fits: their own small talk", same(used(body({ opener: "smalltalk", phrases })), ["Hope the week's treating you well"]) && /Hi Dana,\n\nHope the week's treating you well\. It's been/.test(body({ opener: "smalltalk", phrases })));
@@ -810,7 +826,8 @@ async function main() {
   const qDraft = M.draftNote(M.noteFacts(qMove, appFew.wire.list[0].row, appFew.me, BASE)!, null);
   check("someone only the member's Claude saved is not Google-sourced", qMove.id === P.salt && qMove.way.kind === "know" && qMove.way.person.name === "Quentin Vale" && qMove.way.person.google === false, qMove.way);
   check("so todays_moves names them, with their title and the relationship", qWay.name === "Quentin Vale" && qWay.title === "Chief Revenue Officer" && qWay.relationship === M.knowLine((qMove.way as { person: import("../lib/moves").KnowPerson }).person) && /14 emails/.test(String(qWay.relationship)) && q.your_move === "Message Quentin" && q.your_move === qMove.title && q.how === qMove.line, qWay);
-  check("and its note is the app's own draft, to them by name", qNote.to === "Quentin Vale" && same(qNote.merlin_draft, { subject: qDraft.subject, body: qDraft.body }) && /^Hi Quentin,/.test(qNote.merlin_draft.body) && typeof qNote.facts.last_met === "string", qNote);
+  // Finn has no case or seat that fits Saltmarsh yet, so the app drafts nothing and says what is missing: the connector says the same.
+  check("and its note is the app's own (here, the gate: no proof on file yet), to them by name", qNote.to === "Quentin Vale" && !!qDraft.gate && !("merlin_draft" in qNote) && (qNote as unknown as { not_enough: { title: string; fixes: string[] } }).not_enough.title === qDraft.gate.title && (qNote as unknown as { not_enough: { fixes: string[] } }).not_enough.fixes.includes("Add a case study like this one") && typeof qNote.facts.last_met === "string", qNote);
   check("still with no address", !/@/.test(JSON.stringify(tmFew)));
   check("no address leaves Merlin through it, and no rate", !/@/.test(JSON.stringify(tm)) && !RATE.test(JSON.stringify(tm.moves.map((m) => [m.note, m.why_now, m.how]))), JSON.stringify(tm).match(/\S+@\S+/)?.[0]);
   check("it tells Claude the member sends, and to use only these facts", /member sends each note themselves/.test(tm.how_to_use) && /never add/.test(tm.how_to_use) && same(tm.voice, VOICES.casual));
@@ -831,7 +848,7 @@ async function main() {
   tmOld = (await tools.todaysMoves(await ctxOf(OLD))) as { moves: Record<string, unknown>[] };
   const embrTm = tmOld.moves.find((m) => m.company_id === P.embr)!;
   const embrNote = embrTm.note as { to: string; situation: string; facts: Record<string, unknown>; merlin_draft: { body: string } };
-  check("once opened: named, with the note to them and the pattern's free facts, and still no address", oldWay(P.embr).name === "Rhea Vance" && embrTm.your_move === "Write to Rhea" && embrNote.to === "Rhea Vance" && /decision maker on file/.test(embrNote.situation) && (embrNote.facts.company_pattern as { hired: string }).hired === "a fractional CMO" && /When a SaaS company is past \$5M/.test(embrNote.merlin_draft.body) && !/@/.test(JSON.stringify(tmOld)), embrTm);
+  check("once opened: named, with the note to them and the pattern's free facts, and still no address", oldWay(P.embr).name === "Rhea Vance" && embrTm.your_move === "Write to Rhea" && embrNote.to === "Rhea Vance" && /decision maker on file/.test(embrNote.situation) && (embrNote.facts.company_pattern as { hired: string }).hired === "a fractional CMO" && (embrNote.merlin_draft ? !/I saw|came up for me/.test(embrNote.merlin_draft.body) : /Not enough to make this relevant yet/.test(JSON.stringify(embrNote))) && !/@/.test(JSON.stringify(tmOld)), embrTm);
   const quayTm = tmOld.moves.find((m) => m.company_id === P.quay)! as Record<string, unknown> & { find_the_buyer: Record<string, string> };
   check("todays_moves: nobody who decides on file comes with where to look, said as a search to open", !!quayTm.find_the_buyer && quayTm.find_the_buyer.what === "Find who runs RevOps at Quayside Labs" && quayTm.find_the_buyer.linkedin_people_search.startsWith("https://www.linkedin.com/search/results/people/?keywords=") && quayTm.find_the_buyer.website === "https://quayside.example/" && /not facts Merlin holds/.test(quayTm.find_the_buyer.then), quayTm);
   const gcQuay = (await tools.getCompany(await ctxOf(OLD), { company: P.quay })) as { warm_paths: Record<string, unknown>[] };
@@ -886,9 +903,10 @@ async function main() {
   const kitHome = await homeMoves(KIT);
   const kCopp = kitHome.moves.find((m) => m.id === P.copp);
   check("the move: You know Pella (Hot), who holds their Marketing seat", !!kCopp && kCopp.way.kind === "know" && kCopp.title === "Message Pella" && kCopp.line === "You know Pella (Hot), who holds their Marketing seat. Ask who decides on RevOps there." && M.knowSeatLine(kCopp.way.person) === "You know Pella (Hot), who holds their Marketing seat.", kCopp && [kCopp.title, kCopp.line]);
-  const kFacts = kCopp ? M.noteFacts(kCopp, rowOf0(kitHome, P.copp), kitHome.today.me, BASE) : null;
+  const kFacts0 = kCopp ? M.noteFacts(kCopp, rowOf0(kitHome, P.copp), kitHome.today.me, BASE) : null;
+  const kFacts = kFacts0 ? prove(kFacts0) : null;
   const kDraft = kFacts ? M.draftNote(kFacts, null) : null;
-  check("the draft goes to her, with her address from Kit's own contacts", kFacts?.kind === "knowHolder" && kFacts.to?.email === "pella@quistco.example" && kFacts.to.from === "your own contacts" && /^Hi Pella,\n\n/.test(kDraft!.body) && /I know you hold the Marketing seat there/.test(kDraft!.body) && /Who decides on RevOps there/.test(kDraft!.body), kDraft?.body);
+  check("the draft goes to her, with her address from Kit's own contacts", kFacts?.kind === "knowHolder" && kFacts.to?.email === "pella@quistco.example" && kFacts.to.from === "your own contacts" && /^Hi Pella,\n\n/.test(kDraft!.body) && /introducing me to whoever leads RevOps at /.test(kDraft!.body), kDraft?.body);
   check("the note has no address in its words and no rate", !!kDraft && !/@/.test(kDraft.body) && !RATE.test(kDraft.body));
   // The decoy: a contact with a seat holder's name and a title that isn't a fractional's, nor the seat's function.
   await act(KIT, { type: "unlock", entity: "company", id: P.blue, field: "identity", from: "crystal" });
@@ -924,9 +942,10 @@ async function main() {
   // (a held seat, an open role, a note with no warm facts) say, so it is checked here with the warm facts left out.
   const seatFacts = { ...knowFacts, warm: null, saw: M.sawClause(seatRow("A fractional Sales seat ended"), "Acme Robotics") };
   const sawNotes = (["casual", "neutral", "formal"] as const).map((formality) => M.draftNote(seatFacts, { ...V.NEUTRAL_VOICE, formality, length: "medium" }).body);
-  check("in each tone: \"Saw that a\", \"I saw that a\", \"I noticed that a\", never \"that that\" or \"saw A\"", /Saw that a fractional Sales seat ended at Acme Robotics\./.test(sawNotes[0]) && /I saw that a fractional Sales seat ended at Acme Robotics\./.test(sawNotes[1]) && /I noticed that a fractional Sales seat ended at Acme Robotics\./.test(sawNotes[2]) && !sawNotes.some((b) => /that that|saw A |noticed that A /.test(b)), sawNotes);
+  // 2026-12-14 (lib/outreachStory.ts): a note about a company never says what it "saw" or "noticed"; the trigger is said as it is.
+  check("in each tone: never \"saw\" or \"noticed\", the trigger said as it is", sawNotes.every((b) => !/\b(saw|noticed|Saw|Noticed)\b/.test(b) && /Since you brought in a fractional/.test(b)), sawNotes);
   const warmSaw = (["casual", "neutral", "formal"] as const).map((formality) => M.draftNote(knowFacts, { ...V.NEUTRAL_VOICE, formality, length: "medium" }).body);
-  check("the warm note's signal in each tone: \"Noticed\", \"I noticed\", \"I noticed that\", never \"that that\"", /\nNoticed Larkfield Robotics hired/.test(warmSaw[0]) && /\nI noticed Larkfield Robotics hired/.test(warmSaw[1]) && /\nI noticed that Larkfield Robotics hired/.test(warmSaw[2]) && !warmSaw.some((b) => /that that/.test(b)), warmSaw);
+  check("the warm note in each tone: never \"noticed\", never \"that that\"", warmSaw.every((b) => !/noticed|that that/i.test(b)), warmSaw);
   const intro = {
     lines: [
       { company: "Acorn Ridge Logistics", you: "You worked with Dana Ruiz at Brightloop. Dana Ruiz is now at Acorn Ridge Logistics as their fractional CRO.", now: "hired a fractional CMO 1 month ago and has no Sales leader yet", person: "Dana Ruiz", to: "Dana Ruiz" },
@@ -945,24 +964,26 @@ async function main() {
   const logan = { name: "Logan Price", title: "CEO", email: null, warmth: null, last: null, why: "From your LinkedIn since 2023, not met", google: false, dm: true };
   const ftIn = { company: { id: "c_drift", name: "Driftwood" }, known: logan, record: null, email: "logan@driftwood.example", role: { seatId: "e_drift", title: "Fractional VP Sales" } };
   const ft = M.personNoteMove(ftIn)!;
-  const ftF = M.noteFacts(ft.m, ft.row, ftMe as never, BASE)!;
+  const ftF = prove(M.noteFacts(ft.m, ft.row, ftMe as never, BASE)!);
   const ftAll = [null, ...Object.values(VOICES)].map((v) => M.draftNote(ftF, v));
   // 2026-12-13 warm note: a LinkedIn connection not met is still a connection on record, so the note may say "It's been a
   // while since we connected" (the owner's words) and nothing more about time; never a meeting or an email that did not happen.
   check("not met (a LinkedIn connection): a first touch, never \"It's been a little while\" in any voice, time said only as since we connected", ftF.kind === "firstTouch" && ftAll.every((d) => !/little while|been a minute|since we last|since we (first )?met|too long/i.test(d.body) && (!/been (a while|some time)/.test(d.body) || /been (a while|some time) since we connected\./.test(d.body))), ftAll.map((d) => d.body));
-  check("it says how they are connected, the open role in the member's function, and the member's own work and ideal client", /It's been a while since we connected\.\n\nI noticed Driftwood is hiring a fractional VP Sales\./.test(ftAll[0].body) && /the work I do as a fractional VP Sales for SaaS companies of 11 to 200 people\./.test(ftAll[0].body) && /Would you be open to a quick conversation\?/.test(ftAll[0].body) && /^Hi Logan,/.test(ftAll[0].body), ftAll[0].body);
+  check("it says how they are connected, the open role in the member's function, and the member's own work and ideal client", /It's been a while since we connected\. With your fractional VP Sales role open, I wanted to introduce myself as a fractional VP Sales\./.test(ftAll[0].body) && /I took the pipeline coverage from 1\.5x to 3x/.test(ftAll[0].body) && /one-page plan for the first 30 days\?/.test(ftAll[0].body) && /^Hi Logan,/.test(ftAll[0].body), ftAll[0].body);
   check("no em dash, no invented number, no AI words in it", ftAll.every((d) => !/—/.test(d.body) && !/\bAI\b|Claude/.test(d.body)) && !/\$|\d+%/.test(ftAll[0].body));
   check("the email the member unlocked is its To, and the Gmail link carries it", ftF.to?.email === "logan@driftwood.example" && ftF.to.from === "unlocked on Merlin" && M.gmailLink(ftF.to.email, "s", "b").includes("&to=logan%40driftwood.example"), ftF.to);
   check("unknown counts as not met: no warmth and no touch on file", M.notMetYet({ warmth: null, last: null }) && M.notMetYet({ warmth: null, last: "2026-01-01", why: "In your contacts, not met" }) && !M.notMetYet({ warmth: "Warm", last: "2026-10-01", why: "3 meetings, last in October" }));
   const met = M.personNoteMove({ ...ftIn, known: { ...logan, warmth: "Warm" as const, last: "2026-10-01", why: "3 meetings, last in October", email: "logan@home.example" }, role: null })!;
   const metF = M.noteFacts(met.m, met.row, ftMe as never, BASE)!;
   check("someone met keeps the catching-up note, to their own address from the member's contacts", metF.kind === "know" && metF.to?.email === "logan@home.example" && metF.to.from === "your own contacts");
-  const noRole = M.noteFacts(M.personNoteMove({ ...ftIn, role: null })!.m, M.personNoteMove({ ...ftIn, role: null })!.row, ftMe as never, BASE)!;
-  check("no open role: a first touch that names no role and no number", noRole.kind === "firstTouch" && !/hiring/.test(M.draftNote(noRole, null).body) && /I've been working as a fractional VP Sales with SaaS companies of 11 to 200 people, and Driftwood came up for me\./.test(M.draftNote(noRole, null).body), M.draftNote(noRole, null).body);
-  const ask1 = M.noteFacts(M.personNoteMove({ ...ftIn, intro: true })!.m, ft.row, ftMe as never, BASE)!;
-  check("Request an intro to someone not met: a first touch that asks to be pointed to who owns it", ask1.kind === "firstTouch" && /pointing me to whoever owns Sales there\?/.test(M.draftNote(ask1, null).body) && !/little while/.test(M.draftNote(ask1, null).body));
+  const noRole = prove(M.noteFacts(M.personNoteMove({ ...ftIn, role: null })!.m, M.personNoteMove({ ...ftIn, role: null })!.row, ftMe as never, BASE)!);
+  check("no open role: a first touch that names no role, and never \"came up for me\"", noRole.kind === "firstTouch" && !/hiring|role open/.test(M.draftNote(noRole, null).body) && !/came up for me/.test(M.draftNote(noRole, null).body), M.draftNote(noRole, null).body);
+  const noRoleBare = M.noteFacts(M.personNoteMove({ ...ftIn, role: null })!.m, M.personNoteMove({ ...ftIn, role: null })!.row, ftMe as never, BASE)!;
+  check("with nothing true to say now, no note: the gate", !!M.draftNote(noRoleBare, null).gate && !M.draftNote(noRoleBare, null).body);
+  const ask1 = prove(M.noteFacts(M.personNoteMove({ ...ftIn, intro: true })!.m, ft.row, ftMe as never, BASE)!);
+  check("Request an intro to someone not met: a first touch that asks to be pointed to who owns it", ask1.kind === "firstTouch" && /introducing me to whoever leads Sales at Driftwood\?/.test(M.draftNote(ask1, null).body) && !/little while/.test(M.draftNote(ask1, null).body));
   const buyer = M.personNoteMove({ company: { id: "c_drift", name: "Driftwood" }, known: null, record: { id: "p1", engagementId: null, name: "Logan Price", title: "CEO", rel: "Decision maker" }, email: "logan@driftwood.example", role: null })!;
-  const bF = M.noteFacts(buyer.m, buyer.row, ftMe as never, BASE)!;
+  const bF = prove(M.noteFacts(buyer.m, buyer.row, ftMe as never, BASE)!);
   check("someone on the record only: the buyer's note, To the email unlocked", bF.kind === "buyer" && bF.to?.email === "logan@driftwood.example" && !/little while/.test(M.draftNote(bF, null).body));
   const bLocked = M.personNoteMove({ ...ftIn, known: null, record: { id: "p1", engagementId: null, name: "Logan Price", title: "CEO", rel: null }, email: "locked" })!;
   check("an email still locked stays \"locked\" (the sheet offers it, 1 credit), never a To", bLocked.m.way.kind === "buyer" && bLocked.m.way.email === "locked" && M.noteFacts(bLocked.m, bLocked.row, ftMe as never, BASE)!.to?.email === null);

@@ -58,6 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { publicBase } from "./links";
@@ -6588,6 +6589,8 @@ async function fullView(
       ...(prof.setupLater ? { setupLater: true } : {}),
       // Their own writing voice (lib/voice.ts), when they saved one.
       ...(s.voice?.[me.id] ? { voice: { ...s.voice[me.id], phrases: [...(s.voice[me.id].phrases ?? [])] } } : {}),
+      // Their proof for a drafted note (lib/outreachStory.ts): their seats' industries and sizes, their Evidence Bank results.
+      proof: storyProofOf(seed, s, me.id, nowMs),
       clientCount: prof.clientCount ?? null,
       looking: typeof prof.looking === "boolean" ? prof.looking : null,
       // The new look (RN_UI2): nothing at all while the flag is off.
@@ -11065,6 +11068,70 @@ function memberClients(seed: Seed, s: State, memberId: string): ClientFacts[] {
     else loose.push(row);
   }
   return [...by.values(), ...loose];
+}
+/**
+ * The member's proof for a note (Me.proof, lib/outreachStory.ts): their own seats with each client's industry, size and
+ * revenue as of then (never a client's name), and their ready Evidence Bank cases with the first result they typed,
+ * while Evidence Bank is open on their plan. The client reads by its label unless the member named it. Theirs alone.
+ */
+export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Date.now()): import("./outreachStory").MemberProof {
+  const seats: import("./outreachStory").SeatProof[] = [];
+  if (Array.isArray(s.companies) && Array.isArray(s.engagements)) {
+    const g = viewGraph(seed, s);
+    for (const id of memberSeatIds(g, s, memberId)) {
+      const e = g.engagements.get(id);
+      const c = e ? g.companies.get(e.companyId) : undefined;
+      if (!e || !c) continue;
+      seats.push({ fn: fnOf(e, s), industry: live(c, s, "industry"), size: live(e, s, "employees") ?? live(c, s, "employees"), revenue: live(e, s, "revenue") ?? live(c, s, "revenue") });
+    }
+  }
+  const cases = closeNow(s, memberId, nowMs)
+    ? (s.evidence?.[memberId] ?? [])
+        .filter((k) => caseReady(k) && !k.review)
+        .map((k) => {
+          const o = k.outcomes.find((x) => x.k?.trim() && x.before?.trim() && x.after?.trim()) ?? null;
+          return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : k.clientLabel, industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: o.k, before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ?? null };
+        })
+    : [];
+  return { cases, seats };
+}
+/**
+ * The company's side of an outreach story on the server (lib/paths, workflows): the same facts the member's own record
+ * shows, read straight from the graph and handed to lib/outreachStory.ts companyStory, so a note drafted here rests on
+ * exactly what the app's note would. `named` false keeps the company's name out (a locked company).
+ */
+export function storyCompanyFor(seed: Seed, s: State, companyId: string, fn: string | null, named: boolean, nowMs = Date.now()): import("./outreachStory").StoryCompany | null {
+  const g = viewGraph(seed, s);
+  const c = g.companies.get(companyId);
+  if (!c) return null;
+  const tracks = tracksOf(seed, s);
+  const cell = (v: string | null | undefined) => (v ? { s: "value", v } : { s: "empty" });
+  const engagements = [...g.engagements.values()]
+    .filter((e) => e.companyId === companyId)
+    .map((e) => {
+      const open = isOpenRole(e, s, tracks);
+      const t = tracks.get(e.id);
+      return {
+        id: e.id,
+        yours: false,
+        service: false,
+        opened: open ? (t?.firstSeen ?? "on file") : undefined,
+        closed: open ? undefined : null,
+        source: open ? "Demand scan" : undefined,
+        posted: t?.postedAt ? t.postedAt.slice(0, 10) : null,
+        unseen: !!(t && isUnseen(t)),
+        cells: { function: cell(fnOf(e, s)), role: cell(live(e, s, "role")), hours: cell(live(e, s, "hours")), start: cell(live(e, s, "start")), end: cell(live(e, s, "end")), status: cell(open ? "Open role" : live(e, s, "status")) },
+      };
+    });
+  const rec = {
+    name: named ? c.name : "",
+    hidden: !named,
+    region: null,
+    funding: null,
+    cells: { industry: cell(live(c, s, "industry")), employees: cell(live(c, s, "employees")), revenue: cell(live(c, s, "revenue")), hq: cell(live(c, s, "hq")) },
+    engagements,
+  } as unknown as CompanyRec;
+  return companyStoryOf(rec, null, fn, nowMs);
 }
 /**
  * A member's ideal client: what they chose (Profile.icp, never changed here), what their clients

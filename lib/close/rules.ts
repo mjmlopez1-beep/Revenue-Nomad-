@@ -114,7 +114,7 @@ export function suggest(x: RuleInput): Suggestion | null {
       headline: "It's gone quiet",
       points: [`Last opened ${agoWords(lastAt, x.nowMs)}`, `${visits} ${visits === 1 ? "visit" : "visits"} in all`],
       why: `No one has opened it in ${n} days.`,
-      draft: `Hi ${first}, checking in on the proposal. Is this still a priority? If the timing has moved, tell me and I'll adjust the start date.`,
+      draft: `Hi ${first}, is the proposal still a priority this quarter? If the timing has moved, tell me and I'll adjust the start date.`,
       engaged: true,
     };
   }
@@ -127,7 +127,7 @@ export function suggest(x: RuleInput): Suggestion | null {
       headline: "They opened it but haven't signed",
       points: [`First opened ${n} days ago`, `Last opened ${agoWords(lastAt, x.nowMs)}`],
       why: `Opened ${n} days ago and not signed yet. A short note now keeps it moving.`,
-      draft: `Hi ${first}, checking in on the proposal. Is there anything you'd like changed before you sign? Happy to talk it through.`,
+      draft: `Hi ${first}, is there anything in the proposal you'd like changed before you sign? Happy to talk it through.`,
       engaged: true,
     };
   }

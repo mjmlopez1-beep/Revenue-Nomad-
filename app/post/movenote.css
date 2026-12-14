@@ -383,3 +383,58 @@
 .vo-card .vo-when {
   margin-top: 10px;
 }
+
+/* ---------- not enough to make it relevant yet, and the angles (lib/outreachStory.ts) ---------- */
+.mn-gate {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--r-card);
+  background: var(--pine-8);
+}
+.mn-gate-h {
+  margin: 0;
+  font-size: var(--m-fs-20);
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.mn-gate-miss {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+}
+.mn-gate-fixes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+.mn-gate-fix {
+  min-height: 48px;
+  justify-content: center;
+  font-size: var(--m-fs-16);
+}
+.mn-angles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mn-angle {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mn-angle.on {
+  border-color: var(--pine);
+  box-shadow: 0 0 0 3px var(--pine-14);
+}

@@ -51,12 +51,12 @@ function template(f: DraftFacts): { long: string[]; short: number[] } {
   switch (f.reason) {
     case "intro":
       return {
-        long: [`I saw you held ${at(f)}.`, `I'm ${me}.${kinds}`, `They look ready for someone in my seat.`, `Would you be open to introducing me to the person who hires there?`],
+        long: [`I'm writing because you held ${at(f)}.`, `I'm ${me}.${kinds}`, `They look ready for someone in my seat.`, `Would you be open to introducing me to the person who hires there?`],
         short: [0, 3],
       };
     case "q":
       return {
-        long: [`I saw you held ${at(f)}.`, `I'm ${me}, and I'm talking to a company a lot like it.`, `What did the CEO care about most in your first 90 days?`],
+        long: [`I'm writing because you held ${at(f)}.`, `I'm ${me}, and I'm talking to a company a lot like it.`, `What did the CEO care about most in your first 90 days?`],
         short: [0, 2],
       };
     case "lead":

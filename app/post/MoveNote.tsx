@@ -23,7 +23,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buyerWhat, knowLine, type Move } from "@/lib/moves";
-import { draftNote, gmailLink, mailtoLink, noteClaims, noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { draftNote, gmailLink, mailtoLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { hiringManager, type FixKey, type Gate } from "@/lib/outreachStory";
 import { firstOf } from "@/lib/partners";
 import { webLink } from "@/lib/links";
 import { IconExternal, useToast } from "../ui/shared";
@@ -57,6 +58,43 @@ const MAX = 2000;
  */
 export function WhoWarmth({ w, strength }: { w: Warmth; strength?: boolean }) {
   return <WarmthChip warmth={strength ? (STRENGTH_WORDS[w] as Strength) : w} />;
+}
+
+/**
+ * Not enough to make this relevant yet (lib/outreachStory.ts): what is missing, and the one-tap fixes, each a big button
+ * that does the thing (Evidence Bank, the company to find who decides, Warm Paths, follow the company). No weak note.
+ */
+export function GatePanel({ gate, companyId, onDone }: { gate: Gate; companyId: string | null; onDone: () => void }) {
+  const ui = useUi();
+  const app = useAppMaybe();
+  const toast = useToast();
+  const go = async (k: FixKey) => {
+    if (k === "case") app?.openPage("evidence");
+    else if (k === "path") app?.openPage("warm");
+    else if ((k === "decider" || k === "unlock") && companyId) ui.openCompany(companyId);
+    else if (k === "follow" && companyId) {
+      const r = (await ui.act({ type: "follow", companyId, on: true } as never, { quiet: true })) as { ok?: boolean } | undefined;
+      toast(r?.ok === false ? "That didn't go through. Try again." : "Following. You'll hear when something changes there.", r?.ok === false);
+    }
+    onDone();
+  };
+  return (
+    <div className="mn-gate" data-note-gate role="status">
+      <p className="mn-gate-h">{gate.title}</p>
+      <ul className="mn-gate-miss">
+        {gate.missing.map((x) => (
+          <li key={x}>{x}</li>
+        ))}
+      </ul>
+      <div className="mn-gate-fixes">
+        {gate.fixes.map((f, k) => (
+          <button key={f.key} type="button" className={`btn${k === 0 ? " btn-pine" : ""} mn-gate-fix`} data-fix={f.key} onClick={() => void go(f.key)}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function NoteSheet({
@@ -93,9 +131,15 @@ export function NoteSheet({
   const ui = useUi();
   const toast = useToast();
   const facts = useMemo(() => given ?? noteFacts(m, row, me, typeof window === "undefined" ? "" : window.location.origin), [given, m, row, me]);
-  const claims = useMemo(() => noteClaims(facts), [facts]);
   const voice = me.voice ?? null;
   const draft = useMemo(() => (facts ? draftNote(facts, voice) : null), [facts, voice]);
+  // The angle the member picked (lib/outreachStory.ts: lead with the timing, or with their result).
+  const [angle, setAngle] = useState(0);
+  const variants = draft?.variants ?? [];
+  const claims = useMemo(() => {
+    const cites = new Set(variants[angle]?.cites ?? []);
+    return (draft?.facts ?? []).filter((x) => cites.has(x.id) || !variants.length);
+  }, [draft, variants, angle]);
   const kept = usePersonDraft(personKey);
   const [subject, setSubject] = useState(kept.draft?.subject ?? draft?.subject ?? "");
   const [body, setBody] = useState(kept.draft?.body ?? draft?.body ?? "");
@@ -168,6 +212,26 @@ export function NoteSheet({
     t.style.height = `${t.scrollHeight + 2}px`;
   }, [body]);
   if (!facts || !draft) return null;
+  // Not enough to make this relevant yet: what is missing and the fixes, never a weak note (the member's own words, kept, still open).
+  if (draft.gate && !kept.draft)
+    return (
+      <Sheet title={facts.to ? `A note to ${firstOf(facts.to.name)}` : "A note"} onClose={onClose} dialog className="mn-sheet" footer={<div className="mn-foot"><button type="button" className="btn mn-done" onClick={onClose}>Close</button></div>}>
+        <div className="mn">
+          <GatePanel gate={draft.gate} companyId={m.hidden ? null : m.id} onDone={onClose} />
+        </div>
+      </Sheet>
+    );
+  const pick = (k: number) => {
+    const v = variants[k];
+    if (!v) return;
+    setAngle(k);
+    // Their own edits stay theirs: only a note still as drafted changes angle.
+    if (body === drafted.current.body && subject === drafted.current.subject) {
+      setSubject(v.subject);
+      setBody(v.body);
+    }
+    drafted.current = { subject: v.subject, body: v.body };
+  };
 
   const to = facts.to;
   const first = to ? firstOf(to.name) : null;
@@ -198,7 +262,7 @@ export function NoteSheet({
     toast(r.message || "Sent.", false, { action: { label: "Open conversation", onClick: () => (c ? openConversation(ui.openPage, c.id) : ui.openPage("messages")) } });
     onSent("merlin");
   };
-  const title = facts.kind === "roleCold" && !to ? "A note for the open role" : `A note to ${first ?? "them"}`;
+  const title = (facts.kind === "roleCold" || (facts.kind === "buyer" && !!m.open)) && !to ? "A note for the open role" : `A note to ${first ?? "them"}`;
   // Approve and send: every note but a message to a seat holder on Merlin (that one goes on Merlin).
   const sendable = send.on && !onMerlin;
   const approveIt = () => {
@@ -360,11 +424,20 @@ export function NoteSheet({
               <b>Why now.</b> {m.why}
             </p>
           ) : null}
-          {/* What the draft says about the company, each with where it is on the record (QA audit FUNC-1): nothing else is stated. */}
+          {/* What the draft rests on, each with where it is on file (QA audit FUNC-1, lib/outreachStory.ts): nothing else is stated. */}
           {claims.length > 0 && (
             <p className="mn-now" data-note-sources>
-              <b>From {m.name ?? "its"}{m.name ? "'s" : ""} record.</b> {claims.map((x) => `${x.from}: ${x.says}`).join(" · ")}
+              <b>What this note rests on.</b> {claims.map((x) => `${x.from}: ${x.says}`).join(" · ")}
             </p>
+          )}
+          {variants.length > 1 && (
+            <div className="mn-angles" role="radiogroup" aria-label="How the note opens" data-note-angles>
+              {variants.map((v, k) => (
+                <button key={v.angle} type="button" role="radio" aria-checked={angle === k} className={`mn-angle${angle === k ? " on" : ""}`} onClick={() => pick(k)}>
+                  {v.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
 
@@ -396,7 +469,9 @@ export function NoteSheet({
                     ? `${lockedEmailWords(first)} Or copy the note.`
                     : to
                       ? `No email yet for ${first}.`
-                      : "Whoever the posting names. Copy the note and send it where the posting says."}
+                      : facts.kind === "roleCold" || m.open
+                        ? `${hiringManager(m.open?.title ?? facts.role)}. Copy the note and send it where the posting says.`
+                        : "Nobody named here yet. Copy the note, or find who decides first."}
                 </span>
               )}
             </div>

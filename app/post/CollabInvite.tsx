@@ -22,12 +22,12 @@ import { loadGrowNote, sendInvite } from "./growStore";
 import { Sheet } from "./ui";
 import "./collab.css";
 
-/** The note, as the member's own words: "I saw we both work fractional in Marketing. ..." */
+/** The note, as the member's own words: "We both work fractional in Marketing. ..." */
 export function collabDraft(first: string, fn: string | null, me: string | null): string {
   const f = fn && fn !== "Other" ? ` in ${fn}` : "";
   return [
     `Hi ${first},`,
-    `I saw we both work fractional${f}. I'm on Merlin, where fractionals share which companies hire and what they pay. Want to compare notes there?`,
+    `We both work fractional${f}. I'm on Merlin, where fractionals share which companies hire and what they pay. Want to compare notes there?`,
     ...(me ? [me] : []),
   ].join("\n\n");
 }

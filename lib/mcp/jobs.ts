@@ -27,10 +27,11 @@ import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, COMPANY_PRICE_SAY }
 import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
 import { shown, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
-import { draftNote, gmailLink, noteFacts } from "../moveNote";
+import { draftNote, gmailLink, noteFacts, type NoteFacts } from "../moveNote";
+import { companyStory, pickRecipient } from "../outreachStory";
 import { fromGoogle, isBuyer, personNoteMove } from "../moves";
 import { tieOf } from "../warmNote";
-import { styleOf, expandContractions, type VoiceStyle } from "../voice";
+
 import { addressProblem } from "../send";
 import { neverWhy } from "../clay/rules";
 import { bareFunction } from "../partners";
@@ -222,25 +223,11 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
 
 /* ---------- draft_outreach ---------- */
 
-/** A short note in the member's voice, from facts on file only. `first`: the reader's first name, or a placeholder. */
-export function outreachNote(v: VoiceStyle, x: { first: string | null; myFirst: string; myFull: string; myAs: string; company: string; why: string }): { subject: string; body: string } {
-  const fix = (s: string) => (v.contractions ? s : expandContractions(s));
-  // Nobody named on file: "Hi there," (as the app's notes say it), never an empty name or a placeholder in brackets.
-  const first = x.first?.trim() || null;
-  const greet = v.greeting === "none" ? "" : first ? v.greeting.replace("{first}", first) : v.greeting === "Hey {first}," ? "Hey there," : v.greeting === "Hi {first}," ? "Hi there," : "Hello,";
-  const lines = [
-    v.opener === "smalltalk" ? "Hope your week is off to a good start." : null,
-    fix(`I'm ${x.myAs}, and I noticed ${x.why}.`),
-    fix(`I've helped companies like ${x.company} at this stage, and I'd be glad to share what has worked.`),
-    v.length === "medium" ? fix("No pitch, just a short conversation to see if it's useful.") : null,
-    fix(v.formality === "formal" ? "Would you be open to a 20 minute call next week?" : "Open to a quick call next week?"),
-  ].filter(Boolean);
-  const sign = v.signoff === "none" ? "" : v.signoff;
-  const name = v.name === "none" ? "" : v.name === "full" ? x.myFull : x.myFirst;
-  const body = [greet, "", lines.join(" "), "", [sign, name].filter(Boolean).join("\n")].filter((l, k, all) => !(l === "" && (k === 0 || all[k - 1] === ""))).join("\n").trim();
-  return { subject: tidyLine(`${x.company}: a quick idea`), body: tidyLine(body) };
-}
-
+/*
+ * The note is the app's (lib/moveNote.ts draftNote on the outreach engine, lib/outreachStory.ts): a true trigger on
+ * file, the member's closest proof, a short guess and an ask shaped like how the company buys, or no note and what is
+ * missing (docs/outreach-logic.md). The tool's name and inputs are as they were; only what it answers changed.
+ */
 export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company?: string }): Promise<T.ToolOut> {
   if (!a.person_id && !a.company) throw new T.ToolProblem("Pass person_id (from get_company or prep_meeting) or company (its id).");
   const mv = await memberView(ctx.member);
@@ -254,9 +241,11 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     i = found;
   } else {
     i = T.companyInfo(mv, a.company);
-    // The decision maker on file, one whose name the member can see first.
+    // The decision maker on file: one whose name the member can see first, then the title closest to the member's function.
     const buyers = i.people.filter(({ p: x, e }) => isBuyer(x, !!e));
-    p = (buyers.find(({ p: x }) => x.cells.name?.s === "value") ?? buyers[0])?.p ?? null;
+    const named = buyers.filter(({ p: x }) => x.cells.name?.s === "value");
+    const pool = (named.length ? named : buyers).map((b) => ({ b, title: b.p.cells.title?.s === "value" ? b.p.cells.title.v ?? null : null }));
+    p = pickRecipient(pool, mv.view.me?.function ?? null)?.b.p ?? null;
   }
   if (i.c.hidden)
     return {
@@ -267,20 +256,11 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       note: `This company is locked for the member, so there is nobody to write to yet and its name is never guessed. Opening it is unlock with entity company, field identity (${COMPANY_PRICE_SAY}, or free where the member's plan says so): ask the member first, then draft again.`,
     };
   const voice = await voiceOf(ctx.member.id);
-  const v = styleOf(voice);
   const nameCell = p?.cells.name;
   const full = nameCell?.s === "value" ? nameCell.v : null;
-  const first = full ? full.split(/\s+/)[0] : null;
   const myFull = me.name;
   const open = i.engs.filter(isOpenRole)[0];
   const fn = me.function;
-  const why = open
-    ? `${i.c.name} has an open ${shown(open.cells.role) ?? `${shown(open.cells.function) ?? "fractional"} role`}`
-    : fn && i.fnState.hired.length && !i.fnState.hired.includes(fn)
-      ? `${i.c.name} has brought in fractional ${i.fnState.hired.slice(0, 2).join(" and ")} help`
-      : i.fnState.hired.length
-        ? `${i.c.name} has worked with fractional leaders before`
-        : `what ${i.c.name} is building`;
   // Someone in the member's own network (their LinkedIn connections or contacts file, matched to this record): the one warm
   // note the app drafts to them (lib/moveNote.ts, lib/warmNote.ts), from facts on file only. Never someone from their Google
   // account: the connector passes no Google person's history on (todays_moves holds the same line).
@@ -295,11 +275,32 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       email: null,
       role: open && shown(open.cells.role) ? { seatId: open.id, title: shown(open.cells.role)! } : null,
       recent: kv && "recent" in kv ? (kv.recent ?? null) : null,
+      story: companyStory(i.c, null, fn),
     });
-    const f = n ? noteFacts(n.m, n.row, { name: me.name, title: me.title, function: me.function }) : null;
-    return f ? ((d) => ({ subject: d.subject, body: d.body }))(draftNote(f, voice)) : null;
+    const f = n ? noteFacts(n.m, n.row, { name: me.name, title: me.title, function: me.function, proof: me.proof ?? null }) : null;
+    return f ? draftNote(f, voice) : null;
   })();
-  const note = warmNote ?? outreachNote(v, { first, myFirst: myFull.split(/\s+/)[0], myFull, myAs: bareFunction(me.title) ? `a fractional ${bareFunction(me.title)} leader` : me.title ? `${/^[aeiou]/i.test(me.title.trim()) ? "an" : "a"} ${me.title.trim()}` : fn ? `a fractional ${fn} leader` : "a fractional leader", company: i.c.name, why });
+  // Anyone else: the note to who decides (or, with nobody on file, to the posting's hiring manager), on the same engine.
+  const coldNote = (() => {
+    if (warmNote) return null;
+    const role = open && shown(open.cells.role) ? shown(open.cells.role)! : null;
+    const myAs = bareFunction(me.title) ? `a fractional ${bareFunction(me.title)} leader` : me.title ? `${/^[aeiou]/i.test(me.title.trim()) ? "an" : "a"} ${me.title.trim()}` : fn ? `a fractional ${fn} leader` : "a fractional leader";
+    const f: NoteFacts = {
+      kind: !p && role ? "roleCold" : "buyer",
+      company: i.c.name,
+      to: full ? { name: full, email: null, from: null } : null,
+      since: null,
+      saw: null,
+      me: { first: myFull.split(/\s+/)[0], name: myFull, as: myAs, fn: fn && fn !== "Other" && fn !== "Executive" ? fn : null, clients: null },
+      seat: null,
+      role,
+      link: null,
+      story: { company: companyStory(i.c, null, fn), proof: me.proof ?? null, tie: null },
+    };
+    return draftNote(f, voice);
+  })();
+  const d = (warmNote ?? coldNote)!;
+  const note = { subject: d.subject, body: d.body };
   // The address: the member's own lookup (recipientModel), then the send rules, then never California, outside the US or opted out.
   const rcpt = p ? recipientEmail({ record: p, companyId: i.c.id }) : null;
   let gmail: string | null = null;
@@ -324,15 +325,27 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       emailWords = "Their email is on file for the member. The Gmail link opens a draft for the member to read, edit and send themselves.";
     }
   }
+  if (d.gate)
+    return {
+      company_id: i.c.id,
+      company: i.c.name,
+      ...(p ? { to: { person_id: p.id, name: full ?? "locked, 1 credit opens this person's name and title together", ...(p.cells.title?.s === "value" ? { title: p.cells.title.v } : {}) } } : {}),
+      draft: null,
+      email: gmail ? "Their email is on file for the member. Once there is a note, the Gmail link opens it as a draft." : emailWords,
+      not_enough: { title: d.gate.title, missing: d.gate.missing, fixes: d.gate.fixes.map((x) => x.label) },
+      how_to_use: "There is no note yet: Merlin only drafts a note with a real reason to write now and real proof from the member's own work. Tell the member what is missing and offer the fixes as they are. Never write the note anyway, and never add a reason, a number or a result that isn't on file.",
+    };
   return {
     company_id: i.c.id,
     company: i.c.name,
     ...(p ? { to: { person_id: p.id, name: full ?? "locked, 1 credit opens this person's name and title together", ...(p.cells.title?.s === "value" ? { title: p.cells.title.v } : {}) } } : {}),
     voice: voice ? "The member's saved writing voice" : "No voice saved yet, so a plain neutral voice. save_my_voice learns theirs, with their go-ahead.",
     draft: note,
+    ...((d.variants?.length ?? 0) > 1 ? { other_angles: d.variants!.slice(1).map((x) => ({ angle: x.label, subject: x.subject, body: x.body })) } : {}),
+    ...(d.facts?.length ? { rests_on: d.facts.map((x) => `${x.from}: ${x.says}`) } : {}),
     ...(gmail ? { open_in_gmail: gmail } : {}),
     email: emailWords,
-    how_to_use: "Show the member the draft and let them change any word. Merlin never sends it: the member sends it from their own mail. Use only facts on file: never add a number, a name or a claim that isn't here.",
+    how_to_use: "Show the member the draft (and any other angle) and let them change any word. Merlin never sends it: the member sends it from their own mail. Every sentence rests on a fact in rests_on: never add a number, a name or a claim that isn't there.",
   };
 }
 

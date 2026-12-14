@@ -227,7 +227,7 @@ async function main() {
   const { NEUTRAL_VOICE } = await import("../lib/voice.ts");
   const base = { ...NEUTRAL_VOICE, signoff: "Best," as const, phrases: [] as string[] };
   const n1 = model.sampleNote(base, { name: "Jordan Avery", fn: "Sales" });
-  check("to a made-up person at a made-up company, signed with the first name", n1.startsWith("Hi Dana,") && n1.includes("Cedar and Pine") && n1.endsWith("Best,\nJordan"), n1);
+  check("to a made-up person at a made-up company, signed with the first name", n1.startsWith("Hi Dana,") && /VP Sales role open since Nov 20/.test(n1) && !/\b(saw|noticed|Saw)\b/.test(n1) && n1.endsWith("Best,\nJordan"), n1);
   const n2 = model.sampleNote({ ...base, contractions: false, greeting: "none", signoff: "none", name: "full", length: "medium", formality: "formal", opener: "smalltalk", phrases: ["No rush at all"] }, { name: "Jordan Avery", fn: "RevOps" });
   check("the picks show: no contractions, no greeting, formal, longer, small talk, a phrase, the full name", !/I've|I'd|It's/.test(n2) && n2.includes("I have led RevOps") && !n2.startsWith("Hi") && n2.includes("Would you be open") && n2.includes("Northwind Clinics") && n2.includes("I hope the quarter") && n2.includes("No rush at all.") && n2.endsWith("Jordan Avery"), n2);
   check("the sample says it is an example", /Example · To Dana, CEO at Cedar and Pine/.test(page));

@@ -562,8 +562,9 @@ const noteFor = (p: NetPersonView, company: string) => {
   const first = firstName(p.name) ?? "there";
   // Never "It's been a little while" to someone the member hasn't met (no meeting, email or touch on file).
   const met = p.meetings > 0 || p.emails > 0 || !!p.last;
-  if (!met) return `Hi ${first},\n\nWe're connected but haven't met. ${company} came up for me this week and I'd like to hear what's next for the team. Open to 20 minutes next week?\n\n`;
-  return `Hi ${first},\n\nIt's been a little while. ${company} came up for me this week and I'd love to hear what's next for the team. Open to 20 minutes next week?\n\n`;
+  // A warm hello and a plain ask, nothing claimed: the full story note is the record's "Draft a note" (lib/outreachStory.ts).
+  if (!met) return `Hi ${first},\n\nWe're connected but haven't met. You're at ${company}, and I'd value your view of what the team is working on next. Would you be open to a short call?\n\n`;
+  return `Hi ${first},\n\nIt's been a little while. I'd love to hear what the team at ${company} is working on next. Would you be open to a short call?\n\n`;
 };
 
 /** "from your calendar, contacts": where the people on a record's "Your way in" came from. */

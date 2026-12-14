@@ -29,6 +29,7 @@ import type { Move } from "@/lib/moves";
 import { buyerCtx } from "@/lib/moves";
 import { clientKinds, myWords } from "@/lib/partners";
 import { draftNote, gmailLink, noteFacts, sawClause, type NoteFacts } from "@/lib/moveNote";
+import { companyStory } from "@/lib/outreachStory";
 import { useApp } from "../shell/pages";
 import { useUi } from "../ui";
 import { useKnown } from "../network/usePaths";
@@ -725,7 +726,11 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
 export function CompanyNoteSheet({ i, radar, onClose }: { i: CoInfo; radar: RadarRow | null; onClose: () => void }) {
   const c = useApp();
   const row: RadarRow = radar ?? { id: i.c.id, kinds: [], lines: [] };
-  const m: Move = { id: i.c.id, name: i.c.name, hidden: false, facts: "", hiring: false, open: null, band: null, why: "", title: "", line: "", way: { kind: "none" as const }, do: "buyer" as const } as Move;
+  // An open role there with nobody named: the To line names the hiring manager by that role.
+  const fn = c.me.function && c.me.function !== "Other" && c.me.function !== "Executive" ? c.me.function : null;
+  const role = companyStory(i.c, row, fn).triggers.find((t) => t.kind === "role");
+  const open: Move["open"] = role ? { kind: "role", seatId: role.field.replace(/^seat:/, ""), title: role.title ?? `Fractional ${fn ?? "role"}`, fn: role.fn ?? null, since: null, posting: null } : null;
+  const m: Move = { id: i.c.id, name: i.c.name, hidden: false, facts: "", hiring: !!open, open, band: null, why: "", title: "", line: "", way: { kind: "none" as const }, do: "buyer" as const } as Move;
   return <DraftSheet draft={{ m, row }} facts={directFacts(i, c.me, row)} to={null} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
 }
 
@@ -743,6 +748,8 @@ function directFacts(i: CoInfo, me: ReturnType<typeof useApp>["me"], row: RadarR
     role: null,
     link: null,
     pattern: buyerCtx(i.c, me, null),
+    // The outreach engine (lib/outreachStory.ts): the company's own record and the member's proof, or the gate.
+    story: { company: companyStory(i.c, row, fn), proof: me.proof ?? null, tie: null },
   };
 }
 

@@ -149,17 +149,17 @@ export function noteOf(p: Parts, me: MeWords): { subject: string; body: string }
     case "leads":
     case "hired":
       subject = t ? `${t} and fractional ${me.fn ?? "help"}` : "A quick question";
-      lines = [I, `${t ?? "Your company"} looks like a fit for the work I do. Would you be open to 20 minutes in the next couple of weeks to hear what's next for the team?`];
+      lines = [I, `Would you be open to a short call in the next couple of weeks to tell me what's next for the team${t ? ` at ${t}` : ""}${me.fn ? `, and whether a fractional ${me.fn} lead could help` : ""}?`];
       break;
     case "works":
       subject = t ? `Quick question about ${t}` : "A quick question";
-      lines = [I, `${t ?? "Your company"} looks like a fit for the work I do. Would you be open to a quick chat, or to pointing me to the right person on the team?`];
+      lines = [I, `Would you be open to a quick chat about ${t ?? "your company"}, or to pointing me to the person who leads ${me.fn ?? "this"} there?`];
       break;
     case "seat":
       subject = t ? `Quick question about ${t}` : "A quick question";
       lines = p.active
-        ? [t ? `I saw you're working with ${t} as their fractional ${p.fn ?? ""} lead.` : `I saw you're a fractional ${p.fn ?? ""} lead at a company I'd like to work with.`, I, `I think there could be room for both of us there. Would you be open to introducing me to the team?`]
-        : [`I saw you held the fractional ${p.fn ?? ""} seat at ${t ?? "a company I'm looking at"}.`.replace("  ", " "), I, `How did it go, and who would you talk to there today?`];
+        ? [t ? `You're working with ${t} as their fractional ${p.fn ?? ""} lead.` : `You're a fractional ${p.fn ?? ""} lead at a company I'd like to work with.`, I, `I think there could be room for both of us there. Would you be open to introducing me to the team?`]
+        : [`You held the fractional ${p.fn ?? ""} seat at ${t ?? "a company I'm looking at"}.`.replace("  ", " "), I, `How did it go, and who would you talk to there today?`];
       break;
     case "client":
       subject = p.shared ? `${p.shared}, and a quick hello` : "A quick hello";

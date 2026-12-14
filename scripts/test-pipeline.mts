@@ -403,8 +403,12 @@ async function main() {
   check("a locked company isn't named", P.followUpWords(due[0], null).title === "Follow up with the CEO at a company in your pipeline");
   check("a person from Google: named on the member's own screens, never elsewhere", P.followUpWords(due[1], "X").title === "Follow up with Rae at X" && P.followUpWords(due[1], "X", "merlin").title === "Follow up with the person you know there at X");
   check("no em-dash in the words", !/—/.test(JSON.stringify([w1, P.followUpWords(due[1], "X")])));
-  const fu = N.draftFollowUp({ to: "Dana Whitfield", company: "Larkfield Robotics", stage: "sent", channel: "email", days: 4, follow: 0, me: { first: "Ana", name: "Ana Member", fn: "RevOps" } }, null);
-  check("the drafted follow-up: short, to Dana, about the company, signed", /^Hi Dana,/.test(fu.body) && fu.body.includes("Larkfield Robotics") && /Ana$/.test(fu.body) && fu.body.split(/[.?!]\s/).length <= 6, fu);
+  // A follow-up adds one new, true thing (lib/outreachStory.ts followUpStory): here a raise since the note. Nothing new, no follow-up.
+  const fuStory = { company: { name: "Larkfield Robotics", locked: false, industry: "SaaS", size: "51-200", revenue: null, region: null, shape: null, triggers: [{ id: "t:funding", kind: "funding" as const, fn: null, day: today.slice(0, 7), from_label: "A raise on file", field: "company.funding" }] }, proof: null, sentDay: "2000-01-01", as: "a fractional RevOps lead" };
+  const fu = N.draftFollowUp({ to: "Dana Whitfield", company: "Larkfield Robotics", stage: "sent", channel: "email", days: 4, follow: 0, me: { first: "Ana", name: "Ana Member", fn: "RevOps" }, story: fuStory }, null);
+  check("the drafted follow-up: short, to Dana, one new thing since the note, signed", /^Hi Dana,/.test(fu.body) && /Since my note, you closed a raise/.test(fu.body) && /Ana$/.test(fu.body) && fu.body.split(/[.?!]\s/).length <= 6 && !/checking in|bump/i.test(fu.body), fu);
+  const fuNone = N.draftFollowUp({ to: "Dana Whitfield", company: "Larkfield Robotics", stage: "sent", channel: "email", days: 4, follow: 0, me: { first: "Ana", name: "Ana Member", fn: "RevOps" }, story: { ...fuStory, company: { ...fuStory.company, triggers: [] } } }, null);
+  check("nothing new since the note: no follow-up, and the sheet says why", !fuNone.body && fuNone.gate?.title === "Nothing new to add yet", fuNone);
   const formal = N.draftFollowUp({ to: null, company: "Larkfield Robotics", stage: "replied", channel: "email", days: 1, follow: 0, me: { first: "Ana", name: "Ana Member", fn: null } }, { greeting: "Dear {first},", signoff: "Regards,", name: "full", length: "short", formality: "formal", contractions: false, exclamations: "never", emoji: false, opener: "direct", phrases: [] });
   check("in the member's voice: formal, no contractions, their sign-off", /^Hello,/.test(formal.body) && /Regards,\nAna Member$/.test(formal.body) && !/'/.test(formal.body), formal.body);
 

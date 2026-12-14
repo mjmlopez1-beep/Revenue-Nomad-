@@ -2,7 +2,8 @@
  * A warm note to someone in the member's own network (owner, 2026-12-13: "it reads like a cold email, but they came from
  * my own contacts"), and the plain words around it: where the person came from, and why there is no email.
  *
- * The note is built from facts on file only, never invented shared history:
+ * The note is written by the one outreach engine (lib/outreachStory.ts): this file gives it the tie, from facts on file
+ * only, never invented shared history:
  *
  *   when they connected   the LinkedIn export's Connected On day, the first or last email or meeting day from the
  *                         member's Google metadata (dates only, never what was written), or messages on Merlin
@@ -217,52 +218,10 @@ export function recallLine(tie: WarmTie): WarmTone | null {
   return same(`I think you were at ${t.them} ${when}.`);
 }
 
-/** "I noticed Larkfield lists no Sales leader on its team page." Null without a signal. */
-export function signalLine(company: string, signal: string | null | undefined): WarmTone | null {
-  const s = flat(signal).replace(/[.!]+$/, "");
-  if (!s || !flat(company)) return null;
-  return { casual: `Noticed ${company} ${lowerFirst(s)}.`, neutral: `I noticed ${company} ${lowerFirst(s)}.`, formal: `I noticed that ${company} ${lowerFirst(s)}.` };
-}
-
-/**
- * The warm note's sentences in order, each fact-backed, with the indices a short note keeps and how they group into
- * paragraphs. `me`: the member as the note says them ("a fractional VP Sales"), their function and ideal client.
- * With no connection record at all there is no opening: the note starts with the signal or the work, and never claims a tie.
+/*
+ * The warm note's sentences are the outreach engine's now (lib/outreachStory.ts, docs/outreach-logic.md): the tie's
+ * opening and recall lines above lead it, then the company's trigger, the member's proof, a short guess and the ask.
  */
-export function warmSentences(
-  f: { company: string; warm: WarmFacts; me: { as: string; fn: string | null; clients: string | null }; wantIntro?: boolean },
-  nowMs = Date.now(),
-): { sentences: WarmTone[]; short: number[]; groups: number[][]; recentOpen: boolean } {
-  const open = openingLine(f.warm.tie, nowMs);
-  const recall = recallLine(f.warm.tie);
-  const sig = signalLine(f.company, f.warm.signal);
-  const clients = f.me.clients ? f.me.clients.replace(/(\d)\s*[–-]\s*(\d)/g, "$1 to $2") : null;
-  const fn = f.me.fn;
-  const work: WarmTone = sig
-    ? fn
-      ? {
-          casual: `That's usually when ${fn} needs an owner, which is the work I do as ${f.me.as}${clients ? ` for ${clients}` : ""}.`,
-          neutral: `That's usually when ${fn} needs an owner, which is the work I do as ${f.me.as}${clients ? ` for ${clients}` : ""}.`,
-          formal: `In my experience that's when ${fn} needs an owner, which is the work I do as ${f.me.as}${clients ? ` for ${clients}` : ""}.`,
-        }
-      : same(`That's the kind of moment I help with as ${f.me.as}${clients ? `, working with ${clients}` : ""}.`)
-    : same(`I've been working as ${f.me.as}${clients ? ` with ${clients}` : ""}, and ${f.company} came up for me.`);
-  const recent = flat(f.warm.recent) ? same(flat(f.warm.recent)) : null;
-  const ask: WarmTone = f.wantIntro
-    ? { casual: `Open to pointing me to whoever owns ${fn ?? "that"} there?`, neutral: `Would you be open to pointing me to whoever owns ${fn ?? "that"} there?`, formal: `Would you be willing to point me to whoever is responsible for ${fn ?? "that"} there?` }
-    : { casual: "Open to a quick conversation?", neutral: "Would you be open to a quick conversation?", formal: "Would you be open to a brief conversation?" };
-  const sentences: WarmTone[] = [];
-  const at = (x: WarmTone | null) => (x ? sentences.push(x) - 1 : -1);
-  const iOpen = at(open?.line ?? null);
-  const iRecall = at(open ? recall : null);
-  const iSig = at(sig);
-  const iWork = at(work);
-  const iRecent = at(recent);
-  const iAsk = at(ask);
-  const groups = [[iOpen, iRecall], [iSig, iWork], [iRecent], [iAsk]].map((g) => g.filter((i) => i >= 0)).filter((g) => g.length);
-  const short = [iOpen, iSig >= 0 ? iSig : iWork, iAsk].filter((i) => i >= 0);
-  return { sentences, short, groups, recentOpen: !!open?.recent };
-}
 
 /* ---------- the member's recent work ---------- */
 
@@ -282,7 +241,7 @@ export function recentWorkLine(c: { client: string; outcomes?: readonly { k: str
 }
 
 /**
- * A card's demand line as a clause after the company's name, for "I noticed <company> ...", or null when it doesn't read
+ * A card's demand line as a clause after the company's name, or null when it doesn't read
  * as one (then the note says nothing about it rather than guess): "No Sales leader on their team page (checked Nov 2026)"
  * -> "lists no Sales leader on its team page", "Hired a fractional CMO 2 months ago" -> "hired a fractional CMO 2 months
  * ago", "A fractional Sales seat ended" -> "recently ended a fractional Sales seat".

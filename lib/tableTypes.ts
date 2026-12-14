@@ -583,6 +583,8 @@ export interface Me {
    * their own; left out when none is saved.
    */
   voice?: VoiceProfile;
+  /** Their proof for a drafted note (lib/outreachStory.ts MemberProof): their own seats' client facts and Evidence Bank results. Only ever theirs. */
+  proof?: import("./outreachStory").MemberProof;
 }
 
 /** Onboarding's answers to "How many clients do you have now?". */

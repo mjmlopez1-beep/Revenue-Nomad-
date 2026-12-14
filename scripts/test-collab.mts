@@ -126,7 +126,7 @@ async function main() {
   console.log("\n1. The words");
   {
     const ui = read("app/post/CollabInvite.tsx");
-    const draft = /I saw we both work fractional\$\{f\}\. I'm on Merlin, where fractionals share which companies hire and what they pay\. Want to compare notes there\?/.test(ui);
+    const draft = /We both work fractional\$\{f\}\. I'm on Merlin, where fractionals share which companies hire and what they pay\. Want to compare notes there\?/.test(ui);
     check("the draft: the owner's words, with the person's function, for the member to edit", draft && /` in \$\{fn\}`/.test(ui) && /<textarea/.test(ui));
     check("the button reads Invite to collaborate, and Invited with the date after a tap", />\s*Invite to collaborate\s*</.test(ui) && /Invited \{fmtStamp\(/.test(ui));
     check("nothing is sent until the member taps: the sheet says so", /Nothing is sent until you tap\./.test(ui));

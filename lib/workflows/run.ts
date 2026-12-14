@@ -272,7 +272,12 @@ async function freeSteps(cx: Ctx, keys: WfStepKey[], status: Map<WfStepKey, RunS
         locked(k);
         continue;
       }
-      const d = await stepDraft(now.s, m, ev.trigger, now.name, ev.fn ?? null);
+      const d = await stepDraft(now.s, m, ev.trigger, now.name, ev.fn ?? null, null, ev.companyId);
+      if (!d.body) {
+        // Not enough to make a note relevant yet (lib/outreachStory.ts): nothing is drafted, and the step says what is missing.
+        put(k, "skipped", d.gate ?? "Not enough to make this relevant yet.");
+        continue;
+      }
       const id = newWfId("drf");
       await T.mutate((dd) => {
         const w = wfIn(dd, m.id);

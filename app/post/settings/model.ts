@@ -521,7 +521,7 @@ export function sampleNote(v: VoiceStyle, me: { name: string; fn: string | null 
   const open = v.phrases.find((p) => phraseSlot(p) === "open");
   const close = v.phrases.find((p) => phraseSlot(p) === "close");
   if (v.opener === "smalltalk") lines.push(open ? asSentence(open) : v.formality === "formal" ? "I hope the quarter has started well." : `Hope the quarter is treating you well${bang}`);
-  lines.push(`${v.formality === "casual" ? "Saw" : v.formality === "formal" ? "I noticed" : "I saw"} that Cedar and Pine just brought in a fractional CFO.`);
+  lines.push(`${v.formality === "casual" ? "With your VP Sales role open since Nov 20," : v.formality === "formal" ? "As your VP Sales search began on Nov 20," : "With your VP Sales role open since Nov 20,"} I wanted to introduce myself.`);
   lines.push(say(`I've led ${(me.fn ?? "sales").toLowerCase() === "revops" ? "RevOps" : (me.fn ?? "sales").toLowerCase()} at two software companies your size, and I'd be glad to share what worked.`));
   if (v.length === "medium") lines.push("At Northwind Clinics we took the sales cycle from 71 days to 48.", say("It's the same motion you run today."));
   lines.push(v.formality === "casual" ? "Worth a quick call next week?" : v.formality === "formal" ? "Would you be open to a short call next week?" : "Open to a short call next week?");

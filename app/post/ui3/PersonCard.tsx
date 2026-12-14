@@ -34,6 +34,7 @@ import type { RadarRow } from "@/lib/radar/types";
 import type { Me } from "@/lib/tableTypes";
 import type { Move } from "@/lib/moves";
 import { buyerCtx, fromGoogle, personNoteMove } from "@/lib/moves";
+import { companyStory } from "@/lib/outreachStory";
 import { draftNote, gmailLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
 import { tieOf } from "@/lib/warmNote";
 import { normalizeHq } from "@/lib/geo";
@@ -188,6 +189,8 @@ export function personNote(
     why: opts.why,
     signal: opts.signal ?? null,
     recent: opts.recent ?? null,
+    // What the note is written from (lib/outreachStory.ts): the company's triggers and facts on the member's own record.
+    story: companyStory(i.c, null, me.function ?? null),
   });
 }
 
@@ -309,6 +312,8 @@ function useNoteText(me: Me, draft: { m: Move; row: RadarRow } | null, name: str
     const f = noteFacts(draft.m, draft.row, me, typeof window === "undefined" ? "" : window.location.origin);
     if (!f) return null;
     const d = draftNote(f, me.voice ?? null);
+    // Not enough to make it relevant yet (lib/outreachStory.ts): no note to copy or open; the sheet says what is missing.
+    if (d.gate && !kept.draft) return null;
     return { subject: kept.draft?.subject ?? d.subject, body: kept.draft?.body ?? d.body, to: f.to?.email ?? null };
   }, [draft, me, kept.draft]);
 }

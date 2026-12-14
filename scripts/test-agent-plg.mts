@@ -180,15 +180,18 @@ async function main() {
     const dana = ((p.out.people as { id: string; name?: string }[]) ?? []).find((x) => x.name === "Dana Whitfield");
     check("Pro sees the decision maker's name", !!dana, p.out.people);
     const d1 = await j.call("draft_outreach", { person_id: dana?.id ?? "" });
-    check("a draft in the member's voice, to Dana, with no Gmail link while the email is locked", !d1.isError && /Dana/.test(String((d1.out.draft as { body?: string })?.body)) && !("open_in_gmail" in d1.out) && /locked: unlock with entity person, field email \(1 credit\)/.test(String(d1.out.email)), d1.text.slice(0, 500));
-    check("  the draft has no dash and never claims to send", !DASH.test(d1.text) && /Merlin never sends it/.test(String(d1.out.how_to_use)));
+    // The outreach engine (lib/outreachStory.ts): Pat has no case or seat that fits Cedar and Pine yet, so there is no note,
+    // only what is missing and the fixes, with the email words as before and no Gmail link.
+    const ne1 = d1.out.not_enough as { title?: string; fixes?: string[] } | undefined;
+    check("no proof on file: no draft, what is missing and the fixes, to Dana, no Gmail link while the email is locked", !d1.isError && d1.out.draft === null && ne1?.title === "Not enough to make this relevant yet" && !!ne1.fixes?.includes("Add a case study like this one") && /Dana/.test(JSON.stringify(d1.out.to)) && !("open_in_gmail" in d1.out) && /locked: unlock with entity person, field email \(1 credit\)/.test(String(d1.out.email)), d1.text.slice(0, 600));
+    check("  the answer has no dash and tells the assistant never to write the note anyway", !DASH.test(d1.text) && /Never write the note anyway/.test(String(d1.out.how_to_use)));
     const u = await j.call("unlock", { entity: "person", id: dana?.id ?? "", field: "email", confirm: true });
     check("the member opens the email (1 credit)", !u.isError, u.text.slice(0, 300));
     const d2 = await j.call("draft_outreach", { person_id: dana?.id ?? "" });
     const link = String(d2.out.open_in_gmail ?? "");
-    check("with the email visible: a Gmail compose link to that address", /^https:\/\/mail\.google\.com\/mail\/\?/.test(link) && link.includes(encodeURIComponent("dana@cedarandpine.example")), d2.text.slice(0, 500));
+    check("with the email visible but no note yet: no Gmail link, and the words say why", link === "" && /Once there is a note, the Gmail link opens it/.test(String(d2.out.email)), d2.text.slice(0, 500));
     const d3 = await j.call("draft_outreach", { company: HALCYON });
-    check("a company with nobody on file: a draft, no Gmail link, and how to find someone", !d3.isError && !("open_in_gmail" in d3.out) && /Nobody who decides is on file/.test(String(d3.out.email)), d3.text.slice(0, 300));
+    check("a company with nobody on file: no Gmail link, and how to find someone", !d3.isError && !("open_in_gmail" in d3.out) && /Nobody who decides is on file/.test(String(d3.out.email)), d3.text.slice(0, 300));
     await j.client.close();
   }
 
