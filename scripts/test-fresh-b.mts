@@ -134,19 +134,14 @@ async function browser() {
 
     /* 4. the header's HQ opens its sheet (the company opened first, as a member would: free on the plan, or its credits) */
     await go(coUrl);
-    const see = pg.getByRole("button", { name: /^See what opens it$/ }).first();
-    if (await see.count()) {
-      await see.click();
+    // A locked company's one button (owner 2026-12-14): "Unlock · 2 credits", or "Unlock free · N left today" on the trial.
+    const open = pg.getByRole("button", { name: /^Unlock (free|· \d+ credits?)/i }).first();
+    if (await open.count()) {
+      await open.click();
       await pg.waitForTimeout(1500);
-      // Its accessible name says the price in words: "Open company for 2 credits. ...", "Open free", "Open company · 2 credits".
-      const open = pg.getByRole("button", { name: /^Open (it |company )?(free|for \d+ credits?|·)/i }).first();
-      if (await open.count()) {
-        await open.click();
-        await pg.waitForTimeout(1500);
-        const yes = pg.locator(".tp-spend .btn-pine");
-        if (await yes.count()) await yes.click();
-        await pg.waitForTimeout(2000);
-      }
+      const yes = pg.locator(".tp-spend .btn-pine");
+      if (await yes.count()) await yes.click();
+      await pg.waitForTimeout(2000);
       await go(coUrl);
     }
     const hq = pg.locator('[data-head-facts] button[aria-label^="HQ:"]').first();

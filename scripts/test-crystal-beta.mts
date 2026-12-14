@@ -133,7 +133,7 @@ check("hireFnOf: the function the open roles are in", CI.hireFnOf({ engs: [] } a
 /* ---------- 6. open roles ---------- */
 console.log("\n6. Open roles behind the signal");
 check("each open role: its title, posted date, function, seniority and its stored posting", /function OpenRoles/.test(company) && /openRolesOf\(i\)/.test(company) && /seniorityOf\(r\.title\)/.test(company) && /data-posting/.test(company) && /\$\{r\.boardDay \? "Posted" : "Seen"\}/.test(company));
-check("the Need over time panel lists them", /<OpenRoles i=\{i\} onRecord=\{onRecord\} \/>/.test(company));
+check("the Need over time panel lists them", /<OpenRoles i=\{i\} \/>/.test(company));
 check("a posting link is only ever a checked web address", /href: webLink\(val\(e\.cells\.posting\)\)/.test(src("app/post/ui3/coIntel.ts")));
 check("timeline labels never sit on each other: a label goes where there is room, or the dot keeps its hint", /const placed = \[\.\.\.events\]/.test(company) && /\{label && \(/.test(company));
 

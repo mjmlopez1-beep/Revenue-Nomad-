@@ -139,7 +139,8 @@ const fnFrom = (file: string, name: string) => {
   const lockedLine = fnFrom("app/post/ui3/model.ts", "lockedLine") as (named: boolean) => string;
   check("named: the name is not said to be locked", !/name/i.test(lockedLine(true).replace("company", "")) && /Its website, people and seats open with it\./.test(lockedLine(true)), lockedLine(true));
   check("unnamed: its name opens with it", /Its name, website and people open with it\./.test(lockedLine(false)));
-  check("the company view reads it", /lockedLine\(!!i\.c\.shownName\)/.test(read("app/post/ui3/Company.tsx")));
+  // Owner 2026-12-14: the company page's head has no explanatory line under a locked company's facts: its Unlock button says it.
+  check("the company view no longer draws it under the head", !/lockedLine/.test(read("app/post/ui3/Company.tsx")));
 }
 
 /* ---------- 6. one brand ---------- */

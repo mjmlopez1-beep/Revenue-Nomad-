@@ -128,8 +128,12 @@ console.log("\n5. One main button per row, and the rest of the audit");
   const co = read("app/post/ui3/Company.tsx");
   check("one company page: no Intelligence / Full record switch", !/>\s*Intelligence\s*</.test(co) && !/>\s*Full record\s*</.test(co) && /<Record embedded( gate=\{[^}]+\})? \/>/.test(co));
   const cp = read("app/post/company/CompanyPage.tsx");
-  // rel17: the open offer shows in the record only once the head's See what opens it asks for it (it was dropped, and a locked company could not open).
-  check("the record under it drops its People tab (each person once), and shows its open offer only when the head asks", /TABS\.filter\(\(k\) => k !== "people"\)/.test(cp) && /\{\(!embedded \|\| gate\) && gates\}/.test(cp) && /<Record embedded gate=\{locked && gateFor === i\.c\.id\} \/>/.test(co) && /setGateFor\(i\.c\.id\)/.test(co));
+  // Owner 2026-12-14: a locked company's head has one button, Unlock with its price, that unlocks it at once. No offer panel
+  // ("Everything on file", what opens, what stays locked) and no "See what opens it".
+  check("the record under it drops its People tab (each person once), and never shows the open offer on the company page", /TABS\.filter\(\(k\) => k !== "people"\)/.test(cp) && /\{\(!embedded \|\| gate\) && gates\}/.test(cp) && /<Record embedded \/>/.test(co) && !/gateFor/.test(co));
+  check("a locked company's head: the one Unlock button (lock, price), no See what opens it, no Everything on file heading", /\{tileLocked \? \(\s*<UnlockCoButton i=\{i\} crystal=\{crystal\} \/>/.test(co) && !/See what opens/.test(co) && /\{!locked && \(\s*<h2 className="lt-sec" id="co-record-h">/.test(co) && !/lockedLine/.test(co) && !/<LockedPair /.test(co));
+  const ub = read("app/post/ui3/UnlockCoButton.tsx");
+  check("the Unlock button: lime primary, the lock icon, Unlock · 2 credits, the record's own unlock, the wall when short, the limit when it binds", /className = "m-btn m-btn-primary"/.test(ub) && /<Ic n="lock" \/>/.test(ub) && /`Unlock · \$\{COMPANY_PRICE\} credits`/.test(ub) && /ui\.unlock\(\{ entity: "company", id, field: "identity" \}/.test(ub) && /<ZeroCredits /.test(ub) && /toast\(UNLOCK_LIMIT_SAY/.test(ub));
   const ed = read("app/post/proposalsPage/EditorFrame.tsx");
   check("Send for signature is secondary until the proposal is complete", /x\.complete === false \? "btn btn-lg" : "btn btn-pine btn-lg"/.test(ed) && /complete=\{!fixes\.length && !blanks\.length\}/.test(read("app/post/Proposals.tsx")));
   const se = read("app/post/Seats.tsx");

@@ -122,7 +122,7 @@ export interface CompanyRecordProps {
   startTab?: TabKey;
   /** Shown under the new design's company page, as one page: no name row of its own and no People tab (the page lists each person once). */
   embedded?: boolean;
-  /** Embedded: the member asked what opens the company (the page head's See what opens it), so the offer shows here, once. */
+  /** Embedded: show the open offer here. The new design's company page never asks for it (owner 2026-12-14: its head's Unlock button opens the company at once). */
   gate?: boolean;
   /** The "what this page is for" strip is dismissed, and dismissing it. */
   stripOff?: boolean;
@@ -675,8 +675,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
           </div>
         </header>
         )}
-        {/* On the one company page the offer to open it waits for the page head's See what opens it: one credit offer, never two.
-            Without it a locked company had no way to open at all (rel17: See what opens it scrolled to a record with no offer). */}
+        {/* On the one company page (embedded) the head's Unlock button opens the company: no offer panel under it (owner 2026-12-14). */}
         {(!embedded || gate) && gates}
         <div className="co-tabs" role="tablist" aria-label="Sections of this company" onKeyDown={onTabKey}>
           {tabs.map((k) => (

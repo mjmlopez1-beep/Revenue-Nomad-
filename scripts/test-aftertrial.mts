@@ -313,7 +313,17 @@ async function main() {
     ["app/post/crystal/CrystalBall.tsx", /<UnlockCompany id=\{i\.c\.id\}/],
     ["app/post/Radar.tsx", /<UnlockCompany id=\{i\.c\.id\}/],
   ].every(([f, re]) => (re as RegExp).test(src(f as string))));
-  check("the company page's Intelligence view draws the pair under the name", /\{pair && <LockedPair id=\{id\} \/>\}/.test(src("app/post/ui3/Company.tsx")) && /lockedPairOn\(me, !!ui\.fitsLocked\?\.\(id\)\)/.test(src("app/post/ui3/Company.tsx")));
+  // Owner 2026-12-14: the company page has one button for a locked company, Unlock with its price; at zero credits it opens the wall (with Pro).
+  // The company page's one button, drawn (owner 2026-12-14): Unlock · 2 credits with the lock, the same at zero credits (its tap opens the wall).
+  const { UnlockCoButton } = await import("../app/post/ui3/UnlockCoButton");
+  const unlockBtn = (me: unknown) => draw(React.createElement(UnlockCoButton, { i: fitInfo }), me);
+  const ubFree = unlockBtn(freeMe);
+  check("the company page's Unlock: one lime button, the lock, \"Unlock · 2 credits\", no pair", (ubFree.match(/<button/g) ?? []).length === 1 && /class="m-btn m-btn-primary"/.test(ubFree) && /<svg/.test(ubFree) && /Unlock · 2 credits/.test(ubFree) && !/data-locked-pair/.test(ubFree), ubFree);
+  const ubBroke = unlockBtn(meOf({ name: "free", tier: "free" }, { credits: 0 }));
+  check("at zero credits it keeps its label and stays a button to tap (the tap opens the wall)", /Unlock · 2 credits/.test(ubBroke) && !/disabled/.test(ubBroke), ubBroke);
+  const ubDay = unlockBtn(meOf({ name: "free", tier: "free" }, { freeCompany: true }));
+  check("Free's company of the day: the same button says it is free", /Unlock free · 1 left today/.test(ubDay), ubDay);
+  check("the company page: one Unlock button in the head, no second spend under the name", !/<LockedPair /.test(src("app/post/ui3/Company.tsx")) && /<UnlockCoButton i=\{i\}/.test(src("app/post/ui3/Company.tsx")));
   check("Target companies and the first-visit table use the pair too", /<LockedPairCell id=\{i\.c\.id\}/.test(src("app/post/ui3/Targets.tsx")) && /<LockedPair id=\{heroRow\.i\.c\.id\}/.test(src("app/post/workbench/CompaniesWorkbench.tsx")));
   check("search results open the record, whose unlock is the pair", /onClick=\{\(\) => onOpen\(x\.i\.c\.id\)\}/.test(src("app/post/search/SearchResults.tsx")));
   check("Pro goes to the existing plans flow", /openPlans\("locked"\)/.test(code("app/post/LockedPair.tsx")) && /locked: "Every company open"/.test(src("app/post/Billing.tsx")));

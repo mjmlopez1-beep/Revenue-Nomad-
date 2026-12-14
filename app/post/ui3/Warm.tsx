@@ -296,7 +296,7 @@ export function Ui3Warm() {
                   <span className="wp-past-acts">
                     {!locked && <HolderAct i={pi} w={pw} onRecord={() => c.openCompany(pi.c.id)} />}
                     <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(pi.c.id)}>
-                      {locked ? "See what opens it" : "See the way in"}
+                      {locked ? "See the company" : "See the way in"}
                     </button>
                   </span>
                 </li>

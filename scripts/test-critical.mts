@@ -18,6 +18,9 @@
  *  7. Fix a fact: shown to the fixer, then to everyone once another member agrees.
  *  8. In Chromium, at 1440 x 900 and as an iPhone 13: Home and the company page load with the company named, with
  *     no console error, no page error and no 5xx.
+ *  9. A locked company on Free, in Chromium at 1440 and 390: one button, "Unlock · 2 credits", and no "Everything on
+ *     file"; a tap (and the spend's own question) unlocks it over HTTP for 2 credits and the page names it in place; at
+ *     zero credits the same button opens the out-of-credits wall and spends nothing.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
@@ -63,6 +66,8 @@ const MEMBERS = [
   m("m_tri", "Tia Trialson", "Fractional CMO"),
   m("m_pro", "Pat Prosper", "Fractional VP Sales"),
   m("m_peer", "Pia Peerless", "Fractional COO"),
+  m("m_lock", "Lu Lockwood", "Fractional CMO"),
+  m("m_broke", "Bo Brokeley", "Fractional CRO"),
 ];
 const TOK = Object.fromEntries(MEMBERS.map((x) => [x.id, x.token]));
 const co = (id: string, name: string, site: string, more: Record<string, string> = {}) => ({ id, fields: { name, website: site, industry: "SaaS", employees: "51-200", hq: "Austin, TX", ...more } });
@@ -73,6 +78,9 @@ const seed = {
     co("c_acme", "Acmewidget Robotics", "acmewidget.example", { linkedin: "https://www.linkedin.com/company/acmewidget-robotics" }),
     co("c_o1", "Orbitline Analytics", "orbitline.example"),
     co("c_fix", "Fixwell Freight", "fixwell.example", { industry: "Retail" }),
+    // Locked for Free until unlocked on the company page (step 9): one at 1440, one at 390.
+    co("c_nim", "Nimbleworth Labs", "nimbleworth.example"),
+    co("c_qui", "Quillmark Health", "quillmark.example", { industry: "Health Care" }),
   ],
   engagements: [
     { id: "e_acme", companyId: "c_acme", verified: false, fields: { source: "Published engagement", type: "Fractional", operator: "Hollis Holder", role: "Fractional VP Sales", function: "Sales", start: "2024-02", status: "Ended", end: "2025-01" } },
@@ -87,7 +95,8 @@ const lapsed = { trialStartedAt: iso(NOW - 40 * DAY), trialEndsAt: iso(NOW - 19 
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
-    ledger: [],
+    // Bo starts at zero credits (25 starter, less 25): the wall on the Unlock button (step 9).
+    ledger: [{ memberId: "m_broke", delta: -25, reason: "adjust", ref: "crit.zero", at: iso(NOW - DAY) }],
     values: {},
     unlocks: {},
     seen: Object.fromEntries(MEMBERS.map((x) => [x.id, iso(NOW - 3_600_000)])),
@@ -96,6 +105,8 @@ writeFileSync(
       members: {
         m_free: lapsed,
         m_peer: lapsed,
+        m_lock: lapsed,
+        m_broke: lapsed,
         m_admin: lapsed,
         m_tri: { trialStartedAt: iso(NOW - 2 * DAY), trialEndsAt: iso(NOW + 19 * DAY) },
         m_pro: { trialStartedAt: iso(NOW - 60 * DAY), trialEndsAt: iso(NOW - 39 * DAY), proUntil: iso(NOW + 30 * DAY), interval: "month", paidSince: iso(NOW - 39 * DAY) },
@@ -380,6 +391,8 @@ const pub = (name: string) => adminView.companies.find((c: { name: string }) => 
 const ACME = pub("Acmewidget Robotics");
 const ORBIT = pub("Orbitline Analytics");
 const FIXCO = pub("Fixwell Freight");
+const NIM = pub("Nimbleworth Labs");
+const QUI = pub("Quillmark Health");
 check("the made-up companies are on the server", !!ACME && !!ORBIT && !!FIXCO, { ACME, ORBIT, FIXCO });
 
 /* ---------- 1. sign up ---------- */
@@ -605,6 +618,64 @@ console.log("\n8. In Chromium, at 1440 x 900 and as an iPhone 13");
       check(`${label}: no console or page errors`, errors.length === 0, errors.slice(0, 5));
       check(`${label}: no 5xx`, bad.length === 0, bad.slice(0, 5));
       await ctx.close();
+    }
+
+    /* ---------- 9. a locked company on Free: the one Unlock button ---------- */
+    step = "unlock on the company page";
+    console.log("\n9. A locked company on Free: one Unlock button, at 1440 and 390");
+    const shot = (name: string) => path.join(SHOTS, `unlock-${name}.png`);
+    for (const [label, opts, coId, coName] of [
+      ["1440", { viewport: { width: 1440, height: 900 } }, NIM, "Nimbleworth Labs"],
+      ["390", { ...pw.devices["iPhone 13"] }, QUI, "Quillmark Health"],
+    ] as [string, Record<string, unknown>, string, string][]) {
+      const ctx = await browser.newContext({ ...opts, extraHTTPHeaders: { "x-forwarded-for": `10.88.7.${label.length}` } });
+      await ctx.addCookies([{ name: "rn_table", value: TOK.m_lock, url: BASE }]);
+      const page = await ctx.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (e: Error) => errors.push(`pageerror: ${e.message}`));
+      await page.goto(`${BASE}/?c=${coId}`, { waitUntil: "domcontentloaded" });
+      const unlock = page.getByRole("button", { name: /^Unlock · 2 credits$/ });
+      const shown = await unlock.first().waitFor({ state: "visible", timeout: 20_000 }).then(() => true, () => false);
+      await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+      await page.waitForTimeout(800);
+      const text = await page.locator("body").innerText();
+      check(`${label}: the locked page has one Unlock button, "Unlock · 2 credits"`, shown && (await unlock.filter({ visible: true }).count()) === 1, { shown, n: await unlock.count() });
+      check(`${label}: no "Everything on file", no "See what opens it", no line of what opens with it`, !/Everything on file|See what opens|open with it\.|Details open with the company|Free, showing now|Still locked after that/.test(text) && !text.includes(coName), text.slice(0, 400));
+      check(`${label}: it still says Locked company, with its free facts`, /Locked company/.test(text));
+      await page.screenshot({ path: shot(`${label}-before`) }).catch(() => {});
+      const c0 = await credits("m_lock");
+      await unlock.first().click();
+      // The spend's own question (needsSpendConfirm: 2 credits asks first), then yes.
+      const dlg = page.getByRole("dialog").filter({ hasText: /2 credits\?/ });
+      const asked = await dlg.waitFor({ timeout: 5000 }).then(() => true, () => false);
+      if (asked) await dlg.getByRole("button", { name: /2 credits/ }).last().click();
+      const named = await page.waitForFunction((n: string) => document.body.innerText.includes(n), coName, { timeout: 15_000 }).then(() => true, () => false);
+      await page.waitForTimeout(1200);
+      const c1 = await credits("m_lock");
+      check(`${label}: a tap asks first, then unlocks it over HTTP for 2 credits`, asked && c0 - c1 === 2, { asked, c0, c1 });
+      check(`${label}: the page shows the company open in place: its name and website, no Unlock button`, named && (await page.getByText(/\.example/).count()) > 0 && (await unlock.count()) === 0, { named });
+      await page.screenshot({ path: shot(`${label}-after`) }).catch(() => {});
+      check(`${label}: no page errors`, errors.length === 0, errors.slice(0, 5));
+      await ctx.close();
+
+      // Zero credits: the same button, and its tap opens the wall. Nothing is spent.
+      const bctx = await browser.newContext({ ...opts, extraHTTPHeaders: { "x-forwarded-for": `10.88.6.${label.length}` } });
+      await bctx.addCookies([{ name: "rn_table", value: TOK.m_broke, url: BASE }]);
+      const bp = await bctx.newPage();
+      await bp.goto(`${BASE}/?c=${coId}`, { waitUntil: "domcontentloaded" });
+      const bu = bp.getByRole("button", { name: /^Unlock · 2 credits$/ });
+      const bShown = await bu.first().waitFor({ state: "visible", timeout: 20_000 }).then(() => true, () => false);
+      await bp.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+      check(`${label}: at zero credits the button keeps its label`, bShown && (await credits("m_broke")) === 0);
+      await bu.first().click();
+      const wall = await bp.getByText("You're out of credits").first().waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
+      check(`${label}: at zero credits a tap opens the out-of-credits wall, and nothing is spent`, wall && (await credits("m_broke")) === 0);
+      await bp.waitForTimeout(900);
+      const box = await bp.locator(".tp-zero").first().boundingBox().catch(() => null);
+      const vw = (bp.viewportSize()?.width ?? 0) + 1;
+      check(`${label}: the wall sits on screen`, !!box && box.x >= 0 && box.x + box.width <= vw, { box, vw });
+      await bp.screenshot({ path: shot(`${label}-wall`) }).catch(() => {});
+      await bctx.close();
     }
   } finally {
     await browser.close();

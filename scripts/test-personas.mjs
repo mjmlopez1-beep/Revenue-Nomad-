@@ -688,9 +688,9 @@ async function personaTrial(r, device) {
     let rec = await r.look("the company found by name");
     await r.shot("company from search");
     // Owner decision 2026-12-10 (lib/paths/opens.ts): the CEO in the member's file is on Merlin's record at this company, so
-    // the warm path has opened it already: no "See what opens it", no credit, none of the trial's opens. The page shows it
+    // the warm path has opened it already: no Unlock button, no credit, none of the trial's opens. The page shows it
     // open right after the import (the table is read again when the file changes, app/Root.tsx), and the server agrees.
-    const see = p.getByRole("button", { name: /^See what opens it$/ });
+    const see = p.getByRole("button", { name: /^Unlock (free|· \d+ credits?)/ });
     const me0 = (await today(r.token))?.me;
     const warmOpen = !(await see.filter({ visible: true }).count()) && !/Opens with the company/.test(rec);
     if (!warmOpen) r.deadEnd("a company the member's file opens (its CEO is on Merlin's record there) still shows locked after the import");
@@ -699,7 +699,7 @@ async function personaTrial(r, device) {
     if (asked.status !== 400 || !/Nothing here is locked/.test(asked.json?.error ?? "")) r.deadEnd("the server still holds the company locked while the page shows it open", `${asked.status} ${asked.json?.error ?? asked.json?.message ?? ""}`);
     if (me1?.credits !== me0?.credits || me1?.proOpens?.left !== me0?.proOpens?.left || me1?.proOpens?.left !== me1?.proOpens?.of) r.promise("a company opened by a warm path cost a credit or one of the trial's opens", { credits: [me0?.credits, me1?.credits], opens: [me0?.proOpens, me1?.proOpens] });
     r.step("the company is open through the warm path: no tap, no credit, none of the trial's opens");
-    if (await see.filter({ visible: true }).count()) await r.tap(see, "See what opens it");
+    if (await see.filter({ visible: true }).count()) await r.tap(see, "Unlock");
     else if (/Opens with the company/.test(rec)) {
       r.promise("a company found by its name on the trial shows named but locked, with no Open button on its page");
       // One company page (layout audit 2026-12-07): the full record is under the rest, no tab.

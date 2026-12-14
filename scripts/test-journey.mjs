@@ -364,9 +364,11 @@ async function journeyB() {
   page.on("request", (r) => r.method() === "POST" && r.url().endsWith("/api/table") && posts.push(r.postData() ?? ""));
   await page.goto(`${BASE}/?c=${co(K).id}`);
   await settle(page);
-  const unlockBtn = page.getByRole("button", { name: /^(Unlock|Open) company for 2 credits/ }).filter({ visible: true }).first();
+  // Owner 2026-12-14: the locked company's head has one button, "Unlock · 2 credits", that unlocks it there (no offer panel).
+  const unlockBtn = page.getByRole("button", { name: /^Unlock · 2 credits$/ }).filter({ visible: true }).first();
+  await unlockBtn.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(1500);
-  await clickFor(page, page.getByRole("button", { name: "See what opens it" }), unlockBtn);
+  check("the locked page has one Unlock button and no Everything on file", (await page.getByRole("button", { name: /^Unlock · 2 credits$/ }).filter({ visible: true }).count()) === 1 && !/Everything on file|See what opens/.test(await page.locator("main").innerText()));
   check("the record names the price on its button before anything is spent", /2 credits/.test(await unlockBtn.innerText()));
   await unlockBtn.click();
   const dlg = page.getByRole("dialog").filter({ hasText: /for 2 credits\?/ });
@@ -1369,9 +1371,9 @@ async function journeyK() {
   const fp = await fctx.newPage();
   await fp.goto(`${BASE}/?c=${co(20).id}`);
   await settle(fp);
-  const ub = fp.getByRole("button", { name: /^(Unlock|Open) company for 2 credits/ }).filter({ visible: true }).first();
+  const ub = fp.getByRole("button", { name: /^Unlock · 2 credits$/ }).filter({ visible: true }).first();
+  await ub.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   await fp.waitForTimeout(1500);
-  await clickFor(fp, fp.getByRole("button", { name: "See what opens it" }), ub);
   if (await ub.count()) {
     const bal = await balanceOf("free");
     await ub.focus();
@@ -1383,7 +1385,7 @@ async function journeyK() {
     await fp.keyboard.press("Escape");
     await fp.waitForTimeout(500);
     const r4 = await focusInfo(fp);
-    check("Escape is Not now: nothing spent, focus back on the unlock button", (await balanceOf("free")) === bal && /(Unlock|Open) company/.test(r4.name), r4);
+    check("Escape is Not now: nothing spent, focus back on the unlock button", (await balanceOf("free")) === bal && /^(Unlock · 2 credits|(Unlock|Open) company)/.test(r4.name), r4);
   } else check("the unlock button is reachable", false);
   await fctx.close();
   await ctx.close();

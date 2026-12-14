@@ -1,0 +1,71 @@
+"use client";
+
+/**
+ * A locked company's one button (owner 2026-12-14): "Unlock · 2 credits" with the lock. A tap unlocks the company there and
+ * then, through the record's own unlock (ui.unlock: the same server path, its question before a spend and its Undo), and the
+ * page shows the company open in place. No offer panel, no trip down the page.
+ *
+ *   - Free's company of the day, Crystal Ball's one free a day, or the trial: the same button, "Unlock free" with what is left.
+ *   - Short of the price: the label stays, and the tap opens the ways to get credits (ZeroCredits), never a silent no.
+ *   - Today's unlock limit reached: the label stays, and the tap says the limit at that moment.
+ *
+ * Free only in practice: Pro and Ultra never see a locked company.
+ */
+import { useRef, useState } from "react";
+import { COMPANY_PRICE } from "@/lib/tableFields";
+import { cellKey, type CoInfo } from "../model";
+import { useUi, ZeroCredits } from "../ui";
+import { useToast } from "../../ui/shared";
+import { sendSignal } from "../ProOffer";
+import { companyLater, freeCompanyNow } from "../display";
+import { crystalButton } from "../todayModel";
+import { Ic } from "./icons";
+
+/** The button's words at the usual price. */
+export const UNLOCK_BTN = `Unlock · ${COMPANY_PRICE} credits`;
+/** Said when the tap meets today's unlock limit. */
+export const UNLOCK_LIMIT_SAY = "You've reached today's unlock limit. This company unlocks tomorrow.";
+
+export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-primary" }: { i: CoInfo; crystal?: boolean; className?: string }) {
+  const ui = useUi();
+  const toast = useToast();
+  const ref = useRef<HTMLButtonElement>(null);
+  const [zero, setZero] = useState(false);
+  const id = i.c.id;
+  const me = ui.me;
+  const busy = ui.busy.has(cellKey(id, "identity"));
+  // Opened from Crystal Ball while its free open is left (Free's one a day, the trial's): free, and the server checks it.
+  const ball = crystal ? crystalButton(me) : null;
+  const fromBall = ball?.kind === "crystal";
+  const free = fromBall || freeCompanyNow(me);
+  const later = !fromBall && companyLater(me);
+  const left = me.proOpens ? Math.max(0, me.proOpens.left) : 1;
+  // The trial never pays credits for a company: its button says what is left of today's free opens, 0 included (the tap then says when more open).
+  const label = free || me.proOpens ? `Unlock free · ${left} left today` : UNLOCK_BTN;
+  const go = async () => {
+    if (busy) return;
+    if (later) return toast(UNLOCK_LIMIT_SAY, false);
+    if (!free && !me.proOpens && me.credits < COMPANY_PRICE) {
+      sendSignal("wall", "identity");
+      return setZero(true);
+    }
+    await ui.unlock({ entity: "company", id, field: "identity" }, { onWall: () => setZero(true), ...(fromBall ? { from: "crystal" as const } : {}) });
+  };
+  return (
+    <>
+      <button ref={ref} type="button" className={className} data-co-unlock aria-busy={busy || undefined} onClick={() => void go()}>
+        <Ic n="lock" />
+        {busy ? "Unlocking" : label}
+      </button>
+      {zero && me.credits < COMPANY_PRICE && ref.current && <ZeroCredits anchor={ref.current} id={id} need={COMPANY_PRICE} onClose={() => setZero(false)} />}
+    </>
+  );
+}
+
+/** Up to the locked company's one button: in view, and focused. */
+export function toUnlockButton() {
+  const b = document.querySelector<HTMLButtonElement>("[data-co-unlock]");
+  if (!b) return;
+  b.scrollIntoView({ block: "center", behavior: "smooth" });
+  b.focus({ preventScroll: true });
+}
