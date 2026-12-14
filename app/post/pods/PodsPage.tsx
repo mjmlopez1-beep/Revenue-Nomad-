@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Avatar } from "../../ui/Avatar";
-import { useApp, takeOpenedPods } from "../shell/pages";
+import { useApp, takeOpenedPods, podsOpenedDone } from "../shell/pages";
 import { HowThis } from "../HowThis";
 import { ONLY_POD, POD_MAX_SAY, gapLine, type PodLevel } from "@/lib/pods/core";
 import { act, getJoin, getList, getPod, type PodPageView, type PodsListView, type TargetView } from "./api";
@@ -40,6 +40,7 @@ function firstScreen(): Screen {
 export function PodsPage() {
   const [screen, setScreen] = useState<Screen>(firstScreen);
   const go = useCallback((s: Screen) => {
+    podsOpenedDone();
     setScreen(s);
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }, []);

@@ -265,7 +265,8 @@ export function giveTake(p: StoredPod, id: string): { intros: number; passed: nu
  * horizontally and eases into the node, never straight segments.
  */
 export function curve(x1: number, y1: number, x2: number, y2: number): string {
-  const dx = (x2 - x1) * 0.55;
+  // Straight above or below the company (the map's top and bottom pod-mates): still a curve, leaving sideways and easing in.
+  const dx = Math.abs(x2 - x1) < 24 ? Math.max(48, Math.abs(y2 - y1) * 0.35) : (x2 - x1) * 0.55;
   const r = (n: number) => Math.round(n * 10) / 10;
   return `M${r(x1)},${r(y1)} C${r(x1 + dx)},${r(y1)} ${r(x2 - dx)},${r(y2)} ${r(x2)},${r(y2)}`;
 }

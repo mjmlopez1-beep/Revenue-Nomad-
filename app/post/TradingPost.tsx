@@ -3266,6 +3266,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     networkN: network ? network.companies.length : null,
     // Warm paths without Google: the LinkedIn file, a CSV and fellow fractionals give ways in on their own (RN_PATHS).
     paths: !!me.started?.filesOn,
+    // Pods (RN_PODS, Me.pods): listed under Find.
+    pods: !!me.pods,
     totals: waiting && !pf ? null : totals,
     hiringN: hiringNav,
     hiringHot,

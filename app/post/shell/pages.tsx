@@ -658,13 +658,16 @@ function SettingsP() {
 /** Evidence Bank (evidence/Evidence.tsx), page key "evidence" (Close): its own header (Home / Evidence Bank / Your case library) and strip; on Free and Pro, the upgrade screen. */
 // Pods (pods/PodsPage.tsx, RN_PODS): your pods, one pod's page and every screen inside it.
 const PodsPageL = dynamic(() => import("../pods/PodsPage").then((m) => m.PodsPage), { ssr: false, loading: pageWait });
-/** The address the app opened with when it names a pod (?p=pods&pod=<id>&pv=<screen>, or &join=<id>&link=<key>): read once. */
-let podsTaken = false;
+/** The address the app opened with when it names a pod (?p=pods&pod=<id>&pv=<screen>, or &join=<id>&link=<key>). It holds
+ * through a remount of the page while the app settles, and ends with the member's first move inside Pods (podsOpenedDone). */
+let podsDone = false;
 export const takeOpenedPods = (): URLSearchParams | null => {
-  if (podsTaken) return null;
-  podsTaken = true;
+  if (podsDone) return null;
   const q = new URLSearchParams(openedWith);
   return q.get("p") === "pods" ? q : null;
+};
+export const podsOpenedDone = () => {
+  podsDone = true;
 };
 function PodsP() {
   return <PodsPageL />;

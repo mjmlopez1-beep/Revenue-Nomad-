@@ -371,6 +371,8 @@ async function main() {
   console.log("\n10. The words and the lines");
   const d = C.curve(40, 100, 400, 220);
   check("every line is a smooth cubic curve that leaves the avatar horizontally", /^M40,100 C[\d.]+,100 [\d.]+,220 400,220$/.test(d) && !/ L/.test(d), d);
+  const v = C.curve(300, 40, 300, 300);
+  check("a pod-mate straight above the company still gets a curve, never a straight line", /^M300,40 C(?!300,)[\d.]+,40 (?!300,)[\d.]+,300 300,300$/.test(v), v);
   check("line thickness for 1, 2, and 3 or more of you", C.strokeFor(1) < C.strokeFor(2) && C.strokeFor(2) < C.strokeFor(3) && C.strokeFor(3) === C.strokeFor(7));
   check("sizes read in words: 51 to 200, 1,001 or more", C.sizeWords("51–200") === "51 to 200" && C.sizeWords("1,001+") === "1,001 or more");
   const srcFiles = ["lib/pods/core.ts", "lib/pods/index.ts", ...readdirSync("app/post/pods").filter((f) => /\.tsx?$/.test(f)).map((f) => `app/post/pods/${f}`)];
