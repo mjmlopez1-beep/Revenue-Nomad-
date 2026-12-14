@@ -287,7 +287,7 @@ async function main() {
   const pendH = draw(React.createElement(T.ConnToggle, { name: "Slack", on: false, pending: true, onFlip: () => {} }));
   check("the switch: role=switch with aria-checked and the source's name, On, Off or Connecting", /role="switch"/.test(offH) && /aria-checked="false"/.test(offH) && /aria-label="Google"/.test(offH) && />Off</.test(offH) && /aria-checked="true"/.test(onH) && />On</.test(onH) && /aria-checked="false"/.test(pendH) && />Connecting</.test(pendH), { offH, onH, pendH });
   const tcss = src("app/ui/connToggle.css");
-  check("a 44px target, pine when on", /min-height: 44px/.test(tcss) && /min-width: 44px/.test(tcss) && /\.ctg\.on \.ctg-track \{\s*background: #073f2f;/.test(tcss));
+  check("a 44px target, evergreen when on", /min-height: 44px/.test(tcss) && /min-width: 44px/.test(tcss) && /\.ctg\.on \.ctg-track \{\s*background: #0b1d18;/.test(tcss));
   const askH = draw(React.createElement(T.OffAsk, { ask: "Turn off Google? Merlin deletes what it read from it.", onYes: () => {}, onNo: () => {} }));
   check("the question: Turn off, or Keep it on", /Turn off Google\?/.test(askH) && />Turn off</.test(askH) && />Keep it on</.test(askH));
 

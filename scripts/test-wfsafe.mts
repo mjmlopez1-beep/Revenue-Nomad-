@@ -29,7 +29,10 @@ const seed = {
     { id: "c_north", fields: { name: "Northwind Clinics", website: "northwind.example", industry: "Hospitals and Health Care", employees: "51-200", hq: "Denver, CO" } },
     { id: "c_cedar", fields: { name: "Cedar and Pine", website: "cedarpine.example", industry: "Software Development", employees: "11-50", hq: "Austin, TX" } },
   ],
-  engagements: [{ id: "e_north_ops", companyId: "c_north", fields: { source: "Published engagement", role: "Fractional COO", function: "Operations", type: "Fractional", start: "2025-01", status: "Active" } }],
+  engagements: [{ id: "e_north_ops", companyId: "c_north", fields: { source: "Published engagement", role: "Fractional COO", function: "Operations", type: "Fractional", start: "2025-01", status: "Active" } },
+    // A seat that ended: a true reason to write now for a drafted note (lib/outreachStory.ts drafts only with a trigger and proof on file).
+    { id: "e_north_past", companyId: "c_north", fields: { source: "Published engagement", role: "Fractional VP Operations", function: "Operations", type: "Fractional", start: "2025-03", end: "2026-03", status: "Ended" } },
+  ],
   contacts: [{ id: "p_cedar_ceo", companyId: "c_cedar", fields: { name: "Morgan Hale", title: "CEO", relationship: "Decision maker" } }],
 };
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
@@ -43,6 +46,8 @@ writeFileSync(
     unlocks: { "c_north.identity": ["mem_c"] },
     seen: { mem_c: seen },
     profiles: { mem_c: { function: "Operations", onboarded: true } },
+    // Casey's own proof for a drafted note: one ready case with a result at a client like Northwind.
+    evidence: { mem_c: [{ id: "k_wfsafe", status: "ready", clientLabel: "A clinic group, 51 to 200 people", clientNamed: false, industry: "Health Care", size: "51\u2013200", fn: "Operations", answers: { problem: "Patients waited weeks for a first visit because scheduling lived in three systems.", did: "I put scheduling in one weekly review and gave each site lead a clear owner role." }, outcomes: [{ k: "days to first visit", before: "21", after: "9" }], createdAt: seen, updatedAt: seen }] },
     follows: {},
     connector: { clients: [], grants: [], alerts: { mem_c: [{ id: "al_casey001", name: "Every company", createdAt: seen, place: "v=all&t=companies", alert: { on: false, triggers: ["role"], every: "instant", email: false, slack: false, bell: false } }] } },
   }),

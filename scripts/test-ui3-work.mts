@@ -541,9 +541,12 @@ async function main() {
     const tiles = [...wf.matchAll(/\.wf3-mn \{ background: #([0-9a-f]{6}); \}/g)].map((m) => m[1]);
     check("X1: the four-stage numerals keep white text at 4.5:1 or more (gold and terracotta darkened within the palette)", tiles.length >= 6 && tiles.every((h) => ratio("ffffff", h) >= 4.5), tiles.map((h) => [h, ratio("ffffff", h).toFixed(2)]));
     const ui3css = src("app/post/ui3/ui3.css");
-    const faint = Number(/--m-nav-faint: rgba\(246, 242, 232, ([.\d]+)\)/.exec(ui3css)?.[1]);
+    // The evergreen sidebar (task 196): the faint ink is a solid colour, checked on the nav, its second tone and the hover wash.
+    const tok = (k: string) => new RegExp(`--m-${k}: #([0-9a-f]{6});`).exec(ui3css)?.[1] ?? "";
+    const [faint, navBg, nav2] = [tok("nav-faint"), tok("nav"), tok("nav-2")];
     const blend = (a: number, bg: string) => [246, 242, 232].map((f, i) => Math.round(f * a + parseInt(bg.slice(i * 2, i * 2 + 2), 16) * (1 - a))).map((v) => v.toString(16).padStart(2, "0")).join("");
-    check("X1: the sidebar's section headings and counts reach 4.5:1 on the nav (and its hover)", ratio(blend(faint, "0f3a2f"), "0f3a2f") >= 4.5 && ratio(blend(faint, "164a3c"), "164a3c") >= 4.5, faint);
+    const hoverA = Number(/\.ui3 \.m-nav-item:hover \{ background: rgba\(246, 242, 232, ([.\d]+)\)/.exec(ui3css)?.[1]);
+    check("X1: the sidebar's section headings and counts reach 4.5:1 on the nav (and its hover)", !!faint && !!navBg && !!nav2 && hoverA > 0 && ratio(faint, navBg) >= 4.5 && ratio(faint, nav2) >= 4.5 && ratio(faint, blend(hoverA, navBg)) >= 4.5, { faint, navBg, nav2, hoverA });
     check("X1: the logo link has an accessible name, in the sidebar and the phone bar", (src("app/post/ui3/Shell.tsx").match(/className="m-brand"\s+aria-label="Merlin, home"/g) ?? []).length === 2);
     check("X1: the skip link reaches the new design's page (Target Companies included)", /page === "table" && !RecordPage && !ui3Page \? "#tp-results" : "#tp-page"/.test(src("app/post/TradingPost.tsx")));
   }

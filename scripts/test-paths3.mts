@@ -130,6 +130,13 @@ const state = {
     stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 },
   },
   connector: { alerts: { mem_sam: [{ id: "al_test1", name: "Logistics 201-500", industry: ["Logistics"], employees: ["201–500"], createdAt: ago(10) }] } },
+  // Sam's own proof (lib/outreachStory.ts): two ready cases with a result, so a follow-up has one more thing to add.
+  evidence: {
+    mem_sam: [
+      { id: "k_paths3a", status: "ready", clientLabel: "A logistics company, 51 to 200 people", clientNamed: false, industry: "Logistics", size: "51\u2013200", fn: "Sales", answers: { problem: "Deals stalled after the first call because nobody owned the follow-up.", did: "I set one weekly pipeline review and gave each rep a clear next step on every deal." }, outcomes: [{ k: "win rate", before: "18%", after: "27%" }], createdAt: ago(30), updatedAt: ago(30) },
+      { id: "k_paths3b", status: "ready", clientLabel: "A software company, 201 to 500 people", clientNamed: false, industry: "SaaS", size: "201\u2013500", fn: "Sales", answers: { problem: "Forecasts missed every quarter because stages meant different things to each rep.", did: "I wrote one set of stage rules and reviewed the forecast with the team every Monday." }, outcomes: [{ k: "forecast accuracy", before: "60%", after: "90%" }], createdAt: ago(30), updatedAt: ago(30) },
+    ],
+  },
   conversations: [{ id: "cv_casey", a: "mem_sam", b: "mem_casey", about: { companyId: "", engagementId: "" }, kind: "partners", readAt: {}, status: "open", createdAt: ago(40), messages: msgs }],
   network: {
     mem_sam: {
