@@ -34,7 +34,7 @@ export type PlacePage = (typeof PLACE_PAGES)[number];
  * pages, as before. Contracts (?p=contracts, contracts/ContractsPage.tsx) is its own page; the old
  * address of Proposals' Contracts screen (?p=proposals&ct=1) opens it too.
  */
-export const UI2_PAGES = ["find", "warm", "evidence", "alerts", "agent", "settings", "contracts"] as const;
+export const UI2_PAGES = ["find", "warm", "evidence", "alerts", "agent", "settings", "contracts", "pods"] as const;
 export type Ui2Page = (typeof UI2_PAGES)[number];
 /**
  * Under the new look an old address opens the page that is its new home (BUILD_PLAN part 2):

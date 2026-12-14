@@ -9,7 +9,7 @@
  */
 export const UI3_LABEL: Record<string, string> = {
   radar: "Crystal Ball", companies: "Target Companies", warm: "Warm Paths", alerts: "Workflows", people: "People", engagements: "Seats", find: "Find",
-  hiring: "Hiring now", rates: "Rate benchmarks", yourseats: "Your seats", billing: "Plan and billing", credits: "Credits and usage",
+  pods: "Pods", hiring: "Hiring now", rates: "Rate benchmarks", yourseats: "Your seats", billing: "Plan and billing", credits: "Credits and usage",
 };
 /** Pages the new design lists that the new look's rail has no item of its own for: the page each opens. */
 export const SYNTH_PAGE: Record<string, string> = { warm: "warm", yourseats: "seats", billing: "billing" };
@@ -17,7 +17,7 @@ export const SYNTH_PAGE: Record<string, string> = { warm: "warm", yourseats: "se
 export const UI3_GROUP_KEYS = {
   // Find (search everything) and Contracts are in the main menu; the gear keeps the account's own pages only
   // (owner, production audit 2026-12-07).
-  top: ["today", "radar", "find"],
+  top: ["today", "radar", "find", "pods"],
   // One Warm Paths (My Network is part of it, owner 2026-12-11: "why are there two pages doing the same thing?").
   find: ["companies", "warm", "people", "engagements", "hiring", "rates"],
   work: ["pipeline", "yourseats", "alerts", "proposals", "contracts", "evidence"],

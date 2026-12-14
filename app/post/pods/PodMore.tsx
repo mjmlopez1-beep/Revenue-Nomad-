@@ -1,0 +1,641 @@
+"use client";
+/**
+ * The pod's other screens: Invite, the Board, Our reach, Talk, an account plan, Pitch as a pod, Give and take,
+ * a pod-mate's network, "<Company> needs..." and What you share. Nothing is sent without the member's tap.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Avatar } from "../../ui/Avatar";
+import { HowThis } from "../HowThis";
+import { BOARD_COLUMNS, BOARD_FILTERS, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, STEP_SAY, type BoardColumn, type StepStatus } from "@/lib/pods/core";
+import { findMembers, getMate, getReach, getShare, type FoundMember, type MateNetwork, type PodPageView, type ReachCompany, type ShareViewData, type TargetView } from "./api";
+import { Back, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
+import { LEVEL_SAY } from "./PodViz";
+
+const firstOf = (pod: PodPageView, id: string) => {
+  const m = pod.members.find((x) => x.id === id);
+  return m ? (m.me ? "You" : m.first) : "A former pod-mate";
+};
+
+/* ---------- Invite ---------- */
+
+export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<FoundMember[]>([]);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => void (q.trim().length >= 2 ? findMembers(pod.id, q).then(setFound, () => setFound([])) : setFound([])), 200);
+    return () => clearTimeout(t);
+  }, [q, pod.id]);
+  const link = typeof window !== "undefined" ? `${window.location.origin}/?p=pods&join=${encodeURIComponent(pod.id)}&link=${encodeURIComponent(pod.link)}` : "";
+  const taken = pod.size + pod.invited.length;
+  return (
+    <div className="pd-page">
+      <Back onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>{pod.name}</Back>
+      <h1 className="pd-h1">Invite your pod</h1>
+      <div className="pd-two">
+        <div className="pd-stack">
+          <section className="pd-card">
+            <Tag>Invite by name</Tag>
+            <h2 className="pd-h2">{POD_MAX_SAY}</h2>
+            <label className="pd-field">
+              <span>A member&apos;s name</span>
+              <input className="pd-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type 2 letters or more" />
+            </label>
+            {pod.room <= 0 ? <p className="pd-warn">A pod holds up to 8 people. This pod is full.</p> : null}
+            <ul className="pd-list">
+              {found.map((m) => (
+                <li key={m.id}>
+                  <Avatar name={m.name} id={m.id} pic={m.pic} s={36} label={m.name} />
+                  <span className="pd-grow">
+                    <b>{m.name}</b>
+                    <span className="pd-muted">{[m.title, m.fn].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  {m.state === "free" ? (
+                    <button type="button" className="pd-btn primary sm" disabled={pod.room <= 0} onClick={() => void run({ op: "invite", pod: pod.id, member: m.id }, () => setFound((xs) => xs.map((x) => (x.id === m.id ? { ...x, state: "invited" } : x))))}>
+                      Send invite
+                    </button>
+                  ) : (
+                    <span className="pd-muted">{m.state === "in" ? "In the pod" : "Invited"}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="pd-card">
+            <Tag>Or share a link</Tag>
+            <h2 className="pd-h2">Anyone with the link can ask to join</h2>
+            <div className="pd-acts">
+              <button type="button" className="pd-btn ghost" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? "Link copied" : "Copy the link"}</button>
+            </div>
+          </section>
+        </div>
+        <aside className="pd-side">
+          <section className="pd-card">
+            <Tag tone="dark">{`Your pod so far, ${taken} of ${pod.max}`}</Tag>
+            <ul className="pd-list">
+              {pod.members.map((m) => (
+                <li key={m.id}>
+                  <Avatar name={m.name} id={m.id} pic={m.pic} s={32} label={m.name} />
+                  <span className="pd-grow">{m.me ? "You" : m.name}</span>
+                  {m.leader ? <Tag tone="dark">Leader</Tag> : pod.isLeader ? (
+                    <button type="button" className="pd-link" onClick={() => void run({ op: "remove", pod: pod.id, member: m.id })}>Remove</button>
+                  ) : null}
+                </li>
+              ))}
+              {pod.invited.map((i) => (
+                <li key={i.id}>
+                  <span className="pd-grow">{i.name}</span>
+                  <Tag tone="gold">Invited</Tag>
+                  <button type="button" className="pd-link" onClick={() => void run({ op: "uninvite", pod: pod.id, member: i.id })}>Take back</button>
+                </li>
+              ))}
+            </ul>
+            <p className="pd-line">{`${Math.max(0, pod.max - taken)} spots left.`}</p>
+            <div className="pd-acts">
+              <button type="button" className="pd-btn primary" onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>Open the pod</button>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- "<Company> needs..." ---------- */
+
+export function Needs({ pod, t, onClose, run }: { pod: PodPageView; t: TargetView; onClose: () => void; run: Run }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const full = picked.length >= NEEDS_PICK;
+  const co = t.locked ? "This company" : t.name;
+  return (
+    <div className="pd-modal" role="dialog" aria-modal="true" aria-label={`${co} needs`}>
+      <div className="pd-modal-in">
+        <h2 className="pd-h2">{`${co} needs...`}</h2>
+        <p className="pd-line" aria-live="polite">{picked.length ? `Pick up to ${NEEDS_PICK}. ${picked.join(" and ")} ${picked.length === 1 ? "is" : "are"} picked.` : `Pick up to ${NEEDS_PICK}.`}</p>
+        <div className="pd-fns">
+          {pod.needFns.map((f) => {
+            const on = picked.includes(f.fn);
+            return (
+              <button key={f.fn} type="button" aria-pressed={on} disabled={!on && full} className={`pd-fn${on ? " on" : ""}`} onClick={() => setPicked((xs) => (on ? xs.filter((x) => x !== f.fn) : [...xs, f.fn]))}>
+                <b>{f.fn}</b>
+                <span>{f.ids.length ? `In your pod: ${f.ids.map((id) => firstOf(pod, id)).join(", ")}` : "Nobody in the pod yet"}</span>
+              </button>
+            );
+          })}
+        </div>
+        <label className="pd-field">
+          <span>A note for the pod (optional)</span>
+          <textarea className="pd-input" rows={2} maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <div className="pd-acts">
+          <button type="button" className="pd-btn primary" disabled={!picked.length} onClick={() => void run({ op: "need", pod: pod.id, company: t.id, fns: picked, note }, () => onClose())}>Tell the pod</button>
+          <button type="button" className="pd-btn ghost" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Board ---------- */
+
+export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
+  const [showHidden, setShowHidden] = useState(false);
+  const f = pod.board.filter;
+  const hidden = new Set(pod.board.hidden);
+  const cards = pod.board.cards.filter((c) => (f === "mine" ? c.mine : f === "helping" ? c.helpingMe : true));
+  const shown = cards.filter((c) => showHidden || !hidden.has(c.id));
+  return (
+    <section className="pd-sec">
+      <div className="pd-head">
+        <h2 className="pd-h2">Pod board</h2>
+        <div className="pd-seg" role="group" aria-label="Show">
+          {BOARD_FILTERS.map((x) => (
+            <button key={x.key} type="button" aria-pressed={f === x.key} className={f === x.key ? "on" : ""} onClick={() => void run({ op: "filter", pod: pod.id, filter: x.key })}>{x.label}</button>
+          ))}
+        </div>
+      </div>
+      <p className="pd-muted">One board for the pod. Your filter is yours.</p>
+      <div className="pd-cols">
+        {BOARD_COLUMNS.map((col) => {
+          const list = shown.filter((c) => c.column === col.key);
+          return (
+            <div key={col.key} className="pd-col">
+              <h3 className="pd-colh">{col.label} <span className="pd-muted">{list.length}</span></h3>
+              {list.length === 0 ? <p className="pd-muted">None yet.</p> : null}
+              {list.map((c) => (
+                <article key={c.id} className={`pd-bcard${hidden.has(c.id) ? " dim" : ""}`}>
+                  <div className="pd-bc-top">
+                    <Logo t={c.company} />
+                    <b>{c.company.name}</b>
+                  </div>
+                  <div className="pd-bc-tags">
+                    {c.fromInside ? <Tag tone="gold">From inside</Tag> : null}
+                    {c.for.length ? <Tag>{`For: ${c.for.join(", ")}`}</Tag> : null}
+                    {c.fns.map((x) => <Tag key={x} tone="dark">{x}</Tag>)}
+                  </div>
+                  {c.note ? <p className="pd-bc-note">{`${c.by}: ${c.note}`}</p> : null}
+                  <div className="pd-bc-help">
+                    {c.helping.map((id) => {
+                      const m = pod.members.find((x) => x.id === id);
+                      return m ? <Avatar key={id} name={m.name} id={m.id} pic={m.pic} s={24} label={`${m.first} is helping`} /> : null;
+                    })}
+                  </div>
+                  <div className="pd-bc-acts">
+                    <select className="pd-select" aria-label="Move to" value={c.column} onChange={(e) => void run({ op: "move", pod: pod.id, card: c.id, column: e.target.value as BoardColumn })}>
+                      {BOARD_COLUMNS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+                    </select>
+                    <button type="button" className="pd-link" onClick={() => void run({ op: "help", pod: pod.id, card: c.id, on: !c.helpingMe })}>{c.helpingMe ? "Stop helping" : "I'll help"}</button>
+                    <button type="button" className="pd-link" onClick={() => void run({ op: "plan", pod: pod.id, company: c.company.id }, () => go({ k: "plan", id: pod.id, co: c.company.id }))}>Plan</button>
+                    <button type="button" className="pd-link" onClick={() => void run({ op: "hideCard", pod: pod.id, card: c.id, on: !hidden.has(c.id) })}>{hidden.has(c.id) ? "Show" : "Hide"}</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      {hidden.size ? (
+        <button type="button" className="pd-link" onClick={() => setShowHidden((x) => !x)}>{showHidden ? "Leave hidden cards out" : `Show ${hidden.size} hidden`}</button>
+      ) : null}
+    </section>
+  );
+}
+
+/* ---------- Our reach ---------- */
+
+export function Reach({ pod, run }: { pod: PodPageView; run: Run }) {
+  const [q, setQ] = useState("");
+  const [role, setRole] = useState("");
+  const [asked, setAsked] = useState<{ q: string; role: string }>({ q: "", role: "" });
+  const [data, setData] = useState<{ reach: boolean; companies: ReachCompany[]; showing: string } | null>(null);
+  const [pick, setPick] = useState<Record<string, string>>({});
+  useEffect(() => void getReach(pod.id, asked.q, asked.role).then(setData, () => setData({ reach: pod.reach, companies: [], showing: "targets" })), [pod.id, asked]);
+  return (
+    <section className="pd-sec">
+      <form className="pd-search" onSubmit={(e) => (e.preventDefault(), setAsked({ q, role }))}>
+        <label className="pd-field">
+          <span>Company</span>
+          <input className="pd-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="A name or a website, like acme.com" />
+        </label>
+        <label className="pd-field">
+          <span>Role or title</span>
+          <input className="pd-input" value={role} onChange={(e) => setRole(e.target.value)} placeholder="For example, CFO" />
+        </label>
+        <button type="submit" className="pd-btn primary">Search</button>
+      </form>
+      <p className="pd-muted">{data?.showing === "search" ? "Up to 50 results." : "Showing your targets first. Up to 50 results."}</p>
+      {!pod.reach ? <p className="pd-line">Your pod sees counts here. Names show once names are on for pods.</p> : null}
+      {data && !data.companies.length ? <p className="pd-empty">Nobody your pod shares knows someone here yet.</p> : null}
+      <div className="pd-stack">
+        {data?.companies.map((c) => (
+          <article key={c.id} className="pd-card">
+            <div className="pd-bc-top">
+              <Logo t={c} />
+              <h3 className="pd-h2">{c.name}</h3>
+            </div>
+            {!data.reach ? <p className="pd-line">{`${c.count} ${c.count === 1 ? "person" : "people"} your pod knows here`}</p> : null}
+            <ul className="pd-list">
+              {c.people.map((p, i) => {
+                const k = `${c.id}:${i}`;
+                const chosen = p.knowers.find((x) => x.mate === pick[k]) ?? (p.ask ? p.knowers.find((x) => x.mate === p.ask!.mate) : null);
+                const key = chosen?.mate === p.ask?.mate ? p.ask?.key : undefined;
+                return (
+                  <li key={k} className="pd-person">
+                    <span className="pd-grow">
+                      <b>{p.name}</b>
+                      <span className="pd-muted">{p.title}</span>
+                    </span>
+                    <span className="pd-knowers">
+                      {p.knowers.map((x) => {
+                        const m = pod.members.find((y) => y.id === x.mate);
+                        return m ? <Avatar key={x.mate} name={m.name} id={m.id} pic={m.pic} s={26} label={`${x.first} knows them, ${x.label}`} /> : null;
+                      })}
+                      <span className="pd-muted">{`Known by ${p.knowers.map((x) => x.first).join(", ")}`}</span>
+                    </span>
+                    {p.knowers.length > 1 ? (
+                      <select className="pd-select" aria-label="Who to ask" value={chosen?.mate ?? ""} onChange={(e) => setPick((m) => ({ ...m, [k]: e.target.value }))}>
+                        {p.knowers.map((x) => <option key={x.mate} value={x.mate}>{`${x.first}, ${x.label}`}</option>)}
+                      </select>
+                    ) : null}
+                    {chosen && key ? (
+                      <button type="button" className="pd-btn primary sm" onClick={() => void run({ op: "ask", pod: pod.id, mate: chosen.mate, key, company: c.id })}>{`Ask ${chosen.first} for an intro`}</button>
+                    ) : chosen ? (
+                      <span className="pd-muted">{`Ask ${chosen.first} in Talk`}</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Talk ---------- */
+
+export function Talk({ pod, run, reload }: { pod: PodPageView; run: Run; reload: () => Promise<void> }) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    void run({ op: "read", pod: pod.id });
+    const t = setInterval(() => void reload(), 20_000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pod.id]);
+  const when = (at: string) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return (
+    <section className="pd-two pd-sec">
+      <div className="pd-card pd-talk">
+        <ul className="pd-thread">
+          {pod.talk.length === 0 ? <li className="pd-muted">No messages yet. Say hello to your pod.</li> : null}
+          {pod.talk.map((m) => {
+            const who = pod.members.find((x) => x.id === m.mate);
+            return (
+              <li key={m.id} className={m.mine ? "mine" : ""}>
+                {who ? <Avatar name={who.name} id={who.id} pic={who.pic} s={32} label={who.first} /> : <span className="pd-av-gone" aria-hidden="true" />}
+                <div>
+                  <span className="pd-who">{m.who} <span className="pd-muted">{when(m.at)}</span></span>
+                  <p className="pd-msg">{m.text}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <form className="pd-compose" onSubmit={(e) => (e.preventDefault(), text.trim() && void run({ op: "talk", pod: pod.id, text }, () => setText("")))}>
+          <textarea className="pd-input" rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write to the pod" aria-label="Write to the pod" />
+          <button type="submit" className="pd-btn primary" disabled={!text.trim()}>Send to the pod</button>
+        </form>
+      </div>
+      <aside className="pd-side">
+        <section className="pd-card">
+          <Tag>{`${pod.size} in this pod`}</Tag>
+          <ul className="pd-list">
+            {pod.members.map((m) => (
+              <li key={m.id}>
+                <Avatar name={m.name} id={m.id} pic={m.pic} s={28} label={m.first} />
+                <span className="pd-grow">{m.me ? "You" : m.name}</span>
+                <span className="pd-muted">{m.fn ?? ""}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="pd-muted">The thread is in Messages too, under Teams.</p>
+        </section>
+      </aside>
+    </section>
+  );
+}
+
+/* ---------- an account plan ---------- */
+
+export function Plan({ pod, co, go, run }: { pod: PodPageView; co: string; go: Go; run: Run }) {
+  const plan = pod.plans.find((p) => p.company.id === co);
+  const [text, setText] = useState("");
+  const [owner, setOwner] = useState(pod.me);
+  useEffect(() => {
+    if (!plan) void run({ op: "plan", pod: pod.id, company: co });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [co]);
+  const next: Record<StepStatus, StepStatus> = { todo: "doing", doing: "done", done: "todo" };
+  if (!plan) return <div className="pd-page pd-wait" aria-busy="true">Opening the plan</div>;
+  return (
+    <div className="pd-page">
+      <Back onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>{pod.name}</Back>
+      <p className="pd-eyebrow">Account plan</p>
+      <h1 className="pd-h1">{plan.company.name}</h1>
+      <section className="pd-card pd-best">
+        <Tag tone="dark">Best way in</Tag>
+        <h2 className="pd-h2">{plan.best}</h2>
+      </section>
+      <div className="pd-two">
+        <section className="pd-card">
+          <div className="pd-head">
+            <Tag>Steps</Tag>
+            <span className="pd-muted">{`${plan.done} of ${plan.steps.length} done`}</span>
+          </div>
+          <ol className="pd-steps">
+            {plan.steps.map((s) => (
+              <li key={s.id}>
+                <span className="pd-stepn">{s.n}</span>
+                <span className="pd-grow">
+                  <b>{s.text}</b>
+                  <span className="pd-muted">{s.ownerName}</span>
+                </span>
+                <button type="button" className={`pd-status ${s.status}`} title="Tap to change" onClick={() => void run({ op: "stepStatus", pod: pod.id, company: co, step: s.id, status: next[s.status] })}>{STEP_SAY[s.status]}</button>
+              </li>
+            ))}
+          </ol>
+          {plan.steps.length === 0 ? <p className="pd-muted">No steps yet. Add the first one below.</p> : null}
+          <form className="pd-addstep" onSubmit={(e) => (e.preventDefault(), text.trim() && void run({ op: "step", pod: pod.id, company: co, text, owner }, () => setText("")))}>
+            <input className="pd-input" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder="The next step" aria-label="The next step" />
+            <select className="pd-select" aria-label="Whose step" value={owner} onChange={(e) => setOwner(e.target.value)}>
+              {pod.members.map((m) => <option key={m.id} value={m.id}>{m.me ? "You" : m.first}</option>)}
+            </select>
+            <button type="submit" className="pd-btn ghost" disabled={!text.trim()}>Add a step</button>
+          </form>
+        </section>
+        <aside className="pd-side">
+          <section className="pd-card">
+            <Tag tone="gold">What each pod-mate brings</Tag>
+            <ul className="pd-list">
+              {plan.brings.map((b) => {
+                const m = pod.members.find((x) => x.id === b.mate);
+                return m ? (
+                  <li key={b.mate}>
+                    <Avatar name={m.name} id={m.id} pic={m.pic} s={28} label={m.first} />
+                    <span className="pd-grow"><b>{m.me ? "You" : m.first}</b> <span className="pd-muted">{b.fn ?? ""}</span></span>
+                    <span className="pd-muted">{LEVEL_SAY[b.level]}</span>
+                  </li>
+                ) : null;
+              })}
+            </ul>
+            <div className="pd-acts">
+              <button type="button" className="pd-btn primary" onClick={() => go({ k: "pitch", id: pod.id, co })}>Pitch as a pod</button>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Pitch as a pod ---------- */
+
+export function Pitch({ pod, co, go, run }: { pod: PodPageView; co: string | null; go: Go; run: Run }) {
+  const choices = pod.targets.filter((t) => t.together > 0).slice(0, 10);
+  const [client, setClient] = useState<string | null>(co ?? choices[0]?.id ?? null);
+  const mates = pod.members.filter((m) => !m.me);
+  const [team, setTeam] = useState<Record<string, { seat: string; hours: number }>>({});
+  const picked = Object.keys(team);
+  const full = picked.length >= PITCH_PICK;
+  const hours = picked.reduce((n, id) => n + (team[id].hours || 0), 0);
+  return (
+    <div className="pd-page pd-narrow">
+      <Back onClick={() => (co ? go({ k: "plan", id: pod.id, co }) : go({ k: "pod", id: pod.id, tab: "targets" }))}>Back</Back>
+      <h1 className="pd-h1">Pitch as a pod</h1>
+      <section className="pd-card">
+        <Tag>Step 1</Tag>
+        <h2 className="pd-h2">Pick the client</h2>
+        <ul className="pd-list">
+          {choices.map((t) => (
+            <li key={t.id}>
+              <label className="pd-radio">
+                <input type="radio" name="client" checked={client === t.id} onChange={() => setClient(t.id)} />
+                <Logo t={t} />
+                <span className="pd-grow">{t.name}</span>
+                <Pill label={t.label} />
+              </label>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="pd-card">
+        <Tag>Step 2</Tag>
+        <h2 className="pd-h2">Pick your pod-mates</h2>
+        <p className="pd-line" aria-live="polite">{full ? `Pick up to ${PITCH_PICK}. That's ${PITCH_PICK} picked.` : `Pick up to ${PITCH_PICK}.`}</p>
+        <ul className="pd-list">
+          {mates.map((m) => {
+            const on = !!team[m.id];
+            return (
+              <li key={m.id} className="pd-pick">
+                <label className="pd-radio">
+                  <input type="checkbox" checked={on} disabled={!on && full} onChange={() => setTeam((x) => { const y = { ...x }; if (on) delete y[m.id]; else y[m.id] = { seat: m.fn ?? "", hours: 10 }; return y; })} />
+                  <Avatar name={m.name} id={m.id} pic={m.pic} s={28} label={m.first} />
+                  <span className="pd-grow">{m.name}</span>
+                </label>
+                {on ? (
+                  <span className="pd-pick-in">
+                    <input className="pd-input sm" aria-label={`${m.first}'s seat`} value={team[m.id].seat} maxLength={60} onChange={(e) => setTeam((x) => ({ ...x, [m.id]: { ...x[m.id], seat: e.target.value } }))} placeholder="Seat" />
+                    <input className="pd-input xs" aria-label={`${m.first}'s hours a week`} type="number" min={1} max={40} value={team[m.id].hours} onChange={(e) => setTeam((x) => ({ ...x, [m.id]: { ...x[m.id], hours: Number(e.target.value) } }))} />
+                    <span className="pd-muted">hrs a week</span>
+                  </span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="pd-line"><b>{`${picked.length} ${picked.length === 1 ? "seat" : "seats"}, ${hours} hours a week`}</b></p>
+        <div className="pd-acts">
+          <button type="button" className="pd-btn primary" disabled={!client || !picked.length} onClick={() => void run({ op: "pitch", pod: pod.id, company: client, team: picked.map((id) => ({ id, ...team[id] })) }, () => go({ k: "pod", id: pod.id, tab: "talk" }))}>
+            Send for pod review
+          </button>
+        </div>
+        <HowThis>The pod sees the pitch in Talk. A draft starts in your Proposals when your plan includes them. Nothing goes to the client until you send it.</HowThis>
+      </section>
+    </div>
+  );
+}
+
+/* ---------- Give and take ---------- */
+
+export function GiveTake({ pod, go }: { pod: PodPageView; go: Go }) {
+  return (
+    <div className="pd-page">
+      <Back onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>{pod.name}</Back>
+      <h1 className="pd-h1">Give and take</h1>
+      <p className="pd-muted">Sorted by name</p>
+      <div className="pd-grid">
+        {pod.members.map((m) => (
+          <article key={m.id} className="pd-card">
+            <div className="pd-bc-top">
+              <Avatar name={m.name} id={m.id} pic={m.pic} s={40} label={m.first} />
+              <span className="pd-grow">
+                <b>{m.me ? "You" : m.name}</b>
+                <span className="pd-muted">{m.fn ?? m.title}</span>
+              </span>
+            </div>
+            <div className="pd-stats">
+              <Stat n={m.give.intros} label="Intros made" />
+              <Stat n={m.give.passed} label="Referrals passed" />
+              <Stat n={m.give.received} label="Referrals received" />
+            </div>
+            {!m.me ? (
+              <div className="pd-acts">
+                <button type="button" className="pd-btn ghost" onClick={() => go({ k: "mate", id: pod.id, mate: m.id })}>{`See ${m.first}'s network`}</button>
+              </div>
+            ) : null}
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- a pod-mate's network ---------- */
+
+export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string; go: Go; run: Run }) {
+  const [data, setData] = useState<MateNetwork | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [fits, setFits] = useState(true);
+  const [fn, setFn] = useState("");
+  const [ind, setInd] = useState("");
+  useEffect(() => void getMate(pod.id, mate).then(setData, (e: Error) => setErr(e.message)), [pod.id, mate]);
+  const rows = useMemo(() => (data?.rows ?? []).filter((r) => (!fits || r.fits) && (!fn || r.fns.includes(fn)) && (!ind || r.industry === ind)), [data, fits, fn, ind]);
+  const fns = useMemo(() => [...new Set((data?.rows ?? []).flatMap((r) => r.fns))].sort(), [data]);
+  return (
+    <div className="pd-page">
+      <Back onClick={() => go({ k: "give", id: pod.id })}>Give and take</Back>
+      {err ? <h1 className="pd-h1">{err}</h1> : !data ? <p className="pd-wait">Loading</p> : (
+        <>
+          <h1 className="pd-h1">{`${data.first}'s companies that fit you`}</h1>
+          {data.sharing && data.reach ? <p className="pd-muted">{`Names show because ${data.first} turned on sharing.`}</p> : null}
+          <div className="pd-filters">
+            <div className="pd-seg" role="group" aria-label="Which">
+              <button type="button" aria-pressed={fits} className={fits ? "on" : ""} onClick={() => setFits(true)}>Fits me</button>
+              <button type="button" aria-pressed={!fits} className={!fits ? "on" : ""} onClick={() => setFits(false)}>All</button>
+            </div>
+            <select className="pd-select" aria-label="Function" value={fn} onChange={(e) => setFn(e.target.value)}>
+              <option value="">Every function</option>
+              {fns.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+            <select className="pd-select" aria-label="Industry" value={ind} onChange={(e) => setInd(e.target.value)}>
+              <option value="">Every industry</option>
+              {data.industries.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </div>
+          {rows.length === 0 ? <p className="pd-empty">{fits ? "None that fit you yet. Try All." : "Nothing to show yet."}</p> : null}
+          <div className="pd-table" role="table">
+            <div className="pd-tr pd-th" role="row">
+              <span role="columnheader">Company</span>
+              <span role="columnheader">{`${data.first}'s tie`}</span>
+              <span role="columnheader">Relationship</span>
+              <span role="columnheader">Why it&apos;s an opening for you</span>
+              <span role="columnheader" />
+            </div>
+            {rows.map((r, i) => (
+              <div key={i} className="pd-tr" role="row">
+                <span role="cell" className="pd-bc-top"><Logo t={r.company} /><b>{r.company.name}</b></span>
+                <span role="cell">{r.tie.title}</span>
+                <span role="cell">{r.tie.label ? <Tag tone={r.tie.label === "Strong" || r.tie.label === "Warm" ? "green" : "gold"}>{r.tie.label}</Tag> : <Tag tone="dark">Seat</Tag>}</span>
+                <span role="cell" className="pd-muted">{r.why}</span>
+                <span role="cell">
+                  {r.key ? <button type="button" className="pd-btn primary sm" onClick={() => void run({ op: "ask", pod: pod.id, mate: data.mate, key: r.key, company: r.company.id })}>{`Ask ${data.first} for an intro`}</button> : null}
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- What you share ---------- */
+
+export function Share({ go, run }: { go: Go; run: Run }) {
+  const [d, setD] = useState<ShareViewData | null>(null);
+  const [q, setQ] = useState("");
+  const load = useCallback(() => getShare().then(setD, () => setD(null)), []);
+  useEffect(() => void load(), [load]);
+  const again = (body: Record<string, unknown>) => void run(body, () => void load());
+  const found = q.trim().length >= 2 ? (d?.people ?? []).filter((p) => `${p.name} ${p.company}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : [];
+  return (
+    <div className="pd-page pd-narrow">
+      <Back onClick={() => go({ k: "list" })}>Pods</Back>
+      <h1 className="pd-h1">What you share</h1>
+      {!d ? <p className="pd-wait">Loading</p> : (
+        <>
+          {d.pods.map((p) => (
+            <section key={p.id} className="pd-card pd-switchrow">
+              <span className="pd-grow"><b>Show who I know to my pod</b><span className="pd-muted">{p.name}</span></span>
+              <Switch on={p.share === true} label={`Show who I know to ${p.name}`} onChange={(on) => again({ op: "share", pod: p.id, on })} />
+            </section>
+          ))}
+          <section className="pd-card">
+            <Tag>Sources</Tag>
+            <div className="pd-switchrow">
+              <span className="pd-grow"><b>Google contacts</b><span className="pd-muted">{`${d.counts.google.toLocaleString("en-US")} people at companies on Merlin`}</span></span>
+              <Switch on={d.google} label="Google contacts" onChange={(on) => again({ op: "source", source: "google", on })} />
+            </div>
+            <div className="pd-switchrow">
+              <span className="pd-grow"><b>Your connections file</b><span className="pd-muted">{`${d.counts.file.toLocaleString("en-US")} people at companies on Merlin`}</span></span>
+              <Switch on={d.file} label="Your connections file" onChange={(on) => again({ op: "source", source: "file", on })} />
+            </div>
+          </section>
+          <section className="pd-card">
+            <Tag tone="gold">Preview</Tag>
+            <h2 className="pd-h2">What a pod-mate sees</h2>
+            <ul className="pd-list">
+              {d.preview.map((p) => <li key={p.key}><b>{p.name}</b> <span className="pd-muted">{[p.title, p.company].filter(Boolean).join(" at ")}</span></li>)}
+              {d.preview.length === 0 ? <li className="pd-muted">Nobody yet. Connect Google or upload your connections in Warm Paths.</li> : null}
+            </ul>
+          </section>
+          <section className="pd-card">
+            <Tag tone="dark">Hide a person</Tag>
+            <label className="pd-field">
+              <span>A name or a company</span>
+              <input className="pd-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type 2 letters or more" />
+            </label>
+            <ul className="pd-list">
+              {found.map((p) => (
+                <li key={p.key}>
+                  <span className="pd-grow"><b>{p.name}</b> <span className="pd-muted">{p.company}</span></span>
+                  <button type="button" className="pd-btn ghost sm" onClick={() => again({ op: "hide", key: p.key, on: true })}>Hide from pods</button>
+                </li>
+              ))}
+            </ul>
+            <h3 className="pd-h3">Hidden from your pods</h3>
+            <ul className="pd-list">
+              {d.hidden.length === 0 ? <li className="pd-muted">Nobody hidden.</li> : null}
+              {d.hidden.map((p) => (
+                <li key={p.key}>
+                  <span className="pd-grow"><b>{p.name}</b> <span className="pd-muted">{p.company}</span></span>
+                  <button type="button" className="pd-link" onClick={() => again({ op: "hide", key: p.key, on: false })}>Show again</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} className={`pd-switch${on ? " on" : ""}`} onClick={() => onChange(!on)}>
+      <span />
+    </button>
+  );
+}

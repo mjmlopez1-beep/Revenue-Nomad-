@@ -258,7 +258,7 @@ type EditorState = { el: HTMLElement; t: FactRef; initial?: string };
 // Every page but "today" and "table" is drawn from the registry (shell/pages.tsx PAGES).
 type Page = ShellPage;
 /** The page an old page key opens with the new look off (a new page's old home). */
-const OLD_PAGE: Partial<Record<Page, Page>> = { warm: "getin", alerts: "notifications", agent: "integrations", settings: "integrations", find: "table", evidence: "today", contracts: "proposals" };
+const OLD_PAGE: Partial<Record<Page, Page>> = { warm: "getin", alerts: "notifications", agent: "integrations", settings: "integrations", find: "table", evidence: "today", contracts: "proposals", pods: "today" };
 /** The page `p` opens in the look on screen (`ui2`: the new look). A page whose new one isn't built yet and stands in for the table (Find, for now) opens the table. */
 // ?p=network is Warm Paths in the new look and the new design (owner, 2026-12-11: My Network is part of Warm Paths).
 const pageFor = (p: Page, ui2: boolean): Page => (ui2 ? (opensTable(p) ? "table" : ui2PageOf(p)) : OLD_PAGE[p] ?? p);
@@ -292,6 +292,7 @@ const PAGE_TITLE: Record<Page, string> = {
   agent: "Agent access",
   settings: "Settings",
   contracts: "Contracts",
+  pods: "Pods",
 };
 /**
  * The new look's names for pages that kept their old key (the browser tab, the breadcrumb, the wait):

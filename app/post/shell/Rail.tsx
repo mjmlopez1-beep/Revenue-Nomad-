@@ -40,6 +40,7 @@ const I: Record<NavIcon2, string> = {
   credits: "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 8v8M9.5 10.5h4a1.5 1.5 0 0 1 0 3h-3",
   settings: "M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4",
   metrics: "M4 19h16M6 15l4-5 3 3 5-7",
+  pods: "M12 4a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM5 13a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM19 13a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM9 18c1-2 5-2 6 0M7 14c1-2 2-3 3-3M17 14c-1-2-2-3-3-3",
 };
 export function NavIcon2({ name, size = 18 }: { name: NavIcon2; size?: number }) {
   return (

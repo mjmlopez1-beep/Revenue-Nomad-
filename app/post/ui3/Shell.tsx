@@ -83,7 +83,7 @@ export interface U3Groups {
 const ICON: Record<string, IconName> = {
   today: "home", radar: "sparkle", network: "network", companies: "building", warm: "route", pipeline: "pipe", alerts: "flow", proposals: "doc",
   contracts: "contract", evidence: "vault", fractionals: "team", messages: "chat", find: "search", people: "person", engagements: "seat", hiring: "brief",
-  agent: "bolt", rates: "trend", credits: "coin", settings: "gear", metrics: "trend", yourseats: "pin", billing: "diamond",
+  agent: "bolt", rates: "trend", credits: "coin", settings: "gear", metrics: "trend", yourseats: "pin", billing: "diamond", pods: "team",
 };
 const LABEL = UI3_LABEL;
 
@@ -178,6 +178,7 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       fractionals: { count: null },
       messages: { count: null, badge: msgBadge },
       find: { count: null },
+      pods: { count: null },
       settings: { count: null },
       billing: { count: null },
     };

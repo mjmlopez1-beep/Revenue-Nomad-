@@ -185,7 +185,7 @@ export function navMatches(text: string, items: NavItem[]): NavItem[] {
 /* ---------- the new look's rail (RN_UI2, Rail.dc.html) ---------- */
 
 /** Every page the new look draws or names: the old pages and its own (place.ts UI2_PAGES). */
-export const APP_PAGES2 = [...APP_PAGES, "find", "warm", "evidence", "alerts", "agent", "settings", "contracts"] as const;
+export const APP_PAGES2 = [...APP_PAGES, "find", "warm", "evidence", "alerts", "agent", "settings", "contracts", "pods"] as const;
 export type AppPageKey2 = (typeof APP_PAGES2)[number];
 
 /** The rail's groups, top to bottom: the two at the top, then Data, Signals, Close, Community, Automate, Workspace. */
@@ -202,7 +202,7 @@ export type NavGroup2 = (typeof GROUPS2)[number]["key"];
 
 export type NavIcon2 =
   | "home" | "find" | "companies" | "people" | "seats" | "radar" | "hiring" | "warm" | "pipeline" | "proposals" | "contracts" | "evidence"
-  | "fractionals" | "messages" | "alerts" | "agent" | "rates" | "credits" | "settings" | "metrics";
+  | "fractionals" | "messages" | "alerts" | "agent" | "rates" | "credits" | "settings" | "metrics" | "pods";
 
 export interface NavItem2 {
   /** data-nav in the page, and the key the tests use. */
@@ -253,6 +253,8 @@ export interface NavInput2 {
   /** Your network is on (RN_GOOGLE): Warm paths is listed. */
   network: boolean;
   networkN?: number | null;
+  /** Pods are on (RN_PODS, Me.pods): Pods is listed under Find. */
+  pods?: boolean;
   /** Ways in are on (RN_PATHS, Me.started.filesOn): Warm paths is listed without Google too, the sources being independent. */
   paths?: boolean;
   totals: Record<RecordType, number> | null;
@@ -316,6 +318,7 @@ export function navItems2(x: NavInput2): NavItem2[] {
   const items: Omit<NavItem2, "current">[] = [
     { key: "today", label: "Home", group: "top", icon: "home", href: x.hrefs.today, page: "today" },
     { key: "find", label: "Find", group: "top", icon: "find", href: x.hrefs.find, page: "find" },
+    ...(x.pods ? [{ key: "pods", label: "Pods", group: "top" as const, icon: "pods" as const, href: p("pods"), page: "pods" as const }] : []),
     { key: "companies", label: "Companies", group: "data", icon: "companies", href: x.hrefs.companies, page: "table" },
     { key: "people", label: "People", group: "data", icon: "people", href: x.hrefs.people, page: "table" },
     { key: "engagements", label: "Seats", group: "data", icon: "seats", href: x.hrefs.engagements, page: "table" },

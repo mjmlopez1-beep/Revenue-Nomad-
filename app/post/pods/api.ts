@@ -1,0 +1,64 @@
+/** Pods' calls to /api/pods (lib/pods). Every change is one tap's POST; reads are GETs. */
+import type { PodPageView, ReachCompany, MateRow } from "@/lib/pods";
+import type { Pic } from "@/lib/avatar";
+import type { TieLabel } from "@/lib/paths/tieLabel";
+
+export type { PodPageView, ReachCompany, MateRow };
+export type TargetView = PodPageView["targets"][number];
+export type MateView = PodPageView["members"][number];
+
+export interface PodsListView {
+  max: number;
+  perMember: number;
+  defaultName: string;
+  pods: { id: string; name: string; isLeader: boolean; leader: string; size: number; members: { id: string; name: string; pic: Pic }[]; myShare: boolean | null }[];
+  invites: { id: string; name: string; from: string; fromName: string; size: number }[];
+}
+export interface ShareViewData {
+  google: boolean;
+  file: boolean;
+  counts: { google: number; file: number };
+  pods: { id: string; name: string; share: boolean | null }[];
+  hidden: { key: string; name: string; title: string; company: string }[];
+  people: { key: string; name: string; title: string; company: string }[];
+  preview: { key: string; name: string; title: string; company: string }[];
+}
+export interface MateNetwork {
+  mate: string;
+  first: string;
+  sharing: boolean;
+  reach: boolean;
+  myFn: string | null;
+  rows: MateRow[];
+  industries: string[];
+}
+export interface FoundMember {
+  id: string;
+  name: string;
+  title: string;
+  fn: string | null;
+  pic: Pic;
+  state: "in" | "invited" | "free";
+}
+export type { TieLabel };
+
+async function read<T>(q: string): Promise<T> {
+  const r = await fetch(`/api/pods?${q}`, { headers: { accept: "application/json" }, cache: "no-store" });
+  const j = (await r.json().catch(() => ({}))) as { error?: string } & T;
+  if (!r.ok || j.error) throw new Error(j.error || "Merlin couldn't load that. Try again.");
+  return j;
+}
+export const getList = () => read<{ list: PodsListView }>("").then((j) => j.list);
+export const getPod = (id: string) => read<{ pod: PodPageView }>(`pod=${encodeURIComponent(id)}`).then((j) => j.pod);
+export const getReach = (id: string, q: string, role: string) => read<{ reach: { reach: boolean; companies: ReachCompany[]; showing: "search" | "targets" } }>(`reach=${encodeURIComponent(id)}&q=${encodeURIComponent(q)}&role=${encodeURIComponent(role)}`).then((j) => j.reach);
+export const getMate = (id: string, mate: string) => read<{ mate: MateNetwork }>(`pod=${encodeURIComponent(id)}&mate=${encodeURIComponent(mate)}`).then((j) => j.mate);
+export const getShare = () => read<{ share: ShareViewData }>("share=1").then((j) => j.share);
+export const findMembers = (id: string, q: string) => read<{ members: FoundMember[] }>(`pod=${encodeURIComponent(id)}&find=${encodeURIComponent(q)}`).then((j) => j.members);
+export const getJoin = (id: string, link: string) => read<{ join: { id: string; name: string; leader: string; size: number; max: number; already: boolean } }>(`join=${encodeURIComponent(id)}&link=${encodeURIComponent(link)}`).then((j) => j.join);
+
+export async function act(body: Record<string, unknown>): Promise<{ message: string; pod?: string; proposal?: string }> {
+  const r = await fetch("/api/pods", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = (await r.json().catch(() => ({}))) as { error?: string; message?: string; pod?: string; proposal?: string };
+  if (!r.ok || j.error) throw new Error(j.error || "That didn't go through. Try again.");
+  return { message: j.message ?? "", pod: j.pod, proposal: j.proposal };
+}
