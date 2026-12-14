@@ -13,7 +13,7 @@
  * whole of it switches off with RN_PATHS=off: then every answer is { on: false } and nothing shows.
  */
 import { ownTitle } from "../memberName";
-import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
 import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
@@ -383,6 +383,19 @@ export interface Found {
   lockedWays: Set<string>;
 }
 const found = new WeakMap<State, Map<string, Found>>();
+/**
+ * The member's ways in carried to the next state when no change between read anything they are worked out from
+ * (FOUND_BLIND, as Warm paths are carried: lib/paths/ways.ts WARM_BLIND). scripts/test-fresh.mts checks foundFor reads
+ * none of these and that a carried answer is the one worked out anew.
+ */
+const foundCarry = new Map<string, { seed: Seed; ver: number; hit: Found }>();
+let foundCarried = 0;
+export const foundCarriedCount = () => foundCarried;
+let foundBlind: ReadonlySet<string> | null = null;
+/** lib/paths/ways.ts sets it (WARM_BLIND), so the two lists are one. */
+export function useFoundBlind(blind: ReadonlySet<string>): void {
+  foundBlind = blind;
+}
 
 function meOf(seed: Seed, s: State, m: Member, nowMs: number): Me {
   const w = worldOf(seed, s, nowMs);
@@ -425,6 +438,14 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
   const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? "g" : "-"}:${hide ? "h" : "s"}`;
   let hit = per.get(k);
   if (!hit) {
+    const was = foundCarry.get(k);
+    if (was && foundBlind && was.seed === seed && carriedAcross(was.ver, s, foundBlind)) {
+      foundCarried++;
+      per.set(k, was.hit);
+      return was.hit;
+    }
+  }
+  if (!hit) {
     const got = contactsOf(seed, s, m, nowMs);
     // Someone the member said is not a relationship is no way in.
     const away = awayOf(s, m.id);
@@ -455,6 +476,12 @@ export function foundFor(seed: Seed, s: State, m: Member, nowMs: number): Found 
     hit = { byCompany, byContact, contacts: new Map(contacts.map((c) => [c.key, c])), matched: got.matched, csvMatched: got.csvMatched, byLink: got.byLink, me, lockedWays };
     if (per.size > 2000) per.clear();
     per.set(k, hit);
+    const ver = committedVersion(s);
+    if (ver !== null) {
+      foundCarry.delete(k);
+      foundCarry.set(k, { seed, ver, hit });
+      if (foundCarry.size > 500) foundCarry.delete(foundCarry.keys().next().value!);
+    }
   }
   return hit;
 }

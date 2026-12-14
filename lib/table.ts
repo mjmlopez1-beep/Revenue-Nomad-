@@ -140,6 +140,7 @@ import { companyFunding, fundingAdminStats, fundingProgress, type FundingState }
 import { raisesByCompany, raisesInState } from "./funding/raises";
 import { inSlot, viewLoad } from "./viewQueue";
 import { sized, timed, took } from "./slow";
+import { forceFresh, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
 import { draftOf, peek, readOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
@@ -1226,6 +1227,25 @@ useStateVersion(stateVersion);
  * shared between requests, since it is never changed in place (a change is a new state).
  */
 export const isCommittedState = (s: State) => served(s);
+/** The commit a served state came from (0 for the state as loaded); null for a draft or anything else. */
+export const committedVersion = (s: State): number | null => (served(s) ? stateVersions.get(s) ?? 0 : null);
+/**
+ * Work worked out on the served state of commit `from` still holds on served state `s`: every commit since touched only
+ * parts in `blind` (parts that work never reads). The carry the graph has (carryGraph), for any per-state answer: Warm
+ * paths and a company's way in (lib/paths/ways.ts) are kept across a follow, a credit or a sign-in instead of worked out
+ * again. False when unsure (a draft, a commit too old to be remembered, a commit made with a whole copy).
+ */
+export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>): boolean {
+  const to = committedVersion(s);
+  if (to === null || to < from) return false;
+  if (to === from) return true;
+  for (let v = from + 1; v <= to; v++) {
+    const t = touchedBy.get(v);
+    if (!t) return false;
+    for (const k of t) if (!blind.has(k)) return false;
+  }
+  return true;
+}
 /**
  * Every state the server has served, the one now and the ones before it. None of them is ever changed in place, so
  * what was worked out from one (its graph, its indexes) stays true of it. A long build gives the thread back as it
@@ -1783,6 +1803,8 @@ async function flush(): Promise<void> {
         stateVersions.set(next, commits);
         touchedBy.set(commits, touched);
         touchedBy.delete(commits - 64);
+        noteFresh(committed, next, touched, commits);
+        if (process.env.RN_TOUCH_LOG === "1") console.log(`touched ${commits}: ${touched ? [...touched].join(",") : "(whole)"} -> ${((w) => (w === "all" ? "all" : [...w].join(",")))(forcedBy(committed, next, touched))}`);
         unsaved += done.length;
         warmShared();
         persist();
@@ -2658,6 +2680,136 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
   viewGraphs.set(b, hit);
   graphsCarried++;
 }
+/*
+ * What gates privacy or money (lib/fresh.ts, owner's delegate 2026-12-13): a change to any of these is never served late.
+ * A member's table, Warm paths and way in may be up to STALE_MS behind another member's change, except when the change
+ * reaches one of these for them: then nothing worked out before it is served to them again.
+ *
+ *  - FRESH_QUIET: parts that gate neither (follows, people added, sign-in times, a member's own drafts and pipeline...).
+ *    A change to them may be late for other members (their own changes are never late: lib/readShare.ts lastWrite).
+ *  - FRESH_APPEND: companies, seats and people members add: one added may be late, one taken away or changed may not.
+ *  - FRESH_BY_KEY: parts keyed by member id (a plan's trial opens, opened-by-name, blocks, a member's files and network):
+ *    the members whose entry changed (and, for blocks, whom they block or unblock).
+ *  - FRESH_BY_ROW: lists of rows naming a member (credits, credits held, reports): the members of the rows that changed.
+ *  - unlocks: the members added to or taken off an unlock. billing: the members whose plan, payments or end changed.
+ *  - conversations: both members of a conversation that changed (a block lives there too).
+ *  - values: a company's place (hq, country, region, location) or a seat holder (operator: their name, their place,
+ *    name hiding): everyone. Any other fact may be late.
+ *  - anything else, and any part not named here (profiles: opt-outs and hidden names; names, closures, grow, flags, close,
+ *    forgets, namesHidden, ownEmails, firm review...): everyone.
+ * scripts/test-fresh.mts checks each of these forces at once, and the quiet ones may be late.
+ */
+const FRESH_QUIET = new Set([
+  "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays",
+  "pipeline", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
+  "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
+  "memberSignatures", "evidence", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
+  "leadersDaily", "ownSitesJob", "starterJob", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "scan", "n", "at",
+  "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "leaderReports", "seatInvites", "benchRates",
+  "starterPeople", "starterSeats", "companyMerges",
+]);
+/** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
+const FRESH_APPEND = new Set(["companies", "engagements", "contacts"]);
+const FRESH_BY_KEY = new Set(["planOpens", "finds", "found", "blocks", "network", "paths"]);
+const FRESH_BY_ROW = new Set(["ledger", "held", "reportLog", "roleClaims", "seatClaims", "pendingSeats"]);
+const FRESH_VALUE_FIELDS = new Set(["hq", "country", "region", "location", "operator"]);
+let freshForced = 0;
+/** The members a commit from `a` to `b` reached in what gates privacy or money; "all" for everyone; none: an empty set. */
+export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null): Set<string> | "all" {
+  if (!touched) return "all";
+  const out = new Set<string>();
+  const A = a as unknown as Record<string, unknown>;
+  const B = b as unknown as Record<string, unknown>;
+  const keyed = (x: unknown, y: unknown, also?: (k: string, u: unknown, v: unknown) => void) => {
+    const xa = (x ?? {}) as Record<string, unknown>;
+    const ya = (y ?? {}) as Record<string, unknown>;
+    for (const k in ya) if (xa[k] !== ya[k]) out.add(k), also?.(k, xa[k], ya[k]);
+    for (const k in xa) if (!(k in ya)) out.add(k), also?.(k, xa[k], undefined);
+  };
+  const rows = (x: unknown, y: unknown, who: (r: Record<string, unknown>) => unknown) => {
+    const xs = (Array.isArray(x) ? x : []) as Record<string, unknown>[];
+    const ys = (Array.isArray(y) ? y : []) as Record<string, unknown>[];
+    const n = Math.max(xs.length, ys.length);
+    for (let i = 0; i < n; i++) {
+      if (xs[i] === ys[i]) continue;
+      for (const r of [xs[i], ys[i]]) {
+        const m = r ? who(r) : null;
+        if (typeof m === "string") out.add(m);
+        else if (r) return false;
+      }
+    }
+    return true;
+  };
+  for (const k of touched) {
+    if (FRESH_QUIET.has(k)) continue;
+    const x = A[k];
+    const y = B[k];
+    if (x === y) continue;
+    if (FRESH_APPEND.has(k)) {
+      const xs = (Array.isArray(x) ? x : []) as unknown[];
+      const ys = (Array.isArray(y) ? y : []) as unknown[];
+      if (ys.length < xs.length) return "all";
+      for (let i = 0; i < xs.length; i++) if (xs[i] !== ys[i]) return "all";
+      continue;
+    }
+    if (FRESH_BY_KEY.has(k)) {
+      keyed(x, y, k === "blocks" ? (_m, u, v) => { for (const o of [...((u as string[]) ?? []), ...((v as string[]) ?? [])]) out.add(o); } : undefined);
+      continue;
+    }
+    if (FRESH_BY_ROW.has(k)) {
+      if (!rows(x, y, (r) => r.memberId)) return "all";
+      continue;
+    }
+    if (k === "unlocks") {
+      keyed(x, y);
+      // keyed added the unlock keys: they name no member. The members on each changed unlock, either side.
+      const xa = (x ?? {}) as Record<string, string[]>;
+      const ya = (y ?? {}) as Record<string, string[]>;
+      for (const key of [...out]) {
+        out.delete(key);
+        const before = new Set(xa[key] ?? []);
+        const after = new Set(ya[key] ?? []);
+        for (const m of after) if (!before.has(m)) out.add(m);
+        for (const m of before) if (!after.has(m)) out.add(m);
+      }
+      continue;
+    }
+    if (k === "billing") {
+      const xb = (x ?? {}) as Partial<BillingState>;
+      const yb = (y ?? {}) as Partial<BillingState>;
+      keyed(xb.members, yb.members);
+      for (const part of ["payments", "aiPacks", "ended"] as const) if (xb[part] !== yb[part] && !rows(xb[part], yb[part], (r) => r.memberId)) return "all";
+      continue;
+    }
+    if (k === "conversations") {
+      if (!rows(x, y, (r) => r.a)) return "all";
+      rows(x, y, (r) => r.b);
+      continue;
+    }
+    if (k === "values") {
+      const xa = (x ?? {}) as Record<string, unknown>;
+      const ya = (y ?? {}) as Record<string, unknown>;
+      for (const key in ya) if (xa[key] !== ya[key] && FRESH_VALUE_FIELDS.has(key.slice(key.lastIndexOf(".") + 1))) return "all";
+      for (const key in xa) if (!(key in ya) && FRESH_VALUE_FIELDS.has(key.slice(key.lastIndexOf(".") + 1))) return "all";
+      continue;
+    }
+    return "all";
+  }
+  return out;
+}
+/** The commit `b` (version `v`) was served: the members it reached in privacy or money read nothing older again. */
+function noteFresh(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
+  noteCommit(v);
+  const who = forcedBy(a, b, touched);
+  if (who === "all" || who.size) {
+    freshForced++;
+    forceFresh(who, v);
+  }
+}
+/** For the checks: how many commits forced members' answers fresh. */
+export const freshForcedCount = () => freshForced;
+
 /** For the checks: the top-level parts read while a graph is built from the state now, and how many graphs were kept across a change. */
 export async function graphReads(): Promise<{ read: string[]; known: string[]; carried: number }> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);

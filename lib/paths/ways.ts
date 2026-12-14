@@ -19,10 +19,10 @@
  * behind "Open this company to see your routes". What is kept is the plan (hop ids, never a name).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { ActionError, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { crystalRowsOf } from "../radar";
 import type { RadarSentRow } from "../radar/types";
-import { companyFacts } from "../radar/signals";
+import { companyFacts, useFactsBlind } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
 import { oddsFor, ownSeatTest } from "../google/odds";
 import type { HireOdds } from "../google/types";
@@ -30,7 +30,7 @@ import { alertMatches, type SavedSearch } from "../mcp/alerts";
 import * as P from "../pipeline";
 import { peerPicks } from "../peers";
 import { PATH_RAW, personOfContact, type Contact, type WLeader, type WSeat, type World } from "./find";
-import { factsOf, foundFor, pathsOn, shownName, who, type Found } from "./index";
+import { factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
 import { warmLayersOf, type WarmLayers } from "./layers";
 import {
@@ -80,7 +80,38 @@ interface Cx {
   engsAt: Map<string, string[]>;
 }
 
+/**
+ * One member's Cx per served state and UTC day: a list of ways in opens thirty companies at once, and each built it again
+ * (every seat, leader and conversation on file) before this. A draft's is built every time.
+ */
+const cxMemo = new WeakMap<State, Map<string, Cx>>();
+/**
+ * Each member's last Cx with its commit, carried to a newer state when no commit between touched a part Warm paths read
+ * (WARM_BLIND: Warm paths are worked out from a Cx, so it reads none of them either). Its `s` stays the state it was
+ * built on, which equals the newer one in every part it reads; the one part a way in reads that Warm paths don't (the
+ * member's follows) is read from the state asked for (wayInOf).
+ */
+const cxCarry = new Map<string, { ver: number; cx: Cx }>();
 function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
+  const ver = committedVersion(s);
+  if (ver === null) return cxBuild(seed, s, m, nowMs);
+  let per = cxMemo.get(s);
+  if (!per) cxMemo.set(s, (per = new Map()));
+  const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}`;
+  const hit = per.get(k);
+  if (hit && hit.seed === seed && hit.m.id === m.id) return hit;
+  const was = cxCarry.get(k);
+  const cx = was && was.cx.seed === seed && was.cx.m.id === m.id && carriedAcross(was.ver, s, WARM_BLIND) ? was.cx : cxBuild(seed, s, m, nowMs);
+  if (per.size > 200) per.clear();
+  per.set(k, cx);
+  if (cx !== was?.cx) {
+    cxCarry.delete(k);
+    cxCarry.set(k, { ver, cx });
+    if (cxCarry.size > 300) cxCarry.delete(cxCarry.keys().next().value!);
+  }
+  return cx;
+}
+function cxBuild(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   const f = foundFor(seed, s, m, nowMs);
   const w = worldOf(seed, s, nowMs);
   const g = T.graph(seed, s);
@@ -1080,7 +1111,29 @@ function wayInFor(cx: Cx, id: string): { view: WayInView; all: Built[] } {
 
 /** One company's way in (internal id), for the signed-in member. */
 export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Date.now()): WayInView {
-  return wayInFor(cxOf(seed, s, m, nowMs), id).view;
+  const ver = committedVersion(s);
+  if (ver === null) return wayInFor(cxOf(seed, s, m, nowMs), id).view;
+  let per = wayMemo.get(s);
+  if (!per) wayMemo.set(s, (per = new Map()));
+  const k = `${m.id}:${id}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
+  const hit = per.get(k);
+  if (hit) return hit;
+  const was = wayCarry.get(k);
+  let view: WayInView;
+  if (was && was.seed === seed && carriedAcross(was.ver, s, WARM_BLIND)) {
+    wayCarried++;
+    // Carried across follows too: whether the member follows the company is read from the state asked for.
+    const following = (s.follows?.[m.id] ?? []).includes(id);
+    view = following === was.view.following ? was.view : { ...was.view, following };
+  } else view = wayInFor(cxOf(seed, s, m, nowMs), id).view;
+  // The member's follows from the state asked for, never the one a carried Cx was built on.
+  if (view.following !== (s.follows?.[m.id] ?? []).includes(id)) view = { ...view, following: !view.following };
+  if (per.size > 2000) per.clear();
+  per.set(k, view);
+  wayCarry.delete(k);
+  wayCarry.set(k, { seed, ver, view });
+  while (wayCarry.size > 3000) wayCarry.delete(wayCarry.keys().next().value!);
+  return view;
 }
 
 /** Every route into a company (internal id), best first, with what the server keeps: for the connector and the checks. */
@@ -1278,6 +1331,30 @@ const wayLineWords = (sp: Split): WarmLine => ({
 });
 
 const warmMemo = new WeakMap<State, Map<string, WarmView>>();
+/**
+ * Parts of the state Warm paths (and a company's way in, WAY_BLIND) never read: a commit that touched only these keeps
+ * the answers worked out on the state before it (lib/table.ts carriedAcross), as the graph is kept (carryGraph).
+ * scripts/test-fresh.mts reads what they read and fails when one of these is read.
+ */
+export const WAY_BLIND: ReadonlySet<string> = new Set([
+  "ledger", "held", "signals", "ips", "lockedViews", "firstOpen", "visitDays", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
+  "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "emailGrants", "tokens", "aiUsage", "aiDrafts", "messageAi", "evidenceAi",
+  "auditAi", "outbox", "companyNotes", "personDrafts", "about", "websites", "moves", "found", "findMisses", "integrations", "inviteJoins", "setupDrafts",
+  "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "leadersRun", "leadersDaily", "ownSitesJob",
+  "starterJob", "sentLinks", "myTemplates", "memberSignatures", "n", "at", "firstAt", "hist", "rises",
+]);
+export const WARM_BLIND: ReadonlySet<string> = new Set([...WAY_BLIND, "follows"]);
+useFoundBlind(WARM_BLIND);
+useFactsBlind(WARM_BLIND);
+/** Each member's last Warm paths on a served state, with its commit: kept across commits it never reads. */
+const warmCarry = new Map<string, { seed: Seed; ver: number; view: WarmView }>();
+let warmCarried = 0;
+/** Each member's last way into each company on a served state. */
+const wayCarry = new Map<string, { seed: Seed; ver: number; view: WayInView }>();
+const wayMemo = new WeakMap<State, Map<string, WayInView>>();
+let wayCarried = 0;
+/** For the checks: Warm paths and ways in kept across a commit. */
+export const carriedCounts = () => ({ warm: warmCarried, way: wayCarried });
 
 /**
  * Warm paths, the one count (lib/countRules.ts): the layered number (lib/paths/layers.ts warmLayersOf) the sidebar, the
@@ -1309,6 +1386,29 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
   const k = `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
   const hit = per.get(k);
   if (hit) return hit;
+  // Worked out on an earlier state that differs only in parts Warm paths never reads (a follow, a credit): the same.
+  const was = warmCarry.get(k);
+  if (was && was.seed === seed && carriedAcross(was.ver, s, WARM_BLIND)) {
+    warmCarried++;
+    per.set(k, was.view);
+    return was.view;
+  }
+  const view = warmBuild(seed, s, m, nowMs);
+  // While a connection's line of sight is still being worked out the layered number is not whole yet: not kept, so the next read has it.
+  if (view) {
+    if (per.size > 500) per.clear();
+    per.set(k, view.view);
+    const ver = committedVersion(s);
+    if (ver !== null) {
+      warmCarry.delete(k);
+      warmCarry.set(k, { seed, ver, view: view.view });
+      while (warmCarry.size > 500) warmCarry.delete(warmCarry.keys().next().value!);
+    }
+    return view.view;
+  }
+  return warmBuild(seed, s, m, nowMs, true)!.view;
+}
+function warmBuild(seed: Seed, s: State, m: Member, nowMs: number, any = false): { view: WarmView } | null {
   const cx = cxOf(seed, s, m, nowMs);
   const L = listsOf(cx);
   // The one layered number, and its companies: each is a row here, so what is counted can be listed.
@@ -1454,12 +1554,7 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
     ball,
     lists: [...listN].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
   };
-  // While a connection's line of sight is still being worked out the layered number is not whole yet: not kept, so the next read has it.
-  if (!layers.partial) {
-    if (per.size > 500) per.clear();
-    per.set(k, view);
-  }
-  return view;
+  return !layers.partial || any ? { view } : null;
 }
 
 /** The member's plans, for Home's move and the pipeline's route line: the ones still going first, the nudge due first of all. */
@@ -1630,7 +1725,8 @@ export async function wayIn(token: string | null, pub: unknown, nowMs = Date.now
   if (!w) return null;
   const id = internalOf(w.seed, w.s, pub);
   if (!id) return { none: true };
-  const v = wayInOf(w.seed, w.s, w.m, id, nowMs);
+  // A copy: the kept answer is shared (wayInOf), and the peers' count is this read's own.
+  const v = { ...wayInOf(w.seed, w.s, w.m, id, nowMs) };
   // How many peers serve companies like this one (Refer it to a fractional's own picks): a count only.
   if (!v.locked)
     try {

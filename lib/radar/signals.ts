@@ -38,7 +38,7 @@
  * stage (revenue when the seat started, else the company's band now), the ownership type, the
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
-import { isCommittedState, sameRecords, tableInternals as T, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isCommittedState, sameRecords, tableInternals as T, type Seed, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
 import { FRACTIONAL_TYPES } from "../tableFields";
 import { hireMonth, monthsAgo } from "../hired";
@@ -194,7 +194,39 @@ export function isHireRaw(e: EngNode, s: State, tracks: Tracks): boolean {
 /** A fractional leader's hire (isLeaderHire): a hire whose stored title doesn't read below Lead. */
 export const isLeaderRaw = (e: EngNode, s: State, tracks: Tracks) => isHireRaw(e, s, tracks) && !T.belowLead(T.live(e, s, "role"));
 
+/**
+ * Each company's facts per served state and graph, read once for every member (Warm paths and Crystal Ball read every
+ * company's for each member: 7,400 companies times 25 members on the perf suite, each a geo read and a fit read).
+ * Read them, never change them. A draft's are read every time.
+ */
+const factsKept = new WeakMap<G, WeakMap<State, Map<string, CompanyFacts | null>>>();
+/**
+ * The last facts read per graph, with the commit they were read on: carried to a newer state when no commit between
+ * touched a part they are read from (factsBlind, set by lib/paths/ways.ts to WARM_BLIND: a writer's follows no longer
+ * read 7,400 companies' facts again for the next member). scripts/test-fresh.mts checks companyFacts reads none of them.
+ */
+const factsLast = new WeakMap<G, { ver: number; per: Map<string, CompanyFacts | null> }>();
+let factsBlind: ReadonlySet<string> | null = null;
+export function useFactsBlind(blind: ReadonlySet<string>): void {
+  factsBlind = blind;
+}
 export function companyFacts(g: G, s: State, companyId: string): CompanyFacts | null {
+  if (!isCommittedState(s)) return companyFactsNow(g, s, companyId);
+  let byState = factsKept.get(g);
+  if (!byState) factsKept.set(g, (byState = new WeakMap()));
+  let per = byState.get(s);
+  if (!per) {
+    const ver = committedVersion(s);
+    const last = factsLast.get(g);
+    per = last && factsBlind && carriedAcross(last.ver, s, factsBlind) ? last.per : new Map();
+    byState.set(s, per);
+    if (ver !== null && !(last && last.ver > ver)) factsLast.set(g, { ver, per });
+  }
+  let f = per.get(companyId);
+  if (f === undefined) per.set(companyId, (f = companyFactsNow(g, s, companyId)));
+  return f;
+}
+function companyFactsNow(g: G, s: State, companyId: string): CompanyFacts | null {
   const c = g.companies.get(companyId);
   if (!c) return null;
   const geo = T.geoOf(c, s);

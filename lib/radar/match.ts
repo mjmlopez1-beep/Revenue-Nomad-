@@ -41,6 +41,7 @@
  * Cards rank by score. Each carries a band (High, Medium, Low) and a why-now line.
  */
 import { tableInternals as T, type Seed, type State } from "../table";
+import { isDraft } from "../cow";
 import { countryKey } from "../mcp/alerts";
 import { beforeOrder } from "@/app/onboard/firstView";
 import type { CoInfo } from "@/app/post/model";
@@ -124,8 +125,32 @@ function icpParts(icp: Icp, co: CompanyFacts): (boolean | null)[] {
 
 /** The company against the profile: Crystal Ball's one rule (lib/idealClient.ts crystalFits), which onboarding's count reads too. */
 export function inIcp(icp: Icp | null | undefined, co: CompanyFacts): boolean {
-  return crystalFits(icp, factsOf(co));
+  if (!icp) return crystalFits(icp, factsOf(co));
+  // The answer depends on the two alone: kept by what they say (a few thousand kinds of company, a few hundred members).
+  const k = `${icpKey(icp)}\u0000${factsKey(co)}`;
+  let v = fitsKept.get(k);
+  if (v === undefined) {
+    if (fitsKept.size > 400_000) fitsKept.clear();
+    fitsKept.set(k, (v = crystalFits(icp, factsOf(co))));
+  }
+  return v;
 }
+const fitsKept = new Map<string, boolean>();
+const icpKeys = new WeakMap<Icp, string>();
+const icpKey = (icp: Icp) => {
+  // A draft's (inside a change) may change in place: read every time.
+  if (isDraft(icp)) return JSON.stringify(icp);
+  let k = icpKeys.get(icp);
+  if (k === undefined) icpKeys.set(icp, (k = JSON.stringify(icp)));
+  return k;
+};
+const factsKeys = new WeakMap<CompanyFacts, string>();
+/** What factsOf reads of a company's facts, as text. */
+const factsKey = (co: CompanyFacts) => {
+  let k = factsKeys.get(co);
+  if (k === undefined) factsKeys.set(co, (k = JSON.stringify([co.fit ?? null, co.industry ?? null, co.employees ?? null, co.revenue ?? null, co.country ?? null, co.model ?? null])));
+  return k;
+};
 
 /** The parts of the profile the company's facts say no to, in words: "Size: 501–1,000 people", "Industry: Retail". Free facts only. */
 export function icpMisses(icp: Icp, co: CompanyFacts): string[] {

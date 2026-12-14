@@ -29,7 +29,7 @@ import { randomBytes } from "crypto";
 import { initials } from "./initials";
 import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
-import { ActionError, fractionalInternals as F, isAdmin, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ActionError, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { nameMayShow, type PersonPlace } from "./california";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
 import { fractionalRecords } from "./fractionals";
@@ -63,10 +63,40 @@ const peersOf = (s: State): PeersState => (s.peers ??= emptyPeers());
 
 /* ---------- reading members ---------- */
 
-type Ctx = ReturnType<typeof ctxOf>;
+type Ctx = ReturnType<typeof ctxBuild>;
 
 /** What every answer here reads, once per call: the graph, the members, the viewer's locks and their directory. */
-function ctxOf(seed: Seed, s: State, me: Member, nowMs: number) {
+/**
+ * The viewer's context per served state (and the directory's records, recsOf): a company's way in asks for the peers'
+ * count of each company a list opens (thirty at once), and each built every company's and seat's public id again.
+ * Its closures read the state and the viewer only; `nowMs` is the field, set per call.
+ */
+const ctxMemo = new WeakMap<State, Map<string, Ctx>>();
+function ctxOf(seed: Seed, s: State, me: Member, nowMs: number): Ctx {
+  if (!isCommittedState(s)) return ctxBuild(seed, s, me, nowMs);
+  let per = ctxMemo.get(s);
+  if (!per) ctxMemo.set(s, (per = new Map()));
+  const hit = per.get(me.id);
+  if (hit && hit.seed === seed && hit.me.id === me.id) return hit.nowMs === nowMs ? hit : { ...hit, nowMs };
+  const x = ctxBuild(seed, s, me, nowMs);
+  if (per.size > 200) per.clear();
+  per.set(me.id, x);
+  return x;
+}
+const recsMemo = new WeakMap<State, Map<string, ReturnType<typeof fractionalRecords>>>();
+function recsOf(seed: Seed, s: State, me: Member, nowMs: number): ReturnType<typeof fractionalRecords> {
+  if (!isCommittedState(s)) return fractionalRecords(seed, s, me, nowMs);
+  let per = recsMemo.get(s);
+  if (!per) recsMemo.set(s, (per = new Map()));
+  const k = `${me.id}:${Math.floor(nowMs / 60_000)}`;
+  let r = per.get(k);
+  if (!r) {
+    if (per.size > 200) per.clear();
+    per.set(k, (r = fractionalRecords(seed, s, me, nowMs)));
+  }
+  return r;
+}
+function ctxBuild(seed: Seed, s: State, me: Member, nowMs: number) {
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);
   const tracks = T.tracksOf(seed, s);
@@ -399,7 +429,7 @@ function offerFor(x: Ctx): CircleOffer {
 
 function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
   const x = ctxOf(seed, s, me, nowMs);
-  const recs = fractionalRecords(seed, s, me, nowMs);
+  const recs = recsOf(seed, s, me, nowMs);
   const byMember = new Map(recs.filter((r) => r.memberId).map((r) => [r.memberId!, r] as const));
   const byRid = new Map(recs.map((r) => [r.id, r] as const));
   const myFn = x.fnOfMember(me.id);
@@ -551,7 +581,7 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
   const c = x.g.companies.get(companyId)!;
   const industry = T.live(c, s, "industry");
   const employees = T.live(c, s, "employees");
-  const recs = fractionalRecords(seed, s, me, nowMs);
+  const recs = recsOf(seed, s, me, nowMs);
   const byMember = new Map(recs.filter((r) => r.memberId).map((r) => [r.memberId!, r] as const));
   const picks: (PeerPick & { score: number })[] = [];
   for (const m of x.idx.all) {

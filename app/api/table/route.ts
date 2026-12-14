@@ -22,8 +22,9 @@ import { clientIp, limited } from "@/lib/rateLimit";
 import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
 import { shareResponse, sharedResponse, lastWrite } from "@/lib/readShare";
+import { mayServe } from "@/lib/fresh";
 import { guarded } from "@/lib/apiGuard";
-import { shared } from "@/lib/viewQueue";
+import { MAX_ACTIVE, shared, viewLoad } from "@/lib/viewQueue";
 import { packedViewBytes } from "@/lib/viewBytes";
 import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
@@ -211,7 +212,10 @@ async function sendJson(req: NextRequest, data: unknown, extra: Record<string, s
  * fires a burst of loads costs one. It is compressed in the encoding the first request asked for;
  * a request that joins it asking for another encoding compresses its own copy once.
  */
-type Built = { body: string | Uint8Array; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>; version: string; etag: string; timing: BuildTiming };
+/** `ver`: the commit the view was built on; `startedAt`: when its build began (lib/fresh.ts mayServe reads both). */
+type Built = { body: string | Uint8Array; packed: Map<Enc, Promise<Uint8Array<ArrayBuffer>>>; version: string; ver: number; startedAt: number; etag: string; timing: BuildTiming };
+/** The commit a view's version names ("<boot>:<commit>"). */
+const commitOf = (version: string) => Number(version.slice(version.lastIndexOf(":") + 1)) || 0;
 /**
  * Where a table's time went, for the answer's Server-Timing (production's log tells waiting in line from work by it):
  * waiting for a slot in the view queue, putting the member's records together, writing them out (the bytes and the
@@ -219,7 +223,7 @@ type Built = { body: string | Uint8Array; packed: Map<Enc, Promise<Uint8Array<Ar
  */
 type BuildTiming = { queue: number; assembly: number; serialize: number; compress: number };
 /** The Server-Timing header for a table answer: the build's parts, and this request's own time in the route. */
-const serverTiming = (t: BuildTiming | null, total: number, how: "built" | "joined" | "kept") =>
+const serverTiming = (t: BuildTiming | null, total: number, how: "built" | "joined" | "kept" | "kept-stale") =>
   [
     ...(t ? [`queue;dur=${ms1(t.queue)}`, `assembly;dur=${ms1(t.assembly)}`, `serialize;dur=${ms1(t.serialize)}`, `compress;dur=${ms1(t.compress)}`] : []),
     `total;dur=${ms1(total)};desc="${how}"`,
@@ -280,6 +284,7 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
   const built = await shared(viewFlights, viewKey(token, asMember, packed), stateVersion, async (release): Promise<Built> => {
     joined = false;
     const t0 = performance.now();
+    const startedAt = Date.now();
     // Never the sizes of the whole of Merlin to a member (sealStats, owner decision 2026-12-13).
     const view = sealStats(takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember })));
     const t1 = performance.now();
@@ -294,7 +299,7 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
       etag = await etagOfSliced(body, view.version ?? "");
     }
     const t2 = performance.now();
-    const built: Built = { body, packed: new Map(), version: view.version ?? "", etag, timing: { queue: t0 - asked, assembly: t1 - t0, serialize: t2 - t1, compress: 0 } };
+    const built: Built = { body, packed: new Map(), version: view.version ?? "", ver: commitOf(view.version ?? ""), startedAt, etag, timing: { queue: t0 - asked, assembly: t1 - t0, serialize: t2 - t1, compress: 0 } };
     if (enc && body.length > MIN_COMPRESS) {
       // Compressed off the server's thread, after the view queue's slot is handed on (the next member's table is put
       // together meanwhile), but only once one of COMPRESS_AT_ONCE compressions is free: until then this build keeps its
@@ -308,7 +313,7 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
       built.timing.compress = performance.now() - t3;
     }
     return built;
-  }, (startedAt) => !!member && Date.now() - startedAt < JOIN_BUILD_MS && lastWrite(member) < startedAt);
+  }, (startedAt, ver) => !!member && Date.now() - startedAt < JOIN_BUILD_MS && mayServe(member, ver, startedAt, lastWrite(member)).ok);
   return { built, joined };
 }
 
@@ -322,23 +327,29 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
  */
 const VIEW_KEEP_MS = 5 * 60_000;
 const VIEW_KEEP_MAX = 64;
-const keptViews = new Map<string, { version: string; at: number; enc: Enc; bytes: Uint8Array<ArrayBuffer>; etag: string }>();
-function keepView(key: string, version: string, enc: Enc, bytes: Uint8Array<ArrayBuffer>, etag: string) {
+type KeptView = { version: string; ver: number; startedAt: number; at: number; enc: Enc; bytes: Uint8Array<ArrayBuffer>; etag: string };
+const keptViews = new Map<string, KeptView>();
+function keepView(key: string, b: Pick<Built, "version" | "ver" | "startedAt" | "etag">, enc: Enc, bytes: Uint8Array<ArrayBuffer>) {
+  const was = keptViews.get(key);
+  // Never a view older than the one kept (a slow build landing after a newer one).
+  if (was && was.ver > b.ver) return;
   keptViews.delete(key);
-  keptViews.set(key, { version, at: Date.now(), enc, bytes, etag });
+  keptViews.set(key, { version: b.version, ver: b.ver, startedAt: b.startedAt, at: Date.now(), enc, bytes, etag: b.etag });
   while (keptViews.size > VIEW_KEEP_MAX) keptViews.delete(keptViews.keys().next().value!);
 }
 /**
- * `member`: who the view is for. A kept view is sent only while the state has not changed since it was built.
+ * `member`: who the view is for. A kept view is sent while it is of the state as it is now, or (lib/fresh.ts mayServe)
+ * while the first change after it by somebody else is under STALE_MS old and the member changed nothing since, and no
+ * change since reached what gates privacy or money for them. Then `refresh` builds the next one in the background, once.
  */
-function keptView(key: string, enc: Enc | null, member?: string, ifNoneMatch: string | null = null, asked = performance.now()): NextResponse | null {
+function keptView(key: string, enc: Enc | null, member: string | undefined, ifNoneMatch: string | null, asked: number, refresh: () => void): NextResponse | null {
   const k = keptViews.get(key);
   const now = Date.now();
-  // Only a view of the state as it is now: another member's change (a refund, an admin's) must reach this member at once.
-  void member;
-  const current = k ? k.version === viewVersion() : false;
-  if (!k || !enc || k.enc !== enc || !current || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.at / 86_400_000)) return null;
-  const timing = { "server-timing": serverTiming(null, performance.now() - asked, "kept") };
+  if (!k || !enc || k.enc !== enc || !member || now - k.at > VIEW_KEEP_MS || Math.floor(now / 86_400_000) !== Math.floor(k.startedAt / 86_400_000)) return null;
+  const may = k.version === viewVersion() ? { ok: true, stale: false, refresh: false } : mayServe(member, k.ver, k.startedAt, lastWrite(member), now);
+  if (!may.ok) return null;
+  if (may.refresh) refresh();
+  const timing = { "server-timing": serverTiming(null, performance.now() - asked, may.stale ? "kept-stale" : "kept") };
   if (ifNoneMatch === k.etag) return notModified(k.etag, k.version, timing);
   return new NextResponse(k.bytes, { headers: { ...VIEW_HEADERS, "content-encoding": enc, "x-view-version": k.version, etag: k.etag, ...timing } });
 }
@@ -352,7 +363,7 @@ async function viewAnswer({ built: view, joined }: { built: Built; joined: boole
   let p = view.packed.get(enc);
   if (!p) view.packed.set(enc, (p = compress(view.body, enc)));
   const bytes = await p;
-  if (key) keepView(key, view.version, enc, bytes, view.etag);
+  if (key) keepView(key, view, enc, bytes);
   return new NextResponse(bytes, { headers: { ...headers, "content-encoding": enc, ...timing() } });
 }
 
@@ -736,7 +747,13 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   const member = (await memberForToken(token))?.id;
   const asked = performance.now();
   const pre = asked - (entered.get(req) ?? asked);
-  const answer = keptView(key, enc, member, inm, asked) ?? (await viewAnswer(await builtView(token, enc, asMember, packed, member), enc, key, inm, asked));
+  // A kept view served while it may be (lib/fresh.ts): the next one is built in the background, one build per member at a time.
+  // Only into a free slot: a member asking now never waits behind a refresh nobody is waiting for.
+  const refresh = () => {
+    if (viewLoad() >= MAX_ACTIVE) return;
+    void builtView(token, enc, asMember, packed, member).then((b) => viewAnswer(b, enc, key)).catch(() => {});
+  };
+  const answer = keptView(key, enc, member, inm, asked, refresh) ?? (await viewAnswer(await builtView(token, enc, asMember, packed, member), enc, key, inm, asked));
   // Before the build was asked for: the route's own checks (sign-in, limits, the plan's visit), and waiting for the thread.
   answer.headers.set("server-timing", `pre;dur=${ms1(pre)}, ${answer.headers.get("server-timing") ?? ""}`.replace(/, $/, ""));
   return answer;
