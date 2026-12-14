@@ -49,24 +49,48 @@ Member side (`Me.proof`, from the member's own record, private to them):
 
 Nothing else. No Gmail message text and no LinkedIn message words are ever read.
 
+## What a note may say (owner, 2026-12-14)
+
+A note may state only:
+
+1. **What is public.** An open role a posting shows (the demand scan, or a posting link on file), a leadership change
+   on the company's own site, a raise, headcount growth, sales roles posted.
+2. **What the member knows first-hand.** Their own proof, and how they know the person: when they last met, emailed
+   or messaged (no date), or a company both were at the same time.
+
+Facts from the exchange decide who, when and which angle, but never appear in the note: a seat's end month, a seat's
+hours or rate, a past fractional hire (its year and function), who held a seat, an open role only a member reported.
+These triggers are `isPrivate` in lib/outreachStory.ts (seatEnding, seatYear, pastHire, and any trigger flagged
+`private`). A bare LinkedIn connection, or its date, is never said either.
+
+When every reason to write is private, the timing is the member's own: "I'm a fractional VP Sales for SaaS companies
+like yours, so I wanted to introduce myself", from the proof that matched the company. With no trigger at all, the gate
+offers the one-tap fixes.
+
+The member's private panel ("What this note rests on") still shows every fact the draft rests on. Private ones sit
+under "Shown to you only. The note never mentions these." One item per seat (its hours ride on it), and the warm path
+named ("Morgan is in your LinkedIn connections").
+
+The outreach-story suite fuzzes 400 made-up worlds and fails if any note or follow-up states a seat end, hours, a
+rate, a holder, a past hire's year or function, a member-reported role, or a connection date.
+
 ## The story: 4 short parts, under 110 words
 
 1. **Why you, why now.** One specific, true trigger in plain words, never how Merlin knows it.
-   "With your VP Sales role open since Nov 20", "Since your Sales leader moved on in October",
-   "You brought in a fractional for RevOps in 2024, so you know how part-time leadership works."
+   "With your VP Sales role open since Nov 20", "Since your Sales leader moved on in October". Only a public
+   trigger is stated; see "What a note may say".
    Never "came up for me", "I came across", "I noticed", or anything that sounds like watching them.
    Never Merlin or a data source.
 2. **Why me.** The closest true proof: a similar past client with a real result from the Evidence Bank, or past
    seats in the same industry or size. The member's own numbers only. Never an invented number or outcome.
 3. **The bridge.** What usually matters at this moment for a company like this, tied to the trigger, said as a
    short guess ("My guess is the first thing to slip is the forecast"), not a pitch.
-4. **The ask.** Low friction and shaped like how they already buy: the same shape as the fractional seat they had,
-   the hours their posting gave, or a few hours a week; and one specific next step (a one-page plan for the first
-   30 days).
+4. **The ask.** Low friction: a part-time version while they hire, or a few hours a week, never the hours on
+   file; and one specific next step (a one-page plan for the first 30 days).
 
 A real warm path leads the note: "Sam Ortiz suggested I reach out" only once an intro was made; otherwise
-"We both know Sam Ortiz". To someone the member knows, the dated tie opens it ("It's been a while since we
-connected on LinkedIn, back in March 2023").
+"We both know Sam Ortiz". To someone the member knows, only first-hand history opens it ("It's been a while
+since we last met", "We overlapped at Brightwater"), never a bare connection or its date.
 
 Every sentence carries the ids of the facts it rests on (`StoryLine.cites`). The suite builds drafts from a fact
 list and checks each sentence cites one.

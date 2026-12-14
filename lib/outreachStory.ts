@@ -41,6 +41,12 @@ export interface Trigger {
   from_label: string;
   /** The record's field ("seat:e1", "company.funding", "signal:departure"). */
   field: string;
+  /**
+   * Known only from the exchange (a fellow member added it): a seat's end, its hours, a past fractional hire, an open
+   * role no public posting shows. It decides who, when and which angle, and shows in the member's private panel, but
+   * the note never states it. Seat ends, seat years and past hires are always private, flag or not.
+   */
+  private?: boolean;
 }
 
 /** A case study from the member's Evidence Bank, as anyone may read it (the client's label unless they named the client). */
@@ -89,8 +95,13 @@ export interface StoryTie {
   kind: "introMade" | "mutual" | "known";
   /** The person both know (introMade, mutual). Never a hidden name. */
   name?: string | null;
-  /** "known": the opening and recall lines from the dated tie (lib/warmNote.ts), already true. */
+  /**
+   * "known": first-hand shared history only (lib/warmNote.ts historyLines): when they last met or emailed, a company both
+   * were at. Never a bare connection or its date.
+   */
   lines?: string[];
+  /** The path in the member's words, for their private panel: "Morgan is in your LinkedIn connections". */
+  via?: string | null;
 }
 
 export interface StoryMe {
@@ -127,6 +138,8 @@ export interface StoryFact {
   says: string;
   from: string;
   field: string;
+  /** Known only from the exchange or the member's own files: shown to the member, never stated in the note. */
+  private?: boolean;
 }
 
 /** One sentence, and the facts it rests on. A sentence with no fact (the ask) cites "ask". */
@@ -330,7 +343,9 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
     if (isOpen(e)) {
       const title = roleWords(cellV(e.cells.role));
       if (e.unseen || RECRUITER.test(title ?? "") || !mine(f)) continue;
-      out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f ? `Fractional ${f}` : null), day: e.posted ?? null, hours: hoursWords(cellV(e.cells.hours)), from_label: "An open role", field: `seat:${e.id}` });
+      // Public only when a posting shows it (the demand scan, or a posting link on file): else a member told the exchange.
+      const pub = e.source === "Demand scan" || !!cellV(e.cells.posting);
+      out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f ? `Fractional ${f}` : null), day: pub ? e.posted ?? null : null, hours: hoursWords(cellV(e.cells.hours)), from_label: pub ? "An open role" : "An open role a member added", field: `seat:${e.id}`, ...(pub ? {} : { private: true }) });
       continue;
     }
     const start = cellV(e.cells.start);
@@ -339,12 +354,12 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
     const s = monthIdx(start);
     if (active && mine(f) && f) {
       const en = end && end !== "Ongoing" ? monthIdx(end) : null;
-      if (en !== null && en >= nowIdx && en - nowIdx <= 4) out.push({ id: `t:end:${e.id}`, kind: "seatEnding", fn: f, day: end!.slice(0, 7), hours: hoursWords(cellV(e.cells.hours)), from_label: "A seat's end month", field: `seat:${e.id}` });
-      else if (s !== null && nowIdx - s >= 11 && nowIdx - s <= 14) out.push({ id: `t:year:${e.id}`, kind: "seatYear", fn: f, day: start, hours: hoursWords(cellV(e.cells.hours)), from_label: "A seat's start", field: `seat:${e.id}` });
+      if (en !== null && en >= nowIdx && en - nowIdx <= 4) out.push({ id: `t:end:${e.id}`, kind: "seatEnding", fn: f, day: end!.slice(0, 7), hours: hoursWords(cellV(e.cells.hours)), from_label: "A seat's end month", field: `seat:${e.id}`, private: true });
+      else if (s !== null && nowIdx - s >= 11 && nowIdx - s <= 14) out.push({ id: `t:year:${e.id}`, kind: "seatYear", fn: f, day: start, hours: hoursWords(cellV(e.cells.hours)), from_label: "A seat's start", field: `seat:${e.id}`, private: true });
       continue;
     }
     // A fractional they brought in, in the last three years: they know how part-time leadership works.
-    if (f && s !== null && nowIdx - s <= 36 && nowIdx >= s) out.push({ id: `t:hire:${e.id}`, kind: "pastHire", fn: f, day: start!.slice(0, 4), hours: hoursWords(cellV(e.cells.hours)), from_label: "A seat they hired", field: `seat:${e.id}` });
+    if (f && s !== null && nowIdx - s <= 36 && nowIdx >= s) out.push({ id: `t:hire:${e.id}`, kind: "pastHire", fn: f, day: start!.slice(0, 4), hours: hoursWords(cellV(e.cells.hours)), from_label: "A seat they hired", field: `seat:${e.id}`, private: true });
   }
   // Crystal Ball's row: a leader gone from their own site, growth, sales roles posted. Dated ones only, recent only.
   const sigs = row?.sigs ?? (row?.kinds ?? []).map((k, i) => ({ kind: k, line: row?.lines[i] ?? "", at: undefined as string | undefined }));
@@ -385,6 +400,9 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
 /* ---------- choosing ---------- */
 
 const KIND_RANK: Record<TriggerKind, number> = { role: 0, leaderLeft: 1, seatEnding: 2, pastHire: 3, seatYear: 4, funding: 5, growth: 6, salesBuild: 7 };
+
+/** Known only from the exchange: decides when and which angle, never stated in a note. */
+export const isPrivate = (t: Pick<Trigger, "kind" | "private">) => !!t.private || t.kind === "seatEnding" || t.kind === "seatYear" || t.kind === "pastHire";
 
 /** The triggers, best first: the kind, then the newest. */
 export function rankTriggers(ts: readonly Trigger[]): Trigger[] {
@@ -522,6 +540,17 @@ function proofLine(p: PickedProof): string {
 
 const PLAN = "could I send a one-page plan for the first 30 days?";
 
+/**
+ * Who the member works with, from their own proof that matched this company (first-hand): "SaaS companies like yours",
+ * "companies your size". Used when the only reason to write now is private to the exchange.
+ */
+function stageMatch(p: PickedProof, co: Pick<StoryCompany, "industry">): string {
+  const ind = industryWords(co.industry);
+  if (p.kind === "case") return p.sameIndustry && ind ? `${ind} companies like yours` : p.sameSize ? "companies your size" : "companies at your stage";
+  return p.industry && ind ? `${ind} companies like yours` : "companies your size";
+}
+const stageBridge = (fn: string | null) => `If ${fn ?? "this"} is on your list for the next stretch, my guess is it starts with ${focusOf(fn)}.`;
+
 /** The ask: shaped like how they already buy, with one next step. */
 function askLine(i: StoryIn, t: Trigger): { text: string; cites: string[] } {
   const co = i.company;
@@ -530,14 +559,8 @@ function askLine(i: StoryIn, t: Trigger): { text: string; cites: string[] } {
     const where = co.name ? ` at ${co.name}` : "";
     return { text: `Would you be open to introducing me to whoever leads ${fn ?? "this"}${where}? I can send a short note you can forward.`, cites: ["ask"] };
   }
-  if (t.kind === "role") {
-    const h = hoursWords(t.hours);
-    return h ? { text: `If ${h} hours a week could cover it while you hire, ${PLAN}`, cites: [t.id] } : { text: `If a part-time version could cover it while you hire, ${PLAN}`, cites: ["ask"] };
-  }
-  if (co.shape?.hours) {
-    const f = co.shape.fn ? `fractional ${co.shape.fn} seat` : "fractional seat";
-    return { text: `Your last ${f} ran about ${co.shape.hours} hours a week. If something similar could work here, ${PLAN}`, cites: [co.shape.field] };
-  }
+  // Never the hours on file (a posting's or a past seat's): a generic part-time offer.
+  if (t.kind === "role" && !isPrivate(t)) return { text: `If a part-time version could cover it while you hire, ${PLAN}`, cites: ["ask"] };
   return { text: `If a few hours a week would help, ${PLAN}`, cites: ["ask"] };
 }
 
@@ -545,10 +568,16 @@ function askLine(i: StoryIn, t: Trigger): { text: string; cites: string[] } {
 function factsOf(i: StoryIn, ts: Trigger[], ps: PickedProof[]): StoryFact[] {
   const out: StoryFact[] = [];
   const nowMs = i.nowMs ?? Date.now();
-  for (const t of ts) out.push({ id: t.id, says: plainNow(t, nowMs).replace(/^I'm writing because /, "").replace(/\.$/, ""), from: t.from_label, field: t.field });
+  // One item per seat: its hours ride on the trigger from the same seat (never a second "A seat they hired").
+  const sh = i.company.shape;
+  for (const t of ts) {
+    const says = plainNow(t, nowMs).replace(/^I'm writing because /, "").replace(/\.$/, "");
+    const hours = (sh && sh.field === t.field && sh.hours) || (isPrivate(t) && t.hours) || null;
+    out.push({ id: t.id, says: hours ? `${says}, about ${hours} hours a week` : says, from: t.from_label, field: t.field, ...(isPrivate(t) ? { private: true } : {}) });
+  }
   for (const p of ps) out.push({ id: p.id, says: proofLine(p).replace(/\.$/, ""), from: p.kind === "case" ? "Your Evidence Bank" : "Your seats", field: p.kind === "case" ? `evidence:${p.c.id}` : "member.seats" });
-  if (i.company.shape) out.push({ id: i.company.shape.field, says: `a fractional ${i.company.shape.fn ?? ""} seat of ${i.company.shape.hours} hours a week`.replace("  ", " "), from: "A seat they hired", field: i.company.shape.field });
-  if (i.tie) out.push({ id: "tie", says: i.tie.kind === "known" ? "your own contact" : `you both know ${i.tie.name}`, from: "Your warm path", field: "member.tie" });
+  // The path itself is the member's; the note says only the history (or who both know), never where the contact came from.
+  if (i.tie) out.push({ id: "tie", says: flat(i.tie.via) || (i.tie.kind === "known" ? "someone you know" : `you both know ${i.tie.name}`), from: "Your warm path", field: "member.tie", ...(i.tie.kind === "known" ? { private: true } : {}) });
   return out;
 }
 
@@ -590,17 +619,25 @@ export function storyNote(i: StoryIn): StoryResult {
   const ps = rankProof(i.company, i.me.proof, fn);
   const facts = factsOf(i, ts, ps);
   if (i.company.locked || !ts.length || !ps.length) return { ok: false, gate: gateOf(i, { trigger: !ts.length, proof: !ps.length }), facts };
-  const t = ts[0];
+  // A public trigger is stated; with only private ones (a seat ending, a past hire, hours: a fellow member's facts), the
+  // timing is the member's own: who they work with, from their matched proof. The private fact is cited for the panel only.
+  const pub = ts.filter((x) => !isPrivate(x));
+  const t = pub[0] ?? ts[0];
+  const stage = !pub.length;
   const p = ps[0];
   const tie = tieLines(i.tie);
   const as = flat(i.me.as) || (fn ? `a fractional ${fn} leader` : "a fractional leader");
-  const now: StoryLine = { part: "now", text: `${leadClause(t, nowMs)}, I wanted to introduce myself as ${as}.`, cites: [t.id] };
+  // A path with no history to say (a bare connection) still chose who this goes to: the member's panel shows it.
+  const via = i.tie && !tie.length ? ["tie"] : [];
+  const now: StoryLine = stage
+    ? { part: "now", text: `I'm ${as} for ${stageMatch(p, i.company)}, so I wanted to introduce myself.`, cites: [t.id, p.id, ...via] }
+    : { part: "now", text: `${leadClause(t, nowMs)}, I wanted to introduce myself as ${as}.`, cites: [t.id, ...via] };
   const me: StoryLine = { part: "me", text: proofLine(p), cites: [p.id] };
-  const bridge: StoryLine = { part: "bridge", text: bridgeLine(t, fn), cites: [t.id] };
+  const bridge: StoryLine = { part: "bridge", text: stage ? stageBridge(fn) : bridgeLine(t, fn), cites: [t.id] };
   const ask0 = askLine(i, t);
   const ask: StoryLine = { part: "ask", text: ask0.text, cites: ask0.cites };
   const co = i.company.name ?? "your team";
-  const roleSubject = t.kind === "role" ? `Your ${roleNoun(t)}` : null;
+  const roleSubject = t.kind === "role" && !stage ? `Your ${roleNoun(t)}` : null;
   const subject = i.mode === "intro" ? `An introduction at ${co}?` : roleSubject ?? (fn ? `${fn} at ${co}` : `A thought for ${co}`);
   const build = (angle: Story["angle"], lines: StoryLine[]): Story => {
     // Keep it under 110 words: the bridge goes first, never the trigger, the proof or the ask.
@@ -618,7 +655,8 @@ export function storyNote(i: StoryIn): StoryResult {
     };
   };
   const stories = [build("trigger", [...tie, now, me, bridge, ask])];
-  if (p.kind === "case") stories.push(build("proof", [...tie, me, { part: "now", text: plainNow(t, nowMs), cites: [t.id] }, bridge, ask]));
+  const plain = stage ? `I work with ${stageMatch(p, i.company)}, which is why I'm writing.` : plainNow(t, nowMs);
+  if (p.kind === "case") stories.push(build("proof", [...tie, me, { part: "now", text: plain, cites: [t.id] }, bridge, ask]));
   return { ok: true, stories, facts };
 }
 
@@ -660,9 +698,10 @@ export function followUpStory(i: StoryIn, sent: { day: string | null }): FollowR
   const facts = factsOf(i, ts, ps);
   if (i.company.locked) return { ok: false, gate: gateOf(i, { trigger: false, proof: false }), facts };
   const sentDay = flat(sent.day).slice(0, 10);
-  const newer = ts.find((t) => t.day && t.day.length >= 7 && sentDay && t.day.slice(0, 10) > sentDay && t.kind !== "pastHire" && t.kind !== "seatYear" && t.kind !== "seatEnding");
+  // Only what is public is ever said: a fellow member's facts never come up in a follow-up either.
+  const newer = ts.find((t) => !isPrivate(t) && t.day && t.day.length >= 7 && sentDay && t.day.slice(0, 10) > sentDay);
   // What the first note used: the best trigger that was there when it went (one dated after it is new by definition).
-  const before = ts.filter((t) => !(t.day && sentDay && t.day.slice(0, 10) > sentDay));
+  const before = ts.filter((t) => !isPrivate(t) && !(t.day && sentDay && t.day.slice(0, 10) > sentDay));
   const done = { trigger: before[0]?.id ?? null, proof: ps[0]?.id ?? null };
   const close: StoryLine = { part: "ask", text: i.mode === "intro" ? "I can still send a short note you can forward, if that helps." : "The offer of a one-page plan for the first 30 days stands, if it would help.", cites: ["ask"] };
   if (newer) {
@@ -688,7 +727,7 @@ export function followUpStory(i: StoryIn, sent: { day: string | null }): FollowR
       facts,
     };
   }
-  const t2 = ts.find((t) => t.id !== done.trigger);
+  const t2 = ts.find((t) => !isPrivate(t) && t.id !== done.trigger);
   if (t2) {
     return {
       ok: true,

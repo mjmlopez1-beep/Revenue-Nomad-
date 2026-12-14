@@ -186,14 +186,9 @@ export function openingLine(tie: WarmTie, nowMs = Date.now()): { line: WarmTone;
     const when = monthWords(tie.connected, nowMs);
     const recent = daysSince(tie.connected, nowMs) < 60;
     if (recent) return { line: same("Good to be connected."), recent: true };
-    return {
-      line: {
-        casual: `It's been a while since we connected on LinkedIn${when ? `, back in ${when}` : ""}.`,
-        neutral: `It's been a while since we connected on LinkedIn${when ? `, back in ${when}` : ""}.`,
-        formal: `It's been some time since we connected on LinkedIn${when ? `, back in ${when}` : ""}.`,
-      },
-      recent: false,
-    };
+    // Never the connection's date or where it was made: a bare connection is not shared history.
+    void when;
+    return { line: { casual: "It's been a while since we connected.", neutral: "It's been a while since we connected.", formal: "It's been some time since we connected." }, recent: false };
   }
   if (tie.first) {
     const when = monthWords(tie.first.date, nowMs);
@@ -216,6 +211,24 @@ export function recallLine(tie: WarmTie): WarmTone | null {
   if (t.me && t.them) return same(`I think I was at ${t.me} ${when}, and you were at ${t.them}.`);
   if (t.me) return same(`I think I was at ${t.me} ${when}.`);
   return same(`I think you were at ${t.them} ${when}.`);
+}
+
+/**
+ * The tie lines a company note may open with: first-hand shared history only (owner, 2026-12-14). When they last met,
+ * emailed or messaged (the member's own record of it, no date), and a company both were at the same time. Never a bare
+ * connection, its date, or where each of them was when they were at different places: none of that is a relationship.
+ */
+export function historyLines(tie: WarmTie, nowMs = Date.now()): string[] {
+  const out: string[] = [];
+  // A touch they both took part in: the last one (any but a bare LinkedIn connection), else the first email, meeting or message.
+  const met = tie.last && tie.last.how !== "linkedin" ? tie.last : tie.first && tie.first.how !== "linkedin" && tie.first.how !== "touch" ? tie.first : null;
+  if (met) {
+    const verb = met === tie.last ? LAST_WORDS[met.how] : FIRST_WORDS[met.how];
+    out.push(daysSince(met.date, nowMs) < 60 && met === tie.last ? `Hope you've been well since we ${verb}.` : `It's been a while since we ${verb}.`);
+  }
+  const t = tie.then;
+  if (t?.me && t.them && flat(t.me).toLowerCase() === flat(t.them).toLowerCase()) out.push(`We overlapped at ${flat(t.me)}.`);
+  return out;
 }
 
 /*

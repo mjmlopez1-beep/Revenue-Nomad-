@@ -177,6 +177,8 @@ export type Way =
       posted?: boolean;
       /** The posting's link when the member can see it; "locked" when it costs its credit. */
       posting: string | "locked" | null;
+      /** A public posting shows it (the demand scan, or a posting on file): else only a member told the exchange, and a note never states it. */
+      public?: boolean;
     }
   | { kind: "none" };
 
@@ -576,6 +578,7 @@ function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
     since: e.posted ?? e.opened ?? null,
     posted: !!e.posted,
     posting: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null,
+    public: e.source === "Demand scan" || p?.s === "value" || p?.s === "locked",
   };
 }
 

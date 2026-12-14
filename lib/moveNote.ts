@@ -19,7 +19,7 @@ import { clientKinds, firstOf, myWords, seatWords, sharedLine, type SharedCompan
 import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, type VoiceFormality, type VoiceProfile, type VoiceStyle } from "./voice";
 import { hiredWords, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
 import type { IntroAsk } from "./paths/intro";
-import { openingLine, recallLine, type WarmFacts, type WarmTie } from "./warmNote";
+import { historyLines, openingLine, sourceNames, type WarmFacts, type WarmTie } from "./warmNote";
 import { hiringManager, roleWords, storyNote, type StoryLine, type Gate, type MemberProof, type Story, type StoryCompany, type StoryFact, type StoryIn, type StoryTie, type Trigger } from "./outreachStory";
 
 const flat = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
@@ -223,11 +223,12 @@ export function storyCtxOf(m: Move, me: MoveMe, f: Pick<NoteFacts, "kind" | "war
   let tie: StoryTie | null = null;
   if (m.way.kind === "know") {
     const w = f.warm ?? null;
-    const open = w ? openingLine(w.tie, nowMs) : null;
-    const recall = open && w ? recallLine(w.tie) : null;
-    const lines = [open?.line.neutral, recall?.neutral].filter((x): x is string => !!x);
-    // "We're connected" only where a connection record exists (lib/warmNote.ts): never a shared history the member lacks.
-    tie = { kind: "known", lines: lines.length ? lines : f.kind === "firstTouch" && (!w || w.tie.record) ? ["We're connected but haven't met."] : [] };
+    // First-hand shared history only (lib/warmNote.ts historyLines): never a bare connection or its date.
+    const p = m.way.person;
+    const who = flat(p.name).split(" ")[0] || "They";
+    const names = p.src?.length ? sourceNames(p.src, p.gsrc) : [];
+    const via = names.length ? `${who} is in your ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}` : `${who} is someone you know`;
+    tie = { kind: "known", lines: w ? historyLines(w.tie, nowMs) : [], via };
   }
   return { company, proof: me.proof ?? null, tie };
 }
@@ -235,7 +236,10 @@ export function storyCtxOf(m: Move, me: MoveMe, f: Pick<NoteFacts, "kind" | "war
 /** A company's story from the move alone (no record at hand): its open role, with the posting's own day only. */
 function fallbackCompany(m: Move): StoryCompany {
   const triggers: Trigger[] = [];
-  if (m.open) triggers.push({ id: `t:role:${m.open.seatId}`, kind: "role", fn: m.open.fn, title: roleWords(m.open.title), day: m.open.posted ? m.open.since : null, from_label: "An open role", field: `seat:${m.open.seatId}` });
+  if (m.open) {
+    const pub = m.open.public ?? (!!m.open.posting || !!m.open.posted);
+    triggers.push({ id: `t:role:${m.open.seatId}`, kind: "role", fn: m.open.fn, title: roleWords(m.open.title), day: m.open.posted ? m.open.since : null, from_label: pub ? "An open role" : "An open role a member added", field: `seat:${m.open.seatId}`, ...(pub ? {} : { private: true }) });
+  }
   const ctx = m.way.kind === "buyer" ? m.way.ctx : null;
   return { name: m.hidden ? null : m.name, locked: m.hidden, industry: ctx?.industry ?? null, size: null, revenue: ctx?.revenue ?? null, region: null, triggers, shape: null };
 }

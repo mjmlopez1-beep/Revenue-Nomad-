@@ -342,10 +342,11 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     voice: voice ? "The member's saved writing voice" : "No voice saved yet, so a plain neutral voice. save_my_voice learns theirs, with their go-ahead.",
     draft: note,
     ...((d.variants?.length ?? 0) > 1 ? { other_angles: d.variants!.slice(1).map((x) => ({ angle: x.label, subject: x.subject, body: x.body })) } : {}),
-    ...(d.facts?.length ? { rests_on: d.facts.map((x) => `${x.from}: ${x.says}`) } : {}),
+    ...(d.facts?.some((x) => !x.private) ? { rests_on: d.facts.filter((x) => !x.private).map((x) => `${x.from}: ${x.says}`) } : {}),
+    ...(d.facts?.some((x) => x.private) ? { for_the_member_only: d.facts.filter((x) => x.private).map((x) => `${x.from}: ${x.says}`) } : {}),
     ...(gmail ? { open_in_gmail: gmail } : {}),
     email: emailWords,
-    how_to_use: "Show the member the draft (and any other angle) and let them change any word. Merlin never sends it: the member sends it from their own mail. Every sentence rests on a fact in rests_on: never add a number, a name or a claim that isn't there.",
+    how_to_use: "Show the member the draft (and any other angle) and let them change any word. Merlin never sends it: the member sends it from their own mail. Every sentence rests on a fact in rests_on: never add a number, a name or a claim that isn't there. for_the_member_only is what fellow members shared or the member's own files hold: it chose the timing, and it never goes in the note.",
   };
 }
 

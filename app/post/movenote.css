@@ -418,23 +418,36 @@
   justify-content: center;
   font-size: var(--m-fs-16);
 }
+/* The two angles: one segmented control (docs/brand.md), the picked side a solid quiet fill with evergreen words. */
 .mn-angles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
 }
 .mn-angle {
   min-height: 44px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--body-ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 .mn-angle.on {
-  border-color: var(--pine);
-  box-shadow: 0 0 0 3px var(--pine-14);
+  background: var(--m-quiet, #ecefed);
+  color: var(--ink);
+}
+.mn-angle:focus-visible {
+  outline: 3px solid var(--m-focus, var(--pine));
+  outline-offset: 2px;
+}
+.mn-priv {
+  display: block;
+  margin-top: 8px;
 }

@@ -492,11 +492,12 @@ async function main() {
     "it says why now from the signal and the pattern the company fits, in the member's words",
     // The seat's role shows in the trial (the company is open in full), so the pattern names it.
     // The outreach engine (lib/outreachStory.ts): the fractional they brought in, then the member's own result, never "I saw".
-    /Since you brought in a fractional for Marketing in \d{4}, I wanted to introduce myself as a fractional Head of RevOps\./.test(bd.body) && /Once Marketing has an owner, RevOps is often the next piece/.test(bd.body) && !/I saw|came up for me|I noticed/.test(bd.body),
+    // 2026-12-14: the fractional they brought in is a fellow member's fact: it picks the timing, the note never says it.
+    /I'm a fractional Head of RevOps for [\w ]+ like yours, so I wanted to introduce myself\./.test(bd.body) && !/brought in|Marketing|\b20\d\d\b/.test(bd.body) && !/I saw|came up for me|I noticed/.test(bd.body),
     bd.body,
   );
   const bShort = M.draftNote(bf, VOICES_SHORT);
-  check("short: the reason, the proof and the ask", sentences(bShort.body.replace(/^Hey Rhea,\n\n/, "").replace(/\n\nCheers,\nTess$/, "")).length === 3 && /Since you brought in/.test(bShort.body) && !/next piece/.test(bShort.body), bShort.body);
+  check("short: the reason, the proof and the ask", sentences(bShort.body.replace(/^Hey Rhea,\n\n/, "").replace(/\n\nCheers,\nTess$/, "")).length === 3 && /like yours/.test(bShort.body) && !/next stretch|brought in/.test(bShort.body), bShort.body);
   check("never 'no RevOps leader' without their team page read", !/no RevOps leader/.test(bd.body) && M.patternLine({ ...bf.pattern!, noLeader: true }, "RevOps")!.neutral.includes("but no RevOps leader yet"));
   check("after a hire signal it says what follows the hire, not the hire twice", M.patternLine(bf.pattern, "RevOps", true)!.neutral === "When a SaaS company past $5M makes that hire, RevOps is usually what needs an owner next.");
   check("no rate (the revenue band is a free fact), no address, nothing she hasn't opened", !RATE.test(bd.body.replace("past $5M", "")) && M.revenueWord("$5M–$20M") === "past $5M" && M.revenueWord("Under $1M") === null && M.industryWord("SaaS") === "SaaS" && M.industryWord("Manufacturing") === "manufacturing" && !/@/.test(bd.body) && !found(bd.body, ["Bastian", "Philippa", "Marisol", "Ivo"]).length);
@@ -668,7 +669,7 @@ async function main() {
   // 2026-12-13 warm note (lib/warmNote.ts): someone the member knows gets the warm note from facts on file only, so the
   // old catch-up wording ("It's been since April, which is too long", "No pitch", "20 minutes") is replaced; clauses whose
   // facts are missing (where each was then, recent work) are dropped, so this one reads in four sentences, not five.
-  check("someone you know: the relationship, the why now, her own function", /^RevOps at Larkfield Robotics\nHi Dana,\n\nIt's been a while since we last (met|emailed|were in touch), back in [A-Z][a-z]+( \d{4})?\. Since you brought in a fractional for Sales in \d{4}, /.test(text("someone you know")) && /a fractional Head of RevOps/.test(text("someone you know")) && /\n\nMorgan$/.test(text("someone you know")), text("someone you know"));
+  check("someone you know: the relationship, the why now, her own function", /^RevOps at Larkfield Robotics\nHi Dana,\n\nIt's been a while since we last (met|emailed|were in touch)\. I'm a fractional Head of RevOps for /.test(text("someone you know")) && !/brought in|back in/.test(text("someone you know")) && /a fractional Head of RevOps/.test(text("someone you know")) && /\n\nMorgan$/.test(text("someone you know")), text("someone you know"));
   check("asking for an intro asks for one", /introduc/i.test(text("asking for an intro")) && /^An introduction at Corvid Health\?\nHi Priya,/.test(text("asking for an intro")), text("asking for an intro"));
   check("the seat holder: the seat she can see, and no word on what it paid", /You held the fractional CRO seat at Saltmarsh Energy, so you know how they buy\./.test(text("the seat holder on Merlin")) && /^Your seat at Saltmarsh Energy\nHi Hana,/.test(text("the seat holder on Merlin")), text("the seat holder on Merlin"));
   const claim = `${BASE}${(tCopp.way as { invite: { path: string } }).invite.path}`;
@@ -943,7 +944,7 @@ async function main() {
   const seatFacts = { ...knowFacts, warm: null, saw: M.sawClause(seatRow("A fractional Sales seat ended"), "Acme Robotics") };
   const sawNotes = (["casual", "neutral", "formal"] as const).map((formality) => M.draftNote(seatFacts, { ...V.NEUTRAL_VOICE, formality, length: "medium" }).body);
   // 2026-12-14 (lib/outreachStory.ts): a note about a company never says what it "saw" or "noticed"; the trigger is said as it is.
-  check("in each tone: never \"saw\" or \"noticed\", the trigger said as it is", sawNotes.every((b) => !/\b(saw|noticed|Saw|Noticed)\b/.test(b) && /Since you brought in a fractional/.test(b)), sawNotes);
+  check("in each tone: never \"saw\" or \"noticed\", the trigger said as it is", sawNotes.every((b) => !/\b(saw|noticed|Saw|Noticed)\b/.test(b) && !/brought in/.test(b) && /like yours, so I wanted to introduce myself/.test(b)), sawNotes);
   const warmSaw = (["casual", "neutral", "formal"] as const).map((formality) => M.draftNote(knowFacts, { ...V.NEUTRAL_VOICE, formality, length: "medium" }).body);
   check("the warm note in each tone: never \"noticed\", never \"that that\"", warmSaw.every((b) => !/noticed|that that/i.test(b)), warmSaw);
   const intro = {
@@ -969,7 +970,7 @@ async function main() {
   // 2026-12-13 warm note: a LinkedIn connection not met is still a connection on record, so the note may say "It's been a
   // while since we connected" (the owner's words) and nothing more about time; never a meeting or an email that did not happen.
   check("not met (a LinkedIn connection): a first touch, never \"It's been a little while\" in any voice, time said only as since we connected", ftF.kind === "firstTouch" && ftAll.every((d) => !/little while|been a minute|since we last|since we (first )?met|too long/i.test(d.body) && (!/been (a while|some time)/.test(d.body) || /been (a while|some time) since we connected\./.test(d.body))), ftAll.map((d) => d.body));
-  check("it says how they are connected, the open role in the member's function, and the member's own work and ideal client", /It's been a while since we connected\. With your fractional VP Sales role open, I wanted to introduce myself as a fractional VP Sales\./.test(ftAll[0].body) && /I took the pipeline coverage from 1\.5x to 3x/.test(ftAll[0].body) && /one-page plan for the first 30 days\?/.test(ftAll[0].body) && /^Hi Logan,/.test(ftAll[0].body), ftAll[0].body);
+  check("it says how they are connected, the open role in the member's function, and the member's own work and ideal client", /^Hi Logan,\n\nI'm a fractional VP Sales for [\w ]+, so I wanted to introduce myself\./.test(ftAll[0].body) && !/connected|role open/.test(ftAll[0].body) && /I took the pipeline coverage from 1\.5x to 3x/.test(ftAll[0].body) && /one-page plan for the first 30 days\?/.test(ftAll[0].body) && /^Hi Logan,/.test(ftAll[0].body), ftAll[0].body);
   check("no em dash, no invented number, no AI words in it", ftAll.every((d) => !/—/.test(d.body) && !/\bAI\b|Claude/.test(d.body)) && !/\$|\d+%/.test(ftAll[0].body));
   check("the email the member unlocked is its To, and the Gmail link carries it", ftF.to?.email === "logan@driftwood.example" && ftF.to.from === "unlocked on Merlin" && M.gmailLink(ftF.to.email, "s", "b").includes("&to=logan%40driftwood.example"), ftF.to);
   check("unknown counts as not met: no warmth and no touch on file", M.notMetYet({ warmth: null, last: null }) && M.notMetYet({ warmth: null, last: "2026-01-01", why: "In your contacts, not met" }) && !M.notMetYet({ warmth: "Warm", last: "2026-10-01", why: "3 meetings, last in October" }));

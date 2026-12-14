@@ -31,7 +31,11 @@ import {
   type StoryCompany,
   type StoryIn,
   type StoryLine,
+  type StoryTie,
+  dayWords,
+  isPrivate,
 } from "../lib/outreachStory";
+import { historyLines, type WarmTie } from "../lib/warmNote";
 import { draftNote, type NoteFacts } from "../lib/moveNote";
 import { draftFollowUp } from "../lib/pipelineNote";
 import type { CompanyRec } from "../lib/tableTypes";
@@ -133,7 +137,7 @@ for (const { label, i } of ins) {
   const t = r.ok ? allText(r.stories[0].lines) : "";
   check("posting: leads with the role and its listed day", /VP Sales role open since Nov 20/.test(t), t);
   check("posting: the member's own numbers, never invented", /22% to 31%/.test(t) && !/\d+%/.test(t.replace(/22%|31%/g, "")), t);
-  check("posting: the ask mirrors the hours they posted", /20 hours a week/.test(t), t);
+  check("posting: the ask never quotes hours, a part-time offer instead", !/\d+\s*hours/.test(t) && /part-time version/.test(t), t);
   check("posting: two angles when a case supports it", r.ok && r.stories.length === 2 && r.stories[1].label === "Lead with your result", r.ok && r.stories.map((s) => s.label));
   const g = storyNote(ins[2].i);
   const gt = g.ok ? allText(g.stories[0].lines) : "";
@@ -141,7 +145,9 @@ for (const { label, i } of ins) {
   check("gap: seat proof, one angle only (no case)", g.ok && g.stories.length === 1 && /fractional Sales seats? at/.test(gt), gt);
   const h = storyNote(ins[3].i);
   const ht = h.ok ? allText(h.stories[0].lines) : "";
-  check("past hire: says they brought in a fractional", /fractional for RevOps in 2024/.test(ht), ht);
+  check("past hire: never says they brought in a fractional (a fellow member's fact)", !/brought in|RevOps|2024|15 hours/.test(ht), ht);
+  check("past hire: the timing is the member's own, who they work with", /^I'm a fractional VP Sales for SaaS companies like yours/.test(ht), ht);
+  check("past hire: the private fact shows in the member's panel, once, with its hours", h.ok && h.facts.filter((f) => f.from === "A seat they hired").length === 1 && /15 hours/.test(h.facts.find((f) => f.from === "A seat they hired")?.says ?? ""), h.ok && h.facts);
   const w = storyNote(ins[4].i);
   const wt = w.ok ? allText(w.stories[0].lines) : "";
   check("warm, intro made: leads with who suggested it", /^Sam Ortiz suggested I reach out/.test(wt), wt);
@@ -260,6 +266,115 @@ for (const { label, i } of ins) {
     check(`draftFollowUp ${stage}: drafts`, !!d.body, d);
     copyOk(`draftFollowUp ${stage}`, `${d.subject} ${d.body}`);
   }
+}
+
+
+/* ---------- privacy: a fellow member's facts never reach the note (owner, 2026-12-14) ---------- */
+
+{
+  // Fixed cases first.
+  const tie0: WarmTie = { connected: "2023-03-02", first: null, last: null, then: null, record: true };
+  check("history: a bare connection says nothing", historyLines(tie0, NOW).length === 0, historyLines(tie0, NOW));
+  check("history: different companies then is not shared history", historyLines({ ...tie0, then: { at: "2023-03-02", me: "Brightwater", them: "Copperleaf" } }, NOW).length === 0);
+  check("history: a company both were at is", historyLines({ ...tie0, then: { at: "2023-03-02", me: "Brightwater", them: "Brightwater" } }, NOW).join(" ") === "We overlapped at Brightwater.");
+  const met = historyLines({ ...tie0, last: { date: "2025-06-10", how: "meeting" } }, NOW).join(" ");
+  check("history: a past meeting, with no date", met === "It's been a while since we last met.", met);
+  const ending: StoryCompany = { ...base, name: "Maplecrest Pay", triggers: [{ id: "t:end:e5", kind: "seatEnding", fn: "Sales", day: "2027-02", hours: "15", from_label: "A seat's end month", field: "seat:e5", private: true }], shape: { fn: "Sales", hours: "15", field: "seat:e5" } };
+  const er = storyNote({ company: ending, me: me(proof), to: { name: "Riley Chen", title: "COO" }, nowMs: NOW });
+  const et = er.ok ? er.stories.map((x) => `${x.subject} ${allText(x.lines)}`).join(" ") : "";
+  check("seat ending: no date, no seat, no hours in the note", er.ok && !/February|2027|wrap|\bseat\b|\d+\s*hours/i.test(et), et);
+  check("seat ending: one panel item for that seat, with its hours", er.ok && er.facts.filter((f) => f.field === "seat:e5").length === 1 && /15 hours/.test(er.facts.find((f) => f.field === "seat:e5")?.says ?? ""), er.ok && er.facts);
+  const memberRole: StoryCompany = { ...base, triggers: [{ id: "t:role:e7", kind: "role", fn: "Sales", title: "VP Sales", day: null, from_label: "An open role a member added", field: "seat:e7", private: true }] };
+  const mr = storyNote({ company: memberRole, me: me(proof), to: { name: "Riley Chen", title: "CEO" }, nowMs: NOW });
+  check("a role only a member reported is never stated", mr.ok && mr.stories.every((x) => !/role/i.test(`${x.subject} ${allText(x.lines)}`)), mr.ok && mr.stories.map((x) => allText(x.lines)));
+
+  // Fuzz: random worlds of public and private facts, every angle, every follow-up.
+  let seed = 20261214;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+  const FNS = ["Sales", "RevOps", "Marketing", "Finance", "Customer Success"];
+  const IND = ["SaaS", "Fintech", "Healthcare", "Logistics"];
+  const SIZES = ["11-50", "51-200", "201-500"];
+  const ym = (back: number) => {
+    const d = new Date(NOW);
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() - back);
+    return d.toISOString().slice(0, 7);
+  };
+  const MONTH = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/;
+  let notes = 0;
+  let privOnly = 0;
+  for (let w = 0; w < 400; w++) {
+    const v = (x: string) => ({ s: "value", v: x });
+    const myFn = pick(FNS);
+    const engs: unknown[] = [];
+    const holders: string[] = [];
+    const rates: string[] = [];
+    const n = 1 + Math.floor(rnd() * 4);
+    for (let k = 0; k < n; k++) {
+      const fn = rnd() < 0.5 ? myFn : pick(FNS);
+      const hours = String(5 + Math.floor(rnd() * 30));
+      const rate = `$${150 + Math.floor(rnd() * 200)}/hour`;
+      const holder = `Holderqa${w}x${k}`;
+      holders.push(holder);
+      rates.push(rate);
+      const kind = pick(["ending", "year", "ended", "memberRole", "publicRole"]);
+      const cells: Record<string, unknown> = { function: v(fn), hours: v(hours), rate: v(rate), operator: v(`${holder} Qa`), role: v(`Fractional ${fn} lead`) };
+      if (kind === "ending") Object.assign(cells, { status: v("Active"), start: v(ym(8)), end: v(ym(-1 - Math.floor(rnd() * 3))) });
+      if (kind === "year") Object.assign(cells, { status: v("Active"), start: v(ym(12)), end: v("Ongoing") });
+      if (kind === "ended") Object.assign(cells, { status: v("Ended"), start: v(ym(6 + Math.floor(rnd() * 24))), end: v(ym(3)) });
+      if (kind === "memberRole") Object.assign(cells, { status: v("Open role") });
+      if (kind === "publicRole") Object.assign(cells, { status: v("Open role"), posting: v("https://jobs.example.com/qa") });
+      engs.push({ id: `e${w}_${k}`, source: kind === "publicRole" ? "Demand scan" : "Published engagement", posted: kind === "publicRole" ? `${ym(1)}-10` : null, cells });
+    }
+    const industry = pick(IND);
+    const size = pick(SIZES);
+    const rec = {
+      name: `World ${w} Qa`,
+      hidden: false,
+      region: "US",
+      funding: rnd() < 0.2 ? { last: ym(2) } : null,
+      cells: { industry: v(industry), employees: v(size), revenue: v("$5M-$20M"), hq: v("US") },
+      engagements: engs,
+    } as unknown as CompanyRec;
+    const co = companyStory(rec, null, myFn, NOW);
+    const priv = co.triggers.filter((t) => isPrivate(t));
+    const pubT = co.triggers.filter((t) => !isPrivate(t));
+    const proofW: MemberProof = {
+      cases: rnd() < 0.6 ? [{ id: "c1", client: `A ${industry} company`, industry, size, revenue: null, fn: myFn, outcome: { k: "Win rate", before: "20%", after: "30%" }, took: "6 months" }] : [],
+      seats: rnd() < 0.7 ? [{ fn: myFn, industry: rnd() < 0.5 ? industry : "Other", size, revenue: null }] : [],
+    };
+    const connected = `${2018 + Math.floor(rnd() * 6)}-0${1 + Math.floor(rnd() * 9)}-15`;
+    const wt: WarmTie = { connected, first: null, last: rnd() < 0.3 ? { date: "2025-05-02", how: "email" } : null, then: rnd() < 0.5 ? { at: connected, me: "Brightwater", them: rnd() < 0.5 ? "Brightwater" : "Copperleaf" } : null, record: true };
+    const ties: (StoryTie | null)[] = [null, { kind: "known", lines: historyLines(wt, NOW), via: "Riley is in your LinkedIn connections" }, { kind: "mutual", name: "Sam Ortiz" }, { kind: "introMade", name: "Sam Ortiz" }];
+    const i: StoryIn = { company: co, me: { ...me(proofW), fn: myFn, as: `a fractional ${myFn} leader` }, to: { name: "Riley Chen", title: "CEO" }, tie: pick(ties), mode: pick(["talk", "talk", "intro"] as const), nowMs: NOW };
+    const texts: string[] = [];
+    const r = storyNote(i);
+    if (r.ok) for (const x of r.stories) texts.push(`${x.subject}\n${allText(x.lines)}`);
+    const f = followUpStory(i, { day: `${ym(2)}-01` });
+    if (f.ok) texts.push(`${f.subject}\n${allText(f.lines)}`);
+    const pubYears = new Set(pubT.map((t) => dayWords(t.day, NOW) ?? "").join(" ").match(/\b20\d\d\b/g) ?? []);
+    const connWords = [dayWords(connected, NOW), connected.slice(0, 4)].filter((x): x is string => !!x);
+    for (const t of texts) {
+      notes++;
+      if (priv.length && !pubT.length) privOnly++;
+      const bad: string[] = [];
+      if (/\d+\s*(?:to \d+\s*)?hours?\b/i.test(t)) bad.push("hours");
+      if (/\$\d|\/hour|per hour|an hour\b/i.test(t) || rates.some((x) => t.includes(x))) bad.push("rate");
+      if (holders.some((h) => t.includes(h))) bad.push("holder");
+      if (/brought in|your (last |current )?fractional [A-Za-z ]+ seat|wrap(s|ping)? up|seat (ends|is ending)|a year in/i.test(t)) bad.push("a seat as theirs");
+      if (priv.length && !pubT.length && MONTH.test(t)) bad.push("a month");
+      for (const y of t.match(/\b20\d\d\b/g) ?? []) if (!pubYears.has(y)) bad.push(`year ${y}`);
+      for (const x of priv) if (x.fn && x.fn !== myFn && !pubT.some((p) => p.fn === x.fn) && new RegExp(`\\b${x.fn}\\b`).test(t)) bad.push(`their ${x.fn} hire`);
+      if (/connected on|since we connected/i.test(t) || connWords.some((c) => t.includes(c))) bad.push("connection date");
+      if (priv.some((x) => x.kind === "role") && !pubT.some((x) => x.kind === "role") && /\brole\b/i.test(t)) bad.push("a member's role");
+      check(`fuzz world ${w}: nothing only the exchange knows`, bad.length === 0, { bad, t });
+    }
+    if (r.ok && priv.length) check(`fuzz world ${w}: private facts stay in the member's panel`, priv.every((x) => r.facts.some((ff) => ff.id === x.id)), r.facts);
+    if (!r.ok && !co.triggers.length) check(`fuzz world ${w}: no trigger at all is gated`, r.gate.title === GATE_TITLE);
+  }
+  check("fuzz: enough notes drafted to mean something", notes > 300, notes);
+  check("fuzz: many come from worlds where every reason to write is private", privOnly > 100, privOnly);
 }
 
 /* ---------- the app's drafter ---------- */

@@ -427,7 +427,17 @@ export function NoteSheet({
           {/* What the draft rests on, each with where it is on file (QA audit FUNC-1, lib/outreachStory.ts): nothing else is stated. */}
           {claims.length > 0 && (
             <p className="mn-now" data-note-sources>
-              <b>What this note rests on.</b> {claims.map((x) => `${x.from}: ${x.says}`).join(" · ")}
+              {claims.some((x) => !x.private) && (
+                <>
+                  <b>What this note rests on.</b> {claims.filter((x) => !x.private).map((x) => `${x.from}: ${x.says}`).join(" · ")}
+                </>
+              )}
+              {/* A fellow member's facts (lib/outreachStory.ts isPrivate): they chose the timing, the note never states them. */}
+              {claims.some((x) => x.private) && (
+                <span className={claims.some((x) => !x.private) ? "mn-priv" : undefined} data-note-private>
+                  <b>Shown to you only. The note never mentions these.</b> {claims.filter((x) => x.private).map((x) => `${x.from}: ${x.says}`).join(" · ")}
+                </span>
+              )}
             </p>
           )}
           {variants.length > 1 && (

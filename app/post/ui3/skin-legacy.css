@@ -614,7 +614,7 @@ html[data-skin="merlin"] .ms2-note-box { background: #ecefed; }
 html[data-skin="merlin"] .ms2-status { background: #f5f7f6; }
 
 /* app/post/movenote.css */
-html[data-skin="merlin"] .mn-angle.on { border-color: var(--pine); }
+html[data-skin="merlin"] .mn-angle.on { background: var(--m-quiet, #ecefed); color: var(--ink); }
 
 /* app/post/nav.css */
 html[data-skin="merlin"] .tp-nav-i.on { background: var(--pine-8); color: var(--pine); }
