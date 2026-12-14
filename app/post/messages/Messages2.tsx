@@ -1243,7 +1243,7 @@ function Composer({
         className="ms2-input"
         rows={rows}
         value={text}
-        placeholder={to ? `Write to ${to}, or let Merlin draft it` : "Pick who to write to, or let Merlin draft it"}
+        placeholder={to ? `Write to ${to === "Your pod" ? "your pod" : to}, or let Merlin draft it` : "Pick who to write to, or let Merlin draft it"}
         maxLength={MAX}
         onChange={(e) => {
           put(e.target.value, d?.merlin ?? null, false);
