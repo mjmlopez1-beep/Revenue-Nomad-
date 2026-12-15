@@ -6,6 +6,8 @@
  *    key set; off, nothing runs and nothing is sent.
  *  - Decision makers first, company by company in the order store.ts gives, then fractionals at
  *    their own firm's domain, then fractionals with no firm website by their public profile link.
+ *  - Fractionals only (mode "fractionals"): no decision makers; the profile-link path first (the
+ *    cheapest), then the firm-site path, until `target` fractional emails are found or the cap is hit.
  *  - Before every call the cap is checked at that call's listed price (LOOKUP_PRICE by name and
  *    domain, PROFILE_PRICE by profile link), so the run never spends past it. What each call spent
  *    is recorded.
@@ -56,9 +58,9 @@ const spent = (r: StarterRun) => r.by.dm.credits + r.by.fr.credits + (r.by.fp?.c
 async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
   // A run recorded before the profile path carries on without it.
   run.by.fp ??= emptyCounts();
-  run.profileLimit ??= 0;
   run.profilesDone ??= [];
   const profilesDone = run.profilesDone;
+  const profileLimit = (run.profileLimit ??= 0);
   const env = o.env ?? process.env;
   const now = o.now ?? (() => new Date().toISOString());
   const log = o.log ?? ((l: string) => console.log(l));
@@ -102,7 +104,7 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
       errorsInARow = 0;
       if (out.s === "miss") pending.push({ t, s: "miss", credits: out.credits });
       else {
-        const ok = t.g === "fp" ? acceptProfileEmail(out.email, t.clients ?? [], out.verified) : acceptEmail(out.email, t.domain, out.verified);
+        const ok = t.g === "fp" ? acceptProfileEmail(out.email, t.clients ?? [], out.verified) : acceptEmail(out.email, t.domain, out.verified, { freeMail: t.g === "fr" });
         if (ok.ok) {
           c.found++;
           pending.push({ t, s: "hit", credits: out.credits, email: ok.email });
@@ -113,6 +115,7 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
       }
     }
     await save();
+    if (run.target !== undefined && run.by.fr.found + run.by.fp.found >= run.target) return stop("target"), false;
     if (o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
     return true;
   };
@@ -139,29 +142,41 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
       // Save before the next batch is chosen: the ledger is what keeps a person from being chosen twice.
       await save(true);
     }
-    // Then fractionals.
-    while (!run.endedAt && run.fractionalsDone.length < run.fractionalLimit) {
-      const batch = await frTargets({ skip: run.fractionalsDone, limit: Math.min(25, run.fractionalLimit - run.fractionalsDone.length) });
-      if (!batch.length) break;
-      for (const t of batch) {
-        if (!(await ask(t))) break;
-        run.by.fr.companies++;
-        run.fractionalsDone.push(t.key);
-        if (run.fractionalsDone.length >= run.fractionalLimit) break;
+    const byFirmSite = async () => {
+      while (!run.endedAt && run.fractionalsDone.length < run.fractionalLimit) {
+        const batch = await frTargets({ skip: run.fractionalsDone, limit: Math.min(25, run.fractionalLimit - run.fractionalsDone.length) });
+        if (!batch.length) break;
+        for (const t of batch) {
+          const going = await ask(t);
+          if (!going && run.stopped !== "target") break;
+          run.by.fr.companies++;
+          run.fractionalsDone.push(t.key);
+          if (!going || run.fractionalsDone.length >= run.fractionalLimit) break;
+        }
+        await save(true);
       }
-      await save(true);
-    }
-    // Then fractionals with no firm website, by their public profile link.
-    while (!run.endedAt && profilesDone.length < run.profileLimit) {
-      const batch = await fpTargets({ skip: profilesDone, limit: Math.min(25, run.profileLimit - profilesDone.length) });
-      if (!batch.length) break;
-      for (const t of batch) {
-        if (!(await ask(t))) break;
-        run.by.fp.companies++;
-        profilesDone.push(t.key);
-        if (profilesDone.length >= run.profileLimit) break;
+    };
+    const byProfile = async () => {
+      while (!run.endedAt && profilesDone.length < profileLimit) {
+        const batch = await fpTargets({ skip: profilesDone, limit: Math.min(25, profileLimit - profilesDone.length) });
+        if (!batch.length) break;
+        for (const t of batch) {
+          const going = await ask(t);
+          if (!going && run.stopped !== "target") break;
+          run.by.fp.companies++;
+          profilesDone.push(t.key);
+          if (!going || profilesDone.length >= profileLimit) break;
+        }
+        await save(true);
       }
-      await save(true);
+    };
+    // Then fractionals: at their firm's domain, then by profile link. Fractionals only: by profile link first (the cheapest).
+    if (run.mode === "fractionals") {
+      await byProfile();
+      await byFirmSite();
+    } else {
+      await byFirmSite();
+      await byProfile();
     }
     if (!run.endedAt) stop("done");
     await save(true);

@@ -29,8 +29,9 @@ import { nameKey } from "../personName";
 import { siteKey } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
 import type { Icp } from "../tableTypes";
+import { ownInvitesOnly } from "../ownsites/types";
 import {
-  FULL_MAX, PER_COMPANY, PILOT, STARTER_BY, STARTER_GROUPS, emptyCounts, emptyStarter, isFreeMail, pickDecisionMakers, profileLink, starterPersonId,
+  FRACTIONAL_TARGET, FULL_MAX, PER_COMPANY, PILOT, STARTER_BY, STARTER_GROUPS, emptyCounts, emptyStarter, isFreeMail, pickDecisionMakers, profileLink, starterPersonId,
   type StarterAttempt, type StarterGroup, type StarterMode, type StarterRun, type StarterState,
 } from "./types";
 
@@ -63,6 +64,18 @@ export interface Target {
 export interface CompanyTargets {
   companyId: string;
   people: Target[];
+}
+
+/** How a seat ranks for asking: current 2, ended within the last 12 months 1, else 0 ("current and recently ended seats first"). */
+export function seatRank(e: Parameters<typeof T.valueOf>[0], s: State, nowMs = Date.now()): number {
+  const st = T.valueOf(e, s, "status");
+  if (st?.status === "live" && st.value === "Active") return 2;
+  const end = T.live(e, s, "end");
+  if (end && /^ongoing$/i.test(end.trim())) return st?.status === "live" && /^(Ended|Closed)$/.test(st.value) ? 0 : 2;
+  const m = /^(\d{4})-(\d{2})/.exec(end ?? "");
+  if (!m) return 0;
+  const ended = Date.UTC(Number(m[1]), Number(m[2]) - 1, 28);
+  return nowMs - ended <= 365 * 86_400_000 ? 1 : 0;
 }
 
 /** A domain of the company's own: a host, never a profile or a job board page, never free mail. */
@@ -222,8 +235,7 @@ export async function frTargets(o: { skip?: Iterable<string>; limit?: number } =
       if (!name || name.split(/\s+/).length < 2 || priv.has(nameKey(name))) continue;
       const geo = T.geoOf(g.companies.get(e.companyId), s);
       if (neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, name) })) continue;
-      const st = T.valueOf(e, s, "status");
-      const now = st?.status === "live" && st.value === "Active" ? 1 : 0;
+      const now = seatRank(e, s);
       if (!pick || now > pick.now) pick = { seatId, companyId: e.companyId, name, now };
     }
     if (!pick) continue;
@@ -320,8 +332,7 @@ export async function fpTargets(o: { skip?: Iterable<string>; limit?: number } =
       if (!name || name.split(/\s+/).length < 2 || priv.has(nameKey(name))) continue;
       const geo = T.geoOf(g.companies.get(e.companyId), s);
       if (neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, name) })) continue;
-      const st = T.valueOf(e, s, "status");
-      const now = st?.status === "live" && st.value === "Active" ? 1 : 0;
+      const now = seatRank(e, s);
       named.push({ seatId, companyId: e.companyId, name, now });
       if (!pick || now > pick.now) pick = { seatId, companyId: e.companyId, name, now };
     }
@@ -400,16 +411,22 @@ export function saveOutcomes(outs: Outcome[], run: StarterRun | null, nowIso?: s
 }
 
 /** Parse an admin's start request: a pilot (fixed sizes) or a full run with a chosen cap. Null with the words why. */
-export type StartParams = { mode: StarterMode; maxCredits: number; companies: number; fractionals: number; profiles: number };
-export function parseStart(raw: { mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown }): StartParams | { error: string } {
+export type StartParams = { mode: StarterMode; maxCredits: number; companies: number; fractionals: number; profiles: number; target?: number };
+export function parseStart(raw: { mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown; target?: unknown }): StartParams | { error: string } {
   if (raw.mode === "pilot") return { mode: "pilot", maxCredits: PILOT.maxCredits, companies: PILOT.companies, fractionals: PILOT.fractionals, profiles: PILOT.profiles };
-  if (raw.mode !== "full") return { error: "Pick Pilot or Full run." };
+  if (raw.mode !== "full" && raw.mode !== "fractionals") return { error: "Pick Pilot, Full run or Fractionals only." };
   const int = (x: unknown, max: number) => {
     const n = typeof x === "number" ? x : Number.parseInt(String(x ?? ""), 10);
     return Number.isInteger(n) && n > 0 ? Math.min(n, max) : null;
   };
   const maxCredits = int(raw.maxCredits, FULL_MAX.maxCredits);
   if (!maxCredits) return { error: "Set a credit cap: a whole number above 0." };
+  if (raw.mode === "fractionals") {
+    // Fractionals only: no decision makers; everyone eligible on both paths, until the target is found or the cap is hit.
+    const target = int(raw.target ?? FRACTIONAL_TARGET, FULL_MAX.fractionals + FULL_MAX.profiles);
+    if (!target) return { error: "Set how many emails to find: a whole number above 0." };
+    return { mode: "fractionals", maxCredits, companies: 0, fractionals: FULL_MAX.fractionals, profiles: FULL_MAX.profiles, target };
+  }
   const companies = int(raw.companies ?? FULL_MAX.companies, FULL_MAX.companies);
   const fractionals = int(raw.fractionals ?? FULL_MAX.fractionals, FULL_MAX.fractionals);
   const profiles = int(raw.profiles ?? FULL_MAX.profiles, FULL_MAX.profiles);
@@ -418,7 +435,7 @@ export function parseStart(raw: { mode?: unknown; maxCredits?: unknown; companie
 }
 
 /** A new run's record. */
-export function newRun(p: { mode: StarterMode; maxCredits: number; companies: number; fractionals: number; profiles?: number }, nowIso: string): StarterRun {
+export function newRun(p: { mode: StarterMode; maxCredits: number; companies: number; fractionals: number; profiles?: number; target?: number }, nowIso: string): StarterRun {
   return {
     id: randomBytes(6).toString("base64url"),
     mode: p.mode,
@@ -432,6 +449,7 @@ export function newRun(p: { mode: StarterMode; maxCredits: number; companies: nu
     companiesDone: [],
     fractionalsDone: [],
     profilesDone: [],
+    ...(p.mode === "fractionals" ? { target: p.target ?? FRACTIONAL_TARGET } : {}),
   };
 }
 
@@ -457,6 +475,11 @@ export interface StarterStatus {
   ledger: Record<StarterGroup, Record<StarterAttempt["s"], number>>;
   /** Emails from the starter set on file now (still by the starter set: a member's correction replaces one). */
   onFile: Record<StarterGroup, number>;
+  /**
+   * Fractional emails on file in total, for the owner's goal (FRACTIONAL_TARGET): the starter set's
+   * (both paths) and the ones read from their own firm's website (lib/ownsites). Counts only.
+   */
+  fractionalEmails: { starter: number; ownSites: number; total: number; goal: number };
 }
 
 /** Counts for the admin's card. Never a name, an email or a domain; company ids stay inside the run's record for resuming, and are left out here. */
@@ -473,6 +496,8 @@ export async function starterStatus(o: { enabled: boolean; keySet: boolean; runn
     fr: seatsOnFile.filter((id) => !bySeat.has(id)).length,
     fp: seatsOnFile.filter((id) => bySeat.has(id)).length,
   };
+  const ownSites = Object.values(s.ownEmails ?? {}).filter((e) => !!e?.email && !e.pending && !e.prospect && !ownInvitesOnly(e)).length;
+  const fractionalEmails = { starter: onFile.fr + onFile.fp, ownSites, total: onFile.fr + onFile.fp + ownSites, goal: FRACTIONAL_TARGET };
   const strip = (r: StarterRun | null) => (r ? { ...r, by: { dm: r.by.dm ?? emptyCounts(), fr: r.by.fr ?? emptyCounts(), fp: r.by.fp ?? emptyCounts() }, companiesDone: [], fractionalsDone: [], profilesDone: [] } : null);
-  return { ...o, current: strip(job.current), last: strip(job.last), ledger, onFile };
+  return { ...o, current: strip(job.current), last: strip(job.last), ledger, onFile, fractionalEmails };
 }

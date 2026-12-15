@@ -9,7 +9,8 @@
  *  - the Clay rules (lib/clay/rules.ts neverWhy): never California, the United States only, never
  *    someone who used Remove my name; never a member who keeps out of view;
  *  - acceptEmail: verified, on the company's own domain or a subdomain (decision makers) or the
- *    fractional's own firm's (fractionals), never free mail or a role mailbox;
+ *    fractional's own firm's (fractionals), never a role mailbox; never free mail for a decision
+ *    maker, while a fractional's verified personal address is kept (owner, Dec 15, 2026);
  *  - nobody with an email on file, and nothing is ever overwritten;
  *  - a fractional only where their record can be shown: a seat holder (by person key) whose name
  *    from public profiles stands at a United States company and whose own firm's website is known.
@@ -254,7 +255,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
         skip("no own firm website");
         continue;
       }
-      const ok = acceptEmail(r.email, domain, r.verified === true);
+      const ok = acceptEmail(r.email, domain, r.verified === true, { freeMail: true });
       if (!ok.ok) {
         skip(ok.why);
         continue;

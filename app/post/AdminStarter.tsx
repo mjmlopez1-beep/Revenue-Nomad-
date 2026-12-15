@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { StarterStatus } from "@/lib/starter/store";
 import type { ImportResult } from "@/lib/starter/import";
-import { GROUP_WORDS, PILOT, STARTER_GROUPS, runWords } from "@/lib/starter/types";
+import { FRACTIONAL_TARGET, GROUP_WORDS, PILOT, STARTER_GROUPS, runWords } from "@/lib/starter/types";
 
 const API = "/api/admin/starter";
 const n0 = (n: number) => n.toLocaleString("en-US");
@@ -44,6 +44,8 @@ export function StarterEmails() {
   const [companies, setCompanies] = useState("1000");
   const [fractionals, setFractionals] = useState("1000");
   const [profiles, setProfiles] = useState("1000");
+  const [target, setTarget] = useState(String(FRACTIONAL_TARGET));
+  const [frCap, setFrCap] = useState("5000");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [imported, setImported] = useState<string | null>(null);
@@ -134,6 +136,26 @@ export function StarterEmails() {
           Start full run
         </button>
       </form>
+      <form
+        className="tp-tm-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void start({ mode: "fractionals", maxCredits: Number(frCap), target: Number(target) });
+        }}
+        data-starter-fractionals
+      >
+        <label className="tp-tm-field">
+          <span className="tp-small">Fractional emails to find</span>
+          <input className="input" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ""))} />
+        </label>
+        <label className="tp-tm-field">
+          <span className="tp-small">Credit cap</span>
+          <input className="input" inputMode="numeric" value={frCap} onChange={(e) => setFrCap(e.target.value.replace(/\D/g, ""))} />
+        </label>
+        <button type="submit" className="btn btn-sm" disabled={busy || !!off || live || !Number(frCap) || !Number(target)}>
+          Find fractionals only
+        </button>
+      </form>
       <div className="tp-tm-form">
         <label className="tp-tm-field">
           <span className="tp-small">Import a results file (JSON, up to 5 MB)</span>
@@ -158,6 +180,12 @@ export function StarterEmails() {
       {note && (
         <p className="tp-small muted" role="status">
           {note}
+        </p>
+      )}
+      {st?.fractionalEmails && (
+        <p className="tp-small" data-starter-fractional-total>
+          Fractional emails on file: {n0(st.fractionalEmails.total)} of {n0(st.fractionalEmails.goal)} ({n0(st.fractionalEmails.starter)} from the starter set,{" "}
+          {n0(st.fractionalEmails.ownSites)} from their own websites).
         </p>
       )}
       {run && (
