@@ -41,11 +41,17 @@ import {
   STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TARGETS_PAGE,
   archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard,
   newPod, pathLabel, podNameOf, podReachOn, podsOf, podsOn, roomLeft, shareCopy, shareOf,
-  isRateUnit, RATE_MAX, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSource, type StepStatus, type StoredPod,
+  isRateUnit, RATE_MAX, LINK_DAYS, NO_LINK, currentLink, expiredLine, invitedNow, keepLinks, linkCheck, linkExp, linkOff, logPush, removeFromPod,
+  type PodLogEntry, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSource, type StepStatus, type StoredPod,
 } from "./core";
 
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const GONE = "That pod isn't there anymore.";
+/**
+ * Not a member of that pod (never was, left, or was removed), or a link that doesn't let them in: app/api/pods answers
+ * 403. The same words whether the pod exists or not.
+ */
+export class PodDenied extends ActionError {}
 const DAY = 86_400_000;
 const newId = (p: string) => `${p}${randomBytes(9).toString("base64url")}`;
 type Graph = ReturnType<typeof T.graph>;
@@ -182,7 +188,7 @@ async function ctxOf(token: string | null): Promise<Ctx> {
 const podById = (s: State, id: unknown) => (s.pods?.list ?? []).find((p) => p.id === String(id ?? ""));
 function myPod(x: Ctx, id: unknown): StoredPod {
   const p = podById(x.s, id);
-  if (!p || !isMember(p, x.me.id)) throw new ActionError(GONE);
+  if (!p || !isMember(p, x.me.id)) throw new PodDenied(GONE);
   return p;
 }
 
@@ -295,7 +301,12 @@ export interface PodPageView {
   size: number;
   max: number;
   room: number;
+  /** The invite link's secret, for the leader only, while it works ("" for everyone else, and while it is off). */
   link: string;
+  /** When the leader's link stops working, or null when there is none on. */
+  linkUntil: string | null;
+  /** Who joined, left, was removed or invited, and the links made and turned off, newest first. The leader's only: [] for anyone else. */
+  log: { at: string; text: string }[];
   myShare: boolean | null;
   reach: boolean;
   /** Changes whenever the stored pod does: a poll that sends it back gets { same: true } while nothing changed. */
@@ -497,7 +508,7 @@ export async function podsList(token: string | null) {
   const st = x.s.pods;
   const mine = podsOf(st, x.me.id);
   const icp = T.idealFor(x.seed, x.s, x.me.id).icp;
-  const invites = (st?.list ?? []).filter((p) => p.invites.some((i) => i.to === x.me.id) && !isMember(p, x.me.id));
+  const invites = (st?.list ?? []).filter((p) => invitedNow(p, x.me.id) && !isMember(p, x.me.id));
   return {
     max: POD_MAX,
     perMember: PODS_PER_MEMBER,
@@ -515,8 +526,12 @@ export async function podsList(token: string | null) {
 export async function joinPreview(token: string | null, id: unknown, link: unknown) {
   const x = await ctxOf(token);
   const p = podById(x.s, id);
-  const invited = p?.invites.some((i) => i.to === x.me.id);
-  if (!p || (!invited && (!link || String(link) !== p.link))) throw new ActionError("That invite link doesn't work anymore. Ask for a new one.");
+  if (!p) throw new PodDenied(NO_LINK);
+  if (!isMember(p, x.me.id) && !invitedNow(p, x.me.id)) {
+    const c = linkCheck(p, link, x.nowMs, x.me.id);
+    if (c === "unknown") throw new PodDenied(NO_LINK);
+    if (c === "expired") throw new PodDenied(expiredLine(firstOf(x, p.leader)));
+  }
   return { id: p.id, name: p.name, leader: firstOf(x, p.leader), size: p.members.length, max: POD_MAX, already: isMember(p, x.me.id), reach: podReachOn() };
 }
 
@@ -551,6 +566,29 @@ function talkText(x: Ctx, p: StoredPod, m: PodTalkMessage): string {
   // A notice whose pitch is gone: its company can't be checked for this reader, so it is described no further.
   if (m.pitch || /^I started a pod proposal for /.test(m.text)) return "I started a pod proposal. Please review.";
   return m.text;
+}
+
+/** One line of the leader's membership log, the member named. */
+function logText(x: Ctx, e: PodLogEntry): string {
+  const by = firstOf(x, e.by);
+  const who = e.who ? (e.who === x.me.id ? "you" : firstOf(x, e.who)) : "";
+  const Who = e.who ? firstOf(x, e.who) : "";
+  switch (e.kind) {
+    case "joined":
+      return e.via === "link" ? `${Who} joined with the link` : `${Who} joined`;
+    case "left":
+      return `${Who} left`;
+    case "removed":
+      return `${by} removed ${who}`;
+    case "invited":
+      return `${by} invited ${who}`;
+    case "uninvited":
+      return `${by} took back the invite to ${who}`;
+    case "linkMade":
+      return `${by} made a new invite link`;
+    case "linkOff":
+      return e.who ? `The invite link ${Who} used is off` : `${by} turned off the invite link`;
+  }
 }
 
 /** Changes with every change to the stored pod (and the names setting). */
@@ -678,7 +716,9 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     size: p.members.length,
     max: POD_MAX,
     room: roomLeft(p),
-    link: p.link,
+    link: p.leader === x.me.id ? currentLink(p, x.nowMs)?.key ?? "" : "",
+    linkUntil: p.leader === x.me.id ? currentLink(p, x.nowMs)?.exp ?? null : null,
+    log: p.leader === x.me.id ? (p.log ?? []).slice(-50).reverse().map((e) => ({ at: e.at, text: logText(x, e) })) : [],
     myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null,
     reach,
     stamp: stampOf(p),
@@ -1001,7 +1041,9 @@ export type PodOp =
   | { op: "rate"; pod: unknown; pitch: unknown; amount: unknown; unit?: unknown }
   | { op: "shareDeal"; pod: unknown; company: unknown }
   | { op: "talk"; pod: unknown; text: unknown }
-  | { op: "read"; pod: unknown };
+  | { op: "read"; pod: unknown }
+  | { op: "newLink"; pod: unknown }
+  | { op: "linkOff"; pod: unknown };
 
 const store = (s: State): PodStore => (s.pods ??= { list: [], share: {} });
 
@@ -1037,7 +1079,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
     const first = (id: string) => T.firstName(T.memberNameById(seed, s, id, me.id));
     const mine = (id: unknown) => {
       const p = st.list.find((x) => x.id === String(id ?? ""));
-      if (!p || !isMember(p, me.id)) throw new ActionError(GONE);
+      if (!p || !isMember(p, me.id)) throw new PodDenied(GONE);
       return p;
     };
     const lead = (p: StoredPod) => {
@@ -1079,32 +1121,47 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (p.invites.some((i) => i.to === m.id)) return { message: `${first(m.id)} is invited already.`, pod: p.id };
         if (roomLeft(p) <= 0) throw new ActionError(POD_FULL);
         p.invites.push({ to: m.id, by: me.id, at: now });
+        logPush(p, { kind: "invited", who: m.id, by: me.id, at: now });
         p.version++;
         return { message: `Invite sent to ${first(m.id)}.`, pod: p.id };
       }
       case "uninvite": {
         const p = mine(a.pod);
         lead(p);
+        for (const i of p.invites.filter((i) => T.pubId(i.to) === String(a.member ?? ""))) logPush(p, { kind: "uninvited", who: i.to, by: me.id, at: now });
         p.invites = p.invites.filter((i) => T.pubId(i.to) !== String(a.member ?? ""));
         p.version++;
         return { message: "Invite taken back.", pod: p.id };
       }
       case "join": {
         const p = st.list.find((x) => x.id === String(a.pod ?? ""));
-        const invited = p?.invites.some((i) => i.to === me.id);
-        if (!p || (!invited && (!a.link || String(a.link) !== p.link))) throw new ActionError("That invite link doesn't work anymore. Ask for a new one.");
+        if (!p) throw new PodDenied(NO_LINK);
         if (isMember(p, me.id)) return { message: "You're in this pod already.", pod: p.id };
+        // A member's own invite lets them in. Else a link that works, and never for a member the leader removed.
+        const invited = invitedNow(p, me.id);
+        if (!invited) {
+          const c = linkCheck(p, a.link, nowMs, me.id);
+          if (c === "unknown") throw new PodDenied(NO_LINK);
+          if (c === "expired") throw new PodDenied(expiredLine(first(p.leader)));
+        }
         if (podsOf(st, me.id).length >= PODS_PER_MEMBER) throw new ActionError(PODS_FULL);
         p.invites = p.invites.filter((i) => i.to !== me.id);
         if (p.members.length + p.invites.length >= POD_MAX) throw new ActionError(POD_FULL);
         p.members.push({ id: me.id, at: now, share: a.share === true ? true : a.share === false ? false : null });
         p.events.push({ kind: "joined", who: me.id, at: now });
+        if (invited) {
+          if (p.removed) delete p.removed[me.id];
+        } else {
+          const l = keepLinks(p).find((x) => x.key === String(a.link));
+          if (l && !l.used.includes(me.id)) l.used.push(me.id);
+        }
+        logPush(p, { kind: "joined", who: me.id, by: me.id, at: now, via: invited ? "invite" : "link" });
         p.version++;
         return { message: `You joined ${p.name}.`, pod: p.id };
       }
       case "decline": {
         const p = st.list.find((x) => x.id === String(a.pod ?? ""));
-        if (p) {
+        if (p?.invites.some((i) => i.to === me.id)) {
           p.invites = p.invites.filter((i) => i.to !== me.id);
           p.version++;
         }
@@ -1113,6 +1170,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
       case "leave": {
         const p = mine(a.pod);
         leavePod(p, me.id, now);
+        logPush(p, { kind: "left", who: me.id, by: me.id, at: now });
         st.list = st.list.filter((x) => x.members.length > 0);
         return { message: `You left ${p.name}.` };
       }
@@ -1121,8 +1179,33 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         lead(p);
         const id = memberOfPub(p, a.member);
         if (!id || id === me.id) throw new ActionError("That pod-mate isn't in this pod.");
-        leavePod(p, id, now);
+        removeFromPod(p, id, me.id, now);
         return { message: `${first(id)} is out of the pod. Their contacts no longer show.`, pod: p.id };
+      }
+      case "newLink": {
+        const p = mine(a.pod);
+        lead(p);
+        keepLinks(p);
+        const was = currentLink(p, nowMs);
+        if (was) linkOff(p, was, now);
+        const key = randomBytes(12).toString("base64url");
+        keepLinks(p).push({ key, by: me.id, at: now, exp: linkExp(now), used: [] });
+        if (p.links!.length > 50) p.links = p.links!.slice(-50);
+        p.link = key;
+        logPush(p, { kind: "linkMade", who: "", by: me.id, at: now });
+        p.version++;
+        return { message: `New link made. It works for ${LINK_DAYS} days.`, pod: p.id };
+      }
+      case "linkOff": {
+        const p = mine(a.pod);
+        lead(p);
+        keepLinks(p);
+        const was = currentLink(p, nowMs);
+        if (!was) return { message: "The invite link is off.", pod: p.id };
+        linkOff(p, was, now);
+        logPush(p, { kind: "linkOff", who: "", by: me.id, at: now });
+        p.version++;
+        return { message: "The invite link is off. Old copies no longer work.", pod: p.id };
       }
       case "rename": {
         const p = mine(a.pod);

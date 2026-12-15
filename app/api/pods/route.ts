@@ -9,7 +9,9 @@
  * GET ?mate=<pubId>&pod=<id>  { mate }: that pod-mate's companies and seats that fit you
  * GET ?share=1                { share }: What you share
  * GET ?find=<text>&pod=<id>   { members }: invite by name
- * GET ?join=<id>&link=<key>   { join }: the Join screen
+ * GET ?join=<id>&link=<key>   { join }: the Join screen. A link past its 14 days, turned off, or opened by a member
+ *                             the leader removed answers 403 "This invite has expired. Ask <leader> for a new one."
+ * Any read or change of a pod the member isn't in (never was, left, or was removed) answers 403.
  * POST { op, ... }            a change, each by the member's own tap (lib/pods/index.ts PodOp)
  *
  * Never an email or a phone, from any of these.
@@ -20,7 +22,7 @@ import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { podsOn } from "@/lib/pods/core";
-import { joinPreview, mateView, memberSearch, podAct, podPoll, podsList, reachView, shareView, type PodOp } from "@/lib/pods";
+import { PodDenied, joinPreview, mateView, memberSearch, podAct, podPoll, podsList, reachView, shareView, type PodOp } from "@/lib/pods";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -28,9 +30,11 @@ const noStore = { "cache-control": "no-store" };
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
 const ok = (v: unknown) => NextResponse.json(v, { headers: noStore });
-const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "source", "hide", "ask", "answer", "need", "card", "move", "archive", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "rate", "shareDeal", "talk", "read"]);
+const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "source", "hide", "ask", "answer", "need", "card", "move", "archive", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "rate", "shareDeal", "talk", "read", "newLink", "linkOff"]);
 
 const caught = (e: unknown) => {
+  // Not in that pod (never, left or removed), or a link that doesn't let them in: 403, the same words whether the pod exists or not.
+  if (e instanceof PodDenied) return fail(e.message, 403);
   if (e instanceof ActionError) return fail(e.message, /signed out/i.test(e.message) ? 401 : 400);
   throw e;
 };

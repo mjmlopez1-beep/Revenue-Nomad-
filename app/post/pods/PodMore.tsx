@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { HowThis } from "../HowThis";
-import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, ONLY_YOU_RATE, PREVIEW_OFF, RATE_UNITS, STEP_SAY, count, plural, shareCopy, type BoardColumn, type RateUnit, type StepStatus } from "@/lib/pods/core";
+import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, LINK_DAYS, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, ONLY_YOU_RATE, PREVIEW_OFF, RATE_UNITS, STEP_SAY, count, plural, shareCopy, type BoardColumn, type RateUnit, type StepStatus } from "@/lib/pods/core";
 import { findMembers, getMate, getReach, getShare, type CardView, type FoundMember, type MateNetwork, type PodPageView, type ReachResult, type ShareViewData, type TargetView } from "./api";
 import { Back, Failed, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
 import { FAILED_LOAD, FAILED_SEARCH, latestOnly, type Loaded } from "./live";
@@ -69,13 +69,29 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
               ))}
             </ul>
           </section>
-          <section className="pd-card">
-            <Tag>Or share a link</Tag>
-            <h2 className="pd-h2">Anyone with the link can ask to join</h2>
-            <div className="pd-acts">
-              <button type="button" className="pd-btn ghost" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? "Link copied" : "Copy the link"}</button>
-            </div>
-          </section>
+          {pod.isLeader ? (
+            <section className="pd-card">
+              <Tag>Or share a link</Tag>
+              {pod.link ? (
+                <>
+                  <h2 className="pd-h2">{`Your link works until ${dayWords(pod.linkUntil)}`}</h2>
+                  <div className="pd-acts">
+                    <button type="button" className="pd-btn ghost" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? "Link copied" : "Copy the link"}</button>
+                    <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "linkOff", pod: pod.id }, () => setCopied(false))}>Turn off link</button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h2 className="pd-h2">Your invite link is off</h2>
+                  <div className="pd-acts">
+                    <button type="button" className="pd-btn primary" onClick={() => void run({ op: "newLink", pod: pod.id }, () => setCopied(false))}>Make a new link</button>
+                  </div>
+                </>
+              )}
+              <HowThis>{`A link works for ${LINK_DAYS} days. Anyone with it can join while there is room. A member you removed can't use any link. Invite them by name to let them back.`}</HowThis>
+            </section>
+          ) : null}
+          {pod.isLeader ? <PodLog pod={pod} /> : null}
         </div>
         <aside className="pd-side">
           <section className="pd-card">
@@ -106,6 +122,38 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
         </aside>
       </div>
     </div>
+  );
+}
+
+/** "Dec 29": a date in words, for the link's last day. */
+const dayWords = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
+
+/** Pod activity: who joined, left, was removed or invited, and the links. The leader's only (the server sends it to nobody else). */
+function PodLog({ pod }: { pod: PodPageView }) {
+  const [all, setAll] = useState(false);
+  const rows = all ? pod.log : pod.log.slice(0, 5);
+  return (
+    <section className="pd-card">
+      <Tag tone="dark">Only you see this</Tag>
+      <h2 className="pd-h2">Pod activity</h2>
+      {pod.log.length ? (
+        <ul className="pd-list pd-log">
+          {rows.map((e, i) => (
+            <li key={`${e.at}-${i}`}>
+              <span className="pd-grow">{e.text}</span>
+              <time className="pd-muted" dateTime={e.at}>{dayWords(e.at)}</time>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="pd-line">Nothing yet.</p>
+      )}
+      {pod.log.length > 5 ? (
+        <div className="pd-acts">
+          <button type="button" className="pd-btn ghost sm" aria-expanded={all} onClick={() => setAll((x) => !x)}>{all ? "Show less" : `Show all ${pod.log.length}`}</button>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
