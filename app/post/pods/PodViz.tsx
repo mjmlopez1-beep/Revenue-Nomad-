@@ -7,6 +7,7 @@
 import { Avatar } from "../../ui/Avatar";
 import { CLOSEST_COLUMNS, bend, curve, strokeFor, type PodLevel } from "@/lib/pods/core";
 import type { MateView, PodPageView, TargetView } from "./api";
+import { Logo } from "./parts";
 
 export const LEVEL_SAY: Record<PodLevel, string> = { inside: "Inside now", worked: "Worked there", knows: "Knows someone inside", two: "2 steps away", none: "No path yet" };
 const LINE: Record<PodLevel, string> = { inside: "#183329", worked: "#3f6b5a", knows: "#e9a92c", two: "#8a5f0e", none: "#c9d0cc" };
@@ -86,7 +87,7 @@ export function Closest({ t, members }: { t: TargetView; members: MateView[] }) 
           );
         })}
         <div className="pd-cl-node" style={{ left: `${NODE}%`, top: cy }}>
-          <span className="pd-logo pd-logo-lg">{t.letter}</span>
+          <Logo t={t} lg />
           <span className="pd-cl-name">{t.name}</span>
         </div>
       </div>

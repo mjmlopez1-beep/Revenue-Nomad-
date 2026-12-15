@@ -335,7 +335,7 @@ function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
 
 /** An open role in the member's function (any open role when Crystal Ball's signal is one and none names the function). */
 function openRole(c: CompanyRec, row: RadarRow, me: MoveMe): EngagementRec | null {
-  // A recruiter's posting is not a fractional seat (owner audit 2026-12-03): the same rule as Target Companies (app/post/ui3/model.ts).
+  // A recruiter's posting is not a fractional seat (owner audit 2026-12-03): the same rule as Companies (app/post/ui3/model.ts).
   const open = c.engagements.filter((e) => openRoleSeat(e) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
   const mine = me.function ? open.filter((e) => cellV(e.cells.function) === me.function) : [];
   return mine[0] ?? (row.kinds.includes("role") ? open[0] ?? null : null);
@@ -690,7 +690,7 @@ export function buyerNoteMove(c: CompanyRec, b: BuyerOnFile, me: MoveMe, row: Ra
 export const notMetYet = (k: { warmth?: Warmth | null; last?: string | null; why?: string | null }): boolean =>
   /\bnot met\b|haven't met/i.test(k.why ?? "") || (!k.warmth && !k.last);
 
-/** What a note to one person needs, whichever page drafts it (the company page, Warm Paths, Target Companies, My Network). */
+/** What a note to one person needs, whichever page drafts it (the company page, Warm Paths, Companies, My Network). */
 export interface PersonNoteIn {
   company: { id: string; name: string };
   /** Someone in the member's own network (their contacts, Google, messages on Merlin). */

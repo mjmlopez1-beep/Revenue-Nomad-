@@ -195,7 +195,7 @@ async function main() {
   check("a company they paid for carries no such line", co(v1, REDWOOD).warm === undefined && co(v1, REDWOOD).unlocked === true);
   check("no credits move, and nothing is written to the credit history", v1.me!.credits === credits0 && (await ledgerOf("mem_jo")).length === ledger0, { credits: v1.me!.credits, was: credits0 });
   const pg1 = await paged(JO);
-  check("the paged list (Target Companies) names them", [NORTH, HALCYON, QUILL, LARK].every((id) => pg1.includes(NAMES[IDS.indexOf(id)])) && !pg1.includes(NAMES[1]) && !pg1.includes(NAMES[8]));
+  check("the paged list (Companies) names them", [NORTH, HALCYON, QUILL, LARK].every((id) => pg1.includes(NAMES[IDS.indexOf(id)])) && !pg1.includes(NAMES[1]) && !pg1.includes(NAMES[8]));
   const w1 = await warm(JO);
   const row = (w: WarmView, id: string) => w.rows.find((r) => r.id === pub(id));
   check("Warm Paths names the company and the person", row(w1, NORTH)?.name === NAMES[0] && !row(w1, NORTH)?.locked && JSON.stringify(row(w1, NORTH)).includes("Dana Whitfield"), row(w1, NORTH));

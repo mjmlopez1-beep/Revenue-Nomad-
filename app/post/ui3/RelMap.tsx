@@ -230,7 +230,7 @@ export function PathGraph({ routes, sel, onSel, compact = false }: { routes: Rou
         const sub = you ? me.title || null : n.sub;
         const inner = (
           <>
-            <span className={`rm-ring${on ? " on" : ""}${target ? " tgt" : ""}`}>{you ? <Av name={me.name} s={av} you pic={me.picture} /> : <Av name={n.label} s={av} hid={n.locked || n.company} />}</span>
+            <span className={`rm-ring${on ? " on" : ""}${target ? " tgt" : ""}`}>{you ? <Av name={me.name} id={me.id} s={av} you pic={me.picture} /> : <Av name={n.label} s={av} hid={n.locked || n.company} />}</span>
             {/* The name and role on a solid panel backing, so no path line runs through the words. A name cut short
                 here shows in full on hover (title) and in the detail panel below once tapped. */}
             <span className="rm-lbl" title={name}>

@@ -3,7 +3,7 @@
 import { PageShell } from "./frames";
 
 /**
- * Target Companies in the new design (find-design/v5, ref-target-companies-v2): three questions
+ * Companies in the new design (find-design/v5, ref-target-companies-v2): three questions
  * (who's hiring for my expertise, who fits my ideal client, find clients like my past clients),
  * Opportunities, All Companies and Saved with their counts, quick filters with counts, and one row a
  * company: name and "Industry · City", the fit ring (criteria of the ideal client matched, of the ones on file), the hiring
@@ -71,7 +71,7 @@ const PAGE = 50;
 const cellV = (c: import("@/lib/tableTypes").Cell | undefined) => (c?.s === "value" ? c.v : "");
 let lastTab: TabK = "opps";
 
-/** The rows opened from the list on screen, kept for this visit (Target Companies keeps them in place). */
+/** The rows opened from the list on screen, kept for this visit (Companies keeps them in place). */
 let pinStore: { key: string; m: Map<string, number> } = { key: "", m: new Map() };
 
 export function Ui3Targets() {
@@ -91,19 +91,19 @@ export function Ui3Targets() {
 }
 
 function TableHead({ onBack }: { onBack: () => void }) {
-  useUi3Head([{ label: "Explore" }, { label: "Target Companies", go: onBack, href: "#" }], "Full table");
+  useUi3Head([{ label: "Explore" }, { label: "Companies", go: onBack, href: "#" }], "Full table");
   return (
     <div className="u3 u3-backbar">
       <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={onBack}>
         <Ic n="back" />
-        Back to Target Companies
+        Back to Companies
       </button>
     </div>
   );
 }
 
 function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: () => void; onLike: () => void }) {
-  useUi3Head([{ label: "Explore" }], "Target Companies");
+  useUi3Head([{ label: "Explore" }], "Companies");
   useClayBack();
   // The list from the server, 50 rows at a time (targetsPages.ts): sorted, filtered, searched and counted there.
   const inPipe = useTargetIds(true);
@@ -236,7 +236,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
   return (
     <PageShell template="list" className="u3-tg">
       <div className="u3-wrap">
-        <Band title="Target Companies" lede="The companies to win as your next client." />
+        <Band title="Companies" lede="The companies to win as your next client." />
         <IcpSuggestCard />
 
         <h2 className="sr-only">Start from a question</h2>

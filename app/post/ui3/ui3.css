@@ -245,7 +245,7 @@
 .ui3 .m-panel.am { background: var(--m-am-wash); border-color: transparent; }
 .ui3 .m-panel.deep { background: linear-gradient(170deg, #183329, #0b1d18); border: 0; color: #ecefed; }
 .ui3 .m-panel.deep .m-sub, .ui3 .m-panel.deep .m-small { color: rgba(245, 240, 253, .76); }
-/* question cards (Target Companies): tinted, with art at the right and a round arrow */
+/* question cards (Companies): tinted, with art at the right and a round arrow */
 .ui3 .m-qcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .ui3 .m-qcard { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; gap: 10px; min-height: 176px; padding: 24px 24px; border-radius: var(--m-r-lg); text-align: left; border: 1px solid transparent; transition: box-shadow .18s, transform .18s, border-color .18s; }
 .ui3 .m-qcard:hover { box-shadow: var(--m-sh-2); transform: translateY(-1px); }
@@ -448,7 +448,7 @@
   .ui3 .m-band .m-lede { font-size: var(--m-fs-16); }
   .ui3 .m-band .m-sub { font-size: var(--m-fs-16); }
   .ui3 .m-h1 { font-size: var(--m-fs-28); }
-  /* Target Companies' three questions: short cards, no art. */
+  /* Companies' three questions: short cards, no art. */
   .ui3 .m-qcard { width: 74%; min-height: 0; padding: 16px 16px; gap: 4px; }
   .ui3 .m-qcard > .m-qart, .ui3 .m-qcard > svg.m-qi { display: none; }
   .ui3 .m-qcard > :not(.m-qart):not(.m-go) { max-width: calc(100% - 44px); }

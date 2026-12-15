@@ -1,5 +1,5 @@
 /**
- * rel19: Target Companies paged from the server, the full table's 304, /api/paths compressed, and the server-error alert.
+ * rel19: Companies paged from the server, the full table's 304, /api/paths compressed, and the server-error alert.
  *
  *   npm run build && npx tsx scripts/test-paging.mts        (PAGING_PORT=5481 by default)
  *

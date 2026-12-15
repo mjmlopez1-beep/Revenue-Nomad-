@@ -8,7 +8,7 @@
  *      signed, stalled N business days), at most 3, each opening a drafted follow-up the member sends themselves.
  *   3. Free's banner (app/post/display.ts freeToday): the member's own numbers today and what the trial or Pro
  *      opens, one button, never on the trial, Pro or Close, closed for the day in this browser.
- *   4. A company opened from Target Companies or the Companies table keeps its row and is highlighted, scrolled
+ *   4. A company opened from Companies or the Companies table keeps its row and is highlighted, scrolled
  *      into view (app/post/keepOpened.ts), with reduced motion respected.
  *   5. The first note sent, first reply and first win (lib/milestones.ts): from the member's own pipeline, the
  *      furthest along first, fresh only, recorded once seen (the milestoneSeen action), reduced motion respected.
@@ -237,7 +237,7 @@ try {
     const TG = rd("app/post/ui3/Targets.tsx");
     const WB = rd("app/post/workbench/CompaniesWorkbench.tsx");
     const KO = rd("app/post/keepOpened.ts");
-    check("4. Target Companies: opened in its row it is highlighted; opened to its page, it is shown again on the way back", /useFlashRow\("targets", rows\.length > 0\)/.test(TG) && /onOpened=\{\(away\) => \(away \? markOpened\("targets", r\.i\.c\.id\) : flash\(r\.i\.c\.id\)\)\}/.test(TG) && /data-row=\{i\.c\.id\}/.test(TG) && /row-flash/.test(TG));
+    check("4. Companies: opened in its row it is highlighted; opened to its page, it is shown again on the way back", /useFlashRow\("targets", rows\.length > 0\)/.test(TG) && /onOpened=\{\(away\) => \(away \? markOpened\("targets", r\.i\.c\.id\) : flash\(r\.i\.c\.id\)\)\}/.test(TG) && /data-row=\{i\.c\.id\}/.test(TG) && /row-flash/.test(TG));
     check("4. the Companies table: the opened row keeps its place (keepPlace) and is highlighted (rowClass)", /keepPlace\(colSort\.rows, \(r\) => r\.key, pinned\)/.test(WB) && /markOpened\(`wb\.\$\{type\}`, r\.key\)/.test(WB) && /"row-flash"/.test(WB) && /"wb-opened"/.test(WB));
     check("4. scrolled into view only when off screen, gliding unless the member asked for reduced motion", /prefers-reduced-motion: reduce/.test(KO) && /behavior: reduced\(\) \? "auto" : "smooth"/.test(KO) && /block: "center"/.test(KO));
     check("4. the highlight fades, and is still with reduced motion", /\.u3p \.m-tr\.row-flash \{ animation: u3-row-flash/.test(rd("app/post/ui3/pages.css")) && /prefers-reduced-motion: reduce\) \{\s*\.u3p \.m-tr\.row-flash \{ animation: none/.test(rd("app/post/ui3/pages.css")) && /tr\.row-flash td \{ animation: none/.test(rd("app/post/workbench/workbench.css")));

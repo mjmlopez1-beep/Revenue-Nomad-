@@ -9,7 +9,7 @@
  * removed at the end.
  *
  * It loads Home, My Network, People, Warm Paths, Settings (Connections), Credits and usage, Plan and billing, Seats,
- * Hiring now and Target Companies for that member, and checks:
+ * Hiring now and Companies for that member, and checks:
  *
  *  1. People you know: the server's one count is what Home, My Network and Settings show; People lists a part of it
  *     and says "18 of 38".
@@ -20,7 +20,7 @@
  *  5. Credits: "none spent" says since when, the ledger says since you joined, and both are on one page.
  *  6. Seats: the tab says its list as a part of every seat, and the list's rows are that part.
  *  7. Hiring now: a view tab's count is the same whichever tab is open.
- *  8. Target Companies: for every tab and quick filter, the rows on screen are the count shown, the tab counts never
+ *  8. Companies: for every tab and quick filter, the rows on screen are the count shown, the tab counts never
  *     move, and a list a filter empties says so with Clear filter.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -305,7 +305,7 @@ async function main() {
   }
   check("a view tab's count is the same whichever tab is open", Object.keys(before).length >= 2 && seen.every((x) => JSON.stringify(x) === JSON.stringify(before)), seen);
 
-  console.log("\n8. Target Companies: every tab and quick filter");
+  console.log("\n8. Companies: every tab and quick filter");
   const tg = await open("/?p=table");
   const state = () =>
     tg.evaluate(() => ({

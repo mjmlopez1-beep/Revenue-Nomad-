@@ -116,7 +116,7 @@ export function Ui3Home() {
   // Home's one count (lib/radar/types.ts homeCounts): the heading and the Crystal Ball card read the same rows, so the
   // heading never says companies may need you while the card says nothing is new. A posted role is Hiring now.
   const earlyN = data?.predicted ?? 0;
-  // Fit and hiring in the member's function now, the one count (lib/countRules.ts hiringOf): onboarding, Target Companies,
+  // Fit and hiring in the member's function now, the one count (lib/countRules.ts hiringOf): onboarding, Companies,
   // Hiring now and the connector say the same number in the same words (hiringLine).
   const hiring = useMemo(() => hiringOf(c.infos, me), [c.infos, me]);
   // No function and no ideal client: the count would be every open role on Merlin, so the lede names none (hiringScoped).
@@ -456,7 +456,7 @@ export function Ui3Home() {
                         Open Crystal Ball
                       </a>
                       <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => goTargets(c)}>
-                        Open Target Companies
+                        Open Companies
                       </button>
                     </div>
                   ) : null}

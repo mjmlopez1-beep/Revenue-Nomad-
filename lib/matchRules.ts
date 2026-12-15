@@ -1,6 +1,6 @@
 /**
  * The rules every match list shares, pure (no I/O, no imports), so the server (Crystal Ball, Act now,
- * today's moves, the connector's find_clients) and the pages (Target Companies, Hiring now, My
+ * today's moves, the connector's find_clients) and the pages (Companies, Hiring now, My
  * Network) read the same ones, and scripts/test-matches.mts checks them with made-up records.
  *
  *   Roles        one row per company and role, never one per contact: two rows at one company whose

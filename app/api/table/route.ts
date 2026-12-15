@@ -428,7 +428,7 @@ const patchless = (a: Action) =>
  *                  address (QUERY names no place) { today: TodayView }, else { view, first }: the member's view with the
  *                  companies of the list's first 50 rows only (and the one ?c= opens), exactly as the full view has them,
  *                  and `first`, the counts the table's first screen shows on the whole table. 401 signed out.
- * GET ?targets=1&tab=opps|all|saved|watching&tile=all|hiring|ideal&q=TEXT&qf=KEY&from=N[&n=50]   Target Companies
+ * GET ?targets=1&tab=opps|all|saved|watching&tile=all|hiring|ideal&q=TEXT&qf=KEY&from=N[&n=50]   Companies
  *                  (lib/targetsPage.ts): the rows from N on (50, at most 200), worked out on every company, their companies
  *                  packed, and every count on the whole list. 401 signed out.
  * GET ?first=1&place=QUERY&from=N   the list's rows from N on (50) instead of its first page, the same counts.
@@ -701,7 +701,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // (expired, or from another server), the signed-out view itself, so the landing page draws without a second request
     // (app/ui/shared.tsx fetchFirst, scripts/test-firstvisit.mts).
     if (req.nextUrl.searchParams.get("first") !== null && !token) return err("You're signed out. Sign in again to see your table.", 401);
-    // Target Companies' pages are a member's alone (lib/targetsPage.ts).
+    // Companies' pages are a member's alone (lib/targetsPage.ts).
     if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
     // Signed out: no count of every company, seat or open role either (sealStats).
     const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
@@ -709,7 +709,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
   await billingVisit(token, origin(req)).catch((e) => console.error("plan visit failed", e));
-  // Target Companies, 50 rows at a time (lib/targetsPage.ts): sorted, filtered, searched and counted here on every
+  // Companies, 50 rows at a time (lib/targetsPage.ts): sorted, filtered, searched and counted here on every
   // company, the rows' companies packed as the full view packs them. It builds the member's table, so it waits in the view queue.
   if (req.nextUrl.searchParams.get("targets") !== null) {
     const q = req.nextUrl.searchParams;

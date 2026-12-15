@@ -1,15 +1,15 @@
 /**
- * The owner's first-time audit (2026-12-03), the app pages: My Network, Target Companies, Warm Paths,
+ * The owner's first-time audit (2026-12-03), the app pages: My Network, Companies, Warm Paths,
  * Rate benchmarks, Pipeline, Workflows, Contracts and Fractionals. In process: the open-role rule runs
  * on made-up records; the rest reads the pages' source and styles.
  *
  *   npx tsx scripts/test-audit-pages.mts      exits 1 on any failure
  *
  * Covered:
- *   1. Target Companies: a recruiter posting ("GTM Recruiter", "Talent Acquisition Partner") is never an
+ *   1. Companies: a recruiter posting ("GTM Recruiter", "Talent Acquisition Partner") is never an
  *      open role or a hiring signal (ui3/model.ts openRole); Opportunities sort by fit first (data.ts).
  *   2. Laptop width (1,024 to 1,040px): My Network's four cards go two by two and its list takes the
- *      width; Target Companies' table shares the width (no sideways scroll) and its buttons wrap.
+ *      width; Companies' table shares the width (no sideways scroll) and its buttons wrap.
  *   3. My Network with no filter on says "Connect your network" with its button, never "these filters" (renamed 2026-12-04, owner).
  *   4. Warm Paths: one label scheme for a path; the picker says "Loading the company" while it loads.
  *   5. Rate benchmarks: the page heading stays; no Pro badge on Company size outside Free.
@@ -30,8 +30,8 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 };
 const read = (f: string) => readFileSync(path.join(import.meta.dirname, "..", f), "utf8");
 
-/* ---------- 1. Target Companies ---------- */
-console.log("\n1. Target Companies: recruiter postings and the order");
+/* ---------- 1. Companies ---------- */
+console.log("\n1. Companies: recruiter postings and the order");
 {
   const UM = await import("../app/post/ui3/model.ts");
   const cell = (v: string) => ({ s: "value" as const, v, ver: 1 });
@@ -62,9 +62,9 @@ console.log("\n2. Laptop width (1,024 to 1,040px)");
   const m = css.match(/@media \(max-width: 1300px\) and \(min-width: 761px\) \{\s*\.u3p\.u3-tg \.tg \.m-thead, \.u3p\.u3-tg \.tg \.m-tr \{ grid-template-columns: ([^!]+) !important; column-gap: (\d+)px; \}/);
   const cols = m ? m[1].trim().split(/\s(?![^(]*\))/) : [];
   const minW = cols.reduce((n, c) => n + (/^\d+px$/.test(c) ? parseInt(c, 10) : /^minmax\(0,/.test(c) ? 0 : 9999), 0) + (cols.length - 1) * Number(m?.[2] ?? 0) + 36;
-  check("Target Companies at 1,040px: the four columns fit the 772px beside the navigation (no sideways scroll)", !!m && cols.length === 4 && minW < 1040 - 212 - 56, { cols, minW });
-  check("Target Companies: the actions take their own line under 1,180px, the empty header cell hidden", /\.u3p\.u3-tg \.tg \.m-tr > \.m-rowact \{ grid-column: 1 \/ -1;/.test(css) && /\.u3p\.u3-tg \.tg \.m-thead > span:last-child \{ display: none; \}/.test(css));
-  check("Target Companies: the tab row wraps with its buttons (Full table never cut off)", /\.u3p\.u3-tg \.tg-bar \{ flex-wrap: wrap-reverse;/.test(css) && /\.u3p\.u3-tg \.tg-bar \.m-toolbar \{ flex-wrap: wrap;/.test(css));
+  check("Companies at 1,040px: the four columns fit the 772px beside the navigation (no sideways scroll)", !!m && cols.length === 4 && minW < 1040 - 212 - 56, { cols, minW });
+  check("Companies: the actions take their own line under 1,180px, the empty header cell hidden", /\.u3p\.u3-tg \.tg \.m-tr > \.m-rowact \{ grid-column: 1 \/ -1;/.test(css) && /\.u3p\.u3-tg \.tg \.m-thead > span:last-child \{ display: none; \}/.test(css));
+  check("Companies: the tab row wraps with its buttons (Full table never cut off)", /\.u3p\.u3-tg \.tg-bar \{ flex-wrap: wrap-reverse;/.test(css) && /\.u3p\.u3-tg \.tg-bar \.m-toolbar \{ flex-wrap: wrap;/.test(css));
 }
 
 /* ---------- 3. My Network's empty list ---------- */

@@ -11,7 +11,7 @@
  * inside the new shell. With RN_UI2 off it is off too.
  *
  * Also here, the new design's two company lists, kept on the member's profile so every device
- * agrees and nothing lives in a browser alone: Saved (Target Companies' Saved tab, "Keep it in
+ * agrees and nothing lives in a browser alone: Saved (Companies' Saved tab, "Keep it in
  * Saved") and Hidden ("Leave it out of these lists", with Undo). Public company ids only.
  *
  * Shared by server and client (no Node imports).

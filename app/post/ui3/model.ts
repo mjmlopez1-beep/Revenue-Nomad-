@@ -207,7 +207,7 @@ export function coFacts(i: CoInfo): string {
 const ROLE_LINE = /^\s*(new open role|open role|role posted)\b/i;
 /**
  * Crystal Ball as the purple, predicted feed: its rows without the posted roles. A posted role is
- * confirmed demand, shown in gold as Hiring now (Target Companies, the company, My Network), never
+ * confirmed demand, shown in gold as Hiring now (Companies, the company, My Network), never
  * here; a row left with no other signal is not in the feed at all.
  */
 export function predicted<R extends Pick<RadarRow, "kinds" | "lines" | "notes" | "sigs" | "h">>(rows: readonly R[]): R[] {
@@ -421,7 +421,7 @@ export function askOf(w: Pick<WarmRow, "direct" | "hiringNow" | "src">, first?: 
 
 
 /**
- * Target Companies keeps an opened company where it was: `pinned` holds the row index each company
+ * Companies keeps an opened company where it was: `pinned` holds the row index each company
  * had when the member opened it, and the list, sorted again with its name now known, puts it back
  * there (the rest keep their order around it). Pure, so the checks run it.
  */

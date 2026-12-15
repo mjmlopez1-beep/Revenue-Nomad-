@@ -334,7 +334,7 @@ function prefetchUi3Page() {
   const p = q.get("p");
   const page = q.has("c") ? null : p === "table" ? () => import("./post/ui3/Targets") : p === "radar" ? () => import("./post/ui3/Crystal") : !p ? () => import("./post/ui3/Home") : null;
   if (page) void page().catch(() => null);
-  // Target Companies' first 50 rows, asked for beside the app's code (rel19, lib/targetsPage.ts): its first screen draws
+  // Companies' first 50 rows, asked for beside the app's code (rel19, lib/targetsPage.ts): its first screen draws
   // from them, never waiting for the whole table. The list it opens on: Opportunities, or Watching for ?v=following.
   // The page takes the answer (ui3/targetsPages.ts takeEarly) when it asks for that same list.
   if (p === "table" && !q.has("c")) {

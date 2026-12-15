@@ -18,7 +18,7 @@
  *   9. Find: an Industry list with 0 matches says so with a way to clear; domains in the UI face, never monospace.
  *  10. Crystal Ball: its empty state has a button; Watch and Why it matters are 44 by 44 on the phone; the signal chip
  *      is a toggle (aria-pressed), not a loose button.
- *  11. Target Companies: the company column holds its name and earn chips (never over Fit); Seats' "Is this you?" is a system button.
+ *  11. Companies: the company column holds its name and earn chips (never over Fit); Seats' "Is this you?" is a system button.
  *  12. Set-up: "Open Claude" (or ChatGPT) and its arrow stay on one line; "Fastest" sits above the first way's title.
  */
 import { readFileSync } from "node:fs";
@@ -166,8 +166,8 @@ console.log("\n10. Crystal Ball");
   check("Watch and Why it matters: 44 by 44 on the phone, no shared hit area", /\.op-acts \.m-iconbtn\.sm \{ width: 44px; height: 44px; \}/.test(css) && /\.op-acts \.m-iconbtn\.sm::after \{ content: none; \}/.test(css));
 }
 
-/* ---------- 11. Target Companies and Seats ---------- */
-console.log("\n11. Target Companies and Seats");
+/* ---------- 11. Companies and Seats ---------- */
+console.log("\n11. Companies and Seats");
 {
   const p = read("app/post/ui3/pages.css");
   check("the company column holds its name and chips", /\.tg-cocell \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(p) && /\.tg-cocell \.m-gives \.m-give \{ max-width: 100%; white-space: normal;/.test(p));

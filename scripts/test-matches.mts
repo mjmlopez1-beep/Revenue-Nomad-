@@ -3,11 +3,11 @@
  *
  *   1. Hiring and role matches: one row per company and role, never one per contact (two people on one open role, or
  *      the same role listed twice, are one row); a full-time job is left out of every fractional list (Hiring now,
- *      Target Companies' open role, Crystal Ball, the connector's open roles) and shows only when the member filters
+ *      Companies' open role, Crystal Ball, the connector's open roles) and shows only when the member filters
  *      Type for Full-time.
  *   2. Prospect lists never offer the member's own companies: a seat they hold or held (a client now, a past client, a
  *      former employer) or a deal they won. Crystal Ball (every signal kind, kept rows too), Act now, today's moves,
- *      the connector's find_clients, Target Companies and My Network's opportunities and decision makers.
+ *      the connector's find_clients, Companies and My Network's opportunities and decision makers.
  *   3. Words: list values read "SMB software, SaaS"; a follow-up names the person or says "Follow up at nTop"; a
  *      drafted note never reads "undefined", "null", a doubled stop or a placeholder name.
  *   4. Earning and spending a credit look different: "+1 credit" on the earn coin, "1 credit" on a spend mark with
@@ -161,7 +161,7 @@ async function main() {
   check("filtering Type for Full-time shows it, and only it", JSON.stringify(ft.rows.map(keyOf)) === JSON.stringify(["e_nw_ae"]), ft.rows.map(keyOf));
   check("the Type facet still counts the full-time job, so the member can pick it", (M.applyFilters(M.rowsFor("engagements", infos), F, "hiring", "", me).facets.lists.type["Full-time"] ?? 0) === 1);
   const ftOnly = co("c_ft", "Quarryline Apps", [role("e_ft", "Sales", "Full-time Sales Director", {}, { type: v("Full-time") })]);
-  check("Target Companies: a company whose only opening is full-time is not hiring", U3.openRole(ftOnly, "Sales") === null && U3.openRole(northwind, "Sales")?.e.id === "e_nw_vp");
+  check("Companies: a company whose only opening is full-time is not hiring", U3.openRole(ftOnly, "Sales") === null && U3.openRole(northwind, "Sales")?.e.id === "e_nw_vp");
   check("its buying signal doesn't count a full-time job as an open role", U3.buyingSignals(ftOnly, me).find((x) => x.key === "hiringNow")?.on === false);
   check("My Network's opportunities: one per company and role (onePerKey over roleKey)", MR.onePerKey([{ c: "c_nw", r: "VP Sales" }, { c: "c_nw", r: "Fractional VP Sales" }, { c: "c_cp", r: "VP Sales" }], (x) => MR.roleKey(x.c, x.r)).length === 2);
   check("My Network's Opportunities list is built one per company and role", /onePerKey\(xs, \(x\) => roleKey\(x\.i!\.c\.id, x\.demand!\.line/.test(src("app/post/ui3/Network.tsx")) && /base = tab === "opps" \? people\.filter\(isOpp\)/.test(src("app/post/ui3/Network.tsx")));
@@ -206,7 +206,7 @@ async function main() {
   const TM = await import("../app/post/ui3/targetsModel");
   const oppRow = (o: Record<string, unknown>) => ({ hidden: false, fit: { client: false }, own: false, hire: true, i: { c: {} }, ...o }) as never;
   check(
-    "Target Companies: an own company is never an opportunity or hiring for my expertise",
+    "Companies: an own company is never an opportunity or hiring for my expertise",
     TM.TAB_HAS.opps(oppRow({})) && !TM.TAB_HAS.opps(oppRow({ own: true })) && !TM.TAB_HAS.opps(oppRow({ fit: { client: true } })) && /opps: \(r\) => !r\.hidden && !r\.fit\.client && !r\.own && /.test(src("app/post/ui3/targetsModel.ts")) && /hire: !mine && /.test(src("app/post/ui3/targetsModel.ts")),
   );
   // The hiring tile counts what its list holds: the count (lib/countRules.ts hiringOf, also Home's and the connector's)
@@ -216,7 +216,7 @@ async function main() {
   const meOwn = { ...me, clients: [{ id: "c_h_own" }] } as unknown as Me;
   const hc = CR.hiringOf(hiringCos, meOwn);
   const tileRows = TM.baseRows(hiringCos, meOwn).filter((r) => r.hire).map((r) => r.i.c.id);
-  check("Target Companies and Home: the hiring count leaves out an own client and an own seat, and agrees with the rows", hc.companies === 1 && JSON.stringify(tileRows) === JSON.stringify(["c_h_pro"]) && CR.hiringOf(hiringCos, me).companies === 2, { hc, tileRows });
+  check("Companies and Home: the hiring count leaves out an own client and an own seat, and agrees with the rows", hc.companies === 1 && JSON.stringify(tileRows) === JSON.stringify(["c_h_pro"]) && CR.hiringOf(hiringCos, me).companies === 2, { hc, tileRows });
   check("My Network: nobody at an own company is an opportunity or a decision maker to win", /const demand = own \? null/.test(src("app/post/ui3/Network.tsx")) && /f: \(x\) => x\.dm && !x\.client/.test(src("app/post/ui3/Network.tsx")));
 
   /* ===== 3. words ===== */

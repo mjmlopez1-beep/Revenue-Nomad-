@@ -2,7 +2,7 @@
  * The release-gate fixes from the Dec 6 audit (team gate), without a server, on made-up members only:
  *
  *   1. The trial at its 40-a-day cap gets one answer everywhere: "Today's 40 free opens are used. More open tomorrow."
- *      Home's first move, Target Companies, Crystal Ball, the company record and Hiring now say it; none offers "2 credits"
+ *      Home's first move, Companies, Crystal Ball, the company record and Hiring now say it; none offers "2 credits"
  *      or "Open it free" the server would refuse. The server and the client read one rule (trialCapped).
  *   2. Pro and the trial never read "1 credit" for what their plan opens: the role drawer, Rates, People, Credits.
  *   3. Role dates: "Posted <day>" when the posting day is known, else "Seen by Merlin <day>", never both. "New" only for a
@@ -63,8 +63,8 @@ console.log("1. The trial at its daily cap: one answer, one rule");
   check("at the cap a company carries no price and is not free", pc.capped && pc.credits === 0 && !pc.free && !/credit|free/i.test(pc.tag), pc);
   const surfaces: [string, string][] = [
     ["Home's first move", "app/post/ui3/HomeMoves.tsx"],
-    ["Target Companies (row)", "app/post/ui3/Targets.tsx"],
-    ["Target Companies (first visit)", "app/post/workbench/CompaniesWorkbench.tsx"],
+    ["Companies (row)", "app/post/ui3/Targets.tsx"],
+    ["Companies (first visit)", "app/post/workbench/CompaniesWorkbench.tsx"],
     ["Crystal Ball", "app/post/ui3/Crystal.tsx"],
     ["Crystal Ball (Act now)", "app/post/ui3/ActNow.tsx"],
     ["Hiring now", "app/post/hiring/HiringNow.tsx"],
@@ -81,7 +81,7 @@ console.log("1. The trial at its daily cap: one answer, one rule");
     check(`${f}: no "Trial: 40 opened today" second wording`, !/Trial: \$\{cappedCount|Trial: \{cappedCount|opened today\. More open tomorrow, nothing is spent/.test(code(f)));
   check("no \"Opens tomorrow\" button beside \"More open tomorrow\"", !/"Opens tomorrow"|> Opens tomorrow</.test(code("app/post/company/sections/Unlock.tsx") + code("app/post/workbench/CompaniesWorkbench.tsx")));
   const tg = code("app/post/ui3/Targets.tsx");
-  check("Target Companies: a capped row is a disabled 'More open tomorrow', before any open or price", /i\.c\.hidden && proOpensUsed\(c\.me\) \?/.test(tg) && /disabled title=\{cappedCount\(/.test(tg));
+  check("Companies: a capped row is a disabled 'More open tomorrow', before any open or price", /i\.c\.hidden && proOpensUsed\(c\.me\) \?/.test(tg) && /disabled title=\{cappedCount\(/.test(tg));
   check("the role drawer at the cap never says '0 of 40 companies left'", /!\(opens && opens\.left <= 0\)/.test(code("app/post/hiring/RoleDrawer.tsx")));
   check("People's line at the cap is the one answer, never 'A name and title cost 1 credit'", !/A name and title cost 1 credit/.test(code("app/post/people/People.tsx")));
 }
@@ -164,7 +164,7 @@ console.log("\n5. Opening a company: one confirm, one verb");
 {
   check("the words: 'Open for 2 credits'", OPEN_FOR === `Open for ${COMPANY_PRICE} credits`);
   const tg = code("app/post/ui3/Targets.tsx");
-  check("Target Companies' Free row says 'Open for 2 credits'", /\{freeCompanyNow\(c\.me\) \? "Open free" : OPEN_FOR\}/.test(tg) && /label=\{OPEN_FOR\}/.test(tg));
+  check("Companies' Free row says 'Open for 2 credits'", /\{freeCompanyNow\(c\.me\) \? "Open free" : OPEN_FOR\}/.test(tg) && /label=\{OPEN_FOR\}/.test(tg));
   const ui = code("app/post/ui.tsx");
   check("the question's button says the same words, 'Open for N credits'", /!x\.go && x\.what === COMPANY_WHAT \?/.test(ui) && /Open for <span className="num">\{plural\(x\.cost, "credit"\)\}<\/span>/.test(ui));
   check("the question asks 'Open this company for N credits?'", /Open this company for \{plural\(x\.cost, "credit"\)\}\?/.test(ui));

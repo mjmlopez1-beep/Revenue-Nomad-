@@ -74,12 +74,12 @@ export function Ui3Company() {
   useEffect(() => {
     if (clayTapWaiting()) setTimeout(toRecord, 400);
   }, [i.c.id]);
-  // Opened from a list of companies: it sits under Target Companies. From another page (Crystal Ball, Warm Paths, Pipeline...): under that page.
+  // Opened from a list of companies: it sits under Companies. From another page (Crystal Ball, Warm Paths, Pipeline...): under that page.
   const from = rec.crumbs.filter((x) => x.label !== "Home");
   const pageCrumb = from.length === 1 && !/compan|ideal client|lookalike/i.test(from[0].label);
-  const crumbs = pageCrumb ? from : [{ label: "Explore" }, { label: "Target Companies", href: from[from.length - 1]?.href, go: rec.onClose }];
+  const crumbs = pageCrumb ? from : [{ label: "Explore" }, { label: "Companies", href: from[from.length - 1]?.href, go: rec.onClose }];
   const api = useUi3Header();
-  useUi3Head(crumbs.length ? crumbs : [{ label: "Explore" }, { label: "Target Companies" }], coName(i));
+  useUi3Head(crumbs.length ? crumbs : [{ label: "Explore" }, { label: "Companies" }], coName(i));
   // A locked company (owner 2026-12-14): one button in the head, Unlock with its price, that unlocks it there and then. No
   // offer panel and no breakdown of what is on file: a move that needs the company open goes up to that button.
   const locked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);

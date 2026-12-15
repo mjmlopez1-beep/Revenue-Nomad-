@@ -10,7 +10,7 @@
  *      visit" shows only real counts and hides when they are all zero.
  *   3. The trial's "Open all" estimate is the server's rule (app/post/display.ts openAllCost): free within the day's opens.
  *   4. Warm paths at locked companies: which ones (WarmView.lockedAt, ids only, never a name), one action to open them,
- *      and Target Companies' "Warm ways in" counts them.
+ *      and Companies' "Warm ways in" counts them.
  *   5. The contributor: the seat form's words follow the name rule (seatNameWho), Add what you know on a phone, and a
  *      confirmation that earns nothing says so before and after the tap.
  *   7. Taps: a seat the member held starts in their own function.
@@ -168,7 +168,7 @@ async function main() {
   check("and never names them or the person (Free)", !j.includes(coName(42)) && !j.includes("Harrowgate") && !j.includes(String(ceo(42).name)) && coOf(locked42)?.name !== coName(42));
   const warm = src("app/post/ui3/Warm.tsx");
   check("Warm Paths lists them as the plan describes a locked company (coTitle: the trial's name, Free's facts) with one action to open them", /export function LockedWays/.test(warm) && /<b>\{coTitle\(i\)\}<\/b>/.test(warm) && /ui\.unlockMany\(/.test(warm) && /`Open \$\{short \? "" : "all "\}\$\{take\.length\} free`/.test(warm));
-  check('Target Companies counts them under "Warm ways in"', /f: \(r\) => isWarm\(r\.warm\) \|\| r\.lockedWay/.test(src("app/post/ui3/Targets.tsx")) && /lockedWay: lockedAt\.has\(b\.i\.c\.id\) && !!b\.i\.c\.hidden/.test(src("app/post/ui3/targetsModel.ts")));
+  check('Companies counts them under "Warm ways in"', /f: \(r\) => isWarm\(r\.warm\) \|\| r\.lockedWay/.test(src("app/post/ui3/Targets.tsx")) && /lockedWay: lockedAt\.has\(b\.i\.c\.id\) && !!b\.i\.c\.hidden/.test(src("app/post/ui3/targetsModel.ts")));
 
   /* ---------- 5. the contributor ---------- */
   console.log("\n5. The contributor");

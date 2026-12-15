@@ -10,7 +10,7 @@
  *  2. The deal drawer: the note is a textarea with "1,000 characters max"; a saved note has dir=auto. Add a deal: a value
  *     that isn't a number is said under its box; the company suggestions are options; picking one clears the old error.
  *  3. Tap targets: the pipeline card's menu, "Settings", the Workflows page's controls hit at 44 by 44 (probed at the edges).
- *  4. Target Companies is a table (role=table, columnheaders, rows, cells).
+ *  4. Companies is a table (role=table, columnheaders, rows, cells).
  *  5. Workflows never asks /api/workflows2 while v2 is off.
  *  6. A 429 on the first load keeps the shell, says Merlin is busy, offers Try now, and tries again by itself.
  *  7. No horizontal scroll at 375 on the main pages.
@@ -98,7 +98,7 @@ async function main() {
     check("Workflows (v2 off): /api/workflows2 never asked", wf2.length === 0, wf2);
     await go(pg, "?p=table");
     const t = await pg.evaluate(() => ({ table: document.querySelectorAll('.tg[role="table"]').length, heads: document.querySelectorAll('.tg [role="columnheader"]').length, rows: document.querySelectorAll('.tg [role="row"]').length, cells: document.querySelectorAll('.tg .m-tr [role="cell"]').length }));
-    check("Target Companies: a table with 6 column headers, rows and cells", t.table === 1 && t.heads === 6 && t.rows >= 2 && t.cells >= 6 * (t.rows - 1), t);
+    check("Companies: a table with 6 column headers, rows and cells", t.table === 1 && t.heads === 6 && t.rows >= 2 && t.cells >= 6 * (t.rows - 1), t);
     // Phones: the quick filters wrap, none cut at the edge.
     const qf = await pg.evaluate(() => [...document.querySelectorAll(".tg-qf .m-fchip")].map((e) => Math.round(e.getBoundingClientRect().right)));
     check("Targets' quick filters all inside the screen", qf.length > 0 && qf.every((r) => r <= 375), qf);

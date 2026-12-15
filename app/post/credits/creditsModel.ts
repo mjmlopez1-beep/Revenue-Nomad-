@@ -468,7 +468,7 @@ export function waysToEarn(
       reward: "+1",
       earns: true,
       what: CONFIRM_RULE,
-      status: "On a company's record, and the Confirm chips on Target Companies and My Network",
+      status: "On a company's record, and the Confirm chips on Companies and My Network",
       go: "Find a fact to confirm",
     },
     {

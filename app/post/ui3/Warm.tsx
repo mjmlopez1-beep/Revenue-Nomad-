@@ -372,7 +372,7 @@ export function Ui3Warm() {
   const cold = type === "Direct outreach";
   const direct = type === "Direct connection" || cold;
   // One label scheme for one path (owner audit 2026-12-03): the chip names the kind of way in, the same words as
-  // Target Companies (routeTypeWord), and how warm each hand-off is stays on its step ("Good relationship").
+  // Companies (routeTypeWord), and how warm each hand-off is stays on its step ("Good relationship").
   // Never "Long shot" beside "Good relationship" for the same path. The band still orders the routes.
   // FUNC-4: the three named levels (warm, known, cold) from the one function (rank.ts routeLevel). A path through
   // someone the member has not met is never called a Warm intro or a Direct connection.
@@ -788,7 +788,7 @@ export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; 
   const cos = ids.map((id) => c.byId.get(id)).filter((i): i is NonNullable<typeof i> => !!i && !!i.c.hidden);
   const shownCos = allShown ? cos : cos.slice(0, 5);
   if (!cos.length)
-    return <span className="m-sub">Open the company to see who can introduce you. Target Companies lists it, and says what opening it costs before anything is spent.</span>;
+    return <span className="m-sub">Open the company to see who can introduce you. Companies lists it, and says what opening it costs before anything is spent.</span>;
   const trialLeft = me.proOpens ? me.proOpens.left : null;
   const free = trialLeft !== null || me.openAll;
   // Never offer a bulk open above what the member has (gate audit: "Open all 23 · 46 credits" to a member with 25): on Free
@@ -858,7 +858,7 @@ export function LockedWays({ ids, n, lime = true }: { ids: string[]; n: number; 
             </li>
           );
         })}
-        {n > cos.length ? <li className="m-small">and {n - cos.length} more in Target Companies, under Warm ways in</li> : null}
+        {n > cos.length ? <li className="m-small">and {n - cos.length} more in Companies, under Warm ways in</li> : null}
       </ul>
       {/* Every one of them, in place (owner beta 2026-12-04: never a list cut at five with nowhere to see the rest). */}
       {cos.length > 5 ? (

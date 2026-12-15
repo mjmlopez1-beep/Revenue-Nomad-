@@ -776,7 +776,7 @@ function Ideal(p: {
           <strong>{c ? (icpIsBlank(icp) ? "Pick industries or sizes to see how many companies fit" : `${c.match === 1 ? "company fits" : "companies fit"} your ideal client`) : "Counting the companies that fit"}</strong>
           {c && (nfn || !icpIsBlank(icp)) ? (
             <span className="num">
-              {/* The words Home and Target Companies use for the same number (lib/countRules.ts hiringLabel). */}
+              {/* The words Home and Companies use for the same number (lib/countRules.ts hiringLabel). */}
               {nfn ? `${c.roles.yours.toLocaleString("en-US")} ${hiringLabel({ fn: nfn, icp: !icpIsBlank(icp) })} · ${c.likely.toLocaleString("en-US")} likely to need ${nfn} next` : `${c.hiring.toLocaleString("en-US")} hiring now`}
             </span>
           ) : null}

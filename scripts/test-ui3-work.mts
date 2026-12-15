@@ -454,14 +454,14 @@ async function main() {
   /* ---------- the shell and the record (acceptance F10, F14, F15, F20, F26, F29, F30, F35) ---------- */
   console.log("\nShell and record");
   const cur = await import("../app/post/ui3/current");
-  check("a record opened from Crystal Ball sits under Crystal Ball in the nav, from a list under Target Companies (F15)", cur.ui3Current("table", "companies", "all", true, null, "radar") === "radar" && cur.ui3Current("table", "companies", "all", true, null, null) === "companies" && cur.ui3Current("table", "companies", "all", true, null, "getin") === "warm");
+  check("a record opened from Crystal Ball sits under Crystal Ball in the nav, from a list under Companies (F15)", cur.ui3Current("table", "companies", "all", true, null, "radar") === "radar" && cur.ui3Current("table", "companies", "all", true, null, null) === "companies" && cur.ui3Current("table", "companies", "all", true, null, "getin") === "warm");
   check("…and the nav reads where it was opened from, over a page included", /drawer && !drawer\.searched \? \(drawer\.over \?\? drawer\.returnTo \?\? null\) : null/.test(tp));
   const cpage = readFileSync(path.join(ROOT, "app/post/company/CompanyPage.tsx"), "utf8");
   check("the full record inside the new design draws no header of its own: one breadcrumb, one credits pill, one Add (F15)", /const ui3Head = useUi3Header\(\);/.test(cpage) && /\{ui3Head \? null : \(\s*\n\s*<header className="ws-head co-topbar">/.test(cpage));
   const H = await import("../app/post/ui3/head");
   check("the new design says Open: \"Open company · 2 credits\", \"Open all 6\", today's look keeps Unlock (F26)", H.openSay("Unlock company · 2 credits", true) === "Open company · 2 credits" && H.openSay("Unlock all", true) === "Open all" && H.openSay("Unlocking", true) === "Opening" && H.openSay("Unlock company · 2 credits", false) === "Unlock company · 2 credits");
   const tgt = readFileSync(path.join(ROOT, "app/post/ui3/Targets.tsx"), "utf8");
-  check("a locked row on Target Companies offers Open company through the record's own unlock (it quotes first), never a refused Add to pipeline (F10)", /\) : i\.c\.hidden \? \(/.test(tgt) && /ui\.unlock\(\{ entity: "company", id: i\.c\.id, field: "identity" \}\)/.test(tgt) && /"Open company"/.test(tgt));
+  check("a locked row on Companies offers Open company through the record's own unlock (it quotes first), never a refused Add to pipeline (F10)", /\) : i\.c\.hidden \? \(/.test(tgt) && /ui\.unlock\(\{ entity: "company", id: i\.c\.id, field: "identity" \}\)/.test(tgt) && /"Open company"/.test(tgt));
   check("…and no second Locked chip squeezing the name (F29)", !/>\s*Locked\s*<\/Chip>/.test(tgt));
   const cmp = readFileSync(path.join(ROOT, "app/post/ui3/Company.tsx"), "utf8");
   check("the record's header says each fact once (F30)", /size && !line\.includes\(size\)/.test(cmp) && /stage && !line\.includes\(stage\)/.test(cmp));
@@ -548,7 +548,7 @@ async function main() {
     const hoverA = Number(/\.ui3 \.m-nav-item:hover \{ background: rgba\(246, 242, 232, ([.\d]+)\)/.exec(ui3css)?.[1]);
     check("X1: the sidebar's section headings and counts reach 4.5:1 on the nav (and its hover)", !!faint && !!navBg && !!nav2 && hoverA > 0 && ratio(faint, navBg) >= 4.5 && ratio(faint, nav2) >= 4.5 && ratio(faint, blend(hoverA, navBg)) >= 4.5, { faint, navBg, nav2, hoverA });
     check("X1: the logo link has an accessible name, in the sidebar and the phone bar", (src("app/post/ui3/Shell.tsx").match(/className="m-brand"\s+aria-label="Merlin, home"/g) ?? []).length === 2);
-    check("X1: the skip link reaches the new design's page (Target Companies included)", /page === "table" && !RecordPage && !ui3Page \? "#tp-results" : "#tp-page"/.test(src("app/post/TradingPost.tsx")));
+    check("X1: the skip link reaches the new design's page (Companies included)", /page === "table" && !RecordPage && !ui3Page \? "#tp-results" : "#tp-page"/.test(src("app/post/TradingPost.tsx")));
   }
 
   console.log("\nCopy");

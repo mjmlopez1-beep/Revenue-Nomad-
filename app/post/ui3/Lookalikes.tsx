@@ -46,7 +46,7 @@ const bandOf = (same: number, of: number) => (same >= of && of > 0 ? "Same on ev
 export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
   const c = useApp();
   const me = c.me;
-  useUi3Head([{ label: "Explore" }, { label: "Target Companies", href: "#", go: onBack }], "Lookalikes");
+  useUi3Head([{ label: "Explore" }, { label: "Companies", href: "#", go: onBack }], "Lookalikes");
   const toast = useToast();
   const acts = useCoActs();
   const t = useTargets();

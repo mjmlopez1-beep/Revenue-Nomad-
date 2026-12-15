@@ -81,7 +81,7 @@ const PAGES = [
   "/?p=workflows",
   "/?p=peers",
   "/?p=messages",
-  // A company's record, opened from Target Companies (its first row), and the first person's card on it.
+  // A company's record, opened from Companies (its first row), and the first person's card on it.
   "company",
 ];
 

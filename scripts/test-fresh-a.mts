@@ -11,7 +11,7 @@
  *   6. cross-brand            facts come "From Merlin's own research"; set-up names the fractional directory profile
  *   7. new-cmo-warm-intro-7   inside the trial no other plan is named, and nothing says "everything" while emails cost
  *   8. the smaller ones       See email on the spend button, "headquarters" in the fix question, "It fits" at 2 of 2,
- *                             the fix chip on a derived row, one fit count on Target Companies, the facts you added,
+ *                             the fix chip on a derived row, one fit count on Companies, the facts you added,
  *                             the join page's promise
  *
  * Pure and source checks: npx tsx scripts/test-fresh-a.mts
@@ -184,7 +184,7 @@ const fnFrom = (file: string, name: string) => {
   check("the fit table passes the headquarters", /of=\{ICP_FACT\[tr\.key\] === "hq" \? "headquarters" : undefined\}/.test(read("app/post/ui3/Company.tsx")));
 
   const tg = read("app/post/ui3/Targets.tsx");
-  check("Target Companies counts fit one way: the chip is the headline's fit", /\{ k: "fit", l: "Matches most of your ideal client", ic: "diamond", f: \(r\) => isGoodFit\(r\.fit\) \}/.test(tg) && !/High fit/.test(tg));
+  check("Companies counts fit one way: the chip is the headline's fit", /\{ k: "fit", l: "Matches most of your ideal client", ic: "diamond", f: \(r\) => isGoodFit\(r\.fit\) \}/.test(tg) && !/High fit/.test(tg));
   // fix3 #5: set-up said 78 fit, Targets' tile 2,445 "match most" and its chip "Fits your ideal client (1)": three numbers, two
   // definitions, one wording. The wide count is named for what it is everywhere, and the strict one is said beside it.
   {

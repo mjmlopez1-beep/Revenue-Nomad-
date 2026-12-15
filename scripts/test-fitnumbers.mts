@@ -4,7 +4,7 @@
  * paths yet"). On the made-up seed (scripts/make-test-seed.mjs) and the personas' starting state, for several functions
  * and ideal clients, the same account gets the same number for the same label on:
  *
- *   "fit and hiring for <function> now"  Home and Target Companies (lib/countRules.ts hiringOf), onboarding (setupModel
+ *   "fit and hiring for <function> now"  Home and Companies (lib/countRules.ts hiringOf), onboarding (setupModel
  *                                        idealCounts.roles.yours), the connector and emails (lib/counts.ts companiesHiring),
  *                                        Hiring now's companies (model.ts hireCounts with the ideal client on) and Target
  *                                        Companies' Hiring now tile rows (targetsModel baseRows .hire), in one wording
@@ -89,7 +89,7 @@ async function main() {
     const hc = M.hireCounts(M.rowsFor("engagements", infos), { ...M.EMPTY_FILTERS, icp: !M.icpEmpty(icp as never) }, me);
     const hnCos = new Set(hc.mine.filter((r) => !M.isFirm(r.i.c)).map((r) => r.i.c.id)).size;
     const nums = { home: home.companies, onboard: onboard.roles.yours, connector: conn.companies, targetsTile: tile, hiringNow: hnCos };
-    check(`${label}: Home, onboarding, the connector, Target Companies and Hiring now say one number (${home.companies})`, new Set(Object.values(nums)).size === 1, nums);
+    check(`${label}: Home, onboarding, the connector, Companies and Hiring now say one number (${home.companies})`, new Set(Object.values(nums)).size === 1, nums);
     const words = CR.hiringLine(home);
     check(`${label}: one wording, naming the ideal client when there is one: "${words}"`, words === CR.hiringLine({ ...conn }) && (icp && !M.icpEmpty(icp as never) ? /fit your ideal client|fits your ideal client/.test(words) : !/ideal client/.test(words)) && words.includes(`for ${fn}`));
     const pv = A.previewLine({ match: onboard.match, hiring: onboard.roles.yours, view: null, fn, outside: onboard.roles.yoursOutside ?? 0 }, icp ? [icp.industries, icp.employees, icp.revenue, icp.countries].filter((x) => x.length).length : 0);
@@ -107,7 +107,7 @@ async function main() {
 
   console.log("\n2. Labels name their concept: never two numbers under one label");
   check("the three labels differ", new Set([CR.hiringLabel({ fn: "Sales", icp: true }), CR.idealFitLine?.(3) ?? "fit your ideal client", "with a warm way in"]).size === 3);
-  check("Home's hiring tile and Target Companies use the one wording (hiringLine)", /hiringLine\(/.test(src("app/post/ui3/Home.tsx")) && /hiringLine\(/.test(src("app/post/ui3/Targets.tsx")) && /hiringLine\(/.test(src("app/onboard/audit.ts")));
+  check("Home's hiring tile and Companies use the one wording (hiringLine)", /hiringLine\(/.test(src("app/post/ui3/Home.tsx")) && /hiringLine\(/.test(src("app/post/ui3/Targets.tsx")) && /hiringLine\(/.test(src("app/onboard/audit.ts")));
   check("onboarding reads Home's function (hiringOf), never a second rule", /hiringOf\(/.test(src("app/onboard/setupModel.ts")));
   check("Home's warm tile says what it counts", /warm way in/.test(src("app/post/ui3/Home.tsx")));
 

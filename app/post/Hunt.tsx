@@ -528,7 +528,7 @@ export function IcpSheet({
         </fieldset>
         <BeforeFields fn={f} companies={companies} value={nb} onChange={setB} />
       </div>
-      {/* id: "My ideal client" (Target Companies) opens the sheet scrolled to here. */}
+      {/* id: "My ideal client" (Companies) opens the sheet scrolled to here. */}
       <div className="hunt-sub" id="hunt-icp">
         <div className="hunt-h">Your ideal client</div>
         <p className="hunt-lead">The companies you want as clients. The table leads with companies like these. Pick as many as fit, and leave a part empty for any.</p>

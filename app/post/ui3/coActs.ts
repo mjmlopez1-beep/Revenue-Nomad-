@@ -1,12 +1,12 @@
 /**
  * One action set, in one order, on every company surface (competitive audit 2026-12-06, the Linear gap): a member who
- * learns it on Crystal Ball meets the same words in the same places on Target Companies, Lookalikes, Act now and the
+ * learns it on Crystal Ball meets the same words in the same places on Companies, Lookalikes, Act now and the
  * company page. Everything else (Watch, Hide, Not now, Find my warmest introduction) sits after these, or in the row's
  * "More" menu.
  *
  *   open      Open: a locked company opens first (its price, or free on the plan)
  *   pipeline  Add to targets, or In your targets once it is there: the company goes into the pipeline's first stage,
- *             Target, and shows under Target Companies' Your targets (owner 2026-12-11: "add to target ... I'm actively
+ *             Target, and shows under Companies' Your targets (owner 2026-12-11: "add to target ... I'm actively
  *             moving into the targeting stage of pipeline"). The one verb: never Save, Add to pipeline or target list.
  *   draft     Draft a note
  *   refer     Refer it (to a peer)

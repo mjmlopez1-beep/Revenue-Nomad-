@@ -12,8 +12,8 @@ export interface AddressWait {
 }
 
 const BY_PAGE: Record<string, AddressWait> = {
-  table: { shape: "table", head: "Target Companies", pills: true },
-  companies: { shape: "table", head: "Target Companies", pills: true },
+  table: { shape: "table", head: "Companies", pills: true },
+  companies: { shape: "table", head: "Companies", pills: true },
   radar: { shape: "list", head: "Crystal Ball" },
   find: { shape: "cards", head: "Find", pills: true },
   network: { shape: "cards", head: "Warm Paths" },

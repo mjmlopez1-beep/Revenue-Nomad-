@@ -117,7 +117,7 @@
 .u3p .fellows { display: flex; gap: 8px; align-items: flex-start; padding: 0 24px 24px; }
 .u3p .fellows svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
 
-/* Target Companies */
+/* Companies */
 .u3p .tg-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; border-bottom: 1px solid var(--m-line); }
 .u3p .tg-bar .m-tabs { border-bottom: 0; }
 .u3p .tg-h { margin: 6px 0 16px; }
@@ -609,7 +609,7 @@
 .u3p .fitfig .m-traits i.on { background: var(--m-forest-3); }
 .u3p .sigs .sig-more { color: var(--m-ink-2); margin: 2px 0; }
 
-/* Target Companies */
+/* Companies */
 .u3p .tg-why { margin: -6px 0 16px; max-width: 760px; }
 .u3p .tg-more { display: flex; align-items: center; gap: 16px; justify-content: center; margin-top: 16px; }
 .u3p .tg-hidden { margin-top: 16px; text-align: center; }
@@ -977,7 +977,7 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
   .ui3 .u3-imp, .ui3 .u3-imp.picked { width: 100%; max-height: 90vh; }
 }
 
-/* Target Companies: a company opened from the list stays in its row, marked (Targets.tsx keepPlace). */
+/* Companies: a company opened from the list stays in its row, marked (Targets.tsx keepPlace). */
 .u3p .m-tr.tg-opened { background: var(--m-gold-wash); box-shadow: inset 3px 0 0 var(--m-gold); }
 /* Crystal Ball's Today with nothing dated today. */
 .u3p .cb-today-none { margin: 4px 0 12px; }

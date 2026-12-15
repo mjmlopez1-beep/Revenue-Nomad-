@@ -2,7 +2,7 @@
  * Trust at the moment of decision (outside audit of the live site, 2026-12-04). Six findings:
  *
  *  1. states   loading, error, successful-empty and populated kept apart: a slow table never shows "0" or
- *              "No one matches" (People, Hiring now, Seats, Crystal Ball, Target Companies, My Network, Fractionals,
+ *              "No one matches" (People, Hiring now, Seats, Crystal Ball, Companies, My Network, Fractionals,
  *              Messages, Workflows' runs, Proposals); zeros and "clear the filters" only after an answer came back empty.
  *  2. dates    one "today" for the pipeline's summary and every card: the member's own calendar day (lib/localDay.ts),
  *              checked just before and just after midnight UTC and local midnight in New York, Los Angeles, London, Tokyo.
@@ -64,7 +64,7 @@ check("1. a count on its way reads Loading, never 0", LS.countText(null) === "Lo
   check("1. Seats: its counts and list wait for the whole table", /<Count n=\{c\.waiting && k !== "mine" \? null : counts\[k\]\}/.test(sp) && /<ListLoading line="Loading every seat" \/>/.test(sp));
   check("1. Crystal Ball waits for the whole table before it counts", /const early = c\.waiting && feed\.length > 0 && all\.length === feed\.length;\s*if \(!view \|\| \(c\.waiting && !early\)\)/.test(src("app/post/ui3/Crystal.tsx"))); // PERF-1: drawn before the whole table only when the first screen carries every company it lists
   const tg = src("app/post/ui3/Targets.tsx");
-  check("1. Target Companies: tab, quick filter and list counts are skeletons while loading", /<Count n=\{counts \? cnt : null\} className="m-tc" \/>/.test(tg) && /\(<Count n=\{pg\.ready \? cnt : null\} \/>\)/.test(tg) && /<Count n=\{pg\.ready \? n : null\} \/>/.test(tg) && /const t = \{ loading: pg\.loading \|\| pg\.pending \};/.test(tg) && /\) : t\.loading \? \(\s*(?:\/\/[^\n]*\s*)?<Wait line=\{counts \? "Loading this list" : "Loading every company"\} retry=\{pg\.retry\}(?: shape="table")? \/>/.test(tg)); // FUNC-9: the counts are the server's, a skeleton until its answer is here
+  check("1. Companies: tab, quick filter and list counts are skeletons while loading", /<Count n=\{counts \? cnt : null\} className="m-tc" \/>/.test(tg) && /\(<Count n=\{pg\.ready \? cnt : null\} \/>\)/.test(tg) && /<Count n=\{pg\.ready \? n : null\} \/>/.test(tg) && /const t = \{ loading: pg\.loading \|\| pg\.pending \};/.test(tg) && /\) : t\.loading \? \(\s*(?:\/\/[^\n]*\s*)?<Wait line=\{counts \? "Loading this list" : "Loading every company"\} retry=\{pg\.retry\}(?: shape="table")? \/>/.test(tg)); // FUNC-9: the counts are the server's, a skeleton until its answer is here
   const nw = src("app/post/ui3/Network.tsx");
   check("1. Warm Paths (My Network is part of it): waits for the table, a failed read says so with Try again", /\(!k\.known && !k\.off && !k\.failed\) \|\| c\.waiting/.test(nw) && /<ListFailed what="Who you know" retry=\{\(\) => void loadKnown\(true\)\} \/>/.test(nw));
   const fy = src("app/post/fractionals/FractionalsPage.tsx");

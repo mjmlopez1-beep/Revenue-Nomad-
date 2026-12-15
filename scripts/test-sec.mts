@@ -8,7 +8,7 @@
  * made-up words found nowhere else, so a search of an answer's raw text for one is a search for a leak.
  *
  *  1. What the wire carries (SEC-1). For a signed-out caller, a Free member, a trial member and a Pro member, every read
- *     the page makes (the table whole, packed, its first page, Today, Target Companies, the company's About, Crystal Ball,
+ *     the page makes (the table whole, packed, its first page, Today, Companies, the company's About, Crystal Ball,
  *     Fractionals, peers, partners, the pipeline, the bell, alerts, messages, warm paths, activity, integrations, billing):
  *       - no `admin` block and no reported-messages list;
  *       - no sign-in token, the caller's own included (the cookie is HttpOnly; the payload must not undo that);

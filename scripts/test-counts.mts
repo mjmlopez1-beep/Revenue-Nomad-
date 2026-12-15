@@ -12,7 +12,7 @@
  *     rows are a different figure and are labelled apart ("N LinkedIn connections, M at companies on Merlin").
  *  2. Warm paths: GET /api/paths?warm=1 (warmCount), the pages' warmTotal, lib/counts warmPaths and the
  *     connector's smart_ways_in and counts agree, never the 300 rows the list holds.
- *  3. Companies hiring now: hiringOf over the member's view (Home, Target Companies), lib/counts and the
+ *  3. Companies hiring now: hiringOf over the member's view (Home, Companies), lib/counts and the
  *     connector agree, with roles counted apart.
  *  4. Seats on file: lib/counts seatsOnFile and the connector agree with the member's view.
  *  5. Act now: Strong fits only when the ideal client names enough, else the top 10. Never 136 of 137.
@@ -191,7 +191,7 @@ async function main() {
   check("the connector says the same", acc.counts?.hiring_now === `${R.hiringLine(hiring)}, with ${R.rolesLine(hiring)}`, acc.counts);
   const home = readFileSync(path.join(ROOT, "app/post/ui3/Home.tsx"), "utf8");
   const targets = readFileSync(path.join(ROOT, "app/post/ui3/Targets.tsx"), "utf8");
-  check("Home and Target Companies count with hiringOf over the member's view", /hiringOf\(c\.infos, me\)/.test(home) && /hiring: hiringOf\(infos, me\)\.companies/.test(readFileSync(path.join(ROOT, "app/post/ui3/targetsModel.ts"), "utf8")) && /counts\?\.hiring/.test(targets));
+  check("Home and Companies count with hiringOf over the member's view", /hiringOf\(c\.infos, me\)/.test(home) && /hiring: hiringOf\(infos, me\)\.companies/.test(readFileSync(path.join(ROOT, "app/post/ui3/targetsModel.ts"), "utf8")) && /counts\?\.hiring/.test(targets));
 
   /* ---------- 4. seats ---------- */
   console.log("\n4. Seats on file");

@@ -8,7 +8,7 @@
  *   MI.titleHome()             the same scene as an SVG string
  *
  * Title band scenes (640 by 240, art weighted right): titleHome (Home), titleBall (Crystal Ball),
- * titleSpy (Target Companies), titleWalk (Lookalikes), titleCamp (My Network), titleSign (Warm
+ * titleSpy (Companies), titleWalk (Lookalikes), titleCamp (My Network), titleSign (Warm
  * Paths), titleKeep and titleSit. Card and panel art: doorway, summit, arches, harbor, signpost,
  * bridgeCamps, trailhead. navLand sits behind the navigation's account row.
  */

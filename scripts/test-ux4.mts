@@ -444,9 +444,9 @@ async function main() {
   // The words, the same everywhere.
   const words = ["app/landing/faq.ts", "app/terms/Terms.tsx", "app/post/credits/creditsModel.ts", "app/post/Credits.tsx", "app/post/credits/CreditsUsage.tsx", "lib/mcp/server.ts", "lib/mcp/tools.ts", "app/onboard/Classic.tsx"];
   for (const f of words) check(`${f} says confirming earns`, /CONFIRM_RULE|CONFIRM_FIRST|confirm a fact another member added|Confirming a fact another member added|confirm what other members added/i.test(read(f)));
-  check("Target Companies' rows take their chips from rowGives", /rowGives\(c\.me/.test(read("app/post/ui3/Targets.tsx")) && /<GiveChips gives=\{gives\}/.test(read("app/post/ui3/Targets.tsx")));
+  check("Companies' rows take their chips from rowGives", /rowGives\(c\.me/.test(read("app/post/ui3/Targets.tsx")) && /<GiveChips gives=\{gives\}/.test(read("app/post/ui3/Targets.tsx")));
   check("My Network's rows take their chips from personGives", /personGives\(me/.test(read("app/post/ui3/Network.tsx")));
-  check("every person avatar on My Network, Target Companies, Warm Paths, Crystal Ball and the company page opens the card", ["Network", "Targets", "Warm", "Crystal", "Company"].every((f) => /<PersonBtn /.test(read(`app/post/ui3/${f}.tsx`)) || (/<RelMap/.test(read(`app/post/ui3/${f}.tsx`)) && /<PersonBtn /.test(read("app/post/ui3/RelMap.tsx")))));
+  check("every person avatar on My Network, Companies, Warm Paths, Crystal Ball and the company page opens the card", ["Network", "Targets", "Warm", "Crystal", "Company"].every((f) => /<PersonBtn /.test(read(`app/post/ui3/${f}.tsx`)) || (/<RelMap/.test(read(`app/post/ui3/${f}.tsx`)) && /<PersonBtn /.test(read("app/post/ui3/RelMap.tsx")))));
   const card = read("app/post/ui3/PersonCard.tsx");
   check("the card spends only through the record's own unlock (it asks first and offers Undo)", /ui\.unlock\(/.test(card) && !/type: "unlock"/.test(card));
   check("the card never sends by itself: Message on Merlin waits for Send, Gmail opens a draft", /Send on Merlin/.test(card) && /gmailLink\(/.test(card) && !/message\.send"/.test(card));
@@ -490,10 +490,10 @@ try {
   failures++;
   console.log(`FAIL the checks threw: ${e instanceof Error ? e.stack : String(e)}`);
 }
-// Phase 2: Target Companies is a table to assistive technology; small targets get 44 by 44; phone clipping.
+// Phase 2: Companies is a table to assistive technology; small targets get 44 by 44; phone clipping.
 {
   const TG = read("app/post/ui3/Targets.tsx");
-  check("Target Companies: role=table with a label, a header row of columnheaders, rows of cells", /className="m-table tg" role="table" aria-label=/.test(TG) && /className="m-thead" role="row"/.test(TG) && (TG.match(/role="columnheader"/g) ?? []).length === 6 && /className=\{`m-tr\$\{opened \? " tg-opened" : ""\}\$\{flashing \? " row-flash" : ""\}`\} role="row"/.test(TG) && (TG.match(/role="cell"/g) ?? []).length >= 6);
+  check("Companies: role=table with a label, a header row of columnheaders, rows of cells", /className="m-table tg" role="table" aria-label=/.test(TG) && /className="m-thead" role="row"/.test(TG) && (TG.match(/role="columnheader"/g) ?? []).length === 6 && /className=\{`m-tr\$\{opened \? " tg-opened" : ""\}\$\{flashing \? " row-flash" : ""\}`\} role="row"/.test(TG) && (TG.match(/role="cell"/g) ?? []).length >= 6);
   check("the pipeline table's actions column is a cell too", /className="m-rowact w-racts m-ph-z" role="cell"/.test(read("app/post/ui3/work/pipeline/PipelinePage.tsx")));
   const FX = read("app/post/ui3/fixes.css");
   check("44px targets: links and menus in Work pages, Workflows' checks, names, chips, switches and buttons", /\.ui3 \.w3 \.w-link::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3 \.m-more::after \{ content: ""; position: absolute; inset: min\(0px, calc\(50% - 22px\)\); \}/.test(FX) && /\.ui3 \.w3-wf button\.al-check, \.ui3 \.w3-wf button\.al-check\.on \{ width: 44px; height: 44px;/.test(FX) && /\.ui3 \.w3-wf \.al-name \{ min-height: 44px;/.test(FX) && /min-height: 44px; \}/.test(FX));

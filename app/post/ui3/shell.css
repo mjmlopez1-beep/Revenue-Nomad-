@@ -218,7 +218,7 @@ html:has(.tp-app.ui3) body { background: #fbf9f4; }
 .ui3 .u3-rail .m-nav-item { padding-top: 0; padding-bottom: 0; }
 .ui3 .m-tabbar > :is(a, button) { min-height: var(--m-tap); }
 
-/* Every page's name on one line at every sidebar width: "Target Companies" never wraps beside its count
+/* Every page's name on one line at every sidebar width: "Companies" never wraps beside its count
    (owner audit 2026-12-11). A tighter icon gap and inset leave the label room; the narrow sidebar under
    1,100px is 232px (ui3.css) with 14px labels (the type scale). A label that still runs out wraps (the rule above), never cut. */
 .ui3 .m-nav:not(.u3-rail) { padding-left: 12px; padding-right: 12px; }

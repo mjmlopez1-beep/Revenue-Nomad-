@@ -12,7 +12,7 @@
 .u3p.u3-nw .nw-none .m-sub { margin: 4px 0 6px; }
 .u3p.u3-nw .nw-none .nm-acts { justify-content: center; }
 
-/* Target Companies: no sideways scroll and no clipped Full table button at a laptop window.
+/* Companies: no sideways scroll and no clipped Full table button at a laptop window.
    The tab row wraps with its buttons on a line above; under 1,300px the actions sit on their own line
    under each row, so the four columns share the width (names end in "..." rather than push the table wider). */
 @media (min-width: 761px) {
@@ -27,7 +27,7 @@
   .u3p.u3-tg .tg .m-tr > .tg-cocell { min-width: 0; }
 }
 
-/* Screen-by-screen audit (find), Target Companies: the header and every row share one set of columns (a subgrid),
+/* Screen-by-screen audit (find), Companies: the header and every row share one set of columns (a subgrid),
    so "Your way in" and "Hired fractionals for" sit over their cells, and the actions column is as wide as the
    widest row's buttons ("Not opened yet · Open company" on Free) without pushing the ... menu out of the table.
    1,440px and up: six columns; 1,301 to 1,439px: five (Hired fractionals for hidden); under that the actions

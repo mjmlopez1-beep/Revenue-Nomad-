@@ -11,13 +11,13 @@
  *     model), and navTo2 calls neither. Measured in a real browser before and after (headless Chrome over
  *     CDP on a made-up seed): 7 sidebar clicks, 0 document loads, 0 GET /api/table, each page in about
  *     400 ms on a dev server. The pages' code is fetched once the table is here (preloadUi3).
- *   - One source per count, computed once from loaded data (holdCount): Target Companies, Warm Paths and
+ *   - One source per count, computed once from loaded data (holdCount): Companies, Warm Paths and
  *     My Network show nothing until everything their list reads is in, then the count holds; Warm Paths
  *     reads the one warm list only. The bell keeps what it read across pages (a page with its own header
  *     draws it again) and its number waits for the whole table.
  *   - The loading frame matches the app: the new design's dark sidebar and its own mark (NavMark, the new
  *     brand's when Me.skin), from the server's switches (rootLook) or this browser's last look (tp_look).
- *   - One name per page: Target Companies (never Companies or Repeat hirers, also while loading and in the
+ *   - One name per page: Companies (never Companies or Repeat hirers, also while loading and in the
  *     browser tab), Workflows (the address is ?p=workflows; the old ?p=alerts still opens it), Messages.
  *   - Breadcrumbs: none on Home, a parent with no room left out whole (never cut to a letter), never the
  *     page's own name twice. The sidebar folds only when the member folds it, the same on every page.
@@ -55,8 +55,8 @@ const cr = [{ label: "Find" }];
 check("crumbs: Home has none", !ng.showCrumb([], "Home") && ng.crumbParents(cr, "Home", true).length === 0);
 check("crumbs: a page shows its parent while it has room", ng.showCrumb(cr, "Warm Paths") && ng.crumbParents(cr, "Warm Paths", true).length === 1);
 check("crumbs: no room, the parent is left out whole", ng.crumbParents(cr, "Warm Paths", false).length === 0);
-check("crumbs: never the page's own name twice", ng.crumbParents([{ label: "Target Companies" }], "Target Companies", true).length === 0);
-check("names: the sidebar's labels", ng.UI3_LABEL.companies === "Target Companies" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.warm === "Warm Paths" && !("network" in ng.UI3_LABEL)); // My Network is part of Warm Paths (owner, 2026-12-11)
+check("crumbs: never the page's own name twice", ng.crumbParents([{ label: "Companies" }], "Companies", true).length === 0);
+check("names: the sidebar's labels", ng.UI3_LABEL.companies === "Companies" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.warm === "Warm Paths" && !("network" in ng.UI3_LABEL)); // My Network is part of Warm Paths (owner, 2026-12-11)
 
 const { parsePlace } = await import("../app/post/place");
 const me = { id: "mem_shell", name: "Shell Test", function: "Sales", onboarded: true, credits: 0 } as never;
@@ -104,7 +104,7 @@ check("nav: the new design's pages' code is fetched once the table is here", /ex
 // 2. Counts from one source, held still.
 const counts = between(shell, "function useCounts()", "\n}\n");
 check("counts: each nav count is held until its data is in (holdCount; two since My Network's count went with it into Warm Paths, owner 2026-12-11)", (counts.match(/holdCount\(held\./g) ?? []).length === 2 && /held = next;/.test(counts));
-check("counts: Target Companies waits for the whole table, ways in, Warm Paths' list and the pipeline", /const targetsReady = !t\.loading && paths\.ready && warmReady && \(!!pipe\.view \|\| pipe\.failed\);/.test(counts));
+check("counts: Companies waits for the whole table, ways in, Warm Paths' list and the pipeline", /const targetsReady = !t\.loading && paths\.ready && warmReady && \(!!pipe\.view \|\| pipe\.failed\);/.test(counts));
 check("counts: Warm Paths reads the one warm-paths number in layers (rel21, warmPathsTotal), never the ways-in counts", /warmPathsTotal\(paths\.view\)/.test(counts) && !/paths\.view\.counts|Object\.values\(paths/.test(counts));
 check("counts: usePaths says when its answer is in", /ready: !!a \|\| s\.failed/.test(read("app/post/network/usePaths.ts")));
 check("bell: what it read is kept across pages, and its number holds until the table and both inboxes are in", /const kept: \{ v: CloseInboxView \| null; mine: InboxView \| null;/.test(bell) && /useState<CloseInboxView \| null>\(kept\.v\)/.test(bell) && /const settled = ready && vIn && mineIn;/.test(bell) && /const n = settled \? nNow : kept\.n \?\? 0;/.test(bell));
@@ -123,7 +123,7 @@ check("frame: NavMark is the new brand's mark on dark, or the new design's", /ex
 // 4. One name per page.
 check("names: the address says workflows, and the old one still opens it", /else if \(x\.p === "alerts"\) q\.set\("p", "workflows"\);/.test(tp) && /q\.get\("p"\) === "workflows" \? "alerts"/.test(read("app/post/place.ts")) && /p === "alerts" \|\| p === "workflows"/.test(bell));
 check("names: the breadcrumb and the title while a page loads use the sidebar's names", /const navOn2 = navOn2Raw && ui3 && UI3_LABEL\[navOn2Raw\.key\]/.test(tp) && /if \(ui3 && recordType === "companies"\) return UI3_LABEL\.companies;/.test(tp));
-check("names: the browser tab says Target Companies", /ui3 && recordType === "companies" \? UI3_LABEL\.companies/.test(tp));
+check("names: the browser tab says Companies", /ui3 && recordType === "companies" \? UI3_LABEL\.companies/.test(tp));
 check("names: Messages is one sidebar item", ng.UI3_GROUP_KEYS.community.includes("messages" as never));
 
 // 5. Breadcrumbs and the sidebar.

@@ -12,11 +12,11 @@
  * Covered:
  *  1. The member's view as the API sends it (sealStats, ?first=1): stats carries only the starting
  *     credits, the first page no whole-table totals, the rate benchmarks no total. An admin keeps them.
- *  2. Target Companies paged from the server: All Companies with nothing on carries no count; a tab,
+ *  2. Companies paged from the server: All Companies with nothing on carries no count; a tab,
  *     a search or a quick filter carries its own.
  *  3. The connector: search_companies and list_open_roles carry total only when narrowed; my_account
  *     names no count of every seat.
- *  4. The words the pages draw: the nav, Target Companies' heading and tile, Hiring now's foot, the
+ *  4. The words the pages draw: the nav, Companies' heading and tile, Hiring now's foot, the
  *     count rule itself, and the pages' sources never say "N of TOTAL" on an unfiltered list. A chip or
  *     preset over half of everything, unscoped, says no count; Hiring now none without a function or an
  *     ideal client.
@@ -158,8 +158,8 @@ async function main() {
     check("the table route seals the full view and the signed-out view", /sealStats\(takeFirst\(/.test(route) && /sealStats\(await buildView\(null\)\)/.test(route));
   }
 
-  /* ---------- 2. Target Companies ---------- */
-  console.log("\n2. Target Companies");
+  /* ---------- 2. Companies ---------- */
+  console.log("\n2. Companies");
   {
     const all = await targetsPage("tok-sal-nt", TM.targetsAsk({ tab: "all" }));
     check("All Companies with nothing on: no tab count, no list count", !!all && all.targets.counts.tabs.all === null && all.targets.counts.n === null, all?.targets.counts && { all: all.targets.counts.tabs.all, n: all.targets.counts.n });
@@ -244,7 +244,7 @@ async function main() {
     const bad = items.filter((it) => ["companies", "engagements", "people"].includes(it.key) && it.count != null);
     check("the nav draws no count on Companies, Seats or People, whatever totals it is given", !bad.length, bad.map((it) => [it.key, it.count]));
     const head = TM.targetsWords(TM.targetsAsk({ tab: "all" }), { n: null, own: null, hasIcp: true }).head;
-    check("Target Companies' All heading names no number", !/\d/.test(head), head);
+    check("Companies' All heading names no number", !/\d/.test(head), head);
     const headQ = TM.targetsWords(TM.targetsAsk({ tab: "all", q: "quietcount" }), { n: 4, own: null, hasIcp: true }).head;
     check("with a search on, the heading says its count", /\b4\b/.test(headQ), headQ);
     const tile = TM.idealTileWords(6, 2);

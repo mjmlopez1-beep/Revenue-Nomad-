@@ -132,7 +132,7 @@ check("opening the invite sheet never ticks the community step; sending the mess
   const cb = readFileSync("app/post/crystal/CrystalBall.tsx", "utf8");
   const co = readFileSync("app/post/company/CompanyPage.tsx", "utf8");
   const d3 = readFileSync("app/post/ui3/data.ts", "utf8");
-  check("Crystal Ball, the record and Target Companies add through it, and show added at once", /await addTargets\(ids\)/.test(cb) && /\.\.\.adding\]/.test(cb) && /await addTargets\(\[c\.id\]\)/.test(co) && /adding\.has\(c\.id\) \? "reach"/.test(co) && /await addTargets\(\[id\]\)/.test(d3) && /useTargetIds\(true\)/.test(d3));
+  check("Crystal Ball, the record and Companies add through it, and show added at once", /await addTargets\(ids\)/.test(cb) && /\.\.\.adding\]/.test(cb) && /await addTargets\(\[c\.id\]\)/.test(co) && /adding\.has\(c\.id\) \? "reach"/.test(co) && /await addTargets\(\[id\]\)/.test(d3) && /useTargetIds\(true\)/.test(d3));
 }
 
 console.log(failures ? `\n${failures} failed` : "\nok");

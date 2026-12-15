@@ -251,7 +251,7 @@ if (pw && BUILT) {
           const m = await pg.evaluate(() => ({ crumbs: [...document.querySelectorAll(".m-crumb")].map((e) => e.textContent!.trim()).join(" "), cur: document.querySelector(".m-nav [aria-current='page']")?.getAttribute("data-nav") ?? null }));
           check(`${k}: the breadcrumb names the highlighted menu item`, m.crumbs.includes(crumb) && m.cur === k, m);
         }
-        // Watch shows a short confirmation (Target Companies, the first row's menu).
+        // Watch shows a short confirmation (Companies, the first row's menu).
         await pg.goto(BASE + "/?p=table", { waitUntil: "networkidle" });
         await pg.waitForTimeout(800);
         const more = pg.locator(".m-rowact .m-more").first();
@@ -260,7 +260,7 @@ if (pw && BUILT) {
           await pg.locator(".m-menu [role='menuitem']", { hasText: /^Watch/ }).first().click();
           const said = await pg.waitForFunction(() => /Watching .+\.|Stopped watching .+\./.test(document.querySelector(".toasts")?.textContent ?? ""), null, { timeout: 6000 }).then(() => true, () => false);
           check("Watch on or off shows a short confirmation", said);
-        } else check("Target Companies has a row menu", false);
+        } else check("Companies has a row menu", false);
       }
 
       // My Network: nothing overlaps an avatar.

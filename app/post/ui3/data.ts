@@ -162,7 +162,7 @@ export function pipeAddedToast(toast: ToastFn, res: { ok: boolean; message?: str
   });
 }
 
-/* ---------- where Warm Paths opens, and Target Companies ---------- */
+/* ---------- where Warm Paths opens, and Companies ---------- */
 
 let warmFocus: { id: string; ask: boolean } | null = null;
 /** Warm Paths opens at this company (and with "Request an intro" open when `ask`). Read once. */
@@ -173,7 +173,7 @@ export const takeWarmFocus = () => {
   return f;
 };
 
-/** Target Companies: the companies list, on its default view. */
+/** Companies: the companies list, on its default view. */
 export function goTargets(c: ReturnType<typeof useApp>) {
   c.table.setRecordType("companies");
   if (c.table.tab === "hiring") c.table.setTab("all");

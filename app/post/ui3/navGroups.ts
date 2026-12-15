@@ -8,7 +8,7 @@
  * Workflows is ?p=alerts, Your seats ?p=seats, Plan and billing ?p=billing.
  */
 export const UI3_LABEL: Record<string, string> = {
-  radar: "Crystal Ball", companies: "Target Companies", warm: "Warm Paths", alerts: "Workflows", people: "People", engagements: "Seats", find: "Find",
+  radar: "Crystal Ball", companies: "Companies", warm: "Warm Paths", alerts: "Workflows", people: "People", engagements: "Seats", find: "Find",
   pods: "Pods", hiring: "Hiring now", rates: "Rate benchmarks", yourseats: "Your seats", billing: "Plan and billing", credits: "Credits and usage",
 };
 /** Pages the new design lists that the new look's rail has no item of its own for: the page each opens. */

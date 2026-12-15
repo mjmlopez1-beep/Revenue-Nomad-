@@ -7,7 +7,7 @@
  *   STALE_PORT=7481 npx tsx scripts/test-stale-select.mts           the server's port (default 7481)
  *
  * In process:
- *   - Target Companies' kept places (ui3/model.ts keepPlace) let go of a pinned company no longer in the rows: never a gap
+ *   - Companies' kept places (ui3/model.ts keepPlace) let go of a pinned company no longer in the rows: never a gap
  *     or undefined in the list.
  *   - The page area sits inside its own boundary (PageBoundary.tsx), so the sidebar stays when a page breaks; Proposals
  *     and Contracts keep their filter in the address (urlFilter.ts) and the shell keeps that key (TradingPost.tsx).

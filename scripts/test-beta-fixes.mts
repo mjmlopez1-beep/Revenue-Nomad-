@@ -25,7 +25,7 @@ check("a country the ideal client doesn't have still leaves it out", !crystalFit
 
 const crystal = readFileSync("app/post/ui3/Crystal.tsx", "utf8");
 check("Crystal Ball counts companies hiring in the member's function outside the ideal client", /openRole\(i, fn\)\?\.mine/.test(crystal) && /outside your ideal client/.test(crystal));
-check("and links straight to Target Companies", /goTargets\(c\)/.test(crystal));
+check("and links straight to Companies", /goTargets\(c\)/.test(crystal));
 
 const words = icpSuggestWords({ name: "Northwind", kind: "seat", industry: "SaaS", size: "51–200", country: "United States", sells: ["B2B", "Inside sales"] });
 check("the suggested ideal client says how the client sells", /B2B/.test(words) && /Inside sales/.test(words), words);

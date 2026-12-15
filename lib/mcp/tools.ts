@@ -963,7 +963,7 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
     ...(await accountLine(ctx.member.id).catch(() => ({}))),
     // [smart ways in] one line, counts only.
     ...(await accountPathsLine(ctx.member).catch(() => ({}))),
-    // The numbers the app shows on Home, My Network, Warm Paths, Target Companies and Seats, from the same one count each (lib/counts.ts).
+    // The numbers the app shows on Home, My Network, Warm Paths, Companies and Seats, from the same one count each (lib/counts.ts).
     ...(await countsOut(ctx.member, mv).catch(() => ({}))),
     // The app's public address (RN_PUBLIC_URL, once a custom domain is set), else the address the connector was reached on.
     invite_link: `${publicBase() ?? ctx.origin}/?ref=${inviteCode(ctx.member.id)}`,

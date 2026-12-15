@@ -37,6 +37,7 @@ import { takeOpenedGrow, useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { Ic } from "./icons";
 import { Av, CoLogo } from "./parts";
+import type { Pic } from "@/lib/avatar";
 import { PersonCard, type PersonRef } from "./PersonCard";
 import { CompanyLogo } from "../../ui/shared";
 import { initialsOf } from "./model";
@@ -356,7 +357,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
               paths={paths}
               lit={lit}
               sel={sel}
-              you={c.me.name}
+              you={c.me}
               onHot={setHot}
               onPick={(id) => setSel((x) => (x === id ? null : id))}
               onClear={() => setSel(null)}
@@ -425,8 +426,8 @@ function CoTile({ co, s = 44 }: { co: MapCo; s?: number }) {
 }
 
 /** The member at the middle of the map: their own picture where they have one, else their initials. One place to swap it. */
-function YouMark({ name, s }: { name: string; s: number }) {
-  return <Av name={name || "You"} s={s} you />;
+function YouMark({ me, s }: { me: { name: string; id?: string | null; picture?: Pic | null }; s: number }) {
+  return <Av name={me.name || "You"} id={me.id} pic={me.picture} s={s} you />;
 }
 
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -439,7 +440,7 @@ const at = (x: number) => `${(((x + 190) / 380) * 100).toFixed(2)}%`;
  * hover and focus; a path hovered here or in the list lights up and the rest fade. A company picked shows its card
  * here, with its row's one action (never lime: the list's first row holds the view's one lime).
  */
-function MapStage({ paths, lit, sel, you, onHot, onPick, onClear, onPerson, onOpen }: { paths: Path[]; lit: string | null; sel: string | null; you: string; onHot: (id: string | null) => void; onPick: (id: string) => void; onClear: () => void; onPerson: (p: Path, at: HTMLElement) => void; onOpen: (co: MapCo) => void }) {
+function MapStage({ paths, lit, sel, you, onHot, onPick, onClear, onPerson, onOpen }: { paths: Path[]; lit: string | null; sel: string | null; you: { name: string; id?: string | null; picture?: Pic | null }; onHot: (id: string | null) => void; onPick: (id: string) => void; onClear: () => void; onPerson: (p: Path, at: HTMLElement) => void; onOpen: (co: MapCo) => void }) {
   const R1 = 78;
   const R2 = 150;
   const k = paths.length;
@@ -470,7 +471,7 @@ function MapStage({ paths, lit, sel, you, onHot, onPick, onClear, onPerson, onOp
         })}
       </svg>
       <span className="gp-you" aria-hidden="true">
-        <YouMark name={you} s={60} />
+        <YouMark me={you} s={60} />
       </span>
       {paths.map((p, i) => {
         const a = pt(i, R1);

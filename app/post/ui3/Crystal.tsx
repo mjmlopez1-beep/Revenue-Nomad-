@@ -247,7 +247,7 @@ export function Ui3Crystal() {
                   <strong>{plural(outside, "more company is", "more companies are")} hiring for {fn} right now</strong>, {anyCo ? "not in this list" : "outside your ideal client"}.
                 </span>
                 <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => goTargets(c)}>
-                  See them in Target Companies
+                  See them in Companies
                 </button>
               </p>
             )}

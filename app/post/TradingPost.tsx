@@ -2627,7 +2627,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const openView = (v: SavedViewRec) => {
     // A search saved in Claude has no place: open its open roles from what it looks for (place.ts savedViewPlace).
     const x = savedViewPlace(me, v, presetsOff(me));
-    // A list of companies opens as the list itself, in the full table: never Target Companies' overview with no trace of it.
+    // A list of companies opens as the list itself, in the full table: never Companies' overview with no trace of it.
     if (x.t === "companies") setTargetsMode("table");
     setPage("table");
     setDrawer(null);
@@ -2881,7 +2881,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const skip = (e: React.MouseEvent) => {
     // Move focus without a hash in the address bar (it would be a history entry of its own).
     e.preventDefault();
-    // The new design's pages (Target Companies included) are #tp-page; the current look's table is #tp-results.
+    // The new design's pages (Companies included) are #tp-page; the current look's table is #tp-results.
     const to = document.getElementById("tp-results") ?? document.getElementById("tp-page") ?? document.querySelector<HTMLElement>(".tp-col main h1, .tp-col main");
     if (to && !to.hasAttribute("tabindex")) to.setAttribute("tabindex", "-1");
     to?.focus();
@@ -3281,7 +3281,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     credits: me.credits,
   });
   const navOn2Raw = nav2.find((it) => it.current) ?? null;
-  // The new design calls each page by its sidebar name everywhere (the breadcrumb and the title while a page loads): Target Companies, never Companies (owner audit 2026-12-03, fix 13).
+  // The new design calls each page by its sidebar name everywhere (the breadcrumb and the title while a page loads): Companies (owner, 2026-12-15; was Target Companies).
   const navOn2 = navOn2Raw && ui3 && UI3_LABEL[navOn2Raw.key] ? { ...navOn2Raw, label: UI3_LABEL[navOn2Raw.key] } : navOn2Raw;
   const navTo2 = useStable((it: NavItem2) => {
     const k = it.key;
@@ -3339,7 +3339,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       if (ui2 && recordType === "engagements" && eff.endedWithin > 0) return "Seats that ended lately";
       // The Companies workbench's view of the ideal client (its View menu's first item).
       if (recordType === "companies" && tab === "all" && eff.icp && !icpEmpty(me.icp)) return "Your ideal client";
-      // The new design's companies list is Target Companies, also while its page is still loading (never "Repeat hirers").
+      // The new design's companies list is Companies, also while its page is still loading (never "Repeat hirers").
       if (ui3 && recordType === "companies") return UI3_LABEL.companies;
       const t = TABS.find((x) => x.key === tab);
       return tab === "all" || !t ? `All ${(recordType === "people" ? "people" : TYPE_TITLE[recordType]).toLowerCase()}` : t.label;
@@ -3616,7 +3616,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         crumbs:
           drawer!.returnTo && !drawer!.over && drawer!.returnTo !== "table"
             ? [{ label: "Home", href: pageHref("today"), go: goHome }, { label: pageTitle(drawer!.returnTo, ui2, ui3), href: pageHref(drawer!.returnTo as AppPage), go: closeDrawer }]
-            : // One crumb per name: the new design's list is Target Companies in both places, so it is said once.
+            : // One crumb per name: the new design's list is Companies in both places, so it is said once.
               [...headCrumbs.filter((x) => x.label !== headTitle), { label: headTitle, href: urlRef.current.replace(/([?&])c=[^&]*&?/, "$1").replace(/[?&]$/, "") || "/", go: closeDrawer }],
       }
     : null;

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Target Companies from the server, 50 rows at a time (rel19, lib/targetsPage.ts GET /api/table?targets=1): the
+ * Companies from the server, 50 rows at a time (rel19, lib/targetsPage.ts GET /api/table?targets=1): the
  * first screen draws its rows without waiting for the member's whole table, Show more and scrolling ask for the next
  * 50, and a new tab, question, quick filter or search asks the server again. Every count is the server's, on every
  * company.

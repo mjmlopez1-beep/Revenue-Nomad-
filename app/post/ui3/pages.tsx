@@ -21,7 +21,7 @@ const waitOf = (template: Template, shape: BoneShape, head: string | boolean, li
   return W;
 };
 const Home = dynamic(() => import("./Home").then((m) => m.Ui3Home), { ssr: false, loading: waitOf("summary", "home", true, "Loading Home") });
-const Targets = dynamic(() => import("./Targets").then((m) => m.Ui3Targets), { ssr: false, loading: waitOf("list", "table", "Target Companies", "Loading your companies", true) });
+const Targets = dynamic(() => import("./Targets").then((m) => m.Ui3Targets), { ssr: false, loading: waitOf("list", "table", "Companies", "Loading your companies", true) });
 const Company = dynamic(() => import("./Company").then((m) => m.Ui3Company), { ssr: false, loading: waitOf("record", "record", false, "Loading the company") });
 // Warm Paths is one page (My Network is part of it, owner 2026-12-11): its first view is the network strip and the list.
 const Warm = dynamic(() => import("./Warm").then((m) => m.Ui3Warm), { ssr: false, loading: waitOf("list", "network", "Warm Paths", "Loading your warm paths") });

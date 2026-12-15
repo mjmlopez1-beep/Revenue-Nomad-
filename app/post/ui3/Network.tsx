@@ -124,7 +124,7 @@ function actionOf(x: Person): Act {
 }
 
 /**
- * The drafted note for an action: the same note the company page, Warm Paths and Target Companies write to this
+ * The drafted note for an action: the same note the company page, Warm Paths and Companies write to this
  * person (PersonCard personNote): a first touch when the member hasn't met them, To any address they can see.
  */
 function noteFor(x: Person, a: Act, me: Me, recent: string | null = null): { m: Move; row: RadarRow } | null {

@@ -4,7 +4,7 @@
  * A company opened from a list or a table stays where it was and is shown again: its row keeps its
  * place while the list sorts again with its name now known (ui3/model.ts keepPlace), and when the
  * member comes back to the list (or the company opened in place) the row scrolls into view and is
- * highlighted for a moment. Target Companies and the Companies table use it.
+ * highlighted for a moment. Companies and the Companies table use it.
  *
  * `markOpened` remembers the last company opened from a list for this visit only (nothing is
  * stored); `useFlashRow` reads it once when that list is on screen again. The highlight is a CSS

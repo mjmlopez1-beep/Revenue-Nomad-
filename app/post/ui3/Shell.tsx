@@ -5,7 +5,7 @@
  * and tablets the forest top bar, the tab bar and More. TradingPost draws these in place of the new
  * look's rail, header and tab bar while Me.ui3 is on; every page and address works as before.
  *
- *   Ui3Nav      Home, Crystal Ball and Find, then the Find group (Target Companies, Warm Paths, which
+ *   Ui3Nav      Home, Crystal Ball and Find, then the Find group (Companies, Warm Paths, which
  *               holds who the member knows too, People, Seats, Hiring now, Rate benchmarks), Work (Pipeline, Your seats,
  *               Workflows, Proposals, Contracts, Evidence Bank) and Community (Fractionals, Messages),
  *               each with a count from real data. The foot is a landscape behind the account row (the
@@ -520,7 +520,7 @@ export function Ui3MobileTop({ onHome, search, actions, onAccount, accountRef, h
 }
 
 const TABS = ["today", "radar", "companies", "warm"] as const;
-const TAB_LABEL: Record<string, string> = { today: "Home", radar: "Crystal Ball", companies: "Targets", warm: "Paths" };
+const TAB_LABEL: Record<string, string> = { today: "Home", radar: "Crystal Ball", companies: "Companies", warm: "Paths" };
 
 export function Ui3TabBar({ groups, onNav, onMore, moreOpen, moreRef }: { groups: U3Groups; onNav: (n: NavItem2) => void; onMore: () => void; moreOpen: boolean; moreRef: RefObject<HTMLButtonElement | null> }) {
   const all = [...groups.top, ...groups.find];

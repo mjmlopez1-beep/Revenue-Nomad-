@@ -1,5 +1,5 @@
 /**
- * Target Companies' lists as pure functions (no browser, no Node imports), so the page (useTargets in data.ts) and the
+ * Companies' lists as pure functions (no browser, no Node imports), so the page (useTargets in data.ts) and the
  * server's paged read (lib/targetsPage.ts, GET /api/table?targets=…) work them out the same way: every company with
  * its fit, open role, ways in and lists; Opportunities, All Companies, In pipeline and Watching; the two question
  * tiles, the quick filters and the search; and every count the page shows, on every company.
@@ -33,7 +33,7 @@ export interface TRow {
   warm: WarmRow | null;
   /**
    * A way in from the member's own file waits here until the company is opened (WarmView.lockedAt): who stays hidden,
-   * but it counts as a warm way in (Target Companies' "Warm ways in"), and the row says to open it.
+   * but it counts as a warm way in (Companies' "Warm ways in"), and the row says to open it.
    */
   lockedWay: boolean;
   saved: boolean;

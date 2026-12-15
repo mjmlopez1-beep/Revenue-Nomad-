@@ -86,7 +86,7 @@ export const CAPPED_PRO = "Pro opens everything, with no daily limit.";
 export const CAPPED_SHORT = "More open tomorrow";
 /**
  * The trial at its daily cap, said the one way every screen says it (P12): "Today's 40 free opens are used. More open tomorrow."
- * Home's first move, Target Companies, Crystal Ball, the company record, Hiring now, People and Warm Paths all read it here,
+ * Home's first move, Companies, Crystal Ball, the company record, Hiring now, People and Warm Paths all read it here,
  * so the cap has one answer everywhere, and the server's refusal (lib/tableFields.ts TRIAL_OPENS_USED) is the same sentence.
  */
 export const cappedCount = (of: number = TRIAL_OPENS_DAILY) => `Today's ${of} free opens are used. More open tomorrow.`;

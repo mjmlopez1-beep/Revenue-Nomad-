@@ -10,7 +10,7 @@ export default {
   async run(w, { BASE }) {
     await w.go(`${BASE}/`, "I open Merlin.");
     await w.read("I look for where my target companies are.");
-    await w.nav(/^(Target Companies|Targets)$/, "I want a company to target, and this says Target Companies.");
+    await w.nav(/^(Companies|Targets)$/, "I want a company to target, and this says Companies.");
     await w.read("I look over the list for a company I like.");
     // Open the first company the list offers: its name, or its Open button.
     const opened = await w.click([{ role: "button", name: /^Open .+ free$/ }, { role: "button", name: /^Open( company)?/ }], "The top one looks good. I open it.", { optional: true });

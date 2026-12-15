@@ -1,5 +1,5 @@
 /**
- * GET /api/table?targets=1&tab=&tile=&q=&qf=&from=: Target Companies, 50 rows at a time (rel19).
+ * GET /api/table?targets=1&tab=&tile=&q=&qf=&from=: Companies, 50 rows at a time (rel19).
  *
  * The server works the lists out on every company, exactly as the page does (app/post/ui3/targetsModel.ts, the same
  * functions): the member's view as buildView builds it (every lock and plan rule already applied), their ways in
@@ -99,7 +99,7 @@ async function listsFor(token: string, member: string, nowMs: number): Promise<K
 /** A member changed something: their kept lists go (a write by anyone moves the state's version too). */
 export const forgetTargets = (member: string | null | undefined) => void (member && kept.delete(member));
 
-/** One page of Target Companies for `token`'s member, or null when the token is nobody's. */
+/** One page of Companies for `token`'s member, or null when the token is nobody's. */
 export async function targetsPage(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | null> {
   if (!token) return null;
   const m = await memberForToken(token);

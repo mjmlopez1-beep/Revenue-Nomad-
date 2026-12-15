@@ -440,7 +440,7 @@ class Walk {
     return true;
   }
   /** Go somewhere the way a member does: the sidebar on desktop, the tab bar or More on a phone. A page's
-   *  name may carry a count after it ("Target Companies 9"). */
+   *  name may carry a count after it ("Companies 9"). */
   async nav(name, why) {
     const re = name instanceof RegExp ? new RegExp(`^(?:${name.source.replace(/^\^|\$$/g, "")})(?: \\d+)?$`, name.flags) : name;
     const link = [{ role: "link", name: re }];

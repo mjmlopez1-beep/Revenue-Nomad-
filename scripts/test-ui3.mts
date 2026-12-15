@@ -322,7 +322,7 @@ async function main() {
     check("F33: the company page never calls a fellow fractional someone the member knows", /viaFellow \? "A fellow fractional can help"/.test(co) && !/Nobody yet, but you're connected/.test(co));
   }
 
-  /* ---------- Phase 2 (p2nav): navigation, Plan and billing, Import contacts, Crystal Ball's scale, Target Companies, Warm Paths ---------- */
+  /* ---------- Phase 2 (p2nav): navigation, Plan and billing, Import contacts, Crystal Ball's scale, Companies, Warm Paths ---------- */
   {
     const ng = await import("../app/post/ui3/navGroups");
     const { ui3Current } = await import("../app/post/ui3/current");
@@ -336,7 +336,7 @@ async function main() {
     check("P2.1 the sidebar marks Your seats and Plan and billing on their own pages, Seats and Hiring now on the table", ui3Current("seats", "companies", "all", false, "engagements") === "yourseats" && ui3Current("billing", "companies", "all", false, "credits") === "billing" && ui3Current("table", "engagements", "all", false, "engagements") === "engagements" && ui3Current("table", "engagements", "hiring", false, "hiring") === "hiring" && ui3Current("rates", "companies", "all", false, "rates") === "rates");
     // Audit 2026-12-09: the top bar's search.
     const tpSrc = read("app/post/TradingPost.tsx");
-    check("search: a company opened from the top bar's search sits under Target Companies, never under the page the member was on", ui3Current("today", "companies", "all", true, null, null) === "companies" && ui3Current("today", "companies", "all", true, null, "today") === "today" && /openCompany\(id, key, true\);/.test(tpSrc) && /RecordPage && drawer && !drawer\.searched \? \(drawer\.over \?\? drawer\.returnTo \?\? null\) : null/.test(tpSrc));
+    check("search: a company opened from the top bar's search sits under Companies, never under the page the member was on", ui3Current("today", "companies", "all", true, null, null) === "companies" && ui3Current("today", "companies", "all", true, null, "today") === "today" && /openCompany\(id, key, true\);/.test(tpSrc) && /RecordPage && drawer && !drawer\.searched \? \(drawer\.over \?\? drawer\.returnTo \?\? null\) : null/.test(tpSrc));
     check("search: words typed and never searched leave the box when the member moves on", /const placeKey = `\$\{onScreen\}\|\$\{drawer\?\.id \?\? ""\}\|\$\{tab\}\|\$\{recordType\}`;/.test(tpSrc) && /if \(!drawer\) setGq\(query\);/.test(tpSrc));
     const cur9 = await import("../app/post/ui3/current");
     check("search: the browser tab names an open company as its page does (the trial names a locked one), and says Locked company only for one with no name to show", cur9.recordTitle({ hidden: false, name: "Quill" }) === "Quill" && cur9.recordTitle({ hidden: true, shownName: "Quill", name: "" }) === "Quill" && cur9.recordTitle({ hidden: true, name: "" }) === "Locked company" && /recordOpen && drawerInfo \? recordTitle\(drawerInfo\.c\) :/.test(tpSrc));
@@ -394,7 +394,7 @@ async function main() {
     const tr = [{ id: "a", sigs: [{ at: day }] }, { id: "b", sigs: [{ at: "2026-06-01" }] }];
     check("P2.5 Today shows only today's signals", cm.todayOnly(tr, day).rows.map((r) => r.id).join() === "a" && !cm.todayOnly(tr, day).none);
     check("P2.5 with none today: the latest, and it says so", cm.todayOnly([tr[1]], day).rows.length === 1 && cm.todayOnly([tr[1]], day).none && rt.NO_SIGNALS_TODAY === "No new signals today. Showing your latest." && /\{NO_SIGNALS_TODAY\}/.test(read("app/post/ui3/Crystal.tsx")) && /view\?\.range === "today" \? todayOnly/.test(read("app/post/ui3/Crystal.tsx")));
-    // 7. Target Companies: an opened company keeps its row, marked; Open free is one request.
+    // 7. Companies: an opened company keeps its row, marked; Open free is one request.
     const md = await import("../app/post/ui3/model");
     const L = ["a", "b", "c", "d"].map((id) => ({ id }));
     const resorted = [L[1], L[2], L[3], L[0]];

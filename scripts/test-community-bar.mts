@@ -3,7 +3,7 @@
  * 2026-12-04: Fractionals, Messages, Invite, Warm Paths. Source checks in process, then, with BASE set (a server
  * with and RN_UI3=on on the journey's made-up seed and state), the same in Chromium at 1440 and 390:
  *
- *  1. Esc with nothing open stays on the page: the new design's pages are places, not layers over Target Companies.
+ *  1. Esc with nothing open stays on the page: the new design's pages are places, not layers over Companies.
  *     A panel on the page (Your card, How credits work) takes Esc first and closes.
  *  2. How credits work opens whole, over the tabs (the band clipped it to a sliver).
  *  3. Messages with no conversation: no row of nine zero filters, no search, one primary on a wide screen, and the

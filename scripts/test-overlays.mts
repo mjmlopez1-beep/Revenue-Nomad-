@@ -129,7 +129,7 @@ async function main() {
   await load("/");
   const nav: string[] = await pg.evaluate(`[...document.querySelectorAll(".m-nav a[href]")].map((a) => a.getAttribute("href")).filter((h) => h && h.startsWith("/") && !h.startsWith("//"))`);
   check("the navigation lists its pages", nav.length >= 15, nav.length);
-  // States behind the pages: a company page from Target Companies.
+  // States behind the pages: a company page from Companies.
   let pages = [...new Set(["/", ...nav, ...MENU_PAGES])];
   await load("/?p=table");
   const co: string | null = await pg.evaluate(`(document.querySelector('a[href*="c="], a[href*="/c/"]') || { getAttribute: () => null }).getAttribute("href")`);

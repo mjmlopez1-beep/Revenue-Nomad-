@@ -4,7 +4,7 @@
  * The app's three page templates (owner, production audit 2026-12-07: five layouts became three).
  *
  *   summary   Home: the member's day at a glance
- *   list      every page that is a list: Crystal Ball, Target Companies, My Network, Warm Paths, People, Seats,
+ *   list      every page that is a list: Crystal Ball, Companies, My Network, Warm Paths, People, Seats,
  *             Hiring now, Rate benchmarks, Pipeline, Your seats, Workflows, Proposals, Contracts, Evidence Bank,
  *             Fractionals, Messages, Find, Credits and usage
  *   record    one thing in full: a company, a person, a deal, and the member's own account (Settings, Plan and billing)

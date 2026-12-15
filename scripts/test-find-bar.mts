@@ -1,5 +1,5 @@
 /**
- * The screen-by-screen audit of the find area (2026-12-04): Target Companies, Following, People,
+ * The screen-by-screen audit of the find area (2026-12-04): Companies, Following, People,
  * Seats, Hiring now, Find and saved views, against docs/QUALITY-BAR.md. In process: the copy rules
  * run on the real functions; the rest reads the pages' source and styles.
  *
@@ -11,7 +11,7 @@
  *      company not opened yet is described by its industry, never "Locked company".
  *   2. People: the strip says each plan's own rule.
  *   3. Saved views: the toast and the saved-search card name only the channels that work now.
- *   4. Target Companies: the Watching tab (?v=following), an empty state with a button for every case,
+ *   4. Companies: the Watching tab (?v=following), an empty state with a button for every case,
  *      My ideal client scrolls to the profile's section, and header and rows share one grid.
  *   5. Seats: the new look's Seats opens every seat; Your seats asks nothing of Evidence Bank while it
  *      is Coming soon (no 403); the role drawer names a company the find way.
@@ -94,8 +94,8 @@ console.log("\n3. Saved views: only the channels that work now");
   check("no AI words on the save sheet", !/connect your own agent/i.test(hunt) && !/An agent you connect/.test(find) && !/saved by your agent/.test(find));
 }
 
-/* ---------- 4. Target Companies ---------- */
-console.log("\n4. Target Companies: Watching, empty states, the grid");
+/* ---------- 4. Companies ---------- */
+console.log("\n4. Companies: Watching, empty states, the grid");
 {
   const tg = read("app/post/ui3/Targets.tsx");
   check("a Watching tab, and ?v=following opens it", /"watching"/.test(tg) && /c\.table\.tab === "following"/.test(tg) && /setTab\("following"\)/.test(tg));

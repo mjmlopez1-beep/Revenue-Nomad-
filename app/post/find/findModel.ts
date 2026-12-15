@@ -327,7 +327,7 @@ export function listPlace(kind: FindKind, f: Filters, q: string, sort: SortKey, 
 
 /**
  * What the preview's count is made of while the ideal client is on: the companies that fit it (fitsIcp, the one count
- * set-up, Home and Target Companies give) and the ones that might, where a part it asks for is not on file. Null when
+ * set-up, Home and Companies give) and the ones that might, where a part it asks for is not on file. Null when
  * the ideal client is off or not set. Each company once.
  */
 export function icpSplit(rows: Row[], f: Pick<Filters, "icp">, me: Pick<Me, "icp">): { fit: number; might: number } | null {

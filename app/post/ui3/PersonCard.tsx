@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * One person view for the new design's lists (My Network, Target Companies, Warm Paths, Crystal
+ * One person view for the new design's lists (My Network, Companies, Warm Paths, Crystal
  * Ball, the company page in both its views): a popover on wider screens, a sheet on phones. It shows
  * what the page already has, by the rules in personModel.ts cardOf:
  *
@@ -147,7 +147,7 @@ export function PersonBtn({ r, children, className = "", title, quiet }: { r: Pe
 }
 
 /**
- * The one drafted note for a person (lib/moves personNoteMove), on every page: the company page, Target Companies,
+ * The one drafted note for a person (lib/moves personNoteMove), on every page: the company page, Companies,
  * Warm Paths and My Network write the same note to the same person. Someone the member knows ("know", or a first
  * touch when they haven't met), else the person on the record ("buyer"). To is any address the member can see: their
  * own contacts first, else an email they unlocked. The open role in the member's function is the "why now". Null at a

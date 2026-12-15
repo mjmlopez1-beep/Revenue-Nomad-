@@ -33,7 +33,7 @@
  * 12. The one Clay button: right beside the empty email it fills (never a phone), labelled Enrich with Clay,
  *     Find email with Clay (opening the connect sheet) when not connected or off, none where a value is on file; and the same
  *     component on every page that shows a person's email or phone (the person card and drawer behind
- *     Crystal Ball, Target Companies, Warm Paths, My Network and the Intelligence view, the full
+ *     Crystal Ball, Companies, Warm Paths, My Network and the Intelligence view, the full
  *     record, the old look's person bubble, Fractionals). Settings, Connections: Clay is a row in the
  *     same list as the other connections, not a banner. Also in 5: a visible person at a visible
  *     company resolves to it (an admin's whole table included), a locked company says to open it first.
@@ -1006,8 +1006,8 @@ async function main() {
   check("Clay off for the member (RN_CLAY off, or optin and not an admin): the slot as it is with the find-email button beside it, which only opens the connect sheet", offFill.includes(renderToStaticMarkup(add)) && />Find email with Clay</.test(offFill) && /data-clay-connect/.test(offFill) && !/Enrich with Clay/.test(offFill), offFill);
   const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
   const card = src("app/post/ui3/PersonCard.tsx");
-  check("the person card and drawer (every new-design list opens it: Crystal Ball, Target Companies, Warm Paths, My Network, the company's Intelligence view) use the shared Clay button (ClayButton with useClayFind)", /<ClayButton f=\{f\} kind=\{kind\}/.test(card) && /useClayFind\(kind, id, "email"/.test(card) && /export function PersonContacts/.test(card) && !/function ClayFind\b/.test(card));
-  check("Crystal Ball, Target Companies, Warm Paths and My Network open that card from their people", ["Crystal", "Targets", "Warm", "Network"].every((f) => /<PersonBtn /.test(src(`app/post/ui3/${f}.tsx`)) || (/<RelMap/.test(src(`app/post/ui3/${f}.tsx`)) && /<PersonBtn /.test(src("app/post/ui3/RelMap.tsx")))));
+  check("the person card and drawer (every new-design list opens it: Crystal Ball, Companies, Warm Paths, My Network, the company's Intelligence view) use the shared Clay button (ClayButton with useClayFind)", /<ClayButton f=\{f\} kind=\{kind\}/.test(card) && /useClayFind\(kind, id, "email"/.test(card) && /export function PersonContacts/.test(card) && !/function ClayFind\b/.test(card));
+  check("Crystal Ball, Companies, Warm Paths and My Network open that card from their people", ["Crystal", "Targets", "Warm", "Network"].every((f) => /<PersonBtn /.test(src(`app/post/ui3/${f}.tsx`)) || (/<RelMap/.test(src(`app/post/ui3/${f}.tsx`)) && /<PersonBtn /.test(src("app/post/ui3/RelMap.tsx")))));
   check("the company's Intelligence view lists its people with their email, phone and public profile (PersonContacts)", /<PeoplePanel /.test(src("app/post/ui3/Company.tsx")) && /<PersonContacts r=\{r\} profile compact \/>/.test(src("app/post/ui3/CompanyPeople.tsx")));
   check("the full record's table, the old look's person bubble and Fractionals use the same ClayFill; Each person uses the same ClayButton", /<ClayFill kind="p" id=\{p\.id\} field="email"[^>]*cell=\{p\.cells\.email\}/.test(src("app/post/company/parts.tsx")) && /<ClayFill kind="p"/.test(src("app/post/PersonBubble.tsx")) && /<ClayFill kind="f"/.test(src("app/post/fractionals/FractionalsPage.tsx")) && /<ClayButton f=\{k\}/.test(src("app/post/company/sections/Facts.tsx")));
   check("no Clay mark pinned to the far end of a row any more", !/cy-markwrap|tp-frow-clay"|tail=\{k\.mark\}/.test(src("app/post/company/sections/Facts.tsx") + src("app/post/clay/clay.css") + src("app/post/clay/Clay.tsx")));

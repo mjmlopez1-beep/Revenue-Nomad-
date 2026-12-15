@@ -5,15 +5,15 @@
  *   npx next build && npx tsx scripts/test-loading.mts        exits 1 on any failure
  *   LOADING_PORT=7461 npx tsx scripts/test-loading.mts         the server's port (default 7461)
  *
- *   - PERF-2: on a full load of Home, Crystal Ball, Find, Target Companies, Warm Paths and People no /api address is
+ *   - PERF-2: on a full load of Home, Crystal Ball, Find, Companies, Warm Paths and People no /api address is
  *     asked for twice, and the member's whole table is asked for once. A reload brings the whole table back without its
  *     body (a 304: under 20 KB on the wire). Another member in the same browser gets their own table, and a signed-out
  *     browser gets nobody's.
  *   - PERF-1: Crystal Ball draws its list while the whole table is still on its way (from the first read).
- *   - REL-2: 20 times from a company page to Target Companies with a tab or tile tapped while it loads: the loader
+ *   - REL-2: 20 times from a company page to Companies with a tab or tile tapped while it loads: the loader
  *     never stays over 5 s. With the tab reporting hidden and no tap behind the read (the case that waited for good),
  *     the loader ends by itself or offers Try again, and Try again loads the list.
- *   - FUNC-9: with the list's answer held back, a new tab on Target Companies never shows an empty state or the last
+ *   - FUNC-9: with the list's answer held back, a new tab on Companies never shows an empty state or the last
  *     list's count: it says it is loading until the answer is here.
  *   - UX-17: with the answer held back, another range on Crystal Ball keeps the page (the range buttons stay, the one
  *     tapped is pressed), dims the list, and never swaps the page for the whole-page loader.
@@ -193,7 +193,7 @@ try {
     await page.waitForFunction(() => !/Loading/.test(document.querySelector(".tg-h")?.textContent ?? "Loading"), null, { timeout: 15_000 }).catch(() => null);
   }
 
-  // ---- REL-2: 20 times from a company page to Target Companies, a tap while it loads ----
+  // ---- REL-2: 20 times from a company page to Companies, a tap while it loads ----
   {
     const loading = () => page.evaluate(() => /Loading/.test(document.querySelector(".tg-h")?.textContent ?? "") || !!document.querySelector(".u3-tg .st-loading"));
     let worst = 0;
@@ -218,7 +218,7 @@ try {
       while ((await loading()) && Date.now() - t0 < 8000) await page.waitForTimeout(50);
       worst = Math.max(worst, Date.now() - t0);
     }
-    ok("REL-2 20 times to Target Companies with a tap while it loads: the loader never stays over 5 s", worst <= 5000, `the longest stayed ${worst} ms`);
+    ok("REL-2 20 times to Companies with a tap while it loads: the loader never stays over 5 s", worst <= 5000, `the longest stayed ${worst} ms`);
     ok("REL-2 the walk opened a company page each time", went >= 18, `${went} of 20`);
 
     // The case that waited for good: the tab reports hidden and no tap is behind the read.

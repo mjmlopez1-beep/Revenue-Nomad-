@@ -16,7 +16,7 @@
  *   Companies hiring  companies that fit the ideal client (any company with none set) with an open
  *                     fractional role in the member's function (any function while they have none),
  *                     never a recruiter's posting, never one they hid, never one of their own (a client,
- *                     a seat that is theirs: ownCompanyIds), as Target Companies' rows say (hiringNowTest). The ones
+ *                     a seat that is theirs: ownCompanyIds), as Companies' rows say (hiringNowTest). The ones
  *                     outside the ideal client are counted apart. Roles are counted apart and always
  *                     called roles.
  *   Seats             the seat records on file in the member's table (open roles included, as the
@@ -63,7 +63,7 @@ export interface HiringCount {
   /**
    * Companies that fit the ideal client with an open fractional role in the member's function now (any company while
    * they have no ideal client, any function while they have none): "fit and hiring for Sales now", the one number
-   * onboarding, Home, Target Companies, Hiring now and the connector say (hiringNowTest).
+   * onboarding, Home, Companies, Hiring now and the connector say (hiringNowTest).
    */
   companies: number;
   /** Those companies' open roles in the function, counted as roles. */
@@ -110,7 +110,7 @@ export type HiringMe = { function?: string | null; icp?: Icp | null; ui3Hidden?:
  *   "close"   the same role at a company close to the ideal client (nearIcp): listed apart, under its own heading
  *   "outside" the same role at a company outside the ideal client
  *   null      no such role (a recruiter's posting and a full-time job never count), or a fractional firm
- * The one test behind every "hiring now" number and list: onboarding, Home, Target Companies, Hiring now, the connector.
+ * The one test behind every "hiring now" number and list: onboarding, Home, Companies, Hiring now, the connector.
  */
 export function hiringNowTest(i: CoInfo, me: HiringMe): "fit" | "close" | "outside" | null {
   if (isFirm(i.c)) return null;
@@ -125,7 +125,7 @@ export function hiringNowTest(i: CoInfo, me: HiringMe): "fit" | "close" | "outsi
 /**
  * Companies hiring: "fit and hiring in your function now" (hiringNowTest), with the ones outside the ideal client counted
  * apart. Never a company the member hid from their lists, and never one of their own (ownCompanyIds: a client, a seat on
- * the record that is theirs), so the count agrees with Target Companies' rows (targetsModel baseRows).
+ * the record that is theirs), so the count agrees with Companies' rows (targetsModel baseRows).
  */
 export function hiringOf(infos: readonly CoInfo[], me: HiringMe): HiringCount {
   const fn = countedFn(me.function ?? null);
@@ -207,7 +207,7 @@ export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "compani
  * The words for each fit concept, one set each, so two different numbers never carry the same words (data audit
  * 2026-12-12: "companies fit you" read 302, 2,341, 689 and 6,134):
  *   fit your ideal client         every part of it on file and matching (app/post/model.ts fitsIcp, icpFitCount)
- *   match most of your ideal client  most parts of it, from the facts on file (Target Companies' tile, isGoodFit)
+ *   match most of your ideal client  most parts of it, from the facts on file (Companies' tile, isGoodFit)
  *   fit and hiring for Sales now  hiringNowTest "fit"
  *   with a warm way in            the warm-path count (WarmCount.companies), fit or not
  */

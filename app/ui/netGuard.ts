@@ -15,7 +15,7 @@
  *    while the tab is hidden waits until the tab is shown again (and is asked once then, however many times the page asked).
  *    The rest is bounded (qa-perf REL-2): it ends by itself once POLL_REST_MS has passed since that answer, and a tap
  *    ends it at once. It had no end, and the guard cannot tell a poll from a list the page is waiting to draw: in a
- *    window that reports itself hidden (covered by another, or driven by a tool) Target Companies sat on "Loading your
+ *    window that reports itself hidden (covered by another, or driven by a tool) Companies sat on "Loading your
  *    companies" for good, with no request on its way and nothing to tap. A hidden tab still asks for one address at
  *    most once in POLL_REST_MS.
  *  - (not in production) the same address asked for on the network twice within DUP_WARN_MS is said in the console: two

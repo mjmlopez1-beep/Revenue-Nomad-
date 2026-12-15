@@ -843,7 +843,7 @@ async function main() {
   const PS = readFileSync(path.join(process.cwd(), "app/post/pipelineStore.ts"), "utf8");
   const PC = readFileSync(path.join(process.cwd(), "app/post/ui3/PersonCard.tsx"), "utf8");
   const NW = readFileSync(path.join(process.cwd(), "app/post/ui3/Network.tsx"), "utf8");
-  check("the sheet's Mark as sent saves (markAsSent: mark, then Moved to Sent. with Undo), on the company page, Target Companies, Warm Paths and My Network", /mark: true/.test(PS) && /label: "Undo"/.test(PS) && /pipeline\.unsent/.test(PS) && /onSent=\{\(ch\) => \(ch === "merlin" \? undefined : void markAsSent\(/.test(PC) && /markAsSent\(toast/.test(NW) && !/onSent=\{onClose\}/.test(PC));
+  check("the sheet's Mark as sent saves (markAsSent: mark, then Moved to Sent. with Undo), on the company page, Companies, Warm Paths and My Network", /mark: true/.test(PS) && /label: "Undo"/.test(PS) && /pipeline\.unsent/.test(PS) && /onSent=\{\(ch\) => \(ch === "merlin" \? undefined : void markAsSent\(/.test(PC) && /markAsSent\(toast/.test(NW) && !/onSent=\{onClose\}/.test(PC));
 
   /* ---------- Phase 2: the deal drawer's notes and Add a deal ---------- */
   {

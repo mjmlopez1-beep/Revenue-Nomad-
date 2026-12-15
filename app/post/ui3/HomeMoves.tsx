@@ -59,7 +59,7 @@ export interface HomeMove {
 
 export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude, talkN = 0 }: {
   lead: HomeMove | null;
-  /** Home's "companies to talk to" (Target Companies' opportunities, useTargets): with some, the empty move never says none fits. */
+  /** Home's "companies to talk to" (Companies' opportunities, useTargets): with some, the empty move never says none fits. */
   talkN?: number;
   /** The day's numbers aren't here yet. */
   loading: boolean;
