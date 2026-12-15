@@ -26,6 +26,8 @@ import { forgetGranolaIn } from "./granola";
 import { forgetClayIn } from "./clay";
 import { forgetFathomIn } from "./calls/fathom";
 import { isLeavingReason } from "./leaving";
+import { readOf } from "./cow";
+import { orphanCompanies, removeOrphans } from "./orphanCompanies";
 import {
   ActionError,
   CLOSURE_DAYS,
@@ -96,13 +98,26 @@ export interface CloseResult {
   purgeAt: string;
   /** The email with the restore link went out. */
   emailed: boolean;
+  /** Companies only this member added that were removed with the closing (an admin's opt-in, lib/orphanCompanies.ts). */
+  removed: number;
+}
+
+/** Why an admin can't close this account from Pilot metrics, or null. Checked on the server for every admin close. */
+export function adminCloseRefusal(me: Member, target: Member | null | undefined): string | null {
+  if (!target) return "Merlin couldn't find that member.";
+  if (target.id === me.id) return "You can't close your own account here. Close it in Settings.";
+  if (isAdmin(target)) return `${target.name} is an admin. An admin's account can't be closed here.`;
+  return null;
 }
 
 /**
  * Close an account now. `token` is the member's own; an admin closes another's with `memberId`.
  * `nowMs` for tests. The restore link is emailed (when email is on).
  */
-export async function closeAccount(token: string | null, o: { origin?: string; memberId?: string; nowMs?: number; reason?: unknown } = {}): Promise<CloseResult> {
+export async function closeAccount(
+  token: string | null,
+  o: { origin?: string; memberId?: string; nowMs?: number; reason?: unknown; removeCompanies?: boolean } = {},
+): Promise<CloseResult> {
   const nowMs = o.nowMs ?? Date.now();
   const at = new Date(nowMs).toISOString();
   const purgeAt = new Date(nowMs + CLOSURE_DAYS * DAY).toISOString();
@@ -112,14 +127,20 @@ export async function closeAccount(token: string | null, o: { origin?: string; m
     if (!me) throw new ActionError("You're signed out. Sign in again to close your account.");
     let id = me.id;
     let by: AccountClosure["by"] = "member";
-    if (o.memberId && o.memberId !== T.pubId(me.id)) {
+    let removeIds: string[] = [];
+    if (o.memberId !== undefined) {
+      // An admin closing someone else's (Pilot metrics, Close an account). Never their own here, and never another admin's.
       if (!isAdmin(me)) throw new ActionError("Only admins can close another member's account.");
-      const target = T.memberIndex(seed, s).all.find((m) => T.pubId(m.id) === o.memberId);
-      if (!target) throw new ActionError("Merlin couldn't find that member.");
-      id = target.id;
+      // byId: a test member (lib/testMembers.ts) is on no list, and an admin can close it too.
+      const target = [...T.memberIndex(seed, s).byId.values()].find((m) => T.pubId(m.id) === o.memberId);
+      const refused = adminCloseRefusal(me, target);
+      if (refused) throw new ActionError(refused);
+      id = target!.id;
       by = "admin";
+      if (o.removeCompanies) removeIds = orphanCompanies(readOf(s), seed, id);
     }
     const m = anyMember(seed, s, id)!;
+    const removed = removeOrphans(s, id, removeIds);
     // Why are you leaving? (lib/leaving.ts): optional, and only the member's own answer. Kept on the closure row too, which outlives their data.
     const leaving = by === "member" && isLeavingReason(o.reason) ? { reason: o.reason, at } : null;
     (s.closures ??= {})[id] = { at, purgeAt, by, restore: hashKey(key), ...(m.email ? { mail: mailHashOf(m.email) } : {}), ...(leaving ? { leaving } : {}) };
@@ -132,8 +153,10 @@ export async function closeAccount(token: string | null, o: { origin?: string; m
     // A Fathom key (lib/calls/fathom.ts) too.
     forgetFathomIn(s, id);
     const sub = s.billing?.members[id];
-    return { email: m.email, name: m.name, id, sub: sub?.subscriptionId && !sub.cancelAt ? sub.subscriptionId : null };
+    return { email: m.email, name: m.name, id, by, removed, sub: sub?.subscriptionId && !sub.cancelAt ? sub.subscriptionId : null };
   });
+  // Counts only, never a name.
+  if (out.by === "admin") console.log(`account closed by an admin; companies removed with it: ${out.removed}`);
   // A paid plan stops renewing (Stripe: cancel at the period's end). Best effort: the closure stands either way.
   if (out.sub && billingLive()) {
     try {
@@ -153,9 +176,13 @@ export async function closeAccount(token: string | null, o: { origin?: string; m
     emailed = await sendEmail(out.email, e.subject, e.text, e.html, { evenClosed: true }).catch(() => false);
   }
   return {
-    message: `Your account is closed. ${emailed ? "Merlin emailed you a link that brings it back" : "Write to support to bring it back"} until ${dayWords(purgeAt)}.`,
+    message:
+      out.by === "admin"
+        ? `${out.name}'s account is closed. ${emailed ? "Merlin emailed them a link that brings it back" : "An admin can bring it back"} until ${dayWords(purgeAt)}.`
+        : `Your account is closed. ${emailed ? "Merlin emailed you a link that brings it back" : "Write to support to bring it back"} until ${dayWords(purgeAt)}.`,
     purgeAt,
     emailed,
+    removed: out.removed,
   };
 }
 

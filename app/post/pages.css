@@ -966,6 +966,159 @@ details.tp-bm-note > summary {
   }
 }
 
+/* Close an account (AdminCloseAccount.tsx) */
+.tp-ca-find {
+  margin: 12px 0;
+}
+.tp-ca-field {
+  max-width: 480px;
+}
+.tp-ca-field .input {
+  min-height: 48px;
+  font-size: var(--m-fs-16);
+}
+.tp-ca-hits,
+.tp-ca-closed,
+.tp-ca-what {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tp-ca-hits {
+  display: grid;
+  gap: 8px;
+  max-width: 480px;
+}
+.tp-ca-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tp-ca-hit:hover:not(:disabled) {
+  border-color: var(--pine);
+  background: var(--row-hover);
+}
+.tp-ca-hit:disabled {
+  cursor: not-allowed;
+  background: var(--surface-2);
+}
+.tp-ca-hit-name {
+  font-size: var(--m-fs-16);
+  font-weight: 600;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.tp-ca-hit-line {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.tp-ca-hit-no {
+  margin-top: 4px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--red);
+}
+.tp-ca-confirm {
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px solid var(--red);
+  border-radius: var(--r-card);
+  max-width: 560px;
+}
+.tp-ca-h {
+  margin: 0 0 4px;
+  font-size: var(--m-fs-16);
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-ca-what li {
+  position: relative;
+  padding-left: 16px;
+  font-size: var(--m-fs-14);
+  line-height: 22px;
+  color: var(--body-ink);
+}
+.tp-ca-what li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 9px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.tp-ca-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: var(--m-fs-14);
+  line-height: 22px;
+  cursor: pointer;
+}
+.tp-ca-check input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  flex: none;
+}
+.tp-ca-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.tp-ca-buttons .btn {
+  min-height: 44px;
+}
+.tp-ca-danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+.tp-ca-danger:hover:not(:disabled) {
+  filter: brightness(0.9);
+  color: #fff;
+}
+.tp-ca-list-h {
+  margin-top: 20px;
+}
+.tp-ca-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--surface-2);
+}
+.tp-ca-row:last-child {
+  border-bottom: 0;
+}
+.tp-ca-row-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .tp-ca-buttons .btn {
+    flex: 1 1 140px;
+  }
+}
+
 /* Pilot metrics, Storage: the volume is over 70% full. */
 .tp-pm-disk-warn {
   color: var(--red);
