@@ -41,7 +41,7 @@ import {
   STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TARGETS_PAGE,
   archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard,
   newPod, pathLabel, podNameOf, podReachOn, podsOf, podsOn, roomLeft, shareCopy, shareOf,
-  type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSource, type StepStatus, type StoredPod,
+  isRateUnit, RATE_MAX, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSource, type StepStatus, type StoredPod,
 } from "./core";
 
 const SIGNED_OUT = "You're signed out. Sign in again.";
@@ -322,7 +322,9 @@ export interface PodPageView {
   };
   board: { cards: CardView[]; archived: CardView[]; live: number; max: number; filter: BoardFilter; hidden: string[] };
   plans: PlanView[];
-  talk: { id: string; who: string; mate: string; mine: boolean; at: string; text: string }[];
+  talk: { id: string; who: string; mate: string; mine: boolean; at: string; text: string; pitch: MyPitch | null }[];
+  /** The closest few targets with a path, for the pod's first screen (whatever list is asked for). */
+  top: TargetView[];
   pitches: { id: string; company: string; team: { name: string; seat: string; hours: number }[]; at: string; proposal: boolean }[];
   needFns: { fn: string; ids: string[] }[];
 }
@@ -518,6 +520,25 @@ export async function joinPreview(token: string | null, id: unknown, link: unkno
   return { id: p.id, name: p.name, leader: firstOf(x, p.leader), size: p.members.length, max: POD_MAX, already: isMember(p, x.me.id), reach: podReachOn() };
 }
 
+/**
+ * The reader's own part in a pitch, on its notice in Talk: their role (when they are on the team) and their own rate.
+ * A rate is private to the member who wrote it: this is the only place one is ever served, and only `rates[reader]`.
+ * Nobody else's rate, no count of rates and no total leaves the server.
+ */
+export interface MyPitch {
+  id: string;
+  role: { seat: string; hours: number } | null;
+  rate: PitchRate | null;
+}
+function myPitch(x: Ctx, pt: PodPitch | undefined): MyPitch | null {
+  if (!pt) return null;
+  const role = pt.team.find((t) => t.id === x.me.id);
+  if (!role && pt.by !== x.me.id) return null;
+  const rate = pt.rates?.[x.me.id];
+  return { id: pt.id, role: role ? { seat: role.seat, hours: role.hours } : null, rate: rate ? { amount: rate.amount, unit: rate.unit } : null };
+}
+const pitchOf = (p: StoredPod, m: PodTalkMessage) => (m.pitch ? p.pitches.find((y) => y.id === m.pitch) : /^I started a pod proposal for /.test(m.text) ? p.pitches.find((y) => y.by === m.by && y.at === m.at) : undefined);
+
 /** A pitch's notice in Talk, worded for this reader: the company named only if it is open to them, else described. */
 function pitchText(x: Ctx, pt: PodPitch): string {
   const team = pt.team.map((t) => `${firstOf(x, t.id)} as ${t.seat || "a pod-mate"}, ${t.hours} hours a week`).join("; ");
@@ -525,7 +546,7 @@ function pitchText(x: Ctx, pt: PodPitch): string {
 }
 /** A Talk message's words for this reader. A pitch notice (also one stored before notices were made per reader) is rebuilt, so a locked company's name never rides in it. */
 function talkText(x: Ctx, p: StoredPod, m: PodTalkMessage): string {
-  const pt = m.pitch ? p.pitches.find((y) => y.id === m.pitch) : /^I started a pod proposal for /.test(m.text) ? p.pitches.find((y) => y.by === m.by && y.at === m.at) : undefined;
+  const pt = pitchOf(p, m);
   if (pt) return pitchText(x, pt);
   // A notice whose pitch is gone: its company can't be checked for this reader, so it is described no further.
   if (m.pitch || /^I started a pod proposal for /.test(m.text)) return "I started a pod proposal. Please review.";
@@ -646,7 +667,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     // Newest archived first.
     archived: archivedCards(p).sort((a, b) => b.archived!.at.localeCompare(a.archived!.at)).slice(0, 100).map((c) => cardView(x, p, c)),
   };
-  const talk = p.talk.messages.slice(-200).map((m) => ({ id: m.id, who: firstOf(x, m.by), mate: T.pubId(m.by), mine: m.by === x.me.id, at: m.at, text: talkText(x, p, m) }));
+  const talk = p.talk.messages.slice(-200).map((m) => ({ id: m.id, who: firstOf(x, m.by), mate: T.pubId(m.by), mine: m.by === x.me.id, at: m.at, text: talkText(x, p, m), pitch: myPitch(x, pitchOf(p, m)) }));
   const pitches = p.pitches.map((pt) => ({ id: pt.id, company: coWord(companyRef(x, pt.companyId)), team: pt.team.filter((t) => isMember(p, t.id)).map((t) => ({ name: firstOf(x, t.id), seat: t.seat, hours: t.hours })), at: pt.at, proposal: !!pt.proposalId }));
   return {
     id: p.id,
@@ -666,6 +687,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     forYou: forYou.slice(0, 8),
     coverage: { covered: coverage.covered, gaps: coverage.gaps },
     targets: listedRows,
+    top: reached.slice(0, 3),
     listed: { only, total: pool.length, shown: Math.min(show, pool.length), page: TARGETS_PAGE },
     withPath,
     paths,
@@ -976,6 +998,8 @@ export type PodOp =
   | { op: "step"; pod: unknown; company: unknown; text: unknown; owner: unknown }
   | { op: "stepStatus"; pod: unknown; company: unknown; step: unknown; status: unknown }
   | { op: "pitch"; pod: unknown; company: unknown; team: unknown }
+  | { op: "rate"; pod: unknown; pitch: unknown; amount: unknown; unit?: unknown }
+  | { op: "shareDeal"; pod: unknown; company: unknown }
   | { op: "talk"; pod: unknown; text: unknown }
   | { op: "read"; pod: unknown };
 
@@ -1323,6 +1347,42 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         pitchAfter.title = `Pod proposal for ${mineName}`;
         (pitchAfter as { id?: string }).id = pt.id;
         return { message: "Sent to the pod to review.", pod: p.id };
+      }
+      case "rate": {
+        // A member's own rate for their own part in a pitch. Private: stored by member, served back to that member only.
+        const p = mine(a.pod);
+        const pt = p.pitches.find((y) => y.id === String(a.pitch ?? ""));
+        if (!pt || (pt.by !== me.id && !pt.team.some((t) => t.id === me.id))) throw new ActionError("That pitch isn't yours to add a rate to.");
+        const amount = Math.round(Number(a.amount));
+        if (a.amount === null || a.amount === "" || amount === 0) {
+          if (pt.rates) pt.rates = Object.fromEntries(Object.entries(pt.rates).filter(([k]) => k !== me.id));
+          return { message: "Your rate is off this pitch.", pod: p.id };
+        }
+        if (!Number.isFinite(amount) || amount < 1 || amount > RATE_MAX) throw new ActionError("Type your rate as a number of dollars, like 150.");
+        (pt.rates ??= {})[me.id] = { amount, unit: isRateUnit(a.unit) ? a.unit : "hour" };
+        return { message: "Your rate is saved. Only you see it.", pod: p.id };
+      }
+      case "shareDeal": {
+        // A deal from the member's own pipeline, onto the pod's board at the deal's stage, with the member as owner.
+        const p = mine(a.pod);
+        const co = companyOf(g, a.company);
+        const entry = entryAt(s.pipeline?.[me.id], co);
+        if (!entry) throw new ActionError("That company isn't in your pipeline.");
+        const col: BoardColumn | null = entry.stage === "quiet" ? "sent" : isBoardColumn(entry.stage) ? entry.stage : null;
+        if (!col) throw new ActionError("That deal is closed. Share a deal that is still open.");
+        // A company already on the board is never added twice.
+        const there = liveCards(p).find((c) => c.companyId === co);
+        if (there) return { message: `On ${p.name}'s board already, in ${columnLabel(columnOf(there))}.`, pod: p.id };
+        if (liveCards(p).length >= CARDS_MAX) throw new ActionError(CARDS_FULL);
+        const back = archivedCards(p).filter((c) => c.companyId === co && !c.fromInside).sort((x, y) => y.archived!.at.localeCompare(x.archived!.at))[0];
+        if (back) {
+          back.archived = undefined;
+          back.column = col;
+          back.moved = { by: me.id, at: now };
+          back.for = [...new Set([...back.for, me.id])];
+        } else p.board.cards.push({ id: newId("bc"), companyId: co, column: col, by: me.id, at: now, for: [me.id], helping: [] });
+        p.version++;
+        return { message: `Shared with ${p.name}. On the board in ${columnLabel(col)}.`, pod: p.id };
       }
       case "talk": {
         const p = mine(a.pod);

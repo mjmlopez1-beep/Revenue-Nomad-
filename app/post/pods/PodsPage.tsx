@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone } from "../shell/pages";
 import { HowThis } from "../HowThis";
-import { ONLY_POD, POD_MAX_SAY, count, gapLine, plural, shareCopy, type PodLevel } from "@/lib/pods/core";
+import { ONLY_POD, POD_MAX_SAY, count, plural, shareCopy, type PodLevel } from "@/lib/pods/core";
 import { act, getJoin, getList, getPod, type PodPageView, type PodsListView, type TargetView } from "./api";
 import { Closest, Legend, NetworkMap, Ring } from "./PodViz";
 import { Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
@@ -303,15 +303,30 @@ function Join({ id, link, go, run }: { id: string; link: string; go: Go; run: Ru
 
 /* ---------- one pod ---------- */
 
+/**
+ * The pod's head: its name, one primary action, and one settings menu that holds every admin control (invite, rename,
+ * sharing, leave) and the two side screens. Under it, the pod in one row: each pod-mate with their function, and the
+ * first function nobody covers as one small chip.
+ */
 function PodHead({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const c = useApp();
+  const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const leader = pod.members.find((m) => m.leader);
+  const gap = pod.coverage.gaps[0];
+  const canInvite = pod.isLeader && pod.room > 0;
+  // One primary action: a pod of one invites; a pod with people opens its map.
+  const primary = canInvite && pod.size < 2 ? { t: "Invite people", go: () => go({ k: "invite", id: pod.id }) } : { t: "See the map", go: () => go({ k: "map", id: pod.id }) };
+  const pick = (fn: () => void) => () => {
+    setMenu(false);
+    fn();
+  };
   return (
     <>
       <Back onClick={() => go({ k: "list" })}>Pods</Back>
-      <div className="pd-head">
-        <div>
+      <div className="pd-head pd-home-head">
+        <div className="pd-grow">
           {renaming !== null ? (
             <form
               className="pd-rename"
@@ -325,38 +340,121 @@ function PodHead({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
               <button type="button" className="pd-btn ghost" onClick={() => setRenaming(null)}>Cancel</button>
             </form>
           ) : (
-            <h1 className="pd-h1">{pod.name}</h1>
+            <h1 className="pd-h1 pd-home-h1">{pod.name}</h1>
           )}
           <p className="pd-sub">{`${pod.isLeader ? "You lead it" : `${leader?.first ?? "Someone"} leads it`} · ${pod.size} of ${count(pod.max, "person", "people")}`}</p>
         </div>
         <div className="pd-head-acts">
-          <div className="pd-avs tight">
-            {pod.members.map((m) => (
-              <Avatar key={m.id} name={m.name} id={m.id} pic={m.pic} s={34} label={m.name} />
-            ))}
+          <button type="button" className="pd-btn primary" onClick={primary.go}>{primary.t}</button>
+          <div className="pd-menu">
+            <button type="button" className="pd-btn ghost" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((x) => !x)}>Pod settings</button>
+            {menu ? (
+              <>
+                <button type="button" className="pd-menu-back" aria-label="Close the menu" onClick={() => setMenu(false)} />
+                <div className="pd-menu-list" role="menu">
+                  {pod.isLeader ? <button type="button" role="menuitem" onClick={pick(() => go({ k: "invite", id: pod.id }))}>Invite people</button> : null}
+                  {pod.isLeader ? <button type="button" role="menuitem" onClick={pick(() => setRenaming(pod.name))}>Rename the pod</button> : null}
+                  <button type="button" role="menuitem" onClick={pick(() => go({ k: "share" }))}>What you share</button>
+                  <button type="button" role="menuitem" onClick={pick(() => go({ k: "give", id: pod.id }))}>Give and take</button>
+                  <button type="button" role="menuitem" onClick={pick(() => c.openPage("warm" as never))}>My network</button>
+                  <button type="button" role="menuitem" className="warn" onClick={pick(() => setLeaving(true))}>Leave the pod</button>
+                </div>
+              </>
+            ) : null}
           </div>
-          <button type="button" className="pd-btn ghost" onClick={() => go({ k: "give", id: pod.id })}>Give and take</button>
-          <button type="button" className="pd-btn ghost" onClick={() => c.openPage("warm" as never)}>My network</button>
-          <button type="button" className="pd-btn ghost" onClick={() => go({ k: "share" })}>What you share</button>
-          {pod.isLeader ? (
-            <>
-              <button type="button" className="pd-btn ghost" onClick={() => go({ k: "invite", id: pod.id })}>Invite people</button>
-              <button type="button" className="pd-btn ghost" onClick={() => setRenaming(pod.name)}>Rename</button>
-            </>
-          ) : null}
         </div>
       </div>
+      {leaving ? (
+        <section className="pd-card pd-ask" role="alertdialog" aria-label="Leave the pod">
+          <Tag tone="gold">Leave the pod</Tag>
+          <h2 className="pd-h2">{`Leave ${pod.name}?`}</h2>
+          <p className="pd-line">Your pod stops seeing who you know at once.</p>
+          <div className="pd-acts">
+            <button type="button" className="pd-btn primary" onClick={() => void run({ op: "leave", pod: pod.id }, () => go({ k: "list" }))}>Yes, leave</button>
+            <button type="button" className="pd-btn ghost" onClick={() => setLeaving(false)}>Stay in the pod</button>
+          </div>
+        </section>
+      ) : null}
+      <ul className="pd-strip" aria-label="Who is in the pod, and what each covers">
+        {pod.members.map((m) => (
+          <li key={m.id}>
+            <Avatar name={m.name} id={m.id} pic={m.pic} s={32} label={m.name} />
+            <span>
+              <b>{m.me ? "You" : m.first}</b>
+              <i>{m.fn ?? "No function yet"}</i>
+            </span>
+          </li>
+        ))}
+        {gap ? (
+          <li className="gap">
+            {canInvite ? (
+              <button type="button" onClick={() => go({ k: "invite", id: pod.id })}>{`${gap} open`}</button>
+            ) : (
+              <span>{`${gap} open`}</span>
+            )}
+          </li>
+        ) : null}
+      </ul>
     </>
+  );
+}
+
+/** How many pod-mates have a way in: "1 pod-mate has a way in", "3 pod-mates have a way in". */
+const wayIn = (n: number) => `${n} ${plural(n, "pod-mate has", "pod-mates have")} a way in`;
+
+/** The pod's first screen leads with the companies: the closest few, each with one next action. */
+function TopTargets({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
+  if (!pod.top.length) return null;
+  return (
+    <section className="pd-sec pd-top">
+      <h2 className="pd-h3">Top opportunities</h2>
+      <div className="pd-topgrid">
+        {pod.top.map((t) => (
+          <article key={t.id} className="pd-card pd-opp">
+            <Pill label={t.label} />
+            <div className="pd-bc-top">
+              <Logo t={t} />
+              <h3 className="pd-h2">{t.name}</h3>
+            </div>
+            <p className="pd-line">{wayIn(t.together)}</p>
+            <div className="pd-acts">
+              {t.board ? (
+                <button type="button" className="pd-btn primary" onClick={() => void run({ op: "plan", pod: pod.id, company: t.id }, () => go({ k: "plan", id: pod.id, co: t.id }))}>Open the plan</button>
+              ) : (
+                <button type="button" className="pd-btn primary" onClick={() => void run({ op: "card", pod: pod.id, company: t.id })}>Add to board</button>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
 
 function PodHome({ pod, tab, go, run, more }: { pod: PodPageView; tab: Tab; go: Go; run: Run; more: () => void }) {
   const say = shareCopy(pod.reach);
   const [needsFor, setNeedsFor] = useState<TargetView | null>(null);
-  const byId = useMemo(() => new Map(pod.members.map((m) => [m.id, m])), [pod.members]);
   return (
-    <div className="pd-page">
+    <div className="pd-page pd-home">
       <PodHead pod={pod} go={go} run={run} />
+      {pod.listed.only ? null : <PodAdds pod={pod} go={go} />}
+      <TopTargets pod={pod} go={go} run={run} />
+      {pod.forYou.length ? (
+        <ul className="pd-foryou" aria-label="For you">
+          {pod.forYou.map((f, i) => (
+            <li key={i}>
+              <button
+                type="button"
+                className="pd-fy"
+                onClick={() => (f.go === "board" ? go({ k: "pod", id: pod.id, tab: "board" }) : f.go.startsWith("plan:") ? go({ k: "plan", id: pod.id, co: f.go.slice(5) }) : f.go === "messages" ? go({ k: "pod", id: pod.id, tab: "talk" }) : undefined)}
+              >
+                <span className={`pd-fy-dot ${f.tone}`} aria-hidden="true" />
+                {f.text}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {pod.myShare === null ? (
         <section className="pd-card pd-ask">
           <Tag tone="gold">Who you know</Tag>
@@ -368,51 +466,6 @@ function PodHome({ pod, tab, go, run, more }: { pod: PodPageView; tab: Tab; go: 
           </div>
         </section>
       ) : null}
-      {pod.forYou.length ? (
-        <section className="pd-sec">
-          <h2 className="pd-h3">For you</h2>
-          <ul className="pd-foryou">
-            {pod.forYou.map((f, i) => (
-              <li key={i}>
-                <button
-                  type="button"
-                  className="pd-fy"
-                  onClick={() => (f.go === "board" ? go({ k: "pod", id: pod.id, tab: "board" }) : f.go.startsWith("plan:") ? go({ k: "plan", id: pod.id, co: f.go.slice(5) }) : f.go === "messages" ? go({ k: "pod", id: pod.id, tab: "talk" }) : undefined)}
-                >
-                  <span className={`pd-fy-dot ${f.tone}`} aria-hidden="true" />
-                  {f.text}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <section className="pd-card pd-cover">
-        <Tag>Who covers what</Tag>
-        <h2 className="pd-h2">{`Your pod covers ${count(pod.coverage.covered.length, "function", "functions")}`}</h2>
-        <div className="pd-tiles">
-          {pod.coverage.covered.map((c) => (
-            <div key={c.fn} className="pd-tile">
-              <b>{c.fn}</b>
-              <span className="pd-avs">
-                {c.ids.map((id) => byId.get(id)).filter(Boolean).map((m) => (
-                  <Avatar key={m!.id} name={m!.name} id={m!.id} pic={m!.pic} s={28} label={m!.first} />
-                ))}
-                <span className="pd-muted">{c.ids.map((id) => (byId.get(id)?.me ? "You" : byId.get(id)?.first)).join(", ")}</span>
-              </span>
-            </div>
-          ))}
-          {pod.coverage.gaps.slice(0, 1).map((g) => (
-            <div key={g} className="pd-tile gap">
-              <b>{g}</b>
-              <span className="pd-gap">{gapLine(g)}</span>
-              {pod.isLeader && pod.room > 0 ? (
-                <button type="button" className="pd-btn primary sm" onClick={() => go({ k: "invite", id: pod.id })}>{`Invite a ${g} leader`}</button>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      </section>
       <div className="pd-tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`pd-tabb${tab === t.key ? " on" : ""}`} onClick={() => go({ k: "pod", id: pod.id, tab: t.key })}>
@@ -425,9 +478,6 @@ function PodHome({ pod, tab, go, run, more }: { pod: PodPageView; tab: Tab; go: 
       {tab === "reach" ? <Reach pod={pod} go={go} run={run} /> : null}
       {tab === "talk" ? <Talk pod={pod} run={run} /> : null}
       {needsFor ? <Needs pod={pod} t={needsFor} onClose={() => setNeedsFor(null)} run={run} /> : null}
-      <div className="pd-leave">
-        <button type="button" className="pd-link" onClick={() => void run({ op: "leave", pod: pod.id }, () => go({ k: "list" }))}>Leave the pod</button>
-      </div>
     </div>
   );
 }
@@ -445,9 +495,7 @@ function Targets({ pod, go, onNeeds, run, more }: { pod: PodPageView; go: Go; on
           <h2 className="pd-h2">{`Your pod adds ${count(l.total, "company", "companies")}`}</h2>
           <button type="button" className="pd-btn ghost" onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>Show every target</button>
         </div>
-      ) : (
-        <PodAdds pod={pod} go={go} />
-      )}
+      ) : null}
       <Legend />
       {rows.length === 0 ? <p className="pd-empty">No targets yet. Pod-mates who share who they know add paths here.</p> : null}
       <ul className="pd-targets">
