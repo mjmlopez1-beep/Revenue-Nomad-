@@ -22,6 +22,7 @@ import { AutoJobs } from "./AdminJobs";
 import { Freshness, Health, ServerErrors, Storage, Usage } from "./AdminHealth";
 import { TestMembers } from "./AdminTestMembers";
 import { CloseAccounts } from "./AdminCloseAccount";
+import { MembersListCard } from "./AdminMembers";
 import { StarterEmails } from "./AdminStarter";
 import { PageHead, Stat } from "../ui/system";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
@@ -1047,6 +1048,8 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
             ]}
           />
         </Card>
+        {/* Every member, below the counts: status, plan, joined, last seen (lib/adminMembers.ts). */}
+        <MembersListCard />
         <Card title="Credit balances">
           <Rows
             items={[

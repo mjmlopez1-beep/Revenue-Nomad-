@@ -1126,3 +1126,160 @@ html .tp-pm-card.tp-ca .btn.tp-ca-danger:hover:not(:disabled) {
   color: var(--red);
   font-weight: 600;
 }
+
+/* Every member (AdminMembers.tsx): chips, search, a card each on a phone, a table on a wider screen. */
+.tp-mb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.tp-mb-chip {
+  height: 40px;
+  padding: 0 14px;
+  gap: 8px;
+  font-size: var(--m-fs-14);
+  cursor: pointer;
+}
+.tp-mb-chip-n {
+  font-weight: 700;
+}
+.tp-mb-find {
+  max-width: 480px;
+  margin-bottom: 12px;
+}
+.tp-mb-find .input {
+  min-height: 48px;
+  font-size: var(--m-fs-16);
+}
+.tp-mb-empty {
+  margin: 12px 0;
+}
+.tp-mb-cards {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tp-mb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.tp-mb-card-top,
+.tp-mb-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.tp-mb-card-top .tp-mb-st {
+  margin-left: auto;
+}
+.tp-mb-closed .tp-mb-card-top .tp-mb-st {
+  margin-left: auto;
+}
+.tp-mb-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tp-mb-name {
+  font-size: var(--m-fs-16);
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.tp-mb-line {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.tp-mb-st {
+  flex: none;
+}
+.tp-mb-st-new {
+  background: var(--volt-soft);
+  border-color: var(--volt-soft);
+  color: var(--volt-ink);
+}
+.tp-mb-st-active {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: #fff;
+}
+.tp-mb-st-quiet {
+  background: var(--sand);
+  border-color: var(--sand-deep);
+  color: var(--ink);
+}
+.tp-mb-st-inactive,
+.tp-mb-st-closed {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+.tp-mb-st-churned {
+  background: var(--surface);
+  border-color: var(--red);
+  color: var(--red);
+}
+.tp-mb-tablewrap {
+  display: none;
+}
+.tp-mb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--m-fs-14);
+}
+.tp-mb-table th {
+  padding: 8px 10px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+.tp-mb-table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--body-ink);
+  vertical-align: middle;
+}
+.tp-mb-table td.num {
+  white-space: nowrap;
+}
+.tp-mb-table tbody tr:hover {
+  background: var(--row-hover);
+}
+.tp-mb-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+.tp-mb-more .btn {
+  min-height: 44px;
+}
+@media (min-width: 900px) {
+  .tp-mb-cards {
+    display: none;
+  }
+  .tp-mb-tablewrap {
+    display: block;
+  }
+}
+.tp-mb .av {
+  width: var(--s, 36px);
+  height: var(--s, 36px);
+  flex: none;
+  border-radius: 50%;
+}
