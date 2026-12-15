@@ -8,6 +8,8 @@
  *  - who is sent: companies with a United States HQ and a website of their own, hiring now first,
  *    then the best fit to members' ideal clients, then the most viewed; up to 3 per company (the top
  *    leader, then the head of each hired function); fractionals by their seat, own firm's domain;
+ *    then fractionals with no firm website, by their public profile link (current seats first), never
+ *    kept at a client's domain (a company on file where they hold or held a seat);
  *  - who is never sent, decided before any call: California, outside the United States, opted out
  *    (Remove my name), a member who keeps out of view, a name hidden on its seat, free mail domains,
  *    anyone with an email on file, anyone tried before;
@@ -68,6 +70,26 @@ const fractionals: Fr[] = [
   { id: "SNAV-NN", name: "Nameless Holder", site: "nameless.test", hq: "Boise, ID", holdName: true },
 ];
 
+/* Fractionals with no firm website on file: found by their public profile link (group fp). */
+interface Fp { id: string; name: string; slug?: string; cos: [string, string, string, string][]; extra?: Record<string, string>; second?: string; noLink?: boolean }
+const LI = (slug: string) => `https://www.linkedin.com/in/${slug}`;
+const fpHolders: Fp[] = [
+  { id: "SNAV-RP", name: "Rowan Pell", slug: "rowan-pell-fx", cos: [["cp0", "Pine Client", "clientp0.test", "Austin, TX"]] },
+  { id: "SNAV-SM", name: "Sage Moreno", slug: "sage-moreno-fx", cos: [["cp1", "Oak Client", "clientp1.test", "Denver, CO"], ["cp2", "Ash Client", "clientp2.test", "Boise, ID"]] },
+  { id: "SNAV-TB", name: "Theo Brandt", slug: "theo-brandt-fx", cos: [["cp3", "Yew Client", "www.clientp3.test", "Tulsa, OK"]] },
+  { id: "SNAV-TA", name: "Tess Avila", slug: "tess-avila-fx", cos: [["cp4", "Fir Client", "clientp4.test", "Omaha, NE"]] },
+  { id: "SNAV-UB", name: "Uri Blum", slug: "uri-blum-fx", cos: [["cp5", "Elm Client", "clientp5.test", "Reno, NV"]] },
+  { id: "SNAV-VC", name: "Vera Cho", slug: "vera-cho-fx", cos: [["cp6", "Bay Client", "clientp6.test", "Mesa, AZ"]] },
+  { id: "SNAV-AN", name: "Abe Nolan", slug: "abe-nolan-fx", cos: [["cp7", "Gum Client", "clientp7.test", "Tampa, FL", "Ended"]] },
+  { id: "SNAV-WH", name: "Wes Hart", slug: "wes-hart-fx", cos: [["cp8", "Sky Client", "clientp8.test", "San Jose, CA"]] },
+  { id: "SNAV-IC", name: "Ian Cove", slug: "ian-cove-fx", cos: [["cp9", "Sea Client", "clientp9.test", "Miami, FL"]], extra: { location: "Oakland, California" } },
+  { id: "SNAV-XI", name: "Xan Ives", cos: [["cp10", "Dew Client", "clientp10.test", "Provo, UT"]], noLink: true },
+  { id: "SNAV-YR", name: "Yael Ross", slug: "yael-ross-fx", second: "yael-ross-other", cos: [["cp11", "Ivy Client", "clientp11.test", "Waco, TX"], ["cp12", "Cob Client", "clientp12.test", "Erie, PA"]] },
+  { id: "SNAV-ZO", name: "Zed Ory", slug: "zed-ory-fx", cos: [["cp13", "Rye Client", "clientp13.test", "Ames, IA"]], extra: { email: "zed@oryworks.test" } },
+  { id: "SNAV-LB", name: "Lia Brook", slug: "lia-brook-fx", cos: [["cp14", "Kip Client", "clientp14.test", "Toronto, Canada"]] },
+  { id: "SNAV-MO", name: "Moe Optout", slug: "moe-optout-fx", cos: [["cp15", "Hop Client", "clientp15.test", "Fargo, ND"]] },
+];
+
 const seed = {
   builtAt: iso(-3),
   members: [
@@ -86,6 +108,7 @@ const seed = {
     co("c5", "Elm Social", "https://www.linkedin.com/company/elm-social", "Chicago, IL"),
     co("c6", "Fern Labs", "fernlabs.test", "Chicago, IL"),
     ...fractionals.map((f, i) => co(`cf${i}`, `Clientco ${String.fromCharCode(65 + i)}`, `clientco${i}.test`, f.hq)),
+    ...fpHolders.flatMap((h) => h.cos.map(([id, name, site, hq]) => co(id, name, site, hq))),
   ],
   engagements: [
     // Alder: a Marketing seat, a Finance seat, and an open Sales role (hiring now).
@@ -102,6 +125,16 @@ const seed = {
         ...(f.holdName ? {} : { holderFrom: "public profile" }),
         fields: { source: "Seat scan", role: "Fractional VP Sales", function: "Sales", type: "Fractional", status: "Active", start: "2025-01", ...(f.holdName ? {} : { operator: f.name }) },
       }),
+    ),
+    // Each profile-link holder's seats: the first current (unless it says Ended), a second one ended.
+    ...fpHolders.flatMap((h, i) =>
+      h.cos.map(([coId, , , , status], j) =>
+        seat(`e_fp${i}_${j}`, coId, "Sales", {
+          holderKey: holderKey(h.id),
+          holderFrom: "public profile",
+          fields: { source: "Seat scan", role: "Fractional VP Sales", function: "Sales", type: "Fractional", status: status ?? (j === 0 ? "Active" : "Ended"), start: "2024-01", operator: h.name },
+        }),
+      ),
     ),
   ],
   contacts: [
@@ -122,6 +155,11 @@ const seed = {
     person("p_lin", "c5", "Lin Kedd", "CEO"),
     person("p_pia", "c6", "Pia Private", "CEO"),
     person("p_omar", "c6", "Omar Quell", "Founder"),
+    // The profile-link holders on file at their client, by the same name, with their public profile link.
+    ...fpHolders.map((h, i) => person(`p_fph${i}`, h.cos[0][0], h.name, "Advisor", { ...(h.noLink ? {} : { linkedin: LI(h.slug!) }), ...(h.extra ?? {}) })),
+    ...fpHolders.filter((h) => h.second).map((h) => person(`p_fph2_${h.id}`, h.cos[1][0], h.name, "Advisor", { linkedin: LI(h.second!) })),
+    // Avery Quinlan has a firm site: a profile link on file changes nothing, they stay on the firm-site path.
+    person("p_avery_li", "cf0", "Avery Quinlan", "Advisor", { linkedin: LI("avery-quinlan-fx") }),
   ],
   ownSites: Object.fromEntries(fractionals.map((f) => [holderKey(f.id), { site: f.site, how: "known site" }])),
   // A prospect: outreach only, never on a record.
@@ -187,7 +225,7 @@ for (const k of ["log", "error", "warn", "info"] as const) {
 
 /* ---------- the fake provider ---------- */
 
-interface Sent { url: string; method: string; headers: Record<string, string>; body: { alexandria: { provider: string; capability: string; options: { name: string; domain: string } } } }
+interface Sent { url: string; method: string; headers: Record<string, string>; body: { alexandria: { provider: string; capability: string; options: { name?: string; domain?: string; linkedin_url?: string } } } }
 const sent: Sent[] = [];
 const contact = (email: string, extra: Record<string, unknown> = {}) => ({ success: true, data: { alexandria: [{ provider: "findymail", capability: "people/email-find", data: { contact: { name: "x", email, domain: email.split("@")[1], ...extra } }, creditsUsed: 9 }] } });
 const MISS = { success: true, data: { alexandria: [{ provider: "findymail", capability: "people/email-find", data: { contact: null }, creditsUsed: 0 }] } };
@@ -202,13 +240,30 @@ const ANSWERS: Record<string, unknown> = {
   "Finn Hale": contact("info@halestrategy.test"),
   "Gray Lund": contact("gray@elsewhere.test"),
 };
+/* The profile lookup's answers, by profile link (Anymail Finder's people/email-linkedin shape). */
+const byLink = (email: string | null, status: string, valid: string | null, credits: number | null = 2) => ({
+  success: true,
+  data: { alexandria: [{ provider: "anymailfinder", capability: "people/email-linkedin", data: { input: {}, email, email_status: status, valid_email: valid, mx_domain: null }, ...(credits === null ? {} : { creditsUsed: credits }) }] },
+});
+const LINK_MISS = byLink(null, "not_found", null, 0);
+const LINK_ANSWERS: Record<string, unknown> = {
+  [LI("rowan-pell-fx")]: byLink("rowan@pellpartners.test", "valid", "rowan@pellpartners.test"),
+  [LI("sage-moreno-fx")]: byLink("sage@clientp2.test", "valid", "sage@clientp2.test"),
+  [LI("theo-brandt-fx")]: byLink("theo@mail.clientp3.test", "valid", "theo@mail.clientp3.test"),
+  [LI("tess-avila-fx")]: byLink("tess.avila@gmail.com", "valid", "tess.avila@gmail.com"),
+  [LI("uri-blum-fx")]: byLink("info@blumworks.test", "valid", "info@blumworks.test"),
+  [LI("vera-cho-fx")]: byLink("vera@chowise.test", "unknown", null),
+  [LI("abe-nolan-fx")]: byLink("abe@nolanco.test", "valid", "abe@nolanco.test", null),
+};
 const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
   const body = JSON.parse(String(init?.body ?? "{}"));
   sent.push({ url: String(url), method: String(init?.method), headers: init?.headers as Record<string, string>, body });
-  const name = body?.alexandria?.options?.name;
-  return new Response(JSON.stringify(ANSWERS[name] ?? MISS), { status: 200, headers: { "content-type": "application/json" } });
+  const o = body?.alexandria?.options ?? {};
+  const answer = o.linkedin_url ? (LINK_ANSWERS[o.linkedin_url] ?? LINK_MISS) : (ANSWERS[o.name] ?? MISS);
+  return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
 }) as typeof fetch;
-const sentNames = () => sent.map((s) => s.body.alexandria.options.name);
+const nameOfLink = (l: string) => fpHolders.find((h) => (h.slug && LI(h.slug) === l) || (h.second && LI(h.second) === l))?.name ?? l;
+const sentNames = () => sent.map((s) => s.body.alexandria.options.name ?? nameOfLink(s.body.alexandria.options.linkedin_url ?? ""));
 
 /* ---------- the parts by themselves ---------- */
 
@@ -223,6 +278,24 @@ eq("another domain: never", types.acceptEmail("riley@acme.test", "alderrobotics.
 eq("  a domain that only ends the same: never", types.acceptEmail("riley@notalderrobotics.test", "alderrobotics.test", true), { ok: false, why: "another domain" });
 eq("a role mailbox (info@, sales@, hello@): never", ["info", "sales", "hello", "careers"].map((l) => types.acceptEmail(`${l}@alderrobotics.test`, "alderrobotics.test", true).ok), [false, false, false, false]);
 eq("not an address: never", types.acceptEmail("riley at acme", "alderrobotics.test", true), { ok: false, why: "not an address" });
+
+console.log("\nWhich address is kept, by profile link");
+const CLIENTS = ["clientp1.test", "clientp2.test"];
+eq("verified, a business domain that is no client's: kept", types.acceptProfileEmail("Sage@SageAdvisory.test", CLIENTS, true), { ok: true, email: "sage@sageadvisory.test" });
+eq("at a company on file where they held a seat (a client's address): never", types.acceptProfileEmail("sage@clientp2.test", CLIENTS, true), { ok: false, why: "a client's domain" });
+eq("  a subdomain of a client's domain: never", types.acceptProfileEmail("sage@mail.clientp1.test", CLIENTS, true), { ok: false, why: "a client's domain" });
+eq("  the client's root when the client's site is a subdomain: never", types.acceptProfileEmail("sage@clientp1.test", ["shop.clientp1.test"], true), { ok: false, why: "a client's domain" });
+eq("  a domain that only ends the same: kept", types.acceptProfileEmail("sage@notclientp1.test", CLIENTS, true).ok, true);
+eq("a verified personal address (free mail): kept, all found fractional emails go on the platform", types.acceptProfileEmail("Sage.M@gmail.com", CLIENTS, true), { ok: true, email: "sage.m@gmail.com" });
+eq("  a role mailbox at free mail: never", types.acceptProfileEmail("info@gmail.com", CLIENTS, true), { ok: false, why: "role mailbox" });
+eq("at their firm's domain, a fractional's verified personal address is kept too", types.acceptEmail("finn@gmail.com", "halestrategy.test", true, { freeMail: true }), { ok: true, email: "finn@gmail.com" });
+eq("  still never another business domain, a role mailbox or unverified", [types.acceptEmail("finn@elsewhere.test", "halestrategy.test", true, { freeMail: true }).ok, types.acceptEmail("info@gmail.com", "halestrategy.test", true, { freeMail: true }).ok, types.acceptEmail("finn@gmail.com", "halestrategy.test", false, { freeMail: true }).ok], [false, false, false]);
+eq("  and a decision maker's free mail: never", types.acceptEmail("riley@gmail.com", "alderrobotics.test", true), { ok: false, why: "free mail" });
+eq("a role mailbox: never", ["info", "sales", "hello"].map((l) => types.acceptProfileEmail(`${l}@sageadvisory.test`, CLIENTS, true).ok), [false, false, false]);
+eq("not verified: never", types.acceptProfileEmail("sage@sageadvisory.test", CLIENTS, false), { ok: false, why: "not verified" });
+eq("not an address: never", types.acceptProfileEmail("sage at advisory", CLIENTS, true), { ok: false, why: "not an address" });
+eq("the listed prices: 9 by name and domain, 2 by profile link", [types.priceOf("dm"), types.priceOf("fr"), types.priceOf("fp")], [9, 9, 2]);
+check("the profile path's group words never say LinkedIn", !/linkedin/i.test(types.GROUP_WORDS.fp));
 
 console.log("\nWho is asked for at a company");
 const ppl = (titles: string[]) => titles.map((title, i) => ({ id: i, title }));
@@ -248,6 +321,15 @@ eq("NOT_FOUND is a miss", await provider.findWorkEmail("Ann Lee", "lee.test", o(
 eq("the data terms not accepted: stop (terms)", await provider.findWorkEmail("Ann Lee", "lee.test", o(reply(200, { success: true, data: { alexandria: [{ error: { code: "THIRD_PARTY_DATA_TERMS_REQUIRED" } }] } }))), { s: "error", code: "terms", credits: 0 });
 eq("a refused key: stop (key)", await provider.findWorkEmail("Ann Lee", "lee.test", o(reply(401, { error: "Unauthorized" }))), { s: "error", code: "key", credits: 0 });
 eq("too many: rate", await provider.findWorkEmail("Ann Lee", "lee.test", o(reply(429, {}))), { s: "error", code: "rate", credits: 0 });
+eq("by profile link: a valid hit, 2 credits", await provider.findEmailByProfile(LI("ann-lee"), o(reply(200, byLink("ann@leeco.test", "valid", "ann@leeco.test")))), { s: "hit", email: "ann@leeco.test", verified: true, credits: 2 });
+const lp = last as unknown as { url: string; init: RequestInit };
+eq("  the body: the email-linkedin capability, the profile link only", JSON.parse(String(lp.init.body)), { alexandria: { provider: "anymailfinder", capability: "people/email-linkedin", options: { linkedin_url: LI("ann-lee") } } });
+check("  the same endpoint, key and idempotency key", lp.url === "https://api.firecrawl.dev/v2/scrape" && (lp.init.headers as Record<string, string>)["x-request-id"] === "starter-abc");
+eq("  no credits said: the listed price, 2", await provider.findEmailByProfile(LI("ann-lee"), o(reply(200, byLink("ann@leeco.test", "valid", "ann@leeco.test", null)))), { s: "hit", email: "ann@leeco.test", verified: true, credits: 2 });
+eq("  not_found is a miss, free", await provider.findEmailByProfile(LI("ann-lee"), o(reply(200, LINK_MISS))), { s: "miss", credits: 0 });
+eq("  blacklisted is a miss, free", await provider.findEmailByProfile(LI("ann-lee"), o(reply(200, byLink("ann@leeco.test", "blacklisted", null, 0)))), { s: "miss", credits: 0 });
+eq("  an address that isn't valid reads as not verified", await provider.findEmailByProfile(LI("ann-lee"), o(reply(200, byLink("ann@leeco.test", "unknown", null)))), { s: "hit", email: "ann@leeco.test", verified: false, credits: 2 });
+eq("  a refused key: stop (key)", await provider.findEmailByProfile(LI("ann-lee"), o(reply(401, {}))), { s: "error", code: "key", credits: 0 });
 eq("no network: an error, never a throw", await provider.findWorkEmail("Ann Lee", "lee.test", o((async () => { throw new Error("down"); }) as typeof fetch)), { s: "error", code: "network", credits: 0 });
 
 /* ---------- the table ---------- */
@@ -290,7 +372,18 @@ const noKey = await run.startStarter({ mode: "pilot", maxCredits: 3000, companie
 check("no provider key: a run can't start, and says which variable to set", !noKey.ok && /FIRECRAWL_API_KEY/.test((noKey as { error: string }).error), noKey);
 check("  nothing was sent, nothing is in the state", sent.length === 0 && !stateOnDisk().starterJob);
 check("the scheduler only checks with RN_STARTER=1", /process\.env\.RN_STARTER === "1"\) await import\("\.\/starter\/run"\)/.test(readFileSync(path.join(ROOT, "lib/jobs.ts"), "utf8")));
-eq("the pilot's sizes: 100 companies, 100 fractionals, 3,000 credits", store.parseStart({ mode: "pilot" }), { mode: "pilot", maxCredits: 3000, companies: 100, fractionals: 100 });
+eq("the pilot's sizes: 100 companies, 100 fractionals (75 by firm site, 25 by profile link), 3,000 credits", store.parseStart({ mode: "pilot" }), { mode: "pilot", maxCredits: 3000, companies: 100, fractionals: 75, profiles: 25 });
+eq("fractionals only: no decision makers, both paths, until 1,000 found by default", store.parseStart({ mode: "fractionals", maxCredits: 5000 }), { mode: "fractionals", maxCredits: 5000, companies: 0, fractionals: 20000, profiles: 20000, target: 1000 });
+eq("  a target of the admin's choosing", (store.parseStart({ mode: "fractionals", maxCredits: 5000, target: "250" }) as { target: number }).target, 250);
+check("  needs a cap", "error" in store.parseStart({ mode: "fractionals" }));
+eq("  the run's record carries the target", store.newRun({ mode: "fractionals", maxCredits: 10, companies: 0, fractionals: 1, profiles: 1, target: 7 }, new Date().toISOString()).target, 7);
+{
+  const sNow = await table.loadState();
+  const ago = (months: number) => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - months); return d.toISOString().slice(0, 7); };
+  const rank = (f: Record<string, string>) => store.seatRank({ id: "e_rank_test", seedFields: f } as never, sNow);
+  eq("seats rank: current, then ended in the last 12 months, then older or undated", [rank({ status: "Active" }), rank({ status: "Ended", end: ago(2) }), rank({ status: "Ended", end: ago(30) }), rank({ status: "Ended" })], [2, 1, 0, 0]);
+}
+eq("  a full run takes a number by profile link too", (store.parseStart({ mode: "full", maxCredits: 500, profiles: 7 }) as { profiles: number }).profiles, 7);
 check("a full run needs a cap", "error" in store.parseStart({ mode: "full" }) && !("error" in store.parseStart({ mode: "full", maxCredits: 500 })));
 
 console.log("\nWho is sent, decided before any call");
@@ -324,8 +417,24 @@ check("  never: a member who keeps out of view", !frNames.includes("Blake Ortez"
 check("  never: an email on file from their own website", !frNames.includes("Kit Sorel"));
 check("  never: a free mail domain for a firm's site", !frNames.includes("Una Dowling"));
 check("  never: a seat with no public name", !frNames.includes("Nameless Holder"));
+await table.nameOffByName("Moe Optout", "Hop Client");
+const fp = await store.fpTargets();
+const fpNames = fp.map((t) => t.name);
+eq("by profile link: holders with no firm website and one profile link on file", [...fpNames].sort(), ["Abe Nolan", "Rowan Pell", "Sage Moreno", "Tess Avila", "Theo Brandt", "Uri Blum", "Vera Cho"]);
+check("  current seats first (a holder whose seats all ended comes last)", fpNames[fpNames.length - 1] === "Abe Nolan", fpNames);
+check("  the link goes, never a domain to ask at", fp.every((t) => t.g === "fp" && t.domain === "" && /^https:\/\/www\.linkedin\.com\/in\//.test(t.link ?? "")));
+eq("  the client domains go with them: every company where they hold or held a seat", fp.find((t) => t.name === "Sage Moreno")?.clients?.sort(), ["clientp1.test", "clientp2.test"]);
+check("  their current seat is the one the email goes on", fp.find((t) => t.name === "Sage Moreno")?.seatId === "e_fp1_0");
+check("  never: a holder with a firm site (the firm-site path has them)", !fpNames.includes("Avery Quinlan") && !fp.some((t) => fr.some((f) => f.name === t.name)));
+check("  never: a seat at a California company, a person in California, a company abroad", !fpNames.includes("Wes Hart") && !fpNames.includes("Ian Cove") && !fpNames.includes("Lia Brook"));
+check("  never: someone who opted out (Remove my name)", !fpNames.includes("Moe Optout"));
+check("  never: no profile link, or two different links (nobody is guessed)", !fpNames.includes("Xan Ives") && !fpNames.includes("Yael Ross"));
+check("  never: an email on file", !fpNames.includes("Zed Ory"));
+check("  never: a member out of view, a seat with no public name, a free mail firm site with no link", !fpNames.includes("Blake Ortez") && !fpNames.includes("Nameless Holder") && !fpNames.includes("Una Dowling"));
+check("the ledger key holds no name and no link (a one-way key, not the name and domain key)", fp.every((t) => /^[A-Za-z0-9_-]{24}$/.test(t.key) && !t.key.toLowerCase().includes(t.name.split(" ")[1].toLowerCase()) && t.key === store.profileKey(t.name, t.link!) && t.key !== store.personKey(t.name, "")));
+eq("  the same person and link: the same key, any case of the link", store.profileKey("Rowan Pell", LI("Rowan-Pell-FX")), store.profileKey("rowan pell", LI("rowan-pell-fx")));
 check("nothing was sent while choosing", sent.length === 0);
-const NEVER = ["Cali Person", "Sam Ortiz", "Lena Fogg", "Klaus Berg", "Dana Hadley", "Pia Private", "Lin Kedd", "Noel Remy", "Harper Voss", "Indy Roe", "Blake Ortez", "Kit Sorel", "Una Dowling", "Nameless Holder", "Morgan Vale", "Pat Wynn"];
+const NEVER = ["Wes Hart", "Ian Cove", "Lia Brook", "Moe Optout", "Xan Ives", "Yael Ross", "Zed Ory", "Cali Person", "Sam Ortiz", "Lena Fogg", "Klaus Berg", "Dana Hadley", "Pia Private", "Lin Kedd", "Noel Remy", "Harper Voss", "Indy Roe", "Blake Ortez", "Kit Sorel", "Una Dowling", "Nameless Holder", "Morgan Vale", "Pat Wynn"];
 
 console.log("\nThe cap");
 const capped = await run.startStarter({ mode: "full", maxCredits: 10, companies: 100, fractionals: 100 }, { ...opts, wait: true });
@@ -338,7 +447,7 @@ check("  the request carries no name in its idempotency key", sh0.headers["x-req
 check("  the run's record says how it ended, the slot is free", stateOnDisk().starterJob.last?.stopped === "cap" && stateOnDisk().starterJob.current === null);
 
 console.log("\nA run, resumed after a restart");
-const r2 = store.newRun({ mode: "full", maxCredits: 1000, companies: 50, fractionals: 50 }, new Date().toISOString());
+const r2 = store.newRun({ mode: "full", maxCredits: 1000, companies: 50, fractionals: 50, profiles: 50 }, new Date().toISOString());
 check("a run's record claims the slot (as if the server stopped right after)", await store.claimRun(r2));
 check("  a second claim while it is open: refused", !(await store.claimRun(store.newRun({ mode: "pilot", maxCredits: 3000, companies: 100, fractionals: 100 }, new Date().toISOString()))));
 check("  with RN_STARTER off the due check carries on with nothing", (await run.maybeStarter({ ...opts, env: {} })) === false && sent.length === 1);
@@ -352,6 +461,12 @@ eq("each person sent once (Riley not again)", names2.length, new Set(names2).siz
 check("  3 at most at any one company, earlier runs counted (the head of Sales at Alder waits)", (["alderrobotics.test", "boltfreight.test", "cedarhealth.test", "fernlabs.test"] as const).every((d) => sent.filter((s) => s.body.alexandria.options.domain === d).length <= 3));
 eq("decision makers first, then fractionals", names2.slice(0, 7), ["Riley Stone", "Quinn Ash", "Taylor Brook", "Bea Lund", "Omar Quell", "Avery Kline", "Jordan Pike"]);
 check("fractionals sent: the ones the rules let through", ["Avery Quinlan", "Finn Hale", "Gray Lund", "Mo Mendez"].every((n) => names2.includes(n)));
+const firstFp = sent.findIndex((x) => x.body.alexandria.capability === "people/email-linkedin");
+const lastFr = sent.map((x) => x.body.alexandria.options.domain ?? "").reduce((a, d, i) => (/quinlanadvisory|halestrategy|lundventures|mendezops/.test(d) ? i : a), -1);
+check("then fractionals by profile link, after the firm-site path", firstFp > lastFr && lastFr > 0, { firstFp, lastFr });
+const fpSent = sent.filter((x) => x.body.alexandria.capability === "people/email-linkedin");
+check("  by profile link: the link only, never a name or a domain", fpSent.length > 0 && fpSent.every((x) => Object.keys(x.body.alexandria.options).join() === "linkedin_url" && x.body.alexandria.provider === "anymailfinder"));
+eq("  everyone eligible was sent once, current seats first", fpSent.map((x) => nameOfLink(x.body.alexandria.options.linkedin_url!)), fpNames);
 const st = stateOnDisk();
 eq("kept: verified, own domain (a subdomain too), no free mail, no role mailbox", {
   riley: st.values["p_riley.email"]?.value,
@@ -361,21 +476,29 @@ eq("kept: verified, own domain (a subdomain too), no free mail, no role mailbox"
 }, { riley: "riley@alderrobotics.test", taylor: "taylor.brook@mail.alderrobotics.test", avery: "avery@boltfreight.test", quinlan: "avery@quinlanadvisory.test" });
 check("  stored as contact facts by the starter set", ["p_riley", "p_taylor", "p_avery", "p_starter_e_fr0"].every((id) => st.values[`${id}.email`].by === "starter"));
 check("not kept: a catch-all, a free mail address, a role mailbox, another domain", !st.values["p_quinn.email"] && !st.values["p_jordan.email"] && !st.values["p_starter_e_fr6.email"] && !st.values["p_starter_e_fr7.email"]);
+eq("by profile link, kept: a verified address on their seat's record (the current one), a personal one too", { rowan: st.values["p_starter_e_fp0_0.email"]?.value, abe: st.values["p_starter_e_fp6_0.email"]?.value, tess: st.values["p_starter_e_fp3_0.email"]?.value, by: st.values["p_starter_e_fp0_0.email"]?.by }, { rowan: "rowan@pellpartners.test", abe: "abe@nolanco.test", tess: "tess.avila@gmail.com", by: "starter" });
+check("  not kept: a client's domain (a past seat's company, a subdomain), a role mailbox, not verified", ["e_fp1_0", "e_fp1_1", "e_fp2_0", "e_fp4_0", "e_fp5_0"].every((id) => !st.values[`p_starter_${id}.email`]));
+check("  the admin's seat list says which came by profile link (seat ids only)", JSON.stringify([...(st.starterJob.profileSeats ?? [])].sort()) === JSON.stringify(["e_fp0_0", "e_fp3_0", "e_fp6_0"]));
 const L = st.starterJob.people as Record<string, { s: string; g: string; c: number }>;
 const ledgerCount = (g: string, s: string) => Object.values(L).filter((a) => a.g === g && a.s === s).length;
 eq("the ledger: everyone tried, by outcome (decision makers)", [ledgerCount("dm", "hit"), ledgerCount("dm", "rejected"), ledgerCount("dm", "miss")], [3, 2, 2]);
 eq("  and fractionals", [ledgerCount("fr", "hit"), ledgerCount("fr", "rejected"), ledgerCount("fr", "miss")], [1, 2, 1]);
+eq("  and fractionals by profile link", [ledgerCount("fp", "hit"), ledgerCount("fp", "rejected"), ledgerCount("fp", "miss")], [3, 4, 0]);
 const ledgerText = JSON.stringify(st.starterJob);
-const SECRETS = [...seed.contacts.map((c) => c.fields.name), ...fractionals.map((f) => f.name)].flatMap((n) => [n, n.split(" ")[1]]).concat(["alderrobotics", "boltfreight", "quinlanadvisory", "cedarhealth", "@"]);
+const SECRETS = [...seed.contacts.map((c) => c.fields.name), ...fractionals.map((f) => f.name), ...fpHolders.map((h) => h.name)]
+  .flatMap((n) => [n, n.split(" ")[1]])
+  .concat(["alderrobotics", "boltfreight", "quinlanadvisory", "cedarhealth", "pellpartners", "nolanco", "clientp", "linkedin", "-fx", "@"]);
 const leaks = (text: string) => SECRETS.filter((x) => text.toLowerCase().includes(x.toLowerCase()));
 eq("the ledger and the run's record hold no name, email or domain", leaks(ledgerText), []);
 check("  the ledger's keys are one-way keys", Object.keys(L).every((k) => /^[A-Za-z0-9_-]{24}$/.test(k)));
 const spentAll = (done2!.by.dm.credits + done2!.by.fr.credits);
 eq("credits spent recorded: 9 a found address (kept or not), a miss free", spentAll, 9 * (2 + 2 + 1 + 2));
+eq("  by profile link: 2 a found address (kept or not), as the call said or at the listed price", done2!.by.fp.credits, 2 * 7);
+eq("  the run's counts by profile link: checked, sent, found, not kept", [done2!.by.fp.companies, done2!.by.fp.sent, done2!.by.fp.found, done2!.by.fp.rejected], [7, 7, 3, 4]);
 
 console.log("\nNever the same person twice");
 const before = sent.length;
-const again = await run.startStarter({ mode: "full", maxCredits: 1000, companies: 50, fractionals: 50 }, { ...opts, wait: true });
+const again = await run.startStarter({ mode: "full", maxCredits: 1000, companies: 50, fractionals: 50, profiles: 50 }, { ...opts, wait: true });
 const againRun = again.ok ? await again.done! : null;
 check("a second run sends nobody again", sent.length === before && againRun?.stopped === "done", { sent: sent.length - before, stopped: againRun?.stopped });
 
@@ -411,6 +534,10 @@ await table.perform("tok-sal-st", { type: "fill", entity: "contact", id: tay.id,
 const tv = stateOnDisk().values["p_taylor.email"];
 check("correcting it: the member's address replaces it, and earns", tv.value === "tbrook@alderrobotics.test" && tv.by === "m_sal" && (await credits("tok-sal-st")) === t0 + 1, { tv, t0, after: await credits("tok-sal-st") });
 
+const rowanRec = recOf(await view("tok-sal-st"), "p_starter_e_fp0_0");
+check("by profile link: the fractional's record on their seat, the email locked, from the starter set", !!rowanRec && rowanRec.source === types.STARTER_SOURCE && rowanRec.cells.email?.s === "locked" && (rowanRec.cells.email as { from?: string }).from === "starter", rowanRec);
+check("  no address and no profile link in a member's view before they open it", !JSON.stringify(await view("tok-sal-st")).includes("rowan@pellpartners.test"));
+
 console.log("\nThe display rules, on read");
 const avery = recOf(await view("tok-sal-st"), "p_avery")!;
 check("Avery Kline's email: locked before", avery.cells.email?.s === "locked");
@@ -430,9 +557,14 @@ const statusText = JSON.stringify(status);
 eq("the status holds no name, email or domain", leaks(statusText), []);
 check("  and no company ids from the run's record", status.last!.companiesDone.length === 0 && status.last!.fractionalsDone.length === 0);
 eq("  counts by group: tried, sent, found, credits", [status.ledger.dm.hit, status.ledger.fr.hit, status.last!.by.dm.sent], [3, 1, 0]);
-check("  emails on file now from the starter set (a member's correction replaced one)", status.onFile.dm === 2 && status.onFile.fr === 1, status.onFile);
+check("  emails on file now from the starter set (a member's correction replaced one)", status.onFile.dm === 2 && status.onFile.fr === 1 && status.onFile.fp === 3, status.onFile);
+eq("  and by profile link: the ledger by outcome", status.ledger.fp, { hit: 3, miss: 0, rejected: 4, error: 0 });
+eq("  fractional emails on file in total, toward 1,000: the starter set's and their own websites'", status.fractionalEmails, { starter: 4, ownSites: 1, total: 5, goal: 1000 });
 const words = types.runWords(done2!);
-check("the status line: companies tried, people sent, emails found, hit rate, credits spent, by group", /Decision makers: \d+ companies tried, \d+ people sent, \d+ emails found, \d+% hit rate, \d+ credits spent/.test(words) && /Fractionals: /.test(words) && leaks(words).length === 0, words);
+check("the status line: companies tried, people sent, emails found, hit rate, credits spent, by group", /Decision makers: \d+ companies tried, \d+ people sent, \d+ emails found, \d+% hit rate, \d+ credits spent/.test(words) && /Fractionals: /.test(words) && /Fractionals by profile link: 7 fractionals checked, 7 people sent, 3 emails found, 43% hit rate, 14 credits spent/.test(words) && leaks(words).length === 0, words);
+check("  a run recorded before the profile path still reads", /Fractionals by profile link: 0 fractionals checked/.test(types.runWords({ ...done2!, by: { dm: done2!.by.dm, fr: done2!.by.fr } as typeof done2.by })));
+check("the admin card: Fractionals only with a target, and fractional emails on file in total", /mode: "fractionals"/.test(readFileSync(path.join(ROOT, "app/post/AdminStarter.tsx"), "utf8")) && /data-starter-fractional-total/.test(readFileSync(path.join(ROOT, "app/post/AdminStarter.tsx"), "utf8")));
+check("the admin card lists every group's counts, the profile path too", /STARTER_GROUPS\.map/.test(readFileSync(path.join(ROOT, "app/post/AdminStarter.tsx"), "utf8")) && /data-starter-profiles/.test(readFileSync(path.join(ROOT, "app/post/AdminStarter.tsx"), "utf8")));
 check("the run's log line is counts only", runLog.length >= 2 && runLog.every((l) => l.startsWith("starter emails: ") && leaks(l).length === 0), runLog);
 eq("no log line names anyone, an email or a domain", leaks(logged.join("\n") + runLog.join("\n")), []);
 
@@ -541,6 +673,51 @@ check("  and a later import never brings them back", imp3.added.decisionMakers =
 const routeI = readFileSync(path.join(ROOT, "app/api/admin/starter/route.ts"), "utf8");
 check("the import is the admin route's: after the admin check, the same origin check and rate limit", routeI.indexOf('get("op") === "import"') > routeI.indexOf("limited(") && routeI.indexOf("limited(") > routeI.indexOf("await admin(req)") && routeI.indexOf("await admin(req)", routeI.indexOf("export const POST")) > routeI.indexOf("origin !== publicOrigin(req)"));
 check("the admin card has the import control, counts only", /data-starter-import/.test(read("app/post/AdminStarter.tsx")) && /Import a results file/.test(read("app/post/AdminStarter.tsx")));
+
+console.log("\nThe cap, by profile link");
+{
+  const fpOnly = { mode: "full" as const, companies: 0, fractionals: 0, profiles: 10 };
+  const n0 = sent.length;
+  // Let the holders not kept be asked again, as if new: the cap is what's checked here.
+  await T.mutate((s) => {
+    for (const [k, a] of Object.entries(s.starterJob!.people)) if (a.g === "fp" && a.s !== "hit") delete s.starterJob!.people[k];
+  });
+  check("  (holders to ask again)", (await store.fpTargets()).length === 4);
+  const r1 = await run.startStarter({ ...fpOnly, maxCredits: 1 }, { ...opts, wait: true });
+  const c1 = r1.ok ? await r1.done! : null;
+  check("a 1-credit cap: no lookup by profile link (it can cost 2)", sent.length === n0 && c1?.stopped === "cap", { sent: sent.length - n0, stopped: c1?.stopped });
+  const r3 = await run.startStarter({ ...fpOnly, maxCredits: 3 }, { ...opts, wait: true });
+  const c3 = r3.ok ? await r3.done! : null;
+  check("a 3-credit cap: one lookup by profile link at its listed price (2), then it stops (at 9 a call none would go)", sent.length === n0 + 1 && c3?.stopped === "cap" && c3.by.fp.credits === 2 && c3.by.fp.sent === 1, { sent: sent.length - n0, stopped: c3?.stopped, by: c3?.by.fp });
+}
+
+console.log("\nFractionals only, until N found");
+{
+  // Let everyone not kept be asked again, as if new, and give two of them an address this time.
+  await T.mutate((s) => {
+    for (const [k, a] of Object.entries(s.starterJob!.people)) if ((a.g === "fp" || a.g === "fr") && a.s !== "hit") delete s.starterJob!.people[k];
+  });
+  LINK_ANSWERS[LI("uri-blum-fx")] = byLink("uri.blum@gmail.com", "valid", "uri.blum@gmail.com");
+  ANSWERS["Gray Lund"] = contact("gray.lund@gmail.com");
+  const n0 = sent.length;
+  const rf = await run.startStarter({ mode: "fractionals", maxCredits: 1000, companies: 0, fractionals: 20000, profiles: 20000, target: 2 }, { ...opts, wait: true });
+  const cf = rf.ok ? await rf.done! : null;
+  const these = sent.slice(n0);
+  const caps = these.map((x) => x.body.alexandria.capability);
+  check("by profile link first (the cheapest), then the firm-site path", caps[0] === "people/email-linkedin" && caps.lastIndexOf("people/email-linkedin") < caps.indexOf("people/email-find") && caps.includes("people/email-find"), caps);
+  check("  no decision makers", cf?.by.dm.sent === 0 && !these.some((x) => /alderrobotics|boltfreight|cedarhealth|fernlabs/.test(x.body.alexandria.options.domain ?? "")));
+  check("  it stops once N are found", cf?.stopped === "target" && cf.by.fp.found + cf.by.fr.found === 2, cf && { stopped: cf.stopped, fp: cf.by.fp, fr: cf.by.fr });
+  const sf = stateOnDisk();
+  eq("  personal addresses go on the platform for fractionals, on both paths", [sf.values["p_starter_e_fp4_0.email"]?.value, sf.values["p_starter_e_fr7.email"]?.value], ["uri.blum@gmail.com", "gray.lund@gmail.com"]);
+  check("  the status line says how far it got", /Fractionals only \(2 of 2 found\)/.test(types.runWords(cf!)) && /Reached the target/.test(types.runWords(cf!)), types.runWords(cf!));
+  const uriRec = recOf(await view("tok-kim-st"), "p_starter_e_fp4_0");
+  check("  members see it locked, 1 credit to open, like any email", !!uriRec && uriRec.cells.email?.s === "locked" && (uriRec.cells.email as { from?: string }).from === "starter", uriRec?.cells.email);
+  const st2 = await store.starterStatus({ enabled: true, keySet: true, running: false });
+  check("  the total on file goes up by the two found, counts only", st2.fractionalEmails.starter === st2.onFile.fr + st2.onFile.fp && st2.fractionalEmails.starter >= status.fractionalEmails.starter + 2 && st2.fractionalEmails.total === st2.fractionalEmails.starter + st2.fractionalEmails.ownSites && leaks(JSON.stringify(st2)).length === 0, st2.fractionalEmails);
+  const rf2 = await run.startStarter({ mode: "fractionals", maxCredits: 3, companies: 0, fractionals: 20000, profiles: 20000, target: 1000 }, { ...opts, wait: true });
+  const cf2 = rf2.ok ? await rf2.done! : null;
+  check("  or the credit cap, whichever comes first", cf2?.stopped === "cap" || cf2?.stopped === "done", cf2?.stopped);
+}
 
 console.log("\nThe copy");
 const fields = await import("../lib/tableFields");

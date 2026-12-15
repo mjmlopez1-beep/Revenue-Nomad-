@@ -4,9 +4,13 @@
  *  - An admin starts it (POST /api/admin/starter): a pilot (PILOT: 100 companies, 100 fractionals,
  *    3,000 credits at most) or a full run with a chosen cap. Only with RN_STARTER=1 and the provider
  *    key set; off, nothing runs and nothing is sent.
- *  - Decision makers first, company by company in the order store.ts gives, then fractionals.
- *  - Before every call the cap is checked at the call's highest price (LOOKUP_PRICE), so the run
- *    never spends past it. What each call spent is recorded.
+ *  - Decision makers first, company by company in the order store.ts gives, then fractionals at
+ *    their own firm's domain, then fractionals with no firm website by their public profile link.
+ *  - Fractionals only (mode "fractionals"): no decision makers; the profile-link path first (the
+ *    cheapest), then the firm-site path, until `target` fractional emails are found or the cap is hit.
+ *  - Before every call the cap is checked at that call's listed price (LOOKUP_PRICE by name and
+ *    domain, PROFILE_PRICE by profile link), so the run never spends past it. What each call spent
+ *    is recorded.
  *  - Each person is written to the ledger as they are tried, in small batches, with the run's counts:
  *    a restart carries on (maybeStarter, from the scheduler's due check) and never asks for anyone
  *    twice. Each call carries the person's one-way key as its idempotency key, so a call repeated
@@ -15,9 +19,9 @@
  *  - Logs carry counts only: never a name, an email or a domain.
  */
 import { loadState } from "../table";
-import { findWorkEmail, type LookupOutcome } from "./provider";
-import { claimRun, dmTargets, frTargets, newRun, saveOutcomes, type Outcome, type Target } from "./store";
-import { LOOKUP_PRICE, acceptEmail, emptyStarter, runWords, starterEnabled, starterKeySet, starterProgress, type StarterRun, type StarterStop } from "./types";
+import { findEmailByProfile, findWorkEmail, type LookupOutcome } from "./provider";
+import { claimRun, dmTargets, fpTargets, frTargets, newRun, saveOutcomes, type StartParams, type Outcome, type Target } from "./store";
+import { acceptEmail, acceptProfileEmail, emptyCounts, emptyStarter, priceOf, runWords, starterEnabled, starterKeySet, starterProgress, type StarterRun, type StarterStop } from "./types";
 
 const SAVE_EVERY = 10;
 const SAVE_EVERY_MS = 15_000;
@@ -48,10 +52,15 @@ export function cantStart(env: Record<string, string | undefined> = process.env)
   return null;
 }
 
-const spent = (r: StarterRun) => r.by.dm.credits + r.by.fr.credits;
+const spent = (r: StarterRun) => r.by.dm.credits + r.by.fr.credits + (r.by.fp?.credits ?? 0);
 
 /** Go through one run to its end (or its cap), from wherever its record says it got to. */
 async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
+  // A run recorded before the profile path carries on without it.
+  run.by.fp ??= emptyCounts();
+  run.profilesDone ??= [];
+  const profilesDone = run.profilesDone;
+  const profileLimit = (run.profileLimit ??= 0);
   const env = o.env ?? process.env;
   const now = o.now ?? (() => new Date().toISOString());
   const log = o.log ?? ((l: string) => console.log(l));
@@ -75,11 +84,12 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
   /** Ask for one person. False when the run must stop (the cap, the key, the terms, the switch, errors). */
   const ask = async (t: Target): Promise<boolean> => {
     if (!starterEnabled(env) || !apiKey) return stop(starterEnabled(env) ? "key" : "off"), false;
-    if (spent(run) + LOOKUP_PRICE > run.maxCredits) return stop("cap"), false;
+    if (spent(run) + priceOf(t.g) > run.maxCredits) return stop("cap"), false;
     const c = run.by[t.g];
     let out: LookupOutcome = { s: "error", code: "rate", credits: 0 };
     for (let i = 0; i <= waits.length; i++) {
-      out = await findWorkEmail(t.name, t.domain, { apiKey, fetch: o.fetch, url: o.url, requestId: `starter-${t.key}` });
+      const lo = { apiKey, fetch: o.fetch, url: o.url, requestId: `starter-${t.key}` };
+      out = t.g === "fp" ? await findEmailByProfile(t.link ?? "", lo) : await findWorkEmail(t.name, t.domain, lo);
       if (out.s !== "error" || out.code !== "rate" || i === waits.length) break;
       await new Promise((r) => setTimeout(r, waits[i]));
     }
@@ -94,7 +104,7 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
       errorsInARow = 0;
       if (out.s === "miss") pending.push({ t, s: "miss", credits: out.credits });
       else {
-        const ok = acceptEmail(out.email, t.domain, out.verified);
+        const ok = t.g === "fp" ? acceptProfileEmail(out.email, t.clients ?? [], out.verified) : acceptEmail(out.email, t.domain, out.verified, { freeMail: t.g === "fr" });
         if (ok.ok) {
           c.found++;
           pending.push({ t, s: "hit", credits: out.credits, email: ok.email });
@@ -105,6 +115,7 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
       }
     }
     await save();
+    if (run.target !== undefined && run.by.fr.found + run.by.fp.found >= run.target) return stop("target"), false;
     if (o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
     return true;
   };
@@ -131,17 +142,41 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
       // Save before the next batch is chosen: the ledger is what keeps a person from being chosen twice.
       await save(true);
     }
-    // Then fractionals.
-    while (!run.endedAt && run.fractionalsDone.length < run.fractionalLimit) {
-      const batch = await frTargets({ skip: run.fractionalsDone, limit: Math.min(25, run.fractionalLimit - run.fractionalsDone.length) });
-      if (!batch.length) break;
-      for (const t of batch) {
-        if (!(await ask(t))) break;
-        run.by.fr.companies++;
-        run.fractionalsDone.push(t.key);
-        if (run.fractionalsDone.length >= run.fractionalLimit) break;
+    const byFirmSite = async () => {
+      while (!run.endedAt && run.fractionalsDone.length < run.fractionalLimit) {
+        const batch = await frTargets({ skip: run.fractionalsDone, limit: Math.min(25, run.fractionalLimit - run.fractionalsDone.length) });
+        if (!batch.length) break;
+        for (const t of batch) {
+          const going = await ask(t);
+          if (!going && run.stopped !== "target") break;
+          run.by.fr.companies++;
+          run.fractionalsDone.push(t.key);
+          if (!going || run.fractionalsDone.length >= run.fractionalLimit) break;
+        }
+        await save(true);
       }
-      await save(true);
+    };
+    const byProfile = async () => {
+      while (!run.endedAt && profilesDone.length < profileLimit) {
+        const batch = await fpTargets({ skip: profilesDone, limit: Math.min(25, profileLimit - profilesDone.length) });
+        if (!batch.length) break;
+        for (const t of batch) {
+          const going = await ask(t);
+          if (!going && run.stopped !== "target") break;
+          run.by.fp.companies++;
+          profilesDone.push(t.key);
+          if (!going || profilesDone.length >= profileLimit) break;
+        }
+        await save(true);
+      }
+    };
+    // Then fractionals: at their firm's domain, then by profile link. Fractionals only: by profile link first (the cheapest).
+    if (run.mode === "fractionals") {
+      await byProfile();
+      await byFirmSite();
+    } else {
+      await byFirmSite();
+      await byProfile();
     }
     if (!run.endedAt) stop("done");
     await save(true);
@@ -174,7 +209,7 @@ function fly(run: StarterRun, o: RunOpts): Promise<StarterRun> {
  * background; `wait` (tests) returns once it ends.
  */
 export async function startStarter(
-  p: { mode: StarterRun["mode"]; maxCredits: number; companies: number; fractionals: number },
+  p: Omit<StartParams, "profiles"> & { profiles?: number },
   o: RunOpts & { wait?: boolean } = {},
 ): Promise<{ ok: true; run: StarterRun; done?: Promise<StarterRun> } | { ok: false; error: string }> {
   const why = cantStart(o.env);

@@ -13,9 +13,17 @@
  *    anything leaves Merlin.
  *  - Only a verified address on the company's own domain (decision makers) or the fractional's own
  *    firm's domain, never free mail or a role mailbox (acceptEmail).
+ *  - Fractionals with no firm website on file, by their public profile link (group "fp", owner,
+ *    Dec 15, 2026): only a verified business address, never free mail or a role mailbox, and never at
+ *    the domain of a company on file where they hold or held a seat: that is a client's address
+ *    (acceptProfileEmail).
+ *  - Fractionals (fr and fp, owner, Dec 15, 2026): every found address goes on the platform, a
+ *    verified personal address (free mail) too; never a role mailbox, never unverified, never a
+ *    client company's domain (fp), never another business domain than their firm's (fr).
  *  - Nobody with an email on file, nobody tried before (the ledger, State.starterJob.people, keyed
- *    by a one-way hash of the name and domain).
- *  - A credit cap per run, checked before each call at the call's highest price.
+ *    by a one-way hash of the name and domain, or of the name and profile link).
+ *  - A credit cap per run, checked before each call at that call's listed price (LOOKUP_PRICE for a
+ *    name and domain, PROFILE_PRICE for a profile link).
  *  - Logs and the admin's status carry counts only: never a name, an email or a domain.
  *
  * No imports here, so lib/table.ts can read it.
@@ -37,8 +45,10 @@ export const EMAIL_SOURCES = "fellow fractionals and Merlin's starter set";
 export const starterPersonId = (seatId: string) => `p_starter_${seatId}`;
 export const isStarterPersonId = (id: string) => id.startsWith("p_starter_");
 
-export type StarterGroup = "dm" | "fr";
-export const GROUP_WORDS: Record<StarterGroup, string> = { dm: "Decision makers", fr: "Fractionals" };
+/** dm: decision makers. fr: fractionals at their own firm's domain. fp: fractionals with no firm website, by their public profile link. */
+export type StarterGroup = "dm" | "fr" | "fp";
+export const STARTER_GROUPS: readonly StarterGroup[] = ["dm", "fr", "fp"];
+export const GROUP_WORDS: Record<StarterGroup, string> = { dm: "Decision makers", fr: "Fractionals", fp: "Fractionals by profile link" };
 
 /** One person's try, in the private ledger (State.starterJob.people, by one-way key). */
 export interface StarterAttempt {
@@ -63,16 +73,21 @@ export interface StarterCounts {
 }
 export const emptyCounts = (): StarterCounts => ({ companies: 0, sent: 0, found: 0, rejected: 0, errors: 0, credits: 0 });
 
-export type StarterMode = "pilot" | "full";
-export type StarterStop = "done" | "cap" | "error" | "terms" | "key" | "off";
+/** pilot, full, or fractionals: fractionals only (profile link first, then firm site) until `target` emails are found or the cap is hit. */
+export type StarterMode = "pilot" | "full" | "fractionals";
+export type StarterStop = "done" | "cap" | "error" | "terms" | "key" | "off" | "target";
+/** Fractionals only: the default number of emails to find (owner, Dec 15, 2026). */
+export const FRACTIONAL_TARGET = 1000;
 
 export interface StarterRun {
   id: string;
   mode: StarterMode;
   maxCredits: number;
-  /** Companies to try for decision makers, and fractionals to try. */
+  /** Companies to try for decision makers, fractionals to try at their firm's domain, and fractionals to try by profile link. */
   companyLimit: number;
   fractionalLimit: number;
+  /** Absent on a run recorded before the profile path: none. */
+  profileLimit?: number;
   startedAt: string;
   endedAt: string | null;
   stopped?: StarterStop;
@@ -81,24 +96,45 @@ export interface StarterRun {
   companiesDone: string[];
   /** Fractionals (one-way keys) considered in this run. */
   fractionalsDone: string[];
+  /** Fractionals by profile link (one-way keys) considered in this run. */
+  profilesDone?: string[];
+  /** Fractionals only: stop once this many fractional emails are found in the run. */
+  target?: number;
 }
 
 /** State.starterJob. */
 export interface StarterState {
   people: Record<string, StarterAttempt>;
+  /** Seats whose starter email came by profile link (group fp), for the admin's counts. Seat ids only, never a name. */
+  profileSeats?: string[];
   current: StarterRun | null;
   last: StarterRun | null;
 }
 export const emptyStarter = (): StarterState => ({ people: {}, current: null, last: null });
 
-/** The pilot: 100 companies, 100 fractionals, 3,000 credits at most. */
-export const PILOT = { companies: 100, fractionals: 100, maxCredits: 3000 } as const;
+/** The pilot: 100 companies, 100 fractionals (75 at their firm's domain, 25 by profile link), 3,000 credits at most. */
+export const PILOT = { companies: 100, fractionals: 75, profiles: 25, maxCredits: 3000 } as const;
 /** The most one full run may take. */
-export const FULL_MAX = { companies: 20_000, fractionals: 20_000, maxCredits: 500_000 } as const;
+export const FULL_MAX = { companies: 20_000, fractionals: 20_000, profiles: 20_000, maxCredits: 500_000 } as const;
 /** Decision makers per company: the CEO or founder and the head of each function it hires fractionals for. */
 export const PER_COMPANY = 3;
 /** The highest price of one email lookup (the provider's listed price per hit; a miss is free). The cap is checked against it. */
 export const LOOKUP_PRICE = 9;
+/** The listed price of one email lookup by profile link (a hit; a miss is free). The cap is checked against it for that path. */
+export const PROFILE_PRICE = 2;
+/** The listed price of one lookup for a group. */
+export const priceOf = (g: StarterGroup) => (g === "fp" ? PROFILE_PRICE : LOOKUP_PRICE);
+
+/**
+ * A public profile link as one form, "https://www.linkedin.com/in/<slug>", whatever form it was
+ * pasted in; null for anything else (a company page, a Sales Navigator link, a bare id).
+ */
+export function profileLink(raw: unknown): string | null {
+  const v = typeof raw === "string" ? raw.trim().slice(0, 300) : "";
+  if (!v || /\/sales\//i.test(v) || /sales_?nav|lead\//i.test(v)) return null;
+  const m = /^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/([A-Za-z0-9%_-]{2,100})\/?(?:[?#].*)?$/i.exec(v);
+  return m ? `https://www.linkedin.com/in/${m[1]}` : null;
+}
 
 /** On with RN_STARTER=1. */
 export const starterEnabled = (env: Record<string, string | undefined> = process.env) => env.RN_STARTER === "1";
@@ -164,24 +200,54 @@ const ROLE_LOCAL = new Set([
 export const isRoleMailbox = (local: string) => ROLE_LOCAL.has(local.toLowerCase()) || ROLE_LOCAL.has(local.toLowerCase().replace(/[._-]?\d+$/, ""));
 
 /** Why a found address is not kept, or null when it is. */
-export type RejectWhy = "not verified" | "not an address" | "another domain" | "free mail" | "role mailbox";
+export type RejectWhy = "not verified" | "not an address" | "another domain" | "free mail" | "role mailbox" | "a client's domain";
 
 /**
  * Keep an address only when the provider says it is verified, it is on the domain asked for (or a
  * subdomain of it), it is no free mail and no role mailbox. `domain` is the company's own website
- * domain (decision makers) or the fractional's own firm's (fractionals).
+ * domain (decision makers) or the fractional's own firm's (fractionals). A fractional's verified
+ * personal address (free mail) is kept too (`freeMail`, owner, Dec 15, 2026).
  */
-export function acceptEmail(email: unknown, domain: string, verified: boolean): { ok: true; email: string } | { ok: false; why: RejectWhy } {
+export function acceptEmail(email: unknown, domain: string, verified: boolean, o: { freeMail?: boolean } = {}): { ok: true; email: string } | { ok: false; why: RejectWhy } {
   if (!verified) return { ok: false, why: "not verified" };
   const e = String(email ?? "").trim().toLowerCase();
   const m = /^([a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64})@([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})$/.exec(e);
   if (!m || m[1].startsWith(".") || m[1].endsWith(".") || m[1].includes("..")) return { ok: false, why: "not an address" };
   const want = domain.toLowerCase().replace(/^www\./, "");
   const got = m[2].replace(/^www\./, "");
-  if (isFreeMail(got)) return { ok: false, why: "free mail" };
-  if (got !== want && !got.endsWith(`.${want}`)) return { ok: false, why: "another domain" };
+  if (isFreeMail(got)) {
+    if (!o.freeMail) return { ok: false, why: "free mail" };
+  } else if (got !== want && !got.endsWith(`.${want}`)) return { ok: false, why: "another domain" };
   if (isRoleMailbox(m[1])) return { ok: false, why: "role mailbox" };
   return { ok: true, email: e };
+}
+
+/** A person's address: well-formed, no role mailbox. Its domain, or why not. */
+function personalAddress(email: unknown): { ok: true; email: string; domain: string } | { ok: false; why: RejectWhy } {
+  const e = String(email ?? "").trim().toLowerCase();
+  const m = /^([a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64})@([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})$/.exec(e);
+  if (!m || m[1].startsWith(".") || m[1].endsWith(".") || m[1].includes("..")) return { ok: false, why: "not an address" };
+  const got = m[2].replace(/^www\./, "");
+  if (isRoleMailbox(m[1])) return { ok: false, why: "role mailbox" };
+  return { ok: true, email: e, domain: got };
+}
+
+/**
+ * A fractional's address found by their profile link (group fp): kept only when the provider says it
+ * is verified, it is no role mailbox, and it is not at the domain of any company on file where they
+ * hold or held a seat (`clients`): an address there is the client's, wrong for us. A domain matches
+ * when one is the other or a subdomain of it. Any other domain is fine, a personal address (free
+ * mail) too (owner, Dec 15, 2026).
+ */
+export function acceptProfileEmail(email: unknown, clients: Iterable<string>, verified: boolean): { ok: true; email: string } | { ok: false; why: RejectWhy } {
+  if (!verified) return { ok: false, why: "not verified" };
+  const b = personalAddress(email);
+  if (!b.ok) return b;
+  for (const raw of clients) {
+    const c = String(raw ?? "").toLowerCase().replace(/^www\./, "");
+    if (c && (b.domain === c || b.domain.endsWith(`.${c}`) || c.endsWith(`.${b.domain}`))) return { ok: false, why: "a client's domain" };
+  }
+  return { ok: true, email: b.email };
 }
 
 /* ---------- the admin's status line: counts only ---------- */
@@ -195,10 +261,14 @@ export function groupWords(g: StarterGroup, c: StarterCounts): string {
 }
 /** A run's counts, both groups, in one line, with how it stopped. Counts only: never a name, an email or a domain. */
 export function runWords(r: StarterRun): string {
-  const spent = r.by.dm.credits + r.by.fr.credits;
+  const by = countsOf(r);
+  const spent = by.dm.credits + by.fr.credits + by.fp.credits;
   const stop = r.endedAt ? STOP_WORDS[r.stopped ?? "done"] : "Running";
-  return `${r.mode === "pilot" ? "Pilot" : "Full run"} (${n0(spent)} of ${n0(r.maxCredits)} credits). ${groupWords("dm", r.by.dm)}. ${groupWords("fr", r.by.fr)}. ${stop}.`;
+  const mode = r.mode === "pilot" ? "Pilot" : r.mode === "fractionals" ? `Fractionals only (${n0(by.fr.found + by.fp.found)} of ${n0(r.target ?? FRACTIONAL_TARGET)} found)` : "Full run";
+  return `${mode} (${n0(spent)} of ${n0(r.maxCredits)} credits). ${STARTER_GROUPS.map((g) => `${groupWords(g, by[g])}.`).join(" ")} ${stop}.`;
 }
+/** A run's counts for every group (a run recorded before the profile path has none for it). */
+export const countsOf = (r: StarterRun): Record<StarterGroup, StarterCounts> => ({ dm: r.by.dm ?? emptyCounts(), fr: r.by.fr ?? emptyCounts(), fp: r.by.fp ?? emptyCounts() });
 export const STOP_WORDS: Record<StarterStop, string> = {
   done: "Finished",
   cap: "Stopped at the credit cap",
@@ -206,6 +276,7 @@ export const STOP_WORDS: Record<StarterStop, string> = {
   terms: "Stopped: the provider's data terms need accepting in its dashboard",
   key: "Stopped: the provider key is missing or was refused",
   off: "Stopped: RN_STARTER is off",
+  target: "Reached the target",
 };
 
 export interface StarterProgress {

@@ -3,7 +3,8 @@
 /**
  * Starter emails, in Pilot metrics (lib/starter, app/api/admin/starter): start a pilot or a full run
  * with a credit cap, and read how it goes. Counts only: companies tried, people sent, emails found,
- * hit rate and credits spent, for decision makers and fractionals. Never a name, an email or a domain.
+ * hit rate and credits spent, for decision makers, fractionals at their firm's domain and fractionals
+ * by profile link. Never a name, an email, a domain or a link.
  * The run goes on on the server; while it runs the card reads the counts again every few seconds.
  * Import a results file from a run done outside the app: every row goes through the same rules on
  * the server (lib/starter/import.ts), and the card shows counts only.
@@ -11,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { StarterStatus } from "@/lib/starter/store";
 import type { ImportResult } from "@/lib/starter/import";
-import { GROUP_WORDS, PILOT, runWords, type StarterGroup } from "@/lib/starter/types";
+import { FRACTIONAL_TARGET, GROUP_WORDS, PILOT, STARTER_GROUPS, runWords } from "@/lib/starter/types";
 
 const API = "/api/admin/starter";
 const n0 = (n: number) => n.toLocaleString("en-US");
@@ -42,6 +43,9 @@ export function StarterEmails() {
   const [cap, setCap] = useState("10000");
   const [companies, setCompanies] = useState("1000");
   const [fractionals, setFractionals] = useState("1000");
+  const [profiles, setProfiles] = useState("1000");
+  const [target, setTarget] = useState(String(FRACTIONAL_TARGET));
+  const [frCap, setFrCap] = useState("5000");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [imported, setImported] = useState<string | null>(null);
@@ -102,14 +106,14 @@ export function StarterEmails() {
       )}
       <div className="tp-tm-form">
         <button type="button" className="btn btn-sm btn-pine" disabled={busy || !!off || live} aria-busy={busy} onClick={() => void start({ mode: "pilot" })} data-starter-pilot>
-          Start pilot ({n0(PILOT.companies)} companies, {n0(PILOT.fractionals)} fractionals, {n0(PILOT.maxCredits)} credits at most)
+          Start pilot ({n0(PILOT.companies)} companies, {n0(PILOT.fractionals + PILOT.profiles)} fractionals, {n0(PILOT.maxCredits)} credits at most)
         </button>
       </div>
       <form
         className="tp-tm-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void start({ mode: "full", maxCredits: Number(cap), companies: Number(companies), fractionals: Number(fractionals) });
+          void start({ mode: "full", maxCredits: Number(cap), companies: Number(companies), fractionals: Number(fractionals), profiles: Number(profiles) });
         }}
       >
         <label className="tp-tm-field">
@@ -121,11 +125,35 @@ export function StarterEmails() {
           <input className="input" inputMode="numeric" value={companies} onChange={(e) => setCompanies(e.target.value.replace(/\D/g, ""))} />
         </label>
         <label className="tp-tm-field">
-          <span className="tp-small">Fractionals</span>
+          <span className="tp-small">Fractionals with a firm site</span>
           <input className="input" inputMode="numeric" value={fractionals} onChange={(e) => setFractionals(e.target.value.replace(/\D/g, ""))} />
+        </label>
+        <label className="tp-tm-field">
+          <span className="tp-small">Fractionals by profile link</span>
+          <input className="input" inputMode="numeric" value={profiles} onChange={(e) => setProfiles(e.target.value.replace(/\D/g, ""))} data-starter-profiles />
         </label>
         <button type="submit" className="btn btn-sm" disabled={busy || !!off || live || !Number(cap)}>
           Start full run
+        </button>
+      </form>
+      <form
+        className="tp-tm-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void start({ mode: "fractionals", maxCredits: Number(frCap), target: Number(target) });
+        }}
+        data-starter-fractionals
+      >
+        <label className="tp-tm-field">
+          <span className="tp-small">Fractional emails to find</span>
+          <input className="input" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ""))} />
+        </label>
+        <label className="tp-tm-field">
+          <span className="tp-small">Credit cap</span>
+          <input className="input" inputMode="numeric" value={frCap} onChange={(e) => setFrCap(e.target.value.replace(/\D/g, ""))} />
+        </label>
+        <button type="submit" className="btn btn-sm" disabled={busy || !!off || live || !Number(frCap) || !Number(target)}>
+          Find fractionals only
         </button>
       </form>
       <div className="tp-tm-form">
@@ -154,6 +182,12 @@ export function StarterEmails() {
           {note}
         </p>
       )}
+      {st?.fractionalEmails && (
+        <p className="tp-small" data-starter-fractional-total>
+          Fractional emails on file: {n0(st.fractionalEmails.total)} of {n0(st.fractionalEmails.goal)} ({n0(st.fractionalEmails.starter)} from the starter set,{" "}
+          {n0(st.fractionalEmails.ownSites)} from their own websites).
+        </p>
+      )}
       {run && (
         <p className="tp-small" data-starter-status>
           {st?.current && !st.current.endedAt ? "Now: " : "Last run: "}
@@ -162,10 +196,10 @@ export function StarterEmails() {
       )}
       {st && (
         <ul className="tp-small muted" data-starter-ledger>
-          {(["dm", "fr"] as StarterGroup[]).map((g) => (
-            <li key={g}>
-              {GROUP_WORDS[g]}, all runs: {n0(st.ledger[g].hit)} found, {n0(st.ledger[g].miss)} not found, {n0(st.ledger[g].rejected)} not kept, {n0(st.ledger[g].error)} failed;{" "}
-              {n0(st.onFile[g])} on file now.
+          {STARTER_GROUPS.map((g) => (
+            <li key={g} data-starter-group={g}>
+              {GROUP_WORDS[g]}, all runs: {n0(st.ledger[g]?.hit ?? 0)} found, {n0(st.ledger[g]?.miss ?? 0)} not found, {n0(st.ledger[g]?.rejected ?? 0)} not kept, {n0(st.ledger[g]?.error ?? 0)} failed;{" "}
+              {n0(st.onFile[g] ?? 0)} on file now.
             </li>
           ))}
         </ul>
