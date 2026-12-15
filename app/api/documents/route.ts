@@ -7,6 +7,7 @@ import { DOC_MAX_BYTES } from "@/lib/documents/files";
 import { readContract } from "@/lib/documents/smart";
 import { copyDocument, deleteDocument, getDocument, myDocLink, sendDocument, updateDocument, uploadDocument, voidDocument } from "@/lib/documents/store";
 import { getSaved, listSaved, removeSaved, saveContract, useContract } from "@/lib/documents/templates";
+import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -47,12 +48,20 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "save", id, name? }               keep a document to reuse          SavedContract
  * POST { op: "use", id, signers, companyId?, companyName?, title?, me? }   a new draft from a saved one   DocumentRec
  * POST { op: "unsave", id }                    delete a saved contract
+ *
+ * Contracts "Coming soon" (lib/soon.ts, RN_CONTRACTS_OPEN off: for everyone, admins included): every GET and every POST
+ * that uploads, changes, reads, saves, copies, sends, voids or deletes answers 403. Only "mylink" still answers, so a
+ * member who signs their own part of a document already sent is never stuck. Their documents are kept, untouched, and
+ * a client's signing link (/sign, /api/sign, /api/documents/file?s=) keeps working.
  */
+/** The one op that still works while Contracts is coming soon: the member's own signing link for a document already sent. */
+const SOON_OPEN = new Set(["mylink"]);
 export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again to see your documents.", 401);
   if (limited(`doc-get:${me.id}`, 120, 60_000)) return err(SLOW, 429);
+  if (soonFor("contracts", me.email)) return err(soonRefusal("contracts"), SOON_STATUS);
   const saved = req.nextUrl.searchParams.get("saved");
   if (saved === "1") return answer(() => listSaved(token));
   if (saved) return answer(() => getSaved(token, saved, origin(req)));
@@ -65,6 +74,8 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!me) return err("You're signed out. Sign in again to work on documents.", 401);
   if (limited(`doc-post:${me.id}`, 120, 60_000)) return err(SLOW, 429);
   const o = origin(req);
+  const soon = soonFor("contracts", me.email);
+  if (soon && req.nextUrl.searchParams.get("op") === "upload") return err(soonRefusal("contracts"), SOON_STATUS);
   if (req.nextUrl.searchParams.get("op") === "upload") {
     if (limited(`doc-up:${me.id}`, 30, 60 * 60_000)) return err("That's 30 uploads in an hour, which is the limit. Try again later.", 429);
     const big = `That PDF is over ${Math.round(DOC_MAX_BYTES / 1024 / 1024)} MB. Upload a smaller copy.`;
@@ -83,6 +94,7 @@ export const POST = guarded(async (req: NextRequest) => {
   }
   if (!b || typeof b !== "object") return err("That didn't go through. Refresh the page and try again.");
   const id = typeof b.id === "string" ? b.id : "";
+  if (soon && !SOON_OPEN.has(String(b.op))) return err(soonRefusal("contracts"), SOON_STATUS);
   switch (b.op) {
     case "update":
       return answer(() => updateDocument(token, id, { title: b.title, fields: b.fields, signers: b.signers, ordered: b.ordered, companyId: b.companyId, companyName: b.companyName, message: b.message }, o));

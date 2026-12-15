@@ -233,7 +233,9 @@ try {
     await page.waitForSelector(soonSel, { timeout: 30_000 }).catch(() => null);
     const soonPage = async () => page.evaluate((sel) => { const el = document.querySelector(sel); return { shown: !!el, contracts: !!el && [...el.querySelectorAll("a,button")].some((b) => /Open Contracts/.test(b.textContent ?? "")), tabs: document.querySelectorAll("main .pl3-tabs [role='tab'], main .pr3-chips [data-chip]").length }; }, soonSel);
     const s1 = await soonPage();
-    ok("Proposals coming soon: the Coming soon page, with Open Contracts and no tabs", s1.shown && s1.contracts && s1.tabs === 0, JSON.stringify(s1));
+    // Contracts is coming soon too unless RN_CONTRACTS_OPEN=on (owner 2026-12-15): then the page offers no way to Contracts.
+    const ctOn = /^(1|on|true|yes)$/i.test((process.env.RN_CONTRACTS_OPEN ?? "").trim());
+    ok(`Proposals coming soon: the Coming soon page, ${ctOn ? "with" : "without"} Open Contracts, and no tabs`, s1.shown && s1.contracts === ctOn && s1.tabs === 0, JSON.stringify(s1));
     await page.locator('aside.m-nav [data-nav="radar"]').first().click();
     await cbReady();
     await page.goBack();
@@ -272,6 +274,18 @@ try {
   }
 
   /* ----- Contracts: the filter kept through Back ----- */
+  // Contracts is coming soon unless RN_CONTRACTS_OPEN=on (lib/soon.ts, owner 2026-12-15): its Coming soon page, kept through Back.
+  if (!/^(1|on|true|yes)$/i.test((process.env.RN_CONTRACTS_OPEN ?? "").trim())) {
+    await page.goto(`${srv.base}/?p=contracts`, { waitUntil: "load" });
+    const cSel = "main [data-soon='contracts']";
+    await page.waitForSelector(cSel, { timeout: 30_000 }).catch(() => null);
+    ok("Contracts coming soon: its Coming soon page", !!(await page.$(cSel)));
+    await page.locator('aside.m-nav [data-nav="radar"]').first().click();
+    await cbReady();
+    await page.goBack();
+    await page.waitForSelector(cSel, { timeout: 30_000 }).catch(() => null);
+    ok("another page, then Back: the Contracts Coming soon page again", !!(await page.$(cSel)), page.url());
+  } else {
   for (let i = 0; i < 2; i++) {
     const r = await fetch(`${srv.base}/api/documents?op=upload&name=${encodeURIComponent(`Made up agreement ${i + 1}.pdf`)}`, { method: "POST", headers: { cookie: `rn_table=${srv.cookie}`, origin: srv.base, "content-type": "application/pdf" }, body: blankPdf() });
     if (!r.ok) console.log(`note: a made-up PDF upload answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -292,6 +306,7 @@ try {
     for (let k = 0; k < 2; k++) for (let i = 0; i < (await chips.count()); i++) await chips.nth(i).click({ timeout: 3000 }).catch(() => null);
     await whole("every Contracts filter in quick turns: whole");
   } else ok("Contracts lists the made-up drafts, with its filters", false, "no filter chips on Contracts");
+  }
 } finally {
   await browser.close();
   await srv.stop();

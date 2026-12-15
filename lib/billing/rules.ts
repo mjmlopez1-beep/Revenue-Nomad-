@@ -73,8 +73,11 @@ export const PRO_STORY = "Find the company before it posts and get in through th
 export const PRO_STORY_PRO = "Find the company before it posts and get in through the person who held the seat. Then send your contract and get it signed.";
 /** The same, while Proposals is "Coming soon" (lib/soon.ts): Close adds the contract they sign. */
 export const PRO_STORY_SOON = "Find the company before it posts and get in through the person who held the seat. Ultra adds the contract they sign.";
-/** Pro's story as shown now: Close hidden, Proposals coming soon, or as it always was. */
-export const proStory = () => (planShow().closeHidden ? PRO_STORY_PRO : planShow().soon.includes("proposals") ? PRO_STORY_SOON : PRO_STORY);
+/** The same while Proposals and Contracts are both "Coming soon" (owner, 2026-12-15): nothing about a proposal or a contract is sold. */
+export const PRO_STORY_BARE = "Find the company before it posts and get in through the person who held the seat.";
+/** Pro's story as shown now: Proposals and Contracts coming soon, Close hidden, Proposals coming soon, or as it always was. */
+export const proStory = () =>
+  planShow().soon.includes("proposals") && planShow().soon.includes("contracts") ? PRO_STORY_BARE : planShow().closeHidden ? PRO_STORY_PRO : planShow().soon.includes("proposals") ? PRO_STORY_SOON : PRO_STORY;
 /** The trial summary (what was used, what locks) shows in the trial's last this-many days: Home's banner and the billing page. */
 export const SUMMARY_DAYS = 4;
 export const TOPUP_CREDITS = 50;

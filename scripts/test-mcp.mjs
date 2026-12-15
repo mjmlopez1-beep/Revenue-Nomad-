@@ -26,6 +26,7 @@ const STARTER = Number(process.env.STARTER ?? 25);
 // The proposal builder (lib/soon.ts proposalsOn, off unless RN_PROPOSALS=on; the server runs with the same environment):
 // while it is off, Proposals is "Coming soon" and the connector offers only send_document_for_signature of its tools.
 const PROPOSALS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_PROPOSALS ?? "").trim());
+const CONTRACTS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_CONTRACTS_OPEN ?? "").trim());
 const PROPOSAL_BUILDER_TOOLS = ["change_proposal", "create_or_update_proposal", "draft_proposal_from_call", "get_proposal", "get_proposal_kit", "list_proposal_templates", "send_proposal_for_signature"];
 const RUN = Date.now().toString(36);
 const MCP = `${BASE}/api/mcp`;
@@ -405,8 +406,13 @@ async function main() {
   check("a notification gets 202", note.status === 202, note.status);
   const list = await rpc(at, "tools/list");
   const names = (list.json?.result?.tools ?? []).map((t) => t.name).sort();
-  const want = ["add_company_fact", "add_my_seat", "add_person", "alerts", "change_proposal", "create_or_update_proposal", "draft_outreach", "draft_proposal_from_call", "find_clients", "find_company", "follow_company", "get_company", "get_proposal", "get_proposal_kit", "leads_passed_to_me", "list_evidence", "list_open_roles", "list_peers", "list_proposal_templates", "match_evidence", "my_account", "my_pipeline", "my_voice", "pass_lead", "prep_meeting", "rate_benchmarks", "save_evidence_case", "save_my_voice", "search_companies", "send_document_for_signature", "send_proposal_for_signature", "set_up_my_merlin", "todays_moves", "unlock", "update_pipeline", "ways_in", "weekly_changes"].filter((n) => PROPOSALS_ON || !PROPOSAL_BUILDER_TOOLS.includes(n));
-  check(`tools/list has every tool${PROPOSALS_ON ? "" : ", the proposal builder's left out while Proposals is coming soon (send_document_for_signature stays)"}`, JSON.stringify(names) === JSON.stringify(want), names);
+  const want = ["add_company_fact", "add_my_seat", "add_person", "alerts", "change_proposal", "create_or_update_proposal", "draft_outreach", "draft_proposal_from_call", "find_clients", "find_company", "follow_company", "get_company", "get_proposal", "get_proposal_kit", "leads_passed_to_me", "list_evidence", "list_open_roles", "list_peers", "list_proposal_templates", "match_evidence", "my_account", "my_pipeline", "my_voice", "pass_lead", "prep_meeting", "rate_benchmarks", "save_evidence_case", "save_my_voice", "search_companies", "send_document_for_signature", "send_proposal_for_signature", "set_up_my_merlin", "todays_moves", "unlock", "update_pipeline", "ways_in", "weekly_changes"];
+  check("tools/list has every tool", JSON.stringify(names) === JSON.stringify(want), names);
+  // Proposals and Contracts held back (lib/soon.ts, owner 2026-12-15): their tools stay listed, each described as Coming soon,
+  // and a call answers "Coming soon" in plain words (lib/mcp/server.ts soonTools).
+  const descOf = (n) => (list.json?.result?.tools ?? []).find((t) => t.name === n)?.description ?? "";
+  const heldTools = [...(PROPOSALS_ON ? [] : PROPOSAL_BUILDER_TOOLS), ...(CONTRACTS_ON ? [] : ["send_document_for_signature"])];
+  if (heldTools.length) check("the held-back tools say Coming soon in their description", heldTools.every((n) => /^Coming soon: (Proposals|Contracts) isn't open on Merlin yet/.test(descOf(n))), heldTools.map((n) => [n, descOf(n).slice(0, 60)]));
   // Build your ideal client (owner, 2026-12-03): the member's own AI app drafts the set-up; a draft only, before set-up ends.
   const setupTool = list.json?.result?.tools?.find((t) => t.name === "set_up_my_merlin");
   check("set_up_my_merlin says it saves a draft the member checks, from Merlin's lists, never people's names or message text", /saves a DRAFT only/.test(setupTool?.description ?? "") && /Looks right/.test(setupTool.description) && /Never send people's names, emails, message text/.test(setupTool.description) && setupTool.annotations?.readOnlyHint === false);
@@ -971,7 +977,7 @@ async function main() {
     check("SDK client: after sign-in it completes the handshake", !!c2c.getServerVersion()?.name && c2c.getServerVersion().name === "merlin");
     const tl = await c2c.listTools();
     // 25 with RN_GOOGLE off (as this test runs): the base 15, my_pipeline and update_pipeline (Your pipeline), the five proposal tools, and the three peer tools (list_peers, pass_lead, leads_passed_to_me), and the three Evidence Bank tools (list_evidence, match_evidence, save_evidence_case). RN_GOOGLE=1 adds save_my_network and my_network (27).
-    check(`SDK client: it lists the tools (ways_in with ways in on, RN_PATHS)${PROPOSALS_ON ? "" : ", without the 7 proposal builder tools while Proposals is coming soon"}`, tl.tools.length === (PROPOSALS_ON ? 37 : 37 - PROPOSAL_BUILDER_TOOLS.length), tl.tools.length); // 33 (set_up_my_merlin joined) plus the four bundled jobs (lib/mcp/jobs.ts): prep_meeting, find_clients, draft_outreach, weekly_changes.
+    check(`SDK client: it lists the tools (ways_in with ways in on, RN_PATHS)}`, tl.tools.length === 37, tl.tools.length); // 33 (set_up_my_merlin joined) plus the four bundled jobs (lib/mcp/jobs.ts): prep_meeting, find_clients, draft_outreach, weekly_changes.
     const res = await c2c.callTool({ name: "search_companies", arguments: { hiring_now: true, limit: 3 } });
     const parsed = JSON.parse(res.content?.[0]?.text ?? "{}");
     check("SDK client: it calls a tool and reads the answer", Array.isArray(parsed.companies) && parsed.companies.length > 0, res);

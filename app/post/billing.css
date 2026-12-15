@@ -1085,3 +1085,10 @@ button.tp-plan:hover {
     outline-offset: 2px;
   }
 }
+
+/* The Pro welcome's headline: 28 on a phone, 40 on a wide screen (the six type sizes). */
+@media (min-width: 900px) {
+  .bl-hello-h {
+    font-size: var(--m-fs-40);
+  }
+}

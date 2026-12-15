@@ -7,7 +7,7 @@
  * on Free is a fine answer, a pause is there, and nothing pushes.
  */
 import { MAIL, escHtml, footerNote, mailButton, mailH, mailList, mailP, mailShell, oneLine } from "../email";
-import { closeHidden, CLOSE_STOPS, PRICES, PRO_STORY, PRO_STORY_PRO, PRO_STORY_SOON, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
+import { closeHidden, CLOSE_STOPS, PRICES, PRO_STORY, PRO_STORY_BARE, PRO_STORY_PRO, PRO_STORY_SOON, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
 import { COMPANY_PRICE_SAY, functionOf } from "../tableFields";
 import { FEATURE_NAME } from "../radar/types";
 
@@ -121,11 +121,15 @@ export const ONE_CLIENT = "One client pays for years of Pro.";
  */
 export interface PlanWords {
   soon?: boolean;
+  /** Contracts "Coming soon" for them too (lib/soon.ts, owner 2026-12-15): no plan is sold with contracts or e-signature. */
+  contractsSoon?: boolean;
 }
+/** Proposals and Contracts both coming soon: nothing about either is sold. */
+const bothSoon = (w: PlanWords = {}) => !!w.soon && !!w.contractsSoon;
 /** What Close adds, in a few words, for the emails. */
-const closeWhat = (w: PlanWords = {}) => (w.soon ? "with your own contracts sent and signed" : "with proposals sent and signed");
-/** Pro sold as winning clients, without proposals while they are coming soon. */
-const storyOf = (w: PlanWords = {}) => (closeHidden() ? PRO_STORY_PRO : w.soon ? PRO_STORY_SOON : PRO_STORY);
+const closeWhat = (w: PlanWords = {}) => (bothSoon(w) ? "with everything in Pro and more workflows" : w.soon ? "with your own contracts sent and signed" : "with proposals sent and signed");
+/** Pro sold as winning clients, without proposals (or contracts) while they are coming soon. */
+const storyOf = (w: PlanWords = {}) => (bothSoon(w) ? PRO_STORY_BARE : closeHidden() ? PRO_STORY_PRO : w.soon ? PRO_STORY_SOON : PRO_STORY);
 
 /** Monthly first (owner decision 2026-11-30), then yearly. `rateLine`: "Less than an hour of your time a month." when their rate says so. */
 const priceWords = (rateLine: string | null, w: PlanWords = {}) =>
@@ -134,7 +138,9 @@ const priceWords = (rateLine: string | null, w: PlanWords = {}) =>
 /** What to keep, in the trial-ending emails: Pro by default, Close for an active Close user (lib/billing/rules.ts keepTier). */
 const keepLine = (keep: Tier | undefined, w: PlanWords = {}) =>
   keep === "close"
-    ? w.soon
+    ? bothSoon(w)
+      ? `After it ends you're on Free, unless you ${keepVerb("close")}. Ultra keeps everything you use now, with everything in Pro.`
+      : w.soon
       ? `After it ends you're on Free, unless you ${keepVerb("close")}. You've been sending contracts for signature in Merlin: Ultra keeps them going, with everything in Pro.`
       : `After it ends you're on Free, unless you ${keepVerb("close")}. You've been building proposals in Merlin: Ultra keeps them going, drafted from your call, sent and signed, with everything in Pro.`
     : `After it ends you're on Free, unless you ${keepVerb("pro")}. Pro is how you win the client: ${lowerFirst(storyOf(w))}`;

@@ -146,6 +146,8 @@ const FAKES = `http://127.0.0.1:${(fakes.address() as AddressInfo).port}`;
 const env: Record<string, string> = {};
 for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|STRIPE_|GOOGLE_|CLAY_|RESEND_|ANTHROPIC_|SLACK_)/.test(k)) env[k] = v;
 Object.assign(env, {
+  // Contracts is "Coming soon" unless RN_CONTRACTS_OPEN=on (lib/soon.ts): its page is checked open, as scripts/test-all.sh sets it.
+  RN_CONTRACTS_OPEN: process.env.RN_CONTRACTS_OPEN ?? "on",
   RN_DATA_DIR: dir,
   RN_INTEL_SEED: path.join(dir, "intel-seed.json"),
   RN_STARTER_CREDITS: "25",

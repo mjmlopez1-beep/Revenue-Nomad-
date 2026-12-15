@@ -113,6 +113,8 @@ export type ShownRow = [string, ...string[]];
 /** The rows that are proposals ("Coming soon" while Proposals is), and the one that is Evidence Bank. */
 const PROPOSAL_ROWS = new Set(["Change it by talking", "Start from the call", "Give them options to pick from", "Renewal reminders"]);
 const soonCells = (): [string, string, string] => [SOON_TAG, SOON_TAG, SOON_TAG];
+/** The rows that are Contracts and e-signature ("Coming soon" while Contracts is, lib/soon.ts). */
+const CONTRACT_ROWS = new Set(["Drop in a contract, fields placed for you", "Sealed PDF anyone can check", "Pipeline after a signature", "Know when they open it and what they read"]);
 
 /**
  * The rows with what is "Coming soon" said so (lib/soon.ts planShow): proposals' rows read "Coming soon"
@@ -122,9 +124,15 @@ const soonCells = (): [string, string, string] => [SOON_TAG, SOON_TAG, SOON_TAG]
 export function rowsSoon(rows: [string, string, string, string][], show: PlanShow = planShow()): [string, string, string, string][] {
   const props = show.soon.includes("proposals");
   const ev = show.soon.includes("evidence");
+  const cts = show.soon.includes("contracts");
   const c = WORKFLOW_PLAN.close;
   return rows.flatMap(([what, f, p, cl]): [string, string, string, string][] => {
     if (ev && what === "Evidence Bank") return [[what, ...soonCells()]];
+    // Contracts coming soon (owner, 2026-12-15): every row about sending for signature reads "Coming soon", so no plan sells it.
+    if (cts && CONTRACT_ROWS.has(what)) return [[what, ...soonCells()]];
+    if (cts && what === "Proposals and e-signature") return props ? [["Proposals", ...soonCells()], ["Contracts and e-signature", ...soonCells()]] : [[what, f, p, cl]];
+    if (cts && props && what === "Merlin drafting and your own contracts") return [["Merlin drafting from your call", ...soonCells()]];
+    if (cts && props && what === "Workflows (Beta)") return [[what, f, p, `Up to ${c.flows}, with the steps that cost credits`]];
     if (!props) return [[what, f, p, cl]];
     if (what === "Proposals and e-signature") return [["Proposals", ...soonCells()], ["Contracts and e-signature", f, p, "Send your own contracts for e-signature, unlimited"]];
     if (what === "Merlin drafting and your own contracts") return [["Merlin drafting from your call", ...soonCells()]];
@@ -140,19 +148,31 @@ export function rowsSoon(rows: [string, string, string, string][], show: PlanSho
 export function plansShown(show: PlanShow = planShow()): ShownPlan[] {
   const props = show.soon.includes("proposals");
   const ev = show.soon.includes("evidence");
+  const cts = show.soon.includes("contracts");
   // Proposals held back (RN_PROPOSALS off) is never teased (owner, rel40): only Evidence Bank, when RN_SOON names it, is said as coming.
   const soonSay = ev ? " Evidence Bank is coming soon." : "";
   const out = PLANS.map((p) => ({ ...p }) as ShownPlan);
   if (show.closeHidden) {
     const pro = out.find((p) => p.key === "pro")!;
-    pro.line = `Everything opens: every company, seat, rate and person. Every alert, ${CREDITS_SAY} for email and phone numbers, and your own contracts sent for e-signature.${soonSay}`;
+    pro.line = cts
+      ? `Everything opens: every company, seat, rate and person. Every alert, and ${CREDITS_SAY} for email and phone numbers.${soonSay}`
+      : `Everything opens: every company, seat, rate and person. Every alert, ${CREDITS_SAY} for email and phone numbers, and your own contracts sent for e-signature.${soonSay}`;
     return out.filter((p) => p.key !== "close");
   }
-  if (props || ev) {
+  if (cts) {
+    const close = out.find((p) => p.key === "close")!;
+    close.line = ultraLineSoon(show);
+  } else if (props || ev) {
     const close = out.find((p) => p.key === "close")!;
     close.line = `Everything in Pro, plus your own contracts sent for e-signature and signed.${soonSay}`;
   }
   return out;
+}
+
+/** Ultra's line while Contracts is coming soon (owner, 2026-12-15): it sells neither a proposal nor a contract. */
+export function ultraLineSoon(show: PlanShow = planShow()): string {
+  const ev = show.soon.includes("evidence");
+  return `Everything in Pro, plus ${ev ? `up to ${WORKFLOW_PLAN.close.flows} workflows` : "your Evidence Bank"}.${ev ? " Evidence Bank is coming soon." : ""}`;
 }
 
 /**
@@ -180,6 +200,7 @@ export function soonTableLine(show: PlanShow = planShow()): string | null {
 /** What Pro leaves out that Close has (the trial's Pro card): none while Close is hidden; contracts, not proposals, while Proposals is coming soon. */
 export function proLeavesOut(show: PlanShow = planShow()): string[] {
   if (show.closeHidden) return [];
+  if (show.soon.includes("contracts")) return show.soon.includes("evidence") ? [] : ["Evidence Bank"];
   if (show.soon.includes("proposals")) return ["Sending your contracts for signature", "The pipeline moving to Won when they sign"];
   return [...PRO_LEAVES_OUT];
 }
@@ -209,8 +230,10 @@ export function planLadder(plans: ShownPlan[], rows: ShownRow[], soonClose: bool
   }));
   if (soonClose && plans.length) {
     const last = plans.length;
+    // Contracts coming soon too (owner, 2026-12-15): the Ultra card never sells a proposal or a contract.
+    const quiet = planShow().soon.includes("contracts") ? new Set(["Proposals", "Merlin drafting from your call"]) : new Set<string>();
     const items = rows
-      .filter((r) => r[last] === SOON_TAG && SOON_SAY[r[0]])
+      .filter((r) => r[last] === SOON_TAG && SOON_SAY[r[0]] && !quiet.has(r[0]))
       .map((r) => [r[0], SOON_SAY[r[0]]] as [string, string]);
     out.push({ key: "close", plus: plans[last - 1].name, items });
   }
@@ -231,6 +254,7 @@ export type PlanCard = { key: "free" | "pro" | "close"; name: string; month: num
 export function planCards(show: PlanShow = planShow()): PlanCard[] {
   const props = !show.soon.includes("proposals");
   const ev = !show.soon.includes("evidence");
+  const cts = !show.soon.includes("contracts");
   const ultraSoon = show.closeHidden;
   // While Ultra isn't on sale, Pro has every gate that was Close's and works today (lib/billing/rules.ts canClose).
   const proHas = ultraSoon;
@@ -253,7 +277,7 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
       allowance: `Everything open, and ${PRO_CREDITS} credits a month`,
       items: [
         "Every alert, in Slack too",
-        ...(proHas ? ["Your contracts sent for e-signature"] : []),
+        ...(proHas && cts ? ["Your contracts sent for e-signature"] : []),
         ...(proHas && ev ? ["Evidence Bank"] : []),
         "Use Merlin from Claude or ChatGPT",
       ],
@@ -264,8 +288,11 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
       month: PRICES.closeMonth,
       year: PRICES.closeYear,
       soon: ultraSoon,
-      allowance: ultraSoon || props ? "Everything in Pro, and proposals" : "Everything in Pro, and your contracts",
-      items: ultraSoon
+      // Proposals and Contracts both coming soon (owner, 2026-12-15): Ultra's card sells neither.
+      allowance: !props && !cts ? "Everything in Pro, and more" : ultraSoon || props ? "Everything in Pro, and proposals" : "Everything in Pro, and your contracts",
+      items: !props && !cts
+        ? [`Up to ${WORKFLOW_PLAN.close.flows} workflows`, ...(ev ? ["Evidence Bank"] : [])]
+        : ultraSoon
         ? ["Proposals drafted from your call", "Sent, signed and tracked", "Your pipeline moves to Won when they sign"]
         : [
             "Your contracts sent for e-signature",
@@ -296,7 +323,8 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
     ["Rate benchmarks", "Medians", "Ranges", "Ranges"],
     ["Claude or ChatGPT, no daily cap", false, true, true],
     ["Workflows (Beta)", String(f.flows), String(proHas ? c.flows : p.flows), String(c.flows)],
-    ["Contracts and e-signature", false, proHas, true],
+    // Contracts coming soon (owner, 2026-12-15): no plan sells it, so its row is left out.
+    ...(show.soon.includes("contracts") ? [] : [["Contracts and e-signature", false, proHas, true] as [string, FeatureCell, FeatureCell, FeatureCell]]),
     ["Evidence Bank", false, ev === SOON_TAG ? SOON_TAG : proHas, ev],
     ["Proposals from your call", false, false, props],
     ["Messages and fellow fractionals", true, true, true],

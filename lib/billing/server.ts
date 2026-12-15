@@ -346,7 +346,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
     const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
-    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; soon: boolean };
+    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; soon: boolean; contractsSoon: boolean };
     const { due, granted } = await T.mutate((s, seed) => {
       const idx = T.memberIndex(seed, s);
       const list: Due[] = [];
@@ -393,6 +393,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
           keep: T.keepOf(s, id),
           // Proposals "Coming soon" for them: Close is their own contracts.
           soon: soonFor("proposals", m.email),
+          contractsSoon: soonFor("contracts", m.email),
         });
       }
       return { due: list, granted: n };
@@ -405,10 +406,10 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
           d.kind === "close3" || d.kind === "closeLast"
             ? closeEndingEmail({ first: d.first, days: d.kind === "closeLast" ? 1 : d.days, endsOn: dayWords(d.till), link: d.link.replace("&plans=1", "&plans=1&from=proposals") })
             : d.kind === "trialEnd"
-            ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, soon: d.soon })
+            ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, soon: d.soon, contractsSoon: d.contractsSoon })
             : d.kind === "trial3"
-              ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon })
-              : trialEndingEmail({ first: d.first, days: 1, notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon });
+              ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon, contractsSoon: d.contractsSoon })
+              : trialEndingEmail({ first: d.first, days: 1, notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon, contractsSoon: d.contractsSoon });
         if (await sendEmail(d.to, e.subject, e.text, e.html)) sent++;
       } catch (e) {
         console.error("billing notice failed for one member", e);

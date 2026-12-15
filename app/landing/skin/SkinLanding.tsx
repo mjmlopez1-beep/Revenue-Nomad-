@@ -25,7 +25,7 @@ import "./skin.css";
 import type { View } from "../../ui/shared";
 import { FUNCTIONS, REFERRAL_BONUS } from "@/lib/tableFields";
 import { OPENS_RULE } from "@/lib/tableFields";
-import { LANDING_ROWS, PLANS, landingMoreRows, planLadder, plansShown, rowsShown, type ShownRow } from "@/lib/billing/compare";
+import { LANDING_ROWS, PLANS, landingMoreRows, planLadder, plansShown, rowsShown, ultraLineSoon, type ShownRow } from "@/lib/billing/compare";
 import { TRIAL_LABEL, betaJoin, proStory } from "@/lib/billing/rules";
 import { SOON_TAG, planShow } from "@/lib/soon";
 import { PUBLIC_TITLE } from "../title";
@@ -315,7 +315,9 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   const rows = rowsShown(allRows, show);
   // While Close is hidden, the homepage still shows Close as a third card, "Coming soon", with no price or button.
   // Each card lists only what its plan has, never the trial's: Free's own, then "Everything in <the one before>, plus" (planLadder).
-  const soonClose = show.closeHidden ? PLANS.find((p) => p.key === "close") ?? null : null;
+  const soonClose0 = show.closeHidden ? PLANS.find((p) => p.key === "close") ?? null : null;
+  // Proposals and Contracts coming soon (owner, 2026-12-15): Ultra's card sells neither.
+  const soonClose = soonClose0 && show.soon.includes("contracts") ? { ...soonClose0, line: ultraLineSoon(show) } : soonClose0;
   const ladder = planLadder(plans, rows, !!soonClose);
   // One title for the public page, the site's own (app/layout.tsx): a member who signs out leaves the app's "Home · Merlin" behind.
   useEffect(() => {

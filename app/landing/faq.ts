@@ -48,6 +48,8 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
   const { closeHidden: hidden, soon } = planShow();
   const props = soon.includes("proposals");
   const ev = soon.includes("evidence");
+  // Contracts "Coming soon" too (owner, 2026-12-15): no answer sells a contract or e-signature, and Proposals is not teased.
+  const cts = soon.includes("contracts");
   const paid = hidden ? "On Pro" : "On Pro and Ultra";
   const known = live.google ? "your connections file, a contacts file, or Google" : "your connections file or a contacts file";
   const items: ([string, string] | null)[] = [
@@ -164,7 +166,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What does it cost?",
-      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add, and open one company a day from your ${FEATURE_NAME} for free, with everything on it. Other companies are ${COMPANY_PRICE_SAY}. ${OPEN_SHORT} Pro is $${PRICES.month} a month or $${PRICES.year} a year${hidden ? ", and it sends your own contracts for e-signature" : ""}. ${hidden ? "" : props || ev ? `Ultra adds your own contracts sent for e-signature and signed: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : `Ultra adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. `}${props || ev ? `${[props ? "Proposals" : "", ev ? "Evidence Bank" : ""].filter(Boolean).join(" and ")} ${props && ev ? "are" : "is"} coming soon. ` : ""}Every new member starts with a ${TRIAL_LABEL}, no card needed. It opens up to ${TRIAL_OPENS_DAILY} companies a day and ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
+      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add, and open one company a day from your ${FEATURE_NAME} for free, with everything on it. Other companies are ${COMPANY_PRICE_SAY}. ${OPEN_SHORT} Pro is $${PRICES.month} a month or $${PRICES.year} a year${hidden && !cts ? ", and it sends your own contracts for e-signature" : ""}. ${hidden ? "" : cts ? `Ultra adds more workflows${ev ? "" : " and the Evidence Bank"}: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : props || ev ? `Ultra adds your own contracts sent for e-signature and signed: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : `Ultra adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. `}${(props && !cts) || ev ? `${[props && !cts ? "Proposals" : "", ev ? "Evidence Bank" : ""].filter(Boolean).join(" and ")} ${props && !cts && ev ? "are" : "is"} coming soon. ` : ""}Every new member starts with a ${TRIAL_LABEL}, no card needed. It opens up to ${TRIAL_OPENS_DAILY} companies a day and ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
     ],
   ];
   return items.filter((x): x is [string, string] => x !== null);

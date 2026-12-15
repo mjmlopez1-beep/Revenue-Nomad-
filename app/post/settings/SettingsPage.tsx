@@ -271,7 +271,8 @@ export function SettingsPage() {
   const nav = (
     <nav className="st-nav" aria-label="Settings sections">
       <div className="st-secs">
-        {SECTIONS.map((s) => {
+        {/* Proposals and Contracts both coming soon (lib/soon.ts, owner 2026-12-15): the signature has nothing to sign, so its section is left out. */}
+        {SECTIONS.filter((s) => s.key !== "sig" || !(me.soon?.keys.includes("proposals") && me.soon?.keys.includes("contracts"))).map((s) => {
           const on = s.key === sec;
           return (
             <button key={s.key} type="button" className={`st-sec${on ? " on" : ""}`} aria-current={on ? "page" : undefined} onClick={() => go(s.key)}>
@@ -1156,7 +1157,7 @@ function SigSec({ canClose, st, setSig, say }: { canClose: boolean; st: ReturnTy
             { k: "Sign it now", v: "Applied when you send" },
             { k: "Countersign", v: "Applied after your client signs" },
             { k: "Audit trail", v: "Every use is recorded" },
-            { k: "Contracts", v: "Your signed proposals and contracts", go: () => c.openPage("contracts") },
+            ...(c.me.soon?.keys.includes("contracts") ? [] : [{ k: "Contracts", v: "Your signed proposals and contracts", go: () => c.openPage("contracts") }]),
           ]}
         />
       </Side>

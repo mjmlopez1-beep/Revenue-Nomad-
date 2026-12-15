@@ -103,6 +103,8 @@ if (process.argv[2] === "--state") {
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/$/, "");
 // The server runs with the same switches as this script (scripts/test-all.sh): Proposals is on only with RN_PROPOSALS=on (lib/soon.ts).
 const PROPOSALS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_PROPOSALS ?? "").trim());
+// Contracts too (owner 2026-12-15): "Coming soon" for everyone unless RN_CONTRACTS_OPEN=on.
+const CONTRACTS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_CONTRACTS_OPEN ?? "").trim());
 const MOCK_PORT = Number(process.env.JOURNEY_MOCK || 4650);
 const MOCKB = `http://127.0.0.1:${MOCK_PORT}`;
 const SEED_FILE = process.env.SEED_FILE;
@@ -664,7 +666,8 @@ async function journeyD() {
     await evidence(page, "deal drawer, proposals coming soon");
     const offersContract = (await page.getByRole("button", { name: /Send your contract/ }).filter({ visible: true }).count()) + (await page.getByRole("link", { name: /Send your contract/ }).filter({ visible: true }).count());
     const offersProposal = await page.getByRole("button", { name: /Start a proposal/ }).filter({ visible: true }).count();
-    check("Proposals coming soon: the deal offers Send your contract, never Start a proposal", offersContract > 0 && offersProposal === 0, { offersContract, offersProposal });
+    if (CONTRACTS_ON) check("Proposals coming soon: the deal offers Send your contract, never Start a proposal", offersContract > 0 && offersProposal === 0, { offersContract, offersProposal });
+    else check("Proposals and Contracts coming soon: the deal offers neither a contract nor a proposal", offersContract === 0 && offersProposal === 0, { offersContract, offersProposal });
     const q = await P(who, { op: "quick", companyId: co(K).id });
     check("  and Proposals refuses a new proposal, saying it is coming soon", q.status === 403 && /Proposals is coming soon/.test(q.json?.error ?? ""), { status: q.status, error: q.json?.error });
     await ctx.close();

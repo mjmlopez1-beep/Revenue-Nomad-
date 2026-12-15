@@ -15,6 +15,7 @@
  * (memo, no props), so what the script moves stays where it put it.
  */
 import { memo, useEffect } from "react";
+import { planShow } from "@/lib/soon";
 import "./story.css";
 
 export const ANIME_SRC = "/vendor/anime-4.5.0.min.js";
@@ -24,6 +25,10 @@ export const STAGE_SRC = "/brand/skin/stage3d.js";
  * sells only what ships, and Contracts with e-signature is live while Proposals and Evidence Bank are "Coming soon".
  */
 export const STORY_RAIL = ["The noise", "Find", "Your network", "The way in", "Workflows", "Contracts", "Signed"] as const;
+/** The rail while Contracts is "Coming soon" (lib/soon.ts, owner 2026-12-15): the story sells only what ships, so 06 and 07 are the pipeline and the win. */
+export const STORY_RAIL_SOON = ["The noise", "Find", "Your network", "The way in", "Workflows", "Pipeline", "Won"] as const;
+/** The rail as shown now. */
+export const storyRail = () => (planShow().soon.includes("contracts") ? STORY_RAIL_SOON : STORY_RAIL);
 
 type Rec = { type: string; fn: EventListenerOrEventListenerObject; opts?: boolean | AddEventListenerOptions };
 
@@ -74,6 +79,8 @@ function StoryStage() {
     };
   }, []);
 
+  // Contracts "Coming soon" (lib/soon.ts): chapters 06 and 07 tell the pipeline and the win, not the contract.
+  const cts = planShow().soon.includes("contracts");
   return (
     <section className="story-wrap" id="story" aria-label="How Merlin gets you to your next client">
       <div className="story-pin">
@@ -122,20 +129,41 @@ function StoryStage() {
             <h2 className="h1">Let it run like clockwork.</h2>
             <p className="lead">Set a workflow once and Merlin runs the steps each time something changes. You stay on client work while your pipeline keeps moving.</p>
           </article>
-          <article className="chapter" id="ch-6">
-            <p className="label">
-              <span>06</span>&nbsp;&nbsp;Contracts
-            </p>
-            <h2 className="h1">Send your contract for signature.</h2>
-            <p className="lead">Drop in your own agreement. Merlin finds where everyone signs, places the fields and drafts the note that goes with it.</p>
-          </article>
-          <article className="chapter" id="ch-7">
-            <p className="label">
-              <span>07</span>&nbsp;&nbsp;Signed
-            </p>
-            <h2 className="h1">Get it signed and know when to follow up.</h2>
-            <p className="lead">Merlin tells you when the client opens it and when to follow up. The signed copy is sealed and emailed to both sides.</p>
-          </article>
+          {cts ? (
+            <>
+              <article className="chapter" id="ch-6">
+                <p className="label">
+                  <span>06</span>&nbsp;&nbsp;Pipeline
+                </p>
+                <h2 className="h1">Keep every deal moving.</h2>
+                <p className="lead">Your pipeline moves as Merlin sees the reply, the meeting and the next step. Nothing slips.</p>
+              </article>
+              <article className="chapter" id="ch-7">
+                <p className="label">
+                  <span>07</span>&nbsp;&nbsp;Won
+                </p>
+                <h2 className="h1">Win the client and know when to follow up.</h2>
+                <p className="lead">Merlin tells you when a deal goes quiet and drafts the follow-up in your voice.</p>
+              </article>
+            </>
+          ) : (
+            <>
+              <article className="chapter" id="ch-6">
+                <p className="label">
+                  <span>06</span>&nbsp;&nbsp;Contracts
+                </p>
+                <h2 className="h1">Send your contract for signature.</h2>
+                <p className="lead">Drop in your own agreement. Merlin finds where everyone signs, places the fields and drafts the note that goes with it.</p>
+              </article>
+              <article className="chapter" id="ch-7">
+                <p className="label">
+                  <span>07</span>&nbsp;&nbsp;Signed
+                </p>
+                <h2 className="h1">Get it signed and know when to follow up.</h2>
+                <p className="lead">Merlin tells you when the client opens it and when to follow up. The signed copy is sealed and emailed to both sides.</p>
+              </article>
+            </>
+          )}
         </div>
         <div className="card-note" aria-hidden="true">
           <span className="label">Drafted for you</span>
@@ -166,11 +194,11 @@ function StoryStage() {
           </ul>
         </div>
         <div className="card-doc" aria-hidden="true">
-          <span className="label">Contract · Larkspur</span>
+          <span className="label">{cts ? "Deal · Larkspur" : "Contract · Larkspur"}</span>
           <ul>
-            <li>Your own agreement, dropped in</li>
-            <li>Signature fields placed for you</li>
-            <li>Sent to the person who signs</li>
+            {(cts ? ["Replied to your note", "Meeting booked", "Moved to Won"] : ["Your own agreement, dropped in", "Signature fields placed for you", "Sent to the person who signs"]).map((x) => (
+              <li key={x}>{x}</li>
+            ))}
           </ul>
           <div className="sigrow">
             <svg className="sig" viewBox="0 0 200 56" width="200" height="56">
@@ -182,9 +210,9 @@ function StoryStage() {
                 strokeLinecap="round"
               />
             </svg>
-            <span className="signed">Signed by both</span>
+            <span className="signed">{cts ? "Client won" : "Signed by both"}</span>
           </div>
-          <p className="insight">Opened by the client. Merlin says when to follow up.</p>
+          <p className="insight">{cts ? "Merlin says when to follow up." : "Opened by the client. Merlin says when to follow up."}</p>
         </div>
         <div className="rail" aria-hidden="true">
           <div className="count">
@@ -194,7 +222,7 @@ function StoryStage() {
             <i className="rail-fill" />
           </div>
           <ol>
-            {STORY_RAIL.map((x, i) => (
+            {storyRail().map((x, i) => (
               <li key={x} className={i === 0 ? "on" : undefined}>
                 <span>{x}</span>
               </li>

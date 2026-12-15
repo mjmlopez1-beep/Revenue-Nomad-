@@ -290,7 +290,9 @@ function leadFor(plan: PlanView, a: Ask): string {
     if (a.from === "trial" || a.from === "billing")
       return keepOf(plan) === "close"
         ? `${ends} All of Ultra is yours until then. You've been building proposals in Merlin: keep Ultra now and it carries straight on after, with nothing to do that day.`
-        : `${ends} Choose Pro now and it starts straight after, with nothing to do that day. Sending for signature and the rest of Ultra stop then, unless you keep Ultra.`;
+        : planShow().soon.includes("contracts")
+          ? `${ends} Choose Pro now and it starts straight after, with nothing to do that day.`
+          : `${ends} Choose Pro now and it starts straight after, with nothing to do that day. Sending for signature and the rest of Ultra stop then, unless you keep Ultra.`;
     if (a.from === "credits") return `${OPEN_SHORT} Pro adds ${plan.prices.proCredits} credits each paid month for them, on top of what you earn. They start with your first paid month.`;
     return `${leadFor({ ...plan, name: "free", notLooking: false }, a)} It's yours in the trial. ${ends}`;
   }
@@ -306,6 +308,8 @@ function leadFor(plan: PlanView, a: Ask): string {
   if (a.from === "radar") return `Everyone gets every ${FEATURE_NAME} signal each morning, and Free opens one of its companies a day, fully. ${OPEN_SHORT} Pro also posts signals to Slack as they happen.`;
   if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with everything on it. ${OPEN_SHORT}`;
   if (a.from === "locked") return `On Free a company opens for ${COMPANY_PRICE_SAY}. ${OPEN_SHORT}`;
+  // Proposals and Contracts coming soon (owner, 2026-12-15): nothing sells either, so the plan line is the plain one.
+  if (a.from === "proposals" && planShow().soon.includes("proposals") && planShow().soon.includes("contracts")) return valueLine();
   if (a.from === "proposals" && closeHidden()) return `Pro sends your own contracts for e-signature, and gets them signed. ${OPEN_SHORT}`;
   if (a.from === "proposals" && planShow().soon.includes("proposals")) return "Sending your own contracts for e-signature is on Ultra: Merlin places where everyone signs, sends it, and tells you when they open it.";
   if (a.from === "proposals")
@@ -1048,7 +1052,7 @@ export function Status({ plan }: { plan: PlanView }) {
           {TRIAL_NAME} <span className="bl-days num">{trialEnd(plan)?.left}</span>
         </p>
         <p className="bl-status-p">
-          {endLine(plan)} {closeHidden() ? "Contracts included." : planShow().soon.includes("proposals") ? "Contracts included." : "Proposals included."}
+          {endLine(plan)} {planShow().soon.includes("contracts") && planShow().soon.includes("proposals") ? "Everything is open." : closeHidden() ? "Contracts included." : planShow().soon.includes("proposals") ? "Contracts included." : "Proposals included."}
         </p>
         <HowThis label="When it ends">
           Nothing to do: when it ends you&apos;re on Free, and no card is asked.

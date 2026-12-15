@@ -83,6 +83,8 @@ if (process.argv[2] === "--state") {
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/$/, "");
 // The server runs with the same switches as this script (scripts/test-all.sh): Proposals is on only with RN_PROPOSALS=on (lib/soon.ts).
 const PROPOSALS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_PROPOSALS ?? "").trim());
+// Contracts too (owner, 2026-12-15): "Coming soon" for everyone unless RN_CONTRACTS_OPEN=on.
+const CONTRACTS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_CONTRACTS_OPEN ?? "").trim());
 const MOCK_PORT = Number(process.env.PERSONA_MOCK || 4650);
 const MOCKB = `http://127.0.0.1:${MOCK_PORT}`;
 const SEED_FILE = process.env.SEED_FILE;
@@ -947,7 +949,23 @@ async function personaClose(r, device) {
   // Proposals is coming soon unless RN_PROPOSALS=on (lib/soon.ts, production's default): the deal leads to the member's own
   // contract instead, sent for signature from Contracts. With RN_PROPOSALS=on the walk drafts the proposal from the deal.
   let enabled = false;
-  if (!PROPOSALS_ON) {
+  if (!PROPOSALS_ON && !CONTRACTS_ON) {
+    // Both held back: the deal offers no paper, and Contracts is its Coming soon page, where asking for the beta works.
+    await p.waitForTimeout(800);
+    if (await p.getByRole("button", { name: /Send your contract|Start a proposal/ }).filter({ visible: true }).count()) r.promise("the deal still offers a proposal or a contract while both are coming soon");
+    await r.nav("Contracts", "/?p=contracts");
+    await settle(p);
+    await r.look("Contracts, coming soon");
+    await r.shot("contracts coming soon");
+    const ask = p.locator("main [data-soon-ask]");
+    if (!(await ask.count()) && !(await p.locator("main [data-soon-on-list]").count())) r.deadEnd("Contracts didn't open its Coming soon page", p.url());
+    else {
+      if (await ask.count()) await r.tap(ask, "Request beta access");
+      enabled = await p.locator("main [data-soon-on-list]").waitFor({ timeout: 8000 }).then(() => true, () => false);
+      if (!enabled) r.promise("Request beta access didn't say the member is on the list");
+      else r.valued("on the beta list for Contracts, in one tap");
+    }
+  } else if (!PROPOSALS_ON) {
     await r.tap(p.getByRole("button", { name: /Send your contract/ }), "Send your contract");
     await settle(p);
     await p.waitForTimeout(1200);
@@ -1046,7 +1064,8 @@ async function personaClose(r, device) {
   await r.shot("evidence saved");
   if (!cases.length) r.promise("the case study wasn't saved");
   else r.step(`case studies on file: ${cases.length} (${cases.map((c) => c.status).join(", ")})`);
-  if (PROPOSALS_ON) r.score(enabled ? "A proposal from the deal is drafted with its value in one tap and is ready to send in minutes; the Evidence Bank takes four short steps" : "The proposal can't be sent");
+  if (!PROPOSALS_ON && !CONTRACTS_ON) r.score(enabled ? "Contracts is coming soon: one tap puts the member on its beta list; the Evidence Bank takes four short steps" : "The beta list can't be joined");
+  else if (PROPOSALS_ON) r.score(enabled ? "A proposal from the deal is drafted with its value in one tap and is ready to send in minutes; the Evidence Bank takes four short steps" : "The proposal can't be sent");
   else r.score(enabled ? "The deal opens the contract's send flow in two taps; the Evidence Bank takes four short steps" : "The contract can't be sent from the deal");
 }
 

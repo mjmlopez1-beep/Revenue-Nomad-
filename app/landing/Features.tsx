@@ -353,6 +353,8 @@ export function features(live: Live = OFF): Feature[] {
   // What is shown now (lib/soon.ts planShow): Close hidden (Pro sends the contract), Proposals and Evidence Bank "Coming soon".
   const { closeHidden: hidden, soon } = planShow();
   const props = soon.includes("proposals");
+  // Contracts "Coming soon" too (owner, 2026-12-15): Close it is the pipeline and the win, never a contract or e-signature.
+  const cts = props && soon.includes("contracts");
   const where = hidden ? "On Pro" : "On the Ultra plan";
   return [
     {
@@ -392,8 +394,10 @@ export function features(live: Live = OFF): Feature[] {
       key: "close",
       tone: "deep",
       label: "Close it",
-      head: props ? ["Send the contract, ", "get it signed", ""] : ["Send the proposal, ", "get it signed", ""],
-      body: props
+      head: cts ? ["Keep every deal ", "moving to the win", ""] : props ? ["Send the contract, ", "get it signed", ""] : ["Send the proposal, ", "get it signed", ""],
+      body: cts
+        ? "Pipeline keeps every company you are working on, step by step, and moves as Merlin sees the reply, the meeting and the win. Merlin tells you when a deal goes quiet, with a follow-up ready."
+        : props
         ? `Pipeline keeps every company you are working on, step by step. ${where}, drop in your own contract: Merlin places where everyone signs, sends it for e-signature and tells you when they open it. You get a sealed copy when it is signed. Proposals drafted from your call, and Evidence Bank, are coming soon.`
         : `Pipeline keeps every company you are working on, step by step. ${where}, Merlin drafts the proposal from your call, sends it and your own contracts for e-signature, and tells you when they open it, with a follow-up ready. Evidence Bank matches your past results to the proposal.`,
       art: <FeatClose />,

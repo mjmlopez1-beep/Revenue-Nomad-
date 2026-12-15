@@ -26,12 +26,12 @@ set -u
 cd "$(dirname "$0")/.."
 PORT="${PORT:-4600}"
 MOCK_BASE="${MOCK_BASE:-$((PORT + 50))}"
-# Ultra and the proposal builder are off by default in code (lib/soon.ts, owner decision 2026-12-12).
-# The suites keep testing them as built, so they run with both on unless the caller sets them: set to
-# empty (RN_ULTRA= RN_PROPOSALS=) they are off, as production runs (scripts/test-ci.sh PROD_DEFAULTS=1).
-# The suites that depend on them read them and check what each value means; the beta suite and the
-# "beta" journeys turn them off again to check the defaults members get.
-export RN_ULTRA="${RN_ULTRA-on}" RN_PROPOSALS="${RN_PROPOSALS-on}"
+# Ultra, the proposal builder and Contracts are off by default in code (lib/soon.ts, owner decisions 2026-12-12
+# and 2026-12-15). The suites keep testing them as built, so they run with all three on unless the caller sets
+# them: set to empty (RN_ULTRA= RN_PROPOSALS= RN_CONTRACTS_OPEN=) they are off, as production runs
+# (scripts/test-ci.sh PROD_DEFAULTS=1). The suites that depend on them read them and check what each value means;
+# the beta suite, the "beta" journeys and scripts/test-soon.mts turn them off again to check the defaults members get.
+export RN_ULTRA="${RN_ULTRA-on}" RN_PROPOSALS="${RN_PROPOSALS-on}" RN_CONTRACTS_OPEN="${RN_CONTRACTS_OPEN-on}"
 # The servers are started with these as RN_SUPPORT_EMAIL and RN_INTRO_EMAIL, and the checks expect them in View.contact.
 SUPPORT_EMAIL="support-qa@example.com"
 INTRO_EMAIL="intro-qa@example.com"
@@ -414,15 +414,21 @@ run evidence-wire npx tsx scripts/test-evidence-wire.mts
 run evidence-page npx tsx scripts/test-evidence-page.mts
 run yours-bar npx tsx scripts/test-yours-bar.mts
 # Documents to sign (lib/documents): a PDF uploaded and kept private on the volume, fields placed for each signer, signing in order (the sender too), the plan gate, the signer's code, consent, hash and fields, typed and drawn signatures, the final PDF with the values stamped in and the audit trail page (read back with pdf-lib and pdf.js), both fingerprints, everyone emailed the PDF, decline, void, expiry, the pipeline, privacy. In process, PDFs made here, email to a fake endpoint.
-run documents npx tsx scripts/test-documents.mts
+RN_CONTRACTS_OPEN=on run documents npx tsx scripts/test-documents.mts
 # After it goes out (lib/close, app/api/sign/activity): beacon validation and rate limits, readers by a cookie (never an IP), section and option time capped by the time that passed, the follow-up rules, alerts (first open, a new reader, engaged at most once in 6 hours, signed and the pipeline at Won, each channel's switch, Slack only when connected), reminders (day 2, day 7, before the link closes, off per proposal, stopped on sign, decline and withdraw), the renewal and its copy, the Close gate, a document moving to Won, privacy, the plan rows. In process, email and Slack to fakes.
 run activity npx tsx scripts/test-activity.mts
 # What the client sees and signs (app/sign, lib/proposals/pricing.ts, sections.ts, pdf.ts, lib/seal.ts, app/check): 1, 2 and 3 options and a short one-price proposal rendered with their sections and data-section ids, add-on totals, the pick changing until signed and locked after, the choice in the signed record, the member's view and both emails, the sealed PDF with Unicode names, the seal (a match, an altered byte, an unknown file), /check storing nothing, the seal key without RN_SEAL_KEY, documents sealed too, and the Close gates. In process, PDFs made here, email to a fake endpoint.
 run clientview npx tsx scripts/test-clientview.mts
 # Getting contracts out with no manual work (lib/documents/detect.ts, smart.ts, lib/proposals/change.ts, numbers.ts, startCall.ts, the connector): signature blocks found on made-up PDFs (two columns, stacked, Client and Consultant under rules, none), who signs in order and where each was found, the note in the member's voice, the plan saved and sent with a title to check, the numbers check, Change it off without the key and through a fake Anthropic API (agree first, only the changed sections, metered, a new version kept, compare and restore), draft_proposal_from_call (never kept, a Granola note id through its resolver), change_proposal and send_document_for_signature asking first, the Close gates and plan rows, and Merlin's AI wording never naming Claude or Anthropic while the Privacy page does. In process, PDFs made here.
-run contracts npx tsx scripts/test-contracts.mts
+RN_CONTRACTS_OPEN=on run contracts npx tsx scripts/test-contracts.mts
 # Contracts rebuilt the Dropbox Sign way (RN_CONTRACTS2, lib/documents/contracts2.ts, whoSigns.ts, app/api/contracts, app/post/contracts/Contracts2.tsx, SendFlow.tsx, Prepare.tsx, SendSheet.tsx, DocDetail.tsx, app/sign/DocSign2.tsx): the switch off (the old page and signing page, the route refusing), PDF only (a .docx: Save it as a PDF first), who signs (Just me, Me and others, Just others; client first, you countersign last), Next blocked without a Signature per signer and Place it for me, the one list's statuses and actions (proposals too), Remind once a day, Copy link still asking for the email code, Cancel emailing each signer, Just me signing at once with no email to yourself, Send a copy to getting the completed PDF, the consent unchanged, the send sheet's interface for Proposals. In process, PDFs made here, email to a fake endpoint.
-run contracts2 npx tsx scripts/test-contracts2.mts
+RN_CONTRACTS_OPEN=on run contracts2 npx tsx scripts/test-contracts2.mts
+# Proposals and Contracts "Coming soon" for everyone, admins included (owner, 2026-12-15; lib/soon.ts): with both switches off
+# (as production runs), an admin and a member both see the Coming soon page from the nav, ?p= and deep links; the APIs and the
+# connector's tools refuse in plain words; a signing link already sent still works; Request beta access is kept once, shown,
+# and counted for admins; and no plan, the landing page, the emails or the connector page sells either. In process, with the
+# real routes and the real connector.
+RN_PROPOSALS= RN_CONTRACTS_OPEN= run soon npx tsx scripts/test-soon.mts
 # What joins the four Close pieces (scripts/test-close-merge.mts): a Granola call picked and drafted with a fake Granola and a fake AI, nothing Granola-specific with RN_GRANOLA off, the connector's granola_note_id (Close only); the client's page with options as options and each section's own title, a pick and an add-on in the member's activity, the notice on every signing page, a download of the signed PDF told and nothing else once signed; a question and a hand-off as alerts; the three ways the member signs (none, now, countersign) with one Signed alert and the pipeline to Won exactly once, the renewal clock from the fully signed moment; a link with no end date (null, 0 in the token, no warning before it closes, never expired); the reminder switches saved through /api/activity before a send, for a proposal and a document; the connector's pricing, link length and signature mode; the member's saved signature on a contract they sign last; wording, plan rows and legal versions; account closure deleting every new store and the export holding none. In process, PDFs made here.
 run close-merge npx tsx scripts/test-close-merge.mts
 # The QA fixes on signing, proposals, activity and alerts (scripts/test-qa6.mts): the email code before asking, passing on or declining; the hand-off count; each sign field's type; one email per event and every switch respected; client_signed until the countersignature; the countersignature on the timeline; /check naming every signer; the beacon taking only the proposal's own ids; a deleted proposal's notifications gone; the drawing's own size words; a CJK name never "?" in the PDF; a typed company kept; signed-out 401s; a made-up blank in words; a stale write refused from a tab and the connector; a restored version's options. In process, on a made-up seed.

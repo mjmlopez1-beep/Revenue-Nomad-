@@ -104,7 +104,8 @@ export const GET = guarded(async (req: NextRequest) => {
   if (soon) {
     // Contracts lists the member's documents from here: those stay, the proposals are left out (kept, not shown).
     if (id || req.nextUrl.searchParams.get("home") === "1") return err(soonRefusal("proposals"), SOON_STATUS);
-    return answer(async () => ({ ...(await listProposals(token, origin(req))), proposals: [], soon: true }));
+    // Contracts coming soon too: its documents are kept, not shown.
+    return answer(async () => ({ ...(await listProposals(token, origin(req))), proposals: [], ...(soonFor("contracts", me.email) ? { documents: [] } : {}), soon: true }));
   }
   if (req.nextUrl.searchParams.get("home") === "1") {
     if (!proposals2On()) return err("That isn't switched on.", 404);

@@ -150,6 +150,7 @@ import { UI3_LABEL } from "./ui3/navGroups";
 import { ui3WorkKey } from "./ui3/work/pages";
 import { templateOf } from "./ui3/templates";
 import { ComingSoon } from "./ComingSoon";
+import type { SoonKey } from "@/lib/soon";
 const Ui3Frame = nextDynamic(() => retryImport(() => import("./ui3/Frame")).then((m) => m.Ui3Frame), { ssr: false });
 const JourneyInvite = nextDynamic(() => import("./ui3/JourneyInvite").then((m) => m.JourneyInvite), { ssr: false });
 
@@ -3706,16 +3707,23 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     [ui3, navSide],
   );
   /*
-   * "Coming soon" for this member (Me.soon, lib/soon.ts): Proposals and Evidence Bank open the Coming soon page in every
-   * design. The old look's Contracts is Proposals' own screen (?p=proposals&ct=1, or a document &dc=): that stays open.
+   * "Coming soon" for this member (Me.soon, lib/soon.ts): Proposals, Contracts and Evidence Bank open their Coming soon
+   * page in every design, from the nav, a direct address or a deep link. The old look's Contracts is Proposals' own screen
+   * (?p=proposals&ct=1, or a document &dc=): it opens Contracts' page while Contracts is soon.
    */
   const soonSub = typeof window !== "undefined" && ((q0) => q0.get("ct") === "1" || !!q0.get("dc"))(new URLSearchParams(window.location.search));
-  const soonKey = !RecordPage && me.soon ? (onScreen === "proposals" && me.soon.keys.includes("proposals") && !soonSub ? "proposals" : onScreen === "evidence" && me.soon.keys.includes("evidence") ? "evidence" : null) : null;
-  const soonContracts = () => {
-    if (ui2) return openPage("contracts" as AppPage);
-    window.history.pushState(window.history.state, "", proposalsHref(true));
-    setPageBump((n) => n + 1);
-  };
+  const soonKeys = me.soon?.keys ?? [];
+  const soonKey: SoonKey | null = RecordPage
+    ? null
+    : onScreen === "proposals"
+      ? soonSub
+        ? soonKeys.includes("contracts") ? "contracts" : null
+        : soonKeys.includes("proposals") ? "proposals" : null
+      : onScreen === "contracts" && soonKeys.includes("contracts")
+        ? "contracts"
+        : onScreen === "evidence" && soonKeys.includes("evidence")
+          ? "evidence"
+          : null;
   const ui3Key: Ui3PageKey | null = !ui3 || resultsShown
     ? null
     : RecordPage
@@ -3854,7 +3862,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         <PageBoundary resetKey={placeKey}>
         {soonKey ? (
           <main className={`tp-main tp-main-page${ui3 ? " lt lt-list" : ""}`} data-template={ui3 ? "list" : undefined} id="tp-page">
-            <ComingSoon k={soonKey} me={me} contractsHref={ui2 ? undefined : proposalsHref(true)} onContracts={soonContracts} onHome={() => openPage("today" as AppPage)} />
+            <ComingSoon key={soonKey} k={soonKey} me={me} />
           </main>
         ) : resultsShown ? (
           <SearchResults
