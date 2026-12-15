@@ -24,7 +24,7 @@ import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buyerWhat, knowLine, type Move } from "@/lib/moves";
 import { draftNote, gmailLink, mailtoLink, noteFacts, type NoteFacts } from "@/lib/moveNote";
-import { hiringManager, type FixKey, type Gate } from "@/lib/outreachStory";
+import { FIX_WORDS, hiringManager, type FixKey, type Gate } from "@/lib/outreachStory";
 import { firstOf } from "@/lib/partners";
 import { webLink } from "@/lib/links";
 import { IconExternal, useToast } from "../ui/shared";
@@ -61,15 +61,16 @@ export function WhoWarmth({ w, strength }: { w: Warmth; strength?: boolean }) {
 }
 
 /**
- * Not enough to make this relevant yet (lib/outreachStory.ts): what is missing, and the one-tap fixes, each a big button
- * that does the thing (Evidence Bank, the company to find who decides, Warm Paths, follow the company). No weak note.
+ * The gate (lib/outreachStory.ts): at a locked company the one fix that opens it, and for a follow-up with nothing new,
+ * follow the company or add a past seat. Each fix is a big button that does the thing. A first note is never gated
+ * otherwise: the drafter works down its ladder and always writes one.
  */
 export function GatePanel({ gate, companyId, onDone }: { gate: Gate; companyId: string | null; onDone: () => void }) {
   const ui = useUi();
   const app = useAppMaybe();
   const toast = useToast();
   const go = async (k: FixKey) => {
-    if (k === "case") app?.openPage("evidence");
+    if (k === "seat") ui.openAdd({ mine: true });
     else if (k === "path") app?.openPage("warm");
     else if ((k === "decider" || k === "unlock") && companyId) ui.openCompany(companyId);
     else if (k === "follow" && companyId) {
@@ -464,6 +465,14 @@ export function NoteSheet({
             Your version of this note is kept. It opens the same way wherever you write to {first ?? "them"}.{" "}
             <button type="button" className="mn-kept-reset" onClick={() => change(drafted.current.subject, drafted.current.body)}>
               Use Merlin&apos;s draft again
+            </button>
+          </p>
+        )}
+        {(draft.improve ?? []).some((f) => f.key === "seat") && !ownWords && (
+          <p className="mn-improve" data-note-improve>
+            <span>Make this note more personal.</span>{" "}
+            <button type="button" className="mn-kept-reset" data-fix="seat" onClick={() => ui.openAdd({ mine: true })}>
+              {FIX_WORDS.seat}
             </button>
           </p>
         )}

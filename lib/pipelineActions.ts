@@ -305,12 +305,13 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       value: e.value?.amount ?? null,
       pitch: e.pitch ?? null,
       monthly: P.dealMonthly(e),
+      ...(e.stage === "won" && !P.wonActive(e.won, nowMs) ? { ended: true } : {}),
       ...(papers.has(e.companyId) ? { paper: papers.get(e.companyId)! } : {}),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt,
     });
     view.counts[e.stage]++;
-    if (e.stage === "won") view.wonMonthly += P.monthlyValue(e.won);
+    if (e.stage === "won" && P.wonActive(e.won, nowMs)) view.wonMonthly += P.monthlyValue(e.won);
     if (P.isOpen(e.stage) && e.value) (view.openMonthly += e.value.amount), view.valued++;
   }
   view.entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

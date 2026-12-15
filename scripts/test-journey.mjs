@@ -857,9 +857,9 @@ async function journeyE() {
     await req("GET", "/api/table", { as: who });
     await sleep(1500);
   }
-  // The run to follow is Qaco48's (its role is the main event, and the note below goes to its buyer): the outreach engine
-  // (lib/outreachStory.ts) drafts only with a reason now and proof that fits, so a run at a company with nothing on file
-  // (Qaco71, name and site only) holds its draft with the reason instead, checked below.
+  // The run to follow is Qaco48's (its role is the main event, and the note below goes to its buyer). The outreach engine
+  // (lib/outreachStory.ts) never refuses (owner, Dec 15, 2026): a run at a company with nothing on file (Qaco71, name and
+  // site only) still drafts from the plainest facts, and waits for the member's tap like any other, checked below.
   const runOf48 = (rs) => rs.find((r) => /Qaco48\b/.test(r.line ?? "")) ?? null;
   let run = await until(async () => runOf48((await wfRuns(who, wf.id)).filter((r) => !r.test)), 15_000, 1000);
   if (!run) run = (await wfRuns(who, wf.id)).filter((r) => !r.test)[runs0] ?? null;
@@ -874,7 +874,7 @@ async function journeyE() {
   const bare = (await wfRuns(who, wf.id)).find((r) => !r.test && /Qaco71\b/.test(r.line ?? ""));
   const bareNodes = bare ? (await req("GET", `/api/workflows2?id=${wf.id}&run=${bare.id}`, { as: who })).json?.run?.nodes ?? [] : [];
   const bareDraft = bareNodes.find((n) => n.node === "s_draft");
-  check("at a company with nothing on file the draft holds with the reason, and nothing waits to be sent", !!bare && bareDraft?.status === "skipped" && /^Not enough to make this relevant yet\./.test(bareDraft?.note ?? "") && !(bare.status === "waiting" && bare.waiting === "send"), bare && { status: bare.status, waiting: bare.waiting, draft: bareDraft });
+  check("at a company with nothing on file the note is still drafted, and it waits for the member's tap (nothing sent)", !!bare && bareDraft?.status === "done" && /nothing is sent/.test(bareDraft?.note ?? "") && bare.status === "waiting" && bare.waiting === "send" && gmailSent.length === sent0, bare && { status: bare.status, waiting: bare.waiting, draft: bareDraft });
   const ib = await inboxOf(who);
   // The approval is asked in the bell: a yes/no question carries the run (ask.run); a note to approve says so and opens the outbox.
   check("the approval is asked in the bell", (ib?.items ?? []).some((x) => x.ask?.run === run?.id || /^A note waits for (your tap|you)/.test(x.line ?? "")), ib?.items?.map((x) => x.line));

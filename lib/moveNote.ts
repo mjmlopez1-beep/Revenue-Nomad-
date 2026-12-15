@@ -20,7 +20,7 @@ import { NEUTRAL_VOICE, asSentence, expandContractions, phraseSlot, styleOf, typ
 import { hiredWords, sinceMonth, type BuyerCtx, type Move, type MoveMe } from "./moves";
 import type { IntroAsk } from "./paths/intro";
 import { historyLines, openingLine, sourceNames, type WarmFacts, type WarmTie } from "./warmNote";
-import { hiringManager, roleWords, storyNote, type StoryLine, type Gate, type MemberProof, type Story, type StoryCompany, type StoryFact, type StoryIn, type StoryTie, type Trigger } from "./outreachStory";
+import { hiringManager, roleWords, storyNote, type StoryLine, type Fix, type Gate, type MemberProof, type Rung, type Story, type StoryCompany, type StoryFact, type StoryIn, type StoryTie, type Trigger } from "./outreachStory";
 
 const flat = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 /** "Hired a ..." -> "hired a ...", "A fractional ..." -> "a fractional ...". "I", "SaaS" and "CRO" stay as they are. */
@@ -328,6 +328,9 @@ interface Template {
   gate?: Gate;
   stories?: { story: Story; t: Template }[];
   facts?: StoryFact[];
+  /** The ladder's rung, and the optional ways to make the note more personal (lib/outreachStory.ts). */
+  rung?: Rung;
+  improve?: Fix[];
 }
 
 /** A note the outreach engine wrote (lib/outreachStory.ts): its stories in order, or the gate. */
@@ -348,7 +351,7 @@ function storyTemplate(f: NoteFacts): Template {
     groups: x.groups,
     noSmalltalk: x.lines.some((l) => l.part === "tie" && /^Hope you've been well/.test(l.text)),
   });
-  return { ...asTemplate(r.stories[0]), stories: r.stories.map((x) => ({ story: x, t: asTemplate(x) })), facts: r.facts };
+  return { ...asTemplate(r.stories[0]), stories: r.stories.map((x) => ({ story: x, t: asTemplate(x) })), facts: r.facts, rung: r.rung, improve: r.improve };
 }
 
 /** The engine's input for a note: who it goes to (by name, or the posting's hiring manager by role), and how it asks. */
@@ -503,6 +506,9 @@ export interface NoteDraft {
   variants?: { angle: Story["angle"]; label: string; subject: string; body: string; cites: string[] }[];
   /** The facts on file this draft rests on, with where each is (the sheet lists them). */
   facts?: StoryFact[];
+  /** The outreach ladder's rung (1 richest, 4 plainest), and optional improvements ("Add a past seat"), never a blocker. */
+  rung?: Rung;
+  improve?: Fix[];
 }
 
 const SMALLTALK: Tone = { casual: "Hope you're doing well.", neutral: "Hope you're well.", formal: "I hope you are well." };
@@ -520,7 +526,7 @@ export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null
   if (t.stories?.length) {
     const variants = t.stories.map(({ story, t: tt }) => ({ angle: story.angle, label: story.label, ...renderTemplate(f, tt, v), cites: [...new Set(story.lines.flatMap((l) => l.cites))].filter((x) => x !== "ask") }));
     const used = new Set(variants[0].cites);
-    return { kind: f.kind, subject: variants[0].subject, body: variants[0].body, to: f.to, voiced: !!voice, gate: null, variants, facts: (t.facts ?? []).filter((x) => used.has(x.id)) };
+    return { kind: f.kind, subject: variants[0].subject, body: variants[0].body, to: f.to, voiced: !!voice, gate: null, variants, facts: (t.facts ?? []).filter((x) => used.has(x.id)), rung: t.rung, improve: t.improve ?? [] };
   }
   return { kind: f.kind, ...renderTemplate(f, t, v), to: f.to, voiced: !!voice };
 }

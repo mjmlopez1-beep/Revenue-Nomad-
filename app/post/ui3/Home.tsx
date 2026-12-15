@@ -10,11 +10,11 @@ import { PageShell } from "./frames";
  * count of real things. The one-time trial and Pro cards and Getting started stay, as on Home today.
  */
 import { greetingAt, localHour } from "@/lib/localDay";
-import { memberToday } from "../pipeline/model";
+import { lateFirst, memberToday, nextOf } from "../pipeline/model";
 import { useEffect, useMemo, useState } from "react";
 import { hiringLine, hiringOf, hiringScoped } from "@/lib/countRules";
 import { buildMove, type MovesWire } from "@/lib/moves";
-import { DealMoves, FirstMove, Firsts, FreeToday, leadMove, useDealMoves } from "./HomeMoves";
+import { DealMoves, FirstMove, Firsts, FreeToday, LateMoves, leadMove, useDealMoves } from "./HomeMoves";
 import { FEATURE_NAME, heldWords } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
@@ -179,9 +179,12 @@ export function Ui3Home() {
   }, [built, lead, me]);
   // Due on the member's own calendar day (pipeline/model.ts memberToday), the day the Pipeline page's cards read too.
   const localToday = memberToday();
-  const dueAll = (pipe?.due ?? []).filter((d) => !dealCos.has(d.company) && (!d.due || d.due <= localToday));
+  // Late moves on open deals rank above the day's first move (audit d1): the most days late first, then the biggest deal.
+  const late = pipe ? lateFirst(pipe.entries, localToday).filter((r) => !dealCos.has(r.company) && nextOf(r, localToday).late > 0) : [];
+  const lateIds = new Set(late.map((r) => r.id));
+  const dueAll = (pipe?.due ?? []).filter((d) => !dealCos.has(d.company) && !lateIds.has(d.id) && (!d.due || d.due <= localToday));
   const due = dueAll.slice(0, Math.max(0, 4 - moves.length));
-  const todoN = moves.length + dueAll.length;
+  const todoN = moves.length + dueAll.length + late.length;
 
   /* the practice at a glance */
   // The board's own stage names (lib/pipeline STAGE_WORDS), in its order: never a bucket the board doesn't have.
@@ -224,6 +227,8 @@ export function Ui3Home() {
         <InviteJoins />
         {/* The next moves on open deals: a proposal opened, signed, or stalled (lib/dealMoves.ts). */}
         <DealMoves moves={deals} pipe={pipe} />
+        {/* Late next moves on deals: above any new first move (audit d1), most days late first. */}
+        <LateMoves late={late} today={localToday} />
 
         {/* Home leads with the single best company for this member, its note drafted, one clear next tap (owner audit
             2026-12-11: the best move at the top, its button the page's one lime). While step 1 is next, the journey holds it. */}

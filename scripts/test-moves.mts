@@ -827,8 +827,8 @@ async function main() {
   const qDraft = M.draftNote(M.noteFacts(qMove, appFew.wire.list[0].row, appFew.me, BASE)!, null);
   check("someone only the member's Claude saved is not Google-sourced", qMove.id === P.salt && qMove.way.kind === "know" && qMove.way.person.name === "Quentin Vale" && qMove.way.person.google === false, qMove.way);
   check("so todays_moves names them, with their title and the relationship", qWay.name === "Quentin Vale" && qWay.title === "Chief Revenue Officer" && qWay.relationship === M.knowLine((qMove.way as { person: import("../lib/moves").KnowPerson }).person) && /14 emails/.test(String(qWay.relationship)) && q.your_move === "Message Quentin" && q.your_move === qMove.title && q.how === qMove.line, qWay);
-  // Finn has no case or seat that fits Saltmarsh yet, so the app drafts nothing and says what is missing: the connector says the same.
-  check("and its note is the app's own (here, the gate: no proof on file yet), to them by name", qNote.to === "Quentin Vale" && !!qDraft.gate && !("merlin_draft" in qNote) && (qNote as unknown as { not_enough: { title: string; fixes: string[] } }).not_enough.title === qDraft.gate.title && (qNote as unknown as { not_enough: { fixes: string[] } }).not_enough.fixes.includes("Add a case study like this one") && typeof qNote.facts.last_met === "string", qNote);
+  // Finn has no case or seat that fits Saltmarsh yet: the app still drafts, from the plainer facts (the ladder), and the connector says the same.
+  check("and its note is the app's own (here, a plainer rung: no proof on file yet), to them by name", qNote.to === "Quentin Vale" && !qDraft.gate && (qDraft.rung ?? 0) > 1 && qNote.merlin_draft?.body === qDraft.body && !("not_enough" in qNote) && typeof qNote.facts.last_met === "string", qNote);
   check("still with no address", !/@/.test(JSON.stringify(tmFew)));
   check("no address leaves Merlin through it, and no rate", !/@/.test(JSON.stringify(tm)) && !RATE.test(JSON.stringify(tm.moves.map((m) => [m.note, m.why_now, m.how]))), JSON.stringify(tm).match(/\S+@\S+/)?.[0]);
   check("it tells Claude the member sends, and to use only these facts", /member sends each note themselves/.test(tm.how_to_use) && /never add/.test(tm.how_to_use) && same(tm.voice, VOICES.casual));
@@ -980,7 +980,7 @@ async function main() {
   const noRole = prove(M.noteFacts(M.personNoteMove({ ...ftIn, role: null })!.m, M.personNoteMove({ ...ftIn, role: null })!.row, ftMe as never, BASE)!);
   check("no open role: a first touch that names no role, and never \"came up for me\"", noRole.kind === "firstTouch" && !/hiring|role open/.test(M.draftNote(noRole, null).body) && !/came up for me/.test(M.draftNote(noRole, null).body), M.draftNote(noRole, null).body);
   const noRoleBare = M.noteFacts(M.personNoteMove({ ...ftIn, role: null })!.m, M.personNoteMove({ ...ftIn, role: null })!.row, ftMe as never, BASE)!;
-  check("with nothing true to say now, no note: the gate", !!M.draftNote(noRoleBare, null).gate && !M.draftNote(noRoleBare, null).body);
+  check("with nothing to lead with, still a short note: never refused", !M.draftNote(noRoleBare, null).gate && !!M.draftNote(noRoleBare, null).body && (M.draftNote(noRoleBare, null).rung ?? 0) > 1, M.draftNote(noRoleBare, null));
   const ask1 = prove(M.noteFacts(M.personNoteMove({ ...ftIn, intro: true })!.m, ft.row, ftMe as never, BASE)!);
   check("Request an intro to someone not met: a first touch that asks to be pointed to who owns it", ask1.kind === "firstTouch" && /introducing me to whoever leads Sales at Driftwood\?/.test(M.draftNote(ask1, null).body) && !/little while/.test(M.draftNote(ask1, null).body));
   const buyer = M.personNoteMove({ company: { id: "c_drift", name: "Driftwood" }, known: null, record: { id: "p1", engagementId: null, name: "Logan Price", title: "CEO", rel: "Decision maker" }, email: "logan@driftwood.example", role: null })!;

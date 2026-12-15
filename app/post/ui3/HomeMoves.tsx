@@ -22,8 +22,10 @@ import type { Me } from "@/lib/tableTypes";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { moveSent, type Move, type MoveWire, type MovesWire } from "@/lib/moves";
 import { noteFacts } from "@/lib/moveNote";
-import { dealMoves, type DealMove } from "@/lib/dealMoves";
-import type { PipelineView } from "@/lib/pipeline";
+import { LATE_MOVES_MAX, dealMoves, type DealMove } from "@/lib/dealMoves";
+import type { PipelineRec, PipelineView } from "@/lib/pipeline";
+import { nextOf } from "../pipeline/model";
+import { setDealFocus } from "./dealFocus";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
 import { loadPipeline, pipelineAct } from "../pipelineStore";
@@ -39,7 +41,7 @@ import type { CoInfo } from "../model";
 import { Ic } from "./icons";
 import { CoLogo } from "./parts";
 import { coFacts, coTitle } from "./model";
-import { emptyAction, findEmailWords, leadMove, noteReach, trialCapped } from "./homeMovesModel";
+import { emptyAction, findEmailWords, leadMove, noteReach, noteState, trialCapped } from "./homeMovesModel";
 import { useRecipientEmail } from "../recipient";
 import { firstOf } from "@/lib/partners";
 import { cappedCount } from "@/lib/priceWords";
@@ -88,6 +90,8 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   // Can the drafted note go to someone (QA audit FUNC-1)? The address on the record, else one the member's own files have for them.
   const nf = useMemo(() => (lead ? noteFacts(lead.m, lead.w.row, me) : null), [lead, me]);
+  // "Your note is drafted" only when the drafter returns a body for this company and person (audit a2, b2).
+  const ns = useMemo(() => noteState(nf, me), [nf, me]);
   const own = useRecipientEmail({
     given: nf?.to?.email ?? null,
     companyId: lead && !lead.m.hidden && nf?.to && !nf.to.email ? lead.m.id : null,
@@ -151,9 +155,9 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
   const { m, w, i } = lead;
   const name = m.name ?? coTitle(i);
   const facts = i.c.hidden ? coFacts(i) : m.facts;
-  const drafts = !!nf;
+  const drafts = ns.drafted;
   // The note has nowhere to go yet: the button is the honest next step ("Find Karen's email"), never "Review your note".
-  const reach = noteReach(nf, m, own?.email ?? null);
+  const reach = drafts ? noteReach(nf, m, own?.email ?? null) : null;
   const noEmail = reach === "locked" || reach === "none" ? findEmailWords(firstOf(nf?.to?.name ?? ""), reach) : null;
   const opensFree = m.hidden && rowOpensFree(me);
   // The trial's 40 opens are used today: leadMove put a move that needs no open first where one exists; else this one says the cap.
@@ -201,6 +205,12 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
     <button type="button" className="m-btn m-btn-primary" data-review-note onClick={() => ((used.current = false), setNote(true))}>
       <Ic n="send" />
       Review your note
+    </button>
+  ) : ns.fix && !m.hidden ? (
+    // No note yet: the gate's one fix, never "Review your note".
+    <button type="button" className="m-btn m-btn-primary" data-note-fix={ns.fix.key} onClick={() => c.openCompany(m.id)}>
+      {ns.fix.label}
+      <Ic n="arrow" />
     </button>
   ) : m.hidden && capped ? (
     // The trial's 40 opens are used today: no "Open it free" the server would refuse (messaging audit, item 1).
@@ -362,6 +372,46 @@ export function DealMoves({ moves, pipe }: { moves: DealMove[]; pipe: PipelineVi
         })}
       </ul>
       {open && rec ? <FollowUpSheet f={pipe.due.find((x) => x.id === rec.id) ?? null} rec={{ ...rec, stage: "proposal" }} paper={rec.paper?.kind ?? "proposal"} me={c.me} onClose={() => setOpen(null)} /> : null}
+    </section>
+  );
+}
+
+/* ---------- late moves on deals ---------- */
+
+/**
+ * The next moves on open deals that are late (audit d1): above the day's first move, the most days late first, then the
+ * deal worth the most (app/post/pipeline/model.ts lateFirst, Pipeline's own order). Each opens the deal on Pipeline.
+ */
+export function LateMoves({ late, today }: { late: readonly PipelineRec[]; today: string }) {
+  const c = useApp();
+  if (!late.length) return null;
+  const shown = late.slice(0, LATE_MOVES_MAX);
+  return (
+    <section className="m-panel m-tabbed h-deals h-late" aria-labelledby="h-late" data-late-moves>
+      <p className="m-eyebrow tab">Late</p>
+      <h2 className="m-h3" id="h-late">
+        {late.length === 1 ? "1 next move on a deal is late." : `${late.length} next moves on your deals are late.`}
+      </h2>
+      <ul className="moves">
+        {shown.map((r) => {
+          const n = nextOf(r, today);
+          const i = c.byId.get(r.company);
+          return (
+            <li key={r.id} data-late={n.late}>
+              {i ? <CoLogo i={i} s={40} /> : <span className="hd-ic"><Ic n="send" /></span>}
+              <div>
+                <b>{n.title}</b>
+                <small>
+                  {r.name ?? "This company"} · {n.due}
+                </small>
+              </div>
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => (setDealFocus(r.id), c.openPage("pipeline"))}>
+                Open the deal
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

@@ -97,17 +97,22 @@ A real warm path leads the note: "Sam Ortiz suggested I reach out" only once an 
 Every sentence carries the ids of the facts it rests on (`StoryLine.cites`). The suite builds drafts from a fact
 list and checks each sentence cites one.
 
-## The relevance gate
+## The ladder: never refuse (owner, Dec 15, 2026)
 
-A note needs at least one real trigger and at least one real proof point. Without either, Merlin does not draft a
-weak note. The sheet says "Not enough to make this relevant yet", names what is missing, and offers one-tap fixes:
+Every member gets a first note. Merlin works down from the richest data to the plainest, each rung a little less
+personal (`Story.rung`), and never refuses:
 
-- Add a case study like this one (Evidence Bank)
-- Find who decides here (no recipient on file)
-- Find a warm path (Warm Paths)
-- Follow and wait for a signal (follow the company)
+1. A matching case study, or past seats at a similar company (same industry or size).
+2. Any past seat in the member's function ("I've held 2 fractional Sales seats before."), with no industry or size claimed.
+3. The member's role and the hiring signal at the company alone (the trigger, the bridge and the ask).
+4. The plainest facts on file: the company and the member's function, for a short note.
 
-At a locked company nothing is drafted, and its name never appears: the sheet explains the unlock instead.
+Below rung 1 the sheet offers "Add a past seat" under the note, as an optional improvement, never a blocker. No fix
+ever points at a page that is not out yet (the Evidence Bank is Coming soon in production). With no recipient on file
+the note opens "Hi there,".
+
+At a locked company nothing is drafted, and its name never appears: the sheet explains the unlock instead. That is the
+one gate left.
 
 ## The recipient
 

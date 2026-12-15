@@ -133,7 +133,9 @@
   color: var(--ember-ink);
 }
 /* The member's own version of the note to this person, kept for every page (lib/personDrafts.ts). */
-.mn-kept {
+/* The optional improvement under a note drafted without matching proof (lib/outreachStory.ts ladder): never a blocker. */
+.mn-kept,
+.mn-improve {
   margin: 0;
   font-size: var(--m-fs-14);
   line-height: 20px;

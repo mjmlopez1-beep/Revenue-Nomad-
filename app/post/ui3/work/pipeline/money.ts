@@ -2,12 +2,13 @@
  * Pipeline's money summary (the new design, RN_UI3), from the member's own deals only: the values
  * they typed a month, or a Won deal's terms (a Won deal without terms counts the value typed, as the
  * server's dealMonthly does). Proposals out is a part of the open pipeline, never added to it. No
- * probabilities, no guesses: a deal with no value counts as none.
+ * probabilities, no guesses: a deal with no value counts as none. Won counts only engagements still
+ * going (the server's wonActive, PipelineRec.ended): an ended one counts nothing (owner, Dec 15, 2026).
  * Pure: the page and scripts/test-ui3-work.mts read it.
  */
 import type { PipelineRec } from "@/lib/pipeline";
 
-type Deal = Pick<PipelineRec, "stage" | "won" | "monthly"> & { value?: number | null };
+type Deal = Pick<PipelineRec, "stage" | "won" | "monthly"> & { value?: number | null; ended?: boolean };
 /** The open stages, Target to Proposal. */
 export const OPEN_STAGES = ["reach", "sent", "replied", "meeting", "proposal"] as const;
 /** What a deal counts a month: a Won deal's terms, else the value typed (the server's dealMonthly, in PipelineRec.monthly). */
@@ -22,7 +23,7 @@ const priced = (r: Deal) => !!r.won || (r.value !== undefined ? r.value !== null
 export function moneyOf(deals: readonly Deal[]) {
   const open = deals.filter((r) => (OPEN_STAGES as readonly string[]).includes(r.stage));
   const props = open.filter((r) => r.stage === "proposal");
-  const won = deals.filter((r) => r.stage === "won");
+  const won = deals.filter((r) => r.stage === "won" && !r.ended);
   const sum = (xs: readonly Deal[]) => xs.filter(priced).reduce((s, r) => s + monthly(r), 0);
   // Won deals without terms: the page asks for them (the value typed counts meanwhile; none typed counts nothing).
   return {

@@ -5,7 +5,8 @@
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
-import { noteFacts, type NoteFacts } from "@/lib/moveNote";
+import { draftNote, noteFacts, type NoteFacts } from "@/lib/moveNote";
+import type { Fix } from "@/lib/outreachStory";
 import { TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { planKind, proOpensUsed } from "../display";
 
@@ -21,6 +22,18 @@ export const trialCapped = (me: Partial<Pick<Me, "plan" | "openAll" | "proOpens"
 type WithRec = { i?: { c: { engagements?: readonly { yours?: boolean }[] } } };
 
 /**
+ * What Home may say about a move's note (audit a2, b2): "drafted" only when the drafter (lib/moveNote.ts draftNote, the
+ * same one the note's sheet uses) returns a body for that company and person. When it returns a gate instead (a locked
+ * company), the gate's one fix. Nothing to draft from: neither.
+ */
+export function noteState(f: NoteFacts | null, me: Pick<Me, "voice">): { drafted: boolean; fix: Fix | null } {
+  if (!f) return { drafted: false, fix: null };
+  const d = draftNote(f, me.voice ?? null);
+  if (d.gate) return { drafted: false, fix: d.gate.fixes[0] ?? null };
+  return { drafted: !!d.body.trim(), fix: null };
+}
+
+/**
  * The move Home leads with: the best one Merlin can draft a note for, else the best one (today's moves are best first).
  * Never the member's own client, a company where they hold or held a seat (features audit F14). At the trial's daily
  * cap, a move that needs no open leads; with none, the first move still shows and says the cap (trialCapLine).
@@ -29,7 +42,11 @@ export function leadMove<T extends { m: Move; w: { row: RadarRow } } & WithRec>(
   const theirs = list.filter((x) => !(x.i?.c.engagements ?? []).some((e) => e.yours));
   // A note that can go leads (QA audit FUNC-1: the best move opened a note with no email on file): one whose person has an
   // address on file, or that needs none (a message on Merlin, a reply to a posting). Then any note Merlin can draft, then the best.
-  const best = (xs: readonly T[]) => xs.find((x) => noteReach(noteFacts(x.m, x.w.row, me), x.m) === "ready") ?? xs.find((x) => !!noteFacts(x.m, x.w.row, me)) ?? xs[0] ?? null;
+  const drafted = (x: T) => {
+    const f = noteFacts(x.m, x.w.row, me);
+    return noteState(f, me).drafted ? f : null;
+  };
+  const best = (xs: readonly T[]) => xs.find((x) => noteReach(drafted(x), x.m) === "ready") ?? xs.find((x) => !!drafted(x)) ?? xs[0] ?? null;
   if (trialCapped(me)) return best(theirs.filter((x) => !x.m.hidden)) ?? best(theirs);
   return best(theirs);
 }

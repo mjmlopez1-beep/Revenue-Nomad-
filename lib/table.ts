@@ -6609,7 +6609,9 @@ export async function moveState(token: string | null, nowMs = Date.now()): Promi
   // A company in their pipeline (lib/pipeline.ts pipelineHidden) lives there, not in today's moves.
   // The member's own clients (a seat of theirs there, past, present or waiting to be confirmed) are never a move either:
   // "the seat may be open again" about their own seat reads as Merlin not knowing them (features audit F14).
-  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id)]);
+  // A lead the member passed to a peer is the peer's now (unless the peer declined it): never a move of the member's (audit d1).
+  const passed = (s.peers?.passes ?? []).filter((q) => q.by === me.id && q.status !== "declined").map((q) => q.companyId);
+  const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
   return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs) };
 }
 

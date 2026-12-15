@@ -333,7 +333,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       draft: null,
       email: gmail ? "Their email is on file for the member. Once there is a note, the Gmail link opens it as a draft." : emailWords,
       not_enough: { title: d.gate.title, missing: d.gate.missing, fixes: d.gate.fixes.map((x) => x.label) },
-      how_to_use: "There is no note yet: Merlin only drafts a note with a real reason to write now and real proof from the member's own work. Tell the member what is missing and offer the fixes as they are. Never write the note anyway, and never add a reason, a number or a result that isn't on file.",
+      how_to_use: "There is no note yet: this company is locked, and a note names it. Tell the member what is missing and offer the fix as it is. Never write the note anyway, and never add a reason, a number or a result that isn't on file.",
     };
   return {
     company_id: i.c.id,

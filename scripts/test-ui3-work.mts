@@ -234,10 +234,10 @@ async function main() {
   check("a live run spends at most its quote, under the limit", !!r1 && r1.spent <= 2 && r1.spent <= r1.quote, r1);
   const sendStep = r1?.nodes.find((x) => x.node === "s_send");
   check("the approval never sends: with sending off, the note is a draft in Messages and nothing went out", sendStep?.status === "skipped" && /nothing was sent/i.test(sendStep.note), sendStep);
-  // The outreach engine (lib/outreachStory.ts) drafts only with a true trigger and the member's own proof on file. Casey has
-  // no case or seat yet, so the live run drafts nothing, the step says what is missing, and no message claims a draft.
+  // The outreach engine (lib/outreachStory.ts) never refuses (owner, Dec 15, 2026). Casey has no case or seat yet, so the live
+  // run drafts from a plainer rung of the ladder: a draft in Messages, and nothing is sent.
   const draftStep = r1?.nodes.find((x) => x.node === "s_draft");
-  check("…with nothing true to rest a note on, no draft: the step says what is missing, and nothing claims a draft", draftStep?.status === "skipped" && /Not enough to make this relevant yet/.test(draftStep.note) && !((await t.loadState()).inbox?.mem_c ?? []).some((b) => /drafted waits in Messages/.test(b.line)), [draftStep, (await t.loadState()).inbox?.mem_c]);
+  check("…with no proof on file, still a draft: the step says it waits in Messages and nothing is sent", draftStep?.status === "done" && /A note is drafted in Messages/.test(draftStep.note ?? "") && /nothing is sent/.test(draftStep.note ?? ""), [draftStep, (await t.loadState()).inbox?.mem_c]);
   const spentSoFar = (await runs()).reduce((s, r) => s + r.spent, 0);
   await W.runEvents([evOf("seat:u2", "c_halcyon")]);
   await settle();

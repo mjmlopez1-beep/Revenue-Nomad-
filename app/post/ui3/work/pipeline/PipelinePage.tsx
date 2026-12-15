@@ -32,7 +32,7 @@ import { useApp } from "../../../shell/pages";
 import { unlockFreeWords } from "../../../display";
 import { loadPipeline, pipelineAct, usePipeline } from "../../../pipelineStore";
 import { usePlans } from "../../../network/useWays";
-import { COL_NONE, FILTERS, proposalsSoon, SORTS, colOf, dropStage, dueCounts, dueSummaryWords, memberToday, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
+import { COL_NONE, FILTERS, proposalsSoon, SORTS, colOf, dropStage, dueCounts, dueSummaryWords, lateFirst, memberToday, nextOf, passes, sortDeals, toWords, wayLine, wayOf, closedWords, type ColKey, type FilterKey, type RouteHint, type SortKey } from "../../../pipeline/model";
 import { DealDrawer } from "../../../pipeline/DealDrawer";
 import { AddDeal, AddFromList } from "../../../pipeline/AddDeal";
 import { Band, Chips, CoMark, Failed, MatchCount, More, NoMatch, Skel, St, Tabs, WorkMain, money, type MenuItem, type Tone } from "../parts";
@@ -183,7 +183,8 @@ export function Ui3Pipeline() {
   const m = moneyOf(deals);
   const openHead = moneyHead(m.open, m.openN, m.openNoValue);
   const propsHead = moneyHead(m.props, m.propsN, m.propsNoValue);
-  const hot = deals.filter((r) => (OPEN as readonly string[]).includes(r.stage) && nextOf(r, today).hot);
+  // The most days late first, then the deal worth the most (audit d8): the strip shows the three that need the member most.
+  const hot = lateFirst(deals.filter((r) => (OPEN as readonly string[]).includes(r.stage)), today);
   const nFilter = (k: FilterKey) => deals.filter((r) => passes(k, r, today, routes.get(r.company))).length;
   const openCount = deals.filter((r) => (OPEN as readonly string[]).includes(r.stage)).length;
   // Counted from the cards' own words (dueCounts): "due today" only of a card that says "Due today", "late" of one that says late.
@@ -271,7 +272,8 @@ export function Ui3Pipeline() {
     onDrop: onDrop(k),
   });
   // A Won deal counts its terms, else the value typed (PipelineRec.monthly, the server's dealMonthly), as the summary does.
-  const colTot = (k: ColKey) => shown.filter((r) => colOf(r.stage) === k).reduce((s, r) => s + r.monthly, 0);
+  // An ended engagement counts nothing in a total (money.ts): only the ones still going.
+  const colTot = (k: ColKey) => shown.filter((r) => colOf(r.stage) === k && !r.ended).reduce((s, r) => s + r.monthly, 0);
 
   const wonCards = shown.filter((r) => r.stage === "won");
   const lostCards = shown.filter((r) => colOf(r.stage) === "closed");

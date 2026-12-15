@@ -14,6 +14,8 @@ import { FOLLOW_UP_BUSINESS_DAYS, dayOf, isOpen, shortDay, type PipelineRec } fr
 
 /** Home shows at most this many. */
 export const DEAL_MOVES_MAX = 3;
+/** Home's late card shows at most this many late next moves on deals; the rest are on Pipeline (audit d1). */
+export const LATE_MOVES_MAX = 3;
 /** A paper out this many business days with nothing back is stalled (the pipeline's own follow-up rhythm). */
 export const STALL_BUSINESS_DAYS = FOLLOW_UP_BUSINESS_DAYS;
 /** An open counts as fresh ("Follow up today?") for this many business days. */
