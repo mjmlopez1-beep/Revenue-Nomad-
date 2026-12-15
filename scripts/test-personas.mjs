@@ -490,7 +490,7 @@ async function personaFree(r, device) {
   else if (/No company fits/.test(firstMove) && ranged > 0) r.promise(`Home says no company fits while Crystal Ball lists ${ranged}`, firstMove);
   else r.step(`Home leads with a first move: "${firstMove.slice(0, 160)}"`);
   // Find a target company and open it (the trial opens it in full, free).
-  await r.nav(device === "iphone" ? "Targets" : "Companies", "/?p=table");
+  await r.nav("Companies", "/?p=table");
   await r.look("Companies");
   await r.shot("target companies");
   const openFree = p.getByRole("button", { name: /^Open .+ free$/ });
@@ -549,7 +549,7 @@ async function personaFree(r, device) {
   else if (!fbar.includes(`${credNow} credit`)) free.promise("Free's banner doesn't show the member's own credits", { fbar, credNow });
   else free.step(`Free's banner: "${fbar.slice(0, 180)}"`);
   const before = await creditsOf(free.token);
-  await free.nav(device === "iphone" ? "Targets" : "Companies", "/?p=table");
+  await free.nav("Companies", "/?p=table");
   // A locked company outside the ideal client opens through its confirm; one that fits it offers the pair on Free
   // (LockedPair.tsx: Open for 2 credits or Pro, the balance and the undo said before the spend). Since the data audit
   // (2026-12-12) Opportunities lists only companies that fit, so the pair is the usual way here; either must say the cost.
