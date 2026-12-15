@@ -267,11 +267,24 @@
   text-wrap: balance;
   animation: ks-rise 0.4s ease-out 0.55s both;
 }
+/* The overlay's one button: lime on the dark card, the shelf's own accent (not a credit, so never btn-volt). */
 .ks-pop-btn {
+  border: 0;
+  background: #c9f24d;
+  color: #0b2a21;
+  font-weight: 700;
   min-width: 160px;
   min-height: 44px;
   margin-top: 12px;
   animation: ks-rise 0.4s ease-out 0.65s both;
+}
+.ks-pop-btn:hover,
+.ks-pop-btn:active {
+  background: #d8f77a;
+}
+.ks-pop-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 @keyframes ks-fade {
   from {

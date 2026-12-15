@@ -69,7 +69,7 @@ export function KeepsakeOverlay() {
         <p id="ks-pop-line" className="ks-pop-line">
           {words.line}
         </p>
-        <button ref={btn} type="button" className="btn btn-primary ks-pop-btn" onClick={close}>
+        <button ref={btn} type="button" className="btn ks-pop-btn" onClick={close}>
           {left > 0 ? "Nice, next one" : "Nice"}
         </button>
       </div>
