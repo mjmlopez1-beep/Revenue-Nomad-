@@ -28,6 +28,8 @@ import { coLine, coName, plural, routeTypeWord } from "./model";
 import { oppTitle } from "./Home";
 import { PassButton } from "../PeerSheets";
 import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
+import { CoLink } from "../CoLink";
+import { openSeatView } from "../seatsPage/seatEdit";
 
 const TRAIT: Record<LikeTrait, { l: string; ic: IconName }> = {
   industry: { l: "Industry", ic: "building" },
@@ -142,7 +144,8 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                   <Ic n="flag" />
                   Former client
                 </p>
-                <div className="fc-top">
+                {/* The former client is one tap to its page (CoLink), and the member's seat there one tap to its editor. */}
+                <CoLink id={seed.c.id} className="fc-top" label={`Open ${seed.c.name}`}>
                   <CoLogo i={seed} s={52} />
                   <div>
                     <h2 className="m-h2" style={{ color: "#fff" }}>
@@ -150,15 +153,18 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                     </h2>
                     <p className="m-small">{coLine(seed)}</p>
                   </div>
-                </div>
-                {seatLine && (
-                  <p className="fc-case">
+                </CoLink>
+                {seatLine && seat && (
+                  <div className="fc-case">
                     <Ic n="check2" />
                     <span>
                       <b>Your seat</b>
                       <small>{seatLine}</small>
                     </span>
-                  </p>
+                    <button type="button" className="m-btn m-btn-secondary m-btn-sm fc-edit" data-edit-seat={seat.id} onClick={() => openSeatView(c.openSeats, seat.id)}>
+                      Edit seat
+                    </button>
+                  </div>
                 )}
                 <Art name="harbor" className="fc-art" />
               </section>
@@ -241,12 +247,16 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                       const warm = isWarm(tr?.warm);
                       return (
                         <li key={i.c.id} className="ot-li">
-                          <button type="button" className="ot-row" onClick={() => (setFeat(i.c.id), window.scrollTo?.({ top: 0 }), document.getElementById("tp-page")?.scrollTo({ top: 0, behavior: "smooth" }))}>
-                            <CoLogo i={i} s={40} />
-                            <span className="ot-n">
-                              <b>{coName(i)}</b>
-                              <small>{coLine(i)}</small>
-                            </span>
+                          <div className="ot-row">
+                            {/* The logo and name open the company's page (CoLink); the traits beside them compare it up top. */}
+                            <CoLink id={i.c.id} className="ot-co" label={i.c.hidden ? "Open this company" : `Open ${coName(i)}`}>
+                              <CoLogo i={i} s={40} />
+                              <span className="ot-n">
+                                <b>{coName(i)}</b>
+                                <small>{coLine(i)}</small>
+                              </span>
+                            </CoLink>
+                            <button type="button" className="ot-cmp" aria-label={`Compare ${coName(i)} trait by trait`} onClick={() => (setFeat(i.c.id), window.scrollTo?.({ top: 0 }), document.getElementById("tp-page")?.scrollTo({ top: 0, behavior: "smooth" }))}>
                             <span className="ot-t">
                               <Traits n={r.shared.length} of={of} />
                               <small>
@@ -272,7 +282,8 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                                 </Chip>
                               )}
                             </span>
-                          </button>
+                            </button>
+                          </div>
                           <div className="m-rowact">
                             {/* The one action set, in its one order (coActs.ts). */}
                             {tr?.inPipe ? (
@@ -349,7 +360,7 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t }: { r: LikeRow;
         </Chip>
       </div>
       <div className="tm-top">
-        <button type="button" className="m-co" onClick={() => c.openCompany(i.c.id)}>
+        <CoLink id={i.c.id} className="m-co" label={i.c.hidden ? "Open this company" : `Open ${coName(i)}`}>
           <CoLogo i={i} s={56} />
           <div>
             <span className="m-name tm-name">
@@ -357,7 +368,7 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t }: { r: LikeRow;
             </span>
             <small>{coLine(i)}</small>
           </div>
-        </button>
+        </CoLink>
         <div className="tm-fit">
           <FitRing lg am fit={{ n: same, of, band, what: "traits", traits: LIKE_TRAITS.filter((k) => !off.has(k) && likeParts(profileOf([seed])).traits.includes(k)).map((k) => ({ label: TRAIT[k].l, on: r.shared.includes(k), value: valOf(i, k) })) }} />
           <div>
@@ -398,22 +409,22 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t }: { r: LikeRow;
                 <tr>
                   <th>Trait</th>
                   <th>
-                    <span className="th-co">
+                    <CoLink id={seed.c.id} className="th-co" label={`Open ${seed.c.name}`}>
                       <CoLogo i={seed} s={22} />
                       <span>
                         <b>{seed.c.name}</b>
                         <small>Your former client</small>
                       </span>
-                    </span>
+                    </CoLink>
                   </th>
                   <th>
-                    <span className="th-co">
+                    <CoLink id={i.c.id} className="th-co" label={i.c.hidden ? "Open this company" : `Open ${coName(i)}`}>
                       <CoLogo i={i} s={22} />
                       <span>
                         <b>{coName(i)}</b>
                         <small>Lookalike</small>
                       </span>
-                    </span>
+                    </CoLink>
                   </th>
                   <th />
                 </tr>

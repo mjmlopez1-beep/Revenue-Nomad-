@@ -44,6 +44,7 @@ import "../../../workbench/workbench.css";
 import "../../../pipeline/board.css";
 import "./pipeline.css";
 import { SendRetry } from "../../../send/SendRetry";
+import { CoLink } from "../../../CoLink";
 
 const WonSheet = dynamic(() => import("../../../WonSheet").then((m) => m.WonSheet), { ssr: false });
 
@@ -228,6 +229,7 @@ export function Ui3Pipeline() {
             {n.due && !closed && <small>{n.due}</small>}
           </span>
         </div>
+        {/* The whole card is one tap to its deal (which links the company), and a handle to drag: no second link inside it. */}
         <div className="pl-cohead">
           <CoMark i={i ?? null} name={r.name ?? "Locked company"} s={20} />
           <b className="pl-coname" title={r.name ?? undefined}>
@@ -404,10 +406,14 @@ export function Ui3Pipeline() {
                 />
               </span>
               <div className="m-co" role="cell">
-                <CoMark i={c.byId.get(r.company) ?? null} name={r.name ?? "Locked company"} s={36} />
+                <CoLink id={r.company} className="pl-co-link" label={r.name ? `Open ${r.name}` : "Open this company"}>
+                  <CoMark i={c.byId.get(r.company) ?? null} name={r.name ?? "Locked company"} s={36} />
+                </CoLink>
                 <div style={{ minWidth: 0 }}>
                   <div className="m-name">
-                    <span title={r.name ?? undefined}>{r.name ?? "Locked company"}</span>
+                    <CoLink id={r.company}>
+                      <span title={r.name ?? undefined}>{r.name ?? "Locked company"}</span>
+                    </CoLink>
                   </div>
                   <small>{[r.pitch, r.monthly ? `${money(r.monthly)}/mo` : null].filter(Boolean).join(" · ") || "No value yet"}</small>
                 </div>
@@ -669,7 +675,9 @@ function IntroRow({ x }: { x: IntroRec }) {
   return (
     <li>
       <div className="w-row" style={{ minWidth: 0 }}>
-        <CoMark i={x.company ? c.byId.get(x.company) ?? null : null} name={x.name ?? "?"} s={36} />
+        <CoLink id={x.company} label={x.name ? `Open ${x.name}` : "Open this company"}>
+          <CoMark i={x.company ? c.byId.get(x.company) ?? null : null} name={x.name ?? "?"} s={36} />
+        </CoLink>
         <div style={{ minWidth: 0 }}>
           <b style={{ fontSize: 16 }}>{x.side === "asked" ? `You asked ${x.who} for an intro at ${where}` : `${x.who} asked you for an intro at ${where}`}</b>
           <div className="m-small">

@@ -7,6 +7,7 @@
  * proposal or contract and what happened to it, the way in, private notes and the log, then Mark
  * won, Lost and Refer it to a fractional. The Example drawer says what an example is and takes the examples away.
  */
+import { CoLink } from "../CoLink";
 import { setCompanyIntent } from "../ui3/companyIntent";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -99,7 +100,9 @@ export function DealDrawer({
   return (
     <aside className="pl2-drawer" aria-label={lock ? "Locked company" : `The deal with ${label}`}>
       <div className="pl2-dr-head">
-        <CompanyLogo name={r.name ?? ""} domain={r.name ? i?.c.iconDomain ?? i?.domain ?? null : null} hidden={lock} seed={r.company} />
+        <CoLink id={r.company} label={lock ? "Open this company" : `Open ${label}`}>
+          <CompanyLogo name={r.name ?? ""} domain={r.name ? i?.c.iconDomain ?? i?.domain ?? null : null} hidden={lock} seed={r.company} />
+        </CoLink>
         <span className="pl2-dr-t">
           {lock ? (
             <strong>

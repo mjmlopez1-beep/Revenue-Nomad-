@@ -45,6 +45,7 @@ import { InviteJoins } from "../HomePeers";
 import { GrowTile } from "./GrowTile";
 import { Num } from "../../ui/Num";
 import { fullCount } from "@/lib/compactCount";
+import { CoLink } from "../CoLink";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
@@ -421,7 +422,9 @@ export function Ui3Home() {
                 <ul className="moves">
                   {(firstInStep ? [] : moves).map((m) => (
                     <li key={m.id}>
-                      <CoLogo i={m.i} s={40} />
+                      <CoLink id={m.id} label={m.i.c.hidden ? "Open this company" : `Open ${m.i.c.name}`}>
+                        <CoLogo i={m.i} s={40} />
+                      </CoLink>
                       <div>
                         <b>{m.title}</b>
                         <small>{m.line}</small>
@@ -442,7 +445,13 @@ export function Ui3Home() {
                     const i = c.byId.get(d.company);
                     return (
                       <li key={d.id}>
-                        {i ? <CoLogo i={i} s={40} /> : <span />}
+                        {i ? (
+                          <CoLink id={i.c.id} label={i.c.hidden ? "Open this company" : `Open ${i.c.name}`}>
+                            <CoLogo i={i} s={40} />
+                          </CoLink>
+                        ) : (
+                          <span />
+                        )}
                         <div>
                           <b>{d.title}</b>
                           <small>{d.line}</small>

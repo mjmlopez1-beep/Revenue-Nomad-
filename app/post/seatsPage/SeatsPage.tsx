@@ -30,6 +30,7 @@ import { firstOf, ownOf } from "../firstVisit";
 import { ENDED_MONTHS, endedFilters, sortEnded, tabOf, type SeatTab } from "./seatsModel";
 import { SeatsData } from "./SeatsData";
 import { YourSeats } from "./YourSeats";
+import { openSeatView } from "./seatEdit";
 import "../workbench/workbench.css";
 import "./seatsPage.css";
 
@@ -190,7 +191,7 @@ function PhoneList({ ended }: { ended: boolean }) {
   return (
     <div className="wb-phone">
       {ended && <p className="wb-icp-line">Seats that ended in the last 90 days. How long ago is free; the exact month costs 1 credit.</p>}
-      <CardList type="engagements" rows={rows.slice(0, limit)} me={c.me} onOpen={(r) => c.openCompany(r.i.c.id, r.key)} tab={t.tab} />
+      <CardList type="engagements" rows={rows.slice(0, limit)} me={c.me} onOpen={(r) => (r.e?.yours ? openSeatView(c.openSeats, r.e.id) : c.openCompany(r.i.c.id, r.key))} tab={t.tab} />
       {rows.length > limit && (
         <button type="button" className="btn wb-more" onClick={() => setLimit((n) => n + 50)}>
           Show {Math.min(50, rows.length - limit)} more

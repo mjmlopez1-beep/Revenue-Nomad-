@@ -548,3 +548,22 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Edit seat, on every row of Your seats (SeatEditor.tsx). */
+.sp-table .sp-edit {
+  margin-top: 8px;
+  min-height: 36px;
+}
+.sp-edit-tr > td {
+  padding: 12px 16px 16px;
+}
+a.sp-co {
+  color: inherit;
+}
+/* The editor stays in view inside the wide, side-scrolling table: pinned to its left edge, as wide as the screen allows. */
+.sp-edit-tr .se {
+  position: sticky;
+  left: 16px;
+  box-sizing: border-box;
+  width: min(760px, max(320px, calc(100vw - 360px)));
+  background: var(--surface, #fff);
+}

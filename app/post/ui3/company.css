@@ -88,3 +88,18 @@
 .u3p .cv-peer { margin: 24px 0 0; padding: 24px 24px; }
 .u3p .cv-peer > .tp-dsec { margin: 0; padding: 0; border-top: 0; }
 @media (max-width: 760px) { .u3p .cv-peer { padding: 16px 16px; } }
+
+/* Key facts, right under the header (owner, Dec 15, 2026). Phone first: one column of label and value, two then three across. */
+.u3p .kf { margin: 16px 0; }
+.u3p .kf-head { display: flex; flex-wrap: wrap; align-items: flex-end; width: 100%; justify-content: space-between; gap: 8px 12px; }
+.u3p .kf-head .m-h3 { margin: 0; }
+.u3p .kf-list { display: grid; grid-template-columns: 1fr; gap: 0; margin: 0; }
+.u3p .kf-i { display: grid; grid-template-columns: minmax(110px, 40%) 1fr; align-items: center; gap: 8px; min-height: 44px; padding: 6px 0; border-top: 1px solid var(--m-line); }
+.u3p .kf-i dt { color: var(--m-muted); font-size: var(--m-fs-14); }
+.u3p .kf-i dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 720px) {
+  .u3p .kf-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+}
+@media (min-width: 1100px) {
+  .u3p .kf-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

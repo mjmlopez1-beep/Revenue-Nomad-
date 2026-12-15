@@ -699,13 +699,13 @@ button.tp-plan:hover {
   border-radius: 999px;
   background: #f2b63a;
   color: #0b1d18;
-  font-size: var(--m-fs-14, 14px);
+  font-size: var(--m-fs-14);
   line-height: 16px;
   font-weight: 700;
 }
 .bl-hello-h {
   margin: 4px 0 0;
-  font-size: clamp(28px, 3.4vw, 40px);
+  font-size: var(--m-fs-28);
   line-height: 1.1;
   font-weight: 800;
   letter-spacing: -0.03em;
@@ -719,7 +719,7 @@ button.tp-plan:hover {
 }
 .bl-hello-story {
   margin: 0;
-  font-size: var(--m-fs-16, 16px);
+  font-size: var(--m-fs-16);
   line-height: 24px;
   color: #b9c7bf;
 }
@@ -767,7 +767,7 @@ button.tp-plan:hover {
   list-style: none;
   display: grid;
   gap: 6px;
-  font-size: var(--m-fs-14, 14px);
+  font-size: var(--m-fs-14);
   line-height: 20px;
   color: #b9c7bf;
 }
@@ -1081,4 +1081,9 @@ button.tp-plan:hover {
     outline: 3px solid var(--pine);
     outline-offset: 2px;
   }
+}
+
+/* The plan greeting steps up to the largest of the six sizes on a wide screen (the layout suite's type scale). */
+@media (min-width: 1100px) {
+  .bl-hello-h { font-size: var(--m-fs-40); }
 }

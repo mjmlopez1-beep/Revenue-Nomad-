@@ -38,6 +38,9 @@ import { stepDoneWord, stepWords } from "../journey";
 import { SeatCaseCell, seatCasesFill, evidenceSoon, seatEvidenceOn, useSeatCases } from "../evidence/SeatEvidence";
 import { FoundSeats } from "../FoundSeats";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
+import { CoLink } from "../CoLink";
+import { SeatEditor } from "./SeatEditor";
+import { takeSeatEdit } from "./seatEdit";
 
 /** A guess as a row: from the member's calendar, or a seat on file under their name. */
 type Guess =
@@ -56,15 +59,16 @@ const readGone = (memberId: string): string[] => {
 
 const coFacts = (i: CoInfo) => [shown(i.c.cells.industry), shown(i.c.cells.revenue) ?? shown(i.c.cells.employees)].filter(Boolean).join(" · ");
 
+/** The company of a row: its logo and name are one tap to its page (CoLink). A calendar guess Merlin has no record of is plain. */
 function CoCell({ i, name, facts }: { i?: CoInfo; name: string; facts?: string }) {
   return (
-    <span className="sp-co">
+    <CoLink id={i?.c.id} className="sp-co" label={i ? (i.c.hidden ? "Open this company" : `Open ${name}`) : undefined}>
       <CompanyLogo name={name} domain={i?.c.iconDomain ?? i?.domain ?? null} hidden={i?.c.hidden} seed={i?.c.id ?? name} />
       <span className="sp-co-t">
         <strong>{i?.c.hidden ? <LockedName seed={i.c.id} /> : name}</strong>
         {facts && <span className="sp-sub">{facts}</span>}
       </span>
-    </span>
+    </CoLink>
   );
 }
 
@@ -95,6 +99,8 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
   // The first visit is read once, when the page opens: confirming a guess here moves the strip on to "Step 2 done".
   const [first] = useState(() => seats.length === 0);
   const [cur, setCur] = useState<string | null>(() => c.shell.seatFocus ?? null);
+  // The seat view (seatEdit.ts openSeatView): a seat opened from anywhere else arrives with its editor open.
+  const [editing, setEditing] = useState<string | null>(() => (c.shell.seatFocus && takeSeatEdit(c.shell.seatFocus) ? c.shell.seatFocus : null));
   const [startAt, setStartAt] = useState<string | null>(null);
   const [how, setHow] = useState<boolean>(first);
   const [finding, setFinding] = useState<boolean>(c.shell.seatSearch);
@@ -137,6 +143,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     const f = c.shell.seatFocus;
     if (!f) return;
     setCur(f);
+    if (takeSeatEdit(f)) setEditing(f);
     const t = setTimeout(() => document.getElementById(`sp-row-${f}`)?.scrollIntoView({ block: "center" }), 60);
     return () => clearTimeout(t);
   }, [c.shell.seatFocus]);
@@ -367,6 +374,10 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         </td>
         <td className="sp-td-seat">
           <Two t={shown(e.cells.role) ?? (shown(e.cells.function) ? `${shown(e.cells.function)} seat` : "Title to add")} sub={whenWords(e) ?? "Dates to add"} />
+          {/* Every seat has its editor one tap away: the title, dates, status, hours, rate and why they hired, and Remove. */}
+          <button type="button" className="btn btn-sm sp-edit" data-edit-seat={e.id} aria-label={`Edit your seat at ${name}`} aria-expanded={editing === e.id} onClick={() => (setEditing(editing === e.id ? null : e.id), setCur(e.id))}>
+            {editing === e.id ? "Done editing" : "Edit seat"}
+          </button>
         </td>
         <td>
           <Two t={v.word} sub={v.sub} tone={v.ok ? "ok" : "wait"} />
@@ -542,10 +553,16 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
                   if (!s) return null;
                   return [
                     seatRow(s),
-                    open === id ? (
+                    editing === id ? (
+                      <tr key={`${id}:e`} className="sp-detail-tr sp-edit-tr">
+                        <td colSpan={evCol ? 8 : 7}>
+                          <SeatEditor s={s} onSaved={sl.onSaved} onClose={() => setEditing(null)} onGone={(gid, m) => (sl.setGone((g) => new Map(g).set(gid, m)), setEditing(null), setCur(""))} />
+                        </td>
+                      </tr>
+                    ) : open === id ? (
                       <tr key={`${id}:d`} className="sp-detail-tr">
                         <td colSpan={evCol ? 8 : 7}>
-                          <SeatRowDetail sl={sl} s={s} startAt={startAt} onGone={() => setCur("")} />
+                          <SeatRowDetail sl={sl} s={s} startAt={startAt} onGone={() => setCur("")} onEdit={() => setEditing(id)} />
                         </td>
                       </tr>
                     ) : null,

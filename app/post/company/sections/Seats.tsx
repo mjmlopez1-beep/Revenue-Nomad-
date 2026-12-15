@@ -4,6 +4,7 @@
  * A seat on the record (EngagementCard), the next step with its holder (Reach), and claiming an open role or a seat Revenue Nomad found.
  * Moved out of Drawer.tsx: the record drawer (phones, RN_UI2 off) and the company page (company/CompanyPage.tsx) both draw these.
  */
+import { openSeatView } from "../../seatsPage/seatEdit";
 import { MessageButton } from "../../Messages";
 import { InviteConnect } from "../../Invite";
 import { IntroAsk } from "../../IntroAsk";
@@ -299,6 +300,12 @@ export function EngagementCard({ e, companyId, company, focus, coPeople = [], wa
         <ClaimSeat id={e.id} seat={role ?? (shown(e.cells.function) ? `${shown(e.cells.function)}` : "fractional")} company={company} />
       )}
       {e.claimWaiting && !e.yours && <p className="tp-claim-wait">You said this seat is yours. An admin is checking it, and your name goes on it once they agree.</p>}
+      {/* The member's own seat: one tap to its editor (the seat view), whatever is left to fill in. */}
+      {e.yours && (
+        <button type="button" className="btn btn-sm btn-pine ys-edit-link" data-edit-seat={e.id} onClick={() => openSeatView(ui.openSeats, e.id)}>
+          Edit your seat
+        </button>
+      )}
       {toFill > 0 && (
         <button type="button" className="ys-fill-link" onClick={() => ui.openSeats(e.id)}>
           Fill in the {toFill === 1 ? "one thing" : `${toFill} things`} missing on your seat

@@ -31,6 +31,9 @@ import "./seats.css";
 import { Prop, Spot } from "../ui/fractions/lazy";
 import { PageHead } from "../ui/system";
 import { HideNameSwitch } from "./PartnersSwitch";
+import { CoLink } from "./CoLink";
+import { SeatEditor } from "./seatsPage/SeatEditor";
+import { takeSeatEdit } from "./seatsPage/seatEdit";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 import { SeatGuesses } from "./network/SeatGuesses"; // [google network]
 import { FoundSeats } from "./FoundSeats";
@@ -128,7 +131,7 @@ const Err = ({ text }: { text: string | null }) =>
   ) : null;
 
 /** Several picks (Why now): chips that toggle, and Save. */
-function MultiAsk({ t, f, initial, onSaved }: { t: FactRef; f: FieldDef; initial?: string; onSaved: OnSaved }) {
+export function MultiAsk({ t, f, initial, onSaved }: { t: FactRef; f: FieldDef; initial?: string; onSaved: OnSaved }) {
   const { busy, err, save } = useFill(t, onSaved);
   const [picked, setPicked] = useState<string[]>(() => picksOf(f, initial));
   const value = picksJoin(f, picked);
@@ -146,7 +149,7 @@ function MultiAsk({ t, f, initial, onSaved }: { t: FactRef; f: FieldDef; initial
 }
 
 /** A pick list: every option is a chip, and one tap saves. Asked again, the current answer is marked and tapping it keeps it. */
-function ChoiceAsk({ t, f, fn, initial, onSaved, onKeep }: { t: FactRef; f: FieldDef; fn: string | null; initial?: string; onSaved: OnSaved; onKeep?: () => void }) {
+export function ChoiceAsk({ t, f, fn, initial, onSaved, onKeep }: { t: FactRef; f: FieldDef; fn: string | null; initial?: string; onSaved: OnSaved; onKeep?: () => void }) {
   const { busy, err, save } = useFill(t, onSaved);
   return (
     <>
@@ -173,7 +176,7 @@ function ChoiceAsk({ t, f, fn, initial, onSaved, onKeep }: { t: FactRef; f: Fiel
 }
 
 /** Title and hours: one input and Save. */
-function TextAsk({ t, f, initial, onSaved }: { t: FactRef; f: FieldDef; initial?: string; onSaved: OnSaved }) {
+export function TextAsk({ t, f, initial, onSaved }: { t: FactRef; f: FieldDef; initial?: string; onSaved: OnSaved }) {
   const [v, setV] = useState(initial ?? "");
   const { busy, err, setErr, save } = useFill(t, onSaved);
   const hours = f.kind === "number";
@@ -213,7 +216,7 @@ function TextAsk({ t, f, initial, onSaved }: { t: FactRef; f: FieldDef; initial?
 }
 
 /** Start and end: a month and a year, and Save. The end also takes Ongoing in one tap. */
-function MonthAsk({ t, f, initial, onSaved }: { t: FactRef; f: FieldDef; initial?: string; onSaved: OnSaved }) {
+export function MonthAsk({ t, f, initial, onSaved }: { t: FactRef; f: FieldDef; initial?: string; onSaved: OnSaved }) {
   const [v, setV] = useState(initial && initial !== "Ongoing" ? initial : "");
   const { busy, err, setErr, save } = useFill(t, onSaved);
   return (
@@ -341,6 +344,30 @@ interface Item {
   hint?: string;
 }
 
+/**
+ * How a seat comes off the member's list, in the words for how it got there (notMine on the server does all of them):
+ * a seat they added is removed, with what they added and the credits it earned; a seat they claimed, or that was matched
+ * to them, takes their name off.
+ */
+export function giveUpOf(e: EngagementRec) {
+  // A name from our own records: saying "this isn't me" takes it off the seat for everyone while we check.
+  const fromRecords = e.cells.operator?.s === "value" && e.cells.operator.from === "records";
+  // Their own name, which they put there: a seat we found that they claimed (or an open role they took),
+  // or a seat they added. Giving it up takes back everything they added to it (notMine on the server).
+  const op = e.cells.operator;
+  const ownName = op?.s === "value" && !!op.mine;
+  const addedIt = ownName && e.source === "Member added" && !e.opened;
+  const claimedIt = ownName && !addedIt;
+  const giveUp = addedIt
+    ? { link: "Remove this seat", q: "Remove this seat? Everything you added to it comes off, with the credits it earned.", go: "Remove it" }
+    : claimedIt
+      ? { link: "Not my seat", q: "Not your seat? Merlin takes your name off it, with everything you added to it and the credits it earned.", go: "Take my name off" }
+      : fromRecords
+        ? { link: "This isn't me", q: "Take your name off this seat? Merlin matched it by name, so it may be someone else's. Nobody will see your name on it.", go: "Take my name off" }
+        : { link: "This isn't me", q: "Take your name off this seat? Another member put it there, so it may be someone else's. Merlin hides it while it checks.", go: "Take my name off" };
+  return { fromRecords, addedIt, giveUp };
+}
+
 export function SeatCard({
   s,
   total,
@@ -356,6 +383,8 @@ export function SeatCard({
   onGone,
   variant = "card",
   startAt = null,
+  onEdit,
+  editFirst = false,
 }: {
   s: SeatInfo;
   /** Everything this seat can hold, and how much of it is still empty. */
@@ -380,11 +409,17 @@ export function SeatCard({
   variant?: "card" | "row";
   /** The question to ask first ("e.rate" from the row's "Add · +1"). */
   startAt?: string | null;
+  /** The row's Edit seat: Your seats opens the seat's editor in its place. */
+  onEdit?: () => void;
+  /** The card opens on its editor (the seat view, seatsPage/seatEdit.ts). */
+  editFirst?: boolean;
 }) {
   const ui = useUi();
   const { i, e } = s;
   const [confirm, setConfirm] = useState(false);
   const [giveMenu, setGiveMenu] = useState(false);
+  // The card's own editor (phones): every fact of the seat, each with one button, and Remove.
+  const [editMode, setEditMode] = useState(editFirst);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string | null>(startAt);
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -457,7 +492,7 @@ export function SeatCard({
       const def = fieldDef("engagement", f)!;
       const b = c?.s === "empty" ? benchOf(f) : undefined;
       // Hours read as a bare number here: the label already says per week.
-      const v = c?.s === "value" ? (f === "hours" ? c.v : fmtValue("engagement", f, c.v)) : c?.s === "reported" ? "Under review" : b ?? null;
+      const v = c?.s === "value" ? (f === "hours" ? c.v : fmtValue("engagement", f, c.v)) : b ?? null;
       if (!v) return [];
       const act = c?.s === "value" ? (c.mine || just(e.id, f) ? "change" : c.system ? null : "report") : null;
       return [{ k: `e.${f}`, v, label: shortLabel(def), note: b ? "Shared for benchmarks only" : PRIVATE_ASK.includes(f) ? "Only you see this" : null, s: just(e.id, f), act, t: { entity: "engagement", id: e.id, field: f }, cell: c }];
@@ -465,7 +500,7 @@ export function SeatCard({
     ...coAsks.flatMap((f): Known[] => {
       const c = i.c.cells[f];
       const def = fieldDef("company", f)!;
-      const v = c?.s === "value" ? fmtValue("company", f, c.v) : c?.s === "reported" ? "Under review" : null;
+      const v = c?.s === "value" ? fmtValue("company", f, c.v) : null;
       if (!v) return [];
       const act = c?.s === "value" && (c.mine || just(i.c.id, f)) ? "change" : null;
       return [{ k: `c.${f}`, v, label: shortLabel(def), note: null, s: just(i.c.id, f), act, t: { entity: "company", id: i.c.id, field: f }, cell: c }];
@@ -476,21 +511,7 @@ export function SeatCard({
   // A fact the job posting gave on a role that is still listed stays up for others while it is listed.
   const listedPosting = rep?.cell?.s === "value" && rep.cell.from === "posting" && !!e.opened && !e.closed;
 
-  // A name from our own records: saying "this isn't me" takes it off the seat for everyone while we check.
-  const fromRecords = e.cells.operator?.s === "value" && e.cells.operator.from === "records";
-  // Their own name, which they put there: a seat we found that they claimed (or an open role they took),
-  // or a seat they added. Giving it up takes back everything they added to it (notMine on the server).
-  const op = e.cells.operator;
-  const ownName = op?.s === "value" && !!op.mine;
-  const addedIt = ownName && e.source === "Member added" && !e.opened;
-  const claimedIt = ownName && !addedIt;
-  const giveUp = addedIt
-    ? { link: "Remove this seat", q: "Remove this seat? Everything you added to it comes off, with the credits it earned.", go: "Remove it" }
-    : claimedIt
-      ? { link: "Not my seat", q: "Not your seat? Merlin takes your name off it, with everything you added to it and the credits it earned.", go: "Take my name off" }
-      : fromRecords
-        ? { link: "This isn't me", q: "Take your name off this seat? Merlin matched it by name, so it may be someone else's. Nobody will see your name on it.", go: "Take my name off" }
-        : { link: "This isn't me", q: "Take your name off this seat? Another member put it there, so it may be someone else's. Merlin hides it while it checks.", go: "Take my name off" };
+  const { fromRecords, giveUp } = giveUpOf(e);
   const remove = async () => {
     setBusy(true);
     const r = await ui.act({ type: "notMine", engagementId: e.id }, { quiet: !fromRecords });
@@ -743,6 +764,11 @@ export function SeatCard({
           {known.length ? knownEl : <p className="ys-known-hint">Nothing on file yet. Each answer you give shows here.</p>}
           <p className="ys2-known-fine">Change an answer you gave at any time. A change earns no credit. Report one somebody else gave and it hides until an admin looks.</p>
           <div className="ys2-known-foot">
+            {onEdit && (
+              <button type="button" className="btn btn-sm btn-pine" data-edit-seat={e.id} onClick={onEdit}>
+                Edit seat
+              </button>
+            )}
             <button type="button" className="tp-flink" onClick={() => ui.openCompany(i.c.id, e.id)}>
               Open the company
             </button>
@@ -767,10 +793,10 @@ export function SeatCard({
               {role}
             </span>
           )}
-          <button type="button" className="ys-co" onClick={() => ui.openCompany(i.c.id, e.id)} title="Open the company">
+          <CoLink id={i.c.id} className="ys-co" label={i.c.hidden ? "Open this company" : `Open ${i.c.name}`}>
             <CompanyLogo name={i.c.name} domain={i.c.iconDomain ?? i.domain} hidden={i.c.hidden} seed={i.c.id} />
             <span className="ys-co-name">{i.c.hidden ? <LockedName seed={i.c.id} /> : name}</span>
-          </button>
+          </CoLink>
         </span>
         <span className="ys-seat-what">
           {fn && (
@@ -804,20 +830,26 @@ export function SeatCard({
             Complete
           </span>
         )}
+        <button type="button" className="btn btn-sm ys-edit" data-edit-seat={e.id} aria-expanded={editMode && open} aria-label={`Edit your seat at ${name}`} onClick={() => (setEditMode((x) => !(x && open)), !open && onToggle?.())}>
+          {editMode && open ? "Done editing" : "Edit seat"}
+        </button>
         {onToggle && (
           <button type="button" className="tp-iconbtn tp-iconbtn-dark tp-iconbtn-sm" aria-expanded={open} aria-label={open ? `Fold the seat at ${name}` : `Show the seat at ${name}`} onClick={onToggle}>
             <IconChevron dir={open ? "up" : "down"} />
           </button>
         )}
       </header>
-      {open && (
-        <>
-          {knownEl}
-          {fnCheckEl}
-          {questionEl}
-          {footEl}
-        </>
-      )}
+      {open &&
+        (editMode ? (
+          <SeatEditor s={s} onSaved={onSaved} onGone={onGone} onClose={() => setEditMode(false)} />
+        ) : (
+          <>
+            {knownEl}
+            {fnCheckEl}
+            {questionEl}
+            {footEl}
+          </>
+        ))}
     </section>
   );
 }
@@ -923,7 +955,7 @@ export function useSeatList(seats: SeatInfo[]) {
 export type SeatList = ReturnType<typeof useSeatList>;
 
 /** One seat open as a row of the new Seats page (SeatCard's "row" variant), with this visit's answers. */
-export function SeatRowDetail({ sl, s, startAt, onGone }: { sl: SeatList; s: SeatInfo; startAt?: string | null; onGone: (id: string, message: string) => void }) {
+export function SeatRowDetail({ sl, s, startAt, onGone, onEdit }: { sl: SeatList; s: SeatInfo; startAt?: string | null; onGone: (id: string, message: string) => void; onEdit?: () => void }) {
   const fz = sl.frozen.current.get(s.e.id) ?? { asks: s.missing, co: s.coMissing };
   return (
     <SeatCard
@@ -940,6 +972,7 @@ export function SeatRowDetail({ sl, s, startAt, onGone }: { sl: SeatList; s: Sea
       open
       focus={false}
       startAt={startAt ?? null}
+      onEdit={onEdit}
       onGone={(id, m) => (sl.setGone((g) => new Map(g).set(id, m)), onGone(id, m))}
     />
   );
@@ -964,6 +997,8 @@ export function Seats({
   const me = ui.me;
   const sl = useSeatList(seats);
   const { gone, setGone, saved, frozen, order, byId, list, benchBySeat, onSaved, leftOf, totalOf, left, total, filled } = sl;
+  // The seat view (seatsPage/seatEdit.ts): the seat opened from elsewhere arrives on its editor.
+  const [editFirst] = useState(() => (focus && takeSeatEdit(focus) ? focus : null));
   // [google network] "We think you held these seats" is on the page: its card carries the page's one picture.
   const [guessing, setGuessing] = useState(false);
   // Where seats under their name came from (FIRST-1): ours were matched by name to work they published with us.
@@ -1025,10 +1060,10 @@ export function Seats({
           const wrole = shown(e.cells.role);
           return (
             <li key={e.id} className="ys-wait-row">
-              <button type="button" className="ys-co" onClick={() => ui.openCompany(i.c.id, e.id)} title="Open the company">
+              <CoLink id={i.c.id} focus={e.id} className="ys-co" label={i.c.hidden ? "Open this company" : `Open ${i.c.name}`}>
                 <CompanyLogo name={i.c.name} domain={i.c.iconDomain ?? i.domain} hidden={i.c.hidden} seed={i.c.id} />
                 <span className="ys-co-name">{i.c.hidden ? <LockedName seed={i.c.id} /> : i.c.name}</span>
-              </button>
+              </CoLink>
               <span className="ys-seat-what">
                 {wfn && <span className="chip tp-fn">{wfn}</span>}
                 {wrole && (
@@ -1169,6 +1204,7 @@ export function Seats({
                     : undefined
                 }
                 focus={focus === s.e.id}
+                editFirst={editFirst === s.e.id}
                 onGone={(gid, message) => setGone((g) => new Map(g).set(gid, message))}
               />
               {evOn && <SeatCaseLine seatId={s.e.id} status={cases?.get(s.e.id)} openPage={(p) => ui.openPage(p as never)} name={s.i.c.hidden ? "this company" : s.i.c.name} />}

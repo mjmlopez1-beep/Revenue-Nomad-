@@ -98,6 +98,13 @@ export type Cell =
        * still sees. Otherwise `v` here is the fix, and the viewer can pick which of the two is right.
        */
       fix?: { v: string; mine?: true; was?: string };
+      /**
+       * Members reported this fact and an admin has not looked yet (owner, Dec 15, 2026: never "Under review" with no
+       * value). The value still shows: "verify" to a member who can confirm it (the existing verify action, its rules
+       * and its credit), "reported" to the member who reported it. The member who added it sees it plainly (no flag).
+       * Never on a person's facts or a seat holder's name: those stay hidden while reported ({ s: "reported" }).
+       */
+      review?: "verify" | "reported";
     }
   | { s: "reported"; mine: boolean; byMe?: boolean };
 

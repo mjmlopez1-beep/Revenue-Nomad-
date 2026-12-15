@@ -51,6 +51,7 @@ import "../../../workbench/workbench.css";
 import "../../../fractionals/fractionals2.css";
 import "./community.css";
 import { withCommas } from "@/lib/withCommas";
+import { CoLink } from "../../../CoLink";
 
 export type CommunityTab = "fractionals" | "referrals" | "messages";
 const STEP = 60;
@@ -696,7 +697,7 @@ function Partners({ groups, fits }: { groups: ReturnType<typeof partnerGroups>["
               const who = op && op.s === "value" ? String(op.v) : null;
               return (
                 <div key={e.id} className="cm-pcard">
-                  <div className="w-row">
+                  <CoLink id={i.c.id} focus={e.id} className="w-row" label={i.c.hidden ? "Open this company" : `Open ${i.c.name}`}>
                     <CoMark i={i} s={36} />
                     <div style={{ minWidth: 0 }}>
                       <b className="cm3-pco">{i.c.hidden ? "Locked company" : i.c.name}</b>
@@ -704,7 +705,7 @@ function Partners({ groups, fits }: { groups: ReturnType<typeof partnerGroups>["
                         {[cellShown(i.c.cells.industry), cellShown(e.cells.start)].filter(Boolean).join(" · ")}
                       </small>
                     </div>
-                  </div>
+                  </CoLink>
                   <div className="role">{seatLead(e)}</div>
                   <p className="m-small">{who ? `${who}${holderIsMember(e) ? " · on Merlin" : ""}` : "Name locked: open it on the company"}</p>
                   <div className="w-row" style={{ marginTop: "auto", flexWrap: "wrap" }}>

@@ -42,6 +42,9 @@ import type { ToolDo, ToolTab } from "../workbench/tools";
 import { Workbench } from "../workbench/Workbench";
 import { useWorkbenchSort } from "../workbench/useWorkbenchSort";
 import { SOURCE_LABEL } from "@/lib/tableFields";
+import { CoLink } from "../CoLink";
+import { CompanyName } from "../Tables";
+import { openSeatView } from "./seatEdit";
 import { ENDED_MONTHS, endedBand, endedFilters, monthWords, sortEnded, type SeatTab } from "./seatsModel";
 
 const PAGE = 50;
@@ -223,6 +226,13 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
   const cell = (id: string, r: Row): ReactNode | undefined => {
     const e = r.e;
     if (!e) return undefined;
+    // A seat of the member's own: the row opens the seat's editor (openRow), so its logo and name are their own tap to the company.
+    if (id === "company" && e.yours)
+      return (
+        <CoLink id={r.i.c.id} label={r.i.c.hidden ? "Open this company" : `Open ${r.i.c.name}`}>
+          <CompanyName i={r.i} />
+        </CoLink>
+      );
     if (id === "operator" && e.claimable && (!e.cells.operator || e.cells.operator.s === "empty") && !r.i.c.hidden)
       return (
         <span className="sp-held">
@@ -268,6 +278,8 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
     }
     return undefined;
   };
+  // A row opens its seat: the member's own seat opens in its editor on Your seats (the seat view), any other on its company's page.
+  const openRow = (r: Row) => (r.e?.yours ? openSeatView(c.openSeats, r.e.id) : c.openCompany(r.i.c.id, r.key));
   const host = (vt: VerifyTarget) => {
     const r = inView.find((x) => x.e?.id === vt.engagementId);
     if (!r) return;
@@ -376,7 +388,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
               selected={selected}
               onPick={pick}
               onPickAll={(on) => setSelected(on ? new Set(inView.map((r) => r.key)) : new Set())}
-              onOpen={(r) => c.openCompany(r.i.c.id, r.key)}
+              onOpen={openRow}
               sort={t.sort}
               onSort={(s) => (colSort.clear(), t.setSort(s))}
               sorter={colSort}

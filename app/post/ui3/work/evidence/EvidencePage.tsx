@@ -39,6 +39,7 @@ import { WIc } from "../icons";
 import "../../../evidence/evidence.css";
 import "./evidence.css";
 import { proposalsSoonNow } from "@/lib/soon";
+import { CoLink } from "../../../CoLink";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const store = {
@@ -353,10 +354,14 @@ function Bank() {
             return (
               <div key={x.id} className="m-tr" role="row" tabIndex={0} data-case={x.id} onClick={() => (setWiz(null), setEditing(x))} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(x)}>
                 <div className="m-co" role="cell">
-                  <CoMark i={find(x.companyId, x.client.name)} name={nm} s={42} />
+                  <CoLink id={find(x.companyId, x.client.name)?.c.id} label={`Open ${nm}`}>
+                    <CoMark i={find(x.companyId, x.client.name)} name={nm} s={42} />
+                  </CoLink>
                   <div style={{ minWidth: 0 }}>
                     <div className="m-name">
-                      <span>{nm}</span>
+                      <CoLink id={find(x.companyId, x.client.name)?.c.id}>
+                        <span>{nm}</span>
+                      </CoLink>
                     </div>
                     <small>{[x.role, x.dates].filter(Boolean).join(" · ")}</small>
                   </div>
