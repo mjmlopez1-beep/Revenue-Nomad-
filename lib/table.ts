@@ -5262,7 +5262,7 @@ function knowsCompany(g: Graph, s: State, idx: MemberIndex, me: Member, companyI
  * scores like an open role). A seat a member added counts as fractional unless its type says
  * otherwise.
  */
-function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, engs: EngNode[], operators: Set<string>, firm = false): Friendly {
+function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, engs: EngNode[], operators: Set<string>, firm = false, viewerId: string | null = null): Friendly {
   let fractional = 0;
   let open = 0;
   let recent = 0;
@@ -5272,7 +5272,11 @@ function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, eng
   const functions = new Set<string>();
   const hiring = new Set<string>();
   const now = Date.now();
+  // A seat nobody has confirmed yet (State.pendingSeats) is left out of the counts other members see (audit b9). Its
+  // holder still counts their own seat.
+  const unconfirmed = new Set((s.pendingSeats ?? []).filter((x) => x.companyId === companyId && x.memberId !== viewerId).map((x) => x.engagementId));
   for (const e of engs) {
+    if (unconfirmed.has(e.id)) continue;
     const type = live(e, s, "type");
     const fn = live(e, s, "function") ?? functionOf(live(e, s, "role"));
     if (isOpenRole(e, s, tracks)) {
@@ -6983,6 +6987,8 @@ async function fullView(
         ...(me && pendingClaimers(s, e.id).includes(me.id) ? { claimWaiting: true } : {}),
         // The viewer's own seat at a company they added, still to be confirmed: what they add here earns once it is (ledger why "pending").
         ...(yours && me && (s.pendingSeats ?? []).some((x) => x.memberId === me.id && x.companyId === c.id) ? { pending: true as const } : {}),
+        // Nobody has confirmed it yet, whoever is looking (audit b9): "Unconfirmed", never "Current".
+        ...((s.pendingSeats ?? []).some((x) => x.engagementId === e.id) ? { unconfirmed: true as const } : {}),
         // Recently hired counts leadership seats only. The stored title decides, whether or not this
         // viewer can see it (SEAT_BUNDLE locks the role of a seat whose holder is on file), and only
         // the flag goes out, never the title.
@@ -7078,7 +7084,7 @@ async function fullView(
       ...(hidden && trialNamesAll ? { shownName: c.name } : {}),
       iconDomain: hidden ? null : icons[c.id] ?? null,
       cells,
-      friendly: friendliness(g, s, tracks, c.id, engs, operators, reviewFirms.has(c.id)),
+      friendly: friendliness(g, s, tracks, c.id, engs, operators, reviewFirms.has(c.id), me?.id ?? null),
       country: geo.country,
       region: geo.region,
       engagements: engRecs,
@@ -7087,6 +7093,8 @@ async function fullView(
       facts,
       updatedAt,
       mine,
+      // A company a member added that nobody has confirmed yet (audit b9): "Unconfirmed", never "Checked today".
+      ...((s.pendingSeats ?? []).some((x) => x.companyId === c.id) ? { unconfirmed: true as const } : {}),
       // When Merlin last checked anything here: a fact added or changed, its website or team page read, an open role seen on its board.
       ...(() => {
         const checkedAt = maxIso(updatedAt, s.leaders?.[c.id]?.checkedAt ?? null, s.about?.companies[c.id]?.at ?? null, ...engs.map((e) => tracks.get(e.id)?.lastSeen ?? null));

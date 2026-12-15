@@ -55,6 +55,7 @@ import { roleSignal } from "./relmapModel";
 import { WarmHome } from "./Network";
 import { PersonBtn, PersonDraftSheet, useClayBack, type PersonRef } from "./PersonCard";
 import type { RouteNode } from "@/lib/paths/types";
+import { SendRetry } from "../send/SendRetry";
 
 const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait line="Loading every way in" shape="table" /> });
 const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait line="Loading your way in" shape="list" /> });
@@ -489,6 +490,9 @@ export function Ui3Warm() {
                 </span>
               </div>
             </div>
+
+            {/* Gmail was busy with a note to this company: Merlin tries again, and the page says so (audit b7). */}
+            <SendRetry company={id} />
 
             {/* The route in words while the drawing is on its way (or failed): once the map is here, its panel says the same. */}
             {text && id && (!route || mapState !== "ready") && (

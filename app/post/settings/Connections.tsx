@@ -26,7 +26,7 @@ import { linkedInInWords, type PathsView } from "@/lib/paths/types";
 import type { GranolaStatus } from "@/lib/granola/types";
 import { useToast } from "../../ui/shared";
 import { GoogleG, GooglePolicyLink, startGoogle } from "../network/Network";
-import { GOOGLE_PENDING, netAct, NOTICE_WORDS, type GoogleNotice } from "../network/useNetwork";
+import { GOOGLE_ERROR_LINE, GOOGLE_PENDING, netAct, NOTICE_WORDS, useReadAgain, type GoogleNotice } from "../network/useNetwork";
 import { loadKnown, useKnown } from "../network/usePaths";
 import { knownLine } from "@/lib/countRules";
 import { googleAdded, googleAddedWords } from "../network/googleAdded";
@@ -283,6 +283,8 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+  // Read again now: "Reading…", then the read's real result, never "Done." before it ran (audit b6).
+  const readAgain = useReadAgain(data.net.view, flash);
   const nowMs = Date.now();
   if (k === "google") {
     const v = data.net.view;
@@ -333,14 +335,19 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
               Google access was removed{g.goneAt ? ` on ${dayWords(g.goneAt, nowMs)}` : ""}. Reconnect{g.deleteOn ? ` before ${dayWords(`${g.deleteOn}T12:00:00Z`, nowMs)}` : " within 30 days"} or Merlin deletes what it read from Google.
             </span>
           )}
+          {g.status !== "reconnect" && g.error && !v.syncing ? (
+            <span className="st-warn" role="status" data-google-error>
+              {GOOGLE_ERROR_LINE}
+            </span>
+          ) : null}
           <span className="st-acts">
             {g.status === "reconnect" ? (
               <button type="button" className="btn btn-pine btn-sm st-g" onClick={() => startGoogle()}>
                 <GoogleG size={16} /> Reconnect Google
               </button>
             ) : (
-              <button type="button" className="btn btn-sm" disabled={!!busy || v.syncing} aria-busy={busy === "sync"} onClick={() => void run("sync", "sync")}>
-                {v.syncing ? "Reading" : "Read again now"}
+              <button type="button" className="btn btn-sm" disabled={!!busy || v.syncing || readAgain.reading} aria-busy={v.syncing || readAgain.reading} onClick={() => void readAgain.start()}>
+                {v.syncing || readAgain.reading ? "Reading…" : "Read again now"}
               </button>
             )}
             {v.gmail && (

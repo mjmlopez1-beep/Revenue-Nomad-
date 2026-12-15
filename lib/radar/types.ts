@@ -335,7 +335,7 @@ export function rankAge(sigs: readonly { band?: RadarBand; at?: string | null; s
   return { fresh: age < SIG_NEW_DAYS ? 0 : 1, age };
 }
 /** What Crystal Ball's ranges count on, said under them. */
-export const RANGE_RULE = "Counted by the day each signal happened. An open role, or a gap that is still true, counts on the day Merlin last checked it.";
+export const RANGE_RULE = "Counted by the day each signal happened. An open role counts while it is still listed, and a gap on the day Merlin last checked it.";
 /**
  * The day a listed signal counts on, as the page shows it: when Merlin last saw a state still true (`checked`: an open
  * role, a gap), else the day it happened. Null with no day at all.
@@ -343,6 +343,8 @@ export const RANGE_RULE = "Counted by the day each signal happened. An open role
 export const sigShownDay = (g: { at?: string; checked?: string }): string | null => g.checked ?? g.at ?? null;
 /** That day is inside the range (the same rule as sigInRange, on what the page shows). */
 export function shownInRange(g: { kind: string; at?: string; checked?: string; ongoing?: true }, today: string, days: number): boolean {
+  // An open role counts while it is listed (sigInRange); its checked day only says when its board last listed it (audit b8).
+  if (g.kind === "role") return true;
   if (g.checked) {
     const seen = sigAgeDays(g.checked, today);
     return seen !== null && seen >= 0 && seen < days;

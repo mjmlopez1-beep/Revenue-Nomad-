@@ -1250,7 +1250,7 @@ export function spendWhat(t: FactRef): string {
   return factWhat(t);
 }
 
-type SpendAsk = { id: number; cost: number; what: string; credits: number; then?: string; go?: string; capped?: boolean; anchor: HTMLElement | null; resolve: (ok: boolean) => void };
+type SpendAsk = { id: number; cost: number; what: string; credits: number; then?: string; go?: string; capped?: boolean; anchor: HTMLElement | null; resolve: (ok: boolean) => void; /** Said yes: the work is under way (holdSpend), the question stays up and busy. */ busy?: boolean; held?: boolean };
 let askNow: SpendAsk | null = null;
 const askSubs = new Set<() => void>();
 const askSet = (x: SpendAsk | null) => {
@@ -1276,6 +1276,24 @@ export function askSpend(x: { cost: number; what: string; credits: number; then?
  * spend nothing. Resolves false (nothing opened).
  */
 export const tellCapped = () => askSpend({ cost: 0, what: "", credits: 0, capped: true });
+
+/** A save under way this long: the question still up says "Still working…" (audit b18). */
+export const SAVE_SLOW_MS = 8_000;
+export const STILL_WORKING = "Still working…";
+/**
+ * The work a yes starts (the unlock itself): the question stays up and busy until it ends, never closing on a request
+ * that hangs (audit b18). Called at once after askSpend said yes; with nothing asked it just returns the work.
+ */
+export function holdSpend<T>(work: Promise<T>): Promise<T> {
+  const x = askNow;
+  if (!x?.busy) return work;
+  askSet({ ...x, held: true });
+  const done = () => {
+    if (askNow?.id === x.id) askSet(null);
+  };
+  work.then(done, done);
+  return work;
+}
 
 /**
  * The spend button names what the question asks about (fresh-eyes trial-decider-email-3): "See email" for "their email",
@@ -1303,9 +1321,23 @@ export function SpendHost() {
   }, []);
   if (!x) return null;
   const answer = (ok: boolean) => {
+    if (askNow?.id !== x.id || x.busy) return;
+    if (!ok) {
+      askSet(null);
+      return x.resolve(false);
+    }
+    // Yes: the question stays up and busy while the work runs (holdSpend). A caller that holds nothing closes it at once.
+    askSet({ ...x, busy: true });
+    x.resolve(true);
+    setTimeout(() => {
+      if (askNow?.id === x.id && !askNow.held) askSet(null);
+    }, 0);
+  };
+  /** Esc or a tap outside: Not now, or, while the work runs, just out of the way. */
+  const close = () => {
     if (askNow?.id !== x.id) return;
-    askSet(null);
-    x.resolve(ok);
+    if (x.busy) return askSet(null);
+    answer(false);
   };
   const after = Math.max(0, x.credits - x.cost);
   const anchor = x.anchor?.isConnected ? x.anchor : (document.querySelector(".tp-top") as HTMLElement | null);
@@ -1335,7 +1367,7 @@ export function SpendHost() {
       </Anchored>
     );
   return (
-    <Anchored anchor={anchor} width={320} onClose={() => answer(false)} className="tp-spend" labelledBy={`tp-spend-${x.id}`}>
+    <Anchored anchor={anchor} width={320} onClose={close} className="tp-spend" labelledBy={`tp-spend-${x.id}`}>
       {x.what === COMPANY_WHAT ? (
         <>
           {/* Opening a company: one verb, Open, and the same promise as its row (P11). */}
@@ -1358,11 +1390,12 @@ export function SpendHost() {
           </p>
         </>
       )}
+      {x.busy ? <SpendSlow key={x.id} /> : null}
       <div className="tp-spend-acts">
-        <button type="button" className="btn" onClick={() => answer(false)}>
+        <button type="button" className="btn" disabled={x.busy} onClick={() => answer(false)}>
           Not now
         </button>
-        <button type="button" className="btn btn-pine" autoFocus onClick={() => answer(true)}>
+        <button type="button" className="btn btn-pine" autoFocus disabled={x.busy} aria-busy={x.busy || undefined} onClick={() => answer(true)}>
           {/* Opening a company: the row's own words, "Open for 2 credits" (one verb, one price, LockedPair OPEN_FOR). */}
           {!x.go && x.what === COMPANY_WHAT ? (
             <>
@@ -1377,6 +1410,20 @@ export function SpendHost() {
       </div>
     </Anchored>
   );
+}
+
+/** While a yes is being saved: nothing for SAVE_SLOW_MS, then "Still working…" (audit b18). */
+function SpendSlow() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), SAVE_SLOW_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return slow ? (
+    <p className="tp-spend-after" role="status" data-still-working>
+      {STILL_WORKING}
+    </p>
+  ) : null;
 }
 
 /* ---------- the fact sheet (phones) ---------- */

@@ -752,6 +752,7 @@ function viewOf(seed: Seed, s: State, m: Member, x: OutboxItem): SendItemView {
     id: x.id, key: x.key, status: x.status, to: x.to, toName: x.toName, subject: x.subject, body: x.body, kind: x.kind,
     company: x.companyId ? T.pubId(x.companyId) : null, companyName: visible ? g.companies.get(x.companyId!)!.name : null, pipelineId: x.pipelineId,
     createdAt: x.createdAt, sendAt: x.sendAt, sentAt: x.sentAt, threaded: !!x.threadId && !!x.inReplyTo, byAgent: !!x.byAgent, note: x.note ?? null,
+    ...((x.status === "queued" || x.status === "sending") && (x.tries ?? 0) > 0 ? { retrying: true as const } : {}),
   };
 }
 

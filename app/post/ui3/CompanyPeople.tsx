@@ -46,12 +46,12 @@ import { Art } from "./illustrations";
 import { BallArt } from "../ball";
 import { Ic } from "./icons";
 import { Av, Chip } from "./parts";
-import { coName, plural } from "./model";
+import { coName } from "./model";
 import { AddToMerlin, DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBtn, PersonContacts, PopCard, cardCo, type PersonRef } from "./PersonCard";
 import { clayNeverOf, earnAmt, earnMark, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
 import { ImportPicker } from "./ImportPicker";
 import { useAddThem } from "./AddConfirm";
-import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
+import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatCountWords, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
 
 const SHOW = 8;
 /** "fractional CTO" from the member's own title where it says so, else "fractional Sales lead". */
@@ -638,7 +638,7 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
         <div>
           <p className="m-eyebrow tab gold">Fractional seats here</p>
           <h2 className="m-h3" id="cvs-h" style={{ marginTop: 8 }}>
-            {plural(seats.length, "seat")} on file
+            {seatCountWords(seats)}
           </h2>
           {openRolesApart(openRolesN(i)) && <p className="m-small cvs-roles">{openRolesApart(openRolesN(i))}</p>}
           <HowThis>Who held each seat, current and past. {i.c.hidden ? "Who held them opens with the company." : ""}</HowThis>
@@ -674,8 +674,8 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
                 </small>
               </span>
               <span className="cvs-st">
-                <Chip kind={s.active ? "forest" : "soft"} sm>
-                  {s.active ? "Current" : "Past"}
+                <Chip kind={s.unconfirmed ? "soft" : s.active ? "forest" : "soft"} sm>
+                  {s.unconfirmed ? "Unconfirmed" : s.active ? "Current" : "Past"}
                 </Chip>
               </span>
               <span className="cvs-act">

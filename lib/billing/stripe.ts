@@ -31,6 +31,10 @@ export function formBody(params: Record<string, string | number | boolean | null
   return out.toString();
 }
 
+/** Stripe refused a call (audit c13): plain about what happened and that no money moved, never words that read as a declined card. */
+export const STRIPE_REFUSED = "Checkout didn't open. Nothing was charged. Try again in a minute.";
+export const STRIPE_PORTAL_REFUSED = "Billing didn't open. Nothing was charged. Try again in a minute.";
+
 /** One API call. Errors carry Stripe's message (never the key), and nothing about cards is ever sent or logged here. */
 async function call(method: "GET" | "POST", path: string, params: Record<string, string | number | boolean | null | undefined> = {}, idempotencyKey?: string): Promise<Record<string, unknown>> {
   if (!key()) throw new StripeError("Payments aren't set up yet.");
@@ -50,7 +54,7 @@ async function call(method: "GET" | "POST", path: string, params: Record<string,
   if (!r.ok) {
     const msg = (data.error as { message?: string } | undefined)?.message;
     console.error(`stripe ${method} ${path.split("/")[0]} failed: ${r.status}${msg ? ` ${String(msg).slice(0, 200)}` : ""}`);
-    throw new StripeError("The payment service said no. Try again in a moment.");
+    throw new StripeError(path.startsWith("billing_portal") ? STRIPE_PORTAL_REFUSED : STRIPE_REFUSED);
   }
   return data;
 }

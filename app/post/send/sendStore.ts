@@ -9,7 +9,7 @@
  * refuses anything else, an agent's bearer token included.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import type { ApproveInput, SendItemView, SendView } from "@/lib/send/types";
+import { WORDS, type ApproveInput, type SendItemView, type SendView } from "@/lib/send/types";
 
 type Status = "idle" | "loading" | "off" | "on";
 interface Snap {
@@ -51,6 +51,8 @@ export function useSend(): Snap & { on: boolean } {
   return { ...s, on: s.status === "on" };
 }
 export const sendSnap = () => snap;
+/** The outbox as this page has it, without asking for it (SendHost does, once): for small lines on many rows. */
+export const useSendQuiet = (): Snap => useSyncExternalStore(sub, () => snap, () => snap);
 
 async function post<T>(body: unknown): Promise<{ ok: true; j: T } | { ok: false; error: string }> {
   try {
@@ -96,13 +98,22 @@ const after = new Map<string, (it: SendItemView) => void>();
 export function whenSent(id: string, fn: (it: SendItemView) => void) {
   after.set(id, fn);
 }
-/** Look again when the note should have gone; say Sent from your Gmail (or why not), and tell the page. */
+/** A note Gmail was busy for, at this company (public id): Merlin tries again, and the row says so (audit b7). */
+export const retryingAt = (view: SendView | null, company: string | null | undefined): boolean => !!company && !!view?.items.some((x) => x.retrying && x.company === company);
+/** How long the page keeps watching a note going out: Gmail's retries are a minute apart, twice. */
+export const WATCH_SENT_MS = 5 * 60_000;
+
+/**
+ * Look again when the note should have gone; say Sent from your Gmail (or why not), and tell the page. While Gmail is busy
+ * and Merlin retries, a toast says "Sending… retrying" once and the watch keeps going until it sends or fails (audit b7):
+ * it never ends silently.
+ */
 export function watchSent(id: string, atIso: string | null) {
   if (watching.has(id)) return;
   watching.add(id);
-  let tries = 0;
+  let toldRetry = false;
+  const t0 = Date.now();
   const look = () => {
-    tries++;
     void fetch("/api/send", { cache: "no-store" })
       .then((r) => (r.ok ? (r.json() as Promise<{ view?: SendView }>) : null))
       .then((j) => {
@@ -126,10 +137,22 @@ export function watchSent(id: string, atIso: string | null) {
           watching.delete(id);
           return toaster?.(it.note ?? "It wasn't sent.", it.status !== "replied");
         }
-        if (it.status === "scheduled" || tries > 12) return void watching.delete(id);
-        setTimeout(look, 2500);
+        if (it.status === "scheduled") return void watching.delete(id);
+        if (it.retrying && !toldRetry) {
+          toldRetry = true;
+          toaster?.(WORDS.retrying);
+        }
+        if (Date.now() - t0 > WATCH_SENT_MS) {
+          watching.delete(id);
+          return toaster?.(WORDS.stillGoing);
+        }
+        setTimeout(look, it.retrying ? 10_000 : 2500);
       })
-      .catch(() => (tries > 12 ? watching.delete(id) : setTimeout(look, 4000)));
+      .catch(() => {
+        if (Date.now() - t0 <= WATCH_SENT_MS) return void setTimeout(look, 4000);
+        watching.delete(id);
+        toaster?.(WORDS.stillGoing);
+      });
   };
   const wait = Math.max(500, (atIso ? Date.parse(atIso) : Date.now()) - Date.now() + 1500);
   setTimeout(look, wait);

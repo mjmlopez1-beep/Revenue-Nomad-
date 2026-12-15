@@ -65,7 +65,7 @@ import { InvitePanel } from "./Invite";
 import { isJourneyKey, journeyCard, journeyLocal, journeyPaid, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { setCompanyIntent } from "./ui3/companyIntent";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
-import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, tellCapped, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
+import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, holdSpend, tellCapped, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
 import { companyOpensNow } from "./price";
 import { Seats } from "./Seats";
 import { earnRoom, pickMove, useMoveDismissals } from "./NextMove";
@@ -1193,7 +1193,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (opensCompany(t) && !companyOpensNow(me)) return (await tellCapped(), false);
     if (!opts?.asked && !(await confirmSpend(costOf(t, opts?.from), whatOf(t)))) return false;
     flagOn("busy", [k]);
-    const r = await act({ type: "unlock", entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}) }, { quiet: true, silentError: true });
+    // The question stays up and busy until the server answers, with "Still working…" past 8 s (audit b18).
+    const r = await holdSpend(act({ type: "unlock", entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}) }, { quiet: true, silentError: true }));
     flagOff("busy", [k]);
     if (!r.ok) {
       // Out of credits on the server (the balance here was behind another tab): the zero-credits popover says what to add, not a red toast.
@@ -1221,7 +1222,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const cost = opts?.cost ?? items.reduce((n, t) => n + costOf(t), 0);
     if (!opts?.confirmed && !(await confirmSpend(cost, items.length === 1 ? whatOf(items[0]) : `these ${items.length} facts`))) return false;
     flagOn("busy", keys);
-    const r = await act({ type: "unlockMany", items: items.map(({ entity, id, field }) => ({ entity, id, field })) }, { quiet: true });
+    const r = await holdSpend(act({ type: "unlockMany", items: items.map(({ entity, id, field }) => ({ entity, id, field })) }, { quiet: true }));
     flagOff("busy", keys);
     if (r.ok && r.undo) spent(r.message, r.undo);
     else if (r.ok && r.message) toast(r.message);
@@ -3506,6 +3507,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       onOpen={openFromSearch}
       onEnter={searchResults}
       onAdd={addFromSearch}
+      down={fullFailed}
+      waiting={!!partial && !fullFailed}
       {...o}
     />
   );

@@ -14,7 +14,7 @@ import { useCopy } from "../Credits";
 import type { CoInfo } from "../model";
 import type { Me } from "@/lib/tableTypes";
 import { SOURCE_WORDS, WARMTH_RULES, goneWords, knowWords, type LinkView, type NetCompanyView, type NetPersonView, type NetSource, type NetworkView } from "@/lib/google/types";
-import { NOTICE_WORDS, countsLine, daysAgo, firstName, load, monthYear, netAct, takeNotice, useNetCompany, useNetwork, type GoogleNotice } from "./useNetwork";
+import { NOTICE_WORDS, countsLine, daysAgo, firstName, load, monthYear, netAct, takeNotice, useNetCompany, useNetwork, useReadAgain, GOOGLE_ERROR_LINE, type GoogleNotice } from "./useNetwork";
 import { useUi } from "../ui";
 import { WarmthChip } from "./parts";
 import { Found, Mapping, ReadFailed } from "./Found";
@@ -245,6 +245,8 @@ export function NetworkPage({
     if (wasSyncing.current && view && !view.syncing) refresh();
     wasSyncing.current = !!view?.syncing;
   }, [view, refresh]);
+  // Read again now: "Reading…", then the read's real result (audit b6).
+  const readAgain = useReadAgain(view, toast);
 
   const companies = view?.companies ?? [];
   const nums = view ? topNumbers(view) : { warm: 0, clients: 0, intros: 0, people: 0 };
@@ -389,10 +391,15 @@ export function NetworkPage({
             </p>
             <div className="nw-row nw-wrap">
               {g && g.status !== "reconnect" && (
-                <button type="button" className="btn" aria-busy={busy === "sync"} disabled={!!busy || view.syncing} onClick={() => void run("sync", "sync")}>
-                  {view.syncing ? "Reading" : "Read again now"}
+                <button type="button" className="btn" aria-busy={view.syncing || readAgain.reading} disabled={!!busy || view.syncing || readAgain.reading} onClick={() => void readAgain.start()}>
+                  {view.syncing || readAgain.reading ? "Reading…" : "Read again now"}
                 </button>
               )}
+              {g && g.status !== "reconnect" && g.error && !view.syncing ? (
+                <p className="nw-body" role="status" data-google-error>
+                  {GOOGLE_ERROR_LINE}
+                </p>
+              ) : null}
               <DeleteAll busy={!!busy} />
             </div>
           </section>

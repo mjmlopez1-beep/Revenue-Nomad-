@@ -187,6 +187,15 @@ export function planKind(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">>)
 }
 /** Pro or Close, paid: never shown Free or trial copy. */
 export const onPaidPlan = (me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">>) => ((k) => k === "pro" || k === "close")(planKind(me));
+/**
+ * Find's first-visit strip on what opening a company costs, one branch per plan (audit b10, c1): Pro and Ultra open
+ * every company free, the trial opens free up to its daily cap, and only Free pays COMPANY_PRICE credits.
+ */
+export function findOpenWords(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">>): string {
+  if (me.openAll || onPaidPlan(me)) return "Searching is free. Opening a company is free on your plan.";
+  if (me.proOpens) return `Searching is free. Opening a company is free on your plan, up to ${me.proOpens.of} a day.`;
+  return `Searching is free. Opening a company is ${COMPANY_PRICE} credits.`;
+}
 
 /**
  * What credits are for, on this member's plan only: "On Close everything is open. Credits are only for email and phone

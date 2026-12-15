@@ -137,3 +137,34 @@ export function countsLine(x: { meetings: number; emails: number; upcoming?: num
   if (x.upcoming) parts.push(`${x.upcoming} coming up`);
   return parts.join(" · ");
 }
+
+/**
+ * "Read again now" (audit b6): never "Done." before the read has run. The button says "Reading…" at once, then the real
+ * result once the read ends (the view stops syncing): read, or the error Google gave, which the card also shows.
+ */
+export const READ_WORDS = {
+  reading: "Reading…",
+  done: "Read. Your network is up to date.",
+  failed: "Google didn't answer. Try again in a few minutes.",
+} as const;
+/** The stored google.error on the card, in words: the last read did not finish. */
+export const GOOGLE_ERROR_LINE = "The last read from Google didn't finish. Read again now to retry.";
+export function useReadAgain(view: NetworkView | null, say: (text: string, err?: boolean) => void): { start: () => Promise<void>; reading: boolean } {
+  const [watching, setWatching] = useState(false);
+  const syncing = !!view?.syncing;
+  const error = view?.google?.error ?? null;
+  useEffect(() => {
+    if (!watching || syncing) return;
+    setWatching(false);
+    say(error ? READ_WORDS.failed : READ_WORDS.done, !!error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watching, syncing, error]);
+  const start = async () => {
+    setWatching(false);
+    const r = await netAct("sync");
+    if (r.error) return say(r.error, true);
+    say(READ_WORDS.reading);
+    setWatching(true);
+  };
+  return { start, reading: watching };
+}

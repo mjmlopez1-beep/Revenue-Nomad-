@@ -124,7 +124,8 @@ export const seenWords = (seen: string | null | undefined, today: string): strin
 /** When a signal happened, in words: its day ("Nov 20"), when a state was last seen true ("Checked Nov 28"), or with neither, when Merlin first saw it ("Seen Dec 3"). */
 export const sigWhen = (g: Pick<RadarSigView, "at" | "ongoing" | "checked"> & { kind?: string; seen?: string }, today: string): string =>
   // An open role counts on the day Merlin last saw it open, and says so before the day it was posted (QA audit DATA-7).
-  g.kind === "role" && g.checked ? `Open as of ${low(dateWords(g.checked, today))}${g.at && g.at !== g.checked ? `, posted ${low(happenedWords(g.at, today))}` : ""}` : g.at ? happenedWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : seenWords(g.seen, today);
+  // Only a role checked today reads "Open as of today"; an older check says so (audit b8): "Still open when last checked Nov 15".
+  g.kind === "role" && g.checked ? `${g.checked === today ? "Open as of today" : `Still open when last checked ${low(dateWords(g.checked, today))}`}${g.at && g.at !== g.checked ? `, posted ${low(happenedWords(g.at, today))}` : ""}` : g.at ? happenedWords(g.at, today) : g.ongoing ? stillWords(g.checked, today) : seenWords(g.seen, today);
 const low = (w: string) => (w === "Today" || w === "Yesterday" ? w.toLowerCase() : w);
 /**
  * The day something happened. A day known only by its month is kept as the 1st (lib/radar/types.ts sigRuleAge): past a

@@ -199,6 +199,8 @@ export interface SeatLine {
   invite: { path: string; at?: string; n?: number; connected?: true } | null;
   /** A current fractional in the member's own function: their client, never a way in. */
   rival: boolean;
+  /** Nobody has confirmed it yet (EngagementRec.unconfirmed): reads "Unconfirmed" and is left out of the seat count. */
+  unconfirmed?: true;
 }
 
 /** Open roles there, counted apart from the seats on file (both views say "Plus 1 open role"). */
@@ -258,10 +260,22 @@ export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
       you,
       invite: name && !(op?.s === "value" && op.member) && e.invite ? e.invite : null,
       rival: active && !!myFn && fn === myFn,
+      ...(e.unconfirmed ? { unconfirmed: true as const } : {}),
     });
   }
   const key = (x: SeatLine) => (x.active ? "9999" : (x.end ?? x.start ?? "0000"));
   return out.sort((a, b) => key(b).localeCompare(key(a)));
+}
+
+/**
+ * The seats panel's headline: "2 seats on file", counting only confirmed seats (audit b9). With only unconfirmed ones:
+ * "1 unconfirmed seat".
+ */
+export function seatCountWords(seats: readonly Pick<SeatLine, "unconfirmed">[]): string {
+  const n = seats.filter((x) => !x.unconfirmed).length;
+  const u = seats.length - n;
+  if (!n && u) return u === 1 ? "1 unconfirmed seat" : `${withCommas(u)} unconfirmed seats`;
+  return `${n === 1 ? "1 seat" : `${withCommas(n)} seats`} on file`;
 }
 
 /** "Mar 2024 to Jun 2026", "since Mar 2024", "until 2026". */
