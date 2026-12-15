@@ -229,6 +229,7 @@ const REGISTERED: [string, string, string][] = [
   ["BEST_MAX", "lib/workflows/graph.ts", "Companies My best opportunities lists at most (5 by default); the rest of the Crystal Ball is still there."],
   ["NOTE_MAX", "lib/partners.ts", "Characters in a partner note."],
   ["TEST_MAX", "lib/testMembers.ts", "Test members an admin keeps."],
+  ["SEARCH_MAX", "lib/adminClose.ts", "Members a Close an account search shows."],
   ["COMPANY_NOTE_LIMITS", "lib/companyNotes.ts", "Private company notes kept."],
   ["FRESH_MAX", "lib/signals/types.ts", "Days a signal counts as fresh, at most."],
   ["MIN_SIGNALS_MAX", "lib/signals/types.ts", "The highest 'at least N signals' filter."],
