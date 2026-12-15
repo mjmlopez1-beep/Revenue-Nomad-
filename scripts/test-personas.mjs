@@ -1061,7 +1061,7 @@ async function personaContrib(r, device) {
   await settle(p);
   await r.look("Home on Free");
   r.step(`Home on Free, ${start} credits`);
-  const addKnow = p.getByRole("button", { name: /^Add what you know$/ });
+  const addKnow = p.getByRole("button", { name: /^Earn credits$/ });
   if (await addKnow.filter({ visible: true }).count()) {
     await r.tap(addKnow, "Add what you know");
     await r.tap(p.getByRole("button", { name: /^A seat you held/ }), "A seat you held");

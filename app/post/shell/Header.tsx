@@ -33,13 +33,13 @@ export function HeaderActions({ bell, credits, onAdd, phone, hideAdd }: { bell: 
       {/* On a phone too (an icon of its own): adding what you know is how a member earns, so it is one tap from every page. */}
       {!hideAdd &&
         (phone ? (
-          <button type="button" className="ws-add ws-add-phone" onClick={onAdd} aria-label="Add what you know" title="Add a seat, a rate or a hiring contact">
+          <button type="button" className="ws-add ws-add-phone" onClick={onAdd} aria-label="Earn credits" title="Add a seat, a rate or a hiring contact">
             <IconPlus size={18} />
           </button>
         ) : (
           <button type="button" className="ws-add m-btn m-btn-secondary" onClick={onAdd} title="Add a seat, a rate or a hiring contact (A)">
             {/* The words stay in the button at every width: a narrow top bar hides them visually (shell.css), never at font-size 0. */}
-            <IconPlus size={16} /> <span className="ws-add-t">Add what you know</span>
+            <IconPlus size={16} /> <span className="ws-add-t">Earn credits</span>
           </button>
         ))}
     </div>

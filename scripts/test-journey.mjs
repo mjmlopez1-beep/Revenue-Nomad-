@@ -1332,7 +1332,7 @@ async function journeyK() {
   await page.goto(`${BASE}/?p=pipeline`);
   await settle(page);
   await page.waitForTimeout(800);
-  const addBtn = page.getByRole("button", { name: /Add what you know/ }).first();
+  const addBtn = page.getByRole("button", { name: /Earn credits/ }).first();
   await addBtn.focus();
   await page.keyboard.press("Enter");
   await page.waitForTimeout(1500);
@@ -1349,7 +1349,7 @@ async function journeyK() {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(500);
   const ret2 = await focusInfo(page);
-  check("Escape closes the sheet and focus returns to Add what you know", /Add what you know/.test(ret2.name), ret2);
+  check("Escape closes the sheet and focus returns to Earn credits", /Earn credits/.test(ret2.name), ret2);
 
   // A drawer and a composer: a deal on the pipeline, its value typed and saved by keyboard.
   await act("close", { type: "pipeline.deal", companyId: co(13).id });

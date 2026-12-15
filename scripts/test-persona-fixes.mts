@@ -176,7 +176,7 @@ async function main() {
   const add = src("app/post/AddModal.tsx");
   check("the seat form says the name rule as it is (seatNameWho), never that members spend a credit to see your name", !/Members spend 1 credit to see your name/.test(add) && /seatNameWho\(ui\.me\.fractionals \?\? null\)/.test(add) && /free/.test(TF.seatNameWho(null)));
   check("the rate choice's line no longer says 1 more to see your name", !/1 more to see your name/.test(src("app/post/ui.tsx")));
-  check("Add what you know is in the phone's top bar too", /phone \? \(\s*<button type="button" className="ws-add ws-add-phone" onClick=\{onAdd\} aria-label="Add what you know"/.test(src("app/post/shell/Header.tsx")));
+  check("Add what you know is in the phone's top bar too", /phone \? \(\s*<button type="button" className="ws-add ws-add-phone" onClick=\{onAdd\} aria-label="Earn credits"/.test(src("app/post/shell/Header.tsx")));
   const CW = await import("../lib/confirmWords");
   check('the confirm says "no credit" before the tap where it pays nothing', CW.confirmPrice({}) === "no credit" && CW.confirmPrice({ pay: true }) === "earn 1 credit" && /cell\.s === "value" && cell\.pay \? "Confirm it, earn 1 credit" : "Confirm · no credit"/.test(src("app/post/company/sections/Facts.tsx"))); // owner audit 2026-12-03: earning reads as earning
   // A fact from Merlin's own records (the seed's industry): confirming earns nothing, and the answer says so.

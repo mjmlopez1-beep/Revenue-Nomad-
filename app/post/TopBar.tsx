@@ -779,8 +779,8 @@ export function TopBar({
         <PlanPill plan={me.plan} />
         <CreditsPill me={me} onClick={onCredits} btnRef={creditsRef} quiet={quietCredits} unlockTip={unlockTip} />
         <button type="button" className="btn btn-volt tp-add-btn" onClick={onAdd} title="Add a seat, a rate or a hiring contact (A)">
-          <IconPlus size={16} /> <span className="tp-add-long">Add what you know</span>
-          <span className="tp-add-short">Add</span>
+          <IconPlus size={16} /> <span className="tp-add-long">Earn credits</span>
+          <span className="tp-add-short">Earn</span>
         </button>
         {/* Proposal notifications (Activity.tsx, lib/close): Ultra only, nothing otherwise. */}
         <BellFocus>

@@ -114,7 +114,7 @@ console.log("\n5. The top bar's Add at a narrow width");
 {
   const css = read("app/post/ui3/shell.css");
   check("never font-size 0: the words are visually hidden", !/\.ws-add \{[^}]*font-size: 0/.test(css) && /\.ws-add \.ws-add-t \{ position: absolute; width: 1px; height: 1px;/.test(css));
-  check("the words are their own span", /<span className="ws-add-t">Add what you know<\/span>/.test(read("app/post/shell/Header.tsx")));
+  check("the words are their own span", /<span className="ws-add-t">Earn credits<\/span>/.test(read("app/post/shell/Header.tsx")));
 }
 
 /* ---------- 6 to 9. in Chromium ---------- */
@@ -293,7 +293,7 @@ if (pw && BUILT) {
     const add = p2.locator(".u3-acts .ws-add").first();
     if (await add.count()) {
       const r = await add.evaluate((b) => ({ fs: getComputedStyle(b).fontSize, w: Math.round(b.getBoundingClientRect().width), label: b.querySelector(".ws-add-t")?.getBoundingClientRect().width ?? -1 }));
-      const name = await p2.getByRole("button", { name: "Add what you know" }).count();
+      const name = await p2.getByRole("button", { name: "Earn credits" }).count();
       check("9. at 1100 Add is its plus alone, its words visually hidden (never font-size 0), its name kept", r.fs !== "0px" && r.w <= 48 && r.label <= 1 && name > 0, { ...r, name });
       const require = createRequire(path.join(ROOT, "package.json"));
       await p2.addScriptTag({ content: readFileSync(require.resolve("axe-core/axe.min.js"), "utf8") });
