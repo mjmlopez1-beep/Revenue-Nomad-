@@ -11,7 +11,7 @@
  * Totals count the member's own deals only. The examples are wrapped (examples.ts Example<T>), so
  * they can't reach an action, a count or a total; a page draws `x.value` with its Example label.
  */
-import { CHANNEL_WORDS, LINE, STAGE_WORDS, shortDay, type PipelineRec, type PipelineView, type Stage } from "@/lib/pipeline";
+import { CHANNEL_WORDS, LINE, STAGE_WORDS, isOpen, shortDay, type PipelineRec, type PipelineView, type Stage } from "@/lib/pipeline";
 import { example, realOnly, type Example } from "../examples";
 import { planShow } from "@/lib/soon";
 import { localDay } from "@/lib/localDay";
@@ -78,6 +78,19 @@ export function nextOf(r: PipelineRec, today: string): { title: string; due: str
   const n = nextOfRaw(r, today);
   const d = dueWords(r.due, today);
   return { ...n, late: n.hot && n.due === d.text ? d.late : 0 };
+}
+
+/**
+ * The next moves due or late, in the order they need the member (audit d8): the most days late first, then the deal
+ * worth the most a month, then the board's order. Open deals only. Pipeline's "N next moves are late" strip and Home's
+ * late card both read it.
+ */
+export function lateFirst(deals: readonly PipelineRec[], today: string): PipelineRec[] {
+  return deals
+    .map((r, k) => ({ r, k, n: nextOf(r, today) }))
+    .filter((x) => x.n.hot && isOpen(x.r.stage))
+    .sort((a, b) => b.n.late - a.n.late || (b.r.monthly ?? 0) - (a.r.monthly ?? 0) || a.k - b.k)
+    .map((x) => x.r);
 }
 
 /**

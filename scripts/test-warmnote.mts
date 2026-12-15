@@ -238,7 +238,7 @@ async function main() {
   const short = draftNote(a.f, { ...NEUTRAL_VOICE, length: "short" });
   check("a short voice keeps the opening, the reason and the ask", short.body.includes("It's been a while since") && /Since your Sales leader moved on/.test(short.body) && /one-page plan/.test(short.body), short.body);
   const gated = note({ ...base, last: day(-120), warm: full }, { bare: true });
-  check("nothing true to say now: no note, the gate says what is missing", !gated.d.body && gated.d.gate?.title === "Not enough to make this relevant yet", gated.d);
+  check("nothing to lead with: still a short warm note, never refused", !!gated.d.body && !gated.d.gate && gated.d.body.includes("It's been a while since we last spoke") && (gated.d.improve ?? []).some((f) => f.key === "seat"), gated.d);
   // The tie from the server's entry, as the page builds it (tieOf).
   const tj = W.tieOf(jordan ?? {});
   check("the page's tie from the server's entry: connected, first, last and then", tj.connected === connectedJordan && tj.first?.date === day(-240) && tj.last?.how === "email" && tj.then?.me === "Larkfield Robotics" && tj.record, tj);

@@ -7,9 +7,15 @@
  *   c) the bridge         what usually matters at that moment for a company like this, said as a short guess
  *   d) the ask            shaped like how they already buy, with one specific next step
  *
- * A real warm path leads it. Without at least one trigger and one proof point there is no note: the gate says what is
- * missing, with one-tap fixes. Every sentence carries the ids of the facts it rests on (StoryLine.cites), so a check can
- * prove nothing in a draft is invented.
+ * A real warm path leads it. Merlin never refuses a note (owner, Dec 15, 2026: "Automate it, or don't ask for it"). It
+ * works down a ladder, richest data first, each rung a little less personal (Story.rung):
+ *   1  a matching case study, or past seats at a similar company (same industry or size)
+ *   2  any past seat in the member's function
+ *   3  the member's role and the hiring signal at the company alone
+ *   4  the plainest facts on file: the company and the member's function, for a short note
+ * Below rung 1 the draft offers "Add a past seat" as an optional improvement, never a blocker. Only a locked company has
+ * a gate (its name is never in a note until the member opens it). Every sentence carries the ids of the facts it rests on
+ * (StoryLine.cites), so a check can prove nothing in a draft is invented.
  *
  * Merlin drafts, the member sends. Nothing here sends, reads mail or names a source.
  *
@@ -149,8 +155,12 @@ export interface StoryLine {
   cites: string[];
 }
 
+/** The ladder's rung a draft came from: 1 matching proof, 2 a seat in the function, 3 the hiring signal, 4 the plainest facts. */
+export type Rung = 1 | 2 | 3 | 4;
+
 export interface Story {
   angle: "trigger" | "proof";
+  rung: Rung;
   /** "Lead with the timing", "Lead with your result". */
   label: string;
   subject: string;
@@ -159,7 +169,7 @@ export interface Story {
   groups: number[][];
 }
 
-export type FixKey = "case" | "decider" | "path" | "follow" | "unlock";
+export type FixKey = "seat" | "decider" | "path" | "follow" | "unlock";
 export interface Fix {
   key: FixKey;
   label: string;
@@ -172,28 +182,29 @@ export interface Gate {
   fixes: Fix[];
 }
 
-export type StoryResult = { ok: true; stories: Story[]; facts: StoryFact[] } | { ok: false; gate: Gate; facts: StoryFact[] };
+/** A draft always comes back (`improve`: optional ways to make it more personal), except at a locked company: the gate. */
+export type StoryResult = { ok: true; stories: Story[]; facts: StoryFact[]; rung: Rung; improve: Fix[] } | { ok: false; gate: Gate; facts: StoryFact[] };
 
 /* ---------- words ---------- */
 
 /** Never in a note (scripts/test-outreach-story.mts reads every draft for them). */
 export const BANNED = [/came up for me/i, /came across/i, /\bI noticed\b/i, /\bnoticed\b/i, /just checking in/i, /\bbump(ing)?\b/i, /touch base/i, /hope this finds you/i, /came to my attention/i, /\bmerlin\b/i, /\blinkedin\b/i, /\bwebsite\b/i, /\bteam page\b/i, /\bSEC\b/, /\bfiling\b/i, /\bour data\b/i, /\bI saw\b/i];
 
-export const GATE_TITLE = "Not enough to make this relevant yet";
+/** The one gate left: a locked company (its name is never in a note until the member opens it). */
+export const GATE_TITLE = "This company is locked";
 export const FIX_WORDS: Record<FixKey, string> = {
-  case: "Add a case study like this one",
+  seat: "Add a past seat",
   decider: "Find who decides here",
   path: "Find a warm path",
   follow: "Follow and wait for a signal",
   unlock: "Open this company first",
 };
 export const MISSING_WORDS = {
-  trigger: "A reason to write now: an open role, a leader change, a seat ending or new growth on file.",
-  proof: "Proof that fits: a result or a past seat at a client like this one (same industry or size).",
-  locked: "This company is locked. Open it to draft a note. Its name stays out of every note until you do.",
-  recipient: "Who decides here: nobody is on file yet.",
+  locked: "Open the company to draft a note. Its name stays out of every note until you do.",
   fresh: "Something new since your note: a new signal at the company, or another result of yours.",
 } as const;
+/** The optional improvement under a draft that had no matching proof (rungs 2 to 4). */
+export const IMPROVE_SEAT: Fix = { key: "seat", label: FIX_WORDS.seat };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -434,6 +445,13 @@ export function rankProof(co: Pick<StoryCompany, "industry" | "size" | "revenue"
   return out.sort((x, y) => y.score - x.score).map((x) => x.p);
 }
 
+/** Rung 2: any past seat in the member's function, at any company (no industry or size claimed). */
+export function functionProof(p: MemberProof | null | undefined, fn: string | null): PickedProof | null {
+  if (!fn) return null;
+  const n = (p?.seats ?? []).filter((s) => fnOk(s.fn) === fn).length;
+  return n ? { kind: "seats", n, fn, industry: null, size: null, id: "p:seats:function" } : null;
+}
+
 /* ---------- the sentences ---------- */
 
 /** "VP Sales role", "fractional VP Sales role": an open role's title as a noun. */
@@ -533,6 +551,7 @@ function proofLine(p: PickedProof): string {
     if (p.n === 1) return `I held a ${seat} at ${a(ind)} ${ind} company${p.size ? " your size" : ""}.`;
     return `I've held ${p.n} ${seat}s at ${ind} companies${p.size ? ", including ones your size" : ""}.`;
   }
+  if (!flat(p.size)) return p.n === 1 ? `I've held a ${seat} before.` : `I've held ${p.n} ${seat}s before.`;
   const size = sizeWords(p.size);
   if (p.n === 1) return `I held a ${seat} at a company of ${size} people, your size.`;
   return `I've held ${p.n} ${seat}s at companies of ${size} people, your size.`;
@@ -544,15 +563,17 @@ const PLAN = "could I send a one-page plan for the first 30 days?";
  * Who the member works with, from their own proof that matched this company (first-hand): "SaaS companies like yours",
  * "companies your size". Used when the only reason to write now is private to the exchange.
  */
-function stageMatch(p: PickedProof, co: Pick<StoryCompany, "industry">): string {
+function stageMatch(p: PickedProof | null | undefined, co: Pick<StoryCompany, "industry">): string | null {
+  if (!p) return null;
   const ind = industryWords(co.industry);
   if (p.kind === "case") return p.sameIndustry && ind ? `${ind} companies like yours` : p.sameSize ? "companies your size" : "companies at your stage";
+  if (!p.industry && !p.size) return null;
   return p.industry && ind ? `${ind} companies like yours` : "companies your size";
 }
 const stageBridge = (fn: string | null) => `If ${fn ?? "this"} is on your list for the next stretch, my guess is it starts with ${focusOf(fn)}.`;
 
 /** The ask: shaped like how they already buy, with one next step. */
-function askLine(i: StoryIn, t: Trigger): { text: string; cites: string[] } {
+function askLine(i: StoryIn, t: Trigger | null): { text: string; cites: string[] } {
   const co = i.company;
   const fn = fnOk(i.me.fn);
   if (i.mode === "intro") {
@@ -560,7 +581,7 @@ function askLine(i: StoryIn, t: Trigger): { text: string; cites: string[] } {
     return { text: `Would you be open to introducing me to whoever leads ${fn ?? "this"}${where}? I can send a short note you can forward.`, cites: ["ask"] };
   }
   // Never the hours on file (a posting's or a past seat's): a generic part-time offer.
-  if (t.kind === "role" && !isPrivate(t)) return { text: `If a part-time version could cover it while you hire, ${PLAN}`, cites: ["ask"] };
+  if (t && t.kind === "role" && !isPrivate(t)) return { text: `If a part-time version could cover it while you hire, ${PLAN}`, cites: ["ask"] };
   return { text: `If a few hours a week would help, ${PLAN}`, cites: ["ask"] };
 }
 
@@ -576,6 +597,8 @@ function factsOf(i: StoryIn, ts: Trigger[], ps: PickedProof[]): StoryFact[] {
     out.push({ id: t.id, says: hours ? `${says}, about ${hours} hours a week` : says, from: t.from_label, field: t.field, ...(isPrivate(t) ? { private: true } : {}) });
   }
   for (const p of ps) out.push({ id: p.id, says: proofLine(p).replace(/\.$/, ""), from: p.kind === "case" ? "Your Evidence Bank" : "Your seats", field: p.kind === "case" ? `evidence:${p.c.id}` : "member.seats" });
+  // The plainest facts (rung 4): who the member is and the company the note goes to.
+  out.push({ id: "me", says: asOf(i.me), from: "Your profile", field: "member.function" });
   // The path is first-hand: the note opens with it (lib/warmNote.ts historyLines), so it is not a private fact.
   if (i.tie) out.push({ id: "tie", says: flat(i.tie.via) || (i.tie.kind === "known" ? "someone you know" : `you both know ${i.tie.name}`), from: "Your warm path", field: "member.tie", ...(i.tie.kind === "known" && !(i.tie.lines ?? []).length ? { private: true } : {}) });
   return out;
@@ -589,57 +612,58 @@ function tieLines(tie: StoryTie | null | undefined): StoryLine[] {
   return [];
 }
 
-/** The gate: what is missing and the one-tap fixes, in order. */
-export function gateOf(i: Pick<StoryIn, "company" | "to" | "tie">, missing: { trigger: boolean; proof: boolean }): Gate {
-  if (i.company.locked) return { title: GATE_TITLE, missing: [MISSING_WORDS.locked], fixes: [{ key: "unlock", label: FIX_WORDS.unlock }] };
-  const m: string[] = [];
-  const fixes: Fix[] = [];
-  if (missing.trigger) m.push(MISSING_WORDS.trigger);
-  if (missing.proof) m.push(MISSING_WORDS.proof);
-  if (!i.to) m.push(MISSING_WORDS.recipient);
-  if (missing.proof) fixes.push({ key: "case", label: FIX_WORDS.case });
-  if (!i.to) fixes.push({ key: "decider", label: FIX_WORDS.decider });
-  if (!i.tie) fixes.push({ key: "path", label: FIX_WORDS.path });
-  if (missing.trigger) fixes.push({ key: "follow", label: FIX_WORDS.follow });
-  return { title: GATE_TITLE, missing: m, fixes };
+/** The gate: only at a locked company, with the one fix that opens it. */
+export function gateOf(i: Pick<StoryIn, "company">): Gate | null {
+  return i.company.locked ? { title: GATE_TITLE, missing: [MISSING_WORDS.locked], fixes: [{ key: "unlock", label: FIX_WORDS.unlock }] } : null;
 }
+
+/** "a fractional VP Sales": how the member is introduced. */
+const asOf = (me: Pick<StoryMe, "as" | "fn">) => flat(me.as) || (fnOk(me.fn) ? `a fractional ${fnOk(me.fn)} leader` : "a fractional leader");
 
 /** The words in a draft's sentences (greeting and sign-off aside). */
 export const wordCount = (s: string) => flat(s).split(" ").filter((w) => /[A-Za-z0-9]/.test(w)).length;
 export const STORY_MAX_WORDS = 110;
 
 /**
- * The story for a note, or the gate. Trigger-led first; proof-led too when a case with a result supports it.
- * Each line cites the facts it rests on.
+ * The story for a note: never refused (only a locked company is gated). The ladder, richest first: a matching proof
+ * (rung 1), any past seat in the member's function (2), the hiring signal alone (3), the plainest facts (4). Trigger-led
+ * first; proof-led too when a case with a result supports it. Each line cites the facts it rests on.
  */
 export function storyNote(i: StoryIn): StoryResult {
   const nowMs = i.nowMs ?? Date.now();
   const fn = fnOk(i.me.fn);
   const ts = rankTriggers(i.company.triggers);
-  const ps = rankProof(i.company, i.me.proof, fn);
+  const matched = rankProof(i.company, i.me.proof, fn);
+  const fp = matched.length ? null : functionProof(i.me.proof, fn);
+  const ps = fp ? [fp] : matched;
   const facts = factsOf(i, ts, ps);
-  if (i.company.locked || !ts.length || !ps.length) return { ok: false, gate: gateOf(i, { trigger: !ts.length, proof: !ps.length }), facts };
+  const gate = gateOf(i);
+  if (gate) return { ok: false, gate, facts };
   // A public trigger is stated; with only private ones (a seat ending, a past hire, hours: a fellow member's facts), the
   // timing is the member's own: who they work with, from their matched proof. The private fact is cited for the panel only.
   const pub = ts.filter((x) => !isPrivate(x));
-  const t = pub[0] ?? ts[0];
+  const t: Trigger | null = pub[0] ?? ts[0] ?? null;
   const stage = !pub.length;
-  const p = ps[0];
+  const p: PickedProof | null = ps[0] ?? null;
+  const rung: Rung = matched.length ? 1 : fp ? 2 : ts.length ? 3 : 4;
   const tie = tieLines(i.tie);
-  const as = flat(i.me.as) || (fn ? `a fractional ${fn} leader` : "a fractional leader");
+  const as = asOf(i.me);
   // A path with no history to say (a bare connection) still chose who this goes to: the member's panel shows it.
   const via = i.tie && !tie.length ? ["tie"] : [];
   // The warm opener already introduces the member: the reason now is said without introducing them twice.
   const introduced = tie.some((l) => /introduce myself/.test(l.text));
+  const match = stageMatch(p, i.company);
+  const who = match ? `${as} for ${match}` : as;
+  const tIds = t ? [t.id] : [];
   const now: StoryLine = stage
-    ? { part: "now", text: introduced ? `I'm ${as} for ${stageMatch(p, i.company)}.` : `I'm ${as} for ${stageMatch(p, i.company)}, so I wanted to introduce myself.`, cites: [t.id, p.id, ...via] }
-    : { part: "now", text: introduced ? `I'm ${as}, and ${lowerFirst(leadClause(t, nowMs))} the timing seemed right.` : `${leadClause(t, nowMs)}, I wanted to introduce myself as ${as}.`, cites: [t.id, ...via] };
-  const me: StoryLine = { part: "me", text: proofLine(p), cites: [p.id] };
-  const bridge: StoryLine = { part: "bridge", text: stage ? stageBridge(fn) : bridgeLine(t, fn), cites: [t.id] };
+    ? { part: "now", text: introduced ? `I'm ${who}.` : `I'm ${who}, so I wanted to introduce myself.`, cites: [...tIds, ...(match && p ? [p.id] : ["me"]), ...via] }
+    : { part: "now", text: introduced ? `I'm ${as}, and ${lowerFirst(leadClause(t!, nowMs))} the timing seemed right.` : `${leadClause(t!, nowMs)}, I wanted to introduce myself as ${as}.`, cites: [t!.id, ...via] };
+  const me: StoryLine | null = p ? { part: "me", text: proofLine(p), cites: [p.id] } : null;
+  const bridge: StoryLine = { part: "bridge", text: stage ? stageBridge(fn) : bridgeLine(t!, fn), cites: t ? [t.id] : ["me"] };
   const ask0 = askLine(i, t);
   const ask: StoryLine = { part: "ask", text: ask0.text, cites: ask0.cites };
   const co = i.company.name ?? "your team";
-  const roleSubject = t.kind === "role" && !stage ? `Your ${roleNoun(t)}` : null;
+  const roleSubject = t && t.kind === "role" && !stage ? `Your ${roleNoun(t)}` : null;
   const subject = i.mode === "intro" ? `An introduction at ${co}?` : roleSubject ?? (fn ? `${fn} at ${co}` : `A thought for ${co}`);
   const build = (angle: Story["angle"], lines: StoryLine[]): Story => {
     // Keep it under 110 words: the bridge goes first, never the trigger, the proof or the ask.
@@ -650,16 +674,19 @@ export function storyNote(i: StoryIn): StoryResult {
     const groups = angle === "trigger" ? [[...idx("tie"), ...idx("now")], [...idx("me"), ...idx("bridge")], idx("ask")] : [[...idx("tie"), ...idx("me")], [...idx("now"), ...idx("bridge")], idx("ask")];
     return {
       angle,
+      rung,
       label: angle === "trigger" ? "Lead with the timing" : "Lead with your result",
-      subject: angle === "proof" && p.kind === "case" ? `What worked at a company like ${co}` : subject,
+      subject: angle === "proof" && p?.kind === "case" ? `What worked at a company like ${co}` : subject,
       lines: ls,
       groups: groups.filter((g) => g.length),
     };
   };
-  const stories = [build("trigger", [...tie, now, me, bridge, ask])];
-  const plain = stage ? `I work with ${stageMatch(p, i.company)}, which is why I'm writing.` : plainNow(t, nowMs);
-  if (p.kind === "case") stories.push(build("proof", [...tie, me, { part: "now", text: plain, cites: [t.id] }, bridge, ask]));
-  return { ok: true, stories, facts };
+  const stories = [build("trigger", [...tie, now, ...(me ? [me] : []), bridge, ask])];
+  if (p?.kind === "case" && me && t) {
+    const plain = stage ? `I work with ${match ?? "companies like yours"}, which is why I'm writing.` : plainNow(t, nowMs);
+    stories.push(build("proof", [...tie, me, { part: "now", text: plain, cites: [t.id] }, bridge, ask]));
+  }
+  return { ok: true, stories, facts, rung, improve: rung > 1 ? [IMPROVE_SEAT] : [] };
 }
 
 /* ---------- follow-ups ---------- */
@@ -698,7 +725,8 @@ export function followUpStory(i: StoryIn, sent: { day: string | null }): FollowR
   const ts = rankTriggers(i.company.triggers);
   const ps = rankProof(i.company, i.me.proof, fn);
   const facts = factsOf(i, ts, ps);
-  if (i.company.locked) return { ok: false, gate: gateOf(i, { trigger: false, proof: false }), facts };
+  const gate = gateOf(i);
+  if (gate) return { ok: false, gate, facts };
   const sentDay = flat(sent.day).slice(0, 10);
   // Only what is public is ever said: a fellow member's facts never come up in a follow-up either.
   const newer = ts.find((t) => !isPrivate(t) && t.day && t.day.length >= 7 && sentDay && t.day.slice(0, 10) > sentDay);
@@ -739,7 +767,7 @@ export function followUpStory(i: StoryIn, sent: { day: string | null }): FollowR
       facts,
     };
   }
-  return { ok: false, gate: { title: "Nothing new to add yet", missing: [MISSING_WORDS.fresh], fixes: [{ key: "follow", label: FIX_WORDS.follow }, { key: "case", label: FIX_WORDS.case }] }, facts };
+  return { ok: false, gate: { title: "Nothing new to add yet", missing: [MISSING_WORDS.fresh], fixes: [{ key: "follow", label: FIX_WORDS.follow }, IMPROVE_SEAT] }, facts };
 }
 
 /* ---------- plain text ---------- */

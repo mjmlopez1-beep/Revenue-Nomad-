@@ -520,7 +520,7 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
           // A test on a locked sample: a sample note, the company's name left out until a live run opens it.
           const d = known ? await reconnectDraft(now.s, m, "Example company", person) : await stepDraft(now.s, m, ev.trigger as WfTrigger, "Example company", ev.fn ?? null, null, null, true);
           if (!d.body) {
-            put(cx, n, "done", "Test: a live run drafts a note only with a real reason to write now and proof from your own work, both on file. Nothing was saved.", 0);
+            put(cx, n, "done", "Test: a live run drafts the note once the company is open. Nothing was saved.", 0);
             continue;
           }
           run.item["Draft subject"] = oneLineWf(d.subject, 160);

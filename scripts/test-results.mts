@@ -62,18 +62,19 @@ async function homeLine() {
     rec({ stage: "won", dates: { won: "2025-11-01T00:00:00Z" }, via: { won: "you" }, won: won(true, 5000), monthly: 5000 }),
   ];
   const r = R.resultsOf(deals.map(R.resultsRec), NOW);
-  check("counts: 3 conversations, 2 meetings, 1 client at $7,500 (hand-marked, last year's and not-through-Merlin left out)", same(r, { conversations: 3, meetings: 2, clients: 1, monthly: 7500 }), r);
+  check("counts: 3 conversations, 2 meetings, 1 client (hand-marked, last year's and not-through-Merlin left out)", same(r, { conversations: 3, meetings: 2, clients: 1 }), r);
   const line = R.resultsLine(r);
-  check("the line reads as the owner wrote it", line === "This year Merlin got you 3 conversations, 2 meetings and 1 client at $7,500 a month.", line);
+  check("the line reads as the owner wrote it, with no revenue figure (owner, Dec 15, 2026)", line === "This year Merlin got you 3 conversations, 2 meetings and 1 client.", line);
+  check("never a dollar figure on Home's line, whatever the deals are worth", !!line && !/\$|a month|revenue/i.test(line), line);
   check("no em dash, no we, no tool words", !!line && !/[—–]/.test(line) && !TOOL_WORDS.test(line));
-  check("a zero part is left out: meetings only", R.resultsLine({ conversations: 0, meetings: 1, clients: 0, monthly: null }) === "This year Merlin got you 1 meeting.");
-  check("a zero part is left out: conversations and a client", R.resultsLine({ conversations: 1, meetings: 0, clients: 1, monthly: 12500 }) === "This year Merlin got you 1 conversation and 1 client at $12,500 a month.");
-  check("a client alone", R.resultsLine({ conversations: 0, meetings: 0, clients: 2, monthly: 15000 }) === "This year Merlin got you 2 clients at $15,000 a month.");
-  check("everything zero: no line", R.resultsLine({ conversations: 0, meetings: 0, clients: 0, monthly: null }) === null && R.resultsLine(R.resultsOf([], NOW)) === null && R.resultsLine(R.resultsOf(undefined, NOW)) === null);
-  check("thousands commas on the counts", R.resultsLine({ conversations: 1234, meetings: 0, clients: 0, monthly: null }) === "This year Merlin got you 1,234 conversations.");
-  // A second client through Merlin with no value entered: the count stays, the dollars go (never a guess).
+  check("a zero part is left out: meetings only", R.resultsLine({ conversations: 0, meetings: 1, clients: 0 }) === "This year Merlin got you 1 meeting.");
+  check("a zero part is left out: conversations and a client", R.resultsLine({ conversations: 1, meetings: 0, clients: 1 }) === "This year Merlin got you 1 conversation and 1 client.");
+  check("a client alone", R.resultsLine({ conversations: 0, meetings: 0, clients: 2 }) === "This year Merlin got you 2 clients.");
+  check("everything zero: no line", R.resultsLine({ conversations: 0, meetings: 0, clients: 0 }) === null && R.resultsLine(R.resultsOf([], NOW)) === null && R.resultsLine(R.resultsOf(undefined, NOW)) === null);
+  check("thousands commas on the counts", R.resultsLine({ conversations: 1234, meetings: 0, clients: 0 }) === "This year Merlin got you 1,234 conversations.");
+  // A second client through Merlin with no value entered: counted the same (no value is ever asked for).
   const noValue = R.resultsOf([...deals, rec({ stage: "won", dates: { won: "2026-11-01T00:00:00Z" }, via: { won: "seat" }, won: won(true, 0), monthly: 0 })].map(R.resultsRec), NOW);
-  check("a client without a value: 2 clients, no dollars", noValue.clients === 2 && noValue.monthly === null && R.resultsLine(noValue) === "This year Merlin got you 3 conversations, 2 meetings and 2 clients.", R.resultsLine(noValue));
+  check("a client without a value: 2 clients", noValue.clients === 2 && R.resultsLine(noValue) === "This year Merlin got you 3 conversations, 2 meetings and 2 clients.", R.resultsLine(noValue));
   check("only deals from last year: no line", R.resultsLine(R.resultsOf([deals[3], deals[7]].map(R.resultsRec), NOW)) === null);
 
   // Through the real pipeline: a note out, a Gmail reply (headers), a calendar meeting, then Won through Merlin with terms.
@@ -86,8 +87,8 @@ async function homeLine() {
   P.moveEntry(entry, "won", Date.parse("2026-11-20T10:00:00Z"));
   P.setWonTerms(entry, { pricing: "hourly", rate: 200, hours: 10, start: "2026-12", months: 6, merlin: true }, Date.parse("2026-11-20T10:00:00Z"));
   const real = R.resultsOf(log.entries.map(R.resultsEntry), NOW);
-  check("the real pipeline: the reply and meeting detected, Won through Merlin at $200 an hour for 10 hours ($8,667 a month)", detected && same(real, { conversations: 1, meetings: 1, clients: 1, monthly: 8667 }), { real, via: entry.via });
-  check("  its line", R.resultsLine(real) === "This year Merlin got you 1 conversation, 1 meeting and 1 client at $8,667 a month.", R.resultsLine(real));
+  check("the real pipeline: the reply and meeting detected, Won through Merlin", detected && same(real, { conversations: 1, meetings: 1, clients: 1 }), { real, via: entry.via });
+  check("  its line, with no dollars", R.resultsLine(real) === "This year Merlin got you 1 conversation, 1 meeting and 1 client.", R.resultsLine(real));
   entry.won!.merlin = false;
   check("  the same win marked not through Merlin: no client", R.resultsLine(R.resultsOf(log.entries.map(R.resultsEntry), NOW)) === "This year Merlin got you 1 conversation and 1 meeting.");
 

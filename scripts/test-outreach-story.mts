@@ -6,7 +6,8 @@
  *   - banned phrases never appear ("came up for me", "came across", "I noticed", "just checking in", "bumping",
  *     "touch base", "hope this finds you"), nor Merlin or a data source;
  *   - every sentence cites a fact on file (the ask cites "ask"), and every fact it cites is in the fact list;
- *   - the gate fires when the trigger or the proof is missing, with the right one-tap fixes;
+ *   - never refuses: the ladder drafts from matching proof, a seat in the function, the hiring signal, or the plainest
+ *     facts, and offers "Add a past seat" below rung 1 (never a Coming soon page);
  *   - the recipient is picked by role match to the member's function, and a posting with no name goes to the hiring manager;
  *   - no guessed pronouns; under 110 words; follow-ups add one new thing or none at all;
  *   - a locked company is never named: the gate explains unlock instead;
@@ -162,18 +163,55 @@ for (const { label, i } of ins) {
   check("many triggers: one trigger only, the strongest", /VP Sales role/.test(mtt) && !/raise|grew/.test(mtt), mtt);
 }
 
-/* ---------- the gate ---------- */
+/* ---------- the ladder: never refuse, richest data first (owner, Dec 15, 2026) ---------- */
 
 {
-  const a = storyNote({ company: noTrigger, me: me(proof), to: { name: "Riley Chen", title: "CEO" }, nowMs: NOW });
-  check("gate: no trigger", !a.ok && a.gate.title === GATE_TITLE && a.gate.fixes.some((f) => f.key === "follow" && f.label === "Follow and wait for a signal"), a);
-  const b = storyNote({ company: posting, me: me({ cases: [], seats: [] }), to: { name: "Riley Chen", title: "CEO" }, nowMs: NOW });
-  check("gate: no proof", !b.ok && b.gate.fixes[0]?.key === "case" && b.gate.fixes[0]?.label === "Add a case study like this one", b);
-  const c = storyNote({ company: posting, me: me(null), to: null, nowMs: NOW });
-  check("gate: no recipient offers Find who decides here and Find a warm path", !c.ok && c.gate.fixes.some((f) => f.key === "decider" && f.label === "Find who decides here") && c.gate.fixes.some((f) => f.key === "path" && f.label === "Find a warm path"), c);
-  const unrelated = storyNote({ company: { ...posting, industry: "Construction", size: "1000+", revenue: "$500M+" }, me: me(proof), to: { name: "Riley Chen", title: "CEO" }, nowMs: NOW });
-  check("gate: proof that doesn't match the company is no proof", !unrelated.ok, unrelated);
-  for (const r of [a, b, c]) if (!r.ok) copyOk("gate words", `${r.gate.title} ${r.gate.missing.join(" ")} ${r.gate.fixes.map((f) => f.label).join(" ")}`, false);
+  const riley = { name: "Riley Chen", title: "CEO" };
+  const otherSeat: MemberProof = { cases: [], seats: [{ fn: "Sales", industry: "Construction", size: "1000+", revenue: null }, { fn: "Sales", industry: "Retail", size: "5000+", revenue: null }] };
+  const offFn: MemberProof = { cases: [], seats: [{ fn: "Marketing", industry: "Construction", size: "1000+", revenue: null }] };
+  const rungs: [string, StoryIn, number][] = [
+    ["rung 1: a matching case study", { company: posting, me: me(proof), to: riley, nowMs: NOW }, 1],
+    ["rung 1: matching seats, no case", { company: gap, me: me(seatsOnly), to: riley, nowMs: NOW }, 1],
+    ["rung 1: matching proof, no trigger", { company: noTrigger, me: me(proof), to: riley, nowMs: NOW }, 1],
+    ["rung 2: a past seat in the function, elsewhere", { company: posting, me: me(otherSeat), to: riley, nowMs: NOW }, 2],
+    ["rung 2: a seat in the function, no trigger", { company: noTrigger, me: me(otherSeat), to: riley, nowMs: NOW }, 2],
+    ["rung 3: the hiring signal alone", { company: posting, me: me({ cases: [], seats: [] }), to: riley, nowMs: NOW }, 3],
+    ["rung 3: a seat in another function is no proof", { company: posting, me: me(offFn), to: riley, nowMs: NOW }, 3],
+    ["rung 3: only a private signal", { company: pastHire, me: me(null), to: riley, nowMs: NOW }, 3],
+    ["rung 3: no recipient on file", { company: posting, me: me(null), to: null, nowMs: NOW }, 3],
+    ["rung 4: the plainest facts", { company: noTrigger, me: me(null), to: riley, nowMs: NOW }, 4],
+    ["rung 4: no function either", { company: noTrigger, me: { first: "Jordan", name: "Jordan Vale", as: "", fn: null, proof: null }, to: null, nowMs: NOW }, 4],
+    ["rung 4: an intro ask", { company: noTrigger, me: me(null), to: { name: "Avery Lund", title: "Fractional CFO" }, mode: "intro", nowMs: NOW }, 4],
+  ];
+  const lens: Record<number, number> = {};
+  for (const [label, i, want] of rungs) {
+    const r = storyNote(i);
+    check(`${label}: drafts, never refuses`, r.ok, r);
+    if (!r.ok) continue;
+    check(`${label}: rung ${want}`, r.rung === want && r.stories.every((x) => x.rung === want), { rung: r.rung });
+    check(`${label}: "Add a past seat" offered only below rung 1, as an improvement`, want > 1 ? r.improve.length === 1 && r.improve[0].key === "seat" && r.improve[0].label === "Add a past seat" : r.improve.length === 0, r.improve);
+    const ids = new Set(r.facts.map((f) => f.id));
+    for (const s of r.stories) {
+      const text = allText(s.lines);
+      copyOk(`${label} (${s.angle})`, `${s.subject} ${text}`);
+      check(`${label}: under ${STORY_MAX_WORDS} words`, wordCount(text) < STORY_MAX_WORDS, text);
+      check(`${label}: ends with the ask`, s.lines[s.lines.length - 1].part === "ask", s.lines);
+      check(`${label}: every line cites a fact on file`, s.lines.every((l) => l.cites.length > 0 && l.cites.every((c) => c === "ask" || ids.has(c))), s.lines);
+      check(`${label}: never says we`, !/\b(we|our|us)\b/i.test(text.replace(/We both know|We've never|We're connected|We overlapped/g, "")), text);
+      check(`${label}: no number the member didn't give`, (text.match(/\d+%?/g) ?? []).every((n) => ["22%", "31%", "6", "30", "20", "2"].includes(n)), text);
+      if (want > 1) check(`${label}: no industry or size claimed without proof`, !/companies like yours|your size|\bSaaS\b/.test(text), text);
+      if (want === 3 && i.company === posting) check(`${label}: leads with the role`, /VP Sales role open since Nov 20/.test(text), text);
+      if (want === 2) check(`${label}: says the seats, no more`, /I've held 2 fractional Sales seats before\./.test(text), text);
+    }
+    lens[want] = Math.min(lens[want] ?? 999, wordCount(allText(r.stories[0].lines)));
+  }
+  check("ladder: each rung a little less personal (shorter or equal)", lens[1] >= lens[3] && lens[3] >= lens[4], lens);
+  const plain = storyNote({ company: noTrigger, me: me(null), to: riley, nowMs: NOW });
+  const pt = plain.ok ? allText(plain.stories[0].lines) : "";
+  check("rung 4: a short honest note", /^I'm a fractional VP Sales, so I wanted to introduce myself\./.test(pt) && plain.ok && plain.stories[0].subject === "Sales at Larkfield Robotics", pt);
+  // No fix ever points at a page that isn't out yet (Evidence Bank is Coming soon in production).
+  const allFixes = [...rungs.map(([, i]) => storyNote(i)), followUpStory({ company: posting, me: me(seatsOnly), to: riley, nowMs: NOW }, { day: "2026-11-25" })].flatMap((r) => (r.ok ? ("improve" in r ? r.improve : []) : r.gate.fixes));
+  check("no fix opens a Coming soon page (no case study fix)", allFixes.every((f) => (f.key as string) !== "case" && !/case study/i.test(f.label)), allFixes);
 }
 
 /* ---------- locked company ---------- */
@@ -376,7 +414,7 @@ for (const { label, i } of ins) {
       check(`fuzz world ${w}: nothing only the exchange knows`, bad.length === 0, { bad, t });
     }
     if (r.ok && priv.length) check(`fuzz world ${w}: private facts stay in the member's panel`, priv.every((x) => r.facts.some((ff) => ff.id === x.id)), r.facts);
-    if (!r.ok && !co.triggers.length) check(`fuzz world ${w}: no trigger at all is gated`, r.gate.title === GATE_TITLE);
+    check(`fuzz world ${w}: an open company always drafts`, r.ok, r);
   }
   check("fuzz: enough notes drafted to mean something", notes > 300, notes);
   check("fuzz: many come from worlds where every reason to write is private", privOnly > 100, privOnly);
@@ -430,8 +468,10 @@ for (const { label, i } of ins) {
   check("draftNote: the story, in two angles", !d.gate && (d.variants?.length ?? 0) === 2 && /VP Sales role open since/.test(d.body), d);
   copyOk("draftNote", `${d.subject} ${d.body}`);
   check("draftNote: rests-on facts listed", (d.facts?.length ?? 0) >= 2, d.facts);
-  const g = draftNote(facts({ company: noTrigger, proof, tie: null }));
-  check("draftNote: gated, empty body", !!g.gate && !g.body && g.gate.title === GATE_TITLE, g);
+  const g = draftNote(facts({ company: noTrigger, proof: null, tie: null }));
+  check("draftNote: nothing to lead with still drafts, with Add a past seat offered", !g.gate && !!g.body && g.rung === 4 && g.improve?.[0]?.label === "Add a past seat", g);
+  const lkG = draftNote(facts({ company: locked, proof, tie: null }));
+  check("draftNote locked: the one gate left, titled for it", lkG.gate?.title === GATE_TITLE && lkG.gate.fixes.length === 1, lkG.gate);
   const cold = draftNote(facts({ company: posting, proof, tie: null }, "roleCold", "Fractional VP Sales"));
   check("draftNote roleCold: drafts without a name", !cold.gate && !/Whoever/.test(cold.body) && /^Hi there,|^Hello,|^Hi,/m.test(cold.body), cold.body);
   const lk = draftNote(facts({ company: locked, proof, tie: null }));

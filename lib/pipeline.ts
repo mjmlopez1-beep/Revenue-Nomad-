@@ -121,8 +121,10 @@ const SAME_SEND_MS = 30 * 60_000;
 const FOLLOW_GAP_MS = 12 * 3_600_000;
 /** What one member's pipeline keeps at most. */
 export const PIPELINE_LIMITS = { entries: 500, notes: 50, noteChars: 1000, log: 100, intros: 300 } as const;
-/** A closed entry (Lost, Not now, Went quiet) keeps its company out of today's moves this long after it closed. */
+/** A deal that went quiet keeps its company out of today's moves this long. Lost and Not now keep it out for good. */
 export const CLOSED_QUIET_DAYS = 30;
+/** Stages the member closed by hand: Merlin never suggests a move at that company again (audit d1). */
+export const NEVER_AGAIN_STAGES: readonly Stage[] = ["lost", "notnow"];
 
 /* ---------- what is stored (State.pipeline[memberId]) ---------- */
 
@@ -718,6 +720,20 @@ export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, 
 }
 
 /** A month's worth of a Won deal: the monthly rate, or the hourly rate times the hours a week, 52 weeks over 12 months. */
+/**
+ * A won engagement still going at `nowMs` (owner, Dec 15, 2026): its start month plus its months, from the Won terms.
+ * No length typed: ongoing. No start: the month the terms were entered. No terms: still counted as going (nothing says
+ * it ended). Money totals count only these, never an ended engagement.
+ */
+export function wonActive(w: Pick<WonTerms, "start" | "months" | "at"> | undefined | null, nowMs: number): boolean {
+  if (!w || !w.months || w.months <= 0) return true;
+  const m = /^(\d{4})-(\d{2})/.exec(w.start ?? w.at ?? "");
+  if (!m) return true;
+  const startIdx = Number(m[1]) * 12 + Number(m[2]) - 1;
+  const now = new Date(nowMs);
+  return now.getUTCFullYear() * 12 + now.getUTCMonth() < startIdx + w.months;
+}
+
 export function monthlyValue(w: Pick<WonTerms, "pricing" | "rate" | "hours"> | undefined | null): number {
   if (!w) return 0;
   if (w.pricing === "monthly") return Math.round(w.rate);
@@ -1216,12 +1232,13 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
 
 /**
  * Companies that stay out of today's moves because they live in the pipeline: every open or Won
- * entry, and a closed one for CLOSED_QUIET_DAYS after it closed. Internal ids.
+ * entry, every one the member marked Lost or Not now (whatever its age: they said no), and one that
+ * went quiet for CLOSED_QUIET_DAYS after it did. Internal ids.
  */
 export function pipelineHidden(log: PipelineLog | undefined, nowMs: number): Set<string> {
   const out = new Set<string>();
   for (const e of log?.entries ?? []) {
-    if (isOpen(e.stage) || e.stage === "won") out.add(e.companyId);
+    if (isOpen(e.stage) || e.stage === "won" || NEVER_AGAIN_STAGES.includes(e.stage)) out.add(e.companyId);
     else if (nowMs - Date.parse(e.dates[e.stage] ?? e.updatedAt) < CLOSED_QUIET_DAYS * DAY) out.add(e.companyId);
   }
   return out;
@@ -1519,6 +1536,8 @@ export interface PipelineRec {
   pitch: string | null;
   /** What it counts in the totals a month: a Won deal's terms, else the value typed, else 0 (dealMonthly). */
   monthly: number;
+  /** A Won engagement whose term is over (wonActive): left out of every money total. */
+  ended?: boolean;
   /** The member's own proposal or contract at this company, the one most in play (lib/pipelineActions.ts papersFor). */
   paper?: PaperRec;
   createdAt: string;
@@ -1589,7 +1608,7 @@ export interface PipelineView {
   due: FollowUpRec[];
   intros: IntroRec[];
   counts: Record<Stage, number>;
-  /** The month's value of Won deals with terms (dollars). */
+  /** The month's value of Won deals with terms still going (dollars): an ended engagement counts nothing (wonActive). */
   wonMonthly: number;
   /** The month's value of open deals with a value typed (dollars), and how many open deals have one. */
   openMonthly: number;
