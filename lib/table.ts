@@ -3174,7 +3174,7 @@ function confirmWindow(s: State, k: string, v: { at: string }, nowMs: number): {
 }
 /** This member would be paid for confirming this fact now (before the daily cap and the pending rule). */
 function confirmPays(s: State, me: Member | null, k: string, v: { at: string; by: string; status: string }, nowMs: number): boolean {
-  if (!me || isSystem(v.by) || v.by === me.id || v.status !== "live") return false;
+  if (!me || isSystem(v.by) || v.by === me.id || (v.status !== "live" && v.status !== "reported")) return false;
   const w = confirmWindow(s, k, v, nowMs);
   return w.open && !w.win.includes(me.id);
 }
@@ -4363,9 +4363,15 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   if (f.system) return { s: "value", v: v.value, ver: 0, system: true, ...(v.by === ABOUT_BY ? { from: "website" as const } : {}) };
   const mine = !!me && v.by === me.id;
   const byMe = !!me && !!v.reporters?.includes(me.id);
-  if (v.status === "reported") return { s: "reported", mine, ...(byMe ? { byMe } : {}) };
-  // One report hides a fact only for the member who reported it.
-  if (byMe) return { s: "reported", mine: false, byMe };
+  // Reported (two members, or the seat holder on their own seat), or reported by this member alone. The member who added it
+  // sees their value plainly; everyone else sees the value with its review mark (Cell.review), never "Under review" with
+  // nothing beside it (owner, Dec 15, 2026). A person's facts and a seat holder's name stay hidden while reported.
+  // A fact a member added that two members reported shows to everyone else with Verify (owner, Dec 15, 2026). Its reporter
+  // asked not to see it, and a fact from our own records two members reported, or one a seat holder reported on their own
+  // seat, stays out of sight until an admin looks.
+  const inReview = (v.status === "reported" || byMe) && !mine;
+  const twoSaid = v.status === "reported" && !isSystem(v.by) && (v.reporters?.length ?? 0) >= 2;
+  if (inReview && (byMe || !twoSaid || entity === "contact" || (entity === "engagement" && key === "operator"))) return { s: "reported", mine, ...(byMe ? { byMe } : {}) };
   const vers = byField(s, "verifications", node!.id, f.key) ?? [];
   // Only members' confirmations count. A fact from our own records or the scan says where it came from instead.
   const ver = vers.length;
@@ -4416,6 +4422,8 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
       (entity === "engagement" && (key === "operator" || (key === "role" && seatBundled(node, s))) && personHeld(s, me, node)));
   if (!f.gated || mine || free || paid) {
     const out: Cell = { s: "value", v: v.value, mine, ver, iv: !!me && vers.includes(me.id), ...from, ...(paid ? { paid: true } : {}) };
+    // In review: anyone who can see it may confirm it (verify), and a confirmation counts.
+    if (inReview) out.review = "verify";
     // A fix waiting for a second member: its maker sees their value now; everyone else sees the fact as it is, and the fix to pick.
     const fx = me && entity === "company" ? openFix(s, fkey(node!.id, f.key), v) : null;
     if (fx && fx.by === me!.id) return { s: "value", v: fx.value, ver: 0, ...from, fix: { v: fx.value, mine: true, was: v.value } };
@@ -4451,6 +4459,8 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   // The month the fact is from, said on the lock with its kind of source (lib/provenance.ts), never who: a member's fact or
   // the scan's. A seat's rate says only the year, so a month can't point at who shared it. Our own records carry no date of their own.
   // An email from Merlin's starter set says so on its lock ("Added by Merlin"), with no month: it is no fellow fractional's.
+  // A fact in review is never sold: it stays out of sight until an admin looks or the member opens it some other way.
+  if (inReview) return { s: "reported", mine: false, ...(byMe ? { byMe } : {}) };
   const dated = (!isSystem(v.by) && !starter) || fromScan;
   const mon = dated && /^\d{4}-\d{2}/.test(v.at ?? "") ? (key === "rate" ? v.at.slice(0, 4) : v.at.slice(0, 7)) : null;
   return { s: "locked", ver, ...from, ...(mon ? { mon } : {}) };
@@ -10178,7 +10188,9 @@ export async function perform(
           if (a.entity === "company" && (IDENTITY_FIELDS.has(f.key) || f.key === "hq") && hiddenFor(node.id)) throw new ActionError("There's nothing here to confirm. You can only confirm a fact you can see.");
           // (Or it shows to them some other way: their plan opens it, or the email finder found it for them.)
           const canSee = !f.gated || (s.unlocks[k] ?? []).includes(me.id) || freeFor(a.entity, node.id, f.key) || cellOf(s, me, node, a.entity, f.key, idx0).s === "value";
-          if (!cur || cur.status !== "live" || !canSee || cur.reporters?.includes(me.id)) throw new ActionError("There's nothing here to confirm. You can only confirm a fact you can see.");
+          // A fact in review (reported, an admin has not looked yet) can be confirmed too: it shows with Verify (Cell.review).
+          const inReview = cur?.status === "reported" && cellOf(s, me, node, a.entity, f.key, idx0).s !== "value";
+          if (!cur || (cur.status !== "live" && cur.status !== "reported") || inReview || !canSee || cur.reporters?.includes(me.id)) throw new ActionError("There's nothing here to confirm. You can only confirm a fact you can see.");
           if (cur.by === me.id) throw new ActionError("You added this one, so another member has to confirm it.");
           // "I know this is right" on a name from public profiles: from a member who says the seat is theirs it would be their own word twice.
           const pubName = a.entity === "engagement" && f.key === "operator" && !!cur.pub;

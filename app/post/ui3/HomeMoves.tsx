@@ -45,6 +45,7 @@ import { emptyAction, findEmailWords, leadMove, noteReach, noteState, trialCappe
 import { useRecipientEmail } from "../recipient";
 import { firstOf } from "@/lib/partners";
 import { cappedCount } from "@/lib/priceWords";
+import { CoLink } from "../CoLink";
 
 export { emptyAction, leadMove };
 
@@ -250,7 +251,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
         <Ic n="sparkle" />
         {first ? "Your first move" : "Your best move today"}
       </p>
-      <div className="hf-co">
+      <CoLink id={i.c.id} className="hf-co" label={i.c.hidden ? "Open this company" : `Open ${name}`}>
         <CoLogo i={i} s={48} />
         <div>
           <h2 className="m-h2" id="h-first">
@@ -258,7 +259,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
           </h2>
           {facts ? <span className="m-small hf-facts">{facts}</span> : null}
         </div>
-      </div>
+      </CoLink>
       {/* One line under the company (short cards): why it is the move, else what to do. The button says the rest. */}
       {m.hidden && capped && !drafts ? (
         <p className="hf-do" id={`cap-${m.id}`}>
@@ -359,7 +360,13 @@ export function DealMoves({ moves, pipe }: { moves: DealMove[]; pipe: PipelineVi
           const i = c.byId.get(d.company);
           return (
             <li key={d.id}>
-              {i ? <CoLogo i={i} s={40} /> : <span className={`hd-ic${d.act === "paper" ? " pine" : ""}`}><Ic n={d.act === "followup" ? "send" : "doc"} /></span>}
+              {i ? (
+                <CoLink id={i.c.id} label={i.c.hidden ? "Open this company" : `Open ${i.c.name}`}>
+                  <CoLogo i={i} s={40} />
+                </CoLink>
+              ) : (
+                <span className={`hd-ic${d.act === "paper" ? " pine" : ""}`}><Ic n={d.act === "followup" ? "send" : "doc"} /></span>
+              )}
               <div>
                 <b>{d.title}</b>
                 <small>{d.line}</small>
@@ -398,7 +405,13 @@ export function LateMoves({ late, today }: { late: readonly PipelineRec[]; today
           const i = c.byId.get(r.company);
           return (
             <li key={r.id} data-late={n.late}>
-              {i ? <CoLogo i={i} s={40} /> : <span className="hd-ic"><Ic n="send" /></span>}
+              {i ? (
+                <CoLink id={i.c.id} label={i.c.hidden ? "Open this company" : `Open ${i.c.name}`}>
+                  <CoLogo i={i} s={40} />
+                </CoLink>
+              ) : (
+                <span className="hd-ic"><Ic n="send" /></span>
+              )}
               <div>
                 <b>{n.title}</b>
                 <small>

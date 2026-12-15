@@ -7961,3 +7961,24 @@ div.tp-pcard-when {
 .tp-pcard.tp-scard .tp-pcard-fns {
   margin-top: 10px;
 }
+
+/* A fact in review shown with its value (ui.tsx ReviewMark): Verify for those who can confirm it, Under review for its reporter. */
+.tp-val .tp-review-sm {
+  margin-left: 6px;
+  font-size: var(--m-fs-12);
+  vertical-align: middle;
+}
+.tp-verify-b.btn {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+@media (max-width: 720px) {
+  .tp-verify-b.btn {
+    min-height: 44px;
+  }
+}
+.tp-review-ok {
+  margin-left: 8px;
+  font-size: var(--m-fs-12);
+  color: var(--pine);
+}

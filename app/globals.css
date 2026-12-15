@@ -1924,3 +1924,8 @@ html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stro
 html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#b76143" i] { fill: #3f6b5a; }
 html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[stroke="#a5543a" i] { stroke: #3f6b5a; }
 html:root :is(svg, path, circle, rect, line, polyline, polygon, ellipse, g)[fill="#a5543a" i] { fill: #3f6b5a; }
+
+/* A company's logo and name as one tap to its page (app/post/CoLink.tsx). It keeps the look of what it wraps. */
+a.co-link { color: inherit; text-decoration: none; cursor: pointer; min-width: 0; border-radius: 8px; }
+a.co-link:hover :is(strong, b, .m-name span, .ys-co-name, h2) { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a.co-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

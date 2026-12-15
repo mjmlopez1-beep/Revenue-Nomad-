@@ -35,6 +35,7 @@ import "../../../contracts/contracts2.css";
 import "./contracts.css";
 import { useUrlFilter } from "../../../urlFilter";
 import { proposalsSoonNow } from "@/lib/soon";
+import { CoLink } from "../../../CoLink";
 
 type Filter = "all" | "you" | "others" | "done" | "drafts" | "ended";
 const DOC_NOUN = ["document", "documents"] as const;
@@ -304,10 +305,14 @@ export function Ui3Contracts() {
                 return (
                   <div key={r.id} className="m-tr" role="row" tabIndex={0} onClick={() => openRow(r)} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && openRow(r)}>
                     <div className="m-co" role="cell">
-                      <CoMark i={i} name={head} s={42} />
+                      <CoLink id={i?.c.id} label={`Open ${head}`}>
+                        <CoMark i={i} name={head} s={42} />
+                      </CoLink>
                       <div>
                         <div className="m-name">
-                          <span>{head}</span>
+                          <CoLink id={i?.c.id}>
+                            <span>{head}</span>
+                          </CoLink>
                         </div>
                         <small>{line}</small>
                         <span className="ct-ph-st">

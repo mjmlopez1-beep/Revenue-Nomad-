@@ -1,0 +1,110 @@
+/* Edit a seat you held (SeatEditor.tsx): the company as one tap, then one row a fact, each with one button. Phone first. */
+.se {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card, 14px);
+}
+.se-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.se-co {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  min-width: 0;
+}
+.se-co-t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.se-co-t b {
+  font-size: var(--m-fs-20);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.se-co-t small {
+  font-size: var(--m-fs-12);
+  color: var(--muted);
+}
+.se-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+.se-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "l b" "v b" "a a";
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.se-row:first-child {
+  border-top: 0;
+}
+.se-row dt {
+  grid-area: l;
+  font-size: var(--m-fs-14);
+  color: var(--muted);
+}
+.se-row dd {
+  margin: 0;
+}
+.se-v {
+  grid-area: v;
+  font-size: var(--m-fs-16);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.se-none {
+  font-weight: 400;
+  color: var(--muted);
+}
+.se-b {
+  grid-area: b;
+}
+.se-b .btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+.se-ask {
+  grid-area: a;
+  padding-top: 10px;
+}
+.se-note {
+  margin: 0;
+  font-size: var(--m-fs-14);
+}
+.se-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}
+.se-foot .btn {
+  min-height: 44px;
+}
+.se-confirm p {
+  margin: 0 0 10px;
+}
+.se-confirm-b {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@media (min-width: 720px) {
+  .se-row {
+    grid-template-columns: 180px minmax(0, 1fr) auto;
+    grid-template-areas: "l v b" "a a a";
+  }
+}

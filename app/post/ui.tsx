@@ -613,6 +613,7 @@ export function FactCell({
         >
           <span className="tp-val-t">{render ? render(cell.v) : <FactValue t={t} v={cell.v} />}</span>
           {cell.member && <MemberBadge m={cell.member} />}
+          {cell.review && <ReviewMark t={t} review={cell.review} iv={cell.iv} />}
           {/* Just unlocked: a check, except beside a name nobody verified (a tick there reads as "verified"). The flash says it. */}
           {flags.flash &&
             (marksConfirmed(cell) ? (
@@ -697,24 +698,65 @@ export function FactCell({
           <AddBtn label={addLabel} what={at ? `${factWhat(t)} at ${at}` : factWhat(t)} earn={earnsNow(ui.me, t)} onAdd={() => ref.current && ui.edit(ref.current, t)} />
         </span>
       );
-    case "reported":
+    case "reported": {
+      // Out of sight while it is checked (a person's fact, a seat holder's name, a locked fact): a quiet dash, never
+      // "Under review" with nothing beside it (owner, Dec 15, 2026). A fact that shows in review carries ReviewMark instead.
+      const why = cell.mine
+        ? "Another member reported this one of yours. An admin will take a look."
+        : // The reporter's own report (the server marks it byMe). Otherwise the line reads true for anyone.
+          cell.byMe
+          ? "You reported this. Merlin will review it."
+          : "This was reported as wrong. Members can't see it until an admin reviews it.";
       return (
-        <span
-          className="chip tp-review"
-          data-cell={k}
-          title={
-            cell.mine
-              ? "Another member reported this one of yours. An admin will take a look."
-              : // The reporter's own report (the server marks it byMe). Otherwise the line reads true for anyone.
-                cell.byMe
-                ? "You reported this. Merlin will review it."
-                : "This was reported as wrong. Members can't see it until an admin reviews it."
-          }
-        >
-          Under review
+        <span className={`${cls} tp-none tp-review-hid`} data-cell={k} data-review="hidden" title={why}>
+          <span aria-hidden>–</span>
+          <span className="sr-only">{why}</span>
         </span>
       );
+    }
   }
+}
+
+/**
+ * A fact members reported that an admin has not looked at yet, shown with its value (Cell.review). Anyone who can confirm
+ * it has Verify: the existing confirm (verify) with its rules and its credit. Its reporter sees "Under review" beside it.
+ */
+export function ReviewMark({ t, review, iv }: { t: FactRef; review: "verify" | "reported"; /** This member confirmed it already. */ iv?: boolean }) {
+  const ui = useCellUi();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(!!iv);
+  if (review === "reported")
+    return (
+      <span className="chip tp-review tp-review-sm" data-review="reported" title="You reported this. Merlin will review it.">
+        Under review
+      </span>
+    );
+  if (done)
+    return (
+      <span className="tp-review-ok" data-review="verified">
+        <IconCheck size={11} /> Verified
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      className="btn btn-sm tp-verify-b"
+      data-review="verify"
+      disabled={busy}
+      aria-busy={busy}
+      title="Members asked for a check on this. If it's right, confirm it."
+      aria-label={`Verify ${factWhat(t)}`}
+      onClick={async (e) => {
+        e.stopPropagation();
+        setBusy(true);
+        const r = await ui.act({ type: "verify", entity: t.entity, id: t.id, field: t.field });
+        setBusy(false);
+        if (r.ok) setDone(true);
+      }}
+    >
+      Verify
+    </button>
+  );
 }
 
 /* ---------- overlays ---------- */

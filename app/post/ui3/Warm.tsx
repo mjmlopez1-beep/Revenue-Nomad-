@@ -56,6 +56,7 @@ import { WarmHome } from "./Network";
 import { PersonBtn, PersonDraftSheet, useClayBack, type PersonRef } from "./PersonCard";
 import type { RouteNode } from "@/lib/paths/types";
 import { SendRetry } from "../send/SendRetry";
+import { CoLink } from "../CoLink";
 
 const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait line="Loading every way in" shape="table" /> });
 const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait line="Loading your way in" shape="list" /> });
@@ -285,12 +286,14 @@ export function Ui3Warm() {
             <ul className="wp-past-list">
               {pastRoutes.map(({ i: pi, way: pw, locked }) => (
                 <li key={pi.c.id} data-past-way={locked ? "locked" : "named"}>
-                  <CoLogo i={pi} s={34} />
-                  <span className="wp-past-t">
-                    <b>{locked ? coTitle(pi) : coName(pi)}</b>
+                  <CoLink id={pi.c.id} className="wp-past-co" label={locked ? "Open this company" : `Open ${coName(pi)}`}>
+                    <CoLogo i={pi} s={34} />
+                    <span className="wp-past-t">
+                      <b>{locked ? coTitle(pi) : coName(pi)}</b>
                     {/* Each row leads with what differs (the seat and when), never the same sentence five times (new-cmo-warm-intro-12). */}
                     <small>{locked ? `${pw.s.what.charAt(0).toUpperCase()}${pw.s.what.slice(1)}${pw.s.active ? ", there now" : pw.s.endYear ? `, until ${pw.s.endYear}` : ""}` : pw.line}</small>
-                  </span>
+                    </span>
+                  </CoLink>
                   <span className="wp-past-acts">
                     {!locked && <HolderAct i={pi} w={pw} onRecord={() => c.openCompany(pi.c.id)} />}
                     <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => c.openCompany(pi.c.id)}>

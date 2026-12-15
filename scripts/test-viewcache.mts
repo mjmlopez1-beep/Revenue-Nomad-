@@ -181,7 +181,9 @@ async function main() {
   await act(TOK.ann, { type: "report", entity: "company", id: pub("c_fable"), field: "employees" });
   await act(TOK.bob, { type: "report", entity: "company", id: pub("c_fable"), field: "employees" });
   const halFable = (await rec(TOK.hal, "c_fable")).cells.employees;
-  check("a fact two members reported is hidden in a third member's next table", halFable?.s === "reported", halFable);
+  // A fact a member added shows on with Verify while in review (owner, Dec 15, 2026); its reporters don't see it.
+  check("a fact two members reported shows in a third member's next table with Verify", halFable?.s === "value" && (halFable as { review?: string }).review === "verify", halFable);
+  check("and its reporter doesn't see it", (await rec(TOK.ann, "c_fable")).cells.employees?.s === "reported");
   await parity("after a fact is reported twice");
   // A new member joining (who is on Merlin changes): only the seats that name them are built again, from the shared part
   // before (Dec 11 release review: it was built whole, and every member's table waited). The parity below proves it.

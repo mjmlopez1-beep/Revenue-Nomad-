@@ -989,7 +989,8 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .wp-past-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .u3p .wp-past-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--m-line); }
 .u3p .wp-past-list li:first-child { border-top: 0; }
-.u3p .wp-past-list li > .wp-past-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.u3p .wp-past-list li > .wp-past-co { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.u3p .wp-past-co > .wp-past-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .u3p .wp-past-list small { color: var(--m-muted); }
 .u3p .wp-past-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; flex: none; }
 .u3p .wp-past-foot { margin: 10px 0 0; }
@@ -1128,4 +1129,20 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 @media (max-width: 720px) {
   .u3p .lk-any { align-items: stretch; flex-direction: column; gap: 6px; }
   .u3p .lk-any .cf { flex: none; width: 100%; }
+}
+
+/* Click-through (owner, Dec 15, 2026): Lookalikes' logos and names open the company (app/post/CoLink.tsx), the seat its editor. */
+.u3p a.fc-top { color: inherit; text-decoration: none; }
+.u3p .fc-case { align-items: center; }
+.u3p .fc-case > span { flex: 1; min-width: 0; }
+.u3p .fc-edit { flex: none; min-height: 44px; }
+.u3p .others .ot-row { grid-template-columns: minmax(0, 1fr) auto; }
+.u3p .ot-co { display: flex; gap: 16px; align-items: center; min-width: 0; min-height: 44px; color: inherit; text-decoration: none; }
+.u3p .ot-cmp { display: flex; gap: 16px; align-items: center; text-align: left; min-height: 44px; padding: 0 6px; border-radius: 10px; }
+.u3p .ot-cmp:hover { background: var(--m-panel-2); }
+.u3p .ot-cmp .ot-t { width: 150px; }
+@media (max-width: 1240px) { .u3p .others .ot-cmp .m-chips { display: none; } }
+@media (max-width: 760px) {
+  .u3p .others .ot-row { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  .u3p .ot-cmp .ot-t { width: auto; }
 }

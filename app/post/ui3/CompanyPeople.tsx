@@ -19,6 +19,7 @@
  * Nothing goes out without the member's tap: Message on Merlin and Invite to connect open the note
  * first, and every spend is the record's own unlock (it quotes and asks first).
  */
+import { openSeatView } from "../seatsPage/seatEdit";
 import { ConnectInvite } from "../ConnectInvite";
 import { HowThis } from "../HowThis";
 import { IntroAsk } from "../IntroAsk";
@@ -679,7 +680,13 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
                 </Chip>
               </span>
               <span className="cvs-act">
-                {w ? null : s.rival && s.name ? (
+                {s.you ? (
+                  // The member's own seat: one tap to its editor (the seat view).
+                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-edit-seat={s.id} onClick={() => openSeatView(ui.openSeats, s.id)}>
+                    <Ic n="seat" />
+                    Edit seat
+                  </button>
+                ) : w ? null : s.rival && s.name ? (
                   <span className="m-small">Their current fractional in your function</span>
                 ) : s.holder === "nobody" && !s.you && !i.c.hidden ? (
                   <button type="button" className="m-give sm" onClick={onRecord} title="Know who held it? Adding them earns a credit.">

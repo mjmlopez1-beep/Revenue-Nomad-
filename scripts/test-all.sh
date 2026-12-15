@@ -623,6 +623,13 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_ULTRA=off
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve short-cards npx tsx scripts/test-short-cards.mts
+# Click through and edit your own past work (scripts/test-edit.mts; owner, Dec 15, 2026): every company logo and name is one
+# tap to its page (app/post/CoLink.tsx), every seat of the member's own opens its editor (Edit seat: title, function, type, status,
+# months, hours, rate, why they hired, remove), Key facts under the company header, and a fact a member added that two members
+# reported shows its value with Verify. In process, then in Chromium at 390 and 1280 on the journey's made-up seed and state.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve edit npx tsx scripts/test-edit.mts
 
 # Five personas walk the value loop in Chromium (scripts/test-personas.mjs), at 1440 px and on an iPhone 13, on the journey's made-up
 # seed and a state made for them, the new brand and design on, billing live against a fake Stripe, email and Google against the fakes

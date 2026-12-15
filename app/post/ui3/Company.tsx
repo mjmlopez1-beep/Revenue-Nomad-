@@ -51,6 +51,7 @@ import { CompanyNoteSheet, ConnectContacts, NoPath, PeoplePanel, SeatWayList, Se
 import { seniorityOf } from "@/lib/seniority";
 import { ICP_FACT } from "@/lib/idealClient";
 import { FactTap } from "./FactTap";
+import { KeyFacts } from "./KeyFacts";
 import { PeerSection } from "../company/sections/Record";
 import { HowThis } from "../HowThis";
 import { useShareCompany } from "./ShareButton";
@@ -407,6 +408,8 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
           </div>
         </header>
         {referOpen && <PassButton company={id} from="record" open onClose={() => setReferOpen(false)} />}
+        {/* The short facts from Everything on file, right under the header (owner, Dec 15, 2026). */}
+        {!tileLocked && <KeyFacts i={i} onAll={toRecord} />}
 
         <div className="cv-sum">
           <div className="cv-cell">

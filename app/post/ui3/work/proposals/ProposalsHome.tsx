@@ -37,6 +37,7 @@ import { Band, Chips, CoMark, Gate, MatchCount, More, NoMatch, Sheet, St, useCoF
 import { WIc } from "../icons";
 import "./proposals.css";
 import { useUrlFilter } from "../../../urlFilter";
+import { CoLink } from "../../../CoLink";
 
 type Filter = "all" | "needs" | "out" | "signed";
 const PROPOSAL_NOUN = ["proposal", "proposals"] as const;
@@ -407,10 +408,14 @@ export function Ui3ProposalsHome({ data, view, infos, onOpen, onOpenTab, onGone,
                   return (
                     <div key={p.id} className="m-tr" data-proposal={p.id} tabIndex={0} onClick={() => onOpen(p.id)} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen(p.id)}>
                       <div className="m-co">
-                        <CoMark i={find(p.company.id, p.company.name)} name={name} s={44} />
+                        <CoLink id={find(p.company.id, p.company.name)?.c.id} label={`Open ${name}`}>
+                          <CoMark i={find(p.company.id, p.company.name)} name={name} s={44} />
+                        </CoLink>
                         <div style={{ minWidth: 0 }}>
                           <div className="m-name">
-                            <span>{name}</span>
+                            <CoLink id={find(p.company.id, p.company.name)?.c.id}>
+                              <span>{name}</span>
+                            </CoLink>
                           </div>
                           <small>{[p.signer ? `For ${p.signer.name}` : null, fee ? `${money(fee)}/mo` : "Not priced yet"].filter(Boolean).join(" · ")}</small>
                           <div className="w-row pr3-stline">
