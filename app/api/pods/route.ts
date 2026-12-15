@@ -3,7 +3,8 @@
  * request answers { on: false } and nothing changes.
  *
  * GET                         { list }: your pods, invites waiting, the default name for a new one
- * GET ?pod=<id>               { pod }: one pod's page
+ * GET ?pod=<id>               { pod }: one pod's page. &show=<n> lists more targets, &only=adds lists what the pod adds,
+ *                             &co=<id> keeps that company in the list, &since=<stamp> answers { same: true } while nothing changed
  * GET ?reach=<id>&q=&role=    { reach }: Our reach, by company (any name or website) or by role or title
  * GET ?mate=<pubId>&pod=<id>  { mate }: that pod-mate's companies and seats that fit you
  * GET ?share=1                { share }: What you share
@@ -19,7 +20,7 @@ import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { podsOn } from "@/lib/pods/core";
-import { joinPreview, mateView, memberSearch, podAct, podView, podsList, reachView, shareView, type PodOp } from "@/lib/pods";
+import { joinPreview, mateView, memberSearch, podAct, podPoll, podsList, reachView, shareView, type PodOp } from "@/lib/pods";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -27,7 +28,7 @@ const noStore = { "cache-control": "no-store" };
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
 const ok = (v: unknown) => NextResponse.json(v, { headers: noStore });
-const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "source", "hide", "ask", "answer", "need", "card", "move", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "talk", "read"]);
+const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "source", "hide", "ask", "answer", "need", "card", "move", "archive", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "talk", "read"]);
 
 const caught = (e: unknown) => {
   if (e instanceof ActionError) return fail(e.message, /signed out/i.test(e.message) ? 401 : 400);
@@ -44,7 +45,7 @@ export const GET = guarded(async (req: NextRequest) => {
     if (sp.get("pod") && sp.get("mate")) return ok({ mate: await mateView(token, sp.get("pod"), sp.get("mate")) });
     if (sp.get("pod") && sp.get("find") !== null) return ok(await memberSearch(token, sp.get("pod"), sp.get("find")));
     if (sp.get("reach")) return ok({ reach: await reachView(token, sp.get("reach"), sp.get("q"), sp.get("role")) });
-    if (sp.get("pod")) return ok({ pod: await podView(token, sp.get("pod")) });
+    if (sp.get("pod")) return ok(await podPoll(token, sp.get("pod"), sp.get("since"), { show: sp.get("show"), co: sp.get("co"), only: sp.get("only") }));
     if (sp.get("share") !== null) return ok({ share: await shareView(token) });
     if (sp.get("join")) return ok({ join: await joinPreview(token, sp.get("join"), sp.get("link")) });
     return ok({ list: await podsList(token) });

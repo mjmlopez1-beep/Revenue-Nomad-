@@ -1,72 +1,118 @@
 "use client";
 /**
  * Pods (lib/pods, RN_PODS): your pods, starting and joining one, and every screen inside a pod. The pod's screens live
- * in this component's own state; the address may name one when the app opens (?p=pods&pod=<id>&pv=<screen>&co=<id>).
+ * in this component's own state and ride in the address (?p=pods&pod=<id>&pv=<screen>&co=<id>, live.ts), so a link or a
+ * reload opens the same pod, tab and screen. An open pod stays fresh: on focus, when the tab shows again, and by a gentle poll.
  * "Only your pod sees this" is drawn once, at the foot of every screen, by this page alone.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone } from "../shell/pages";
 import { HowThis } from "../HowThis";
-import { ONLY_POD, POD_MAX_SAY, count, gapLine, plural, type PodLevel } from "@/lib/pods/core";
+import { ONLY_POD, POD_MAX_SAY, count, gapLine, plural, shareCopy, type PodLevel } from "@/lib/pods/core";
 import { act, getJoin, getList, getPod, type PodPageView, type PodsListView, type TargetView } from "./api";
 import { Closest, Legend, NetworkMap, Ring } from "./PodViz";
 import { Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
-import { Back, Logo, NUM_WORD, Pill, Stat, TABS, Tag, useFlash, type Go, type Run, type Screen, type Tab } from "./parts";
+import { Back, Failed, Logo, PodAdds, NUM_WORD, Pill, Stat, TABS, Tag, useFlash, type Go, type Run, type Screen, type Tab } from "./parts";
+import { FAILED_LOAD, keepFresh, screenFromQuery, searchFor, toTop } from "./live";
 import "./pods.css";
 
 
+/** The screen to open on: the address the app opened with (a link, a reload), else the address as it stands. */
 function firstScreen(): Screen {
-  const q = takeOpenedPods();
-  if (!q) return { k: "list" };
-  const pod = q.get("pod") ?? "";
-  const pv = q.get("pv") ?? "";
-  const co = q.get("co") ?? "";
-  if (q.get("join")) return { k: "join", id: q.get("join")!, link: q.get("link") ?? "" };
-  if (pv === "share") return { k: "share" };
-  if (pv === "start") return { k: "start" };
-  if (!pod) return { k: "list" };
-  if (pv === "closest" && co) return { k: "closest", id: pod, co };
-  if (pv === "plan" && co) return { k: "plan", id: pod, co };
-  if (pv === "map") return { k: "map", id: pod };
-  if (pv === "pitch") return { k: "pitch", id: pod, co: co || null };
-  if (pv === "give") return { k: "give", id: pod };
-  if (pv === "invite") return { k: "invite", id: pod };
-  if (pv === "mate" && q.get("mate")) return { k: "mate", id: pod, mate: q.get("mate")! };
-  if (pv === "board" || pv === "reach" || pv === "talk") return { k: "pod", id: pod, tab: pv };
-  return { k: "pod", id: pod, tab: "targets" };
+  const q = takeOpenedPods() ?? (typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null);
+  return screenFromQuery(q);
 }
+/** The open screen rides in the address (live.ts searchFor), on the current history entry, so a reload reopens it. */
+function writeScreen(s: Screen) {
+  if (typeof window === "undefined") return;
+  try {
+    const next = `${window.location.pathname}${searchFor(window.location.search, s)}${window.location.hash}`;
+    if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, "", next);
+  } catch {
+    /* an address that can't be written leaves the screen in the page alone */
+  }
+}
+/** What makes two screens the same place: a tab inside one pod is the same place (the tabs stay where they are). */
+const placeOf = (s: Screen) => (s.k === "pod" ? `pod:${s.id}` : `${s.k}:${"id" in s ? s.id : ""}:${"co" in s ? s.co ?? "" : ""}:${"mate" in s ? s.mate : ""}`);
 
 export function PodsPage() {
   const [screen, setScreen] = useState<Screen>(firstScreen);
+  const rootRef = useRef<HTMLDivElement>(null);
   const go = useCallback((s: Screen) => {
     podsOpenedDone();
     setScreen(s);
-    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+    writeScreen(s);
   }, []);
+  // Every screen opens at its top, after it is drawn (the page may scroll inside the app's own frame).
+  const place = placeOf(screen);
+  const firstPlace = useRef(true);
+  useLayoutEffect(() => {
+    if (firstPlace.current) return void (firstPlace.current = false);
+    toTop(rootRef.current, window);
+  }, [place]);
   const flash = useFlash();
   const podId = "id" in screen && screen.k !== "join" ? screen.id : null;
+  const only = screen.k === "pod" && screen.tab === "targets" && screen.only ? screen.only : null;
+  const co = screen.k === "closest" ? screen.co : null;
+  const [show, setShow] = useState(0);
   const [pod, setPod] = useState<PodPageView | null>(null);
   const [podErr, setPodErr] = useState<string | null>(null);
-  const reload = useCallback(async () => {
-    if (!podId) return;
-    try {
-      setPod(await getPod(podId));
-      setPodErr(null);
-    } catch (e) {
-      setPodErr((e as Error).message);
-    }
-  }, [podId]);
+  const asked = useRef({ n: 0, stamp: null as string | null });
+  // Only the newest read's answer is kept. A gentle poll sends the stamp on screen and changes nothing while it still holds.
+  const load = useCallback(
+    async (gentle: boolean) => {
+      if (!podId) return;
+      const mine = ++asked.current.n;
+      try {
+        const next = await getPod(podId, { show, co, only, since: gentle ? asked.current.stamp : null });
+        if (mine !== asked.current.n) return;
+        if (next) {
+          asked.current.stamp = next.stamp;
+          setPod(next);
+        }
+        setPodErr(null);
+      } catch (e) {
+        if (mine === asked.current.n && !gentle) setPodErr((e as Error).message);
+      }
+    },
+    [podId, show, co, only],
+  );
+  const reload = useCallback(() => load(false), [load]);
   useEffect(() => {
-    if (!podId) return setPod(null);
-    if (pod?.id !== podId) setPod(null);
+    setShow(0);
+  }, [podId, only]);
+  useEffect(() => {
+    if (!podId) {
+      asked.current.stamp = null;
+      return setPod(null);
+    }
+    if (pod?.id !== podId) {
+      asked.current.stamp = null;
+      setPod(null);
+    }
     void reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [podId]);
+  }, [reload]);
+  // While a pod is open: fresh on focus and when the tab shows again, and a gentle poll, paused while hidden.
+  useEffect(() => {
+    if (!podId || typeof window === "undefined") return;
+    return keepFresh(() => void load(false), () => void load(true), { win: window, doc: document, setInterval: (fn, ms) => window.setInterval(fn, ms), clearInterval: (t) => window.clearInterval(t) });
+  }, [podId, load]);
   const run = useCallback(
     async (body: Record<string, unknown>, after?: (r: { message: string; pod?: string }) => void) => {
       try {
         const r = await act(body);
+        // The card changed under the member: nothing was applied. Show the pod as it stands and say what happened.
+        if (r.stale) {
+          flash.say(r.message, true);
+          if (r.fresh && r.fresh.id === podId && !only && !show) {
+            asked.current.n++;
+            asked.current.stamp = r.fresh.stamp;
+            setPod(r.fresh);
+          } else await reload();
+          return null;
+        }
         flash.say(r.message);
         await reload();
         after?.(r);
@@ -76,8 +122,9 @@ export function PodsPage() {
         return null;
       }
     },
-    [reload, flash],
+    [reload, flash, podId, only, show],
   );
+  const more = useCallback(() => setShow((n) => Math.max(n, pod?.listed.shown ?? 0) + (pod?.listed.page ?? 60)), [pod]);
 
   let body: ReactNode;
   if (screen.k === "list") body = <PodsList go={go} run={run} />;
@@ -88,11 +135,11 @@ export function PodsPage() {
     body = (
       <div className="pd-page">
         <Back onClick={() => go({ k: "list" })}>Pods</Back>
-        <h1 className="pd-h1">{podErr}</h1>
+        <Failed text={podErr} onRetry={() => void reload()} />
       </div>
     );
   else if (!pod) body = <div className="pd-page pd-wait" aria-busy="true">Opening the pod</div>;
-  else if (screen.k === "pod") body = <PodHome pod={pod} tab={screen.tab} go={go} run={run} reload={reload} />;
+  else if (screen.k === "pod") body = <PodHome pod={pod} tab={screen.tab} go={go} run={run} more={more} />;
   else if (screen.k === "invite") body = <Invite pod={pod} go={go} run={run} />;
   else if (screen.k === "closest") body = <ClosestScreen pod={pod} co={screen.co} go={go} run={run} />;
   else if (screen.k === "map") body = <MapScreen pod={pod} go={go} run={run} />;
@@ -101,7 +148,7 @@ export function PodsPage() {
   else if (screen.k === "give") body = <GiveTake pod={pod} go={go} />;
   else body = <MateNet pod={pod} mate={screen.mate} go={go} run={run} />;
   return (
-    <div className="pd-root">
+    <div className="pd-root" ref={rootRef}>
       {flash.node}
       {body}
       <p className="pd-only">
@@ -119,9 +166,9 @@ export function PodsPage() {
 function PodsList({ go, run }: { go: Go; run: Run }) {
   const [list, setList] = useState<PodsListView | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => getList().then(setList, (e: Error) => setErr(e.message)), []);
+  const load = useCallback(() => (setErr(null), getList().then(setList, (e: Error) => setErr(e.message || FAILED_LOAD))), []);
   useEffect(() => void load(), [load]);
-  if (err) return <div className="pd-page"><h1 className="pd-h1">{err}</h1></div>;
+  if (err) return <div className="pd-page"><Failed text={err} onRetry={() => void load()} /></div>;
   if (!list) return <div className="pd-page pd-wait" aria-busy="true">Loading your pods</div>;
   const left = list.perMember - list.pods.length;
   return (
@@ -223,12 +270,14 @@ function Start({ go, run }: { go: Go; run: Run }) {
 /* ---------- Join: the one question ---------- */
 
 function Join({ id, link, go, run }: { id: string; link: string; go: Go; run: Run }) {
-  const [j, setJ] = useState<{ name: string; leader: string; size: number; max: number; already: boolean } | null>(null);
+  const [j, setJ] = useState<{ name: string; leader: string; size: number; max: number; already: boolean; reach: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => void getJoin(id, link).then(setJ, (e: Error) => setErr(e.message)), [id, link]);
   if (err) return <div className="pd-page pd-narrow"><Back onClick={() => go({ k: "list" })}>Pods</Back><h1 className="pd-h1">{err}</h1></div>;
   if (!j) return <div className="pd-page pd-wait" aria-busy="true">Opening the invite</div>;
   const join = (share: boolean) => void run({ op: "join", pod: id, link, share }, () => go({ k: "pod", id, tab: "targets" }));
+  // The words say what is true for the setting in force: names, or counts only.
+  const say = shareCopy(j.reach);
   return (
     <div className="pd-page pd-narrow">
       <Back onClick={() => go({ k: "list" })}>Pods</Back>
@@ -236,17 +285,17 @@ function Join({ id, link, go, run }: { id: string; link: string; go: Go; run: Ru
       <h1 className="pd-h1">{j.name}</h1>
       <section className="pd-card">
         <Tag tone="gold">Who you know</Tag>
-        <h2 className="pd-h2">Let your pod see who you know?</h2>
-        <p className="pd-line">Pod-mates see a name, title and company. Never an email or phone.</p>
+        <h2 className="pd-h2">{say.ask}</h2>
+        <p className="pd-line">{say.line}</p>
         <div className="pd-sample" aria-label="What a pod-mate sees">
           <span className="pd-sample-k">What a pod-mate sees</span>
-          <span className="pd-sample-v"><b>A person you know</b> Their title at their company</span>
+          <span className="pd-sample-v"><b>{say.sampleLead}</b> {say.sampleRest}</span>
         </div>
         <div className="pd-acts">
-          <button type="button" className="pd-btn primary" onClick={() => join(true)}>Yes, show them</button>
+          <button type="button" className="pd-btn primary" onClick={() => join(true)}>{say.yes}</button>
           <button type="button" className="pd-btn ghost" onClick={() => join(false)}>Not now</button>
         </div>
-        <HowThis>Change it any time in What you share. Names show only when you and the pod-mate both said yes.</HowThis>
+        <HowThis>{say.how}</HowThis>
       </section>
     </div>
   );
@@ -301,7 +350,8 @@ function PodHead({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   );
 }
 
-function PodHome({ pod, tab, go, run, reload }: { pod: PodPageView; tab: Tab; go: Go; run: Run; reload: () => Promise<void> }) {
+function PodHome({ pod, tab, go, run, more }: { pod: PodPageView; tab: Tab; go: Go; run: Run; more: () => void }) {
+  const say = shareCopy(pod.reach);
   const [needsFor, setNeedsFor] = useState<TargetView | null>(null);
   const byId = useMemo(() => new Map(pod.members.map((m) => [m.id, m])), [pod.members]);
   return (
@@ -310,10 +360,10 @@ function PodHome({ pod, tab, go, run, reload }: { pod: PodPageView; tab: Tab; go
       {pod.myShare === null ? (
         <section className="pd-card pd-ask">
           <Tag tone="gold">Who you know</Tag>
-          <h2 className="pd-h2">Let your pod see who you know?</h2>
-          <p className="pd-line">Pod-mates see a name, title and company. Never an email or phone.</p>
+          <h2 className="pd-h2">{say.ask}</h2>
+          <p className="pd-line">{say.line}</p>
           <div className="pd-acts">
-            <button type="button" className="pd-btn primary" onClick={() => void run({ op: "share", pod: pod.id, on: true })}>Yes, show them</button>
+            <button type="button" className="pd-btn primary" onClick={() => void run({ op: "share", pod: pod.id, on: true })}>{say.yes}</button>
             <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "share", pod: pod.id, on: false })}>Not now</button>
           </div>
         </section>
@@ -370,10 +420,10 @@ function PodHome({ pod, tab, go, run, reload }: { pod: PodPageView; tab: Tab; go
           </button>
         ))}
       </div>
-      {tab === "targets" ? <Targets pod={pod} go={go} onNeeds={setNeedsFor} run={run} /> : null}
+      {tab === "targets" ? <Targets pod={pod} go={go} onNeeds={setNeedsFor} run={run} more={more} /> : null}
       {tab === "board" ? <Board pod={pod} go={go} run={run} /> : null}
-      {tab === "reach" ? <Reach pod={pod} run={run} /> : null}
-      {tab === "talk" ? <Talk pod={pod} run={run} reload={reload} /> : null}
+      {tab === "reach" ? <Reach pod={pod} go={go} run={run} /> : null}
+      {tab === "talk" ? <Talk pod={pod} run={run} /> : null}
       {needsFor ? <Needs pod={pod} t={needsFor} onClose={() => setNeedsFor(null)} run={run} /> : null}
       <div className="pd-leave">
         <button type="button" className="pd-link" onClick={() => void run({ op: "leave", pod: pod.id }, () => go({ k: "list" }))}>Leave the pod</button>
@@ -382,14 +432,26 @@ function PodHome({ pod, tab, go, run, reload }: { pod: PodPageView; tab: Tab; go
   );
 }
 
-function Targets({ pod, go, onNeeds, run }: { pod: PodPageView; go: Go; onNeeds: (t: TargetView) => void; run: Run }) {
+function Targets({ pod, go, onNeeds, run, more }: { pod: PodPageView; go: Go; onNeeds: (t: TargetView) => void; run: Run; more: () => void }) {
   const p = pod.paths;
+  const l = pod.listed;
+  // Who's closest may carry one company from past the listed page: the list itself stays the listed page.
+  const rows = pod.targets.slice(0, l.shown);
+  const left = l.total - l.shown;
   return (
     <section className="pd-sec">
+      {l.only === "adds" ? (
+        <div className="pd-head">
+          <h2 className="pd-h2">{`Your pod adds ${count(l.total, "company", "companies")}`}</h2>
+          <button type="button" className="pd-btn ghost" onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>Show every target</button>
+        </div>
+      ) : (
+        <PodAdds pod={pod} go={go} />
+      )}
       <Legend />
-      {pod.targets.length === 0 ? <p className="pd-empty">No targets yet. Pod-mates who share who they know add paths here.</p> : null}
+      {rows.length === 0 ? <p className="pd-empty">No targets yet. Pod-mates who share who they know add paths here.</p> : null}
       <ul className="pd-targets">
-        {pod.targets.map((t) => (
+        {rows.map((t) => (
           <li key={t.id} className="pd-trow">
             <button type="button" className="pd-trow-main" onClick={() => go({ k: "closest", id: pod.id, co: t.id })}>
               <Logo t={t} />
@@ -416,6 +478,12 @@ function Targets({ pod, go, onNeeds, run }: { pod: PodPageView; go: Go; onNeeds:
           </li>
         ))}
       </ul>
+      {left > 0 ? (
+        <div className="pd-cut">
+          <span>{`Showing ${l.shown.toLocaleString("en-US")} of ${count(l.total, "target", "targets")}`}</span>
+          <button type="button" className="pd-btn ghost sm" onClick={more}>{`Show ${Math.min(left, l.page)} more`}</button>
+        </div>
+      ) : null}
       <section className="pd-card pd-paths">
         <Tag>What your pod&apos;s paths show</Tag>
         <h2 className="pd-h2">{`${pod.withPath} ${pod.withPath === 1 ? "target has" : "targets have"} a way in through your pod`}</h2>
@@ -482,19 +550,27 @@ function ClosestScreen({ pod, co, go, run }: { pod: PodPageView; co: string; go:
 
 /* ---------- Network map ---------- */
 
+/** A described company inside a sentence: "a SaaS company of 51 to 200 people". */
+const lower = (name: string) => (/^A company/.test(name) ? `a${name.slice(1)}` : `a ${name}`);
+
 function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
-  const withPath = pod.targets.filter((t) => t.together > 0);
+  // The picture and the short lists draw the closest few. Every number is the server's, counted across every target
+  // with a path (pod.withPath, pod.map), never from the listed page.
+  const withPath = pod.targets.slice(0, pod.listed.shown).filter((t) => t.together > 0);
   const shown = withPath.slice(0, 12);
   const n = pod.members.length;
   const who = NUM_WORD[n] ?? String(n);
   const head = pod.map.alone.companies > 0 && pod.map.together.companies >= 2 * pod.map.alone.companies ? `${who} of you reach ${Math.floor(pod.map.together.companies / pod.map.alone.companies)} times more companies` : `${who} of you reach ${count(pod.map.together.companies, "company", "companies")}`;
-  const together = withPath.filter((t) => t.together >= 2).sort((a, b) => b.together - a.together).slice(0, 5);
+  const together = pod.map.together2;
   const best = withPath.slice(0, 5);
-  const reachOf = (id: string) => withPath.filter((t) => t.ties.some((y) => y.mate === id)).length;
+  const reach = new Map(pod.map.byMate.map((m) => [m.mate, m.companies] as const));
+  const reachOf = (id: string) => reach.get(id) ?? 0;
   // Most reach first, so the pod sees in one look who reaches the most companies; ties by name.
   const nameOf = (m: (typeof pod.members)[number]) => (m.me ? "You" : m.first);
   const byReach = [...pod.members].sort((a, b) => reachOf(b.id) - reachOf(a.id) || nameOf(a).localeCompare(nameOf(b)));
-  const top = withPath[0];
+  // The plan's company is the member's pick, named on the card: nothing is planned by position.
+  const [planFor, setPlanFor] = useState("");
+  const picked = best.find((t) => t.id === planFor) ?? null;
   return (
     <div className="pd-page">
       <Back onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>{pod.name}</Back>
@@ -508,7 +584,7 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
             <li><span className="pd-dot pd-dot-ring" aria-hidden="true" />2 of you</li>
             <li><span className="pd-dot pd-dot-small" aria-hidden="true" />1 of you</li>
           </ul>
-          <p className="pd-muted">{`Showing your ${shown.length} closest ${plural(shown.length, "target", "targets")} of ${withPath.length}.`}</p>
+          <p className="pd-muted">{`Showing your ${shown.length} closest ${plural(shown.length, "target", "targets")} of ${pod.withPath.toLocaleString("en-US")}.`}</p>
         </section>
         <aside className="pd-side">
           <section className="pd-card">
@@ -527,6 +603,7 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
               <b>{pod.map.three}</b>
               <span>{`${plural(pod.map.three, "company", "companies")} where 3 or more of you can get in`}</span>
             </div>
+            <PodAdds pod={pod} go={go} />
           </section>
         </aside>
       </div>
@@ -561,10 +638,23 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
           <p className="pd-muted">Most reach first</p>
         </section>
       </div>
-      {top ? (
-        <div className="pd-center">
-          <button type="button" className="pd-btn primary lg" onClick={() => void run({ op: "plan", pod: pod.id, company: top.id }, () => go({ k: "plan", id: pod.id, co: top.id }))}>Turn this into a plan</button>
-        </div>
+      {best.length ? (
+        <section className="pd-card pd-planpick">
+          <Tag tone="dark">Next step</Tag>
+          <h2 className="pd-h2">{picked ? `Plan your way into ${picked.locked ? lower(picked.name) : picked.name}` : "Pick a company to plan"}</h2>
+          <label className="pd-field">
+            <span>The company to plan</span>
+            <select className="pd-select" value={planFor} onChange={(e) => setPlanFor(e.target.value)}>
+              <option value="">Pick a company</option>
+              {best.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          <div className="pd-acts">
+            <button type="button" className="pd-btn primary" disabled={!picked} onClick={() => picked && void run({ op: "plan", pod: pod.id, company: picked.id }, () => go({ k: "plan", id: pod.id, co: picked.id }))}>
+              {picked && !picked.locked && picked.name.length <= 24 ? `Plan ${picked.name}` : "Open the plan"}
+            </button>
+          </div>
+        </section>
       ) : null}
     </div>
   );
