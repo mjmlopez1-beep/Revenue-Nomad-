@@ -20,7 +20,7 @@
  * The heavy part (each pod-mate's contacts and seats by company) is built off the request's hot path in slices
  * (giveWay) and kept per pod, keyed by the pod's version and the state's.
  */
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
 import { contactsOf } from "../paths";
@@ -34,12 +34,14 @@ import { hostOf } from "../companyDirectory";
 import { picFor, photoShows } from "../pictureCore";
 import type { Pic } from "../avatar";
 import type { ConversationRec, Icp } from "../tableTypes";
+import { STAGE_WORDS, entryAt } from "../pipeline";
 import type { StoredConversation } from "../messageState";
 import {
-  BOARD_COLUMNS, CARDS_MAX, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
-  STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX,
-  cleanName, cleanText, contactsFlow, coverageOf, describeCompany, giveTake, isMember, leavePod, newPod, pathLabel, podNameOf, podReachOn, podsOf, podsOn, roomLeft, shareOf,
-  type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodStore, type ShareSource, type StepStatus, type StoredPod,
+  ARCHIVE_KEEP, CARDS_FULL, CARDS_MAX, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
+  STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TARGETS_PAGE,
+  archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard,
+  newPod, pathLabel, podNameOf, podReachOn, podsOf, podsOn, roomLeft, shareCopy, shareOf,
+  type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSource, type StepStatus, type StoredPod,
 } from "./core";
 
 const SIGNED_OUT = "You're signed out. Sign in again.";
@@ -272,6 +274,10 @@ export interface CardView {
   note: string;
   mine: boolean;
   helpingMe: boolean;
+  /** The viewer's own pipeline stage for this company, in the pipeline's words, when it is theirs and differs from the card's. */
+  own: string | null;
+  /** Off the board: who archived it, when, and the reason in words (Lost, Not now or Archived). */
+  archived: { by: string; at: string; why: string } | null;
 }
 export interface PlanView {
   company: { id: string; name: string; locked: boolean; letter: string };
@@ -292,15 +298,29 @@ export interface PodPageView {
   link: string;
   myShare: boolean | null;
   reach: boolean;
+  /** Changes whenever the stored pod does: a poll that sends it back gets { same: true } while nothing changed. */
+  stamp: string;
   members: MateView[];
   invited: { id: string; name: string }[];
   forYou: { text: string; tone: "ask" | "info"; go: string }[];
   coverage: { covered: { fn: string; ids: string[] }[]; gaps: string[] };
+  /** The targets listed: the first `listed.shown` of `listed.total` (every total and count below comes from the full set, never from this list). */
   targets: TargetView[];
+  listed: { only: "adds" | null; total: number; shown: number; page: number };
   withPath: number;
   paths: { inside: number; worked: number; knows: number; two: number; none: number; three: number };
-  map: { alone: { companies: number; ways: number }; together: { companies: number; ways: number }; three: number };
-  board: { cards: CardView[]; filter: BoardFilter; hidden: string[] };
+  map: {
+    alone: { companies: number; ways: number };
+    together: { companies: number; ways: number };
+    three: number;
+    /** Companies the pod reaches that the viewer doesn't reach alone: together.companies minus alone.companies. */
+    adds: number;
+    /** Each pod-mate's reach across every target with a path. */
+    byMate: { mate: string; companies: number }[];
+    /** The companies most of the pod can get into (2 or more), most first, from every target with a path. */
+    together2: TargetView[];
+  };
+  board: { cards: CardView[]; archived: CardView[]; live: number; max: number; filter: BoardFilter; hidden: string[] };
   plans: PlanView[];
   talk: { id: string; who: string; mate: string; mine: boolean; at: string; text: string }[];
   pitches: { id: string; company: string; team: { name: string; seat: string; hours: number }[]; at: string; proposal: boolean }[];
@@ -404,7 +424,7 @@ function targetsOf(x: Ctx, p: StoredPod, raw: RawPod, reach: boolean): { all: Ta
   const icp = p.icp;
   const blank = !icp || ![...(icp.industries ?? []), ...(icp.employees ?? []), ...(icp.revenue ?? []), ...(icp.countries ?? [])].length;
   const fits = (co: string) => blank || crystalFits(icp, T.fitFactsOf(x.g.companies.get(co), x.s));
-  const boardAt = new Map(p.board.cards.map((c) => [c.companyId, c.column] as const));
+  const boardAt = new Map(liveCards(p).map((c) => [c.companyId, columnOf(c)] as const));
   const rows: TargetView[] = [];
   const order = new Map(p.members.map((m, i) => [m.id, i] as const));
   for (const [co, l] of levels) {
@@ -479,6 +499,7 @@ export async function podsList(token: string | null) {
   return {
     max: POD_MAX,
     perMember: PODS_PER_MEMBER,
+    reach: podReachOn(),
     defaultName: podNameOf(icp),
     pods: mine.map((p) => {
       const mates = mateViews(x, p);
@@ -494,10 +515,66 @@ export async function joinPreview(token: string | null, id: unknown, link: unkno
   const p = podById(x.s, id);
   const invited = p?.invites.some((i) => i.to === x.me.id);
   if (!p || (!invited && (!link || String(link) !== p.link))) throw new ActionError("That invite link doesn't work anymore. Ask for a new one.");
-  return { id: p.id, name: p.name, leader: firstOf(x, p.leader), size: p.members.length, max: POD_MAX, already: isMember(p, x.me.id) };
+  return { id: p.id, name: p.name, leader: firstOf(x, p.leader), size: p.members.length, max: POD_MAX, already: isMember(p, x.me.id), reach: podReachOn() };
 }
 
-export async function podView(token: string | null, id: unknown): Promise<PodPageView> {
+/** A pitch's notice in Talk, worded for this reader: the company named only if it is open to them, else described. */
+function pitchText(x: Ctx, pt: PodPitch): string {
+  const team = pt.team.map((t) => `${firstOf(x, t.id)} as ${t.seat || "a pod-mate"}, ${t.hours} hours a week`).join("; ");
+  return `I started a pod proposal for ${coWord(companyRef(x, pt.companyId))}: ${team}. Please review.`;
+}
+/** A Talk message's words for this reader. A pitch notice (also one stored before notices were made per reader) is rebuilt, so a locked company's name never rides in it. */
+function talkText(x: Ctx, p: StoredPod, m: PodTalkMessage): string {
+  const pt = m.pitch ? p.pitches.find((y) => y.id === m.pitch) : /^I started a pod proposal for /.test(m.text) ? p.pitches.find((y) => y.by === m.by && y.at === m.at) : undefined;
+  if (pt) return pitchText(x, pt);
+  // A notice whose pitch is gone: its company can't be checked for this reader, so it is described no further.
+  if (m.pitch || /^I started a pod proposal for /.test(m.text)) return "I started a pod proposal. Please review.";
+  return m.text;
+}
+
+/** Changes with every change to the stored pod (and the names setting). */
+const stampOf = (p: StoredPod) => createHash("sha256").update(`${podReachOn() ? 1 : 0}|${JSON.stringify(p)}`).digest("base64url").slice(0, 16);
+
+export interface PodViewOpts {
+  /** How many targets to list (TARGETS_PAGE at least). Totals never depend on it. */
+  show?: unknown;
+  /** A company (public id) the list must carry, wherever it ranks: Who's closest opened by its address. */
+  co?: unknown;
+  /** "adds": only the companies the pod reaches that the viewer doesn't reach alone. */
+  only?: unknown;
+}
+/** A gentle poll: { same: true } while the stored pod hasn't changed since `since`, else the page. */
+export async function podPoll(token: string | null, id: unknown, since: unknown, opts: PodViewOpts = {}): Promise<{ same: true } | { pod: PodPageView }> {
+  if (since) {
+    const x = await ctxOf(token);
+    if (stampOf(myPod(x, id)) === String(since)) return { same: true };
+  }
+  return { pod: await podView(token, id, opts) };
+}
+
+function cardView(x: Ctx, p: StoredPod, c: BoardCard): CardView {
+  const mine = c.by === x.me.id || c.for.includes(x.me.id);
+  const column = columnOf(c);
+  const stage = mine ? entryAt(x.s.pipeline?.[x.me.id], c.companyId)?.stage : undefined;
+  const own = stage && STAGE_WORDS[stage] !== columnLabel(column) ? STAGE_WORDS[stage] : null;
+  return {
+    id: c.id,
+    company: companyRef(x, c.companyId),
+    column,
+    by: firstOf(x, c.by),
+    for: c.for.filter((id) => isMember(p, id)).map((id) => firstOf(x, id)),
+    helping: c.helping.filter((id) => isMember(p, id)).map((id) => T.pubId(id)),
+    fromInside: !!c.fromInside,
+    fns: c.fns ?? [],
+    note: c.note ?? "",
+    mine,
+    helpingMe: c.helping.includes(x.me.id),
+    own,
+    archived: c.archived ? { by: firstOf(x, c.archived.by), at: c.archived.at, why: closeLabel(c.archived.why) } : null,
+  };
+}
+
+export async function podView(token: string | null, id: unknown, opts: PodViewOpts = {}): Promise<PodPageView> {
   const x = await ctxOf(token);
   const p = myPod(x, id);
   const reach = podReachOn();
@@ -515,8 +592,10 @@ export async function podView(token: string | null, id: unknown): Promise<PodPag
     pl.steps.forEach((st, i) => {
       if (st.owner === x.me.id && st.status !== "done") forYou.push({ text: `Step ${i + 1} of the plan for ${coWord(companyRef(x, co))} is yours`, tone: "ask", go: `plan:${T.pubId(co)}` });
     });
-  for (const c of p.board.cards.filter((c) => c.fromInside && c.for.includes(x.me.id) && c.column === "suggested")) forYou.push({ text: `${firstOf(x, c.by)} says ${coWord(companyRef(x, c.companyId))} needs ${(c.fns ?? []).join(" and ")}`, tone: "ask", go: "board" });
-  for (const e of p.events.filter((e) => e.kind === "joined" && e.who !== x.me.id && x.nowMs - Date.parse(e.at) < 14 * DAY && isMember(p, e.who)).slice(-3)) forYou.push({ text: `${firstOf(x, e.who)} joined the pod`, tone: "info", go: "" });
+  for (const c of liveCards(p).filter((c) => c.fromInside && c.for.includes(x.me.id) && columnOf(c) === "suggested")) forYou.push({ text: `${firstOf(x, c.by)} says ${coWord(companyRef(x, c.companyId))} needs ${(c.fns ?? []).join(" and ")}`, tone: "ask", go: "board" });
+  // Everyone who joined lately, in one line (newest first), so the targets sit higher.
+  const joined = p.events.filter((e) => e.kind === "joined" && e.who !== x.me.id && x.nowMs - Date.parse(e.at) < 14 * DAY && isMember(p, e.who)).map((e) => firstOf(x, e.who)).reverse();
+  if (joined.length) forYou.push({ text: joinedLine(joined), tone: "info", go: "" });
 
   const fns: Record<string, string | null> = {};
   for (const m of members) fns[m.id] = m.fn;
@@ -533,33 +612,41 @@ export async function podView(token: string | null, id: unknown): Promise<PodPag
   let aloneCo = 0;
   let aloneWays = 0;
   let togetherWays = 0;
-  for (const t of all.slice(0, withPath)) {
+  // Every total below is counted across every target with a path, never the listed page.
+  const reached = all.slice(0, withPath);
+  const perMate = new Map<string, number>(members.map((m) => [m.id, 0] as const));
+  for (const t of reached) {
     const mine = t.ties.find((y) => y.mate === meId);
     if (mine) {
       aloneCo++;
       aloneWays += mine.n;
     }
     togetherWays += t.ties.reduce((n, y) => n + y.n, 0);
+    for (const y of t.ties) if (perMate.has(y.mate)) perMate.set(y.mate, perMate.get(y.mate)! + 1);
+  }
+  const together2 = reached.filter((t) => t.together >= 2).sort((a, b) => b.together - a.together).slice(0, 5);
+  // The list asked for: every target, or only what the pod adds for the viewer.
+  const only = opts.only === "adds" ? ("adds" as const) : null;
+  const pool = only ? reached.filter((t) => !t.ties.some((y) => y.mate === meId)) : all;
+  const show = Math.max(TARGETS_PAGE, Math.min(pool.length, Math.floor(Number(opts.show)) || 0));
+  const listedRows = pool.slice(0, show);
+  const want = String(opts.co ?? "");
+  if (want && !listedRows.some((t) => t.id === want)) {
+    const extra = all.find((t) => t.id === want);
+    if (extra) listedRows.push(extra);
   }
   const prefs = p.board.prefs[x.me.id] ?? { filter: "all" as BoardFilter, hidden: [] };
+  const live = liveCards(p);
   const board: PodPageView["board"] = {
     filter: prefs.filter,
     hidden: prefs.hidden,
-    cards: p.board.cards.map((c) => ({
-      id: c.id,
-      company: companyRef(x, c.companyId),
-      column: c.column,
-      by: firstOf(x, c.by),
-      for: c.for.filter((id) => isMember(p, id)).map((id) => firstOf(x, id)),
-      helping: c.helping.filter((id) => isMember(p, id)).map((id) => T.pubId(id)),
-      fromInside: !!c.fromInside,
-      fns: c.fns ?? [],
-      note: c.note ?? "",
-      mine: c.by === x.me.id || c.for.includes(x.me.id),
-      helpingMe: c.helping.includes(x.me.id),
-    })),
+    live: live.length,
+    max: CARDS_MAX,
+    cards: live.map((c) => cardView(x, p, c)),
+    // Newest archived first.
+    archived: archivedCards(p).sort((a, b) => b.archived!.at.localeCompare(a.archived!.at)).slice(0, 100).map((c) => cardView(x, p, c)),
   };
-  const talk = p.talk.messages.slice(-200).map((m) => ({ id: m.id, who: firstOf(x, m.by), mate: T.pubId(m.by), mine: m.by === x.me.id, at: m.at, text: m.text }));
+  const talk = p.talk.messages.slice(-200).map((m) => ({ id: m.id, who: firstOf(x, m.by), mate: T.pubId(m.by), mine: m.by === x.me.id, at: m.at, text: talkText(x, p, m) }));
   const pitches = p.pitches.map((pt) => ({ id: pt.id, company: coWord(companyRef(x, pt.companyId)), team: pt.team.filter((t) => isMember(p, t.id)).map((t) => ({ name: firstOf(x, t.id), seat: t.seat, hours: t.hours })), at: pt.at, proposal: !!pt.proposalId }));
   return {
     id: p.id,
@@ -573,14 +660,23 @@ export async function podView(token: string | null, id: unknown): Promise<PodPag
     link: p.link,
     myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null,
     reach,
+    stamp: stampOf(p),
     members,
     invited: p.leader === x.me.id ? p.invites.map((i) => ({ id: T.pubId(i.to), name: T.memberNameById(x.seed, x.s, i.to, x.me.id) })) : [],
     forYou: forYou.slice(0, 8),
     coverage: { covered: coverage.covered, gaps: coverage.gaps },
-    targets: all.slice(0, 60),
+    targets: listedRows,
+    listed: { only, total: pool.length, shown: Math.min(show, pool.length), page: TARGETS_PAGE },
     withPath,
     paths,
-    map: { alone: { companies: aloneCo, ways: aloneWays }, together: { companies: withPath, ways: togetherWays }, three: paths.three },
+    map: {
+      alone: { companies: aloneCo, ways: aloneWays },
+      together: { companies: withPath, ways: togetherWays },
+      three: paths.three,
+      adds: Math.max(0, withPath - aloneCo),
+      byMate: members.map((m) => ({ mate: m.id, companies: perMate.get(m.id) ?? 0 })),
+      together2,
+    },
     board,
     plans: planViews(x, p, levels, reach),
     talk,
@@ -624,7 +720,15 @@ function companyMatches(x: Ctx, internal: string, q: string, locked: boolean): b
   return !!nq && norm(node.name).includes(nq);
 }
 
-export async function reachView(token: string | null, id: unknown, q: unknown, role: unknown): Promise<{ reach: boolean; companies: ReachCompany[]; showing: "search" | "targets" }> {
+export interface ReachResult {
+  reach: boolean;
+  companies: ReachCompany[];
+  showing: "search" | "targets";
+  /** Everything that matched, before the list was cut to REACH_MAX people. */
+  total: { companies: number; people: number };
+  shown: { companies: number; people: number };
+}
+export async function reachView(token: string | null, id: unknown, q: unknown, role: unknown): Promise<ReachResult> {
   const x = await ctxOf(token);
   const p = myPod(x, id);
   const reach = podReachOn();
@@ -635,7 +739,7 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
   const searching = !!qs || !!rs;
   // With no search: the viewer's targets (their pipeline's companies) and their ideal client.
   const icp: Icp | null = T.idealFor(x.seed, x.s, x.me.id).icp;
-  const pipe = new Set(((x.s as State & { pipeline?: Record<string, { deals?: { companyId?: string }[] }> }).pipeline?.[x.me.id]?.deals ?? []).map((d) => d.companyId ?? ""));
+  const pipe = new Set((x.s.pipeline?.[x.me.id]?.entries ?? []).map((d) => d.companyId));
   const by = new Map<string, Map<string, ReachPerson & { rank: number }>>();
   for (const pm of p.members) {
     if (pm.id === x.me.id) continue;
@@ -685,13 +789,22 @@ export async function reachView(token: string | null, id: unknown, q: unknown, r
   // Up to 50 people in all.
   let left = REACH_MAX;
   const capped: ReachCompany[] = [];
+  let shownPeople = 0;
   for (const c of out) {
     if (left <= 0) break;
     const people = c.people.slice(0, left);
-    left -= reach ? people.length : Math.min(c.count, left);
+    const took = reach ? people.length : Math.min(c.count, left);
+    left -= took;
+    shownPeople += took;
     capped.push({ ...c, people });
   }
-  return { reach, companies: capped, showing: searching ? "search" : "targets" };
+  return {
+    reach,
+    companies: capped,
+    showing: searching ? "search" : "targets",
+    total: { companies: out.length, people: out.reduce((n, c) => n + c.count, 0) },
+    shown: { companies: capped.length, people: shownPeople },
+  };
 }
 
 /* ---------- a pod-mate's network ---------- */
@@ -750,16 +863,23 @@ export async function mateView(token: string | null, id: unknown, matePub: unkno
       if (!f) continue;
       const fns = fnsAt(co);
       const fits = fitOf(co);
+      // Names off: one row a company, a count and nothing about who (no name, no title, no key to ask with).
+      if (!reach) {
+        const n = v.length;
+        const best = [...v].sort((a, b) => tieRank(a.label) - tieRank(b.label))[0];
+        rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`, label: best.label, line: `${first} knows ${n === 1 ? "someone" : "people"} there` }, why: whyOf(co, fns, fits), key: null, fits });
+        continue;
+      }
       for (const c of v.slice(0, 5)) {
         const show = personShows(x, c, priv);
-        const who = reach && show === "name" ? c.name : reach ? "Name hidden" : "Someone";
-        rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: reach ? [who, c.title].filter(Boolean).join(", ") : c.title ?? "Someone there", label: c.label, line: `${first} knows ${reach ? who : "someone there"}` }, why: whyOf(co, fns, fits), key: reach ? c.key : null, fits });
+        const who = show === "name" ? c.name : "Name hidden";
+        rows.push({ company: { id: f.id, name: f.name, locked: f.locked, letter: f.letter }, industry: f.industry, fns, tie: { kind: "person", title: [who, c.title].filter(Boolean).join(", "), label: c.label, line: `${first} knows ${who}` }, why: whyOf(co, fns, fits), key: c.key, fits });
       }
     }
   }
   rows.sort((a, b) => Number(b.fits) - Number(a.fits) || tieRank(a.tie.label) - tieRank(b.tie.label) || a.company.name.localeCompare(b.company.name));
   const industries = [...new Set(rows.map((r) => r.industry).filter((v): v is string => !!v))].sort();
-  return { mate: T.pubId(mate), first, sharing, reach, myFn, rows: rows.slice(0, 200), industries };
+  return { mate: T.pubId(mate), first, sharing, reach, myFn, rows: rows.slice(0, 200), total: rows.length, industries };
 }
 
 /* ---------- What you share ---------- */
@@ -776,7 +896,8 @@ export async function shareView(token: string | null) {
   const priv = T.privateMemberKeys(x.seed, x.s);
   let google = 0;
   let file = 0;
-  const people: { key: string; name: string; title: string; company: string }[] = [];
+  const reach = podReachOn();
+  const people: { key: string; name: string; title: string; company: string; src: ShareSource[]; co: string; coSay: string }[] = [];
   for (const c of contacts) {
     if (!c.companyId) continue;
     const src = srcOf(c.src);
@@ -786,18 +907,29 @@ export async function shareView(token: string | null) {
     if (!f) continue;
     const rc: RawContact = { key: c.key, name: c.name, nameKey: c.nameKey, title: c.title, companyId: c.companyId, src, member: null, label: "Connected" };
     if (personShows(x, rc, priv) === "never") continue;
-    people.push({ key: c.key, name: c.name, title: c.title ?? "", company: f.locked ? LOCKED_COMPANY : f.name });
+    people.push({ key: c.key, name: c.name, title: c.title ?? "", company: f.locked ? LOCKED_COMPANY : f.name, src, co: f.id, coSay: coWord(f) });
   }
   const hidden = new Set(sh.hidden);
   const pods = podsOf(x.s.pods, x.me.id).map((p) => ({ id: p.id, name: p.name, share: p.members.find((m) => m.id === x.me.id)?.share ?? null }));
+  const strip = ({ src: _src, co: _co, coSay: _say, ...p }: (typeof people)[number]) => p;
+  // The preview is what leaves: nothing while the member shares with no pod, only the sources left on, nobody hidden.
+  const sharing = pods.some((p) => p.share === true);
+  const leaves = sharing ? people.filter((p) => !hidden.has(p.key) && p.src.some((k) => sh[k])) : [];
+  // Names off: a pod-mate sees a count at a company, so the preview is counts.
+  const byCo = new Map<string, { company: string; n: number }>();
+  for (const p of leaves) byCo.set(p.co, { company: p.coSay, n: (byCo.get(p.co)?.n ?? 0) + 1 });
+  const previewCounts = [...byCo.values()].sort((a, b) => b.n - a.n || a.company.localeCompare(b.company)).slice(0, 3);
   return {
+    reach,
+    sharing,
     google: sh.google,
     file: sh.file,
     counts: { google, file },
     pods,
-    hidden: people.filter((p) => hidden.has(p.key)),
-    people: people.filter((p) => !hidden.has(p.key)).slice(0, 400),
-    preview: people.filter((p) => !hidden.has(p.key)).slice(0, 3),
+    hidden: people.filter((p) => hidden.has(p.key)).map(strip),
+    people: people.filter((p) => !hidden.has(p.key)).slice(0, 400).map(strip),
+    preview: reach ? leaves.slice(0, 3).map(strip) : [],
+    previewCounts: reach ? [] : previewCounts,
   };
 }
 
@@ -835,7 +967,8 @@ export type PodOp =
   | { op: "answer"; conv: unknown; answer: unknown }
   | { op: "need"; pod: unknown; company: unknown; fns: unknown; note?: unknown }
   | { op: "card"; pod: unknown; company: unknown }
-  | { op: "move"; pod: unknown; card: unknown; column: unknown }
+  | { op: "move"; pod: unknown; card: unknown; column: unknown; from?: unknown }
+  | { op: "archive"; pod: unknown; card: unknown; on: unknown; why?: unknown; from?: unknown }
   | { op: "help"; pod: unknown; card: unknown; on: unknown }
   | { op: "filter"; pod: unknown; filter: unknown }
   | { op: "hideCard"; pod: unknown; card: unknown; on: unknown }
@@ -856,15 +989,25 @@ function companyOf(g: Graph, pub: unknown): string {
 }
 const memberOfPub = (p: StoredPod, pub: unknown) => p.members.find((m) => T.pubId(m.id) === String(pub ?? ""))?.id ?? null;
 
-export async function podAct(token: string | null, a: PodOp): Promise<{ message: string; pod?: string; proposal?: string }> {
+export interface PodActResult {
+  message: string;
+  pod?: string;
+  proposal?: string;
+  /** The card changed under the member: nothing was applied, and `fresh` is the pod as it stands. */
+  stale?: boolean;
+  fresh?: PodPageView;
+}
+export async function podAct(token: string | null, a: PodOp): Promise<PodActResult> {
   if (!podsOn()) throw new ActionError("Pods aren't on yet.");
   const pitchAfter: { company?: string; title?: string } = {};
-  const out = await T.mutate((s, seed): { message: string; pod?: string } => {
+  const out = await T.mutate((s, seed): { message: string; pod?: string; stale?: boolean } => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
     const nowMs = Date.now();
     const now = new Date(nowMs).toISOString();
     const st = store(s);
+    // A board stored with the old stages (Targets, Active, In) takes the pipeline's on the next change. Nothing is dropped.
+    for (const p of st.list) migrateBoard(p);
     const idx = T.memberIndex(seed, s);
     const g = T.graph(seed, s);
     const first = (id: string) => T.firstName(T.memberNameById(seed, s, id, me.id));
@@ -875,6 +1018,24 @@ export async function podAct(token: string | null, a: PodOp): Promise<{ message:
     };
     const lead = (p: StoredPod) => {
       if (p.leader !== me.id) throw new ActionError(`Only ${first(p.leader)} can do that. ${first(p.leader)} leads this pod.`);
+    };
+    const who = (id: string | undefined) => (!id ? "A pod-mate" : id === me.id ? "You" : first(id));
+    /** The stage the member acted on, when their screen said one (an old screen may still say Targets, Active or In). */
+    const seen = (v: unknown): BoardColumn | null => (typeof v === "string" && v ? columnOf({ column: v }) : null);
+    /** The card isn't where the member's screen showed it: nothing is applied, and they are told what changed. */
+    const changedUnder = (p: StoredPod, c: BoardCard, from: BoardColumn | null): { message: string; pod: string; stale: true } | null => {
+      if (c.archived && from) return { message: `${who(c.archived.by)} archived this card first. Nothing changed. Bring it back from Archived.`, pod: p.id, stale: true };
+      if (from && columnOf(c) !== from) return { message: `${who(c.moved?.by)} moved this card to ${columnLabel(columnOf(c))} first. Nothing changed.`, pod: p.id, stale: true };
+      return null;
+    };
+    const archive = (p: StoredPod, c: BoardCard, why: BoardClose | undefined) => {
+      c.archived = { by: me.id, at: now, ...(why ? { why } : {}) };
+      // The oldest archived cards go past ARCHIVE_KEEP.
+      const old = archivedCards(p).sort((x, y) => x.archived!.at.localeCompare(y.archived!.at));
+      const drop = new Set(old.slice(0, Math.max(0, old.length - ARCHIVE_KEEP)).map((x) => x.id));
+      if (drop.size) p.board.cards = p.board.cards.filter((x) => !drop.has(x.id));
+      p.version++;
+      return { message: why ? `Marked ${closeLabel(why).toLowerCase()}. The card is in Archived.` : "Archived. Bring it back any time.", pod: p.id };
     };
     switch (a.op) {
       case "start": {
@@ -953,7 +1114,8 @@ export async function podAct(token: string | null, a: PodOp): Promise<{ message:
         const m = p.members.find((x) => x.id === me.id)!;
         m.share = a.on === true;
         p.version++;
-        return { message: m.share ? "Your pod can see who you know." : "Your pod sees counts only from you. Nobody you know shows.", pod: p.id };
+        const say = shareCopy(podReachOn());
+        return { message: m.share ? say.saidYes : say.saidNo, pod: p.id };
       }
       case "source": {
         const k = a.source === "google" ? "google" : a.source === "file" ? "file" : null;
@@ -1020,29 +1182,75 @@ export async function podAct(token: string | null, a: PodOp): Promise<{ message:
         if (fns.length > NEEDS_PICK) throw new ActionError(`Pick up to ${NEEDS_PICK}.`);
         const note = cleanText(a.note, NOTE_MAX);
         const forIds = p.members.filter((m) => m.id !== me.id && fns.includes(fnOfMember(s, idx.byId.get(m.id) ?? me) ?? "")).map((m) => m.id);
-        if (p.board.cards.length >= CARDS_MAX) throw new ActionError(`The board holds up to ${CARDS_MAX} cards. Clear a few first.`);
-        p.needs.push({ id: newId("pn"), by: me.id, companyId: co, fns, note, at: now });
-        p.board.cards.push({ id: newId("bc"), companyId: co, column: "suggested", by: me.id, at: now, for: forIds, helping: [me.id], fromInside: true, fns, note });
+        // The same member raising the same function at the same company gets the card that is there, never a second one.
+        const mineHere = p.board.cards.filter((c) => c.fromInside && c.by === me.id && c.companyId === co);
+        const raised = new Set(mineHere.flatMap((c) => c.fns ?? []));
+        const fresh = fns.filter((f) => !raised.has(f));
+        if (!fresh.length) {
+          const back = mineHere.find((c) => c.archived && fns.some((f) => (c.fns ?? []).includes(f)));
+          if (back && !mineHere.some((c) => !c.archived && fns.some((f) => (c.fns ?? []).includes(f)))) {
+            if (liveCards(p).length >= CARDS_MAX) throw new ActionError(CARDS_FULL);
+            delete back.archived;
+            p.version++;
+            return { message: "You told the pod this before. The card is back on the board.", pod: p.id };
+          }
+          return { message: "You told the pod this already. The card is on the board.", pod: p.id };
+        }
+        if (liveCards(p).length >= CARDS_MAX) throw new ActionError(CARDS_FULL);
+        const freshFor = p.members.filter((m) => m.id !== me.id && fresh.includes(fnOfMember(s, idx.byId.get(m.id) ?? me) ?? "")).map((m) => m.id);
+        p.needs.push({ id: newId("pn"), by: me.id, companyId: co, fns: fresh, note, at: now });
+        p.board.cards.push({ id: newId("bc"), companyId: co, column: "suggested", by: me.id, at: now, for: freshFor, helping: [me.id], fromInside: true, fns: fresh, note });
         p.version++;
-        return { message: forIds.length ? `Told the pod. On the board for ${forIds.map(first).join(" and ")}.` : "Told the pod. Nobody covers that yet, so it waits on the board.", pod: p.id };
+        return { message: freshFor.length ? `Told the pod. On the board for ${freshFor.map(first).join(" and ")}.` : "Told the pod. Nobody covers that yet, so it waits on the board.", pod: p.id };
       }
       case "card": {
         const p = mine(a.pod);
         const co = companyOf(g, a.company);
-        if (p.board.cards.some((c) => c.companyId === co)) return { message: "On the board already.", pod: p.id };
-        if (p.board.cards.length >= CARDS_MAX) throw new ActionError(`The board holds up to ${CARDS_MAX} cards. Clear a few first.`);
-        p.board.cards.push({ id: newId("bc"), companyId: co, column: "targets", by: me.id, at: now, for: [me.id], helping: [] });
+        if (liveCards(p).some((c) => c.companyId === co)) return { message: "On the board already.", pod: p.id };
+        if (liveCards(p).length >= CARDS_MAX) throw new ActionError(CARDS_FULL);
+        // An archived card for this company comes back, so one company never has two cards for the same thing.
+        const back = archivedCards(p).filter((c) => c.companyId === co && !c.fromInside).sort((x, y) => y.archived!.at.localeCompare(x.archived!.at))[0];
+        if (back) {
+          delete back.archived;
+          p.version++;
+          return { message: `Back on the board, in ${columnLabel(columnOf(back))}.`, pod: p.id };
+        }
+        p.board.cards.push({ id: newId("bc"), companyId: co, column: "reach", by: me.id, at: now, for: [me.id], helping: [] });
         p.version++;
         return { message: "Added to the board.", pod: p.id };
       }
       case "move": {
         const p = mine(a.pod);
         const c = p.board.cards.find((x) => x.id === String(a.card ?? ""));
-        const col = BOARD_COLUMNS.find((k) => k.key === a.column)?.key;
-        if (!c || !col) throw new ActionError("That card isn't there anymore.");
-        c.column = col;
+        const to = typeof a.column === "string" ? a.column : "";
+        const col = isBoardColumn(to) ? to : !isBoardClose(to) && ["targets", "active", "in"].includes(to) ? columnOf({ column: to }) : null;
+        if (!c || (!col && !isBoardClose(to))) throw new ActionError("That card isn't there anymore.");
+        const under = changedUnder(p, c, seen(a.from));
+        if (under) return under;
+        if (c.archived) throw new ActionError("That card is archived. Bring it back first.");
+        // Lost and Not now take the card off the columns, into Archived, with that reason.
+        if (isBoardClose(to)) return archive(p, c, to);
+        if (columnOf(c) === col) return { message: "", pod: p.id };
+        c.column = col!;
+        c.moved = { by: me.id, at: now };
         p.version++;
-        return { message: `Moved to ${BOARD_COLUMNS.find((k) => k.key === col)!.label}.`, pod: p.id };
+        return { message: `Moved to ${columnLabel(col!)}.`, pod: p.id };
+      }
+      case "archive": {
+        const p = mine(a.pod);
+        const c = p.board.cards.find((x) => x.id === String(a.card ?? ""));
+        if (!c) throw new ActionError("That card isn't there anymore.");
+        if (a.on === false) {
+          if (!c.archived) return { message: "On the board already.", pod: p.id };
+          if (liveCards(p).length >= CARDS_MAX) throw new ActionError(CARDS_FULL);
+          delete c.archived;
+          p.version++;
+          return { message: `Back on the board, in ${columnLabel(columnOf(c))}.`, pod: p.id };
+        }
+        const under = changedUnder(p, c, seen(a.from));
+        if (under) return under;
+        if (c.archived) return { message: "Archived already.", pod: p.id };
+        return archive(p, c, isBoardClose(a.why) ? a.why : undefined);
       }
       case "help": {
         const p = mine(a.pod);
@@ -1104,11 +1312,15 @@ export async function podAct(token: string | null, a: PodOp): Promise<{ message:
         if (team.length > PITCH_PICK) throw new ActionError(`Pick up to ${PITCH_PICK}.`);
         const pt = { id: newId("pp"), by: me.id, companyId: co, team, at: now };
         p.pitches.push(pt);
-        const coName = T.identityHidden(g, s, idx, T.tracksOf(seed, s), me, co) ? LOCKED_COMPANY : g.companies.get(co)?.name ?? LOCKED_COMPANY;
-        p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text: `I started a pod proposal for ${coName}: ${team.map((t) => `${first(t.id)} as ${t.seat || "a pod-mate"}, ${t.hours} hours a week`).join("; ")}. Please review.` });
+        // The notice's words are made for each reader (talkText): nothing about the company is stored in it, so a locked
+        // company's name never reaches a pod-mate who can't see it.
+        const node = g.companies.get(co);
+        const lockedForMe = !node || T.identityHidden(g, s, idx, T.tracksOf(seed, s), me, co);
+        const mineName = lockedForMe ? coWord({ locked: true, name: describeCompany(node ? T.live(node, s, "industry") : null, node ? T.live(node, s, "employees") : null) }) : node!.name;
+        p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text: "I started a pod proposal. Please review.", pitch: pt.id });
         p.version++;
         pitchAfter.company = T.pubId(co);
-        pitchAfter.title = `Pod proposal for ${coName}`;
+        pitchAfter.title = `Pod proposal for ${mineName}`;
         (pitchAfter as { id?: string }).id = pt.id;
         return { message: "Sent to the pod to review.", pod: p.id };
       }
@@ -1144,6 +1356,8 @@ export async function podAct(token: string | null, a: PodOp): Promise<{ message:
       return { ...out, message: "Sent to the pod to review." };
     }
   }
+  // The card changed under the member: hand back the pod as it stands, so their screen is right at once.
+  if (out.stale && out.pod) return { ...out, fresh: await podView(token, out.pod) };
   return out;
 }
 
@@ -1153,6 +1367,8 @@ export async function podAct(token: string | null, a: PodOp): Promise<{ message:
 export function podThreads(seed: Seed, s: State, me: Member): ConversationRec[] {
   if (!podsOn()) return [];
   const out: ConversationRec[] = [];
+  let x: Ctx | null = null;
+  const ctx = () => (x ??= { seed, s, me, g: T.graph(seed, s), idx: T.memberIndex(seed, s), tracks: T.tracksOf(seed, s), nowMs: Date.now() });
   for (const p of podsOf(s.pods, me.id)) {
     const read = p.talk.readAt[me.id] ?? "";
     const names = p.members.filter((m) => m.id !== me.id).map((m) => T.firstName(T.memberNameById(seed, s, m.id, me.id)));
@@ -1164,7 +1380,7 @@ export function podThreads(seed: Seed, s: State, me: Member): ConversationRec[] 
       pod: { id: p.id, members: names },
       with: { name: p.name, first: p.name, title: `${p.members.length} in this pod` },
       about: { companyId: "", engagementId: "", company: "", seat: null, years: null },
-      messages: p.talk.messages.map((m) => ({ id: m.id, mine: m.by === me.id, at: m.at, text: m.text, who: m.by === me.id ? "You" : T.firstName(T.memberNameById(seed, s, m.by, me.id)), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) })),
+      messages: p.talk.messages.map((m) => ({ id: m.id, mine: m.by === me.id, at: m.at, text: m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : T.firstName(T.memberNameById(seed, s, m.by, me.id)), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) })),
       unread: p.talk.messages.filter((m) => m.by !== me.id && m.at > read).length,
       status: "open",
       canSend: true,

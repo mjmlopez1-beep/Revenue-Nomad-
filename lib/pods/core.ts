@@ -16,6 +16,7 @@
  */
 import type { Icp } from "../tableTypes";
 import { FUNCTIONS } from "../tableFields";
+import { LINE, MANUAL_STAGES, STAGE_WORDS, type ManualStage, type Stage } from "../pipeline";
 
 const envOn = (name: string): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env[name] ?? "" : "").trim());
 export const podsOn = (): boolean => envOn("RN_PODS");
@@ -32,6 +33,10 @@ export const NOTE_MAX = 400;
 export const STEP_MAX = 200;
 export const STEPS_MAX = 20;
 export const CARDS_MAX = 200;
+/** Archived cards kept: past this, the oldest archived card goes. */
+export const ARCHIVE_KEEP = 500;
+/** Pod targets listed at first, and added by each "Show more". */
+export const TARGETS_PAGE = 60;
 export const TALK_MAX = 2000;
 export const TALK_KEEP = 500;
 
@@ -39,6 +44,66 @@ export const POD_MAX_SAY = `Up to ${POD_MAX} people`;
 export const POD_FULL = `A pod holds up to ${POD_MAX} people. This pod is full.`;
 export const PODS_FULL = `You can be in up to ${PODS_PER_MEMBER} pods. Leave one to join another.`;
 export const ONLY_POD = "Only your pod sees this";
+export const CARDS_FULL = `The board holds up to ${CARDS_MAX} cards. Archive a card to make room.`;
+
+/**
+ * What pod sharing means, said as it is for the setting in force. With names on (RN_POD_REACH) a pod-mate sees a
+ * person's name, title and company. With names off a pod-mate sees how many people a member knows at a company and
+ * nothing about who they are.
+ */
+export interface ShareCopy {
+  ask: string;
+  line: string;
+  sampleLead: string;
+  sampleRest: string;
+  yes: string;
+  how: string;
+  switchLabel: string;
+  saidYes: string;
+  saidNo: string;
+  reachNote: string;
+  previewNone: string;
+}
+export const shareCopy = (names: boolean): ShareCopy =>
+  names
+    ? {
+        ask: "Let your pod see who you know?",
+        line: "Pod-mates see a name, title and company. Never an email or phone.",
+        sampleLead: "A person you know",
+        sampleRest: "Their title at their company",
+        yes: "Yes, show them",
+        how: "Change it any time in What you share. Names show only when you and the pod-mate both said yes.",
+        switchLabel: "Show who I know to my pod",
+        saidYes: "Your pod can see who you know.",
+        saidNo: "Your pod sees nobody you know.",
+        reachNote: "",
+        previewNone: "Nobody yet. Connect Google or upload your connections in Warm Paths.",
+      }
+    : {
+        ask: "Let your pod count who you know?",
+        line: "Pod-mates see a count at each company. Never who.",
+        sampleLead: "3 people",
+        sampleRest: "you know at one company",
+        yes: "Yes, count them",
+        how: "Change it any time in What you share. A count shows only when you and the pod-mate both said yes. Who you know stays private.",
+        switchLabel: "Count who I know for my pod",
+        saidYes: "Your pod sees how many people you know at each company. Never who.",
+        saidNo: "Your pod sees nobody you know.",
+        reachNote: "Your pod shares counts here. Who each pod-mate knows stays private.",
+        previewNone: "Nothing yet. Connect Google or upload your connections in Warm Paths.",
+      };
+/** The preview when the member shares with no pod: nothing leaves, and the screen says so. */
+export const PREVIEW_OFF = "Nothing. Your pod sharing is off.";
+
+/** Several pod-mates joined: one line. "Rita joined the pod", "Rita and Nell joined the pod", "Rita, Nell and 2 others joined the pod". */
+export function joinedLine(firsts: readonly string[]): string {
+  const xs = [...new Set(firsts.filter(Boolean))];
+  if (!xs.length) return "";
+  if (xs.length === 1) return `${xs[0]} joined the pod`;
+  if (xs.length === 2) return `${xs[0]} and ${xs[1]} joined the pod`;
+  const rest = xs.length - 2;
+  return `${xs[0]}, ${xs[1]} and ${rest} ${rest === 1 ? "other" : "others"} joined the pod`;
+}
 
 export type PodLevel = "inside" | "worked" | "knows" | "two" | "none";
 export const LEVEL_RANK: Record<PodLevel, number> = { inside: 0, worked: 1, knows: 2, two: 3, none: 4 };
@@ -78,13 +143,37 @@ export interface PodInvite {
   by: string;
   at: string;
 }
-export type BoardColumn = "suggested" | "targets" | "active" | "in";
-export const BOARD_COLUMNS: { key: BoardColumn; label: string }[] = [
-  { key: "suggested", label: "Suggested" },
-  { key: "targets", label: "Targets" },
-  { key: "active", label: "Active" },
-  { key: "in", label: "In" },
-];
+/**
+ * The board's stages are the member's pipeline's (lib/pipeline.ts LINE and STAGE_WORDS), so a fractional has one
+ * funnel: Suggested (the pod's own, before anyone takes the card), then Target, Sent, Replied, Meeting, Proposal, Won.
+ * Lost and Not now take a card off the columns into the archived list, with that reason.
+ */
+export type LineStage = Exclude<Stage, ManualStage | "quiet">;
+export type BoardColumn = "suggested" | LineStage;
+export const BOARD_COLUMNS: { key: BoardColumn; label: string }[] = [{ key: "suggested", label: "Suggested" }, ...LINE.map((k) => ({ key: k as LineStage, label: STAGE_WORDS[k] }))];
+export const isBoardColumn = (v: unknown): v is BoardColumn => BOARD_COLUMNS.some((c) => c.key === v);
+export const columnLabel = (k: BoardColumn) => BOARD_COLUMNS.find((c) => c.key === k)!.label;
+/** Why a card left the columns: Lost or Not now (the pipeline's own two), or plainly archived. */
+export type BoardClose = ManualStage;
+export const BOARD_CLOSES: { key: BoardClose; label: string }[] = MANUAL_STAGES.map((k) => ({ key: k, label: STAGE_WORDS[k] }));
+export const isBoardClose = (v: unknown): v is BoardClose => (MANUAL_STAGES as readonly unknown[]).includes(v);
+export const closeLabel = (why: BoardClose | undefined) => (why ? STAGE_WORDS[why] : "Archived");
+/** The stages a board had before it took the pipeline's: Targets, Active and In. */
+const OLD_COLUMN: Record<string, BoardColumn> = { targets: "reach", active: "sent", in: "won" };
+/** A stored card's column as it reads today: an old stage maps to the pipeline's, anything unknown is a Target. */
+export const columnOf = (c: { column: string }): BoardColumn => (isBoardColumn(c.column) ? c.column : OLD_COLUMN[c.column] ?? "reach");
+/** Rewrite every stored card's old stage in place (on the next change to the pod). Nothing is dropped. Says how many changed. */
+export function migrateBoard(p: { board: { cards: { column: string }[] } }): number {
+  let n = 0;
+  for (const c of p.board?.cards ?? []) {
+    const k = columnOf(c);
+    if (c.column !== k) {
+      c.column = k;
+      n++;
+    }
+  }
+  return n;
+}
 export type BoardFilter = "all" | "mine" | "helping";
 export const BOARD_FILTERS: { key: BoardFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -104,7 +193,14 @@ export interface BoardCard {
   fromInside?: boolean;
   fns?: string[];
   note?: string;
+  /** Who moved it last, so a pod-mate acting on the old stage is told who changed it. */
+  moved?: { by: string; at: string };
+  /** Off the board and out of the count (CARDS_MAX counts live cards only). Any pod-mate brings it back. */
+  archived?: { by: string; at: string; why?: BoardClose };
 }
+/** The cards on the board: every card that isn't archived. Only these count against CARDS_MAX. */
+export const liveCards = (p: StoredPod): BoardCard[] => p.board.cards.filter((c) => !c.archived);
+export const archivedCards = (p: StoredPod): BoardCard[] => p.board.cards.filter((c) => !!c.archived);
 export type StepStatus = "todo" | "doing" | "done";
 export const STEP_SAY: Record<StepStatus, string> = { todo: "Not started", doing: "In progress", done: "Done" };
 export interface PlanStep {
@@ -149,6 +245,8 @@ export interface PodTalkMessage {
   by: string;
   at: string;
   text: string;
+  /** A pitch's notice (PodPitch.id): its words are made for each reader, so a locked company is never named. */
+  pitch?: string;
 }
 export interface PodEvent {
   kind: "joined" | "left" | "started";

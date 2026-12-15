@@ -29,6 +29,7 @@
  * be turned off from the account menu (WCAG 2.1.4), for speech input and for anyone who
  * types into the page by accident.
  */
+import { POD_KEYS } from "./pods/live";
 import { chipCount, hiringScoped } from "@/lib/countRules";
 import { setTargetsMode } from "./ui3/targetsMode";
 import { SKIN_ATTR } from "@/lib/skin";
@@ -368,6 +369,11 @@ function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filt
     if ((cur.get("p") === "contracts" || cur.get("p") === "proposals") && cur.get("dc")) q.set("dc", cur.get("dc")!);
     // Its list's filter (urlFilter.ts ?cf=), so Back to Contracts comes back to it.
     if (cur.get("p") === "contracts" && cur.get("cf")) q.set("cf", cur.get("cf")!);
+  }
+  // Pods keeps the open pod, tab and screen in the address (pods/live.ts POD_KEYS, written by pods/PodsPage.tsx), so a reload reopens them.
+  if (x.p === "pods" && typeof window !== "undefined") {
+    const cur = new URLSearchParams(window.location.search);
+    if (cur.get("p") === "pods") for (const k of POD_KEYS) if (cur.get(k)) q.set(k, cur.get(k)!);
   }
   // Settings keeps its section and the Connections row open in the address (settings/at.ts atOf: its own sec= and open=, or the old address it came from), so a reload reopens it.
   if (x.p === "settings" && typeof window !== "undefined") {

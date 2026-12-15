@@ -22,6 +22,11 @@
  *     ask in Messages, Give and take from real counts, sorted by name.
  *  9. Account purge takes the member out of every pod.
  * 10. The words: no em dash, no AI words, smooth curves.
+ * 11. The Dec 15 field test's defects (each check starts with the defect's number): only the newest search's answer
+ *     shows, a failed read says so, totals from the full set, an open pod stays fresh and a stale move is not applied,
+ *     the screen rides in the address, screens open at the top, one card for one need, the board archives and uses the
+ *     pipeline's stages, sharing says what is true for the setting, a pitch never names a locked company, the map's
+ *     plan names its company, what the pod adds, joins in one line.
  */
 import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -55,7 +60,12 @@ const NAMES = ["Northwind Clinics", "Cedar and Pine", "Halcyon Freight", "Larksp
 const IDS = NAMES.map((_, i) => `c_${String.fromCharCode(97 + i)}${String.fromCharCode(97 + i)}`);
 const [NORTH, CEDAR, HALCYON, LARK, BLUE, SUNSET, MAPLE, OSPREY, QUILL] = IDS;
 const HQ: Record<string, string> = { [SUNSET]: "San Francisco, CA", [MAPLE]: "Toronto, Canada" };
-const companies = NAMES.map((name, i) => ({ id: IDS[i], fields: { name, website: `${name.toLowerCase().replace(/[^a-z]/g, "")}.example`, industry: "SaaS", employees: "51–200", hq: HQ[IDS[i]] ?? "Austin, TX" } }));
+// 70 more companies Jordan knows one person at, so the pod has more than 60 targets (the totals must not come from the listed 60). Their names sort last.
+const BULK = Array.from({ length: 70 }, (_, i) => ({ id: `c_zz${String(i).padStart(2, "0")}`, name: `Zeta Bulk ${String(i).padStart(2, "0")}qa` }));
+const companies = [
+  ...NAMES.map((name, i) => ({ id: IDS[i], fields: { name, website: `${name.toLowerCase().replace(/[^a-z]/g, "")}.example`, industry: "SaaS", employees: "51–200", hq: HQ[IDS[i]] ?? "Austin, TX" } })),
+  ...BULK.map((b) => ({ id: b.id, fields: { name: b.name, website: `${b.id.replace("_", "")}.example`, industry: "SaaS", employees: "51–200", hq: "Austin, TX" } })),
+];
 const seat = (id: string, companyId: string, fn: string, operator: string, start: string, end: string | null) => ({
   id,
   companyId,
@@ -140,6 +150,7 @@ const CONNECTIONS = [
   `Cali,Personqa,https://www.linkedin.com/in/cali-person-qa,,${NAMES[5]},CEO,05 May 2022`,
   `Moe,Abroadqa,https://www.linkedin.com/in/moe-abroad-qa,,${NAMES[6]},CEO,05 May 2022`,
   `Otto,Optoutqa,https://www.linkedin.com/in/otto-optout-qa,,${NAMES[1]},CEO,05 May 2022`,
+  ...BULK.map((b, i) => `Zed,Bulk${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}qa,https://www.linkedin.com/in/zed-bulk-${i}-qa,,${b.name},Engineer,05 May 2022`),
 ].join("\r\n");
 const PHONE = "+1 512 555 0199";
 
@@ -153,6 +164,8 @@ async function main() {
   const { nameKey } = await import("../lib/personName.ts");
   const pub = (id: string) => T.pubId(id);
   const json = (v: unknown) => JSON.stringify(v);
+  const PodMoreSrc = () => readFileSync("app/post/pods/PodMore.tsx", "utf8");
+  const pagesSrc = () => readdirSync("app/post/pods").filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(`app/post/pods/${f}`, "utf8")).join("\n");
   const noContactDetails = (v: unknown) => {
     const s = json(v);
     return !/@/.test(s.replace(/"@[a-z]/g, "")) && !s.includes("secret@") && !s.includes(PHONE) && !/"(email|phone)"/.test(s);
@@ -271,8 +284,8 @@ async function main() {
   check("Rita holds a seat at Larkspur: Inside, and the line names her", lark?.label === "Inside" && lark.line === "Rita works there now" && lark.inside.includes(pub("mem_rita")), lark);
   const osprey = jp.targets.find((x) => x.id === pub(OSPREY));
   check("Rita's ended seat at Osprey: worked there (1 step)", osprey?.ties.find((y) => y.mate === pub("mem_rita"))?.level === "worked" && osprey.label === "1 step", osprey);
-  check("the paths panel is real counts of the targets shown", jp.paths.inside + jp.paths.worked + jp.paths.knows + jp.paths.two + jp.paths.none === jp.targets.length, jp.paths);
-  check("the map: Alone is within With your pod, and 3 or more counts companies with 3 or more of you", jp.map.alone.companies <= jp.map.together.companies && jp.map.three === jp.targets.filter((x) => x.ties.length >= 3).length, jp.map);
+  check("the paths panel is real counts of every target", jp.paths.inside + jp.paths.worked + jp.paths.knows + jp.paths.two + jp.paths.none === jp.listed.total, jp.paths);
+  check("the map: Alone is within With your pod, and 3 or more counts companies with 3 or more of you", jp.map.alone.companies <= jp.map.together.companies && jp.map.three === (await P.podView(JO, POD, { show: 10_000 })).targets.filter((x) => x.ties.length >= 3).length, jp.map);
   check("who covers what: the pod's functions, and the gaps it asks for", jp.coverage.covered.some((c) => c.fn === "Marketing") && jp.coverage.gaps.includes("Product") && C.gapLine("Product") === "No Product leader yet. Invite one.");
   check("Give and take is sorted by name, with real counts", jp.members.map((m) => m.name).join("|") === [...jp.members].map((m) => m.name).sort((a, b) => a.localeCompare(b)).join("|") && jp.members.every((m) => m.give.intros === 0));
 
@@ -309,8 +322,8 @@ async function main() {
   await P.podAct(NELL, { op: "hideCard", pod: POD, card: card!.id, on: true });
   const jb = await P.podView(JO, POD);
   check("the board's filter and hidden cards are each member's own", jb.board.filter === "all" && jb.board.hidden.length === 0 && (await P.podView(NELL, POD)).board.filter === "mine");
-  await P.podAct(JO, { op: "move", pod: POD, card: card!.id, column: "active" });
-  check("one shared board: Jordan moves it, Nell sees it in Active", (await P.podView(NELL, POD)).board.cards.find((c) => c.id === card!.id)?.column === "active");
+  await P.podAct(JO, { op: "move", pod: POD, card: card!.id, column: "sent" });
+  check("one shared board: Jordan moves it, Nell sees it in Sent", (await P.podView(NELL, POD)).board.cards.find((c) => c.id === card!.id)?.column === "sent");
   await P.podAct(JO, { op: "plan", pod: POD, company: pub(LARK) });
   await P.podAct(JO, { op: "step", pod: POD, company: pub(LARK), text: "Rita introduces Jordan to the CEO", owner: pub("mem_rita") });
   await P.podAct(JO, { op: "step", pod: POD, company: pub(LARK), text: "Send the joint proposal", owner: pub("mem_jo") });
@@ -348,6 +361,210 @@ async function main() {
   const pitch = await P.podAct(JO, { op: "pitch", pod: POD, company: pub(LARK), team: [{ id: pub("mem_rita"), seat: "CMO", hours: 10 }, { id: pub("mem_nell"), seat: "CFO", hours: 8 }] });
   check("Pitch as a pod: sent to the pod to review", /Sent to the pod to review/.test(pitch.message) && (await P.podView(NELL, POD)).pitches.length === 1);
   check('"Pick up to 4"', await throwsWith(P.podAct(JO, { op: "pitch", pod: POD, company: pub(LARK), team: ["mem_bo", "mem_pro", "mem_rita", "mem_nell", "mem_sam"].map((id) => ({ id: pub(id), seat: "x", hours: 5 })) }), /Pick up to 4/));
+
+  /* ---------- 11. The Dec 15 field test's defects ---------- */
+  console.log("\n11. Field-test fixes");
+  const L = await import("../app/post/pods/live.ts");
+  const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  // 1. Only the newest search's answer shows.
+  {
+    const states: import("../app/post/pods/live.ts").Loaded<string, string>[] = [];
+    const s1 = L.latestOnly((q: string) => new Promise<string>((res) => setTimeout(() => res(`rows for ${q}`), q === "cfo" ? 60 : 5)), (s) => states.push(s));
+    void s1.run("cfo");
+    void s1.run("nobody");
+    await tick(120);
+    const last = states[states.length - 1];
+    check("1. a slow old search never replaces a newer one: only the latest request's answer shows", last.status === "ok" && last.data === "rows for nobody" && !states.some((s) => s.status === "ok" && s.data === "rows for cfo"), states);
+    // 2. A failure is a failure.
+    const st2: import("../app/post/pods/live.ts").Loaded<string[], string>[] = [];
+    let fail = true;
+    const s2 = L.latestOnly((_q: string) => (fail ? Promise.reject(new Error("503")) : Promise.resolve(["x"])), (s) => st2.push(s), L.FAILED_SEARCH);
+    await s2.run("cfo");
+    const f = st2[st2.length - 1];
+    check("2. a failed search says it failed and keeps what was asked: never an empty result", f.status === "failed" && f.asked === "cfo" && f.error === "That search didn't go through." && !st2.some((s) => s.status === "ok"), st2);
+    fail = false;
+    await s2.run(f.status === "failed" ? f.asked : "");
+    check("2. Try again asks the same search again", st2[st2.length - 1].status === "ok");
+    const more = PodMoreSrc();
+    check("2. Our reach draws the failure with Try again, and no pods read turns a failure into an empty list", /res\.status === "failed" \? <Failed text=\{res\.error\} onRetry/.test(more) && !/\.then\(set\w+, \(\) => set\w+\(/.test(pagesSrc()) && !/companies: \[\], showing/.test(more) && /Try again/.test(pagesSrc()));
+    check("2. the empty line only shows for an answer that came back empty", /data && !data\.companies\.length/.test(more) && /const data = res\.status === "ok" \? res\.data : null/.test(more));
+  }
+  // 3. Totals come from the full set.
+  const big = await P.podView(PRO, POD);
+  const full = await P.podView(PRO, POD, { show: 10_000 });
+  const joPub = pub("mem_jo");
+  const joFull = full.targets.filter((x) => x.ties.some((y) => y.mate === joPub)).length;
+  check("3. more than 60 targets have a path, and 60 are listed", big.withPath > 60 && big.targets.length === 60 && big.listed.shown === 60 && big.listed.total === full.targets.length && full.targets.length > 60, { withPath: big.withPath, listed: big.listed });
+  check("3. the map's totals are the full set's: every company with a path, each pod-mate's reach across all of them", big.map.together.companies === big.withPath && big.map.byMate.find((m) => m.mate === joPub)?.companies === joFull && joFull > big.targets.filter((x) => x.ties.some((y) => y.mate === joPub)).length, { byMate: big.map.byMate, joFull });
+  check("3. the paths panel counts every target, not the listed page", big.paths.inside + big.paths.worked + big.paths.knows + big.paths.two + big.paths.none === big.listed.total, big.paths);
+  check("3. Show more lists the rest, and the totals stay the same", (await P.podView(PRO, POD, { show: 120 })).targets.length === Math.min(120, full.targets.length) && json(full.map) === json(big.map));
+  const far = full.targets[full.targets.length - 8];
+  check("3. a company past the listed page still opens (Who's closest by its address)", !big.targets.some((x) => x.id === far.id) && (await P.podView(PRO, POD, { co: far.id })).targets.some((x) => x.id === far.id));
+  const mapSrc = readFileSync("app/post/pods/PodsPage.tsx", "utf8");
+  check("3. the map reads the server's totals and says what it shows", /pod\.map\.byMate/.test(mapSrc) && /of \$\{pod\.withPath/.test(mapSrc) && !/withPath\.filter\(\(t\) => t\.ties\.some/.test(mapSrc) && /Showing \$\{l\.shown/.test(mapSrc));
+  const reachCut = await P.reachView(PRO, POD, "", "");
+  check("3. Our reach says how many matched when the list is cut", reachCut.total.people > reachCut.shown.people && reachCut.shown.people === 50, { total: reachCut.total, shown: reachCut.shown });
+  // 12. What the pod adds.
+  check("12. the pod adds: its reach minus the member's own, from real counts", big.map.adds === big.map.together.companies - big.map.alone.companies && big.map.adds > 0, big.map);
+  const adds = await P.podView(PRO, POD, { only: "adds", show: 10_000 });
+  check("12. and it opens that exact list: every company the pod reaches that the member doesn't alone", adds.listed.only === "adds" && adds.listed.total === big.map.adds && adds.targets.length === big.map.adds && adds.targets.every((x) => !x.ties.some((y) => y.mate === pub("mem_pro"))));
+  const joBig = await P.podView(JO, POD);
+  check("12. nothing to add reads 0 (the line hides)", joBig.map.adds === joBig.map.together.companies - joBig.map.alone.companies && /pod\.map\.adds <= 0\) return null/.test(readFileSync("app/post/pods/parts.tsx", "utf8")));
+  // 13. Joins in one line.
+  const joins = big.forYou.filter((f) => /joined the pod/.test(f.text));
+  check("13. several joins read as one line", joins.length === 1 && /^\w+, \w+ and \d+ others joined the pod$/.test(joins[0].text), big.forYou);
+  check("13. the line for one, two and many", C.joinedLine(["Rita"]) === "Rita joined the pod" && C.joinedLine(["Rita", "Nell"]) === "Rita and Nell joined the pod" && C.joinedLine(["Rita", "Nell", "Bo"]) === "Rita, Nell and 1 other joined the pod" && C.joinedLine(["Rita", "Nell", "Bo", "Sam"]) === "Rita, Nell and 2 others joined the pod" && C.joinedLine([]) === "");
+  // 7. The same need twice is one card.
+  const before7 = (await P.podView(JO, POD)).board.cards.filter((c) => c.fromInside).length;
+  const again7 = await P.podAct(RITA, { op: "need", pod: POD, company: pub(LARK), fns: ["Finance"], note: "Board meeting in March" });
+  const after7 = await P.podView(JO, POD);
+  check("7. the same member, function and company again: the card that is there, no second one, no second referral", after7.board.cards.filter((c) => c.fromInside).length === before7 && /already/.test(again7.message) && after7.members.find((m) => m.id === pub("mem_rita"))!.give.passed === 1, { again7, n: after7.board.cards.filter((c) => c.fromInside).length });
+  await P.podAct(RITA, { op: "need", pod: POD, company: pub(LARK), fns: ["Finance", "Sales"] });
+  const two7 = (await P.podView(JO, POD)).board.cards.filter((c) => c.fromInside);
+  check("7. a different function at the same company is its own card, for that function only", two7.length === before7 + 1 && two7.some((c) => c.fns.join() === "Sales"), two7.map((c) => c.fns));
+  // 14. The board's stages are the pipeline's.
+  const PL = await import("../lib/pipeline.ts");
+  check("14. the board's columns: Suggested, then the pipeline's own line in its own words", C.BOARD_COLUMNS.map((c) => c.key).join() === ["suggested", ...PL.LINE].join() && C.BOARD_COLUMNS.slice(1).every((c) => c.label === PL.STAGE_WORDS[c.key as import("../lib/pipeline.ts").Stage]) && C.BOARD_COLUMNS.map((c) => c.label).join() === "Suggested,Target,Sent,Replied,Meeting,Proposal,Won");
+  check("14. the labels are imported, never copied", !/"(Target|Sent|Replied|Meeting|Proposal|Won|Lost|Not now|Targets|Active)"/.test(readFileSync("lib/pods/core.ts", "utf8") + readFileSync("app/post/pods/PodMore.tsx", "utf8")));
+  const old = { board: { cards: [{ column: "suggested" }, { column: "targets" }, { column: "active" }, { column: "in" }, { column: "meeting" }] } };
+  check("14. old stages map on read: Suggested stays, Targets is Target, Active is Sent, In is Won", old.board.cards.map((c) => C.columnOf(c)).join() === "suggested,reach,sent,won,meeting");
+  check("14. and are rewritten in place with nothing lost", C.migrateBoard(old) === 3 && old.board.cards.map((c) => c.column).join() === "suggested,reach,sent,won,meeting" && C.migrateBoard(old) === 0);
+  const cardId = after7.board.cards.find((c) => c.fromInside && c.fns.join() === "Finance")!.id;
+  const rawCards = async () => (await t.loadState()).pods!.list.find((p) => p.id === POD)!.board.cards;
+  await T.mutate((s) => {
+    const cs = s.pods!.list.find((p) => p.id === POD)!.board.cards as { id: string; column: string }[];
+    cs.find((c) => c.id === cardId)!.column = "active";
+  });
+  P.podCacheReset();
+  const nOld = (await rawCards()).length;
+  check("14. a stored card in Active shows in Sent before anything is rewritten", (await P.podView(NELL, POD)).board.cards.find((c) => c.id === cardId)?.column === "sent" && ((await rawCards()).find((c) => c.id === cardId)!.column as string) === "active");
+  await P.podAct(NELL, { op: "help", pod: POD, card: cardId, on: true });
+  check("14. the next change to the pod rewrites it, every card kept", (await rawCards()).find((c) => c.id === cardId)!.column === "sent" && (await rawCards()).length === nOld);
+  // The owner's own pipeline is shown in the same words and never changed by the board.
+  await T.mutate((s) => {
+    (s.pipeline ??= {}).mem_nell = { entries: [{ id: "pe_qa", companyId: LARK, stage: "proposal", updatedAt: ago(1) } as never], intros: [] };
+  });
+  await P.podAct(JO, { op: "move", pod: POD, card: cardId, column: "meeting", from: "sent" });
+  const nellCard = (await P.podView(NELL, POD)).board.cards.find((c) => c.id === cardId)!;
+  check("14. the card's owner sees their own pipeline's stage in the same words; moving the card never changes their pipeline", nellCard.column === "meeting" && nellCard.own === "Proposal" && (await t.loadState()).pipeline!.mem_nell.entries[0].stage === "proposal" && (await P.podView(JO, POD)).board.cards.find((c) => c.id === cardId)!.own === null, nellCard);
+  // 4. A card that changed under the member.
+  const stale = await P.podAct(NELL, { op: "move", pod: POD, card: cardId, column: "won", from: "sent" });
+  check("4. a move from a stage the card already left is not applied: the member is told who moved it and gets the pod as it stands", stale.stale === true && /Jordan moved this card to Meeting first\. Nothing changed\./.test(stale.message) && stale.fresh?.board.cards.find((c) => c.id === cardId)?.column === "meeting" && (await P.podView(JO, POD)).board.cards.find((c) => c.id === cardId)?.column === "meeting", stale.message);
+  const okMove = await P.podAct(NELL, { op: "move", pod: POD, card: cardId, column: "proposal", from: "meeting" });
+  check("4. from the stage it is in, the move goes through", !okMove.stale && okMove.message === "Moved to Proposal." && (await P.podView(JO, POD)).board.cards.find((c) => c.id === cardId)?.column === "proposal");
+  const stampA = (await P.podView(NELL, POD)).stamp;
+  const pollSame = await P.podPoll(NELL, POD, stampA);
+  await P.podAct(JO, { op: "move", pod: POD, card: cardId, column: "sent", from: "proposal" });
+  const pollNew = await P.podPoll(NELL, POD, stampA);
+  check("4. the gentle poll: nothing while nothing changed, the fresh pod once a pod-mate moves a card", "same" in pollSame && "pod" in pollNew && pollNew.pod.board.cards.find((c) => c.id === cardId)?.column === "sent" && pollNew.pod.stamp !== stampA);
+  {
+    const calls: string[] = [];
+    const hs: Record<string, () => void> = {};
+    let tickFn: () => void = () => undefined;
+    let cleared = false;
+    const doc = { visibilityState: "visible", addEventListener: (k: string, f: () => void) => void (hs[`doc:${k}`] = f), removeEventListener: (k: string) => void delete hs[`doc:${k}`] };
+    const stop = L.keepFresh(() => calls.push("full"), () => calls.push("poll"), { win: { addEventListener: (k, f) => void (hs[`win:${k}`] = f), removeEventListener: (k) => void delete hs[`win:${k}`] }, doc, setInterval: (f, ms) => ((tickFn = f), calls.push(`every ${ms}`), 1), clearInterval: () => void (cleared = true) });
+    hs["win:focus"]();
+    tickFn();
+    doc.visibilityState = "hidden";
+    tickFn();
+    hs["doc:visibilitychange"]();
+    doc.visibilityState = "visible";
+    hs["doc:visibilitychange"]();
+    const got = calls.join();
+    stop();
+    check("4. an open pod stays fresh: on focus, when the tab shows again, and a poll every 25 seconds that waits while the tab is hidden", got === "every 25000,full,poll,full" && cleared && !Object.keys(hs).length && L.POLL_MS >= 20_000 && L.POLL_MS <= 30_000, got);
+    check("4. the page wires it up while a pod is open, and sends the stage the card was in", /keepFresh\(\(\) => void load\(false\), \(\) => void load\(true\)/.test(mapSrc) && /op: "move", pod: pod\.id, card: c\.id, column: to, from: c\.column/.test(PodMoreSrc()));
+  }
+  // 8. The board clears.
+  const liveNow = (await P.podView(JO, POD)).board.live;
+  await T.mutate((s) => {
+    const p = s.pods!.list.find((x) => x.id === POD)!;
+    for (let i = 0; p.board.cards.filter((c) => !c.archived).length < C.CARDS_MAX; i++) p.board.cards.push({ id: `bc_fill${i}`, companyId: `c_fill${i}`, column: "reach", by: "mem_jo", at: ago(1), for: [], helping: [] });
+    p.version++;
+  });
+  const fullBoard = await P.podView(JO, POD);
+  const addMore = () => P.podAct(JO, { op: "card", pod: POD, company: pub(HALCYON) });
+  check("8. at 200 live cards adding is blocked, and the message names the action that frees room", fullBoard.board.live === 200 && liveNow < 200 && (await throwsWith(addMore(), /up to 200 cards\. Archive a card to make room\./)));
+  await P.podAct(JO, { op: "hideCard", pod: POD, card: "bc_fill0", on: true });
+  check("8. hiding a card is the member's own view: it frees nothing", await throwsWith(addMore(), /Archive a card/));
+  const arch = await P.podAct(JO, { op: "archive", pod: POD, card: "bc_fill0", on: true, from: "reach" });
+  const afterArch = await P.podView(NELL, POD);
+  check("8. Archive takes a card off the board and out of the count, for the whole pod", /Archived/.test(arch.message) && afterArch.board.live === 199 && !afterArch.board.cards.some((c) => c.id === "bc_fill0") && afterArch.board.archived.some((c) => c.id === "bc_fill0" && c.archived?.why === "Archived" && c.archived.by === "Jordan"));
+  check("8. and that frees room to add", (await addMore()).message === "Added to the board." && (await P.podView(JO, POD)).board.live === 200);
+  check("8. bringing one back needs room too, and says how to make it", await throwsWith(P.podAct(NELL, { op: "archive", pod: POD, card: "bc_fill0", on: false }), /Archive a card to make room/));
+  const lost = await P.podAct(NELL, { op: "move", pod: POD, card: "bc_fill1", column: "lost", from: "reach" });
+  const afterLost = await P.podView(JO, POD);
+  check("14. Lost takes a card off the columns into Archived, with that reason", /Marked lost/.test(lost.message) && afterLost.board.live === 199 && afterLost.board.archived.find((c) => c.id === "bc_fill1")?.archived?.why === "Lost");
+  await P.podAct(JO, { op: "move", pod: POD, card: "bc_fill2", column: "notnow", from: "reach" });
+  check("14. Not now does too", (await P.podView(JO, POD)).board.archived.find((c) => c.id === "bc_fill2")?.archived?.why === "Not now");
+  const back = await P.podAct(NELL, { op: "archive", pod: POD, card: "bc_fill1", on: false });
+  check("8. any pod-mate brings an archived card back, to the stage it was in", back.message === "Back on the board, in Target." && (await P.podView(JO, POD)).board.cards.some((c) => c.id === "bc_fill1" && c.column === "reach"));
+  const staleArch = await P.podAct(NELL, { op: "move", pod: POD, card: "bc_fill0", column: "sent", from: "reach" });
+  check("4. acting on a card a pod-mate archived is not applied either", staleArch.stale === true && /Jordan archived this card first/.test(staleArch.message));
+  await T.mutate((s) => {
+    const p = s.pods!.list.find((x) => x.id === POD)!;
+    p.board.cards = p.board.cards.filter((c) => !c.id.startsWith("bc_fill"));
+    p.version++;
+  });
+  check("8. the board has Archive on each card and an Archived list to bring one back", />Archive</.test(PodMoreSrc()) && /Bring back/.test(PodMoreSrc()) && /pd-stagepick/.test(PodMoreSrc()));
+  // 10. A pitch names a company only to the pod-mates who can see it.
+  const nellTalk = await P.podView(NELL, POD);
+  const pitchLine = nellTalk.talk.find((m) => /pod proposal/.test(m.text))?.text ?? "";
+  check("10. Nell (the company is locked for her) reads the pitch with the company described: its industry and size, never its name", pitchLine === "I started a pod proposal for a SaaS company of 51 to 200 people: Rita as CMO, 10 hours a week; You as CFO, 8 hours a week. Please review." && !json(nellTalk).includes("Larkspur") && !pitchLine.includes("This company"), pitchLine);
+  check("10. Rita, who works there, reads it named", (await P.podView(RITA, POD)).talk.some((m) => /pod proposal for Larkspur Learning: You as CMO/.test(m.text)));
+  const nellThread = (await M.listConversations(NELL))?.conversations.find((c) => c.id === `pod_${POD}`);
+  check("10. in Messages too", !json(nellThread).includes("Larkspur") && json(nellThread).includes("a SaaS company of 51 to 200 people"));
+  await T.mutate((s) => {
+    const p = s.pods!.list.find((x) => x.id === POD)!;
+    const m = p.talk.messages.find((x) => x.pitch)!;
+    delete m.pitch;
+    m.text = "I started a pod proposal for Larkspur Learning: Rita as CMO, 10 hours a week. Please review.";
+  });
+  check("10. a notice stored the old way, with the name in it, is rebuilt for each reader as well", !json((await P.podView(NELL, POD)).talk).includes("Larkspur") && !json((await M.listConversations(NELL))?.conversations.find((c) => c.id === `pod_${POD}`)).includes("Larkspur"));
+  // 9. Sharing says what is true for the setting in force.
+  const off = C.shareCopy(false);
+  const on = C.shareCopy(true);
+  check("9. names off: no line says pod-mates see names, titles or who", [off.ask, off.line, off.sampleLead, off.sampleRest, off.yes, off.switchLabel, off.saidYes, off.reachNote].every((x) => !/\bnames?\b|\btitles?\b|see who you know|show them/i.test(x)) && /count/i.test(off.line) && /a name, title and company/.test(on.line), off);
+  check("9. the consent screens, Our reach and What you share read the words for the setting, never fixed ones", !/Pod-mates see a name/.test(pagesSrc()) && !/Let your pod see who you know/.test(pagesSrc()) && (pagesSrc().match(/shareCopy\(/g) ?? []).length >= 5 && !/Names show once names are on/.test(pagesSrc()));
+  check("9. the join screen and the list know the setting", (await P.joinPreview(NELL, POD, big.link)).reach === true && (await P.podsList(NELL)).reach === true);
+  const shOn = await P.shareView(JO);
+  check("9. names on and sharing on: the preview is people from the sources left on", shOn.reach && shOn.sharing && shOn.preview.length > 0 && shOn.previewCounts.length === 0);
+  await P.podAct(JO, { op: "source", source: "file", on: false });
+  check("9. a source switched off leaves the preview", (await P.shareView(JO)).preview.length === 0);
+  await P.podAct(JO, { op: "source", source: "file", on: true });
+  delete process.env.RN_POD_REACH;
+  const shOff = await P.shareView(JO);
+  check("9. names off: the preview is counts at companies, no person", shOff.reach === false && shOff.preview.length === 0 && shOff.previewCounts.length > 0 && shOff.previewCounts.every((c) => c.n > 0) && !/Dana|Cora/.test(json({ p: shOff.preview, c: shOff.previewCounts })), shOff.previewCounts);
+  check("9. names off: saying yes is confirmed as counts", (await P.podAct(JO, { op: "share", pod: POD, on: true })).message === "Your pod sees how many people you know at each company. Never who." && (await P.joinPreview(NELL, POD, big.link)).reach === false);
+  const mvOff = await P.mateView(PRO, POD, pub("mem_jo"));
+  check("9. names off: a pod-mate's network is a count a company, with no title and nothing to ask with", mvOff.rows.filter((r) => r.tie.kind === "person").every((r) => /^\d+ (person|people)$/.test(r.tie.title) && r.key === null) && !/CEO|CFO|Dana|Engineer/.test(json(mvOff)), mvOff.rows.slice(0, 3));
+  const jPods = (await P.podsList(JO)).pods.map((p) => p.id);
+  for (const id of jPods) await P.podAct(JO, { op: "share", pod: id, on: false });
+  const shNone = await P.shareView(JO);
+  process.env.RN_POD_REACH = "1";
+  const shNoneOn = await P.shareView(JO);
+  check("9. sharing off for every pod: the preview shows nobody, with names off and with names on", !shNone.sharing && shNone.preview.length + shNone.previewCounts.length === 0 && !shNoneOn.sharing && shNoneOn.preview.length + shNoneOn.previewCounts.length === 0 && C.PREVIEW_OFF === "Nothing. Your pod sharing is off.");
+  check("9. saying no is confirmed truthfully", (await P.podAct(JO, { op: "share", pod: POD, on: false })).message === "Your pod sees nobody you know.");
+  await P.podAct(JO, { op: "share", pod: POD, on: true });
+  // 11. The map's plan names its company.
+  check("11. the map plans the company the member picked, named on the card: nothing by position", !/Turn this into a plan/.test(mapSrc) && /Plan your way into/.test(mapSrc) && /Pick a company to plan/.test(mapSrc) && /disabled=\{!picked\}/.test(mapSrc) && !/company: top\.id/.test(mapSrc));
+  // 5. The open pod, tab and screen ride in the address.
+  const screens: import("../app/post/pods/parts.tsx").Screen[] = [{ k: "list" }, { k: "start" }, { k: "share" }, { k: "join", id: "pod_a", link: "k1" }, { k: "pod", id: "pod_a", tab: "targets" }, { k: "pod", id: "pod_a", tab: "targets", only: "adds" }, { k: "pod", id: "pod_a", tab: "board" }, { k: "pod", id: "pod_a", tab: "reach" }, { k: "pod", id: "pod_a", tab: "talk" }, { k: "closest", id: "pod_a", co: "co_1" }, { k: "map", id: "pod_a" }, { k: "plan", id: "pod_a", co: "co_1" }, { k: "pitch", id: "pod_a", co: "co_1" }, { k: "pitch", id: "pod_a", co: null }, { k: "give", id: "pod_a" }, { k: "invite", id: "pod_a" }, { k: "mate", id: "pod_a", mate: "m_1" }];
+  const trip = screens.filter((s) => json(L.screenFromQuery(new URLSearchParams(L.searchFor("?p=pods&cols=a,b", s)))) !== json(s));
+  check("5. every screen written to the address reads back as the same pod, tab and screen", trip.length === 0, trip);
+  check("5. the address is the app's own ?p=pods (no hash), other keys kept, a left screen's keys cleared", L.searchFor("?p=today&pod=old&pv=map&co=x&v=hiring", { k: "pod", id: "pod_a", tab: "board" }) === "?p=pods&pod=pod_a&pv=board&v=hiring" && L.searchFor("?p=pods&pod=a&pv=map", { k: "list" }) === "?p=pods");
+  const shell = readFileSync("app/post/TradingPost.tsx", "utf8");
+  check("5. the shell keeps Pods' keys while the page is Pods, and the page writes and reads them", /x\.p === "pods"[\s\S]{0,200}for \(const k of POD_KEYS\) if \(cur\.get\(k\)\) q\.set\(k, cur\.get\(k\)!\)/.test(shell) && /writeScreen\(s\)/.test(mapSrc) && /screenFromQuery\(q\)/.test(mapSrc) && /new URLSearchParams\(window\.location\.search\)/.test(mapSrc));
+  // 6. Every screen opens at its top.
+  {
+    const frame = { scrollTop: 900, parentElement: null as null };
+    const page = { scrollTop: 0, parentElement: { scrollTop: 40, parentElement: frame } };
+    let win = "";
+    L.toTop(page, { scrollTo: (x, y) => void (win = `${x},${y}`) });
+    check("6. a new screen puts the window and every scrolling box around the page at the top", frame.scrollTop === 0 && page.parentElement.scrollTop === 0 && win === "0,0");
+    check("6. the page does it after the new screen is drawn", /useLayoutEffect\(\(\) => \{[\s\S]{0,120}toTop\(rootRef\.current, window\)/.test(mapSrc));
+  }
 
   // Removing a member stops their contacts, and their access, at once.
   await P.podAct(JO, { op: "remove", pod: POD, member: pub("mem_pro") });

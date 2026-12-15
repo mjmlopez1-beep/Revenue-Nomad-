@@ -43,7 +43,7 @@ async function main() {
     const p = await post({ op: "start", name: "Anything" }, { cookie: "rn_table=not-a-real-token" });
     check("flag off: POST changes nothing and answers { on: false }", p.status === 200 && JSON.parse(p.text).on === false, `${p.status} ${p.text.slice(0, 80)}`);
   } else {
-    for (const q of ["", "?pod=p_x", "?reach=p_x&q=acme", "?share=1"]) {
+    for (const q of ["", "?pod=p_x", "?pod=p_x&since=abc&show=120&only=adds", "?reach=p_x&q=acme", "?share=1"]) {
       const r = await get(q);
       check(`signed out: GET /api/pods${q} is refused`, r.status === 401, `${r.status}`);
       check(`signed out: GET /api/pods${q} carries no email or phone`, !EMAIL.test(r.text) && !PHONE.test(r.text));
@@ -54,6 +54,8 @@ async function main() {
     check("signed out: POST is refused", out.status === 401, `${out.status}`);
     const unknown = await post({ op: "deleteEverything" }, { cookie: "rn_table=not-a-real-token" });
     check("an op that isn't on the list is refused", unknown.status === 400, `${unknown.status}`);
+    const arch = await post({ op: "archive", pod: "p_x", card: "c", on: true }, { cookie: "rn_table=not-a-real-token" });
+    check("Archive is an op the server knows: a made-up token is signed out (401), not an unknown op (400)", arch.status === 401, `${arch.status}`);
   }
   const page = await fetch(`${BASE}/?p=pods`);
   check("the app page still opens", page.status < 500, `${page.status}`);

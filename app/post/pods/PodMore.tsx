@@ -3,12 +3,13 @@
  * The pod's other screens: Invite, the Board, Our reach, Talk, an account plan, Pitch as a pod, Give and take,
  * a pod-mate's network, "<Company> needs..." and What you share. Nothing is sent without the member's tap.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { HowThis } from "../HowThis";
-import { BOARD_COLUMNS, BOARD_FILTERS, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, STEP_SAY, count, plural, type BoardColumn, type StepStatus } from "@/lib/pods/core";
-import { findMembers, getMate, getReach, getShare, type FoundMember, type MateNetwork, type PodPageView, type ReachCompany, type ShareViewData, type TargetView } from "./api";
-import { Back, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
+import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, PREVIEW_OFF, STEP_SAY, count, plural, shareCopy, type BoardColumn, type StepStatus } from "@/lib/pods/core";
+import { findMembers, getMate, getReach, getShare, type CardView, type FoundMember, type MateNetwork, type PodPageView, type ReachResult, type ShareViewData, type TargetView } from "./api";
+import { Back, Failed, Logo, Pill, PodAdds, Stat, Tag, type Go, type Run } from "./parts";
+import { FAILED_LOAD, FAILED_SEARCH, latestOnly, type Loaded } from "./live";
 import { LEVEL_SAY } from "./PodViz";
 
 const firstOf = (pod: PodPageView, id: string) => {
@@ -20,12 +21,17 @@ const firstOf = (pod: PodPageView, id: string) => {
 
 export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const [q, setQ] = useState("");
-  const [found, setFound] = useState<FoundMember[]>([]);
+  const [res, setRes] = useState<Loaded<FoundMember[], string>>({ status: "idle" });
   const [copied, setCopied] = useState(false);
+  // Only the newest search's answer shows, and a search that failed says so.
+  const search = useMemo(() => latestOnly((name: string) => findMembers(pod.id, name), setRes, FAILED_SEARCH), [pod.id]);
   useEffect(() => {
-    const t = setTimeout(() => void (q.trim().length >= 2 ? findMembers(pod.id, q).then(setFound, () => setFound([])) : setFound([])), 200);
+    if (q.trim().length < 2) return search.stop(), setRes({ status: "idle" });
+    const t = setTimeout(() => void search.run(q), 200);
     return () => clearTimeout(t);
-  }, [q, pod.id]);
+  }, [q, search]);
+  const found = res.status === "ok" ? res.data : res.status === "loading" ? res.was ?? [] : [];
+  const setFound = (fn: (xs: FoundMember[]) => FoundMember[]) => setRes((x) => (x.status === "ok" ? { ...x, data: fn(x.data) } : x));
   const link = typeof window !== "undefined" ? `${window.location.origin}/?p=pods&join=${encodeURIComponent(pod.id)}&link=${encodeURIComponent(pod.link)}` : "";
   const taken = pod.size + pod.invited.length;
   return (
@@ -42,6 +48,8 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
               <input className="pd-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type 2 letters or more" />
             </label>
             {pod.room <= 0 ? <p className="pd-warn">A pod holds up to 8 people. This pod is full.</p> : null}
+            {res.status === "failed" ? <Failed text={res.error} onRetry={() => void search.run(res.asked)} /> : null}
+            {res.status === "ok" && !res.data.length ? <p className="pd-muted">No member on Merlin by that name.</p> : null}
             <ul className="pd-list">
               {found.map((m) => (
                 <li key={m.id}>
@@ -139,12 +147,25 @@ export function Needs({ pod, t, onClose, run }: { pod: PodPageView; t: TargetVie
 
 /* ---------- Board ---------- */
 
+const STAGE_LIST = BOARD_COLUMNS.map((c) => c.label);
+/** The board's stages in words, from the pipeline's own (never typed here): "Target, Sent, Replied, Meeting, Proposal and Won". */
+const LINE_SAY = `${STAGE_LIST.slice(1, -1).join(", ")} and ${STAGE_LIST[STAGE_LIST.length - 1]}`;
+const CLOSE_SAY = BOARD_CLOSES.map((c) => c.label).join(" and ");
+
 export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const [showHidden, setShowHidden] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const f = pod.board.filter;
   const hidden = new Set(pod.board.hidden);
   const cards = pod.board.cards.filter((c) => (f === "mine" ? c.mine : f === "helping" ? c.helpingMe : true));
   const shown = cards.filter((c) => showHidden || !hidden.has(c.id));
+  const hiddenLive = pod.board.cards.filter((c) => hidden.has(c.id)).length;
+  const byCol = (k: BoardColumn) => shown.filter((c) => c.column === k);
+  // Phones show one stage at a time, picked from a row of stages with counts. It opens on the first stage with a card.
+  const [stage, setStage] = useState<BoardColumn>(() => BOARD_COLUMNS.find((c) => pod.board.cards.some((x) => x.column === c.key))?.key ?? BOARD_COLUMNS[0].key);
+  const full = pod.board.live >= pod.board.max;
+  // Every change to a card says the stage it was in on this screen, so a card a pod-mate just moved is never changed blind.
+  const move = (c: CardView, to: string) => void run({ op: "move", pod: pod.id, card: c.id, column: to, from: c.column }, () => (BOARD_COLUMNS.some((x) => x.key === to) ? setStage(to as BoardColumn) : undefined));
   return (
     <section className="pd-sec">
       <div className="pd-head">
@@ -155,12 +176,20 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
           ))}
         </div>
       </div>
-      <p className="pd-muted">One board for the pod. Your filter is yours.</p>
+      <HowThis>{`The board uses your pipeline's stages: ${LINE_SAY}. ${STAGE_LIST[0]} is the pod's own, before anyone takes the card. ${CLOSE_SAY} move a card to Archived. Moving a card here never changes your own pipeline.`}</HowThis>
+      {full ? <p className="pd-warn">{CARDS_FULL}</p> : null}
+      <div className="pd-stagepick" role="tablist" aria-label="Stage">
+        {BOARD_COLUMNS.map((col) => (
+          <button key={col.key} type="button" role="tab" aria-selected={stage === col.key} className={stage === col.key ? "on" : ""} onClick={() => setStage(col.key)}>
+            {col.label} <b>{byCol(col.key).length}</b>
+          </button>
+        ))}
+      </div>
       <div className="pd-cols">
         {BOARD_COLUMNS.map((col) => {
-          const list = shown.filter((c) => c.column === col.key);
+          const list = byCol(col.key);
           return (
-            <div key={col.key} className="pd-col">
+            <div key={col.key} className={`pd-col${stage === col.key ? " on" : ""}`}>
               <h3 className="pd-colh">{col.label} <span className="pd-muted">{list.length}</span></h3>
               {list.length === 0 ? <p className="pd-muted">None yet.</p> : null}
               {list.map((c) => (
@@ -175,6 +204,7 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
                     {c.fns.map((x) => <Tag key={x} tone="dark">{x}</Tag>)}
                   </div>
                   {c.note ? <p className="pd-bc-note">{`${c.by}: ${c.note}`}</p> : null}
+                  {c.own ? <p className="pd-bc-note">{`In your pipeline: ${c.own}`}</p> : null}
                   <div className="pd-bc-help">
                     {c.helping.map((id) => {
                       const m = pod.members.find((x) => x.id === id);
@@ -182,12 +212,14 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
                     })}
                   </div>
                   <div className="pd-bc-acts">
-                    <select className="pd-select" aria-label="Move to" value={c.column} onChange={(e) => void run({ op: "move", pod: pod.id, card: c.id, column: e.target.value as BoardColumn })}>
+                    <select className="pd-select" aria-label="Move to" value={c.column} onChange={(e) => move(c, e.target.value)}>
                       {BOARD_COLUMNS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+                      {BOARD_CLOSES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
                     </select>
                     <button type="button" className="pd-link" onClick={() => void run({ op: "help", pod: pod.id, card: c.id, on: !c.helpingMe })}>{c.helpingMe ? "Stop helping" : "I'll help"}</button>
                     <button type="button" className="pd-link" onClick={() => void run({ op: "plan", pod: pod.id, company: c.company.id }, () => go({ k: "plan", id: pod.id, co: c.company.id }))}>Plan</button>
                     <button type="button" className="pd-link" onClick={() => void run({ op: "hideCard", pod: pod.id, card: c.id, on: !hidden.has(c.id) })}>{hidden.has(c.id) ? "Show" : "Hide"}</button>
+                    <button type="button" className="pd-link" onClick={() => void run({ op: "archive", pod: pod.id, card: c.id, on: true, from: c.column })}>Archive</button>
                   </div>
                 </article>
               ))}
@@ -195,8 +227,32 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
           );
         })}
       </div>
-      {hidden.size ? (
-        <button type="button" className="pd-link" onClick={() => setShowHidden((x) => !x)}>{showHidden ? "Leave hidden cards out" : `Show ${hidden.size} hidden`}</button>
+      <div className="pd-bfoot">
+        <span className="pd-muted">{`${pod.board.live.toLocaleString("en-US")} of ${count(pod.board.max, "card", "cards")}`}</span>
+        {hiddenLive ? (
+          <button type="button" className="pd-link" onClick={() => setShowHidden((x) => !x)}>{showHidden ? "Leave hidden cards out" : `Show ${hiddenLive} hidden`}</button>
+        ) : null}
+        {pod.board.archived.length ? (
+          <button type="button" className="pd-link" aria-expanded={showArchived} onClick={() => setShowArchived((x) => !x)}>{showArchived ? "Close Archived" : `Archived (${pod.board.archived.length})`}</button>
+        ) : null}
+      </div>
+      {showArchived && pod.board.archived.length ? (
+        <section className="pd-card pd-archived">
+          <Tag tone="dark">Archived</Tag>
+          <h3 className="pd-h2">{`${count(pod.board.archived.length, "card", "cards")} off the board`}</h3>
+          <ul className="pd-list">
+            {pod.board.archived.map((c) => (
+              <li key={c.id}>
+                <Logo t={c.company} />
+                <span className="pd-grow">
+                  <b>{c.company.name}</b>
+                  <span className="pd-muted">{`${c.archived?.why ?? "Archived"} by ${c.archived?.by ?? "a pod-mate"}`}</span>
+                </span>
+                <button type="button" className="pd-btn ghost sm" disabled={full} onClick={() => void run({ op: "archive", pod: pod.id, card: c.id, on: false })}>Bring back</button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
     </section>
   );
@@ -204,16 +260,24 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
 
 /* ---------- Our reach ---------- */
 
-export function Reach({ pod, run }: { pod: PodPageView; run: Run }) {
+export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const [q, setQ] = useState("");
   const [role, setRole] = useState("");
-  const [asked, setAsked] = useState<{ q: string; role: string }>({ q: "", role: "" });
-  const [data, setData] = useState<{ reach: boolean; companies: ReachCompany[]; showing: string } | null>(null);
+  const [res, setRes] = useState<Loaded<ReachResult, { q: string; role: string }>>({ status: "idle" });
   const [pick, setPick] = useState<Record<string, string>>({});
-  useEffect(() => void getReach(pod.id, asked.q, asked.role).then(setData, () => setData({ reach: pod.reach, companies: [], showing: "targets" })), [pod.id, asked]);
+  // Only the newest search's answer shows. A search that failed says so and keeps what was asked, to try again.
+  const search = useMemo(() => latestOnly((a: { q: string; role: string }) => getReach(pod.id, a.q, a.role), setRes, FAILED_SEARCH), [pod.id]);
+  useEffect(() => {
+    void search.run({ q: "", role: "" });
+    return () => search.stop();
+  }, [search]);
+  const data = res.status === "ok" ? res.data : null;
+  const names = data?.reach ?? pod.reach;
+  const cut = data && (names ? data.shown.people < data.total.people : data.shown.companies < data.total.companies);
   return (
     <section className="pd-sec">
-      <form className="pd-search" onSubmit={(e) => (e.preventDefault(), setAsked({ q, role }))}>
+      <PodAdds pod={pod} go={go} />
+      <form className="pd-search" onSubmit={(e) => (e.preventDefault(), void search.run({ q, role }))}>
         <label className="pd-field">
           <span>Company</span>
           <input className="pd-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="A name or a website, like acme.com" />
@@ -224,9 +288,24 @@ export function Reach({ pod, run }: { pod: PodPageView; run: Run }) {
         </label>
         <button type="submit" className="pd-btn primary">Search</button>
       </form>
-      <p className="pd-muted">{data?.showing === "search" ? "Up to 50 results." : "Showing your targets first. Up to 50 results."}</p>
-      {!pod.reach ? <p className="pd-line">Your pod sees counts here. Names show once names are on for pods.</p> : null}
-      {data && !data.companies.length ? <p className="pd-empty">Nobody your pod shares knows someone here yet.</p> : null}
+      {!names ? (
+        <div className="pd-cut">
+          <span>{shareCopy(false).reachNote}</span>
+          <button type="button" className="pd-btn ghost sm" onClick={() => go({ k: "pod", id: pod.id, tab: "talk" })}>Ask in Talk</button>
+        </div>
+      ) : null}
+      {res.status === "loading" ? <p className="pd-muted" aria-busy="true">Searching your pod</p> : null}
+      {res.status === "failed" ? <Failed text={res.error} onRetry={() => void search.run(res.asked)} /> : null}
+      {data && !data.companies.length ? <p className="pd-empty">{data.showing === "search" ? "No pod-mate knows anyone that matches." : "No pod-mate knows anyone at your targets yet."}</p> : null}
+      {data && data.companies.length ? (
+        <p className="pd-muted">
+          {cut
+            ? names
+              ? `Showing ${data.shown.people} of ${count(data.total.people, "person", "people")}. Search a company or a role to see the rest.`
+              : `Showing ${data.shown.companies} of ${count(data.total.companies, "company", "companies")}. Search a company to see the rest.`
+            : data.showing === "search" ? "Every match." : "Your targets first."}
+        </p>
+      ) : null}
       <div className="pd-stack">
         {data?.companies.map((c) => (
           <article key={c.id} className="pd-card">
@@ -234,7 +313,7 @@ export function Reach({ pod, run }: { pod: PodPageView; run: Run }) {
               <Logo t={c} />
               <h3 className="pd-h2">{c.name}</h3>
             </div>
-            {!data.reach ? <p className="pd-line">{`${count(c.count, "person", "people")} your pod knows here`}</p> : null}
+            {!data.reach ? <p className="pd-line">{`Your pod knows ${count(c.count, "person", "people")} here`}</p> : null}
             <ul className="pd-list">
               {c.people.map((p, i) => {
                 const k = `${c.id}:${i}`;
@@ -276,14 +355,17 @@ export function Reach({ pod, run }: { pod: PodPageView; run: Run }) {
 
 /* ---------- Talk ---------- */
 
-export function Talk({ pod, run, reload }: { pod: PodPageView; run: Run; reload: () => Promise<void> }) {
+export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
   const [text, setText] = useState("");
+  // The page keeps the pod fresh (PodsPage: focus, the tab showing again, a gentle poll). New messages are marked read as they show.
+  const seen = useRef("");
+  const last = pod.talk[pod.talk.length - 1]?.id ?? "";
   useEffect(() => {
+    if (seen.current === `${pod.id}:${last}`) return;
+    seen.current = `${pod.id}:${last}`;
     void run({ op: "read", pod: pod.id });
-    const t = setInterval(() => void reload(), 20_000);
-    return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pod.id]);
+  }, [pod.id, last]);
   const when = (at: string) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return (
     <section className="pd-two pd-sec">
@@ -510,13 +592,14 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
   const [fits, setFits] = useState(true);
   const [fn, setFn] = useState("");
   const [ind, setInd] = useState("");
-  useEffect(() => void getMate(pod.id, mate).then(setData, (e: Error) => setErr(e.message)), [pod.id, mate]);
+  const load = useCallback(() => (setErr(null), getMate(pod.id, mate).then(setData, (e: Error) => setErr(e.message || FAILED_LOAD))), [pod.id, mate]);
+  useEffect(() => void load(), [load]);
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => (!fits || r.fits) && (!fn || r.fns.includes(fn)) && (!ind || r.industry === ind)), [data, fits, fn, ind]);
   const fns = useMemo(() => [...new Set((data?.rows ?? []).flatMap((r) => r.fns))].sort(), [data]);
   return (
     <div className="pd-page">
       <Back onClick={() => go({ k: "give", id: pod.id })}>Give and take</Back>
-      {err ? <h1 className="pd-h1">{err}</h1> : !data ? <p className="pd-wait">Loading</p> : (
+      {err ? <Failed text={err} onRetry={() => void load()} /> : !data ? <p className="pd-wait">Loading</p> : (
         <>
           <h1 className="pd-h1">{`${data.first}'s companies that fit you`}</h1>
           {data.sharing && data.reach ? <p className="pd-muted">{`Names show because ${data.first} turned on sharing.`}</p> : null}
@@ -535,6 +618,7 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
             </select>
           </div>
           {rows.length === 0 ? <p className="pd-empty">{fits ? "None that fit you yet. Try All." : "Nothing to show yet."}</p> : null}
+          {data.total > data.rows.length ? <p className="pd-muted">{`Showing ${data.rows.length} of ${count(data.total, "row", "rows")}. Pick a function or an industry to narrow it.`}</p> : null}
           <div className="pd-table" role="table">
             <div className="pd-tr pd-th" role="row">
               <span role="columnheader">Company</span>
@@ -565,8 +649,10 @@ export function MateNet({ pod, mate, go, run }: { pod: PodPageView; mate: string
 
 export function Share({ go, run }: { go: Go; run: Run }) {
   const [d, setD] = useState<ShareViewData | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const load = useCallback(() => getShare().then(setD, () => setD(null)), []);
+  // A read that failed says so (and keeps what was on screen): never an endless "Loading".
+  const load = useCallback(() => (setErr(null), getShare().then(setD, (e: Error) => setErr(e.message || FAILED_LOAD))), []);
   useEffect(() => void load(), [load]);
   const again = (body: Record<string, unknown>) => void run(body, () => void load());
   const found = q.trim().length >= 2 ? (d?.people ?? []).filter((p) => `${p.name} ${p.company}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : [];
@@ -574,12 +660,13 @@ export function Share({ go, run }: { go: Go; run: Run }) {
     <div className="pd-page pd-narrow">
       <Back onClick={() => go({ k: "list" })}>Pods</Back>
       <h1 className="pd-h1">What you share</h1>
-      {!d ? <p className="pd-wait">Loading</p> : (
+      {err ? <Failed text={err} onRetry={() => void load()} /> : null}
+      {!d ? (err ? null : <p className="pd-wait">Loading</p>) : (
         <>
           {d.pods.map((p) => (
             <section key={p.id} className="pd-card pd-switchrow">
-              <span className="pd-grow"><b>Show who I know to my pod</b><span className="pd-muted">{p.name}</span></span>
-              <Switch on={p.share === true} label={`Show who I know to ${p.name}`} onChange={(on) => again({ op: "share", pod: p.id, on })} />
+              <span className="pd-grow"><b>{shareCopy(d.reach).switchLabel}</b><span className="pd-muted">{p.name}</span></span>
+              <Switch on={p.share === true} label={`${shareCopy(d.reach).switchLabel}: ${p.name}`} onChange={(on) => again({ op: "share", pod: p.id, on })} />
             </section>
           ))}
           <section className="pd-card">
@@ -598,7 +685,8 @@ export function Share({ go, run }: { go: Go; run: Run }) {
             <h2 className="pd-h2">What a pod-mate sees</h2>
             <ul className="pd-list">
               {d.preview.map((p) => <li key={p.key}><b>{p.name}</b> <span className="pd-muted">{[p.title, p.company].filter(Boolean).join(" at ")}</span></li>)}
-              {d.preview.length === 0 ? <li className="pd-muted">Nobody yet. Connect Google or upload your connections in Warm Paths.</li> : null}
+              {d.previewCounts.map((p) => <li key={p.company}><b>{count(p.n, "person", "people")}</b> <span className="pd-muted">{`you know at ${p.company}`}</span></li>)}
+              {d.preview.length + d.previewCounts.length === 0 ? <li className="pd-muted">{d.sharing ? shareCopy(d.reach).previewNone : PREVIEW_OFF}</li> : null}
             </ul>
           </section>
           <section className="pd-card">

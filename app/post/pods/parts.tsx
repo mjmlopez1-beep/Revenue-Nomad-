@@ -2,6 +2,8 @@
 /** Pods' small shared parts: the screens' names, the back link, a company's letter, the path pills, tags and the flash line. */
 import { useEffect, useState, type ReactNode } from "react";
 import { CompanyLogo } from "../../ui/shared";
+import { count } from "@/lib/pods/core";
+import type { PodPageView } from "./api";
 
 export type Screen =
   | { k: "list" }
@@ -9,7 +11,7 @@ export type Screen =
   | { k: "join"; id: string; link: string }
   | { k: "share" }
   | { k: "invite"; id: string }
-  | { k: "pod"; id: string; tab: Tab }
+  | { k: "pod"; id: string; tab: Tab; only?: "adds" }
   | { k: "closest"; id: string; co: string }
   | { k: "map"; id: string }
   | { k: "plan"; id: string; co: string }
@@ -68,10 +70,32 @@ export function Tag({ children, tone = "green" }: { children: ReactNode; tone?: 
 export type Go = (s: Screen) => void;
 export type Run = (body: Record<string, unknown>, after?: (r: { message: string; pod?: string }) => void) => Promise<{ message: string; pod?: string } | null>;
 
+/** A read that failed: it says so, and asks again on a tap. Never shown as "nothing found". */
+export function Failed({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <div className="pd-failed" role="alert">
+      <b>{text}</b>
+      <button type="button" className="pd-btn primary sm" onClick={onRetry}>Try again</button>
+    </div>
+  );
+}
+
 export const Stat = ({ n, label }: { n: number; label: string }) => (
   <div className="pd-stat">
     <b>{n.toLocaleString("en-US")}</b>
     <span>{label}</span>
   </div>
 );
+
+
+/** "Your pod adds 65 companies": the pod's reach minus the member's own, from every target with a path. It opens that list. Nothing shows at 0. */
+export function PodAdds({ pod, go }: { pod: PodPageView; go: Go }) {
+  if (pod.map.adds <= 0) return null;
+  return (
+    <button type="button" className="pd-adds" onClick={() => go({ k: "pod", id: pod.id, tab: "targets", only: "adds" })}>
+      <b>{`Your pod adds ${count(pod.map.adds, "company", "companies")}`}</b>
+      <span>See them</span>
+    </button>
+  );
+}
 

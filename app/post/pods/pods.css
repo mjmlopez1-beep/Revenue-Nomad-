@@ -183,9 +183,6 @@
 .pd-seg { display: inline-flex; border: 1px solid #b9c4be; border-radius: 10px; overflow: hidden; }
 .pd-seg button { min-height: 40px; padding: 0 14px; border: 0; background: #fff; font: 600 14px inherit; font-family: inherit; color: var(--pd-ink2); cursor: pointer; }
 .pd-seg button.on { background: var(--pd-forest); color: #f5f7f6; }
-.pd-cols { display: grid; grid-template-columns: 1fr; gap: 14px; }
-@media (min-width: 760px) { .pd-cols { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 1100px) { .pd-cols { grid-template-columns: repeat(4, 1fr); } }
 .pd-col { background: #f2f4f3; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .pd-colh { margin: 0; font-size: 16px; font-weight: 700; }
 .pd-bcard { background: #fff; border: 1px solid var(--pd-line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -257,3 +254,26 @@
 .pd-rename .pd-input { flex: 1 1 260px; width: auto; font-size: 20px; }
 
 @media (min-width: 760px) { .pd-h1 { font-size: 40px; } }
+/* A read that failed: it says so and asks again. */
+.pd-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 16px; border-radius: 14px; border: 1px solid #e9b9a8; background: #fdf0eb; color: #7a2a12; font-size: 16px; }
+/* A list that was cut says so, with the way to see the rest. */
+.pd-cut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border-radius: 12px; background: #eef1ef; color: var(--pd-ink2); font-size: 14px; }
+/* "Your pod adds 65 companies": one line that opens that list. */
+.pd-adds { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; width: 100%; min-height: 52px; padding: 10px 16px; border-radius: 14px; border: 1px solid #f6dc9f; background: var(--pd-gold-wash); color: var(--pd-ink); font: inherit; font-size: 18px; text-align: left; cursor: pointer; }
+.pd-adds span { font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.pd-planpick { max-width: 560px; margin: 0 auto; width: 100%; }
+/* The board: the pipeline's stages. Desktop: the columns scroll sideways inside their own box, never the page. Phones: one stage at a time, picked from a row of stages with counts. */
+.pd-cols { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; align-items: flex-start; }
+.pd-col { flex: 0 0 248px; }
+.pd-stagepick { display: none; }
+.pd-bfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+@media (max-width: 759px) {
+  .pd-stagepick { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  .pd-stagepick button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #b9c4be; background: #fff; color: var(--pd-ink2); font: 600 15px inherit; font-family: inherit; white-space: nowrap; cursor: pointer; }
+  .pd-stagepick button.on { background: var(--pd-forest); border-color: var(--pd-forest); color: #f5f7f6; }
+  .pd-stagepick b { margin-left: 4px; }
+  .pd-cols { display: block; overflow: visible; padding-bottom: 0; }
+  .pd-col { display: none; }
+  .pd-col.on { display: flex; }
+  .pd-col.on .pd-colh { display: none; }
+}
