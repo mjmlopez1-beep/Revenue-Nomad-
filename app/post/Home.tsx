@@ -329,7 +329,7 @@ export function HomePage(p: HomeProps) {
       <TrialSummaryCard plan={me.plan} />
       {p.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={crystalFresh(data).fresh} held={crystalFresh(data).held} radar={p.radar} onSeen={p.onTrialStartSeen} /> : null}
       {p.trialEnded ? <TrialEnded onSeePro={p.onSeePro} onSeen={p.onTrialSeen} art={<Scene kind="trialEnding" square pro on="mint" className="td-trial-art" />} /> : null}
-      {p.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={p.onProSeen} /> : null}
+      {p.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={p.onProSeen} find={p.find} /> : null}
 
       {/* Your pipeline's follow-ups due, above the moves (FollowUps.tsx), read once Home's first paint is over. Nothing when none is due. */}
       {/* A proposal the client signed over a day ago that waits for their countersignature (MySignature.tsx). */}

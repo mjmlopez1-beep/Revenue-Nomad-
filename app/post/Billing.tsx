@@ -196,36 +196,67 @@ export function CompareTable({ current, yours, open }: { current?: "free" | "pro
  * line and Got it; what opened up, in the plans' own words, sits behind "What Pro opens". "Got it" puts it away for good (the noticeSeen
  * action, kept with the plan's notices like the trial-ended card). The plans sheet keeps its own.
  */
-export function ProWelcome({ plan, onSeen }: { plan: PlanView; onSeen: () => void }) {
+export function ProWelcome({ plan, onSeen, find }: { plan: PlanView; onSeen: () => void; find?: { href?: string; go: () => void } }) {
   // What their tier adds over Free, from the comparison's own rows (the ones that differ). Close: its own column.
   // Close hidden: Pro has what Close had that is live. "Coming soon" rows are left out (nothing opened there), and so are Close's own ("Close only" on Pro).
   const close = plan.tier === "close" || closeHidden();
   const opened = rowsSoon(ROWS)
     .map(([what, free, pro, cl]) => [what, free, close ? cl : pro] as const)
     .filter(([, free, got]) => free !== got && got !== "Coming soon" && got !== PRO_NO);
+  const name = planName(plan);
   return (
     <section className="bl-hello" aria-labelledby="bl-hello-h">
-      <span className="bl-hello-tab">{planName(plan)}</span>
-      <p className="bl-hello-h" id="bl-hello-h">
-        {plan.proStartsAt ? `You're on ${planName(plan)} from ${day(plan.proStartsAt)}.` : `You're on ${planName(plan)}. Everything here is yours.`}
-      </p>
-      <p className="bl-hello-story">
-        {plan.proStartsAt ? `${planName(plan)} starts when your trial ends. Nothing to do.` : "Every company, seat, rate and person is open to you."}
-      </p>
-      <div className="bl-hello-acts">
-        <button type="button" className="btn btn-pine" onClick={onSeen}>
-          Got it
-        </button>
+      <img className="bl-hello-art" src="/brand/skin/garden/garden-dark.svg" alt="" aria-hidden="true" />
+      <div className="bl-hello-t">
+        <span className="bl-hello-tab">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M8 1.5l1.9 4.1 4.6.5-3.4 3.1.9 4.5L8 11.4l-4 2.3.9-4.5L1.5 6.1l4.6-.5z" fill="currentColor" />
+          </svg>
+          {name}
+        </span>
+        <h2 className="bl-hello-h" id="bl-hello-h">
+          {plan.proStartsAt ? (
+            <>
+              You&apos;re on {name}.<br />
+              It starts <em>{day(plan.proStartsAt)}</em>.
+            </>
+          ) : (
+            <>
+              You&apos;re on {name}.<br />
+              Everything here is <em>yours</em>.
+            </>
+          )}
+        </h2>
+        <p className="bl-hello-story">
+          {plan.proStartsAt ? `${name} starts when your trial ends. Nothing to do.` : "Every company, seat, rate and person is open to you."}
+        </p>
+        <div className="bl-hello-acts">
+          {find ? (
+            <button
+              type="button"
+              className="btn bl-hello-go"
+              onClick={() => {
+                onSeen();
+                find.go();
+              }}
+            >
+              Find companies
+            </button>
+          ) : null}
+          <button type="button" className="btn bl-hello-ok" onClick={onSeen}>
+            Got it
+          </button>
+        </div>
+        <HowThis label={`What ${name} opens`}>
+          <ul className="bl-hello-list">
+            {opened.map(([what, , pro]) => (
+              <li key={what}>
+                <b>{what}.</b> {pro}
+              </li>
+            ))}
+          </ul>
+        </HowThis>
       </div>
-      <HowThis label={`What ${planName(plan)} opens`}>
-        <ul className="bl-hello-list">
-          {opened.map(([what, , pro]) => (
-            <li key={what}>
-              <b>{what}.</b> {pro}
-            </li>
-          ))}
-        </ul>
-      </HowThis>
     </section>
   );
 }

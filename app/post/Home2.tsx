@@ -155,7 +155,7 @@ export function Home2(p: Home2Props) {
       <TrialSummaryCard plan={me.plan} />
       {p.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={crystalFresh(data).fresh} held={crystalFresh(data).held} radar={p.radar} onSeen={p.onTrialStartSeen} /> : null}
       {p.trialEnded ? <TrialEnded onSeePro={p.onSeePro} onSeen={p.onTrialSeen} art={<Scene kind="trialEnding" square pro on="mint" className="td-trial-art" />} /> : null}
-      {p.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={p.onProSeen} /> : null}
+      {p.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={p.onProSeen} find={p.find} /> : null}
 
       {!first && (chips.length > 0 || missing > 0) && (
         <nav aria-label="Since your last visit" className="h2-since">

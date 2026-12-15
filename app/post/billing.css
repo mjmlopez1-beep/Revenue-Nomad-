@@ -660,51 +660,143 @@ button.tp-plan:hover {
 
 /* ---------- the Pro welcome on Home (Billing.tsx ProWelcome): once, The keep beside the words ---------- */
 .bl-hello {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 32px 36px;
+  border-radius: 20px;
+  background:
+    radial-gradient(120% 90% at 92% 8%, rgba(242, 182, 58, 0.22), transparent 55%),
+    linear-gradient(135deg, #0b1d18 0%, #183329 100%);
+  color: #f5f7f6;
+  box-shadow: 0 2px 6px rgba(11, 29, 24, 0.06), 0 24px 56px -18px rgba(11, 29, 24, 0.3);
+  animation: bl-hello-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.bl-hello-art {
+  position: absolute;
+  z-index: -1;
+  right: -40px;
+  bottom: -30px;
+  width: min(58%, 640px);
+  height: auto;
+  opacity: 0.9;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 38%);
+  pointer-events: none;
+}
+.bl-hello-t {
   display: grid;
   justify-items: start;
-  gap: 8px;
-  padding: 20px 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--surface);
+  gap: 12px;
+  max-width: 560px;
+  min-width: 0;
 }
 .bl-hello-tab {
-  padding: 3px 10px;
-  border-radius: 6px;
-  background: var(--pine);
-  color: #fff;
-  font-size: var(--m-fs-13, 13px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f2b63a;
+  color: #0b1d18;
+  font-size: var(--m-fs-14, 14px);
+  line-height: 16px;
   font-weight: 700;
 }
 .bl-hello-h {
-  margin: 0;
-  font-size: var(--m-fs-20);
-  line-height: 26px;
+  margin: 4px 0 0;
+  font-size: clamp(28px, 3.4vw, 40px);
+  line-height: 1.1;
   font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--ink);
+  letter-spacing: -0.03em;
+  color: #fbf9f4;
   text-wrap: balance;
+}
+.bl-hello-h em {
+  font-style: normal;
+  color: #fbf9f4;
+  background: linear-gradient(transparent 64%, rgba(242, 182, 58, 0.55) 64%);
+}
+.bl-hello-story {
+  margin: 0;
+  font-size: var(--m-fs-16, 16px);
+  line-height: 24px;
+  color: #b9c7bf;
+}
+.bl-hello-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+.bl-hello .bl-hello-go {
+  background: #c9f24d;
+  color: #0b1d18;
+  border: 0;
+  font-weight: 700;
+}
+.bl-hello .bl-hello-go:hover {
+  background: #d5f56e;
+}
+.bl-hello .bl-hello-ok {
+  background: transparent;
+  color: #f5f7f6;
+  border: 1px solid rgba(245, 247, 246, 0.35);
+}
+.bl-hello .bl-hello-ok:hover {
+  background: rgba(245, 247, 246, 0.08);
+}
+.bl-hello .bl-hello-go:focus-visible,
+.bl-hello .bl-hello-ok:focus-visible,
+.bl-hello .how-this-b:focus-visible {
+  outline: 2px solid #c9f24d;
+  outline-offset: 2px;
+}
+.bl-hello .how-this-b {
+  color: #b9c7bf;
+}
+.bl-hello .how-this-t {
+  margin-top: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(245, 247, 246, 0.06);
 }
 .bl-hello-list {
   margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
-  gap: 4px;
-  font-size: var(--m-fs-14);
+  gap: 6px;
+  font-size: var(--m-fs-14, 14px);
   line-height: 20px;
-  color: var(--body-ink);
+  color: #b9c7bf;
 }
 .bl-hello-list b {
-  color: var(--ink);
+  color: #fbf9f4;
 }
-.bl-hello-acts {
-  display: flex;
-  margin-top: 4px;
+@keyframes bl-hello-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-hello {
+    animation: none;
+  }
 }
 @media (max-width: 899px) {
   .bl-hello {
-    padding: 16px;
+    padding: 24px 20px 28px;
+  }
+  .bl-hello-art {
+    width: 90%;
+    right: -30%;
+    opacity: 0.35;
   }
 }
 
