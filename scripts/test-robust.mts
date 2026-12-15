@@ -720,6 +720,8 @@ console.log("\nThe API's routes");
     "api/admin/accuracy",
     // Close an account (lib/adminClose.ts): an admin's cookie only, never as "See it as a member"; never the admin's own or another admin's.
     "api/admin/close-account",
+    // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
+    "api/admin/members",
     // Reputation Index override (lib/keepsakes): an admin's cookie only, never as "See it as a member"; off with RN_KEEPSAKES.
     "api/admin/reputation",
     // Starter emails (lib/starter): an admin's cookie only, never as "See it as a member"; counts only.
