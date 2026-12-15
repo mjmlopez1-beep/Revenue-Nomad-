@@ -28,7 +28,7 @@ const noStore = { "cache-control": "no-store" };
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
 const ok = (v: unknown) => NextResponse.json(v, { headers: noStore });
-const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "source", "hide", "ask", "answer", "need", "card", "move", "archive", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "talk", "read"]);
+const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "source", "hide", "ask", "answer", "need", "card", "move", "archive", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "rate", "shareDeal", "talk", "read"]);
 
 const caught = (e: unknown) => {
   if (e instanceof ActionError) return fail(e.message, /signed out/i.test(e.message) ? 401 : 400);

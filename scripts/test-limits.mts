@@ -96,6 +96,7 @@ const REGISTERED: [string, string, string][] = [
   ["NAME_MAX", "lib/pods/core.ts", "Characters a pod's name keeps; the field stops typing there (maxLength)."],
   ["NOTE_MAX", "lib/pods/core.ts", "Characters a note to the pod keeps (what a client needs, a board card); the field stops typing there."],
   ["STEP_MAX", "lib/pods/core.ts", "Characters one plan step keeps; the field stops typing there."],
+  ["RATE_MAX", "lib/pods/core.ts", "The most dollars a member's own private rate on a pitch takes; over it the answer says to type a number of dollars (checked at its edge in test-pods)."],
   ["STEPS_MAX", "lib/pods/core.ts", "Steps one plan holds; past it the member reads \"A plan holds up to 20 steps.\""],
   ["CARDS_MAX", "lib/pods/core.ts", "Cards one pod's board holds (a storage bound); past it the member reads \"The board holds up to 200 cards. Clear a few first.\""],
   ["TALK_MAX", "lib/pods/core.ts", "Characters one message in a pod's thread keeps, as a message anywhere in Messages (the composer counts to 2,000)."],

@@ -1,0 +1,5 @@
+/* "Share with pod" on a deal: the pod picker, when the member is in more than one. */
+.sp-pick { flex-basis: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid #dde2df; border-radius: 12px; background: #fff; }
+.sp-pick b { font-size: 14px; }
+.sp-pick button { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #b9c4be; background: #fff; color: #0b1d18; font: 600 15px inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.sp-pick button:hover { background: #eef1ef; }

@@ -566,6 +566,105 @@ async function main() {
     check("6. the page does it after the new screen is drawn", /useLayoutEffect\(\(\) => \{[\s\S]{0,120}toTop\(rootRef\.current, window\)/.test(mapSrc));
   }
 
+  /* ---------- 12. phase two: the home, a shared deal, a private rate ---------- */
+  console.log("\n12. The pod's home, a deal shared with the pod, a private rate");
+  // 17. A member's rate on a pitch is theirs alone.
+  const pitchId = (await P.podView(RITA, POD)).talk.find((m) => m.pitch)!.pitch!.id;
+  const rateSet = await P.podAct(RITA, { op: "rate", pod: POD, pitch: pitchId, amount: 7313, unit: "day" });
+  const ritaPitch = (await P.podView(RITA, POD)).talk.find((m) => m.pitch)!.pitch!;
+  check("17. a member adds their own rate to their own role in a pitch, and reads it back", rateSet.message === "Your rate is saved. Only you see it." && ritaPitch.rate?.amount === 7313 && ritaPitch.rate.unit === "day" && ritaPitch.role?.seat === "CMO" && C.rateSay(ritaPitch.rate) === "$7,313 a day", ritaPitch);
+  const stored = (await t.loadState()).pods!.list.find((p) => p.id === POD)!.pitches.find((p) => p.id === pitchId)!;
+  check("17. the rate is stored against that member alone", json(stored.rates) === json({ mem_rita: { amount: 7313, unit: "day" } }));
+  // Everything /api/pods answers another member with, and their Messages, through the route itself.
+  const { NextRequest } = await import("next/server");
+  const route = await import("../app/api/pods/route.ts");
+  const api = async (token: string, qs: string) => {
+    const res = await route.GET(new NextRequest(`http://localhost/api/pods${qs}`, { headers: { cookie: `rn_table=${token}` } }), {} as never);
+    return `${res.status} ${await res.text()}`;
+  };
+  const post = async (token: string, body: unknown) => {
+    const res = await route.POST(new NextRequest("http://localhost/api/pods", { method: "POST", headers: { cookie: `rn_table=${token}`, "content-type": "application/json" }, body: JSON.stringify(body) }), {} as never);
+    return `${res.status} ${await res.text()}`;
+  };
+  const everything = async (token: string) => {
+    const out: string[] = [];
+    for (const qs of ["", `?pod=${POD}`, `?pod=${POD}&show=500`, `?pod=${POD}&only=adds`, `?pod=${POD}&since=x`, `?reach=${POD}&q=`, `?reach=${POD}&q=lark`, `?reach=${POD}&role=cmo`, `?pod=${POD}&mate=${pub("mem_rita")}`, "?share=1", `?pod=${POD}&find=rita`]) out.push(await api(token, qs));
+    out.push(await post(token, { op: "read", pod: POD }));
+    out.push(await post(token, { op: "talk", pod: POD, text: "Rate check" }));
+    out.push(json(await M.listConversations(token)));
+    return out.join("\n");
+  };
+  const leaks = (text: string) => /7313|7,313|"rates"/.test(text) || [...text.matchAll(/"rate":(\{[^}]*\}|null)/g)].some((m) => m[1] !== "null");
+  const ritaAll = await everything(RITA);
+  check("17. through the route, the member's own answers carry their rate (so the check below can see one)", /^200 /.test(ritaAll) && /"rate":\{"amount":7313,"unit":"day"\}/.test(ritaAll));
+  for (const [who, tok] of [["the pitch's author", JO], ["a pod-mate on the same pitch", NELL], ["a pod-mate off the pitch", SAM], ["a Free pod-mate", BO], ["a Pro pod-mate", PRO]] as const) {
+    const all = await everything(tok);
+    check(`17. ${who} never gets that rate: not in any /api/pods answer, the pod thread or Messages`, /^200 /.test(all) && all.length > 2000 && !leaks(all), all.match(/.{0,60}7313.{0,60}/)?.[0]);
+  }
+  check("17. a pod-mate off the pitch has no role to put a rate on", /400 .*isn't yours/.test(await post(SAM, { op: "rate", pod: POD, pitch: pitchId, amount: 100, unit: "hour" })) && !(await P.podView(SAM, POD)).talk.some((m) => m.pitch));
+  await P.podAct(NELL, { op: "rate", pod: POD, pitch: pitchId, amount: 9461, unit: "hour" });
+  const nellAll = await everything(NELL);
+  const ritaAgain = await everything(RITA);
+  check("17. two members on one pitch each see their own rate only, and no sum of them", /"amount":9461/.test(nellAll) && !/7313/.test(nellAll) && /"amount":7313/.test(ritaAgain) && !/9461/.test(ritaAgain) && !/16774|16,774/.test(nellAll + ritaAgain));
+  check("17. a rate is a number of dollars, at most the limit", (await throwsWith(P.podAct(NELL, { op: "rate", pod: POD, pitch: pitchId, amount: "lots" }), /number of dollars/)) && (await throwsWith(P.podAct(NELL, { op: "rate", pod: POD, pitch: pitchId, amount: C.RATE_MAX + 1 }), /number of dollars/)));
+  check("17. a member takes their rate off again", (await P.podAct(NELL, { op: "rate", pod: POD, pitch: pitchId, amount: null })).message === "Your rate is off this pitch." && (await P.podView(NELL, POD)).talk.find((m) => m.pitch)!.pitch!.rate === null);
+  {
+    const lone = C.newPod("pod_r", "R", "mem_a", null, "k", ago(1));
+    lone.members.push({ id: "mem_b", at: ago(1), share: true });
+    lone.pitches.push({ id: "pt_1", companyId: "c_1", by: "mem_a", at: ago(1), team: [{ id: "mem_b", seat: "CFO", hours: 5 }], rates: { mem_a: { amount: 1, unit: "hour" }, mem_b: { amount: 2, unit: "hour" } } } as never);
+    C.leavePod(lone, "mem_b", ago(0));
+    check("17. a member who leaves takes their rate with them", json(lone.pitches[0].rates) === json({ mem_a: { amount: 1, unit: "hour" } }));
+  }
+  const more2Src = PodMoreSrc();
+  check("17. the rate box sits under the pitch notice, says who sees it, and adds nothing up", /function PitchMine\(/.test(more2Src) && /\{ONLY_YOU_RATE\}/.test(more2Src) && C.ONLY_YOU_RATE === "Only you see your rate" && /Save my rate/.test(more2Src) && !/total|combined|sum\(/i.test(more2Src.slice(more2Src.indexOf("function PitchMine("), more2Src.indexOf("/* ---------- an account plan")))); 
+
+  // 16. Share a deal with the pod.
+  const boardCos = () => t.loadState().then((s) => s.pods!.list.find((p) => p.id === POD)!.board.cards.filter((c) => !c.archived).map((c) => c.companyId));
+  const before16 = await boardCos();
+  const dupe = await P.podAct(NELL, { op: "shareDeal", pod: POD, company: pub(LARK) });
+  check("16. a deal whose company is on the board already is not added twice, and the answer says where it is", /^On .+'s board already, in (Sent|Meeting)\.$/.test(dupe.message) && json(await boardCos()) === json(before16), dupe.message);
+  await T.mutate((s) => {
+    (s.pipeline ??= {}).mem_sam = { entries: [{ id: "pe_s1", companyId: NORTH, stage: "meeting", updatedAt: ago(1) }, { id: "pe_s2", companyId: OSPREY, stage: "lost", updatedAt: ago(1) }, { id: "pe_s3", companyId: HALCYON, stage: "quiet", updatedAt: ago(1) }] as never, intros: [] };
+    const p = s.pods!.list.find((x) => x.id === POD)!;
+    p.board.cards = p.board.cards.filter((c) => c.companyId !== NORTH && c.companyId !== HALCYON);
+    p.board.cards.push({ id: "bc_quiet", companyId: HALCYON, column: "reach", by: "mem_jo", at: ago(2), for: [], helping: [], archived: { by: "mem_jo", at: ago(1) } });
+  });
+  const n16 = (await boardCos()).length;
+  const sharedDeal = await P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(NORTH) });
+  const northCard = (await t.loadState()).pods!.list.find((p) => p.id === POD)!.board.cards.find((c) => c.companyId === NORTH && !c.archived)!;
+  const samCard = (await P.podView(SAM, POD)).board.cards.find((c) => c.id === northCard.id);
+  check("16. Share with pod puts the deal's company on the pod's board at the deal's stage, the member as owner", /^Shared with .+\. On the board in Meeting\.$/.test(sharedDeal.message) && northCard.by === "mem_sam" && json(northCard.for) === json(["mem_sam"]) && samCard?.column === "meeting" && samCard.mine && (await boardCos()).length === n16 + 1, samCard);
+  check("16. sharing it again adds nothing", /board already, in Meeting/.test((await P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(NORTH) })).message) && (await boardCos()).filter((c) => c === NORTH).length === 1);
+  const boCard = (await P.podView(BO, POD)).board.cards.find((c) => c.id === samCard!.id)!;
+  check("16. a pod-mate the company is locked for sees the shared deal described, never named", boCard.company.locked && boCard.company.name === "SaaS company of 51 to 200 people" && !/Northwind/.test(await api(BO, `?pod=${POD}`)) && !/Northwind/.test(json(await M.listConversations(BO))), boCard);
+  check("16. a deal that went quiet is shared as Sent, and its archived card comes back instead of a second one", /On the board in Sent/.test((await P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(HALCYON) })).message) && (await boardCos()).filter((c) => c === HALCYON).length === 1 && (await P.podView(SAM, POD)).board.cards.find((c) => c.id === "bc_quiet")?.column === "sent");
+  check("16. only a deal in the member's own pipeline, and only an open one", (await throwsWith(P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(CEDAR) }), /isn't in your pipeline/)) && (await throwsWith(P.podAct(SAM, { op: "shareDeal", pod: POD, company: pub(OSPREY) }), /deal is closed/)) && (await throwsWith(P.podAct(BO, { op: "shareDeal", pod: POD, company: pub(NORTH) }), /isn't in your pipeline/)));
+  check("16. sharing never changes the member's own pipeline", json((await t.loadState()).pipeline!.mem_sam.entries.map((e) => e.stage)) === json(["meeting", "lost", "quiet"]));
+  const drawer = readFileSync("app/post/pipeline/DealDrawer.tsx", "utf8");
+  const shareSrc = readFileSync("app/post/pods/SharePod.tsx", "utf8");
+  check("16. the deal carries one Share with pod button, for members with Pods, and nothing is shared without that tap", (drawer.match(/<SharePodButton/g) ?? []).length === 1 && /c\.me\.pods && LINE\.includes\(r\.stage\) && <SharePodButton/.test(drawer) && />\s*Share with pod\s*</.test(shareSrc) && (shareSrc.match(/op: "shareDeal"/g) ?? []).length === 1 && /onClick=\{\(\) => void (tap\(\)|share\(p\.id\))\}/.test(shareSrc) && !/useEffect/.test(shareSrc));
+  check("16. in several pods the member picks which", /l\.pods\.length === 1\) return await share\(l\.pods\[0\]\.id\)/.test(shareSrc) && /Pick the pod/.test(shareSrc));
+
+  // 15. The pod's home is built around the companies.
+  const home = await P.podView(JO, POD);
+  check("15. the home's top opportunities: up to 3 targets the pod can reach, strongest first, each with how many pod-mates have a way in", home.top.length > 0 && home.top.length <= 3 && json(home.top.map((x) => x.id)) === json(home.targets.slice(0, home.top.length).map((x) => x.id)) && home.top.every((x) => x.together >= 1 && !!x.label), home.top);
+  const boHome = await P.podView(BO, POD);
+  check("15. a locked company among them stays described", boHome.top.every((x) => !x.locked || !NAMES.includes(x.name)) && !NAMES.filter((n) => boHome.targets.some((x) => x.locked) && n === "Northwind Clinics").some((n) => json(boHome.top).includes(n)));
+  const pg2Src = readFileSync("app/post/pods/PodsPage.tsx", "utf8");
+  const homeSrc = pg2Src.slice(pg2Src.indexOf("function PodHead("), pg2Src.indexOf("function Targets("));
+  const at = (re: RegExp) => homeSrc.slice(homeSrc.indexOf("function PodHome(")).search(re);
+  check("15. order on the home: head and member strip, the adds line, the top opportunities, then the tabs", at(/<PodHead /) > 0 && at(/<PodHead /) < at(/<PodAdds /) && at(/<PodAdds /) < at(/<TopTargets /) && at(/<TopTargets /) < at(/className="pd-tabs"/));
+  const headSrc = homeSrc.slice(0, homeSrc.indexOf("function PodHome("));
+  check("15. one primary action on the head, and every admin control in one Pod settings menu", (headSrc.slice(0, headSrc.indexOf('role="menu"')).match(/pd-btn primary/g) ?? []).filter((_, i) => i > 0).length <= 1 && />Pod settings</.test(headSrc) && ["Invite people", "Rename the pod", "What you share", "Leave the pod"].every((w) => headSrc.slice(headSrc.indexOf('role="menu"')).includes(w)) && !/Leave the pod/.test(homeSrc.slice(homeSrc.indexOf("function PodHome("))));
+  check("15. function cover is the member strip, an open function one small chip, not a card", /className="pd-strip"/.test(headSrc) && /className="gap"/.test(headSrc) && !/Who covers what/.test(pg2Src));
+  check("15. each opportunity: logo, name, who has a way in, one button of 2 to 4 words", /<Logo /.test(homeSrc) && /wayIn\(t\.together\)/.test(homeSrc) && [...homeSrc.slice(homeSrc.indexOf("function TopTargets("), homeSrc.indexOf("function PodHome(")).matchAll(/>([A-Z][a-z ]+)<\/button>/g)].every((m) => m[1].split(" ").length >= 2 && m[1].split(" ").length <= 4));
+  check("15. the adds line is said once on a screen: the home says it, the lists under it don't", (pg2Src.match(/<PodAdds /g) ?? []).length === 2 && !/<PodAdds /.test(more2Src));
+
+  // Pods is for working together: no pay for an intro, no split, no price for the pod.
+  const podWords = [pg2Src, more2Src, shareSrc, readFileSync("app/post/pods/parts.tsx", "utf8"), readFileSync("app/post/pods/PodViz.tsx", "utf8"), readFileSync("lib/pods/core.ts", "utf8"), readFileSync("lib/pods/index.ts", "utf8")].join("\n").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+  const money = podWords.match(/[^\n]{0,40}\b(referral fee|finder'?s? fee|commission|rev(enue)? ?share|revenue split|split the|payout|kickback|combined (price|rate)|total (price|rate)|Referrals? (passed|received))\b[^\n]{0,40}/i);
+  check("no pod screen or message speaks of a fee for an intro, a split of the money, or one price for the pod", !money, money?.[0]);
+
   // Removing a member stops their contacts, and their access, at once.
   await P.podAct(JO, { op: "remove", pod: POD, member: pub("mem_pro") });
   check("removed: Pat sees nothing of the pod", await throwsWith(P.podView(PRO, POD), /isn't there/));

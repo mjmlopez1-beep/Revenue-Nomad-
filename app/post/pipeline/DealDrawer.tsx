@@ -15,6 +15,7 @@ import { COMPANY_PRICE } from "@/lib/tableFields";
 import { CompanyLogo, IconX, LockedName, useToast } from "../../ui/shared";
 import { useUi } from "../ui";
 import type { CoInfo } from "../model";
+import { SharePodButton } from "../pods/SharePod";
 import { useApp } from "../shell/pages";
 import { pipelineAct } from "../pipelineStore";
 import { AskReply, FixMenu, LogList, NoteBox } from "../PipelineParts";
@@ -238,6 +239,8 @@ export function DealDrawer({
             </button>
           )}
           {r.name && r.stage !== "won" && <PassButton company={r.company} from="deal" className="pl2-big pl2-quiet" />}
+          {/* Pods (RN_PODS): this deal onto the pod's board at its stage, by the member's tap alone (pods/SharePod.tsx). */}
+          {c.me.pods && LINE.includes(r.stage) && <SharePodButton company={r.company} className="pl2-big pl2-quiet" say={(t, bad) => toast(t, !!bad)} />}
         </div>
       </div>
       {drafting && <FollowUpSheet f={due} rec={r} me={ui.me} onClose={() => setDrafting(false)} />}

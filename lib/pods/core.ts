@@ -239,7 +239,23 @@ export interface PodPitch {
   team: { id: string; seat: string; hours: number }[];
   at: string;
   proposalId?: string;
+  /**
+   * Each member's own rate for their own part in this pitch, by member id. Private: a rate is only ever served back to
+   * the member who wrote it (lib/pods/index.ts myPitch). Never to a pod-mate, never in Talk, never summed.
+   */
+  rates?: Record<string, PitchRate>;
 }
+export const RATE_UNITS = ["hour", "day", "month"] as const;
+export type RateUnit = (typeof RATE_UNITS)[number];
+export interface PitchRate {
+  amount: number;
+  unit: RateUnit;
+}
+export const RATE_MAX = 1_000_000;
+export const isRateUnit = (v: unknown): v is RateUnit => (RATE_UNITS as readonly unknown[]).includes(v);
+/** "$150 an hour", "$1,200 a day", "$8,000 a month". */
+export const rateSay = (r: PitchRate) => `$${r.amount.toLocaleString("en-US")} ${r.unit === "hour" ? "an" : "a"} ${r.unit}`;
+export const ONLY_YOU_RATE = "Only you see your rate";
 export interface PodTalkMessage {
   id: string;
   by: string;
@@ -393,6 +409,8 @@ export function leavePod(p: StoredPod, id: string, now: string): void {
     c.helping = c.helping.filter((x) => x !== id);
   }
   for (const a of p.asks) if ((a.by === id || a.to === id) && a.status === "open") a.status = "no";
+  // Their private rates go with them.
+  for (const pt of p.pitches) if (pt.rates) pt.rates = Object.fromEntries(Object.entries(pt.rates).filter(([k]) => k !== id));
   if (p.leader === id && p.members.length) p.leader = [...p.members].sort((a, b) => a.at.localeCompare(b.at))[0].id;
   p.events.push({ kind: "left", who: id, at: now });
   if (p.events.length > 200) p.events = p.events.slice(-200);

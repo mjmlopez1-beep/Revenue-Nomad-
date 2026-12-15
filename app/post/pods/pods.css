@@ -277,3 +277,45 @@
   .pd-col.on { display: flex; }
   .pd-col.on .pd-colh { display: none; }
 }
+/* The pod's first screen: the companies come first. One compact head, one member strip, the adds line, the top few targets. */
+.pd-home { gap: 14px; }
+.pd-home-head { align-items: flex-start; }
+.pd-home-h1 { font-size: 20px; line-height: 1.1; }
+@media (min-width: 760px) { .pd-home-h1 { font-size: 28px; } }
+.pd-menu { position: relative; }
+.pd-menu-back { position: fixed; inset: 0; z-index: 40; background: transparent; border: 0; cursor: default; }
+.pd-menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 41; min-width: 220px; display: flex; flex-direction: column; padding: 6px; border-radius: 14px; border: 1px solid var(--pd-line); background: #fff; box-shadow: 0 12px 32px rgba(11, 29, 24, .16); }
+.pd-menu-list button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--pd-ink); font: 500 16px inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.pd-menu-list button:hover { background: #eef1ef; }
+.pd-menu-list button.warn { color: #7a2a12; }
+@media (max-width: 759px) { .pd-menu-list { right: auto; left: 0; } }
+.pd-strip { list-style: none; margin: 0; padding: 0 0 2px; display: flex; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.pd-strip li { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 6px; border-radius: 999px; background: #eef1ef; font-size: 14px; white-space: nowrap; }
+.pd-strip li > span { display: flex; flex-direction: column; line-height: 1.15; }
+.pd-strip i { font-style: normal; color: var(--pd-muted); font-size: 12px; }
+.pd-strip li.gap { padding: 0; background: none; }
+.pd-strip li.gap > * { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px dashed #d9a93a; background: var(--pd-gold-wash); color: #7a540c; font: 600 14px inherit; font-family: inherit; }
+.pd-strip li.gap button { cursor: pointer; }
+.pd-top { gap: 8px; }
+.pd-topgrid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 900px) { .pd-topgrid { grid-template-columns: repeat(3, 1fr); gap: 14px; } }
+.pd-opp { gap: 8px; padding: 14px 16px; }
+.pd-opp .pd-h2 { font-size: 20px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-opp .pd-pill { align-self: flex-start; }
+@media (max-width: 899px) {
+  .pd-opp { gap: 6px; padding: 12px 14px; }
+  .pd-opp .pd-h2 { font-size: 16px; white-space: normal; }
+  .pd-opp .pd-line { font-size: 14px; }
+}
+@media (max-width: 759px) {
+  .pd-home-head { flex-direction: column; align-items: stretch; gap: 10px; }
+  .pd-home-head .pd-head-acts { display: flex; gap: 8px; }
+  .pd-home-head .pd-head-acts > .pd-btn, .pd-home-head .pd-menu { flex: 1 1 0; }
+  .pd-home-head .pd-menu > .pd-btn { width: 100%; }
+  .pd-menu-list { left: auto; right: 0; }
+}
+/* A member's own rate on a pitch: private to them. */
+.pd-rate { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid #f6dc9f; background: var(--pd-gold-wash); font-size: 14px; }
+.pd-rate-k { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #7a540c; }
+.pd-rate-in { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; }
+.pd-rate-in .pd-input { width: 140px; }

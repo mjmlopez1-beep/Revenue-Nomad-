@@ -6,9 +6,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { HowThis } from "../HowThis";
-import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, PREVIEW_OFF, STEP_SAY, count, plural, shareCopy, type BoardColumn, type StepStatus } from "@/lib/pods/core";
+import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, ONLY_YOU_RATE, PREVIEW_OFF, RATE_UNITS, STEP_SAY, count, plural, shareCopy, type BoardColumn, type RateUnit, type StepStatus } from "@/lib/pods/core";
 import { findMembers, getMate, getReach, getShare, type CardView, type FoundMember, type MateNetwork, type PodPageView, type ReachResult, type ShareViewData, type TargetView } from "./api";
-import { Back, Failed, Logo, Pill, PodAdds, Stat, Tag, type Go, type Run } from "./parts";
+import { Back, Failed, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
 import { FAILED_LOAD, FAILED_SEARCH, latestOnly, type Loaded } from "./live";
 import { LEVEL_SAY } from "./PodViz";
 
@@ -276,7 +276,6 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
   const cut = data && (names ? data.shown.people < data.total.people : data.shown.companies < data.total.companies);
   return (
     <section className="pd-sec">
-      <PodAdds pod={pod} go={go} />
       <form className="pd-search" onSubmit={(e) => (e.preventDefault(), void search.run({ q, role }))}>
         <label className="pd-field">
           <span>Company</span>
@@ -380,6 +379,7 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
                 <div>
                   <span className="pd-who">{m.who} <span className="pd-muted">{when(m.at)}</span></span>
                   <p className="pd-msg">{m.text}</p>
+                  {m.pitch ? <PitchMine key={`${m.pitch.id}:${m.pitch.rate?.amount ?? ""}:${m.pitch.rate?.unit ?? ""}`} pod={pod} p={m.pitch} run={run} /> : null}
                 </div>
               </li>
             );
@@ -406,6 +406,42 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
         </section>
       </aside>
     </section>
+  );
+}
+
+/**
+ * The reader's own part in a pitch, under its notice: their role, and their own rate. The rate is private. The server
+ * only ever sends a member their own (lib/pods/index.ts myPitch), so no pod-mate sees it, here or anywhere, and nothing
+ * is added up.
+ */
+function PitchMine({ pod, p, run }: { pod: PodPageView; p: NonNullable<PodPageView["talk"][number]["pitch"]>; run: Run }) {
+  const [amount, setAmount] = useState(p.rate ? String(p.rate.amount) : "");
+  const [unit, setUnit] = useState<RateUnit>(p.rate?.unit ?? "hour");
+  const n = Number(amount.replace(/[^0-9.]/g, ""));
+  return (
+    <form className="pd-rate" onSubmit={(e) => (e.preventDefault(), n > 0 && void run({ op: "rate", pod: pod.id, pitch: p.id, amount: n, unit }))}>
+      <span className="pd-rate-k">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path d="M4.5 7V5.5a3.5 3.5 0 0 1 7 0V7M3.5 7h9v6.5h-9z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        </svg>
+        {ONLY_YOU_RATE}
+      </span>
+      <b>{p.role ? `Your role: ${p.role.seat || "a pod-mate"}, ${count(p.role.hours, "hour", "hours")} a week` : "Your own rate for this pitch"}</b>
+      <span className="pd-rate-in">
+        <label className="pd-field">
+          <span>Your rate in dollars</span>
+          <input className="pd-input sm" inputMode="numeric" value={amount} maxLength={9} onChange={(e) => setAmount(e.target.value)} placeholder="For example, 150" />
+        </label>
+        <label className="pd-field">
+          <span>For each</span>
+          <select className="pd-select" value={unit} onChange={(e) => setUnit(e.target.value as RateUnit)}>
+            {RATE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </label>
+        <button type="submit" className="pd-btn ghost sm" disabled={!(n > 0)}>Save my rate</button>
+        {p.rate ? <button type="button" className="pd-link" onClick={() => void run({ op: "rate", pod: pod.id, pitch: p.id, amount: null })}>Remove my rate</button> : null}
+      </span>
+    </form>
   );
 }
 
@@ -569,8 +605,8 @@ export function GiveTake({ pod, go }: { pod: PodPageView; go: Go }) {
             </div>
             <div className="pd-stats">
               <Stat n={m.give.intros} label={plural(m.give.intros, "Intro made", "Intros made")} />
-              <Stat n={m.give.passed} label={plural(m.give.passed, "Referral passed", "Referrals passed")} />
-              <Stat n={m.give.received} label={plural(m.give.received, "Referral received", "Referrals received")} />
+              <Stat n={m.give.passed} label={plural(m.give.passed, "Opening shared", "Openings shared")} />
+              <Stat n={m.give.received} label={plural(m.give.received, "Opening received", "Openings received")} />
             </div>
             {!m.me ? (
               <div className="pd-acts">
