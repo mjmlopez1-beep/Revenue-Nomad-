@@ -84,7 +84,7 @@ export function ComingSoon({ k, me }: { k: SoonKey; me: Me }) {
                 {SOON_ON_LIST}
               </p>
             ) : (
-              <button type="button" className="btn btn-volt soon-go" onClick={() => void ask()} disabled={busy} aria-busy={busy || undefined} data-soon-ask="">
+              <button type="button" className="btn soon-go" onClick={() => void ask()} disabled={busy} aria-busy={busy || undefined} data-soon-ask="">
                 {busy ? "Adding you" : SOON_ASK}
               </button>
             )}

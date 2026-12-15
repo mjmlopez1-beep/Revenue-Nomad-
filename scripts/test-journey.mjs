@@ -1458,7 +1458,7 @@ async function journeyX() {
   }
   for (const impact of ["critical", "serious"]) {
     const rules = Object.entries(A11Y.rules).filter(([, r]) => r.impact === impact);
-    check(`axe: no ${impact} violations on the primary pages`, rules.length === 0, rules.map(([id, r]) => `${id} (${r.nodes} nodes on ${r.pages.length} page sizes)`));
+    check(`axe: no ${impact} violations on the primary pages`, rules.length === 0, rules.map(([id, r]) => `${id} (${r.nodes} nodes on ${r.pages.length} page sizes: ${r.pages.join(", ")}; e.g. ${r.example})`));
   }
   note("axe violations by impact (nodes)", A11Y.byImpact);
 }

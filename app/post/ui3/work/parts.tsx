@@ -150,7 +150,7 @@ export function More({ items, label }: { items: MenuItem[] | (() => MenuItem[]);
 /** One visible primary action and the "..." menu. */
 export function RowActs({ primary, kind = "secondary", onPrimary, busy, items, label }: { primary?: string | null; kind?: "primary" | "secondary"; onPrimary?: () => void; busy?: boolean; items?: MenuItem[] | (() => MenuItem[]); label: string }) {
   return (
-    <div className="m-rowact w-racts m-ph-z" onClick={(e) => e.stopPropagation()}>
+    <div className="m-rowact w-racts m-ph-z" role="cell" onClick={(e) => e.stopPropagation()}>
       {primary && (
         <button type="button" className={`m-btn m-btn-sm ${kind === "primary" ? "m-btn-primary" : "m-btn-secondary"}`} aria-busy={busy || undefined} disabled={busy} onClick={onPrimary}>
           {primary}
