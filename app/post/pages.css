@@ -1085,12 +1085,14 @@ details.tp-bm-note > summary {
 .tp-ca-buttons .btn {
   min-height: 44px;
 }
-.tp-ca-danger {
+/* Solid red: above the skin's quiet button (html[data-skin] .btn:not(...)). */
+html .tp-pm-card.tp-ca .btn.tp-ca-danger,
+html .tp-pm-card.tp-ca .btn.tp-ca-danger:active {
   background: var(--red);
   border-color: var(--red);
   color: #fff;
 }
-.tp-ca-danger:hover:not(:disabled) {
+html .tp-pm-card.tp-ca .btn.tp-ca-danger:hover:not(:disabled) {
   filter: brightness(0.9);
   color: #fff;
 }
