@@ -695,7 +695,7 @@ function footHint(k: ScreenKey, x: { fn: string | null; seats: number; like: boo
     case "seats":
       return x.seats ? `${plural(x.seats, "seat", "seats")} on file as yours. You can add more later on Seats.` : "No seat yet. You can add one later on Seats.";
     case "like":
-      return x.like ? "Saved. Its alert is on. Home is next." : x.likeEmpty ? "Nothing to match yet. Home is next." : "Save it, or finish and find it later in Find.";
+      return x.like ? "Saved. Its alert is on. Home is next." : x.likeEmpty ? "Nothing to match yet. Home is next." : "Save it, or finish and find it later in Crystal Ball.";
     case "know":
       return x.known ? "You can add another source later in Settings." : "Nothing brought in. Skipping is fine: seat holders still show as ways in.";
     case "first":

@@ -1019,3 +1019,7 @@
 .wb-table-engagements .wb-td-co .tp-co-name {
   font-weight: 500;
 }
+/* Companies' Ask Merlin bar at the top of the workbench (CompaniesAsk.tsx). */
+.wb-askbar { padding: 14px 18px 0; }
+.wb-askbar .ca-bar { margin-bottom: 12px; }
+.wb-phone .wb-askbar { padding: 12px 16px 0; }

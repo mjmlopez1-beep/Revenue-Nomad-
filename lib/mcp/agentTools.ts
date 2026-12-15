@@ -62,12 +62,12 @@ const T = (group: AgentGroup, key: string, name: string, d: string, did: string,
 
 /** Every tool the connector has, in the order the page lists them. */
 export const AGENT_TOOLS: AgentTool[] = [
-  T("read", "find_clients", "Find your next clients", "Who is hiring in your function, and who hired fractionals but not yours yet, with why each fits", "Found clients for you", { land: "find" }),
+  T("read", "find_clients", "Find your next clients", "Who is hiring in your function, and who hired fractionals but not yours yet, with why each fits", "Found clients for you", { land: "companies" }),
   T("read", "prep_meeting", "Prep a call", "One brief: facts, seats, people, ways in, your proposals and pipeline, a rate band and questions", "Prepped a call", { land: "companies" }),
   T("read", "draft_outreach", "Draft outreach", "A note in your voice, with a Gmail link only when you can see their email. It never sends", "Drafted outreach for you to send", { land: "companies" }),
   T("read", "weekly_changes", "This week's changes", "What changed in 7 days at companies you follow and in your saved searches", "Read this week's changes", { land: "today" }),
-  T("read", "search_companies", "Search companies", "Companies that hire fractionals, by function, industry, size and fit", "Searched companies", { land: "find" }),
-  T("read", "find_company", "Find a company by name", `Looks up one company you name in full. ${FIND_SAY[0].toUpperCase()}${FIND_SAY.slice(1)}`, "Looked up a company by its name", { land: "find" }),
+  T("read", "search_companies", "Search companies", "Companies that hire fractionals, by function, industry, size and fit", "Searched companies", { land: "companies" }),
+  T("read", "find_company", "Find a company by name", `Looks up one company you name in full. ${FIND_SAY[0].toUpperCase()}${FIND_SAY.slice(1)}`, "Looked up a company by its name", { land: "companies" }),
   T("read", "get_company", "Read a company", "Its seats, open roles and people, as far as you can see them", "Read a company", { land: "companies" }),
   T("read", "list_open_roles", "List open roles", "Fractional roles open now, and what is new this week", "Listed open roles", { land: "hiring" }),
   T("read", "rate_benchmarks", "Rate benchmarks", "What a seat pays, by function and company size", "Read rate benchmarks", { land: "rates" }),

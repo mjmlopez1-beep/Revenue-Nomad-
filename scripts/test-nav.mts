@@ -298,12 +298,13 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
   });
   const all = nm.navItems2(in2({ admin: true }));
   const keys = all.map((it) => it.key);
-  check("new look: the rail in its order", keys.join(",") === "today,find,companies,people,engagements,radar,hiring,warm,pipeline,proposals,contracts,evidence,fractionals,messages,alerts,agent,rates,credits,settings,metrics", keys);
+  check("new look: the rail in its order", keys.join(",") === "today,companies,people,engagements,radar,hiring,warm,pipeline,proposals,contracts,evidence,fractionals,messages,alerts,agent,rates,credits,settings,metrics", keys);
   check("new look: the groups in order", [...new Set(all.map((it) => it.group))].join(",") === "top,data,signals,close,community,automate,workspace");
   check("new look: nothing listed twice", new Set(keys).size === keys.length);
-  check("new look: the labels are the mockup's", ["Home", "Find", "Companies", "People", "Seats", "Crystal Ball", "Hiring now", "Warm paths", "Pipeline", "Proposals", "Contracts", "Evidence Bank", "Fractionals", "Messages", "Alerts and workflows", "Agent access", "Rate benchmarks", "Credits and usage", "Settings"].every((l) => all.some((it) => it.label === l)));
+  check("new look: no Find in the rail (retired 2026-12-15)", !keys.includes("find") && !all.some((it) => it.label === "Find"));
+  check("new look: the labels are the mockup's", ["Home", "Companies", "People", "Seats", "Crystal Ball", "Hiring now", "Warm paths", "Pipeline", "Proposals", "Contracts", "Evidence Bank", "Fractionals", "Messages", "Alerts and workflows", "Agent access", "Rate benchmarks", "Credits and usage", "Settings"].every((l) => all.some((it) => it.label === l)));
   const pagesOf = new Set(all.map((it) => it.page));
-  const notListed = nm.APP_PAGES2.filter((p) => !pagesOf.has(p) && !["partners", "fractionals", "network", "getin", "integrations", "notifications", "billing", "seats", "pods"].includes(p));
+  const notListed = nm.APP_PAGES2.filter((p) => !pagesOf.has(p) && !["partners", "fractionals", "network", "getin", "integrations", "notifications", "billing", "seats", "pods", "find"].includes(p));
   check("new look: every page has its item (old pages under their new home)", notListed.length === 0, notListed);
   // Each link opens its page in the new look.
   const wrong = all.filter((it) => {
@@ -334,7 +335,7 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
         [
           p,
           { page: p },
-          ({ getin: "warm", network: "warm", partners: "fractionals", fractionals: "fractionals", peers: "fractionals", notifications: "alerts", integrations: "settings", billing: "credits" } as Record<string, string>)[p] ?? p,
+          ({ getin: "warm", network: "warm", partners: "fractionals", fractionals: "fractionals", peers: "fractionals", notifications: "alerts", integrations: "settings", billing: "credits", find: "companies" } as Record<string, string>)[p] ?? p,
         ] as [string, Partial<In2>, string],
     ),
   ];
@@ -342,10 +343,10 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
     const got = on2(x);
     check(`new look: one item on for ${name}: ${want}`, got.length === 1 && got[0] === want, got);
   }
-  // Pods (RN_PODS, off by default): no item while off; with it on, Pods sits right under Find and is the one item on.
+  // Pods (RN_PODS, off by default): no item while off; with it on, Pods sits right under Home and is the one item on.
   check("new look: no Pods item while Pods is off", !all.some((it) => it.key === "pods"));
   const withPods = nm.navItems2(in2({ admin: true, pods: true }));
-  check("new look: Pods sits under Find", withPods.map((it) => it.key).slice(0, 3).join(",") === "today,find,pods", withPods.map((it) => it.key).slice(0, 3));
+  check("new look: Pods sits under Home", withPods.map((it) => it.key).slice(0, 2).join(",") === "today,pods", withPods.map((it) => it.key).slice(0, 3));
   const podsOn2 = nm.navItems2(in2({ admin: true, pods: true, page: "pods" })).filter((it) => it.current).map((it) => it.key);
   check("new look: one item on for pods: pods", podsOn2.length === 1 && podsOn2[0] === "pods", podsOn2);
 
@@ -449,9 +450,9 @@ async function ui2Checks(nm: typeof import("../app/post/navModel"), me: import("
   // The registry: every page key has an entry (read as text: the registry draws React pages).
   const reg = readFileSync(path.join(process.cwd(), "app/post/shell/pages.tsx"), "utf8");
   const body = reg.slice(reg.indexOf("export const PAGES"));
-  const missing = [...nm.APP_PAGES2.filter((p) => p !== "today" && p !== "table" && p !== "find"), "home2", "companies2", "find2"].filter((k) => !new RegExp(`\\n  ${k}: \\{`).test(body));
-  check("every page has its registry entry, and the three mount points", missing.length === 0, missing);
-  check("the mount points draw the new look's pages: Home2, the workbench and Find, each with its own strip", /home2: \{[^}]*component: Home2P[^}]*ownHeader: true[^}]*ownStrip: true/.test(body) && /companies2: \{[^}]*component: Companies2P[^}]*ownStrip: true/.test(body) && /find2: \{[^}]*component: FindP[^}]*ownStrip: true/.test(body) && !/placeholder: "/.test(body));
+  const missing = [...nm.APP_PAGES2.filter((p) => p !== "today" && p !== "table"), "home2", "companies2"].filter((k) => !new RegExp(`\\n  ${k}: \\{`).test(body));
+  check("every page has its registry entry, and the mount points", missing.length === 0, missing);
+  check("the mount points draw the new look's pages: Home2 and the workbench, each with its own strip; Find (retired) is the table's placeholder", /home2: \{[^}]*component: Home2P[^}]*ownHeader: true[^}]*ownStrip: true/.test(body) && /companies2: \{[^}]*component: Companies2P[^}]*ownStrip: true/.test(body) && !/find2:/.test(body) && /\n  find: \{ title: "Companies", placeholder: "table" \}/.test(body) && (body.match(/placeholder: "/g) ?? []).length === 1);
   // The workbench's columns ride in the address as cols= (never k=, the sign-in code), and alone they name no place.
   const { colsOf, withCols, isHome: homeQ } = await import("../app/post/place");
   check("the workbench's columns: cols= in the address, cleaned, and no place on their own", JSON.stringify(colsOf("?p=table&cols=heldBy,seat,bad%20id,seat")) === JSON.stringify(["heldBy", "seat"]) && colsOf("?k=tok-abc") === null && homeQ("?cols=heldBy") && withCols("?v=all&cols=a", null) === "?v=all" && withCols("", ["heldBy", "seat"]) === "?cols=heldBy,seat");

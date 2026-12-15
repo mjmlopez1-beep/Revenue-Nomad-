@@ -148,7 +148,8 @@ const LAND: Partial<Record<string, { page: ShellPage; label: string }>> = {
   settings: { page: "settings", label: "Open Settings" },
   evidence: { page: "evidence", label: "Open Evidence Bank" },
   fractionals: { page: "fractionals", label: "Open Fractionals" },
-  find: { page: "find", label: "Open in Find" },
+  // Find was retired (owner, 2026-12-15): its tools land on Companies (the page key "find" opens it).
+  companies: { page: "find", label: "Open Companies" },
   rates: { page: "rates", label: "Open rate benchmarks" },
   today: { page: "today", label: "Open Home" },
   credits: { page: "credits", label: "Open your credits" },

@@ -167,7 +167,6 @@ try {
     check("Find: Pro and Ultra are never told opening costs credits (b10, c1)", [pro, ultra, open].every((x) => x === "Searching is free. Opening a company is free on your plan." && !/credit/.test(x)), [pro, ultra, open]);
     check("Find: the trial says free up to its daily cap", trial === "Searching is free. Opening a company is free on your plan, up to 40 a day.", trial);
     check("Find: Free says the credits", /^Searching is free\. Opening a company is \d+ credits\.$/.test(free), free);
-    check("Find: the strip reads findOpenWords", /<span>\{findOpenWords\(me\)\}<\/span>/.test(read("app/post/find/Find.tsx")));
 
     const billing = read("app/post/Billing.tsx");
     check("the trial's last days: no unlimited, no daily cap promised as the trial's (c6)", /export const TRIAL_KEEP_LINE = "Choose Pro and every company stays open, with no daily cap\.";/.test(billing) && !/unlimited/i.test(/TRIAL_KEEP_LINE = [^\n]*/.exec(billing)?.[0] ?? "unlimited"));

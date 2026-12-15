@@ -33,7 +33,7 @@ const show = (p: AskPlan) => ({ page: p.page, kind: p.kind, f: p.filters, unknow
   const p = ask("Companies where a fractional CRO just left", V);
   check("a CRO who just left: Find, Sales, a seat ended in the last 90 days", p.page === "find" && same(p.filters, { fn: ["Sales"], endedWithin: 3 }) && !p.unknown.length, show(p));
   check("it explains each chip in plain words", same(p.explain, ["Function: Sales", "A seat ended in the last 90 days"]), p.explain);
-  check("and where it lands", p.where === "Find, companies, with 2 filters set", p.where);
+  check("and where it lands", p.where === "Companies, with 2 filters set", p.where);
 }
 {
   const p = ask("SaaS companies of 11 to 500 people with no fractional sales leader yet", V);

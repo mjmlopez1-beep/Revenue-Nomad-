@@ -100,7 +100,6 @@ import { Rail } from "./shell/Rail";
 import { HeaderActions, ShellHeader, type Crumb } from "./shell/Header";
 import { Bell } from "./shell/Bell";
 import { PageStrip } from "./shell/PageStrip";
-import { setFindStart } from "./find/start";
 import { NudgeSlot, pickSlotNudge } from "./nudges";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, FIND_HINT, FIND_MIN, FOUND_NOTE, REFERRAL_BONUS } from "@/lib/tableFields";
 import { joinedLine } from "@/lib/notify/inviteWords";
@@ -1281,6 +1280,13 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (p === "fractionals" || p === "partners") return setPeersAll(true), setPage("peers");
     if (p === "peers") setPeersAll(false);
     if (p === "getin") setWayCo(null);
+    // Find was retired (owner, 2026-12-15): every way it opened lands on Companies, the list itself.
+    if ((p as string) === "find") {
+      setSearchTab(null);
+      setRecordType("companies");
+      setTabPicked((t) => (t === "hiring" || t === "following" ? "all" : t));
+      return setPage("table");
+    }
     setPage(p === "metrics" && !view.admin ? "table" : p);
   });
   // Your way into a company, from Home's move, a pipeline card or a record (network/useWays.ts openWay).
@@ -1741,11 +1747,11 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         el.select();
         return;
       }
-      setFindStart({ lookup: "" });
+      // Companies' Ask Merlin bar: a company by its name or website, or the list in plain words.
       openShellPage("find");
       const t0 = Date.now();
       const tryFocus = () => {
-        const box = document.getElementById("fd-lk");
+        const box = document.querySelector<HTMLElement>(".ca-bar textarea");
         if (box) box.focus();
         else if (Date.now() - t0 < 1500) setTimeout(tryFocus, 60);
       };
@@ -2652,6 +2658,21 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // A saved Recently hired view opens with its sentence folded on a phone: the list is what it saved.
     setHiredFolded(true);
   };
+  /** A list with these filters and sort (Ask Merlin's answer, shell/pages.tsx listGo): Companies opens in its full table. */
+  const openList = (x: { type: RecordType; filters: Filters; sort: SortKey | null }) => {
+    if (x.type === "companies") setTargetsMode("table");
+    setPage("table");
+    setDrawer(null);
+    setPop(null);
+    setSideOverlay(false);
+    setRecordType(x.type);
+    setSearchTab(null);
+    setTabPicked("all");
+    setSort(x.sort);
+    setFilters(x.filters);
+    setSearchWide(false);
+    setQuery("");
+  };
   /**
    * "Save as alert". On Free (billing live) with its one view saved already, a new one opens the
    * plans instead ("Watch a second market"), with what this view would have caught: the new roles
@@ -3260,8 +3281,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       engagements: tableHref("engagements", listTab),
       people: tableHref("people", listTab),
       hiring: tableHref("engagements", "hiring", hiringFilters, null, false),
-      // Find is in the main menu (layout3): one address from every page, like the other pages' own (a People or Seats list's type stays out of it).
-      find: opensTable("find") ? tableHref("companies", listTab) : pageOnlyHref("find"),
+      // Find was retired (owner, 2026-12-15): an old link to it is Companies' address.
+      find: tableHref("companies", listTab),
       contracts: pageOnlyHref("contracts"),
       // A page's own address, the same from every page (the table's list, view and filters stay out of it): People, Seats and Hiring now link to Crystal Ball as Home does.
       page: (x) => (x === "proposals" ? proposalsHref(false) : pageOnlyHref(x as Page)),
@@ -3302,14 +3323,13 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "hiring") return seeOpenRoles();
     // Evidence Bank is Close's: without it, the upgrade (the page itself comes in Stage 5).
     if (k === "evidence" && it.gated) return openPlans("proposals");
-    // Find, while its page is the table's search and filters: the table, with the cursor in its search.
-    if (k === "find" && opensTable("find")) {
+    // Find was retired (owner, 2026-12-15): an old item that names it opens Companies.
+    if (k === "find") {
       setDrawer(null);
       setSearchTab(null);
       setRecordType("companies");
       setTabPicked(listTab);
-      setPage("table");
-      return void setTimeout(focusSearch, 80);
+      return setPage("table");
     }
     setDrawer(null);
     if (k === "companies" || k === "engagements" || k === "people") {
@@ -3567,6 +3587,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       views,
       currentView,
       openView,
+      openList,
       askSave,
       pill: hiredSentence || pill || null,
       filterPanel: (head) => filterPanel(head),

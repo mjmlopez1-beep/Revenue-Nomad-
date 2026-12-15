@@ -13,11 +13,16 @@ import { PageShell } from "./frames";
  *
  * Everything else Crystal Ball does today (the ranges' table with its columns, picking rows, What
  * counts most, Not for me, delivery) is one click away in "Table and tuning": today's page, in the shell.
+ *
+ * Two views at the top, Signals and Lookalikes (owner, 2026-12-15: Lookalikes moved here when Find was retired):
+ * companies like the member's past clients, or like any company they pick (ui3/Lookalikes.tsx). Any part of the
+ * app opens it with openLookalikes (shell/pages.tsx), which sets the view (crystalView.ts).
  */
 import { HowThis } from "../HowThis";
 import { Count } from "../loadState";
 import { BallArt } from "../ball";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./crystalView";
 import dynamic from "next/dynamic";
 import { NO_SIGNALS_TODAY, RADAR_RANGES, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
@@ -46,6 +51,7 @@ import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, strengthHelp, type Strength as StrengthWord } from "./signalWords";
 import "./crystal.css";
 
+const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait line="Loading lookalikes" shape="cards" /> });
 const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
 
 /** Each tab in a sentence, for its tooltip: what puts a company under it, and why it matters (signalWords.ts). */
@@ -71,7 +77,9 @@ export function Ui3Crystal() {
   const me = c.me;
   const fn = view?.function ?? me.function ?? null;
   const [table, setTable] = useState(tableMode);
-  useUi3Head([], table ? "Crystal Ball · Table and tuning" : "Crystal Ball");
+  const cview = useSyncExternalStore(onCrystalView, crystalView, () => "signals" as const);
+  const likeCrumbs = [{ label: "Crystal Ball", href: "#", go: () => setCrystalView("signals") }];
+  useUi3Head(cview === "lookalikes" ? likeCrumbs : [], cview === "lookalikes" ? "Lookalikes" : table ? "Crystal Ball · Table and tuning" : "Crystal Ball");
   useClayBack();
   const flip = (on: boolean) => ((tableMode = on), setTable(on));
 
@@ -130,6 +138,9 @@ export function Ui3Crystal() {
   const explore = useCallback((r: CRow) => void crystalClick(r.row.id, !!r.i.c.hidden, () => c.openCompany(r.row.id)), [crystalClick, c]);
   const acts = useCoActs();
 
+  // Lookalikes: Crystal Ball's second view, with the switch at its top.
+  if (cview === "lookalikes") return <Lookalikes onBack={() => setCrystalView("signals")} crumbs={likeCrumbs} head={<ViewSwitch on="lookalikes" />} />;
+
   if (table)
     return (
       <>
@@ -183,6 +194,7 @@ export function Ui3Crystal() {
   return (
     <PageShell template="list">
       <div className="u3-wrap">
+        <ViewSwitch on="signals" />
         <Band
           title="Crystal Ball"
           lede={
@@ -340,6 +352,22 @@ export function Ui3Crystal() {
         )}
       </div>
     </PageShell>
+  );
+}
+
+/** Crystal Ball's two views: the companies showing signals, and Lookalikes (companies like a client or any company picked). */
+function ViewSwitch({ on }: { on: CrystalView }) {
+  return (
+    <div className="m-seg cb-views" role="group" aria-label="Crystal Ball view" data-crystal-views>
+      <button type="button" aria-pressed={on === "signals"} onClick={() => setCrystalView("signals")}>
+        <Ic n="trend" />
+        Signals
+      </button>
+      <button type="button" aria-pressed={on === "lookalikes"} onClick={() => setCrystalView("lookalikes")} data-crystal-lookalikes>
+        <Ic n="layers" />
+        Lookalikes
+      </button>
+    </div>
   );
 }
 

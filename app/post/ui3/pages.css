@@ -1120,3 +1120,12 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .wp-sample-t small { color: var(--m-muted); font-size: var(--m-fs-14); }
 .u3p .wp-sample-ask { margin: 12px 0 0; font-weight: 600; color: var(--m-ink); }
 .u3p .wp-fast .m-btn { margin-top: 12px; }
+/* Lookalikes' company box (LikeSearch.tsx): any company the member has in mind. */
+.u3p .lk-any { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -4px 0 18px; }
+.u3p .lk-any > .m-sub { margin-right: 6px; }
+.u3p .lk-any .cf { flex: 0 1 420px; min-width: 0; }
+.u3p .lk-any-err { color: var(--m-danger, #b42318); flex-basis: 100%; }
+@media (max-width: 720px) {
+  .u3p .lk-any { align-items: stretch; flex-direction: column; gap: 6px; }
+  .u3p .lk-any .cf { flex: none; width: 100%; }
+}

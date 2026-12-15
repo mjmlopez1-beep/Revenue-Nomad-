@@ -531,7 +531,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
                   </button>
                 );
               })}
-            {info.scopes.includes("list") && !v.lists.length && <span className="al-sub wrap">Save a list in Find or on Companies to watch it here.</span>}
+            {info.scopes.includes("list") && !v.lists.length && <span className="al-sub wrap">Save a list on Companies, People or Seats to watch it here.</span>}
           </div>
         )}
       </div>

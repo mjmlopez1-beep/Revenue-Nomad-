@@ -181,8 +181,6 @@ async function main() {
     const sx = FM.icpSplit(run.rows, on, me);
     check("the preview says what its count is: the fit (the one count), and the ones that might, apart", sx?.fit === fit && sx.fit + sx.might === run.n && /fit your ideal client, \d+ might \(a part is not on file\)/.test(FM.icpSplitWords(sx!)), sx);
     check("...and nothing with the ideal client off", FM.icpSplit(run.rows, { icp: false }, me) === null);
-    const findSrc = src("app/post/find/Find.tsx");
-    check("Find saves through that one definition and no longer says N in your ideal client", findSrc.includes("listPlace(p.kind, p.f, p.q, p.sort, me.icp)") && !findSrc.includes("in your ideal client\" : \"\"") && findSrc.includes("icpSplitWords(split)"));
     check("a saved list of companies opens as the list itself, in the table", tp.includes('if (x.t === "companies") setTargetsMode("table");') && src("app/post/ui3/Targets.tsx").includes("useSyncExternalStore(onTargetsMode, targetsMode"));
   }
   check("Home's market strip and Find card read it", home2.includes("const market = hasIcp ? infos.filter((i) => fitsIcp(me.icp, i.c)) : infos;") && home2.includes("icpFitCount(infos, me.icp)"));

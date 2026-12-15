@@ -12,7 +12,6 @@
  */
 import { useState } from "react";
 import { IconX } from "../../ui/shared";
-import { setFindStart } from "../find/start";
 import { setCreditsStart } from "../pageStart";
 import { useAppMaybe } from "./pages";
 import { WHATS_NEW, WHATS_NEW_KEY, whatsNewShown } from "./releaseNotes";
@@ -43,7 +42,6 @@ export function WhatsNew() {
                 type="button"
                 className="ws-new-go"
                 onClick={() => {
-                  if (x.find) setFindStart({ lookup: "" });
                   if (x.tab) setCreditsStart(x.tab);
                   c.openPage(x.page);
                 }}

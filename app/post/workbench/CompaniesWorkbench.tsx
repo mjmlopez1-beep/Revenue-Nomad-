@@ -477,11 +477,15 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const evidenceGated = !closeOk;
   const toolCtx = { me: live, network, close: live.plan?.canClose ?? true };
 
+  // Companies' Ask Merlin bar, full width at the top (CompaniesAsk.tsx: Find's plain-words search since 2026-12-15).
+  const askTop = type === "companies" && askBar ? <div className="wb-askbar">{typeof askBar === "function" ? askBar(applyAsk) : askBar}</div> : null;
+
   /* ----- the phone: the card list, with the view and the filters ----- */
   if (layout === "phone")
     return (
       <div className="wb wb-phone">
         <h1 className="sr-only">{TYPE_TITLE[type]}</h1>
+        {askTop}
         <div className="wb-phone-bar">
           <label className="wb-phone-view">
             <span>View</span>
@@ -511,6 +515,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
       <h1 className="sr-only">
         {TYPE_TITLE[type]}: {listName}
       </h1>
+      {askTop}
       {showStrip && (
         <section aria-label="About this page" className={`wb-strip${stage ? " wb-strip-done" : ""}`}>
           {stage === 1 && (
@@ -583,7 +588,6 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
 
       {type === "companies" && (
         <div className="wb-ask">
-          {typeof askBar === "function" ? askBar(applyAsk) : askBar}
           <button type="button" className="wb-askchip" onClick={() => onDo({ kind: "run", col: "decider" })}>
             Add the decision maker
           </button>

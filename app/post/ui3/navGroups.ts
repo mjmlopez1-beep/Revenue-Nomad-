@@ -8,16 +8,16 @@
  * Workflows is ?p=alerts, Your seats ?p=seats, Plan and billing ?p=billing.
  */
 export const UI3_LABEL: Record<string, string> = {
-  radar: "Crystal Ball", companies: "Companies", warm: "Warm Paths", alerts: "Workflows", people: "People", engagements: "Seats", find: "Find",
+  radar: "Crystal Ball", companies: "Companies", warm: "Warm Paths", alerts: "Workflows", people: "People", engagements: "Seats",
   pods: "Pods", hiring: "Hiring now", rates: "Rate benchmarks", yourseats: "Your seats", billing: "Plan and billing", credits: "Credits and usage",
 };
 /** Pages the new design lists that the new look's rail has no item of its own for: the page each opens. */
 export const SYNTH_PAGE: Record<string, string> = { warm: "warm", yourseats: "seats", billing: "billing" };
-/** Where each item sits: Find (the search page) at the top with Home and Crystal Ball, the Find group holds the data (Seats, Hiring now, People, Rate benchmarks with it), Work holds the member's own (Your seats, Contracts), the gear the account. */
+/** Where each item sits: Home and Crystal Ball at the top (Find was retired on 2026-12-15: its search is Companies' Ask Merlin bar, Lookalikes is in Crystal Ball), the Explore group holds the data (Seats, Hiring now, People, Rate benchmarks with it), Work holds the member's own (Your seats, Contracts), the gear the account. */
 export const UI3_GROUP_KEYS = {
-  // Find (search everything) and Contracts are in the main menu; the gear keeps the account's own pages only
-  // (owner, production audit 2026-12-07).
-  top: ["today", "radar", "find", "pods"],
+  // Contracts is in the main menu; the gear keeps the account's own pages only (owner, production audit 2026-12-07).
+  // Find left the menu (owner, 2026-12-15): Companies has its search, Crystal Ball its Lookalikes.
+  top: ["today", "radar", "pods"],
   // One Warm Paths (My Network is part of it, owner 2026-12-11: "why are there two pages doing the same thing?").
   find: ["companies", "warm", "people", "engagements", "hiring", "rates"],
   work: ["pipeline", "yourseats", "alerts", "proposals", "contracts", "evidence"],
@@ -49,7 +49,7 @@ export function splitSoon<T extends { pill?: string | null }>(items: T[]): { liv
 export const crumbParents = <C extends { label: string }>(crumbs: C[], title: string, room: boolean): C[] => (title === "Home" || !room ? [] : crumbs.filter((c) => c.label !== title));
 export const showCrumb = (crumbs: unknown[], title: string) => !(title === "Home" && !crumbs.length);
 
-/** The name a menu group's crumb shows (the top group has none: Home, Crystal Ball and Find stand alone). */
+/** The name a menu group's crumb shows (the top group has none: Home and Crystal Ball stand alone). */
 export const GROUP_CRUMB: Record<string, string | null> = { top: null, find: "Explore", work: "Work", community: "Community", more: "Account" };
 /** The group a menu item sits in, or null for a page with no item. */
 export const groupOf = (key: string | null): string | null => (key ? (Object.keys(UI3_GROUP_KEYS) as (keyof typeof UI3_GROUP_KEYS)[]).find((g) => (UI3_GROUP_KEYS[g] as readonly string[]).includes(key)) ?? null : null);

@@ -68,7 +68,7 @@ console.log("\n2. The menu and the breadcrumbs");
 {
   const N = await import("../app/post/ui3/navGroups.ts");
   const g = N.UI3_GROUP_KEYS as Record<string, readonly string[]>;
-  check("Find is in the main menu", g.top.includes("find"));
+  check("Find is retired: not in the menu (owner, 2026-12-15)", !Object.values(g).some((x) => x.includes("find")));
   check("Contracts is in the main menu (Work)", g.work.includes("contracts") && !g.more.includes("contracts"));
   check("the gear holds account items only", g.more.every((k) => ["settings", "billing", "credits", "agent", "metrics"].includes(k)), g.more);
   const mc = N.menuCrumbs("people", [{ label: "Explore" }, { label: "People" }], "All people", (k: string) => N.UI3_LABEL[k] ?? k);
@@ -236,10 +236,10 @@ if (pw && BUILT) {
       check(`${w}: the Step banner never shows off Home`, !bad.strip.length, bad.strip);
 
       if (w > 500) {
-        // The menu: Find and Contracts; the gear, account items only.
+        // The menu: Contracts, and no Find (retired 2026-12-15); the gear, account items only.
         await pg.goto(BASE + "/", { waitUntil: "networkidle" });
         const nav = await pg.evaluate(() => [...document.querySelectorAll(".m-nav [data-nav]")].map((a) => a.getAttribute("data-nav")));
-        check("the menu shows Find and Contracts", nav.includes("find") && nav.includes("contracts"), nav);
+        check("the menu shows Contracts and no Find", !nav.includes("find") && nav.includes("contracts"), nav);
         await pg.click(".m-gear");
         const gear = await pg.evaluate(() => [...document.querySelectorAll(".u3-gear [role='menuitem']")].map((b) => b.textContent!.trim()));
         check("the gear holds account items only", gear.length > 0 && !gear.some((t) => /^(Find|Contracts|Pipeline|Messages)$/.test(t)), gear);

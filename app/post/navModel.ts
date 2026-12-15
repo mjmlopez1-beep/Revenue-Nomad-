@@ -278,6 +278,9 @@ export function currentKey2(x: Pick<NavInput2, "page" | "recordType" | "tab" | "
     case "table":
       if (x.tab === "hiring") return "hiring";
       return x.recordType;
+    // Find was retired (owner, 2026-12-15): its key opens Companies.
+    case "find":
+      return "companies";
     case "seats":
       return "engagements";
     case "getin":
@@ -317,7 +320,7 @@ export function navItems2(x: NavInput2): NavItem2[] {
   const p = x.hrefs.page;
   const items: Omit<NavItem2, "current">[] = [
     { key: "today", label: "Home", group: "top", icon: "home", href: x.hrefs.today, page: "today" },
-    { key: "find", label: "Find", group: "top", icon: "find", href: x.hrefs.find, page: "find" },
+    // Find was retired (owner, 2026-12-15): its search is Companies' Ask Merlin bar, Lookalikes is in Crystal Ball.
     ...(x.pods ? [{ key: "pods", label: "Pods", group: "top" as const, icon: "pods" as const, href: p("pods"), page: "pods" as const }] : []),
     { key: "companies", label: "Companies", group: "data", icon: "companies", href: x.hrefs.companies, page: "table" },
     { key: "people", label: "People", group: "data", icon: "people", href: x.hrefs.people, page: "table" },

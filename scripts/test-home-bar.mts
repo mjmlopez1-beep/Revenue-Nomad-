@@ -52,7 +52,7 @@ const banners: Record<string, string> = {
 for (const [f, use] of Object.entries(banners)) {
   check(`${f.split("/").pop()} reads its step from the journey, with no number typed by hand`, read(f).includes(use) && !/["'`>]\s*Step \d+( of \d+| done)/.test(shownOf(f)), use);
 }
-for (const f of ["app/post/alerts/Alerts.tsx", "app/post/hiring/HiringNow.tsx", "app/post/hiring/AlertPanel.tsx", "app/post/find/Find.tsx", "app/post/settings/Connections.tsx", "app/post/Home2.tsx", "app/post/workbench/tools.ts"])
+for (const f of ["app/post/alerts/Alerts.tsx", "app/post/hiring/HiringNow.tsx", "app/post/hiring/AlertPanel.tsx", "app/post/CompaniesAsk.tsx", "app/post/settings/Connections.tsx", "app/post/Home2.tsx", "app/post/workbench/tools.ts"])
   check(`${f.split("/").pop()} carries no hand-typed step number`, !/["'`>]\s*Step \d+( of \d+| done)|step \d+ of getting started|is step \d/i.test(shownOf(f)));
 
 /* ---------- done only when it truly is, and at once ---------- */

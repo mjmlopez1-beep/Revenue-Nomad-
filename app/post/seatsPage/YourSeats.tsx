@@ -28,7 +28,7 @@ import { earnRoom } from "../NextMove";
 import { namedFn, shown, type CoInfo, type SeatInfo } from "../model";
 import { FindSeatsHere, SeatRowDetail, useSeatList, waitingSeats } from "../Seats";
 import { useUi } from "../ui";
-import { setFindStart } from "../find/start";
+import { openLookalikes } from "../shell/pages";
 import { guessLine } from "../network/SeatGuesses";
 import { ExportSeats } from "../network/ExportPanel";
 import { load as loadNetwork, monthYear, netAct, useNetwork } from "../network/useNetwork";
@@ -501,7 +501,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         <button type="button" className="wb-askchip" aria-pressed={finding} onClick={() => setFinding(!finding)}>
           Search the seats Merlin found at a client
         </button>
-        <button type="button" className="wb-askchip" onClick={() => (setFindStart({ kind: "lookalikes" }), c.openPage("find"))}>
+        <button type="button" className="wb-askchip" onClick={() => openLookalikes(c)}>
           Find more like these
         </button>
       </div>
