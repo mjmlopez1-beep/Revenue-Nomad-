@@ -185,6 +185,7 @@ const REGISTERED: [string, string, string][] = [
   ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
   ["PIPELINE_ADD_MAX", "lib/pipeline.ts", "Companies one Add to pipeline takes (said in words)."],
   ["MAX_FILES", "lib/storage.ts", "Files a storage report counts."],
+  ["LIST_PAGES_MAX", "lib/backup.ts", "Bucket listing pages (1,000 keys each) the daily backup prune reads at most (a bound: backups/ holds about 30 state copies)."],
   ["INTRO_PLANS_MAX", "lib/paths/index.ts", "Intro plans kept."],
   ["KNOWN_MAX", "lib/paths/index.ts", "People known kept a member."],
   ["INTRO_TARGETS_MAX", "lib/paths/intro.ts", "Targets one intro ask names."],

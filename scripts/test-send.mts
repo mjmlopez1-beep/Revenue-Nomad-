@@ -18,7 +18,8 @@
  *  6. The daily cap of 50.
  *  7. A follow-up: scheduled, in the thread (In-Reply-To), cancelled when they replied, sent when not.
  *  8. Agents: queue_note queues a draft, never sends; no tool approves; the route refuses a bearer.
- *  9. Records, Health counts, the export, Stop sending, account closure; no token or text in a log.
+ *  9. Records, Health counts, the export, Stop sending, sent records deleted after 90 days, account
+ *     closure; no token or text in a log.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -445,6 +446,20 @@ async function main() {
   check("tapping again after saying no at Google: the same note, as it reads now, asks again", edited.item.id === after.item.id && edited.item.status === "grant" && !!edited.grant && box()!.items.find((x) => x.id === after.item.id)!.body === "Hi Dana, the note as I changed it after saying no at Google.");
   const bo = await S.startGrant(JORDAN, after.item.id, "/?p=messages", ORIGIN);
   check("another member coming back with Jordan's state: refused", (await S.finishGrant(BO, { state: bo.state, code: "code-bo", error: null }, bo.state, ORIGIN)).outcome === "sendfailed");
+  {
+    const sent = box()!.items.filter((x) => x.status === "sent");
+    check("a sent record keeps who, when, Gmail's message and thread ids and the Message-ID, never the text", sent.length > 0 && sent.every((x) => !!x.gmailId && !!x.threadId && !!x.messageId && !x.body), sent.map((x) => [x.gmailId, x.threadId, x.messageId, !!x.body]));
+    check("89 days on, nothing expires", (await S.expireSent(Date.now() + 89 * DAY)) === 0 && box()!.items.some((x) => x.status === "sent"));
+    const at = Date.now() + 91 * DAY;
+    const old = (x: { status: string; sentAt: string | null }) => !["draft", "grant", "queued", "scheduled", "sending", "held"].includes(x.status) && at - Date.parse(x.sentAt ?? (x as unknown as { createdAt: string }).createdAt) >= 90 * DAY;
+    const want = box()!.items.filter((x) => !old(x)).map((x) => x.id);
+    const n = await S.expireSent(at);
+    check(
+      "91 days on, the scheduler's sweep deletes every record older than 90 days (no new send needed); waiting notes and newer ones stay",
+      n > 0 && JSON.stringify(box()!.items.map((x) => x.id)) === JSON.stringify(want) && !box()!.items.some((x) => x.status === "sent" && at - Date.parse(x.sentAt!) >= 90 * DAY),
+      { n, left: box()!.items.map((x) => [x.status, x.sentAt]) },
+    );
+  }
   await T.mutate((d, sd) => T.purgeMember(d, sd, "mem_jordan", iso(Date.now())));
   check("closing the account deletes the outbox", !box());
 

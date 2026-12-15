@@ -243,8 +243,8 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             <li>Your contacts (read-only): each saved contact&apos;s name, email addresses, company and job title.</li>
             <li>Your other contacts (read-only): the names and email addresses of people Google keeps as other contacts, such as people you emailed who aren&apos;t saved.</li>
             <li>
-              Gmail, only for members we invite to test it: the From, To, Cc and Date lines of your messages, and the lines that mark bulk mail. Never a subject, a snippet, the
-              text of an email or an attachment.
+              Gmail, only if you add it (read-only): the From, To, Cc and Date lines of your messages, and the lines and Gmail labels that mark bulk mail, for the past 24
+              months. Never a subject, a snippet, the text of an email or an attachment.
             </li>
           </ul>
           {send && (
@@ -263,7 +263,10 @@ export function PrivacyView({ support, send = false }: { support: string | null;
                   For a follow-up you schedule, Merlin checks the thread first: only the From line and the time of later messages, to hold it back if someone replied. Never a
                   subject, a snippet or the text of any email.
                 </li>
-                <li>Merlin keeps who each note went to, when, the company it was about and Gmail&apos;s message id. The note&apos;s text is deleted once it is sent or undone.</li>
+                <li>
+                  Merlin keeps who each note went to, when, the company it was about, its subject (so a follow-up can go in the same thread), Gmail&apos;s message id and
+                  thread id, and the note&apos;s Message-ID, for 90 days, then deletes them. The note&apos;s text is deleted once it is sent or undone.
+                </li>
                 <li>Stop sending from my Gmail, in Messages, removes the permission here and at Google. Disconnecting Google removes it too.</li>
               </ul>
             </>
@@ -273,6 +276,11 @@ export function PrivacyView({ support, send = false }: { support: string | null;
           <p className="cl-p">
             Google data is used only to show you your own warm paths, meetings and pipeline: who you know at companies on Merlin, how recently you were in touch, meetings that
             move your own pipeline, seats your calendar suggests you held (nothing is added unless you confirm it), and Crystal Ball ranked by the people you really know.
+          </p>
+          <p className="cl-p">
+            If you add Gmail, Merlin uses who each email was between and when for two things. Your pipeline: an email out to someone at a company moves that deal to Sent, a
+            reply from them moves it to Replied, and a first email to a company in your Crystal Ball opens a pipeline card for it. Your network: the companies you email and how
+            recently.
           </p>
           <h3 className="df-h3" id="invite-known">
             Inviting the fractionals you know
@@ -293,6 +301,10 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             Conclusions, not your calendar or address book. For each company on Merlin: counts and dates of meetings and contacts, and up to 8 people there with their name,
             email and title. A limited list of people you know well at companies not on Merlin. What you said about a company or a person, such as &quot;Not a
             relationship&quot;. And the Google access token, encrypted.
+          </p>
+          <p className="cl-p">
+            From Gmail: for each company, when you last emailed someone there and when they last wrote to you, with counts, and up to 8 people there with the name and address
+            on the email. Merlin keeps no message, subject or header it reads beyond these.
           </p>
           <h3 className="df-h3">What Merlin never does with it</h3>
           <ul className="df-bullets">
@@ -404,7 +416,10 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             and revokes Merlin&apos;s access at Google. If you remove Merlin&apos;s access in your Google Account, Merlin deletes it 30 days after it finds the access
             removed, unless you reconnect.
           </li>
-          <li>Gmail, for test members: Drop Gmail deletes what it found, on Your pipeline too. If Gmail&apos;s access ends and you don&apos;t reconnect it within 30 days, Merlin deletes what it found.</li>
+          <li>
+            Gmail: Drop Gmail deletes what Merlin found in your Gmail, on Your pipeline too. If Gmail&apos;s access ends and you don&apos;t reconnect it within 30 days, Merlin
+            deletes what it found.
+          </li>
           <li>What your assistant saved: Delete on Your network removes it.</li>
           <li>Your connections file: Delete removes the file and everything worked out from it. Uploading a new file replaces the old one.</li>
           <li>Your name on a seat, or as a company&apos;s leader, and an email read from your own website: <a href="/remove">Remove my name</a> takes them off at once, and they stay off.</li>
@@ -424,7 +439,10 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             you added to companies stay, with your name taken off. Payment records Stripe and Revenue Nomad must keep for the law stay. You can also ask Revenue Nomad:{" "}
             <ContactLine support={support} subject="Close my Merlin account" />
           </li>
-          <li>Backups: copies of Merlin&apos;s data in backup storage are kept and not deleted, so deleted data can remain in them. When an account is deleted, the files it uploaded are removed from backup storage too. Daily copies on Merlin&apos;s own server are kept for 14 days.</li>
+          <li>
+            Backups: Merlin keeps daily copies on its own server for 14 days and off-site copies for 30 days, then deletes them. Data you deleted, including what came from
+            Google, is gone from every copy within 30 days.
+          </li>
         </ul>
       ),
     },
