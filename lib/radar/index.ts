@@ -663,7 +663,14 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const leftOut = (co: string) => outsOn && isOut(outs[co], newest.get(co) ?? null);
   const score = new Map<string, number>();
   for (const x of shown.rows) score.set(x.c, Math.max(score.get(x.c) ?? 0, x.s ?? 0));
-  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => (x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h }) => ({
+  // An open role reads the day its board last listed it, never today (audit b8:
+  // "Open as of today" for a role last checked 30 days ago). With no board on file: the day its row was last listed.
+  const roleChecked = new Map<string, string>();
+  for (const t of c.tracks.values()) if (!t.closedAt) roleChecked.set(T.pubId(t.engagementId), t.lastSeen.slice(0, 10));
+  const chkOf = (x: RadarSentRow) => (x.kind === "role" ? roleChecked.get(/(?:^|:)role:([^:]+)$/.exec(x.k)?.[1] ?? "") : undefined);
+  /** The day a company's rows were last listed: a role with no board on file was last seen open then. */
+  const listedOn = (co: string) => shown.dayOf?.get(co) ?? null;
+  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => ((y) => ((k) => (k ? { ...y, chk: k } : y))(chkOf(x)))(x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h }) => ({
     id,
     ...(shown.dayOf ? { day: shown.dayOf.get(co) } : {}),
     kinds,
@@ -672,7 +679,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
     ...(band ? { band } : {}),
     // Trial and Pro see each company named here, free (the table still keeps it locked and theirs to unlock).
     ...proName(co),
-    ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g.kind === "role" ? { ...g, checked: today } : g)), ...(h ? { h } : {}) } : {}),
+    ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g.kind === "role" && !g.checked && listedOn(co) ? { ...g, checked: listedOn(co)! } : g)), ...(h ? { h } : {}) } : {}),
     co,
   }));
   // A range reads most likely first. Inside a strength, by age (types.ts rankAge): a signal new this week first (it happened,

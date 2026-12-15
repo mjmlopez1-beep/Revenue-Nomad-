@@ -147,6 +147,11 @@ export interface EngagementRec {
    */
   pending?: true;
   /**
+   * A seat a member added at a company new to Merlin that nobody has confirmed yet (State.pendingSeats), whoever views
+   * it: the page labels it "Unconfirmed", never "Current", and leaves it out of the counts it shows (audit b9).
+   */
+  unconfirmed?: true;
+  /**
    * The seat's title reads below Lead: a Manager or Staff title ("Fractional Finance Manager",
    * "Fractional Content Engineer", isBelowLead in lib/seniority.ts). The server reads the stored
    * title, whether or not the viewer can see it, and sends only this flag, never the title.
@@ -272,6 +277,11 @@ export interface CompanyRec {
    * page read, and an open role seen on its board. The record says "Checked 3 days ago". Left out when none is on file.
    */
   checkedAt?: string;
+  /**
+   * A company a member added to Merlin that nobody has confirmed yet (a seat there waits in State.pendingSeats): the page
+   * says "Unconfirmed", never "Checked today" (audit b9).
+   */
+  unconfirmed?: true;
   /** The viewer added something here. */
   mine: boolean;
   /**

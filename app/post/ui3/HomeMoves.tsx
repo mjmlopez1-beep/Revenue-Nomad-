@@ -57,8 +57,13 @@ export interface HomeMove {
   i: CoInfo;
 }
 
-export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude, talkN = 0 }: {
+/** Home's best move when today's moves failed to load (audit b5): an error, never "No company fits". */
+export const MOVES_FAILED = "Your moves didn't load.";
+
+export function FirstMove({ lead, loading, failed = null, first, done, onWire, wire, onClaude, talkN = 0 }: {
   lead: HomeMove | null;
+  /** Today's moves failed to load: Try again (this function) instead of the empty card. */
+  failed?: (() => void) | null;
   /** Home's "companies to talk to" (Companies' opportunities, useTargets): with some, the empty move never says none fits. */
   talkN?: number;
   /** The day's numbers aren't here yet. */
@@ -95,6 +100,21 @@ export function FirstMove({ lead, loading, first, done, onWire, wire, onClaude, 
       <section className="m-panel m-tabbed h-first" aria-busy="true" aria-label="Your first move">
         <p className="m-eyebrow tab forest">{first ? "Your first move" : "Your best move today"}</p>
         <p className="m-sub">Finding the company that fits you best today.</p>
+      </section>
+    );
+
+  if (!lead && failed)
+    return (
+      <section className="m-panel m-tabbed h-first empty" aria-labelledby="h-first" data-moves-failed>
+        <p className="m-eyebrow tab">{first ? "Your first move" : "Your best move today"}</p>
+        <h2 className="m-h3" id="h-first" role="alert">
+          {MOVES_FAILED}
+        </h2>
+        <div className="nm-acts">
+          <button type="button" className="m-btn m-btn-primary" onClick={failed}>
+            Try again
+          </button>
+        </div>
       </section>
     );
 

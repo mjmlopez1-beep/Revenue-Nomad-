@@ -24,7 +24,7 @@ import type { FractionalRec, FractionalsView, Me, SavedViewRec, UnlockQuote } fr
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import type { AskPlan, AskVocab } from "@/lib/ask";
 import { AskBar } from "../AskBar";
-import { planKind } from "../display";
+import { findOpenWords, planKind } from "../display";
 import { useLayer, useUi, type AppPage, type Ui } from "../ui";
 import { IconLock, TileLogo, useToast, type Action, type ToastFn } from "../../ui/shared";
 import { findCompany, type Found } from "../../ui/find";
@@ -224,10 +224,7 @@ export function Find(p: FindProps) {
 
       {p.first && p.stripOn && (
         <div role="note" className="fd-strip">
-          <span>
-            Searching is free.
-            {me.proOpens ? ` Opening a company is free on your plan, up to ${me.proOpens.of} a day.` : ` Opening a company is ${COMPANY_PRICE} credits.`}
-          </span>
+          <span>{findOpenWords(me)}</span>
           <button type="button" aria-label="Dismiss" className="fd-x" onClick={p.onStripOff}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden>
               <path d="M6 6l12 12M18 6L6 18" />

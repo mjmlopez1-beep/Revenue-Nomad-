@@ -768,9 +768,9 @@ export function TrialBanner({ plan }: { plan?: PlanView }) {
  */
 /**
  * The trial card's one line on what Pro keeps, true to the plan rules (lib/billing/compare.ts PLAN_ROWS): on Pro every
- * company opens with no credits and no daily cap; on Free each one in these lists costs COMPANY_PRICE credits to open.
+ * company opens with no credits and no daily cap. The trial itself is capped (TRIAL_OPENS_DAILY), so the line never says "unlimited" (audit c6).
  */
-export const TRIAL_KEEP_LINE = `Upgrade to Pro to keep unlimited access to Companies and Warm Paths: every company there open, no credits, no daily cap. On Free, each company costs ${COMPANY_PRICE} credits to open.`;
+export const TRIAL_KEEP_LINE = "Choose Pro and every company stays open, with no daily cap.";
 
 export function TrialSummaryCard({ plan }: { plan?: PlanView }) {
   const on = !!plan && plan.name === "trial" && !!plan.summary && !plan.notLooking;

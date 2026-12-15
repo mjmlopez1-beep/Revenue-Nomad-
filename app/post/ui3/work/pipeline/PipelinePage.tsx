@@ -43,6 +43,7 @@ import { TerraceSteps } from "../../terrace";
 import "../../../workbench/workbench.css";
 import "../../../pipeline/board.css";
 import "./pipeline.css";
+import { SendRetry } from "../../../send/SendRetry";
 
 const WonSheet = dynamic(() => import("../../../WonSheet").then((m) => m.WonSheet), { ssr: false });
 
@@ -242,6 +243,7 @@ export function Ui3Pipeline() {
           )}
         </div>
         {way && <div className="pl3-way">{way}</div>}
+        <SendRetry company={r.company} className="pl3-way" />
         <div className="pl-cfoot" onClick={(e) => e.stopPropagation()}>
           {lock ? (
             <button type="button" className="m-btn m-btn-sm m-btn-secondary pl3-open" onClick={() => void openLocked(r)}>

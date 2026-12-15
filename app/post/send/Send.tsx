@@ -432,6 +432,14 @@ export function SendHost() {
     if (m[2]) setBack({ id: m[2], outcome: m[1] });
     loadSend(true);
   }, [toast]);
+  // A note Gmail was busy for (from before this page load too): watched until it sends or fails, with its toast (audit b7).
+  const retryIds = (s.view?.items ?? []).filter((x) => x.retrying).map((x) => `${x.id}|${x.sendAt ?? ""}`).join(",");
+  useEffect(() => {
+    for (const k of retryIds ? retryIds.split(",") : []) {
+      const [id, at] = k.split("|");
+      watchSent(id, at || null);
+    }
+  }, [retryIds]);
   const it = back ? s.view?.items.find((x) => x.id === back.id) ?? null : null;
   useEffect(() => {
     if (it && (it.status === "queued" || it.status === "sending")) watchSent(it.id, it.sendAt);
@@ -455,6 +463,7 @@ const ago = (iso: string | null) => {
   const today = new Date().toDateString() === d.toDateString();
   return today ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
 };
+const statusWords = (x: SendItemView) => (x.retrying ? WORDS.retrying : STATUS_WORDS[x.status]);
 const STATUS_WORDS: Partial<Record<SendItemView["status"], string>> = {
   draft: "Waiting for your approval",
   grant: "Waiting for Google's permission",
@@ -488,7 +497,7 @@ export function Outbox() {
           {x.companyName ? <span className="sd-row-co"> · {x.companyName}</span> : null}
         </span>
         <span className="sd-row-s">
-          <span className={`sd-tag sd-tag-${x.status}`}>{STATUS_WORDS[x.status]}</span>
+          <span className={`sd-tag sd-tag-${x.status}`}>{statusWords(x)}</span>
           {x.status === "scheduled" && x.sendAt ? ` ${whenWords(x.sendAt)} if no reply` : x.status === "sent" ? ` ${ago(x.sentAt)}` : x.byAgent && x.status === "draft" ? " Drafted by an agent" : ""}
           {x.threaded ? " · Same thread" : ""}
         </span>

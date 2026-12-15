@@ -349,7 +349,12 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                       )}
                     </span>
                   ))}
-              {checkedWords(i.c.checkedAt) ? (
+              {i.c.unconfirmed ? (
+                <span className="cv-checked" data-checked data-unconfirmed>
+                  {" · "}
+                  Unconfirmed
+                </span>
+              ) : checkedWords(i.c.checkedAt) ? (
                 <span className="cv-checked" data-checked>
                   {" · "}
                   {checkedWords(i.c.checkedAt)}

@@ -12,7 +12,8 @@
  * longer pause on a whole name or a website. Pages and actions ("settings", "invite") list above
  * companies. Whenever no company the member can see has exactly the name or website typed, "Add it
  * to Merlin" is offered at once (owner, Dec 12, 2026): first and big when nothing matches, after the
- * matches when some do. A refused lookup says why.
+ * matches when some do. A refused lookup says why. When the companies to search failed to load (`down`), the list says
+ * "Search didn't load." with Try again and never offers Add, so an error never reads as "not on Merlin" (audit b4).
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
@@ -32,6 +33,11 @@ export const SEARCH_MAX = 200;
 const PER_GROUP = { companies: 5, people: 4, seats: 4 } as const;
 const PLACEHOLDER = "Search companies, seats and people";
 
+/** The companies to search failed to load (audit b4): said instead of "not found", with Try again. */
+export const SEARCH_DOWN = "Search didn't load.";
+/** The companies to search are still on their way: no "Add" until they land. */
+export const SEARCH_WAITS = "Search is still loading.";
+
 /** What the parent's exact lookup came to for this text (app/ui/find.ts Found). */
 export type Lookup = { none?: boolean; error?: string; retry?: boolean };
 
@@ -42,7 +48,8 @@ type Item =
   | { kind: "seat"; r: Row }
   | { kind: "all" }
   | { kind: "add" }
-  | { kind: "retry" };
+  | { kind: "retry" }
+  | { kind: "reload" };
 
 export function GlobalSearch({
   value,
@@ -65,6 +72,8 @@ export function GlobalSearch({
   autoFocus,
   after,
   onEscapeEmpty,
+  down = null,
+  waiting = false,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -99,6 +108,10 @@ export function GlobalSearch({
   after?: ReactNode;
   /** Escape in an empty box with the list closed (a phone closes its search). */
   onEscapeEmpty?: () => void;
+  /** The companies to search failed to load: Try again loads them again. No Add while it is set. */
+  down?: (() => void) | null;
+  /** The companies to search are still loading: no Add yet. */
+  waiting?: boolean;
 }) {
   const ownRef = useRef<HTMLInputElement>(null);
   const ref = inputRef ?? ownRef;
@@ -128,7 +141,8 @@ export function GlobalSearch({
   // No company the member can see has exactly this name or website: "Add it to Merlin" is offered at once (owner,
   // Dec 12, 2026), first when nothing else matches. Merlin is made by its members, so a company new here is one tap.
   const exact = useMemo(() => (ready ? !!exactCompany([...found, ...infos], text) : false), [ready, found, infos, text]);
-  const target = ready && !noCompany && !exact ? addTarget(text) : null;
+  // Never "Add" while the companies to search failed to load or are still loading: an error is not "not on Merlin" (audit b4).
+  const target = ready && !noCompany && !exact && !down && !waiting ? addTarget(text) : null;
   /** The groups in the order of their best match (matchTier): a person's full name lists the person first. Ties keep Companies, People, Seats. */
   const order = useMemo(() => {
     if (!groups) return ["companies", "people", "seats"] as const;
@@ -155,11 +169,12 @@ export function GlobalSearch({
     // Nothing matches: Add comes first and big. Matches but none exact: they stay first, Add after them.
     const out: Item[] = [...(target && !records.length ? [{ kind: "add" as const }] : []), ...pageHits.map((p) => ({ kind: "page" as const, p })), ...records];
     if (target && records.length) out.push({ kind: "add" });
-    if (!records.length && !finding && lookup?.retry) out.push({ kind: "retry" });
+    if (!records.length && !finding && lookup?.retry && !down) out.push({ kind: "retry" });
     if (records.length) out.push({ kind: "all" });
+    if (down) out.push({ kind: "reload" });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, order, pageHits, target?.company, finding, lookup?.retry, extra.map((i) => i.c.id).join(",")]);
+  }, [groups, order, pageHits, target?.company, finding, lookup?.retry, !!down, extra.map((i) => i.c.id).join(",")]);
   const total = groups ? groups.companies.length + extra.length + groups.people.length + groups.seats.length : 0;
   const typed = value.trim().length;
   const open = focused && !closed && typed >= 1;
@@ -175,6 +190,8 @@ export function GlobalSearch({
       ? "Type 2 or more letters."
       : finding
         ? `Looking for a company named ${text}.`
+        : down
+          ? `${SEARCH_DOWN} Try again.`
         : total || pageHits.length
           ? `${total} ${total === 1 ? "match" : "matches"}${pageHits.length ? `, and ${pageHits.length} ${pageHits.length === 1 ? "page" : "pages"}` : ""}.`
           : lookup?.error
@@ -186,6 +203,10 @@ export function GlobalSearch({
   const pick = (it: Item) => {
     if (it.kind === "retry") {
       onLookup?.();
+      return;
+    }
+    if (it.kind === "reload") {
+      down?.();
       return;
     }
     setClosed(true);
@@ -238,7 +259,7 @@ export function GlobalSearch({
         id={optId(k)}
         role="option"
         aria-selected={active === k}
-        data-stay={it.kind === "retry" ? "" : undefined}
+        data-stay={it.kind === "retry" || it.kind === "reload" ? "" : undefined}
         className={`gs-opt${active === k ? " on" : ""}${cls ? ` ${cls}` : ""}`}
         onMouseDown={(e) => e.preventDefault()}
         onMouseEnter={() => setActive(k)}
@@ -295,14 +316,16 @@ export function GlobalSearch({
   const titleOf = { companies: "Companies", people: "People", seats: "Seats" } as const;
   const pgs = items.filter((i) => i.kind === "page");
   const lead = items[0]?.kind === "add" ? items[0] : null;
-  const foot = items.filter((i) => i !== lead && (i.kind === "all" || i.kind === "add" || i.kind === "retry"));
+  const foot = items.filter((i) => i !== lead && (i.kind === "all" || i.kind === "add" || i.kind === "retry" || i.kind === "reload"));
   const short = (t: string) => (t.length > 40 ? `${t.slice(0, 40)}…` : t);
   const records = listOf.companies.length + listOf.people.length + listOf.seats.length;
   /** The line when no company, person or seat matches: nothing more than Add says, unless the text is no company at all. */
   const noneLine = (): ReactNode => {
+    if (down) return null;
     if (finding) return <p>Looking for a company named &ldquo;{short(text)}&rdquo;&hellip;</p>;
     if (lookup?.error) return <p role="alert">{lookup.error}</p>;
     if (target) return null;
+    if (waiting) return <p>{SEARCH_WAITS}</p>;
     return <p>{FIND_HINT}</p>;
   };
   /** "Add Workforce Software to Merlin": big, with a plus, and the website when the text gave one. */
@@ -368,6 +391,11 @@ export function GlobalSearch({
               </li>
             ) : (
               <>
+                {down && (
+                  <li role="presentation" className="gs-none" data-search-down>
+                    <p role="alert">{SEARCH_DOWN}</p>
+                  </li>
+                )}
                 {lead && option(lead, addBody(true), "gs-lead")}
                 {group("Pages", pgs)}
                 {order.map((k) => group(titleOf[k], listOf[k]))}
@@ -381,7 +409,7 @@ export function GlobalSearch({
                     it,
                     it.kind === "add" ? (
                       addBody(false)
-                    ) : it.kind === "retry" ? (
+                    ) : it.kind === "retry" || it.kind === "reload" ? (
                       <span className="gs-act">Try again</span>
                     ) : (
                       <span className="gs-act">

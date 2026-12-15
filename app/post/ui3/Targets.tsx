@@ -53,6 +53,7 @@ const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookali
 
 import { countedFn, hiringLine } from "@/lib/countRules";
 import { idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
+import { SendRetry } from "../send/SendRetry";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
   // The same fit as the page's headline count ("54 companies match most of your ideal client"): one definition
@@ -614,6 +615,8 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           </span>
         </span>
       )}
+      {/* Gmail was busy with a note here: Merlin tries again, and the row says so (audit b7). */}
+      <SendRetry company={i.c.id} />
       </div>
       <div className="m-chips m-ph-hide tg-exp" role="cell">
         {fns.length ? (

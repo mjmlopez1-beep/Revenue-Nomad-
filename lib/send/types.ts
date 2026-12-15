@@ -105,6 +105,8 @@ export interface SendItemView {
   byAgent: boolean;
   /** Why it was held, failed or not sent, in plain words. */
   note: string | null;
+  /** Gmail was busy and Merlin tries again in a minute (sendDue): the person's row and pipeline card say "Sending… retrying" (audit b7). */
+  retrying?: true;
 }
 
 export interface SendView {
@@ -144,6 +146,10 @@ export const WORDS = {
   replied: (first: string) => `${first} replied, so Merlin didn't send your follow-up.`,
   agentOnly: "Merlin sends only after you approve it here. An agent can queue a note for you, never send one.",
   expired: "This note waited too long for your tap, so it expired. Nothing was sent.",
+  /** Gmail was busy: on the person's row, the pipeline card and a toast, until it sends or fails (audit b7). */
+  retrying: "Sending… retrying",
+  /** The page stopped watching a note still going out: never a silent close. */
+  stillGoing: "Your note is still going out. Messages shows where it stands.",
 } as const;
 
 export const firstOf = (name: string | null | undefined, email?: string | null) => {
