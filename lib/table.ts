@@ -186,7 +186,7 @@ import type { StoredDocument } from "./documents/types";
 // inside the same change that sends, signs or declines. Registered once, when the server loads this module.
 import { proposalToPipeline, setPipelineHook } from "./proposals/pipelineHook";
 import { proposals2On } from "./proposals/flag";
-import { closeHiddenFor, soonOf } from "./soon";
+import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, soonOf, type SoonKey } from "./soon";
 import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
@@ -855,6 +855,8 @@ export interface State extends MessagingState {
   schedule?: ScheduleState;
   /** Proposals (lib/proposals): each member's own, with their sends and audit trails. Private to them: never in another member's view, the shared table, the export or an admin's panel. */
   proposals?: StoredProposal[];
+  /** Request beta access (lib/soon.ts, the Coming soon pages): by member id, the products they asked for, each with when (ISO), kept once. */
+  betaWaitlist?: Record<string, Partial<Record<SoonKey, string>>>;
   /** Documents to sign (lib/documents): each member's own uploads, their fields, signers and audit trails. The PDFs are files on the volume, never here. Private like proposals. */
   documents?: StoredDocument[];
   /** Each member's saved signature (lib/proposals/memberSig.ts), by member id: typed words, or a drawn one's fingerprint (the PNG is a file on the volume). Private like proposals. */
@@ -7419,7 +7421,7 @@ async function fullView(
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
-      ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length } } } : {}))(soonOf(me.email)),
+      ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
       ...(closeHiddenFor(me.email) ? { closeHidden: true as const } : {}),
       // Their plan, only while billing is live (lib/billing). Without it nothing is gated.
@@ -7521,6 +7523,23 @@ const adminKept = new WeakMap<State, { seed: Seed; at: number; p: Promise<{ ms: 
 let adminCounts = 0;
 /** For the checks: how many times the Pilot metrics were counted from a state. */
 export const adminBlockStats = () => ({ counts: adminCounts });
+/** The products whose beta this member asked for, in SOON_KEYS order. */
+const betaListOf = (s: State, memberId: string): SoonKey[] => SOON_KEYS.filter((k) => !!s.betaWaitlist?.[memberId]?.[k]);
+/** Members on each product's beta waitlist (admin Pilot metrics), counts only. */
+export const betaCounts = (s: Pick<State, "betaWaitlist">): Record<SoonKey, number> =>
+  Object.fromEntries(SOON_KEYS.map((k) => [k, Object.values(s.betaWaitlist ?? {}).filter((x) => !!x?.[k]).length])) as Record<SoonKey, number>;
+/** Who asked for each product's beta, newest first (admin only, never in a member's view): name, email and when. */
+export const betaRequesters = (s: Pick<State, "betaWaitlist">, memberOf: (id: string) => { name?: string; email?: string } | undefined): Record<SoonKey, { name: string; email: string; at: string }[]> =>
+  Object.fromEntries(
+    SOON_KEYS.map((k) => [
+      k,
+      Object.entries(s.betaWaitlist ?? {})
+        .filter(([, x]) => !!x?.[k])
+        .map(([id, x]) => ({ name: memberOf(id)?.name ?? "A member who left", email: memberOf(id)?.email ?? "", at: x[k]! }))
+        .sort((a, b) => b.at.localeCompare(a.at)),
+    ]),
+  ) as Record<SoonKey, { name: string; email: string; at: string }[]>;
+
 async function adminBlock(
   seed: Seed, s: State, g: Graph, idx: MemberIndex, tracks: Tracks, nowMs: number, scan: ScanSummary, entityOf: (id: string) => Entity,
   storage: AdminBlock["storage"] | null, visits: Record<string, number> | null, pause: (() => Promise<void> | void) | null,
@@ -7558,6 +7577,9 @@ async function adminBlock(
     ...(stats.about ? { about: { ...stats.about, running: aboutProgress.running, run: aboutProgress.run ?? s.about?.lastRun ?? null } } : {}),
     ...(stats.leaders ? { leaders: { ...stats.leaders, running: leadersProgress.running, run: leadersProgress.run ?? s.leadersRun ?? null } } : {}),
     funding: fundingAdminStats(s.funding, nowMs, fundingProgress.backfill),
+    // Request beta access on the Coming soon pages: counts per product, live.
+    beta: betaCounts(s),
+    betaWho: betaRequesters(s, (id) => idx.byId.get(id)),
     health: { ...stats.health, usage: { ...usageStats(nowMs), ...trialOpenStats(ms, nowMs) } },
     messages,
     integrations,
@@ -11110,6 +11132,13 @@ export async function perform(
           }
           return { message: "Saved." };
         }
+        case "betaRequest": {
+          // Request beta access on a Coming soon page (lib/soon.ts): kept once per product, with when. Tapping again changes nothing.
+          if (!isSoonKey(a.product)) throw new ActionError(UNKNOWN_ACTION);
+          const mine = ((s.betaWaitlist ??= {})[me.id] ??= {});
+          mine[a.product] ??= now;
+          return { message: SOON_ON_LIST };
+        }
         case "noticeSeen": { // [ux ws1] Today's one-time trial-ended card, closed: kept with the plan's notices.
           const rec = s.billing?.members?.[me.id];
           if (rec && a.kind === "trialEnded") (rec.notices ??= {}).trialEndedSeen = now; // [ux ws1]
@@ -11672,6 +11701,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.voice);
   // Their notes on companies (lib/companyNotes.ts), and their drafted notes to people (lib/personDrafts.ts).
   del(s.companyNotes);
+  // Their beta requests (Request beta access on a Coming soon page).
+  del(s.betaWaitlist);
   del(s.personDrafts);
   del(s.myTemplates);
   del(s.aiDrafts);

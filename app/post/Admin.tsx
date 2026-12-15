@@ -9,6 +9,7 @@
  * Two lists let an admin act: who added the most this week (with "Remove everything this
  * member added", behind a confirm), and the open roles members said they took.
  */
+import { SOON_KEYS, SOON_PAGE } from "@/lib/soon";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AdminStats, View } from "@/lib/tableTypes";
 import { IconChevron, Num } from "../ui/shared";
@@ -1047,6 +1048,25 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
             ]}
           />
         </Card>
+        {/* Request beta access on the Coming soon pages (lib/soon.ts): members on each product's waitlist, counts only. */}
+        {a.beta && (
+          <Card title="Beta waitlist">
+            <Rows items={SOON_KEYS.map((k) => [SOON_PAGE[k].name, n0(a.beta?.[k] ?? 0)] as [string, ReactNode])} />
+            {SOON_KEYS.filter((k) => (a.betaWho?.[k]?.length ?? 0) > 0).map((k) => (
+              <details key={k} className="tp-pm-who" data-beta-who={k}>
+                <summary>Who asked for {SOON_PAGE[k].name}</summary>
+                <ul>
+                  {a.betaWho![k].map((w) => (
+                    <li key={`${w.email}-${w.at}`}>
+                      <b>{w.name}</b> {w.email ? <span className="muted">{w.email}</span> : null} <span className="muted">{w.at.slice(0, 10)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+            <p className="tp-small muted tp-pm-foot">Members who tapped Request beta access on a Coming soon page.</p>
+          </Card>
+        )}
         <Card title="Credit balances">
           <Rows
             items={[

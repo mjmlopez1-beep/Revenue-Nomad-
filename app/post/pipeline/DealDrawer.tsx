@@ -22,7 +22,7 @@ import { AskReply, FixMenu, LogList, NoteBox } from "../PipelineParts";
 import { PassButton } from "../PeerSheets";
 import { openWay, useWayIn } from "../network/useWays";
 import type { Example } from "../examples";
-import { money, nextOf, proposalsSoon, shownMonthly, wayLine, wayOf, type ExampleCard, type RouteHint } from "./model";
+import { money, nextOf, paperSoon, proposalsSoon, shownMonthly, wayLine, wayOf, type ExampleCard, type RouteHint } from "./model";
 import { benchHint } from "./AddDeal";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -80,6 +80,8 @@ export function DealDrawer({
   // The deal's proposal opens in the editor, its contract on Contracts (both at that one), else Proposals to start one.
   // Proposals "Coming soon" (lib/soon.ts): with nothing yet, the deal's paper is a contract, sent from Contracts.
   const soon = proposalsSoon();
+  // Proposals and Contracts both coming soon (owner, 2026-12-15): with nothing yet, nothing leads to either.
+  const noPaper = paperSoon() && !r.paper;
   const openPaper = () => (r.paper?.kind === "contract" ? openContract(c, r.paper.id) : r.paper ? openItem(c, { pr: r.paper.id }) : soon ? openContract(c) : proposalFor(c, r.company));
   // The next move's own button: write the note (the record drafts it), draft a follow-up, sign, the terms.
   const act =
@@ -91,7 +93,7 @@ export function DealDrawer({
           ? { t: r.seat ? "See the terms" : "Add the terms and your seat", go: onWin, volt: !r.seat }
           : r.paper?.tone === "you"
             ? { t: r.paper.kind === "contract" ? "Sign the contract" : "Countersign it", go: openPaper }
-            : (r.stage === "meeting" || (soon && r.stage === "proposal")) && !r.paper
+            : (r.stage === "meeting" || (soon && r.stage === "proposal")) && !r.paper && !noPaper
               ? { t: soon ? "Send your contract" : "Start a proposal", go: openPaper }
               : followable
                 ? { t: "Draft a follow-up", go: () => setDrafting(true) }
@@ -177,6 +179,7 @@ export function DealDrawer({
 
         <ValueBox r={r} i={i} />
 
+        {noPaper ? null : (
         <section className="pl2-sec" aria-label="Proposal and contract">
           <h3>Proposal and contract</h3>
           {r.paper ? (
@@ -201,6 +204,7 @@ export function DealDrawer({
             {r.paper ? `Open the ${r.paper.kind}` : soon ? "Send your contract" : "Start a proposal"}
           </button>
         </section>
+        )}
 
         <section className="pl2-sec" aria-label="Your warm path">
           <h3>Your warm path</h3>

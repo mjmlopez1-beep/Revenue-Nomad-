@@ -24,7 +24,7 @@ import { ALERT_EVERY, ALERT_TRIGGERS, LIST_KINDS } from "./alerts";
 import * as T from "./tools";
 import { registerProposalTools } from "./proposals";
 import { registerEvidenceTools } from "./evidence";
-import { closeHiddenOn, soonFor, soonList } from "../soon";
+import { closeHiddenOn, soonFor, soonList, soonToolRefusal, type SoonKey } from "../soon";
 import { registerPeerTools } from "./peers";
 import { registerWayTools } from "./ways";
 import { registerGranolaTools } from "./granola";
@@ -57,6 +57,10 @@ const company = z.string().describe("The company's id (from search_companies or 
 /** The connector's Proposals line: the builder while it is open, else that it is coming soon and only the member's own contract goes out (lib/soon.ts). */
 const PROPOSALS_OPEN = `- Proposals: when the member asks for a proposal from a call ("use my XYZ template and draft a proposal for Acme from my call with Dana"), read the call from their meeting notes or transcript tool (Granola, Google Drive) or what they paste, call get_proposal_kit once (the template, theirs or Merlin's, with its guidance, the patterns that win, the rate band, the company's facts, their voice), write the whole proposal in the buyer's own words with one price and day 30/60/90 decisions, and save it with create_or_update_proposal (paraphrase, never paste the transcript). When the member wants the client to choose, pass pricing there instead of one price: up to 3 named, priced options and up to 6 add-ons; the client picks one on the proposal's page, sees the total and signs that choice. Check get_proposal's checklist and risk flags with them, and send it only through send_proposal_for_signature after they say yes. The signing link works for 30 days unless the member asks for another length (link_days: 14, 30, 60 or 90, or 0 for no end date), and my_signature says how the member signs: now with their saved signature, after the client (they countersign on Merlin, and only then is it finished and the pipeline at Won), or none. After it goes out Merlin tells the member when it is opened and signed, and reminds the signer on day 2, day 7 and before the link closes unless the member turned those off on Merlin. When list_granola_calls is among your tools the member connected their Granola on Merlin: list their recent calls with the company or the person, ask which call, and pass its granola_note_id to draft_proposal_from_call, which reads that one transcript for the draft and keeps none of it. With the call's transcript in hand (from Granola or anywhere), draft_proposal_from_call saves a first draft from it in one step, with the blanks the call didn't settle and where each part came from. To change a proposal the way the member says it, use change_proposal: show them the changed sections and the numbers check, and pass apply: true only after they say yes (it saves a new version and keeps the one before). A contract the member uploaded in Merlin, its fields placed, goes out only through send_document_for_signature, which asks first like the proposal's send. Sending for signature, drafting with Merlin and every template are on ${closeHiddenOn() ? "Pro and the trial; on Free" : "Ultra and the trial; on Free and Pro"} a proposal is built and previewed only.`;
 const PROPOSALS_SOON = "- Proposals are coming soon on Merlin: don't draft or save one there. A contract the member uploaded in Merlin, its fields placed, goes out only through send_document_for_signature, which asks first.";
+/** Proposals and Contracts both coming soon (owner, 2026-12-15): their tools answer "Coming soon" and nothing is drafted, saved or sent. */
+const BOTH_SOON = "- Proposals and Contracts are coming soon on Merlin: don't draft, save or send a proposal or a contract there. Their tools answer Coming soon. The member can request beta access on each one's page in Merlin.";
+/** Contracts coming soon while Proposals is open. */
+const CONTRACTS_SOON = " Contracts is coming soon on Merlin: send_document_for_signature answers Coming soon.";
 const instructionsText = (PROPOSALS: string) => `When to use Merlin
 Use Merlin whenever the member asks about finding fractional work: which companies hire fractionals and for which seat, who held a seat and what it paid, open fractional roles, who decides at a company and how to reach them, what to charge, prepping a call, drafting outreach or a proposal, their pipeline, or what changed this week. Start with the bundled jobs: find_clients, prep_meeting, draft_outreach and weekly_changes; todays_moves for "what should I do today". A good first question, one only Merlin can answer: "Which companies are hiring a fractional in my function right now, and what is my best way in at each?" (find_clients).
 
@@ -91,10 +95,11 @@ ${PROPOSALS}
 - Peers: list_peers gives fellow fractionals to work with (members only; people from the member's own Google or LinkedIn are never named). pass_lead refers a company that isn't the member's fit to a peer: it asks first, like unlock, and refers only with confirm true after the member says yes. leads_passed_to_me gives the referrals for them and the ones they sent.
 - Never tell the member how big Merlin is: no count of all its companies, seats, fractionals, people, open roles or rates. A count comes only with a filter (a function, an industry, a search, a place) or for the member's own things (their pipeline, follows, seats, saved views). search_companies and list_open_roles carry total only when narrowed.
 - Always pass ids from earlier results back in follow-up calls. Say "a locked company" rather than guessing a name, and never guess one from its industry, size or place.`;
-/** The instructions for a member: Proposals' line as it is for them (coming soon, or the builder). */
-export const instructionsFor = (proposalsSoon: boolean) => instructionsText(proposalsSoon ? PROPOSALS_SOON : PROPOSALS_OPEN);
-/** As the server's switches have it for a member (RN_PROPOSALS, RN_SOON). */
-export const INSTRUCTIONS = instructionsFor(soonList().includes("proposals"));
+/** The instructions for a member: Proposals' line as it is for them (coming soon, or the builder), and Contracts'. */
+export const instructionsFor = (proposalsSoon: boolean, contractsSoon = false) =>
+  instructionsText(proposalsSoon ? (contractsSoon ? BOTH_SOON : PROPOSALS_SOON) : PROPOSALS_OPEN + (contractsSoon ? CONTRACTS_SOON : ""));
+/** As the server's switches have it for a member (RN_PROPOSALS, RN_CONTRACTS_OPEN, RN_SOON). */
+export const INSTRUCTIONS = instructionsFor(soonList().includes("proposals"), soonList().includes("contracts"));
 
 function text(out: unknown, isError = false): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(out) }], ...(isError ? { isError: true } : {}) };
@@ -126,10 +131,25 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>, opts: { anyPlan?:
   }
 }
 
-/** The server with only these tools registered through it (the rest are left out of tools/list, so they can't be called). */
-function onlyTools(server: McpServer, keep: string[]): McpServer {
-  const reg = server.registerTool.bind(server) as (name: string, ...rest: unknown[]) => unknown;
-  return new Proxy(server, { get: (t, k, r) => (k === "registerTool" ? (name: string, ...rest: unknown[]) => (keep.includes(name) ? reg(name, ...rest) : undefined) : Reflect.get(t, k, r)) });
+/** The proposal tools' feature: sending an uploaded document is Contracts, the rest are Proposals. */
+export const toolFeature = (name: string): SoonKey => (name === "send_document_for_signature" ? "contracts" : "proposals");
+/**
+ * The server with the tools of a "Coming soon" feature (lib/soon.ts) registered as Coming soon: each keeps its name and
+ * inputs, says Coming soon in its description, and answers every call with a plain refusal. Nothing runs, saves or sends.
+ */
+function soonTools(server: McpServer, ctx: T.Ctx, soon: (name: string) => SoonKey | null): McpServer {
+  const reg = server.registerTool.bind(server) as (name: string, config: Record<string, unknown>, cb: (...a: unknown[]) => unknown) => unknown;
+  return new Proxy(server, {
+    get: (t, k, r) =>
+      k === "registerTool"
+        ? (name: string, config: Record<string, unknown>, cb: (...a: unknown[]) => unknown) => {
+            const key = soon(name);
+            if (!key) return reg(name, config, cb);
+            const no = soonToolRefusal(key);
+            return reg(name, { ...config, description: no, annotations: { ...(config.annotations as object), readOnlyHint: true, destructiveHint: false } }, () => run(ctx, async () => Promise.reject(new T.ToolProblem(no)), { anyPlan: true }));
+          }
+        : Reflect.get(t, k, r),
+  });
 }
 
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
@@ -138,7 +158,7 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: fals
 const CHANGE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 
 export function makeServer(ctx: T.Ctx): McpServer {
-  const server = new McpServer({ name: "merlin", title: "Merlin", version: "1.0.0", websiteUrl: ctx.origin }, { instructions: sendWords(instructionsFor(soonFor("proposals", ctx.member.email))) });
+  const server = new McpServer({ name: "merlin", title: "Merlin", version: "1.0.0", websiteUrl: ctx.origin }, { instructions: sendWords(instructionsFor(soonFor("proposals", ctx.member.email), soonFor("contracts", ctx.member.email))) });
   // Agent access (lib/mcp/log.ts): every tool, here and in the files below, goes through agentCall: a tool the member
   // switched off refuses in plain words, unlock checks the daily spend limit, and each call leaves a row in the log
   // (the tool, when, credits, outcome and app; never the arguments or what came back).
@@ -576,7 +596,9 @@ export function makeServer(ctx: T.Ctx): McpServer {
 
   // The proposal builder (lib/mcp/proposals.ts): the member's own proposals, sent only after they say so.
   // Proposals "Coming soon" for this member (RN_SOON, lib/soon.ts): only sending their own document for signature (Contracts) is offered.
-  registerProposalTools(soonFor("proposals", ctx.member.email) ? onlyTools(server, ["send_document_for_signature"]) : server, ctx, run);
+  // Proposals or Contracts "Coming soon" for this member (lib/soon.ts; for everyone while its switch is off): its tools answer Coming soon.
+  const soonNow = (name: string): SoonKey | null => (soonFor(toolFeature(name), ctx.member.email) ? toolFeature(name) : null);
+  registerProposalTools(soonTools(server, ctx, soonNow), ctx, run);
   // Evidence Bank (lib/mcp/evidence.ts): the member's own cases, matched to a company, saved only after they say so. Close.
   // Evidence Bank "Coming soon" for this member: none of its tools is offered.
   if (!soonFor("evidence", ctx.member.email)) registerEvidenceTools(server, ctx, run);
@@ -602,6 +624,8 @@ export function makeServer(ctx: T.Ctx): McpServer {
 function routed(name: string, config: unknown): unknown {
   if (!config || typeof config !== "object") return config;
   const c = config as { description?: unknown };
+  // A tool held back as Coming soon (soonTools): its description is the refusal alone, never a "Use this when".
+  if (typeof c.description === "string" && c.description.startsWith("Coming soon: ")) return c;
   return { ...c, description: routedDescription(name, c.description) };
 }
 

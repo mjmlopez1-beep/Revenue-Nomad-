@@ -25,6 +25,8 @@ const SUPPORT = process.env.SUPPORT_EMAIL || "";
 // The Terms say the plans as the server shows them (lib/soon.ts, the same environment as the server's): Ultra on sale
 // (RN_ULTRA=on) or "Coming soon" with Pro the one paid plan, and Proposals open (RN_PROPOSALS=on) or "Coming soon".
 const ULTRA = !closeHiddenOn();
+// Contracts "Coming soon" unless RN_CONTRACTS_OPEN=on (lib/soon.ts, owner 2026-12-15): the plans then sell no contract or e-signature.
+const CONTRACTS = /^(1|on|true|yes)$/i.test((process.env.RN_CONTRACTS_OPEN ?? "").trim());
 const PROPS = !soonList().includes("proposals");
 let passes = 0;
 let failures = 0;
@@ -196,6 +198,7 @@ async function main() {
   );
   // Pro's cell is "You move it" while Ultra is on sale; while it is coming soon Pro has Ultra's cell (rowsShown).
   if (ULTRA) check("the Terms' plans say the pipeline row as compare.ts does: You move it, Moves to Won when they sign", tt.includes("Pipeline after a signature: You move it.") && tt.includes("Pipeline after a signature: Moves to Won when they sign.") && !/Moves itself when they sign|moving itself/.test(tt));
+  else if (!CONTRACTS) check("Contracts coming soon: the Terms' pipeline row after a signature says Coming soon, as compare.ts does", tt.includes("Pipeline after a signature: Coming soon.") && !/Moves to Won when they sign|moving itself/.test(tt));
   else check("Ultra coming soon: the Terms' Pro moves the pipeline to Won when they sign, as compare.ts does", tt.includes("Pipeline after a signature: Moves to Won when they sign.") && !tt.includes("Pipeline after a signature: You move it.") && !/Moves itself when they sign|moving itself/.test(tt));
   check(
     `the plans' numbers are the billing rules' own${ULTRA ? "" : ", with no Ultra price while it is coming soon"}`,
@@ -233,6 +236,8 @@ async function main() {
     );
   else if (ULTRA)
     check("Proposals coming soon: Pro can't send contracts for signature in the Terms; Ultra can, and no proposal is sold", proT.includes(`are not on ${TIER_NAME.pro}`) && /sending your contracts for signature/i.test(proT) && closeT.includes("Contracts and e-signature: Send your own contracts for e-signature, unlimited.") && closeT.includes("Proposals: Coming soon."), proT);
+  else if (!CONTRACTS)
+    check("Contracts coming soon: Pro's plan in the Terms sells no contract or e-signature, and nothing is said to be Ultra's alone", proT.includes("Contracts and e-signature: Coming soon.") && !/Send your own contracts for e-signature/.test(proT) && !proT.includes(`are not on ${TIER_NAME.pro}`) && !/On Ultra you (can|can also)/.test(tt), proT);
   else
     check(
       "Ultra coming soon: Pro sends your own contracts for e-signature in the Terms, nothing is said to be Ultra's alone, and the proposals' features Pro has name Pro",

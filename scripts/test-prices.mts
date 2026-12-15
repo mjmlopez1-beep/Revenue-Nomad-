@@ -296,6 +296,10 @@ async function main() {
     if (propsOpen) {
       check("Close it: send the proposal, get it signed", close.head.join("") === "Send the proposal, get it signed" && close.tone === "deep");
       check(`Close it names Pipeline, a proposal from your call, e-signature, opens, Evidence Bank and the plan (${plan})`, ["Pipeline", "proposal from your call", "e-signature", "when they open it", "Evidence Bank", plan].every((w) => close.body.includes(w)), close.body);
+    } else if (So0.soonList().includes("contracts")) {
+      // Contracts held back too (owner 2026-12-15): Close it is the pipeline, with nothing about proposals or contracts.
+      check("Proposals and Contracts coming soon: Close it is about the pipeline", /deal/i.test(close.head.join("")) && close.tone === "deep", close.head);
+      check("Close it names Pipeline and sells no proposal, contract or e-signature", close.body.includes("Pipeline") && !/proposal|contract|e-signature/i.test(close.body), close.body);
     } else {
       check("Proposals coming soon: Close it is send the contract, get it signed", close.head.join("") === "Send the contract, get it signed" && close.tone === "deep", close.head);
       check(`Close it names Pipeline, your own contract, e-signature, opens and the plan (${plan}), and says Proposals are coming soon`, ["Pipeline", "your own contract", "e-signature", "when they open it", plan, "Proposals drafted from your call", "coming soon"].every((w) => close.body.includes(w)) && !/Merlin drafts the proposal/.test(close.body), close.body);

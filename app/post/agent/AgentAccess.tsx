@@ -809,7 +809,7 @@ function AGENT_LAND(r: AgentLogRow) {
   const land = TOOL_LAND(r.t);
   const to = land ? LAND[land] ?? null : null;
   // A page that is "Coming soon" (lib/soon.ts) gets no link: nothing leads into it.
-  return to && (to.page === "proposals" || to.page === "evidence") && planShow().soon.includes(to.page) ? null : to;
+  return to && (to.page === "proposals" || to.page === "contracts" || to.page === "evidence") && planShow().soon.includes(to.page) ? null : to;
 }
 const TOOL_LAND = (key: string) => TOOL_BY_KEY.get(key)?.land ?? null;
 
@@ -913,7 +913,9 @@ function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: bo
     { tab: "add", q: "Set up alerts on fractional Sales roles at SaaS companies from $5M to $20M.", n: "Free. Alerts come by email or Slack.", link: { page: "alerts", label: "Open your alerts" } },
     { tab: "add", q: "Move [a company in my pipeline] to Replied and add a note: [what happened].", n: "Free." },
     { tab: "add", q: "Follow [a company] and tell me when it posts a fractional role.", n: "Free." },
-    ...(propSoon
+    ...(planShow().soon.includes("contracts") && planShow().soon.includes("proposals")
+      ? []
+      : propSoon
       ? [{ tab: "close" as const, q: "Send my contract for [company] to [who signs] for signature.", n: "Asks first. It shows who it goes to." }]
       : [
           { tab: "close" as const, q: "Use my [template name] template and draft a proposal for [company] from my call with [who you spoke to].", n: "Ultra plan, and on the trial. Lands in Proposals as a draft." },

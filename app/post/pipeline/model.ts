@@ -18,6 +18,8 @@ import { localDay } from "@/lib/localDay";
 
 /** Proposals "Coming soon" for the member (lib/soon.ts planShow, set from Me before the app draws): the next move is their contract. */
 export const proposalsSoon = () => planShow().soon.includes("proposals");
+/** Proposals and Contracts both "Coming soon" (owner, 2026-12-15): nothing leads to a proposal or a contract; the next move is a follow-up. */
+export const paperSoon = () => planShow().soon.includes("proposals") && planShow().soon.includes("contracts");
 
 /* ---------- the columns ---------- */
 
@@ -116,6 +118,7 @@ function nextOfRaw(r: PipelineRec, today: string): { title: string; due: string;
     case "replied":
       return { title: `Book a meeting${withWho(r)}`, due: d.text, hot: d.hot };
     case "meeting":
+      if (!r.paper && paperSoon()) return { title: `Follow up${withWho(r)}`, due: d.text, hot: d.hot };
       if (r.paper?.kind === "contract" || proposalsSoon()) return { title: r.paper ? "Send the contract" : "Send your contract", due: d.text, hot: d.hot };
       return { title: r.paper ? "Send the proposal" : "Send a proposal", due: d.text, hot: d.hot };
     case "proposal":

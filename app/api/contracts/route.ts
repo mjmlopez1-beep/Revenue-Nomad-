@@ -5,6 +5,7 @@ import { memberForToken } from "@/lib/table";
 import { ProposalProblem } from "@/lib/proposals/store";
 import { contracts2On } from "@/lib/documents/store";
 import { cancelItem, remindNow, signerLink, signingList } from "@/lib/documents/contracts2";
+import { SOON_STATUS, contractsOn, soonFor, soonRefusal } from "@/lib/soon";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,14 +36,18 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "cancel", id }   void it and tell each signer who had a link
  *
  * Drafts, uploads, fields, saved contracts and sending stay on /api/documents and /api/proposals.
+ *
+ * Contracts "Coming soon" (lib/soon.ts, RN_CONTRACTS_OPEN off, admins included): the probe says off, and the list and
+ * every op answer 403. A client's signing link keeps working (/sign).
  */
 export const GET = guarded(async (req: NextRequest) => {
-  if (!contracts2On()) return NextResponse.json({ on: false }, { headers: NO_STORE });
+  if (!contracts2On() || (!contractsOn() && req.nextUrl.searchParams.get("probe") === "1")) return NextResponse.json({ on: false }, { headers: NO_STORE });
   if (req.nextUrl.searchParams.get("probe") === "1") return NextResponse.json({ on: true }, { headers: NO_STORE });
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again to see your contracts.", 401);
   if (limited(`ct2-get:${me.id}`, 120, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
+  if (soonFor("contracts", me.email)) return err(soonRefusal("contracts"), SOON_STATUS);
   return answer(() => signingList(token, origin(req)));
 });
 
@@ -52,6 +57,7 @@ export const POST = guarded(async (req: NextRequest) => {
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again to work on contracts.", 401);
   if (limited(`ct2-post:${me.id}`, 60, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
+  if (soonFor("contracts", me.email)) return err(soonRefusal("contracts"), SOON_STATUS);
   let b: Record<string, unknown>;
   try {
     b = JSON.parse((await req.text()).slice(0, 8192));

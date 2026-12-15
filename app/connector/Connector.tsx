@@ -7,6 +7,7 @@
  */
 import { Brand } from "../ui/shared";
 import { CHATGPT, CLAUDE } from "@/lib/externalSteps";
+import { soonList } from "@/lib/soon";
 
 export const CONNECTOR_PROMPTS = [
   "Find companies that hired a fractional Finance leader in the last 6 months and have no fractional Sales leader yet.",
@@ -17,6 +18,8 @@ export const CONNECTOR_PROMPTS = [
 ];
 
 export function ConnectorView({ mcpAddress, support }: { mcpAddress: string; support: string }) {
+  // Proposals and Contracts "Coming soon" (lib/soon.ts, owner 2026-12-15): the page never sells drafting or sending one.
+  const paper = !(soonList().includes("proposals") && soonList().includes("contracts"));
   const parts: { id: string; title: string; body: React.ReactNode }[] = [
     {
       id: "need",
@@ -76,13 +79,13 @@ export function ConnectorView({ mcpAddress, support }: { mcpAddress: string; sup
               nothing.
             </li>
             <li>
-              <strong>Add.</strong> Facts about a company, a person, your own seat, a pipeline note, a proposal draft. Adding a missing fact earns a credit.
+              <strong>Add.</strong> Facts about a company, a person, your own seat, a pipeline note{paper ? ", a proposal draft" : ""}. Adding a missing fact earns a credit.
             </li>
             <li>
               <strong>Spend.</strong> Open a locked fact with your credits. Merlin first says what it costs and what it opens, and spends nothing until you say yes.
             </li>
             <li>
-              <strong>Send.</strong> Send a proposal or a contract for signature, or refer a company to a peer. Merlin first says who it goes to, and sends nothing until
+              <strong>Send.</strong> {paper ? "Send a proposal or a contract for signature, or refer a company to a peer." : "Refer a company to a peer."} Merlin first says who it goes to, and sends nothing until
               you say yes.
             </li>
           </ul>

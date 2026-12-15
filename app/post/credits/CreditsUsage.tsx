@@ -1055,7 +1055,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       </div>
       <p className="cnu-note">
         {plan.name === "trial"
-          ? `${endLine(plan)} Your trial is the ${closeHidden() ? "Pro plan, Contracts" : planShow().soon.includes("proposals") ? "Ultra plan, Contracts" : "Ultra plan, proposals"} included. Nothing to do: when it ends you are on Free, and no card is asked.`
+          ? `${endLine(plan)} Your trial is the ${planShow().soon.includes("contracts") && planShow().soon.includes("proposals") ? (closeHidden() ? "Pro plan, everything" : "Ultra plan, everything") : closeHidden() ? "Pro plan, Contracts" : planShow().soon.includes("proposals") ? "Ultra plan, Contracts" : "Ultra plan, proposals"} included. Nothing to do: when it ends you are on Free, and no card is asked.`
           : plan.name === "pro"
             ? `${OPEN_LINE} ${plan.prices.proCredits} credits come with each paid month.`
             : "Free keeps earning, 1 list with the weekly email, median rates by function, and one Crystal Ball company a day."}

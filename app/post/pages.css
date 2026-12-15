@@ -315,6 +315,27 @@
   margin-top: 8px;
   line-height: 20px;
 }
+/* The Beta waitlist card's requesters (Admin.tsx), one disclosure per product. */
+.tp-pm-who {
+  margin-top: 12px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.tp-pm-who summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tp-pm-who ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.tp-pm-who li {
+  overflow-wrap: anywhere;
+}
 .tp-pm-flag {
   font-weight: 600;
   color: var(--muted);

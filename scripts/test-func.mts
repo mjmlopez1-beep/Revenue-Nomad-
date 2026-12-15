@@ -82,6 +82,8 @@ const shared: NodeJS.ProcessEnv = {
   // Ultra and the proposal builder as scripts/test-all.sh sets them (lib/soon.ts): Proposals is "Coming soon" unless RN_PROPOSALS=on.
   RN_ULTRA: process.env.RN_ULTRA ?? "on",
   RN_PROPOSALS: process.env.RN_PROPOSALS ?? "on",
+  // Contracts too: "Coming soon" unless RN_CONTRACTS_OPEN=on.
+  RN_CONTRACTS_OPEN: process.env.RN_CONTRACTS_OPEN ?? "on",
 };
 Object.assign(process.env, shared);
 
@@ -351,10 +353,17 @@ async function pages() {
     }
     await p.close();
     const c = await open("/?p=contracts");
-    await c.locator("button", { hasText: "Send for signature" }).first().click().catch(() => {});
-    await c.waitForSelector("[data-proposal]", { timeout: 10_000 }).catch(() => {});
-    const rows = await c.evaluate(() => [...document.querySelectorAll("[data-proposal]")].map((r) => ({ ready: r.getAttribute("data-ready"), words: (r.querySelector("[data-status]") as HTMLElement | null)?.innerText ?? (r as HTMLElement).innerText })));
-    check('Contracts lists the same draft as "Draft, finish first", never "Ready to send"', rows.length > 0 && rows.every((r) => !/Ready to send/.test(r.words)) && rows.some((r) => /Draft, finish first/.test(r.words) && r.ready !== "true"), rows);
+    // Contracts is coming soon unless RN_CONTRACTS_OPEN=on (lib/soon.ts, owner 2026-12-15): its Coming soon page, nothing to send.
+    if (!/^(1|on|true|yes)$/i.test((shared.RN_CONTRACTS_OPEN ?? "").trim())) {
+      await c.waitForSelector("main [data-soon='contracts']", { timeout: 20_000 }).catch(() => {});
+      const cs = await c.evaluate(() => ({ shown: !!document.querySelector("main [data-soon='contracts']"), rows: document.querySelectorAll("[data-proposal]").length }));
+      check("Contracts coming soon: Contracts is its Coming soon page, with no list to send from", cs.shown && cs.rows === 0, cs);
+    } else {
+      await c.locator("button", { hasText: "Send for signature" }).first().click().catch(() => {});
+      await c.waitForSelector("[data-proposal]", { timeout: 10_000 }).catch(() => {});
+      const rows = await c.evaluate(() => [...document.querySelectorAll("[data-proposal]")].map((r) => ({ ready: r.getAttribute("data-ready"), words: (r.querySelector("[data-status]") as HTMLElement | null)?.innerText ?? (r as HTMLElement).innerText })));
+      check('Contracts lists the same draft as "Draft, finish first", never "Ready to send"', rows.length > 0 && rows.every((r) => !/Ready to send/.test(r.words)) && rows.some((r) => /Draft, finish first/.test(r.words) && r.ready !== "true"), rows);
+    }
     await c.close();
   }
 

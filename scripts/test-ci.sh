@@ -48,10 +48,10 @@ node scripts/make-test-seed.mjs "$OUT/test-seed.json" || exit 2
 # The flags production runs with: neither is set there, so both are off (lib/soon.ts ultraOn, proposalsOn).
 # Set to empty, not unset: scripts/test-all.sh turns an unset one on for the CI pass.
 if [ "${PROD_DEFAULTS:-}" = "1" ]; then
-  export RN_ULTRA="" RN_PROPOSALS=""
-  echo "test-ci: production's defaults: RN_ULTRA and RN_PROPOSALS off"
+  export RN_ULTRA="" RN_PROPOSALS="" RN_CONTRACTS_OPEN=""
+  echo "test-ci: production's defaults: RN_ULTRA, RN_PROPOSALS and RN_CONTRACTS_OPEN off"
 else
-  echo "test-ci: CI's flags: RN_ULTRA=${RN_ULTRA-on} RN_PROPOSALS=${RN_PROPOSALS-on}"
+  echo "test-ci: CI's flags: RN_ULTRA=${RN_ULTRA-on} RN_PROPOSALS=${RN_PROPOSALS-on} RN_CONTRACTS_OPEN=${RN_CONTRACTS_OPEN-on}"
 fi
 # The flag-sensitive suites: those whose checks change with RN_ULTRA and RN_PROPOSALS (plans, prices, the trial's
 # name, Coming soon, Proposals, the Deal desk, the workflows that watch proposals, the pages that show them). Found by
@@ -59,7 +59,7 @@ fi
 # same result either way. ONLY_SUITES=flag-sensitive runs these.
 FLAG_SUITES="plan-matrix agentplg beta billing call-triggers close-merge company-page contracts copy dealdesk documents
   evidence evidence-page func journey legal mcp nav overlays personas plg prices proposals proposals3 skin stale-select
-  stripe-e2e today trustfix wf3 workflows workflows2 yours-bar"
+  stripe-e2e today trustfix wf3 workflows workflows2 yours-bar soon"
 if [ "${ONLY_SUITES:-}" = "flag-sensitive" ]; then
   ONLY_SUITES="$(printf '%s' "$FLAG_SUITES" | tr -s ' \n' ' ')"
 fi

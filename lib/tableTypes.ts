@@ -572,11 +572,12 @@ export interface Me {
   /** Their plan, only while billing is live (RN_BILLING=1 with Stripe set up). Left out otherwise: nothing is gated. */
   plan?: PlanView;
   /**
-   * Features that are "Coming soon" for this member (lib/soon.ts, RN_SOON): their nav entries carry
-   * the tag and open the Coming soon page, and the app stops selling them. Left out when none (and
-   * always for an admin). `kept`: what the member already made there, kept as it was.
+   * Features that are "Coming soon" for this member (lib/soon.ts): their nav entries carry the tag
+   * and open the Coming soon page, and the app stops selling them. Left out when none. Proposals and
+   * Contracts are soon for admins too while their switch is off. `kept`: what the member already made
+   * there, kept as it was. `beta`: the products whose beta they asked for (Request beta access).
    */
-  soon?: { keys: import("./soon").SoonKey[]; kept: { proposals: number; evidence: number } };
+  soon?: { keys: import("./soon").SoonKey[]; kept: { proposals: number; contracts: number; evidence: number }; beta?: import("./soon").SoonKey[] };
   /** Close is hidden for this member (RN_CLOSE_HIDDEN, lib/soon.ts; never for an admin): Pro is the one paid plan. Left out otherwise. */
   closeHidden?: true;
   /**
@@ -1173,6 +1174,10 @@ export interface ScanSummary {
 }
 
 export interface AdminStats {
+  /** Request beta access on the Coming soon pages (lib/soon.ts): members on each product's waitlist, counts only. */
+  beta?: Record<import("./soon").SoonKey, number>;
+  /** Who asked, per product, newest first: name, email and when (ISO). Admin only. */
+  betaWho?: Record<import("./soon").SoonKey, { name: string; email: string; at: string }[]>;
   members: { total: number; joined: number; onboarded: number; active7: number; active30: number };
   credits: { atZero: number; low: number; median: number };
   /** Facts added and unlocked, all time and in the last 7 days. */
@@ -1566,6 +1571,7 @@ export type Action =
   /** The invite loop: the inviter closed the line saying these fractionals joined from their invite (Me.joined ids). It doesn't come back. */
   | { type: "joinedSeen"; ids: string[] }
   /** Today's one-time cards: the member closed it ("trialEnded": the trial-ended card), kept in PlanRecord.notices. */ // [ux ws1]
+  | { type: "betaRequest"; product: import("./soon").SoonKey } // Request beta access on a Coming soon page: kept once, with its time
   | { type: "noticeSeen"; kind: "trialEnded" | "proWelcome" | "trialStarted" | "aiUsage" } // [ux ws1]
   /** Home's one-time moment for a first (lib/milestones.ts): it was shown. It and the firsts before it don't come back. */
   | { type: "milestoneSeen"; kind: "sent" | "replied" | "won" }

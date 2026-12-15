@@ -163,29 +163,35 @@ async function main() {
   /* ---------- 4. Coming soon and Close hidden, pure ---------- */
   console.log("\nComing soon and Ultra hidden: the plans");
   process.env.RN_SOON = " proposals , evidence,unknown";
-  check("RN_SOON reads as a list, unknown names left out", JSON.stringify(So.soonList()) === JSON.stringify(["proposals", "evidence"]));
-  check("soon for a member, never for an admin", So.soonFor("proposals", "pia.prosper@example.com") && !So.soonFor("proposals", "ada.admin@example.com") && So.soonOf("ADA.admin@example.com").length === 0);
+  // With RN_PROPOSALS and RN_CONTRACTS_OPEN on (the suites' flags), RN_SOON alone decides, and an admin keeps what it names.
+  const reopened = So.proposalsOn() && So.contractsOn();
+  if (reopened) {
+    check("RN_SOON reads as a list, unknown names left out", JSON.stringify(So.soonList()) === JSON.stringify(["proposals", "evidence"]));
+    check("soon for a member, never for an admin", So.soonFor("proposals", "pia.prosper@example.com") && !So.soonFor("proposals", "ada.admin@example.com") && So.soonOf("ADA.admin@example.com").length === 0);
+  } else check("RN_SOON reads as a list, Proposals and Contracts soon for everyone while their switch is off", So.soonList().includes("proposals") && So.soonList().includes("evidence") && So.soonOf("ADA.admin@example.com").every((k) => k !== "evidence"));
   check("the Coming soon page says what is kept: \"Your 3 proposals are kept\", one case, nothing when none", So.SOON_PAGE.proposals.kept(3)!.startsWith("Your 3 proposals are kept.") && So.SOON_PAGE.evidence.kept(1)!.startsWith("Your case is kept.") && So.SOON_PAGE.proposals.kept(0) === null);
-  check("its words make no promise and use no em dash", !/tell you|\u2014/.test(Object.values(So.SOON_PAGE).map((x) => x.does).join(" ") + So.SOON_ON_WAY + So.SOON_CONTRACTS));
+  check("its words make no promise and use no em dash", !/tell you|\u2014/.test(Object.values(So.SOON_PAGE).map((x) => x.does + x.tiles.map((t) => t.t + t.d).join(" ")).join(" ") + So.SOON_ASK + So.SOON_ON_LIST));
   process.env.RN_SOON = "";
   // Proposals is soon unless RN_PROPOSALS=on (lib/soon.ts proposalsOn), whatever RN_SOON says; Evidence Bank only by RN_SOON.
-  if (So.proposalsOn()) check("RN_SOON unset, RN_PROPOSALS on: nothing is soon", So.soonList().length === 0 && !So.soonFor("evidence", "pia.prosper@example.com"));
-  else check("RN_SOON unset, RN_PROPOSALS off (production's default): only Proposals is soon", JSON.stringify(So.soonList()) === JSON.stringify(["proposals"]) && So.soonFor("proposals", "pia.prosper@example.com") && !So.soonFor("evidence", "pia.prosper@example.com"), So.soonList());
+  if (reopened) check("RN_SOON unset, RN_PROPOSALS and RN_CONTRACTS_OPEN on: nothing is soon", So.soonList().length === 0 && !So.soonFor("evidence", "pia.prosper@example.com"));
+  else check("RN_SOON unset, the switches off (production's default): Proposals and Contracts are soon, for an admin too", So.soonList().every((k) => k !== "evidence") && So.soonFor("proposals", "ada.admin@example.com") && !So.soonFor("evidence", "pia.prosper@example.com"), So.soonList());
   {
     // The code defaults (owner decision 2026-12-12): with RN_PROPOSALS and RN_ULTRA unset, Proposals are
     // coming soon and Ultra is not on sale, for everyone, admins included. RN_ULTRA=on and RN_CLOSE_HIDDEN=1 still hides it.
-    const was = { p: process.env.RN_PROPOSALS, u: process.env.RN_ULTRA, h: process.env.RN_CLOSE_HIDDEN };
+    const was = { p: process.env.RN_PROPOSALS, u: process.env.RN_ULTRA, h: process.env.RN_CLOSE_HIDDEN, c: process.env.RN_CONTRACTS_OPEN };
     delete process.env.RN_PROPOSALS;
     delete process.env.RN_ULTRA;
     delete process.env.RN_CLOSE_HIDDEN;
-    check("defaults: Proposals coming soon for a member, never Evidence Bank", JSON.stringify(So.soonList()) === JSON.stringify(["proposals"]) && So.soonFor("proposals", "pia.prosper@example.com") && !So.soonFor("evidence", "pia.prosper@example.com"));
+    delete process.env.RN_CONTRACTS_OPEN;
+    check("defaults: Proposals and Contracts coming soon for everyone, admins too, never Evidence Bank", JSON.stringify(So.soonList()) === JSON.stringify(["proposals", "contracts"]) && So.soonFor("proposals", "pia.prosper@example.com") && So.soonFor("contracts", "ada.admin@example.com") && !So.soonFor("evidence", "pia.prosper@example.com"));
+    process.env.RN_CONTRACTS_OPEN = "on";
     check("defaults: Ultra not on sale, for an admin too", So.closeHiddenOn() && So.closeHiddenFor("ada.admin@example.com") && So.closeHiddenFor("pia.prosper@example.com"));
     process.env.RN_PROPOSALS = "on";
     process.env.RN_ULTRA = "on";
     check("RN_PROPOSALS=on and RN_ULTRA=on: Proposals open and Ultra on sale", So.soonList().length === 0 && !So.closeHiddenOn());
     process.env.RN_CLOSE_HIDDEN = "1";
     check("RN_CLOSE_HIDDEN=1 still hides Ultra with RN_ULTRA=on", So.closeHiddenOn());
-    for (const [k, v] of [["RN_PROPOSALS", was.p], ["RN_ULTRA", was.u], ["RN_CLOSE_HIDDEN", was.h]] as const) {
+    for (const [k, v] of [["RN_PROPOSALS", was.p], ["RN_ULTRA", was.u], ["RN_CLOSE_HIDDEN", was.h], ["RN_CONTRACTS_OPEN", was.c]] as const) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }

@@ -147,6 +147,20 @@
   color: var(--ws-body);
   background: var(--ws-quiet);
 }
+/* A page that is coming soon (lib/soon.ts): its whole name, with the small tag on its own line under it, never "Propos..." (owner, 2026-12-15). */
+.ws-i:has(.ws-pill-beta) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.ws-i:has(.ws-pill-beta) .ws-i-l {
+  flex: 1 1 calc(100% - 28px);
+  white-space: normal;
+}
+.ws-i:has(.ws-pill-beta) .ws-pill-beta {
+  margin-left: 28px;
+}
 .ws-pill-hot {
   font-weight: 700;
   color: #fff;

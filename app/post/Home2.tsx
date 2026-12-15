@@ -343,8 +343,11 @@ function QuickStarts(p: Home2Props) {
       : { t: "Connect your network", d: "Google, your LinkedIn connections file or a CSV. It turns into ways in.", f: "Warm paths", to: { go: () => p.openPage("getin") } },
     first
       ? { t: "Rate benchmarks", d: `What fractional ${fn ? `${fn} leaders` : "leaders"} charge, by company size and industry.`, f: "Free to look", to: { go: () => p.openPage("rates") } }
-      : me.soon?.keys.includes("proposals")
-        ? // Proposals "Coming soon" (lib/soon.ts): the quick start is Contracts, which is open now.
+      : me.soon?.keys.includes("proposals") && me.soon?.keys.includes("contracts")
+        ? // Proposals and Contracts "Coming soon" (lib/soon.ts, owner 2026-12-15): the quick start is the rate benchmarks.
+          { t: "Rate benchmarks", d: `What fractional ${fn ? `${fn} leaders` : "leaders"} charge, by company size and industry.`, f: "Free to look", to: { go: () => p.openPage("rates") } }
+        : me.soon?.keys.includes("proposals")
+        ? // Proposals "Coming soon" (lib/soon.ts): the quick start is Contracts, while it is open.
           { t: "Send a contract to sign", d: "Drop in your own agreement. Merlin places where everyone signs.", f: me.plan?.canClose === false ? (me.closeHidden ? "On Pro" : "On Ultra") : "Contracts", to: { go: () => p.openPage("contracts" as never) } }
         : { t: "Start a proposal", d: "From a call, a transcript or one of your templates.", f: me.plan?.canClose === false ? "On Ultra" : "Proposals", to: { go: () => p.openPage("proposals") } },
     { t: "Fractionals", d: "Fellow fractionals, their seats and the clients they serve.", f: "Free on every plan", to: { go: () => p.openPage("fractionals") } },

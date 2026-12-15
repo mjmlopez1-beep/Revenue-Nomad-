@@ -20,20 +20,21 @@ import { networkOn } from "@/lib/google/types";
 import { pathsOn } from "@/lib/paths";
 import { granolaOn } from "@/lib/granola/types";
 import { callTriggersOn } from "@/lib/calls";
+import { soonOf } from "@/lib/soon";
 
 export const dynamic = "force-dynamic";
 const noStore = { "cache-control": "no-store" };
 const SIGNED_OUT = "You're signed out. Sign in again to see your agents.";
 
-async function viewFor(memberId: string) {
+async function viewFor(memberId: string, email?: string | null) {
   const [s, apps, open] = await Promise.all([loadState(), connectedApps(memberId), agentAccessOpen(memberId).catch(() => true)]);
-  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), send: sendOn() }, !open);
+  return agentViewIn(s, memberId, apps, { network: networkOn(), paths: pathsOn(), granola: granolaOn(), calls: callTriggersOn(), send: sendOn(), soon: soonOf(email ?? (s.members.find((m) => m.id === memberId)?.email ?? null)) }, !open);
 }
 
 export const GET = guarded(async (req: NextRequest) => {
   const me = await memberForToken(req.cookies.get("rn_table")?.value);
   if (!me) return NextResponse.json({ error: SIGNED_OUT }, { status: 401, headers: noStore });
-  return NextResponse.json({ view: await viewFor(me.id) }, { headers: noStore });
+  return NextResponse.json({ view: await viewFor(me.id, me.email) }, { headers: noStore });
 });
 
 export const POST = guarded(async (req: NextRequest) => {
@@ -52,5 +53,5 @@ export const POST = guarded(async (req: NextRequest) => {
     if (e instanceof AgentPrefsProblem) return NextResponse.json({ error: e.message }, { status: 400, headers: noStore });
     throw e;
   }
-  return NextResponse.json({ ok: true, view: await viewFor(me.id) }, { headers: noStore });
+  return NextResponse.json({ ok: true, view: await viewFor(me.id, me.email) }, { headers: noStore });
 });

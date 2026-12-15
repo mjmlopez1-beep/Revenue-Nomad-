@@ -326,6 +326,8 @@ export interface AgentOffer {
   calls?: boolean;
   /** Approve, then send (RN_SEND): queue_note. */
   send?: boolean;
+  /** "Coming soon" for the member (lib/soon.ts): the tools that land there are left out of the list, as they refuse. */
+  soon?: string[];
 }
 
 export function agentViewIn(
@@ -370,7 +372,7 @@ export function agentViewIn(
       perApp.set(k, x);
     }
   }
-  const tools = AGENT_TOOLS.filter((t) => !t.needs || !!offer[t.needs]).map((t) => ({ ...t, on: !off.has(t.key) && !off.has(`g:${t.group}`), self: !off.has(t.key), used30: used.get(t.key) ?? 0 }));
+  const tools = AGENT_TOOLS.filter((t) => (!t.needs || !!offer[t.needs]) && !(t.land && offer.soon?.includes(t.land))).map((t) => ({ ...t, on: !off.has(t.key) && !off.has(`g:${t.group}`), self: !off.has(t.key), used30: used.get(t.key) ?? 0 }));
   return {
     apps: apps.map((a) => ({ ...a, requestsToday: perApp.get(a.name.slice(0, 40))?.requests ?? 0, creditsToday: perApp.get(a.name.slice(0, 40))?.credits ?? 0 })),
     tools,

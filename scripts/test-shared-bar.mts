@@ -117,7 +117,7 @@ console.log("\n5. Toasts never cover an open panel's controls");
 /* ---------- 6. Coming soon ---------- */
 console.log("\n6. Coming soon");
 {
-  check("the page sets its breadcrumb", /useUi3Head\(\[\{ label: "Coming soon" \}\], page\.name\)/.test(read("app/post/ComingSoon.tsx")));
+  check("the page sets its breadcrumb", /useUi3Head\(\[\{ label: (?:"Coming soon"|SOON_TAG) \}\], page\.name\)/.test(read("app/post/ComingSoon.tsx")));
   check("the top bar uses it", /\(ui3Page \|\| soonKey\) && ui3Head \? ui3Head\.crumbs/.test(read("app/post/TradingPost.tsx")));
   const shell = read("app/post/ui3/Shell.tsx");
   check("opening Coming soon scrolls the list to its end", /el\.scrollTop = el\.scrollHeight/.test(shell));
