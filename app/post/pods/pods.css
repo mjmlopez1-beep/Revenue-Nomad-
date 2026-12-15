@@ -259,7 +259,7 @@
 /* A list that was cut says so, with the way to see the rest. */
 .pd-cut { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border-radius: 12px; background: #eef1ef; color: var(--pd-ink2); font-size: 14px; }
 /* "Your pod adds 65 companies": one line that opens that list. */
-.pd-adds { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; width: 100%; min-height: 52px; padding: 10px 16px; border-radius: 14px; border: 1px solid #f6dc9f; background: var(--pd-gold-wash); color: var(--pd-ink); font: inherit; font-size: 18px; text-align: left; cursor: pointer; }
+.pd-adds { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; width: 100%; min-height: 52px; padding: 10px 16px; border-radius: 14px; border: 1px solid #f6dc9f; background: var(--pd-gold-wash); color: var(--pd-ink); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
 .pd-adds span { font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .pd-planpick { max-width: 560px; margin: 0 auto; width: 100%; }
 /* The board: the pipeline's stages. Desktop: the columns scroll sideways inside their own box, never the page. Phones: one stage at a time, picked from a row of stages with counts. */
