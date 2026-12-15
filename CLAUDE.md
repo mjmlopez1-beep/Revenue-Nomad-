@@ -42,6 +42,16 @@ The core actions, in the order the journey asks for them:
 
 The home page is not the end of onboarding. It is where the journey continues.
 
+### Automate it, or don't ask for it (owner, Dec 15, 2026)
+Members come to Merlin to hunt. They want to find the companies that fit them, the people who decide there, a warm way in, and fractionals like them to know. Much of what follows happens off Merlin, over email and Zoom. Some members will use Pipeline and many won't, and that is fine.
+
+- Never build a feature that only works if the member keeps typing in records. Manual logging turns into clutter and admin work.
+  - Examples: revenue, did they win, was the intro made, did they reply.
+- Fill those facts in automatically from connected tools (Gmail headers, calendar, and later others). Push the limits of what Google and other systems allow.
+- When a fact can't be filled in automatically, don't nag for it and don't show a number built from it.
+- Merlin always does its best with what it has. Work down from the richest data to the plainest, and never refuse.
+  - Outreach is the example. Draft from a matching past seat or case study first. Then from the role and the hiring signal. Then from the plainest facts on file.
+
 ### Copy
 - No em dashes.
 - Name the subject. A headline or line never opens with a bare "It" or "This" when the thing is not named in that same line. Say "Acme is hiring now", not "It needs your expertise now". A locked company reads "This company".
