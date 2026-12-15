@@ -16,13 +16,25 @@
  * /library/people/findymail/people/email-find.md) returns one verified work email under `contact`,
  * or null on a miss: 9 credits when an email comes back, a miss costs nothing.
  *
- * Only a full name and a domain ever go out, and only for a person the rules let through (lib/starter/store.ts).
+ * Fractionals with no firm website on file (group fp) go by their public profile link instead:
+ * Anymail Finder's people/email-linkedin (catalogue contract, /library/companies/anymailfinder/people/email-linkedin.md),
+ *
+ *   { "alexandria": { "provider": "anymailfinder", "capability": "people/email-linkedin",
+ *                     "options": { "linkedin_url": "<profile link>" } } }
+ *
+ * which returns email, email_status (valid, not_found or blacklisted) and valid_email (the address
+ * when valid): 2 credits when an email comes back; a miss, a blacklisted result and a repeat inside
+ * 30 days cost nothing.
+ *
+ * Only a full name and a domain, or a profile link alone, ever go out, and only for a person the rules let through (lib/starter/store.ts).
  * Nothing here logs: the caller counts outcomes, never names, emails or domains.
  */
-import { LOOKUP_PRICE } from "./types";
+import { LOOKUP_PRICE, PROFILE_PRICE } from "./types";
 
 export const FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v2/scrape";
 export const EMAIL_PROVIDER = { provider: "findymail", capability: "people/email-find" } as const;
+/** The lookup by public profile link (group fp). */
+export const PROFILE_PROVIDER = { provider: "anymailfinder", capability: "people/email-linkedin" } as const;
 
 export type LookupOutcome =
   | { s: "hit"; email: string; verified: boolean; credits: number }
@@ -57,43 +69,77 @@ function verifiedOf(c: Record<string, unknown>): boolean {
   return true;
 }
 /** Credits the call says it spent, else the listed price for a hit (a miss is free). */
-function creditsOf(top: Record<string, unknown> | null, r: Record<string, unknown> | null, hit: boolean): number {
+function creditsOf(top: Record<string, unknown> | null, r: Record<string, unknown> | null, hit: boolean, price = LOOKUP_PRICE): number {
   const meta = obj(top?.metadata) ?? obj(r?.metadata);
   const said = num(r?.creditsUsed) ?? num(r?.credits) ?? num(meta?.creditsUsed) ?? num(top?.creditsUsed);
-  return said ?? (hit ? LOOKUP_PRICE : 0);
+  return said ?? (hit ? price : 0);
 }
 
-/** One person's work email at one domain. Never throws. */
-export async function findWorkEmail(name: string, domain: string, o: LookupOpts): Promise<LookupOutcome> {
+type Called = { ok: true; top: Record<string, unknown>; r: Record<string, unknown> } | { ok: false; out: LookupOutcome };
+
+/** One capability call through the scrape endpoint: its result, or the outcome when there is none to read (an error, a miss by code). */
+async function callCapability(alexandria: Record<string, unknown>, o: LookupOpts, price: number): Promise<Called> {
   const f = o.fetch ?? fetch;
   let res: Response;
   try {
     res = await f(o.url ?? FIRECRAWL_SCRAPE_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${o.apiKey}`, "Content-Type": "application/json", "x-request-id": o.requestId },
-      body: JSON.stringify({ alexandria: { ...EMAIL_PROVIDER, options: { name, domain } } }),
+      body: JSON.stringify({ alexandria }),
       signal: AbortSignal.timeout(o.timeoutMs ?? 60_000),
     });
   } catch {
-    return { s: "error", code: "network", credits: 0 };
+    return { ok: false, out: { s: "error", code: "network", credits: 0 } };
   }
   const body = obj(await res.json().catch(() => null));
-  if (res.status === 401 || res.status === 402 || res.status === 403) return { s: "error", code: "key", credits: 0 };
-  if (res.status === 429) return { s: "error", code: "rate", credits: 0 };
-  if (!res.ok || !body) return { s: "error", code: "provider", credits: 0 };
+  if (res.status === 401 || res.status === 402 || res.status === 403) return { ok: false, out: { s: "error", code: "key", credits: 0 } };
+  if (res.status === 429) return { ok: false, out: { s: "error", code: "rate", credits: 0 } };
+  if (!res.ok || !body) return { ok: false, out: { s: "error", code: "provider", credits: 0 } };
   const top = obj(body.data) ?? body;
   const results = Array.isArray(top.alexandria) ? top.alexandria : null;
   const r = obj(results?.[0]);
-  if (!r) return { s: "error", code: "provider", credits: 0 };
+  if (!r) return { ok: false, out: { s: "error", code: "provider", credits: 0 } };
   const err = r.error;
   if (err) {
     const code = String(obj(err)?.code ?? err);
-    if (/THIRD_PARTY_DATA_TERMS_REQUIRED/i.test(code)) return { s: "error", code: "terms", credits: 0 };
-    if (/NOT_FOUND|NO_RESULT|MISS/i.test(code)) return { s: "miss", credits: creditsOf(top, r, false) };
-    if (/RATE/i.test(code)) return { s: "error", code: "rate", credits: 0 };
-    if (/AUTH|CREDIT|PAYMENT|UNAUTHORI[ZS]ED/i.test(code)) return { s: "error", code: "key", credits: 0 };
-    return { s: "error", code: "provider", credits: creditsOf(top, r, false) };
+    if (/THIRD_PARTY_DATA_TERMS_REQUIRED/i.test(code)) return { ok: false, out: { s: "error", code: "terms", credits: 0 } };
+    if (/NOT_FOUND|NO_RESULT|MISS/i.test(code)) return { ok: false, out: { s: "miss", credits: creditsOf(top, r, false, price) } };
+    if (/RATE/i.test(code)) return { ok: false, out: { s: "error", code: "rate", credits: 0 } };
+    if (/AUTH|CREDIT|PAYMENT|UNAUTHORI[ZS]ED/i.test(code)) return { ok: false, out: { s: "error", code: "key", credits: 0 } };
+    return { ok: false, out: { s: "error", code: "provider", credits: creditsOf(top, r, false, price) } };
   }
+  return { ok: true, top, r };
+}
+
+/** The search record in a profile lookup's result, however it is wrapped. */
+function searchOf(r: Record<string, unknown>): Record<string, unknown> | null {
+  const d = obj(r.data);
+  const list = Array.isArray(r.records) ? r.records : Array.isArray(d?.records) ? (d.records as unknown[]) : null;
+  const rec = obj(r.records);
+  for (const c of [d, obj(list?.[0]), rec, obj(d?.data)]) if (c && ("email_status" in c || "email" in c || "valid_email" in c)) return c;
+  return null;
+}
+
+/**
+ * One fractional's email from their public profile link (group fp). Never throws. A hit is verified
+ * only when email_status is "valid" and valid_email is the address; not_found and blacklisted are misses.
+ */
+export async function findEmailByProfile(link: string, o: LookupOpts): Promise<LookupOutcome> {
+  const c = await callCapability({ ...PROFILE_PROVIDER, options: { linkedin_url: link } }, o, PROFILE_PRICE);
+  if (!c.ok) return c.out;
+  const rec = searchOf(c.r);
+  const status = String(rec?.email_status ?? "").toLowerCase();
+  const valid = typeof rec?.valid_email === "string" ? rec.valid_email.trim() : "";
+  const any = valid || (typeof rec?.email === "string" ? rec.email.trim() : "");
+  if (!rec || !any || status === "not_found" || status === "blacklisted") return { s: "miss", credits: creditsOf(c.top, c.r, false, PROFILE_PRICE) };
+  return { s: "hit", email: any, verified: status === "valid" && !!valid, credits: creditsOf(c.top, c.r, true, PROFILE_PRICE) };
+}
+
+/** One person's work email at one domain. Never throws. */
+export async function findWorkEmail(name: string, domain: string, o: LookupOpts): Promise<LookupOutcome> {
+  const called = await callCapability({ ...EMAIL_PROVIDER, options: { name, domain } }, o, LOOKUP_PRICE);
+  if (!called.ok) return called.out;
+  const { top, r } = called;
   const c = contactOf(r);
   const email = typeof c?.email === "string" ? c.email.trim() : "";
   if (!c || !email) return { s: "miss", credits: creditsOf(top, r, false) };

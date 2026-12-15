@@ -2,8 +2,8 @@
  * Starter emails (lib/starter), admins only. Counts only: never a name, an email or a domain.
  *
  * GET                                                   the status: switch, key set, the run going, the last run, the ledger's counts.
- * POST { op: "start", mode: "pilot" }                   a pilot: 100 companies, 100 fractionals, 3,000 credits at most.
- * POST { op: "start", mode: "full", maxCredits, companies?, fractionals? }   a full run with a chosen cap.
+ * POST { op: "start", mode: "pilot" }                   a pilot: 100 companies, 100 fractionals (75 at their firm's domain, 25 by profile link), 3,000 credits at most.
+ * POST { op: "start", mode: "full", maxCredits, companies?, fractionals?, profiles? }   a full run with a chosen cap.
  * POST ?op=import, a results file's JSON as the body (up to 5 MB)   import it: every row through the job's rules; counts back.
  *
  * Only with RN_STARTER=1 and FIRECRAWL_API_KEY set. The run goes on in the background on the server.
@@ -58,7 +58,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const result = await importResults(parsed.data);
     return NextResponse.json({ result, status: await status() }, { headers: NO_STORE });
   }
-  const body = (await req.json().catch(() => null)) as { op?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { op?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown } | null;
   if (body?.op !== "start") return fail("That didn't go through. Refresh the page and try again.");
   const { parseStart } = await import("@/lib/starter/store");
   const p = parseStart(body);
@@ -68,7 +68,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!r.ok) return fail(r.error);
   const n = (x: number) => x.toLocaleString("en-US");
   return NextResponse.json(
-    { message: `Started: up to ${n(p.companies)} companies and ${n(p.fractionals)} fractionals, ${n(p.maxCredits)} credits at most. It runs on the server; the counts show here.`, status: await status() },
+    { message: `Started: up to ${n(p.companies)} companies, ${n(p.fractionals)} fractionals at their firm's domain and ${n(p.profiles)} by profile link, ${n(p.maxCredits)} credits at most. It runs on the server; the counts show here.`, status: await status() },
     { headers: NO_STORE },
   );
 });

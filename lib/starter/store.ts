@@ -10,10 +10,15 @@
  *    function the company hires fractionals for.
  *  - Fractionals: seat holders on file whose name from public profiles stands and may show, at a
  *    United States company, with their own firm's website known (Seed.ownSites).
+ *  - Fractionals by profile link (owner, Dec 15, 2026): the same seat holders with no firm website
+ *    on file, whose public profile link is on file (profileOfHolder: a person on file at a company
+ *    where they hold or held a seat, by the same name, with one profile link, or one added to their
+ *    starter record). The domains of those companies go with them, so an address there (the
+ *    client's) is never kept.
  *
  * Never: a person the Clay rules keep in Merlin (lib/clay/rules.ts neverWhy: California, outside the
  * United States, opted out), a member whose own choice keeps them out of view, anyone with an email
- * on file, anyone tried before (the ledger: one-way keys of the name and domain).
+ * on file, anyone tried before (the ledger: one-way keys of the name and domain, or of the name and profile link).
  *
  * Names and domains exist only in memory while a run asks for them. Nothing here logs.
  */
@@ -25,7 +30,7 @@ import { siteKey } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
 import type { Icp } from "../tableTypes";
 import {
-  FULL_MAX, PER_COMPANY, PILOT, STARTER_BY, emptyCounts, emptyStarter, isFreeMail, pickDecisionMakers, starterPersonId,
+  FULL_MAX, PER_COMPANY, PILOT, STARTER_BY, STARTER_GROUPS, emptyCounts, emptyStarter, isFreeMail, pickDecisionMakers, profileLink, starterPersonId,
   type StarterAttempt, type StarterGroup, type StarterMode, type StarterRun, type StarterState,
 } from "./types";
 
@@ -37,6 +42,8 @@ const US = "United States";
 
 /** The ledger's one-way key for a person at a domain: no name in it. */
 export const personKey = (name: string, domain: string) => createHash("sha256").update(`starter:${nameKey(name)}@${domain.toLowerCase()}`).digest("base64url").slice(0, 24);
+/** The ledger's one-way key for a fractional asked for by profile link: no name, no link in it. */
+export const profileKey = (name: string, link: string) => createHash("sha256").update(`starter-profile:${nameKey(name)}|${link.toLowerCase()}`).digest("base64url").slice(0, 24);
 
 export interface Target {
   g: StarterGroup;
@@ -46,7 +53,12 @@ export interface Target {
   seatId?: string;
   companyId: string;
   name: string;
+  /** The domain asked at (dm, fr). Empty for fp. */
   domain: string;
+  /** fp: the public profile link asked by. */
+  link?: string;
+  /** fp: the domains of companies on file where they hold or held a seat; an address there is never kept. */
+  clients?: string[];
 }
 export interface CompanyTargets {
   companyId: string;
@@ -223,6 +235,126 @@ export async function frTargets(o: { skip?: Iterable<string>; limit?: number } =
   return rows.slice(0, o.limit ?? rows.length).map(({ now: _n, ...t }) => t); // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 
+/**
+ * The holder's public profile link: from their starter record on a seat (a member may add one), else
+ * from a person on file at a company where they hold or held a seat, with the same name. Only when
+ * exactly one link is found: two different links might be two people, and nobody is guessed. Also
+ * says whether any of those records has an email on file.
+ */
+function profileOfHolder(s: State, seats: { seatId: string; companyId: string }[], name: string, byCompany: Map<string, PNode[]>): { link: string | null; email: boolean } {
+  const links = new Set<string>();
+  let email = false;
+  const key = nameKey(name);
+  for (const { seatId, companyId } of seats) {
+    const own = profileLink(s.values[`${starterPersonId(seatId)}.linkedin`]?.status === "live" ? s.values[`${starterPersonId(seatId)}.linkedin`]?.value : null);
+    if (own) links.add(own);
+    for (const p of byCompany.get(companyId) ?? []) {
+      if (p.own) continue;
+      const nv = T.valueOf(p, s, "name");
+      if (!nv || nv.status !== "live" || nameKey(nv.value) !== key) continue;
+      if (hasEmail(p, s)) email = true;
+      const l = profileLink(T.live(p, s, "linkedin"));
+      if (l) links.add(l);
+    }
+  }
+  return { link: links.size === 1 ? [...links][0] : null, email };
+}
+
+/**
+ * Fractionals to ask for by their public profile link (group fp): seat holders with no firm website
+ * on file (none in Seed.ownSites, none the own-site job found), every rule frTargets applies (a name
+ * from public profiles that stands and may show, 2 words or more, at a United States company, never
+ * California, outside the United States or opted out, never a member out of view, no email on file,
+ * never tried), and a profile link on file (profileOfHolder). Their seats are one person's by the
+ * seed's person key, else the seat alone. Current seats first.
+ */
+export async function fpTargets(o: { skip?: Iterable<string>; limit?: number } = {}): Promise<Target[]> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = T.graph(seed, s);
+  const job = s.starterJob ?? emptyStarter();
+  const priv = T.privateMemberKeys(seed, s);
+  const skip = new Set(o.skip ?? []);
+  const links = seed.ownSites ?? {};
+  const keys = T.seedHolderKeys(seed);
+  const groups = new Map<string, string[]>();
+  for (const e of g.engagements.values()) {
+    const v = T.valueOf(e, s, "operator");
+    if (!v?.pub || v.status !== "live") continue;
+    const k = keys.get(e.id) ?? `seat:${e.id}`;
+    const l = groups.get(k);
+    if (l) l.push(e.id);
+    else groups.set(k, [e.id]);
+  }
+  const byCompany = new Map<string, PNode[]>();
+  for (const p of g.contacts.values()) {
+    const l = byCompany.get(p.companyId);
+    if (l) l.push(p);
+    else byCompany.set(p.companyId, [p]);
+  }
+  // Every seat by its holder's name, for the companies where they hold or held a seat (a member's own seats included).
+  const seatsByName = new Map<string, string[]>();
+  for (const e of g.engagements.values()) {
+    const n = T.live(e, s, "operator");
+    if (!n) continue;
+    const k = nameKey(n);
+    const l = seatsByName.get(k);
+    if (l) l.push(e.companyId);
+    else seatsByName.set(k, [e.companyId]);
+  }
+  const rows: (Target & { now: number })[] = [];
+  for (const [k, seats] of groups) {
+    const own = s.ownSitesJob?.people[k];
+    if (own && (own.s === "removed" || own.s === "undone")) continue;
+    const link = links[k];
+    if (link && ownDomain(link.site || (own && !own.dry ? own.site : undefined))) continue;
+    if (own && !own.dry && ownDomain(own.site)) continue;
+    if (s.ownEmails?.[k] && !s.ownEmails[k].pending) continue;
+    if (seats.some((id) => s.values[`${starterPersonId(id)}.email`])) continue;
+    let pick: { seatId: string; companyId: string; name: string; now: number } | null = null;
+    const named: { seatId: string; companyId: string; name: string; now: number }[] = [];
+    for (const seatId of seats) {
+      const e = g.engagements.get(seatId);
+      const v = T.valueOf(e, s, "operator");
+      if (!e || !v?.pub || v.status !== "live") continue;
+      const name = v.value.trim();
+      if (!name || name.split(/\s+/).length < 2 || priv.has(nameKey(name))) continue;
+      const geo = T.geoOf(g.companies.get(e.companyId), s);
+      if (neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, name) })) continue;
+      const st = T.valueOf(e, s, "status");
+      const now = st?.status === "live" && st.value === "Active" ? 1 : 0;
+      named.push({ seatId, companyId: e.companyId, name, now });
+      if (!pick || now > pick.now) pick = { seatId, companyId: e.companyId, name, now };
+    }
+    if (!pick) continue;
+    const name = pick.name;
+    const held = named.filter((x) => nameKey(x.name) === nameKey(name));
+    const prof = profileOfHolder(s, held, name, byCompany);
+    if (prof.email || !prof.link) continue;
+    // The person's own place on any record by their name there: California or abroad keeps them in Merlin.
+    let never = false;
+    for (const { companyId } of held)
+      for (const p of byCompany.get(companyId) ?? []) {
+        const nv = T.valueOf(p, s, "name");
+        if (!p.own && nv?.status === "live" && nameKey(nv.value) === nameKey(name)) {
+          const geo = T.geoOf(g.companies.get(companyId), s);
+          if (neverWhy({ ...placeOf(p, s), companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, companyId, name) })) never = true;
+        }
+      }
+    if (never) continue;
+    const key = profileKey(name, prof.link);
+    if (job.people[key] || skip.has(key)) continue;
+    const clients = new Set<string>();
+    for (const companyId of new Set([...seats.map((id) => g.engagements.get(id)?.companyId ?? ""), ...(seatsByName.get(nameKey(name)) ?? [])])) {
+      const c = g.companies.get(companyId);
+      const d = siteKey(T.live(c, s, "website"));
+      if (d && !d.includes("/")) clients.add(d);
+    }
+    rows.push({ g: "fp", key, seatId: pick.seatId, companyId: pick.companyId, name, domain: "", link: prof.link, clients: [...clients], now: pick.now });
+  }
+  rows.sort((a, b) => b.now - a.now || a.key.localeCompare(b.key));
+  return rows.slice(0, o.limit ?? rows.length).map(({ now: _n, ...t }) => t); // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
 /* ---------- writing ---------- */
 
 export interface Outcome {
@@ -250,11 +382,12 @@ export function saveOutcomes(outs: Outcome[], run: StarterRun | null, nowIso?: s
         if (s.values[k]) continue;
         s.values[k] = { value: o.email, by: STARTER_BY, at: now, status: "live" };
         if (!(s.starterPeople ??= []).includes(o.t.personId)) s.starterPeople.push(o.t.personId);
-      } else if (o.t.g === "fr" && o.t.seatId) {
+      } else if ((o.t.g === "fr" || o.t.g === "fp") && o.t.seatId) {
         const k = `${starterPersonId(o.t.seatId)}.email`;
         if (s.values[k]) continue;
         s.values[k] = { value: o.email, by: STARTER_BY, at: now, status: "live" };
         if (!(s.starterSeats ??= []).includes(o.t.seatId)) s.starterSeats.push(o.t.seatId);
+        if (o.t.g === "fp" && !(job.profileSeats ??= []).includes(o.t.seatId)) job.profileSeats.push(o.t.seatId);
       }
     }
     if (run) {
@@ -267,8 +400,9 @@ export function saveOutcomes(outs: Outcome[], run: StarterRun | null, nowIso?: s
 }
 
 /** Parse an admin's start request: a pilot (fixed sizes) or a full run with a chosen cap. Null with the words why. */
-export function parseStart(raw: { mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown }): { mode: StarterMode; maxCredits: number; companies: number; fractionals: number } | { error: string } {
-  if (raw.mode === "pilot") return { mode: "pilot", maxCredits: PILOT.maxCredits, companies: PILOT.companies, fractionals: PILOT.fractionals };
+export type StartParams = { mode: StarterMode; maxCredits: number; companies: number; fractionals: number; profiles: number };
+export function parseStart(raw: { mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown }): StartParams | { error: string } {
+  if (raw.mode === "pilot") return { mode: "pilot", maxCredits: PILOT.maxCredits, companies: PILOT.companies, fractionals: PILOT.fractionals, profiles: PILOT.profiles };
   if (raw.mode !== "full") return { error: "Pick Pilot or Full run." };
   const int = (x: unknown, max: number) => {
     const n = typeof x === "number" ? x : Number.parseInt(String(x ?? ""), 10);
@@ -278,23 +412,26 @@ export function parseStart(raw: { mode?: unknown; maxCredits?: unknown; companie
   if (!maxCredits) return { error: "Set a credit cap: a whole number above 0." };
   const companies = int(raw.companies ?? FULL_MAX.companies, FULL_MAX.companies);
   const fractionals = int(raw.fractionals ?? FULL_MAX.fractionals, FULL_MAX.fractionals);
-  if (!companies || !fractionals) return { error: "Set how many companies and fractionals: whole numbers above 0." };
-  return { mode: "full", maxCredits, companies, fractionals };
+  const profiles = int(raw.profiles ?? FULL_MAX.profiles, FULL_MAX.profiles);
+  if (!companies || !fractionals || !profiles) return { error: "Set how many companies and fractionals: whole numbers above 0." };
+  return { mode: "full", maxCredits, companies, fractionals, profiles };
 }
 
 /** A new run's record. */
-export function newRun(p: { mode: StarterMode; maxCredits: number; companies: number; fractionals: number }, nowIso: string): StarterRun {
+export function newRun(p: { mode: StarterMode; maxCredits: number; companies: number; fractionals: number; profiles?: number }, nowIso: string): StarterRun {
   return {
     id: randomBytes(6).toString("base64url"),
     mode: p.mode,
     maxCredits: p.maxCredits,
     companyLimit: p.companies,
     fractionalLimit: p.fractionals,
+    profileLimit: p.profiles ?? 0,
     startedAt: nowIso,
     endedAt: null,
-    by: { dm: emptyCounts(), fr: emptyCounts() },
+    by: { dm: emptyCounts(), fr: emptyCounts(), fp: emptyCounts() },
     companiesDone: [],
     fractionalsDone: [],
+    profilesDone: [],
   };
 }
 
@@ -327,12 +464,15 @@ export async function starterStatus(o: { enabled: boolean; keySet: boolean; runn
   const s = await loadState();
   const job = s.starterJob ?? emptyStarter();
   const zero = () => ({ hit: 0, miss: 0, rejected: 0, error: 0 });
-  const ledger: StarterStatus["ledger"] = { dm: zero(), fr: zero() };
-  for (const a of Object.values(job.people)) ledger[a.g][a.s]++;
+  const ledger = Object.fromEntries(STARTER_GROUPS.map((g) => [g, zero()])) as StarterStatus["ledger"];
+  for (const a of Object.values(job.people)) if (ledger[a.g]?.[a.s] !== undefined) ledger[a.g][a.s]++;
+  const bySeat = new Set(job.profileSeats ?? []);
+  const seatsOnFile = (s.starterSeats ?? []).filter((id) => s.values[`${starterPersonId(id)}.email`]?.by === STARTER_BY);
   const onFile = {
     dm: (s.starterPeople ?? []).filter((id) => s.values[`${id}.email`]?.by === STARTER_BY).length,
-    fr: (s.starterSeats ?? []).filter((id) => s.values[`${starterPersonId(id)}.email`]?.by === STARTER_BY).length,
+    fr: seatsOnFile.filter((id) => !bySeat.has(id)).length,
+    fp: seatsOnFile.filter((id) => bySeat.has(id)).length,
   };
-  const strip = (r: StarterRun | null) => (r ? { ...r, companiesDone: [], fractionalsDone: [] } : null);
+  const strip = (r: StarterRun | null) => (r ? { ...r, by: { dm: r.by.dm ?? emptyCounts(), fr: r.by.fr ?? emptyCounts(), fp: r.by.fp ?? emptyCounts() }, companiesDone: [], fractionalsDone: [], profilesDone: [] } : null);
   return { ...o, current: strip(job.current), last: strip(job.last), ledger, onFile };
 }

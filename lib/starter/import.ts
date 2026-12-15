@@ -27,7 +27,7 @@ import { nameKey } from "../personName";
 import { siteKey } from "../tableFields";
 import { tableInternals as T, type State } from "../table";
 import { personKey } from "./store";
-import { STARTER_BY, acceptEmail, emptyStarter, isFreeMail, starterPersonId, type RejectWhy } from "./types";
+import { STARTER_BY, acceptEmail, emptyStarter, isFreeMail, profileLink, starterPersonId, type RejectWhy } from "./types";
 
 /** The largest results file an admin may import (characters of JSON). */
 export const IMPORT_MAX_CHARS = 5 * 1024 * 1024;
@@ -69,13 +69,8 @@ function ownDomain(raw: string | null | undefined): string | null {
   return d;
 }
 
-/** A person's own LinkedIn profile link, as https://www.linkedin.com/in/<slug>. A Sales Navigator link or id is never kept. */
-export function profileLink(raw: unknown): string | null {
-  const v = str(raw, 300);
-  if (!v || /\/sales\//i.test(v) || /sales_?nav|lead\//i.test(v)) return null;
-  const m = /^(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/([A-Za-z0-9%_-]{2,100})\/?(?:[?#].*)?$/i.exec(v);
-  return m ? `https://www.linkedin.com/in/${m[1]}` : null;
-}
+/** A person's own LinkedIn profile link, as https://www.linkedin.com/in/<slug> (lib/starter/types.ts profileLink). A Sales Navigator link or id is never kept. */
+export { profileLink };
 
 /** A person's id at a company from Merlin's starter set: from the company and the person's key, so it holds no name and a second import finds it. */
 const importedId = (companyId: string, name: string) => `p_st_${createHash("sha256").update(`starter-person:${companyId}:${nameKey(name)}`).digest("base64url").slice(0, 20)}`;
@@ -295,7 +290,7 @@ export function importResults(data: Record<string, unknown>, nowIso?: string): P
       if (!/^[A-Za-z0-9_-]{24}$/.test(k) || job.people[k]) continue;
       const st = a.s ?? a.status;
       const gr = a.g ?? a.group;
-      if (!["hit", "miss", "rejected", "error"].includes(String(st)) || !["dm", "fr"].includes(String(gr))) continue;
+      if (!["hit", "miss", "rejected", "error"].includes(String(st)) || !["dm", "fr", "fp"].includes(String(gr))) continue;
       job.people[k] = { s: st as "hit", at: now, g: gr as "dm", c: typeof a.c === "number" && a.c >= 0 ? a.c : 0 };
       out.ledgerAdded++;
     }
