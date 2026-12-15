@@ -191,9 +191,9 @@ export function CompareTable({ current, yours, open }: { current?: "free" | "pro
 /* ---------- the Pro welcome on Home ---------- */
 
 /**
- * Once, on Home, right after the plan became Pro (PlanView.proWelcome): The keep (Fractions, the
- * quiet register on white, the only violet in the app), "You're on Pro. Everything here is yours."
- * and what opened up, in the plans' own words. "Got it" puts it away for good (the noticeSeen
+ * Once, on Home, right after the plan became Pro (PlanView.proWelcome). A short card (owner, Dec 15,
+ * 2026: the long list was "hideous"): the plan's tab, "You're on Pro. Everything here is yours.", one
+ * line and Got it; what opened up, in the plans' own words, sits behind "What Pro opens". "Got it" puts it away for good (the noticeSeen
  * action, kept with the plan's notices like the trial-ended card). The plans sheet keeps its own.
  */
 export function ProWelcome({ plan, onSeen }: { plan: PlanView; onSeen: () => void }) {
@@ -205,15 +205,19 @@ export function ProWelcome({ plan, onSeen }: { plan: PlanView; onSeen: () => voi
     .filter(([, free, got]) => free !== got && got !== "Coming soon" && got !== PRO_NO);
   return (
     <section className="bl-hello" aria-labelledby="bl-hello-h">
-      <Scene kind="castle" pro on="white" className="bl-hello-art" />
-      <div className="bl-hello-t">
-        <p className="bl-hello-h" id="bl-hello-h">
-          {plan.proStartsAt
-            ? `You're on ${planName(plan)}. It starts with its first charge on ${day(plan.proStartsAt)}, when your trial ends.`
-            : `You're on ${planName(plan)}. Everything here is yours.`}
-        </p>
-        {/* Pro sold as winning clients, in the plans' own words. */}
-        <p className="bl-hello-story">{proStory()}</p>
+      <span className="bl-hello-tab">{planName(plan)}</span>
+      <p className="bl-hello-h" id="bl-hello-h">
+        {plan.proStartsAt ? `You're on ${planName(plan)} from ${day(plan.proStartsAt)}.` : `You're on ${planName(plan)}. Everything here is yours.`}
+      </p>
+      <p className="bl-hello-story">
+        {plan.proStartsAt ? `${planName(plan)} starts when your trial ends. Nothing to do.` : "Every company, seat, rate and person is open to you."}
+      </p>
+      <div className="bl-hello-acts">
+        <button type="button" className="btn btn-pine" onClick={onSeen}>
+          Got it
+        </button>
+      </div>
+      <HowThis label={`What ${planName(plan)} opens`}>
         <ul className="bl-hello-list">
           {opened.map(([what, , pro]) => (
             <li key={what}>
@@ -221,12 +225,7 @@ export function ProWelcome({ plan, onSeen }: { plan: PlanView; onSeen: () => voi
             </li>
           ))}
         </ul>
-        <div className="bl-hello-acts">
-          <button type="button" className="btn btn-pine" onClick={onSeen}>
-            Got it
-          </button>
-        </div>
-      </div>
+      </HowThis>
     </section>
   );
 }
