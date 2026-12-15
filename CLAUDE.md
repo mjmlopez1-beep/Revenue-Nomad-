@@ -48,6 +48,15 @@ Members come to Merlin to hunt. They want to find the companies that fit them, t
 - Never build a feature that only works if the member keeps typing in records. Manual logging turns into clutter and admin work.
   - Examples: revenue, did they win, was the intro made, did they reply.
 - Fill those facts in automatically from connected tools (Gmail headers, calendar, and later others). Push the limits of what Google and other systems allow.
+- Read email to automate, keep only the conclusions (owner, Dec 15, 2026).
+  - Once Google approves full Gmail reading, Merlin may read a member's emails to fill facts in.
+    - Examples: what a reply means, a meeting agreed, a proposal sent or signed, signed terms, an intro made.
+  - Merlin keeps the conclusion, never the email text.
+    - Example: "Replied: wants a call" or "Won, $8k a month from Jan 6".
+  - No person reads a member's email.
+  - Email is never used for ads or to train models.
+  - Nothing from a member's inbox reaches the exchange or another member without that member's tap.
+  - Until Google approves and the privacy policy says so, Merlin reads headers only.
 - When a fact can't be filled in automatically, don't nag for it and don't show a number built from it.
 - Merlin always does its best with what it has. Work down from the richest data to the plainest, and never refuse.
   - Outreach is the example. Draft from a matching past seat or case study first. Then from the role and the hiring signal. Then from the plainest facts on file.
