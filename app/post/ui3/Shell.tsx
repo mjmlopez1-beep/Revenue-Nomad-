@@ -5,7 +5,7 @@
  * and tablets the forest top bar, the tab bar and More. TradingPost draws these in place of the new
  * look's rail, header and tab bar while Me.ui3 is on; every page and address works as before.
  *
- *   Ui3Nav      Home, Crystal Ball and Find, then the Find group (Companies, Warm Paths, which
+ *   Ui3Nav      Home and Crystal Ball, then the Explore group (Companies, Warm Paths, which
  *               holds who the member knows too, People, Seats, Hiring now, Rate benchmarks), Work (Pipeline, Your seats,
  *               Workflows, Proposals, Contracts, Evidence Bank) and Community (Fractionals, Messages),
  *               each with a count from real data. The foot is a landscape behind the account row (the
@@ -82,7 +82,7 @@ export interface U3Groups {
 
 const ICON: Record<string, IconName> = {
   today: "home", radar: "sparkle", network: "network", companies: "building", warm: "route", pipeline: "pipe", alerts: "flow", proposals: "doc",
-  contracts: "contract", evidence: "vault", fractionals: "team", messages: "chat", find: "search", people: "person", engagements: "seat", hiring: "brief",
+  contracts: "contract", evidence: "vault", fractionals: "team", messages: "chat", people: "person", engagements: "seat", hiring: "brief",
   agent: "bolt", rates: "trend", credits: "coin", settings: "gear", metrics: "trend", yourseats: "pin", billing: "diamond", pods: "team",
 };
 const LABEL = UI3_LABEL;
@@ -177,7 +177,6 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
       evidence: { count: null },
       fractionals: { count: null },
       messages: { count: null, badge: msgBadge },
-      find: { count: null },
       pods: { count: null },
       settings: { count: null },
       billing: { count: null },

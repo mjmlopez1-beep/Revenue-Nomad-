@@ -190,7 +190,7 @@ async function main() {
   // Owner audit 2026-12-11: the group is Explore, so "Find" is a page in the menu and never also a heading.
   for (const w of ["Explore", "Work", "Community"]) check(`the nav has its ${w} group`, new RegExp(`sec\\("${w}"`).test(shell));
   check("the nav has no Find heading beside its Find page", !/sec\("Find"/.test(shell));
-  for (const k of ["pipeline", "alerts", "proposals", "contracts", "evidence", "fractionals", "messages", "people", "engagements", "hiring", "settings", "credits", "rates", "agent", "metrics", "find"])
+  for (const k of ["pipeline", "alerts", "proposals", "contracts", "evidence", "fractionals", "messages", "people", "engagements", "hiring", "settings", "credits", "rates", "agent", "metrics"])
     check(`every page stays reachable: ${k}`, new RegExp(`"${k}"`).test(read("app/post/ui3/navGroups.ts").split("UI3_GROUP_KEYS")[1] ?? "") && /group\(UI3_GROUP_KEYS\./.test(shell));
   const css = read("app/post/ui3/ui3.css") + read("app/post/ui3/shell.css") + read("app/post/ui3/pages.css");
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
@@ -330,7 +330,7 @@ async function main() {
     // 1. Seats, Hiring now, People and Rate benchmarks are in the sidebar under Find; Your seats under Work; the gear keeps settings and the account.
     check("P2.1 Find holds People, Seats, Hiring now and Rate benchmarks", ["people", "engagements", "hiring", "rates"].every((k) => (G.find as readonly string[]).includes(k)), G.find);
     check("P2.1 Your seats is under Work, right after Pipeline", G.work[0] === "pipeline" && G.work[1] === "yourseats");
-    check("P2.1 the gear keeps account items only: Settings, Plan and billing, Credits and usage, Agent access, Pilot metrics; Find and Contracts are in the main menu (layout audit 2026-12-07)", G.more.join(",") === "settings,billing,credits,agent,metrics" && (G.top as readonly string[]).includes("find") && (G.work as readonly string[]).includes("contracts"), G.more);
+    check("P2.1 the gear keeps account items only: Settings, Plan and billing, Credits and usage, Agent access, Pilot metrics; Contracts is in the main menu and Find is retired (owner 2026-12-15)", G.more.join(",") === "settings,billing,credits,agent,metrics" && !(G.top as readonly string[]).includes("find") && (G.work as readonly string[]).includes("contracts"), G.more);
     check("P2.1 every item is in one group only", ((all) => all.length === new Set(all).size)([...G.top, ...G.find, ...G.work, ...G.community, ...G.more]));
     check("P2.1 labels are the pages' titles", ng.UI3_LABEL.engagements === "Seats" && ng.UI3_LABEL.hiring === "Hiring now" && ng.UI3_LABEL.people === "People" && ng.UI3_LABEL.rates === "Rate benchmarks" && ng.UI3_LABEL.yourseats === "Your seats" && ng.UI3_LABEL.alerts === "Workflows" && ng.UI3_LABEL.billing === "Plan and billing" && ng.UI3_LABEL.credits === "Credits and usage");
     check("P2.1 the sidebar marks Your seats and Plan and billing on their own pages, Seats and Hiring now on the table", ui3Current("seats", "companies", "all", false, "engagements") === "yourseats" && ui3Current("billing", "companies", "all", false, "credits") === "billing" && ui3Current("table", "engagements", "all", false, "engagements") === "engagements" && ui3Current("table", "engagements", "hiring", false, "hiring") === "hiring" && ui3Current("rates", "companies", "all", false, "rates") === "rates");

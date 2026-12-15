@@ -856,7 +856,7 @@ export function PeoplePage() {
             ))}
           </div>
           {/* Not a tab: a tablist holds only its tabs (axe aria-required-children). */}
-          <button type="button" className="wb-btab wb-btab-add" onClick={() => c.openPage("find")}>
+          <button type="button" className="wb-btab wb-btab-add" onClick={() => (setScope("all"), setChips(new Set()), t.clearFilters())}>
             + New list
           </button>
           {status ? (

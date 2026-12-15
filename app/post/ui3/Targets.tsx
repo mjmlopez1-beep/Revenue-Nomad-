@@ -12,13 +12,16 @@ import { PageShell } from "./frames";
  * fractionals for, Add to pipeline, and "..." with Save, Watch, Find my warmest introduction, Hide.
  *
  * The full Companies table (every column, filter, sort and saved view) is today's workbench, one
- * click away ("Full table"). The top bar's search narrows these lists too.
+ * click away ("Full table"). The top bar's search narrows these lists too. Ask Merlin's bar sits on top
+ * (CompaniesAsk.tsx, Find's plain-words search since Find was retired on 2026-12-15): what it sets opens
+ * the full table with those filters on. Lookalikes moved to Crystal Ball the same day.
  */
 import { Count, ListFailed } from "../loadState";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { onTargetsMode, setTargetsMode, targetsMode } from "./targetsMode";
 import dynamic from "next/dynamic";
-import { useApp } from "../shell/pages";
+import { openLookalikes, useApp } from "../shell/pages";
+import { CompaniesAsk } from "../CompaniesAsk";
 import { IcpSuggestCard } from "../IcpSuggest";
 import { useUi } from "../ui";
 import { freeCompanyNow, proOpensUsed } from "../display";
@@ -49,7 +52,6 @@ import { factTappable } from "../company/sections/Facts";
 import { shown } from "../model";
 
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait line="Loading the full table" shape="table" pills /> });
-const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait line="Loading lookalikes" shape="cards" /> });
 
 import { countedFn, hiringLine } from "@/lib/countRules";
 import { idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
@@ -80,7 +82,6 @@ export function Ui3Targets() {
   // The shell opens a saved list in the table (targetsMode.ts): the list itself, not the overview.
   const view = useSyncExternalStore(onTargetsMode, targetsMode, () => "list" as const);
   const setView = setTargetsMode;
-  if (view === "lookalikes") return <Lookalikes onBack={() => setView("list")} />;
   if (view === "table")
     return (
       <>
@@ -88,7 +89,8 @@ export function Ui3Targets() {
         <Workbench />
       </>
     );
-  return <List onTable={() => setView("table")} onLike={() => setView("lookalikes")} c={c} />;
+  // Lookalikes is Crystal Ball's (owner, 2026-12-15): "Find clients like my past clients" opens it there.
+  return <List onTable={() => setView("table")} onLike={() => openLookalikes(c)} c={c} />;
 }
 
 function TableHead({ onBack }: { onBack: () => void }) {
@@ -238,6 +240,7 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
     <PageShell template="list" className="u3-tg">
       <div className="u3-wrap">
         <Band title="Companies" lede="The companies to win as your next client." />
+        <CompaniesAsk />
         <IcpSuggestCard />
 
         <h2 className="sr-only">Start from a question</h2>

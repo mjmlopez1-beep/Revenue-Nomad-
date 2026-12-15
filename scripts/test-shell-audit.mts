@@ -51,7 +51,7 @@ const items = [{ key: "pipeline", pill: null }, { key: "proposals", pill: "Comin
 const sp = ng.splitSoon(items);
 check("splitSoon: Coming soon pages leave the group, the rest keep their order", sp.live.map((x) => x.key).join() === "pipeline,contracts" && sp.soon.map((x) => x.key).join() === "proposals,evidence");
 check("splitSoon: a page that is live stays where it is", ng.splitSoon([{ key: "proposals", pill: null }]).live.length === 1);
-const cr = [{ label: "Find" }];
+const cr = [{ label: "Crystal Ball" }];
 check("crumbs: Home has none", !ng.showCrumb([], "Home") && ng.crumbParents(cr, "Home", true).length === 0);
 check("crumbs: a page shows its parent while it has room", ng.showCrumb(cr, "Warm Paths") && ng.crumbParents(cr, "Warm Paths", true).length === 1);
 check("crumbs: no room, the parent is left out whole", ng.crumbParents(cr, "Warm Paths", false).length === 0);

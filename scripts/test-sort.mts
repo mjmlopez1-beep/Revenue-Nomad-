@@ -160,7 +160,6 @@ for (const kind of ["text", "number", "money", "date"] as const) {
   const header = [
     "app/post/Tables.tsx",
     "app/post/workbench/Workbench.tsx",
-    "app/post/find/Find.tsx",
     "app/post/fractionals/FractionalsPage.tsx",
     "app/post/Fractionals.tsx",
     "app/post/contracts/ContractsPage.tsx",

@@ -917,7 +917,7 @@ function Builder({
             ))}
           </div>
         ) : (
-          <span className="al-sub">Save a list first, in Find or on Companies. Then its alert is here.</span>
+          <span className="al-sub">Save a list first, on Companies, People or Seats. Then its alert is here.</span>
         )}
       </div>
       <div className="al-b-sec">

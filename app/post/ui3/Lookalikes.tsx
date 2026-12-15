@@ -10,8 +10,13 @@ import { PageShell } from "./frames";
  * how many traits they share. Every match is Find's own lookalike logic (find/lookalikes.ts): never
  * a past client and never one already in the pipeline. Counts are traits shared of the traits on
  * file, never a percentage.
+ *
+ * It is Crystal Ball's view since 2026-12-15 (owner: Find retired, Lookalikes moved), with a company box
+ * (LikeSearch.tsx) so any company the member has in mind can be the one to match; past clients stay the default.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import type { Crumb } from "../shell/Header";
+import { LikeSearch } from "./LikeSearch";
 import type { RadarRow } from "@/lib/radar/types";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
@@ -43,16 +48,19 @@ const valOf = (i: CoInfo, k: LikeTrait): string =>
   "Not on file";
 const bandOf = (same: number, of: number) => (same >= of && of > 0 ? "Same on every trait" : same >= Math.max(2, of - 1) ? "Strong match" : same >= Math.ceil(of / 2) ? "Good match" : "Some overlap");
 
-export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
+export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /** Drawn first (Crystal Ball's view switch). */ head?: ReactNode; crumbs?: Crumb[] }) {
   const c = useApp();
   const me = c.me;
-  useUi3Head([{ label: "Explore" }, { label: "Companies", href: "#", go: onBack }], "Lookalikes");
+  useUi3Head(crumbs ?? [{ label: "Crystal Ball", href: "#", go: onBack }], "Lookalikes");
   const toast = useToast();
   const acts = useCoActs();
   const t = useTargets();
   const seeds = useMemo(() => defaultSeeds(c.infos, me).map((id) => c.byId.get(id)).filter((i): i is CoInfo => !!i && !i.c.hidden), [c.infos, c.byId, me]);
   const [seedId, setSeedId] = useState<string | null>(null);
-  const seed = seeds.find((s) => s.c.id === seedId) ?? seeds[0] ?? null;
+  // A past client by default; any company the member picks in the box (LikeSearch) once they pick one.
+  const seed = seeds.find((s) => s.c.id === seedId) ?? (seedId ? c.byId.get(seedId) ?? null : null) ?? seeds[0] ?? null;
+  const past = !!seed && seeds.includes(seed);
+  const pick = (id: string) => (setSeedId(id), setFeat(null), setOff(new Set()));
   const [off, setOff] = useState<Set<LikeTrait>>(new Set());
   const [profOpen, setProfOpen] = useState(true);
   const [feat, setFeat] = useState<string | null>(null);
@@ -105,9 +113,10 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
   return (
     <PageShell template="list">
       <div className="u3-wrap">
+        {head}
         <Band
-          title={seed ? `Lookalikes of ${seed.c.name}` : "Lookalikes"}
-          lede="Companies like the clients you've already helped, with a way in."
+          title={seed ? `Lookalikes of ${coName(seed)}` : "Lookalikes"}
+          lede="Companies like your past clients, or any company you pick."
         />
 
         <div className="lk-past">
@@ -123,12 +132,13 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
             Add client
           </button>
         </div>
+        <LikeSearch onPick={pick} />
 
         {!seed ? (
           <section className="m-panel">
             <div className="empty">
-              <b>Add a seat you held to start.</b>
-              <span className="m-sub">Merlin finds companies like your past clients: same industry, size, revenue, region and the functions they hire.</span>
+              <b>Pick a company above, or add a seat you held.</b>
+              <span className="m-sub">Merlin finds companies like it: same industry, size, revenue and region.</span>
               <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => c.openSeats()}>
                 Add your seats
               </button>
@@ -140,7 +150,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
               <section className="m-panel m-tabbed deep fc">
                 <p className="m-eyebrow tab">
                   <Ic n="flag" />
-                  Former client
+                  {past ? "Former client" : "Your pick"}
                 </p>
                 <div className="fc-top">
                   <CoLogo i={seed} s={52} />
@@ -210,6 +220,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
                   off={off}
                   cmp={cmp}
                   setCmp={setCmp}
+                  past={past}
                   radar={radarOf.get(top.row.i.c.id) ?? null}
                   fn={fn}
                   t={byT.get(top.row.i.c.id) ?? null}
@@ -323,7 +334,7 @@ export function Ui3Lookalikes({ onBack }: { onBack: () => void }) {
   );
 }
 
-function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t }: { r: LikeRow; seed: CoInfo; of: number; off: Set<LikeTrait>; cmp: "compare" | "opp"; setCmp: (x: "compare" | "opp") => void; radar: RadarRow | null; fn: string | null; t: ReturnType<typeof useTargets>["rows"][number] | null }) {
+function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t, past = true }: { r: LikeRow; seed: CoInfo; of: number; off: Set<LikeTrait>; cmp: "compare" | "opp"; setCmp: (x: "compare" | "opp") => void; radar: RadarRow | null; fn: string | null; t: ReturnType<typeof useTargets>["rows"][number] | null; past?: boolean }) {
   const c = useApp();
   const i = r.row.i;
   const same = r.shared.length;
@@ -402,7 +413,7 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t }: { r: LikeRow;
                       <CoLogo i={seed} s={22} />
                       <span>
                         <b>{seed.c.name}</b>
-                        <small>Your former client</small>
+                        <small>{past ? "Your former client" : "Your pick"}</small>
                       </span>
                     </span>
                   </th>

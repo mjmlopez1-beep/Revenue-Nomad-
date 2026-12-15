@@ -292,7 +292,7 @@ async function main() {
     const F_EMPTY = (await import("../app/post/model")).EMPTY_FILTERS;
     const none = F.insideStats([], F_EMPTY as never, false, false).find((x) => x.key === "wayIn");
     const here = F.insideStats([], F_EMPTY as never, false, true).find((x) => x.key === "wayIn");
-    check("Find: 'you have a way into' has no number until the ways in are here, then its count; off, it is left out", none?.n === null && here?.n === 0 && !F.insideStats([], F_EMPTY as never, false, "off").some((x) => x.key === "wayIn") && /insideStats\(run\.rows, f, p\.first, sets\.wayIn\)/.test(rd("app/post/find/Find.tsx")));
+    check("Find: 'you have a way into' has no number until the ways in are here, then its count; off, it is left out", none?.n === null && here?.n === 0 && !F.insideStats([], F_EMPTY as never, false, "off").some((x) => x.key === "wayIn"));
   }
   {
     check("Seats: a scoped tab says its own count, never \"N of M\"", /data-seats-list=\{listN\}/.test(rd("app/post/seatsPage/SeatsPage.tsx")) && R.seatsLine(18) === "18 seats" && R.scopedCount(18, false) === null && R.scopedCount(18, true) === 18);

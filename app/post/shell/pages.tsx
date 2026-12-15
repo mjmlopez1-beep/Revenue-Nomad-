@@ -21,7 +21,8 @@ import { PageShell } from "../ui3/frames";
  *   home2       Home in the new look (Home2.tsx), in place of today's Home.
  *   companies2  the Companies workbench (workbench/CompaniesWorkbench.tsx), in place of the
  *               table while it lists companies. It reads and changes the table's place (TableCtx).
- *   find2       Find (find/Find.tsx), page key "find".
+ *   (Find, the old page key "find", was retired on 2026-12-15: ?p=find and every way it opened land on
+ *   Companies, whose Ask Merlin bar is Find's plain-words search; Lookalikes is in Crystal Ball.)
  *   people2     People (people/People.tsx), in place of the table while it lists people (Data / People).
  *               It reads the table's place (TableCtx) for its filters and the list type.
  *   seats2      Seats (seatsPage/SeatsPage.tsx), in place of the table while it lists seats (not
@@ -63,7 +64,10 @@ import { NetworkPage } from "../network/Network"; // [google network]
 import { useNetwork } from "../network/useNetwork";
 import { useEffect, useState } from "react";
 import type { AskPlan } from "@/lib/ask";
-import { setFindStart } from "../find/start";
+import { EMPTY_FILTERS } from "../model";
+import { findCompany, looksLikeSite } from "../../ui/find";
+import { setCrystalView } from "../ui3/crystalView";
+import { setTargetsMode } from "../ui3/targetsMode";
 import { setRatesStart } from "../pageStart";
 import { firstOf, ownOf } from "../firstVisit";
 // Where Settings opens: read from the address as the shell loads, before the app rewrites it (settings/at.ts).
@@ -131,6 +135,8 @@ export interface TableCtx {
   views: SavedViewRec[];
   currentView: string | null;
   openView: (v: SavedViewRec) => void;
+  /** Open a list with these filters and sort (Ask Merlin's answer): Companies in its full table, People or Seats. */
+  openList: (x: { type: RecordType; filters: Filters; sort: SortKey | null }) => void;
   askSave: () => void;
   /** The ideal client pill (or Recently hired's sentence) as the old look draws it over the list; null where it doesn't apply. */
   pill: ReactNode;
@@ -328,7 +334,6 @@ const ProposalsPage = dynamic(() => import("../Proposals").then((m) => m.Proposa
  * their code. A member in the new look fetches them once the whole table is here (preloadPages).
  */
 const loadHome2 = () => import("../Home2");
-const loadFind = () => import("../find/Find");
 const loadWorkbench = () => import("./workbenchPage");
 const loadPeople = () => import("../people/People");
 const loadSeatsPage = () => import("../seatsPage/SeatsPage");
@@ -342,7 +347,6 @@ const loadAlerts = () => import("../alerts/Alerts");
 const loadAgent = () => import("../agent/AgentAccess");
 const loadSettings = () => import("../settings/SettingsPage");
 const Home2 = dynamic(() => loadHome2().then((m) => m.Home2), { ssr: false, loading: pageWaitOf("home") });
-const Find = dynamic(() => loadFind().then((m) => m.Find), { ssr: false, loading: pageWaitOf("cards", "Find", true) });
 const WorkbenchPage = dynamic(() => loadWorkbench().then((m) => m.WorkbenchPage), { ssr: false, loading: pageWaitOf("table", true, true) });
 // The company record as a page (company/CompanyPage.tsx), in place of the list while a record is open.
 const CompanyPage = dynamic(() => loadCompany().then((m) => m.CompanyPage), { ssr: false, loading: pageWaitOf("record", false) });
@@ -404,7 +408,7 @@ const loadCredits2 = () => import("../credits/CreditsUsage");
 const RatesPageL = dynamic(() => loadRates2().then((m) => m.RatesPage), { ssr: false, loading: pageWaitOf("table", "Rate benchmarks") });
 const CreditsUsageL = dynamic(() => loadCredits2().then((m) => m.CreditsUsage), { ssr: false, loading: pageWait });
 /** The new look's pages, fetched while the member reads. */
-export const preloadUi2 = () => [loadHome2, loadFind, loadWorkbench, loadCompany, loadPeople, loadSeatsPage, loadCrystal, loadHiring, loadWarm, loadContracts, loadEvidence, loadRates2, loadCredits2, loadSettings, loadAlerts, loadAgent];
+export const preloadUi2 = () => [loadHome2, loadWorkbench, loadCompany, loadPeople, loadSeatsPage, loadCrystal, loadHiring, loadWarm, loadContracts, loadEvidence, loadRates2, loadCredits2, loadSettings, loadAlerts, loadAgent];
 /** Fetch the pages while the member reads: opening one is then instant. */
 export const preloadPages = (admin: boolean) => [loadIntegrations, loadBenchmarks, loadFractionals, loadPeers, ...(admin ? [loadAdmin] : [])];
 
@@ -547,18 +551,70 @@ function NetworkP() {
 export const stripGone = (c: AppCtx, k: string) => c.start.stripOff(k) || (c.me.stripsOff ?? []).includes(k);
 
 /**
- * Where an Ask Merlin answer lands from Home or the workbench: Find with the plan set (filters,
- * kind, sort; or a company to look up), Hiring now, Crystal Ball, or the page it names.
+ * Where an Ask Merlin answer lands from Home, Companies or the workbench (Find was retired on 2026-12-15): a list goes to
+ * its own page with the filters set (Companies, People, Seats), a company typed by name opens that company, Lookalikes is
+ * Crystal Ball's, open roles Hiring now, and a page it names opens.
  */
 export function askGo(c: AppCtx, plan: AskPlan, text: string) {
   const hp = c.legacy.homeProps;
-  if (plan.company && (plan.page === "lookup" || plan.page === "warm" || plan.page === "find")) return setFindStart({ lookup: plan.company }), c.openPage("find");
-  if (plan.page === "find" || plan.page === "lookup") return setFindStart({ plan, text }), c.openPage("find");
+  if (plan.company && (plan.page === "lookup" || plan.page === "warm" || plan.page === "find")) return void lookupGo(c, plan.company);
+  if (plan.page === "find" || plan.page === "lookup") return listGo(c, plan);
   if (plan.page === "hiring") return hp.roles.go();
   if (plan.page === "radar") return hp.radar.go();
   // "What should I charge …" opens Rate benchmarks with the question asked there (rates/start.ts).
   if (plan.page === "rates" && c.ui2) setRatesStart(text);
   c.openPage(plan.page);
+}
+
+/** Ask's filters over the table's empty ones (find/findModel.ts filtersFromAsk, kept here so the shell loads nothing of it). */
+const filtersFromAsk = (a: AskPlan["filters"], keepIcp: boolean): Filters => {
+  const out: Filters = { ...EMPTY_FILTERS, icp: keepIcp };
+  for (const [k, v] of Object.entries(a)) if (v !== undefined && k in out) (out as unknown as Record<string, unknown>)[k] = v;
+  return out;
+};
+
+/** A list Ask describes, on its own page with its filters set: Companies, People or Seats (the table's own place). */
+export function listGo(c: AppCtx, plan: AskPlan) {
+  if (plan.kind === "lookalikes") return openLookalikes(c);
+  if (plan.kind === "fractionals") return c.openPage("fractionals");
+  if (plan.kind === "roles") return c.legacy.homeProps.roles.go();
+  // The member's own sets: the companies they have a way into are Warm Paths, the ones in their pipeline the pipeline.
+  if (plan.filters.wayIn) return c.openPage("warm");
+  if (plan.filters.inPipeline) return c.openPage("pipeline");
+  const type = plan.kind === "people" ? "people" : plan.kind === "seats" ? "engagements" : "companies";
+  c.table.openList({ type, filters: filtersFromAsk(plan.filters, !!plan.filters.icp), sort: (plan.sort as SortKey | null) ?? null });
+}
+
+/** Lookalikes: Crystal Ball's own view (it left Companies and Find on 2026-12-15). */
+export function openLookalikes(c: Pick<AppCtx, "openPage">) {
+  setCrystalView("lookalikes");
+  c.openPage("radar");
+}
+
+/** Companies (every old way into Find lands here), on its overview in the new design. */
+export function openCompanies(c: Pick<AppCtx, "openPage">) {
+  setTargetsMode("list");
+  c.openPage("find");
+}
+
+const foldName = (s: string) => s.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[/?#].*$/, "").replace(/[^a-z0-9.]+/g, "");
+/**
+ * A company typed by its name or website: that company opens. One the member sees already opens at once; else Merlin
+ * looks it up (the find_company rules, app/ui/find.ts); one Merlin doesn't have yet opens Add a company with what was
+ * typed (never refused, CLAUDE.md). A lookup that couldn't run searches Companies for the words instead.
+ */
+export async function lookupGo(c: AppCtx, text: string) {
+  const t = text.trim();
+  const k = foldName(t);
+  const site = looksLikeSite(t);
+  const mine = c.infos.find((i) => !i.c.hidden && (foldName(i.c.name) === k || (site && !!i.domain && foldName(i.domain) === k)));
+  if (mine) return c.openCompany(mine.c.id);
+  const f = await findCompany(t);
+  const r = f?.recs[0];
+  if (r) return c.openCompany(r.id);
+  if (f?.none || !f) return c.openAdd({ query: t, mode: "company" });
+  c.table.setQuery(t);
+  openCompanies(c);
 }
 
 /** Home in the new look (Home2.tsx): Home's own props, Getting started, the first visit and Ask. */
@@ -578,8 +634,8 @@ function Home2P() {
         onStripOff={() => c.start.dismissStrip("home")}
         actions={c.headerActions}
         onAsk={(plan, text) => askGo(c, plan, text)}
-        openFind={() => c.openPage("find")}
-        openLookalikes={() => (setFindStart({ kind: "lookalikes" }), c.openPage("find"))}
+        openFind={() => openCompanies(c)}
+        openLookalikes={() => openLookalikes(c)}
         openPage={(p) => c.openPage(p)}
         openList={(v) => c.table.openView(v)}
       />
@@ -587,32 +643,8 @@ function Home2P() {
   );
 }
 
-/** Find (find/Find.tsx), page key "find", under the shell's header and breadcrumb. */
-function FindP() {
-  const c = useApp();
-  const [first] = useState(() => firstOf("find", ownOf("find", c.me)).first);
-  return (
-    <Find
-      me={c.me}
-      emailOn={!!c.view.email}
-      infos={c.infos}
-      waiting={c.waiting}
-      first={first}
-      openCompany={(id) => c.openCompany(id)}
-      openList={(v) => c.table.openView(v)}
-      openPage={(p) => c.openPage(p)}
-      onProfile={c.openProfile}
-      stripOn={!stripGone(c, "find")}
-      onStripOff={() => c.start.dismissStrip("find")}
-    />
-  );
-}
-
 /**
  * The Companies workbench, in place of the table while it lists companies. Its view, filters and
- * sort are the table's own (TableCtx), so the address, a saved list opened from Home or Find, and
- * the breadcrumb follow it; Ask Merlin's bar sets them here, or hands off to Find.
- */
 /** The Companies workbench, in place of the table while it lists companies (shell/workbenchPage.tsx). */
 function Companies2P() {
   return <WorkbenchPage />;
@@ -685,7 +717,7 @@ const peersMain = (c: AppCtx) => (c.ui2 ? "wb-host fy-host" : c.shell.peersAll |
  * home today until their own is built (Warm paths is Where you can get in, Alerts and workflows is
  * Notifications; Settings and Agent access are their own pages in the new look, Integrations in the old).
  */
-export const PAGES: Partial<Record<ShellPage | "home2" | "companies2" | "find2" | "company2" | "people2" | "seats2" | "hiring2", PageDef>> = {
+export const PAGES: Partial<Record<ShellPage | "home2" | "companies2" | "company2" | "people2" | "seats2" | "hiring2", PageDef>> = {
   credits: { title: "Your credits", component: CreditsP, ownStrip: true, mainClass: (c) => (c.ui2 ? "cnu-host" : "") },
   integrations: { title: "Integrations", component: IntegrationsP },
   notifications: { title: "Notifications", component: NotificationsP },
@@ -715,7 +747,8 @@ export const PAGES: Partial<Record<ShellPage | "home2" | "companies2" | "find2" 
   // Mount points for the new look's own pages (see the top of this file).
   home2: { title: "Home", component: Home2P, ownHeader: true, ownStrip: true },
   companies2: { title: "Companies", component: Companies2P, crumbs: ["today"], ownStrip: true },
-  find2: { title: "Find", component: FindP, ownStrip: true },
+  // Find was retired (owner, 2026-12-15): ?p=find and every way it opened land on Companies (the table's place).
+  find: { title: "Companies", placeholder: "table" },
   // The company record (?c=<id>) as a page, while one is open on a wider screen: it draws its own header (breadcrumb, 3 of 64) and strip.
   company2: { title: "Company", component: CompanyP, ownHeader: true, ownStrip: true },
   seats2: { title: "Seats", component: Seats2P, crumbs: ["today"], ownStrip: true },
@@ -727,9 +760,7 @@ export const PAGES: Partial<Record<ShellPage | "home2" | "companies2" | "find2" 
 /** The new look's page in the table's place for a list (shell/slots.ts). */
 export { tableSlotOf } from "./slots";
 
-/** Keys drawn by another key's entry: the page "find" is the find2 slot. */
-const ENTRY_OF: Partial<Record<string, string>> = { find: "find2" };
 /** The entry for a key, or null. */
-export const pageDef = (k: string): PageDef | null => (PAGES as Record<string, PageDef | undefined>)[ENTRY_OF[k] ?? k] ?? null;
-/** A key whose page is a placeholder for the table opens the table (Find until its page exists). */
+export const pageDef = (k: string): PageDef | null => (PAGES as Record<string, PageDef | undefined>)[k] ?? null;
+/** A key whose page is a placeholder for the table opens the table (Find, retired: Companies). */
 export const opensTable = (k: string) => pageDef(k)?.placeholder === "table" && !pageDef(k)?.component;

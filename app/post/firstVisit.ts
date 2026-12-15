@@ -29,7 +29,6 @@ import { EARN_CAP_SAY } from "@/lib/priceWords";
 /** Each page's strip: what it is for and the two or three things you do there, and its step. */
 export const STRIPS: Record<string, { text: string; step?: SixKey }> = {
   home: { text: "Your day starts here. Work through what is due and open your lists. Until you have deals of your own, Getting started is your list for today.", step: "icp" },
-  find: { text: "Look across every company, person, seat and open role Merlin holds. Pick filters, see the count, and save what you find as a list.", step: "alert" },
   companies: { text: "Your table of companies that hire fractionals. Open one to see its name, add columns such as who decides, and save the list so Merlin watches it.", step: "open" },
   people: { text: "The decision makers and leaders at the companies Merlin holds. A name and title open together for 1 credit, once the company is open.", step: "network" },
   seats: { text: "Every fractional seat on file: who held it, when, and what it paid. Add the seats you held and earn credits for each fact Merlin does not have.", step: "seat" },
@@ -57,8 +56,6 @@ export function ownOf(page: string, me: Me, view?: Pick<View, "ledger">, extra: 
     case "radar":
     case "hiring":
       return (me.companiesUnlocked ?? 0) + (me.holdersUnlocked ?? 0);
-    case "find":
-      return (me.savedViews ?? []).length;
     case "seats":
       return extra.seats ?? null;
     case "warm":

@@ -276,7 +276,7 @@ async function main() {
     ["Seats", "app/post/Seats.tsx"],
     ["Fractionals", "app/post/Fractionals.tsx"],
     ["Messages", "app/post/messages/Messages2.tsx"],
-    ["Find", "app/post/find/Find.tsx"],
+    ["Lookalikes", "app/post/ui3/Lookalikes.tsx"],
     ["Record drawer", "app/post/Drawer.tsx"],
   ];
   const LOGO = /\b(CompanyLogo|CoLogo|CoMark|TileLogo)\b/;

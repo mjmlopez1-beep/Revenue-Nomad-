@@ -151,8 +151,6 @@ console.log("\n8. One primary per panel");
 /* ---------- 9. Find ---------- */
 console.log("\n9. Find");
 {
-  const f = read("app/post/find/Find.tsx");
-  check("0 matches says so, with a way to clear", /0 match the filters on now\./.test(f) && /Clear filters/.test(f) && /data-facet-zero/.test(f));
   check("domains in table cells use the UI face", /tp-co-dom tp-co-site/.test(read("app/post/Tables.tsx")) && !/tp-co-dom mono/.test(read("app/post/Tables.tsx")));
 }
 

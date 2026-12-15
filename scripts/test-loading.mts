@@ -5,7 +5,7 @@
  *   npx next build && npx tsx scripts/test-loading.mts        exits 1 on any failure
  *   LOADING_PORT=7461 npx tsx scripts/test-loading.mts         the server's port (default 7461)
  *
- *   - PERF-2: on a full load of Home, Crystal Ball, Find, Companies, Warm Paths and People no /api address is
+ *   - PERF-2: on a full load of Home, Crystal Ball, Companies, Warm Paths and People no /api address is
  *     asked for twice, and the member's whole table is asked for once. A reload brings the whole table back without its
  *     body (a 304: under 20 KB on the wire). Another member in the same browser gets their own table, and a signed-out
  *     browser gets nobody's.
@@ -161,7 +161,7 @@ try {
   // ---- UX-5: the sidebar's badge on a reload, and logo tiles ----
   {
     await page.goto(srv.base + "/?v=all&t=companies", { waitUntil: "commit" });
-    await whenReady(page, PAGES[3].ready, 60_000).catch(() => null);
+    await whenReady(page, PAGES[2].ready, 60_000).catch(() => null);
     await api.settle(1500, 20_000);
     const badge = () => page.evaluate(() => document.querySelector('[data-nav="radar"] .m-badge')?.textContent ?? null);
     const settled = await badge();
@@ -175,7 +175,7 @@ try {
       const early = await badge();
       ok("UX-5 the sidebar's badge keeps its last number while it refreshes", early === settled, `settled ${settled}, on reload ${early}`);
       await free();
-      await whenReady(page, PAGES[3].ready, 60_000).catch(() => null);
+      await whenReady(page, PAGES[2].ready, 60_000).catch(() => null);
     } else console.log("note: the made-up member has no Crystal Ball badge, so the badge check did not run.");
   }
 

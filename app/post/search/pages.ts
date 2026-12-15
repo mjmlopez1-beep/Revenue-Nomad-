@@ -17,11 +17,11 @@ export const SEARCH_ACTIONS: (PageLink & { words: string[] })[] = [
 /** More words for each page (by its rail key), besides its own name. */
 const PAGE_WORDS: Record<string, string[]> = {
   today: ["home"],
-  find: ["find"],
-  companies: ["companies", "target companies", "targets"],
+  // "find" was Find's page (retired 2026-12-15): Companies has its search now.
+  companies: ["companies", "target companies", "targets", "find", "search companies"],
   people: ["people", "contacts"],
   engagements: ["seats"],
-  radar: ["crystal ball"],
+  radar: ["crystal ball", "lookalikes", "companies like my clients"],
   hiring: ["hiring now", "open roles", "jobs"],
   warm: ["warm paths", "paths", "network", "intros"],
   pipeline: ["pipeline", "deals"],

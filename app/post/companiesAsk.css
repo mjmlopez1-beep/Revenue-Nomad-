@@ -1,0 +1,7 @@
+/* Companies' Ask Merlin bar (CompaniesAsk.tsx): AskBar's "bar" (askbar.css) with a search icon in the box, full width. */
+.ca-bar { position: relative; width: 100%; min-width: 0; margin: 0 0 16px; }
+.ca-ic { position: absolute; left: 18px; top: 17px; color: var(--m-muted, var(--muted)); pointer-events: none; z-index: 1; }
+.ca-bar .ak-bar .ak-text { width: 100%; font-family: inherit; color: var(--m-ink, var(--ink)); }
+@media (max-width: 599px) {
+  .ca-ic { left: 14px; top: 25px; }
+}

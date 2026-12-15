@@ -838,7 +838,7 @@ export function HiringNow() {
             </button>
           ))}
           <button type="button" className="tp-flink hn-find" onClick={() => c.openPage("find")}>
-            Search every company in Find
+            Search every company
           </button>
         </div>
         {picked.length > 0 && (

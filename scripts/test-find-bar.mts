@@ -17,7 +17,7 @@
  *      is Coming soon (no 403); the role drawer names a company the find way.
  *   6. "Connect your network" (owner wording) wherever who-you-know is the point.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 let passed = 0;
@@ -52,10 +52,10 @@ console.log("\n1. Find: examples, notes per plan, a company not opened yet");
   check("a company not opened yet: A/An <industry> company", FM.coLine(co(true, "Analytics")).name === "An Analytics company" && FM.coLine(co(true, "SaaS")).name === "A SaaS company", FM.coLine(co(true, "Analytics")));
   check("with no industry: A company not opened yet, never Locked company", FM.coLine(co(true, null)).name === "A company not opened yet");
   check("an open company keeps its name", FM.coLine(co(false, "SaaS")).name === "Driftwood Labs");
-  const find = read("app/post/find/Find.tsx");
-  check("the locked tile is a lock, not a question mark", /<IconLock size=\{13\} \/>/.test(find));
-  check("the empty preview has one button: Clear filters", /fd-empty[\s\S]{0,300}onClear[\s\S]{0,200}Clear filters/.test(find));
-  check("no AI words in Find's copy", !/agent you connect|your agent|\bAI\b|\bLLM\b/i.test(find.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
+  // Find was retired (owner, 2026-12-15): its search is Companies' Ask Merlin bar (CompaniesAsk.tsx).
+  const find = read("app/post/CompaniesAsk.tsx");
+  check("Find's page is gone, its search is Companies' bar", !existsSync(path.join(import.meta.dirname, "..", "app/post/find/Find.tsx")) && /variant="bar"/.test(find));
+  check("no AI words in the bar's copy", !/agent you connect|your agent|\bAI\b|\bLLM\b/i.test(find.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
 }
 
 /* ---------- 2. People ---------- */
@@ -88,10 +88,8 @@ console.log("\n3. Saved views: only the channels that work now");
   check("turning the weekly email on while email is off says when it starts", !/^Merlin emails you/.test(m) && /starts once email is switched on/.test(m), m);
   const table = read("lib/table.ts");
   check("the server passes what is live to the saved-view message", /const live = \{ email: emailEnabled\(\), slack:/.test(table) && /savedViewAction\([\s\S]{0,200}\{ free[\s\S]{0,40}live \}/.test(table));
-  const find = read("app/post/find/Find.tsx");
-  check("Find's saved searches read the email switch", /alertWords\(v\.alert, \{ email: emailOn \}\)/.test(find) && /emailOn=\{!!c\.view\.email\}/.test(read("app/post/shell/pages.tsx")));
   const hunt = read("app/post/Hunt.tsx");
-  check("no AI words on the save sheet", !/connect your own agent/i.test(hunt) && !/An agent you connect/.test(find) && !/saved by your agent/.test(find));
+  check("no AI words on the save sheet", !/connect your own agent/i.test(hunt));
 }
 
 /* ---------- 4. Companies ---------- */
@@ -138,7 +136,7 @@ console.log("\n6. Connect your network");
 /* ---------- copy rules across the files this audit touched ---------- */
 console.log("\n7. Copy: no dashes in the touched files");
 {
-  const files = ["app/post/ui3/Targets.tsx", "app/post/find/Find.tsx", "app/post/find/findModel.ts", "app/post/people/peopleModel.ts", "app/post/find/lists.ts", "lib/hunt.ts", "app/post/hiring/RoleDrawer.tsx"];
+  const files = ["app/post/ui3/Targets.tsx", "app/post/CompaniesAsk.tsx", "app/post/find/findModel.ts", "app/post/people/peopleModel.ts", "app/post/find/lists.ts", "lib/hunt.ts", "app/post/hiring/RoleDrawer.tsx"];
   const dashy = files.filter((f) => /[–—]/.test(read(f).replace(/"[$0-9KM]+–[$0-9KM+]+"/g, "").replace(/\/\*\*.*\*\//g, "")));
   check("no en or em dashes", !dashy.length, dashy);
 }

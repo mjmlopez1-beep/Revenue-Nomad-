@@ -71,11 +71,11 @@ export interface Home2Props extends HomeProps {
   onStripOff: () => void;
   /** The header's right side (the bell, the credits pill, Add what you know): Home draws its own header. */
   actions?: ReactNode;
-  /** Ask Merlin's plan, for the page it lands on (Find, Hiring now, Rate benchmarks...). */
+  /** Ask Merlin's plan, for the page it lands on (Companies, Hiring now, Rate benchmarks...). */
   onAsk: (plan: AskPlan, text: string) => void;
-  /** Find, and the pages the quick starts open. */
+  /** Companies (Find's search is its Ask Merlin bar since 2026-12-15), and the pages the quick starts open. */
   openFind: () => void;
-  /** Find on Lookalikes: companies like the member's past clients. */
+  /** Crystal Ball on Lookalikes: companies like the member's past clients. */
   openLookalikes: () => void;
   openPage: (p: "rates" | "fractionals" | "pipeline" | "proposals" | "network" | "getin" | "integrations" | "messages") => void;
   /** Open a list in the table (a saved view, or a starter that isn't saved yet). */
@@ -618,14 +618,14 @@ function Lists(p: Home2Props) {
       </div>
       {!shown.length && (
         <div className="h2-lempty">
-          <span>{tab === "fav" ? "No favorites yet. Use the star beside a list to keep it here." : tab === "recent" ? "No list opened in the last 7 days." : first ? "Say who your ideal client is and Merlin makes three lists for you." : "No lists yet. Build one in Find."}</span>
+          <span>{tab === "fav" ? "No favorites yet. Use the star beside a list to keep it here." : tab === "recent" ? "No list opened in the last 7 days." : first ? "Say who your ideal client is and Merlin makes three lists for you." : "No lists yet. Build one in Companies."}</span>
           {tab !== "all" ? (
             <button type="button" className="h2-outline h2-sm" onClick={() => setTab("all")}>
               Show all lists
             </button>
           ) : (
             <button type="button" className="h2-outline h2-sm" onClick={p.openFind}>
-              Open Find
+              Open Companies
             </button>
           )}
         </div>

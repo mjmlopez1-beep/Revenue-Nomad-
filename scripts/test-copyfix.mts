@@ -115,7 +115,6 @@ console.log("\n6. Price sentences, emails and names");
   const v = { companies: 3, facts: 2, views: 4 } as never;
   const s = E.trialSummary(v, 14);
   check("trial summary: what a company costs on Free, said once", /^After your trial ends, a company costs .+ on Free/.test(s.locks), s);
-  check("Find: Connect your network to filter by I know someone there", /Connect your network<\/button> to filter by &ldquo;I know someone there&rdquo;\./.test(read("app/post/find/Find.tsx")));
   const all = ["app/post/ui3/coActs.ts", "app/post/agent/AgentAccess.tsx", "app/post/alerts/model.ts", "app/post/credits/creditsModel.ts", "lib/tableFields.ts", "lib/billing/emails.ts"].map(read).join("\n");
   check("no em dashes in the touched copy", !/—/.test(all));
 }

@@ -271,47 +271,11 @@ async function named(pg: any, load: (p: string) => Promise<void>, tokens: { tria
   const within = (sel: string) => pg.evaluate(`(() => { const o = document.querySelector(${JSON.stringify(sel)}); const a = document.activeElement; return !!o && !!a && o.contains(a); })()`);
   const shown = (sel: string) => pg.evaluate(`(() => { const o = document.querySelector(${JSON.stringify(sel)}); return !!o && o.getClientRects().length > 0; })()`);
 
-  // Find: the three panels (UX-1 and its update).
+  // Find is retired (owner 2026-12-15): its address opens Companies, with Ask Merlin at the top and no panel left open.
   await load("/?p=find");
-  const lookup = pg.getByRole("button", { name: "Add a company by its website" }).first();
-  await lookup.click();
-  await pg.waitForTimeout(350);
-  check("Find, Add a company by its website: the panel opens with focus inside", (await shown(".fd-look")) && (await within(".fd-pane")), await active());
-  await pg.keyboard.press("Escape");
-  await pg.waitForTimeout(300);
-  check("Find, Add a company by its website: Escape closes it", !(await shown(".fd-look")));
-  check("Find, Add a company by its website: focus is back on its button", /Add a company by its website/.test(await active()), await active());
-  await lookup.click();
-  await pg.waitForTimeout(300);
-  await pg.locator(".fd-kind", { hasText: "People" }).first().click();
-  await pg.waitForTimeout(300);
-  check("Find, Add a company by its website: closed when the tab changes", !(await shown(".fd-look")));
-
-  const saved = pg.locator(".fd-tbtn", { hasText: "Saved searches" }).first();
-  await saved.click();
-  await pg.waitForTimeout(350);
-  check("Find, Saved searches: the panel opens with focus inside", (await shown(".fd-saved")) && (await within(".fd-saved")), await active());
-  await pg.keyboard.press("Escape");
-  await pg.waitForTimeout(300);
-  check("Find, Saved searches: Escape closes it", !(await shown(".fd-saved")));
-  check("Find, Saved searches: focus is back on its button", /Saved searches/.test(await active()), await active());
-  await saved.click();
-  await pg.waitForTimeout(300);
-  await pg.locator(".fd-kind", { hasText: "Companies" }).first().click();
-  await pg.waitForTimeout(300);
-  check("Find, Saved searches: closed when the tab changes", !(await shown(".fd-saved")));
-
-  // The Filters button under the search bar opens the drawer with every filter (2026-12-11 redesign).
-  const allf = pg.locator(".fd-filtersbtn").first();
-  if (await allf.count()) {
-    await allf.click();
-    await pg.waitForTimeout(350);
-    check("Find, All filters: the panel opens with focus inside", (await shown('.fd-pane[aria-label="All filters"]')) && (await within(".fd-pane")), await active());
-    await pg.keyboard.press("Escape");
-    await pg.waitForTimeout(300);
-    check("Find, All filters: Escape closes it", !(await shown('.fd-pane[aria-label="All filters"]')));
-    check("Find, All filters: focus is back on its button", /^Filters\b/.test(await active()), await active());
-  } else check("Find, All filters: its button is on the page", false);
+  await pg.waitForSelector("[data-companies-ask] textarea", { timeout: 30_000 }).catch(() => null);
+  check("the old Find address opens Companies with Ask Merlin at the top", await shown("[data-companies-ask]"));
+  check("no Find panel is left on the page", !(await shown(".fd-pane")) && !(await shown(".fd-look")));
 
   // Seats: the side panel (UX-1 update), and closed on a tab switch.
   await load("/?t=seats");

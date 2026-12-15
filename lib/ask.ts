@@ -30,7 +30,7 @@ import { FIND_SAY } from "./priceWords";
 
 /* ---------- the plan ---------- */
 
-/** Where an answer lands. `find` is Find (a list to build); the rest are pages that exist today. */
+/** Where an answer lands. `find` is a list to build (Companies, People or Seats since Find was retired on 2026-12-15); the rest are pages. */
 export const ASK_PAGES = ["find", "hiring", "radar", "rates", "credits", "warm", "lookup", "proposals", "pipeline"] as const;
 export type AskPage = (typeof ASK_PAGES)[number];
 /** What Find lists (its kind switcher). */
@@ -88,7 +88,7 @@ export interface AskPlan {
   explain: string[];
   /** Words it did not understand, in the member's spelling, in order. */
   unknown: string[];
-  /** "Find, with 2 filters set": where this lands, for "Where this lands: …". */
+  /** "Companies, with 2 filters set": where this lands, for "Where this lands: …". */
   where: string;
   /** What it costs to look: always free here (spending is asked for where it happens). */
   cost: string;
@@ -493,7 +493,7 @@ function readRules(text: string, vocab: AskVocab): AskRaw {
   take(toks, ["who held the seat", "who held it", "seat holder", "seat holders"].map(P), () => cols.push("holder"));
 
   // 4. List words: what to list, sorts, functions, industries, places, motions.
-  // Lookalikes: built from the member's past clients in Find (find/lookalikes.ts), never from a name typed here.
+  // Lookalikes: Crystal Ball's, built from the member's past clients or a company they pick there (find/lookalikes.ts), never from a name typed here.
   take(toks, ["like my past clients", "like my clients", "like my past client", "lookalikes", "lookalike", "lookalike companies", "similar to my clients", "similar to my past clients", "like the ones i worked at", "like the companies i worked at", "more like my past clients"].map(P), () => (kind = "lookalikes"));
   take(toks, ["fractionals", "other fractionals", "fellow fractionals", "fractional peers", "peers"].map(P), () => (kind ??= "fractionals"));
   take(toks, ["people", "contacts", "persons"].map(P), () => (kind ??= "people"));
@@ -581,7 +581,10 @@ const BOOL_LABEL: Record<(typeof BOOL_KEYS)[number], (v: AskVocab) => string> = 
 const SORT_LABEL: Record<AskSort, string> = { best: "Best fit for you", fit: "Most fractional friendly", newest: "Newest first", hired: "Most recent hire", employees: "Most employees", revenue: "Most revenue", name: "Company name" };
 const COL_LABEL: Record<AskCol, string> = { wayIn: "Your way in", decisionMaker: "Decision makers", email: "Work email", rate: "Rate paid", holder: "Who held the seat" };
 const KIND_LABEL: Record<AskKind, string> = { companies: "Companies", people: "People", seats: "Seats", roles: "Open roles", fractionals: "Fractionals", lookalikes: "Lookalikes" };
-const PAGE_LABEL: Record<AskPage, string> = { find: "Find", hiring: "Hiring now", radar: "Crystal Ball", rates: "Rate benchmarks", credits: "Credits and usage", warm: "Warm paths", lookup: "Look up a company", proposals: "Proposals", pipeline: "Your pipeline" };
+const PAGE_LABEL: Record<AskPage, string> = { find: "Companies", hiring: "Hiring now", radar: "Crystal Ball", rates: "Rate benchmarks", credits: "Credits and usage", warm: "Warm paths", lookup: "Look up a company", proposals: "Proposals", pipeline: "Your pipeline" };
+
+/** The page each kind of list opens on (Find was retired on 2026-12-15): Lookalikes is Crystal Ball's. */
+const LIST_PAGE: Record<AskKind, string> = { companies: "Companies", people: "People", seats: "Seats", roles: "Hiring now", fractionals: "Fractionals", lookalikes: "Crystal Ball, Lookalikes" };
 
 /** "$5M–$20M" and "$20M–$50M" read as "$5M to $50M"; one band as itself. */
 export function bandWords(list: readonly string[], picked: readonly string[], unit = ""): string {
@@ -623,12 +626,12 @@ function chipsOf(p: Omit<AskPlan, "chips" | "explain" | "where" | "cost">, vocab
   return out;
 }
 
-/** Where it lands, in a few words: "Find, with 2 filters set", "Hiring now, filtered to Sales". */
+/** Where it lands, in a few words: "Companies, with 2 filters set", "Hiring now, filtered to Sales". */
 function whereOf(p: Omit<AskPlan, "where" | "cost" | "explain">): string {
   const nf = p.chips.filter((c) => !c.id.startsWith("col:") && c.id !== "sort" && c.id !== "kind" && c.id !== "company").length;
   switch (p.page) {
     case "find":
-      return nf ? `Find, ${KIND_LABEL[p.kind].toLowerCase()}, with ${nf === 1 ? "1 filter" : `${nf} filters`} set` : `Find, ${KIND_LABEL[p.kind].toLowerCase()}`;
+      return nf ? `${LIST_PAGE[p.kind]}, with ${nf === 1 ? "1 filter" : `${nf} filters`} set` : LIST_PAGE[p.kind];
     case "hiring":
       return p.filters.fn?.length ? `Hiring now, filtered to ${p.filters.fn.join(" or ")}` : "Hiring now";
     case "rates":
@@ -636,7 +639,7 @@ function whereOf(p: Omit<AskPlan, "where" | "cost" | "explain">): string {
     case "warm":
       return p.company ? `Warm paths, for ${p.company}` : "Warm paths";
     case "lookup":
-      return p.company ? `Find, looking up ${p.company}` : "Find, looking up a company";
+      return p.company ? `The page for ${p.company}` : "A company's page";
     case "pipeline":
       return "Your pipeline, follow-ups due first";
     case "proposals":

@@ -110,7 +110,6 @@ console.log("\n6. Empty states that agree with themselves");
   check("no 'first scan runs this week' while roles are listed", scanLine(null, 7) === null && scanLine(null, 0) === "the first scan runs this week");
   check("the foot says nothing when filtered to zero (the empty list says it)", footWords({ view: "all" as never, shown: 0, total: 9, mine: 0, myFn: "Sales", filtered: true, pitched: 0 }).text === "");
   check("the empty list offers to clear filters in words", /\S/.test(emptyWords({ view: "all" as never, myFn: "Sales", filtered: true, all: 9 })));
-  check("Find hides its 'Save the list' notes on zero results", /run && found === 0/.test(src("app/post/find/Find.tsx")));
   const base = { name: "Robin Vale", email: "robin@example.com", function: "Sales", newRolesMine: 0, newRolesMineHidden: 0, byFunction: [], closedRoles: 0, seatFactsMissing: 0, credits: 25, appUrl: "https://post.example.com", unsubscribeUrl: "https://post.example.com/u", rolesUrl: "https://post.example.com/?v=hiring", roles: [] };
   const quiet = renderDigest({ ...base, newRoles: 0 } as never);
   check("the weekly email with no new roles never says 'See this week's roles'", !/See this week's roles/.test(quiet.html + quiet.text), quiet.subject);

@@ -798,7 +798,6 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
         </span>
         <SideLines
           lines={[
-            { k: "Find", v: "Starts filtered to these", go: () => c.openPage("find") },
             { k: "Companies", v: count ? `Your ideal client view · ${n(count.match)} rows` : "Your ideal client view", go: () => (c.table.setRecordType("companies"), c.openPage("table")) },
             { k: "Crystal Ball", v: "Ranks these by fit and by who you know", go: () => c.openPage("radar") },
             { k: "Hiring now", v: count ? `${n(count.hiring)} of them have an open role` : "Companies with an open role", go: () => (c.table.setRecordType("engagements"), c.table.setTab("hiring"), c.openPage("table")) },

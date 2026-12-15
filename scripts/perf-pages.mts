@@ -52,7 +52,6 @@ const NET = { offline: false, downloadThroughput: (20 * 1024 * 1024) / 8, upload
 export const PAGES: { name: string; url: string; nav: string; ready: string }[] = [
   { name: "Home", url: "/", nav: "today", ready: "Your path to your next client|Your map|hiring for" },
   { name: "Crystal Ball", url: "/?p=radar", nav: "radar", ready: "compan(y|ies) showing early signals" },
-  { name: "Find", url: "/?p=find", nav: "find", ready: "of [\\d,]+ compan(y|ies)" },
   { name: "Companies", url: "/?p=table", nav: "companies", ready: "hiring for your expertise or fits? well|No opportunities yet|you could talk to" },
   { name: "Warm Paths", url: "/?p=warm", nav: "warm", ready: "ha(ve|s) a warm path|warm paths? wait|No warm paths" },
   { name: "People", url: "/?v=all&t=people", nav: "people", ready: "[0-9,]+ of [0-9,]+ (people|person)" },
@@ -258,7 +257,7 @@ async function main() {
     // Walking between the pages with the sidebar: one load, then each page in turn and back.
     await page.goto(s.base + "/", { waitUntil: "load" });
     await w.settle(2000, 90_000);
-    for (const p of [...PAGES.slice(1), PAGES[0], PAGES[3], PAGES[1]]) {
+    for (const p of [...PAGES.slice(1), PAGES[0], PAGES[2], PAGES[1]]) {
       w.reset();
       const link = page.locator(`[data-nav="${p.nav}"]`).first();
       if (!(await link.count())) {
