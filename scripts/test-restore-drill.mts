@@ -18,9 +18,13 @@
  *     Daily snapshots and the off-site copy are gzipped (.json.gz); old uncompressed snapshots
  *     still restore, and 14 days are kept across both forms.
  *  3b. Uploaded files (proposals/, documents/, members/) go to the bucket once each, under
- *     files/<path>, tracked by a manifest; never anything else, never a delete, nothing while
- *     uploads are held; restoreFiles puts them back byte for byte and refuses a changed object or a
- *     path out of those folders.
+ *     files/<path>, tracked by a manifest; never anything else, nothing while uploads are held;
+ *     restoreFiles puts them back byte for byte and refuses a changed object or a path out of those
+ *     folders. A deleted account's file copies are deleted at once.
+ *  3c. Keeping 30 days (pruneBackups): state copies in the bucket 30 or more days old are deleted,
+ *     newer ones and today's kept, the manifest never; a file copy marked gone 30 or more days ago
+ *     is deleted and leaves the manifest, one marked gone 29 days ago stays; old safety and incident
+ *     copies on the volume go too; nothing on a day uploads are held.
  *  4. Storage (lib/storage.ts): the admin's disk report adds up, the over-70% warning is one line a
  *     day, and only admins see the report.
  *
@@ -277,7 +281,7 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     eq("a changed file: uploaded once more", await B.backupFiles(DIR()), { uploaded: 1, skipped: 2, failed: 0 });
     rmSync(path.join(DIR(), "documents", "dc_drilldrill01", "original.pdf"));
     await B.backupFiles(DIR());
-    check("a file deleted on the volume stays in the bucket (nothing is deleted off-site)", (await keys()).includes("files/documents/dc_drilldrill01/original.pdf"));
+    check("a file deleted on the volume stays in the bucket for now (its copy goes 30 days later)", (await keys()).includes("files/documents/dc_drilldrill01/original.pdf"));
     check("and the manifest marks it gone, so a restore does not bring it back", !!(JSON.parse(readFileSync(path.join(DIR(), "backups", B.FILES_MANIFEST), "utf8"))["documents/dc_drilldrill01/original.pdf"]?.gone));
     B.holdUploads();
     put("proposals/s_drilldrill02/final.pdf", "a new one while uploads are held");
@@ -302,7 +306,18 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     const A = await import("../lib/account.ts");
     eq("first, every file goes up", (await B.backupFiles(DIR())).uploaded, 6);
     const backupsBefore = await keys("backups/");
-    check("deletable keys: a file copy only, never a state backup or the manifest", B.deletableKey("files/members/m_bob/signature.png") && !B.deletableKey("backups/intel-2026-01-01.json.gz") && !B.deletableKey("files/manifest.json") && !B.deletableKey("files/../backups/x") && !B.deletableKey("files/other/x"));
+    const ago = (n: number) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
+    check(
+      "deletable keys: a file copy, or a state backup 30 or more days old; never a newer state backup or the manifest",
+      B.deletableKey("files/members/m_bob/signature.png") &&
+        B.deletableKey(`backups/intel-${ago(31)}.json.gz`) &&
+        !B.deletableKey(`backups/intel-${ago(29)}.json.gz`) &&
+        !B.deletableKey(`backups/intel-${TODAY}.json.gz`) &&
+        !B.deletableKey("files/manifest.json") &&
+        !B.deletableKey("backups/notes.txt") &&
+        !B.deletableKey("files/../backups/x") &&
+        !B.deletableKey("files/other/x"),
+    );
     // Bob closes his account; 30 days later the scheduled delete runs (lib/account.ts purgeDue).
     await A.closeAccount("tok-bob-drill");
     eq("the 30-day delete runs for Bob", await A.purgeDue(Date.now() + 31 * DAY), 1);
@@ -318,6 +333,70 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     check("his files are out of the manifest, here and in the bucket", [local, offsite].every((m) => !Object.keys(m).some((k) => k.includes("bob"))) && Object.keys(local).length === 3, Object.keys(local));
     check("the log has counts, never contents", logs.some((l) => /^file backup: \d+ off-site cop(y|ies) of a deleted account's files deleted, 0 to retry$/.test(l)) && !logs.some((l) => l.includes(MARKER)));
     eq("the next backup does not send them again", (await B.backupFiles(DIR())).uploaded, 0);
+  },
+
+  /** Keeping 30 days: old state copies and old gone file copies are deleted, everything newer stays. */
+  async prune() {
+    const logs: string[] = [];
+    console.log = ((orig) => (...a: unknown[]) => {
+      logs.push(a.map(String).join(" "));
+      if (/^(PASS|FAIL|##)/.test(String(a[0]))) orig(...a);
+    })(console.log);
+    const B = await import("../lib/backup.ts");
+    const ago = (n: number) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
+    const stamp = (n: number) => new Date(Date.now() - n * DAY).toISOString().replace(/[:.]/g, "-");
+    const keys = async (prefix: string): Promise<string[]> => (await (await fetch(`${process.env.RN_BACKUP_S3_ENDPOINT}/__keys`)).json()).filter((k: string) => k.startsWith(prefix)).sort();
+    const body = gzipSync(`{"note":"${MARKER}"}`);
+    const OLD = [`backups/intel-${ago(31)}.json.gz`, `backups/intel-${ago(45)}.json`, `backups/intel-${ago(30)}.json.gz`, `backups/before-test-cleanup-${stamp(31)}.json.gz`];
+    const KEEP = [`backups/intel-${ago(29)}.json.gz`, `backups/intel-${ago(1)}.json.gz`, `backups/intel-${TODAY}.json.gz`, `backups/before-test-cleanup-${stamp(2)}.json.gz`, "backups/notes.txt"];
+    for (const k of [...OLD, ...KEEP]) await B.putObject(k, body, "application/gzip");
+    // Three files go up; two are then deleted on the volume, marked gone 31 and 29 days ago.
+    const put = (rel: string) => {
+      mkdirSync(path.dirname(path.join(DIR(), rel)), { recursive: true });
+      writeFileSync(path.join(DIR(), rel), `${rel} ${MARKER}`);
+    };
+    const [OLD_GONE, NEW_GONE, STAYS] = ["documents/dc_pruneprune01/original.pdf", "documents/dc_pruneprune02/original.pdf", "members/m_ann/signature.png"];
+    for (const rel of [OLD_GONE, NEW_GONE, STAYS]) put(rel);
+    eq("three files go up", (await B.backupFiles(DIR())).uploaded, 3);
+    rmSync(path.join(DIR(), OLD_GONE));
+    rmSync(path.join(DIR(), NEW_GONE));
+    await B.backupFiles(DIR());
+    const mf = path.join(DIR(), "backups", B.FILES_MANIFEST);
+    const m0 = JSON.parse(readFileSync(mf, "utf8"));
+    check("both deleted files are marked gone", !!m0[OLD_GONE]?.gone && !!m0[NEW_GONE]?.gone);
+    m0[OLD_GONE].gone = new Date(Date.now() - 31 * DAY).toISOString();
+    m0[NEW_GONE].gone = new Date(Date.now() - 29 * DAY).toISOString();
+    writeFileSync(mf, JSON.stringify(m0));
+    // On the volume: a safety copy and a state file kept aside, each 31+ days old and recent.
+    const local = (rel: string) => writeFileSync(path.join(DIR(), rel), body);
+    const LOCAL_OLD = [`backups/before-test-cleanup-${stamp(31)}.json.gz`, `intel.json.corrupt-${stamp(40)}`];
+    const LOCAL_KEEP = [`backups/before-test-cleanup-${stamp(2)}.json.gz`, `intel.json.corrupt-${stamp(3)}`, `intel.restore.json.applied-${stamp(10)}`];
+    for (const rel of [...LOCAL_OLD, ...LOCAL_KEEP]) local(rel);
+
+    const r = await B.pruneBackups(DIR());
+    eq("one run: 4 old state copies and 1 old gone file deleted off-site, 2 old copies on the volume", r, { local: 2, deleted: 5, failed: 0 });
+    const left = await keys("backups/");
+    check("state copies 30, 31 and 45 days old (either form, and a 31-day-old safety copy) are deleted", OLD.every((k) => !left.includes(k)), left);
+    check("a 29-day-old one, yesterday's, today's, a recent safety copy and an unknown key are kept", KEEP.every((k) => left.includes(k)), left);
+    const files = await keys("files/");
+    check("the manifest is never deleted", files.includes("files/manifest.json"));
+    check("a file copy marked gone 31 days ago is deleted", !files.includes(`files/${OLD_GONE}`), files);
+    check("one marked gone 29 days ago is kept, and so is a file still on the volume", files.includes(`files/${NEW_GONE}`) && files.includes(`files/${STAYS}`), files);
+    const m1 = JSON.parse(readFileSync(mf, "utf8"));
+    const offsite = JSON.parse(Buffer.from(await (await fetch(`${process.env.RN_BACKUP_S3_ENDPOINT}/__get?k=files/manifest.json`)).arrayBuffer()).toString("utf8"));
+    check("the deleted copy leaves the manifest, here and in the bucket; the others stay", [m1, offsite].every((m) => !(OLD_GONE in m) && !!m[NEW_GONE]?.gone && !!m[STAYS] && !m[STAYS].gone), [Object.keys(m1), Object.keys(offsite)]);
+    check("on the volume: the 31-day-old safety copy and 40-day-old kept-aside state are deleted", LOCAL_OLD.every((f) => !existsSync(path.join(DIR(), f))));
+    check("the recent ones stay", LOCAL_KEEP.every((f) => existsSync(path.join(DIR(), f))));
+    check("the log has counts, never contents", logs.some((l) => /^backup prune: 5 off-site copies past 30 days deleted, 2 on the volume, 0 to retry tomorrow$/.test(l)) && !logs.some((l) => l.includes(MARKER)), logs);
+    eq("a second run deletes nothing more", await B.pruneBackups(DIR()), { local: 0, deleted: 0, failed: 0 });
+    // 29 days on, the other gone file's day comes (the clock moved).
+    eq("2 days later the file marked gone 29 days ago goes too", await B.pruneBackups(DIR(), Date.now() + 2 * DAY), { local: 0, deleted: 2, failed: 0 });
+    check("and leaves the manifest", !(NEW_GONE in JSON.parse(readFileSync(mf, "utf8"))) && !(await keys("files/")).includes(`files/${NEW_GONE}`));
+    // After a restore: nothing is pruned that day.
+    await B.putObject(`backups/intel-${ago(50)}.json.gz`, body, "application/gzip");
+    B.holdUploads();
+    eq("while uploads are held (after a restore), nothing is pruned", await B.pruneBackups(DIR()), { local: 0, deleted: 0, failed: 0 });
+    check("and the old copy is still there", (await keys("backups/")).includes(`backups/intel-${ago(50)}.json.gz`));
   },
 
   /** The files come back from the bucket onto an empty volume. */
@@ -460,7 +539,7 @@ type Put = { path: string; problem: string | null; contentType: string; host: st
 const puts: Put[] = [];
 const objects = new Map<string, Buffer>();
 const gets: string[] = [];
-/** Every key a DELETE asked for: only a deleted account's file copies may be here. */
+/** Every key a DELETE asked for: only file copies and state copies 30 or more days old may be here. */
 const deletes: string[] = [];
 /** Any other method: there must be none. */
 const others: string[] = [];
@@ -472,6 +551,22 @@ const server = createServer((req, res) => {
     if (req.method === "GET" && req.url === "/__puts") return void res.end(JSON.stringify({ n: puts.length }));
     if (req.method === "GET" && req.url?.startsWith("/__get?k=")) return void res.end(objects.get(`/${S3.bucket}/${new URL(req.url, "http://x").searchParams.get("k")}`) ?? "{}");
     if (req.method === "GET" && req.url === "/__keys") return void res.end(JSON.stringify([...objects.keys()].map((k) => k.slice(S3.bucket.length + 2))));
+    if (req.method === "GET" && new URL(req.url ?? "/", "http://x").searchParams.get("list-type") === "2") {
+      // ListObjectsV2, 2 keys a page so the continuation token is used.
+      gets.push(req.url ?? "");
+      const problem = sigV4Problem(req, body, S3.secret);
+      if (problem) return void ((res.statusCode = 403), res.end(problem));
+      const u = new URL(req.url ?? "/", "http://x");
+      const prefix = u.searchParams.get("prefix") ?? "";
+      const all = [...objects.keys()].map((k) => k.slice(S3.bucket.length + 2)).filter((k) => k.startsWith(prefix)).sort();
+      const from = Number(u.searchParams.get("continuation-token") ?? 0);
+      const page = all.slice(from, from + 2);
+      const more = from + 2 < all.length;
+      const x = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      return void res.end(
+        `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${S3.bucket}</Name><Prefix>${x(prefix)}</Prefix><KeyCount>${page.length}</KeyCount><IsTruncated>${more}</IsTruncated>${page.map((k) => `<Contents><Key>${x(k)}</Key></Contents>`).join("")}${more ? `<NextContinuationToken>${from + 2}</NextContinuationToken>` : ""}</ListBucketResult>`,
+      );
+    }
     if (req.method === "GET") {
       gets.push(req.url ?? "");
       const problem = sigV4Problem(req, body, S3.secret);
@@ -538,6 +633,11 @@ async function child(name: string, dataDir: string, extra: Record<string, string
   return Object.fromEntries([...out.matchAll(/^##([A-Z]+) (.*)$/gm)].filter((m) => m[1] !== "RESULT").map((m) => [m[1], m[2]]));
 }
 const backupName = `intel-${TODAY}.json.gz`;
+/** A state copy in the bucket whose day is 30 or more days back (worked out here, not with lib/backup.ts). */
+const oldStateCopy = (k: string, laterDays = 0) => {
+  const d = /^backups\/(?:intel-|before-[a-z0-9-]+-)(\d{4}-\d{2}-\d{2})/.exec(k)?.[1];
+  return !!d && Date.parse(`${d}T00:00:00Z`) <= Date.parse(`${TODAY}T00:00:00Z`) + laterDays * DAY - 30 * DAY;
+};
 const fresh = (name: string, from?: string) => {
   const d = path.join(scratch, "runs", name, "data");
   mkdirSync(path.dirname(d), { recursive: true });
@@ -657,7 +757,11 @@ try {
   /* ---------- uploaded files ---------- */
   console.log("\nUploaded files to the bucket");
   await child("files", fresh("files", base));
-  check("no request ever tried to delete or change anything else in the bucket", others.length === 0 && deletes.length === 0, [others, deletes]);
+  check(
+    "no request changed anything else in the bucket: the only deletes were state copies 30 or more days old, never a file copy",
+    others.length === 0 && deletes.every(oldStateCopy),
+    [others, deletes],
+  );
   // The deleted document is left out of a restore (marked gone); the changed signature comes back in its latest form.
   console.log("\nA deleted account's files: their off-site copies go too");
   {
@@ -666,6 +770,21 @@ try {
     deletes.length = 0;
     await child("purge", fresh("purge", base));
     check("the fake S3 saw DELETE only for the deleted account's file copies", deletes.length === 3 && deletes.every((k) => /^files\/(members\/m_bob\/|proposals\/s_bobbobbob012\/|documents\/dc_bobbobbob012\/)/.test(k)), deletes);
+    objects.clear();
+    for (const [k, v] of before) objects.set(k, v);
+  }
+  console.log("\nKeeping 30 days: old off-site copies are deleted, newer ones kept");
+  {
+    const before = new Map(objects);
+    objects.clear();
+    deletes.length = 0;
+    await child("prune", fresh("prune", base));
+    check(
+      "the fake S3 saw DELETE only for state copies and gone files' copies 30 or more days old (on the run's day, 2 days moved on included), never the manifest",
+      deletes.length === 7 && deletes.every((k) => oldStateCopy(k, 2) || /^files\/documents\/dc_prunepr/.test(k)) && !deletes.includes("files/manifest.json"),
+      deletes,
+    );
+    check("the listing was a signed GET with list-type=2", gets.some((g) => /list-type=2/.test(g)));
     objects.clear();
     for (const [k, v] of before) objects.set(k, v);
   }

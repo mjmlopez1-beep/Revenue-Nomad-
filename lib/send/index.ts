@@ -786,8 +786,29 @@ export async function sendView(token: string | null): Promise<SendView> {
 
 /* ---------- the rest of Merlin ---------- */
 
-/** The scheduler's tick (lib/jobs.ts runDueJobs). Cheap when nothing is due. */
+/** A closed record past KEEP_SENT_DAYS: deleted (trim), whether or not the member sends again. */
+const pastKeeping = (x: OutboxItem, nowMs: number) => !OPEN_STATUSES.includes(x.status) && nowMs - Date.parse(x.sentAt ?? x.createdAt) >= KEEP_SENT_DAYS * DAY;
+/**
+ * Delete every member's sent, undone and failed records older than KEEP_SENT_DAYS (who, when, the
+ * subject, Gmail's ids), even with RN_SEND off since. One write, only when one is due. Returns how many went.
+ */
+export async function expireSent(nowMs = Date.now()): Promise<number> {
+  const all = ((await loadState()) as WithOutbox).outbox;
+  if (!all || !Object.values(all).some((b) => b.items.some((x) => pastKeeping(x, nowMs)))) return 0;
+  return T.mutate((d) => {
+    let n = 0;
+    for (const b of Object.values((d as WithOutbox).outbox ?? {})) {
+      const had = b.items.length;
+      if (b.items.some((x) => pastKeeping(x, nowMs))) trim(b, nowMs);
+      n += had - b.items.length;
+    }
+    return n;
+  });
+}
+
+/** The scheduler's tick (lib/jobs.ts runDueJobs). Cheap when nothing is due. Old records go even while sending is off. */
 export async function sendTick(nowMs = Date.now()): Promise<number> {
+  await expireSent(nowMs).catch((e) => console.error("send records expiry failed", e instanceof Error ? e.message : "error"));
   if (!sendOn()) return 0;
   return sendDue(nowMs);
 }

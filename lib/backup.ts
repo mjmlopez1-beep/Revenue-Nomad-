@@ -17,12 +17,22 @@
  *    <data>/members that is new or changed since it last went up is uploaded once, under
  *    files/<path inside the data folder> (backupFiles). What went up is tracked in
  *    <data>/backups/files-manifest.json (path, size, time, SHA-256; never contents), and a copy of
- *    the manifest goes up as files/manifest.json. Off-site copies are never deleted: a file
- *    removed on the volume stays in the bucket. Nothing outside those three folders is read.
+ *    the manifest goes up as files/manifest.json. Nothing outside those three folders is read.
+ * 4. Deleting (pruneBackups, once a day with the first write, never on a day uploads are held):
+ *    off-site copies are kept OFFSITE_KEEP_DAYS (30). A state copy in the bucket (backups/intel-<day>,
+ *    either form, and backups/before-<label>-<time> safety copies) is deleted once its day is 30
+ *    or more days before today. A file deleted on the volume is marked gone in the manifest; its
+ *    copy under files/ is deleted once the day it was marked gone is 30 or more days back, and it
+ *    leaves the manifest. A deleted account's files go at once (forgetFiles). On the volume the
+ *    safety and incident copies (backups/before-*, intel.json.replaced-* and .corrupt-*,
+ *    intel.restore.json.applied-* and .bad-*) go after the same 30 days. The bucket is listed
+ *    (ListObjectsV2, prefix backups/), so a copy missed one day (a failure, a day the server was
+ *    down) is deleted the next. files/manifest.json is never deleted. So data deleted in Merlin
+ *    is gone from every copy within 30 days.
  *
- * After a restore (holdUploads) nothing goes up that day, files included. restoreFiles puts the
- * files back from the bucket (RN_RESTORE_FILES=1 at start, docs/RESTORE-RUNBOOK.md). Logs say
- * counts only, never a file's contents.
+ * After a restore (holdUploads) nothing goes up that day, files included, and nothing is pruned.
+ * restoreFiles puts the files back from the bucket (RN_RESTORE_FILES=1 at start,
+ * docs/RESTORE-RUNBOOK.md). Logs say counts only, never a file's contents.
  */
 import { promises as fs } from "fs";
 import path from "path";
@@ -34,7 +44,12 @@ import { checkDisk } from "./storage";
 const gzip = promisify(gzipCb);
 const gunzip = promisify(gunzipCb);
 const KEEP_DAYS = 14;
+/** Off-site copies (and the volume's safety and incident copies) are kept this many days, then deleted (pruneBackups). */
+export const OFFSITE_KEEP_DAYS = 30;
+const DAY_MS = 86_400_000;
 let lastUpload = 0;
+/** The day pruneBackups last ran in this process: once a day at most. */
+let prunedDay: string | null = null;
 /** The day whose snapshot is already on disk, so later writes that day skip the disk checks. */
 let snappedDay: string | null = null;
 /** A daily snapshot's file name: the gzipped one, or an older uncompressed one. */
@@ -100,6 +115,11 @@ export async function snapshot(dataDir: string, json: string | (() => string)): 
       console.error("backup snapshot failed", e);
     }
   }
+  // Once a day, never on a day uploads are held (after a restore): delete copies past OFFSITE_KEEP_DAYS. A failure is tried again tomorrow.
+  if (prunedDay !== day && heldDay !== day) {
+    prunedDay = day;
+    void pruneBackups(dataDir).catch((e) => console.error("backup prune failed", e instanceof Error ? e.message : "error"));
+  }
   if (s3Configured() && heldDay !== day && Date.now() - lastUpload > 60 * 60 * 1000) {
     lastUpload = Date.now();
     zipped()
@@ -146,8 +166,8 @@ export const s3Configured = () =>
 const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const hmac = (k: Buffer | string, s: string) => createHmac("sha256", k).update(s).digest();
 
-/** One signed request to the bucket (AWS Signature V4, virtual-hosted or path style). */
-async function s3(method: "PUT" | "GET" | "DELETE", key: string, body?: Buffer | string, contentType = "application/json"): Promise<Response> {
+/** One signed request to the bucket (AWS Signature V4, virtual-hosted or path style). `query`: a listing's parameters (key "" is the bucket itself). */
+async function s3(method: "PUT" | "GET" | "DELETE", key: string, body?: Buffer | string, contentType = "application/json", query: Record<string, string> = {}): Promise<Response> {
   const endpoint = new URL(process.env.RN_BACKUP_S3_ENDPOINT!);
   const bucket = process.env.RN_BACKUP_S3_BUCKET!;
   const region = process.env.RN_BACKUP_S3_REGION || "auto";
@@ -165,12 +185,16 @@ async function s3(method: "PUT" | "GET" | "DELETE", key: string, body?: Buffer |
   const put = method === "PUT";
   const canonicalHeaders = `${put ? `content-type:${contentType}\n` : ""}host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
   const signedHeaders = `${put ? "content-type;" : ""}host;x-amz-content-sha256;x-amz-date`;
-  const canonicalRequest = [method, canonicalUri, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
+  const canonicalQuery = Object.entries(query)
+    .map(([k, v]) => `${enc(k)}=${enc(v)}`)
+    .sort()
+    .join("&");
+  const canonicalRequest = [method, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join("\n");
   const scope = `${date}/${region}/s3/aws4_request`;
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256(canonicalRequest)].join("\n");
   const kSigning = hmac(hmac(hmac(hmac(`AWS4${secret}`, date), region), "s3"), "aws4_request");
   const signature = createHmac("sha256", kSigning).update(stringToSign).digest("hex");
-  return fetch(`${endpoint.protocol}//${host}${canonicalUri}`, {
+  return fetch(`${endpoint.protocol}//${host}${canonicalUri}${canonicalQuery ? `?${canonicalQuery}` : ""}`, {
     method,
     headers: {
       ...(put ? { "content-type": contentType } : {}),
@@ -188,14 +212,51 @@ export async function putObject(key: string, body: string | Buffer, contentType 
   if (!r.ok) throw new Error(`S3 PUT ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }
 
-/** Keys deleteObject may delete: a backed-up file's copy (files/<proposals|documents|members>/...). Never backups/, never the manifest. */
-export const deletableKey = (key: string) => key.startsWith("files/") && safeRel(key.slice("files/".length));
+/** A state copy in the bucket, and the day in its name: backups/intel-<day>.json(.gz), or a safety copy backups/before-<label>-<time>.json.gz. */
+const STATE_COPY = /^backups\/(?:intel-(\d{4}-\d{2}-\d{2})\.json(?:\.gz)?|before-[a-z0-9-]{1,40}-(\d{4}-\d{2}-\d{2})T\d{2}-\d{2}-\d{2}-\d{3}Z\.json\.gz)$/;
+export const stateCopyDay = (key: string): string | null => {
+  const m = STATE_COPY.exec(key);
+  return m ? (m[1] ?? m[2] ?? null) : null;
+};
+/** A copy dated `day` (YYYY-MM-DD) is past keeping on `today`: its day is OFFSITE_KEEP_DAYS or more days back. Today's never is. */
+export const pastKeeping = (day: string, today: string): boolean => {
+  const cut = new Date(Date.parse(`${today}T00:00:00Z`) - OFFSITE_KEEP_DAYS * DAY_MS).toISOString().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= cut;
+};
+/**
+ * Keys deleteObject may delete: a backed-up file's copy (files/<proposals|documents|members>/...), or a state copy under
+ * backups/ past keeping (OFFSITE_KEEP_DAYS) on `day`. Never files/manifest.json, never a state copy of the last 30 days.
+ */
+export const deletableKey = (key: string, day: string = today()) => {
+  if (key.startsWith("files/")) return safeRel(key.slice("files/".length));
+  const d = stateCopyDay(key);
+  return !!d && pastKeeping(d, day);
+};
 
-/** DELETE one object: only a deleted account's file copy (deletableKey), refused for anything else. */
-async function deleteObject(key: string): Promise<void> {
-  if (!deletableKey(key)) throw new Error("refused: not a file copy");
+/** DELETE one object: a file copy, or a state copy past keeping (deletableKey); refused for anything else. */
+async function deleteObject(key: string, day: string = today()): Promise<void> {
+  if (!deletableKey(key, day)) throw new Error("refused: not deletable");
   const r = await s3("DELETE", key);
   if (!r.ok && r.status !== 404) throw new Error(`S3 DELETE ${r.status}`);
+}
+
+/** Listing pages read at most (1,000 keys each). */
+const LIST_PAGES_MAX = 50;
+/** Every key under `prefix` (ListObjectsV2, signed GET on the bucket). */
+export async function listKeys(prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  const unxml = (x: string) => x.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  let token: string | null = null;
+  for (let page = 0; page < LIST_PAGES_MAX; page++) {
+    const r = await s3("GET", "", undefined, undefined, { "list-type": "2", prefix, ...(token ? { "continuation-token": token } : {}) });
+    if (!r.ok) throw new Error(`S3 LIST ${r.status}`);
+    const xml = await r.text();
+    for (const m of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) keys.push(unxml(m[1]));
+    token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? (/<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] ?? null) : null;
+    if (!token) break;
+    token = unxml(token);
+  }
+  return keys;
 }
 
 /** GET one object, or null when the bucket has no such key. */
@@ -208,7 +269,7 @@ export async function getObject(key: string): Promise<Buffer | null> {
 
 /* ---------- uploaded files ---------- */
 
-/** gone: when the file was found deleted on the volume (account closure, a replaced document). Its off-site copy stays, but a restore does not bring it back. */
+/** gone: when the file was found deleted on the volume (a replaced document, a deleted draft). A restore does not bring it back, and its off-site copy is deleted OFFSITE_KEEP_DAYS later (pruneBackups). */
 /** purge: the file belonged to a deleted account; its off-site copy is being deleted (retried until it is), then the entry goes. */
 type Manifest = Record<string, { size: number; mtimeMs: number; sha256: string; at: string; gone?: string; purge?: string }>;
 /** A path inside the data folder that may be backed up or restored: one of FILE_FOLDERS, plain names, no "..". */
@@ -304,7 +365,8 @@ export function forgetFiles(dataDir: string, prefixes: string[]): Promise<{ dele
 /**
  * Upload each file under proposals/, documents/ and members/ that is new or changed since it
  * last went up (size and time first, then its SHA-256), once, as files/<path>. Nothing while
- * uploads are held. Never deletes anything off-site. Returns what it did (counts only).
+ * uploads are held. Deletes nothing off-site but a deleted account's copies still marked purge
+ * (pruneBackups deletes the rest). Returns what it did (counts only).
  */
 export async function backupFiles(dataDir: string): Promise<{ uploaded: number; skipped: number; failed: number }> {
   const none = { uploaded: 0, skipped: 0, failed: 0 };
@@ -318,7 +380,7 @@ export async function backupFiles(dataDir: string): Promise<{ uploaded: number; 
     let changed = (await purgeMarked(manifest)).deleted > 0;
     const here = await listFiles(dataDir);
     const present = new Set(here);
-    // Deleted on the volume: marked gone in the manifest (the off-site copy is never deleted), so a restore leaves it out.
+    // Deleted on the volume: marked gone in the manifest, so a restore leaves it out. Its off-site copy goes 30 days later (pruneBackups).
     for (const [rel, m] of Object.entries(manifest))
       if (!present.has(rel) && !m.gone && !m.purge) {
         m.gone = new Date().toISOString();
@@ -362,6 +424,66 @@ export async function backupFiles(dataDir: string): Promise<{ uploaded: number; 
     filesRunning = false;
   }
   });
+}
+
+/** On the volume: a safety copy (backups/before-*) or a state file kept aside after an incident (intel.json.replaced-/corrupt-<time>, intel.restore.json.applied-/bad-<time>), and its day. */
+const LOCAL_BEFORE = /^before-[a-z0-9-]{1,40}-(\d{4}-\d{2}-\d{2})T\d{2}-\d{2}-\d{2}-\d{3}Z\.json\.gz$/;
+const LOCAL_ASIDE = /^intel\.(?:json\.(?:replaced|corrupt)|restore\.json\.(?:applied|bad))-(\d{4}-\d{2}-\d{2})T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
+
+/**
+ * Delete what is past keeping (OFFSITE_KEEP_DAYS), once a day from snapshot (it never throws into
+ * the caller; what fails is tried again the next day):
+ *  - on the volume: safety copies (backups/before-*) and state files kept aside after an incident,
+ *    once their day is 30 or more days back (the daily snapshots keep their own 14 days);
+ *  - in the bucket: every state copy under backups/ (listed, so a missed day is caught up) whose day
+ *    is 30 or more days back, and each file copy marked gone in the manifest on a day 30 or more days
+ *    back, which then leaves the manifest. A file that is back on the volume is left to backupFiles.
+ * Never today's copy or one of the last 30 days, never files/manifest.json. Nothing on a day uploads
+ * are held (after a restore). Counts only in the log.
+ */
+export async function pruneBackups(dataDir: string, nowMs: number = Date.now()): Promise<{ local: number; deleted: number; failed: number }> {
+  const out = { local: 0, deleted: 0, failed: 0 };
+  if (uploadsHeld()) return out;
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  const sweep = async (dir: string, re: RegExp) => {
+    for (const f of await fs.readdir(dir).catch(() => [] as string[])) {
+      const d = re.exec(f)?.[1];
+      if (d && pastKeeping(d, day)) await fs.unlink(path.join(dir, f)).then(() => void out.local++, () => void out.failed++);
+    }
+  };
+  await sweep(path.join(dataDir, "backups"), LOCAL_BEFORE);
+  await sweep(dataDir, LOCAL_ASIDE);
+  if (s3Configured()) {
+    try {
+      for (const key of await listKeys("backups/")) {
+        const d = stateCopyDay(key);
+        if (!d || !pastKeeping(d, day)) continue;
+        await deleteObject(key, day).then(() => void out.deleted++, () => void out.failed++);
+      }
+    } catch {
+      out.failed++;
+    }
+    await locked(async () => {
+      const manifest = await readManifest(dataDir);
+      const present = new Set(await listFiles(dataDir));
+      let changed = false;
+      for (const [rel, m] of Object.entries(manifest)) {
+        if (!m.gone || m.purge || present.has(rel) || !pastKeeping(m.gone.slice(0, 10), day)) continue;
+        try {
+          await deleteObject(`files/${rel}`, day);
+          delete manifest[rel];
+          changed = true;
+          out.deleted++;
+        } catch {
+          out.failed++;
+        }
+      }
+      if (changed) await writeManifest(dataDir, manifest).catch(() => void out.failed++);
+    });
+  }
+  if (out.local || out.deleted || out.failed)
+    console.log(`backup prune: ${out.deleted} off-site ${out.deleted === 1 ? "copy" : "copies"} past ${OFFSITE_KEEP_DAYS} days deleted, ${out.local} on the volume, ${out.failed} to retry tomorrow`);
+  return out;
 }
 
 /**

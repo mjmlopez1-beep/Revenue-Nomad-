@@ -69,7 +69,7 @@ const SERVICES: Service[] = [
   },
   {
     who: "Backup storage",
-    gets: "Copies of Merlin's data file and of the files members upload, such as signed proposals, in a private storage bucket Revenue Nomad controls. The copies are kept; a deleted account's files are removed.",
+    gets: "Copies of Merlin's data file and of the files members upload, such as signed proposals, in a private storage bucket Revenue Nomad controls. Copies are deleted after 30 days, and a deleted account's files at once.",
     why: "Restoring Merlin if its server's disk is lost.",
   },
   {

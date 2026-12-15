@@ -13,7 +13,7 @@ are the only backups.
 |---|---|---|
 | The state: members, credits (the ledger), unlocks, seats, facts, plans and billing records, pipelines, proposals and documents as records, messages | `/data/intel.json` | Yes, twice (below) |
 | Daily copy of the state, last 14 days, gzipped | `/data/backups/intel-YYYY-MM-DD.json.gz` (older days may still be `.json`) | It is the backup (same volume) |
-| Off-site copy of the state, gzipped | bucket `tp-backups`, key `backups/intel-YYYY-MM-DD.json.gz` | It is the backup (off the volume) |
+| Off-site copy of the state, gzipped, last 30 days | bucket `tp-backups`, key `backups/intel-YYYY-MM-DD.json.gz` | It is the backup (off the volume) |
 | Signed PDFs, uploaded documents, signatures | `/data/proposals/`, `/data/documents/`, `/data/members/` | Yes, off-site: bucket key `files/<same path>`, listed in `files/manifest.json` |
 | The PDF seal key, when `RN_SEAL_KEY` is not set | `/data/seal-key.pem` | **No.** Only on the volume |
 | Company icons | `/data/icons/` | No (rebuilt on their own) |
@@ -32,15 +32,22 @@ How the backups are written (`lib/backup.ts`):
   is tracked in `/data/backups/files-manifest.json` (paths, sizes, SHA-256; never contents), and a
   copy goes up as `files/manifest.json`. When an account is deleted (the 30-day delete after a
   closure, or an admin deleting a test member), that account's files are deleted on the volume
-  **and their copies in the bucket**, and they leave the manifest. Those are the only deletes
-  Merlin ever sends to the bucket; a copy that can't be deleted at once is retried with the next
-  file backup. A file removed for any other reason stays in the bucket, marked gone in the
-  manifest. A file that changes (a member's saved signature) is replaced by its new version under
-  the same key.
-- **Never deleted by Merlin: the state copies in the bucket** (`backups/`). On the volume the daily
-  copies age out after 14 days, but in the bucket every day's object stays until someone deletes
-  it. **Owner action:** add a lifecycle rule on the bucket that expires `backups/` objects (for
-  example after 30 days), so a deleted account's data also leaves the off-site state copies.
+  **and their copies in the bucket**, and they leave the manifest; a copy that can't be deleted at
+  once is retried with the next file backup. A file removed for any other reason is marked gone
+  in the manifest; its copy stays in the bucket for 30 days (below). A file that changes (a
+  member's saved signature) is replaced by its new version under the same key.
+- **Kept 30 days off-site, then deleted by Merlin** (`pruneBackups`, once a day with the first
+  write, never on a day uploads are held after a restore). Merlin lists `backups/` in the bucket
+  and deletes every state copy (`intel-<day>.json.gz` or `.json`, and `before-*` safety copies)
+  whose day is 30 or more days before today, and every file copy marked gone in the manifest on a
+  day 30 or more days back (that entry then leaves the manifest). Today's copy and those of the
+  last 29 days are never deleted, and `files/manifest.json` never is. On the volume the
+  `before-*` safety copies and the state files kept aside after an incident
+  (`intel.json.replaced-*`, `intel.json.corrupt-*`, `intel.restore.json.applied-*`,
+  `intel.restore.json.bad-*`) go after the same 30 days. A delete that fails is tried again the
+  next day. The log line is `backup prune: N off-site copies past 30 days deleted, N on the
+  volume, N to retry tomorrow` (counts only). So data deleted in Merlin is gone from every copy
+  within 30 days. To keep an old copy longer for an investigation, download it first.
 
 When Merlin starts and `intel.json` is damaged or missing, it loads the newest daily backup that
 reads, keeps the damaged file as `intel.json.corrupt-<time>`, logs `STATE DAMAGED` or
@@ -83,13 +90,13 @@ on that day, or later if that day was quiet). Daily files are the state at the s
 The first start after that deploy removed the test records the owner's audit found (`lib/testCleanup.ts`). Before it
 changed anything it wrote the whole state to `/data/backups/before-test-cleanup-<time>.json.gz` (the name is in the log
 line `Test records cleanup (one time): ...` and in the state at `flags.testCleanup.backup`). That file is not a daily
-backup: it is never pruned and never loaded on its own. To go back to it:
+backup: it is never loaded on its own, and it is deleted (on the volume and in the bucket) 30 days after it was written. To go back to it:
 
 1. Set `RN_TEST_CLEANUP=off` on the service, so the cleanup does not run again on the restored state.
 2. `cp /data/backups/before-test-cleanup-<time>.json.gz /data/intel.restore.json`, then restart (as in A).
 3. Anything members did after the cleanup ran is not in that file. Files of the removed contract are not brought back by this.
 
-Delete the `before-test-cleanup-*` file by hand once it is no longer wanted.
+Merlin deletes the `before-test-cleanup-*` file 30 days after it was written; copy it somewhere else first to keep it longer.
 
 ## B. Restore from the off-site bucket (the volume is lost, or every local backup is bad)
 
@@ -143,7 +150,7 @@ Use this after a lost volume (after B), or when files are missing on the volume.
 
 Files of deleted accounts are no longer in the bucket or its manifest, so they never come back.
 Other files deleted on the volume before the last upload are marked gone in the manifest and are
-not brought back either (their copies stay in the bucket).
+not brought back either (their copies stay in the bucket for 30 days after they were marked gone, then Merlin deletes them).
 
 **Lost:** files written after their last hourly upload.
 
@@ -227,4 +234,3 @@ What to do before a few hundred active members (owner decisions, none made yet):
 1. Grow the volume in Railway (the simplest).
 2. Keep fewer daily copies on the volume (7 instead of 14), now that there is an off-site copy.
 3. Move uploaded PDFs off the volume (the bucket already holds a copy of each).
-4. Add the lifecycle rule on the bucket's `backups/` (see above).

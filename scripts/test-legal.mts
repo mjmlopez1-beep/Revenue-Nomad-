@@ -62,7 +62,7 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-03");
+  check("the effective date and version", pb.includes(`dateTime="${LEGAL_EFFECTIVE}"`) && pt.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && pt.includes(`Version ${PRIVACY_VERSION}`) && LEGAL_EFFECTIVE === "2026-12-15");
   check(
     "Google's Limited Use sentence, word for word",
     LIMITED_USE === "Merlin's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements." && pt.includes(LIMITED_USE),
@@ -157,7 +157,8 @@ async function main() {
   // The Terms changed again for Close (reading activity and reminders, options, sealed PDFs, the member's own signature, contracts, Merlin's drafting by Anthropic, Granola): version 1.2, effective the same day.
   // Both documents share one effective date: Privacy 1.4 (Clay) moved it to November 25, 2026; the Terms stay 1.2.
   // Terms 1.3 (December 3, 2026): agent access is on Pro and Close (none on Free), and Close counts new proposals (15 a month, 3 in a trial, a pack of 10 for $15).
-  check("the Terms are 1.3, effective with Privacy 1.5 on December 3, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-03" && LEGAL_EFFECTIVE_WORDS === "December 3, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
+  // Privacy 1.7 moved the shared effective date to December 15, 2026; the Terms stay 1.3.
+  check("the Terms are 1.3, effective with Privacy 1.7 on December 15, 2026", TERMS_VERSION === "1.3" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026" && tt.includes("Version 1.3") && !tt.includes("Version 1.2"));
   check(
     ULTRA
       ? "Terms 1.3: agent access is not on Free, and the proposal count and pack are stated"
@@ -169,12 +170,37 @@ async function main() {
         : tt.includes("Agent access, connecting your own assistant to Merlin, is not included: it is on Pro.") && !tt.includes("new proposals drafted by Merlin each calendar month") && !tt.includes("A pack adds")),
     [...tt.matchAll(/[^.]*(Agent access|requests a day|new proposals)[^.]*\./g)].map((m) => m[0]),
   );
-  // Privacy 1.5 (December 2, 2026): backup storage holds data and uploaded files, its copies are kept, a deleted account's files leave it.
-  check("Privacy 1.5: backups say what they hold and how long", Number(PRIVACY_VERSION) >= 1.5 && pt.includes("files members upload") && pt.includes("kept and not deleted") && pt.includes("removed from backup storage too"));
+  // Privacy 1.5 (December 2, 2026): backup storage holds data and uploaded files. Privacy 1.7 (December 15, 2026): copies are deleted after 30 days (lib/backup.ts pruneBackups).
+  check(
+    "Privacy 1.7: backups say what they hold, 14 days on the server and 30 off-site, then deleted, deleted data gone from every copy within 30 days",
+    Number(PRIVACY_VERSION) >= 1.7 &&
+      pt.includes("files members upload") &&
+      pt.includes("Backups: Merlin keeps daily copies on its own server for 14 days and off-site copies for 30 days, then deletes them.") &&
+      pt.includes("Data you deleted, including what came from Google, is gone from every copy within 30 days.") &&
+      !pt.includes("kept and not deleted") &&
+      /export const OFFSITE_KEEP_DAYS = 30;/.test(src("lib/backup.ts")) &&
+      /const KEEP_DAYS = 14;/.test(src("lib/backup.ts")),
+  );
+  // Privacy 1.7: Gmail for any member who adds it (no longer test members only), what is read, what it is used for and kept, and how it is deleted; Approve and send's records for 90 days.
+  check(
+    "Privacy 1.7: Gmail read-only for anyone who adds it, its two uses, what is kept, Drop Gmail, and send records for 90 days",
+    [
+      "Gmail, only if you add it (read-only): the From, To, Cc and Date lines of your messages",
+      "for the past 24 months. Never a subject, a snippet, the text of an email or an attachment.",
+      "If you add Gmail, Merlin uses who each email was between and when for two things.",
+      "an email out to someone at a company moves that deal to Sent, a reply from them moves it to Replied",
+      "From Gmail: for each company, when you last emailed someone there and when they last wrote to you, with counts, and up to 8 people there",
+      "Gmail: Drop Gmail deletes what Merlin found in your Gmail, on Your pipeline too.",
+    ].every((x) => pt.includes(x)) &&
+      !/test members|invite to test/.test(pt) &&
+      /export const KEEP_SENT_DAYS = 90;/.test(src("lib/send/types.ts")) &&
+      /export const PEOPLE_MAX = 8;/.test(src("lib/google/types.ts")) &&
+      /export const WINDOW_MONTHS = 24;/.test(src("lib/google/index.ts")),
+  );
   // Privacy 1.6 (December 8, 2026): Invite the fractionals you know emails only the people the member picks, once, with one reminder.
   check(
     "Privacy 1.6: invites go only to the people the member picks, once, with one reminder, and to no one else in their contacts",
-    PRIVACY_VERSION === "1.6" && pt.includes("Merlin emails only the people you pick, once, with one reminder.") && pt.includes("never to anyone else in your contacts") && pt.includes("Email anyone in your contacts you didn") && pt.includes("Don") && pt.includes("email me again link"),
+    Number(PRIVACY_VERSION) >= 1.6 && pt.includes("Merlin emails only the people you pick, once, with one reminder.") && pt.includes("never to anyone else in your contacts") && pt.includes("Email anyone in your contacts you didn") && pt.includes("Don") && pt.includes("email me again link"),
   );
   check(
     "the Terms carry Close as merged: reading activity told to the client, reminders and their switches, link length, options, the sealed PDF and /check, the member's signature, contracts, Anthropic, Granola off until switched on",
