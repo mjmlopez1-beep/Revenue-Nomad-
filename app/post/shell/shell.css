@@ -143,9 +143,10 @@
   background: var(--volt);
 }
 .ws-pill-beta {
-  font-weight: 600;
-  color: var(--ws-body);
-  background: var(--ws-quiet);
+  /* Coming soon is violet (owner, 2026-12-16). */
+  font-weight: 700;
+  color: #fff;
+  background: #7c3aed;
 }
 /* A page that is coming soon (lib/soon.ts): its whole name, with the small tag on its own line under it, never "Propos..." (owner, 2026-12-15). */
 .ws-i:has(.ws-pill-beta) {

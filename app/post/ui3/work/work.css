@@ -850,3 +850,5 @@
 
 /* A sheet opened from inside a drawer (Invite to connect, Invite to Merlin on a fractional's card) sits above the drawer. */
 body:has(.w-drawer) .tp-sheet-wrap { z-index: 95; }
+/* An open drawer's backdrop never covers the sidebar: a tap on another page goes there in one tap (persona 4, 2026-12-16). */
+.ui3:has(.w3 .w-drawer-scrim) aside.m-nav { z-index: 81; }

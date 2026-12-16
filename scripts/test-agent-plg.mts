@@ -134,7 +134,8 @@ async function main() {
     const tools = (await j.client.listTools()).tools;
     const names = tools.map((x) => x.name);
     check("tools/list has the four bundled tools", JOBS.every((n) => names.includes(n)), names);
-    const bad = tools.filter((x) => !/^[^.]+\..*?Use this when the user /.test(x.description ?? "") || DASH.test(x.description ?? ""));
+    // A Coming soon tool (lib/soon.ts) says so instead, and only that.
+    const bad = tools.filter((x) => !/coming soon/i.test(x.description ?? "")).filter((x) => !/^[^.]+\..*?Use this when the user /.test(x.description ?? "") || DASH.test(x.description ?? ""));
     check("every description says what it returns first, then Use this when, with no dash", !bad.length, bad.map((x) => x.name));
     check("every tool the server registers has routing words", names.every((n) => !!R.ROUTING[n]), names.filter((n) => !R.ROUTING[n]));
     check("the four are on the Agent access page as read tools", JOBS.every((n) => A.TOOL_BY_KEY.get(n)?.group === "read"));

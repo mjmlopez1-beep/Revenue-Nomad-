@@ -80,6 +80,7 @@
 .ui3[data-skin="merlin"] .m-nav .m-nav-item:has(.u3-pill) { height: auto; min-height: 42px; padding-top: 7px; padding-bottom: 7px; flex-wrap: wrap; row-gap: 3px; }
 .ui3[data-skin="merlin"] .m-nav .m-nav-item:has(.u3-pill) .u3-nl { flex: 1 1 calc(100% - 33px); }
 .ui3[data-skin="merlin"] .m-nav .m-nav-item .u3-pill { margin-left: 32px; height: 18px; padding: 0 7px; font: 600 var(--m-fs-12)/1 var(--m-f-text); letter-spacing: 0; background: rgba(243, 239, 230, .1); color: var(--m-nav-faint); }
+.ui3[data-skin="merlin"] .m-nav .m-nav-item .u3-pill.u3-soon-tag { background: #7c3aed; color: #fff; font-weight: 700; } /* Coming soon is violet (owner, 2026-12-16). */
 /* one lime button in view: a list repeats its row action, so in rows it is secondary (Crystal Ball's Explore, row actions) */
 .ui3[data-skin="merlin"] :is(.op, .m-rowact) .m-btn-primary { background: var(--m-quiet); color: var(--m-ink); box-shadow: none; }
 .ui3[data-skin="merlin"] :is(.op, .m-rowact) .m-btn-primary:hover { background: var(--m-quiet-hover); }

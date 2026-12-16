@@ -255,7 +255,7 @@ async function main() {
   const norMe = (await t.buildView(nor.token)).me!;
   check("both start the 14-day trial, named the Pro trial", beaMe.plan?.name === "trial" && beaMe.plan.trialDaysLeft === 14 && norMe.plan?.trialDaysLeft === 14, beaMe.plan?.trialDaysLeft);
   check("neither plan carries a beta price", !("beta" in (beaMe.plan ?? {})) && !("beta" in (norMe.plan ?? {})));
-  check("Me says Ultra is hidden and what is soon, for a member", beaMe.closeHidden === true && JSON.stringify(beaMe.soon?.keys) === JSON.stringify(["proposals", "evidence"]));
+  check("Me says Ultra is hidden and what is soon, for a member", beaMe.closeHidden === true && JSON.stringify(beaMe.soon?.keys) === JSON.stringify(reopened ? ["proposals", "evidence"] : ["proposals", "contracts", "evidence"]), beaMe.soon?.keys);
 
   calls.length = 0;
   await server.billingAction(bea.token, "checkout", { interval: "month", tier: "pro" }, BASE);
@@ -295,7 +295,7 @@ async function main() {
   check("a member already on a paid Ultra plan keeps it as it is", (await t.buildView(CAL)).me!.plan?.tier === "close" && (await t.loadState()).billing!.members.mem_cal.tier === "close");
   check("Me says what is kept: Pia's 2 cases", pia.soon?.kept.evidence === 2 && pia.soon?.kept.proposals === 0, pia.soon);
   const ada = (await t.buildView(ADA)).me!;
-  check("an admin: nothing soon, and Ultra not on sale for an admin either (owner decision 2026-12-12)", !ada.soon && ada.closeHidden === true);
+  check("an admin: only what is soon for everyone (Proposals and Contracts while their switch is off), and Ultra not on sale for an admin either", (reopened ? !ada.soon : JSON.stringify(ada.soon?.keys) === JSON.stringify(["proposals", "contracts"])) && ada.closeHidden === true, ada.soon?.keys);
 
   console.log("\nIn process: the APIs");
   const props = await import("../app/api/proposals/route.ts");
@@ -319,16 +319,16 @@ async function main() {
   check("Evidence Bank refuses a member", (await evid.GET(req("/api/evidence", "GET", PIA))).status === 403 && (await evid.POST(req("/api/evidence", "POST", PIA, { op: "list" }))).status === 403);
   check("its closest cases are off for a member", (await json(await closest.GET(req("/api/evidence/closest", "GET", PIA)))).body.on === false);
   const adaCreate = await json(await props.POST(req("/api/proposals", "POST", ADA, { op: "create", companyName: "Larkspur Freight" })));
-  check("an admin keeps full access: a proposal is made", adaCreate.status === 200 && !!adaCreate.body.id, adaCreate);
+  check(reopened ? "an admin keeps full access: a proposal is made" : "Proposals is soon for an admin too (owner, Dec 15): 403", reopened ? adaCreate.status === 200 && !!adaCreate.body.id : adaCreate.status === 403, adaCreate);
   check("and Evidence Bank answers an admin", (await evid.GET(req("/api/evidence", "GET", ADA))).status === 200);
   const adaMe = (await t.buildView(ADA)).me!;
-  check("an admin's proposal isn't counted as anyone's kept", !adaMe.soon);
+  check("an admin's soon list holds only what is soon for everyone", reopened ? !adaMe.soon : !adaMe.soon?.keys.includes("evidence"), adaMe.soon?.keys);
 
   console.log("\nIn process: workflows");
   const st = await t.loadState();
   const pf = planFor(st, "mem_pia", Date.now(), "pia.prosper@example.com");
   check("a member's workflow plan carries what is soon", !!pf.soon?.proposals && !!pf.soon?.evidence);
-  check("an admin's carries none", !planFor(st, "mem_ada", Date.now(), "ada.admin@example.com").soon);
+  check("an admin's carries only what is soon for everyone", reopened ? !planFor(st, "mem_ada", Date.now(), "ada.admin@example.com").soon : !planFor(st, "mem_ada", Date.now(), "ada.admin@example.com").soon?.evidence);
   const v2 = await import("../lib/workflows/v2.ts");
   const cat = v2.catalogFor({ tier: "pro", paid: true, proposals: true, evidence: true, soon: { proposals: true, evidence: true } });
   check("the catalog marks those nodes Coming soon (the list leaves them out)", cat.filter((x) => x.hold === "Coming soon").length === G.SOON_PROPOSAL_NODES.length + G.SOON_EVIDENCE_NODES.length);
