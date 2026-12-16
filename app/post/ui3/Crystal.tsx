@@ -525,7 +525,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   // The way in, by the one decision Home, the table view and the company page share (lib/wayIn.ts): someone they know, then
   // who decides, then the fractional who held a seat there (named only where the record shows the name).
   const holder = i.c.hidden ? null : i.engs.find((e) => !e.yours && e.cells.operator?.s === "value" && shown(e.cells.status) !== "Open role") ?? null;
-  const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder });
+  const wayKind = wayInKind({ know: mine.length > 0, buyer: !!dec, holder: !!holder, warmHolder: !!holder });
   const draftRef = dec ? { companyId: i.c.id, recordId: dec.p.id, label: dec.p.cells.name?.s === "value" ? dec.p.cells.name.v : undefined, named: true } : mine[0] ? { companyId: i.c.id, knownKey: mine[0].key, recordId: mine[0].record, label: mine[0].name, named: true } : null;
   return (
     <div className={`op${open ? " open" : ""}${r.fresh ? " fresh" : ""}`} data-card={row.id}>
@@ -553,8 +553,8 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
             </span>
           )}
           {(mine.length > 0 || dec) && (
-            <span className="op-who" data-way-kind={wayKind}>
-              {wayKind === "know" ? "You know" : "Decision maker"}
+            <span className="op-who" data-way-kind={mine.length ? "know" : "buyer"}>
+              {mine.length ? "You know" : "Decision maker"}
               {mine.map((p) => (
                 <PersonBtn key={p.key} r={{ companyId: i.c.id, knownKey: p.key, recordId: p.record, label: p.name, named: true }}>
                   <Av name={p.name} s={24} />

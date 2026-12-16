@@ -142,8 +142,8 @@ async function main() {
   check("the member has imported nothing (no network on file)", !(await T.loadState()).network?.mem_own);
   const ways = CI.beforeImportWays(fits.map((r) => r.i), "Finance", 5);
   const lines = ways.map((w) => w.way.line);
-  check("a named past fractional at a company that fits: \"Talk to Ana Pastqa, who was their fractional CMO until 2025.\"", lines.includes("Talk to Ana Pastqa, who was their fractional CMO until 2025."), lines);
-  check("a past fractional in the member's own function is a way in", lines.includes("Talk to Pia Formerqa, who was their fractional CFO until 2024."), lines);
+  check("a named past fractional at a company that fits: \"Ana was their Fractional CMO\"", lines.includes("Ana was their Fractional CMO"), lines);
+  check("a past fractional in the member's own function is a way in", lines.includes("Pia was their Fractional CFO"), lines);
   check("never a current fractional in the member's own function (their client)", !JSON.stringify(lines).includes("Rival"), lines);
   check("one way in a company", new Set(ways.map((w) => w.i.c.id)).size === ways.length && ways.length === 2, ways.map((w) => w.i.c.id));
   check("only companies that fit the ideal client (Manufacturing is out)", !ways.some((w) => w.i.c.id === pub("c_off")) && fits.every((r) => r.i.c.id !== pub("c_off")), fits.map((r) => r.i.c.name));

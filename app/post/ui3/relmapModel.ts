@@ -135,7 +135,9 @@ export function evidenceLines(r: Pick<RouteView, "nodes" | "links">, known: Pick
     const b = r.nodes[k + 1];
     const title = `${k === 0 ? "You" : capFirst(firstOf(a))} and ${firstOf(b)}`;
     const own = k === 0 && known ? tieSource(known, nowMs) : null;
-    return { title, words: sentence(l.words), source: own?.source ?? l.from ?? null, when: own?.when ?? null };
+    // A link that rests on nothing (never met) has no source to name: "People on Merlin" under "You have never met" read
+    // as if Merlin knew of a tie (owner, Dec 16, 2026).
+    return { title, words: sentence(l.words), source: l.none ? null : (own?.source ?? l.from ?? null), when: l.none ? null : (own?.when ?? null) };
   });
 }
 
@@ -306,3 +308,76 @@ export function requestRows(plans: readonly PlanLine[] | null | undefined): Requ
 
 /** "3 ways in at Northbeam": scoped to one company, so a count is fine. */
 export const pathsHead = (n: number, company: string) => `${n === 1 ? "1 way in" : `${n} ways in`} at ${company}`;
+
+/* ---------- How you get in: warm first, a cold note said as one ---------- */
+
+/**
+ * A note to someone the member has never met, with nobody in between (lib/paths: src "direct", Direct outreach, or a
+ * first link that rests on nothing). Not a warm way in (owner, Dec 16, 2026: "a cold contact is not a warm way in"):
+ * never counted as a way in, never drawn as a tie, and said as what it is ("Write to Alharith directly").
+ */
+export const isColdRoute = (r: Pick<RouteView, "between" | "src" | "type" | "links">): boolean => r.between === 0 && (r.src === "direct" || r.type === "Direct outreach" || !!r.links[0]?.none);
+
+/** The ways in worth a count: every route but a cold note. */
+export const warmRoutesOf = <R extends Pick<RouteView, "between" | "src" | "type" | "links">>(routes: readonly R[]): R[] => routes.filter((r) => !isColdRoute(r));
+
+/** A fractional who worked there, as the card leads with them: their first name where the member may see it. */
+export interface HolderLead {
+  first: string | null;
+}
+
+export type WayLead = "route" | "holder" | "cold" | "locked" | "none";
+
+/**
+ * What leads the company page's How you get in, strongest first: a warm route (someone the member knows, or an
+ * introduction), then a fractional who worked there by name, then a cold note to who decides, then a fractional not named
+ * yet, then nothing. The same order as lib/wayIn.ts wayInKind.
+ */
+export function wayLeadOf(o: { routes: readonly Pick<RouteView, "between" | "src" | "type" | "links">[]; holders: readonly HolderLead[]; hidden?: boolean }): WayLead {
+  if (warmRoutesOf(o.routes).length) return "route";
+  if (o.holders.some((h) => !!h.first)) return "holder";
+  if (o.routes.length) return "cold";
+  if (o.holders.length) return "holder";
+  return o.hidden ? "locked" : "none";
+}
+
+/** "Alharith", "their CEO": who a cold note goes to, mid-sentence. */
+export const coldWho = (r: Pick<RouteView, "nodes">): string => firstOf(targetOf(r));
+
+/**
+ * The card's one headline, naming its subject (CLAUDE.md: never a bare "them", "It" or "This"):
+ *
+ *   route    "Who decides is in your network", "One introduction gets you in"
+ *   holder   "Joshua is your warm way in"; several named: "2 fractionals who worked there know the way in"
+ *   cold     "Write to Alharith directly"
+ *   locked   "Ways in open with the company";  none  "No warm path yet"
+ */
+export function wayHead(o: { routes: readonly RouteView[]; holders: readonly HolderLead[]; hidden?: boolean; numWord?: (n: number) => string }): string {
+  const lead = wayLeadOf(o);
+  const nw = o.numWord ?? ((n: number) => String(n));
+  if (lead === "route") {
+    const best = warmRoutesOf(o.routes)[0];
+    if (best.between === 0) return "Who decides is in your network";
+    return best.between === 1 ? "One introduction gets you in" : `${nw(best.between)} introductions get you in`;
+  }
+  if (lead === "holder") {
+    const named = o.holders.filter((h) => !!h.first);
+    if (named.length === 1) return `${named[0].first} is your warm way in`;
+    if (named.length > 1) return `${nw(named.length)} fractionals who worked there know the way in`;
+    return o.holders.length === 1 ? "A fractional who worked there is your way in" : "Fractionals who worked there are your way in";
+  }
+  if (lead === "cold") return `Write to ${coldWho(o.routes[0])} directly`;
+  return lead === "locked" ? "Ways in open with the company" : "No warm path yet";
+}
+
+/** The one supporting line under a cold note's headline: 12 words or fewer, never the headline again. */
+export const coldLine = (r: Pick<RouteView, "nodes">): string => `No warm path to ${coldWho(r)} yet.`;
+
+/** The count over the map: only warm routes count, and none says nothing (a cold note is not "1 way in"). */
+export function wayCount(routes: readonly RouteView[], company: string): string | null {
+  const warm = warmRoutesOf(routes);
+  if (!warm.length) return null;
+  const tgt = targetOf(warm[0]);
+  const one = !!tgt && !tgt.company && warm.every((r) => targetOf(r)?.label === tgt.label);
+  return `${pathsHead(warm.length, company)}${one ? ` · to ${firstOf(tgt)}` : ""}`;
+}

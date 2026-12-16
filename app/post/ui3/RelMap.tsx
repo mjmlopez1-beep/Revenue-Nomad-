@@ -18,7 +18,7 @@
  * read, no new data. A locked person shows as what they are, never a name. Nothing is sent from here: every button
  * opens a draft the member sends themself.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { RouteNode, RouteView, WarmRow, WayInView } from "@/lib/paths/types";
 import type { CoInfo } from "../model";
 import { useApp } from "../shell/pages";
@@ -36,14 +36,15 @@ import {
   cooldownOf,
   evidenceLines,
   firstOf,
+  isColdRoute,
   otherReach,
-  pathsHead,
   primaryOf,
   reachPicks,
   reasonOf,
   requestRows,
   strengthOf,
   targetOf,
+  wayCount,
   whyNowOf,
   type ReachItem,
 } from "./relmapModel";
@@ -79,7 +80,7 @@ export function RelMap({ routes, way, companyId, company, i, sel, onSel, onAsk, 
   const shown = topOnly ? routes.slice(0, 1) : routes;
   const route = routes[topOnly ? 0 : s] ?? null;
   if (!route) return null;
-  const tgt = targetOf(route);
+  const count = wayCount(shown, company);
   return (
     <section className={`m-panel rm${compact ? " rm-compact" : ""}`} data-relmap={mode} aria-label={`Your relationship map at ${company}`}>
       {many && (
@@ -95,11 +96,14 @@ export function RelMap({ routes, way, companyId, company, i, sel, onSel, onAsk, 
         </div>
       )}
       <div className="rm-field">
+        {(count || many) && (
         <div className="rm-bar">
-          <p className="rm-count" data-rm-count={shown.length}>
-            {pathsHead(shown.length, company)}
-            {tgt && !tgt.company && shown.every((r) => targetOf(r)?.label === tgt.label) ? ` · to ${firstOf(tgt)}` : ""}
-          </p>
+          {/* Only warm routes count: a note to someone never met is not "1 way in" (relmapModel.ts wayCount). */}
+          {count && (
+            <p className="rm-count" data-rm-count={count ? shown.filter((r) => !isColdRoute(r)).length : 0}>
+              {count}
+            </p>
+          )}
           {many && (
             <button type="button" className="rm-filter" aria-pressed={topOnly} onClick={() => (setTopOnly((x) => !x), onSel(0))} data-rm-filter={topOnly ? "top" : "all"}>
               <Ic size={20} n="sliders" />
@@ -107,21 +111,23 @@ export function RelMap({ routes, way, companyId, company, i, sel, onSel, onAsk, 
             </button>
           )}
         </div>
+        )}
         {mode === "map" || !many ? (
           <>
             <PathGraph routes={shown} sel={topOnly ? 0 : s} onSel={onSel} compact={compact} />
-            <ul className="rm-legend" aria-label="What the lines mean">
-              <li>
-                <i className="solid" />
-                Selected path
-              </li>
-              {shown.length > 1 && (
+            {/* The legend only beside other paths: one line alone needs no key. */}
+            {shown.length > 1 && (
+              <ul className="rm-legend" aria-label="What the lines mean">
+                <li>
+                  <i className="solid" />
+                  Selected path
+                </li>
                 <li>
                   <i className="dash" />
                   Other paths
                 </li>
-              )}
-            </ul>
+              </ul>
+            )}
           </>
         ) : (
           <CompareList routes={shown} sel={s} onSel={onSel} />
@@ -158,13 +164,27 @@ export function PathGraph({ routes, sel, onSel, compact = false }: { routes: Rou
   }, []);
   const phone = W < 520;
   const av = phone || compact ? 52 : 64;
-  const lane = phone || compact ? 132 : 150;
-  const top = 46;
-  const pad = Math.min(phone ? 50 : 96, W / 6);
+  const lane = phone ? 140 : 156;
   const lanes = routes.length;
+  // "Best path" sits over the first lane's middle person: room for it only when it shows.
+  const top = lanes > 1 ? 46 : 8;
+  // Each node's label is as wide as the space between columns allows (never wider than the card, never over its
+  // neighbour), and the outer nodes sit half a label in from each edge, so no name runs off the card.
+  const cols = Math.max(2, ...routes.map((r) => r.nodes.length));
+  const nodeW = Math.max(72, Math.min(phone ? 112 : 140, Math.floor((W - 8 * cols) / cols)));
+  const pad = Math.max(nodeW / 2 + 4, Math.min(phone ? 50 : 96, W / 6));
   const laneY = (k: number) => top + k * lane + av / 2 + 8;
-  // Room under the last lane for its avatar's name and role; a direct path's lane has only its line.
-  const H = laneY(lanes - 1) + (routes[lanes - 1]?.between === 0 ? 28 : av / 2 + 70);
+  // Room under the last lane for its avatar, its name (two lines) and role: measured once drawn (below), estimated first.
+  const est = laneY(lanes - 1) + av / 2 + 16 + (phone ? 62 : 70);
+  const [H, setH] = useState(est);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let low = 0;
+    for (const n of el.querySelectorAll<HTMLElement>(".rm-node")) low = Math.max(low, n.offsetTop + n.offsetHeight);
+    const want = Math.max(est, Math.ceil(low) + 6);
+    if (Math.abs(want - H) > 1) setH(want);
+  });
   const midY = lanes === 1 ? laneY(0) : (laneY(0) + laneY(lanes - 1)) / 2;
   // Each target once, at the middle of its lanes.
   const targets = new Map<string, number[]>();
@@ -207,13 +227,15 @@ export function PathGraph({ routes, sel, onSel, compact = false }: { routes: Rou
   // "Best path" only beside other paths: one path alone is not a choice.
   const bestAt = best && lanes > 1 ? (best.nodes.length > 2 ? ptOf(best, 1) : { x: W / 2, y: laneY(0) }) : null;
   return (
-    <div className="rm-graph" ref={box} style={{ height: H, "--av": `${av}px` } as CSSProperties} data-rm-lanes={lanes}>
+    <div className="rm-graph" ref={box} style={{ height: H, "--av": `${av}px`, "--nw": `${nodeW}px` } as CSSProperties} data-rm-lanes={lanes}>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
         {order.map((k) => {
           const r = routes[k];
           const on = k === sel;
           const d = r.between === 0 ? directD(r, k) : r.nodes.slice(1).map((_, j) => curve(ptOf(r, j), ptOf(r, j + 1))).join(" ");
-          return <path key={r.id} d={d} className={`rm-line${on ? " on" : ""}${k === 0 ? " best" : ""}`} data-rm-line={on ? "solid" : "dashed"} />;
+          // A note to someone never met is drawn as no tie (dotted, quiet), never as a relationship.
+          const cold = isColdRoute(r);
+          return <path key={r.id} d={d} className={`rm-line${on && !cold ? " on" : ""}${cold ? " cold" : ""}${k === 0 ? " best" : ""}`} data-rm-line={cold ? "none" : on ? "solid" : "dashed"} />;
         })}
       </svg>
       {bestAt && (
@@ -231,8 +253,8 @@ export function PathGraph({ routes, sel, onSel, compact = false }: { routes: Rou
         const inner = (
           <>
             <span className={`rm-ring${on ? " on" : ""}${target ? " tgt" : ""}`}>{you ? <Av name={me.name} id={me.id} s={av} you pic={me.picture} /> : <Av name={n.label} s={av} hid={n.locked || n.company} />}</span>
-            {/* The name and role on a solid panel backing, so no path line runs through the words. A name cut short
-                here shows in full on hover (title) and in the detail panel below once tapped. */}
+            {/* The name (up to two lines) and role on a solid panel backing, so no path line runs through the words. A
+                name still too long shows in full on hover (title) and in the detail panel below once tapped. */}
             <span className="rm-lbl" title={name}>
               <b className="rm-nm">{name}</b>
               {sub && <small className="rm-sub">{sub.replace(/ · decides$/, "")}</small>}
@@ -278,7 +300,7 @@ export function CompareList({ routes, sel, onSel }: { routes: RouteView[]; sel: 
               <button type="button" className={`rm-row${k === sel ? " on" : ""}`} aria-pressed={k === sel} onClick={() => onSel(k)} data-rm-strength={st}>
                 <Av name={p.label} s={52} hid={p.locked || p.company} />
                 <span className="rm-row-t">
-                  <b>{r.between > 0 ? p.label : `Write to ${firstOf(p)} yourself`}</b>
+                  <b>{r.between > 0 ? p.label : `Write to ${firstOf(p)} directly`}</b>
                   {p.sub && <small>{p.sub.replace(/ · decides$/, "")}</small>}
                 </span>
                 <span className={`rm-chip ${st.toLowerCase()}`} title={STRENGTH_HINT[st]}>
@@ -326,9 +348,9 @@ function ConnectorPanel({ route, way, companyId, i, onAsk, compact, signal, onSi
   return (
     <div className="rm-panel" data-rm-panel={route.id}>
       <div className="rm-ph">
-        <p className="rm-eyebrow">{direct ? (route.src === "direct" ? "Write to them yourself" : "You know them") : `Via ${firstOf(p1)}`}</p>
+        <p className="rm-eyebrow">{direct ? (isColdRoute(route) ? `Write to ${firstOf(tgt)} directly` : `You know ${firstOf(tgt)}`) : `Via ${firstOf(p1)}`}</p>
         <span className={`rm-chip ${st.toLowerCase()}`} title={STRENGTH_HINT[st]} data-rm-strength={st}>
-          {st} tie
+          {isColdRoute(route) ? "No tie yet" : `${st} tie`}
         </span>
       </div>
       <div className="rm-who">

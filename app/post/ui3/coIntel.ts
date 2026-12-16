@@ -14,12 +14,13 @@
  *                 the server lets the member see it (a name only where the cell holds one: public
  *                 names on United States seats only, never California, a locked company's holders
  *                 open with it, a fractional who hides their name stays hidden).
- *   seatWays      those seat holders as ways in: "Talk to <name>, who was their fractional CTO until
- *                 2026", with Message on Merlin for a member, Invite to connect where the seat has a
+ *   seatWays      those seat holders as ways in: "Ana was their Fractional CTO" (the dates on the line
+ *                 under it), with Message on Merlin for a member, Invite to connect where the seat has a
  *                 claim link, else their public profile. Never the member's own seat, and never a
  *                 current fractional in the member's own function (their client, owner rule F4).
  *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
  */
+import { seatTitle } from "@/lib/seatTitle";
 import { wayInKind, type WayInKind } from "@/lib/wayIn";
 import type { Cell, CompanyRec, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
@@ -216,11 +217,9 @@ export const monthWords = (v: string | null) => {
   if (!m) return v;
   return m[2] && +m[2] >= 1 && +m[2] <= 12 ? `${MON[+m[2] - 1]} ${m[1]}` : m[1];
 };
-/** "their fractional CTO", from the role the member can see, else the function. */
+/** "Fractional CMO", from the role the member can see, else the function: one title everywhere (lib/seatTitle.ts). */
 export function seatWhat(role: string | null, fn: string | null): string {
-  const r = (role ?? "").replace(/\s*[([{].*$/, "").trim();
-  if (r && r.length <= 40 && !/\d{2,}/.test(r)) return `fractional ${r.replace(/^(fractional|interim|part-time)\s+/i, "")}`;
-  return fn && fn !== "Other" ? `fractional ${fn} lead` : "fractional";
+  return seatTitle(role, fn);
 }
 
 /** Every fractional seat on file there (open roles and firms' services left out), current first, then by when it ended. */
@@ -291,10 +290,19 @@ export function seatDates(x: Pick<SeatLine, "start" | "end" | "active"> & { endL
   return s ? `from ${s}, ${noEnd}` : noEnd.charAt(0).toUpperCase() + noEnd.slice(1);
 }
 
+const firstWord = (n: string) => n.trim().split(/\s+/)[0] || n;
+
+/** The line under a fractional way in: when, as a sentence ("Since May 2026", "2024 to 2025"), and On Merlin. Never the title again. */
+export function seatWayDates(s: Pick<SeatLine, "start" | "end" | "active" | "member"> & { endLocked?: boolean }): string | null {
+  const d = seatDates(s);
+  const when = d ? d.charAt(0).toUpperCase() + d.slice(1) : null;
+  return [when, s.member ? "On Merlin" : null].filter(Boolean).join(" · ") || null;
+}
+
 export type SeatAct = "merlin" | "invite" | "profile" | "see" | "company";
 export interface SeatWay {
   s: SeatLine;
-  /** "Talk to Ana Ruiz, who was their fractional CTO until 2026." */
+  /** "Ana was their Fractional CTO", "Their current Fractional CMO could open the door." */
   line: string;
   act: SeatAct;
 }
@@ -303,8 +311,8 @@ export interface SeatWay {
  * The company page's way in, by the one decision every page shares (lib/wayIn.ts): the best route found for the member
  * (someone they know who decides, an introduction, or a note straight to who decides) and the fractionals who held seats.
  */
-export function companyWayKind(best: { between: number; src?: string } | null | undefined, seatWaysN: number): WayInKind {
-  return wayInKind({ know: !!best && best.between === 0 && best.src !== "direct", intro: !!best && best.between > 0, buyer: !!best && best.between === 0 && best.src === "direct", holder: seatWaysN > 0 });
+export function companyWayKind(best: { between: number; src?: string } | null | undefined, seatWaysN: number, namedHolder = false): WayInKind {
+  return wayInKind({ know: !!best && best.between === 0 && best.src !== "direct", intro: !!best && best.between > 0, buyer: !!best && best.between === 0 && best.src === "direct", holder: seatWaysN > 0, warmHolder: namedHolder });
 }
 
 /**
@@ -323,11 +331,9 @@ export function seatWays(seats: SeatLine[]): SeatWay[] {
       if (seen.has(k)) continue;
       seen.add(k);
     }
-    const when = s.active ? "now" : s.endYear ? `until ${s.endYear}` : "before";
+    // Short (owner, Dec 16, 2026): "Joshua is their Fractional CMO", the dates on the line under it (seatWayDates).
     const line = s.name
-      ? s.active
-        ? `Talk to ${s.name}, who is their ${s.what} now.`
-        : `Talk to ${s.name}, who was their ${s.what} ${when === "before" ? "before" : when}.`
+      ? `${firstWord(s.name)} ${s.active ? "is" : "was"} their ${s.what}`
       : s.active
         ? `Their current ${s.what} could open the door.`
         : `Their former ${s.what}${s.endYear ? ` (until ${s.endYear})` : ""} could open the door.`;

@@ -13,7 +13,7 @@
  *                 A contact of the member's with no record: Add them.
  *   SeatsPanel    the fractional seats on file, current and past, with who held each (as the record
  *                 lets the member see it) and the way to reach them.
- *   SeatWayList   those fractionals as ways in ("Talk to Ana, who was their fractional CTO until 2026").
+ *   SeatWayList   those fractionals as ways in ("Ana was their Fractional CTO", "2024 to 2026" under it).
  *   NoPath        no warm path: the terraces up to a door not open yet, and three next steps.
  *
  * Nothing goes out without the member's tap: Message on Merlin and Invite to connect open the note
@@ -52,7 +52,7 @@ import { AddToMerlin, DraftBtn, DraftSheet, GiveChips, PcAbout, PcHead, PersonBt
 import { clayNeverOf, earnAmt, earnMark, earnOf, personGives, tenureLine, whyTheyMatter, type WhyIn } from "./personModel";
 import { ImportPicker } from "./ImportPicker";
 import { useAddThem } from "./AddConfirm";
-import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatCountWords, seatWays, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
+import { coPeople, hireFnOf, hiringManager, leadersFirst, linkedInPeople, nameKey, openRolesApart, openRolesN, openRolesOf, pathsIn, reportLine, seatCountWords, seatWays, seatWayDates, seatsOf, profileSearch, seatDates, webLink, type CoPerson, type NoPathSteps, type PathPerson, type ReportLine, type SeatLine, type SeatWay } from "./coIntel";
 
 const SHOW = 8;
 /** "fractional CTO" from the member's own title where it says so, else "fractional Sales lead". */
@@ -180,7 +180,7 @@ function SeatRow({ i, w, onRecord }: { i: CoInfo; w: SeatWay; onRecord: () => vo
         <Av name={w.s.name ?? ""} s={40} hid={!w.s.name} pic={w.s.name ? w.s.e.holderPic : null} />
         <span>
           <b>{w.s.name ?? (w.s.active ? `Their current ${w.s.what}` : `Their former ${w.s.what}`)}</b>
-          <small>{[w.s.role ?? (w.s.fn ? `${w.s.fn} seat` : "A fractional seat"), seatDates(w.s)].filter(Boolean).join(" · ")}</small>
+          <small>{[w.s.name ? (w.s.role || w.s.fn ? w.s.what : "A fractional seat") : null, seatDates(w.s)].filter(Boolean).join(" · ")}</small>
         </span>
       </HolderBtn>
       <span className="cvp-tags">
@@ -475,12 +475,12 @@ function HolderCard({ at, i, w, onRecord, onClose }: { at: HTMLElement; i: CoInf
   const why = whyTheyMatter({ seat: { what: s.what, active: s.active, member: s.member } });
   return (
     <PopCard at={at} label={label} onClose={onClose} dep={label}>
-      <PcHead name={label} named={!!name} title={s.role ?? (s.fn ? `Fractional ${s.fn}` : "A fractional seat")} co={cardCo(i)} onClose={onClose} pic={name ? s.e.holderPic : null} />
+      <PcHead name={label} named={!!name} title={s.role || s.fn ? s.what : "A fractional seat"} co={cardCo(i)} onClose={onClose} pic={name ? s.e.holderPic : null} />
       <div className="pc-chips">
         <span className="m-chip sm cobalt">Fellow fractional</span>
         <span className="m-chip sm">{s.active ? "Current seat" : "Past seat"}</span>
       </div>
-      <PcAbout role={`${s.role ?? (s.fn ? `Fractional ${s.fn}` : "Fractional")}, a fractional seat at ${cardCo(i).words}`} tenure={tenureLine(s.start, s.active ? null : s.end)} why={why} />
+      <PcAbout role={`${s.what} at ${cardCo(i).words}`} tenure={tenureLine(s.start, s.active ? null : s.end)} why={why} />
       <div className="pc-sec pc-contact" data-pc="contact">
         <p className="m-eyebrow muted">How to reach them</p>
         {s.member ? (
@@ -597,21 +597,24 @@ export function HolderAct({ i, w, onRecord }: { i: CoInfo; w: Pick<SeatWay, "s" 
   );
 }
 
-/** The fractionals who held seats there, as ways in. */
-export function SeatWayList({ i, ways, onRecord, max = 3 }: { i: CoInfo; ways: SeatWay[]; onRecord: () => void; max?: number }) {
+/**
+ * The fractionals who held seats there, as ways in: "Joshua is their Fractional CMO", the dates under it ("Since May
+ * 2026"), never the title twice. `eyebrow`: the list's label, or none where the card's headline already leads with them.
+ */
+export function SeatWayList({ i, ways, onRecord, max = 3, eyebrow = "Through fractionals who worked there", how = true }: { i: CoInfo; ways: SeatWay[]; onRecord: () => void; max?: number; eyebrow?: string | null; how?: boolean }) {
   const [all, setAll] = useState(false);
   if (!ways.length) return null;
   const list = all ? ways : ways.slice(0, max);
   return (
     <div className="cvw">
-      <p className="m-eyebrow muted">Through fractionals who worked there</p>
+      {eyebrow && <p className="m-eyebrow muted">{eyebrow}</p>}
       <ul className="cvw-list">
         {list.map((w) => (
           <li key={w.s.id} data-seatway={w.s.id}>
-            <Av name={w.s.name ?? ""} s={36} hid={!w.s.name} pic={w.s.name ? w.s.e.holderPic : null} />
+            <Av name={w.s.name ?? ""} s={44} hid={!w.s.name} pic={w.s.name ? w.s.e.holderPic : null} />
             <span className="cvw-t">
-              <b>{w.line}</b>
-              <small>{[w.s.role ?? (w.s.fn ? `${w.s.fn} seat` : null), seatDates(w.s), w.s.member ? "On Merlin" : null].filter(Boolean).join(" · ")}</small>
+              <b title={w.s.name ?? undefined}>{w.line}</b>
+              {seatWayDates(w.s) && <small>{seatWayDates(w.s)}</small>}
             </span>
             <HolderAct i={i} w={w} onRecord={onRecord} />
           </li>
@@ -623,7 +626,7 @@ export function SeatWayList({ i, ways, onRecord, max = 3 }: { i: CoInfo; ways: S
           <Ic n="down" />
         </button>
       )}
-      <HowThis>A fractional who held a seat there knows the decision maker and how they buy. That makes them a warm path, and a referral partner later.</HowThis>
+      {how && <HowThis>A fractional who held a seat there knows the decision maker and how they buy. That makes them a warm path, and a referral partner later.</HowThis>}
     </div>
   );
 }
@@ -652,7 +655,7 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
             <li key={s.id} data-seat={s.id}>
               <span className="cvs-fn">{s.fn ? <Chip sm>{s.fn}</Chip> : null}</span>
               <span className="cvs-t">
-                <b>{s.role ?? (s.fn ? `Fractional ${s.fn}` : "A fractional seat")}</b>
+                <b>{s.role || s.fn ? s.what : "A fractional seat"}</b>
                 <small>
                   {s.you
                     ? "Your seat"

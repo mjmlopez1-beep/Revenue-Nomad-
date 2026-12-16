@@ -50,6 +50,8 @@ export function wayOfRoute(best: RouteView | null, holder: { name: string | null
       const who = named(last);
       if (who) return { kind: "know", name: who, title: last.sub?.split(" · ")[0] ?? null, decides: best.decides, warm: best.level === "warm", met: !best.links[0]?.none, history };
     }
+    // A cold note to who decides: a fractional who held a seat there, by name, is the warm way in and leads it (lib/wayIn.ts).
+    if (holder?.name) return { kind: "holder", name: holder.name, connected: !!holder.member };
     return { kind: "buyer", name: named(last), title: last?.sub?.split(" · ")[0] ?? null };
   }
   if (holder) return { kind: "holder", name: holder.name, connected: !!holder.member };

@@ -529,12 +529,19 @@ async function main() {
   bm = M.buildMove(embr, embrRow, undefined, tesMe);
   bf = M.noteFacts(bm, embrRow, tesMe, BASE)!;
   check("then the note goes to the address she unlocked", bf.to?.email === "rhea@emberline.example" && bf.to.from === "unlocked on Merlin" && /to=rhea%40emberline\.example/.test(M.gmailLink(bf.to.email, "s", "b")) && /A short note to their email on file/.test(bm.line), [bf.to, bm.line]);
-  // The order: someone they know, then the buyer, then the seat holder, then an open role.
+  // The order: someone they know, then a named seat holder, then the buyer, then a locked seat holder, then an open role.
   const someone = { name: "Sam Known", title: "VP Finance", email: null, warmth: "Warm" as const, last: null, meetings: 2, emails: 0, dm: true, google: false };
   check("someone the member knows comes before the buyer", M.wayIn(embr, embrRow, someone, tesMe).kind === "know");
   const saltT = await recOf(TES, P.salt);
   const withBuyer = { ...saltT, people: [...saltT.people, { id: "p_made_up", engagementId: null, source: "Member added", cells: { name: { s: "locked", ver: 0 }, title: { s: "locked", ver: 0 }, relationship: { s: "value", v: "Decision maker", ver: 0 } } }] } as CompanyRec;
-  check("the buyer comes before the seat holder", M.wayIn(saltT, rowOf0(tes, P.salt), undefined, tesMe).kind === "holder" && M.wayIn(withBuyer, rowOf0(tes, P.salt), undefined, tesMe).kind === "buyer");
+  // Owner, Dec 16, 2026: a cold note is not a warm way in. A fractional who held a seat there, by name, comes before the
+  // buyer; one not named yet (a lock) comes after.
+  const holderLocked = { ...withBuyer, engagements: withBuyer.engagements.map((e) => (e.cells.operator?.s === "value" ? { ...e, cells: { ...e.cells, operator: { s: "locked", ver: 0 } } } : e)) } as CompanyRec;
+  check("a named seat holder (warm) comes before the buyer (a cold note); a locked one after it", M.wayIn(saltT, rowOf0(tes, P.salt), undefined, tesMe).kind === "holder" && M.wayIn(withBuyer, rowOf0(tes, P.salt), undefined, tesMe).kind === "holder" && M.wayIn(holderLocked, rowOf0(tes, P.salt), undefined, tesMe).kind === "buyer");
+  { const hb = M.wayIn(withBuyer, rowOf0(tes, P.salt), undefined, tesMe); const hs = M.wayIn(saltT, rowOf0(tes, P.salt), undefined, tesMe);
+    check("a holder way says when who decides is on file too, and never that nobody is", hb.kind === "holder" && !!hb.buyerOnFile && hs.kind === "holder" && !hs.buyerOnFile);
+    const hm = M.buildMove(withBuyer, rowOf0(tes, P.salt), undefined, tesMe);
+    check("the holder move with who decides on file never says nobody who hired them is", !/Nobody who hired/.test(hm.line), hm.line); }
   {
     // F4: the holder of a seat still going in the member's own function is a peer whose client it is, never their way in.
     // Hana holds Saltmarsh's Sales (CRO) seat now; Tess (another function) may go through her, a Sales member may not.

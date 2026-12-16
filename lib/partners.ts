@@ -12,6 +12,7 @@
  * None of them says where a seat holder's name came from. lib/table.ts loads this file, so it
  * imports only from lib/ (relative paths): the server's modules load without the app's "@/" paths.
  */
+import { shortSeatRole } from "./seatTitle";
 import type { Icp } from "./tableTypes";
 import { FUNCTIONS, RN_EMPLOYEES, RN_REVENUE, industryWords } from "./tableFields";
 
@@ -71,7 +72,8 @@ export const firstOf = (name: string) => {
 /** "the fractional CMO seat", from the role the member can see ("Fractional CMO"), else the seat's function. */
 export function seatWords(role: string | null | undefined, fn: string | null | undefined): string {
   const r = titleOnly(role);
-  if (/^fractional\s+/i.test(r)) return `the fractional ${r.replace(/^fractional\s+/i, "")} seat`;
+  // "Chief Marketing Officer (Fractional)" and "Fractional CMO" read alike: one title everywhere (lib/seatTitle.ts).
+  if (/\bfractional\b/i.test(flat(role))) return shortSeatRole(role) ? `the fractional ${shortSeatRole(role)} seat` : seatWords(null, fn);
   if (/^(interim|acting|advisory|part-time)\b/i.test(r)) return `the ${r.charAt(0).toLowerCase()}${r.slice(1)} seat`;
   if (r) return `the fractional ${r} seat`;
   const f = flat(fn);

@@ -8,8 +8,11 @@
  *
  *   know     someone the member knows there (met, messaged, or in their own files)
  *   intro    someone the member knows can introduce them
- *   buyer    a person who decides is on file: a note to them directly ("Write to them yourself")
- *   holder   a fractional who holds or held a seat there
+ *   holder   a fractional who holds or held a seat there, by name (warmHolder): someone the member can write to
+ *            who knows who decides. A warm way in leads a cold note (owner, Dec 16, 2026: "a cold contact is not a
+ *            warm way in")
+ *   buyer    a person who decides is on file: a note to them directly ("Write to them directly"), never met
+ *   holder   a fractional who holds or held a seat there, not named yet (a lock): after the note to who decides
  *   role     an open role in their function to reply to
  *   none     nothing on file yet
  *
@@ -23,6 +26,8 @@ export interface WayInFacts {
   intro?: boolean;
   buyer?: boolean;
   holder?: boolean;
+  /** The fractional who held a seat there is named to the member (they can write to them): a warm way in, ahead of a cold note. */
+  warmHolder?: boolean;
   role?: boolean;
 }
 
@@ -31,6 +36,9 @@ export const WAY_IN_ORDER: readonly Exclude<WayInKind, "none">[] = ["know", "int
 
 /** The one decision: the strongest way in these facts hold. */
 export function wayInKind(f: WayInFacts): WayInKind {
+  if (f.know) return "know";
+  if (f.intro) return "intro";
+  if (f.warmHolder) return "holder";
   for (const k of WAY_IN_ORDER) if (f[k]) return k;
   return "none";
 }
@@ -42,7 +50,7 @@ export const isWarmWayIn = (k: WayInKind): boolean => k === "know" || k === "int
 export const WAY_IN_WORDS: Record<WayInKind, string> = {
   know: "You know someone there",
   intro: "An introduction",
-  buyer: "Write to them yourself",
+  buyer: "Write to who decides",
   holder: "Through a fractional",
   role: "Reply to the open role",
   none: "No path yet",

@@ -502,7 +502,7 @@ export const WAY_SOURCE_WORDS: Record<WaySource, string> = {
   messages: "Merlin messages",
   fellow: "Fellow fractionals on Merlin",
   seat: "Seats on Merlin",
-  direct: "People on Merlin",
+  direct: "Merlin's company records",
 };
 
 /** How fresh a way in is: the newest dated thing it rests on. */
