@@ -6,23 +6,29 @@ import { count } from "@/lib/pods/core";
 import type { PodPageView } from "./api";
 
 export type Screen =
+  /** The Pods item: no pod named yet. It opens the right one (live.ts landing): none, the list; one, that pod; several, the latest. */
+  | { k: "home" }
   | { k: "list" }
   | { k: "start" }
   | { k: "join"; id: string; link: string }
   | { k: "share" }
   | { k: "invite"; id: string }
-  | { k: "pod"; id: string; tab: Tab; only?: "adds" }
+  | { k: "pod"; id: string; tab: Section; only?: "adds"; view?: "reach" }
+  | { k: "settings"; id: string }
   | { k: "closest"; id: string; co: string }
   | { k: "map"; id: string }
   | { k: "plan"; id: string; co: string }
   | { k: "pitch"; id: string; co: string | null }
   | { k: "give"; id: string }
   | { k: "mate"; id: string; mate: string };
-export type Tab = "targets" | "board" | "reach" | "talk";
-export const TABS: { key: Tab; label: string }[] = [
-  { key: "targets", label: "Pod targets" },
+/** A pod's four sections, in the rail (desktop) and the pod sheet (phone). */
+export type Section = "overview" | "companies" | "board" | "talk";
+/** @deprecated the sections' old name. */
+export type Tab = Section;
+export const SECTIONS: { key: Section; label: string }[] = [
+  { key: "overview", label: "Overview" },
+  { key: "companies", label: "Companies" },
   { key: "board", label: "Board" },
-  { key: "reach", label: "Our reach" },
   { key: "talk", label: "Talk" },
 ];
 export const NUM_WORD = ["No one", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
@@ -63,7 +69,7 @@ export function Pill({ label }: { label: string }) {
   const cls = label === "Inside" ? "in" : label === "Warmest" ? "warm" : label === "1 step" ? "one" : label === "2 steps" ? "two" : "none";
   return <span className={`pd-pill pd-pill-${cls}`}>{label}</span>;
 }
-export function Tag({ children, tone = "green" }: { children: ReactNode; tone?: "green" | "gold" | "dark" }) {
+export function Tag({ children, tone = "green" }: { children: ReactNode; tone?: "green" | "gold" | "dark" | "lime" }) {
   return <span className={`pd-tag pd-tag-${tone}`}>{children}</span>;
 }
 
@@ -92,7 +98,7 @@ export const Stat = ({ n, label }: { n: number; label: string }) => (
 export function PodAdds({ pod, go }: { pod: PodPageView; go: Go }) {
   if (pod.map.adds <= 0) return null;
   return (
-    <button type="button" className="pd-adds" onClick={() => go({ k: "pod", id: pod.id, tab: "targets", only: "adds" })}>
+    <button type="button" className="pd-adds" onClick={() => go({ k: "pod", id: pod.id, tab: "companies", only: "adds" })}>
       <b>{`Your pod adds ${count(pod.map.adds, "company", "companies")}`}</b>
       <span>See them</span>
     </button>

@@ -31,7 +31,7 @@ import { useTargets, useWarmShared } from "./data";
 import { usePipeline } from "../pipelineStore";
 import { Avatar } from "../../ui/Avatar";
 import { compactCount, fullCount } from "@/lib/compactCount";
-import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, showCrumb } from "./navGroups";
+import { SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, phoneTabKeys, showCrumb } from "./navGroups";
 export { UI3_GROUP_KEYS, UI3_LABEL } from "./navGroups";
 import "./fonts";
 import "./shell.css";
@@ -227,6 +227,7 @@ export function Ui3Nav({
   accountRef,
   onGear,
   gearRef,
+  folded = false,
 }: {
   groups: U3Groups;
   me: Me;
@@ -236,6 +237,8 @@ export function Ui3Nav({
   accountRef: RefObject<HTMLButtonElement | null>;
   onGear: () => void;
   gearRef: RefObject<HTMLButtonElement | null>;
+  /** Folded to its icons for now, whatever the member's own choice: inside a pod, the pod rail sits beside it. */
+  folded?: boolean;
 }) {
   const sec = (title: string, items: U3Item[]) =>
     items.length ? (
@@ -253,7 +256,7 @@ export function Ui3Nav({
   useEffect(() => {
     setPref(store.get(RAIL_KEY));
   }, []);
-  const rail = pref === "rail";
+  const rail = pref === "rail" || folded;
   const soonOn = groups.soon.some((x) => x.current);
   const [soonOpen, setSoonOpen] = useState(soonOn);
   useEffect(() => {
@@ -307,9 +310,11 @@ export function Ui3Nav({
         <MarkIcon color="#f6f2e8" />
         <span className="u3-bw">Merlin</span>
       </a>
-      <button type="button" className="u3-railbtn" onClick={flip} aria-label={rail ? "Expand the sidebar" : "Collapse the sidebar"} title={rail ? "Expand the sidebar" : "Collapse the sidebar"}>
-        <Ic n="panel" />
-      </button>
+      {folded ? null : (
+        <button type="button" className="u3-railbtn" onClick={flip} aria-label={rail ? "Expand the sidebar" : "Collapse the sidebar"} title={rail ? "Expand the sidebar" : "Collapse the sidebar"}>
+          <Ic n="panel" />
+        </button>
+      )}
       <nav className={`u3-navlist${below ? " u3-below" : ""}`} aria-label="Pages" ref={listRef}>
         {groups.top.map((it) => (
           <NavLink key={it.key} it={it} onNav={onNav} cls="m-nav-item" />
@@ -518,12 +523,13 @@ export function Ui3MobileTop({ onHome, search, actions, onAccount, accountRef, h
   );
 }
 
-const TABS = ["today", "radar", "companies", "warm"] as const;
-const TAB_LABEL: Record<string, string> = { today: "Home", radar: "Crystal Ball", companies: "Companies", warm: "Paths" };
+const TAB_LABEL: Record<string, string> = { today: "Home", radar: "Crystal Ball", companies: "Companies", warm: "Paths", pods: "Pods" };
+/** The phone's tab bar keys for these groups (navGroups.ts phoneTabKeys): Pods takes Paths' place when the member has Pods. */
+const tabKeys = (groups: U3Groups) => phoneTabKeys([...groups.top, ...groups.find].some((x) => x.key === "pods"));
 
 export function Ui3TabBar({ groups, onNav, onMore, moreOpen, moreRef }: { groups: U3Groups; onNav: (n: NavItem2) => void; onMore: () => void; moreOpen: boolean; moreRef: RefObject<HTMLButtonElement | null> }) {
   const all = [...groups.top, ...groups.find];
-  const tabs = TABS.map((k) => all.find((x) => x.key === k)).filter((x): x is U3Item => !!x);
+  const tabs = tabKeys(groups).map((k) => all.find((x) => x.key === k)).filter((x): x is U3Item => !!x);
   const onTab = tabs.some((t) => t.current);
   return (
     <nav className="m-tabbar u3" aria-label="Main">
@@ -593,7 +599,9 @@ export function Ui3More({ groups, onNav, onClose }: { groups: U3Groups; onNav: (
         </div>
       </section>
     ) : null;
-  const find = [...groups.top, ...groups.find].filter((x) => !(TABS as readonly string[]).includes(x.key));
+  // Everything the tab bar doesn't hold: with Pods in the bar, Paths (Warm Paths) is here.
+  const inBar = tabKeys(groups) as readonly string[];
+  const find = [...groups.top, ...groups.find].filter((x) => !inBar.includes(x.key));
   return (
     <div className="m-scrim u3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="m-sheet u3-more" role="dialog" aria-modal="true" aria-label="More" ref={ref}>

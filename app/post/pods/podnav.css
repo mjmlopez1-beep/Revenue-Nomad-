@@ -1,0 +1,92 @@
+/* Getting around inside a pod (pods/PodNav.tsx): the desktop pod rail, the switcher, the phone's pod bar and sheet.
+   Evergreen ground (#183329), lime for what is current and new, the app's type sizes only (12, 14, 16, 20). */
+.pr-rail, .pr-mbar, .pr-sheet { --pr-bg: var(--m-forest-2, #183329); --pr-ink: var(--m-nav-hi, #f5f7f6); --pr-faint: var(--m-nav-faint, #93ab9f); --pr-line: rgba(246, 242, 232, .14); --pr-hover: rgba(246, 242, 232, .07); --pr-lime: var(--m-action, #c9f24d); font-family: var(--m-f-text, system-ui, sans-serif); }
+
+/* ---------- desktop: the rail beside the folded sidebar ---------- */
+.pr-rail { position: sticky; top: 0; flex: none; width: 264px; height: 100vh; height: 100dvh; display: flex; flex-direction: column; gap: 16px; padding: 24px 16px 16px; background: var(--pr-bg); color: var(--pr-ink); box-sizing: border-box; z-index: 5; }
+.pr-top { position: relative; }
+.pr-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: none; }
+.pr-nav::-webkit-scrollbar { display: none; }
+
+.pr-switch { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 12px; border: 1px solid var(--pr-line); border-radius: 16px; background: rgba(246, 242, 232, .04); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pr-switch:hover { background: var(--pr-hover); }
+.pr-podtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pr-podtx b { font-weight: 700; font-size: var(--m-fs-16); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-podtx small { font-size: var(--m-fs-14); line-height: 1.3; color: var(--pr-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-chev { flex: none; width: 20px; height: 20px; color: var(--pr-faint); }
+.pr-badge { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--m-gold, #f2b63a); color: var(--m-ink, #0b1d18); font-weight: 800; font-size: var(--m-fs-14); letter-spacing: .02em; }
+.pr-badge.big { width: 40px; height: 40px; font-size: var(--m-fs-16); }
+.pr-badge.mail { background: var(--m-quiet, #ecefed); color: var(--m-ink, #0b1d18); }
+.pr-badge.mail svg { width: 20px; height: 20px; }
+
+.pr-secs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pr-sec { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--pr-ink); font: 500 var(--m-fs-16)/1 var(--m-f-text, inherit); text-align: left; cursor: pointer; }
+.pr-sec svg { flex: none; width: 22px; height: 22px; color: var(--pr-faint); }
+.pr-sec:hover { background: var(--pr-hover); }
+.pr-sec.on { background: rgba(246, 242, 232, .1); font-weight: 700; }
+.pr-sec.on svg { color: var(--pr-ink); }
+.pr-sec.on::before { content: ""; position: absolute; left: -16px; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: var(--pr-lime); }
+.pr-sec-l { flex: 1; min-width: 0; }
+.pr-new { flex: none; padding: 3px 9px; border-radius: 999px; background: var(--pr-lime); color: var(--m-ink, #0b1d18); font-weight: 700; font-size: var(--m-fs-12); line-height: 16px; white-space: nowrap; }
+.pr-dotn { flex: none; display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; background: var(--pr-lime); color: var(--m-ink, #0b1d18); font-weight: 700; font-size: var(--m-fs-12); box-sizing: border-box; }
+
+.pr-label { margin: 16px 0 0; padding: 0 12px; font-weight: 600; font-size: var(--m-fs-12); line-height: 16px; letter-spacing: .08em; text-transform: uppercase; color: var(--pr-faint); }
+.pr-mates { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.pr-mate { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--pr-ink); font: inherit; text-align: left; cursor: pointer; }
+.pr-mate:hover { background: var(--pr-hover); }
+:is(.pr-rail, .pr-sheet, .pr-mbar) .av { display: inline-block; flex: none; width: var(--s, 40px); height: var(--s, 40px); border-radius: 50%; vertical-align: middle; }
+.pr-mate-n { flex: 1; min-width: 0; font-size: var(--m-fs-14); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-mate-f { flex: none; max-width: 40%; font-size: var(--m-fs-12); color: var(--pr-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-invitebtn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 8px; border: 1.5px dashed rgba(246, 242, 232, .32); border-radius: 12px; background: none; color: var(--pr-ink); font: 600 var(--m-fs-14)/1 var(--m-f-text, inherit); cursor: pointer; }
+.pr-invitebtn:hover { background: var(--pr-hover); border-color: rgba(246, 242, 232, .5); }
+.pr-invitebtn svg { width: 18px; height: 18px; }
+
+.pr-foot { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--pr-line); }
+.pr-footbtn { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--pr-ink); font: 500 var(--m-fs-14)/1 var(--m-f-text, inherit); text-align: left; cursor: pointer; }
+.pr-footbtn svg { width: 20px; height: 20px; color: var(--pr-faint); }
+.pr-footbtn:hover, .pr-footbtn.on { background: var(--pr-hover); }
+.pr-rail :focus-visible, .pr-mbar :focus-visible, .pr-sheet :focus-visible { outline: 2px solid var(--pr-lime); outline-offset: 2px; }
+
+/* ---------- the switcher's popover ---------- */
+.pr-pop { position: absolute; z-index: 50; top: calc(100% + 8px); left: 0; width: 340px; max-width: calc(100vw - 32px); max-height: min(560px, calc(100dvh - 120px)); overflow-y: auto; padding: 8px; border-radius: 16px; background: var(--m-panel, #fff); color: var(--m-ink, #0b1d18); box-shadow: 0 2px 6px rgba(11, 29, 24, .08), 0 24px 56px -18px rgba(11, 29, 24, .36); box-sizing: border-box; }
+.pr-pop .pr-podtx small { color: var(--m-muted, #5b6a64); }
+.pr-pods { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.pr-invites { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--m-line, #dde2df); }
+.pr-podrow { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pr-podrow:hover { background: var(--m-quiet, #ecefed); }
+.pr-podrow.on { background: var(--m-bg-2, #f5f7f6); }
+.pr-unread { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--m-leaf, #4e7f3f); box-shadow: 0 0 0 3px var(--m-leaf-wash, #eaeedb); }
+.pr-mbar .pr-unread { background: var(--pr-lime); box-shadow: none; }
+.pr-invite { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; }
+.pr-invite .pr-podtx b { white-space: normal; }
+.pr-popfoot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--m-line, #dde2df); display: flex; flex-direction: column; gap: 2px; }
+.pr-popact { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--m-ink, #0b1d18); font: 500 var(--m-fs-16)/1 var(--m-f-text, inherit); text-align: left; cursor: pointer; }
+.pr-popact svg { width: 20px; height: 20px; }
+.pr-popact:hover:not(:disabled) { background: var(--m-quiet, #ecefed); }
+.pr-popact:disabled { opacity: .5; cursor: not-allowed; }
+.pr-poplimit { margin: 0; padding: 0 12px 8px 44px; font-size: var(--m-fs-14); color: var(--m-muted, #5b6a64); }
+
+/* ---------- phones: the pod bar under the top bar ---------- */
+.pr-mbar { position: sticky; top: calc(58px + env(safe-area-inset-top, 0px)); z-index: 20; margin: 0 -32px; background: var(--pr-bg); color: var(--pr-ink); }
+/* The page's frame clips sideways with overflow: hidden, which would hold the bar inside it: clip keeps it stuck under the top bar. */
+.tp-app.ui3 main.pd-host:has(.pd-inpod) { overflow-x: clip; overflow-y: visible; }
+.pr-mbar-btn { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pr-lime { color: var(--pr-lime) !important; font-weight: 600; }
+/* The rail does this job wherever the sidebar is drawn. */
+.tp-app.ui3.tp-navside .pr-mbar { display: none; }
+
+/* ---------- phones: the pod sheet ---------- */
+.pr-scrim { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; background: rgba(11, 29, 24, .45); }
+.pr-sheet { position: relative; width: 100%; max-height: 88dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 24px 24px 0 0; background: var(--pr-bg); color: var(--pr-ink); box-sizing: border-box; }
+.pr-grab { align-self: center; width: 40px; height: 4px; border-radius: 4px; background: rgba(246, 242, 232, .3); }
+.pr-sheet .pr-sec.on::before { left: -16px; }
+.pr-sheet .pr-pop { position: static; width: 100%; max-width: none; margin-top: 8px; }
+.pr-sheet-mates { display: flex; flex-direction: column; gap: 8px; }
+.pr-sheet-mates .pr-label { margin-top: 8px; }
+.pr-avrow { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+.pr-avs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+.pr-avbtn { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.pr-plusinvite { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--pr-lime); font: 700 var(--m-fs-16)/1 var(--m-f-text, inherit); cursor: pointer; }
+.pr-plusinvite svg { width: 18px; height: 18px; }
+.pr-pop, .pr-sheet { --pd-ink: var(--m-ink, #0b1d18); --pd-forest: var(--m-forest-2, #183329); --pd-panel: var(--m-panel, #fff); }
+@media (min-width: 900px) { .pr-mbar { margin: 0 -48px; } .pr-mbar-btn { padding: 10px 32px; } }

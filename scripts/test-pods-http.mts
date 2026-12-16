@@ -40,6 +40,8 @@ async function main() {
       const r = await get(q, "rn_table=not-a-real-token");
       check(`flag off: GET /api/pods${q} answers { on: false }`, r.status === 200 && JSON.parse(r.text).on === false, `${r.status} ${r.text.slice(0, 80)}`);
     }
+    const lk = await post({ op: "newLink", pod: "p_x" }, { cookie: "rn_table=not-a-real-token" });
+    check("flag off: a new link changes nothing and answers { on: false }", lk.status === 200 && JSON.parse(lk.text).on === false, `${lk.status}`);
     const p = await post({ op: "start", name: "Anything" }, { cookie: "rn_table=not-a-real-token" });
     check("flag off: POST changes nothing and answers { on: false }", p.status === 200 && JSON.parse(p.text).on === false, `${p.status} ${p.text.slice(0, 80)}`);
   } else {
@@ -56,6 +58,10 @@ async function main() {
     check("an op that isn't on the list is refused", unknown.status === 400, `${unknown.status}`);
     const arch = await post({ op: "archive", pod: "p_x", card: "c", on: true }, { cookie: "rn_table=not-a-real-token" });
     check("Archive is an op the server knows: a made-up token is signed out (401), not an unknown op (400)", arch.status === 401, `${arch.status}`);
+    for (const op of ["newLink", "linkOff"]) {
+      const r = await post({ op, pod: "p_x" }, { cookie: "rn_table=not-a-real-token" });
+      check(`${op} is an op the server knows: a made-up token is signed out (401), not an unknown op (400)`, r.status === 401, `${r.status}`);
+    }
   }
   const page = await fetch(`${BASE}/?p=pods`);
   check("the app page still opens", page.status < 500, `${page.status}`);

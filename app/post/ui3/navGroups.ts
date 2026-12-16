@@ -26,6 +26,12 @@ export const UI3_GROUP_KEYS = {
 } as const;
 
 /**
+ * The phone's tab bar, left to right, before More (owner, Dec 15, 2026: Pods replaces Paths). With Pods on, Pods is the
+ * fourth tab and Warm Paths moves into More; without it, Paths stays.
+ */
+export const phoneTabKeys = (pods: boolean): readonly string[] => (pods ? ["today", "radar", "companies", "pods"] : ["today", "radar", "companies", "warm"]);
+
+/**
  * A nav count that holds still (owner audit 2026-12-03: Warm Paths read 1, then 7, then 1). The count
  * shows only once everything it is worked out from has loaded (`ready`); until then the last value
  * shown stays, or none on a fresh page. It changes only when the loaded data changes.

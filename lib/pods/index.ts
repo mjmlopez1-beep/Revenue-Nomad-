@@ -38,14 +38,20 @@ import { STAGE_WORDS, entryAt } from "../pipeline";
 import type { StoredConversation } from "../messageState";
 import {
   ARCHIVE_KEEP, CARDS_FULL, CARDS_MAX, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
-  STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TARGETS_PAGE,
+  SEEN_KEEP, STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TARGETS_PAGE,
   archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard,
   newPod, pathLabel, podNameOf, podReachOn, podsOf, podsOn, roomLeft, shareCopy, shareOf,
-  isRateUnit, RATE_MAX, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSource, type StepStatus, type StoredPod,
+  isRateUnit, RATE_MAX, LINK_DAYS, NO_LINK, currentLink, expiredLine, invitedNow, keepLinks, linkCheck, linkExp, linkOff, logPush, removeFromPod,
+  type PodLogEntry, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSource, type StepStatus, type StoredPod,
 } from "./core";
 
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const GONE = "That pod isn't there anymore.";
+/**
+ * Not a member of that pod (never was, left, or was removed), or a link that doesn't let them in: app/api/pods answers
+ * 403. The same words whether the pod exists or not.
+ */
+export class PodDenied extends ActionError {}
 const DAY = 86_400_000;
 const newId = (p: string) => `${p}${randomBytes(9).toString("base64url")}`;
 type Graph = ReturnType<typeof T.graph>;
@@ -182,7 +188,7 @@ async function ctxOf(token: string | null): Promise<Ctx> {
 const podById = (s: State, id: unknown) => (s.pods?.list ?? []).find((p) => p.id === String(id ?? ""));
 function myPod(x: Ctx, id: unknown): StoredPod {
   const p = podById(x.s, id);
-  if (!p || !isMember(p, x.me.id)) throw new ActionError(GONE);
+  if (!p || !isMember(p, x.me.id)) throw new PodDenied(GONE);
   return p;
 }
 
@@ -224,7 +230,7 @@ function coFacts(x: Ctx, internal: string): CoFacts | null {
   return { internal, id: T.pubId(internal), name, locked, letter: locked ? "?" : (node.name.trim()[0] ?? "?").toUpperCase(), industry, employees };
 }
 /** A company named inside a sentence: its name, or described ("a SaaS company of 51 to 200 people") while it is locked for the viewer. */
-const coWord = (c: { name: string; locked: boolean }) => (!c.locked ? c.name : /^A company/.test(c.name) ? `a${c.name.slice(1)}` : `a ${c.name}`);
+const coWord = (c: { name: string; locked: boolean }) => (!c.locked ? c.name : /^A company/.test(c.name) ? `a${c.name.slice(1)}` : `${/^[aeiou]/i.test(c.name) ? "an" : "a"} ${c.name}`);
 
 /* ---------- views ---------- */
 
@@ -295,7 +301,12 @@ export interface PodPageView {
   size: number;
   max: number;
   room: number;
+  /** The invite link's secret, for the leader only, while it works ("" for everyone else, and while it is off). */
   link: string;
+  /** When the leader's link stops working, or null when there is none on. */
+  linkUntil: string | null;
+  /** Who joined, left, was removed or invited, and the links made and turned off, newest first. The leader's only: [] for anyone else. */
+  log: { at: string; text: string }[];
   myShare: boolean | null;
   reach: boolean;
   /** Changes whenever the stored pod does: a poll that sends it back gets { same: true } while nothing changed. */
@@ -327,6 +338,17 @@ export interface PodPageView {
   top: TargetView[];
   pitches: { id: string; company: string; team: { name: string; seat: string; hours: number }[]; at: string; proposal: boolean }[];
   needFns: { fn: string; ids: string[] }[];
+  /** Talk messages from pod-mates since the viewer last read Talk. */
+  talkNew: number;
+  /**
+   * The companies the pod opened for the viewer: a pod-mate has a path in and the viewer has none of their own (no seat,
+   * nobody they know, no second step). The closest few, for Overview; the count of all of them is map.adds.
+   */
+  opened: TargetView[];
+  /** Of every company the pod opened for the viewer, how many they haven't seen on Companies yet. */
+  companiesNew: number;
+  /** What changed in the pod lately, newest first: who joined, cards added and moved, pitches, Talk. */
+  changed: { at: string; mate: string | null; kind: "join" | "card" | "move" | "pitch" | "talk"; text: string }[];
 }
 
 const firstOf = (x: Ctx, id: string) => (id === x.me.id ? "You" : T.firstName(T.memberNameById(x.seed, x.s, id, x.me.id)));
@@ -497,7 +519,7 @@ export async function podsList(token: string | null) {
   const st = x.s.pods;
   const mine = podsOf(st, x.me.id);
   const icp = T.idealFor(x.seed, x.s, x.me.id).icp;
-  const invites = (st?.list ?? []).filter((p) => p.invites.some((i) => i.to === x.me.id) && !isMember(p, x.me.id));
+  const invites = (st?.list ?? []).filter((p) => invitedNow(p, x.me.id) && !isMember(p, x.me.id));
   return {
     max: POD_MAX,
     perMember: PODS_PER_MEMBER,
@@ -505,18 +527,46 @@ export async function podsList(token: string | null) {
     defaultName: podNameOf(icp),
     pods: mine.map((p) => {
       const mates = mateViews(x, p);
-      return { id: p.id, name: p.name, isLeader: p.leader === x.me.id, leader: firstOf(x, p.leader), size: p.members.length, members: mates.map((m) => ({ id: m.id, name: m.name, pic: m.pic })), myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null };
+      const readAt = p.talk.readAt[x.me.id] ?? "";
+      return {
+        id: p.id,
+        name: p.name,
+        isLeader: p.leader === x.me.id,
+        leader: firstOf(x, p.leader),
+        size: p.members.length,
+        members: mates.map((m) => ({ id: m.id, name: m.name, pic: m.pic })),
+        myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null,
+        // Unread Talk, for the switcher's dot, and the pod's last activity, for which pod opens first.
+        talkNew: p.talk.messages.filter((m) => m.by !== x.me.id && m.at > readAt).length,
+        lastAt: lastActivity(p),
+      };
     }),
     invites: invites.map((p) => ({ id: p.id, name: p.name, from: firstOf(x, p.invites.find((i) => i.to === x.me.id)!.by), fromName: T.memberNameById(x.seed, x.s, p.invites.find((i) => i.to === x.me.id)!.by, x.me.id), size: p.members.length })),
   };
+}
+
+/** When anything last happened in a pod: a message, a card added or moved, a join, a plan, a pitch, or its start. */
+function lastActivity(p: StoredPod): string {
+  let at = p.createdAt;
+  const see = (t: string | undefined) => void (t && t > at && (at = t));
+  for (const m of p.talk.messages) see(m.at);
+  for (const c of p.board.cards) (see(c.at), see(c.moved?.at), see(c.archived?.at));
+  for (const e of p.events) see(e.at);
+  for (const pl of Object.values(p.plans)) see(pl.at);
+  for (const pt of p.pitches) see(pt.at);
+  return at;
 }
 
 /** The pod a join link names, for the Join screen: its name and leader only. */
 export async function joinPreview(token: string | null, id: unknown, link: unknown) {
   const x = await ctxOf(token);
   const p = podById(x.s, id);
-  const invited = p?.invites.some((i) => i.to === x.me.id);
-  if (!p || (!invited && (!link || String(link) !== p.link))) throw new ActionError("That invite link doesn't work anymore. Ask for a new one.");
+  if (!p) throw new PodDenied(NO_LINK);
+  if (!isMember(p, x.me.id) && !invitedNow(p, x.me.id)) {
+    const c = linkCheck(p, link, x.nowMs, x.me.id);
+    if (c === "unknown") throw new PodDenied(NO_LINK);
+    if (c === "expired") throw new PodDenied(expiredLine(firstOf(x, p.leader)));
+  }
   return { id: p.id, name: p.name, leader: firstOf(x, p.leader), size: p.members.length, max: POD_MAX, already: isMember(p, x.me.id), reach: podReachOn() };
 }
 
@@ -551,6 +601,29 @@ function talkText(x: Ctx, p: StoredPod, m: PodTalkMessage): string {
   // A notice whose pitch is gone: its company can't be checked for this reader, so it is described no further.
   if (m.pitch || /^I started a pod proposal for /.test(m.text)) return "I started a pod proposal. Please review.";
   return m.text;
+}
+
+/** One line of the leader's membership log, the member named. */
+function logText(x: Ctx, e: PodLogEntry): string {
+  const by = firstOf(x, e.by);
+  const who = e.who ? (e.who === x.me.id ? "you" : firstOf(x, e.who)) : "";
+  const Who = e.who ? firstOf(x, e.who) : "";
+  switch (e.kind) {
+    case "joined":
+      return e.via === "link" ? `${Who} joined with the link` : `${Who} joined`;
+    case "left":
+      return `${Who} left`;
+    case "removed":
+      return `${by} removed ${who}`;
+    case "invited":
+      return `${by} invited ${who}`;
+    case "uninvited":
+      return `${by} took back the invite to ${who}`;
+    case "linkMade":
+      return `${by} made a new invite link`;
+    case "linkOff":
+      return e.who ? `The invite link ${Who} used is off` : `${by} turned off the invite link`;
+  }
 }
 
 /** Changes with every change to the stored pod (and the names setting). */
@@ -669,6 +742,10 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
   };
   const talk = p.talk.messages.slice(-200).map((m) => ({ id: m.id, who: firstOf(x, m.by), mate: T.pubId(m.by), mine: m.by === x.me.id, at: m.at, text: talkText(x, p, m), pitch: myPitch(x, pitchOf(p, m)) }));
   const pitches = p.pitches.map((pt) => ({ id: pt.id, company: coWord(companyRef(x, pt.companyId)), team: pt.team.filter((t) => isMember(p, t.id)).map((t) => ({ name: firstOf(x, t.id), seat: t.seat, hours: t.hours })), at: pt.at, proposal: !!pt.proposalId }));
+  // Opened for the viewer: companies a pod-mate reaches and the viewer doesn't, at any step. Never one of the viewer's own.
+  const openedAll = reached.filter((t) => t.together > 0 && !t.ties.some((y) => y.mate === meId));
+  const seenSet = new Set(p.seenCos?.[x.me.id] ?? []);
+  const readAt = p.talk.readAt[x.me.id] ?? "";
   return {
     id: p.id,
     name: p.name,
@@ -678,7 +755,9 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     size: p.members.length,
     max: POD_MAX,
     room: roomLeft(p),
-    link: p.link,
+    link: p.leader === x.me.id ? currentLink(p, x.nowMs)?.key ?? "" : "",
+    linkUntil: p.leader === x.me.id ? currentLink(p, x.nowMs)?.exp ?? null : null,
+    log: p.leader === x.me.id ? (p.log ?? []).slice(-50).reverse().map((e) => ({ at: e.at, text: logText(x, e) })) : [],
     myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null,
     reach,
     stamp: stampOf(p),
@@ -704,7 +783,46 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     talk,
     pitches,
     needFns,
+    talkNew: p.talk.messages.filter((m) => m.by !== x.me.id && m.at > readAt).length,
+    opened: openedAll.slice(0, 6),
+    companiesNew: openedAll.filter((t) => !seenSet.has(t.id)).length,
+    changed: changedOf(x, p),
   };
+}
+
+/** What changed in the pod lately, newest first, up to 8: each line names who did it and the company (described when locked). */
+function changedOf(x: Ctx, p: StoredPod): PodPageView["changed"] {
+  const out: PodPageView["changed"] = [];
+  const by = (id: string) => (isMember(p, id) ? T.pubId(id) : null);
+  for (const e of p.events) if (e.kind === "joined" && isMember(p, e.who)) out.push({ at: e.at, mate: by(e.who), kind: "join", text: `${firstOf(x, e.who)} joined the pod` });
+  for (const c of p.board.cards) {
+    const co = coWord(companyRef(x, c.companyId));
+    out.push({ at: c.at, mate: by(c.by), kind: "card", text: `${firstOf(x, c.by)} added ${co} to the board` });
+    if (c.moved && !c.archived) out.push({ at: c.moved.at, mate: by(c.moved.by), kind: "move", text: `${firstOf(x, c.moved.by)} moved ${co} to ${columnLabel(columnOf(c))}` });
+  }
+  for (const pt of p.pitches) out.push({ at: pt.at, mate: by(pt.by), kind: "pitch", text: `${firstOf(x, pt.by)} started a pod proposal for ${coWord(companyRef(x, pt.companyId))}` });
+  // Talk: the newest message of each pod-mate, never its words (they are in Talk).
+  const lastBy = new Map<string, PodTalkMessage>();
+  for (const m of p.talk.messages) if (m.by !== x.me.id && !m.pitch) lastBy.set(m.by, m);
+  for (const m of lastBy.values()) out.push({ at: m.at, mate: by(m.by), kind: "talk", text: `${firstOf(x, m.by)} wrote in Talk` });
+  return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
+}
+
+/** The member looked at Companies: every company the pod opened for them now counts as seen. */
+export async function podSeen(token: string | null, id: unknown): Promise<{ message: string; pod: string }> {
+  const x = await ctxOf(token);
+  const p0 = myPod(x, id);
+  const raw = await rawFor(x.seed, x.s, p0, x.nowMs);
+  const { all, withPath } = targetsOf(x, p0, raw, podReachOn());
+  const meId = T.pubId(x.me.id);
+  const ids = all.slice(0, withPath).filter((t) => !t.ties.some((y) => y.mate === meId)).map((t) => t.id);
+  await T.mutate((s) => {
+    const p = s.pods?.list.find((q) => q.id === p0.id);
+    if (!p || !isMember(p, x.me.id)) return;
+    const was = p.seenCos?.[x.me.id] ?? [];
+    (p.seenCos ??= {})[x.me.id] = [...new Set([...ids, ...was])].slice(0, SEEN_KEEP);
+  });
+  return { message: "", pod: p0.id };
 }
 
 /* ---------- Our reach ---------- */
@@ -1001,7 +1119,9 @@ export type PodOp =
   | { op: "rate"; pod: unknown; pitch: unknown; amount: unknown; unit?: unknown }
   | { op: "shareDeal"; pod: unknown; company: unknown }
   | { op: "talk"; pod: unknown; text: unknown }
-  | { op: "read"; pod: unknown };
+  | { op: "read"; pod: unknown }
+  | { op: "newLink"; pod: unknown }
+  | { op: "linkOff"; pod: unknown };
 
 const store = (s: State): PodStore => (s.pods ??= { list: [], share: {} });
 
@@ -1037,7 +1157,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
     const first = (id: string) => T.firstName(T.memberNameById(seed, s, id, me.id));
     const mine = (id: unknown) => {
       const p = st.list.find((x) => x.id === String(id ?? ""));
-      if (!p || !isMember(p, me.id)) throw new ActionError(GONE);
+      if (!p || !isMember(p, me.id)) throw new PodDenied(GONE);
       return p;
     };
     const lead = (p: StoredPod) => {
@@ -1079,32 +1199,47 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (p.invites.some((i) => i.to === m.id)) return { message: `${first(m.id)} is invited already.`, pod: p.id };
         if (roomLeft(p) <= 0) throw new ActionError(POD_FULL);
         p.invites.push({ to: m.id, by: me.id, at: now });
+        logPush(p, { kind: "invited", who: m.id, by: me.id, at: now });
         p.version++;
         return { message: `Invite sent to ${first(m.id)}.`, pod: p.id };
       }
       case "uninvite": {
         const p = mine(a.pod);
         lead(p);
+        for (const i of p.invites.filter((i) => T.pubId(i.to) === String(a.member ?? ""))) logPush(p, { kind: "uninvited", who: i.to, by: me.id, at: now });
         p.invites = p.invites.filter((i) => T.pubId(i.to) !== String(a.member ?? ""));
         p.version++;
         return { message: "Invite taken back.", pod: p.id };
       }
       case "join": {
         const p = st.list.find((x) => x.id === String(a.pod ?? ""));
-        const invited = p?.invites.some((i) => i.to === me.id);
-        if (!p || (!invited && (!a.link || String(a.link) !== p.link))) throw new ActionError("That invite link doesn't work anymore. Ask for a new one.");
+        if (!p) throw new PodDenied(NO_LINK);
         if (isMember(p, me.id)) return { message: "You're in this pod already.", pod: p.id };
+        // A member's own invite lets them in. Else a link that works, and never for a member the leader removed.
+        const invited = invitedNow(p, me.id);
+        if (!invited) {
+          const c = linkCheck(p, a.link, nowMs, me.id);
+          if (c === "unknown") throw new PodDenied(NO_LINK);
+          if (c === "expired") throw new PodDenied(expiredLine(first(p.leader)));
+        }
         if (podsOf(st, me.id).length >= PODS_PER_MEMBER) throw new ActionError(PODS_FULL);
         p.invites = p.invites.filter((i) => i.to !== me.id);
         if (p.members.length + p.invites.length >= POD_MAX) throw new ActionError(POD_FULL);
         p.members.push({ id: me.id, at: now, share: a.share === true ? true : a.share === false ? false : null });
         p.events.push({ kind: "joined", who: me.id, at: now });
+        if (invited) {
+          if (p.removed) delete p.removed[me.id];
+        } else {
+          const l = keepLinks(p).find((x) => x.key === String(a.link));
+          if (l && !l.used.includes(me.id)) l.used.push(me.id);
+        }
+        logPush(p, { kind: "joined", who: me.id, by: me.id, at: now, via: invited ? "invite" : "link" });
         p.version++;
         return { message: `You joined ${p.name}.`, pod: p.id };
       }
       case "decline": {
         const p = st.list.find((x) => x.id === String(a.pod ?? ""));
-        if (p) {
+        if (p?.invites.some((i) => i.to === me.id)) {
           p.invites = p.invites.filter((i) => i.to !== me.id);
           p.version++;
         }
@@ -1113,6 +1248,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
       case "leave": {
         const p = mine(a.pod);
         leavePod(p, me.id, now);
+        logPush(p, { kind: "left", who: me.id, by: me.id, at: now });
         st.list = st.list.filter((x) => x.members.length > 0);
         return { message: `You left ${p.name}.` };
       }
@@ -1121,8 +1257,33 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         lead(p);
         const id = memberOfPub(p, a.member);
         if (!id || id === me.id) throw new ActionError("That pod-mate isn't in this pod.");
-        leavePod(p, id, now);
+        removeFromPod(p, id, me.id, now);
         return { message: `${first(id)} is out of the pod. Their contacts no longer show.`, pod: p.id };
+      }
+      case "newLink": {
+        const p = mine(a.pod);
+        lead(p);
+        keepLinks(p);
+        const was = currentLink(p, nowMs);
+        if (was) linkOff(p, was, now);
+        const key = randomBytes(12).toString("base64url");
+        keepLinks(p).push({ key, by: me.id, at: now, exp: linkExp(now), used: [] });
+        if (p.links!.length > 50) p.links = p.links!.slice(-50);
+        p.link = key;
+        logPush(p, { kind: "linkMade", who: "", by: me.id, at: now });
+        p.version++;
+        return { message: `New link made. It works for ${LINK_DAYS} days.`, pod: p.id };
+      }
+      case "linkOff": {
+        const p = mine(a.pod);
+        lead(p);
+        keepLinks(p);
+        const was = currentLink(p, nowMs);
+        if (!was) return { message: "The invite link is off.", pod: p.id };
+        linkOff(p, was, now);
+        logPush(p, { kind: "linkOff", who: "", by: me.id, at: now });
+        p.version++;
+        return { message: "The invite link is off. Old copies no longer work.", pod: p.id };
       }
       case "rename": {
         const p = mine(a.pod);

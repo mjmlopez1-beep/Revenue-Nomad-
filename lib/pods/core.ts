@@ -269,14 +269,45 @@ export interface PodEvent {
   who: string;
   at: string;
 }
+/** How long a pod's invite link works. */
+export const LINK_DAYS = 14;
+const DAY_MS = 86_400_000;
+/**
+ * One invite link the leader made. It works until `exp`, or until it is turned off (`off`). `used` lists who joined
+ * through it, so removing one of them turns it off.
+ */
+export interface PodLink {
+  key: string;
+  by: string;
+  at: string;
+  exp: string;
+  off?: string;
+  used: string[];
+}
+/** The pod's membership log, for the leader only. */
+export type PodLogKind = "joined" | "left" | "removed" | "invited" | "uninvited" | "linkMade" | "linkOff";
+export interface PodLogEntry {
+  kind: PodLogKind;
+  /** The member it is about ("" for a link). */
+  who: string;
+  /** Who did it. */
+  by: string;
+  at: string;
+  via?: "link" | "invite";
+}
+export const LOG_KEEP = 200;
 export interface StoredPod {
   id: string;
   name: string;
   leader: string;
   icp: Icp | null;
   createdAt: string;
-  /** The join link's secret. */
+  /** The current invite link's secret ("" while the leader has none on). Every link made is in `links`. */
   link: string;
+  links?: PodLink[];
+  /** Members the leader removed, with when: no link lets them back, only a new invite from the leader. */
+  removed?: Record<string, string>;
+  log?: PodLogEntry[];
   members: PodMember[];
   invites: PodInvite[];
   board: { cards: BoardCard[]; prefs: Record<string, { filter: BoardFilter; hidden: string[] }> };
@@ -285,6 +316,8 @@ export interface StoredPod {
   needs: PodNeed[];
   pitches: PodPitch[];
   talk: { messages: PodTalkMessage[]; readAt: Record<string, string> };
+  /** Each member's companies the pod opened that they have looked at on Companies (public ids), so the rest count as new. */
+  seenCos?: Record<string, string[]>;
   events: PodEvent[];
   version: number;
 }
@@ -300,6 +333,9 @@ export const newPod = (id: string, name: string, leader: string, icp: Icp | null
   icp,
   createdAt: now,
   link,
+  links: [{ key: link, by: leader, at: now, exp: linkExp(now), used: [] }],
+  removed: {},
+  log: [],
   members: [{ id: leader, at: now, share: null }],
   invites: [],
   board: { cards: [], prefs: {} },
@@ -311,6 +347,53 @@ export const newPod = (id: string, name: string, leader: string, icp: Icp | null
   events: [{ kind: "started", who: leader, at: now }],
   version: 1,
 });
+
+/** When a link made at `at` stops working. */
+export const linkExp = (at: string) => new Date(Date.parse(at) + LINK_DAYS * DAY_MS).toISOString();
+/**
+ * The pod's links. A pod stored before links were kept has one: read as made when the pod started, and as used by
+ * everyone in it but the leader (who joined through it can't be told), so removing any of them turns it off.
+ */
+export function linksOf(p: StoredPod): PodLink[] {
+  if (p.links) return p.links;
+  return p.link ? [{ key: p.link, by: p.leader, at: p.createdAt, exp: linkExp(p.createdAt), used: p.members.map((m) => m.id).filter((id) => id !== p.leader) }] : [];
+}
+/** The same, written into the pod (on a change). */
+export const keepLinks = (p: StoredPod): PodLink[] => (p.links ??= linksOf(p));
+const linkLive = (l: PodLink, nowMs: number) => !l.off && Date.parse(l.exp) > nowMs;
+/** The link the leader can share now, or null when it is off or past its date. */
+export const currentLink = (p: StoredPod, nowMs: number): PodLink | null => {
+  const l = p.link ? linksOf(p).find((x) => x.key === p.link) : undefined;
+  return l && linkLive(l, nowMs) ? l : null;
+};
+/**
+ * Whether `who` may join through link `key`: "ok", "expired" (off, past its date, or `who` was removed from the pod:
+ * no link lets a removed member back), or "unknown" (no such link).
+ */
+export function linkCheck(p: StoredPod, key: unknown, nowMs: number, who: string): "ok" | "expired" | "unknown" {
+  const k = String(key ?? "");
+  const l = k ? linksOf(p).find((x) => x.key === k) : undefined;
+  if (!l) return "unknown";
+  if (!linkLive(l, nowMs) || p.removed?.[who]) return "expired";
+  return "ok";
+}
+/** An invite addressed to `who` that still stands: made after any removal. */
+export const invitedNow = (p: StoredPod, who: string): boolean => {
+  const out = p.removed?.[who];
+  return p.invites.some((i) => i.to === who && (!out || i.at > out));
+};
+export const expiredLine = (leaderFirst: string) => `This invite has expired. Ask ${leaderFirst} for a new one.`;
+export const NO_LINK = "That invite link doesn't work anymore. Ask for a new one.";
+export function logPush(p: StoredPod, e: PodLogEntry): void {
+  const log = (p.log ??= []);
+  log.push(e);
+  if (log.length > LOG_KEEP) p.log = log.slice(-LOG_KEEP);
+}
+/** Turn a link off (it stays in the list, off). The current link goes blank until the leader makes a new one. */
+export function linkOff(p: StoredPod, l: PodLink, now: string): void {
+  if (!l.off) l.off = now;
+  if (p.link === l.key) p.link = "";
+}
 
 export const isMember = (p: StoredPod, id: string) => p.members.some((m) => m.id === id);
 export const podsOf = (st: PodStore | undefined, id: string) => (st?.list ?? []).filter((p) => isMember(p, id));
@@ -393,6 +476,15 @@ export function bend(x1: number, y1: number, x2: number, y2: number, gap: number
 }
 /** The word for a count: "company" for 1, "companies" for any other number. */
 export const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+/** How many companies the pod opened a member keeps as seen, newest first. */
+export const SEEN_KEEP = 2000;
+/** A pod's badge: the first letters of its first two words, or the first two letters ("Harbor Five" HF, "Pod" PO). */
+export function podBadge(name: string): string {
+  const w = name.replace(/[^\p{L}\p{N} ]+/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return "P";
+  if (w.length === 1) return w[0].slice(0, 2).toUpperCase();
+  return (w[0][0] + w[1][0]).toUpperCase();
+}
 /** A count and its word: "1 company", "16 companies", "1,204 people". */
 export const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${plural(n, one, many)}`;
 /** Line thickness for 1, 2, or 3 or more of you. */
@@ -416,6 +508,21 @@ export function leavePod(p: StoredPod, id: string, now: string): void {
   if (p.events.length > 200) p.events = p.events.slice(-200);
   p.version++;
 }
+/**
+ * The leader removes a member: they are out at once, every invite addressed to them goes, every link they joined
+ * through is turned off, and they are kept as removed so no old link or code lets them back. Only a new invite the
+ * leader sends them after this does.
+ */
+export function removeFromPod(p: StoredPod, id: string, by: string, now: string): void {
+  for (const l of keepLinks(p)) if (l.used.includes(id) && !l.off) {
+    linkOff(p, l, now);
+    logPush(p, { kind: "linkOff", who: id, by, at: now });
+  }
+  p.invites = p.invites.filter((i) => i.to !== id);
+  leavePod(p, id, now);
+  (p.removed ??= {})[id] = now;
+  logPush(p, { kind: "removed", who: id, by, at: now });
+}
 /** Account purge (lib/table.ts purgeMember): every trace of the member in pods, their share settings and what they wrote. */
 export function podsForget(st: PodStore | undefined, id: string, now: string): void {
   if (!st) return;
@@ -423,6 +530,9 @@ export function podsForget(st: PodStore | undefined, id: string, now: string): v
     if (isMember(p, id) || p.invites.some((i) => i.to === id)) leavePod(p, id, now);
     p.talk.messages = p.talk.messages.filter((m) => m.by !== id);
     p.events = p.events.filter((e) => e.who !== id);
+    if (p.log) p.log = p.log.filter((e) => e.who !== id && e.by !== id);
+    if (p.removed) delete p.removed[id];
+    for (const l of p.links ?? []) l.used = l.used.filter((x) => x !== id);
     p.board.cards = p.board.cards.filter((c) => c.by !== id);
     p.needs = p.needs.filter((n) => n.by !== id);
     p.asks = p.asks.filter((a) => a.by !== id && a.to !== id);

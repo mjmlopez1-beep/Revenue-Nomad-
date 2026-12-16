@@ -570,6 +570,12 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" JOURNEY_MOCK="$JMOCK" 
 # scroll at 375, onboarding's link check, account menu, Not now and the deep link kept.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve quality env QUALITY_TOKEN=tok-ci-qa60-cffh0000 QUALITY_NEW=tok-ci-qa02-2l130000 npx tsx scripts/test-quality.mts
 
+# Getting around Pods in Chromium (scripts/test-pods-ui.mts) on the journey's made-up seed and state, with Pods on: where the Pods
+# item lands (no pods, one, several) and the section and Board filter it comes back to, the pod rail beside the folded sidebar,
+# the switcher, Back through the sections, a direct plan link, Overview counting only what another member opens, Pods in the
+# phone's bottom bar, the pod bar and its sheet, and the bar's sizes, type and short cards. It makes its own made-up pods.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_PODS=1 RN_POD_REACH=1 serve pods-ui npx tsx scripts/test-pods-ui.mts
+
 # The top bar's search under stress (scripts/test-search-stress.mts, QA pass 2026-12-05, fixed 2026-12-06), in process and on the journey's
 # made-up seed and state with billing on (Free, Pro, Close and the trial as they are): a website and a LinkedIn company link in every form,
 # accents, a typo, pages and actions, a state by name, the best match first, typing that spends no lookups, a refused lookup said in the
