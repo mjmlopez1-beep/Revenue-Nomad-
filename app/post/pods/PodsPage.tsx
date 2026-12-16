@@ -500,9 +500,6 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
           <section className="pd-card pd-ov-card" data-card="needs">
             <Tag tone="lime">Needs you</Tag>
             <h2 className="pd-h2">Nothing waits on you right now.</h2>
-            <div className="pd-acts">
-              <button type="button" className="pd-btn ghost" onClick={() => go({ k: "pod", id: pod.id, tab: "talk" })}>Open Talk</button>
-            </div>
           </section>
         )}
         {alone ? (
