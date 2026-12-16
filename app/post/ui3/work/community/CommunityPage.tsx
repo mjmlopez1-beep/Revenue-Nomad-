@@ -506,7 +506,7 @@ export const seatsOnFile = (r: Pick<FractionalRec, "seats">) => seatsLine(r);
  */
 function CardAction({ r, reload, onOpen, small }: { r: FractionalRec; reload: () => Promise<void>; onOpen: () => void; small?: boolean }) {
   const cls = `m-btn ${small ? "m-btn-sm " : ""}m-btn-secondary`;
-  if (r.memberId) return <ConnectButton member={{ id: r.memberId, first: firstOf(r) }} conversationId={r.conversationId} label="Message" className={`m-btn ${small ? "m-btn-sm " : ""}m-btn-primary`} shared={sharedOf(r)} />;
+  if (r.memberId) return <ConnectButton member={{ id: r.memberId, first: firstOf(r) }} conversationId={r.conversationId} label="Message" className={cls} shared={sharedOf(r)} />;
   if ((r.locked && !r.onMerlin) || (r.invite && r.name)) return <RowAction r={r} reload={reload} wide />;
   return (
     <button type="button" className={cls} onClick={onOpen}>
