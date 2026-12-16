@@ -157,31 +157,30 @@ async function main() {
     await L.setPrefs("mem_jordan", { limit: 5 });
     const credits0 = (await j.call("my_account")).out.credits as number;
     const a = await j.call("unlock", { entity: "company", id: ids[0], field: "identity", confirm: true });
-    const b = await j.call("unlock", { entity: "company", id: ids[1], field: "identity", confirm: true });
-    check("under the limit, spends go through (2 credits each)", a.out.confirmed === true && b.out.confirmed === true && (await j.call("my_account")).out.credits === credits0 - 4, [a.text.slice(0, 160), b.text.slice(0, 160)]);
+    check("under the limit, a spend goes through (3 credits a company)", a.out.confirmed === true && (await j.call("my_account")).out.credits === credits0 - 3, [a.text.slice(0, 160)]);
     const quote = await j.call("unlock", { entity: "company", id: ids[2], field: "identity" });
-    check("a quote past the limit says so before any yes", quote.out.confirmed === false && /over the member's daily limit for agents \(5 credits, 4 spent today\)/.test(String(quote.out.message)), quote.out.message);
+    check("a quote past the limit says so before any yes", quote.out.confirmed === false && /over the member's daily limit for agents \(5 credits, 3 spent today\)/.test(String(quote.out.message)), quote.out.message);
     const stop = await j.call("unlock", { entity: "company", id: ids[2], field: "identity", confirm: true });
-    check("a confirm past the limit spends nothing, in plain words", stop.isError && /That would spend 2 credits, and the member's agents may spend 5 a day \(4 spent today\)\. Nothing was spent\./.test(stop.text) && (await j.call("my_account")).out.credits === credits0 - 4, stop.text);
+    check("a confirm past the limit spends nothing, in plain words", stop.isError && /That would spend 3 credits, and the member's agents may spend 5 a day \(3 spent today\)\. Nothing was spent\./.test(stop.text) && (await j.call("my_account")).out.credits === credits0 - 3, stop.text);
     const last = (await rows("mem_jordan")).filter((r) => r.t === "unlock:company").at(-1);
-    check("  its row says stopped, with what it asked to spend", last?.o === "limit" && last.q === 2 && !last.c, last);
+    check("  its row says stopped, with what it asked to spend", last?.o === "limit" && last.q === 3 && !last.c, last);
     const other = await agent("mem_jordan", "Cursor");
     const stop2 = await other.call("unlock", { entity: "company", id: ids[3], field: "identity", confirm: true });
     check("the limit holds across agents: another app is stopped too", stop2.isError && /may spend 5 a day/.test(stop2.text));
     await L.flushAgentLog();
     const j2 = await agent("mem_jordan", "Claude");
-    check("and across calls once the log is written", /may spend 5 a day \(4 spent today\)/.test((await j2.call("unlock", { entity: "company", id: ids[2], field: "identity", confirm: true })).text));
+    check("and across calls once the log is written", /may spend 5 a day \(3 spent today\)/.test((await j2.call("unlock", { entity: "company", id: ids[2], field: "identity", confirm: true })).text));
     await L.setPrefs("mem_jordan", { limit: 10 });
     const go = await j2.call("unlock", { entity: "company", id: ids[2], field: "identity", confirm: true });
     check("raised to 10, the spend goes through", go.out.confirmed === true && (await j2.call("my_account")).out.credits === credits0 - 6, go.text.slice(0, 200));
     await L.setPrefs("mem_jordan", { limit: null });
     check("no limit: as before, every spend still asks first", (await j2.call("unlock", { entity: "company", id: ids[3], field: "identity" })).out.confirmed === false);
-    // Riley: three spends at the same moment against a limit of 5: two go through, one is stopped.
+    // Riley: three spends at the same moment against a limit of 5: one goes through (3 credits), two are stopped.
     await L.setPrefs("mem_riley", { limit: 5 });
     const r = await agent("mem_riley", "Claude");
     const rid = ((await r.call("search_companies", { limit: 10 })).out.companies as { id: string }[]).map((x) => x.id);
     const together = await Promise.all(rid.slice(0, 3).map((id) => r.call("unlock", { entity: "company", id, field: "identity", confirm: true })));
-    check("calls at the same moment: the limit still holds (two of three go through)", together.filter((x) => x.out.confirmed === true).length === 2 && together.filter((x) => x.isError && /may spend 5 a day/.test(x.text)).length === 1, together.map((x) => x.text.slice(0, 80)));
+    check("calls at the same moment: the limit still holds (one of three goes through)", together.filter((x) => x.out.confirmed === true).length === 1 && together.filter((x) => x.isError && /may spend 5 a day/.test(x.text)).length === 2, together.map((x) => x.text.slice(0, 80)));
     for (const x of [j, other, j2, r]) await x.client.close();
   }
 
@@ -210,7 +209,7 @@ async function main() {
     check("the week's counts by tab add up", v.week.all === v.week.read + v.week.add + v.week.spend + v.week.out && v.week.spend >= 6);
     check("tools this Merlin doesn't offer are left out (Google network, Granola)", !v.tools.some((x) => x.key === "save_my_network" || x.key === "list_granola_calls") && v.tools.some((x) => x.key === "ways_in"));
     check("newest first, and the oldest row is when counting began", Date.parse(v.log[0].at) >= Date.parse(v.log.at(-1)!.at) && !!v.since);
-    const w = A.rowWords({ at: iso(0), t: "unlock:company", o: "limit", q: 2 }, 5);
+    const w = A.rowWords({ at: iso(0), t: "unlock:company", o: "limit", q: 3 }, 5);
     check("a stopped row reads as the mockup's", w.kind === "Stopped" && w.t === "Stopped at your daily limit" && /Limit is 5 credits/.test(w.s) && w.c === "Not spent");
     check("rows older than 90 days go", L.pruned([{ at: iso(-91 * DAY), t: "my_account", o: "ok" }, { at: iso(-DAY), t: "my_account", o: "ok" }], t0).length === 1);
   }

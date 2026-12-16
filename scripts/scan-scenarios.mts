@@ -291,8 +291,8 @@ async function refunds() {
   await unlockAll("tok-mo", itemsFor(ids("Refundco Beta")));
   await unlockAll("tok-cy", [{ entity: "company", id: ids("Refundco Gamma").co, field: "identity" }]);
   const spent = { sal: 25 - (await credits("tok-sal")), mo: 25 - (await credits("tok-mo")), cy: 25 - (await credits("tok-cy")) };
-  // Unlock company is 2 credits (COMPANY_PRICE), with the posting of its open role in it: one ledger row each.
-  check("each of them paid for the company", spent.sal === 2 && spent.mo === 2 && spent.cy === 2, spent);
+  // Unlock company is 3 credits (COMPANY_PRICE), with the posting of its open role in it: one ledger row each.
+  check("each of them paid for the company", spent.sal === 3 && spent.mo === 3 && spent.cy === 3, spent);
 
   // Alpha and Gamma's VP Sales role are gone from the board. Beta, Gamma's CMO role and the keeper stay up.
   const still = [B, C2, K];
@@ -307,7 +307,7 @@ async function refunds() {
     rows.length === 1 && rows.every((l) => l.delta === spent.sal && l.reason === "Refund for a role that had closed" && l.company === "Refundco Alpha" && l.field === ""),
     rows,
   );
-  eq("Gamma still has an open role, so Cy's company unlock stands", await credits("tok-cy"), 23);
+  eq("Gamma still has an open role, so Cy's company unlock stands", await credits("tok-cy"), 22);
   eq("the same scan again pays nothing twice", [(await scan(still, board(3), now - 8 * DAY)).refunded, await credits("tok-sal")], [0, 25]);
 
   // Beta is seen again after Mo's unlock, then goes. Mo bought it while it was up: no refund.
@@ -359,7 +359,7 @@ async function small() {
   );
   // A member buys it after the posting was gone.
   await unlockAll("tok-cy", [{ entity: "engagement", id: e.id, field: "posting" }]);
-  eq("a member pays for it: the company, with its posting (2 credits)", await credits("tok-cy"), 23);
+  eq("a member pays for it: the company, with its posting (3 credits)", await credits("tok-cy"), 22);
   const closed = await scan([], tiny(0), now + DAY);
   eq("the second answer without it closes it, and pays the member back (before, it stayed open for good)", [closed.closed, closed.refunded, roleOf(await admin(), "Smallco Labs")?.cells.status?.s === "value" && roleOf(await admin(), "Smallco Labs")?.cells.status.v, await credits("tok-cy")], [1, 1, "Closed", 25]);
   // A board with one listing that answers with far fewer listings than usual is not trusted to close anything.
@@ -421,7 +421,7 @@ async function notfractional() {
   await unlockAll("tok-mo", [{ entity: "engagement", id: heng, field: "role" }, { entity: "engagement", id: heng, field: "posting" }]);
   await unlockAll("tok-cy", [{ entity: "company", id: companyOf(v0, "Keepwell Labs")!.id, field: "identity" }]);
   const spent = { sal: 25 - (await credits("tok-sal")), mo: 25 - (await credits("tok-mo")), cy: 25 - (await credits("tok-cy")) };
-  eq("each of them paid for one company (2 credits)", spent, { sal: 2, mo: 2, cy: 2 });
+  eq("each of them paid for one company (3 credits)", spent, { sal: 3, mo: 3, cy: 3 });
   check("Mo's purchase was the Halfway company", (await t.buildView("tok-mo")).companies.find((c) => c.id === hco)?.unlocked === true);
 
   // The board lists all four again. The two AE postings fail the screen now.
@@ -447,9 +447,9 @@ async function notfractional() {
   const seedRole = roleOf(v1, "Seedrole Systems");
   eq("the role from our records is still there, still open", [!!seedRole, seedRole?.closed ?? null], [true, null]);
   eq("Sal has his credit back: the AE job was the Gongish company's only open role", await credits("tok-sal"), 25);
-  eq("Halfway still has an open role, so Mo's company unlock stands, and Cy's Keepwell one too", [await credits("tok-mo"), await credits("tok-cy")], [23, 23]);
+  eq("Halfway still has an open role, so Mo's company unlock stands, and Cy's Keepwell one too", [await credits("tok-mo"), await credits("tok-cy")], [22, 22]);
   const rows = (await t.buildView("tok-sal")).ledger.filter((l) => l.reason === "refund");
-  check("the refund is a line in his ledger that says why", rows.length === 0 && (await t.buildView("tok-sal")).ledger.filter((l) => l.reason === "Refund for a full-time job Merlin took off the list" && l.delta === 2).length === 1, (await t.buildView("tok-sal")).ledger);
+  check("the refund is a line in his ledger that says why", rows.length === 0 && (await t.buildView("tok-sal")).ledger.filter((l) => l.reason === "Refund for a full-time job Merlin took off the list" && l.delta === 3).length === 1, (await t.buildView("tok-sal")).ledger);
 
   const again = await t.runScan(undefined, { collect: () => collectOpenRoles({ sources: [{ name: wwr, fetchJobs: async () => listing }], now: now + HOUR }), now: iso(now + HOUR) });
   eq("the same scan again removes nothing and pays nothing twice", [again.result.removed, again.result.refunded, await credits("tok-sal")], [0, 0, 25]);

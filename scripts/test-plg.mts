@@ -13,7 +13,7 @@
  *   2. Fellow fractionals are free: who held a seat and the role they held open free once the
  *      company is visible (before that: the company first), a member who keeps out of the
  *      directory keeps their price, Fractionals names a fellow fractional free, and contact details
- *      and the company's own people keep their price (1 credit each).
+ *      and a person's email and phone are 1 credit each.
  *   3. No price tied to outcomes in any of the plans' words.
  *   4. PlanPill in the top bar: "Close trial · N days left · Upgrade", "Upgrade to Pro", nothing on Pro.
  *   5. The plan comparison's rows (Proposals and e-signature, Opening companies, Fellow fractionals,
@@ -23,7 +23,7 @@
  *   7. Out of credits: three choices in one line ("Earn one: add a fact", "50 for $19", "Pro:
  *      companies free") on the 0-credit nudge and in the record's Get 2 credits.
  *   8. The trial's end as a loss: PlanView.summary in its last 4 days ("You opened 3 companies free
- *      and sent 3 notes; 1 proposal is out." / "After your trial ends, a company costs 2 credits on Free, and your
+ *      and sent 3 notes; 1 proposal is out." / "After your trial ends, a company costs 3 credits on Free, and your
  *      second saved view stops emailing."), Home's card with "So far", and the day-18 email.
  *  10. No Free earning taper, with the clock moved: past the first 30 days, facts about other
  *      people's companies still earn up to the daily 25 (the 11th earns), before day 30 the same,
@@ -280,7 +280,7 @@ async function main() {
   check("Free has no Pro opens, and its free one a day is Crystal Ball's", !fen0.me!.proOpens && fen0.me!.crystal === "one" && fen0.me!.freeCompany === false);
   const f0 = fen0.me!.credits;
   const fenCo = await unlock(FREE, "company", P(20), "identity");
-  check("Free: a company outside Crystal Ball is 2 credits, as before", (await credits(FREE)) === f0 - 2 && !fenCo.message.includes(t.PRO_OPEN_FREE), fenCo.message);
+  check("Free: a company outside Crystal Ball is 3 credits", (await credits(FREE)) === f0 - 3 && !fenCo.message.includes(t.PRO_OPEN_FREE), fenCo.message);
 
   /* ---------- 2. fellow fractionals are free ---------- */
   console.log("\n2. Fellow fractionals are free; contact details keep their price");
@@ -291,22 +291,21 @@ async function main() {
   const fp0 = await credits(FREE);
   await unlock(FREE, "company", PEER, "identity");
   fen = await view(FREE);
-  check("opening the company costs 2 (Free)", fen.me!.credits === fp0 - 2);
+  check("opening the company costs 3 (Free)", fen.me!.credits === fp0 - 3);
   const holly = seatOf(fen, "e_peer_holly");
   check("then who held its seat and the role show free", holly.cells.operator?.s === "value" && holly.cells.operator.v === "Holly Peerless" && holly.cells.role?.s === "value" && !holly.cells.operator.paid && !holly.cells.role.paid, holly.cells);
-  check("nothing more to buy there for them", /Nothing here is locked/.test((await refused(unlock(FREE, "engagement", pub("e_peer_holly"), "role"))) ?? "") && (await credits(FREE)) === fp0 - 2);
-  check("the rate and the dated end keep their price (1 credit each)", holly.cells.rate?.s === "locked" && holly.cells.end?.s === "locked");
+  check("nothing more to buy there for them", /Nothing here is locked/.test((await refused(unlock(FREE, "engagement", pub("e_peer_holly"), "role"))) ?? "") && (await credits(FREE)) === fp0 - 3);
+  // Owner decisions, Dec 16, 2026: on Free the dated end opens with the company, and rates are on Pro.
+  check("the dated end opens with the company; the rate reads Rates are on Pro", (holly.cells.rate as { pro?: true } | undefined)?.pro === true && holly.cells.end?.s === "value", holly.cells);
   const ines = seatOf(fen, "e_peer_ines");
   check("a member who keeps out of the directory: who held their seat stays locked", ines.cells.operator?.s === "locked");
   await unlock(FREE, "engagement", pub("e_peer_ines"), "operator");
-  check("  and it is 1 credit, as before", (await credits(FREE)) === fp0 - 3);
+  check("  and it is 1 credit, as before", (await credits(FREE)) === fp0 - 4);
   const ceo = company(fen, PEER).people.find((p) => p.cells.relationship?.s === "value" && p.cells.relationship.v === "Decision maker")!;
-  check("the company's own people keep their price: a decision maker's name is locked", ceo.cells.name?.s === "locked" && ceo.cells.title?.s === "locked");
-  await unlock(FREE, "contact", ceo.id, "name");
-  check("  1 credit for the name and title", (await credits(FREE)) === fp0 - 4);
-  for (const [k, f] of (["email", "phone", "linkedin"] as const).entries()) {
+  check("the company's own people: a decision maker's name, title and LinkedIn open with the company", ceo.cells.name?.s === "value" && ceo.cells.title?.s === "value" && ceo.cells.linkedin?.s !== "locked", ceo.cells);
+  for (const [k, f] of (["email", "phone"] as const).entries()) {
     await unlock(FREE, "contact", ceo.id, f);
-    check(`  their ${f} is 1 credit after it`, (await credits(FREE)) === fp0 - 5 - k);
+    check(`  their ${f} is 1 credit`, (await credits(FREE)) === fp0 - 5 - k);
   }
   const dir = await fr.fractionalsView(FREE);
   // A seat at a company locked to the viewer goes out with no seat id (owner 2026-12-10): a record is found by its own id, from the server's full records.
@@ -316,10 +315,10 @@ async function main() {
   })();
   const recIdOf = (seatId: string) => fullRecs.find((r) => r.seats.some((x) => x.id === pub(seatId)))?.id;
   const hollyRec = dir!.records.find((r) => r.id === recIdOf("e_peer_holly"));
-  check("Fractionals names a fellow fractional, free", hollyRec?.name === "Holly Peerless" && !hollyRec.locked && (await credits(FREE)) === fp0 - 7, hollyRec);
+  check("Fractionals names a fellow fractional, free", hollyRec?.name === "Holly Peerless" && !hollyRec.locked && (await credits(FREE)) === fp0 - 6, hollyRec);
   check("and leaves out the member who said no", !recIdOf("e_peer_ines") && !dir!.records.some((r) => /^Ines\b/.test(r.name ?? "")), dir!.records.map((r) => r.name));
   const fu = await t.perform(FREE, { type: "unlockFractional", id: hollyRec!.id }, BASE);
-  check("Unlock on Fractionals spends nothing", fu.message === t.FRACTIONALS_FREE && (await credits(FREE)) === fp0 - 7, fu.message);
+  check("Unlock on Fractionals spends nothing", fu.message === t.FRACTIONALS_FREE && (await credits(FREE)) === fp0 - 6, fu.message);
 
   /* ---------- 3. no outcome pricing ---------- */
   console.log("\n3. No outcome-based price");
@@ -355,7 +354,7 @@ async function main() {
   check("three plans: Free $0, Pro $59 / $590, Close $79 / $790", JSON.stringify(compare.PLANS.map((p) => [p.name, p.month, p.year])) === JSON.stringify([["Free", 0, 0], ["Pro", 59, 590], ["Ultra", 79, 790]]), compare.PLANS);
   check("Proposals and e-signature: building is Ultra's after the trial", JSON.stringify(rowOf("Proposals and e-signature")) === JSON.stringify(["Proposals and e-signature", "In your trial only", "Ultra only", "Every template, send and get signed, unlimited"]));
   check("Merlin drafting and your own contracts are Ultra's", JSON.stringify(rowOf("Merlin drafting and your own contracts")?.slice(1)) === JSON.stringify(["In your trial only", "Ultra only", "15 new proposals a month drafted from your calls, your own templates and contracts with signature fields"]));
-  check("Companies, seats, rates and people", JSON.stringify(rowOf("Companies, seats, rates and people")) === JSON.stringify(["Companies, seats, rates and people", "1 a day from Crystal Ball, others 2 credits, 1 a fact", "Everything opens, no credits, no daily cap", "Everything opens, no credits, no daily cap"]));
+  check("Companies, seats, rates and people", JSON.stringify(rowOf("Companies, seats, rates and people")) === JSON.stringify(["Companies, seats, rates and people", "1 a day from Crystal Ball, others 3 credits each with everything on it but rates", "Everything opens, no credits, no daily cap", "Everything opens, no credits, no daily cap"]));
   check("Email and phone numbers", JSON.stringify(rowOf("Email and phone numbers")) === JSON.stringify(["Email and phone numbers", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set"]));
   check("Fellow fractionals", JSON.stringify(rowOf("Fellow fractionals")) === JSON.stringify(["Fellow fractionals", "Free", "Free", "Free"]));
   check("Open roles are about alerts", JSON.stringify(rowOf("Open roles")) === JSON.stringify(["Open roles", "Alerts: weekly email", "Alerts as they open", "Alerts as they open"]));
@@ -418,9 +417,9 @@ async function main() {
   check("on Pro, no Pro choice; with billing off, only earning", nudges.creditChoices((await view(PRO)).me!.plan).map((c) => c.label).join() === "Earn one: add a fact,50 for $19" && nudges.creditChoices(undefined).map((c) => c.label).join() === "Earn one: add a fact");
   check("at 1 to 3 credits the line is as before", nudges.pickNudge({ page: "table", credits: 2, plan: freePlan, profileEmpty: false })?.cta === "Earn credits");
   const get = text(renderToStaticMarkup(React.createElement(B.GetCredits, { plan: freePlan, onEarn: () => {} })));
-  check("the record's Get 2 credits opens the same three", get === "Earn one: add a fact 50 for $19 Pro: everything opens", get);
+  check("the record's Get 3 credits opens the same three", get === "Earn one: add a fact 50 for $19 Pro: everything opens", get);
   const ui = await import("../app/post/ui");
-  check("its button reads Get 2 credits", ui.GET_COMPANY_CREDITS === "Get 2 credits" && ui.getCreditsWords(1) === "Get 1 credit");
+  check("its button reads Get 3 credits", ui.GET_COMPANY_CREDITS === "Get 3 credits" && ui.getCreditsWords(1) === "Get 1 credit");
 
   /* ---------- 8. the trial's end as a loss ---------- */
   console.log("\n8. The trial summary");
@@ -429,8 +428,8 @@ async function main() {
   const triV = await view(TRI);
   const sum = triV.me!.plan!.summary;
   check("what they used: companies opened free, notes sent, a proposal out", sum?.used === "You opened 3 companies free and sent 3 notes; 1 proposal is out.", sum);
-  check("what locks when it ends", sum?.locks === "After your trial ends, a company costs 2 credits on Free, and your second saved view stops emailing.", sum);
-  check("worded for the last day too", emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).locks === "After your trial ends, a company costs 2 credits on Free, and your second saved view stops emailing." && emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).used === "You opened 16 companies free and sent 3 notes; 1 proposal is out.");
+  check("what locks when it ends", sum?.locks === "After your trial ends, a company costs 3 credits on Free, and your second saved view stops emailing.", sum);
+  check("worded for the last day too", emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).locks === "After your trial ends, a company costs 3 credits on Free, and your second saved view stops emailing." && emails.trialSummary({ conversations: 0, invites: 0, unlocks: 0, roles: 0, function: null, companiesFree: 16, notes: 3, proposalsOut: 1, savedViews: 2 }, 1).used === "You opened 16 companies free and sent 3 notes; 1 proposal is out.");
   check("not before the last 4 days, and not on Free or Pro", !(await view(PRO)).me!.plan!.summary && !(await view(FREE)).me!.plan!.summary);
   const card = text(renderToStaticMarkup(React.createElement(B.TrialSummaryCard, { plan: triV.me!.plan })));
   check("Home's card: So far, then one plain line on what Pro keeps (no vague 'cost 2 credits again'), with Keep Ultra (Tia sent a proposal in her trial)", card.includes(`So far: ${sum!.used}`) && card.includes(B.TRIAL_KEEP_LINE) && !card.includes(sum!.locks) && /every company stays open, with no daily cap/.test(card) && !/unlimited/i.test(card) && /Keep Ultra$/.test(card), card);

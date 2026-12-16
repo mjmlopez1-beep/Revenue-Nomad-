@@ -265,7 +265,7 @@ async function inProcess() {
   } catch (e) {
     again = (e as Error).message;
   }
-  check("the second unlock is refused, nothing spent", !!again && (await t.buildView(sal)).me!.credits === 23, again);
+  check("the second unlock is refused, nothing spent", !!again && (await t.buildView(sal)).me!.credits === 22, again);
   check("the page reads it as already open: a calm notice, not a red error", S.alreadyOpen(again) && S.calmRefusal(again) && S.calmRefusal(S.ALREADY_OPEN), again);
   check("its words say what happened", /already unlocked for you, maybe on another device, so no credit was spent/.test(S.ALREADY_OPEN));
   check("a real error is still an error", !S.calmRefusal("You're out of credits. Add a fact you know to earn one.") && !S.alreadyOpen("That company isn't on file any more."));

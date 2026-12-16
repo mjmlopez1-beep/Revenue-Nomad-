@@ -350,13 +350,13 @@ async function main() {
   console.log("\nCredits");
   const capId = await mk("Who decides, capped", [N("t", "trig.seat", { scope: { kind: "list", list: "al_casey001" } }), N("dm", "find.dm"), N("b", "notify.bell", { text: "Seat at {Company line}" })], [E("t", "dm"), E("dm", "b")], { cap: 2 });
   const one = (await route("GET", undefined, `?id=${capId}`)).j as { liveCheck?: { ceiling: number } };
-  check("the builder's ceiling before it runs: the company and who decides", one.liveCheck?.ceiling === 3, one);
+  check("the builder's ceiling before it runs: the company and who decides", one.liveCheck?.ceiling === 4, one);
   const cb0 = await bal("mem_c");
   const seatEv = (key: string, co: string) => ({ memberId: "mem_c", key, trigger: "seat" as const, at: iso(Date.now()), companyId: co, line: `A fractional seat ended at a locked company`, href: `/?c=${pub(co)}`, lists: ["al_casey001"] });
   await W.runEvents([seatEv("seat:c1", "c_cedar")]);
   await settle();
   let r1 = (await lastRun("mem_c", capId))!;
-  check("the run quotes the path first, then spends what the stretch's quote says", r1.quote === 3 && r1.status === "done" && r1.spent === r1.estimate && r1.spent > 0 && cb0 - (await bal("mem_c")) === r1.spent, r1);
+  check("the run quotes the path first, then spends what the stretch's quote says", r1.quote === 4 && r1.status === "done" && r1.spent === r1.estimate && r1.spent > 0 && cb0 - (await bal("mem_c")) === r1.spent, r1);
   const ledC = (await st()).ledger.filter((l) => l.memberId === "mem_c" && l.reason === "unlock");
   check("every ledger line carries the workflow's name", ledC.length > 0 && ledC.every((l) => l.wf === "Who decides, capped"), ledC);
   const dmNode = r1.nodes.find((x) => x.node === "dm")!;
@@ -366,12 +366,12 @@ async function main() {
   await settle();
   let r2 = (await lastRun("mem_c", capId))!;
   check("past the monthly cap nothing is spent: the paid step waits for a yes", r2.status === "waiting" && r2.wait?.kind === "cap" && r2.spent === 0 && r2.nodes.find((x) => x.node === "dm")?.status === "waiting" && cb0 - (await bal("mem_c")) === spentFirst, r2);
-  check("…the bell asks, with the credits", ((await st()).inbox?.mem_c ?? []).some((x) => x.ask?.run === r2.id && x.ask.credits === 3));
+  check("…the bell asks, with the credits", ((await st()).inbox?.mem_c ?? []).some((x) => x.ask?.run === r2.id && x.ask.credits === 4));
   check("…steps in the same stretch that don't need the company carry on, as today", r2.nodes.find((x) => x.node === "b")?.status === "done", r2.nodes);
   const yes = await route("POST", { op: "answer", run: r2.id, yes: true });
   await settle();
   r2 = (await runOfId("mem_c", r2.id))!;
-  check("yes spends what it asked and carries on", yes.status === 200 && r2.status === "done" && r2.spent === 3 && r2.nodes.find((x) => x.node === "dm")?.status === "done" && cb0 - (await bal("mem_c")) === spentFirst + 3, { yes: yes.j, r2 });
+  check("yes spends what it asked and carries on", yes.status === 200 && r2.status === "done" && r2.spent === 4 && r2.nodes.find((x) => x.node === "dm")?.status === "done" && cb0 - (await bal("mem_c")) === spentFirst + 4, { yes: yes.j, r2 });
   // The member's daily spend limit (Agent access): the same yes.
   await T.mutate((d) => {
     ((d.connector ??= { clients: [], grants: [] } as never).agent ??= {})["mem_c"] = { off: [], limit: 1 };
@@ -380,9 +380,9 @@ async function main() {
   await W.runEvents([seatEv("seat:c3", "c_lark")]);
   await settle();
   const r3 = (await lastRun("mem_c", capId))!;
-  check("past the member's daily spend limit nothing is spent either: it waits for a yes", r3.status === "waiting" && r3.wait?.kind === "limit" && r3.spent === 0 && cb0 - (await bal("mem_c")) === spentFirst + 3, r3);
+  check("past the member's daily spend limit nothing is spent either: it waits for a yes", r3.status === "waiting" && r3.wait?.kind === "limit" && r3.spent === 0 && cb0 - (await bal("mem_c")) === spentFirst + 4, r3);
   await route("POST", { op: "answer", run: r3.id, yes: false });
-  check("…no spends nothing and says so", (await runOfId("mem_c", r3.id))?.nodes.find((x) => x.node === "dm")?.note === "You said no. Nothing was spent." && cb0 - (await bal("mem_c")) === spentFirst + 3);
+  check("…no spends nothing and says so", (await runOfId("mem_c", r3.id))?.nodes.find((x) => x.node === "dm")?.note === "You said no. Nothing was spent." && cb0 - (await bal("mem_c")) === spentFirst + 4);
   await T.mutate((d) => {
     d.connector!.agent!["mem_c"] = { off: [], limit: null };
   });

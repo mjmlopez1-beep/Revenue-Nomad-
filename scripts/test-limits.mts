@@ -61,7 +61,7 @@ interface Tested {
 /** Member-facing limits, each with a boundary test below (by symbol). */
 const TESTED: Tested[] = [
   { name: "Starter credits", symbol: "STARTER_CREDITS", file: "lib/table.ts", window: "per-member", value: 25 },
-  { name: "A company unlock costs", symbol: "COMPANY_PRICE", file: "lib/tableFields.ts", window: "per-fact", value: 2 },
+  { name: "A company unlock costs", symbol: "COMPANY_PRICE", file: "lib/tableFields.ts", window: "per-fact", value: 3 },
   { name: "Credits earned a day", symbol: "EARN_CAP", file: "lib/tableFields.ts", window: "rolling-24h", value: 25 },
   { name: "Pick-list answers that earn a day", symbol: "SELL_EARN_MAX", file: "lib/table.ts", window: "rolling-24h", value: 5 },
   { name: "Pick-list answers saved a day", symbol: "SELL_SAVE_MAX", file: "lib/table.ts", window: "rolling-24h", value: 20 },
@@ -604,7 +604,7 @@ console.log("\nStarter credits and the cost of an unlock (Free)");
   eq("a Free member starts with the starter credits", await credits("m_find"), live.STARTER_CREDITS);
   eq("Pom has 1 credit (just below a company's price)", await credits("m_poor"), 1);
   const r = await refused("m_poor", { type: "unlock", ...C("c_g00", "identity") });
-  check(`below the price: a company (${F.COMPANY_PRICE} credits) is refused in words, nothing spent`, /That needs 2 credits and you have 1\. Add a missing fact to earn more\./.test(r) && (await credits("m_poor")) === 1, r);
+  check(`below the price: a company (${F.COMPANY_PRICE} credits) is refused in words, nothing spent`, /That needs 3 credits and you have 1\. Add a missing fact to earn more\./.test(r) && (await credits("m_poor")) === 1, r);
   const ok = await act("m_find", { type: "unlock", ...C("c_g00", "identity") });
   eq(`at the price: a company opens for exactly ${F.COMPANY_PRICE}`, live.STARTER_CREDITS - (await credits("m_find")), F.COMPANY_PRICE);
   check("  and says so", plain(ok.message), ok.message);

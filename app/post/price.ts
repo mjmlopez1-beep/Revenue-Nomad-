@@ -7,14 +7,18 @@
  *   The trial      a company opens free, up to TRIAL_OPENS_DAILY a UTC day, with everything on it
  *                  (its facts, people and rates); past the day's opens nothing opens and nothing
  *                  is spent ("capped": no price is ever quoted); email and phone 1 credit.
- *   Free (and billing off)  a company COMPANY_PRICE credits (the free one of the day aside), a fact,
- *                  a person's name and title or a seat's rate 1 credit once the company is open.
+ *   Free           a company COMPANY_PRICE credits (the free one of the day aside), with
+ *                  everything on it: its facts and people open with it, never one at a time
+ *                  (owner decision, Dec 16, 2026). No rate shows at all ("Rates are on Pro",
+ *                  capped: nothing to buy).
+ *   Billing off    the free pilot: a company COMPANY_PRICE credits, then a fact at a time, 1 credit.
+ *   Every plan     a person's email or phone is 1 credit, only once their company is open.
  *   Every plan     who held a seat is free once the company is open (PEERS_FREE).
  *
  * Rows, dialogs, Crystal Ball, People, Rates and Credits read their price here, so a member never
  * sees "1 credit" beside something their plan opens free, or a quote the server would refuse.
  */
-import { COMPANY_PRICE, PEERS_FREE } from "@/lib/tableFields";
+import { COMPANY_PRICE, PEERS_FREE, RATES_PRO } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import { freeCompanyNow, planKind, proOpensUsed } from "./display";
@@ -28,7 +32,7 @@ export interface Price {
   free: boolean;
   /** The trial's opens are used for today: nothing opens, nothing is spent, no price is quoted. */
   capped: boolean;
-  /** The words at the action: "Free on your plan", "2 credits", "More open tomorrow". */
+  /** The words at the action: "Free on your plan", "3 credits", "More open tomorrow". */
   tag: string;
 }
 
@@ -43,7 +47,7 @@ const free = (tag: string): Price => ({ credits: 0, free: true, capped: false, t
 export function planPrice(me: PriceMe, what: PriceOf, o: { companyOpen?: boolean } = {}): Price {
   const open = o.companyOpen ?? true;
   const k = planKind(me);
-  if (what === "contact") return paid(1);
+  if (what === "contact") return open ? paid(1) : { ...paid(1), tag: "Unlock the company first" };
   if (what === "holder" && PEERS_FREE) return free(open ? "Free" : "Free once the company is open");
   if (k === "pro" || k === "close") return free("Free on your plan");
   if (k === "trial") {
@@ -53,7 +57,12 @@ export function planPrice(me: PriceMe, what: PriceOf, o: { companyOpen?: boolean
     if (open) return free("Free to open on your trial");
     return capped ? { credits: 0, free: false, capped: true, tag: CAPPED_SHORT } : free("Opens free with the company");
   }
+  // No rate on Free (owner, Dec 16, 2026): not for credits, not with the company. The member's own rate shows.
+  if (what === "rate" && k === "free") return { credits: 0, free: false, capped: true, tag: RATES_PRO };
   if (what === "company") return freeCompanyNow({ freeCompany: me.freeCompany, unlocksLeft: me.unlocksLeft, proOpens: me.proOpens }) ? free("Free today") : paid(COMPANY_PRICE);
+  // A company's facts and people open with it on Free: nothing of their own to pay.
+  if (k === "free") return open ? free("Open with the company") : { credits: COMPANY_PRICE, free: false, capped: false, tag: `Opens with the company (${credits(COMPANY_PRICE)})` };
+  // Billing off, the free pilot: a fact at a time, once the company is open.
   return open ? paid(1) : { ...paid(1), tag: `Open the company first (${credits(COMPANY_PRICE)})` };
 }
 

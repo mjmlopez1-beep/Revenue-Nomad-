@@ -10,9 +10,10 @@
  * Unlock company button, so it spends exactly as there: one purchase, the question first where
  * the app asks. Nothing in the drawer spends on a stray click.
  */
-import { COMPANY_PRICE } from "@/lib/tableFields";
+import { COMPANY_PRICE, RATES_PRO } from "@/lib/tableFields";
 import { SidePanel } from "../ui";
 import { planPrice, type PriceMe } from "../price";
+import { planKind } from "../display";
 
 /** Who is hiring's line, priced by the member's plan (price.ts): never "1 credit" beside a name the plan shows free. */
 export function whoLine(me: PriceMe, open: boolean, rel: string | null | undefined): string {
@@ -20,6 +21,8 @@ export function whoLine(me: PriceMe, open: boolean, rel: string | null | undefin
   const pr = planPrice(me, "person", { companyOpen: open });
   if (pr.free) return open ? `${lead}.` : `${lead}. Opens free with the company.`;
   if (pr.capped) return `${lead}. Opens with the company. More open tomorrow.`;
+  // Free: a name and title open with the company (owner decision, Dec 16, 2026). Billing off: a credit after it.
+  if (planKind(me) === "free") return open ? `${lead}.` : `${lead}. Opens with the company.`;
   return open ? `${lead}. Name and title: 1 credit.` : `${lead}. Opens after the company, then 1 credit.`;
 }
 import type { Me, PersonRec } from "@/lib/tableTypes";
@@ -193,12 +196,12 @@ export function RoleDrawer({
           {!open ? (
             <p>
               The title, function and listed date are free.{" "}
-              {rate === "none" ? "No rate was posted. The posting and its hours open with the company." : "The posting, its rate and its hours open with the company."}
+              {rate === "none" ? "No rate was posted. The posting and its hours open with the company." : rate === "pro" ? `The posting and its hours open with the company. ${RATES_PRO}.` : "The posting, its rate and its hours open with the company."}
             </p>
           ) : bought ? (
             <>
               <p className="hn-post-facts">
-                <strong>{rate === "none" ? "No rate posted" : engCell(i, e, "rate")}</strong>
+                <strong>{rate === "none" ? "No rate posted" : rate === "pro" ? RATES_PRO : engCell(i, e, "rate")}</strong>
                 <strong>{hoursOn ? <>{engCell(i, e, "hours")} hours a week</> : "Hours not posted"}</strong>
               </p>
               {postOn && e.cells.posting?.s === "value" && /^https?:\/\//i.test(e.cells.posting.v) && (
@@ -210,7 +213,7 @@ export function RoleDrawer({
           ) : (
             <>
               <p>
-                You can see this company, so its posting is one purchase: the full text{rate === "none" ? "" : ", the posted rate"} and the hours.{rate === "none" ? " No rate was posted." : ""}
+                You can see this company, so its posting is one purchase: the full text{rate === "none" || rate === "pro" ? "" : ", the posted rate"} and the hours.{rate === "none" ? " No rate was posted." : rate === "pro" ? ` ${RATES_PRO}.` : ""}
               </p>
               <span className="hn-buy">{engCell(i, e, bundleLead(e) ?? "rate")}</span>
             </>
@@ -257,7 +260,7 @@ export function RoleDrawer({
         <div className="hn-acts">
           {!open ? (
             <span className="hn-open">
-              <UnlockCompany id={c.id} rate={rate !== "none"} roles />
+              <UnlockCompany id={c.id} rate={rate !== "none" && rate !== "pro"} roles />
               {/* At the trial's daily cap the unlock above says the one answer (P12); nothing more here. */}
               {!(opens && opens.left <= 0) && (
                 <span className="hn-sub">

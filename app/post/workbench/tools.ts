@@ -3,7 +3,7 @@
  * row. Pure: the panel draws them, RunConfig runs the Enrich ones (an ordinary unlock, quoted by
  * the server first), and scripts/test-workbench.mts checks the words and the mapping.
  *
- * The mapping (BUILD_PLAN F3): Company name and website is the company's own unlock (2 credits,
+ * The mapping (BUILD_PLAN F3): Company name and website is the company's own unlock (3 credits,
  * free in the trial up to 40 a day, and open already on Pro and Close); Who held the seat is free once the company is open;
  * Decision maker is the person's name and title (one purchase); Work email opens after the name;
  * Rate paid is the seat's rate. Signals are list alerts (F5). Actions are Add to pipeline, Draft
@@ -137,7 +137,7 @@ export const proNow = (me: Pick<Me, "plan">) => !me.plan || me.plan.tier !== "fr
 
 /**
  * The price at the action and the allowance it uses (trust audit, 2026-12-04): "Free in your trial · 39 left today",
- * or "2 credits a row · 24 left". The same words the ledger then adds up to (scripts/test-trustfix.mts).
+ * or "3 credits a row · 24 left". The same words the ledger then adds up to (scripts/test-trustfix.mts).
  */
 export function companyCost(me: Pick<Me, "proOpens" | "plan" | "credits">): { cost: string; tone: CostTone } {
   const w = companyPriceWords(me);

@@ -45,6 +45,8 @@ export type Cell =
       mon?: string;
       /** A likely email (from "pattern"): how many members' emails at the company's domain follow its pattern. Never a verified email. */
       likely?: number;
+      /** A rate on Free (lib/tableFields.ts RATES_PRO): never sold, it shows on the trial, Pro and Ultra. Say "Rates are on Pro", never a price. */
+      pro?: true;
     }
   | {
       s: "value";
@@ -682,7 +684,7 @@ export interface PlanView {
   /**
    * The trial's end as a loss, in its last SUMMARY_DAYS (lib/billing/emails.ts trialSummary): what
    * they used ("You opened 16 companies free and sent 3 notes; 1 proposal is out.", null when
-   * nothing yet) and what locks ("Tomorrow companies cost 2 credits again ..."). Left out otherwise.
+   * nothing yet) and what locks ("Tomorrow companies cost 3 credits again ..."). Left out otherwise.
    */
   summary?: { used: string | null; locks: string };
   /**
@@ -1087,6 +1089,8 @@ export interface Benchmarks {
   rows: BenchmarkRow[];
   /** Free while billing is live: medians by function only, no ranges and no client-size rows (Pro has them). */
   limited?: boolean;
+  /** Free while billing is live (owner decision, Dec 16, 2026): no rate at all, `rows` empty. Say RATES_PRO. */
+  proOnly?: boolean;
 }
 
 export interface View {

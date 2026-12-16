@@ -22,6 +22,7 @@
  * Its sections live in company/sections/ (Record.tsx and the files beside it): the company page
  * (company/CompanyPage.tsx, the new look on wider screens) draws the same ones under its tabs.
  */
+import { planKind } from "./display";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Benchmarks } from "@/lib/tableTypes";
 import { FOUND_NOTE } from "@/lib/tableFields";
@@ -205,7 +206,7 @@ export function Drawer({
   const website = val(c.cells.website);
   const linkedin = val(c.cells.linkedin);
   const line = summaryLine(i);
-  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus);
+  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free");
   // The website is stored as its host (a LinkedIn, Google Sites or Notion page keeps its path).
   const site = website?.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
   const actions = <RecordActions i={i} focus={focus} fromBall={fromBall} />;

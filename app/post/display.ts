@@ -146,7 +146,7 @@ export const creditsLabel = (credits: number) => creditN(Math.max(0, credits));
 export const rowPriceWords = (me: Pick<Me, "credits">, n = 1) => `${creditN(n)} a row · ${Math.max(0, me.credits)} left`;
 /**
  * The price of opening a company at the action, and the allowance it uses: "Free in your trial · 39 left today" while the
- * trial's opens are left, else "2 credits a row · 24 left".
+ * trial's opens are left, else "3 credits a row · 24 left".
  */
 export function companyPriceWords(me: Pick<Me, "credits"> & Partial<Pick<Me, "proOpens">>): { cost: string; free: boolean } {
   if (me.proOpens && me.proOpens.left > 0) return { cost: `Free in your trial · ${me.proOpens.left} left today`, free: true };
@@ -234,7 +234,7 @@ export type FreeTile = { key: "crystal" | "credits" | "earn"; n: number; label: 
 export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" | "crystal">> & Pick<Me, "credits" | "earned24h" | "earnCap">, feature: string): { tiles: FreeTile[]; buys: string; button: string; tip: string } | null {
   if (planKind(me) !== "free") return null;
   const tiles: FreeTile[] = [];
-  if (me.crystal === "one") tiles.push({ key: "crystal", n: 1, label: "free company today", tip: `Your free ${feature} company today is still open, with everything on it.` });
+  if (me.crystal === "one") tiles.push({ key: "crystal", n: 1, label: "free company today", tip: `Your free ${feature} company today is still open, with all but rates, emails and phones.` });
   else if (me.crystal === "used") tiles.push({ key: "crystal", n: 0, label: "free companies left today", tip: `Your free ${feature} company today is used. Another opens tomorrow.` });
   const n = Math.max(0, me.credits);
   tiles.push({ key: "credits", n, label: n === 1 ? "credit" : "credits", tip: `You have ${n} ${n === 1 ? "credit" : "credits"}.` });
@@ -247,7 +247,7 @@ export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" |
   const trial = !me.plan?.hadTrial;
   return {
     tiles,
-    buys: `A company opens for ${COMPANY_PRICE} credits, a fact for 1.`,
+    buys: `A company opens for ${COMPANY_PRICE} credits, an email or phone for 1.`,
     button: trial ? "Start your free trial" : "Open every company with Pro",
     tip: trial ? `The trial opens up to ${TRIAL_OPENS_DAILY} companies a day in full, free.` : "Pro opens every company. Only email and phone cost credits.",
   };

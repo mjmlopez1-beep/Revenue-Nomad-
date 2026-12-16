@@ -10,13 +10,14 @@
  * only, and below a floor the count of people it still needs and "Share yours privately", never an
  * amount. The words say what others were paid. They never tell the member what to charge.
  */
+import { RATES_PRO } from "@/lib/tableFields";
 import { useMemo, useState } from "react";
 import type { Benchmarks } from "@/lib/tableTypes";
 import { IconLock, Num, fmtValue } from "../ui/shared";
 import { isOpenSeat, shown, type CoInfo, type SeatInfo } from "./model";
 import { useUi } from "./ui";
 import { earnRoom } from "./NextMove";
-import { UpgradeNote } from "./Billing";
+import { RatesOnPro, UpgradeNote } from "./Billing";
 import { ShareRate } from "./Benchmarks";
 import { axisOf, chargeView, fewWords, money, ownRates, per, shortMoney, sitsWords, type Figure, type OwnRate, type RateKind } from "./chargeModel";
 import "./charge.css";
@@ -104,6 +105,8 @@ export function Charge({ i, benchmarks, seats = [] }: { i: CoInfo; benchmarks?: 
         : {},
     [v, ui.me.benchRates, seats],
   );
+  // Free: no rates at all (owner decision, Dec 16, 2026): one line, never a blank.
+  if (benchmarks?.proOnly) return <RatesOnPro />;
   if (!v) return null;
   const lead = v.lead === "sized" ? v.sized! : v.all;
   const kind: RateKind = lead.monthly.state !== "few" ? "monthly" : lead.hourly.state !== "few" ? "hourly" : "monthly";
@@ -197,7 +200,7 @@ export function Charge({ i, benchmarks, seats = [] }: { i: CoInfo; benchmarks?: 
           {sits && <p className="ch-say">{sits}</p>}
         </>
       )}
-      {v.limited && <UpgradeNote from="bench">Free shows the median for each function. Pro adds the range, by function and by client size.</UpgradeNote>}
+      {v.limited && <UpgradeNote from="bench">Pro adds the range, by function and by client size.</UpgradeNote>}
       {paid && (
         <div className="ch-row">
           <span>
@@ -207,9 +210,13 @@ export function Charge({ i, benchmarks, seats = [] }: { i: CoInfo; benchmarks?: 
           {paid.cells.rate.s === "value" ? (
             <Num>{fmtValue("engagement", "rate", paid.cells.rate.v)}</Num>
           ) : (
-            <button type="button" className="ch-lock" onClick={() => ui.openCompany(i.c.id, paid.id)} title="On its seat below, behind its own credit">
-              <IconLock size={12} /> On its seat · 1 credit
-            </button>
+            paid.cells.rate.s === "locked" && paid.cells.rate.pro ? (
+              <span className="ch-lock" data-rate-pro>{RATES_PRO}</span>
+            ) : (
+              <button type="button" className="ch-lock" onClick={() => ui.openCompany(i.c.id, paid.id)} title="On its seat below, with its company">
+                <IconLock size={12} /> On its seat
+              </button>
+            )
           )}
         </div>
       )}

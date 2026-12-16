@@ -409,7 +409,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         {evCol && <td>{seatCase(e, name)}</td>}
         <td>
           {rate ? (
-            <Two t={rate} sub="On the seat. 1 credit to others" />
+            <Two t={rate} sub="On the seat. Pro members see it" />
           ) : bench ? (
             <Two t="Benchmarks only" sub="Never shown with your name" />
           ) : canRate ? (
@@ -495,7 +495,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
             </>
           ) : (
             <>
-              <strong>Who sees what.</strong> {seatNameWho(me.fractionals ?? null)} How you were found, your rate and the month a past seat ended are 1 credit each.
+              <strong>Who sees what.</strong> {seatNameWho(me.fractionals ?? null)} How you were found and the month a past seat ended open with the company. Your rate shows to members on Pro.
             </>
           )}
         </span>

@@ -14,7 +14,7 @@ import { atTime, fieldText } from "../app/post/hooks";
 import {
   EMPTY_FILTERS, ENG_GATED, LIST_OPTIONS, NOT_YET_ON_OPEN_ROLE, activeChips, activeCount, applyFilters, coverOf, daysListed, deriveAll, hasRoleDates, isOpenSeat, isUnheldOpenRole,
   bandRange, bestFit, countryOf, criteriaOf, icpLabel, icpMatch, icpTest, icpUnknown, industryWords, openSince, regionOf, splitByFn, viewName, withIcpSpelled, activeChips,
-  cardSeat, newRolesFor, newThisWeek, rolesThisWeek, personCoverOf, personNoun, personUnseen, PERSON_NO_ADD, seatBundled, seatBothLocked, seatNoun, seatWhat, waitWords, AFTER_NAME, AFTER_COMPANY,
+  cardSeat, newRolesFor, newThisWeek, rolesThisWeek, personCoverOf, personNoun, personUnseen, PERSON_NO_ADD, seatBundled, seatBothLocked, seatNoun, seatWhat, waitWords, AFTER_NAME, AFTER_COMPANY, CONTACT_AFTER_COMPANY,
   checkSteps, fitReason, fitTier, listedDays, lockedInEngagement, mySeats, namedFn, notMineLabel, placeWords, rowsFor, searchWords, seatMissingCount, sortRows, sortFor, sortsFor, SORTS, TABS, repeatHirer, tabOf, tabTest, toggleTest,
 } from "../app/post/model";
 import { holderSeen, holderTarget, lockedHolder, personTarget, sameBuy, startSteps, stepOneKind } from "../app/post/getStarted";
@@ -220,7 +220,8 @@ check("a value showing without a paid flag is not an unlock", !recordsName.eng &
     const hiddenPeople = { ...co("Locked People Co", [], [locked()]), hidden: true } as CompanyRec;
     const hp = hiddenPeople.people[0];
     const hpi = deriveAll([hiddenPeople])[0];
-    check("at a locked company its people open after the company", ["name", "title", "email"].every((f) => personCoverOf(hpi, null, hp, f) === AFTER_COMPANY) && waitWords(AFTER_COMPANY) === "Opens after the company");
+    check("at a locked company its people open after the company", ["name", "title"].every((f) => personCoverOf(hpi, null, hp, f) === AFTER_COMPANY) && waitWords(AFTER_COMPANY) === "Opens after the company");
+    check("  and an email says to unlock the company first", personCoverOf(hpi, null, hp, "email") === CONTACT_AFTER_COMPANY && waitWords(CONTACT_AFTER_COMPANY) === "Opens after the company" && CONTACT_AFTER_COMPANY.endsWith("Unlock this company first to get emails and phones."));
     check("a cover that isn't a wait has no words", waitWords("Open the record to unlock this.") === null && waitWords(null) === null);
     check("a seat's people count their name and title once too", JSON.stringify(lockedInEngagement({ ...eng({}), people: [locked()] }).filter((t) => t.entity === "contact").map((t) => t.field)) === JSON.stringify(["name", "email"]));
     const sortI = deriveAll([co("Zed Known", [], [{ ...locked(), cells: { ...locked().cells, title: val("Advisor") } }]), co("Amp Locked", [], [locked()])]);
@@ -580,14 +581,14 @@ check("today reads at a time, tomorrow says tomorrow", /^at \d/.test(atTime(late
   check("step 1 is free while the company of the day is left", fresh.steps[0].hint === "1 free company today", fresh.steps[0]);
   check("  and it is the next thing to do", fresh.next?.action === "unlock" && fresh.next.label === "Open a company", fresh.next);
   const paid = startSteps({ ...base, freeCompany: false }, { seatsHeld: 0, seatsLeft: 0, earn: 0, stepOne: "company" });
-  check("after the free one, it costs 2 credits", paid.steps[0].hint === "costs 2 credits", paid.steps[0].hint);
+  check("after the free one, it costs 3 credits", paid.steps[0].hint === "costs 3 credits", paid.steps[0].hint);
   const proOpen = startSteps({ ...base, proOpens: { left: 15, of: 15 } }, { seatsHeld: 0, seatsLeft: 0, earn: 0, stepOne: "company" });
   check("on Pro's free opens it says so", proOpen.steps[0].hint === "free on your plan", proOpen.steps[0].hint);
   // Free with billing live: no free company of the day, the free one a day is Crystal Ball's (Me.crystal "one").
   const onFree = startSteps({ ...base, freeCompany: false, crystal: "one" }, { seatsHeld: 0, seatsLeft: 0, earn: 0, stepOne: "company" });
   check("on Free, step 1 says the free one is in Crystal Ball today", onFree.steps[0].hint === "1 free in Crystal Ball today" && onFree.next?.action === "unlock", onFree.steps[0]);
   const freeUsed = startSteps({ ...base, freeCompany: false, crystal: "used" }, { seatsHeld: 0, seatsLeft: 0, earn: 0, stepOne: "company" });
-  check("  and once it is used, 2 credits", freeUsed.steps[0].hint === "costs 2 credits", freeUsed.steps[0].hint);
+  check("  and once it is used, 3 credits", freeUsed.steps[0].hint === "costs 3 credits", freeUsed.steps[0].hint);
   const one = startSteps({ ...base, unlocked: 1, companiesUnlocked: 1 }, { seatsHeld: 0, seatsLeft: 0, earn: 0, stepOne: "holder" });
   check("any company opened ticks step 1 (1 of 3), and the label stays the same", one.steps[0].done && one.steps[0].label === "Open a company" && one.steps.length === 3 && one.steps.filter((x) => x.done).length === 1, one.steps);
   check("  Send your first note is next", one.next?.action === "note" && one.next.label === "Send your first note", one.next);

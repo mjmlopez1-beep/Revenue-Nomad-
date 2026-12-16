@@ -203,7 +203,7 @@ const engOf = (view, id) => {
 };
 const companyNamed = (view, name) => view.companies.find((c) => c.name === name) ?? null;
 /** What Unlock company costs (COMPANY_PRICE in lib/tableFields.ts). Every company is locked for a member until they unlock it or know it. */
-const PRICE = 2;
+const PRICE = 3;
 /** Unlock a company for this member (PRICE credits). */
 const unlockCo = (who, companyId) => who.act({ type: "unlock", entity: "company", id: companyId, field: "identity" });
 /** A company as this member sees it, by id (a locked company has no name to find it by). */

@@ -320,7 +320,8 @@ async function main() {
   check("above the band is flagged", L.riskFlags({ ...p, fields: { ...p.fields, "pricing.monthlyFee": "$40,000" } }, adv.suggestion!.high).some((r) => r.id === "over_band"));
   const freeView = await T.buildView(FRE);
   const fadv = R.adviceFromView(freeView, { company: { id: null }, fields: { "company.revenue": "$5M–$20M", "pricing.monthlyFee": "$12,000" }, templateId: null });
-  check("Free: the median for every size only, as the benchmarks show it", fadv.suggestion?.scope === "all" && fadv.suggestion.limited === true && fadv.suggestion.figure.state !== "range", fadv.suggestion);
+  // No rates on Free (owner decision, Dec 16, 2026): no benchmark figure to suggest from.
+  check("Free: no rate suggestion, as the benchmarks send none", !fadv.suggestion && freeView.benchmarks?.proOnly === true, fadv.suggestion);
 
   /* ================= plans ================= */
   console.log("\nplans");

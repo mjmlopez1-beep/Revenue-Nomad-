@@ -20,7 +20,7 @@
  * HMAC, and perform() maps it back.
  *
  Locked companies: every company keeps its name, website and LinkedIn behind "Unlock company"
- * (COMPANY_PRICE, 2 credits) for a member until they know it (they added to it, held a seat
+ * (COMPANY_PRICE, 3 credits) for a member until they know it (they added to it, held a seat
  * there, or paid for anything there); see identityHidden() and knownCompanies(). The free facts
  * (industry, size, revenue, HQ region, which functions it hired and when, open roles' titles and
  * hours) show on every row. Its logo shows through GET /api/logo/<id> (logoDomain, lib/logo.ts),
@@ -68,6 +68,7 @@ import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
+import { CONTACT_PRICE, creditsSay } from "./priceWords";
 import { BACKUP_FILE, holdUploads, readMaybeGzip, snapshot } from "./backup";
 import { storageReportCached } from "./storage";
 import { emailEnabled, sendEmail, setMailBlock } from "./email";
@@ -81,7 +82,7 @@ import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type F
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
-  SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, NAME_HIDDEN, OPENS_RULE, type Entity,
+  SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
@@ -3667,13 +3668,18 @@ const planOpenAt = (s: State, memberId: string, at: string) => billingLive() && 
 function planSees(s: State, me: Member | null, node: Node | undefined, entity: Entity, key: string): boolean {
   if (!me || !node) return false;
   if (entity === "contact" && (PAID_DETAILS as readonly string[]).includes(key)) return false;
-  // The plan first: on Free (most cells of most tables) nothing more is asked.
   const acc = accessFor(s, me.id);
-  if (acc !== "open" && acc !== "trial") return false;
   if (entity === "engagement" && (key === "operator" || key === "role") && seatBundled(node, s) && peerPrivate(s, node)) return false;
   if (acc === "open") return true;
   const companyId = entity === "company" ? node.id : (node as EngNode | PersonNode).companyId;
-  if (trialOpened(s, me.id, companyId)) return true;
+  if (acc === "trial" && trialOpened(s, me.id, companyId)) return true;
+  // Free (owner decision, Dec 16, 2026): a company open to the member (unlocked for COMPANY_PRICE, the Crystal Ball company,
+  // a warm path, one they added to, held a seat at or paid for anything at) opens everything on it, as the trial does.
+  // The Free plan only (billing live): with billing off the free pilot keeps its prices, a fact at a time.
+  if (acc !== "trial" && !freeNow(s, me.id)) return false;
+  // An admin sees every company named (identityHidden), so on Free that test can't say which ones they opened: their
+  // "as a member" view keeps the fact-by-fact locks it had.
+  if (acc !== "trial" && isAdmin(me)) return false;
   const g = (node as GraphOf)[GRAPH_OF];
   const seed = g ? graphSeeds.get(g) : undefined;
   return !!g && !!seed && !identityHidden(g, s, memberIndex(seed, s), null as unknown as Tracks, me, companyId);
@@ -4355,6 +4361,16 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   const f = fieldDef(entity, key)!;
   const v = valueOf(node, s, f.key);
   if (!v) return { s: "empty" };
+  // No rates on Free (owner decision, Dec 16, 2026): what a seat paid and an open role's posted rate show on the trial, Pro
+  // and Ultra. A member's own rate (one they added, or on a seat they hold) shows to them on every plan.
+  // A rate the member paid for under the old rules stays theirs (owner: existing purchases are kept).
+  // Only where the rate would otherwise show (`free`: the company is open to them): at a locked company it is locked as any
+  // fact, the same record Nobody's shared part has (NOBODY), and the app's price says "Rates are on Pro" there.
+  if (free && entity === "engagement" && key === "rate" && me && me.id !== NOBODY.id && !isAdmin(me) && v.status === "live" && v.by !== me.id && !(s.unlocks[fkey(node!.id, "rate")] ?? []).includes(me.id) && freeNow(s, me.id)) {
+    const ix = idx ?? idxOfNode(s, node);
+    const holder = ix ? seatHolder(s, ix, node!.id, valueOf(node, s, "operator")) : null;
+    if (holder?.id !== me.id) return { s: "locked", ver: 0, pro: true };
+  }
   // An email from Merlin's starter set shows only where the rules still let it: the person in the United States, not in
   // California, not taken off with Remove my name (starterEmailShows). Otherwise there is nothing to see or to sell.
   // Any fact Merlin's starter set added on a person (the email, or a person it added: name, title, LinkedIn) says so.
@@ -7034,7 +7050,8 @@ async function fullView(
       const er = engRecs[n];
       const h = er.cells.hours;
       if (er.yours || h?.s !== "value" || !isOpenRole(e, s, tracks)) return;
-      if (!hidden && er.cells.posting?.s !== "locked" && er.cells.rate?.s !== "locked") return;
+      // A rate shut on Free ("Rates are on Pro", Cell.pro) is no purchase: the hours show with the posting.
+      if (!hidden && er.cells.posting?.s !== "locked" && (er.cells.rate?.s !== "locked" || er.cells.rate.pro)) return;
       er.cells.hours = { s: "locked", ver: h.ver, ...(h.from && h.from !== "website" ? { from: h.from } : {}) };
       facts.known--;
       facts.locked++;
@@ -8397,10 +8414,16 @@ const CLAIM_WAITING = "You said this seat is yours, and an admin is checking it.
 export const NAME_FIRST = "Unlock their name and title first.";
 /** Adding a person's details or title while their name is locked to the member. */
 export const NAME_FIRST_ADD = "Unlock their name and title first. Then you can add what you know about them.";
+/** A person's email or phone, on every plan: "1 credit". */
+const CONTACT_SAY = creditsSay(CONTACT_PRICE);
 /** Unlocking a person or a seat holder at a company that is still locked to the member. */
 export const COMPANY_FIRST = "Unlock the company first.";
+/** A person's email or phone at a company still locked to the member (owner decision, Dec 16, 2026): never part of a company unlock, and only after it. */
+export const CONTACT_COMPANY_FIRST = "Unlock this company first to get emails and phones.";
+/** Said after a company unlock on Free: what it opened, and what it never does. */
+export const COMPANY_OPENS_ALL = `Everything on it is open now. Emails and phones are ${CONTACT_SAY} each.`;
 /** Adding a fact by clicking into a locked company would open it for nothing (typing its name in Add still works). */
-export const COMPANY_LOCKED_ADD = `This company is locked. Unlock it for ${COMPANY_PRICE} credits, then add what you know.`;
+export const COMPANY_LOCKED_ADD = `This company is locked. Unlock it for ${COMPANY_PRICE_SAY}, then add what you know.`;
 /** Add with a name people try a form with, or copy from an example ("Acme", "Test", "Your client"): see isPlaceholderCompany. */
 export const PLACEHOLDER_REFUSED = "That reads like an example name, not a real company. Type the name the company goes by.";
 /** A person's title, email, phone or LinkedIn from a member who can't see who the person is (the same words as NAME_FIRST_ADD). */
@@ -9223,7 +9246,8 @@ export async function perform(
           /**
            * Free's one Crystal Ball company a UTC day, opened in full: the company, and every fact on
            * file there the member doesn't see yet (who held each seat and the role, people's names and
-           * titles and their LinkedIn, email and phone, rates, end months, postings), for 0 credits.
+           * titles and their LinkedIn, end months, postings), for 0 credits. Never a rate, an email or a
+           * phone (owner decision, Dec 16, 2026).
            * Theirs for good, like paid unlocks, and nothing already paid comes back. One ledger line
            * (the company's, why crystalFull) marks the day's; a company with nothing left to open doesn't use it.
            */
@@ -9236,18 +9260,22 @@ export async function perform(
               return !v || v.status !== "live" || v.by === me.id || (s.unlocks[fkey(node.id, field)] ?? []).includes(me.id) || freeFor(entity, node.id, field) || peerFree(s, me, node, entity, field, true);
             };
             const open: { entity: Entity; node: Node; field: string }[] = [];
-            for (const e of g.engagements.values()) if (e.companyId === co.id) for (const f of ENG_GATED) if (!sees("engagement", e, f)) open.push({ entity: "engagement", node: e, field: f });
-            for (const p of g.contacts.values()) if (p.companyId === co.id) for (const f of CONTACT_GATED) if (!sees("contact", p, f)) open.push({ entity: "contact", node: p, field: f });
-            if (!coLocked && !open.length) throw new ActionError(`You already see everything at ${co.name}, so your free ${FEATURE_NAME} company for today is still left.`);
+            // Never a rate on Free (owner decision, Dec 16, 2026): rates are on Pro.
+            for (const e of g.engagements.values()) if (e.companyId === co.id) for (const f of ENG_GATED) if (f !== "rate" && !sees("engagement", e, f)) open.push({ entity: "engagement", node: e, field: f });
+            // Never a person's email or phone (owner decision, Dec 16, 2026): those cost CONTACT_PRICE each once the company is open.
+            for (const p of g.contacts.values())
+              if (p.companyId === co.id) for (const f of CONTACT_GATED) if (!(PAID_DETAILS as readonly string[]).includes(f) && !sees("contact", p, f)) open.push({ entity: "contact", node: p, field: f });
+            // On Free an open company shows everything on it (planSees), so only a locked one has anything to open.
+            if (!coLocked) throw new ActionError(`You already see everything at ${co.name}, so your free ${FEATURE_NAME} company for today is still left.`);
             const idK = fkey(co.id, "identity");
             s.ledger.push({ memberId: me.id, delta: 0, reason: "unlock", ref: idK, at: now, why: "crystalFull" });
             const give = (k: string) => {
               if (!(s.unlocks[k] ?? []).includes(me.id)) s.unlocks[k] = [...(s.unlocks[k] ?? []), me.id];
             };
-            if (coLocked) give(idK);
-            for (const x of open) give(fkey(x.node.id, x.field));
+            // The company's unlock opens the rest with it (planSees): nothing is recorded fact by fact.
+            give(idK);
             return {
-              message: `Opened ${co.name} with everything on it, free: your ${FEATURE_NAME} company for today. Pro opens every company in your ${FEATURE_NAME}.`,
+              message: `Opened ${co.name} free: your ${FEATURE_NAME} company for today. Everything on it is open but rates, emails and phones, ${CONTACT_SAY} each. Pro opens every company in your ${FEATURE_NAME}.`,
               cells: [
                 ...open.map((x) => changed(x.entity, x.node, x.field)),
                 ...(coLocked ? [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", co, field)) : []),
@@ -9283,9 +9311,16 @@ export async function perform(
           }
           /** `pair`: an open role's posting and rate. `seat`: who held a seat, with their role (SEAT_BUNDLE). */
           const todo: { k: string; node: Node; entity: Entity; field: string; pair?: boolean; seat?: boolean }[] = [];
+          /**
+           * The Free plan while billing is live (owner decision, Dec 16, 2026): a company opens with everything on it but
+           * rates, emails and phones, and no rate is sold. With billing off the free pilot keeps its prices, a fact at a time.
+           */
+          const freePlan = freeNow(s, me.id, nowMs) && !isAdmin(me); // an admin keeps fact-by-fact prices (planSees)
           const hid = new Map<string, boolean>();
+          // On Free, locked in the member's tables (lockedFor), a company looked up by its name included: nothing there is sold
+          // on its own until the company opens (owner decision, Dec 16, 2026). Unlocking it opens everything on it but email and phone.
           const hiddenNow = (companyId: string) => {
-            if (!hid.has(companyId)) hid.set(companyId, hiddenFor(companyId));
+            if (!hid.has(companyId)) hid.set(companyId, freePlan ? lockedFor(companyId) : hiddenFor(companyId));
             return hid.get(companyId)!;
           };
           /**
@@ -9327,12 +9362,19 @@ export async function perform(
             const companyId = companyOf(entity, node.id);
             const eng = entity === "engagement" ? g.engagements.get(node.id) : undefined;
             const buysCompany = !!eng && BUNDLE_FIELDS.includes(field) && isOpenRole(eng, s, tracks());
-            if (!buysCompany && hiddenNow(companyId) && !todo.some((t) => t.k === fkey(companyId, "identity"))) return COMPANY_FIRST;
-            if (entity === "contact" && PERSON_DETAILS.includes(field) && !persons.has(node.id) && !knowsPerson(node)) return NAME_FIRST;
+            const buying = todo.some((t) => t.k === fkey(companyId, "identity"));
+            if (!buysCompany && hiddenNow(companyId) && !buying) return entity === "contact" && (PAID_DETAILS as readonly string[]).includes(field) ? CONTACT_COMPANY_FIRST : COMPANY_FIRST;
+            // On Free a company this request opens opens its people's names with it (planSees).
+            if (entity === "contact" && PERSON_DETAILS.includes(field) && !persons.has(node.id) && !(buying && freePlan) && !knowsPerson(node)) return NAME_FIRST;
             return null;
           };
           const waiting: { it: (typeof items)[number]; node: Node }[] = [];
           const take = (it: (typeof items)[number], node: Node, last: boolean) => {
+            // No rates on Free (owner decision, Dec 16, 2026): never sold. Asked for alone, the answer says so; in a bigger request it is left out.
+            if (it.entity === "engagement" && it.field === "rate" && freePlan && !isAdmin(me) && valueOf(node, s, "rate")?.by !== me.id && !ownSeat(node.id)) {
+              if (a.type === "unlock") throw new ActionError(RATES_PRO_SAY);
+              return;
+            }
             // A seat holder's record from their own website: its name and title are who held the seat and its role, one purchase on the seat.
             const ownRec = it.entity === "contact" ? (node as PersonNode).own : undefined;
             if (ownRec && PERSON_BUNDLE.includes(it.field)) {
@@ -9437,6 +9479,24 @@ export async function perform(
             todo.splice(0, todo.length, ...todo.filter(keep));
             free.splice(0, free.length, ...free.filter((x) => !trialCos.has(companyOf("engagement", x.node.id))));
           }
+          /*
+           * Free (owner decision, Dec 16, 2026): a company this request unlocks opens everything on it (planSees), so
+           * nothing else asked for there is charged, but a person's email and phone (CONTACT_PRICE each) and who held a
+           * seat for a fractional who keeps out of the directory (peerPrivate, as on Pro).
+           */
+          const freeCos = new Set<string>();
+          if (acc === "credits" && freePlan) {
+            for (const t of todo) if (t.field === "identity") freeCos.add(t.node.id);
+            if (freeCos.size) {
+              const keep = (t: { entity: Entity; node: Node; field: string; seat?: boolean }) =>
+                t.field === "identity" ||
+                !freeCos.has(companyOf(t.entity, t.node.id)) ||
+                (t.entity === "contact" && (PAID_DETAILS as readonly string[]).includes(t.field)) ||
+                (!!t.seat && peerPrivate(s, t.node));
+              todo.splice(0, todo.length, ...todo.filter(keep));
+              free.splice(0, free.length, ...free.filter((x) => !freeCos.has(companyOf("engagement", x.node.id))));
+            }
+          }
           if (!todo.length && !free.length) {
             if (a.type === "unlock") throw new ActionError(acc === "open" ? "Nothing here is locked on your plan, so no credit was spent." : "Nothing here is locked, so no credit was spent.");
             return { message: "You can already see all of these, so no credits were spent." };
@@ -9496,6 +9556,10 @@ export async function perform(
             const cur = valueOf(node, s, field);
             if (!cur || cur.status !== "live") return false;
             if (trialCos.has(companyOf("engagement", node.id))) return true;
+            // No rates on Free: a posted rate never comes with a purchase (it shows "Rates are on Pro").
+            if (field === "rate" && freePlan && !isAdmin(me)) return false;
+            // On Free the company's unlock opens the rest with it (planSees): nothing is recorded fact by fact.
+            if (freePlan) return true;
             if (cur.by !== me.id && !(s.unlocks[k] ?? []).includes(me.id)) s.unlocks[k] = [...(s.unlocks[k] ?? []), me.id];
             return true;
           };
@@ -9543,7 +9607,7 @@ export async function perform(
               const c = [...opened].filter((k) => k.endsWith(`.${field}`)).length;
               return c === 1 ? [`the ${one}`] : c ? [`${c} ${many}`] : [];
             };
-            const parts = [...(companies.length ? [companies.length === 1 ? companyName(companies[0]) : `${companies.length} companies`] : []), ...n("role", "role", "roles"), ...n("posting", "posting", "postings"), ...n("rate", "posted rate", "posted rates")];
+            const parts = [...(companies.length ? [companies.length === 1 ? companyName(companies[0]) : `${companies.length} companies`] : []), ...n("role", "role", "roles"), ...n("posting", "posting", "postings"), ...(freePlan ? [] : n("rate", "posted rate", "posted rates"))];
             const bought = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0] ?? `${todo.length} facts`;
             message = `Unlocked ${bought}${others ? `, plus ${others} more fact${others > 1 ? "s" : ""},` : ""}${price}.${noCharge}`;
           } else if (todo.length === 1 && companies.length) message = `Unlocked ${companyName(todo[0])}${price}.`;
@@ -9558,6 +9622,8 @@ export async function perform(
             message = only ? `Opened ${named}. ${line}` : `${message} ${named === "the company" ? "The company" : named} opened. ${line}`;
           }
           if (ballOpened) message += ` ${ballOpened === 1 ? "The company" : `${ballOpened} companies`} opened free from your ${FEATURE_NAME}.`;
+          // Free: what the company unlock opened, and what it never does.
+          if (freeCos.size) message += ` ${COMPANY_OPENS_ALL}${freePlan ? ` ${RATES_PRO}.` : ""}`;
           return {
             message,
             cells: [
@@ -9572,8 +9638,8 @@ export async function perform(
                 .filter(Boolean)
                 .flatMap((e) => ["operator", "role"].map((field) => changed("engagement", e, field))),
               ...companies.flatMap((t) => [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", t.node, field))),
-              // The trial opened these in full: every gated fact there shows now (but email and phone).
-              ...[...trialCos].flatMap((co) => [
+              // The trial opened these in full, and so does a company unlocked on Free: every gated fact there shows now (but email and phone).
+              ...[...trialCos, ...freeCos].flatMap((co) => [
                 ...[...g.engagements.values()].filter((e) => e.companyId === co).flatMap((e) => ENG_GATED.filter((f) => valueOf(e, s, f)?.status === "live").map((f) => changed("engagement", e, f))),
                 ...[...g.contacts.values()].filter((p) => p.companyId === co).flatMap((p) => CONTACT_GATED.filter((f) => valueOf(p, s, f)?.status === "live").map((f) => changed("contact", p, f))),
               ]),
@@ -13004,10 +13070,9 @@ function alertViewsOf<T>(s: State, memberId: string, list: T[], nowMs = Date.now
 }
 /** Said when Free's one saved view is taken. The app opens the plans instead of sending it; this is the server's word. */
 export const SAVED_VIEW_FREE = "On Free you keep 1 saved view. Pro watches as many markets as you want, with alerts as soon as roles open.";
-/** The benchmarks on Free: the median by function, no middle half and no client-size rows. */
+/** Free while billing is live (owner decision, Dec 16, 2026): no rate at all, not even the medians. The page says RATES_PRO. */
 function freeBenchmarks(b: Benchmarks): Benchmarks {
-  const median = ({ p25: _p25, p75: _p75, ...rest }: RateStat): RateStat => rest;
-  return { ...b, limited: true, rows: b.rows.filter((r) => r.revenue === "All").map((r) => ({ ...r, monthly: median(r.monthly), hourly: median(r.hourly) })) };
+  return { ...b, limited: true, proOnly: true, rows: [] };
 }
 /** The member's own rate for the annual line: their newest rate shared for the benchmarks, else one they put on a record. */
 function ownRate(s: State, memberId: string): { kind: "monthly" | "hourly"; amount: number } | null {
@@ -15469,7 +15534,7 @@ function leadsOf(s: State, companyId: string, hidden: boolean, viewer?: string, 
 const FT_LEADER_REF = "ftLeader:";
 /**
  * Credits back for a members' report, the rule kept simple so it can't be farmed: the member
- * unlocked the company (2 credits) in the LEADER_BACK_DAYS before saying it, the company was on
+ * unlocked the company (COMPANY_PRICE) in the LEADER_BACK_DAYS before saying it, the company was on
  * their Crystal Ball in those days, and the company's own website later shows a full-time leader
  * in that function (the reader, not another member, confirms it). Then LEADER_BACK once, ever,
  * per member and company. Never at the time of the report, and never for a report nobody checks.

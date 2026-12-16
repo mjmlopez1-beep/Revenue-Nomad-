@@ -74,9 +74,9 @@ console.log("\n2. One plan-aware price");
     check(`trial: a ${what} at an open company is free`, p.free && !/credit/i.test(p.tag), p);
   }
   check("contact (email or phone) is 1 credit on every plan", [pro, trialOpen, free].every((m) => planPrice(m, "contact").credits === 1));
-  check("Free: a fact at an open company is 1 credit", planPrice(free, "fact").credits === 1 && planPrice(free, "fact").tag === "1 credit");
-  check("Free: a company is 2 credits", planPrice(free, "company").credits === 2);
-  check("Free: a fact at a closed company names the company first", /Open the company first \(2 credits\)/.test(planPrice(free, "fact", { companyOpen: false }).tag));
+  check("Free: a fact at an open company came with it, 0 credits", planPrice(free, "fact").credits === 0 && planPrice(free, "fact").tag === "Open with the company");
+  check("Free: a company is 3 credits", planPrice(free, "company").credits === 3);
+  check("Free: a fact at a closed company names the company first", /Opens with the company \(3 credits\)/.test(planPrice(free, "fact", { companyOpen: false }).tag));
   check("People, Rates and Credits read the plan-aware price", /planPrice\(/.test(src("app/post/people/People.tsx")) && /planPrice\(/.test(src("app/post/rates/RatesPage.tsx")) && /planPrice\(/.test(src("app/post/credits/CreditsUsage.tsx")));
   check("the twelve price sentences P1 to P12 are one set", Object.keys(PRICE_SAY).length === 12);
 }

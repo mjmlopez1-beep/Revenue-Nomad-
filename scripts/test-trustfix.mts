@@ -154,10 +154,10 @@ const TL = await import("../app/post/workbench/tools.ts");
   check("5. the header pill: one label, the word credits next to the number", D.creditsLabel(12) === "12 credits" && D.creditsLabel(1) === "1 credit" && D.creditsLabel(-3) === "0 credits");
   check("5. at the action: the price and the balance it spends from", D.rowPriceWords({ credits: 24 }) === "1 credit a row · 24 left" && D.rowPriceWords({ credits: 24 }, 2) === "2 credits a row · 24 left");
   const trial = { credits: 12, proOpens: { left: 39, of: 40 } };
-  check("5. opening a company in the trial: free, and the day's allowance it uses", D.companyPriceWords(trial).cost === "Free in your trial · 39 left today" && D.unlockFreeWords(trial) === "Open company · free in your trial · 39 left today" && D.companyPriceWords({ credits: 24 }).cost === "2 credits a row · 24 left");
+  check("5. opening a company in the trial: free, and the day's allowance it uses", D.companyPriceWords(trial).cost === "Free in your trial · 39 left today" && D.unlockFreeWords(trial) === "Open company · free in your trial · 39 left today" && D.companyPriceWords({ credits: 24 }).cost === "3 credits a row · 24 left");
   const ctx = { me: { credits: 24, proOpens: undefined, plan: null }, network: false, close: true };
   const items = TL.toolItems("companies", ctx as never);
-  check("5. the Tools list never says \"1 / row\": each paid item says its price and the balance", !JSON.stringify(items).includes("/ row") && items.find((x) => x.id === "en-email")?.cost === "1 credit a row · 24 left" && items.find((x) => x.id === "en-company")?.cost === "2 credits a row · 24 left");
+  check("5. the Tools list never says \"1 / row\": each paid item says its price and the balance", !JSON.stringify(items).includes("/ row") && items.find((x) => x.id === "en-email")?.cost === "1 credit a row · 24 left" && items.find((x) => x.id === "en-company")?.cost === "3 credits a row · 24 left");
   const tb = src("app/post/TopBar.tsx");
   check("5. the pill draws the balance alone: no companies left today, no unlocks line beside it", /<span className="num tp-credits-n">\{Math\.max\(0, me\.credits\)\}<\/span>/.test(tb) && !/left today · <span className="num">/.test(tb) && !/tp-credits-cap"/.test(tb) && /data-label=\{creditsLabel\(me\.credits\)\}/.test(tb));
   const sh = src("app/post/ui3/shell.css");
@@ -214,13 +214,13 @@ async function ledgerChecks() {
     const after = D.companyPriceWords(t1.me).cost;
     check("5. ledger: \"Free in your trial · N left today\" spends 0 and leaves N - 1", before === `Free in your trial · ${me0.proOpens.left} left today` && t1.me.credits === me0.credits && ledgerSum(t1) === ledgerSum(t0) && t1.me.proOpens.left === me0.proOpens.left - 1 && after === `Free in your trial · ${me0.proOpens.left - 1} left today`, { before, after, r: r?.error ?? null, credits: [me0.credits, t1.me.credits] });
   }
-  // Free: "2 credits a row · N left" opens a company for 2, and the ledger and the balance both say N - 2.
+  // Free: "3 credits a row · N left" opens a company for 3, and the ledger and the balance both say N - 3.
   const f0 = await view(FREE);
   const fLocked = (f0.companies ?? []).find((c: any) => c.hidden && (c.people ?? []).some((p: any) => p.cells?.name?.s === "locked")) ?? (f0.companies ?? []).find((c: any) => c.hidden);
   const fBefore = D.companyPriceWords(f0.me).cost;
   const fr = await act(FREE, { type: "unlock", entity: "company", id: fLocked.id, field: "identity" });
   const f1 = await view(FREE);
-  check("5. ledger: \"2 credits a row · N left\" costs 2, and the ledger and the label agree after", fBefore === `2 credits a row · ${f0.me.credits} left` && f1.me.credits === f0.me.credits - 2 && ledgerSum(f1) - ledgerSum(f0) === -2 && D.companyPriceWords(f1.me).cost === `2 credits a row · ${f0.me.credits - 2} left`, { fBefore, r: fr?.error ?? null, credits: [f0.me.credits, f1.me.credits], ledger: [ledgerSum(f0), ledgerSum(f1)] });
+  check("5. ledger: \"3 credits a row · N left\" costs 3, and the ledger and the label agree after", fBefore === `3 credits a row · ${f0.me.credits} left` && f1.me.credits === f0.me.credits - 3 && ledgerSum(f1) - ledgerSum(f0) === -3 && D.companyPriceWords(f1.me).cost === `3 credits a row · ${f0.me.credits - 3} left`, { fBefore, r: fr?.error ?? null, credits: [f0.me.credits, f1.me.credits], ledger: [ledgerSum(f0), ledgerSum(f1)] });
   // "1 credit a row": a person's name and title at an open company, one purchase, 1 credit.
   const open = (f1.companies ?? []).find((c: any) => c.id === fLocked.id);
   const person = (open?.people ?? []).find((p: any) => p.cells?.name?.s === "locked");

@@ -7,7 +7,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Cell, PersonRec } from "@/lib/tableTypes";
 import { RELATIONSHIPS, cleanValue, fieldDef, PERSON_BUNDLE, PERSON_DETAILS } from "@/lib/tableFields";
-import { AFTER_COMPANY, AFTER_NAME, PERSON_NO_ADD, personBothLocked, personUnseen } from "../../model";
+import { AFTER_COMPANY, AFTER_NAME, CONTACT_AFTER_COMPANY, cellKey, CONTACT_FIRST_LINE, PERSON_NO_ADD, isContactDetail, personBothLocked, personUnseen } from "../../model";
+import { planPrice } from "../../price";
+import { UNLOCK_COMPANY } from "./env";
 import { useUi } from "../../ui";
 import { LEADERS_SOURCE, LEADERS_SOURCE_SAY, checkedWords } from "@/lib/leaders/types";
 import { OWNSITE_SAY, OWNSITE_SOURCE } from "@/lib/ownsites/types";
@@ -34,7 +36,8 @@ export const personRender: Record<string, (v: string) => ReactNode> = {
 export function PersonCard({ p, inSeat, anchor = true }: { p: PersonRec; inSeat?: boolean; anchor?: boolean }) {
   const env = useEnv();
   const unseen = personUnseen(p.cells);
-  const waits = (f: string) => (p.cells[f]?.s !== "locked" ? null : env.hidden ? AFTER_COMPANY : unseen && PERSON_DETAILS.includes(f) ? AFTER_NAME : null);
+  const waits = (f: string) =>
+    p.cells[f]?.s !== "locked" ? null : env.hidden ? (isContactDetail(f) ? CONTACT_AFTER_COMPANY : AFTER_COMPANY) : unseen && PERSON_DETAILS.includes(f) ? AFTER_NAME : null;
   return (
     <div className={`tp-person${inSeat ? "" : " tp-person-box"}`} id={anchor ? `tp-d-${p.id}` : undefined}>
       <FieldList
@@ -50,6 +53,7 @@ export function PersonCard({ p, inSeat, anchor = true }: { p: PersonRec; inSeat?
         // Enrich with Clay (RN_CLAY): only for a person whose name the member sees, at a company they can see.
         clay={p.cells.name?.s === "value" && !env.hidden ? { kind: "p", id: p.id, who: p.cells.name.v.split(/\s+/)[0] } : undefined}
       />
+      {env.hidden && env.companyId && (p.cells.email?.s === "locked" || p.cells.phone?.s === "locked") && <ContactFirst companyId={env.companyId} />}
       <FindEmail p={p} unseen={unseen} />
       {p.source === LEADERS_SOURCE && <SiteSource p={p} />}
       {p.source === OWNSITE_SOURCE && <p className="tp-dsec-note tp-person-src">Email: {OWNSITE_SAY}, the address they publish on their own firm&apos;s website.</p>}
@@ -57,6 +61,31 @@ export function PersonCard({ p, inSeat, anchor = true }: { p: PersonRec; inSeat?
         <p className="tp-dsec-note tp-person-src">Email: {STARTER_SAY}, a verified work address from Merlin&apos;s starter set.</p>
       )}
     </div>
+  );
+}
+
+/**
+ * An email or phone on file at a company still locked to the member (owner decision, Dec 16, 2026): they are never part
+ * of the company unlock and open only after it, so the limit is said right here, with the company's own unlock first.
+ */
+function ContactFirst({ companyId }: { companyId: string }) {
+  const ui = useUi();
+  const price = planPrice(ui.me, "company");
+  const busy = ui.busy.has(cellKey(companyId, "identity"));
+  const label = price.free ? `Open company · ${price.tag.toLowerCase()}` : price.capped ? price.tag : UNLOCK_COMPANY;
+  return (
+    <p className="tp-dsec-note tp-person-src" data-contact-first>
+      <span>{CONTACT_FIRST_LINE}</span>{" "}
+      <button
+        type="button"
+        className="btn btn-sm"
+        disabled={busy || price.capped}
+        aria-busy={busy}
+        onClick={() => void ui.unlock({ entity: "company", id: companyId, field: "identity" })}
+      >
+        {busy ? "Unlocking" : label}
+      </button>
+    </p>
   );
 }
 

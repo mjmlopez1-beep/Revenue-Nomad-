@@ -1,7 +1,7 @@
 "use client";
 /**
  * The locked moment (Free only): a locked company that fits the member's ideal client offers two
- * choices side by side, "Open for 2 credits" (the existing unlock, with its own confirm and undo)
+ * choices side by side, "Open for 3 credits" (the existing unlock, with its own confirm and undo)
  * and "Open every company with Pro" (the plans). Short of the credits it is the same pair, never a
  * dead end: the spend opens the ways to get them. One line of copy says why Pro.
  *

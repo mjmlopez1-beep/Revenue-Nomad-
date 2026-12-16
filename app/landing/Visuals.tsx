@@ -51,7 +51,7 @@ function Unlock({ onJoin, what, cost = 1, say }: { onJoin?: () => void; what?: s
  * is locked, and asking for an open role's posting there buys the company with it, COMPANY_PRICE
  * credits. Only at a company the member can already see is a new posting 1 credit.
  */
-export const POSTING_PRICE_LINE = `On Free, ${COMPANY_PRICE} credits open a company with its job postings. Once you already see the company, a new job posting there is 1 credit. Your first company each day is free.`;
+export const POSTING_PRICE_LINE = `On Free, ${COMPANY_PRICE} credits open a company with everything on it, job postings included. Rates are on Pro. Your first company each day is free.`;
 function PostingUnlock({ onJoin }: { onJoin?: () => void }) {
   return <Unlock onJoin={onJoin} cost={COMPANY_PRICE} say={`Join free. ${POSTING_PRICE_LINE}`} />;
 }

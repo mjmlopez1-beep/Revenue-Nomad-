@@ -71,17 +71,17 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What does an open role cost?",
-      `Its title is free, and so are the company's industry, size, revenue and region. On Free the company's name is locked until you unlock it: ${COMPANY_SAY} show the company and the job posting of each open role there, with the posted rate and hours when the posting gave them. The people there open after the company, and so do who held its seats, free. ${CREDIT_RULES.warm} ${paid} every company opens with no credit, and your trial opens up to ${TRIAL_OPENS_DAILY} a day. The preview on the homepage names a few hiring companies as a sample.`,
+      `Its title is free, and so are the company's industry, size, revenue and region. On Free the company's name is locked until you unlock it: ${COMPANY_SAY} open the company with everything on it but emails and phones: the job posting of each open role there with its hours, its people and who held its seats. On Free, rates are on Pro. ${CREDIT_RULES.warm} ${paid} every company opens with no credit, and your trial opens up to ${TRIAL_OPENS_DAILY} a day. The preview on the homepage names a few hiring companies as a sample.`,
     ],
     [
       "What does a seat cost to see?",
-      `Its function, type of work, status, start month, why they hired and hours a week are free. So is its end month while the seat is still going. Who held it and the role they held are free once you can see the company. A dated end month on a seat that ended, how it was sourced and the rate are 1 credit each. ${
-        scanRoleFree ? "On a seat with nobody named yet, the role is free." : "On a seat with nobody named yet, the role is 1 credit on its own."
+      `Its function, type of work, status, start month, why they hired and hours a week are free. So is its end month while the seat is still going. Who held it and the role they held are free once you can see the company. A dated end month on a seat that ended and how it was sourced open with the company too. What a seat paid shows on the trial and Pro. On Free, rates are on Pro.${
+        scanRoleFree ? " On a seat with nobody named yet, the role is free." : ""
       }`,
     ],
     [
       "What does a hiring contact cost?",
-      "A person's name and title are one unlock. One credit shows both. Their profile link, email and phone open after that, 1 credit each, where one is on file. Emails and phone numbers come from fellow fractionals and Merlin's starter set. How they relate to the seat, like Decision maker, is free.",
+      "A person's name, title and profile link open with the company. Their email and phone are 1 credit each, where one is on file, once the company is open. Emails and phone numbers come from fellow fractionals and Merlin's starter set. How they relate to the seat, like Decision maker, is free.",
     ],
     [
       "How do alerts work?",
@@ -138,7 +138,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What happens to a rate I share?",
-      `A rate you add to a seat sits behind a lock, and a member spends 1 credit to see it. It also counts in the rate benchmarks. Or you can share a rate for the benchmarks only. Then it counts in the medians and is never shown with your name or the seat. A benchmark shows a number only once ${RATE_FLOOR} people have a rate in it. Some benchmarks also include rates from the Revenue Nomad Rate Index, a survey of fractionals; those need ${RATE_INDEX_FLOOR} people. It never says who they are.`,
+      `A rate you add to a seat shows to members on the trial and Pro, never on Free. It also counts in the rate benchmarks. Or you can share a rate for the benchmarks only. Then it counts in the medians and is never shown with your name or the seat. A benchmark shows a number only once ${RATE_FLOOR} people have a rate in it. Some benchmarks also include rates from the Revenue Nomad Rate Index, a survey of fractionals; those need ${RATE_INDEX_FLOOR} people. It never says who they are.`,
     ],
     [
       "Do I earn for confirming a fact?",

@@ -15,7 +15,7 @@
  *    then Invite to connect: a note drafted in the member's saved voice, Copy and Mark as sent.
  *    Merlin sends no email.
  *  - A record's seats are drawn from the member's own table, so a locked company there shows only
- *    its free facts and "Unlock company · 2 credits".
+ *    its free facts and "Unlock company · 3 credits".
  * The art: one header prop, never by a data row. Never violet.
  */
 import { ConnectInvite, ConnectedPill } from "./ConnectInvite";

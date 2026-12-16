@@ -12,15 +12,17 @@ const STARTER = 25;
 
 /* ---------- the credit rules: the one place their numbers become words ---------- */
 
-/** A locked fact on Free, and a person's email or phone on every plan: 1 credit each (lib/table.ts charges 1 a fact). */
-export const FACT_PRICE = 1;
+/**
+ * A person's email or phone, on every plan: 1 credit each, and only once their company is open to the member
+ * (owner decision, Dec 16, 2026). Never part of a company unlock.
+ */
 export const CONTACT_PRICE = 1;
 /** "1 credit", "2 credits". */
 export const creditsSay = (k: number) => `${k.toLocaleString("en-US")} ${k === 1 ? "credit" : "credits"}`;
-/** What opening a company costs on Free: "2 credits". */
+/** What opening a company costs on Free: "3 credits". It opens everything on the company but email and phone. */
 export const COMPANY_SAY = creditsSay(COMPANY_PRICE);
-/** A locked fact: "1 credit". */
-export const FACT_SAY = creditsSay(FACT_PRICE);
+/** An email or a phone number: "1 credit". */
+export const CONTACT_SAY = creditsSay(CONTACT_PRICE);
 /** The details that cost a credit on every plan, in words: "email and phone". */
 export const PAID_DETAILS_SAY = PAID_DETAILS.join(" and ");
 /**
@@ -42,11 +44,10 @@ export const FIND_SAY = `free, up to ${REVEAL_DAILY_FREE} new companies ${EARN_W
 export const CREDIT_RULES = {
   pro: `Pro and Ultra open everything. Only a person's ${PAID_DETAILS_SAY} cost ${creditsSay(CONTACT_PRICE)} each.`,
   trial: `The trial is the same for ${TRIAL_OPENS_SAY}, each opened in full for 0 credits. Past that, more open tomorrow and nothing is spent.`,
-  freeCompany: `On Free, opening a company costs ${COMPANY_SAY}.`,
+  freeCompany: `On Free, opening a company costs ${COMPANY_SAY}, with everything on it but rates, emails and phones.`,
   /** A warm path opens the company (lib/paths/opens.ts). No source is named: the landing page reads this too. */
   warm: "A company where you know someone opens with no credit: a person in your own connections who is on Merlin's record there, or a fractional you are connected with on Merlin who worked there.",
-  freeFact: `On Free, a locked fact costs ${FACT_SAY}.`,
-  contact: `An email or phone number costs ${creditsSay(CONTACT_PRICE)} on every plan, where one is on file.`,
+  contact: `An email or phone number costs ${CONTACT_SAY} on every plan, where one is on file, once the company is open.`,
   earn: `Adding a missing fact, or confirming one another member added, earns 1 credit, ${EARN_CAP_SAY}.`,
   find: `Looking a company up by its full name or website is ${FIND_SAY}.`,
 } as const;
@@ -55,8 +56,8 @@ export const CREDIT_RULES = {
 export const PRICE_SAY = {
   /** P1 Free company. */
   freeCompany: `${CREDIT_RULES.freeCompany} One Crystal Ball company a day opens free.`,
-  /** P2 Fact. */
-  fact: `A locked fact at an open company costs ${FACT_SAY}.`,
+  /** P2 Contact first. Emails and phones open only after their company. */
+  contactFirst: "Unlock this company first to get emails and phones.",
   /** P3 Contact. */
   contact: CREDIT_RULES.contact,
   /** P4 Trial. */
@@ -75,7 +76,7 @@ export const PRICE_SAY = {
   undo: "You can undo this for 10 seconds.",
   /** P11 Confirm (Free). */
   confirm: (company: string, left: number) =>
-    `Open ${company} for ${COMPANY_PRICE} credits? You'll see its name, website, job posting and who held the seat. ${left} ${left === 1 ? "credit" : "credits"} left after.`,
+    `Open ${company} for ${COMPANY_SAY}? You'll see everything on it but rates, emails and phones. ${left} ${left === 1 ? "credit" : "credits"} left after.`,
   /** P12 Cap reached (trial). */
   capped: TRIAL_OPENS_USED,
 } as const;
@@ -92,7 +93,7 @@ export const CAPPED_SHORT = "More open tomorrow";
 export const cappedCount = (of: number = TRIAL_OPENS_DAILY) => `Today's ${of} free opens are used. More open tomorrow.`;
 
 /**
- * The trial beside Free's prices (tester report 2026-12-12): a page that prices a company at 2 credits also says the trial
- * opens them free, and that the 2 credits apply on Free after it.
+ * The trial beside Free's prices (tester report 2026-12-12): a page that prices a company at 3 credits also says the trial
+ * opens them free, and that the 3 credits apply on Free after it.
  */
 export const TRIAL_THEN_FREE = `In your ${TRIAL_DAYS}-day trial a company opens free, up to ${TRIAL_OPENS_DAILY} a day. The credit prices here are Free's, after the trial.`;

@@ -118,7 +118,7 @@ export async function prepMeeting(ctx: T.Ctx, a: { company?: string }): Promise<
     ...(i.c.hidden
       ? {
           locked: true,
-          locked_note: `This company is locked for the member. Describe it by its free facts (${factsLine(i) || "few on file yet"}) and its id; never guess its name. Opening it is unlock with entity company, field identity (${COMPANY_PRICE_SAY}, or free where the member's plan says so): ask the member first.`,
+          locked_note: `This company is locked for the member. Describe it by its free facts (${factsLine(i) || "few on file yet"}) and its id; never guess its name. Opening it is unlock with entity company, field identity (${COMPANY_PRICE_SAY}, or free where the member's plan says so), which opens everything on it but rates, emails and phones: ask the member first.`,
         }
       : {}),
     facts: Object.fromEntries(["industry", "employees", "revenue", "hq", "website", "linkedin", "about", "sells_to", "business_model", "sales_motion", "deal_size", "sales_cycle", "ownership"].filter((k) => co[k] !== undefined).map((k) => [k, co[k]])),
@@ -312,7 +312,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       e?.s === "locked"
         ? nameCell?.s === "value"
           ? "Their email is on file but locked: unlock with entity person, field email (1 credit). Ask the member first, then draft again for the Gmail link."
-          : "Their name and email are locked: unlock their name and title first (1 credit for both), then their email (1 credit). Ask the member first."
+          : "Their name and email are locked: unlock their name and title first, then their email (1 credit). Ask the member first."
         : "No email on file for them. The member can find it with Clay in the Merlin app (Find their email), or add it if they know it.";
   } else {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);

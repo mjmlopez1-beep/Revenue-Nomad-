@@ -605,7 +605,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
       me.crystal === "all"
         ? `Free from your Crystal Ball. Its name, website and open roles open with it.`
         : me.crystal === "one"
-          ? `Your one free Crystal Ball company today. It opens with everything on it.`
+          ? `Your one free Crystal Ball company today. It opens with all but rates, emails and phones.`
           : me.crystal === "used"
             ? `Your free Crystal Ball company for today is used.`
             : `Open it to see its name, its website and who to reach.`;

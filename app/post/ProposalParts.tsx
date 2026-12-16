@@ -99,7 +99,7 @@ export function RatePanel({ advice, fn }: { advice: ReturnType<typeof adviceFrom
             </p>
           )}
           {advice.hoursAtYourRate !== null && <p className="pp-muted">At your hourly rate, this fee covers about {advice.hoursAtYourRate} hours a month.</p>}
-          {s.limited && <p className="pp-muted">Free shows the median for every size. Pro adds the range by client size.</p>}
+          {s.limited && <p className="pp-muted">Pro adds the range by client size.</p>}
         </>
       ) : (
         <p className="pp-muted">{fn ? "No figure for your function yet." : "Set your function in Settings to see what fractionals in it were paid."}</p>

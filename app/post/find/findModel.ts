@@ -9,7 +9,7 @@
  * table, and shown only once the member has such a seat.
  */
 import type { FractionalRec, Me } from "@/lib/tableTypes";
-import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
+import { COMPANY_PRICE, RATES_PRO, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
 import { bandWords } from "@/lib/ask";
 import {
   EMPTY_FILTERS, ENDED_WINDOWS, FIT_STEPS, LIST_OPTIONS, SIGNAL_LABEL, TOGGLE_LABEL, absolutePlace, applyFilters, criteriaOf, endedLabel, endedTest, fitsIcp, icpEmpty, icpMatch, withIcpSpelled,
@@ -162,7 +162,7 @@ export function filterGroups(f: Filters, fc: Facets, me: Me, sets: Sets): Filter
         },
         { name: "Seat or open role in", hint: "Any seat in the function: hired, open or mentioned.", values: topValues("fn", f, fc, 9, (LIST_OPTIONS.fn as string[]).filter((x) => x !== "Other")) },
         { name: "Repeat hirer", hint: "2 or more fractional hires on file, or hires in 2 or more functions. Open roles do not count.", values: [signalValue("repeatHirer", f, fc)] },
-        { name: "A seat ended", hint: "By the end month where you can see it, else by when Merlin recorded it ended. An ended seat's end date is 1 credit.", values: ENDED_WINDOWS.map((w) => endedValue(w, f, fc)) },
+        { name: "A seat ended", hint: "By the end month where you can see it, else by when Merlin recorded it ended. An ended seat's end date opens with the company.", values: ENDED_WINDOWS.map((w) => endedValue(w, f, fc)) },
         { name: "No fractional in your function yet", hint: `Hired fractionals in other functions and none in ${myFn ?? "yours"}. Often the next hire.`, values: [toggleValue("notMine", f, fc, notMineLabel(me.function ?? null))] },
       ],
     },
@@ -173,7 +173,7 @@ export function filterGroups(f: Filters, fc: Facets, me: Me, sets: Sets): Filter
         { name: "Why they hired", values: topValues("reason", f, fc, 9, LIST_OPTIONS.reason) },
         { name: "Pricing model", values: topValues("pricing", f, fc, 9, LIST_OPTIONS.pricing) },
         { name: "Status on file", values: [toggleValue("statusKnown", f, fc)] },
-        { name: "Rate on file", hint: "Shows which seats have a rate on file, never the rate. Seeing a rate is 1 credit.", values: [toggleValue("rateKnown", f, fc)] },
+        { name: "Rate on file", hint: "Shows which seats have a rate on file, never the rate. On Free, rates are on Pro.", values: [toggleValue("rateKnown", f, fc)] },
         { name: "Source", values: topValues("source", f, fc, 9, LIST_OPTIONS.source) },
       ],
     },
@@ -418,7 +418,7 @@ export interface PreviewRow {
   sig: string | null;
 }
 
-/** What opening a locked company costs this member now: free in the trial (past today's companies, it opens tomorrow), else 2 credits. Pro and Close: nothing is locked. */
+/** What opening a locked company costs this member now: free in the trial (past today's companies, it opens tomorrow), else 3 credits. Pro and Close: nothing is locked. */
 export const openWord = (me: Me) => (me.proOpens ? (me.proOpens.left > 0 ? "Free" : "Tomorrow") : `${COMPANY_PRICE} credits`);
 
 export function previewRow(kind: FindKind, r: Row, me: Me, like?: { why: string; like: string | null } | null): PreviewRow {
@@ -469,7 +469,7 @@ export function previewRow(kind: FindKind, r: Row, me: Me, like?: { why: string;
     const hours = shown(e.cells.hours);
     const when = status === "Ended" ? (end ? `Ended ${monthWords(end)}` : "Ended") : shown(e.cells.start) ? `Since ${yearOf(shown(e.cells.start))}` : status ?? "";
     const holder = r.i.c.hidden ? "Opens with the company" : e.yours ? "You" : shown(e.cells.operator) ?? (e.cells.operator?.s === "locked" ? "1 credit" : "Nobody named yet");
-    const rate = e.yours ? "Yours" : e.cells.rate?.s === "locked" ? "1 credit" : shown(e.cells.rate) ? "Shared by a member" : "No rate shared";
+    const rate = e.yours ? "Yours" : e.cells.rate?.s === "locked" ? (e.cells.rate.pro ? RATES_PRO : "1 credit") : shown(e.cells.rate) ? "Shared by a member" : "No rate shared";
     return {
       key: r.key,
       companyId: r.i.c.id,
@@ -543,7 +543,7 @@ export const NOTES: Record<FindKind, (first: boolean, plan?: "free" | "trial" | 
       ? "Every seat, who held it and what it paid are open on your plan."
       : plan === "trial"
         ? "Function, dates and hours are free. Who held a seat and what it paid open with the company, free on your trial."
-        : "Function, dates and hours are free. Who held a seat opens with the company. A rate is 1 credit where a member shared one.",
+        : "Function, dates and hours are free. Who held a seat opens with the company. On Free, rates are on Pro.",
   roles: () => "Titles and dates are free. The job posting, with its rate and hours when they were posted, opens with the company.",
   fractionals: () => "Fellow fractionals are free to see on every plan. These are the ones who held seats at companies that match your filters.",
   lookalikes: () => "Companies that share at least 3 traits with your past clients, never one of them and never one already in your pipeline. Names stay hidden until you open one.",

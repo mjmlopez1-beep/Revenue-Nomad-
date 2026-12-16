@@ -295,7 +295,7 @@ export interface LeaderReport {
   /** One of memberRoles(fn). */
   role: string;
   at: string;
-  /** The member unlocked this company in the LEADER_BACK_DAYS before saying it: 2 credits back once the website agrees (lib/table.ts). */
+  /** The member unlocked this company in the LEADER_BACK_DAYS before saying it: its credits back once the website agrees (lib/table.ts). */
   backDue?: true;
   /** When those credits were given back. */
   paidBack?: string;

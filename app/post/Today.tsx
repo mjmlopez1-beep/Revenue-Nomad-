@@ -10,9 +10,9 @@
  *   (LeadAction, the one place it is decided, used by the card and by each move at a locked company):
  *     - a Crystal Ball company, while billing is live (CrystalOpen.tsx, Me.crystal): "Open" on Trial
  *       and Pro (free, theirs from then on), "Open free · 1 left today" on Free (one a day, with
- *       everything on it), then "Unlock · 2 credits" with "Pro opens all of these free" beside it,
+ *       everything on it), then "Unlock · 3 credits" with "Pro opens all of these free" beside it,
  *     - else "Unlock free · your company of the day" while the free one is left,
- *     - "Unlock · 2 credits" after it,
+ *     - "Unlock · 3 credits" after it,
  *     - "Open" for a company the member already knows.
  *   Once the company is open the card becomes its warm path: who held a seat there (1 credit), then
  *   Message them on Merlin or Invite to connect. And the one-time trial-ended card.
@@ -149,9 +149,9 @@ function warmSeat(i: CoInfo, me: Pick<Me, "before" | "function">) {
 
 /**
  * The one action on a Crystal Ball company, in one place (Home's card and its rows both use it):
- * a Crystal Ball row by plan (CrystalOpen: Open, Open free · 1 left today, then Unlock · 2 credits),
+ * a Crystal Ball row by plan (CrystalOpen: Open, Open free · 1 left today, then Unlock · 3 credits),
  * else a locked company's unlock ("Unlock free · your company of the day" while the free one is left,
- * "Unlock · 2 credits" after it, "Unlocks again tomorrow" when the day's limit binds), or "Open"
+ * "Unlock · 3 credits" after it, "Unlocks again tomorrow" when the day's limit binds), or "Open"
  * for a company the member can see. With too few credits the zero-credits popover says what to add.
  */
 export function LeadAction({ i, row, onOpen, compact, cls }: { i: CoInfo; row: RadarRow | null; onOpen: () => void; compact?: boolean; /** The button's classes after "btn", in place of the card's or the row's (a move's primary button). */ cls?: string }) {

@@ -9,7 +9,7 @@
  * first 10 rows of an answer name their company, the rest come without one (`blur`) and show the
  * app's blurred made-up name (lockedLook, from the row's opaque seed), and a company with an
  * open role is named only when it is one of the few the server picked (lib/preview.ts
- * PREVIEW_OPEN_NAMED); the others say the company unlocks with 2 credits. Never a person, a
+ * PREVIEW_OPEN_NAMED); the others say the company unlocks with 3 credits. Never a person, a
  * posting link or a rate. The page shows fewer rows than the answer carries, never more.
  *
  * No function is assumed. Until the visitor picks one, the box shows example questions that
@@ -182,7 +182,7 @@ function happening(r: PreviewRow, fn: string): string {
   return [startedOn(r.when), r.holder ? "Seat holder on file" : null].filter(Boolean).join(" · ") || "Fractional hire on file";
 }
 
-/** The company on a row: logo, name and domain, a blurred made-up one past the first 10, or "unlocks with 2 credits" for a company with an open role kept back. */
+/** The company on a row: logo, name and domain, a blurred made-up one past the first 10, or "unlocks with 3 credits" for a company with an open role kept back. */
 function CompanyCell({ r }: { r: PreviewRow }) {
   if (r.blur)
     return (

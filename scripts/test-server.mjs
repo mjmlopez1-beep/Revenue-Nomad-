@@ -197,7 +197,7 @@ const engOf = (view, id) => {
 /* ---------- view helpers ---------- */
 
 /** What Unlock company costs (COMPANY_PRICE in lib/tableFields.ts). Every company is locked for a member until they unlock it or know it. */
-const PRICE = 2;
+const PRICE = 3;
 const unlockCo = (m, id) => m.act({ type: "unlock", entity: "company", id, field: "identity" });
 /** Our records' companies as the admin sees them, named (a member sees each one locked until they unlock it or know it). */
 async function named() {
@@ -870,7 +870,7 @@ section("hidden", async () => {
   const empty = Object.entries(c.cells).find(([, cell]) => cell.s === "empty");
   if (empty) {
     const f = await H.act({ type: "fill", entity: "company", id: c.id, field: empty[0], value: SAMPLE[`company.${empty[0]}`] ?? "Somewhere, TX" });
-    check("adding a fact at a hidden company by its id is refused", f.status === 400 && /This company is locked\. Unlock it for 2 credits/.test(f.json?.error ?? ""), f.json);
+    check("adding a fact at a hidden company by its id is refused", f.status === 400 && /This company is locked\. Unlock it for 3 credits/.test(f.json?.error ?? ""), f.json);
   }
   const fo = await H.act({ type: "follow", companyId: c.id, on: true });
   check("following a hidden company doesn't say its name", fo.status === 200 && /this company/.test(fo.json?.message ?? ""), fo.json);
@@ -878,7 +878,7 @@ section("hidden", async () => {
   const un = await H.act({ type: "unlock", entity: "company", id: c.id, field: "identity" });
   const v2 = await H.view();
   const c2 = v2.companies.find((x) => x.id === c.id);
-  check("unlocking a company costs 2 credits and reveals it", un.status === 200 && v2.me.credits === before - PRICE && c2 && !c2.hidden && c2.name !== "Locked company", { msg: un.json, credits: [before, v2.me.credits], name: c2?.name });
+  check("unlocking a company costs 3 credits and reveals it", un.status === 200 && v2.me.credits === before - PRICE && c2 && !c2.hidden && c2.name !== "Locked company", { msg: un.json, credits: [before, v2.me.credits], name: c2?.name });
   // The same credit opens the role, the posting and the rate of its open roles, and the answer names them too.
   const boughtWith = (c2?.engagements ?? []).some((e) => e.cells.role?.s === "value" || e.cells.posting?.s === "value");
   const namedIt = (un.json?.message ?? "").startsWith(`Unlocked ${c2?.name}`) && un.json?.message.endsWith(` for ${PRICE} credits.`);

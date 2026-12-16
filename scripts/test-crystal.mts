@@ -251,10 +251,10 @@ async function main() {
   check("the ledger has a 0-credit company open, why plan (kept apart from paid unlocks)", triLines.length === 1 && triLines[0].delta === 0 && triLines[0].reason === "unlock" && triLines[0].why === "plan" && triLines[0].ref === "c_ball1.identity" && !!(await t.loadState()).planOpens?.mem_tri?.c_ball1 && !(await t.loadState()).unlocks["c_ball1.identity"]?.includes("mem_tri"), triLines);
   check("the credit history says so", tri.ledger.some((l) => /^Opened free in your/.test(l.reason) && l.company === "Orbweaver Analytics"), tri.ledger);
   check("39 of today's 40 left", tri.me!.freeCompany === true && tri.me!.proOpens?.left === 39, tri.me);
-  // Pam is on Free: the same company is 2 credits for her.
+  // Pam is on Free: the same company is 3 credits for her.
   const p0 = await credits(PAY);
   await unlock(PAY, "company", B1, "identity");
-  check("on Free the same company is 2 credits", (await credits(PAY)) === p0 - 2);
+  check("on Free the same company is 3 credits", (await credits(PAY)) === p0 - 3);
   // People there: names and titles open with the company in the trial; email and phone are 1 credit each.
   const ceo = peopleOf(triB1).find((p) => p.cells.relationship?.s === "value" && p.cells.relationship.v === "Decision maker")!;
   check("a person's name and title there show free in the trial", ceo.cells.name?.s === "value" && ceo.cells.title?.s === "value", ceo.cells);
@@ -299,7 +299,7 @@ async function main() {
   // Outside Crystal Ball: no free company on Free.
   const f0 = await credits(FREE);
   const outFree = await unlock(FREE, "company", OUT, "identity");
-  check("outside Crystal Ball, Free has no free company: 2 credits", (await credits(FREE)) === f0 - 2 && !outFree.message.includes(t.FREE_COMPANY_USED), outFree.message);
+  check("outside Crystal Ball, Free has no free company: 3 credits", (await credits(FREE)) === f0 - 3 && !outFree.message.includes(t.FREE_COMPANY_USED), outFree.message);
   // The full open.
   const othBeforeFull = company(await view(OTH), B1);
   const f1 = await credits(FREE);
@@ -307,32 +307,35 @@ async function main() {
   free = await view(FREE);
   const fb1 = company(free, B1);
   check("the first full open of the day costs 0", free.me!.credits === f1, { before: f1, after: free.me!.credits });
-  check("its message says what it was, and what Pro does", /Opened Orbweaver Analytics with everything on it, free/.test(full.message) && /Pro opens every company in your Crystal Ball/.test(full.message), full.message);
+  check("its message says what it was, and what Pro does", /Opened Orbweaver Analytics free/.test(full.message) && /Everything on it is open but rates, emails and phones, 1 credit each/.test(full.message) && /Pro opens every company in your Crystal Ball/.test(full.message), full.message);
   check("the company is hers: name, website, LinkedIn page", !fb1.hidden && fb1.name === "Orbweaver Analytics" && fb1.cells.website?.s === "value" && fb1.cells.linkedin?.s === "value", fb1.cells);
   const cellsOf = (c: Company) => [...c.engagements.map((e) => e.cells), ...peopleOf(c).map((p) => p.cells)];
-  check("nothing on it is locked any more", lockedOn(fb1).length === 0, lockedOn(fb1));
+  // No rates on Free, and emails and phones are 1 credit each (owner decisions, Dec 16, 2026).
+  const NOT_FREE = ["rate", "email", "phone"];
+  check("nothing on it is locked any more but rates, emails and phones", lockedOn(fb1).every((x) => NOT_FREE.includes(x.field)), lockedOn(fb1));
   const fe = (id: string) => fb1.engagements.find((e) => e.id === t.tableInternals.pubId(id))!;
   check("who held each seat and the role they held", fe("e_b1_mkt").cells.operator?.s === "value" && fe("e_b1_mkt").cells.role?.s === "value" && fe("e_b1_fin").cells.operator?.s === "value", [fe("e_b1_mkt").cells.operator, fe("e_b1_fin").cells.operator]);
-  check("the rate, the end month and how it was sourced", fe("e_b1_mkt").cells.rate?.s === "value" && fe("e_b1_mkt").cells.end?.s === "value" && fe("e_b1_mkt").cells.sourced?.s === "value");
-  check("the open role's posting and posted rate", fe("e_b1_open").cells.posting?.s === "value" && fe("e_b1_open").cells.rate?.s === "value");
+  check("the end month and how it was sourced; the rate reads Rates are on Pro", fe("e_b1_mkt").cells.rate?.s === "locked" && (fe("e_b1_mkt").cells.rate as { pro?: true }).pro === true && fe("e_b1_mkt").cells.end?.s === "value" && fe("e_b1_mkt").cells.sourced?.s === "value");
+  check("the open role's posting; its posted rate is on Pro", fe("e_b1_open").cells.posting?.s === "value" && (fe("e_b1_open").cells.rate as { pro?: true }).pro === true);
   const fp = (id: string) => peopleOf(fb1).find((p) => p.id === t.tableInternals.pubId(id))!;
   check(
-    "people's names, titles and contact details: LinkedIn, email, phone",
-    ["name", "title", "email", "phone", "linkedin"].every((f) => fp("p_b1_ceo").cells[f]?.s === "value") && ["name", "title", "email"].every((f) => fp("p_b1_hire").cells[f]?.s === "value"),
+    "people's names, titles and LinkedIn; email and phone stay 1 credit each",
+    ["name", "title", "linkedin"].every((f) => fp("p_b1_ceo").cells[f]?.s === "value") && ["name", "title"].every((f) => fp("p_b1_hire").cells[f]?.s === "value") && ["email", "phone"].every((f) => fp("p_b1_ceo").cells[f]?.s === "locked"),
     [fp("p_b1_ceo").cells, fp("p_b1_hire").cells],
   );
-  check("every fact on file there shows", cellsOf(fb1).every((cells) => Object.values(cells).every((x) => !x || x.s !== "locked")));
+  check("every other fact on file there shows", cellsOf(fb1).every((cells) => Object.entries(cells).every(([f, x]) => !x || x.s !== "locked" || NOT_FREE.includes(f))));
   const freeLines = (await ledgerOf("mem_free")).filter((l) => l.why === "crystalFull");
   check("one ledger line: a 0-credit company unlock, why crystalFull", freeLines.length === 1 && freeLines[0].delta === 0 && freeLines[0].ref === "c_ball1.identity", freeLines);
   check("the credit history says so", free.ledger.some((l) => l.reason === t.CRYSTAL_FULL_LINE && l.company === "Orbweaver Analytics"));
   check("Me.crystal is used now", free.me!.crystal === "used");
   // Exactly what a member who paid for everything there sees: Pam pays for the rest.
   let payB1 = company(await view(PAY), B1);
-  for (let k = 0; k < 4 && lockedOn(payB1).length; k++) {
-    await t.perform(PAY, { type: "unlockMany", items: lockedOn(payB1) }, BASE);
+  const buyable = (c: Company) => lockedOn(c).filter((x) => x.field !== "rate" && !["email", "phone"].includes(x.field));
+  for (let k = 0; k < 4 && buyable(payB1).length; k++) {
+    await t.perform(PAY, { type: "unlockMany", items: buyable(payB1) }, BASE);
     payB1 = company(await view(PAY), B1);
   }
-  check("Pam paid for everything at Orbweaver", lockedOn(payB1).length === 0, lockedOn(payB1));
+  check("Pam paid for everything at Orbweaver she can on Free (no rates; emails and phones not bought)", buyable(payB1).length === 0, buyable(payB1));
   check("Fen's free record is exactly Pam's paid one", same(fb1, payB1), JSON.stringify(sortKeys(fb1)).slice(0, 300) + " vs " + JSON.stringify(sortKeys(payB1)).slice(0, 300));
   // The second of the day.
   const second = await refused(open(FREE, B2));
@@ -350,21 +353,21 @@ async function main() {
   check("the next UTC day, Free has one again", free.me!.crystal === "one", free.me!.crystal);
   const f2 = free.me!.credits;
   const b2Before = company(free, B2);
-  check("Quillmark: hers already (she paid 2 for it), its people locked", !b2Before.hidden && lockedOn(b2Before).length > 0);
-  await open(FREE, B2);
+  // On Free a company she paid for before opens everything on it (but rates, emails and phones), so its full open has nothing to add.
+  check("Quillmark: hers already (she paid 2 for it), everything but rates, emails and phones shows", !b2Before.hidden && lockedOn(b2Before).every((x) => NOT_FREE.includes(x.field)), lockedOn(b2Before));
+  const q2 = await refused(open(FREE, B2));
   free = await view(FREE);
-  check("its full open costs 0 and opens the rest", free.me!.credits === f2 && lockedOn(company(free, B2)).length === 0, lockedOn(company(free, B2)));
+  check("its full open spends nothing and keeps today's", !!q2 && /already see everything/.test(q2) && free.me!.credits === f2 && free.me!.crystal === "one", q2);
   check("and refunds nothing paid before", !(await ledgerOf("mem_free")).some((l) => l.reason === "refund"));
-  check("one more today is refused", (await refused(open(FREE, B3))) === types.CRYSTAL_USED_LINE);
-  // With today's used, Free unlocks a Crystal Ball company the ordinary way (the button reads "Unlock · 2 credits"): 2 credits, as anywhere.
+  check("Ravenmoor, paid before too, is refused the same way", /already see everything/.test((await refused(open(FREE, B3))) ?? "") && (await view(FREE)).me!.crystal === "one");
+  // Free unlocks a Crystal Ball company the ordinary way too (the button reads "Unlock · 3 credits"): 3 credits, as anywhere, and today's free one stays.
   const B4 = idOf("Tidewater Goods");
   const f4 = await credits(FREE);
   check("Tidewater is locked for Fen and in her Crystal Ball", company(await view(FREE), B4).hidden === true && (await radar.crystalPublicIds(FREE)).has(B4));
-  check("its free open is refused today", (await refused(open(FREE, B4))) === types.CRYSTAL_USED_LINE && (await credits(FREE)) === f4);
   const paid4 = await unlock(FREE, "company", B4, "identity");
   free = await view(FREE);
-  check("its ordinary unlock opens it for 2 credits, named", !company(free, B4).hidden && company(free, B4).name === "Tidewater Goods" && (await credits(FREE)) === f4 - 2 && free.me!.crystal === "used", paid4.message);
-  check("and its ledger line is an ordinary 2-credit company unlock", (await ledgerOf("mem_free")).some((l) => l.ref === "c_ball4.identity" && l.delta === -2 && !l.why), (await ledgerOf("mem_free")).filter((l) => l.ref === "c_ball4.identity"));
+  check("its ordinary unlock opens it for 3 credits, named", !company(free, B4).hidden && company(free, B4).name === "Tidewater Goods" && (await credits(FREE)) === f4 - 3 && free.me!.crystal === "one", paid4.message);
+  check("and its ledger line is an ordinary 3-credit company unlock", (await ledgerOf("mem_free")).some((l) => l.ref === "c_ball4.identity" && l.delta === -3 && !l.why), (await ledgerOf("mem_free")).filter((l) => l.ref === "c_ball4.identity"));
 
   /* ---------- the connector ---------- */
   console.log("\nThe connector");
@@ -414,17 +417,17 @@ async function main() {
   const dayOf = (cards: ReturnType<typeof card>[]) => ({ cards, total: cards.length, companies: cards.length, day: today, url: "https://post.example.com/day", mode: "daily" as const });
   const proAlert = fmt.radarAlert([{ kind: "radar", at: iso(0), day: dayOf([card({ opens: "free" })]) }], BASE)!;
   const proEntry = proAlert.entries![0];
-  check("Trial or Pro in Slack: 'Open it in Merlin, free from your Crystal Ball', not the 2-credit line", proEntry.note?.includes(fmt.OPEN_FREE_LINE) === true && !/2 credits/.test(JSON.stringify(proEntry)), proEntry.note);
+  check("Trial or Pro in Slack: 'Open it in Merlin, free from your Crystal Ball', not the 3-credit line", proEntry.note?.includes(fmt.OPEN_FREE_LINE) === true && !/3 credits/.test(JSON.stringify(proEntry)), proEntry.note);
   check("and its button opens the day's companies, where it opens free", proEntry.button?.url === "https://post.example.com/day" && !proEntry.link, proEntry);
   const mailPro = fmt.renderRadarEmail({ name: "Tia", day: dayOf([card({ opens: "free" })]), unsubscribeUrl: "https://post.example.com/u", appUrl: BASE });
   check("and in the email: its button says Open free, and the email says why once", mailPro.text.includes("Open free: ") && mailPro.html.includes(">Open free</a>") && !/Locked for you|credits/.test(mailPro.text) && mailPro.html.includes("opens free from your Crystal Ball"), mailPro.text);
   const freeCard = card({ company: null, locked: true, opens: "one", subject: "A SaaS company", place: undefined });
   const freeMail = fmt.renderRadarEmail({ name: "Fen", day: dayOf([freeCard]), unsubscribeUrl: "https://post.example.com/u", appUrl: BASE });
   // Changed: on Free only one company a day opens free, so its card says which ("Open free (today's)"), never a bare "Open free".
-  check("Free in the email: one a day, from Crystal Ball", freeMail.text.includes("One Crystal Ball company a day opens free, with everything on it.") && freeMail.text.includes("Open free (today's): ") && !freeMail.html.includes(">Open free</a>"), freeMail.text);
+  check("Free in the email: one a day, from Crystal Ball", freeMail.text.includes("One Crystal Ball company a day opens free, with all but rates, emails and phones.") && freeMail.text.includes("Open free (today's): ") && !freeMail.html.includes(">Open free</a>"), freeMail.text);
   const offCard = card({ company: null, locked: true, subject: "A SaaS company", place: undefined });
   const offMail = fmt.renderRadarEmail({ name: "Bo", day: dayOf([offCard]), unsubscribeUrl: "https://post.example.com/u", appUrl: BASE });
-  check("billing off: the 2-credit unlock, and the button says Open in Merlin", offMail.text.includes("A locked company unlocks in Merlin for 2 credits.") && offMail.html.includes(">Open in Merlin</a>") && !offMail.html.includes(">Open free</a>"), offMail.text);
+  check("billing off: the 3-credit unlock, and the button says Open in Merlin", offMail.text.includes("A locked company unlocks in Merlin for 3 credits.") && offMail.html.includes(">Open in Merlin</a>") && !offMail.html.includes(">Open free</a>"), offMail.text);
 }
 
 try {

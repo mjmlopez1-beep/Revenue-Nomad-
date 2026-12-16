@@ -33,7 +33,7 @@ import { noteOpened } from "../opened";
 import { COMPANY_GTM, fitReason, fnGap, namedFn, shown, type CoInfo, type SeatInfo } from "../model";
 import { Pro, useUi } from "../ui";
 import { planPrice } from "../price";
-import { proOpensUsed } from "../display";
+import { planKind, proOpensUsed } from "../display";
 import { cappedCount } from "@/lib/priceWords";
 import { Fit } from "../Tables";
 import { plural, useMedia } from "../hooks";
@@ -170,7 +170,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const { view: pv } = usePipeline();
   const deal = dealOf(pv?.entries, c.id);
   const due = deal ? pv?.due.find((f) => f.id === deal.id)?.line ?? null : null;
-  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus);
+  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free");
   const mine = ui.me.function;
 
   // A locked company's page opened: counted for Pilot metrics' demand (once a member, company and day; counts only).
@@ -351,8 +351,9 @@ export function CompanyRecord(props: CompanyRecordProps) {
         <ul>
           <li>Its name, website and logo</li>
           <li>Who held each seat, and their role</li>
-          <li>Job postings, with rate and hours</li>
-          {trial && <li>Who decides, seat rates and end dates</li>}
+          <li>Job postings and hours</li>
+          <li>Who decides, and seat end dates</li>
+          {trial ? <li>Seat and posted rates</li> : planKind(ui.me) === "free" ? <li data-rate-pro>Not rates: those are on Pro</li> : <li>Seat and posted rates</li>}
         </ul>
       </div>
       <div className="co-gate">
@@ -361,19 +362,8 @@ export function CompanyRecord(props: CompanyRecordProps) {
           <span className="co-sub">1 credit each</span>
         </span>
         <ul>
-          {trial ? (
-            <>
-              <li>A person&apos;s email</li>
-              <li>A person&apos;s phone number</li>
-            </>
-          ) : (
-            <>
-              <li>A decision maker&apos;s name and title</li>
-              <li>Their email, phone or profile link</li>
-              <li>What a seat paid, how it was found</li>
-              <li>The end date of a seat that ended</li>
-            </>
-          )}
+          <li>A person&apos;s email</li>
+          <li>A person&apos;s phone number</li>
         </ul>
       </div>
       <div className="co-gate-go tp-dactions">
@@ -466,8 +456,8 @@ export function CompanyRecord(props: CompanyRecordProps) {
                       ? `${plural(peopleN, "person is", "people are")} on file. Their names and titles open free with the company.`
                       : "Names and titles are free on your plan. An email or phone number is 1 credit. Tap a name to see what's on file."
                     : c.hidden
-                      ? `${plural(peopleN, "person is", "people are")} on file. They open after the company. Then a name and title are 1 credit together.`
-                      : "A name and title are 1 credit together. Email, phone and public profile are 1 credit each, after the name. Tap a name to see what's on file."}
+                      ? `${plural(peopleN, "person is", "people are")} on file. Their names and titles open with the company.`
+                      : "An email or phone number is 1 credit. Tap a name to see what's on file."}
                 </span>
               </div>
               {peopleN === 0 && <p className="co-sub">Nobody is on file here yet.{c.hidden ? "" : " Add someone you know and earn a credit for each fact."}</p>}

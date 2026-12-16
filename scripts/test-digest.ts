@@ -191,18 +191,18 @@ async function main() {
   );
   check("the rendered email never names a company it counted", !/Acme|Beta Co|Gamma Co/.test(salMail.text + salMail.html + moMail.text + moMail.html));
   // Changed: with billing off a member's first company each day opens free, so the email says so instead of "Unlock it for 2 credits".
-  check("billing off: a locked role says the first company each day opens free, then 2 credits", mo?.unlock === "day" && /The company is locked\. Your first company each day opens free, then each is 2 credits\./.test(moMail.text) && !/see who is hiring/.test(moMail.text + salMail.text), moMail.text.split("\n")[2]);
+  check("billing off: a locked role says the first company each day opens free, then 3 credits", mo?.unlock === "day" && /The company is locked\. Your first company each day opens free, then each is 3 credits\./.test(moMail.text) && !/see who is hiring/.test(moMail.text + salMail.text), moMail.text.split("\n")[2]);
 
   /* ---------- the words, by plan, and the lines that are links ---------- */
   const { renderDigest } = await import("../lib/digest");
   const G = (to: string) => `${BASE}/api/go?m=m_x&x=1&t=${"a".repeat(27)}&to=${encodeURIComponent(to)}`;
   const base = { ...sal!, newRoles: 2, newRolesMine: 2, newRolesMineHidden: 2, seatFactsMissing: 5, credits: 0, settingsUrl: G("/?p=notifications"), seatsUrl: G("/?p=seats"), creditsUrl: G("/?p=credits") };
   const freeMail = renderDigest({ ...base, unlock: "free" });
-  check("two locked companies: Both companies are locked (never All 2)", /Both companies are locked\. Unlock one for 2 credits to see which company is hiring\./.test(freeMail.text) && !/All 2 companies/.test(freeMail.text + freeMail.html), freeMail.text.split("\n")[2]);
+  check("two locked companies: Both companies are locked (never All 2)", /Both companies are locked\. Unlock one for 3 credits to see which company is hiring\./.test(freeMail.text) && !/All 2 companies/.test(freeMail.text + freeMail.html), freeMail.text.split("\n")[2]);
   check("All N for three or more", /All 3 companies are locked\./.test(renderDigest({ ...base, newRoles: 3, newRolesMine: 3, newRolesMineHidden: 3, unlock: "free" }).text));
   for (const unlock of ["pro", "day"] as const) {
     const m = renderDigest({ ...base, unlock });
-    check(`${unlock === "pro" ? "Trial and Pro" : "Billing off"}: never "Unlock one for 2 credits"`, !/Unlock (one|it) for 2 credits/.test(m.text + m.html) && /Your first company each day opens free/.test(m.text), m.text.split("\n")[2]);
+    check(`${unlock === "pro" ? "Trial and Pro" : "Billing off"}: never "Unlock one for 3 credits"`, !/Unlock (one|it) for 3 credits/.test(m.text + m.html) && /Your first company each day opens free/.test(m.text), m.text.split("\n")[2]);
   }
   check("Trial and Pro: Crystal Ball companies open free too", /Your first company each day opens free, and so does any company in your Crystal Ball\./.test(renderDigest({ ...base, unlock: "pro" }).text));
   check("Trial and Pro, none in their function: no 2 credits either", ((m) => /None are in Sales\. Each company stays locked until you open it\. Your first company each day opens free/.test(m.text) && !/2 credits/.test(m.text))(renderDigest({ ...base, newRolesMine: 0, newRolesMineHidden: 0, unlock: "pro" })));

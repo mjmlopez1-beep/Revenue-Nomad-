@@ -139,6 +139,8 @@ export function earnLine(ui: Ui, env: { exempt: boolean }, t: FactRef[]): string
 
 export const COMPANY_ROWS = ["website", "linkedin", "industry", "employees", "revenue", "ownership", "hq"];
 export const UNLOCK_COMPANY = `Unlock company · ${COMPANY_PRICE_SAY}`;
+/** What a company unlock opens, said under its button: everything on it, never an email or phone. */
+export const COMPANY_INCLUDES = "Everything but rates, emails and phones";
 /**
  * What a seat counts as, by the same rule as the server's friendliness() (the header's "N
  * fractional seats" and the Fit tier): a fractional hire, an open role, or neither (a member

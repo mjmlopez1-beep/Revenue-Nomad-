@@ -241,7 +241,7 @@ export function SeatGuesses({ infos, seats, onShown }: { infos: CoInfo[]; /** Th
       <p className="sg-fine">
         <IconLock size={12} />
         <span>
-          Only you see these suggestions. When you confirm one, members see that the company hired a fractional {fnAll ? `${fnAll} ` : ""}leader and when it started. Your name on the seat costs them 1 credit, like every seat. Who
+          Only you see these suggestions. When you confirm one, members see that the company hired a fractional {fnAll ? `${fnAll} ` : ""}leader and when it started. Your name on the seat opens with the company, like every seat. Who
           you met, and how often, is never shown.
         </span>
       </p>

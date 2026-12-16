@@ -4,8 +4,10 @@
  * no network: lib/billing/server.ts runs these inside the table's write queue (mutate), and
  * scripts/test-billing.mts runs them on their own.
  *
- *   Free   25 starting credits, 1 per fact (25 a day), 1 saved view with the weekly email, medians
- *          only in the rate benchmarks, Slack gets the weekly roles post only, no agent access (the connector).
+ *   Free   25 starting credits, 1 per fact (25 a day), a company 3 credits with everything on it but rates,
+ *          emails and phones (owner decisions, Dec 16, 2026), 1 saved view with the weekly email, no rates
+ *          at all (no seat or posted rate, no rate benchmarks: "Rates are on Pro"; a member's own rate shows
+ *          to them), Slack gets the weekly roles post only, no agent access (the connector).
  *   Pro    $59 a month or $590 a year: unlimited saved views, every alert in Slack, agent access (the
  *          member's own assistant over the connector, no daily cap), the benchmarks' ranges by client size, the radar's signals
  *          in Slack as they happen (everyone gets every signal each morning), and 100 credits each paid month.

@@ -225,7 +225,7 @@ async function main() {
     await t.perform(tokOf("free"), { type: "unlock", entity: "company", id: alder.id, field: "identity" } as never, BASE);
     const free1 = (await view("free")).credits;
     const opened = await company("free", "Alderbrook Analytics");
-    check(`Free: Unlock company costs ${2} credits, and it opens named`, free0 - free1 === 2 && !opened.hidden && opened.name === "Alderbrook Analytics", { spent: free0 - free1, hidden: opened.hidden });
+    check(`Free: Unlock company costs ${3} credits, and it opens named`, free0 - free1 === 3 && !opened.hidden && opened.name === "Alderbrook Analytics", { spent: free0 - free1, hidden: opened.hidden });
 
     const tr0 = (await view("trial")).credits;
     const birch = await company("trial", "Birchwell Foods");

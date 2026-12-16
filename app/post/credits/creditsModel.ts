@@ -335,7 +335,7 @@ export function threeLines(
         ? `${PRICE_SAY.pro} ${PRICE_SAY.contact}`
         : me.proOpens
           ? `${PRICE_SAY.trial} ${PRICE_SAY.contact}`
-          : `${PRICE_SAY.freeCompany} ${PRICE_SAY.fact}`,
+          : `${PRICE_SAY.freeCompany} ${PRICE_SAY.contact}`,
     },
     {
       n: "+1",
@@ -415,7 +415,7 @@ export function waysToEarn(
       title: `Add the rate to ${o.seatsNoRate === 1 ? "your seat" : `${o.seatsNoRate} of your seats`}`,
       reward: o.seatsNoRate === 1 ? "+1" : `+${o.seatsNoRate}`,
       earns: true,
-      what: "A seat of yours has no rate yet. A rate on your seat earns 1 credit, and a member spends 1 to see it.",
+      what: "A seat of yours has no rate yet. A rate on your seat earns 1 credit, and members on Pro see it.",
       status: today,
       go: o.seatsNoRate === 1 ? "Add the rate" : "Add the rates",
     });

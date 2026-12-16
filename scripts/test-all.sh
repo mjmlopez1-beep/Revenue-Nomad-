@@ -133,7 +133,7 @@ run trace npx tsx scripts/test-trace.mts
 serve server node scripts/test-server.mjs
 serve rules node scripts/test-rules.mjs
 serve credits node scripts/test-credits.mjs
-# The free company of the day over HTTP: 0 credits, its ledger line, then 2 credits, and the day's limit.
+# The free company of the day over HTTP: 0 credits, its ledger line, then 3 credits, and the day's limit.
 FREE_COMPANY=on serve credits-free env ONLY=freeco node scripts/test-credits.mjs
 serve integration node scripts/test-integration.mjs
 # What members add stays honest: a seat already found is claimed, not added twice; a person already on file is added to; Not my seat takes back what it earned; example names; contact details only after the name.
@@ -165,8 +165,10 @@ RN_PODS=1 RN_POD_REACH=1 serve pods-http env PODS_ON=1 npx tsx scripts/test-pods
 run external-steps npx tsx scripts/test-external-steps.mts
 # Stage 8: Rate benchmarks and Credits and usage in the new look (tabs and old addresses, the working of What should I charge on the server's floors, ledger kinds with Other and Workflows, ways to earn, no export). In process.
 run rates-credits npx tsx scripts/test-rates-credits.mts
-# The company lock: every company's name, website and LinkedIn locked for a member until they unlock it (2 credits) or already know it, its About without its name or links, its logo through /api/logo read from the company's own site (a mock server on 127.0.0.1:6781, never an icon service), on a made-up seed in process.
+# The company lock: every company's name, website and LinkedIn locked for a member until they unlock it (3 credits) or already know it, its About without its name or links, its logo through /api/logo read from the company's own site (a mock server on 127.0.0.1:6781, never an icon service), on a made-up seed in process.
 run lock npx tsx scripts/test-company-lock.mts
+# Free's company unlock and rates (scripts/test-free-unlock.mts, owner decisions Dec 16, 2026): on Free a company is 3 credits with every fact on it and one ledger row, no fact sold on its own; email and phone never part of it, refused while the company is locked ("Unlock this company first to get emails and phones.") on the server, the connector and the app, 1 credit each after; no rates on Free (seat and posted rates read "Rates are on Pro", the benchmarks refused in the view and the connector), the member's own rate shown; Pro and the trial unchanged. In process, billing live with made-up Stripe settings.
+run free-unlock npx tsx scripts/test-free-unlock.mts
 # Landing preview described, share links, public rate pages with the floor, lock source and age, Not for me reasons (scripts/test-grow.mts). Over HTTP too, signed out.
 serve grow npx tsx scripts/test-grow.mts
 # Fixing a company fact: shown to its maker at once, to everyone once a second member agrees; credits, the daily 5, the lock unchanged.
@@ -195,7 +197,7 @@ run activation npx tsx scripts/test-activation.mts
 run home-bar npx tsx scripts/test-home-bar.mts
 # Home's path to your next client after the owner's beta notes (scripts/test-journey-fb2.mts): each step ticks only from this member's own action, the invite sheet, LinkedIn's file waiting a day, the draft step from the live pipeline, the goal line and what changed, Draft a note opening at once, the strip at the page's width. In process.
 run journey-fb2 npx tsx scripts/test-journey-fb2.mts
-# After the trial (scripts/test-aftertrial.mts, lib/afterTrial.ts): each member whose trial ended into Free in one lane (aha, halfway, gave, quiet, in that tie order) and Home's card for it, Admin Health's counts by lane, the locked pair (Open for 2 credits beside Open every company with Pro) on Free at a locked company that fits, at zero credits too, and Confirm what you know (never their own facts, a locked company described not named, 1 credit a Yes, the day's cap said). In process, billing live with made-up Stripe settings.
+# After the trial (scripts/test-aftertrial.mts, lib/afterTrial.ts): each member whose trial ended into Free in one lane (aha, halfway, gave, quiet, in that tie order) and Home's card for it, Admin Health's counts by lane, the locked pair (Open for 3 credits beside Open every company with Pro) on Free at a locked company that fits, at zero credits too, and Confirm what you know (never their own facts, a locked company described not named, 1 credit a Yes, the day's cap said). In process, billing live with made-up Stripe settings.
 run aftertrial npx tsx scripts/test-aftertrial.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
 run crystal-day1 npx tsx scripts/test-crystal-day1.mts
@@ -639,7 +641,7 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_BILLING=1
 
 # Five personas walk the value loop in Chromium (scripts/test-personas.mjs), at 1440 px and on an iPhone 13, on the journey's made-up
 # seed and a state made for them, the new brand and design on, billing live against a fake Stripe, email and Google against the fakes
-# it serves on PORT+51: a new CMO joins from the homepage and opens a target (then on Free spends 2 credits and earns 1 back), a trial
+# it serves on PORT+51: a new CMO joins from the homepage and opens a target (then on Free spends 3 credits and earns 1 back), a trial
 # CFO imports a connections file and drafts a note (nothing sent without a tap), a Pro RevOps member back after a week (alert, open
 # roles, a pipeline move), a Close member's proposal from a deal up to Send and the Evidence Bank, a contributor's seat, rate and
 # confirmation with the benchmark floors. A dead end or an error fails it. Taps and seconds to first value, every finding and a

@@ -16,7 +16,7 @@ import { confirmHelp, confirmPrice, verifiedWords } from "@/lib/confirmWords";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Action, Cell, Me } from "@/lib/tableTypes";
-import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, cleanValue, seatNameWho, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
+import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, RATES_PRO, RATES_PRO_SAY, cleanValue, seatNameWho, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
 import { IconCheck, IconLock, IconSearch, IconX, TOAST_KEEP_ON_LEAVE_MS, ToastClose, fmtValue, hrefFor, monoTint, initials, onToastsLeave, type Act } from "../ui/shared";
 import { HELD_WORDS, cellKey, type FactRef } from "./model";
 import { benchRead } from "@/lib/rates";
@@ -626,6 +626,13 @@ export function FactCell({
         </span>
       );
     case "locked": {
+      // No rates on Free (owner decision, Dec 16, 2026): never a price, one short tag where the rate would be.
+      if (cell.pro)
+        return (
+          <span className={`${cls} tp-ratepro`} data-cell={k} data-rate-pro ref={ref} title={RATES_PRO_SAY}>
+            {RATES_PRO}
+          </span>
+        );
       // A company costs COMPANY_PRICE: with fewer credits than that it is the wall, as at 0 for any fact.
       // The free company of the day costs nothing (it still counts toward the day's unlocks).
       const free = t.field === "identity" && freeCompanyNow(ui.me);
@@ -1438,7 +1445,7 @@ export function SpendHost() {
           Not now
         </button>
         <button type="button" className="btn btn-pine" autoFocus disabled={x.busy} aria-busy={x.busy || undefined} onClick={() => answer(true)}>
-          {/* Opening a company: the row's own words, "Open for 2 credits" (one verb, one price, LockedPair OPEN_FOR). */}
+          {/* Opening a company: the row's own words, "Open for 3 credits" (one verb, one price, LockedPair OPEN_FOR). */}
           {!x.go && x.what === COMPANY_WHAT ? (
             <>
               Open for <span className="num">{plural(x.cost, "credit")}</span>
@@ -1894,7 +1901,7 @@ export function SeatHolderInput({
 /** Who sees a rate the member charged: members who unlock it on the seat, or the benchmarks only. */
 export type RateChoice = "record" | "bench";
 export const RATE_WHO: Record<RateChoice, { title: string; line: string }> = {
-  record: { title: "Members who unlock it", line: `It goes on this seat. A member spends 1 credit to see it. ${seatNameWho()}` },
+  record: { title: "Members who unlock it", line: `It goes on this seat. Members on Pro see it. ${seatNameWho()}` },
   bench: { title: "Only the benchmarks", line: "It counts in the medians on Rate benchmarks and is never shown with your name or the seat. You can remove it there any time." },
 };
 

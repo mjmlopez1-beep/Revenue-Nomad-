@@ -724,7 +724,7 @@ function EngagementForm({
                 onEnter={() => nextField(id("operator"))}
               />
               <FieldErr id={id("operator")} err={err} k="operator" />
-              <p className="am-hint">Leave it empty for an open role. Members spend 1 credit to see the name.</p>
+              <p className="am-hint">Leave it empty for an open role. Members see the name once they open the company.</p>
             </>
           )}
         </div>
@@ -767,7 +767,7 @@ function EngagementForm({
         <div className="tp-form-2">
           {txt("rate", {
             label: openRole ? "Posted rate" : undefined,
-            hint: mine ? undefined : "Members spend 1 credit to see it. It never says who added it.",
+            hint: mine ? undefined : "Members on Pro see it. It never says who added it.",
           })}
           {txt("hours", { type: "number", label: openRole ? "Posted hours a week" : undefined, last: true })}
         </div>
@@ -1190,7 +1190,7 @@ function RateKind({ infos, onDone }: { infos: CoInfo[]; onDone: (s: Sent & { com
               onDone({
                 n: 1,
                 before,
-                message: sv.bench ? "Your rate is in the benchmarks only. It is never shown with your name or the seat." : "Your rate is on the seat. A member spends 1 credit to see it, and it never says who added it.",
+                message: sv.bench ? "Your rate is in the benchmarks only. It is never shown with your name or the seat." : "Your rate is on the seat. Members on Pro see it, and it never says who added it.",
                 capped: !sv.earned,
                 rows: [{ label: "Rate", value: sv.bench ? `${sv.bench}, benchmarks only` : "On the seat" }],
                 companyId: s.i.c.id,

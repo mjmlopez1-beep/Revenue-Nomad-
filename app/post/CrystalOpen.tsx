@@ -8,7 +8,7 @@
  *           paid company unlock would make it. Its people and seat holders cost what they cost.
  *   "one"   Free (trial over): "Open free · 1 left today". One company a UTC day opens with
  *           everything on it, contact details and who held its seats included.
- *   "used"  Free, today's is used: the company's ordinary unlock, "Unlock · 2 credits" (its cost on
+ *   "used"  Free, today's is used: the company's ordinary unlock, "Unlock · 3 credits" (its cost on
  *           the button, the zero-credit wall when the balance is short, "Unlocks again tomorrow" when
  *           the day's limit binds), and "Pro opens all of these free" beside it, to the plans.
  *

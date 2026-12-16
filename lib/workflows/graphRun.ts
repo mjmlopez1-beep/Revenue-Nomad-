@@ -33,6 +33,7 @@
  *     never sends and writes nothing but the run itself. Fair use: 25 runs a workflow a day, 50
  *     tests, three failures in a row turn the workflow off, a loop runs at most 3 more times.
  */
+import { RATES_PRO, RATES_PRO_SAY } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
 import { pushInbox, settleAsk } from "../inbox";
@@ -715,6 +716,8 @@ async function ratesFor(cx: Cx, fnWanted: string): Promise<G.Fields> {
   const b = mv.view.benchmarks;
   const fn = fnWanted || functionFor(await loadState(), cx.m) || "";
   const row = b?.rows.find((r) => r.function === fn && r.revenue === "All");
+  // No rates on Free (owner decision, Dec 16, 2026): the step says so instead of "not enough rates".
+  if (b?.proOnly) return { "Rate function": fn || null, "Rate monthly median": null, "Rate hourly median": null, "Rate people": 0, "Rates": RATES_PRO };
   return { "Rate function": fn || null, "Rate monthly median": row?.monthly.median ?? null, "Rate hourly median": row?.hourly.median ?? null, "Rate people": row ? Math.max(row.monthly.n, row.hourly.n) : 0 };
 }
 /** Merlin with tools: the fixed, free tools run first and their answers go in as context. The AI never picks a tool, and never a paid one. */
@@ -747,6 +750,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
     }
     case "find.rates": {
       const out = await ratesFor(cx, String(s0.fn ?? ""));
+      if (out.Rates === RATES_PRO) return void put(cx, n, "skipped", RATES_PRO_SAY);
       Object.assign(run.item, out);
       return void put(cx, n, "done", out["Rate monthly median"] !== null || out["Rate hourly median"] !== null ? "Read the rate benchmarks for your function." : "Not enough rates on file yet to show a number.", 0, { output: out });
     }

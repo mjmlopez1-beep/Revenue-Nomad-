@@ -93,7 +93,7 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
   eq("trial with one open left", D.planStateWords({ ...base, proOpens: { left: 1, of: 40 } }), "Trial: 1 open left today");
   eq("trial used up today", D.planStateWords({ ...base, proOpens: { left: 0, of: 40 } }), "Trial: today's 40 opens are used. More open tomorrow.");
   eq("Pro", D.planStateWords({ ...base, openAll: true }), "Pro: every company is open");
-  eq("Free with credits", D.planStateWords(base), "Free plan: a company opens for 2 credits. You have 7 credits.");
+  eq("Free with credits", D.planStateWords(base), "Free plan: a company opens for 3 credits. You have 7 credits.");
   eq("Free with the free company of the day", D.planStateWords({ ...base, freeCompany: true }), "Free plan: 1 company opens free today. You have 7 credits.");
   eq("the short open button", D.OPEN_FREE_SHORT, "Open free");
   const un = read("app/post/company/sections/Unlock.tsx");

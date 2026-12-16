@@ -1423,7 +1423,7 @@ function CompanyCard({ id, label, fallbackName, seat, entries, onPass }: { id: s
       {info && (
         <Row k="Decision maker">
           {!named ? (
-            <span className="ms2-muted">Opens after the company. Then 1 credit.</span>
+            <span className="ms2-muted">Opens with the company.</span>
           ) : buyer ? (
             <span className="ms2-co-cell">
               <FactCell t={{ entity: "contact", id: buyer.p.id, field: "name" }} cell={buyer.p.cells.name} noun="name and title" at={name} />

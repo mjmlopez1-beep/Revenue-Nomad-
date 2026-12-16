@@ -11,15 +11,15 @@
  *
  *  1. Sign up: a new member joins (POST { join }, email off: in at once), gets the starter credits, and onboards.
  *  2. Connect Google: start, Google's consent, the callback, then the first read (contacts) in the member's network.
- *  3. Open a company: Free (2 credits), the trial (0 credits, 39 of 40 left), Pro (open already, nothing to unlock).
+ *  3. Open a company: Free (3 credits), the trial (0 credits, 39 of 40 left), Pro (open already, nothing to unlock).
  *  4. Find an email: with Clay (connect, then one person found, private to the member); one Google already knows.
  *  5. Draft a note and mark it sent: the draft kept, the deal at Sent in the pipeline.
  *  6. Pay and change plan: Checkout for Pro, Stripe's signed events, Pro at once; then Pro to Close.
  *  7. Fix a fact: shown to the fixer, then to everyone once another member agrees.
  *  8. In Chromium, at 1440 x 900 and as an iPhone 13: Home and the company page load with the company named, with
  *     no console error, no page error and no 5xx.
- *  9. A locked company on Free, in Chromium at 1440 and 390: one button, "Unlock · 2 credits", and no "Everything on
- *     file"; one tap unlocks it over HTTP for 2 credits with no question first, the page names it in place, and the
+ *  9. A locked company on Free, in Chromium at 1440 and 390: one button, "Unlock · 3 credits", and no "Everything on
+ *     file"; one tap unlocks it over HTTP for 3 credits with no question first, the page names it in place, and the
  *     toast's Undo gives the credits back; at zero credits the same button opens the out-of-credits wall, spends nothing.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -443,7 +443,7 @@ console.log("\n3. Open a company: Free, the trial, Pro");
   const fo = await act("m_free", { type: "unlock", entity: "company", id: ORBIT, field: "identity" });
   const fv = await view("m_free");
   const fc = fv.companies.find((c: { id: string }) => c.id === ORBIT);
-  check("Free: opening a company costs 2 credits and names it", fo.status === 200 && f0 - fv.me.credits === 2 && fc?.name === "Orbitline Analytics", { status: fo.status, msg: fo.json?.message, spent: f0 - fv.me.credits, name: fc?.name });
+  check("Free: opening a company costs 3 credits and names it", fo.status === 200 && f0 - fv.me.credits === 3 && fc?.name === "Orbitline Analytics", { status: fo.status, msg: fo.json?.message, spent: f0 - fv.me.credits, name: fc?.name });
   const t0 = await credits("m_tri");
   const to = await act("m_tri", { type: "unlock", entity: "company", id: ORBIT, field: "identity" });
   const tv = await view("m_tri");
@@ -637,32 +637,32 @@ console.log("\n8. In Chromium, at 1440 x 900 and as an iPhone 13");
       const errors: string[] = [];
       page.on("pageerror", (e: Error) => errors.push(`pageerror: ${e.message}`));
       await page.goto(`${BASE}/?c=${coId}`, { waitUntil: "domcontentloaded" });
-      const unlock = page.getByRole("button", { name: /^Unlock · 2 credits$/ });
+      const unlock = page.getByRole("button", { name: /^Unlock · 3 credits$/ });
       const shown = await unlock.first().waitFor({ state: "visible", timeout: 20_000 }).then(() => true, () => false);
       await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
       await page.waitForTimeout(800);
       const text = await page.locator("body").innerText();
-      check(`${label}: the locked page has one Unlock button, "Unlock · 2 credits"`, shown && (await unlock.filter({ visible: true }).count()) === 1, { shown, n: await unlock.count() });
+      check(`${label}: the locked page has one Unlock button, "Unlock · 3 credits"`, shown && (await unlock.filter({ visible: true }).count()) === 1, { shown, n: await unlock.count() });
       check(`${label}: no "Everything on file", no "See what opens it", no line of what opens with it`, !/Everything on file|See what opens|open with it\.|Details open with the company|Free, showing now|Still locked after that/.test(text) && !text.includes(coName), text.slice(0, 400));
       check(`${label}: it still says Locked company, with its free facts`, /Locked company/.test(text));
       await page.screenshot({ path: shot(`${label}-before`) }).catch(() => {});
       const c0 = await credits("m_lock");
       await unlock.first().click();
       // One tap unlocks it (the owner: "When they click, unlock it"): no question first, the toast carries Undo.
-      const asked = (await page.getByRole("dialog").filter({ hasText: /2 credits\?/ }).count()) > 0;
+      const asked = (await page.getByRole("dialog").filter({ hasText: /3 credits\?/ }).count()) > 0;
       const named = await page.waitForFunction((n: string) => document.body.innerText.includes(n), coName, { timeout: 15_000 }).then(() => true, () => false);
       await page.waitForTimeout(1200);
       const c1 = await credits("m_lock");
-      check(`${label}: one tap unlocks it over HTTP for 2 credits, with no question first`, !asked && c0 - c1 === 2, { asked, c0, c1 });
+      check(`${label}: one tap unlocks it over HTTP for 3 credits, with no question first`, !asked && c0 - c1 === 3, { asked, c0, c1 });
       check(`${label}: the page shows the company open in place: its name and website, no Unlock button`, named && (await page.getByText(/\.example/).count()) > 0 && (await unlock.count()) === 0, { named });
       const undo = page.getByRole("button", { name: /^Undo$/ });
       const hasUndo = await undo.first().isVisible().catch(() => false);
-      check(`${label}: the toast says what it spent and offers Undo`, hasUndo && /Unlocked [^.]+ for 2 credits/.test(await page.locator("body").innerText()));
+      check(`${label}: the toast says what it spent and offers Undo`, hasUndo && /Unlocked [^.]+ for 3 credits/.test(await page.locator("body").innerText()));
       await page.screenshot({ path: shot(`${label}-after`) }).catch(() => {});
       if (hasUndo) await undo.first().click();
       await page.waitForTimeout(2000);
       const c2 = await credits("m_lock");
-      check(`${label}: Undo gives the 2 credits back and locks it again`, c2 === c0 && (await page.getByRole("button", { name: /^Unlock · 2 credits$/ }).first().waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false)), { c0, c2 });
+      check(`${label}: Undo gives the 3 credits back and locks it again`, c2 === c0 && (await page.getByRole("button", { name: /^Unlock · 3 credits$/ }).first().waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false)), { c0, c2 });
       check(`${label}: no page errors`, errors.length === 0, errors.slice(0, 5));
       await ctx.close();
 
@@ -671,7 +671,7 @@ console.log("\n8. In Chromium, at 1440 x 900 and as an iPhone 13");
       await bctx.addCookies([{ name: "rn_table", value: TOK.m_broke, url: BASE }]);
       const bp = await bctx.newPage();
       await bp.goto(`${BASE}/?c=${coId}`, { waitUntil: "domcontentloaded" });
-      const bu = bp.getByRole("button", { name: /^Unlock · 2 credits$/ });
+      const bu = bp.getByRole("button", { name: /^Unlock · 3 credits$/ });
       const bShown = await bu.first().waitFor({ state: "visible", timeout: 20_000 }).then(() => true, () => false);
       await bp.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
       check(`${label}: at zero credits the button keeps its label`, bShown && (await credits("m_broke")) === 0);

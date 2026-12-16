@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A locked company's one button (owner 2026-12-14): "Unlock · 2 credits" with the lock. A tap unlocks the company there and
+ * A locked company's one button (owner 2026-12-14): "Unlock · 3 credits" with the lock. A tap unlocks the company there and
  * then, through the record's own unlock (ui.unlock: the same server path), with no question first: the toast after it carries
  * Undo. The page shows the company open in place. No offer panel, no trip down the page.
  *

@@ -181,5 +181,5 @@ export function peopleStripWords(plan: "free" | "trial" | "pro" | "close" | "off
   if (plan === "pro" || plan === "close") return `${lead} Every name and title is open on your plan. An email or a phone number is 1 credit each, where one is on file. ${all}`;
   if (plan === "trial") return `${lead} A company's people open with the company, free on your trial. An email or a phone number is 1 credit each, where one is on file. ${all}`;
   if (plan === "off") return `${lead} Add columns, and tick rows to send them to your pipeline. ${all}`;
-  return `${lead} Once a company is open, a name and title open together for 1 credit. Tick rows to send them to your pipeline. ${all}`;
+  return `${lead} Names and titles open with the company. Tick rows to send them to your pipeline. ${all}`;
 }
