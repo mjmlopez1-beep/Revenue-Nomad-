@@ -9,6 +9,7 @@
  * by hand, on every plan), and asks "Did they reply by email?" where Merlin can't see a reply. The
  * page says what Merlin can see for this member, and what connecting Gmail would add.
  */
+import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { Loading } from "./states";
 import { useMemo, useState } from "react";
 import { RouteLine } from "./network/Ways";
@@ -137,6 +138,14 @@ function PipelineOld({ infos, openCompany, onIntegrations }: { infos: CoInfo[]; 
 function Sees({ v, onIntegrations }: { v: PipelineView; onIntegrations: () => void }) {
   const s = v.sees;
   if (!s.google) return <p className="pl-sees">Merlin sees your notes and messages on Merlin.</p>;
+  // Free: Gmail moves deals on Pro and the trial only, said where it applies (never a silent stop).
+  if (s.gmailPro)
+    return (
+      <p className="pl-sees" data-gmail-pro>
+        {s.calendar ? "Merlin sees your notes, messages on Merlin and meetings on your calendar. " : "Merlin sees your notes and messages on Merlin. "}
+        {GMAIL_PRO_LINE}
+      </p>
+    );
   if (s.gmail) return <p className="pl-sees">Merlin sees your notes and messages on Merlin, your calendar and who you email, from the From, To and Date lines only. Never what an email or a meeting says.</p>;
   return (
     <p className="pl-sees">

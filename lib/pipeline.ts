@@ -57,6 +57,9 @@
 
 /* ---------- stages and channels ---------- */
 
+/** Free, where Gmail would move a deal by itself (lib/pipelineActions.ts gmailOnPlan): the one line, said where it applies. */
+export const GMAIL_PRO_LINE = "Pro moves your pipeline from Gmail on its own.";
+
 export const STAGES = ["reach", "sent", "replied", "meeting", "proposal", "won", "lost", "notnow", "quiet"] as const;
 export type Stage = (typeof STAGES)[number];
 export const STAGE_WORDS: Record<Stage, string> = { reach: "Target", sent: "Sent", replied: "Replied", meeting: "Meeting", proposal: "Proposal", won: "Won", lost: "Lost", notnow: "Not now", quiet: "Went quiet" };
@@ -1613,8 +1616,11 @@ export interface PipelineView {
   /** The month's value of open deals with a value typed (dollars), and how many open deals have one. */
   openMonthly: number;
   valued: number;
-  /** What Merlin can see by itself for this member: their calendar, their Gmail, and whether Gmail is offered to them. */
-  sees: { calendar: boolean; gmail: boolean; gmailOffered: boolean; google: boolean };
+  /**
+   * What Merlin can see by itself for this member: their calendar, their Gmail, and whether Gmail is offered to them.
+   * `gmailPro`: Free with Gmail connected or offered: Gmail moves deals on Pro and the trial only (GMAIL_PRO_LINE).
+   */
+  sees: { calendar: boolean; gmail: boolean; gmailOffered: boolean; google: boolean; gmailPro?: true };
   /** The server's UTC day, for "overdue" and "today". */
   today: string;
 }

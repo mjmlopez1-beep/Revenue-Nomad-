@@ -7,6 +7,7 @@
  * proposal or contract and what happened to it, the way in, private notes and the log, then Mark
  * won, Lost and Refer it to a fractional. The Example drawer says what an example is and takes the examples away.
  */
+import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { CoLink } from "../CoLink";
 import { setCompanyIntent } from "../ui3/companyIntent";
 import { useEffect, useRef, useState } from "react";
@@ -175,7 +176,7 @@ export function DealDrawer({
           {r.stage === "sent" && (
             <span className="pl2-small">
               {r.follow ? `You followed up ${r.follow === 1 ? "once" : `${r.follow} times`}. ` : ""}Merlin nudges you 3 business days after each note.{" "}
-              {sees.gmail || r.channel === "merlin" ? "After 2 follow-ups with no reply, the deal goes quiet." : "It can't see email replies yet, so it asks you instead of guessing."}
+              {sees.gmail || r.channel === "merlin" ? "After 2 follow-ups with no reply, the deal goes quiet." : sees.gmailPro ? GMAIL_PRO_LINE : "It can't see email replies yet, so it asks you instead of guessing."}
             </span>
           )}
         </section>

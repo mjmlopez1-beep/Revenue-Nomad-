@@ -25,12 +25,22 @@ import type { StoredDocument } from "./documents/types";
 import { networkOn } from "./google/types";
 import { gmailTester } from "./google/config";
 import { withCommas } from "./withCommas";
+import { gated, type PlanRecord } from "./plan";
 
 const SIGNED_OUT = "You're signed out. Sign in again to see your pipeline.";
 const GONE = "That isn't in your pipeline anymore.";
 const newId = () => `pl${randomBytes(8).toString("hex")}`;
 
 /* ---------- what Merlin sees ---------- */
+
+/**
+ * Merlin moves a deal from the member's Gmail by itself on Pro and the trial only (owner, Dec 16, 2026). On Free (billing
+ * live) the pipeline is free and full, moved by hand, by replies on Merlin and by the calendar; Gmail's headers move
+ * nothing, and the page says so where it applies (GMAIL_PRO_LINE). Billing off: as before, for everyone.
+ */
+export const gmailOnPlan = (s: State, me: Pick<Member, "id">, nowMs = Date.now()) => !gated(s.billing?.members?.[me.id] as PlanRecord | undefined, nowMs);
+/** Free, where Gmail would move a deal: said at the moment it applies, never a silent stop. */
+export const GMAIL_PRO_LINE = P.GMAIL_PRO_LINE;
 
 /** The member's crystal ball companies (internal ids), where a new email out may open an entry by itself. */
 async function crystalOf(seed: Seed, s: State, me: Member, nowMs: number): Promise<Set<string>> {
@@ -49,12 +59,14 @@ async function crystalOf(seed: Seed, s: State, me: Member, nowMs: number): Promi
 export function signalsFor(seed: Seed, s: State, me: Member): Map<string, P.CompanySignals> {
   const out = new Map<string, P.CompanySignals>();
   const n = s.network?.[me.id];
+  // Free: Gmail's headers move nothing by themselves (gmailOnPlan). The calendar and the member's own seats still do.
+  const gm = gmailOnPlan(s, me) ? n?.gm : undefined;
   const one = (id: string) => {
     let x = out.get(id);
     if (!x) out.set(id, (x = {}));
     return x;
   };
-  for (const [id, c] of Object.entries(n?.gm?.companies ?? {})) {
+  for (const [id, c] of Object.entries(gm?.companies ?? {})) {
     const x = one(id);
     if (c.outAt) x.outAt = c.outAt;
     if (c.inAt) x.inAt = c.inAt;
@@ -102,7 +114,7 @@ function repliesFor(s: State, meId: string): Map<string, string> {
 /** Companies a new email out may open an entry at: their Crystal Ball, with Gmail connected, and not one they set aside. */
 function newAtFor(s: State, me: Member, crystal: Set<string>): Set<string> | undefined {
   const n = s.network?.[me.id];
-  if (!n?.gmail || !n.gm) return undefined;
+  if (!n?.gmail || !n.gm || !gmailOnPlan(s, me)) return undefined;
   const aside = new Set([...Object.keys(n.notRel ?? {}), ...Object.keys(n.auto ?? {})]);
   return new Set([...crystal].filter((id) => !aside.has(id)));
 }
@@ -110,7 +122,7 @@ function newAtFor(s: State, me: Member, crystal: Set<string>): Set<string> | und
 /** The member's Gmail is connected and reading (headers only): a reply by email would be seen. */
 function gmailSees(s: State, me: Member): boolean {
   const n = s.network?.[me.id];
-  return networkOn() && !!n?.gmail && n.gmail.status !== "reconnect" && !!n.gm;
+  return networkOn() && !!n?.gmail && n.gmail.status !== "reconnect" && !!n.gm && gmailOnPlan(s, me);
 }
 
 /** What detection reads for a member, from the committed state (its graph is built once and shared). */
@@ -369,6 +381,8 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     calendar: networkOn() && !!n?.google && n.google.status !== "reconnect" && !!n.cal,
     gmail,
     gmailOffered: networkOn() && !!n?.google && gmailTester(me.email, n.google.email),
+    // Free with Gmail connected, or offered: Pro moves the pipeline from Gmail on its own, and the page says so.
+    ...(networkOn() && !gmailOnPlan(s, me, nowMs) && (!!n?.gmail || (!!n?.google && gmailTester(me.email, n.google.email))) ? { gmailPro: true as const } : {}),
   };
   return view;
 }
