@@ -150,13 +150,15 @@ async function rules() {
   }
   check(`across all ${n} companies in view, no note context states what the record does not`, bad === 0, bad);
   check("the note sheet shows the note with no explanation blocks above it (owner, Dec 14)", typeof N.noteClaims === "function" && !/data-note-sources|What this note rests on|Shown to you only|Why now\./.test(src("app/post/MoveNote.tsx")));
-  check("one function decides the way in: someone you know, an intro, who decides, a seat holder, the role", W.wayInKind({ know: true, buyer: true, holder: true, role: true }) === "know" && W.wayInKind({ buyer: true, holder: true, role: true }) === "buyer" && W.wayInKind({ holder: true, role: true }) === "holder" && W.wayInKind({ role: true }) === "role" && W.wayInKind({}) === "none");
+  check("one function decides the way in: someone you know, an intro, who decides, a seat holder, the role", W.wayInKind({ know: true, buyer: true, holder: true, role: true }) === "know" && W.wayInKind({ buyer: true, holder: true, role: true }) === "buyer" && W.wayInKind({ buyer: true, holder: true, warmHolder: true }) === "holder" && W.wayInKind({ holder: true, role: true }) === "holder" && W.wayInKind({ role: true }) === "role" && W.wayInKind({}) === "none");
   const users = ["lib/moves.ts", "app/post/crystal/crystalModel.ts", "app/post/ui3/coIntel.ts", "app/post/ui3/Crystal.tsx"];
   check("Home, Crystal Ball (cards and table) and the company page all call it", users.every((f) => /wayInKind\(/.test(src(f))), users.filter((f) => !/wayInKind\(/.test(src(f))));
   const CM = await import("../app/post/crystal/crystalModel");
   const CI = await import("../app/post/ui3/coIntel");
   const a = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: "Rowan Hale", held: true, open: true, buyer: "Karen" } as never);
-  check('with a decision maker on file, Crystal Ball says to write to them, as the company page does (never "ask the seat holder" on one and "nobody yet" on the other)', /Write to Karen/.test(a.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1) === "buyer", a);
+  const b = CM.moveOf({ kinds: ["seat"], band: "High" }, { paths: 0, knows: false, holder: null, held: true, open: true, buyer: "Karen" } as never);
+  check('a named seat holder (warm) leads on Crystal Ball and on the company page alike, before the decision maker (a cold note)', /Rowan/.test(a.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1, true) === "holder", a);
+  check('with no named holder, both say to write to the decision maker (never "ask the seat holder" on one and "nobody yet" on the other)', /Write to Karen/.test(b.move) && CI.companyWayKind({ between: 0, src: "direct" }, 1) === "buyer", b);
   const HM = await import("../app/post/ui3/homeMovesModel");
   check("Home's button for a contact with no email says so", HM.findEmailWords("Karen", "none").label === "Find Karen's email" && HM.findEmailWords("Karen", "locked").label === "See Karen's email" && /data-find-email/.test(src("app/post/ui3/HomeMoves.tsx")), HM.findEmailWords("Karen", "none"));
 
