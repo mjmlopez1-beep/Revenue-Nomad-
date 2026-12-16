@@ -22,6 +22,7 @@
  *
  * Pure: no I/O and relative imports only (lib/table.ts's side and the app both load it).
  */
+import { seatTitle, shortSeatRole } from "./seatTitle";
 import { wayInKind } from "./wayIn";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
@@ -496,8 +497,9 @@ function buyerWay(b: BuyerOnFile, c: CompanyRec, me: MoveMe): Extract<Way, { kin
 
 /** "their fractional CRO", "their fractional Marketing leader", from the seat's role the member can see, else its function. */
 export function hiredWords(role: string | null | undefined, fn: string | null | undefined): string {
-  const r = flat(role).replace(/\s*[([{].*$/, "");
-  if (r && r.length <= 40 && !/\d{2,}/.test(r)) return `their fractional ${r.replace(/^(fractional|interim|part-time)\s+/i, "")}`;
+  // One title everywhere (lib/seatTitle.ts): "Chief Marketing Officer - Fractional" reads "their fractional CMO".
+  const r = shortSeatRole(role);
+  if (r && r.length <= 40 && !/\d{2,}/.test(r)) return `their fractional ${r}`;
   return fn && fn !== "Other" ? `their fractional ${fn} leader` : "their fractional";
 }
 
@@ -576,8 +578,10 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
   const buyer = bestBuyer(c, me.function);
   const seat = holderSeat(c, me);
   const role = openRole(c, row, me);
-  // The one decision every page shares (lib/wayIn.ts): someone they know, then who decides, then the fractional who held a seat, then the open role.
-  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, role: !!role });
+  // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who held a seat there by name
+  // (warm), then who decides (a cold note), then a seat holder not named yet, then the open role.
+  const seatOp = seat?.cells.operator as { s: string; v?: string } | undefined;
+  const kind = wayInKind({ know: !!know && !c.hidden, buyer: !!buyer, holder: !!seat, warmHolder: !c.hidden && seatOp?.s === "value" && !!flat(seatOp.v), role: !!role });
   if (kind === "know") return { kind: "know", person: know! };
   if (kind === "buyer") return buyerWay(buyer!, c, me);
   if (kind === "holder" && seat) {
@@ -807,7 +811,7 @@ export function moveSent(m: Pick<Move, "way" | "do">): { channel: "email" | "mer
     w.kind === "know"
       ? { name: w.person.name, role: w.person.title, google: w.person.google }
       : w.kind === "holder"
-        ? { name: w.name, role: w.role ?? (w.fn ? `fractional ${w.fn} lead` : null) }
+        ? { name: w.name, role: w.role ? seatTitle(w.role, w.fn) : w.fn ? `fractional ${w.fn} lead` : null }
         : w.kind === "buyer"
           ? { name: w.name, role: w.name ? w.title : null }
           : w.kind === "role"

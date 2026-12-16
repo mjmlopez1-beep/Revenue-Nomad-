@@ -217,9 +217,9 @@ export type MoveGo = "posting" | "record" | "warm" | "open" | "follow";
 /** The suggested move and the way in, in words, and where the move's button goes. */
 export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { move: string; way: string; go: MoveGo; goText: string; long: string; wayLong: string; hasWay: boolean } {
   const role = row.kinds[0] === "role" || row.kinds.includes("role");
-  // The one decision every page shares (lib/wayIn.ts): someone they know, then who decides, then the fractional who held a
-  // seat, then the open role. So this never says "Ask the seat holder" where the company's own page says to write to who decides.
-  const kind = wayInKind({ know: w.paths > 0 || w.knows, buyer: !!w.buyer && w.open, holder: w.held, role });
+  // The one decision every page shares (lib/wayIn.ts): someone they know, then a fractional who held a seat there by name,
+  // then who decides, then a seat holder not named yet, then the open role. So this never says "Ask the seat holder" where the company's own page says to write to who decides.
+  const kind = wayInKind({ know: w.paths > 0 || w.knows, buyer: !!w.buyer && w.open, holder: w.held, warmHolder: w.open && !!w.holder, role });
   if (kind === "know")
     return {
       move: "Ask for an introduction",
@@ -237,7 +237,7 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
       way: WAY_IN_WORDS.buyer,
       go: "record",
       goText: "Draft a note",
-      long: `${who ?? "Who decides"} is on file there. Write to them yourself${w.held ? ", or ask the fractional who held a seat there first" : ""}.`,
+      long: `${who ?? "Who decides"} is on file there. Write to them directly${w.held ? ", or ask the fractional who held a seat there first" : ""}.`,
       wayLong: `${who ?? "Someone who decides"} is on file. A note straight to them is not a warm path${w.held ? "; a fractional who held a seat there is on file too" : ""}.`,
       hasWay: false,
     };

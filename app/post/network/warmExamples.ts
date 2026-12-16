@@ -75,7 +75,7 @@ const SRC_FROM: Record<WaySource, string> = {
   messages: "Merlin messages",
   fellow: "Fellow fractionals on Merlin",
   seat: "Seats on Merlin",
-  direct: "People on Merlin",
+  direct: "Merlin's company records",
 };
 
 /** The example company's path, drawn like a real one (never sent anywhere). */

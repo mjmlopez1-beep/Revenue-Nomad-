@@ -103,3 +103,15 @@
 @media (min-width: 1100px) {
   .u3p .kf-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* How you get in (WayIn.tsx, owner Dec 16, 2026): the one line under the headline, and every row alike on a phone and a
+   desktop: the avatar, then who and when, then the row's buttons under the words on the same left edge, so a long name or
+   two buttons never squeeze the words into a narrow column. */
+.u3p .wi .wi-sub { margin: 6px 0 0; }
+.u3p .wi .wi-more { display: grid; gap: 16px; }
+.u3p .wi .wi-more > .cvw { margin-top: 0; }
+.u3p .wi .cvw .cvw-list > li { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+.u3p .wi .cvw .cvw-list > li > .m-av { align-self: start; }
+.u3p .wi .cvw .cvw-list > li > :nth-child(n + 3) { grid-column: 2; justify-self: start; }
+.u3p .wi .cvw-t b { overflow-wrap: anywhere; }
+.u3p .wi .cvw .cvw-list > li > .cvw-t { grid-column: 2; }

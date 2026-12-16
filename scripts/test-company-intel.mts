@@ -167,6 +167,8 @@ async function main() {
   check("a contact with no record shows on both, as not on Merlin yet; one set aside or at another company on neither", intel.some((x) => x.key === "k:k_new" && !x.p) && !intel.some((x) => x.k?.key === "k_away" || x.k?.key === "k_else"));
   check("every person on file shows on Intelligence (no cap of 12)", tx.people.every((x) => intel.some((y) => y.p?.id === x.p.id)));
   const company = read("app/post/ui3/Company.tsx");
+  // How you get in (app/post/ui3/WayIn.tsx, owner Dec 16, 2026): the card the company page draws.
+  const wayin = read("app/post/ui3/WayIn.tsx");
   const page = read("app/post/company/CompanyPage.tsx");
   const people = read("app/post/ui3/CompanyPeople.tsx");
   check("both pages read that one list: Intelligence (coPeople) and the full record (alsoKnown from coPeople, counted on People)", /coPeople\(i, known\?\.people\)/.test(company) && /coPeople\(r\.info, known\?\.people\)/.test(page) && /alsoKnown=\{alsoKnown\}/.test(page) && /i\.people\.length \+ alsoKnown\.length/.test(page) && /<AlsoKnown /.test(page));
@@ -194,9 +196,9 @@ async function main() {
   check("the full record's seat history is on Intelligence: role, who held it, dates", !!cto && cto.name === "Stefan Oldseatqa" && !cto.active && CI.seatDates(cto) === "Feb 2024 to Mar 2026" && seats.length === 2, seats.map((x) => [x.role, x.name, x.start, x.end]));
   const ways = CI.seatWays(seats);
   const w = ways.find((x) => x.s.id === cto.id);
-  check("a former fractional CTO is a way in: \"Talk to Stefan Oldseatqa, who was their fractional CTO until 2026.\"", w?.line === "Talk to Stefan Oldseatqa, who was their fractional CTO until 2026.", w);
+  check("a former fractional CTO is a way in, short (owner, Dec 16, 2026): \"Stefan was their Fractional CTO\", the dates under it", w?.line === "Stefan was their Fractional CTO" && CI.seatWayDates(w.s) === "Feb 2024 to Mar 2026", w);
   check("not on Merlin: Invite to connect where the seat has a claim link, else their public profile", w?.act === (cto.invite ? "invite" : "profile"), { act: w?.act, invite: cto.invite });
-  check("a current fractional in another function is a way in too", ways.some((x) => x.s.active && x.s.name === "Fiona Ledgerqa" && x.line === "Talk to Fiona Ledgerqa, who is their fractional CFO now."));
+  check("a current fractional in another function is a way in too", ways.some((x) => x.s.active && x.s.name === "Fiona Ledgerqa" && x.line === "Fiona is their Fractional CFO"));
   const memberSeat = { ...cto, member: true, invite: null };
   check("a member on Merlin: Message on Merlin (the note opens first)", CI.seatWays([memberSeat])[0]?.act === "merlin" && /holderMessage/.test(people) && /DraftSheet/.test(people));
   const bigWays = CI.seatWays(CI.seatsOf(big, "Technology"));
@@ -214,9 +216,9 @@ async function main() {
   const fWays = CI.seatWays(fSeats);
   const M = await import("../app/post/ui3/model.ts");
   check("Free: the company is locked and described by its facts, never named", !!ftx.c.hidden && !M.coTitle(ftx).includes("Lattice") && /company/i.test(M.coTitle(ftx)), M.coTitle(ftx));
-  check("Free: a past fractional there is a way in, described, never named, and opens with the company", fWays.length > 0 && fWays.every((x) => !x.s.name && x.act === "company") && fWays.some((x) => /^Their former fractional (CTO|Technology lead)( \(until 2026\))? could open the door\.$/.test(x.line)), fWays.map((x) => [x.line, x.act]));
+  check("Free: a past fractional there is a way in, described, never named, and opens with the company", fWays.length > 0 && fWays.every((x) => !x.s.name && x.act === "company") && fWays.some((x) => /^Their former Fractional (CTO|Technology lead)( \(until 2026\))? could open the door\.$/.test(x.line)), fWays.map((x) => [x.line, x.act]));
   check("Free: no holder's name anywhere in what the page reads", !JSON.stringify(fSeats.map((x) => ({ ...x, e: null }))).match(/Oldseatqa|Ledgerqa|Lattice/) && !JSON.stringify(ftx.engs).match(/Oldseatqa|Ledgerqa/));
-  check("How you get in shows them (SeatWayList) beside the route, or on its own with no route", /<SeatWayList i=\{i\} ways=\{sways\} onRecord=\{onRecord\} max=\{2\} \/>/.test(company) && /\) : sways\.length \? \(/.test(company) && /<SeatsPanel /.test(company));
+  check("How you get in shows them (SeatWayList) beside the route, or on its own with no route", /<SeatWayList i=\{i\} ways=\{sways\} onRecord=\{onRecord\} max=\{2\}/.test(wayin) && /lead === "holder" \? \(/.test(wayin) && /<WayInCard/.test(company) && /<SeatsPanel /.test(company));
 
   /* ---------- 4. who decides and the reporting line ---------- */
   console.log("\nWho decides");
@@ -238,7 +240,7 @@ async function main() {
   check("step 3: a direct note, to nobody named (no name invented)", st.draftTo === null && /to=\{null\}/.test(people) && /kind: "buyer",\s*company: i\.c\.name,\s*to: null/.test(people));
   const st2 = CI.noPathSteps(tx, txLine);
   check("with a leader on file: step 1 names them, step 3 drafts to them", st2.leader?.name === "Cara Chiefqa" && st2.draftTo?.name === "Cara Chiefqa");
-  check("the illustration: Merlin's crystal ball with the brand on (owner, 2026-12-11; it was the terraces' door), one look now, so no trailhead; three numbered steps, each one tap", /<BallArt size=\{200\} \/>/.test(people) && !/name="trailhead"/.test(people) && /data-step="leader"/.test(people) && /data-step="look"/.test(people) && /data-step="draft"/.test(people) && /<NoPath i=\{i\}/.test(company) && !/Start with a direct note\./.test(company));
+  check("the illustration: Merlin's crystal ball with the brand on (owner, 2026-12-11; it was the terraces' door), one look now, so no trailhead; three numbered steps, each one tap", /<BallArt size=\{200\} \/>/.test(people) && !/name="trailhead"/.test(people) && /data-step="leader"/.test(people) && /data-step="look"/.test(people) && /data-step="draft"/.test(people) && /<NoPath i=\{i\}/.test(wayin) && !/Start with a direct note\./.test(company));
 
   /* ---------- 6. the words ---------- */
   console.log("\nThe words");

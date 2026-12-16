@@ -33,7 +33,7 @@ import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./d
 import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, RowMenu, Traits, Wait, type MenuItem } from "./parts";
 import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
-import { RelMap } from "./RelMap";
+import { WayInCard } from "./WayIn";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
 import { PassButton } from "../PeerSheets";
@@ -49,7 +49,7 @@ import { useUi } from "../ui";
 import { UnlockCoButton, toUnlockButton } from "./UnlockCoButton";
 import { companyWayKind, coPeople, leadersFirst, nameKey, noPathSteps, openRolesOf, reportLine, seatWays, seatsOf, type OpenRoleLine } from "./coIntel";
 import { WAY_IN_WORDS } from "@/lib/wayIn";
-import { CompanyNoteSheet, ConnectContacts, NoPath, PeoplePanel, SeatWayList, SeatsPanel, refOf } from "./CompanyPeople";
+import { CompanyNoteSheet, ConnectContacts, PeoplePanel, SeatsPanel, refOf } from "./CompanyPeople";
 import { seniorityOf } from "@/lib/seniority";
 import { ICP_FACT } from "@/lib/idealClient";
 import { FactTap } from "./FactTap";
@@ -244,7 +244,8 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const onRoute = new Set((best?.nodes ?? []).map((n) => nameKey(n.label)));
   const sways = seatWays(seats).filter((w) => !w.s.name || !onRoute.has(nameKey(w.s.name)));
   // The way in, by the one decision Home and Crystal Ball share (lib/wayIn.ts).
-  const wayKind = companyWayKind(best, sways.length);
+  // A fractional who worked there, by name, leads a cold note to who decides (lib/wayIn.ts warmHolder).
+  const wayKind = companyWayKind(best, sways.length, sways.some((w) => !!w.s.name));
   const steps = noPathSteps(i, report);
   // The way in is still on its way: the summary says so until it settles, never an interim answer that flips after load.
   const wayWait = way.data === null && !way.off && !way.failed && !i.c.hidden;
@@ -498,7 +499,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
               ) : (
                 <>
                   <b data-way-kind={wayKind}>{wayKind === "buyer" ? WAY_IN_WORDS.buyer : wayKind === "know" ? "Who decides, in your network" : wayKind === "intro" ? (best!.between === 1 ? "1 introduction" : `${best!.between} introductions`) : wayKind === "holder" ? WAY_IN_WORDS.holder : "Three next steps"}</b>
-                  {best && !tileLocked ? (
+                  {best && !tileLocked && wayKind !== "holder" ? (
                     // "Write to Dana" read as a button and did nothing: it is one now, the same move as the page's main button.
                     <span className="m-small cv-cell-act">
                       <button type="button" className="m-link" data-way-go onClick={best.between > 0 || best.src !== "direct" ? ask : openDraft}>
@@ -506,7 +507,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                       </button>
                     </span>
                   ) : (
-                  <span className="m-small">{best ? best.short : sways.length ? (sways[0].s.name ? `${sways[0].s.name.split(" ")[0]} held a seat there` : "A fractional who held a seat there") : "No warm path yet"}</span>
+                  <span className="m-small">{best && wayKind !== "holder" ? best.short : sways.length ? (sways[0].s.name ? `${sways[0].s.name.split(" ")[0]} held a seat there` : "A fractional who held a seat there") : "No warm path yet"}</span>
                   )}
                 </>
               )}
@@ -722,56 +723,26 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
             </ul>
           </section>
 
-          <section className="m-panel m-tabbed">
-            <div className="m-panel-h">
-              <div>
-                <p className="m-eyebrow tab">How you get in</p>
-                <h2 className="m-h3" style={{ marginTop: 8 }}>
-                  {best ? (best.between === 0 ? (best.src === "direct" ? "You can write to them yourself" : "Who decides is in your network") : best.between === 1 ? "One introduction gets you in" : `${numWord(best.between)} introductions get you in`) : sways.length ? (sways.length === 1 ? "A fractional who worked there is your way in" : "Fractionals who worked there are your way in") : i.c.hidden ? "Ways in open with the company" : "No warm path yet"}
-                </h2>
-              </div>
-              {best && (
-                <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => (setWarmFocus(id), c.openPage("warm"))}>
-                  Full path
-                  <Ic n="arrow" />
-                </button>
-              )}
-            </div>
-            {way.data === null && !way.off && !way.failed && !i.c.hidden ? (
-              <Wait line="Finding your warm path" shape="lines" rows={4} />
-            ) : best ? (
-              <>
-                {/* The relationship map (RelMap.tsx), compact: Map or Compare, the selected introduction's evidence and its one button. */}
-                <RelMap
-                  routes={routes}
-                  way={way.data}
-                  companyId={id}
-                  company={coName(i)}
-                  i={i}
-                  sel={alt}
-                  onSel={setAlt}
-                  compact
-                  // A route with nobody of the member's own to write to: its drafted ask on Warm Paths (the full path, the ask open).
-                  onAsk={() => (setWarmFocus(id, true), c.openPage("warm"))}
-                />
-                {sways.length > 0 && (
-                  <div className="m-panel-b">
-                    <SeatWayList i={i} ways={sways} onRecord={onRecord} max={2} />
-                  </div>
-                )}
-              </>
-            ) : sways.length ? (
-              <div className="m-panel-b">
-                <SeatWayList i={i} ways={sways} onRecord={onRecord} />
-              </div>
-            ) : i.c.hidden ? (
-              <div className="m-panel-b nopath">
-                <p className="m-sub">Warm paths show once the company is open.</p>
-              </div>
-            ) : (
-              <NoPath i={i} steps={steps} line={report} fn={fn} onDraft={openDraft} />
-            )}
-          </section>
+          {/* How you get in (WayIn.tsx): warm first, a cold note said as one, never counted as a way in. */}
+          <WayInCard
+            i={i}
+            companyId={id}
+            company={coName(i)}
+            routes={routes}
+            way={way.data}
+            waiting={way.data === null && !way.off && !way.failed && !i.c.hidden}
+            sel={alt}
+            onSel={setAlt}
+            sways={sways}
+            steps={steps}
+            report={report}
+            fn={fn}
+            onDraft={openDraft}
+            // A route with nobody of the member's own to write to: its drafted ask on Warm Paths (the full path, the ask open).
+            onAsk={() => (setWarmFocus(id, true), c.openPage("warm"))}
+            onFull={() => (setWarmFocus(id), c.openPage("warm"))}
+            onRecord={onRecord}
+          />
         </div>
         {/* With a peer (Refer it to a fractional, Team up), right after the way in: the Full record tab's own section, never both on one screen (the tabs show one at a time). */}
         <PeerSection i={i} card />
