@@ -154,7 +154,7 @@ export function PersonBtn({ r, children, className = "", title, quiet }: { r: Pe
  * locked company.
  */
 export function personNote(
-  me: Pick<Me, "function">,
+  me: Pick<Me, "function" | "proof">,
   i: CoInfo | null,
   p: PersonRec | null,
   k: KnownPersonView | null,
@@ -190,12 +190,12 @@ export function personNote(
     signal: opts.signal ?? null,
     recent: opts.recent ?? null,
     // What the note is written from (lib/outreachStory.ts): the company's triggers and facts on the member's own record.
-    story: companyStory(i.c, null, me.function ?? null),
+    story: companyStory(i.c, null, me.function ?? null, Date.now(), { proof: me.proof ?? null }),
   });
 }
 
 /** A note to them from their card: the same note as every other page's (personNote). `email`: an address the member's own Clay found. */
-function noteOf(me: Pick<Me, "function">, card: Card, i: CoInfo | null, p: PersonRec | null, k: KnownPersonView | null, email: string | null = null): { m: Move; row: RadarRow } | null {
+function noteOf(me: Pick<Me, "function" | "proof">, card: Card, i: CoInfo | null, p: PersonRec | null, k: KnownPersonView | null, email: string | null = null): { m: Move; row: RadarRow } | null {
   if (!card.named) return null;
   return personNote(me, i, p, k, { name: card.label, title: card.title, rel: card.rel }, { dm: !!card.rel, email });
 }

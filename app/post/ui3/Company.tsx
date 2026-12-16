@@ -58,6 +58,8 @@ import { PeerSection } from "../company/sections/Record";
 import { HowThis } from "../HowThis";
 import { useShareCompany } from "./ShareButton";
 import { checkedWords } from "@/lib/provenance";
+import { readOf, rolesOf } from "@/lib/read/theRead";
+import { NeedTip, TheRead } from "./TheRead";
 import "./company.css";
 import { withCommas } from "@/lib/withCommas";
 
@@ -131,6 +133,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const me = c.me;
   const id = i.c.id;
   const toast = useToast();
+  const ui = useUi();
   useClayBack();
   const acts = useCoActs();
   const t = useTargets();
@@ -216,13 +219,15 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const st = radar ? strengthOf(radar, radarDay) : null;
   const sigWords = st ? `Likely: ${st.word}` : null;
   const recentFact = !c.shell.radar.data && events.some((e) => now - Date.parse(`${e.at}T12:00:00Z`) <= SIGNAL_FULL_DAYS * DAY);
-  const need = role?.mine ? "Hiring now" : role ? "Hiring" : sigWords ?? (recentFact ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now");
+  // A full-time role in the member's function on the company's own careers page (lib/read/careers.ts) is hiring now too.
+  const ftRole = useMemo(() => (i.c.hidden ? null : rolesOf(i.c, fn).find((r) => r.mine && !r.fractional) ?? null), [i.c, fn]);
+  const need = role?.mine || ftRole ? "Hiring now" : role ? "Hiring" : sigWords ?? (recentFact ? "An early signal" : i.c.friendly.fractional ? "Hired fractionals before" : "Quiet for now");
   // The headline names the company (never a bare "It"): a locked company with no shown name reads "This company".
   const unnamed = i.c.hidden && !i.c.shownName;
   const who = unnamed ? "This company" : coName(i);
   // The same inside a sentence ("No sign this company is hiring yet"): a name keeps its capitals, the locked label does not.
   const whoMid = unnamed ? "this company" : who;
-  const needHead = role?.mine
+  const needHead = role?.mine || ftRole
     ? `${who} is hiring in your function now`
     : role
       ? `${who} is hiring now`
@@ -236,7 +241,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
           ? `An early sign ${whoMid} may hire`
           : `No sign ${whoMid} is hiring yet`;
   const firstSig = radar?.sigs?.[0] ?? null;
-  const needLine = role ? role.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal yet";
+  const needLine = role ? role.title : ftRole ? ftRole.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal yet";
   const via = best?.nodes.find((n) => n.role === "person");
   /** The route's first person is a fellow fractional on Merlin (not someone the member knows). */
   const viaFellow = !!via && best?.src === "fellow";
@@ -260,7 +265,28 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const tail = best && best.between === 0 ? best.nodes[best.nodes.length - 1] ?? null : null;
   const tailRef: PersonRef | null = tail && !tail.locked && !tail.company ? { companyId: id, label: tail.label, named: true, sub: tail.sub, how: [best!.chain] } : null;
   const leaderRef = steps.draftTo ? refOf(i, steps.draftTo) : null;
-  const draftRef = tailRef ?? leaderRef;
+  // The read (lib/read/theRead.ts): who leads the member's function here, what they likely need, who to write to and
+  // the member's angle. Its person, when on file, is who the page's note goes to.
+  const move0 = c.legacy.homeProps.data?.moves?.list.find((w) => w.id === id) ?? null;
+  const read = useMemo(
+    () =>
+      i.c.hidden
+        ? null
+        : readOf({
+            c: i.c,
+            name: coName(i),
+            fn: me.function ?? null,
+            me: { proof: me.proof ?? null },
+            row: radar,
+            way: move0 || !wayWait ? wayForCompany(i, move0, me, () => wayOfRoute(best, sways[0] ? { name: sways[0].s.name, member: sways[0].s.member } : null, role)) : null,
+            now: Date.now(),
+          }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [i, radar, best, sways.length, role, me, wayWait, move0],
+  );
+  const readPerson = read?.approach.personId ? all.find((x) => x.p?.id === read.approach.personId) ?? null : null;
+  const readRef = readPerson ? refOf(i, readPerson) : null;
+  const draftRef = readRef ?? tailRef ?? leaderRef;
   const [noteTo, setNoteTo] = useState<PersonRef | "company" | null>(null);
   const openDraft = () => setNoteTo(draftRef ?? "company");
   /** The company is still locked for the member: its main button is Unlock, and the tiles offer no move of their own. */
@@ -429,6 +455,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
         </header>
         {referOpen && <PassButton company={id} from="record" open onClose={() => setReferOpen(false)} />}
         {/* The short facts from Everything on file, right under the header (owner, Dec 15, 2026). */}
+        {read ? <TheRead read={read} draftTo={draftFirst} onDraft={tileLocked ? null : openDraft} onWhoLeads={tileLocked ? null : () => ui.openAdd({ companyId: id, mode: "person" })} /> : null}
         {!tileLocked && <KeyFacts i={i} onAll={toRecord} />}
 
         <div className="cv-sum">
@@ -461,7 +488,9 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
             </span>
             <div>
               <p className="m-eyebrow gold">Need</p>
-              <b>{need}</b>
+              <b>
+                <NeedTip tip={tileLocked ? null : read?.needTip ?? null}>{need}</NeedTip>
+              </b>
               <span className="m-small">{needLine}</span>
             </div>
           </div>

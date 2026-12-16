@@ -48,6 +48,8 @@ import { cappedCount } from "@/lib/priceWords";
 import { CoLink } from "../CoLink";
 import type { Opportunity } from "@/lib/opportunity";
 import { OppStrip } from "./Opp";
+import { readOf } from "@/lib/read/theRead";
+import { ReadPeek } from "./TheRead";
 
 export { emptyAction, leadMove };
 
@@ -119,6 +121,8 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
   const nf = useMemo(() => (lead ? noteFacts(lead.m, lead.w.row, me) : null), [lead, me]);
   // "Your note is drafted" only when the drafter returns a body for this company and person (audit a2, b2).
   const ns = useMemo(() => noteState(nf, me), [nf, me]);
+  // The read behind the move (lib/read/theRead.ts): the same four lines as the company page's card.
+  const read = useMemo(() => (lead && !lead.m.hidden ? readOf({ c: lead.i.c, name: lead.m.name ?? null, fn, me: { proof: me.proof ?? null }, row: lead.w.row, now: Date.now() }) : null), [lead, fn, me]);
   const own = useRecipientEmail({
     given: nf?.to?.email ?? null,
     companyId: lead && !lead.m.hidden && nf?.to && !nf.to.email ? lead.m.id : null,
@@ -305,6 +309,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
         </p>
       )}
       {opp ? <OppStrip opp={opp} onOpen={onEvidence ? () => onEvidence(m.id) : undefined} href={`?c=${encodeURIComponent(m.id)}`} /> : null}
+      {read ? <ReadPeek read={read} /> : null}
       <div className="nm-acts">
         {primary}
         {findSite ? (

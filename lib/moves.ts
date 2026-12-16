@@ -629,7 +629,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
   const role = openRole(c, row, me);
   const hiring = !!role;
   const find = way.kind === "know" || way.kind === "buyer" ? null : findBuyer(c, me);
-  const base = { id: c.id, name: c.hidden ? row.name ?? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring, open: role ? roleWay(role) : null, band: row.band ?? null, why: moveWhy(row), way, find, story: companyStory(c, row, me.function) };
+  const base = { id: c.id, name: c.hidden ? row.name ?? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring, open: role ? roleWay(role) : null, band: row.band ?? null, why: moveWhy(row), way, find, story: companyStory(c, row, me.function, Date.now(), { proof: me.proof ?? null }) };
   const fnWord = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   if (c.hidden) {
     // Free: only Today's first move opens free (MoveLog.free); the others unlock as any company does.
@@ -712,7 +712,7 @@ export function buyerNoteMove(c: CompanyRec, b: BuyerOnFile, me: MoveMe, row: Ra
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   const h = way.ctx.hired;
   const why = moveWhy(row) || (h && way.ctx.gap && fn ? `They hired ${hiredWords(h.role, h.fn).replace(/^their /, "a ")} and have no fractional ${fn} seat on file.` : "");
-  return { id: c.id, name: c.hidden ? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring: false, open: null, band: row.band ?? null, why, way, do: "buyer", title: "", line: "", find: null, story: companyStory(c, row, me.function) };
+  return { id: c.id, name: c.hidden ? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring: false, open: null, band: row.band ?? null, why, way, do: "buyer", title: "", line: "", find: null, story: companyStory(c, row, me.function, Date.now(), { proof: me.proof ?? null }) };
 }
 
 /**

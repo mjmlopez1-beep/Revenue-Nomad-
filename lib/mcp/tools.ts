@@ -63,6 +63,8 @@ import { EARN_CAP_SAY } from "../priceWords";
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
 import { movesFor } from "../movesView";
+import { readOf, readWire } from "../read/theRead";
+import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { draftNote, noteFacts } from "../moveNote";
@@ -488,6 +490,19 @@ const inBall = (i: CoInfo, mv: MemberView) => !!i.c.hidden && mv.ball.has(i.c.id
 const ballNote = (i: CoInfo) =>
   `Locked, and in the member's ${FEATURE_NAME}: on their plan it opens free (0 credits) with unlock, field identity, which shows ${companyBundle(i).what}. Emails and phones there then cost 1 credit each.`;
 
+/**
+ * The read (lib/read/theRead.ts): who leads the member's function at the company and the four lines the company page
+ * shows. A locked company gives its leader state alone; who it is opens with the company.
+ */
+export function readOut(i: CoInfo, mv: MemberView, row?: RadarRow | null, fn?: string | null): ToolOut {
+  const me = mv.view.me;
+  const r = readOf({ c: i.c, name: i.c.hidden ? null : i.c.name, fn: fn ?? me?.function ?? null, me: { proof: me?.proof ?? null }, row: row ?? null, now: Date.now() });
+  if (!r) return {};
+  const w = readWire(r);
+  if (i.c.hidden) return { leader_status: { state: w.leader_status.state, says: w.leader_status.says, note: "Who it is opens with the company." } };
+  return w;
+}
+
 export function companyOut(i: CoInfo, mv: MemberView, base = publicBase() ?? "", about?: Cell): ToolOut {
   const c = i.c;
   const ball = inBall(i, mv);
@@ -741,7 +756,7 @@ export async function getCompany(ctx: Ctx, a: { company: string }): Promise<Tool
   const mv = await memberView(ctx.member);
   const i = companyInfo(mv, a.company);
   // [smart ways in] how many ways in through people the member knows, never who: the app shows them.
-  return { ...companyOut(i, mv, publicBase() ?? ctx.origin, await aboutOf(ctx, i)), ...(await pathsLine(ctx.member, i.c.id).catch(() => ({}))) };
+  return { ...companyOut(i, mv, publicBase() ?? ctx.origin, await aboutOf(ctx, i)), ...readOut(i, mv), ...(await pathsLine(ctx.member, i.c.id).catch(() => ({}))) };
 }
 
 export interface RoleArgs {
@@ -1651,8 +1666,11 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
   if (!mv) throw new ToolProblem("The member is signed out of Merlin.");
   const voice = await voiceOf(ctx.member.id);
   const base = publicBase() ?? ctx.origin;
+  // The read at each move's company: the same lines as the company page (readOut).
+  const view = await memberView(ctx.member).catch(() => null);
   const moves = mv.moves.map((m, k) => {
     const row = mv.wire.list[k].row;
+    const ci = view?.byId.get(m.id) ?? null;
     const facts = noteFacts(m, row, mv.me, base);
     const way = m.way;
     // Someone from the member's Google account: nothing of theirs goes out, and the move's words are said without them.
@@ -1713,6 +1731,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
       ...(m.find ? { find_the_buyer: findOut(m.find) } : {}),
       your_move: words.title,
       how: words.line,
+      ...(ci && view ? readOut(ci, view, row) : {}),
       // Only when there is something to write: a locked company or a locked seat holder has no note yet.
       ...(facts
         ? {

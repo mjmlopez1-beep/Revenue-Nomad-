@@ -125,6 +125,8 @@ export async function prepMeeting(ctx: T.Ctx, a: { company?: string }): Promise<
     fit: co.fit ?? null,
     fit_reason: co.fit_reason ?? null,
     ...(co.who_leads ? { who_leads: co.who_leads } : {}),
+    // The read: who leads the member's function, the likely need, who to approach and the member's angle (lib/read/theRead.ts).
+    ...T.readOut(i, mv),
     ...(co.funding ? { funding: co.funding, last_raise: co.last_raise } : {}),
     seat_history: ((co.seats as T.ToolOut[]) ?? []).filter((s) => !s.open_role),
     open_roles: i.engs.filter(isOpenRole).map((e) => T.roleOut(i, e, mv)),
@@ -209,6 +211,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       why: x.bucket,
       reason: x.reason,
       ...(x.role ? { open_role: { title: x.role.role ?? x.role.function, listed_since: x.role.listed_since, posted_rate: x.role.posted_rate } } : {}),
+      ...T.readOut(x.i, mv, null, fn),
       ...(way ? { best_way_in: way } : x.i.c.hidden ? { best_way_in: "Opens with the company: its ways in stay closed until the member opens it." } : {}),
     });
   }
@@ -275,7 +278,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       email: null,
       role: open && shown(open.cells.role) ? { seatId: open.id, title: shown(open.cells.role)! } : null,
       recent: kv && "recent" in kv ? (kv.recent ?? null) : null,
-      story: companyStory(i.c, null, fn),
+      story: companyStory(i.c, null, fn, Date.now(), { proof: me.proof ?? null }),
     });
     const f = n ? noteFacts(n.m, n.row, { name: me.name, title: me.title, function: me.function, proof: me.proof ?? null }) : null;
     return f ? draftNote(f, voice) : null;
@@ -295,7 +298,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       seat: null,
       role,
       link: null,
-      story: { company: companyStory(i.c, null, fn), proof: me.proof ?? null, tie: null },
+      story: { company: companyStory(i.c, null, fn, Date.now(), { proof: me.proof ?? null }), proof: me.proof ?? null, tie: null },
     };
     return draftNote(f, voice);
   })();

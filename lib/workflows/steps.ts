@@ -239,7 +239,7 @@ export async function stepDraft(s: State, m: Member, trigger: WfTrigger, company
     const { memberView } = await import("../mcp/view");
     const mv = await memberView(m);
     const i = mv.byId.get(T.pubId(companyId));
-    if (i && !i.c.hidden) story = { company: companyStory(i.c, null, f), proof: mv.view.me?.proof ?? null, tie: null };
+    if (i && !i.c.hidden) story = { company: companyStory(i.c, null, f, Date.now(), { proof: mv.view.me?.proof ?? null }), proof: mv.view.me?.proof ?? null, tie: null };
   }
   const d = draftNote(
     {

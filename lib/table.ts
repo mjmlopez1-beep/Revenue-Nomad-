@@ -79,6 +79,7 @@ import { isBelowLead, isEntryLevel, keepsNonGtm } from "./seniority";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
+import { careersView, noteCareerRoles, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
@@ -815,6 +816,12 @@ export interface State extends MessagingState {
    * company id and function, kept as State.salesBuild is (noteTeamHires). Counts only.
    */
   teamBuild?: Record<string, Record<string, SalesBuildRecord>>;
+  /**
+   * Each company's open roles from its own career feed, full-time ones included (lib/read/careers.ts): the title, the
+   * posting's link, its day and what its words say about who leads the function. Public postings only; the last read
+   * that answered. The read (lib/read/theRead.ts) names each role and works out who leads the function from it.
+   */
+  careerRoles?: Record<string, CareerRec>;
   /** Each company's employee band as it changed (oldest first), so a crossing of 25 or 50 can be read later. */
   headcount?: Record<string, { band: string; at: string }[]>;
   /** Funding events from SEC Form D filings, matched to companies on file, and each run's counts (lib/funding). No person's name. */
@@ -2818,7 +2825,7 @@ const FRESH_QUIET = new Set([
   "memberSignatures", "evidence", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
-  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "leaderReports", "seatInvites",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites",
   "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
@@ -7193,6 +7200,7 @@ async function fullView(
     // The About is the longest text on a record and only an open record shows it: the table carries a marker, GET ?about= the text.
     if (!withAbout && cells.about?.s === "value") cells.about = ABOUT_LATER();
     const leads = leadsOf(s, c.id, hidden, me?.id);
+    const careers = careersView(s.careerRoles?.[c.id], hidden, c.name);
     const raised = raisesBy.get(c.id);
     const funding = raised ? companyFunding(raised, hidden) : undefined;
     const warmWhy = !hidden && me && !(isAdmin(me) && !asMember) ? warmOpenFor(g, s, idx, me, c.id) : null;
@@ -7229,6 +7237,8 @@ async function fullView(
       ...(foundNow ? { found: true as const } : {}),
       // Who leads each function, from the company's own website: about roles, not people, so free wherever the company's basics show.
       ...(leads ? { leads } : {}),
+      // Its open roles from its own career feed, by name (lib/read/careers.ts): titles free, links locked with the company.
+      ...(careers ? { careers } : {}),
       // Raises from SEC filings: a public-source company fact, free like industry and size (the band and month at a locked company).
       ...(funding ? { funding } : {}),
     };
@@ -14391,6 +14401,33 @@ export function noteTeamHires(d: State, seed: Seed, byDomain: Map<string, Record
 }
 
 /**
+ * Each career feed's roles this run (by domain), kept per company (State.careerRoles, lib/read/careers.ts): titles, links,
+ * days and what each posting says about who leads the function. A company whose feed lists a new role in a function is
+ * due for its website read again (its leaders record is marked stale), so who leads it is re-checked with the posting.
+ */
+export function noteCareers(d: State, seed: Seed, byDomain: Map<string, RawRole[]>, at: string): number {
+  const g = graph(seed, d);
+  const ids = new Map<string, string>();
+  for (const c of g.companies.values()) {
+    const host = hostOf(live(c, d, "website"));
+    if (host && !ids.has(host)) ids.set(host, c.id);
+  }
+  const all = (d.careerRoles ??= {});
+  let added = 0;
+  for (const [domain, jobs] of byDomain) {
+    const id = ids.get(domain);
+    if (!id) continue;
+    const r = noteCareerRoles(all[id], jobs, at);
+    all[id] = r.rec;
+    added += r.added.length;
+    // A new role in a function: who leads it is read again with the next daily batch (READER_VERSION 0 is due at once).
+    const lr = d.leaders?.[id];
+    if (r.added.some((x) => x.f) && lr) lr.v = 0;
+  }
+  return added;
+}
+
+/**
  * Career-page sources for this run (lib/scan/sources/ats.ts): discovery for the companies that are
  * due, then one source per applicant tracking system over every board found so far. `save` keeps
  * what discovery learned, and marks a board whose feed answered 404 for another look, in the
@@ -14408,7 +14445,8 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const gone = new Set<string>();
   const sales = new Map<string, number>();
   const teams = new Map<string, Record<string, number>>();
-  const sources = atsSources(boards, { fetch: opts.feed ?? fetchFeed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c) });
+  const roles = new Map<string, RawRole[]>();
+  const sources = atsSources(boards, { fetch: opts.feed ?? fetchFeed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), roles: (d, j) => roles.set(d, j) });
   const save = () =>
     mutate((d, seedD) => {
       const at = new Date(now).toISOString();
@@ -14417,6 +14455,7 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
       for (const x of gone) ats[x] = { at };
       if (sales.size) noteSalesHires(d, seedD, sales, at);
       if (teams.size) noteTeamHires(d, seedD, teams, at);
+      if (roles.size) noteCareers(d, seedD, roles, at);
       return { found: Object.values(fresh).filter((e) => e.board).length, tried: Object.keys(fresh).length, gone: gone.size };
     });
   return { sources, save };

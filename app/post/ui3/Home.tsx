@@ -53,8 +53,17 @@ import { GrowTile } from "./GrowTile";
 import { Num } from "../../ui/Num";
 import { fullCount } from "@/lib/compactCount";
 import { CoLink } from "../CoLink";
+import { readHomeLine, readOf } from "@/lib/read/theRead";
+import type { MemberProof } from "@/lib/outreachStory";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
+
+/** An open Crystal Ball row's line: the read's Situation (lib/read/theRead.ts), the same words as the company page's card. */
+function readLineOf(i: CoInfo, row: RadarRow, fn: string | null, proof: MemberProof | null | undefined): string | null {
+  const r = readOf({ c: i.c, name: i.c.name, fn, me: { proof: proof ?? null }, row, now: Date.now() });
+  // Nothing checked and nothing open says less than Crystal Ball's own title: that stays.
+  return r && !(r.leader.state === "unchecked" && r.hiring === "none") ? readHomeLine(r) : null;
+}
 
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null): string {
@@ -338,7 +347,7 @@ export function Ui3Home() {
                           <CoLogo i={i} s={44} />
                           <span className="cbp-t">
                             <b>{row.name ?? coTitle(i)}</b>
-                            <span>{i.c.hidden && !row.name ? [coFacts(i), oppTitle(row, fn)].filter(Boolean).join(" · ") : oppTitle(row, fn)}</span>
+                            <span>{i.c.hidden && !row.name ? [coFacts(i), oppTitle(row, fn)].filter(Boolean).join(" · ") : (!i.c.hidden && readLineOf(i, row, fn, me.proof)) || oppTitle(row, fn)}</span>
                             <Chip kind="am" sm dot>
                               {kindLabel(row.kinds[0], fn)}
                             </Chip>

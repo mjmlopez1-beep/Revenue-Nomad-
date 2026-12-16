@@ -67,7 +67,7 @@ const five = opportunity(base({ engs: [role("2026-12-01")], way: SAM, row: { kin
 check("five Strong: every part is Strong", five.parts.every((p) => p.level === "Strong"), lv(five));
 check('five Strong: "Strong on 5 of 5" and no weaker line', five.summary === "Strong on 5 of 5" && five.weaker === null, [five.summary, five.weaker]);
 check("the parts come in the one order with their labels", five.parts.map((p) => p.label).join("|") === "Fit|Need|Timing|Way in|Why you");
-check("Fit, Strong: the reason names the facts", why(five, "fit") === "Healthcare, 51–200 people. Inside every limit you set.", why(five, "fit"));
+check("Fit, Strong: the reason names the facts", why(five, "fit") === "3 of 3 parts match. Healthcare, 51–200 people. Inside every limit you set.", why(five, "fit"));
 check("Need, Strong: the open role by its title", why(five, "need") === "An open Fractional VP Sales role is posted.", why(five, "need"));
 check("Timing, Strong: 30 days or newer, said in weeks", why(five, "timing") === "The role was posted 2 weeks ago.", why(five, "timing"));
 check("Way in, Strong: a warm tie to who decides", why(five, "way") === "You know Sam Okafor, COO, who decides.", why(five, "way"));
@@ -90,7 +90,7 @@ const mixed = opportunity(
 );
 check("mixed: Some on every part", JSON.stringify(lv(mixed)) === JSON.stringify({ fit: "Some", need: "Some", timing: "Some", way: "Some", why: "Some" }), lv(mixed));
 check("mixed: the weaker parts are named, in order", mixed.summary === "Strong on 0 of 5" && mixed.weaker === "weaker: fit, need, timing, way in, why you", mixed.weaker);
-check("Fit, Some: what is not on file is named", why(mixed, "fit") === "Inside your limits so far. Not on file: revenue.", why(mixed, "fit"));
+check("Fit, Some: what is not on file is named", why(mixed, "fit") === "2 of 3 parts match. Not on file: revenue.", why(mixed, "fit"));
 check("Need, Some: the softer signal in its own words", why(mixed, "need") === "Fractional CMO hired 2 months ago.", why(mixed, "need"));
 check("Timing, Some: older than 30 days, within 90", why(mixed, "timing") === "The newest signal is from 2 months ago.", why(mixed, "timing"));
 check("Way in, Some: a fractional who held a seat", why(mixed, "way") === "Lena Ruiz held a seat there.", why(mixed, "way"));
@@ -109,7 +109,7 @@ const none = opportunity(
   }),
 );
 check("None on every part", Object.values(lv(none)).every((l) => l === "None"), lv(none));
-check("Fit, None: the limits it is outside", why(none, "fit") === "Outside your limit on industry and size.", why(none, "fit"));
+check("Fit, None: the limits it is outside", why(none, "fit") === "1 of 3 parts match. Outside your limit on industry and size.", why(none, "fit"));
 check("Need, None: only a past hire in another function", why(none, "need") === "Only a past fractional Marketing hire is on file.", why(none, "need"));
 check("Timing, None: no dated signal", why(none, "timing") === "No dated signal is on file.", why(none, "timing"));
 check("Way in, None: no path", why(none, "way") === "No path yet. A first note with no introduction.", why(none, "way"));
@@ -119,7 +119,7 @@ check("Timing, None: nothing newer than 90 days", why(old, "timing") === "Nothin
 const noIcp = opportunity(base({ me: { ...ME, icp: null } }));
 check("Fit with no ideal client: None, and says so", why(noIcp, "fit") === "Your ideal client is not set yet." && lv(noIcp).fit === "None");
 const band = opportunity(base({ facts: { industries: ["Healthcare"], employees: ["201–500"], revenue: ["$5M–$20M"] } }));
-check("Fit, Some: one band off on size is a near miss", lv(band).fit === "Some" && why(band, "fit") === "One band outside your limit on size.", why(band, "fit"));
+check("Fit, Some: one band off on size is a near miss", lv(band).fit === "Some" && why(band, "fit") === "2 of 3 parts match. One band outside your limit on size.", why(band, "fit"));
 
 /* ---------- nothing confirmed yet ---------- */
 const bare = opportunity(base({ row: { kinds: ["headcount"], sigs: [{ kind: "headcount", line: "Headcount grew", seen: "2026-12-10" }], band: "Low" } }));
