@@ -68,8 +68,10 @@ passes 4.5:1 and every control outline 3:1.
   panel only.
 - **Counts and badges:** gold with evergreen words for a count of what Merlin found (Crystal Ball). Never purple, never
   white words on a dark gold.
-- **No purples, and one blue-green only.** Tide (`#1D6A7A`) is the one blue-green, approved by the owner on
-  Dec 11, 2026 for links and info only; it never fills a button. No other blue and no purple is in the palette. The
+- **One violet, for one job.** Violet `#7C3AED` with white words marks the small "Coming soon" and "Beta" tags in
+  the menu (owner, Dec 16, 2026). It appears nowhere else: no button, card, page or picture.
+- **No other purples, and one blue-green only.** Tide (`#1D6A7A`) is the one blue-green, approved by the owner on
+  Dec 11, 2026 for links and info only; it never fills a button. No other blue and no other purple is in the palette. The
   Fractions pictures' violets take the night and stone tones under the brand.
 - **Contrast (BG15):** body text 4.5:1, large text and interface outlines 3:1. Use only the pairs
   that pass: evergreen on lime, evergreen on paper, white or `#ECEFED`, body text `#26352F` and secondary text

@@ -133,7 +133,8 @@ const OLD_HEX: Record<string, string> = {
 };
 // The Nomad avatars (app/ui/Avatar.tsx .av-art) are illustration with their own palette of pops (lib/avatar.ts AV_HEX, checked
 // for contrast in test-avatars), so their drawn marks are not the interface's colours.
-const NOT_PALETTE = "[data-third-party], .svc-i svg, .pe-canvas, [data-own-doc], .av-art";
+// The one violet in the brand: the small Coming soon and Beta tags in the menu (owner, 2026-12-16; docs/brand.md).
+const NOT_PALETTE = "[data-third-party], .svc-i svg, .pe-canvas, [data-own-doc], .av-art, .u3-soon-tag, .ws-pill-beta";
 
 /** The empty states: their classes (app/ui/system.tsx EmptyState, and each page's own). */
 const EMPTY = "[class~=empty], [class*='-empty '], [class$='-empty'], .empty-state, [data-empty]";
