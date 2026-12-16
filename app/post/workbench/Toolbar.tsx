@@ -38,6 +38,8 @@ export function Toolbar(o: {
   pageSize: number;
   onPageSize: (n: number) => void;
   filterN: number;
+  /** Say how many filters are on ("Filter · 3"). Off where the filters show as chips of their own (FilterChips.tsx). */
+  filterCount?: boolean;
   filterPanel: () => ReactNode;
   sort: SortKey;
   sortOptions?: SortKey[];
@@ -70,7 +72,7 @@ export function Toolbar(o: {
         <span className="num">{o.scoped ? `${o.total.toLocaleString("en-US")} ${o.total === 1 ? "row" : "rows"}` : `${o.pageSize} rows a page`}</span>
       </button>
       <button ref={refs.filter} type="button" className={`m-btn m-btn-secondary m-btn-sm wb-tb${o.filterN ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={menu === "filter"} onClick={() => toggle("filter")}>
-        <IconFilter size={14} /> Filter{o.filterN ? ` · ${o.filterN}` : ""}
+        <IconFilter size={14} /> Filter{o.filterN && o.filterCount !== false ? ` · ${o.filterN}` : ""}
       </button>
       <button ref={refs.sort} type="button" className="wb-tb m-btn m-btn-secondary m-btn-sm" aria-haspopup="menu" aria-expanded={menu === "sort"} onClick={() => toggle("sort")} title={`Sorted by ${sortLabel}`}>
         <span>

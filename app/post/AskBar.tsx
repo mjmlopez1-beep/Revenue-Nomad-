@@ -132,7 +132,7 @@ export function AskBar({
           )}
           {plan.unknown.length > 0 && (
             <p className="ak-skip">
-              <b>Skipped:</b> {plan.unknown.join(", ")}
+              <b>Didn&apos;t use:</b> {plan.unknown.map((w) => `"${w}"`).join(", ")}
             </p>
           )}
         </div>

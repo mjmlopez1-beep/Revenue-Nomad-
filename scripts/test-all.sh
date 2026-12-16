@@ -685,6 +685,8 @@ SERVE_SEED="$JSEED" SERVE_STATE="$FSTATE" RN_PUBLIC_URL="http://localhost:$PORT"
 # you know from each source (lib/paths), and the table workbench's one quote, one confirm.
 run california npx tsx scripts/test-california.mts
 run ask npx tsx scripts/test-ask.mts
+# Plain-language company search (scripts/test-smart-search.mts, owner 2026-12-16): 40 sentences to filters (industries from the platform's list with synonyms, an agency the subject and never a Marketing filter, revenue and size in any phrasing, places, ownership, signals), the chips in the member's words, the range as asked through a link and Save as alert, the owner's sentence end to end (only agency rows within $4M to $10M, no-revenue companies left out and counted), and search_companies and find_clients reading the same sentence. In process, made-up companies.
+run smart-search npx tsx scripts/test-smart-search.mts
 run company-page npx tsx scripts/test-company-page.mts
 run lookalikes npx tsx scripts/test-lookalikes.mts
 # The owner's data accuracy report (app/api/admin/accuracy, lib/table.ts accuracyReport): admins only, counts only (no name, website or About), each count on a made-up seed, and 40 random company ids, ids only. In process.

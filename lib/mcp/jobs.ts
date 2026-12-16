@@ -165,10 +165,13 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   for (const i of mv.infos) if (i.engs.some((e) => e.yours)) own.add(i.c.id);
   // 1. Hiring now in the member's function (open roles, the last 60 days, newest first). One per company: openRoles
   // already lists one per company and role, and leaves full-time jobs out.
+  // A sentence in query ("agencies doing $4M to $10M") narrows by what it names, as the app's search bar reads it.
+  const read = T.queryFilters(a.query, fn);
+  const narrow = { industry: a.industry?.length ? a.industry : read?.f.industry.length ? read.f.industry : undefined, employees: a.employees?.length ? a.employees : read?.f.employees.length ? read.f.employees : undefined, revenue: a.revenue?.length ? a.revenue : read?.f.revenue.length ? read.f.revenue : undefined };
   if (fn) {
-    const { roles } = T.openRoles(mv, { function: fn, since_days: 60, industry: a.industry, employees: a.employees, revenue: a.revenue, hq: a.hq });
+    const { roles } = T.openRoles(mv, { function: fn, since_days: 60, ...narrow, hq: a.hq });
     for (const { i, e } of roles) {
-      if (own.has(i.c.id) || picked.has(i.c.id) || (a.query && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase()))) continue;
+      if (own.has(i.c.id) || picked.has(i.c.id) || (a.query && !read && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase()))) continue;
       const title = shown(e.cells.role) ?? `${fn} role`;
       picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `Open ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
     }
@@ -429,7 +432,7 @@ export function registerJobTools(server: McpServer, ctx: T.Ctx, run: Run): void 
       description:
         "Ranks companies for the member to go after: first those with an open fractional role in the member's function (last 60 days), then those that hired fractionals in other functions but none in theirs yet, each with a one-line reason built from facts on file and the best way in when Merlin has one. Filters narrow it. Read only; spends nothing. A locked company is described, never named.",
       inputSchema: {
-        query: z.string().optional().describe("Words to match in what the member can see."),
+        query: z.string().optional().describe('The member\'s own sentence ("agencies doing $4M to $10M"): the industry, size and revenue it names narrow the list. Other words match what the member can see.'),
         function: z.string().optional().describe(`The function to find work in (default: the member's own): ${list(FUNCTIONS)}`),
         industry: z.array(z.string()).optional().describe(`Industries, any of: ${list(RN_INDUSTRIES)}`),
         employees: z.array(z.string()).optional().describe(`Employee counts, any of: ${list(RN_EMPLOYEES)}`),
