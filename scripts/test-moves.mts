@@ -538,6 +538,10 @@ async function main() {
   // buyer; one not named yet (a lock) comes after.
   const holderLocked = { ...withBuyer, engagements: withBuyer.engagements.map((e) => (e.cells.operator?.s === "value" ? { ...e, cells: { ...e.cells, operator: { s: "locked", ver: 0 } } } : e)) } as CompanyRec;
   check("a named seat holder (warm) comes before the buyer (a cold note); a locked one after it", M.wayIn(saltT, rowOf0(tes, P.salt), undefined, tesMe).kind === "holder" && M.wayIn(withBuyer, rowOf0(tes, P.salt), undefined, tesMe).kind === "holder" && M.wayIn(holderLocked, rowOf0(tes, P.salt), undefined, tesMe).kind === "buyer");
+  { const hb = M.wayIn(withBuyer, rowOf0(tes, P.salt), undefined, tesMe); const hs = M.wayIn(saltT, rowOf0(tes, P.salt), undefined, tesMe);
+    check("a holder way says when who decides is on file too, and never that nobody is", hb.kind === "holder" && !!hb.buyerOnFile && hs.kind === "holder" && !hs.buyerOnFile);
+    const hm = M.buildMove(withBuyer, rowOf0(tes, P.salt), undefined, tesMe);
+    check("the holder move with who decides on file never says nobody who hired them is", !/Nobody who hired/.test(hm.line), hm.line); }
   {
     // F4: the holder of a seat still going in the member's own function is a peer whose client it is, never their way in.
     // Hana holds Saltmarsh's Sales (CRO) seat now; Tess (another function) may go through her, a Sales member may not.

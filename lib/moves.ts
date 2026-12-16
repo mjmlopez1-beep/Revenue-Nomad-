@@ -177,6 +177,8 @@ export type Way =
       invite: { path: string; at?: string; n?: number; connected?: true } | null;
       /** Their address, only when a person on file there has their name and the member unlocked the email. */
       email: string | null;
+      /** Someone who decides is on file too (a cold note after this warm way in, lib/wayIn.ts warmHolder). */
+      buyerOnFile?: true;
     }
   | {
       kind: "buyer";
@@ -596,6 +598,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
       member: !!name && !!op.member,
       invite: name && !op.member && seat.invite ? seat.invite : null,
       email: name ? emailOnFile([...seat.people, ...c.people], name) : null,
+      ...(buyer ? { buyerOnFile: true as const } : {}),
     };
   }
   if (kind === "role" && role) return roleWay(role);
@@ -690,8 +693,9 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
   }
   if (way.kind === "holder") {
     const seat = way.fn && way.fn !== "Other" ? `their ${way.fn} seat` : "a seat there";
-    // Said only from what is on file: nobody who hired them is (a buyer would be the way in), and Merlin reaches them only when they're a member or have a claim link.
-    const nobody = "Nobody who hired them is on file yet.";
+    // Said only from what is on file, and Merlin reaches them only when they're a member or have a claim link.
+    // A named holder leads a cold note to who decides (lib/wayIn.ts), so who decides can be on file too: then the line says so.
+    const nobody = way.buyerOnFile ? "Who decides is on file too." : "Nobody who hired them is on file yet.";
     if (!way.name) return { ...base, do: "seeHolder", title: "See who held the seat", line: `1 credit shows who held it. ${nobody}` };
     const first = firstOf(way.name);
     if (way.member) return { ...base, do: "holderMessage", title: "Message the seat holder", line: `${first} held ${seat} and is on Merlin. Ask how the work came about.` };
