@@ -88,6 +88,9 @@ export interface StarterCounts {
   profileOwn?: number;
   profileClient?: number;
   firmHits?: number;
+  /** fs only: firm websites guessed as <name>.com, people the snippets placed in California or abroad (skipped before paying). */
+  guessed?: number;
+  placeSkipped?: number;
 }
 export const emptyCounts = (): StarterCounts => ({ companies: 0, sent: 0, found: 0, rejected: 0, errors: 0, credits: 0 });
 
@@ -414,6 +417,77 @@ export const searchQuery = (fullName: string) => `"${fullName.replace(/"/g, "").
 /** The search for a firm's website: its name in quotes. */
 export const firmQuery = (firm: string) => `"${firm.replace(/"/g, "").trim()}"`;
 
+/** The firm's website guessed from its name when nothing resolves: "<name, letters and digits>.com" (hit 4 of 7 in the stress test; a finder miss is free). Never a client's. */
+export function guessFirmDomain(firm: string | null | undefined, clients: string[]): string | null {
+  const c = compact(firm);
+  if (c.length < 3) return null;
+  return firmDomainFrom(`https://${c}.com`, firm!, clients);
+}
+
+/** The profile title reads "Fractional <role> at <a client on file>": the lookup would return the client's address. */
+export function clientTitled(title: string, description: string, fullName: string, clientNames: string[]): boolean {
+  if (!/fractional/i.test(title)) return false;
+  const raw = firmFromProfile(title, description, fullName, []);
+  const banned = new Set(clientNames.map(compact).filter(Boolean));
+  return !!raw && banned.has(compact(raw));
+}
+
+/** Words that say a function on a profile (the namesake guard): a profile must share one with the person's function on Merlin. */
+const FUNCTION_WORDS: Record<string, string[]> = {
+  Sales: ["sales", "revenue", "cro", "gtm", "go to market", "business development"],
+  Marketing: ["marketing", "cmo", "growth", "brand", "demand", "gtm", "go to market"],
+  RevOps: ["revops", "revenue operations", "sales operations", "operations", "revenue", "gtm"],
+  "Customer Success": ["customer success", "customer experience", "cco", "cx", "success"],
+  Partnerships: ["partnerships", "alliances", "channel", "business development"],
+  Growth: ["growth", "marketing", "revenue", "gtm"],
+  "Product Marketing": ["product marketing", "marketing", "pmm", "gtm"],
+  Finance: ["finance", "financial", "cfo", "accounting", "controller", "fp a"],
+  Technology: ["technology", "cto", "cio", "engineering", "tech"],
+  Operations: ["operations", "coo", "ops"],
+  People: ["people", "hr", "chro", "talent", "human resources"],
+  Product: ["product", "cpo"],
+  Legal: ["legal", "counsel"],
+};
+/**
+ * The namesake guard: a profile whose title and description share no word with the person's
+ * function on Merlin and name no firm is someone else's (a coach, an actor, a senator). A function
+ * Merlin doesn't know lets it through.
+ */
+export function namesakeOk(p: { title: string; description: string }, fn: string | null | undefined, firm: string | null): boolean {
+  const words = FUNCTION_WORDS[String(fn ?? "")];
+  if (!words) return true;
+  if (firm) return true;
+  const text = ` ${plainWords(`${p.title} ${p.description}`)} `;
+  return words.some((w) => text.includes(` ${w} `));
+}
+
+const US_PLACE = /\b(california|bay area|san francisco|los angeles|san diego|silicon valley|san jose|oakland|sacramento)\b/i;
+/**
+ * Places the search's snippets give for the person (results that name them): "Location: X", the
+ * "City, Region, Country" segment profiles show, and the California places snippets use. The run
+ * asks neverWhy of each before any paid lookup.
+ */
+export function snippetPlaces(results: SearchResult[], fullName: string): string[] {
+  const want = plainWords(fullName);
+  const out: string[] = [];
+  for (const r of results) {
+    const text = `${r.title} | ${r.description}`;
+    if (!plainWords(text).includes(want)) continue;
+    for (const m of text.matchAll(/Location:\s*([^·|\n]{2,80})/gi)) out.push(m[1].trim());
+    for (const seg of text.split(/[·|\n]/)) {
+      const t = seg.trim();
+      if (/^[A-Z][A-Za-z.' -]{1,40},\s*[A-Z][A-Za-z.' -]{1,40},\s*[A-Z][A-Za-z.' -]{1,40}$/.test(t)) out.push(t);
+      const ca = US_PLACE.exec(t);
+      if (ca) out.push(`${ca[1]}, California`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+/** Seat holder names that are page headings or groups, never a person: "Meet the Team", "Austin Sales Club". */
+export const junkName = (name: string) =>
+  /\b(club|team|group|meet|our|about|contact|home|leadership|services|solutions|careers|news|blog|board|staff|members|welcome|llc|inc|company|partners|association|committee|department)\b/i.test(name);
+
 /** A result's own site, when it can be a firm's: not social, not a directory, not free mail, not a client's. */
 function ownSiteOf(url: string, clients: string[]): string | null {
   let host = "";
@@ -487,17 +561,33 @@ export function firmFromResults(
       if (site && label.length >= 4 && compact(r.title).includes(label)) domain = site;
     }
   }
+  // A site named for the person (firstlast.test) among the results: theirs.
+  const me = compact(fullName);
+  if (!domain)
+    for (const r of results) {
+      const site = profileLink(r.url) ? null : ownSiteOf(r.url, clients);
+      if (site && compact(domainLabel(site).label) === me) {
+        domain = site;
+        break;
+      }
+    }
   if (!domain && firm) for (const r of results) if (!profileLink(r.url) && (domain = firmDomainFrom(r.url, firm, clients))) break;
+  // A firm's domain written in a result's words ("Brightpath (brightpath.com) helps..."): no search needed.
+  if (!domain && firm)
+    for (const r of results)
+      for (const m of `${r.title} ${r.description}`.toLowerCase().matchAll(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/g))
+        if (!domain && !m[1].includes("linkedin")) domain = firmDomainFrom(`https://${m[1]}`, firm, clients);
   return { firm, domain };
 }
 
 /**
- * A profile lookup's address (group fs, owner's test, Dec 16, 2026): the lookup returns the address
+ * A profile lookup's address (group fs, owner's tests, Dec 16, 2026): the lookup returns the address
  * at whatever company the profile lists as current, an employer or a client as often as their own
  * firm. Kept only when it is verified, no role mailbox, not at any client company's domain on file
  * for them, and either the provider's company is the firm the search found, or the provider's job
- * title says founder, owner, principal, managing partner, partner or fractional. A personal address
- * (free mail) is theirs. Otherwise "not their own firm": the firm-domain step goes on.
+ * title says founder, co-founder, owner, principal, CEO or managing partner. "Fractional" alone never
+ * does (it was a client's address 3 times in the stress test). A personal address (free mail) is
+ * theirs. Otherwise "not their own firm": the firm path goes on.
  */
 export function acceptProfileHit(
   email: unknown,
@@ -511,7 +601,7 @@ export function acceptProfileHit(
   const co = compact(o.company);
   const firm = compact(o.firm);
   if (co && firm && co === firm) return b;
-  if (/\b(founder|co-?founder|owner|principal|managing partner|partner)\b|fractional/i.test(String(o.jobTitle ?? ""))) return b;
+  if (/\b(founder|co-?founder|owner|principal|ceo|chief executive officer|managing partner)\b/i.test(String(o.jobTitle ?? ""))) return b;
   return { ok: false, why: "not their own firm" };
 }
 
@@ -524,7 +614,7 @@ export function groupWords(g: StarterGroup, c: StarterCounts): string {
   const first = g === "dm" ? `${n0(c.companies)} companies tried` : `${n0(c.companies)} fractionals checked`;
   const extra =
     g === "fs"
-      ? `, ${n0(c.profiles ?? 0)} profiles found, ${n0(c.firms ?? 0)} firms found, ${n0(c.domains ?? 0)} firm websites found, ${n0(c.profileOwn ?? 0)} profile hits at their own firm, ${n0(c.profileClient ?? 0)} profile hits not kept (an employer or client), ${n0(c.firmHits ?? 0)} firm-domain hits`
+      ? `, ${n0(c.profiles ?? 0)} profiles found, ${n0(c.firms ?? 0)} firms found, ${n0(c.domains ?? 0)} firm websites found, ${n0(c.profileOwn ?? 0)} profile hits at their own firm, ${n0(c.profileClient ?? 0)} profile hits not kept (an employer or client), ${n0(c.firmHits ?? 0)} firm-domain hits, ${n0(c.guessed ?? 0)} firm websites guessed, ${n0(c.placeSkipped ?? 0)} skipped by place`
       : "";
   return `${GROUP_WORDS[g]}: ${first}, ${n0(c.sent)} people sent, ${n0(c.found)} emails found, ${pct(c.found, c.sent)} hit rate, ${n0(c.credits)} credits spent${extra}`;
 }

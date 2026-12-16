@@ -34,7 +34,7 @@ import { loadSeed, loadState, tableInternals as T, type Seed, type State } from 
 import type { Icp } from "../tableTypes";
 import { ownInvitesOnly } from "../ownsites/types";
 import {
-  FRACTIONAL_TARGET, FULL_MAX, PER_COMPANY, countsOf, PILOT, STARTER_BY, STARTER_GROUPS, emptyCounts, emptyStarter, isFreeMail, pickDecisionMakers, profileLink, starterPersonId,
+  FRACTIONAL_TARGET, FULL_MAX, PER_COMPANY, countsOf, junkName, PILOT, STARTER_BY, STARTER_GROUPS, emptyCounts, emptyStarter, isFreeMail, pickDecisionMakers, profileLink, starterPersonId,
   type StarterAttempt, type StarterGroup, type StarterMode, type StarterRun, type StarterState,
 } from "./types";
 
@@ -67,6 +67,9 @@ export interface Target {
   clients?: string[];
   /** fs: the names of those companies (a firm name equal to one is a client's, never theirs). */
   clientNames?: string[];
+  /** fs: their seat is current (the firm path goes first: a profile lookup returns the client's address); the seat's function (the namesake guard). */
+  current?: boolean;
+  fn?: string | null;
 }
 export interface CompanyTargets {
   companyId: string;
@@ -290,6 +293,8 @@ interface Holder {
   /** Domains and names of companies on file where they hold or held a seat. */
   clients: string[];
   clientNames: string[];
+  /** The function of the seat picked. */
+  fn: string | null;
 }
 
 /**
@@ -380,7 +385,9 @@ async function holdersWithoutSite(): Promise<{ job: StarterState; holders: Holde
       const cn = T.live(c, s, "name");
       if (cn) clientNames.add(cn);
     }
-    holders.push({ k, name, pick: { seatId: pick.seatId, companyId: pick.companyId, now: pick.now }, link: prof.link, clients: [...clients], clientNames: [...clientNames] });
+    const pe = g.engagements.get(pick.seatId);
+    const fn = pe ? (T.fnOf(pe, s) ?? null) : null;
+    holders.push({ k, name, pick: { seatId: pick.seatId, companyId: pick.companyId, now: pick.now }, link: prof.link, clients: [...clients], clientNames: [...clientNames], fn });
   }
   return { job, holders };
 }
@@ -407,17 +414,18 @@ export async function fpTargets(o: { skip?: Iterable<string>; limit?: number } =
 /**
  * Fractionals to find search first (group fs, owner, Dec 16, 2026): seat holders with no firm
  * website and no single profile link on file (the fr and fp paths cover those), every rule
- * (holdersWithoutSite), never tried. Current seats first.
+ * (holdersWithoutSite), never a name that is a page heading or a group ("Meet the Team", "... Club"),
+ * never tried. Current seats first.
  */
 export async function fsTargets(o: { skip?: Iterable<string>; limit?: number } = {}): Promise<Target[]> {
   const { job, holders } = await holdersWithoutSite();
   const skip = new Set(o.skip ?? []);
   const rows: (Target & { now: number })[] = [];
   for (const h of holders) {
-    if (h.link) continue;
+    if (h.link || junkName(h.name)) continue;
     const key = searchKey(h.name, h.k);
     if (job.people[key] || skip.has(key)) continue;
-    rows.push({ g: "fs", key, seatId: h.pick.seatId, companyId: h.pick.companyId, name: h.name, domain: "", clients: h.clients, clientNames: h.clientNames, now: h.pick.now });
+    rows.push({ g: "fs", key, seatId: h.pick.seatId, companyId: h.pick.companyId, name: h.name, domain: "", clients: h.clients, clientNames: h.clientNames, current: h.pick.now === 2, fn: h.fn, now: h.pick.now });
   }
   rows.sort((a, b) => b.now - a.now || a.key.localeCompare(b.key));
   return rows.slice(0, o.limit ?? rows.length).map(({ now: _n, ...t }) => t); // eslint-disable-line @typescript-eslint/no-unused-vars

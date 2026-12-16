@@ -6,9 +6,12 @@
  *    key set; off, nothing runs and nothing is sent.
  *  - Decision makers first, company by company in the order store.ts gives, then fractionals at
  *    their own firm's domain, then fractionals with no firm website by their public profile link.
- *  - Then fractionals with neither, search first (group fs): a web search, the profile lookup, the
- *    firm's website (from the results, else one more search), the name and firm domain finder. One
- *    ledger entry per person, whatever the steps spent; each step checks the cap at its own price.
+ *  - Then fractionals with neither, search first (group fs): a web search (a snippet placing them in
+ *    California or abroad skips them before any paid lookup); for an ended seat the profile lookup,
+ *    then the firm path; for a current seat (or a profile naming a client) the firm path alone: the
+ *    firm's website from the results, else one more search, else <name>.com, then the name and firm
+ *    domain finder. One ledger entry per person, whatever the steps spent; each step checks the cap
+ *    at its own price.
  *  - Fractionals only (mode "fractionals"): no decision makers; the profile-link path first (the
  *    cheapest), then the firm-site path, then search first, until `target` fractional emails are
  *    found or the cap is hit.
@@ -22,13 +25,21 @@
  *  - One run at a time per process, and one in the state.
  *  - Logs carry counts only: never a name, an email or a domain.
  */
+import { neverWhy } from "../clay/rules";
 import { loadState } from "../table";
 import { findEmailByProfile, findWorkEmail, webSearch, type LookupOutcome, type SearchOutcome } from "./provider";
 import { claimRun, dmTargets, fpTargets, frTargets, fsTargets, newRun, saveOutcomes, type StartParams, type Outcome, type Target } from "./store";
 import {
-  LOOKUP_PRICE, PROFILE_PRICE, SEARCH_PRICE, acceptEmail, acceptProfileEmail, acceptProfileHit, emptyCounts, emptyStarter, firmDomainFrom, firmFromResults, firmQuery, pickProfile,
-  priceOf, runWords, searchQuery, starterEnabled, starterKeySet, starterProgress, type StarterRun, type StarterStop,
+  LOOKUP_PRICE, PROFILE_PRICE, SEARCH_PRICE, acceptEmail, acceptProfileEmail, acceptProfileHit, clientTitled, emptyCounts, emptyStarter, firmDomainFrom, firmFromProfile, firmFromResults,
+  firmQuery, guessFirmDomain, namesakeOk, pickProfile, priceOf, runWords, searchQuery, snippetPlaces, starterEnabled, starterKeySet, starterProgress, type StarterRun, type StarterStop,
 } from "./types";
+
+/** A step of the search path that failed: the person is recorded as failed. */
+class StepError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
 
 const SAVE_EVERY = 10;
 const SAVE_EVERY_MS = 15_000;
@@ -154,7 +165,7 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
   const askBySearch = async (t: Target): Promise<boolean> => {
     if (!starterEnabled(env) || !apiKey) return stop(starterEnabled(env) ? "key" : "off"), false;
     const c = run.by.fs;
-    for (const k of ["profiles", "firms", "domains", "profileOwn", "profileClient", "firmHits"] as const) c[k] ??= 0;
+    for (const k of ["profiles", "firms", "domains", "profileOwn", "profileClient", "firmHits", "guessed", "placeSkipped"] as const) c[k] ??= 0;
     const lo = (step: string) => ({ apiKey, fetch: o.fetch, url: o.url, searchUrl: o.searchUrl, requestId: `starter-${t.key}-${step}` });
     let credits = 0;
     let link: string | undefined;
@@ -194,7 +205,14 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
     if (sr.s === "error") return failed(sr.code);
     errorsInARow = 0;
     const clients = t.clients ?? [];
-    const prof = pickProfile(sr.results, t.name);
+    // Before any paid lookup: a snippet that places them in California or abroad keeps them in Merlin.
+    if (snippetPlaces(sr.results, t.name).some((location) => neverWhy({ location, companyCountry: "United States", companyRegion: null }))) {
+      c.placeSkipped!++;
+      return done({ s: "miss" });
+    }
+    let prof = pickProfile(sr.results, t.name);
+    // The namesake guard: a profile that shares no word with their function and names no firm is someone else's.
+    if (prof && !namesakeOk(prof, t.fn, firmFromProfile(prof.title, prof.description, t.name, t.clientNames ?? []))) prof = null;
     const found = firmFromResults(sr.results, t.name, prof, t.clientNames ?? [], clients);
     if (prof) {
       c.profiles!++;
@@ -202,50 +220,67 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
     }
     if (found.firm) c.firms!++;
 
-    // 2. The profile lookup.
-    if (prof) {
-      if (!fits(PROFILE_PRICE)) return capped();
-      const pr: LookupOutcome = await retry(() => findEmailByProfile(prof.link, lo("p")));
+    /** The profile lookup: kept only at their own firm. True when kept. */
+    const byProfile = async (): Promise<boolean | "stop"> => {
+      if (!prof) return false;
+      if (!fits(PROFILE_PRICE)) return "stop";
+      const p = prof;
+      const pr: LookupOutcome = await retry(() => findEmailByProfile(p.link, lo("p")));
       paid(pr);
-      if (pr.s === "error") return failed(pr.code);
-      if (pr.s === "hit") {
-        const ok = acceptProfileHit(pr.email, pr.verified, clients, { company: pr.company, jobTitle: pr.jobTitle, firm: found.firm });
-        if (ok.ok) {
-          c.profileOwn!++;
-          return done({ s: "hit", email: ok.email });
-        }
-        rejected = true;
-        if (ok.why === "a client's domain" || ok.why === "not their own firm") c.profileClient!++;
-      }
-    }
-
-    // 3. The firm's website: from the results, else one search for the firm's name.
-    let domain = found.domain;
-    if (!domain && found.firm) {
-      if (!fits(SEARCH_PRICE)) return capped();
-      const firm = found.firm;
-      const fr: SearchOutcome = await retry(() => webSearch(firmQuery(firm), lo("f")));
-      paid(fr);
-      if (fr.s === "error") return failed(fr.code);
-      domain = firmDomainFrom(fr.results[0]?.url, firm, clients);
-    }
-    if (!domain) return done({ s: rejected ? "rejected" : "miss" });
-    c.domains!++;
-
-    // 4. The finder at the firm's domain.
-    if (!fits(LOOKUP_PRICE)) return capped();
-    const firmDomain = domain;
-    const fw: LookupOutcome = await retry(() => findWorkEmail(t.name, firmDomain, lo("d")));
-    paid(fw);
-    if (fw.s === "error") return failed(fw.code);
-    if (fw.s === "hit") {
-      const ok = acceptEmail(fw.email, firmDomain, fw.verified, { freeMail: true });
-      const atClient = ok.ok && !acceptProfileEmail(ok.email, clients, true).ok;
-      if (ok.ok && !atClient) {
-        c.firmHits!++;
-        return done({ s: "hit", email: ok.email });
+      if (pr.s === "error") throw new StepError(pr.code);
+      if (pr.s !== "hit") return false;
+      const ok = acceptProfileHit(pr.email, pr.verified, clients, { company: pr.company, jobTitle: pr.jobTitle, firm: found.firm });
+      if (ok.ok) {
+        c.profileOwn!++;
+        kept = ok.email;
+        return true;
       }
       rejected = true;
+      if (ok.why === "a client's domain" || ok.why === "not their own firm") c.profileClient!++;
+      return false;
+    };
+    /** The firm path: its website from the results, else one search, else <name>.com; then the finder there. True when kept. */
+    const byFirm = async (): Promise<boolean | "stop"> => {
+      let domain = found.domain;
+      if (!domain && found.firm) {
+        if (!fits(SEARCH_PRICE)) return "stop";
+        const firm = found.firm;
+        const fr: SearchOutcome = await retry(() => webSearch(firmQuery(firm), lo("f")));
+        paid(fr);
+        if (fr.s === "error") throw new StepError(fr.code);
+        domain = firmDomainFrom(fr.results[0]?.url, firm, clients);
+        if (!domain && (domain = guessFirmDomain(firm, clients))) c.guessed!++;
+      }
+      if (!domain) return false;
+      c.domains!++;
+      if (!fits(LOOKUP_PRICE)) return "stop";
+      const firmDomain = domain;
+      const fw: LookupOutcome = await retry(() => findWorkEmail(t.name, firmDomain, lo("d")));
+      paid(fw);
+      if (fw.s === "error") throw new StepError(fw.code);
+      if (fw.s !== "hit") return false;
+      const ok = acceptEmail(fw.email, firmDomain, fw.verified, { freeMail: true });
+      if (ok.ok && acceptProfileEmail(ok.email, clients, true).ok) {
+        c.firmHits!++;
+        kept = ok.email;
+        return true;
+      }
+      rejected = true;
+      return false;
+    };
+    // A current seat, or a profile that reads "Fractional <role> at <a client>": the profile lookup
+    // would return the client's address, so the firm path alone. An ended seat: the profile first.
+    const firmOnly = !!t.current || (!!prof && clientTitled(prof.title, prof.description, t.name, t.clientNames ?? []));
+    let kept: string | null = null;
+    try {
+      for (const step of firmOnly ? [byFirm] : [byProfile, byFirm]) {
+        const r = await step();
+        if (r === "stop") return capped();
+        if (r) return done({ s: "hit", email: kept! });
+      }
+    } catch (e) {
+      if (e instanceof StepError) return failed(e.code);
+      throw e;
     }
     return done({ s: rejected ? "rejected" : "miss" });
   };
