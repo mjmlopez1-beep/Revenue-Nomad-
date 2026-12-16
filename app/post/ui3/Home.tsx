@@ -14,6 +14,10 @@ import { lateFirst, memberToday, nextOf } from "../pipeline/model";
 import { useEffect, useMemo, useState } from "react";
 import { hiringLine, hiringOf, hiringScoped } from "@/lib/countRules";
 import { MORE_MOVES_LINE, buildMove, type MovesWire } from "@/lib/moves";
+import { oppRank } from "@/lib/opportunity";
+import { OppStrip, SkipCard } from "./Opp";
+import { oppOfMove } from "./oppView";
+import { setCompanyIntent } from "./companyIntent";
 import { DealMoves, FirstMove, Firsts, FreeToday, LateMoves, leadMove, useDealMoves, useOncePerSession } from "./HomeMoves";
 import { lockedMoveLine, warmPathsAt } from "./homeMovesModel";
 import { UnlockCoButton } from "./UnlockCoButton";
@@ -33,7 +37,7 @@ import { kindLabel } from "../crystal/crystalModel";
 import { useCrystalClick } from "../CrystalOpen";
 import { useUi3Head } from "./head";
 import { setDealFocus } from "./dealFocus";
-import { askOf, goTargets, knownCount, useTargets, useWarmShared, setWarmFocus, warmList, warmTotal } from "./data";
+import { askOf, goTargets, knownCount, useCoActs, useTargets, useWarmShared, setWarmFocus, warmList, warmTotal } from "./data";
 import { Art } from "./illustrations";
 import { Ic } from "./icons";
 import { JourneyPanel } from "./Journey";
@@ -150,9 +154,18 @@ export function Ui3Home() {
       }),
     [wire, c.byId, me],
   );
+  /* Each move's evidence (lib/opportunity.ts): the five parts, and whether Merlin says skip. A company with a filled seat
+     never leads and is never listed as a move; the rest go best first (Strong parts, then Timing, then Way in). */
+  // The day's own Crystal Ball row where Home has it (its signals carry their days), so Home and the company page agree.
+  const scored = useMemo(() => built.map((x) => ({ ...x, opp: oppOfMove(x.i, (data?.rows ?? []).find((r) => r.id === x.w.id) ?? x.w.row, x.m, me) })), [built, me, data]);
+  const open = useMemo(() => oppRank(scored.filter((x) => !x.opp.skip), (x) => x.opp), [scored]);
+  const skipped = useMemo(() => scored.find((x) => !!x.opp.skip && !x.i.c.engagements.some((e) => e.yours)) ?? null, [scored]);
+  const coActs = useCoActs();
+  const seeEvidence = (id: string) => (setCompanyIntent(id, "evidence"), c.openCompany(id));
   /* Home leads with one move: the best company for this member with its note drafted (HomeMoves.tsx FirstMove). */
-  // Free: Home leads with today's first move, the one that opens free (MovesWire.free); Trial and Pro, the best of the three.
-  const lead = useMemo(() => (me.crystal === "one" || me.crystal === "used" ? built.find((x) => x.w.id === wire?.free) : null) ?? leadMove(built, me), [built, me, wire]);
+  // Free: Home shows one move, today's first, the one that opens free (MovesWire.free); Trial and Pro, the best of the three.
+  const freePlan = me.crystal === "one" || me.crystal === "used";
+  const lead = useMemo(() => (freePlan ? scored.find((x) => x.w.id === wire?.free) : null) ?? leadMove(open, me), [freePlan, scored, open, me, wire]);
   const pipeFirst = !!pipe && !pipe.entries.length && !(wire?.month ?? 0);
   // Today's moves failed to load (Today's data, or the whole table after its retries): Home says so with Try again, never
   // "No company fits" (audit b5). Try again loads the table again, else the page.
@@ -165,23 +178,25 @@ export function Ui3Home() {
   /* what needs you today: the rest of today's moves, then the follow-ups due */
   const moves = useMemo(() => {
     // `find`: the move is "Find who runs Marketing", so its button is the search that finds them (lib/moves.ts findBuyer).
-    const out: { id: string; i: CoInfo; title: string; line: string; find?: string | null; unlock?: boolean }[] = [];
-    for (const { w, i, m } of built) {
+    const out: { id: string; i: CoInfo; title: string; line: string; find?: string | null; unlock?: boolean; opp: (typeof open)[number]["opp"] }[] = [];
+    // Free gets one move (owner, Dec 16, 2026): the lead, open in full, and no previews of the others.
+    if (freePlan) return out;
+    for (const { w, i, m, opp } of open) {
       if (lead && w.id === lead.w.id) continue;
       // A locked move is described by its free facts, never named, with its own unlock (Free's moves 2 and 3).
       if (m.hidden) {
         // "Open the company: a SaaS company" lower-cases the description; a name shown on the trial keeps its own capital.
         const t = coTitle(i);
-        out.push({ id: w.id, i, title: `${m.title}: ${i.c.shownName ? t : t.replace(/^./, (x) => x.toLowerCase())}`, line: lockedMoveLine(m, warmPathsAt(warm, w.id)), unlock: true });
+        out.push({ id: w.id, i, title: `${m.title}: ${i.c.shownName ? t : t.replace(/^./, (x) => x.toLowerCase())}`, line: lockedMoveLine(m, warmPathsAt(warm, w.id)), unlock: true, opp });
         continue;
       }
-      out.push({ id: w.id, i, title: m.name ? `${m.title} at ${m.name}`.replace(/ at (.+) at \1$/, " at $1") : m.title, line: m.line, ...(m.do === "find" && m.find ? { find: m.find.linkedin } : {}) });
+      out.push({ id: w.id, i, title: m.name ? `${m.title} at ${m.name}`.replace(/ at (.+) at \1$/, " at $1") : m.title, line: m.line, opp, ...(m.do === "find" && m.find ? { find: m.find.linkedin } : {}) });
     }
     // Today's 3 moves, the lead among them, plus Pro's new moves as signals arrive during the day (MovesWire.live).
     return out.slice(0, Math.max(0, 2 + (wire?.live ?? 0)));
-  }, [built, lead, warm, wire]);
-  // Free with a locked move showing: "Pro opens all 3 moves every morning", at most once a session (HomeMoves.tsx useOncePerSession).
-  const moreMoves = useOncePerSession("moves", (me.crystal === "one" || me.crystal === "used") && moves.some((m) => m.unlock));
+  }, [open, lead, warm, wire, freePlan]);
+  // Free, with more moves today than its one: "Pro opens all 3 moves every morning", at most once a session (HomeMoves.tsx useOncePerSession).
+  const moreMoves = useOncePerSession("moves", freePlan && (wire?.more ?? 0) > 0);
   // Due on the member's own calendar day (pipeline/model.ts memberToday), the day the Pipeline page's cards read too.
   const localToday = memberToday();
   // Late moves on open deals rank above the day's first move (audit d1): the most days late first, then the biggest deal.
@@ -209,7 +224,7 @@ export function Ui3Home() {
   ].filter(Boolean);
   const ledeText = lede.length ? `${lede.join(", and ")}.`.replace(/^./, (x) => x.toUpperCase()) : todoN ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.` : "Your lists and your Crystal Ball are below.";
 
-  const firstMoveProps = { lead, loading: leadLoading, failed: movesFailed ? (c.fullFailed ?? (() => window.location.reload())) : null, first: pipeFirst, done: !lead && (wire?.month ?? 0) > 0 && newN > 0, wire, onWire: setAfter, onClaude: hp.onClaude, talkN: opps.length };
+  const firstMoveProps = { lead, loading: leadLoading, failed: movesFailed ? (c.fullFailed ?? (() => window.location.reload())) : null, first: pipeFirst, done: !lead && (wire?.month ?? 0) > 0 && newN > 0, wire, onWire: setAfter, onClaude: hp.onClaude, talkN: opps.length, opp: lead?.opp ?? null, onEvidence: seeEvidence };
   /** The journey's next step is Pick your first target: Home's first move goes inside it, and today's other moves wait. */
   // Only a company to start with (or one on its way): with none, the step keeps its own button and the card stays apart.
   const firstInStep = !me.plan?.afterTrial && c.start.journey.next?.key === "pipeline" && (!!lead || leadLoading);
@@ -238,6 +253,8 @@ export function Ui3Home() {
         {/* Home leads with the single best company for this member, its note drafted, one clear next tap (owner audit
             2026-12-11: the best move at the top, its button the page's one lime). While step 1 is next, the journey holds it. */}
         {firstInStep ? journey : bestTop ? <FirstMove {...firstMoveProps} /> : null}
+        {/* A company from today's list that is not open after all (a full-time leader, a seat still held): one line why, and Watch instead. */}
+        {!freePlan && skipped?.opp.skip ? <SkipCard skip={skipped.opp.skip} watching={!!skipped.i.c.following} busy={coActs.busy === skipped.i.c.id} onWatch={() => void coActs.follow(skipped.i.c.id, true)} onOpen={() => seeEvidence(skipped.i.c.id)} /> : null}
 
         {/* Your map (lib/grow.ts): the fractionals you know and the warm paths they open, with See your map and Invite more fractionals. */}
         <GrowTile />
@@ -439,6 +456,7 @@ export function Ui3Home() {
                       <div>
                         <b>{m.title}</b>
                         <small>{m.line}</small>
+                        <OppStrip opp={m.opp} sm onOpen={() => seeEvidence(m.id)} href={`?c=${encodeURIComponent(m.id)}`} />
                       </div>
                       {m.unlock ? (
                         <UnlockCoButton i={m.i} crystal className="m-btn m-btn-secondary m-btn-sm" />

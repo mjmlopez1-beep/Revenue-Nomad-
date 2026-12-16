@@ -35,6 +35,9 @@ import { usePipeline, useTargetIds } from "../pipelineStore";
 import { Art } from "./illustrations";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Wait, ownClick } from "./parts";
+import { OppStrip } from "./Opp";
+import { oppOfRow } from "./oppView";
+import { setCompanyIntent } from "./companyIntent";
 import { Bone } from "../bones";
 import { markOpened, useFlashRow } from "../keepOpened";
 import { icpEmpty } from "../model";
@@ -501,6 +504,9 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
         : i.c.friendly.fractional
         ? { ic: "loop", cls: "forest", b: `Hired ${plural(i.c.friendly.fractional, "fractional")} before`, s: i.c.friendly.functions.slice(0, 2).join(", ") || null }
         : { ic: "eye", cls: "", b: "No signal yet", s: "Merlin is watching" };
+  // Opportunity evidence (lib/opportunity.ts) on every company that could be a client: never the member's own.
+  // A company Merlin says to skip reads "Skip for now" in place of the marks.
+  const opp = useMemo(() => (!r.own ? oppOfRow(r, radar, c.me) : null), [r, radar, c.me]);
   const warm = isWarm(r.warm) ? r.warm : null;
   const person = warm?.person;
   const fns = i.c.friendly.functions;
@@ -544,6 +550,13 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
           {coLine(i).slice(tapInd.length)}
         </small>
       )}
+      {opp?.skip ? (
+        <small className="tg-skip" data-opp-skip={opp.skip.why} title={opp.skip.head}>
+          Skip for now
+        </small>
+      ) : opp ? (
+        <OppStrip opp={opp} sm onOpen={() => (setCompanyIntent(i.c.id, "evidence"), open())} href={`?c=${encodeURIComponent(i.c.id)}`} />
+      ) : null}
       <GiveChips gives={gives} />
       </div>
       <span className="m-ph-z" role="cell">

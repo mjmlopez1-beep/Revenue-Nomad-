@@ -1,7 +1,8 @@
 /**
  * Crystal Ball and Today work together (owner, Dec 16, 2026): one ranking feeds both, so the top of Crystal Ball is
- * Today's moves, in the same order, on the same day; Free's first move opens free in full and moves 2 and 3 are
- * described, never named; Free's Crystal Ball list is its top 10, described; Gmail moves the pipeline by itself on Pro
+ * Today's moves, in the same order, on the same day; Free gets one move (owner, Dec 16, 2026): its first move opens free
+ * in full, with no preview of the others, and one line says Pro opens all 3; a company hiring now (an open role in the
+ * member's function) ranks first in Today's moves, Crystal Ball and Free's free move; Free's Crystal Ball list is its top 10, described; Gmail moves the pipeline by itself on Pro
  * and the trial only, with the line that says so on Free; and no "Crystal Ball company a day" wording is left.
  * No server: lib/table.ts runs in process on a made-up seed in a temporary data dir, with fetch replaced. Billing is
  * live with made-up Stripe settings (nothing reaches Stripe).
@@ -31,12 +32,16 @@ const companies = NAMES.map((name, k) => ({ id: `c_${k}`, fields: { name, websit
 // One company outside every Crystal Ball, where the member's Gmail shows a note out and a reply.
 const GM_CO = { id: "c_gm", fields: { name: "Ospreyline Partners", website: "ospreyline.example", industry: "SaaS", employees: "11–50", revenue: "$1M–$5M", hq: "Denver, CO" } };
 const engagements = companies.map((c) => ({ id: `e_${c.id}`, companyId: c.id, verified: false, fields: { source: "Member success story", role: "Fractional CRO", function: "Sales", type: "Fractional", start: monthAgo(2), status: "Active", end: "Ongoing" } }));
+// Hiring now (owner, Dec 16, 2026): the last company in every Crystal Ball (a Low band) has an open role in the members' function.
+const HIRING = "c_13";
+engagements.push({ id: "e_c_13_open", companyId: HIRING, verified: false, fields: { source: "Demand scan", role: "Fractional Head of RevOps", function: "RevOps", type: "Fractional", status: "Open role" } as never });
 const member = (id: string, name: string) => ({ id, name, email: `${id.slice(4)}.cbt@example.com`, title: "Fractional Head of RevOps", token: `tok-${id.slice(4)}-cbt` });
 const members = [member("mem_fre", "Fay Free"), member("mem_pro", "Pia Pro"), member("mem_tri", "Tia Trial")];
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies: [...companies, GM_CO], engagements, contacts: [] }));
 
 const hired = (m: string, c: string, band: string) => ({ k: `t:${m}:${c}`, c, kind: "adjacent", l: "Hired a fractional CRO 2 months ago · Sales usually comes before RevOps", b: band, w: "Fractional CRO hired 2 months ago · RevOps usually follows in 1–4 months" });
-const ball = (m: string) => companies.map((c, k) => hired(m, c.id, k < 5 ? "High" : k < 10 ? "Medium" : "Low"));
+const role = (m: string) => ({ k: `role:${m}:${HIRING}`, c: HIRING, kind: "role", l: "Posted a fractional Head of RevOps role", b: "Low", w: "Open role in RevOps · posted this week" });
+const ball = (m: string) => [...companies.map((c, k) => hired(m, c.id, k < 5 ? "High" : k < 10 ? "Medium" : "Low")), role(m)];
 const link = (email: string) => ({ token: "sealed-not-a-real-token", email, scopes: ["openid", "email", "https://www.googleapis.com/auth/gmail.metadata"], connectedAt: iso(-3 * DAY), syncedAt: iso(-HOUR), status: "ok" });
 // Gmail headers at one company: a note out yesterday, a reply today. Pro and the trial move on them; Free does not.
 const gm = { at: iso(-HOUR), unmatched: 0, real: 1, companies: { c_gm: { domain: "ospreyline.example", people: [{ key: "rory@ospreyline.example", name: "Rory Vale", title: "CEO", sent: 1, src: ["gmail"] }], outAt: iso(-DAY), outFirstAt: iso(-DAY), inAt: iso(-HOUR) } } };
@@ -128,7 +133,10 @@ async function main() {
     const mv = (await movesFor(tok))!;
     const ids = mv.wire.list.map((w) => w.id);
     const page = (await crystalPage(tok))!;
-    check(`${who}: three moves today`, ids.length === 3, ids);
+    // Free gets one move (owner, Dec 16, 2026); Pro and the trial get all three.
+    check(`${who}: ${who === "Free" ? "one move" : "three moves"} today`, ids.length === (who === "Free" ? 1 : 3), ids);
+    check(`${who}: the company hiring now is move 1`, ids[0] === T.tableInternals.pubId(HIRING), { first: ids[0], hiring: T.tableInternals.pubId(HIRING) });
+    check(`${who}: hiring now leads Crystal Ball too`, page.rows[0]?.id === T.tableInternals.pubId(HIRING) && M.rowHiring(page.rows[0]), page.rows.slice(0, 3).map((r) => [r.id, r.kinds]));
     check(`${who}: Crystal Ball leads with Today's moves, in the same order`, JSON.stringify(page.rows.slice(0, ids.length).map((r) => r.id)) === JSON.stringify(ids), { page: page.rows.slice(0, 4).map((r) => r.id), ids });
     check(`${who}: Crystal Ball marks them as Today's moves`, JSON.stringify(page.todayMoves) === JSON.stringify(ids), page.todayMoves);
     const inBall = new Set(page.rows.map((r) => r.id));
@@ -138,41 +146,64 @@ async function main() {
     check(`${who}: Home's moves are the same moves`, JSON.stringify(t.moves!.list.map((w) => w.id)) === JSON.stringify(ids));
   }
 
-  /* ================= Free: move 1 open in full, free; moves 2 and 3 described, unlocked by hand ================= */
-  console.log("\nFree's moves");
+  /* ================= Free gets one move: move 1 open in full, free; no preview of the others ================= */
+  console.log("\nFree's move");
   const fv = (await T.buildView(FRE)).me!;
   check("Free: Crystal Ball mode is one (billing live, after the trial)", fv.crystal === "one", fv.crystal);
   const fm = (await movesFor(FRE))!;
-  const [m1, m2, m3] = fm.wire.list;
-  check("Free: today's free move is move 1", !!fm.wire.free && fm.wire.free === m1.id, { free: fm.wire.free, first: m1.id });
+  const [m1] = fm.wire.list;
+  check("Free: one move, no preview of moves 2 and 3", fm.wire.list.length === 1 && fm.moves.length === 1 && fm.companies.length === 1, fm.wire.list.map((w) => w.id));
+  check("Free: the wire says Pro would open 2 more today, for the one upsell line", fm.wire.more === 2, fm.wire.more);
+  check("Free: today's free move is move 1, the company hiring now", !!fm.wire.free && fm.wire.free === m1.id && m1.id === T.tableInternals.pubId(HIRING) && fm.moves[0].hiring, { free: fm.wire.free, first: m1.id });
   const fme = (await T.buildView(FRE)).me!;
   check("Free: the member knows which move is free (Me.freeMove)", fme.freeMove === m1.id, fme.freeMove);
-  check("Free: move 1 says it opens free, in full", fm.moves[0].hidden && fm.moves[0].line === M.FREE_MOVE_LINE, fm.moves[0].line);
-  check("Free: moves 2 and 3 are locked, with their unlock line", fm.moves.slice(1).every((m) => m.hidden && m.line === M.LOCKED_MOVE_LINE), fm.moves.map((m) => m.line));
+  check("Free: move 1 says it opens free, with all but rates, emails and phones", fm.moves[0].hidden && fm.moves[0].line === M.FREE_MOVE_LINE && /all but rates, emails and phones/.test(M.FREE_MOVE_LINE), fm.moves[0].line);
   check("Free: no move is named before it opens", named(fm.wire).length === 0 && fm.moves.every((m) => !m.name), named(fm.wire));
-  check("Free: moves 2 and 3 are described (industry, size, region; why now)", fm.moves.slice(1).every((m) => /SaaS|Fintech/.test(m.facts) && /51/.test(m.facts) && /TX/.test(m.facts) && m.why.length > 0), fm.moves.map((m) => [m.facts, m.why]));
-  const line = HM.lockedMoveLine(fm.moves[1], 2);
-  check("Free: a locked move's line has its size, region, why now (with the function) and its warm paths", /51–200/.test(line) && /TX/.test(line) && /RevOps usually follows/.test(line) && /2 warm paths/.test(line) && named(line).length === 0, line);
-  check("Free: that line is short (12 words or fewer before the warm paths)", line.replace(/ · \d+ warm paths?$/, "").split(/\s+/).filter((w) => /\w/.test(w)).length <= 12, line);
+  check("Free: move 1 is described (industry, size, region; why now)", /SaaS|Fintech/.test(fm.moves[0].facts) && /51/.test(fm.moves[0].facts) && /TX/.test(fm.moves[0].facts) && fm.moves[0].why.length > 0, [fm.moves[0].facts, fm.moves[0].why]);
+  const line = HM.lockedMoveLine(fm.moves[0], 2);
+  check("a locked move's line (the trial's) has its size, region, why now and its warm paths", /51–200/.test(line) && /TX/.test(line) && /\w/.test(line) && /2 warm paths/.test(line) && named(line).length === 0, line);
+  check("that line is short (12 words or fewer before the warm paths)", line.replace(/ · \d+ warm paths?$/, "").split(/\s+/).filter((w) => /\w/.test(w)).length <= 12, line);
   check("the warm path count reads Warm Paths' row", HM.warmPathsAt({ rows: [{ id: "x", via: "Through Casey", src: "linkedin", people: [{}, {}] }] }, "x") === 2 && HM.warmPathsAt({ rows: [{ id: "x", via: null, src: null, people: [] }] }, "x") === 0);
-  // The buttons: move 1 opens free; moves 2 and 3 are the ordinary unlock, never a silent no.
+  // Other Crystal Ball companies: the ordinary unlock, never a silent no.
+  const others = (await crystalPage(FRE))!.rows.filter((r) => r.id !== m1.id).map((r) => r.id);
+  const [o2, o3] = others;
   const b1 = TM.crystalButton(fme, undefined, m1.id);
-  const b2 = TM.crystalButton(fme, undefined, m2.id);
+  const b2 = TM.crystalButton(fme, undefined, o2);
   check("Free: move 1's button opens it free", b1?.kind === "crystal" && b1.label === R.CRYSTAL_OPEN_ONE, b1);
-  check("Free: move 2's button is its unlock, with the price", b2?.kind === "unlock" || b2?.kind === "wall", b2);
-  check("Free: a click on move 2 never opens it free; on move 1 it does", !TM.rowOpensFree(fme, m2.id) && TM.rowOpensFree(fme, m1.id));
+  check("Free: another Crystal Ball company's button is its unlock, with the price", b2?.kind === "unlock" || b2?.kind === "wall", b2);
+  check("Free: a click on another company never opens it free; on move 1 it does", !TM.rowOpensFree(fme, o2) && TM.rowOpensFree(fme, m1.id));
   const credits0 = fme.credits;
-  const no = await refused(act(FRE, { type: "unlock", entity: "company", id: m2.id, field: "identity", from: "crystal" }));
-  check("Free: move 2 can't open as the free move, and the refusal says why", no === T.CRYSTAL_NOT_FIRST, no);
+  const no = await refused(act(FRE, { type: "unlock", entity: "company", id: o2, field: "identity", from: "crystal" }));
+  check("Free: another company can't open as the free move, and the refusal says why", no === T.CRYSTAL_NOT_FIRST, no);
   await act(FRE, { type: "unlock", entity: "company", id: m1.id, field: "identity", from: "crystal" });
   const after = (await T.buildView(FRE)).me!;
   const fm2 = (await movesFor(FRE))!;
   check("Free: move 1 opened free, with no credit spent", after.credits === credits0 && !fm2.moves.find((m) => m.id === m1.id)?.hidden, { before: credits0, after: after.credits });
   check("Free: once move 1 is open, today's free open is used", after.crystal === "used", after.crystal);
-  check("Free: move 1 stays first, now named; moves 2 and 3 stay unnamed", fm2.wire.list[0].id === m1.id && !!fm2.moves[0].name && fm2.moves.slice(1).every((m) => m.hidden && !m.name), fm2.moves.map((m) => [m.name, m.hidden]));
-  const again = await refused(act(FRE, { type: "unlock", entity: "company", id: m3.id, field: "identity", from: "crystal" }));
+  check("Free: move 1 stays the one move, now named", fm2.wire.list.length === 1 && fm2.wire.list[0].id === m1.id && !!fm2.moves[0].name, fm2.moves.map((m) => [m.name, m.hidden]));
+  const again = await refused(act(FRE, { type: "unlock", entity: "company", id: o3, field: "identity", from: "crystal" }));
   check("Free: a second free open the same day is refused, with words", !!again, again);
   check("the upgrade line names what Pro opens", M.MORE_MOVES_LINE === "Pro opens all 3 moves every morning.");
+
+  /* ================= Free's one move in the morning email, Slack and todays_moves ================= */
+  console.log("\nFree's move, everywhere");
+  const fmt = await import("../lib/radar/format");
+  const card = (id: string, o: Record<string, unknown> = {}) => ({ id, co: id, kind: "role" as const, headline: "New open role: Fractional Head of RevOps", facts: ["51–200 people", "SaaS"], why: "An open RevOps role, at a company in your profile", company: null, locked: true, url: `${BASE}/day`, at: iso(0), subject: "A SaaS company", signal: "New open role", band: "High" as const, whyNow: "Hiring now", ...o });
+  const PRO_URL = `${BASE}/?p=plans&from=radar_moves`;
+  const day1 = { cards: [card("k1", { opens: "one" }), card("k2")], total: 2, companies: 2, day: today, url: `${BASE}/day`, mode: "daily" as const, moves: ["k1"], pro: PRO_URL };
+  const mail = fmt.renderRadarEmail({ name: "Fay", day: day1, unsubscribeUrl: `${BASE}/u`, appUrl: BASE });
+  check("the email: one move, then one line that Pro opens all 3, with See Pro", mail.text.includes("YOUR MOVE TODAY") && mail.text.includes(fmt.proLine(PRO_URL)) && mail.html.includes(M.MORE_MOVES_LINE) && mail.html.includes(">See Pro</a>"), mail.text);
+  check("the email: the line is said once", mail.text.split(M.MORE_MOVES_LINE).length === 2 && mail.html.split(M.MORE_MOVES_LINE).length === 2);
+  const slack = fmt.radarAlert([{ kind: "radar", at: iso(0), day: day1 }], BASE)!;
+  check("Slack: the line comes right after the one move", slack.lines[0].startsWith("Move 1:") && slack.lines[1] === fmt.proLine(PRO_URL), slack.lines);
+  const proMail = fmt.renderRadarEmail({ name: "Pia", day: { ...day1, pro: undefined, moves: ["k1", "k2"] }, unsubscribeUrl: `${BASE}/u`, appUrl: BASE });
+  check("Pro's email has no such line", !proMail.text.includes(M.MORE_MOVES_LINE));
+  const tools = await import("../lib/mcp/tools");
+  const ctxOf = async (tok: string) => ({ member: (await T.memberForToken(tok))!, origin: BASE }) as never;
+  const fTools = (await tools.todaysMoves(await ctxOf(FRE))) as { moves: unknown[]; pro?: string };
+  check("todays_moves on Free: one move, and the line that Pro opens all 3", fTools.moves.length === 1 && !!fTools.pro && fTools.pro.startsWith(M.MORE_MOVES_LINE) && /See Pro: https?:\/\//.test(fTools.pro), { n: fTools.moves.length, pro: fTools.pro });
+  const pTools = (await tools.todaysMoves(await ctxOf(PRO))) as { moves: unknown[]; pro?: string };
+  check("todays_moves on Pro: all 3, no line", pTools.moves.length === 3 && !pTools.pro, { n: pTools.moves.length, pro: pTools.pro });
 
   /* ================= Pro and trial: all three open ================= */
   console.log("\nPro and trial");
@@ -191,6 +222,7 @@ async function main() {
   check("Free: Crystal Ball shows its top 10", fp.rows.length === R.FREE_LIST_MAX && R.FREE_LIST_MAX === 10, fp.rows.length);
   check("Free: it says how many there are", fp.total === companies.length && R.freeCapWords(fp.total!) === `Your top 10. Pro shows all ${companies.length}, named.`, [fp.total, fp.total && R.freeCapWords(fp.total)]);
   const lockedRows = fp.rows.filter((r) => r.id !== m1.id);
+  check("Free: only the one move is marked as Today's move", JSON.stringify(fp.todayMoves) === JSON.stringify([m1.id]), fp.todayMoves);
   check("Free: locked companies are described, never named", lockedRows.every((r) => !r.name) && named(lockedRows).length === 0, named(lockedRows));
   const pp = (await crystalPage(PRO))!;
   check("Pro: the full list, named", pp.rows.length === companies.length && !pp.total && pp.crystalNames !== "none", [pp.rows.length, pp.total, pp.crystalNames]);

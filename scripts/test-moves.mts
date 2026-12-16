@@ -10,10 +10,10 @@
  *   npx tsx scripts/test-moves.mts      exits 1 on any failure
  *
  * Covered:
- *   - which three: different companies, someone the member knows first, then a way in on file (a
- *     seat holder or an open role), then nothing on file; within each the band, then Crystal Ball's
- *     order; fewer than three;
- *   - each plan: Trial (named in Crystal Ball, opens free), Pro, Free (nothing named, one a day);
+ *   - which three: different companies, hiring now first (an open role in the member's function,
+ *     owner, Dec 16, 2026), then someone the member knows, then a way in on file (a seat holder or an
+ *     open role), then nothing on file; within each the band, then Crystal Ball's order; fewer than three;
+ *   - each plan: Trial (named in Crystal Ball, opens free), Pro, Free (one move, nothing named, owner Dec 16, 2026);
  *     Google connected, the connector on and not connected ("connect"), and off (no mention, no
  *     network in any move);
  *   - privacy: a move's record is the member's table's own record (buildView), its person is the
@@ -355,28 +355,43 @@ async function main() {
     const byId = new Map(recs.map((c) => [c.id, c]));
     return { today: t, recs, moves: t.moves!.list.map((w) => M.buildMove(byId.get(w.id)!, w.row, w.know, t.me)) };
   };
+  /** A company of the member's Crystal Ball as a move, built the way movesFor builds one, whether or not it is one of today's. */
+  const moveAt = async (tok: string, id: string) => {
+    const view = await T.buildView(tok);
+    const rec = view.companies.find((c) => c.id === id)!;
+    const row = (await radar.radarView(tok))!.rows.find((r) => r.id === id)!;
+    const net = await G.networkView(tok);
+    const know = net && net.on ? M.knowFrom((net.companies.find((c) => c.id === id)?.people ?? []).filter((x) => !x.hidden)) : undefined;
+    return { move: M.buildMove(rec, row, know, view.me!), row, me: view.me! };
+  };
 
   /* ================= which three, and in what order ================= */
   console.log("\nwhich three");
   check("signed out: no moves", (await movesFor(null)) === null && (await movesFor("not-a-token")) === null);
   const mor = await homeMoves(MOR);
-  check("Morgan (Trial, Google connected): the three companies she knows someone at, the High ones first", same(mor.moves.map((m) => m.id), [P.corv, P.harb, P.lark]), mor.moves.map((m) => nameOf(m.id)));
+  // Hiring now highest (owner, Dec 16, 2026): the two companies with an open role in her function lead (the one where she
+  // knows someone first), then the High company she knows someone at.
+  check("Morgan (Trial, Google connected): hiring now first, then the High company she knows someone at", same(mor.moves.map((m) => m.id), [P.harb, P.tall, P.corv]), mor.moves.map((m) => nameOf(m.id)));
   check("three different companies", new Set(mor.moves.map((m) => m.id)).size === 3);
-  check("each is someone she knows", mor.moves.every((m) => m.way.kind === "know"), mor.moves.map((m) => m.way.kind));
-  check("and Crystal Ball's own order would have led with none of them", same((await radar.radarView(MOR))!.rows.slice(0, 3).map((r) => r.id), [P.nort, P.tall, P.salt]));
-  const [mCorv, mHarb, mLark] = mor.moves;
+  check("the two hiring now lead, then someone she knows", same(mor.moves.map((m) => m.hiring), [true, true, false]) && same(mor.moves.map((m) => m.way.kind), ["know", "role", "know"]), mor.moves.map((m) => [m.hiring, m.way.kind]));
+  check("hiring now ranks above a company she knows someone at with the same band", !mor.moves.some((m) => m.id === P.lark));
+  check("and Crystal Ball's own order would have led with neither of the hiring ones first", same((await radar.radarView(MOR))!.rows.slice(0, 3).map((r) => r.id), [P.nort, P.tall, P.salt]));
+  const [mHarb, , mCorv] = mor.moves;
+  // Larkfield (Medium, Dana decides there) is no move today: read as movesFor would build it.
+  const larkAt = await moveAt(MOR, P.lark);
+  const mLark = larkAt.move;
   check("a decision maker she knows: Message Dana", mLark.do === "message" && mLark.title === "Message Dana" && mLark.way.kind === "know" && mLark.way.person.dm && mLark.way.person.title === "CEO", mLark);
   check("someone who isn't the buyer: Ask Priya for an intro", mCorv.do === "intro" && mCorv.title === "Ask Priya for an intro" && mCorv.way.kind === "know" && !mCorv.way.person.dm, mCorv);
   check("an open role in her function where she knows someone: Reply to the open role, Hiring now", mHarb.do === "reply" && mHarb.title === "Reply to the open role" && mHarb.hiring && /let Nia know/.test(mHarb.line), mHarb);
   check("Likely to hire with its band, never a percentage", !mLark.hiring && mLark.band === "Medium" && mCorv.band === "High" && !/%/.test(JSON.stringify(mor.moves)));
   check("why now is the Crystal Ball's own words", mLark.why === "Fractional CRO hired 2 months ago. RevOps usually follows.", mLark.why);
   check("the person: warmth, last met and meetings", mLark.way.kind === "know" && /^Last met in [A-Z][a-z]+( \d{4})? · 4 meetings$/.test(M.knowLine(mLark.way.person)), mLark.way.kind === "know" ? M.knowLine(mLark.way.person) : null);
-  check("named free: a company she knows someone at is hers to see", mor.moves.every((m) => !m.hidden && !!m.name && nameOf(m.id) === m.name), mor.moves.map((m) => m.name));
+  check("named free: a company she knows someone at is hers to see", mor.moves.filter((m) => m.way.kind === "know").every((m) => !m.hidden && !!m.name && nameOf(m.id) === m.name), mor.moves.map((m) => m.name));
   check("the connector is on and connected", mor.today.moves!.google === "on" && mor.today.moves!.month === 0);
 
   const tes0 = await homeMoves(TES);
-  check("Tess (Trial, no Google): the High companies with a way in on file, in Crystal Ball's order", same(tes0.moves.map((m) => m.id), [P.tall, P.salt, P.copp]), tes0.moves.map((m) => nameOf(m.id)));
-  check("her ways in: an open role, then a seat holder on file twice", same(tes0.moves.map((m) => m.way.kind), ["role", "holder", "holder"]));
+  check("Tess (Trial, no Google): hiring now first, then the High companies with a way in on file, in Crystal Ball's order", same(tes0.moves.map((m) => m.id), [P.tall, P.harb, P.salt]), tes0.moves.map((m) => nameOf(m.id)));
+  check("her ways in: an open role twice (hiring now), then a seat holder on file", same(tes0.moves.map((m) => m.way.kind), ["role", "role", "holder"]) && same(tes0.moves.map((m) => m.hiring), [true, true, false]));
   check("a Low company with a seat holder on file doesn't jump the queue, and one with nothing waits", !tes0.moves.some((m) => m.id === P.blue || m.id === P.nort));
   // Owner, 2026-12-01: nothing from Crystal Ball is locked on the trial. Its companies read by name (her table keeps each as the plan has it until she opens it, free).
   check("Trial names each Crystal Ball company; it stays to open (free) in her table", tes0.moves.every((m) => m.hidden && !!m.name && m.do === "open" && m.title === "Open the company"), tes0.moves);
@@ -386,10 +401,11 @@ async function main() {
   check("her plan opens Crystal Ball companies free", tes0.today.me.crystal === "all");
 
   const fre = await homeMoves(FRE);
-  check("Fen (Free): the same three, nothing named", same(fre.moves.map((m) => m.id), [P.tall, P.salt, P.copp]) && fre.moves.every((m) => m.hidden && m.name === null && m.do === "open"), fre.moves);
+  // Free gets one move (owner, Dec 16, 2026): the first of the same ranking, hiring now, and no preview of the others.
+  check("Fen (Free): one move, Tess's first (hiring now), nothing named", same(fre.moves.map((m) => m.id), [P.tall]) && fre.moves[0].hiring && fre.moves.every((m) => m.hidden && m.name === null && m.do === "open") && fre.today.moves!.more === 2, { moves: fre.moves, more: fre.today.moves!.more });
   check("Free's answer names no company and no person", !found(fre.today).length, found(fre.today));
   // Changed (owner, 2026-12-16): Free's free open is Today's first move; moves 2 and 3 are described, each with its unlock.
-  check("Free opens its first move free", fre.today.me.crystal === "one" && fre.today.moves!.free === fre.moves[0].id && fre.moves[0].line === M.FREE_MOVE_LINE && fre.moves.slice(1).every((m) => m.line === M.LOCKED_MOVE_LINE), fre.moves.map((m) => m.line));
+  check("Free opens its one move free", fre.today.me.crystal === "one" && fre.today.moves!.free === fre.moves[0].id && fre.moves[0].line === M.FREE_MOVE_LINE, fre.moves.map((m) => m.line));
   check("a locked company's free facts still show", fre.moves[0].facts === "SaaS · 51–200 · TX" || /SaaS · 51–200/.test(fre.moves[0].facts), fre.moves[0].facts);
 
   const few = await homeMoves(FEW);
@@ -428,9 +444,10 @@ async function main() {
     );
   }
   const oth = await homeMoves(OTH);
-  check("Oto knows Zelda at Northwind: his first move, and only his", oth.moves[0].id === P.nort && oth.moves[0].way.kind === "know" && oth.moves[0].way.person.name === "Zelda Quince", oth.moves[0]);
+  const othNort = oth.moves.find((m) => m.id === P.nort);
+  check("Oto knows Zelda at Northwind: his first move after the ones hiring now, and only his", !!othNort && oth.moves.find((m) => !m.hiring) === othNort && othNort.way.kind === "know" && othNort.way.person.name === "Zelda Quince", oth.moves);
   check("nobody else's Home has her, or Morgan's people", !found(mor.today, ["Zelda", "zelda@", "otherco"]).length && !found(oth.today, ["Dana", "Priya", "Nia Castell", "halerevops"]).length && !found(tes0.today, NETWORK_WORDS).length && !found(fre.today, NETWORK_WORDS).length);
-  check("Northwind is named for Oto alone", oth.moves[0].name === "Northwind Supply" && !found(fre.today, ["Northwind"]).length);
+  check("Northwind is named for Oto alone", othNort?.name === "Northwind Supply" && !found(fre.today, ["Northwind"]).length);
 
   /* ================= opening, and the ways in that follow ================= */
   console.log("\nthe way in");
@@ -445,12 +462,15 @@ async function main() {
   let tes = await homeMoves(TES);
   const bySeat = (m: Move) => (m.way.kind === "holder" || m.way.kind === "role" ? m.way.seatId : "");
   // Fellow fractionals are free (PEERS_FREE): once the company is open, who held its seat shows at no charge.
-  check("opened: who held the seat shows free, and the move is to reach them", tes.moves[1].way.kind === "holder" && tes.moves[1].way.name === "Hana H." /* a member, named the way she chose */ && tes.moves[1].do !== "seeHolder" && !tes.moves[1].hidden, tes.moves[1]);
+  const tesSalt = tes.moves.find((m) => m.id === P.salt)!;
+  check("opened: who held the seat shows free, and the move is to reach them", tesSalt.way.kind === "holder" && tesSalt.way.name === "Hana H." /* a member, named the way she chose */ && tesSalt.do !== "seeHolder" && !tesSalt.hidden, tesSalt);
   check("opened: the open role's posting came with the company", tes.moves[0].do === "reply" && tes.moves[0].way.kind === "role" && tes.moves[0].way.posting === "https://tallgrass.example/careers/revops", tes.moves[0].way);
   check("the role's title is shown as the record has it", tes.moves[0].way.kind === "role" && tes.moves[0].way.title === "Fractional VP RevOps ($9k/mo)");
-  check("seat holders cost nothing: no credit spent on them", (await credits(TES)) === before && !!bySeat(tes.moves[1]) && !!bySeat(tes.moves[2]), [before, await credits(TES)]);
+  const tCopp = (await moveAt(TES, P.copp)).move;
+  check("seat holders cost nothing: no credit spent on them", (await credits(TES)) === before && !!bySeat(tesSalt) && !!bySeat(tCopp), [before, await credits(TES)]);
   tes = await homeMoves(TES);
-  const [tTall, tSalt, tCopp] = tes.moves;
+  const tTall = tes.moves.find((m) => m.id === P.tall)!;
+  const tSalt = tes.moves.find((m) => m.id === P.salt)!;
   check("a seat holder on Merlin: Message the seat holder", tSalt.do === "holderMessage" && tSalt.title === "Message the seat holder" && tSalt.way.kind === "holder" && tSalt.way.name === "Hana H." && tSalt.way.member, tSalt);
   check("a seat holder not on Merlin yet: Invite them to connect, with the claim link", tCopp.do === "holderInvite" && tCopp.title === "Invite them to connect" && tCopp.way.kind === "holder" && tCopp.way.name === "Pella Quist" && !!tCopp.way.invite?.path.startsWith("/claim/"), tCopp);
   check("an open role: Reply to the open role", tTall.do === "reply" && tTall.title === "Reply to the open role" && tTall.hiring);
@@ -567,13 +587,13 @@ async function main() {
   await flip();
   const morOff = await homeMoves(MOR);
   check("connector off: no mention, no person, and the network names nothing", morOff.today.moves!.google === "off" && morOff.today.moves!.list.every((w) => !w.know) && !found(morOff.today, NETWORK_WORDS).length, found(morOff.today, NETWORK_WORDS));
-  check("connector off: Morgan's moves are the ones anyone on Trial gets", same(morOff.moves.map((m) => m.id), [P.tall, P.salt, P.copp]) && morOff.moves.every((m) => m.hidden));
+  check("connector off: Morgan's moves are the ones anyone on Trial gets", same(morOff.moves.map((m) => m.id), [P.tall, P.harb, P.salt]) && morOff.moves.every((m) => m.hidden));
   process.env.RN_GOOGLE = "1";
   await flip();
   delete process.env.GOOGLE_CLIENT_ID;
   check("connector on with no Google client set up: nothing to connect to, no mention", (await homeMoves(TES)).today.moves!.google === "off");
   process.env.GOOGLE_CLIENT_ID = "client-test";
-  check("and back on: Morgan's three again", same((await homeMoves(MOR)).moves.map((m) => m.id), [P.corv, P.harb, P.lark]));
+  check("and back on: Morgan's three again", same((await homeMoves(MOR)).moves.map((m) => m.id), [P.harb, P.tall, P.corv]));
 
   /* ================= Done and Snooze ================= */
   console.log("\ndone and snooze");
@@ -584,7 +604,7 @@ async function main() {
   let r = await act(MOR, { type: "move", id: P.corv, op: "done" });
   check("Mark as done says it was marked, and counts", /^Marked as done\. That's your first move this month\.$/.test(r.message), r.message);
   let m2 = await homeMoves(MOR);
-  check("the done company is gone and the next best takes its place", same(m2.moves.map((m) => m.id), [P.harb, P.lark, P.tall]) && m2.today.moves!.month === 1, m2.moves.map((m) => nameOf(m.id)));
+  check("the done company is gone and the next best takes its place", same(m2.moves.map((m) => m.id), [P.harb, P.tall, P.lark]) && m2.today.moves!.month === 1, m2.moves.map((m) => nameOf(m.id)));
   check("Crystal Ball itself is unchanged", JSON.stringify((await radar.radarView(MOR))!.rows) === ball0);
   r = await act(MOR, { type: "move", id: P.lark, op: "snooze" });
   check("Snooze says for how long", r.message === "Snoozed for 7 days.", r.message);
@@ -592,7 +612,9 @@ async function main() {
   check("the snoozed company is replaced too, and isn't counted", same(m2.moves.map((m) => m.id), [P.harb, P.tall, P.salt]) && m2.today.moves!.month === 1, m2.moves.map((m) => nameOf(m.id)));
   const at = async (ms: number) => (await movesFor(MOR, { nowMs: Date.now() + ms }))!.moves.map((m) => m.id);
   check("6 days on it is still snoozed, 8 days on it is back", !(await at(6 * DAY)).includes(P.lark) && (await at(8 * DAY)).includes(P.lark));
-  check("a done company stays away for 30 days", !(await at(29 * DAY)).includes(P.corv) && (await at(31 * DAY)).includes(P.corv));
+  // Her trial is over by then, and Free gets one move (owner, Dec 16, 2026), so the move log itself says what is hidden.
+  const hiddenAt = async (ms: number) => (await T.moveState(MOR, Date.now() + ms))!.hidden;
+  check("a done company stays away for 30 days", (await hiddenAt(29 * DAY)).has(P.corv) && !(await hiddenAt(31 * DAY)).has(P.corv));
   await act(MOR, { type: "move", id: P.corv, op: "done" });
   check("done twice counts once", (await homeMoves(MOR)).today.moves!.month === 1);
   r = await act(MOR, { type: "move", id: P.harb, op: "done" });
@@ -623,9 +645,14 @@ async function main() {
   console.log("\nthe note");
   mor.moves = (await homeMoves(MOR)).moves;
   const morNow = await homeMoves(MOR);
-  const rowOf = (h: Awaited<ReturnType<typeof homeMoves>>, id: string) => h.today.moves!.list.find((w) => w.id === id)!.row;
-  const moveOf = (h: Awaited<ReturnType<typeof homeMoves>>, id: string) => h.moves.find((m) => m.id === id)!;
   tes = await homeMoves(TES);
+  // Hiring now leads (owner, Dec 16, 2026), so Larkfield (Morgan's) and Copperleaf (Tess's) are no move today: built as movesFor builds one.
+  const extra = new Map<object, Map<string, { move: Move; row: import("../lib/radar/types").RadarRow }>>([
+    [morNow, new Map([[P.lark, await moveAt(MOR, P.lark)]])],
+    [tes, new Map([[P.copp, await moveAt(TES, P.copp)]])],
+  ]);
+  const rowOf = (h: Awaited<ReturnType<typeof homeMoves>>, id: string) => h.today.moves!.list.find((w) => w.id === id)?.row ?? extra.get(h)!.get(id)!.row;
+  const moveOf = (h: Awaited<ReturnType<typeof homeMoves>>, id: string) => h.moves.find((m) => m.id === id) ?? extra.get(h)!.get(id)!.move;
   const cases: { name: string; h: Awaited<ReturnType<typeof homeMoves>>; id: string; kind: string; tok: string }[] = [
     { name: "someone you know", h: morNow, id: P.lark, kind: "know", tok: MOR },
     { name: "an open role, to someone you know", h: morNow, id: P.harb, kind: "role", tok: MOR },

@@ -375,8 +375,13 @@ async function pages() {
       find: [...document.querySelectorAll("[data-find-email]")].map((x) => (x as HTMLElement).innerText.trim()),
       review: document.querySelectorAll("[data-review-note]").length,
       why: (document.querySelector("[data-no-email]") as HTMLElement | null)?.innerText ?? null,
+      skip: (document.querySelector("[data-opp-skip]") as HTMLElement | null)?.innerText ?? null,
+      first: (document.querySelector(".h-first") as HTMLElement | null)?.innerText ?? null,
     }));
-    check("Home's best move never offers a note to nobody: a reachable contact, or the honest next step with why", b.review > 0 || (b.find.length > 0 && /email/i.test(b.find[0]) && !!b.why), b);
+    check("Home's best move never offers a note to nobody: a reachable contact, or the honest next step with why", b.review > 0 || (b.find.length > 0 && /email/i.test(b.find[0]) && !!b.why) || (!!b.skip && !/Review your note|Draft a note/.test(b.first ?? "")), b);
+    // Opportunity evidence (lib/opportunity.ts): the one company here has a fractional still holding the Sales seat, so
+    // Merlin says skip, with the reason and Watch instead, and Home drafts no note to it.
+    check("a company whose seat is still held is skip advice on Home, never the best move", !b.skip || (/still held\. Skip for now\./.test(b.skip) && /Watch instead/.test(b.skip)), b.skip);
     await p.close();
   }
 

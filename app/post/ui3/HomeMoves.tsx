@@ -46,6 +46,8 @@ import { useRecipientEmail } from "../recipient";
 import { firstOf } from "@/lib/partners";
 import { cappedCount } from "@/lib/priceWords";
 import { CoLink } from "../CoLink";
+import type { Opportunity } from "@/lib/opportunity";
+import { OppStrip } from "./Opp";
 
 export { emptyAction, leadMove };
 
@@ -83,7 +85,11 @@ export interface HomeMove {
 /** Home's best move when today's moves failed to load (audit b5): an error, never "No company fits". */
 export const MOVES_FAILED = "Your moves didn't load.";
 
-export function FirstMove({ lead, loading, failed = null, first, done, onWire, wire, onClaude, talkN = 0 }: {
+export function FirstMove({ lead, loading, failed = null, first, done, onWire, wire, onClaude, talkN = 0, opp = null, onEvidence }: {
+  /** The lead's evidence (lib/opportunity.ts): the five marks, "Strong on 4 of 5" and the weaker parts, under the why. */
+  opp?: Opportunity | null;
+  /** See the evidence: the company's page, at its evidence. */
+  onEvidence?: (id: string) => void;
   lead: HomeMove | null;
   /** Today's moves failed to load: Try again (this function) instead of the empty card. */
   failed?: (() => void) | null;
@@ -298,6 +304,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
           <b>{drafts ? `${m.title}.` : m.hidden ? "Open the company." : `${m.title}.`}</b> {drafts ? "Your note is drafted." : m.line}
         </p>
       )}
+      {opp ? <OppStrip opp={opp} onOpen={onEvidence ? () => onEvidence(m.id) : undefined} href={`?c=${encodeURIComponent(m.id)}`} /> : null}
       <div className="nm-acts">
         {primary}
         {findSite ? (
@@ -306,9 +313,19 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
             <Ic n="arrow" />
           </a>
         ) : null}
-        {drafts || (m.hidden && (opensFree || capped)) || (m.do === "find" && m.find) ? (
+        {m.do === "find" && m.find && !drafts ? (
           <button type="button" className="m-btn m-btn-ghost" onClick={() => c.openCompany(m.id)}>
-            {m.do === "find" && !drafts ? "Add who you find" : "See the company"}
+            Add who you find
+            <Ic n="arrow" />
+          </button>
+        ) : opp && onEvidence ? (
+          <button type="button" className="m-btn m-btn-ghost" data-see-evidence onClick={() => onEvidence(m.id)}>
+            See the evidence
+            <Ic n="arrow" />
+          </button>
+        ) : drafts || (m.hidden && (opensFree || capped)) ? (
+          <button type="button" className="m-btn m-btn-ghost" onClick={() => c.openCompany(m.id)}>
+            See the company
             <Ic n="arrow" />
           </button>
         ) : null}

@@ -69,7 +69,7 @@ import { isCommittedState, loadSeed, loadState, memberByToken, tableInternals as
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
-import { billingLive, gated, hasPro, type PlanRecord } from "../plan";
+import { billingLive, gated, hasPro, upgradeUrl, type PlanRecord } from "../plan";
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
@@ -808,7 +808,7 @@ function outRows(
  * kept for the view first (nothing marked sent), so Today and the email read the one list. Internal company ids in the
  * moves' order, and on Free today's free move. Null when they can't be read (the email then goes as before).
  */
-async function morningMoves(m: Member, rows: MemberSignal[], nowIso: string): Promise<{ ids: string[]; free: string | null } | null> {
+async function morningMoves(m: Member, rows: MemberSignal[], nowIso: string): Promise<{ ids: string[]; free: string | null; more: number } | null> {
   if (!rows.length) return null;
   try {
     await T.mutate((d) => keepForView(d, m.id, rows, nowIso));
@@ -817,7 +817,8 @@ async function morningMoves(m: Member, rows: MemberSignal[], nowIso: string): Pr
     if (!mv) return null;
     const byPub = new Map(rows.map((x) => [T.pubId(x.companyId), x.companyId] as const));
     const ids = mv.wire.list.map((w) => byPub.get(w.id)).filter((x): x is string => !!x);
-    return { ids, free: mv.wire.free ? byPub.get(mv.wire.free) ?? null : null };
+    // Free gets one move (owner, Dec 16, 2026): the list holds it alone, and `more` says Pro would open more today.
+    return { ids, free: mv.wire.free ? byPub.get(mv.wire.free) ?? null : null, more: mv.wire.more ?? 0 };
   } catch (e) {
     console.error("radar: today's moves not read for one member", e);
     return null;
@@ -961,7 +962,8 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
       const cardSigs = [...leadSigs, ...out_.filter((x) => !leadCos.has(x.companyId))];
       const ctx = upsOnly ? null : cardContext(c, m, today, slack ? await logosFor(c, m, cardSigs) : undefined, lead?.free ?? null);
       const day0: RadarDay | null = upsOnly ? { cards: [], total: 0, companies: 0, day: today, url: radarPath(today), mode: "daily" } : dayOf(cardSigs, ctx!, "daily", today);
-      const day: RadarDay | null = day0 && leadSigs.length ? { ...day0, moves: [...leadCos].map((id) => ctx!.coId(id)) } : day0;
+      const day: RadarDay | null =
+        day0 && leadSigs.length ? { ...day0, moves: [...leadCos].map((id) => ctx!.coId(id)), ...(lead?.more ? { pro: upgradeUrl(base, "radar_moves") } : {}) } : day0;
       if (!day) continue;
       // Someone may have turned it off while the run was going.
       const now1 = radarPrefs((await loadState()).profiles[m.id]);

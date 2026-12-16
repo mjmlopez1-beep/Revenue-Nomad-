@@ -41,6 +41,8 @@ import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 import { clayTapWaiting } from "../clayClient";
 import { PersonBtn, PersonDraftSheet, cardCo, useClayBack, type PersonRef } from "./PersonCard";
 import { takeCompanyIntent } from "./companyIntent";
+import { Evidence } from "./Opp";
+import { oppOfCompany, wayForCompany, wayOfRoute } from "./oppView";
 import { usePipeline } from "../pipelineStore";
 import { EARN_WORDS, earnAmt, earnMark, earnOf } from "./personModel";
 import { useUi } from "../ui";
@@ -268,9 +270,27 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const draftFirst = draftRef?.named && draftRef.label ? draftRef.label.trim().split(/\s+/)[0] : null;
   // Sent here by the journey on Home: "draft" opens the note at once, "email" goes to who decides, where their email is found.
   const peopleRef = useRef<HTMLDivElement>(null);
+  const evRef = useRef<HTMLDivElement>(null);
+  // Opportunity evidence (lib/opportunity.ts): the five parts, what is confirmed, and the next step, from this page's own
+  // way in (its best route, else a fractional who held a seat, else an open role). Waits for the way in to settle.
+  // One of today's moves: the move's own way in, as Home shows it (oppView.ts wayForCompany), so the two never disagree.
+  const move = c.legacy.homeProps.data?.moves?.list.find((w) => w.id === id) ?? null;
+  const opp = useMemo(
+    () =>
+      fit && !fit.client && (move || !wayWait)
+        ? oppOfCompany(i, move ? ((c.legacy.homeProps.data?.rows ?? []).find((r) => r.id === id) ?? move.row) : radar, wayForCompany(i, move, me, () => wayOfRoute(i.c.hidden ? null : best, !i.c.hidden && sways[0] ? { name: sways[0].s.name, member: sways[0].s.member } : null, role)), me)
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [i, radar, best, sways.length, role, me, !!fit, fit?.client, wayWait, move],
+  );
   useEffect(() => {
-    if (!fit || i.c.hidden) return;
+    if (!fit) return;
     const k = takeCompanyIntent(id);
+    if (k === "evidence") {
+      requestAnimationFrame(() => requestAnimationFrame(() => evRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })));
+      return;
+    }
+    if (i.c.hidden) return;
     if (k === "draft") openDraft();
     if (k === "email") requestAnimationFrame(() => peopleRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -492,6 +512,19 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
               )}
             </div>
           </div>
+        </div>
+
+        <div ref={evRef} className="cv-ev-anchor">
+          {opp ? (
+            <Evidence
+              opp={opp}
+              who={who}
+              locked={tileLocked}
+              watching={!!i.c.following}
+              onWatch={() => void acts.follow(id, true)}
+              onNext={tileLocked ? null : opp.next.kind === "intro" || opp.next.kind === "holder" ? ask : openDraft}
+            />
+          ) : null}
         </div>
 
         <div ref={peopleRef} className="cv-people-anchor" data-people-anchor>

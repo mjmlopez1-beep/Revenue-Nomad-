@@ -103,6 +103,11 @@ export interface MovesWire {
   free?: string;
   /** Pro and the trial: moves after the first three, from signals that arrived during the day (RadarRow.live). */
   live?: number;
+  /**
+   * Free gets one move (owner, Dec 16, 2026): `list` holds only today's free move, and this says how many more moves Pro
+   * would open today, for the one upsell line (MORE_MOVES_LINE). Left out on every other plan, and when there are none.
+   */
+  more?: number;
 }
 
 /** How many moves Home shows, and how many of the day's companies are looked at to pick them. */
@@ -151,8 +156,8 @@ export interface MoveMe {
 export const FREE_MOVE_LINE = "Your free move today opens with all but rates, emails and phones.";
 /** Free: a move after the first, locked: described, never named, and unlocked as any company is. */
 export const LOCKED_MOVE_LINE = "Unlock it to see its name and who to reach.";
-/** Free: the upgrade line under moves 2 and 3, said at most once a session (app/post/ui3/HomeMoves.tsx). */
-export const MORE_MOVES_LINE = "Pro opens all 3 moves every morning.";
+/** Free gets one move: the one upsell line under it (lib/radar/types.ts, so the morning email reads the same words). */
+export { MORE_MOVES_LINE } from "./radar/types";
 
 /* ---------- a move, as it is shown ---------- */
 
@@ -839,8 +844,19 @@ export function pickMoves(cands: MoveCandidate[], me: MoveMe, max = MOVES_MAX): 
     .filter((x) => !(x.rec.engagements ?? []).some((e) => e.yours))
     .filter((x) => (seen.has(x.rec.id) ? false : (seen.add(x.rec.id), true)))
     .map((x, k) => ({ k, move: buildMove(x.rec, x.row, x.know, me), wire: { id: x.rec.id, row: x.row, ...(x.know && !x.rec.hidden ? { know: x.know } : {}) } as MoveWire }));
-  built.sort((a, b) => wayRank(a.move.way) - wayRank(b.move.way) || BAND_RANK[a.move.band ?? "Low"] - BAND_RANK[b.move.band ?? "Low"] || a.k - b.k);
+  // Hiring now highest (owner, Dec 16, 2026): an open role in the member's function leads, then the way in, then the band.
+  built.sort((a, b) => Number(b.move.hiring) - Number(a.move.hiring) || wayRank(a.move.way) - wayRank(b.move.way) || BAND_RANK[a.move.band ?? "Low"] - BAND_RANK[b.move.band ?? "Low"] || a.k - b.k);
   return built.slice(0, max).map(({ move, wire }) => ({ move, wire }));
+}
+
+/**
+ * Hiring now (owner, Dec 16, 2026): a Crystal Ball row with an open role posted in the member's function (its "role"
+ * signal: lib/radar keeps a role signal only in the member's own function).
+ */
+export const rowHiring = (r: { kinds: readonly string[] }): boolean => r.kinds.includes("role");
+/** Hiring now highest: the rows with an open role in the member's function first, every other row after, each in its own order. Stable. */
+export function hiringFirst<R extends { kinds: readonly string[] }>(rows: readonly R[]): R[] {
+  return [...rows.filter(rowHiring), ...rows.filter((r) => !rowHiring(r))];
 }
 
 /**
@@ -868,7 +884,8 @@ export function leadWithMoves<R extends { id: string }>(rows: readonly R[], move
  */
 export function crystalList<V extends { rows: RadarRow[]; freeCap?: true }>(rv: V, moveIds: readonly string[], moveRows: readonly RadarRow[] = []): V & { todayMoves?: string[]; total?: number } {
   const extra = new Map(moveRows.map((r) => [r.id, r] as const));
-  const led = leadWithMoves(rv.rows, moveIds, (id) => extra.get(id));
+  // Hiring now highest, then Today's moves lead (they are picked hiring now first too).
+  const led = leadWithMoves(hiringFirst(rv.rows), moveIds, (id) => extra.get(id));
   const todayMoves = moveIds.filter((id) => led.some((r) => r.id === id));
   const cut = rv.freeCap && led.length > FREE_LIST_MAX;
   return { ...rv, rows: cut ? led.slice(0, FREE_LIST_MAX) : led, ...(todayMoves.length ? { todayMoves } : {}), ...(cut ? { total: led.length } : {}) };

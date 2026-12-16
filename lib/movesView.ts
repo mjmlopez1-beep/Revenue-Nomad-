@@ -19,7 +19,7 @@ import { networkView } from "./google";
 import { moveState, pinFreeMove, viewPatch } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import type { RadarRow, RadarView } from "./radar/types";
-import { MOVE_CANDIDATES, MOVES_LIVE_MAX, buildMove, crystalList, freeFirst, knowFrom, pickMoves, type KnowPerson, type Move, type MovesWire } from "./moves";
+import { MOVE_CANDIDATES, MOVES_LIVE_MAX, buildMove, crystalList, freeFirst, hiringFirst, knowFrom, pickMoves, type KnowPerson, type Move, type MovesWire } from "./moves";
 
 export interface MovesAnswer {
   wire: MovesWire;
@@ -49,7 +49,8 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   const st = await moveState(token, nowMs);
   if (!st) return null;
   // The day's companies in Crystal Ball's order, without the ones done or snoozed, a few more than are shown so the best ways in can lead.
-  const open = rv.rows.filter((r) => !st.hidden.has(r.id));
+  // Hiring now highest (owner, Dec 16, 2026): a company with an open role in the member's function is always a candidate.
+  const open = hiringFirst(rv.rows.filter((r) => !st.hidden.has(r.id)));
   let rows = open.filter((r) => !r.live).slice(0, MOVE_CANDIDATES);
   // Pro and the trial: what arrived during the day, a new move after the first three (Free gets it in tomorrow's list).
   const liveRows = st.crystal === "all" ? open.filter((r) => r.live).slice(0, MOVE_CANDIDATES) : [];
@@ -58,7 +59,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   // all done stays done.
   if (!rv.rows.length && rv.ready) {
     const ranged = await radarView(token, null, new Date(nowMs).toISOString(), "auto").catch(() => null);
-    rows = (ranged?.rows ?? []).filter((r) => !st.hidden.has(r.id)).slice(0, MOVE_CANDIDATES);
+    rows = hiringFirst((ranged?.rows ?? []).filter((r) => !st.hidden.has(r.id))).slice(0, MOVE_CANDIDATES);
   }
   const patch = await viewPatch(token, [...rows, ...liveRows].map((r) => r.id), { max: MOVE_CANDIDATES + liveRows.length });
   if (!patch) return null;
@@ -93,7 +94,9 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
     // its record (its people, who held a seat).
     const locked = (id: string) => JSON.stringify(byId.get(id) ?? {}).includes('"s":"locked"');
     // A day whose moves are all open already has nothing to give: no free move is pinned (the moves are open in full).
-    free = (picked.find((x) => x.move.hidden) ?? picked.find((x) => locked(x.wire.id)))?.wire.id ?? null;
+    // Hiring now preferred (owner, Dec 16, 2026): a hiring company with something to open, before any other.
+    const opens = (x: (typeof picked)[number]) => x.move.hidden || locked(x.wire.id);
+    free = (picked.find((x) => x.move.hiring && opens(x)) ?? picked.find((x) => x.move.hidden) ?? picked.find((x) => locked(x.wire.id)))?.wire.id ?? null;
     if (free) await pinFreeMove(token, free, nowMs).catch(() => {});
   }
   picked = freeFirst(picked, free);
@@ -101,6 +104,11 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   const me: Me = st.crystal === "one" && free ? { ...patch.me, freeMove: free } : patch.me;
   const firstIds = new Set(picked.map((x) => x.wire.id));
   const live = liveRows.length ? pickMoves(candsOf(liveRows.filter((r) => !firstIds.has(r.id))), me, MOVES_LIVE_MAX) : [];
+  // Free gets one move (owner, Dec 16, 2026): today's free move alone, open in full, never a preview of the others. Home,
+  // the morning email and Slack, Crystal Ball's "Today's move" tags and todays_moves all read this list.
+  const freePlan = st.crystal === "one" || st.crystal === "used";
+  const more = freePlan ? Math.max(0, picked.length - 1) : 0;
+  if (freePlan) picked = picked.slice(0, 1);
   // Built again with the member as they are now (today's free move decided), in the day's order.
   const all = [...picked, ...live].map((x) => ({ wire: x.wire, move: buildMove(byId.get(x.wire.id)!, x.wire.row, x.wire.know, me) }));
   return {
@@ -112,6 +120,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
       ...(net && net.on && net.google ? { warm: net.warm.length } : {}),
       ...(st.crystal === "one" && free ? { free } : {}),
       ...(live.length ? { live: live.length } : {}),
+      ...(more ? { more } : {}),
     },
     moves: all.map((x) => x.move),
     companies: all.map((x) => byId.get(x.wire.id)!),

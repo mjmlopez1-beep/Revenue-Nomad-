@@ -56,6 +56,8 @@ export const CRYSTAL_OPEN_ONE = "Open free · your first move";
 export const CRYSTAL_UPGRADE = "Upgrade to open more";
 /** Get started's hint and the balance's line on Free while today's free move is left (Today's first move). */
 export const CRYSTAL_FREE_TODAY = "Today's first move opens free";
+/** Free gets one move (owner, Dec 16, 2026): the one upsell line under it, with See Pro (Home, the morning email, Slack, todays_moves). */
+export const MORE_MOVES_LINE = "Pro opens all 3 moves every morning.";
 export const CRYSTAL_USED_LINE = "Today's free move is open. Pro opens all 3 moves every morning.";
 /** Free sees the top of its Crystal Ball, described: this many companies (owner, Dec 16, 2026). Pro sees every one, named. */
 export const FREE_LIST_MAX = 10;
@@ -138,6 +140,8 @@ export interface RadarDay {
    * Slack post open with these, then the rest of the list (owner, Dec 16, 2026: one morning message).
    */
   moves?: string[];
+  /** Free, with more moves today than its one: where See Pro goes, for MORE_MOVES_LINE under the move (absolute). */
+  pro?: string;
 }
 
 /** The alert batch item lib/notify carries for the radar (Slack and webhooks). */

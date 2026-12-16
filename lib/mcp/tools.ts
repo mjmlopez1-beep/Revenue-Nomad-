@@ -64,7 +64,7 @@ import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] count
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
 import { movesFor } from "../movesView";
 import { isFullTimeRole, roleKey } from "../matchRules";
-import { buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
+import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
 import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
@@ -1765,6 +1765,8 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
   });
   return {
     moves,
+    // Free gets one move (owner, Dec 16, 2026): today's free move alone, and one line on what Pro opens.
+    ...(mv.wire.more ? { pro: `${MORE_MOVES_LINE} See Pro: ${upgradeUrl(base, "claude_moves")}` } : {}),
     moves_done_this_month: mv.wire.month,
     ...(voice ? { voice: styleOf(voice) } : { voice: "None saved. save_my_voice can learn it from the member's sent mail, with their go-ahead." }),
     how_to_use: sendWords(

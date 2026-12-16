@@ -17,7 +17,7 @@ import { MAIL, escHtml as esc, footerNote, mailButton, oneLine } from "../email"
 import { artOrigin, artShell, iconArt, mailImg, mailWordmark, type IconArt } from "../emailArt";
 import { COMPANY_PRICE_SAY } from "../tableFields";
 import type { Alert, AlertEntry } from "../notify/format";
-import { FEATURE_NAME, RADAR_STILL, STRENGTH_WORD, YOUR_FEATURE, likelyWord, type RadarBand, type RadarCard, type RadarDay, type RadarEvery, type RadarItem, type RadarKind } from "./types";
+import { FEATURE_NAME, MORE_MOVES_LINE, RADAR_STILL, STRENGTH_WORD, YOUR_FEATURE, likelyWord, type RadarBand, type RadarCard, type RadarDay, type RadarEvery, type RadarItem, type RadarKind } from "./types";
 import { withCommas } from "../withCommas";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -91,6 +91,7 @@ export function mergeDays(items: RadarItem[]): RadarDay | null {
     companies: new Set(cards.map((c) => c.co)).size,
     day: last.day,
     url: last.url,
+    ...(((p) => (p ? { pro: p } : {}))(items.find((x) => x.day.pro)?.day.pro)),
     mode: items.every((x) => x.day.mode === "instant") ? "instant" : "daily",
   };
 }
@@ -107,6 +108,8 @@ export function leadCards(cards: readonly RadarCard[], moves: readonly string[] 
 }
 /** The group above the moves, in the email and on Slack: "Your 3 moves today". */
 export const movesTitle = (n: number) => (n === 1 ? "Your move today" : `Your ${n} moves today`);
+/** Free, under its one move: "Pro opens all 3 moves every morning. See Pro: <link>". */
+export const proLine = (url: string) => `${MORE_MOVES_LINE} See Pro: ${url}`;
 /** The group above the rest of the list once the moves lead it. */
 export const REST_TITLE = `More in your ${FEATURE_NAME}`;
 
@@ -161,6 +164,8 @@ export function radarAlert(items: RadarItem[], base: string): Alert | null {
   // "Move 2" on a move company's first card only.
   const moveNo = (c: RadarCard) => (d.moves && shown.find((x) => x.co === c.co) === c ? d.moves.indexOf(c.co) + 1 : 0);
   const lines = shown.map((c) => [`${moveNo(c) ? `Move ${moveNo(c)}: ` : ""}${c.headline}. ${c.why}`, likelyLine(c)].filter(Boolean).join(". "));
+  // Free gets one move (owner, Dec 16, 2026): the one upsell line right after it.
+  if (d.pro) lines.splice(Math.min(lines.length, d.moves?.length ?? 1), 0, proLine(d.pro));
   const rest = d.cards.length - shown.length;
   if (rest > 0) lines.push(moreWords(rest));
   return {
@@ -418,7 +423,7 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
     [date, count].filter(Boolean).join(" · "),
     ...(oneNote ? [oneNote] : []),
     "",
-    ...(movesShown.length ? [movesTitle(new Set(movesShown.map((c) => c.co)).size).toUpperCase(), "", ...movesShown.flatMap(textCard)] : []),
+    ...(movesShown.length ? [movesTitle(new Set(movesShown.map((c) => c.co)).size).toUpperCase(), "", ...movesShown.flatMap(textCard), ...(d.pro ? [proLine(d.pro), ""] : [])] : []),
     ...(ups.length ? [FOLLOW_UPS_TITLE.toUpperCase(), "", ...ups.flatMap((f) => [oneLine(f.title), oneLine(f.line), `Open it: ${f.url}`, ""]), ...(upsAll > ups.length ? [`And ${followUps(upsAll - ups.length)} more in Your pipeline.`, ""] : [])] : []),
     ...(fresh.length ? [freshTitle.toUpperCase(), "", ...fresh.flatMap(textCard)] : []),
     ...(still.length ? ["STILL A GOOD TIME", stillIntro, "", ...still.flatMap(textCard)] : []),
@@ -512,7 +517,11 @@ ${how ? `<td class="cb-muted" style="padding-left:12px;font-family:${F};font-siz
         ...(n ? [`<tr><td style="padding:6px 0 0"></td></tr>`] : []),
       ]
     : [];
-  const moveRows = movesShown.length ? [group("new", movesTitle(new Set(movesShown.map((c) => c.co)).size), null), ...movesShown.map((c) => card(c, false)), `<tr><td style="padding:6px 0 0"></td></tr>`] : [];
+  // Free gets one move (owner, Dec 16, 2026): one line under it, with See Pro.
+  const proRow = d.pro
+    ? `<tr><td class="cb-muted" style="padding:0 0 12px;font-family:${F};font-size:14px;line-height:20px;color:${MAIL.muted}">${esc(MORE_MOVES_LINE)} <a href="${esc(d.pro)}" style="color:${MAIL.pine};font-weight:700;text-decoration:underline">See Pro</a></td></tr>`
+    : "";
+  const moveRows = movesShown.length ? [group("new", movesTitle(new Set(movesShown.map((c) => c.co)).size), null), ...movesShown.map((c) => card(c, false)), ...(proRow ? [proRow] : []), `<tr><td style="padding:6px 0 0"></td></tr>`] : [];
   const cards = [
     ...moveRows,
     ...upRows,
