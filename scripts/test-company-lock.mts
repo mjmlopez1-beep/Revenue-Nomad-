@@ -12,7 +12,7 @@
  * Covered: locked by default for a new member, the free facts still there, no real name, domain,
  * logo, website, LinkedIn or About anywhere in the member's view (packed and unpacked), Referral
  * partners, the radar, search (the table's and the Add form's lookup) or the connector's answers;
- * Unlock company charged once at 2 credits and idempotent, the daily limit counting it as 2, the
+ * Unlock company charged once at 3 credits and idempotent, the daily limit counting it as 3, the
  * wall at 1 credit and at 0; companies the member already knows (held a seat, added a fact, paid
  * under the old rules) named; admins see everything and "See it as a member" doesn't; the
  * landing page's preview still names companies; who held a seat opens after the company; Add by
@@ -569,8 +569,8 @@ async function main() {
   const ub = await act("tok-nora-lock", { type: "unlock", entity: "company", id: pub(CO.blue.id), field: "identity" });
   const b1 = coOf(await view("tok-nora-lock"), CO.blue.id)!;
   check(
-    "the next company the same day costs 2 credits: a hiring company comes with its open role's job posting and posted rate",
-    ub.ok && ub.r.me?.credits === 23 && / for 2 credits\.$/.test(ub.r.message) && b1.engagements[0].cells.posting?.s === "value" && b1.engagements[0].cells.rate?.s === "value",
+    "the next company the same day costs 3 credits: a hiring company comes with its open role's job posting and posted rate",
+    ub.ok && ub.r.me?.credits === 22 && / for 3 credits\.$/.test(ub.r.message) && b1.engagements[0].cells.posting?.s === "value" && b1.engagements[0].cells.rate?.s === "value",
     ub.ok ? ub.r.message : ub,
   );
   const mcpAfter = await tools.searchCompanies(ctx, {});
@@ -580,7 +580,7 @@ async function main() {
   /* ---------- the wall and the daily limit ---------- */
   console.log("\nThe wall and the limit");
   const pete = await act("tok-pete-lock", { type: "unlock", entity: "company", id: pub(CO.acme.id), field: "identity" });
-  check("with 1 credit, a company is refused and nothing is spent", (!pete.ok && /needs 2 credits and you have 1/.test(pete.error)) || (pete.ok && pete.r.message === "" && (await view("tok-pete-lock")).me!.credits === 1), pete);
+  check("with 1 credit, a company is refused and nothing is spent", (!pete.ok && /needs 3 credits and you have 1/.test(pete.error)) || (pete.ok && pete.r.message === "" && (await view("tok-pete-lock")).me!.credits === 1), pete);
   check("Pete still has 1 credit and the company stays locked", (await view("tok-pete-lock")).me!.credits === 1 && coOf(await view("tok-pete-lock"), CO.acme.id)!.hidden === true);
   const zedFree = await act("tok-zed-lock", { type: "unlock", entity: "company", id: pub(CO.acme.id), field: "identity" });
   check("at 0 credits the free company of the day still opens one", zedFree.ok && zedFree.r.me?.credits === 0 && coOf(await view("tok-zed-lock"), CO.acme.id)!.hidden === false, zedFree);
@@ -589,7 +589,7 @@ async function main() {
   const capV = await view("tok-cara-lock");
   check("the daily limit counts in credits: 1 unlock left today", capV.me!.unlocksLeft === 1, capV.me!.unlocksLeft);
   const cap = await act("tok-cara-lock", { type: "unlock", entity: "company", id: pub(CO.acme.id), field: "identity" });
-  check("so a company (2) is past it, and nothing is spent", !cap.ok && /You can unlock 1 more today/.test(cap.error) && (await view("tok-cara-lock")).me!.credits === 101, cap);
+  check("so a company (3) is past it, and nothing is spent", !cap.ok && /You can unlock 1 more today/.test(cap.error) && (await view("tok-cara-lock")).me!.credits === 101, cap);
 
   /* ---------- companies a member already knows ---------- */
   console.log("\nWhat a member already knows");
@@ -638,7 +638,7 @@ async function main() {
   const before = (await view("tok-nora-lock")).me!.credits;
   const rm = await act("tok-admin-lock", { type: "adminRemoveMember", memberId: pub("m_sam") });
   const after = (await view("tok-nora-lock")).me!.credits;
-  check("a company removed later is paid back in full (2 credits)", us.ok && rm.ok && after === before + 2, { us, rm: rm.ok ? rm.r.message : rm, before, after });
+  check("a company removed later is paid back in full (3 credits)", us.ok && rm.ok && after === before + 3, { us, rm: rm.ok ? rm.r.message : rm, before, after });
 
   /* ---------- found by exact name ---------- */
   console.log("\nFound by exact name");
@@ -1216,13 +1216,13 @@ async function main() {
     const fBlue = coOf(await view("tok-m2free-lock"), CO.blue.id)!;
     check("M2 free: the posting at a locked company opens with the company, free with the free company of the day", fr.ok && fr.r.me?.credits === f0 && fBlue.hidden !== true && fBlue.engagements[0].cells.posting?.s === "value" && fBlue.engagements[0].cells.rate?.s === "value", fr.ok ? fr.r.message : fr);
     check("M2 free: one ledger row, 0 credits, on the company, marked free", fRows.length === 1 && fRows[0].delta === 0 && fRows[0].ref === `${CO.blue.id}.identity` && fRows[0].why === "free", fRows);
-    // Paid: the locked-company bundle, 2 credits, one row on the company (the posting and rate come with it, no row of their own).
+    // Paid: the locked-company bundle, 3 credits, one row on the company (the posting and rate come with it, no row of their own).
     const p0 = (await view("tok-m2paid-lock")).me!.credits;
     const pr = await act("tok-m2paid-lock", { type: "unlock", entity: "engagement", id: pub("e_blue_open"), field: "posting" });
     const pRows = (await rowsOf("m_m2paid")).filter((l) => l.ref !== "c_gone_free2.identity");
     const pBlue = coOf(await view("tok-m2paid-lock"), CO.blue.id)!;
-    check("M2 paid: the posting at a locked company is the company bundle, 2 credits", pr.ok && pr.r.me?.credits === p0 - 2 && / for 2 credits\.$/.test(pr.r.message) && pBlue.hidden !== true && pBlue.engagements[0].cells.posting?.s === "value" && pBlue.engagements[0].cells.rate?.s === "value", pr.ok ? pr.r.message : pr);
-    check("M2 paid: one ledger row of -2 on the company, none for the posting or the rate", pRows.length === 1 && pRows[0].delta === -2 && pRows[0].ref === `${CO.blue.id}.identity` && !pRows[0].why, pRows);
+    check("M2 paid: the posting at a locked company is the company bundle, 3 credits", pr.ok && pr.r.me?.credits === p0 - 3 && / for 3 credits\.$/.test(pr.r.message) && pBlue.hidden !== true && pBlue.engagements[0].cells.posting?.s === "value" && pBlue.engagements[0].cells.rate?.s === "value", pr.ok ? pr.r.message : pr);
+    check("M2 paid: one ledger row of -3 on the company, none for the posting or the rate", pRows.length === 1 && pRows[0].delta === -3 && pRows[0].ref === `${CO.blue.id}.identity` && !pRows[0].why, pRows);
     // Already visible: a new posting at a company the member can see is 1 credit, on the posting.
     const vFox0 = coOf(await view("tok-m2vis-lock"), CO.fox.id)!;
     const v0 = (await view("tok-m2vis-lock")).me!.credits;
@@ -1241,12 +1241,12 @@ async function main() {
     const after = [(await rowsOf("m_m2free")).length, (await rowsOf("m_m2paid")).length, (await rowsOf("m_m2vis")).length];
     const credits = [(await view("tok-m2free-lock")).me!.credits, (await view("tok-m2paid-lock")).me!.credits, (await view("tok-m2vis-lock")).me!.credits];
     check("M2 repeated: asking again spends nothing, in plain words", again.every((x) => !x.ok && /Nothing here is locked, so no credit was spent\./.test(x.error)), again.map((x) => (x.ok ? x.r.message : x.error)));
-    check("M2 repeated: no new ledger rows and the same balances", after.join() === "1,2,1" && credits.join() === [f0, p0 - 2, v0 - 1].join(), [after, credits]);
+    check("M2 repeated: no new ledger rows and the same balances", after.join() === "1,2,1" && credits.join() === [f0, p0 - 3, v0 - 1].join(), [after, credits]);
     // The words at the point of action say the same rules.
     const pmodel = readFileSync(path.join(process.cwd(), "app/post/model.ts"), "utf8");
-    check("M2 words: in the app a locked company's posting says it comes with the company (its price on its own Open button), a visible one's says 1 credit", pmodel.includes("Comes with the company. Open the company and you see its name, the job posting and the posted rate.") && pmodel.includes("One credit opens the job posting and the posted rate."));
+    check("M2 words: in the app a locked company's posting says it comes with the company (its price on its own Open button), a visible one's says 1 credit", pmodel.includes("Comes with the company. Open the company and you see everything on it but rates, emails and phones.") && pmodel.includes("One credit opens the job posting."));
     const vis = readFileSync(path.join(process.cwd(), "app/landing/Visuals.tsx"), "utf8");
-    check("M2 words: the landing hero's posting is quoted as the locked-company bundle (2 credits) and says when it is 1", /PostingUnlock/.test(vis) && /COMPANY_PRICE/.test(vis) && /already see the company, a new job posting there is 1 credit/.test(vis));
+    check("M2 words: the landing hero's posting is quoted as the Free company bundle (3 credits), rates on Pro", /PostingUnlock/.test(vis) && /COMPANY_PRICE/.test(vis) && /credits open a company with everything on it, job postings included\. Rates are on Pro\./.test(vis));
     const PM = await import("../app/post/model");
     const hiddenBlue = { c: { hidden: true }, engs: [{ id: "eb", opened: "2026-01-01", cells: {} }] } as never;
     const openBlue = { c: { hidden: false }, engs: [{ id: "eb", opened: "2026-01-01", cells: {} }] } as never;
@@ -1254,7 +1254,7 @@ async function main() {
     const tpSrc = readFileSync(path.join(process.cwd(), "app/post/TradingPost.tsx"), "utf8");
     check("M2 quote: the question before an unlock uses that price and names the company", /const costOf = \(t: FactRef, from\?: "crystal"\) => \(t\.field === "identity" \|\| buysCompany\(ownerOf\.get\(t\.id\), t\) \? \(from === "crystal" \|\| freeCompanyNow\(me\) \? 0 : COMPANY_PRICE\) : 1\);/.test(tpSrc) && /confirmSpend\(costOf\(t, opts\?\.from\), whatOf\(t\)\)/.test(tpSrc));
     const readme = readFileSync(path.join(process.cwd(), "README.md"), "utf8");
-    check("M2 README: the locked-company bundle is 2 credits, a posting at a visible company 1, a repeat free", /A hidden company is one purchase with the role and posting of each open role there: asking for the company, such a role or such a posting buys all of them for 2 credits/.test(readme) && /posting and posted rate of an open role at a company the member can already see are one purchase for 1 credit/.test(readme) && /Asking again for anything already open spends nothing/.test(readme) && !/buys all of them for 1 credit/.test(readme));
+    check("M2 README: the locked-company bundle is 3 credits, a posting at a visible company 1 in the pilot, a repeat free", /A hidden company is one purchase with the role and posting of each open role there: asking for the company, such a role or such a posting buys all of them for 3 credits/.test(readme) && /posting and posted rate of an open role at a company the member can already see are one purchase for 1 credit/.test(readme) && /Asking again for anything already open spends nothing/.test(readme) && !/buys all of them for 1 credit/.test(readme));
   }
 
   const signedOut = await T.buildView(null);

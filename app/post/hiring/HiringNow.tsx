@@ -1,5 +1,6 @@
 "use client";
 
+import { RATES_PRO } from "@/lib/tableFields";
 import { Loading } from "../states";
 import { PageShell } from "../ui3/frames";
 
@@ -347,6 +348,7 @@ export function HiringNow() {
       case "rate": {
         const st = rateOf(r);
         if (st === "none") return <span className="hn-muted">No rate posted</span>;
+        if (st === "pro") return <span className="hn-muted" data-rate-pro>{RATES_PRO}</span>;
         if (st === "with")
           return (
             <span className="hn-two">
@@ -747,7 +749,7 @@ export function HiringNow() {
                 </button>
               ))}
             <span className="hn-panel-t">
-              Who is hiring costs 1 credit a row. Show it one role at a time in the drawer, or run it on a whole list in{" "}
+              Who is hiring opens with the company. Show it one role at a time in the drawer, or run it on a whole list in{" "}
               <button type="button" className="tp-flink" onClick={() => t.setRecordType("companies")}>
                 Companies
               </button>

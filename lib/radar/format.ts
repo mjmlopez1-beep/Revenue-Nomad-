@@ -229,7 +229,7 @@ export const openNote = (c: Pick<RadarCard, "locked" | "opens">): string | null 
   c.opens === "free"
     ? `Each company here opens free from your ${FEATURE_NAME}.`
     : c.opens === "one"
-      ? `One ${FEATURE_NAME} company a day opens free, with everything on it.`
+      ? `One ${FEATURE_NAME} company a day opens free, with all but rates, emails and phones.`
       : c.locked
         ? `A locked company unlocks in Merlin for ${COMPANY_PRICE_SAY}.`
         : null;

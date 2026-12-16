@@ -198,13 +198,13 @@ async function firstSession(t: typeof import("../lib/table"), radar: typeof impo
   check("Trial and Pro: Open", JSON.stringify(m.crystalButton(me({ crystal: "all" }))) === JSON.stringify({ kind: "crystal", label: "Open", pro: false }));
   check("Free with today's left: Open free · 1 left today", m.crystalButton(me({ crystal: "one" }))?.label === "Open free · 1 left today" && m.crystalButton(me({ crystal: "one" }))?.kind === "crystal");
   const used = m.crystalButton(me({ crystal: "used", credits: 25 }));
-  check("Free, today's used, credits in hand: Unlock · 2 credits, the ordinary unlock, with the Pro link", used?.kind === "unlock" && used.label === "Unlock · 2 credits" && used.pro && m.CRYSTAL_PRO_LINK === "Pro opens all of these free", used);
+  check("Free, today's used, credits in hand: Unlock · 3 credits, the ordinary unlock, with the Pro link", used?.kind === "unlock" && used.label === "Unlock · 3 credits" && used.pro && m.CRYSTAL_PRO_LINK === "Pro opens all of these free", used);
   const broke = m.crystalButton(me({ crystal: "used", credits: 1 }));
-  check("Free, today's used, short of credits: the same words, and the zero-credit wall on a click", broke?.kind === "wall" && broke.label === "Unlock · 2 credits", broke);
+  check("Free, today's used, short of credits: the same words, and the zero-credit wall on a click", broke?.kind === "wall" && broke.label === "Unlock · 3 credits", broke);
   check("Free, today's used, at 0 credits: the wall too", m.crystalButton(me({ crystal: "used", credits: 0 }))?.kind === "wall");
   check("the day's unlock limit binds: Unlocks again tomorrow", m.crystalButton(me({ crystal: "used", credits: 25, unlocksLeft: 1 }))?.kind === "later");
   check("billing off: no Crystal Ball button (the record's own Unlock company)", m.crystalButton(me({})) === null);
-  check("the used line states the cost", m.CRYSTAL_USED_UNLOCK.includes("2 credits") && !/Upgrade/.test(m.CRYSTAL_USED_UNLOCK), m.CRYSTAL_USED_UNLOCK);
+  check("the used line states the cost", m.CRYSTAL_USED_UNLOCK.includes("3 credits") && !/Upgrade/.test(m.CRYSTAL_USED_UNLOCK), m.CRYSTAL_USED_UNLOCK);
   // A click on the row opens free only where the plan does; never a credit on a row click.
   check("a row click opens free on Trial, Pro and Free's one a day", m.rowOpensFree({ crystal: "all" }) && m.rowOpensFree({ crystal: "one" }));
   check("a row click spends nothing after Free's is used, or with billing off (the record states the cost)", !m.rowOpensFree({ crystal: "used" }) && !m.rowOpensFree({}));

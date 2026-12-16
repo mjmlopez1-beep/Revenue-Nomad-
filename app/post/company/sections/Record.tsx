@@ -29,7 +29,7 @@ import { SOURCE_LABEL } from "@/lib/tableFields";
 import { buyersOf } from "@/lib/moves";
 import { IconExternal, IconPlus, IconStar, timeAgo } from "../../../ui/shared";
 import { plural } from "../../hooks";
-import { UNLOCKS_LEFT_TIP, postingToOpen, unlocksLeft, unlocksLeftWords } from "../../display";
+import { UNLOCKS_LEFT_TIP, planKind, postingToOpen, unlocksLeft, unlocksLeftWords } from "../../display";
 
 /** The record's env for a company: who is looking and how. */
 export function recordEnv(i: CoInfo, o: { touch: boolean; phone: boolean; contact: Contact | null }): DrawerEnv {
@@ -59,8 +59,8 @@ export function FollowButton({ i, big }: { i: CoInfo; big?: boolean }) {
 }
 
 /** What the record's actions need: the plan for Unlock all, and the job posting to open (a hiring company the member can see). */
-export function recordPlan(i: CoInfo, focus: string | null) {
-  const plan = planOf(i);
+export function recordPlan(i: CoInfo, focus: string | null, freePlan = false) {
+  const plan = planOf(i, freePlan);
   const posting = postingToOpen(i, focus);
   return { plan, posting, postedRate: hasPostedRate(i), hiringHere: i.engs.some(openRole) };
 }
@@ -85,7 +85,7 @@ export function OpenPosting({ i, focus, bar }: { i: CoInfo; focus: string | null
 export function RecordActions({ i, focus, fromBall, add = true }: { i: CoInfo; focus: string | null; fromBall: boolean; add?: boolean }) {
   const ui = useUi();
   const c = i.c;
-  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus);
+  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free");
   return (
     <div className="tp-dactions">
       {c.hidden ? (

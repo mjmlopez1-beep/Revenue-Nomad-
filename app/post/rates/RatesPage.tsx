@@ -27,12 +27,12 @@ import { Loading } from "../states";
 import { SIZE_NOT_ON_FILE } from "@/lib/tableTypes";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BenchmarkRow, Benchmarks, RateStat } from "@/lib/tableTypes";
-import { FUNCTIONS, RN_REVENUE } from "@/lib/tableFields";
+import { FUNCTIONS, RN_REVENUE, RATES_PRO } from "@/lib/tableFields";
 import { IconChevron, IconLock, Num } from "../../ui/shared";
 import { useUi } from "../ui";
 import { ShareRate } from "../Benchmarks";
 import { RangeBar } from "../Charge";
-import { ProTag, openPlans } from "../Billing";
+import { ProTag, RatesOnPro, openPlans } from "../Billing";
 import { useApp, stripGone } from "../shell/pages";
 import { useUi3Header } from "../ui3/head";
 import { PageStrip } from "../shell/PageStrip";
@@ -233,7 +233,33 @@ function statCols(b: Benchmarks, head: string, benchRates: Parameters<typeof own
 
 /* ---------- the page ---------- */
 
+/** Free sees no rates (owner decision, Dec 16, 2026): the page says so in one line, with the plans. */
 export function RatesPage() {
+  const c = useApp();
+  if (c.view.benchmarks?.proOnly) return <RatesPageFree />;
+  return <RatesPageFull />;
+}
+
+/** Free: the line where the figures would be, and the member's own rate to add (it earns a credit, and stays theirs to see). */
+function RatesPageFree() {
+  const c = useApp();
+  const ui3 = !!useUi3Header();
+  return (
+    <div className="rt-page">
+      {ui3 ? <h1 className="m-display m-h1 rt-h1">Rate benchmarks</h1> : null}
+      <RatesOnPro />
+      <section className="rt-card rt-pad rt-addc" id="rt-add" aria-labelledby="rt-addh">
+        <div className="rt-head rt-head-flat">
+          <h2 id="rt-addh">Add your rate</h2>
+          <span className="rt-pill rt-pill-earn">Earns 1 credit</span>
+        </div>
+        <ShareRate refresh={c.refresh} inline idp="rt-share" />
+      </section>
+    </div>
+  );
+}
+
+function RatesPageFull() {
   const c = useApp();
   const ui = useUi();
   const me = ui.me;
@@ -544,8 +570,7 @@ export function RatesPage() {
       {g.sizeLocked && (
         <div className="rt-status" role="status">
           <span>
-            <strong>See rates by client size on Pro.</strong> Free shows the median for each
-            function across every size. Showing {groupLabel(fn, "All")} instead.
+            <strong>See rates by client size on Pro.</strong> Showing {groupLabel(fn, "All")} instead.
           </span>
           <button type="button" className="btn btn-sm" onClick={onPro}>
             See Pro
@@ -922,7 +947,7 @@ export function RatesPage() {
             <button type="button" onClick={onPro}>
               <span>
                 <strong>The middle half, by client size</strong>
-                <span>Free shows the median for each function.</span>
+                <span>{RATES_PRO}.</span>
               </span>
               <span className="rt-pill">Pro</span>
             </button>
@@ -933,7 +958,7 @@ export function RatesPage() {
             <button type="button" onClick={() => setTab("seats")}>
               <span>
                 <strong>What a seat paid</strong>
-                <span>{me.proOpens ? "Free to open on your trial, with its company." : "Free on your plan once the company is open."}</span>
+                <span>{me.proOpens ? "Free to open on your trial, with its company." : me.openAll ? "Free on your plan once the company is open." : "Opens with its company."}</span>
               </span>
               <span className="rt-pill">Free</span>
             </button>
@@ -943,9 +968,9 @@ export function RatesPage() {
             <button type="button" onClick={() => setTab("seats")}>
               <span>
                 <strong>What a seat paid</strong>
-                <span>1 credit, once the company is open.</span>
+                <span>{RATES_PRO}.</span>
               </span>
-              <span className="rt-pill">1 credit</span>
+              <span className="rt-pill">Pro</span>
             </button>
           </li>
         )}
@@ -1374,9 +1399,8 @@ export function RatesPage() {
       <span className="rt-later">
         {onlyFn ? `${seatOpen} of ${seatRows.length} at companies you can see.` : `${seatOpen} at companies you can see.`}
         <HowThis>
-          {seatRate} {seatRate === 1 ? "rate shows" : "rates show"}. A posted
-          rate comes with its company. A rate shared by a member is 1 credit
-          once its company is open, asked first.
+          {seatRate} {seatRate === 1 ? "rate shows" : "rates show"}. A rate
+          comes with its company. On Free, rates are on Pro.
         </HowThis>
       </span>
     );

@@ -65,7 +65,7 @@ console.log("\n2. People: the strip per plan");
   const pro = PM.peopleStripWords("pro", 116);
   check("Pro: every name open, contacts 1 credit, never locked", /Every name and title is open/.test(pro) && !/locked|Open a name for 1 credit/i.test(pro), pro);
   check("trial: free with the company", /free on your trial/.test(PM.peopleStripWords("trial", 3)));
-  check("Free: 1 credit once the company is open", /Once a company is open, a name and title open together for 1 credit/.test(PM.peopleStripWords("free", 3)));
+  check("Free: names and titles open with the company", /Names and titles open with the company\./.test(PM.peopleStripWords("free", 3)));
   check("off: no prices", !/credit/.test(PM.peopleStripWords("off", 3)));
   check("one person is", /1 person is on file/.test(PM.peopleStripWords("pro", 1)));
   check("People draws the strip from peopleStripWords(planKind(me), ...)", /peopleStripWords\(planKind\(me\), merlin\.length\)/.test(read("app/post/people/People.tsx")));

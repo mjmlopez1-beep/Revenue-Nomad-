@@ -225,7 +225,7 @@ eq("  unlocking still costs what it did", await (async () => {
   const c0 = await credits("m6");
   await table.perform("tok-m6", { type: "unlock", ...T("c_lock", "identity") });
   return c0 - (await credits("m6"));
-})(), 2);
+})(), 3);
 const hqOpen = (await view("m6")).companies.find((c) => c.id === id("c_lock"))!.cells.hq;
 check("  once opened, the full HQ with the fix to pick", hqOpen?.s === "value" && hqOpen.v === "Denver, CO" && hqOpen.fix?.v === "Boulder, CO", hqOpen);
 

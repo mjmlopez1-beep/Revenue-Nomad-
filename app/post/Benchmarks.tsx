@@ -23,7 +23,7 @@ import { FUNCTIONS, RN_REVENUE } from "@/lib/tableFields";
 import { RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, benchRead, floorWords } from "@/lib/rates";
 import { IconChevron, IconLock, IconPlus, Num, post, useToast } from "../ui/shared";
 import { earnNote, useUi } from "./ui";
-import { ProTag, UpgradeNote, openPlans } from "./Billing";
+import { ProTag, RatesOnPro, UpgradeNote, openPlans } from "./Billing";
 import { atTime } from "./hooks";
 import "./pages.css";
 import { Prop } from "../ui/fractions/lazy";
@@ -353,6 +353,8 @@ export function Benchmarks({ view, refresh }: { view: View; refresh: () => Promi
   const bmStore = useSortState("benchmarks");
   const b = view.benchmarks;
   if (!b) return null;
+  // Free: no rates at all (owner decision, Dec 16, 2026).
+  if (b.proOnly) return <RatesOnPro />;
   const rangeN = b.rangeN ?? RATE_RANGE_FLOOR;
   const mine = ui.me.function;
   // Every function the server sends, the member's own first.
@@ -391,7 +393,7 @@ export function Benchmarks({ view, refresh }: { view: View; refresh: () => Promi
         // Free while billing is live: the median by function. The range and the client-size rows are Pro's:
         // the sizes stay in place, locked, and open the plans. The server sends no client-size rows on Free.
         <>
-          <UpgradeNote from="bench">Free shows the median for each function. Pro adds the range, by function and by client size.</UpgradeNote>
+          <UpgradeNote from="bench">Pro adds the range, by function and by client size.</UpgradeNote>
           <div className="tp-bm-tools bm-tools-locked">
             <span className="tp-flabel" id="tp-bm-band">
               Client revenue <ProTag plan={ui.me.plan} />
@@ -538,7 +540,7 @@ export function Benchmarks({ view, refresh }: { view: View; refresh: () => Promi
       </section>
 
       <div className="tp-bm-cta">
-        <p>Happy for members to see a rate? Put it on the seat instead. You get +1 credit. A member spends 1 to see it.</p>
+        <p>Happy for members to see a rate? Put it on the seat instead. You get +1 credit. Members on Pro see it.</p>
         <button type="button" className="btn" onClick={() => ui.openAdd({ mode: "engagement" })}>
           <IconPlus size={14} /> Add a rate to a seat
         </button>

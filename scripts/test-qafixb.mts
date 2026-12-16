@@ -149,11 +149,11 @@ async function inProcess() {
   const two = await pub("Tidewater Robotics");
   const c0 = await credits(SAL);
   const u = await act(SAL, { type: "unlock", entity: "company", id: two, field: "identity" });
-  check("an unlock that spends answers with its undo stamp", u.ok && typeof (u as { undo?: string }).undo === "string" && (await credits(SAL)) === c0 - 2, u);
+  check("an unlock that spends answers with its undo stamp", u.ok && typeof (u as { undo?: string }).undo === "string" && (await credits(SAL)) === c0 - 3, u);
   const company = async (tok: string, id: string) => (await view(tok)).companies.find((c) => c.id === id);
   check("and the company is open", !(await company(SAL, two))?.hidden);
   const back = await act(SAL, { type: "undoUnlock", at: (u as { undo?: string }).undo });
-  check("Undo within the window: the credits come back", back.ok && (await credits(SAL)) === c0 && /Undone\. Your 2 credits are back/.test(back.message), back);
+  check("Undo within the window: the credits come back", back.ok && (await credits(SAL)) === c0 && /Undone\. Your 3 credits are back/.test(back.message), back);
   check("the company locks again, and the unlock is gone from the credit history", !!(await company(SAL, two))?.hidden && !(await view(SAL)).ledger.some((l) => l.delta < 0), (await view(SAL)).ledger);
   check("the cells that changed come with the answer (the page patches them)", back.ok && Array.isArray((back as { cells?: unknown[] }).cells) && (back as { cells: unknown[] }).cells.length > 0);
   const twice = await act(SAL, { type: "undoUnlock", at: (u as { undo?: string }).undo });
@@ -166,7 +166,7 @@ async function inProcess() {
   const late = await act(SAL, { type: "undoUnlock", at: (u2 as { undo?: string }).undo });
   check("not once the member did more since (the decision maker's name, 1 credit, after it)", u2.ok && u3.ok && !late.ok && late.message === t.UNDO_AFTER && !(await company(SAL, two))?.hidden, { u3, late });
   const u3back = await act(SAL, { type: "undoUnlock", at: (u3 as { undo?: string }).undo });
-  check("the later one can still be undone on its own", u3back.ok && (await credits(SAL)) === c0 - 2, u3back);
+  check("the later one can still be undone on its own", u3back.ok && (await credits(SAL)) === c0 - 3, u3back);
 
   /* ---------- Unlock and send ---------- */
   console.log("\nUnlock and send");
@@ -407,7 +407,7 @@ async function inBrowser() {
         const ask = page.locator(".tp-spend");
         await ask.waitFor({ timeout: 5000 }).catch(() => {});
         const words = text((await ask.innerHTML().catch(() => "")) ?? "");
-        check("a company (2 credits) asks first: what it opens and the balance after", /Open this company for 2 credits\? You'll see its name, website, job posting and who held the seat\./.test(words) && /23 credits left after/.test(words), words);
+        check("a company (3 credits) asks first: what it opens and the balance after", /Open this company for 3 credits\? You'll see its name, website, job posting and who held the seat\./.test(words) && /22 credits left after/.test(words), words);
         await page.locator(".tp-spend button", { hasText: "Not now" }).click();
         await page.waitForTimeout(500);
         check("Not now spends nothing", (await credit()) === c0 && (await page.locator(".tp-spend").count()) === 0);
@@ -415,7 +415,7 @@ async function inBrowser() {
         await page.locator(".tp-spend button", { hasText: /^Open/ }).click();
         const toast = await page.waitForSelector(".toasts .toast-act .toast-btn:text('Undo')", { timeout: 8000 }).catch(() => null);
         await page.waitForTimeout(300);
-        check("Open spends, and its toast has Undo", !!toast && (await credit()) === c0 - 2, await credit());
+        check("Open spends, and its toast has Undo", !!toast && (await credit()) === c0 - 3, await credit());
         await toast?.click();
         await page.waitForTimeout(1500);
         check("Undo gives the credits back", (await credit()) === c0, await credit());

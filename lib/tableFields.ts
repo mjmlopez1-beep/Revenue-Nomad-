@@ -277,11 +277,22 @@ export const STATUSES = ["Open role", "Active", "Ended", "Closed"];
 /** The name the server sends for a company the member hasn't unlocked (every company, until they know it). The app draws a blurred placeholder in its place and never prints this. */
 export const HIDDEN_COMPANY = "Locked company";
 /**
- * Credits to unlock a company: its name, website, logo, LinkedIn and About, with the job posting and
- * posted rate of each open role there. Who held a seat there shows free once it is open (PEERS_FREE), and its people open after it.
+ * Credits to unlock a company on Free (owner decision, Dec 16, 2026): everything on it opens with no
+ * further credit. Its name, website, logo, LinkedIn and About, every fact on its seats (who held each
+ * seat and the role, rates, end months), the job posting and posted rate of each open role, and its
+ * people's names, titles and LinkedIn profiles. Never a person's email or phone (PAID_DETAILS): those
+ * cost CONTACT_PRICE each, on every plan, and only once the company is open to the member.
  */
-export const COMPANY_PRICE = 2;
-/** "2 credits", for copy. */
+export const COMPANY_PRICE = 3;
+/**
+ * No rates on Free (owner decision, Dec 16, 2026): what a seat paid, an open role's posted rate and the rate benchmarks
+ * show on the trial, Pro and Ultra only. A member's own rate shows to them on every plan. Where a rate would show on Free,
+ * this line does, never a blank. Only while billing is live (with billing off nothing is gated, lib/plan.ts gated).
+ */
+export const RATES_PRO = "Rates are on Pro";
+/** The server's answer when Free asks for a rate. */
+export const RATES_PRO_SAY = "Rates are on Pro. Free shows every other fact on a company you open.";
+/** "3 credits", for copy. */
 export const COMPANY_PRICE_SAY = `${COMPANY_PRICE} credits`;
 /**
  * Open data on paid plans (the owner's decision of 2026-11-24, "Pro opens everything"). Pro and

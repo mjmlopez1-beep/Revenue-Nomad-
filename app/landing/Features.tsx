@@ -119,7 +119,7 @@ function WayInVisual() {
           </div>
           <span className="lp-v-unlock">
             <IconLock size={12} />
-            Unlock <span className="num">· 1 credit</span>
+            Opens with the company
           </span>
         </div>
       </div>
@@ -281,7 +281,7 @@ function CloseVisual({ soon = false }: { soon?: boolean }) {
 
 const FLOW = [
   { step: "Open the company", cost: `Free in the trial, then ${COMPANY_PRICE_SAY}` },
-  { step: "Find who decides", cost: "Free in the trial, then 1 credit" },
+  { step: "Find who decides", cost: "Opens with the company" },
   { step: "Draft a note", cost: "No credits" },
 ];
 

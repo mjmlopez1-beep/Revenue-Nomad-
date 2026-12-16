@@ -338,7 +338,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
       {ended && (
         <div className="sp-note">
           <span>
-            <strong>Why this list.</strong> A company whose fractional just left often hires again. How long ago a seat ended is free. The exact month costs 1 credit.
+            <strong>Why this list.</strong> A company whose fractional just left often hires again. How long ago a seat ended is free. The exact month opens with the company.
           </span>
         </div>
       )}

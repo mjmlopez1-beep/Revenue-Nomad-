@@ -108,7 +108,7 @@ console.log("\n6. Price sentences, emails and names");
   const W = await import("../lib/priceWords.ts");
   check("P4: Your trial opens up to (never \"Pro trial\", test-prices)", /^Your trial opens up to /.test(W.PRICE_SAY.trial), W.PRICE_SAY.trial);
   const cm = read("app/post/credits/creditsModel.ts");
-  check("Credits: the spend and earn lines are the price sentences", /PRICE_SAY\.pro\} \$\{PRICE_SAY\.contact/.test(cm) && /PRICE_SAY\.freeCompany\} \$\{PRICE_SAY\.fact/.test(cm) && /PRICE_SAY\.earn/.test(cm) && /They never expire\./.test(cm));
+  check("Credits: the spend and earn lines are the price sentences", /PRICE_SAY\.pro\} \$\{PRICE_SAY\.contact/.test(cm) && /PRICE_SAY\.freeCompany\} \$\{PRICE_SAY\.contact/.test(cm) && /PRICE_SAY\.earn/.test(cm) && /They never expire\./.test(cm));
   const T = await import("../lib/tableFields.ts");
   check("who sees a name on a seat: plain, no 'public profile'", /^Members see your name on a seat for free/.test(T.seatNameWho(null)) && /costs other members 1 credit\.$/.test(T.seatNameWho(false)), [T.seatNameWho(null), T.seatNameWho(false)]);
   const E = await import("../lib/billing/emails.ts");

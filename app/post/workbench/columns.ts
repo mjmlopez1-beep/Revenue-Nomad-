@@ -167,7 +167,7 @@ export const COMPANY_COLUMNS: ColumnDef[] = [
       const e = latest(r);
       return e ? of(e.cells.rate) : "empty";
     },
-    tip: "What the latest seat paid, where a member shared it. 1 credit a row.",
+    tip: "What the latest seat paid, where a member shared it. On Free, rates are on Pro.",
     width: "minmax(110px, 0.7fr)",
     num: true,
   },
@@ -182,7 +182,7 @@ export const COMPANY_COLUMNS: ColumnDef[] = [
       const d = deciderOf(r.i);
       return d ? (d.p.cells.name?.s === "empty" ? "empty" : of(d.p.cells.name)) : "empty";
     },
-    tip: "The name and title of who hires, one purchase for both. 1 credit a row.",
+    tip: "The name and title of who hires. Opens with the company.",
     width: "minmax(160px, 1fr)",
   },
   {
@@ -240,7 +240,7 @@ export const SEAT_COLUMNS: ColumnDef[] = [
   eng("type", "Type", "minmax(90px, 0.6fr)", { def: true }),
   eng("status", "Status", "minmax(110px, 0.6fr)", { def: true }),
   eng("start", "Started", "minmax(90px, 0.6fr)", { def: true, sort: "start" }),
-  eng("end", "Ended", "minmax(120px, 0.7fr)", { def: true, cost: 1, needs: "A dated end on a seat that ended", tip: "How long ago a seat ended is free. The month costs 1 credit." }),
+  eng("end", "Ended", "minmax(120px, 0.7fr)", { def: true, cost: 1, needs: "A dated end on a seat that ended", tip: "How long ago a seat ended is free. The month opens with the company." }),
   eng("hours", "Hours", "minmax(80px, 0.5fr)", { def: true, num: true, tip: "Hours a week." }),
   eng("rate", "Rate", "minmax(110px, 0.7fr)", { def: true, cost: 1, needs: "Opens after the company", num: true }),
   // Why the company hired, and where the seat came from. Both free.
@@ -273,7 +273,7 @@ export const PEOPLE_COLUMNS: ColumnDef[] = [
   own("know", "How you know them", "minmax(160px, 1.1fr)", "matched", "From your own contacts, calendar, connections file and CSV. Only you see this."),
   person("email", "Email", "minmax(150px, 1fr)", { def: true, cost: 1, needs: "Opens after the name", tip: "1 credit, once you can see the name." }),
   person("phone", "Phone", "minmax(124px, 0.7fr)", { def: true, cost: 1, needs: "Opens after the name", tip: "1 credit, once you can see the name." }),
-  person("linkedin", "Public profile", "minmax(124px, 0.7fr)", { def: true, cost: 1, needs: "Opens after the name", tip: "A link to their public profile. 1 credit, once you can see the name." }),
+  person("linkedin", "Public profile", "minmax(124px, 0.7fr)", { def: true, cost: 1, needs: "Opens after the name", tip: "A link to their public profile. Opens with the company." }),
   own("last", "Last touch", "minmax(100px, 0.6fr)", "in touch", "The last meeting, email or message Merlin can see. It never reads what was said."),
   own("pipe", "In pipeline", "minmax(124px, 0.7fr)", "in pipeline", "The stage of the deal with their company."),
 ];

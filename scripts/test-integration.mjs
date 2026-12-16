@@ -283,7 +283,7 @@ const hostWithoutFound = async () => {
   return c;
 };
 /** What Unlock company costs (COMPANY_PRICE in lib/tableFields.ts). */
-const PRICE = 2;
+const PRICE = 3;
 const unlockCo = (who, id) => who.act({ type: "unlock", entity: "company", id, field: "identity" });
 /** Locked facts at a company (about as pickLocked counts them once it is unlocked). */
 const lockedAt = (c) =>
@@ -339,7 +339,7 @@ section("bundle", async () => {
   const m0 = engOf(await M.view(), eid);
   check("the company is locked, the title is free, and the role says it was not seen in the last scan", m0?.company.hidden === true && m0.unseen === true && m0.cells.role?.s === "value" && m0.cells.posting?.s === "locked" && m0.cells.rate?.s === "locked", { hidden: m0?.company.hidden, unseen: m0?.unseen });
   const buy = await M.act({ type: "unlock", entity: "engagement", id: eid, field: "posting" });
-  check(`unlocking the posting buys the company, the posting and the posted rate for ${PRICE} credits`, buy.status === 200 && /^Unlocked .+, the posting and the posted rate for 2 credits\.$/.test(buy.json?.message ?? "") && buy.json?.me?.credits === STARTER - PRICE && buy.json?.cells?.some((x) => x.id === eid && x.field === "rate" && x.cell.v === "$12,000/mo"), buy.json);
+  check(`unlocking the posting buys the company, the posting and the posted rate for ${PRICE} credits`, buy.status === 200 && /^Unlocked .+, the posting and the posted rate for 3 credits\.$/.test(buy.json?.message ?? "") && buy.json?.me?.credits === STARTER - PRICE && buy.json?.cells?.some((x) => x.id === eid && x.field === "rate" && x.cell.v === "$12,000/mo"), buy.json);
   check("the first-day limit counts it as one purchase of PRICE credits, not three", buy.json?.me?.unlocksLeft === STARTER - PRICE && buy.json?.me?.unlocked === 1, buy.json?.me);
 
   // Another new account spends all 25 in one go: the purchase and 24 more facts.

@@ -10,7 +10,7 @@
  *
  * The personas, each from a cold start (a sign-up, or the state above) to the moment they get value, and back later:
  *   1  New member, fractional CMO, no network data: joins from the homepage, onboarding, finds a target company and
- *      opens it; then on Free (the trial over) opens one for 2 credits and adds a missing fact for 1 credit back.
+ *      opens it; then on Free (the trial over) opens one for 3 credits and adds a missing fact for 1 credit back.
  *   2  Trial member, fractional CFO with a connections file: imports it, sees warm paths, opens a company with a warm
  *      path, drafts a note (nothing is sent without a tap).
  *   3  Pro member, RevOps, back after a week: Home says what changed, a saved view's alert, open roles, a pipeline move.
@@ -527,7 +527,7 @@ async function personaFree(r, device) {
     if (!/Connect your network/.test(wtxt)) r.promise("Warm Paths lists past fractionals but drops the import invitation");
   }
 
-  // B. On Free (the trial over): open a company for 2 credits, add a fact for 1 back.
+  // B. On Free (the trial over): open a company for 3 credits, add a fact for 1 back.
   await r.close();
   const free = new Run(1, r.title, device, memberOf("free", device));
   Object.assign(free, { steps: r.steps, findings: r.findings, seen: r.seen, shots: r.shots, t0: r.t0, taps: r.taps, value: r.value });
@@ -553,22 +553,22 @@ async function personaFree(r, device) {
   const before = await creditsOf(free.token);
   await free.nav("Companies", "/?p=table");
   // A locked company outside the ideal client opens through its confirm; one that fits it offers the pair on Free
-  // (LockedPair.tsx: Open for 2 credits or Pro, the balance and the undo said before the spend). Since the data audit
+  // (LockedPair.tsx: Open for 3 credits or Pro, the balance and the undo said before the spend). Since the data audit
   // (2026-12-12) Opportunities lists only companies that fit, so the pair is the usual way here; either must say the cost.
-  const direct = await free.tap(q.getByRole("button", { name: /^Open for 2 credits: / }), "Open for 2 credits", { optional: true, wait: 4000 });
+  const direct = await free.tap(q.getByRole("button", { name: /^Open for 3 credits: / }), "Open for 3 credits", { optional: true, wait: 4000 });
   if (direct) {
-    const dlg = q.getByRole("dialog").filter({ hasText: /for 2 credits\?/ });
+    const dlg = q.getByRole("dialog").filter({ hasText: /for 3 credits\?/ });
     const dtext = (await dlg.innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
-    if (!/Open this company for 2 credits\?/.test(dtext) || !/\d+ credits? left after/.test(dtext)) free.promise("the confirm doesn't say what opening costs", dtext);
-    await free.shot("spend 2 credits");
-    await free.tap(dlg.getByRole("button", { name: /^(Open ·|Open for )/ }), "Open · 2 credits");
+    if (!/Open this company for 3 credits\?/.test(dtext) || !/\d+ credits? left after/.test(dtext)) free.promise("the confirm doesn't say what opening costs", dtext);
+    await free.shot("spend 3 credits");
+    await free.tap(dlg.getByRole("button", { name: /^(Open ·|Open for )/ }), "Open · 3 credits");
   } else {
-    await free.tap(q.locator("main [data-co-act='open'] button").filter({ hasText: /^Open for 2 credits$/ }), "Open for 2 credits (the pair)");
+    await free.tap(q.locator("main [data-co-act='open'] button").filter({ hasText: /^Open for 3 credits$/ }), "Open for 3 credits (the pair)");
     const pair = q.locator("[data-locked-pair]").first();
     const ptext = (await pair.innerText({ timeout: 5000 }).catch(() => "")).replace(/\s+/g, " ");
-    if (!/Open for 2 credits/.test(ptext) || !/You have \d+ credits\. Undo/.test(ptext)) free.promise("the pair doesn't say what opening costs", ptext);
-    await free.shot("spend 2 credits");
-    await free.tap(pair.getByRole("button", { name: /^Open for 2 credits$/ }), "Open · 2 credits");
+    if (!/Open for 3 credits/.test(ptext) || !/You have \d+ credits\. Undo/.test(ptext)) free.promise("the pair doesn't say what opening costs", ptext);
+    await free.shot("spend 3 credits");
+    await free.tap(pair.getByRole("button", { name: /^Open for 3 credits$/ }), "Open · 3 credits");
   }
   await q.waitForTimeout(1500);
   const afterOpen = await creditsOf(free.token);

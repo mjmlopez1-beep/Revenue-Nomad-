@@ -34,16 +34,17 @@ const DAY = 86_400_000;
 const SIGNED_OUT = "You're signed out. Sign in again to change your workflows.";
 const OFF = "Workflows aren't switched on yet. They are in Beta and come soon.";
 
-/** A person's name and title: one purchase, as every gated fact, 1 credit. */
+/** A person's name and title: 1 credit with billing off (the pilot); on Free they open with their company (owner decision, Dec 16, 2026). */
 const PERSON_PRICE = 1;
 
 /** What a paid step costs this member now, from the app's own rules. */
 export function pricesFor(s: State, memberId: string, nowMs = Date.now()): StepPrices {
   // Pro and Close open everything: nothing a workflow opens costs a credit (an email or phone it unlocks still does). The trial: companies free, up to its daily count.
+  // Free: the company (COMPANY_PRICE) opens everything on it, its people included; an email or phone is DETAIL_PRICE once it is open.
   if (T.openPlan(s, memberId, nowMs)) return { company: 0, companyFull: 0, ballFree: true, opensLeft: 0, person: 0, detail: DETAIL_PRICE };
   const opensLeft = T.freeCompaniesLeft(s, memberId, nowMs);
   const trial = T.accessFor(s, memberId, nowMs) === "trial";
-  return { company: opensLeft > 0 ? 0 : COMPANY_PRICE, companyFull: trial ? 0 : COMPANY_PRICE, ballFree: T.crystalOf(s, memberId, nowMs) === "all", opensLeft, person: trial ? 0 : PERSON_PRICE, detail: DETAIL_PRICE };
+  return { company: opensLeft > 0 ? 0 : COMPANY_PRICE, companyFull: trial ? 0 : COMPANY_PRICE, ballFree: T.crystalOf(s, memberId, nowMs) === "all", opensLeft, person: trial || T.freeNow(s, memberId, nowMs) ? 0 : PERSON_PRICE, detail: DETAIL_PRICE };
 }
 
 const listsOf = (s: State, memberId: string) => (s.connector?.alerts?.[memberId] ?? []).map((v) => ({ id: v.id, name: v.name }));

@@ -299,7 +299,7 @@ section("people", async () => {
 
   // Another member who knows them: what's empty goes onto the person on file, and it counts as a confirmation.
   // (B and C unlock the company first: every company is locked for a member until they unlock it or know it.)
-  const PRICE = 2;
+  const PRICE = 3;
   for (const who of [B, C]) await who.act({ type: "unlock", entity: "company", id: co.id, field: "identity" });
   const bp = await B.act({ type: "addPerson", companyId: co.id, person: { name: N.toLowerCase(), title: "VP Marketing", email: "morgan.ellery@example.com" } });
   const bView = await B.view();

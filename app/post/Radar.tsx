@@ -13,8 +13,8 @@
  * Each row (desktop) and card (phones) says what happened there and has one button. For a locked
  * company it goes by plan (Me.crystal, CrystalOpen.tsx): Trial and Pro "Open" (free, and the company
  * is theirs), Free "Open free · 1 left today" (one a UTC day, with everything on it), then the
- * ordinary "Unlock · 2 credits" with the line under the heading and its Pro link; with billing off,
- * Unlock company · 2 credits (the record's own UnlockCompany, so the zero-credit wall and the daily
+ * ordinary "Unlock · 3 credits" with the line under the heading and its Pro link; with billing off,
+ * Unlock company · 3 credits (the record's own UnlockCompany, so the zero-credit wall and the daily
  * limit work as everywhere). Open for one the member knows. The server checks each free open is in
  * their Crystal Ball. The row or card itself opens the company the way its button does where that is
  * free (useCrystalClick), then the record, and closing it comes back here. A removable pill says what
@@ -347,7 +347,7 @@ export function RadarPage({
         </div>
       )}
 
-      {/* Free, after today's free company: the rest unlock as anywhere (2 credits each), or Pro opens them free. */}
+      {/* Free, after today's free company: the rest unlock as anywhere (3 credits each), or Pro opens them free. */}
       {view?.ready && me.crystal === "used" && (
         <p className="rd-note rd-used" role="status">
           Your free {FEATURE_NAME} company for today is used. The rest unlock for {COMPANY_PRICE_SAY} each.{" "}

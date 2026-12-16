@@ -498,14 +498,13 @@ async function main() {
   check("no single rate is printed: every amount on the panel is a rounded figure, none of the 12 rates", !AMOUNTS.some((a) => pRev.includes(`$${a.toLocaleString("en-US")}`)), pRev);
   const pNorth = text(panel(fa.table.me, fa.table, "Northwind Supply"));
   check("not enough for this company's size: it says so (3 of the 5), shows no figure for that size, and falls back to every size", /Not enough reports yet for RevOps at companies with \$20M–\$50M revenue: 3 of the 5 people it needs/.test(pNorth) && /at companies of every size were paid/.test(pNorth) && ![13_300, 14_400, 15_500].some((a) => pNorth.includes(a.toLocaleString("en-US"))) && /Share yours privately/.test(pNorth), pNorth);
-  // Free: the median by function only.
+  // Free: no rates (owner decision, Dec 16, 2026): no medians, no range, and the panel says so.
   const freTable = await t.buildView(TOK("fre"));
   const fb = freTable.benchmarks!;
-  check("Free is sent what the Rate benchmarks page sends it: medians by function, no range, no client-size rows", fb.limited === true && fb.rows.every((r) => r.revenue === "All" && r.monthly.p25 === undefined && r.hourly.p75 === undefined) && freTable.me!.plan?.name === "free");
+  check("Free is sent no benchmark rows, marked Pro only", fb.limited === true && fb.proOnly === true && fb.rows.length === 0 && freTable.me!.plan?.name === "free", fb);
   const pFree = text(panel(freTable.me, freTable, "Larkfield Robotics"));
-  check("so Free's panel has the median for the function across every size, no range, and the Pro line", /at companies of every size were paid a median of \$[\d,]+ a month/.test(pFree) && !/\$[\d,]+ – \$/.test(pFree) && !/with \$5M–\$20M revenue were paid/.test(pFree) && /Free shows the median for each function\. Pro adds the range, by function and by client size\./.test(pFree), pFree);
-  const pFreeOps = CM.chargeView(fb, "Operations", "$5M–$20M")!;
-  check("with 10 people Free still gets no range (it is Pro's), and no figure for the size", pFreeOps.sized === null && pFreeOps.all.monthly.state === "median" && pFreeOps.all.monthly.rangeLocked === true);
+  check("so Free's panel says Rates are on Pro, with no figure", /Rates are on Pro/.test(pFree) && !/\$[\d,]+/.test(pFree), pFree);
+  check("and has nothing for a size either", CM.chargeView(fb, "Operations", "$5M–$20M") === null);
   check("a member with no function, or before the benchmarks arrive: no panel", CM.chargeView(b, null, "$5M–$20M") === null && CM.chargeView(undefined, "RevOps", "$5M–$20M") === null && panel({ ...fa.table.me!, function: null }, fa.table, "Larkfield Robotics") === "");
   // The member's own rate.
   const boBench = JSON.stringify((await t.buildView(BO)).benchmarks);

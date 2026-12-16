@@ -289,7 +289,7 @@ export const LOCKED_TIP = "Locked. Open it to see its name, website, job posting
  * the logo would be, a blurred made-up name (LockedName, from the public id only), and what is
  * free to know ("SaaS · $1M–$5M · 11–50 · TX") where the domain would be. The record's header adds a blurred site.
  *   table   the lock is the button, and only its own 28px box spends. Point at it, or tab to
- *           it, and its label reads "Unlock company · 2 credits". The name and the line under it
+ *           it, and its label reads "Unlock company · 3 credits". The name and the line under it
  *           open the record, so a click meant for the record never spends a credit.
  *   phone   the card has no unlock button: it opens the record (see Cards.tsx).
  *   big     the record's header. Its own Unlock company button sits below.

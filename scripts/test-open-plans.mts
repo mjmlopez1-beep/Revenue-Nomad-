@@ -357,11 +357,10 @@ async function main() {
   check("the API never sends a locked value to Free", !anyLockedValue(fen) && !JSON.stringify(fen).includes("Openco 20 Works") && !JSON.stringify(fen).includes("Dana Decider20"));
   const f0 = fen.me!.credits;
   await unlock(FREE, "company", O(20), "identity");
-  check("a company is 2 credits on Free", (await credits(FREE)) === f0 - 2);
+  check("a company is 3 credits on Free", (await credits(FREE)) === f0 - 3);
   fen = await view(FREE);
-  await unlock(FREE, "contact", company(fen, O(20)).people[0].id, "name");
-  fen = await view(FREE);
-  check("a person's name and title are 1 credit on Free", (await credits(FREE)) === f0 - 3 && company(fen, O(20)).people[0].cells.title?.s === "value");
+  // Owner decision, Dec 16, 2026: on Free the company's unlock opens a person's name and title with it.
+  check("a person's name and title open with the company on Free", (await credits(FREE)) === f0 - 3 && company(fen, O(20)).people[0].cells.name?.s === "value" && company(fen, O(20)).people[0].cells.title?.s === "value");
 
   /* ---------- 8. Rate limits ---------- */
   console.log("\n8. Per-member rate limits: normal use passes, a burst trips");

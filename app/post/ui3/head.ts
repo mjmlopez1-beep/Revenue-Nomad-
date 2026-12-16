@@ -27,7 +27,7 @@ export interface Ui3HeaderApi {
 export const Ui3HeaderCtx = createContext<Ui3HeaderApi | null>(null);
 export const useUi3Header = () => useContext(Ui3HeaderCtx);
 
-/** The new design says Open where today's pages say Unlock ("Open company · 2 credits", "Open all 6"); today's look keeps its words. */
+/** The new design says Open where today's pages say Unlock ("Open company · 3 credits", "Open all 6"); today's look keeps its words. */
 export const openSay = (text: string, ui3: boolean) => (ui3 ? text.replace(/\bUnlock(s|ing)?\b/g, (_m, x?: string) => (x === "s" ? "Opens" : x === "ing" ? "Opening" : "Open")) : text);
 /** openSay for the page on screen: Open everywhere a member reads it (the glossary: Open the verb, Locked the state, never Unlock). */
 export const useOpenSay = () => (text: string) => openSay(text, true);

@@ -88,14 +88,16 @@ export function listedOf(e: EngagementRec, now = Date.now()): { day: string; ago
  *   none   the posting gave no rate ("No rate posted"), never a guess;
  *   with   on file, and it opens with the company (the company is locked);
  *   buy    on file, the company is open: the posting, its rate and hours are one purchase;
+ *   pro    on file, but rates are on Pro (Free while billing is live): "Rates are on Pro", never a blank;
  *   value  the member sees it.
  */
-export type RateState = "none" | "with" | "buy" | "value";
+export type RateState = "none" | "with" | "buy" | "pro" | "value";
 export function rateOf(r: Row): RateState {
   const c = r.e?.cells.rate;
   if (!c || c.s === "empty") return "none";
   // A value the member reported reads as the table draws it (engCell), never as a lock.
   if (c.s !== "locked") return "value";
+  if (c.pro) return "pro";
   return r.i.c.hidden ? "with" : "buy";
 }
 /** The posted hours: "Not posted", "On file" (locked), or the hours a week. */

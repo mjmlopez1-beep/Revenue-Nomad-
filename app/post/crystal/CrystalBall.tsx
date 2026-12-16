@@ -15,7 +15,7 @@
  * someone" (moving to a wider range with nobody known in this one), Free's "today's free company
  * is used" line, an expired day's note, the start questions with no function yet, the empty states,
  * the cards on phones, opening a locked company by plan (CrystalOpen: free on Trial and Pro and not
- * counted toward the trial's 40 a day, one a day on Free, 2 credits with billing off), "They have a full-time
+ * counted toward the trial's 40 a day, one a day on Free, 3 credits with billing off), "They have a full-time
  * leader" (a fact, 1 credit), Refer it to a fractional, the delivery card with Slack as it happens on Pro,
  * and the signals radar_opened and radar_clicked.
  *

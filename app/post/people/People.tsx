@@ -41,7 +41,7 @@ import { SidePanel, useUi } from "../ui";
 import { useAddThem } from "../ui3/AddConfirm";
 import { planKind } from "../display";
 import { planPrice } from "../price";
-import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
+import { CAPPED_SHORT, COMPANY_SAY, cappedCount } from "@/lib/priceWords";
 import { pipelineAct, usePipeline } from "../pipelineStore";
 import { firstOf, ownOf } from "../firstVisit";
 import { PersonBubble, dayWords, shownPerson, srcLine, useKnownByRecord } from "../PersonBubble";
@@ -356,13 +356,13 @@ export function PeoplePage() {
           </span>
         </button>
       );
-    // The price by the member's plan (price.ts): the trial opens a company's people with it, Free pays 1 credit after it.
+    // The price by the member's plan (price.ts): the trial and Free open a company's people with it; billing off, 1 credit after it.
     if (r.i.c.hidden) {
       const pr = planPrice(live, "person", { companyOpen: false });
       return (
         <span className="tp-stack ppl-wait">
-          <span className="ppl-muted">{pr.capped ? "Opens with the company" : pr.free ? "Opens free with the company" : pr.tag}</span>
-          <span className="tp-stack-sub">{pr.capped ? CAPPED_SHORT : pr.free ? (live.proOpens ? "Free to open on your trial" : "Free on your plan") : "Then name and title: 1 credit"}</span>
+          <span className="ppl-muted">{pr.capped ? "Opens with the company" : pr.free ? "Opens free with the company" : planKind(live) === "free" ? "Opens with the company" : pr.tag}</span>
+          <span className="tp-stack-sub">{pr.capped ? CAPPED_SHORT : pr.free ? (live.proOpens ? "Free to open on your trial" : "Free on your plan") : planKind(live) === "free" ? `Unlock it for ${COMPANY_SAY}` : "Then name and title: 1 credit"}</span>
         </span>
       );
     }

@@ -197,7 +197,7 @@ export function engagementsNewest(c: CompanyRec): EngagementRec[] {
 export function lockedOf(entity: Entity, id: string, cells: Record<string, Cell>): FactRef[] {
   const lead = entity === "contact" ? personLead(cells) : null;
   return Object.entries(cells)
-    .filter(([field, c]) => c.s === "locked" && !(entity === "contact" && PERSON_BUNDLE.includes(field) && field !== lead))
+    .filter(([field, c]) => c.s === "locked" && !c.pro && !(entity === "contact" && PERSON_BUNDLE.includes(field) && field !== lead))
     .map(([field]) => ({ entity, id, field }));
 }
 
@@ -234,10 +234,16 @@ export const seatWhat = (e: EngagementRec, field: string) =>
 /** A lock that waits for another purchase: quiet, never a button. The words show where there is room (the record, phone cards). */
 export const AFTER_NAME = "Opens after the name. Unlock their name and title first.";
 /**
- * No price here: what opening the company costs depends on the plan (free on the trial within its daily opens, 2 credits
- * on Free), and the company's own Open button says it (price.ts). Pro and the trial never read "2 credits" beside a lock.
+ * No price here: what opening the company costs depends on the plan (free on the trial within its daily opens, 3 credits
+ * on Free), and the company's own Open button says it (price.ts). Pro and the trial never read "3 credits" beside a lock.
  */
 export const AFTER_COMPANY = "Opens after the company. Open the company first.";
+/** The one line where an email or phone waits for its company (owner decision, Dec 16, 2026): never part of the company unlock, only after it. */
+export const CONTACT_FIRST_LINE = "Unlock this company first to get emails and phones.";
+/** A person's email or phone at a locked company: the quiet lock's words ("Opens after the company") and its tip. */
+export const CONTACT_AFTER_COMPANY = `Opens after the company. ${CONTACT_FIRST_LINE}`;
+/** A person's email and phone: 1 credit each on every plan, only once their company is open (lib/tableFields.ts PAID_DETAILS). */
+export const isContactDetail = (field: string) => field === "email" || field === "phone";
 /** The short words of a waiting lock ("Opens after the name"), or null for a cover that isn't one. */
 export const waitWords = (cover: string | null | undefined) => (cover && cover.startsWith("Opens after") ? cover.slice(0, cover.indexOf(".")) : null);
 /** Said on an empty contact detail (or title) of a person the member can't see yet, in place of "+ Add". */
@@ -265,7 +271,9 @@ export const onePerRole = (rows: Row[]): Row[] => onePerKey(rows, (r) => (r.e &&
  */
 export const OPEN_ROLE_BUNDLE = ["posting", "rate", "hours"];
 /** The one lock that spends for an open role: the first of its role, posting and rate still locked. */
-export const bundleLead = (e: EngagementRec) => OPEN_ROLE_BUNDLE.find((f) => e.cells[f]?.s === "locked") ?? null;
+export const bundleLead = (e: EngagementRec) =>
+  // A rate shut on Free ("Rates are on Pro", Cell.pro) is no purchase, so it never leads one.
+  OPEN_ROLE_BUNDLE.find((f) => { const c = e.cells[f]; return c?.s === "locked" && !c.pro; }) ?? null;
 /** An open role nobody holds yet: it has no start, end, why hired or how sourced. */
 /**
  * Asking for an open role's posting, posted rate or hours at a locked company buys the company with
@@ -291,11 +299,11 @@ export const NOT_YET_ON_OPEN_ROLE = ["start", "end", "reason", "sourced"];
 export function coverOf(i: CoInfo, e: EngagementRec | null | undefined, field: string): string | null {
   if (i.c.hidden) {
     if (e && isOpenRole(e) && OPEN_ROLE_BUNDLE.includes(field))
-      return "Comes with the company. Open the company and you see its name, the job posting and the posted rate.";
+      return "Comes with the company. Open the company and you see everything on it but rates, emails and phones.";
     // Anything else paid there opens after the company: every purchase at a company owns it, so none comes first.
     return AFTER_COMPANY;
   }
-  if (e && isOpenRole(e) && OPEN_ROLE_BUNDLE.includes(field) && bundleLead(e) !== field) return "Comes with this open role. One credit opens the job posting and the posted rate.";
+  if (e && isOpenRole(e) && OPEN_ROLE_BUNDLE.includes(field) && bundleLead(e) !== field) return "Comes with this open role. One credit opens the job posting.";
   return null;
 }
 
@@ -307,7 +315,7 @@ export function coverOf(i: CoInfo, e: EngagementRec | null | undefined, field: s
  */
 export function personCoverOf(i: CoInfo, _e: EngagementRec | null | undefined, p: PersonRec, field: string): string | null {
   if (p.cells[field]?.s !== "locked") return null;
-  if (i.c.hidden) return AFTER_COMPANY;
+  if (i.c.hidden) return isContactDetail(field) ? CONTACT_AFTER_COMPANY : AFTER_COMPANY;
   if (PERSON_DETAILS.includes(field) && personUnseen(p.cells)) return AFTER_NAME;
   return null;
 }

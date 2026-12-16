@@ -364,7 +364,7 @@ async function journeyB() {
   // Free: the quote, as the server works it out, and as the app shows it.
   const K = 4; // a company the Free member hasn't opened
   const q = await quoteOf("free", K);
-  check("Free: the quote for a company is 2 credits, nothing spent by quoting", q?.cost === 2 && q.credits === 25 && (await balanceOf("free")) === 25, q);
+  check("Free: the quote for a company is 3 credits, nothing spent by quoting", q?.cost === 3 && q.credits === 25 && (await balanceOf("free")) === 25, q);
   const qPro = await quoteOf("pro", K);
   check("Pro: the same company's quote is 0 credits", qPro?.cost === 0, qPro);
   const qTrial = await quoteOf("trial", K);
@@ -376,23 +376,23 @@ async function journeyB() {
   page.on("request", (r) => r.method() === "POST" && r.url().endsWith("/api/table") && posts.push(r.postData() ?? ""));
   await page.goto(`${BASE}/?c=${co(K).id}`);
   await settle(page);
-  // Owner 2026-12-14: the locked company's head has one button, "Unlock · 2 credits", that unlocks it there (no offer panel).
-  const unlockBtn = page.getByRole("button", { name: /^Unlock · 2 credits$/ }).filter({ visible: true }).first();
+  // Owner 2026-12-14: the locked company's head has one button, "Unlock · 3 credits", that unlocks it there (no offer panel).
+  const unlockBtn = page.getByRole("button", { name: /^Unlock · 3 credits$/ }).filter({ visible: true }).first();
   await unlockBtn.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(1500);
-  check("the locked page has one Unlock button and no Everything on file", (await page.getByRole("button", { name: /^Unlock · 2 credits$/ }).filter({ visible: true }).count()) === 1 && !/Everything on file|See what opens/.test(await page.locator("main").innerText()));
-  check("the record names the price on its button before anything is spent", /2 credits/.test(await unlockBtn.innerText()));
+  check("the locked page has one Unlock button and no Everything on file", (await page.getByRole("button", { name: /^Unlock · 3 credits$/ }).filter({ visible: true }).count()) === 1 && !/Everything on file|See what opens/.test(await page.locator("main").innerText()));
+  check("the record names the price on its button before anything is spent", /3 credits/.test(await unlockBtn.innerText()));
   // One tap unlocks it (the owner: "When they click, unlock it"): no question first; the toast after it carries Undo.
-  // A double click on the button: one unlock, 2 credits.
+  // A double click on the button: one unlock, 3 credits.
   await unlockBtn.dblclick().catch(() => {});
   await page.waitForTimeout(2500);
-  check("no question before the spend: the tap is the yes", (await page.getByRole("dialog").filter({ hasText: /for 2 credits\?/ }).count()) === 0);
+  check("no question before the spend: the tap is the yes", (await page.getByRole("dialog").filter({ hasText: /for 3 credits\?/ }).count()) === 0);
   check("the toast says what it spent and offers Undo", (await page.getByRole("button", { name: /^Undo$/ }).count()) > 0);
   await evidence(page, "unlocked");
   const after = await balanceOf("free");
   const spent = spentLines(await ledgerOf("free"));
-  check("one tap (double-clicked) debits exactly the quote, once: 25 -> 23", after === 23, { after, spent });
-  check("one ledger line of -2 for that company", spent.length === 1 && spent[0].delta === -2, spent);
+  check("one tap (double-clicked) debits exactly the quote, once: 25 -> 22", after === 22, { after, spent });
+  check("one ledger line of -3 for that company", spent.length === 1 && spent[0].delta === -3, spent);
   const sentUnlocks = posts.filter((p) => /"type":"unlock/.test(p)).length;
   note("unlock requests the double click sent", sentUnlocks);
   check("the company's name shows after the unlock", (await page.getByText(seedCo(K).fields.name).count()) > 0);
@@ -400,14 +400,14 @@ async function journeyB() {
   const q2 = await quoteOf("free", K);
   check("a repeated unlock of the same company quotes 0", q2?.cost === 0, q2);
   const r2 = await act("free", { type: "unlock", ...unlockItem(K) });
-  check("…and costs 0: balance stays 23", (await balanceOf("free")) === 23, r2.json);
+  check("…and costs 0: balance stays 22", (await balanceOf("free")) === 22, r2.json);
   // Two unlocks of another company at the same moment (two tabs): charged once.
   const K2 = 8;
   const [a, b] = await Promise.all([act("free", { type: "unlock", ...unlockItem(K2) }), act("free", { type: "unlock", ...unlockItem(K2) })]);
-  check("two unlocks at once (a double submit) spend 2 credits once", (await balanceOf("free")) === 21 && spentLines(await ledgerOf("free")).length === 2, { a: a.json?.message ?? a.json?.error, b: b.json?.message ?? b.json?.error });
+  check("two unlocks at once (a double submit) spend 3 credits once", (await balanceOf("free")) === 19 && spentLines(await ledgerOf("free")).length === 2, { a: a.json?.message ?? a.json?.error, b: b.json?.message ?? b.json?.error });
   // Retry after the answer is lost: the same unlock again is 0.
   await act("free", { type: "unlock", ...unlockItem(K2) });
-  check("a retry of a done unlock spends nothing", (await balanceOf("free")) === 21);
+  check("a retry of a done unlock spends nothing", (await balanceOf("free")) === 19);
   // Pro: the record has no price, and an unlock changes no balance.
   const pb = await balanceOf("pro");
   await act("pro", { type: "unlock", ...unlockItem(K) });
@@ -1404,7 +1404,7 @@ async function journeyK() {
   const fp = await fctx.newPage();
   await fp.goto(`${BASE}/?c=${co(20).id}`);
   await settle(fp);
-  const ub = fp.getByRole("button", { name: /^Unlock · 2 credits$/ }).filter({ visible: true }).first();
+  const ub = fp.getByRole("button", { name: /^Unlock · 3 credits$/ }).filter({ visible: true }).first();
   await ub.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   await fp.waitForTimeout(1500);
   if (await ub.count()) {
@@ -1412,8 +1412,8 @@ async function journeyK() {
     await ub.focus();
     await fp.keyboard.press("Enter");
     await fp.waitForTimeout(2500);
-    // By keyboard the same: Enter on the button unlocks it at once, for 2 credits, and the page names it.
-    check("Enter on the Unlock button unlocks it: 2 credits, no question first", (await balanceOf("free")) === bal - 2 && (await fp.getByRole("dialog").filter({ hasText: /for 2 credits\?/ }).count()) === 0);
+    // By keyboard the same: Enter on the button unlocks it at once, for 3 credits, and the page names it.
+    check("Enter on the Unlock button unlocks it: 3 credits, no question first", (await balanceOf("free")) === bal - 3 && (await fp.getByRole("dialog").filter({ hasText: /for 3 credits\?/ }).count()) === 0);
     check("…and the page names the company in place", (await fp.getByText(seedCo(20).fields.name).count()) > 0);
     await evidence(fp, "keyboard unlock");
   } else check("the unlock button is reachable", false);

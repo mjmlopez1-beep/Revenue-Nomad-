@@ -178,7 +178,7 @@ async function main() {
   const ctxFree = { me: { plan: { name: "free", tier: "free" } as never, credits: 25 }, network: false, close: false };
   const it = (ctx: typeof ctxTrial | typeof ctxFree, id: string) => TL.toolItems("companies", ctx as never).find((x) => x.id === id);
   check("Company name and website: free in the trial, with the day's opens left", it(ctxTrial, "en-company")?.cost === "Free in your trial · 15 left today" && it(ctxTrial, "en-company")?.tone === "free");
-  check("…2 credits a row on Free, with the balance", it(ctxFree, "en-company")?.cost === "2 credits a row · 25 left");
+  check("…3 credits a row on Free, with the balance", it(ctxFree, "en-company")?.cost === "3 credits a row · 25 left");
   check("Who held the seat is free, Decision maker, Work email and Rate paid 1 credit a row with the balance", it(ctxFree, "en-held")?.cost === "Free" && ["en-dm", "en-email", "en-rate"].every((id) => it(ctxFree, id)?.cost === "1 credit a row · 25 left"));
   check("New executive and funding are Pro on Free and say where they come from", it(ctxFree, "sig-leader")?.cost === "Pro" && /company websites Merlin reads/.test(it(ctxFree, "sig-leader")!.sub) && /SEC/.test(it(ctxFree, "sig-funding")!.label));
   const words = JSON.stringify(TL.toolItems("companies", ctxTrial as never));
@@ -211,9 +211,9 @@ async function main() {
   const b0 = await bal("m_jordan");
   const q5 = (await Q.quoteUnlock(JOR, items5))!;
   await new Promise((r) => setTimeout(r, 300));
-  check("5 companies: 10 credits, all fit, no stop", q5.cost === 10 && q5.fits === 5 && q5.stop === null && q5.asked === 5, q5);
+  check("5 companies: 15 credits, all fit, no stop", q5.cost === 15 && q5.fits === 5 && q5.stop === null && q5.asked === 5, q5);
   check("…the same as the server's own dry run", q5.cost === (await dryCost(JOR, items5)));
-  check("…balance and after", q5.credits === b0 && q5.after === b0 - 10, q5);
+  check("…balance and after", q5.credits === b0 && q5.after === b0 - 15, q5);
   check("a quote writes nothing: the state file and the balance are as they were", stateFile() === before && (await bal("m_jordan")) === b0);
   const viaRoute = await routePost(JOR, { action: { type: "unlockMany", items: items5, quote: true } });
   check("through POST /api/table: 200 with the same quote", viaRoute.status === 200 && JSON.stringify(viaRoute.json.quote) === JSON.stringify(q5), viaRoute);
@@ -235,7 +235,7 @@ async function main() {
   // The run then spends exactly what was quoted.
   const sizes5: number[] = [];
   const ran5 = await R.runUnlock({ items: items5, quote: q5, confirmed: true }, realDeps(JOR, sizes5));
-  check("the run with its yes: 5 done, 10 spent, as quoted", ran5.done === 5 && ran5.spent === 10 && ran5.stopped === null && (await bal("m_jordan")) === b0 - 10, ran5);
+  check("the run with its yes: 5 done, 15 spent, as quoted", ran5.done === 5 && ran5.spent === 15 && ran5.stopped === null && (await bal("m_jordan")) === b0 - 15, ran5);
   const again = (await Q.quoteUnlock(JOR, items5))!;
   check("quoted again once open: 0 credits", again.cost === 0 && again.fits === 5, again);
 
@@ -243,41 +243,41 @@ async function main() {
   console.log("\nbatches of 60");
   check("batchesOf: 130 goes as 60, 60 and 10", B.batchesOf(Array.from({ length: 130 }, (_, k) => k)).map((b) => b.length).join(",") === "60,60,10");
   check("…60 is one batch, 0 is none", B.batchesOf(Array.from({ length: 60 })).length === 1 && B.batchesOf([]).length === 0);
-  // 130 facts: 45 companies to open (90 credits, under the day's 100) spread over the batches, the rest free facts that cost nothing.
+  // 130 facts: 28 companies to open (84 credits, with the 15 above under the day's 100) spread over the batches, the rest free facts that cost nothing.
   const run130: { entity: "company"; id: string; field: string }[] = [];
   let next = 10;
   const mix = (opens: number, frees: number) => {
     for (let k = 0; k < opens; k++) run130.push(ident(next++));
     for (let k = 0; k < frees; k++) run130.push(free(k));
   };
-  mix(20, 40);
-  mix(20, 40);
-  mix(5, 5);
+  mix(12, 48);
+  mix(12, 48);
+  mix(4, 6);
   const jb = await bal("m_jordan");
   const q130 = (await Q.quoteUnlock(JOR, run130))!;
   check("the quote for 130: three batches, 60, 60 and 10", q130.batches.map((b) => b.n).join(",") === "60,60,10", q130.batches);
-  check("…costs 40, 40 and 10 (90 in all), all fit", q130.batches.map((b) => b.cost).join(",") === "40,40,10" && q130.cost === 90 && q130.fits === 130 && !q130.stop, q130);
-  check("…each batch's cost is the server's dry run of it", (await Promise.all(B.batchesOf(run130).map((b) => dryCost(JOR, b)))).join(",") === "40,40,10");
+  check("…costs 36, 36 and 12 (84 in all), all fit", q130.batches.map((b) => b.cost).join(",") === "36,36,12" && q130.cost === 84 && q130.fits === 130 && !q130.stop, q130);
+  check("…each batch's cost is the server's dry run of it", (await Promise.all(B.batchesOf(run130).map((b) => dryCost(JOR, b)))).join(",") === "36,36,12");
   const sizes: number[] = [];
   const ran = await R.runUnlock({ items: run130, quote: q130, confirmed: true }, realDeps(JOR, sizes));
   check("the run: each unlockMany 60 facts at most (60, 60, 10)", sizes.join(",") === "60,60,10", sizes);
-  check("…130 done, 90 spent, the balance moved by exactly that", ran.done === 130 && ran.spent === 90 && (await bal("m_jordan")) === jb - 90, { ran, now: await bal("m_jordan"), jb });
+  check("…130 done, 84 spent, the balance moved by exactly that", ran.done === 130 && ran.spent === 84 && (await bal("m_jordan")) === jb - 84, { ran, now: await bal("m_jordan"), jb });
 
   /* ================= caps named ================= */
   console.log("\ncaps");
   const CAS = tok("m_casey");
   const cas60 = Array.from({ length: 60 }, (_, k) => ident(k));
   const qc = (await Q.quoteUnlock(CAS, cas60))!;
-  check("the day's unlock limit: 60 companies is 120 unlocks, 50 fit (100 credits)", qc.fits === 50 && qc.cost === 100, qc);
+  check("the day's unlock limit: 60 companies is 180 unlocks, 33 fit (99 credits)", qc.fits === 33 && qc.cost === 99, qc);
   check("…the quote names the limit in the server's words", !!qc.stop && /100 unlocks in 24 hours/.test(qc.stop), qc.stop);
   check("…the stop is what the server says to the whole batch", (await T.perform(CAS, { type: "unlockMany", items: cas60 } as never, ORIGIN, { dryRun: true }).then(() => "ran", (e: Error) => e.message)) === qc.stop);
   const cb = await bal("m_casey");
   const ranC = await R.runUnlock({ items: cas60, quote: qc, confirmed: true }, realDeps(CAS, []));
-  check("…the run opens the 50 that fit and spends 100, never the 10 past the limit", ranC.done === 50 && (await bal("m_casey")) === cb - 100, { ranC, now: await bal("m_casey") });
+  check("…the run opens the 33 that fit and spends 99, never the 27 past the limit", ranC.done === 33 && (await bal("m_casey")) === cb - 99, { ranC, now: await bal("m_casey") });
   const WYN = tok("m_wynn");
   const qw = (await Q.quoteUnlock(WYN, Array.from({ length: 20 }, (_, k) => ident(k))))!;
-  check("the balance: 25 credits open 12 companies (24 credits) of 20", qw.fits === 12 && qw.cost === 24 && qw.after === 1, qw);
-  check("…and says so in the server's words", !!qw.stop && /needs 40 credits and you have 25/.test(qw.stop), qw.stop);
+  check("the balance: 25 credits open 8 companies (24 credits) of 20", qw.fits === 8 && qw.cost === 24 && qw.after === 1, qw);
+  check("…and says so in the server's words", !!qw.stop && /needs 60 credits and you have 25/.test(qw.stop), qw.stop);
   // Two batches quoted alone each fit, together they pass the day's limit: the run stops before the second, spending nothing more.
   const LAN = tok("m_lane");
   const lane: { entity: "company"; id: string; field: string }[] = [];
@@ -285,17 +285,17 @@ async function main() {
   for (let k = 0; k < 30; k++) lane.push(free(k));
   for (let k = 30; k < 60; k++) lane.push(ident(k));
   const ql = (await Q.quoteUnlock(LAN, lane))!;
-  check("quoted batch by batch: 60 and 60 each fit alone (120 credits quoted)", ql.fits === 90 && ql.cost === 120 && ql.batches.length === 2, ql);
+  check("quoted batch by batch: 60 and 60 each fit alone (180 credits quoted)", ql.fits === 90 && ql.cost === 180 && ql.batches.length === 2, ql);
   const lb = await bal("m_lane");
   const lsizes: number[] = [];
   const ranL = await R.runUnlock({ items: lane, quote: ql, confirmed: true }, realDeps(LAN, lsizes));
-  check("…the run spends the first batch (60) and stops before the second", lsizes.join(",") === "60" && ranL.done === 60 && (await bal("m_lane")) === lb - 60, { ranL, lsizes });
-  check("…and names the limit that stopped it", !!ranL.stopped && /You can unlock 40 more today/.test(ranL.stopped) && /nothing more was spent/.test(ranL.stopped), ranL.stopped);
+  check("…the run spends the first batch (90) and stops before the second", lsizes.join(",") === "60" && ranL.done === 60 && (await bal("m_lane")) === lb - 90, { ranL, lsizes });
+  check("…and names the limit that stopped it", !!ranL.stopped && /You can unlock 10 more today/.test(ranL.stopped) && /nothing more was spent/.test(ranL.stopped), ranL.stopped);
   // A batch that would cost more than quoted stops too (a fake quote that is cheaper than the server's).
   const cheap = { ...q5, items: 5, batches: [{ n: 5, cost: 4 }], cost: 4 };
   const sizesCheap: number[] = [];
   const ranCheap = await R.runUnlock({ items: [5, 6, 7, 8, 9].map(ident), quote: cheap, confirmed: true }, realDeps(tok("m_otto"), sizesCheap));
-  check("a batch that would now cost more than its quote: nothing runs", sizesCheap.length === 0 && ranCheap.done === 0 && /would now cost 10 credits, not 4 credits/.test(ranCheap.stopped ?? ""), ranCheap);
+  check("a batch that would now cost more than its quote: nothing runs", sizesCheap.length === 0 && ranCheap.done === 0 && /would now cost 15 credits, not 4 credits/.test(ranCheap.stopped ?? ""), ranCheap);
 
   /* ================= pipeline.add ================= */
   console.log("\npipeline.add");
@@ -314,7 +314,7 @@ async function main() {
   check("nothing picked: refused in words", none === "Pick the companies to add first.", none);
   const otto = (await PA.pipelineViewFor(tok("m_otto")))!;
   check("another member's pipeline has none of it", !otto.entries.length);
-  check("pipeline.add spends nothing", (await bal("m_pia")) === 50 + 25 - 2, await bal("m_pia"));
+  check("pipeline.add spends nothing", (await bal("m_pia")) === 50 + 25 - 3, await bal("m_pia"));
 }
 
 main()

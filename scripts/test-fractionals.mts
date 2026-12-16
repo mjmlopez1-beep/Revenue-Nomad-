@@ -377,7 +377,7 @@ async function main() {
   const r3 = await refusal(t.perform(ROBIN, { type: "unlock", entity: "engagement", id: pub("e_sam_pollen"), field: "role" }, BASE));
   check("who held a seat at a locked company, or its role: the company first, nothing spent", r2 === t.COMPANY_FIRST && r3 === t.COMPANY_FIRST && (await balance("mem_robin")) === b1, [r2, r3]);
   const dry = await t.perform(ROBIN, { type: "unlockMany", items: ["e_sam_pollen", "e_sam_vellum"].flatMap((id) => [{ entity: "engagement" as const, id: pub(id), field: "operator" }, { entity: "company" as const, id: pub(id === "e_sam_pollen" ? "c_pollen" : "c_vellum"), field: "identity" }]) }, BASE, { dryRun: true });
-  check("Unlock all with their companies quotes only the companies (2 each), the seat holders free", (dry.spent ?? 0) === 4, dry);
+  check("Unlock all with their companies quotes only the companies (3 each), the seat holders free", (dry.spent ?? 0) === 6, dry);
 
   // Mo sees Sam's Brightloom seat free on the company record, and the directory charges nothing either.
   const MO = tok("mem_mo");

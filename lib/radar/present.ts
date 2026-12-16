@@ -103,7 +103,7 @@ export interface CardContext {
   logo?: (companyId: string) => string | null;
   /**
    * How a company the member doesn't know yet opens from Crystal Ball: "free" (Trial and Pro, any
-   * Crystal Ball company), "one" (Free: one a day, in full), null (2 credits, as anywhere). Left out: null.
+   * Crystal Ball company), "one" (Free: one a day, in full), null (3 credits, as anywhere). Left out: null.
    */
   opens?: (companyId: string) => "free" | "one" | null;
   /** The company's record opened from this day's Crystal Ball (radarOpenPath): the email's card links. Left out: none. */

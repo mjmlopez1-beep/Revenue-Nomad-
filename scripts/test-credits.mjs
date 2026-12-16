@@ -18,7 +18,7 @@
  *   owed      a balance below zero shows as 0 credits and credits owed
  *   picker    the seat-holder search lists only members who have signed in, 30 searches a minute
  *   admin     an admin address can't be claimed in the join form, and what the admin export holds
- *   freeco    the free company of the day: 0 credits, its ledger line, then 2 credits, and the day's limit
+ *   freeco    the free company of the day: 0 credits, its ledger line, then 3 credits, and the day's limit
  *   pending   a seat at a company new to Merlin: +N when confirmed, an admin confirms it, then facts earn at once
  *   lockedviews  Pilot metrics counts locked companies opened and then unlocked, counts only
  *
@@ -210,7 +210,7 @@ function pickLocked(view, n) {
 const hostsOf = async () => (await (await admin()).view()).companies.filter((c) => c.friendly.open === 0 && !/^Qa /.test(c.name));
 let hostN = 60;
 /** What Unlock company costs (COMPANY_PRICE in lib/tableFields.ts). */
-const PRICE = 2;
+const PRICE = 3;
 let ownN = 0;
 /** A company the member adds (theirs, so open to them), with `fields` as its first facts. Its pick lists earn without the 5 a day. */
 async function ownCompany(m, fields = {}) {
@@ -729,7 +729,7 @@ section("freeco", async () => {
   const v1 = await f.view();
   check("its line in the credit history: Free company of the day, 0", v1.ledger.some((l) => l.reason === "Free company of the day" && l.delta === 0) && v1.companies.find((c) => c.id === two[0].id)?.hidden === false, v1.ledger.slice(0, 3));
   const second = await f.act({ type: "unlock", entity: "company", id: two[1].id, field: "identity" });
-  check("the next one the same day is 2 credits", second.status === 200 && second.json?.me?.credits === STARTER - PRICE && /for 2 credits/.test(second.json?.message ?? ""), second.json);
+  check("the next one the same day is 3 credits", second.status === 200 && second.json?.me?.credits === STARTER - PRICE && /for 3 credits/.test(second.json?.message ?? ""), second.json);
   check("both count toward the day-one limit, 2 each", second.json?.me?.unlocksLeft === 25 - 2 * PRICE, second.json?.me?.unlocksLeft);
 });
 

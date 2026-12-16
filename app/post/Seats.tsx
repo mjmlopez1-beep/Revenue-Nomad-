@@ -1133,7 +1133,7 @@ export function Seats({
             keep private.{list.some((x) => x.e.pending) ? ` ${HELD_WORDS}` : ""}
           </p>
           <p className="ys-lead-sub">
-            {me.nameHidden ? `Your name is hidden: other members see "${NAME_HIDDEN}" on your seats.` : seatNameWho(me.fractionals ?? null)} How you were found, the rate and the month a past seat ended are 1 credit each. Everything else here is free for every member to see.
+            {me.nameHidden ? `Your name is hidden: other members see "${NAME_HIDDEN}" on your seats.` : seatNameWho(me.fractionals ?? null)} How you were found and the month a past seat ended open with the company. Your rate shows to members on Pro.
           </p>
           <HideNameSwitch className="ys-hidename" />
           <div className="ys-progress">

@@ -190,7 +190,7 @@ function PhoneList({ ended }: { ended: boolean }) {
   const rows = useMemo(() => (ended && !t.sortPicked ? sortEnded(t.rows) : t.rows), [ended, t.sortPicked, t.rows]);
   return (
     <div className="wb-phone">
-      {ended && <p className="wb-icp-line">Seats that ended in the last 90 days. How long ago is free; the exact month costs 1 credit.</p>}
+      {ended && <p className="wb-icp-line">Seats that ended in the last 90 days. How long ago is free; the exact month opens with the company.</p>}
       <CardList type="engagements" rows={rows.slice(0, limit)} me={c.me} onOpen={(r) => (r.e?.yours ? openSeatView(c.openSeats, r.e.id) : c.openCompany(r.i.c.id, r.key))} tab={t.tab} />
       {rows.length > limit && (
         <button type="button" className="btn wb-more" onClick={() => setLimit((n) => n + 50)}>

@@ -22,6 +22,7 @@
  * cannot do, and four rows labelled Example in the log (never sent, never counted).
  * Data: GET and POST /api/agent, POST /api/oauth/apps { revoke }.
  */
+import { COMPANY_SAY } from "@/lib/priceWords";
 import { Loading } from "../states";
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
 import { ConnToggle } from "../../ui/ConnToggle";
@@ -134,7 +135,7 @@ async function send(url: string, body: unknown): Promise<{ view?: AgentView; err
 const EXAMPLE_ROWS: { agent: string; kind: string; tone: string; t: string; s: string; c: string }[] = [
   { agent: "Claude", kind: "Read", tone: "grey", t: "Searched companies hiring sales", s: "Reading costs nothing and changes nothing", c: "No cost" },
   { agent: "Claude", kind: "Added", tone: "earn", t: "Added a seat you held", s: "Adding earns the same credit as adding it yourself", c: "Earns 1 credit" },
-  { agent: "Claude", kind: "Spent", tone: "paid", t: "Opened who decides at a company", s: "It quotes 1 credit, then waits for your yes", c: "1 credit spent" },
+  { agent: "Claude", kind: "Spent", tone: "paid", t: "Opened a company", s: `It quotes ${COMPANY_SAY}, then waits for your yes`, c: `${COMPANY_SAY} spent` },
   { agent: "Claude", kind: "Drafted", tone: "free", t: "Drafted a note to who decides", s: "Lands in your drafts. Never sent", c: "No cost" },
 ];
 
@@ -909,7 +910,7 @@ function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: bo
     { tab: "find", q: "What are my three moves today? Draft each note in my voice.", n: "Free. It drafts, you send the notes yourself." },
     { tab: "find", q: "What is new in open Sales roles this week?", n: "Free." },
     { tab: "find", q: "What does a fractional RevOps lead charge?", n: "Free. From rate benchmarks." },
-    { tab: "find", q: "Who decides at [a company I have opened]? Tell me the cost first.", n: "Asks first. 1 credit a person." },
+    { tab: "find", q: "Who decides at [a company I have opened]? Tell me the cost first.", n: "Asks first. Names open with the company." },
     { tab: "add", q: "Add my seat. I was the fractional [your title] at [a client you worked with] from [month and year] to [month and year].", n: evSoon ? "Each seat becomes a way in." : "Each seat becomes a way in and a draft case study.", tag: "Earns credits" },
     { tab: "add", q: "Set up alerts on fractional Sales roles at SaaS companies from $5M to $20M.", n: "Free. Alerts come by email or Slack.", link: { page: "alerts", label: "Open your alerts" } },
     { tab: "add", q: "Move [a company in my pipeline] to Replied and add a note: [what happened].", n: "Free." },

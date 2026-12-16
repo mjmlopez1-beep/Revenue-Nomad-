@@ -5,15 +5,15 @@
  * Moved out of Drawer.tsx: the record drawer (phones, RN_UI2 off) and the company page (company/CompanyPage.tsx) both draw these.
  */
 import { useRef, useState } from "react";
-import { COMPANY_PRICE, TRIAL_OPENS_USED, fieldDef } from "@/lib/tableFields";
+import { COMPANY_PRICE, PAID_DETAILS, TRIAL_OPENS_USED, fieldDef } from "@/lib/tableFields";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import { COMPANY_FILL, OPEN_ROLE_BUNDLE, cellKey, seatBundled, type CoInfo, type FactRef } from "../../model";
 import { Sheet, ZeroCredits, GET_COMPANY_CREDITS, needsSpendConfirm, useUi, usePine } from "../../ui";
 import { sendSignal } from "../../ProOffer";
 import { plural } from "../../hooks";
-import { OPEN_FREE_SHORT, companyLater, freeCompanyNow, openAllCost, proOpensUsed, unlockFreeWords } from "../../display";
+import { OPEN_FREE_SHORT, planKind, companyLater, freeCompanyNow, openAllCost, proOpensUsed, unlockFreeWords } from "../../display";
 import { useOpenSay } from "../../ui3/head";
-import { EnvCtx, UNLOCK_COMPANY, UNLOCK_ROLE_SAY, UNLOCK_ROLE_SHORT, earnLine, listOf, openRole, pickExempt, useEnv, useEscape } from "./env";
+import { COMPANY_INCLUDES, EnvCtx, UNLOCK_COMPANY, UNLOCK_ROLE_SAY, UNLOCK_ROLE_SHORT, earnLine, listOf, openRole, pickExempt, useEnv, useEscape } from "./env";
 import { AddFact } from "./Facts";
 import { LockedPair, lockedPairOn } from "../../LockedPair";
 import { spendMark } from "../../ui3/personModel";
@@ -50,11 +50,16 @@ export interface Plan {
   company: boolean;
   what: string;
 }
-export function planOf(i: CoInfo): Plan {
+/** `freePlan`: the member is on Free with billing live (planKind "free"), where a company opens everything on it at once. */
+export function planOf(i: CoInfo, freePlan = false): Plan {
   // A company found by its exact name is named but not bought: opening it is the company purchase first, so the
   // server prices what comes with it as an opening (the trial's 0), never fact by fact.
   const found = !!i.c.found && !i.c.unlocked && !i.c.hidden && !i.locked.some((t) => t.entity === "company" && t.field === "identity");
-  const items: FactRef[] = found ? [{ entity: "company", id: i.c.id, field: "identity" }, ...i.locked] : i.locked;
+  // A company still to buy (owner decision, Dec 16, 2026): its unlock opens everything on it, and a person's email and
+  // phone come only after it, never with it. So Unlock all there is the company alone.
+  const buys = freePlan && (!!i.c.hidden || found);
+  const contactDetail = (t: FactRef) => t.entity === "contact" && (PAID_DETAILS as readonly string[]).includes(t.field);
+  const items: FactRef[] = (found ? [{ entity: "company" as const, id: i.c.id, field: "identity" }, ...i.locked] : i.locked).filter((t) => !buys || !contactDetail(t));
   const engs = new Map(i.engs.map((e) => [e.id, e]));
   let cost = 0;
   let company = false;
@@ -65,7 +70,8 @@ export function planOf(i: CoInfo): Plan {
     // The seat holder's lock stands for their role too while both are locked (one purchase, lockedInEngagement).
     const k = seat && seatBundled(seat) && seat.cells.role?.s === "locked" ? "engagement.seat" : `${t.entity}.${t.field}`;
     counts.set(k, (counts.get(k) ?? 0) + 1);
-    if (t.entity === "company" && ["identity", "website", "linkedin", "about"].includes(t.field) && (i.c.hidden || found)) {
+    // On Free everything at a company still to buy opens with it, for COMPANY_PRICE once.
+    if (buys || (t.entity === "company" && ["identity", "website", "linkedin", "about"].includes(t.field) && (i.c.hidden || found))) {
       if (!company) cost += COMPANY_PRICE;
       company = true;
       continue;
@@ -249,8 +255,8 @@ export function MissingFacts({ i, title = true, skip = [] }: { i: CoInfo; title?
 
 
 /**
- * Unlock a locked company for COMPANY_PRICE credits: its name, website and logo, with the job
- * posting (and posted rate) of each open role there. The record's one action until it is unlocked.
+ * Unlock a locked company for COMPANY_PRICE credits: everything on it but rates, emails and phones (its
+ * name, website and logo, every seat fact, its open roles' postings and its people). The record's one action until it is unlocked.
  * Pine, because it spends. Short of the price it shows how to earn instead (and counts the wall).
  * The day's companies from the radar (Radar.tsx) put it on each locked row and card too.
  */
@@ -269,8 +275,9 @@ export function UnlockCompany({ id, rate, roles, bar, short }: { id: string; rat
   // Today's unlocks are used up (a company counts as COMPANY_PRICE of them, the free one too): the button says when, and spends nothing.
   const later = companyLater(ui.me) || trialUsed;
   const label = free ? (short && ui.me.proOpens ? OPEN_FREE_SHORT : unlockFreeWords(ui.me)) : UNLOCK_COMPANY;
-  const included = !roles ? "Name, website and logo" : rate ? "Job posting and rate included" : "Job posting included";
-  // Short of the price: "Get 2 credits" opens the ways to get them (earn one, the top-up, Pro).
+  // What it opens, in a few words. On Free: everything on the company but rates, emails and phones (owner decision, Dec 16, 2026).
+  const included = planKind(ui.me) === "free" ? COMPANY_INCLUDES : !roles ? "Name, website and logo" : rate ? "Job posting and rate included" : "Job posting included";
+  // Short of the price: "Get 3 credits" opens the ways to get them (earn one, the top-up, Pro).
   const say = useOpenSay();
   // Free, at a locked company that fits their ideal client: the two choices side by side (LockedPair.tsx), the zero-credit case included.
   if (lockedPairOn(ui.me, !!ui.fitsLocked?.(id))) return <LockedPair id={id} />;

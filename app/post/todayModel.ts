@@ -109,7 +109,7 @@ export function sinceWords(iso: string, now = new Date()): string {
 /**
  * The one button on a locked Crystal Ball company, by plan (Me.crystal) and balance:
  *   "crystal"  Trial and Pro "Open", Free "Open free · 1 left today": the free open from Crystal Ball;
- *   "unlock"   Free once today's is used: the company's ordinary unlock, "Unlock · 2 credits" (the free
+ *   "unlock"   Free once today's is used: the company's ordinary unlock, "Unlock · 3 credits" (the free
  *              company of the day first, where one is left), with "Pro opens all of these free" beside it;
  *   "wall"     the same, short of credits: the same words, and a click shows the zero-credit wall;
  *   "later"    today's unlock limit binds: "Unlocks again tomorrow", nothing to click.

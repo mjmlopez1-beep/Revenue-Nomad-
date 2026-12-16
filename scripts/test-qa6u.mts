@@ -215,7 +215,7 @@ async function inProcess() {
   /* ---------- Unlock and send ---------- */
   console.log("\nUnlock and send");
   const M = await import("../app/post/Messages");
-  check("the price on the button and the one question agree", M.unlockSendCost({ credits: 25 } as never, { entity: "company", id: "x", field: "identity" }) === 2 && M.unlockSendCost({ credits: 25 } as never, { entity: "engagement", id: "x", field: "operator" }) === 1);
+  check("the price on the button and the one question agree", M.unlockSendCost({ credits: 25 } as never, { entity: "company", id: "x", field: "identity" }) === 3 && M.unlockSendCost({ credits: 25 } as never, { entity: "engagement", id: "x", field: "operator" }) === 1);
   const msrc = readFileSync("app/post/Messages.tsx", "utf8");
   check("it asks once, saying the message then sends, before anything reads Sending", /then: `Then your message to \$\{first\} sends\.`/.test(msrc) && /ui\.unlock\(needs, \{ asked: true \}\)/.test(msrc) && msrc.indexOf("askSpend({") < msrc.indexOf("setBusy(true);\n      const ok = await ui.unlock"));
 

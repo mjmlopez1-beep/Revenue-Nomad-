@@ -96,12 +96,15 @@ console.log("\n2. Pro and the trial never read '1 credit' for what their plan op
   check("the trial's words: 'Free to open on your trial'", planPrice(trial, "company").tag === "Free to open on your trial" && planPrice(trial, "fact").tag === "Free to open on your trial");
   check("Pro's words: 'Free on your plan'", planPrice(pro, "fact").tag === "Free on your plan" && planPrice(pro, "rate").tag === "Free on your plan");
   check("only email and phone cost a credit on Pro and the trial", planPrice(pro, "contact").credits === 1 && planPrice(trial, "contact").credits === 1);
-  check("Free still pays: a fact 1 credit, a company 2", planPrice(free, "fact").credits === 1 && planPrice(free, "company").credits === COMPANY_PRICE);
+  // Owner decision, Dec 16, 2026: on Free a company is COMPANY_PRICE (3) with everything on it; no fact on its own; no rates.
+  check("Free pays for the company only: a fact opens with it, never 1 credit of its own", planPrice(free, "company").credits === COMPANY_PRICE && COMPANY_PRICE === 3 && planPrice(free, "fact").free && planPrice(free, "fact").credits === 0 && planPrice(free, "person").credits === 0 && planPrice(free, "fact", { companyOpen: false }).credits === COMPANY_PRICE && /Opens with the company \(3 credits\)/.test(planPrice(free, "fact", { companyOpen: false }).tag));
+  check("Free: email and phone 1 credit, and only once the company is open", planPrice(free, "contact").credits === 1 && planPrice(free, "contact", { companyOpen: false }).tag === "Unlock the company first");
+  check("Free: a rate reads 'Rates are on Pro', nothing to buy", planPrice(free, "rate").tag === "Rates are on Pro" && planPrice(free, "rate").credits === 0 && !planPrice(free, "rate").free && planPrice(pro, "rate").free && planPrice(trial, "rate").free);
   for (const [m, me] of [["Pro", pro], ["trial", trial]] as const) {
     const w = [whoLine(me, true, "CEO"), whoLine(me, false, null)];
     check(`role drawer, ${m}: who is hiring never reads "1 credit"`, w.every((x) => !/credit/i.test(x)), w);
   }
-  check("role drawer, Free: name and title 1 credit", /1 credit/.test(whoLine(free, true, "CEO")));
+  check("role drawer, Free: name and title open with the company, never a credit", !/credit/i.test(whoLine(free, true, "CEO")) && /Opens with the company\./.test(whoLine(free, false, "CEO")), [whoLine(free, true, "CEO"), whoLine(free, false, "CEO")]);
   check("a lock waiting for its company names no price (the plan's Open button does)", !/credit/i.test(AFTER_COMPANY) && AFTER_COMPANY === "Opens after the company. Open the company first.");
   const hidden = { c: { hidden: true }, engs: [] } as never;
   const role = { id: "e1", opened: "2026-12-01", cells: { posting: { s: "locked" } } } as never;
@@ -153,9 +156,9 @@ console.log("\n4. One warm-path count; never a bulk offer above the balance");
   const warm = code("app/post/ui3/Warm.tsx");
   check("Warm Paths' bulk open: the limit is what the balance (or today's opens) allows", /Math\.floor\(Math\.max\(0, me\.credits \?\? 0\) \/ COMPANY_PRICE\)/.test(warm) && /const short = limit < cos\.length/.test(warm));
   check("past the limit the member picks, told 'Pick up to N'", /pickWords\(limit\)/.test(warm) && /export const pickWords = \(n: number\) => `Pick up to \$\{n\}\.`/.test(src("app/post/ui3/Warm.tsx")) && /disabled=\{!on && take\.length >= limit\}/.test(warm));
-  // The offer for a member with 25 credits and 23 companies: 12, at 24 credits, never 46.
+  // The offer for a member with 25 credits and 23 companies: 8, at 24 credits, never 69.
   const limit = Math.floor(25 / COMPANY_PRICE);
-  check("25 credits, 23 companies: the offer is 12 for 24 credits", limit === 12 && limit * COMPANY_PRICE === 24 && limit * COMPANY_PRICE <= 25);
+  check("25 credits, 23 companies: the offer is 8 for 24 credits", limit === 8 && limit * COMPANY_PRICE === 24 && limit * COMPANY_PRICE <= 25);
   const bar = code("app/post/workbench/SelectionBar.tsx");
   check("the table's selection bar offers only what the member can open, with 'Pick up to N'", /const coOver = !capped && cos\.length > coAfford/.test(bar) && /`Pick up to \$\{coAfford\}\.`/.test(bar));
 }

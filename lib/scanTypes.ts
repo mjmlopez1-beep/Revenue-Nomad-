@@ -129,8 +129,8 @@ export interface DigestData {
   /**
    * How a locked company opens for the member, so the email says it as their plan does: "pro"
    * (Trial and Pro: the first company each day free, and any Crystal Ball company free), "free" (the
-   * Free plan: 2 credits), "day" (billing off: the first company each day free, then 2 credits).
-   * Absent: 2 credits.
+   * Free plan: 3 credits), "day" (billing off: the first company each day free, then 3 credits).
+   * Absent: 3 credits.
    */
   unlock?: "pro" | "free" | "day";
   /**

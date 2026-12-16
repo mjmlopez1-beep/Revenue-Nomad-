@@ -106,7 +106,7 @@ export function unlockLimitLine(me: Pick<Me, "credits" | "unlocksLeft"> & Partia
   if (me.openAll || me.proOpens || me.plan?.name === "trial" || me.plan?.name === "pro") return null;
   const left = me.unlocksLeft;
   if (left === null || left === undefined || left >= me.credits) return null;
-  // Counted in credits, as the server counts it: a company (2 credits) is 2 of the day's unlocks.
+  // Counted in credits, as the server counts it: a company (3 credits) is 3 of the day's unlocks.
   const used = ledger.filter((l) => l.reason === "unlock" && nowMs - Date.parse(l.at) < 86_400_000).reduce((n, l) => n + Math.max(1, -l.delta), 0) + ledger.filter((l) => l.reason === FREE_COMPANY && nowMs - Date.parse(l.at) < 86_400_000).length * 2;
   const firstDay = left + used <= FIRST_DAY_UNLOCKS;
   const now = left === 0 ? "You've used today's unlocks. Your credits are here tomorrow." : `You can unlock ${left} more ${left === 1 ? "fact" : "facts"} today.`;

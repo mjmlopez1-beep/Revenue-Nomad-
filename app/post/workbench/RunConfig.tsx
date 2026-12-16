@@ -53,7 +53,7 @@ const PEOPLE_DESC: Record<string, { title: string; desc: string; wait: string }>
 /** A seat row's own facts (the Seats page): each row is one seat, not a company's latest. */
 const SEAT_DESC: Record<string, { title: string; desc: string; wait: string }> = {
   rate: { title: "Rate paid", desc: "What the seat paid, where a member shared it. It never says who added it.", wait: "are at a locked company" },
-  end: { title: "Month it ended", desc: "The month a seat ended. How long ago is free. The dated end costs 1 credit, and only on a seat that has ended.", wait: "are at a locked company" },
+  end: { title: "Month it ended", desc: "The month a seat ended. How long ago is free. The dated end opens with the company.", wait: "are at a locked company" },
   operator: { title: "A holder out of the directory", desc: "The name and role of a fractional who keeps out of the directory, one unlock for both. Every other holder is free once the company is open.", wait: "are at a locked company" },
 };
 

@@ -778,7 +778,7 @@ function AskSheet({ route, company, companyId, onClose, onUsed }: { route: Route
 /**
  * Which locked companies hold a way in from the member's own file (WarmView.lockedAt), described the way the member's
  * plan describes a locked company (the trial names it, CompanyRec.shownName; Free gives its industry, size and region,
- * never its name), and one action that opens them: free on the trial within the day's opens, 2 credits each on Free,
+ * never its name), and one action that opens them: free on the trial within the day's opens, 3 credits each on Free,
  * and Merlin asks before it spends. Who the way in is shows once a company is open. Nothing is sent from here.
  */
 /** The limit at the moment it applies (CLAUDE.md): "Pick up to 12." */

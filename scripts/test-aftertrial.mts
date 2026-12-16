@@ -291,10 +291,10 @@ async function main() {
   const unlockOn = (me: unknown, fits = true) => draw(React.createElement(UnlockCompany, { id: lockedId, rate: false, roles: false }), me, fits);
   const freeMe = meOf({ name: "free", tier: "free" });
   const pair = unlockOn(freeMe);
-  check("Free, a company that fits: two choices side by side", /data-locked-pair/.test(pair) && /Open for 2 credits/.test(pair) && /Open every company with Pro/.test(pair) && pair.indexOf("Open for 2 credits") < pair.indexOf("Open every company with Pro"), pair);
+  check("Free, a company that fits: two choices side by side", /data-locked-pair/.test(pair) && /Open for 3 credits/.test(pair) && /Open every company with Pro/.test(pair) && pair.indexOf("Open for 3 credits") < pair.indexOf("Open every company with Pro"), pair);
   check("one line of copy", (pair.match(/<p /g) ?? []).length === 1 && /Pro opens every company, no credits\./.test(pair));
   const broke = unlockOn(meOf({ name: "free", tier: "free" }, { credits: 0 }));
-  check("at zero credits: the same pair, never a dead end", /Open for 2 credits/.test(broke) && /Open every company with Pro/.test(broke) && !/disabled=""[^>]*>Open for 2 credits/.test(broke));
+  check("at zero credits: the same pair, never a dead end", /Open for 3 credits/.test(broke) && /Open every company with Pro/.test(broke) && !/disabled=""[^>]*>Open for 3 credits/.test(broke));
   check("a company that doesn't fit keeps the plain unlock", !/data-locked-pair/.test(unlockOn(freeMe, false)));
   check("never on the trial", !/data-locked-pair/.test(unlockOn(meOf({ name: "trial", tier: "close" }, { proOpens: { left: 30, of: 40 } }))));
   check("never on Pro or Close", !/data-locked-pair/.test(unlockOn(meOf({ name: "pro", tier: "pro" }, { openAll: true }))) && !/data-locked-pair/.test(unlockOn(meOf({ name: "pro", tier: "close" }, { openAll: true }))));
@@ -314,13 +314,13 @@ async function main() {
     ["app/post/Radar.tsx", /<UnlockCompany id=\{i\.c\.id\}/],
   ].every(([f, re]) => (re as RegExp).test(src(f as string))));
   // Owner 2026-12-14: the company page has one button for a locked company, Unlock with its price; at zero credits it opens the wall (with Pro).
-  // The company page's one button, drawn (owner 2026-12-14): Unlock · 2 credits with the lock, the same at zero credits (its tap opens the wall).
+  // The company page's one button, drawn (owner 2026-12-14): Unlock · 3 credits with the lock, the same at zero credits (its tap opens the wall).
   const { UnlockCoButton } = await import("../app/post/ui3/UnlockCoButton");
   const unlockBtn = (me: unknown) => draw(React.createElement(UnlockCoButton, { i: fitInfo }), me);
   const ubFree = unlockBtn(freeMe);
-  check("the company page's Unlock: one lime button, the lock, \"Unlock · 2 credits\", no pair", (ubFree.match(/<button/g) ?? []).length === 1 && /class="m-btn m-btn-primary"/.test(ubFree) && /<svg/.test(ubFree) && /Unlock · 2 credits/.test(ubFree) && !/data-locked-pair/.test(ubFree), ubFree);
+  check("the company page's Unlock: one lime button, the lock, \"Unlock · 3 credits\", no pair", (ubFree.match(/<button/g) ?? []).length === 1 && /class="m-btn m-btn-primary"/.test(ubFree) && /<svg/.test(ubFree) && /Unlock · 3 credits/.test(ubFree) && !/data-locked-pair/.test(ubFree), ubFree);
   const ubBroke = unlockBtn(meOf({ name: "free", tier: "free" }, { credits: 0 }));
-  check("at zero credits it keeps its label and stays a button to tap (the tap opens the wall)", /Unlock · 2 credits/.test(ubBroke) && !/disabled/.test(ubBroke), ubBroke);
+  check("at zero credits it keeps its label and stays a button to tap (the tap opens the wall)", /Unlock · 3 credits/.test(ubBroke) && !/disabled/.test(ubBroke), ubBroke);
   const ubDay = unlockBtn(meOf({ name: "free", tier: "free" }, { freeCompany: true }));
   check("Free's company of the day: the same button says it is free", /Unlock free · 1 left today/.test(ubDay), ubDay);
   check("the company page: one Unlock button in the head, no second spend under the name", !/<LockedPair /.test(src("app/post/ui3/Company.tsx")) && /<UnlockCoButton i=\{i\}/.test(src("app/post/ui3/Company.tsx")));

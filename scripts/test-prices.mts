@@ -113,7 +113,7 @@ async function main() {
   const sPast = T.seatOut(past, il, mv);
   // Fellow fractionals are free (PEERS_FREE): at a locked company who held a seat reads "free once the company is open".
   check("at a locked company, who held a seat and its role read 'free once the company is open'", sPast.seat_holder === T.AFTER_COMPANY_SEAT && sPast.role === T.AFTER_COMPANY_SEAT && /^free once the company is open/.test(T.AFTER_COMPANY_SEAT), sPast);
-  check("an open role there still comes with the company (2 credits)", T.seatOut(role, il, mv).posting === "on file, unlocks with the company (2 credits)", T.seatOut(role, il, mv));
+  check("an open role there still comes with the company (3 credits)", T.seatOut(role, il, mv).posting === "on file, unlocks with the company (3 credits)", T.seatOut(role, il, mv));
   const pBoss = T.personOut(boss, null, true);
   check("a person at a locked company reads 'opens after the company', name, title and LinkedIn", pBoss.name === T.AFTER_COMPANY && pBoss.title === T.AFTER_COMPANY && pBoss.linkedin === T.AFTER_COMPANY, pBoss);
 
@@ -171,11 +171,12 @@ async function main() {
 
   /* ---------- the instructions say the same ---------- */
   check(
-    "the instructions say fellow fractionals are free, contact details open after the name and keep their price, and people after the company",
+    "the instructions say fellow fractionals are free, a person's name, title and LinkedIn open with the company, email and phone keep their price after it",
     /Fellow fractionals are free on every plan/.test(INSTRUCTIONS) &&
-      /Contact details \(email, phone, LinkedIn\) and the company's own people \(decision makers, leaders, the hiring exec\) keep their prices/.test(INSTRUCTIONS) &&
-      /LinkedIn, email and phone open only after that/.test(INSTRUCTIONS) &&
-      /its people open only after the company, and who held its seats shows free once it is open/.test(INSTRUCTIONS) &&
+      /A person's name, title and LinkedIn open with their company\. Their email and phone are 1 credit each, only once the company is open\./.test(INSTRUCTIONS) &&
+      /At a locked company, its people, who held its seats, and every email and phone there open only after the company/.test(INSTRUCTIONS) &&
+      INSTRUCTIONS.includes("Unlock this company first to get emails and phones.") &&
+      /Facts are never sold one at a time on Free|never one at a time/.test(INSTRUCTIONS) &&
       INSTRUCTIONS.includes("Pro opens everything. Credits are only for email and phone numbers, which come from fellow fractionals and Merlin's starter set.") &&
       /up to 40 companies a UTC day, each opened in full/.test(INSTRUCTIONS) &&
       /end month while the seat is still going/.test(INSTRUCTIONS),
@@ -195,25 +196,27 @@ async function main() {
     seatPaid,
   );
   const seatOld = row(priceMatrix(false, false), "engagement");
-  check("with PEERS_FREE off it would sell them as one chip, first, as before", seatOld.locked[0] === "Who held it, with the role they held", seatOld.locked);
+  // Owner decision, Dec 16, 2026: on Free nothing on a seat is a purchase of its own; it opens with the company.
+  check("with PEERS_FREE off who held it opens with the company, one chip, first", seatOld.withCompany[0] === "Who held it, with the role they held" && seatOld.locked.length === 0, seatOld);
   check(
-    "an end month is free while the seat is going, and a credit only once it ended",
-    seatPaid.free.includes("End month while the seat is going") && seatPaid.locked.includes("End month of a seat that ended") && !seatPaid.locked.includes("End month"),
+    "an end month is free while the seat is going, and opens with the company once it ended",
+    seatPaid.free.includes("End month while the seat is going") && seatPaid.withCompany.includes("End month of a seat that ended") && seatPaid.locked.length === 0,
     seatPaid,
   );
-  check("with SEAT_SCAN_ROLE_FREE off, the role of a seat with nobody named is a credit of its own", seatPaid.locked.includes("Role of a seat with nobody named") && !seatPaid.free.includes("Role of a seat with nobody named"));
+  check("with SEAT_SCAN_ROLE_FREE off, the role of a seat with nobody named opens with the company", seatPaid.withCompany.includes("Role of a seat with nobody named") && !seatPaid.free.includes("Role of a seat with nobody named"));
+  check("no rates on Free: what a seat paid is on Pro, never with the company (owner, Dec 16, 2026)", seatPaid.onPro.length > 0 && !seatPaid.withCompany.some((x) => /rate/i.test(x)) && /rates are on Pro/.test(seatPaid.note ?? ""), seatPaid);
   const seatFree = row(priceMatrix(true), "engagement");
   check("with it on, that role is free", seatFree.free.includes("Role of a seat with nobody named") && !seatFree.locked.includes("Role of a seat with nobody named"), seatFree);
   const co = row(paid, "company");
-  check("the company's name is not free: name and website are one 2-credit unlock", !co.free.includes("Name") && co.locked[0] === "Name and website" && co.price === "2 credits" && /2 credits show the company/.test(co.note ?? ""), co);
+  check("the company's name is not free: name and website are one 3-credit unlock that opens everything but rates, emails and phones", !co.free.includes("Name") && co.locked[0] === "Name and website" && co.price === "3 credits" && /3 credits open the company with everything on it/.test(co.note ?? "") && /Emails and phones are never part of it, and rates are on Pro/.test(co.note ?? "") && !/who held each seat, rates/.test(co.note ?? ""), co);
   check("no copy says a company shows again when its role closes", !/everyone sees the company again/.test(JSON.stringify(paid)) && !faqItems(5).some((q: unknown) => /everyone sees the company again|1 credit shows the company/.test(JSON.stringify(q))));
   const contact = row(paid, "contact");
   check(
-    "a contact's name and title are one chip, and the profile link, email and phone open after it (the landing page never names LinkedIn)",
-    contact.locked[0] === "Name and title" && !contact.locked.includes("Title") && ["Profile link", "Email", "Phone"].every((x) => contact.locked.includes(x)) && /open after that, 1 credit each/.test(contact.note ?? "") && !/linkedin/i.test(JSON.stringify(paid)),
+    "a contact's name, title and profile link open with the company; email and phone are its only purchases, 1 credit each (the landing page never names LinkedIn)",
+    contact.withCompany[0] === "Name and title" && contact.withCompany.includes("Profile link") && JSON.stringify(contact.locked) === JSON.stringify(["Email", "Phone"]) && contact.price === "1 credit each" && /1 credit each, where one is on file, once the company is open/.test(contact.note ?? "") && !/linkedin/i.test(JSON.stringify(paid)),
     contact,
   );
-  check("a locked company's seat holders show free after the company, its people open after it", /Who held its seats then shows free, and its people open after it/.test(row(paid, "company").note ?? ""));
+  check("a locked company opens with who held each seat and its people", /who held each seat, end months, job postings and its people/.test(row(paid, "company").note ?? ""));
   const faq = (free: boolean) => new Map(faqItems(25, true, free));
   const fq = faq(false);
   // Free's free company a day is Crystal Ball's, fully open; Pro opens every company in it free.
@@ -228,12 +231,13 @@ async function main() {
   check("Questions: Fractionals never costs a credit", /It never costs a credit/.test(fq.get("What is Fractionals?") ?? "") && !/costs 1 credit to see who they are/.test(fq.get("What is Fractionals?") ?? ""));
   check("Questions: no outcome-based price anywhere", ![...fq.values()].some((a) => /succes{2} fee|% of|percent of|per placement|when you win/i.test(a)));
   check("Questions: a seat's end month is free while it is going", /end month while the seat is still going/.test(fq.get("What does a seat cost to see?") ?? ""));
-  check("Questions: contact details open after the name", /profile link, email and phone open after that, 1 credit each/.test(fq.get("What does a hiring contact cost?") ?? ""));
+  check("Questions: name, title and profile link open with the company, email and phone 1 credit each after it", /name, title and profile link open with the company\. Their email and phone are 1 credit each, where one is on file, once the company is open/.test(fq.get("What does a hiring contact cost?") ?? ""));
+  check("Questions: no rates on Free", /On Free, rates are on Pro/.test(fq.get("What does a seat cost to see?") ?? "") && /never on Free/.test(fq.get("What happens to a rate I share?") ?? "") && !/spends 1 credit to see it/.test(fq.get("What happens to a rate I share?") ?? ""));
   check("the company's website and profile link open with its name, never on the free side", !co.free.includes("Website") && !co.free.includes("LinkedIn") && co.locked[0] === "Name and website", co.free);
-  check("Questions: people at a locked company open after the company", /open after the company/.test(fq.get("What does an open role cost?") ?? ""));
+  check("Questions: an open role's company opens with its people and who held its seats", /open the company with everything on it but emails and phones/.test(fq.get("What does an open role cost?") ?? "") && /its people and who held its seats/.test(fq.get("What does an open role cost?") ?? ""));
   check(
     "Questions: the role of a seat with nobody named follows SEAT_SCAN_ROLE_FREE both ways",
-    /the role is 1 credit on its own/.test(fq.get("What does a seat cost to see?") ?? "") && /the role is free/.test(faq(true).get("What does a seat cost to see?") ?? ""),
+    !/the role is/.test(fq.get("What does a seat cost to see?") ?? "") && /the role is free/.test(faq(true).get("What does a seat cost to see?") ?? ""),
   );
   check("no line says one credit shows one thing, or that most seat holders are members", ![...fq.values()].some((a) => /one thing|Most seat holders are/.test(a)));
 
@@ -376,7 +380,7 @@ async function main() {
   const PW2 = await import("../lib/priceWords.ts");
   const TF2 = await import("../lib/tableFields.ts");
   const TB2 = await import("../lib/table.ts");
-  check("the contact price says it applies where one is on file", /where one is on file\.$/.test(PW2.CREDIT_RULES.contact), PW2.CREDIT_RULES.contact);
+  check("the contact price says it applies where one is on file, once the company is open", /where one is on file, once the company is open\.$/.test(PW2.CREDIT_RULES.contact), PW2.CREDIT_RULES.contact);
   check("the trial rule and the trial open toast say so too", /where one is on file\.$/.test(TF2.TRIAL_RULE) && /where one is on file\.$/.test(TB2.TRIAL_PAID_SAY));
   const FM = await import("../app/post/find/findModel.ts");
   const PM = await import("../app/post/people/peopleModel.ts");

@@ -308,7 +308,7 @@ async function main() {
   check("older than what is kept: refused, and today's open isn't used", notIn === t.CRYSTAL_NOT_IN && (await t.buildView(FEN)).me!.crystal === "one", notIn);
   const full = await t.perform(FEN, { type: "unlock", entity: "company", id: P.h, field: "identity", from: "crystal" }, BASE);
   let fen = await t.buildView(FEN);
-  check("one from 29 days back opens in full, free", fen.me!.credits === f0 && !fen.companies.find((c) => c.id === P.h)!.hidden && /with everything on it, free/.test(full.message), full.message);
+  check("one from 29 days back opens in full, free", fen.me!.credits === f0 && !fen.companies.find((c) => c.id === P.h)!.hidden && / free: your Crystal Ball company for today\. Everything on it is open but rates, emails and phones/.test(full.message), full.message);
   check("and today's is used", fen.me!.crystal === "used");
   const second = await refused(t.perform(FEN, { type: "unlock", entity: "company", id: P.g, field: "identity", from: "crystal" }, BASE));
   check("a second from the same range is refused with the upgrade line, nothing spent", second === types.CRYSTAL_USED_LINE && (await t.buildView(FEN)).me!.credits === f0, second);

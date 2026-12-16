@@ -381,7 +381,7 @@ async function main() {
     sm?.text,
   );
   check("a card has the facts the company line doesn't say (size band, revenue band)", /A SaaS company in Colorado\n[^\n]+\n[^\n]+\n11–50 people · \$1M–\$5M revenue\n/.test(sm?.text ?? ""), sm?.text);
-  check("how a locked company unlocks is said once, at the top (2 credits)", (sm?.text.match(/unlocks in Merlin for 2 credits/g) ?? []).length === 1 && (sm?.html.match(/unlocks in Merlin for 2 credits/g) ?? []).length === 1, sm?.text);
+  check("how a locked company unlocks is said once, at the top (3 credits)", (sm?.text.match(/unlocks in Merlin for 3 credits/g) ?? []).length === 1 && (sm?.html.match(/unlocks in Merlin for 3 credits/g) ?? []).length === 1, sm?.text);
   check("each card has its icon: an absolute PNG on the site's public path, its size and alt text", (() => {
     const imgs = sm?.html.match(/<img [^>]*>/g) ?? [];
     const icons = imgs.filter((x) => x.includes("/email/crystal-ball/icon-"));
@@ -694,7 +694,7 @@ async function main() {
   const lkAll = JSON.stringify(mb.blocks.slice(mb.blocks.indexOf(lk!), mb.blocks.indexOf(secs[2]!)));
   check("a locked company reads by its free facts, never a name", lk?.text?.text === "*A SaaS company*\nNo longer lists a Sales leader" && !/Secret Sauce/.test(JSON.stringify(mb)), lk?.text);
   check("a locked company has no logo, no link to a record, no website", !lk?.accessory && !/c_secret|secret\.example/.test(JSON.stringify(mb)) && !/<https?:/.test(lk?.text?.text ?? ""), lkAll);
-  check("its note says why, and that it unlocks in Merlin", /Locked for you: unlock it in Merlin for 2 credits/.test(lkAll), lkAll);
+  check("its note says why, and that it unlocks in Merlin", /Locked for you: unlock it in Merlin for 3 credits/.test(lkAll), lkAll);
   check("its button opens the day's companies, never its record", btnAfter(lk)?.text.text === "Open in Merlin" && btnAfter(lk)?.url === VIEW, btnAfter(lk));
   const n2 = secs[2];
   check("a company named only on the card (Trial, Pro): linked, but no logo, and Open in Merlin", !!n2 && /^\*<https:\/\/post\.example\.com\/\?c=c_named2\|Named Co 2>\*/.test(n2.text?.text ?? "") && !n2.accessory && btnAfter(n2)?.text.text === "Open in Merlin", n2);

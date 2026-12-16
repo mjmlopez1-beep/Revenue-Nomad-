@@ -73,7 +73,7 @@ export function valueCounts(s: CountState, seedTracks: Map<string, { firstSeen: 
 /**
  * The trial's end as a loss in plain terms: what they used in it, and what locks when it ends.
  * `days`: whole days left (1: it ends tomorrow). "You opened 16 companies free and sent 3 notes;
- * 1 proposal is out." and "After your trial ends, a company costs 2 credits on Free, and your second saved view stops emailing."
+ * 1 proposal is out." and "After your trial ends, a company costs 3 credits on Free, and your second saved view stops emailing."
  */
 export function trialSummary(v: ValueCounts, days: number): { used: string | null; locks: string } {
   const did: string[] = [];
@@ -198,7 +198,7 @@ export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLook
   const lines = valueLines(o.counts);
   const subject = `Your ${TRIAL_NAME} is over`;
   const link = oneLine(o.link);
-  const lead = `You're on Free now. Your credits, your saved view and the weekly email stay, and one ${FEATURE_NAME} company a day opens free, with everything on it. Nothing was charged.`;
+  const lead = `You're on Free now. Your credits, your saved view and the weekly email stay, and one ${FEATURE_NAME} company a day opens free, with all but rates, emails and phones. Nothing was charged.`;
   const got = lines.length ? "In your trial:" : null;
   const offer = o.notLooking
     ? `Not looking for a client right now? Free is the right plan. Pro is here when you are.`

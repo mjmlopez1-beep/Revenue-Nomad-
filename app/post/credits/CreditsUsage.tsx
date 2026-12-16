@@ -621,18 +621,16 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
               </span>
             </span>
             <span className="cnu-kind-s">
-              Its name, website and the job posting of each open role.
+              Everything on it but rates, emails and phones.
             </span>
           </li>
           <li>
             <span className="cnu-kind-t">
               <strong>Facts</strong>
-              <span className="cnu-kind-c">{factPrice.free ? (me.openAll ? "Free on your plan" : "Free to open on your trial") : factPrice.tag}</span>
+              <span className="cnu-kind-c">{factPrice.free ? (me.openAll ? "Free on your plan" : me.proOpens ? "Free to open on your trial" : "Free with the company") : factPrice.tag}</span>
             </span>
             <span className="cnu-kind-s">
-              {factPrice.free
-                ? "A name and title, a rate, an ended seat's end date. An email or phone number is 1 credit."
-                : "A name and title, an email, a rate, an ended seat's end date. Yours for good."}
+              A name and title, an ended seat&apos;s end date. Rates are on Pro. An email or phone is 1 credit, once the company is open.
             </span>
           </li>
           <li>
@@ -1058,7 +1056,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           ? `${endLine(plan)} Your trial is the ${planShow().soon.includes("contracts") && planShow().soon.includes("proposals") ? (closeHidden() ? "Pro plan, everything" : "Ultra plan, everything") : closeHidden() ? "Pro plan, Contracts" : planShow().soon.includes("proposals") ? "Ultra plan, Contracts" : "Ultra plan, proposals"} included. Nothing to do: when it ends you are on Free, and no card is asked.`
           : plan.name === "pro"
             ? `${OPEN_LINE} ${plan.prices.proCredits} credits come with each paid month.`
-            : "Free keeps earning, 1 list with the weekly email, median rates by function, and one Crystal Ball company a day."}
+            : "Free keeps earning, 1 list with the weekly email and one Crystal Ball company a day. Rates are on Pro."}
       </p>
       {plan.topup && plan.name !== "pro" && <TopupLine plan={plan} />}
     </section>

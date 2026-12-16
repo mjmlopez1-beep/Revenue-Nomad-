@@ -32,7 +32,7 @@ import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { PLAN_ROWS, PRO_NO, featureRows, landingMoreRows, planCards, proLeavesOut, rowsSoon, type FeatureCell } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
-import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT } from "@/lib/tableFields";
+import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT, RATES_PRO } from "@/lib/tableFields";
 import { AI_PACK_LINE, aboutMonthly, CLOSE_AI_LINE, CLOSE_PROPOSALS, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_PROPOSALS, TRIAL_NAME, PRO_STORY, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
 /**
@@ -301,12 +301,12 @@ function leadFor(plan: PlanView, a: Ask): string {
     return a.caught
       ? `A second view here would have caught ${a.caught} new ${a.caught === 1 ? "role" : "roles"} in the last 30 days. Free keeps one view; Pro keeps one for every market you work, with alerts as roles open.`
       : "Free keeps one saved view. Pro keeps one for every market you work, with alerts as roles open.";
-  if (a.from === "bench") return "Free shows the median for each function. Pro shows the range, by function and by client size.";
+  if (a.from === "bench") return "Rates are on Pro: the median and the range, by function and by client size.";
   if (a.from === "credits") return `Buy ${plan.prices.topupCredits} credits once, or get Pro. ${OPEN_SHORT}`;
   if (a.from === "slack") return "Free posts the weekly roles to Slack. Pro posts every alert: messages, your seats, and new roles as they open.";
   if (a.from === "claude") return `Agent access is on ${agentPlans()}. Move to Pro to connect your assistant, such as Claude, with no daily cap.`;
   if (a.from === "radar") return `Everyone gets every ${FEATURE_NAME} signal each morning, and Free opens one of its companies a day, fully. ${OPEN_SHORT} Pro also posts signals to Slack as they happen.`;
-  if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with everything on it. ${OPEN_SHORT}`;
+  if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with all but rates, emails and phones. ${OPEN_SHORT}`;
   if (a.from === "locked") return `On Free a company opens for ${COMPANY_PRICE_SAY}. ${OPEN_SHORT}`;
   // Proposals and Contracts coming soon (owner, 2026-12-15): nothing sells either, so the plan line is the plain one.
   if (a.from === "proposals" && planShow().soon.includes("proposals") && planShow().soon.includes("contracts")) return valueLine();
@@ -886,6 +886,21 @@ const trialTitle = (plan: PlanView) => `Pro, yours in the trial. ${endLine(plan)
  * Keep Pro. `inTrial` false: the trial doesn't include it (the monthly credits), so the tag is "Pro".
  * Nothing while billing is off or on Pro.
  */
+/**
+ * No rates on Free (owner decision, Dec 16, 2026): where the rate benchmarks or a rate would be, one short line and the
+ * plans, never a blank. The trial, Pro and Ultra never see it (the server sends rates there).
+ */
+export function RatesOnPro({ from = "bench" }: { from?: PlansFrom }) {
+  return (
+    <p className="bl-quiet" data-rates-pro data-upgrade={from}>
+      <span>{RATES_PRO}.</span>{" "}
+      <button type="button" className="btn btn-sm" onClick={() => openPlans(from)}>
+        See Pro
+      </button>
+    </p>
+  );
+}
+
 export function UpgradeNote({ from, children, trial, inTrial = true }: { from: PlansFrom; children?: ReactNode; trial?: ReactNode; inTrial?: boolean }) {
   const ui = useUi();
   const plan = ui.me.plan;
@@ -995,7 +1010,7 @@ export function CreditsWall({ plan }: { plan: PlanView }) {
 /* ---------- Plan and billing ---------- */
 
 /** What a paid plan's end takes away, said before it ends (the cancel confirm): the companies it opened lock again, but not a client you won. */
-export const LOCKS_AGAIN = "On Free, the companies you opened on your plan lock again: their names, people and rates cost credits once more. A company you won in your pipeline, or where a proposal or contract was signed, stays open.";
+export const LOCKS_AGAIN = "On Free, the companies you opened on your plan lock again: their names and people cost credits once more, and rates are on Pro. A company you won in your pipeline, or where a proposal or contract was signed, stays open.";
 
 /** Where "Add 10 proposals for $15" posts (lib/proposals/aiUsage.ts AI_PACK_ROUTE). */
 const AI_PACK_ROUTE = "/api/billing/ai-pack";

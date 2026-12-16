@@ -94,7 +94,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 /**
  * What a locked company's card holds back, as plain text. Not a button: the card opens the
- * record, and the record's sticky bar has "Unlock company · 2 credits". `roles`: an open role
+ * record, and the record's sticky bar has "Unlock company · 3 credits". `roles`: an open role
  * here, whose job posting comes with the company.
  */
 function HiddenLine({ rate, roles = true }: { rate: boolean; roles?: boolean }) {
