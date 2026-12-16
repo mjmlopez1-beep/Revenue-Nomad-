@@ -356,7 +356,8 @@ async function main() {
   const fm2 = (await movesFor(FREE))!;
   const pick = fm2.wire.free!;
   check("the next day's free open is Today's first move", !!pick && pick === fm2.wire.list[0].id, { free: pick, first: fm2.wire.list[0]?.id });
-  if (pick !== B2) check("Quillmark, not today's first move, is refused with words", (await refused(open(FREE, B2))) === t.CRYSTAL_NOT_FIRST);
+  // Quillmark is hers already (she paid for it, so on Free it shows all but rates, emails and phones): its refusal says so.
+  if (pick !== B2) check("Quillmark, not today's first move, is refused with words", /already see everything/.test((await refused(open(FREE, B2))) ?? ""));
   const f2 = free.me!.credits;
   const pickBefore = company(free, pick);
   let q2: string | undefined;
