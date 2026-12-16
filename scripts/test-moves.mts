@@ -388,7 +388,8 @@ async function main() {
   const fre = await homeMoves(FRE);
   check("Fen (Free): the same three, nothing named", same(fre.moves.map((m) => m.id), [P.tall, P.salt, P.copp]) && fre.moves.every((m) => m.hidden && m.name === null && m.do === "open"), fre.moves);
   check("Free's answer names no company and no person", !found(fre.today).length, found(fre.today));
-  check("Free opens one a day", fre.today.me.crystal === "one" && /one free Crystal Ball company today/.test(fre.moves[0].line), fre.moves[0].line);
+  // Changed (owner, 2026-12-16): Free's free open is Today's first move; moves 2 and 3 are described, each with its unlock.
+  check("Free opens its first move free", fre.today.me.crystal === "one" && fre.today.moves!.free === fre.moves[0].id && fre.moves[0].line === M.FREE_MOVE_LINE && fre.moves.slice(1).every((m) => m.line === M.LOCKED_MOVE_LINE), fre.moves.map((m) => m.line));
   check("a locked company's free facts still show", fre.moves[0].facts === "SaaS · 51–200 · TX" || /SaaS · 51–200/.test(fre.moves[0].facts), fre.moves[0].facts);
 
   const few = await homeMoves(FEW);
@@ -396,7 +397,8 @@ async function main() {
   const han = (await todayView("tok-han-moves"))!;
   // Phase 3 (a first move on Home, always): nothing on the latest day, but her Crystal Ball still holds companies in its own
   // range (Home's "holds 2 companies"): those are her moves, each with its record, so Home is never empty while one fits.
-  check("an empty latest day: the moves come from what Crystal Ball still holds, each with its record", han.radar.rows.length === 0 && (han.radar.total ?? 0) > 0 && han.moves!.list.length === Math.min(3, han.radar.total ?? 0) && han.companies.length === han.moves!.list.length, { list: han.moves!.list.map((w) => [w.id, w.row.kinds]), total: han.radar.total });
+  // Changed (owner, 2026-12-16): Home's Crystal Ball leads with those same moves, so the card and the moves agree.
+  check("an empty latest day: the moves come from what Crystal Ball still holds, each with its record", same(han.radar.rows.map((r) => r.id), han.moves!.list.map((w) => w.id)) && (han.radar.total ?? 0) > 0 && han.moves!.list.length === Math.min(3, han.radar.total ?? 0) && han.companies.length === han.moves!.list.length, { list: han.moves!.list.map((w) => [w.id, w.row.kinds]), total: han.radar.total });
 
   /* ================= what a move may show: the member's own table and network, nothing else ================= */
   console.log("\nprivacy");
@@ -880,7 +882,7 @@ async function main() {
   const fre2 = await homeMoves(FRE);
   const opened = fre2.moves.find((m) => m.id === P.tall)!;
   check("Free opens one from a move, with everything on it, for no credits", !opened.hidden && opened.name === "Tallgrass Analytics" && opened.do === "reply" && (await credits(FRE)) === freCredits, opened);
-  check("then today's is used: the others stay locked and unnamed, and say so", fre2.today.me.crystal === "used" && fre2.moves.filter((m) => m.id !== P.tall).every((m) => m.hidden && m.name === null && m.do === "open" && /is used/.test(m.line)), fre2.moves.map((m) => m.line));
+  check("then today's is used: the others stay locked and unnamed, and say so", fre2.today.me.crystal === "used" && fre2.moves.filter((m) => m.id !== P.tall).every((m) => m.hidden && m.name === null && m.do === "open" && m.line === M.LOCKED_MOVE_LINE), fre2.moves.map((m) => m.line));
   check("a second one is refused, as from Crystal Ball", !!(await refused(act(FRE, { type: "unlock", entity: "company", id: P.salt, field: "identity", from: "crystal" }))));
 
   /* ================= "You know this person": their own contacts who hold a seat ================= */

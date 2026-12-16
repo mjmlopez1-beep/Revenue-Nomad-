@@ -235,7 +235,7 @@ async function main() {
   const crystal = code("app/post/ui3/Crystal.tsx");
   check("5. every Crystal Ball row the member can add has Add to pipeline: open ones, and locked ones that open free", (crystal.match(/Add to pipeline\n|\{CO_ACT_WORDS\.pipeline\}\n|label: CO_ACT_WORDS\.pipeline,/g) ?? []).length >= 2 && /lockedAdd\s*\?/.test(crystal) && /openAndAdd/.test(crystal));
   const TM = await import("../app/post/todayModel");
-  check("5. a locked row adds in one tap only where opening it is free (never a spend unasked)", TM.pipeAddable({ crystal: "all", proOpens: { left: 3, of: 40 } }) && !TM.pipeAddable({ crystal: "all", proOpens: { left: 0, of: 40 } }) && TM.pipeAddable({ crystal: "one" }) && !TM.pipeAddable({ crystal: "none" } as never));
+  check("5. a locked row adds in one tap only where opening it is free (never a spend unasked)", TM.pipeAddable({ crystal: "all", proOpens: { left: 3, of: 40 } }) && !TM.pipeAddable({ crystal: "all", proOpens: { left: 0, of: 40 } }) && TM.pipeAddable({ crystal: "one", freeMove: "c_a" }, "c_a") && !TM.pipeAddable({ crystal: "one", freeMove: "c_a" }, "c_b") && !TM.pipeAddable({ crystal: "none" } as never));
 
   /* ---------- 6. sign-in ---------- */
   const signIn = src("app/landing/SignIn.tsx");

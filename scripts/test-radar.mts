@@ -419,8 +419,9 @@ async function main() {
   check("and no teaser", !/See who|more today/.test(salPost[0]?.raw ?? ""));
   const moMail = mails("mo.marketer@example.com")[0]?.body as { subject: string; html: string; text: string } | undefined;
   check(
-    "Mo's email has his Marketing role, and not the Low Sales hire (it stays on the page)",
-    !!moMail && moMail.subject === `${types.YOUR_FEATURE}: 1 company likely to hire` && /Fractional Head of Marketing/.test(moMail.text) && !/fractional Sales leader/.test(moMail.text),
+    // Changed (owner, 2026-12-16): Today's moves lead the email, whatever their band; a Low hire that is not a move stays on the page.
+    "Mo's email has his Marketing role, and a Low Sales hire only as one of his moves",
+    !!moMail && /Fractional Head of Marketing/.test(moMail.text) && (!/fractional Sales leader/.test(moMail.text) || moMail.text.indexOf("fractional Sales leader") < (moMail.text.indexOf("MORE IN YOUR") + 1 || Infinity)) && /YOUR (\d )?MOVES? TODAY/.test(moMail.text),
     moMail?.subject,
   );
   check("a Low signal is never marked sent", !Object.keys((await state()).radar?.members.mem_mo?.sent ?? {}).includes(k("hire", "e_fox_sales")));
@@ -837,8 +838,9 @@ async function main() {
   check("Trial and Pro: every card says Open free", (trial.text.match(/^Open free: /gm) ?? []).length === 3 && (trial.html.match(/>Open free<\/a>/g) ?? []).length === 3, trial.text);
   const freePlan = plans("one");
   check(
-    "Free: only the first card says Open free (today's), the rest Open in Merlin",
-    (freePlan.text.match(/^Open free \(today's\): /gm) ?? []).length === 1 && (freePlan.text.match(/^Open in Merlin: /gm) ?? []).length === 2 && freePlan.text.indexOf("Open free (today's)") < freePlan.text.indexOf("Open in Merlin") && (freePlan.html.match(/>Open free \(today&#39;s\)<\/a>|>Open free \(today's\)<\/a>/g) ?? []).length === 1,
+    // Changed (owner, 2026-12-16): Free's free open is Today's first move, so its card says so.
+    "Free: only the first card says Open your first move, the rest Open in Merlin",
+    (freePlan.text.match(/^Open your first move: /gm) ?? []).length === 1 && (freePlan.text.match(/^Open in Merlin: /gm) ?? []).length === 2 && freePlan.text.indexOf("Open your first move") < freePlan.text.indexOf("Open in Merlin") && (freePlan.html.match(/>Open your first move<\/a>/g) ?? []).length === 1,
     freePlan.text,
   );
   check("each card's button opens its own company, the button under them the day", [1, 2, 3].every((i) => trial.html.includes(`href="https://post.example.com/api/radar/go?c${i}"`)) && trial.html.includes(`href="${VIEW}"`) && /See all 3 companies/.test(trial.text), trial.html.match(/href="[^"]+"/g));
@@ -895,7 +897,7 @@ async function main() {
   await radar.runRadar({ now: nowIso(), force: true });
   await settle();
   const wkMail = mails("sal.starter@example.com")[0]?.body as { subject: string; text: string; html: string } | undefined;
-  check("its day comes: one roll-up with what is new this week", !!wkMail && /\nNEW THIS WEEK\n/.test(wkMail.text) && /new this week/.test(wkMail.text) && /likely to hire this week/.test(wkMail.text) && /Fractional Head of Sales/.test(wkMail.text), wkMail?.text.slice(0, 700));
+  check("its day comes: one roll-up with what is new this week, Today's moves first", !!wkMail && /\n(NEW THIS WEEK|YOUR MOVE TODAY|YOUR \d MOVES TODAY)\n/.test(wkMail.text) && /new this week/.test(wkMail.text) && /likely to hire this week/.test(wkMail.text) && /Fractional Head of Sales/.test(wkMail.text), wkMail?.text.slice(0, 700));
   check("Slack off: no post for Sal, while the email went", !radarPosts(SLACK_SAL).length && finKey(await state()) && !!(await state()).radar?.members.mem_sal?.lastMailAt);
   check("radar_sent says email only", (await state()).signals.filter((x) => x.memberId === "mem_sal" && x.name === "radar_sent").slice(-1)[0]?.where === "email");
 

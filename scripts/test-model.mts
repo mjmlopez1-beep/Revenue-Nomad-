@@ -585,7 +585,8 @@ check("today reads at a time, tomorrow says tomorrow", /^at \d/.test(atTime(late
   check("on Pro's free opens it says so", proOpen.steps[0].hint === "free on your plan", proOpen.steps[0].hint);
   // Free with billing live: no free company of the day, the free one a day is Crystal Ball's (Me.crystal "one").
   const onFree = startSteps({ ...base, freeCompany: false, crystal: "one" }, { seatsHeld: 0, seatsLeft: 0, earn: 0, stepOne: "company" });
-  check("on Free, step 1 says the free one is in Crystal Ball today", onFree.steps[0].hint === "1 free in Crystal Ball today" && onFree.next?.action === "unlock", onFree.steps[0]);
+  // Changed (owner, 2026-12-16): Free's free open is Today's first move.
+  check("on Free, step 1 says today's first move opens free", onFree.steps[0].hint === "Today's first move opens free" && onFree.next?.action === "unlock", onFree.steps[0]);
   const freeUsed = startSteps({ ...base, freeCompany: false, crystal: "used" }, { seatsHeld: 0, seatsLeft: 0, earn: 0, stepOne: "company" });
   check("  and once it is used, 2 credits", freeUsed.steps[0].hint === "costs 2 credits", freeUsed.steps[0].hint);
   const one = startSteps({ ...base, unlocked: 1, companiesUnlocked: 1 }, { seatsHeld: 0, seatsLeft: 0, earn: 0, stepOne: "holder" });

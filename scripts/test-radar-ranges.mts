@@ -306,21 +306,31 @@ async function main() {
   const f0 = (await t.buildView(FEN)).me!.credits;
   const notIn = await refused(t.perform(FEN, { type: "unlock", entity: "company", id: P.j, field: "identity", from: "crystal" }, BASE));
   check("older than what is kept: refused, and today's open isn't used", notIn === t.CRYSTAL_NOT_IN && (await t.buildView(FEN)).me!.crystal === "one", notIn);
-  const full = await t.perform(FEN, { type: "unlock", entity: "company", id: P.h, field: "identity", from: "crystal" }, BASE);
+  // Changed (owner, 2026-12-16): Free's free open is Today's first move (lib/movesView.ts pins it), whatever range the page shows.
+  const { movesFor } = await import("../lib/movesView");
+  const pick = (await movesFor(FEN))!.wire.free!;
+  const other = [P.h, P.g, P.a].find((id) => id !== pick)!;
+  check("another company from the range is not today's free open, said why", (await refused(t.perform(FEN, { type: "unlock", entity: "company", id: other, field: "identity", from: "crystal" }, BASE))) === t.CRYSTAL_NOT_FIRST && (await t.buildView(FEN)).me!.crystal === "one");
+  const full = await t.perform(FEN, { type: "unlock", entity: "company", id: pick, field: "identity", from: "crystal" }, BASE);
   let fen = await t.buildView(FEN);
-  check("one from 29 days back opens in full, free", fen.me!.credits === f0 && !fen.companies.find((c) => c.id === P.h)!.hidden && /with everything on it, free/.test(full.message), full.message);
+  check("today's first move opens in full, free", fen.me!.credits === f0 && !fen.companies.find((c) => c.id === pick)!.hidden && /with everything on it, free/.test(full.message), full.message);
   check("and today's is used", fen.me!.crystal === "used");
-  const second = await refused(t.perform(FEN, { type: "unlock", entity: "company", id: P.g, field: "identity", from: "crystal" }, BASE));
+  const second = await refused(t.perform(FEN, { type: "unlock", entity: "company", id: other, field: "identity", from: "crystal" }, BASE));
   check("a second from the same range is refused with the upgrade line, nothing spent", second === types.CRYSTAL_USED_LINE && (await t.buildView(FEN)).me!.credits === f0, second);
-  const third = await refused(t.perform(FEN, { type: "unlock", entity: "company", id: P.a, field: "identity", from: "crystal" }, BASE));
-  check("so is today's own", third === types.CRYSTAL_USED_LINE);
   check("one ledger line today, 0 credits, why crystalFull", (await t.loadState()).ledger.filter((l) => l.memberId === "mem_fen" && l.why === "crystalFull").length === 1);
   skew += DAY;
   fen = await t.buildView(FEN);
   check("the next UTC day, one again", fen.me!.crystal === "one");
-  await t.perform(FEN, { type: "unlock", entity: "company", id: P.g, field: "identity", from: "crystal" }, BASE);
-  check("it opens one more (20 days back, 21 now), and then no more", (await t.buildView(FEN)).me!.crystal === "used" && (await refused(t.perform(FEN, { type: "unlock", entity: "company", id: P.a, field: "identity", from: "crystal" }, BASE))) === types.CRYSTAL_USED_LINE);
-  check("two days, two opens: never more than one a day", (await t.loadState()).ledger.filter((l) => l.memberId === "mem_fen" && l.why === "crystalFull").length === 2);
+  const mv2 = (await movesFor(FEN))!;
+  const pick2 = mv2.wire.free;
+  // The day's moves with something to open: the first of them is free. All open already: no free move that day.
+  check("the next day's free move is a move with something to open, or none", pick2 ? pick2 === mv2.wire.list[0].id && pick2 !== pick : mv2.moves.every((m) => !m.hidden), [pick, pick2]);
+  const rest = [P.h, P.g, P.a].find((id) => id !== pick && id !== pick2)!;
+  if (pick2) {
+    await t.perform(FEN, { type: "unlock", entity: "company", id: pick2, field: "identity", from: "crystal" }, BASE);
+    check("it opens one more, and then no more", (await t.buildView(FEN)).me!.crystal === "used" && (await refused(t.perform(FEN, { type: "unlock", entity: "company", id: rest, field: "identity", from: "crystal" }, BASE))) === types.CRYSTAL_USED_LINE);
+  } else check("a company that is not a move is not free, said why", (await refused(t.perform(FEN, { type: "unlock", entity: "company", id: rest, field: "identity", from: "crystal" }, BASE))) === t.CRYSTAL_NOT_FIRST);
+  check("never more than one a day", (await t.loadState()).ledger.filter((l) => l.memberId === "mem_fen" && l.why === "crystalFull").length === (pick2 ? 2 : 1));
   skew -= DAY;
 
   /* ---------- the keep window ---------- */
