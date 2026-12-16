@@ -1030,15 +1030,15 @@
 .wb-fchips-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .wb-fchip { display: inline-flex; align-items: stretch; border-radius: 22px; background: var(--pine, #24503a); color: #fff; max-width: 100%; }
 .wb-fchip-t {
-  min-height: 44px; padding: 0 6px 0 16px; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--m-fs-15, 15px); font-weight: 700;
+  min-height: 44px; padding: 0 6px 0 16px; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--m-fs-16); font-weight: 700;
   cursor: pointer; text-align: left; border-radius: 22px 0 0 22px; padding-block: 8px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere;
 }
 .wb-fchip-x { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 0 22px 22px 0; }
 .wb-fchip-t:hover, .wb-fchip-x:hover { background: rgba(255, 255, 255, 0.14); }
 .wb-fchip-t:focus-visible, .wb-fchip-x:focus-visible { outline: 3px solid var(--focus, #f2c14e); outline-offset: 2px; }
-.wb-fchips-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--m-fs-15, 15px); color: var(--body-ink, #2b3a35); }
+.wb-fchips-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--m-fs-16); color: var(--body-ink, #2b3a35); }
 .wb-fchips-btn {
   min-height: 44px; padding: 0 16px; border: 2px solid var(--pine, #24503a); border-radius: 10px; background: #fff; color: var(--pine, #24503a);
-  font: inherit; font-size: var(--m-fs-15, 15px); font-weight: 700; cursor: pointer;
+  font: inherit; font-size: var(--m-fs-16); font-weight: 700; cursor: pointer;
 }
 .wb-fchips-unused { color: var(--muted-ink, #55635e); }
