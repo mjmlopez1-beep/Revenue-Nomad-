@@ -419,17 +419,13 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           </>
         ) : me.crystal ? (
           <>
-            <span className="cnu-k">Free company today</span>
+            <span className="cnu-k">Free move today</span>
             <span className="cnu-of">
               <strong>{me.crystal === "used" ? "Used" : "1"}</strong>
-              <span>
-                {me.crystal === "used" ? "today" : `in ${FEATURE_NAME}`}
-              </span>
+              <span>{me.crystal === "used" ? "today" : "left"}</span>
             </span>
             <span className="cnu-s">
-              {me.crystal === "used"
-                ? `Your ${FEATURE_NAME} company of the day is open. Another opens free tomorrow.`
-                : `1 ${FEATURE_NAME} company opens free today.`}{" "}
+              {me.crystal === "used" ? "Today's first move is open. Tomorrow's opens free too." : "Today's first move opens free, with everything on it."}{" "}
               Others cost {COMPANY_PRICE} credits.
             </span>
           </>
@@ -931,7 +927,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
       "minus",
       `You unlock a company: its name and website, with the job posting of each open role there. ${
         me.crystal === "one" || me.crystal === "used"
-          ? `On Free, one ${FEATURE_NAME} company a day opens free, with everything on it. ${OPEN_SHORT}`
+          ? `On Free, today's first move opens free, with everything on it. ${OPEN_SHORT}`
           : me.openAll
             ? planRuleLine(me)
             : me.proOpens
@@ -1058,7 +1054,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
           ? `${endLine(plan)} Your trial is the ${planShow().soon.includes("contracts") && planShow().soon.includes("proposals") ? (closeHidden() ? "Pro plan, everything" : "Ultra plan, everything") : closeHidden() ? "Pro plan, Contracts" : planShow().soon.includes("proposals") ? "Ultra plan, Contracts" : "Ultra plan, proposals"} included. Nothing to do: when it ends you are on Free, and no card is asked.`
           : plan.name === "pro"
             ? `${OPEN_LINE} ${plan.prices.proCredits} credits come with each paid month.`
-            : "Free keeps earning, 1 list with the weekly email, median rates by function, and one Crystal Ball company a day."}
+            : "Free keeps earning, 1 list with the weekly email, median rates by function, and your first move each day, open in full."}
       </p>
       {plan.topup && plan.name !== "pro" && <TopupLine plan={plan} />}
     </section>

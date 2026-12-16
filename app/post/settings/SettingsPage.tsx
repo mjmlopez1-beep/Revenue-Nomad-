@@ -1361,7 +1361,7 @@ function PlanSec() {
         <SideLines
           lines={[
             ...(me.proOpens ? [{ k: "Free opens today", v: `${me.proOpens.of - me.proOpens.left} of ${me.proOpens.of} used` }] : []),
-            { k: "Crystal Ball opens", v: me.crystal === "all" ? "Always free" : me.crystal === "one" ? "1 free today" : me.crystal === "used" ? "Today's is used" : "As any company" },
+            { k: "Crystal Ball opens", v: me.crystal === "all" ? "Always free" : me.crystal === "one" ? "First move free today" : me.crystal === "used" ? "First move opened today" : "As any company" },
             { k: "Earn by adding facts", v: `Up to ${me.earnCap} a day` },
             { k: "Credits and usage", v: "Every credit in and out", go: () => c.openPage("credits") },
           ]}

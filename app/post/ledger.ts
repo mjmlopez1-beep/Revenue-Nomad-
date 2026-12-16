@@ -33,9 +33,9 @@ const PRIVATE_RATE = "Private rate";
 const FREE_COMPANY = "Free company of the day";
 /** The trial (and Pro and Close before they opened everything): a company opened free, named by the plan it opened on (lib/table.ts openedFreeLine). They don't count toward the day's unlocks. */
 const PRO_OPEN = /^Opened free (on|in your) /;
-/** A company opened free from Crystal Ball on Trial or Pro, and Free's one a day (lib/table.ts CRYSTAL_LINE, CRYSTAL_FULL_LINE). */
+/** A company opened free from Crystal Ball on Trial or Pro, and Free's first move of the day (lib/table.ts CRYSTAL_LINE, CRYSTAL_FULL_LINE). */
 const CRYSTAL = `Opened free from ${FEATURE_NAME}`;
-const CRYSTAL_FULL = `Free ${FEATURE_NAME} company of the day`;
+const CRYSTAL_FULL = "Today's first move, opened free";
 const thing = (label: string) => SAY.get(label) ?? `the ${fieldText(label)}`;
 
 /** `note` explains an amount of 0. A line a workflow spent says which: "… · by your workflow When a company …". */

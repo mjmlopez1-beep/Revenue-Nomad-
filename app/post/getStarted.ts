@@ -191,7 +191,7 @@ export function startSteps(
   const holders = me.holdersUnlocked ?? 0;
   const opened = holders + (me.companiesUnlocked ?? 0) > 0 || !!o.seen || !!o.stuck?.has("unlock");
   const free = me.proOpens ? me.proOpens.left > 0 : !!me.freeCompany && (me.unlocksLeft ?? Infinity) >= COMPANY_PRICE;
-  // On Free (billing live) the free one a day is Crystal Ball's: the step says so, and opens Crystal Ball (TradingPost stepOne).
+  // On Free (billing live) Today's first move opens free from Crystal Ball: the step says so, and opens Crystal Ball (TradingPost stepOne).
   // On Trial and Pro companies open free: the step says that first, and opens Crystal Ball too.
   const one: CheckStep = {
     key: "unlock",

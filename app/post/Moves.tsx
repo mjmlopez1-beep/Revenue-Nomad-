@@ -13,7 +13,7 @@
  * on the server (the "move" action), which answers with the next best in place.
  *
  * A locked company opens here exactly as it does from Crystal Ball (Today.tsx LeadAction: by plan,
- * Free's one a day, then the ordinary "Unlock · 2 credits"), and so does a click on its name. People
+ * Free's first move, then the ordinary "Unlock · 2 credits"), and so does a click on its name. People
  * cost what they cost.
  *
  * An open role in the member's function shows itself once its company is open: "Your move" names the

@@ -11,7 +11,7 @@
  *       they see what it brings in, and it never adds anyone to Merlin (Google's Limited Use rules).
  *   Open your first company   the profile is in (Setup.tsx), so Crystal Ball has its companies:
  *       three of them, each opened as Crystal Ball opens it (Me.crystal: free on Trial and Pro, Free's
- *       one a day, else the company's own price, quoted first), or the first view's top three when
+ *       first move today, else the company's own price, quoted first), or the first view's top three when
  *       Crystal Ball is empty. Opened, it says who held the seat (free once the company is open), who
  *       decides (name and title, 1 credit, asked first) and the way in, with Add to pipeline.
  */
@@ -249,7 +249,7 @@ function KnowCard({ k, status: st, open, setOpen, googleReady, googleIn, verifie
 /** How this member opens a company from here, and what it costs (the server checks it again). */
 function openMode(me: NonNullable<View["me"]>, crystal: boolean): { cost: number; from?: "crystal"; label: string } {
   if (crystal && me.crystal === "all") return { cost: 0, from: "crystal", label: "Open free" };
-  if (crystal && me.crystal === "one") return { cost: 0, from: "crystal", label: "Open free · 1 a day" };
+  if (crystal && me.crystal === "one") return { cost: 0, from: "crystal", label: "Open free · your first move" };
   if (me.proOpens && me.proOpens.left > 0) return { cost: 0, label: "Open free" };
   return { cost: COMPANY_PRICE, label: `Open · ${COMPANY_PRICE} credits` };
 }

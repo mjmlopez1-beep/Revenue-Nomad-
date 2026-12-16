@@ -305,11 +305,11 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
             `−${COMPANY_PRICE}`,
             "minus",
             `You unlock a company: its name and website, with the job posting of each open role there. ${
-              // Free (billing live): the free one a day is Crystal Ball's, with everything on it. The trial: up to TRIAL_OPENS_DAILY a day, in full.
+              // Free (billing live): Today's first move opens free, with everything on it. The trial: up to TRIAL_OPENS_DAILY a day, in full.
               me.proOpens
                 ? `In your trial a company opens free with everything on it, up to ${TRIAL_OPENS_DAILY} a day. Credits are only for email and phone numbers, where one is on file.`
                 : me.crystal === "one" || me.crystal === "used"
-                  ? `On Free, one ${FEATURE_NAME} company a day opens free, with everything on it. ${OPEN_SHORT}`
+                  ? `On Free, today's first move opens free, with everything on it. ${OPEN_SHORT}`
                   : `Your first company each day is free.${me.crystal === "all" ? ` Every company in your ${FEATURE_NAME} opens free.` : ""}`
             }`,
           ],
@@ -326,7 +326,7 @@ export function MyCredits({ view, refresh, onUseInClaude, onNotifications }: { v
         <Stat n={<span className={me.credits <= 3 ? "cr-low" : undefined}>{me.credits}</span>} label={me.credits === 1 ? "Credit to spend" : "Credits to spend"} />
         {me.credits <= 3 && !owed && <div className="cr-stat-sub">{capped ? `You can earn again ${atTime(me.earnResetsAt)}.` : "Add a fact you know and you earn one."}</div>}
         {freeCompanyNow(me) && <div className="cr-stat-sub">Plus {freeTodayWords(me)}: {me.proOpens ? "they open for no credits" : "unlock one company for no credits"}.</div>}
-        {me.crystal === "one" && <div className="cr-stat-sub">Plus {CRYSTAL_FREE_TODAY}: open one company there with everything on it.</div>}
+        {me.crystal === "one" && <div className="cr-stat-sub">Plus {CRYSTAL_FREE_TODAY}, with everything on it.</div>}
         {!!me.pending && <div className="cr-stat-sub">+{me.pending} when confirmed: facts on a seat of yours at a company new to Merlin.</div>}
       </div>
       <div className="cr-stat">

@@ -3,7 +3,7 @@
  *
  * POST { op: "send" }   admins: "Send now" on Pilot metrics. Runs the daily radar at once,
  *                       today's run done or not (lib/radar runRadar with force). A signal still
- *                       never goes twice to a member, and a member not on Pro gets one a day.
+ *                       never goes twice to a member, and Free gets the morning's moves and list.
  *                       Answers { message, run }.
  * The day's companies in the app read GET /api/table?radar=1.
  */

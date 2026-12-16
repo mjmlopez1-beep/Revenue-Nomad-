@@ -215,11 +215,11 @@ export function trialPillWords(me: Partial<Pick<Me, "plan" | "openAll" | "proOpe
   return `${me.proOpens.left} ${me.proOpens.left === 1 ? "company" : "companies"} left today · ${me.credits} ${me.credits === 1 ? "credit" : "credits"}`;
 }
 
-/** Free's banner on Home, with the member's own numbers: their credits and the one Crystal Ball company a day. */
+/** Free's banner on Home, with the member's own numbers: their credits and today's free first move. */
 export function freeBannerWords(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens">> & Pick<Me, "credits">, feature: string): string | null {
   if (planKind(me) !== "free") return null;
   const next = me.plan?.hadTrial ? "Upgrade to open everything." : "Start your trial to open everything.";
-  return `You're on Free: ${me.credits} ${me.credits === 1 ? "credit" : "credits"}, 1 ${feature} company free a day. ${next}`;
+  return `You're on Free: ${me.credits} ${me.credits === 1 ? "credit" : "credits"}, and today's first move opens free. ${next}`;
 }
 
 /** One tile on Home's Free card: a big number and two or three words. `tip` says it in full (the tile's title). */
@@ -227,15 +227,15 @@ export type FreeTile = { key: "crystal" | "credits" | "earn"; n: number; label: 
 
 /**
  * Home's Free card (app/post/ui3/HomeMoves.tsx FreeToday), bite-sized (owner, Dec 12, 2026): up to three tiles from the
- * member's own numbers only (the day's free Crystal Ball company, their credits, what they can still earn today), one
+ * member's own numbers only (today's free first move, their credits, what they can still earn today), one
  * line of what credits buy, and one button to the trial (or, after a trial, Pro). Null on every plan but Free: never on
  * the trial, Pro or Close.
  */
 export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" | "crystal">> & Pick<Me, "credits" | "earned24h" | "earnCap">, feature: string): { tiles: FreeTile[]; buys: string; button: string; tip: string } | null {
   if (planKind(me) !== "free") return null;
   const tiles: FreeTile[] = [];
-  if (me.crystal === "one") tiles.push({ key: "crystal", n: 1, label: "free company today", tip: `Your free ${feature} company today is still open, with everything on it.` });
-  else if (me.crystal === "used") tiles.push({ key: "crystal", n: 0, label: "free companies left today", tip: `Your free ${feature} company today is used. Another opens tomorrow.` });
+  if (me.crystal === "one") tiles.push({ key: "crystal", n: 1, label: "free move today", tip: "Today's first move opens free, with everything on it." });
+  else if (me.crystal === "used") tiles.push({ key: "crystal", n: 0, label: "free moves left today", tip: "Today's first move is open. Tomorrow's opens free too." });
   const n = Math.max(0, me.credits);
   tiles.push({ key: "credits", n, label: n === 1 ? "credit" : "credits", tip: `You have ${n} ${n === 1 ? "credit" : "credits"}.` });
   const left = Math.max(0, me.earnCap - me.earned24h);

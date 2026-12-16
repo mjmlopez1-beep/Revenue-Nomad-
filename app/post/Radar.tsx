@@ -12,7 +12,7 @@
  *
  * Each row (desktop) and card (phones) says what happened there and has one button. For a locked
  * company it goes by plan (Me.crystal, CrystalOpen.tsx): Trial and Pro "Open" (free, and the company
- * is theirs), Free "Open free · 1 left today" (one a UTC day, with everything on it), then the
+ * is theirs), Free "Open free · your first move" (Today's first move, with everything on it), then the
  * ordinary "Unlock · 2 credits" with the line under the heading and its Pro link; with billing off,
  * Unlock company · 2 credits (the record's own UnlockCompany, so the zero-credit wall and the daily
  * limit work as everywhere). Open for one the member knows. The server checks each free open is in
@@ -206,7 +206,7 @@ export function RadarPage({
     },
     [openCompany],
   );
-  // The row or card itself: free where the plan opens it free (Trial, Pro, Free's one a day), then the record.
+  // The row or card itself: free where the plan opens it free (Trial, Pro, Free's first move today), then the record.
   const crystalClick = useCrystalClick();
   const openRow = useCallback((r: Row) => void crystalClick(r.i.c.id, !!r.i.c.hidden, () => open(r.i.c.id)), [open, crystalClick]);
   const fnMine = view?.function ?? me.function ?? null;
@@ -295,7 +295,7 @@ export function RadarPage({
             Each company has something new on Merlin: a new open {fn} role, a {fn} seat that just ended or a {fn} leader who left, a fractional hire in another function, or a first
             sales team. Most likely comes first, each with why now
             {view.beforeFromMember && before.length ? `, and the functions you said come before yours (${before.join(", ")}) count for more` : ""}.{" "}
-            {me.crystal === "all" ? "Open any of them right here, free." : me.crystal ? "Open one a day right here, free, with everything on it." : "Unlock any of them right here."}
+            {me.crystal === "all" ? "Open any of them right here, free." : me.crystal ? "Your first move today opens right here, free, with everything on it." : "Unlock any of them right here."}
           </p>
           <p className="rd-legend">
             <LikelihoodChip band="High" /> <LikelihoodChip band="Medium" /> come by email. <LikelihoodChip band="Low" /> is only here.

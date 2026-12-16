@@ -54,7 +54,7 @@ export const CREDIT_RULES = {
 /** P1 to P12. P11 takes the company's name and the balance after; P7 the starting credits. */
 export const PRICE_SAY = {
   /** P1 Free company. */
-  freeCompany: `${CREDIT_RULES.freeCompany} One Crystal Ball company a day opens free.`,
+  freeCompany: `${CREDIT_RULES.freeCompany} Today's first move opens free.`,
   /** P2 Fact. */
   fact: `A locked fact at an open company costs ${FACT_SAY}.`,
   /** P3 Contact. */
