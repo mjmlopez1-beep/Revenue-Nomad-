@@ -3,8 +3,8 @@
 /**
  * Starter emails, in Pilot metrics (lib/starter, app/api/admin/starter): start a pilot or a full run
  * with a credit cap, and read how it goes. Counts only: companies tried, people sent, emails found,
- * hit rate and credits spent, for decision makers, fractionals at their firm's domain and fractionals
- * by profile link. Never a name, an email, a domain or a link.
+ * hit rate and credits spent, for decision makers, fractionals at their firm's domain, fractionals
+ * by profile link and fractionals search first (with profiles, firms and firm websites found). Never a name, an email, a domain or a link.
  * The run goes on on the server; while it runs the card reads the counts again every few seconds.
  * Import a results file from a run done outside the app: every row goes through the same rules on
  * the server (lib/starter/import.ts), and the card shows counts only.
@@ -44,6 +44,7 @@ export function StarterEmails() {
   const [companies, setCompanies] = useState("1000");
   const [fractionals, setFractionals] = useState("1000");
   const [profiles, setProfiles] = useState("1000");
+  const [searches, setSearches] = useState("1000");
   const [target, setTarget] = useState(String(FRACTIONAL_TARGET));
   const [frCap, setFrCap] = useState("5000");
   const [busy, setBusy] = useState(false);
@@ -106,14 +107,14 @@ export function StarterEmails() {
       )}
       <div className="tp-tm-form">
         <button type="button" className="btn btn-sm btn-pine" disabled={busy || !!off || live} aria-busy={busy} onClick={() => void start({ mode: "pilot" })} data-starter-pilot>
-          Start pilot ({n0(PILOT.companies)} companies, {n0(PILOT.fractionals + PILOT.profiles)} fractionals, {n0(PILOT.maxCredits)} credits at most)
+          Start pilot ({n0(PILOT.companies)} companies, {n0(PILOT.fractionals + PILOT.profiles + PILOT.searches)} fractionals, {n0(PILOT.maxCredits)} credits at most)
         </button>
       </div>
       <form
         className="tp-tm-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void start({ mode: "full", maxCredits: Number(cap), companies: Number(companies), fractionals: Number(fractionals), profiles: Number(profiles) });
+          void start({ mode: "full", maxCredits: Number(cap), companies: Number(companies), fractionals: Number(fractionals), profiles: Number(profiles), searches: Number(searches) });
         }}
       >
         <label className="tp-tm-field">
@@ -131,6 +132,10 @@ export function StarterEmails() {
         <label className="tp-tm-field">
           <span className="tp-small">Fractionals by profile link</span>
           <input className="input" inputMode="numeric" value={profiles} onChange={(e) => setProfiles(e.target.value.replace(/\D/g, ""))} data-starter-profiles />
+        </label>
+        <label className="tp-tm-field">
+          <span className="tp-small">Fractionals by search</span>
+          <input className="input" inputMode="numeric" value={searches} onChange={(e) => setSearches(e.target.value.replace(/\D/g, ""))} data-starter-searches />
         </label>
         <button type="submit" className="btn btn-sm" disabled={busy || !!off || live || !Number(cap)}>
           Start full run

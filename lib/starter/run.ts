@@ -6,8 +6,12 @@
  *    key set; off, nothing runs and nothing is sent.
  *  - Decision makers first, company by company in the order store.ts gives, then fractionals at
  *    their own firm's domain, then fractionals with no firm website by their public profile link.
+ *  - Then fractionals with neither, search first (group fs): a web search, the profile lookup, the
+ *    firm's website (from the results, else one more search), the name and firm domain finder. One
+ *    ledger entry per person, whatever the steps spent; each step checks the cap at its own price.
  *  - Fractionals only (mode "fractionals"): no decision makers; the profile-link path first (the
- *    cheapest), then the firm-site path, until `target` fractional emails are found or the cap is hit.
+ *    cheapest), then the firm-site path, then search first, until `target` fractional emails are
+ *    found or the cap is hit.
  *  - Before every call the cap is checked at that call's listed price (LOOKUP_PRICE by name and
  *    domain, PROFILE_PRICE by profile link), so the run never spends past it. What each call spent
  *    is recorded.
@@ -19,9 +23,12 @@
  *  - Logs carry counts only: never a name, an email or a domain.
  */
 import { loadState } from "../table";
-import { findEmailByProfile, findWorkEmail, type LookupOutcome } from "./provider";
-import { claimRun, dmTargets, fpTargets, frTargets, newRun, saveOutcomes, type StartParams, type Outcome, type Target } from "./store";
-import { acceptEmail, acceptProfileEmail, emptyCounts, emptyStarter, priceOf, runWords, starterEnabled, starterKeySet, starterProgress, type StarterRun, type StarterStop } from "./types";
+import { findEmailByProfile, findWorkEmail, webSearch, type LookupOutcome, type SearchOutcome } from "./provider";
+import { claimRun, dmTargets, fpTargets, frTargets, fsTargets, newRun, saveOutcomes, type StartParams, type Outcome, type Target } from "./store";
+import {
+  LOOKUP_PRICE, PROFILE_PRICE, SEARCH_PRICE, acceptEmail, acceptProfileEmail, acceptProfileHit, emptyCounts, emptyStarter, firmDomainFrom, firmFromResults, firmQuery, pickProfile,
+  priceOf, runWords, searchQuery, starterEnabled, starterKeySet, starterProgress, type StarterRun, type StarterStop,
+} from "./types";
 
 const SAVE_EVERY = 10;
 const SAVE_EVERY_MS = 15_000;
@@ -35,6 +42,7 @@ export interface RunOpts {
   /** Tests pass a fake provider. */
   fetch?: typeof fetch;
   url?: string;
+  searchUrl?: string;
   /** A pause between calls (ms). */
   delayMs?: number;
   rateWaits?: number[];
@@ -52,7 +60,8 @@ export function cantStart(env: Record<string, string | undefined> = process.env)
   return null;
 }
 
-const spent = (r: StarterRun) => r.by.dm.credits + r.by.fr.credits + (r.by.fp?.credits ?? 0);
+const spent = (r: StarterRun) => r.by.dm.credits + r.by.fr.credits + (r.by.fp?.credits ?? 0) + (r.by.fs?.credits ?? 0);
+const foundFractionals = (r: StarterRun) => r.by.fr.found + (r.by.fp?.found ?? 0) + (r.by.fs?.found ?? 0);
 
 /** Go through one run to its end (or its cap), from wherever its record says it got to. */
 async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
@@ -61,6 +70,11 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
   run.profilesDone ??= [];
   const profilesDone = run.profilesDone;
   const profileLimit = (run.profileLimit ??= 0);
+  // And before the search path.
+  run.by.fs ??= emptyCounts();
+  run.searchesDone ??= [];
+  const searchesDone = run.searchesDone;
+  const searchLimit = (run.searchLimit ??= 0);
   const env = o.env ?? process.env;
   const now = o.now ?? (() => new Date().toISOString());
   const log = o.log ?? ((l: string) => console.log(l));
@@ -115,9 +129,125 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
       }
     }
     await save();
-    if (run.target !== undefined && run.by.fr.found + run.by.fp.found >= run.target) return stop("target"), false;
+    if (run.target !== undefined && foundFractionals(run) >= run.target) return stop("target"), false;
     if (o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
     return true;
+  };
+
+  /** Whether the person in hand got as far as the search (askBySearch). */
+  let searched = false;
+  /** One call, asked again after the provider says "too many". */
+  const retry = async <R extends { s: string; code?: string }>(call: () => Promise<R>): Promise<R> => {
+    let out = await call();
+    for (let i = 0; i < waits.length && out.s === "error" && out.code === "rate"; i++) {
+      await new Promise((r) => setTimeout(r, waits[i]));
+      out = await call();
+    }
+    return out;
+  };
+
+  /**
+   * Search first, for one fractional (group fs): the search, the profile lookup, the firm's website,
+   * the finder at the firm's domain. One ledger entry for the person with everything the steps spent.
+   * False when the run must stop.
+   */
+  const askBySearch = async (t: Target): Promise<boolean> => {
+    if (!starterEnabled(env) || !apiKey) return stop(starterEnabled(env) ? "key" : "off"), false;
+    const c = run.by.fs;
+    for (const k of ["profiles", "firms", "domains", "profileOwn", "profileClient", "firmHits"] as const) c[k] ??= 0;
+    const lo = (step: string) => ({ apiKey, fetch: o.fetch, url: o.url, searchUrl: o.searchUrl, requestId: `starter-${t.key}-${step}` });
+    let credits = 0;
+    let link: string | undefined;
+    let rejected = false;
+    const paid = (x: { credits: number }) => {
+      credits += x.credits;
+      c.credits += x.credits;
+    };
+    /** The person's entry, then the run's checks. */
+    const done = async (out: Omit<Outcome, "t" | "credits">, going = true): Promise<boolean> => {
+      pending.push({ t, credits, ...(link ? { link } : {}), ...out });
+      if (out.s === "hit") c.found++;
+      else if (out.s === "rejected") c.rejected++;
+      else if (out.s === "error") c.errors++;
+      await save();
+      if (!going) return false;
+      if (run.target !== undefined && foundFractionals(run) >= run.target) return stop("target"), false;
+      if (o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
+      return true;
+    };
+    /** A step that failed: the person is recorded as failed; the key or the terms stop the run, as do errors in a row. */
+    const failed = async (code: string) => {
+      if (code === "key" || code === "terms") return stop(code), done({ s: "error" }, false);
+      if (++errorsInARow >= MAX_ERRORS_IN_A_ROW) return stop("error"), done({ s: "error" }, false);
+      return done({ s: "error" });
+    };
+    const fits = (price: number) => spent(run) + price <= run.maxCredits;
+    /** The cap reached between steps: the person is recorded with what was spent, and the run stops. */
+    const capped = () => (stop("cap"), done({ s: rejected ? "rejected" : "miss" }, false));
+
+    // 1. The search.
+    if (!fits(SEARCH_PRICE)) return stop("cap"), false;
+    searched = true;
+    const sr: SearchOutcome = await retry(() => webSearch(searchQuery(t.name), lo("s")));
+    c.sent++;
+    paid(sr);
+    if (sr.s === "error") return failed(sr.code);
+    errorsInARow = 0;
+    const clients = t.clients ?? [];
+    const prof = pickProfile(sr.results, t.name);
+    const found = firmFromResults(sr.results, t.name, prof, t.clientNames ?? [], clients);
+    if (prof) {
+      c.profiles!++;
+      link = prof.link;
+    }
+    if (found.firm) c.firms!++;
+
+    // 2. The profile lookup.
+    if (prof) {
+      if (!fits(PROFILE_PRICE)) return capped();
+      const pr: LookupOutcome = await retry(() => findEmailByProfile(prof.link, lo("p")));
+      paid(pr);
+      if (pr.s === "error") return failed(pr.code);
+      if (pr.s === "hit") {
+        const ok = acceptProfileHit(pr.email, pr.verified, clients, { company: pr.company, jobTitle: pr.jobTitle, firm: found.firm });
+        if (ok.ok) {
+          c.profileOwn!++;
+          return done({ s: "hit", email: ok.email });
+        }
+        rejected = true;
+        if (ok.why === "a client's domain" || ok.why === "not their own firm") c.profileClient!++;
+      }
+    }
+
+    // 3. The firm's website: from the results, else one search for the firm's name.
+    let domain = found.domain;
+    if (!domain && found.firm) {
+      if (!fits(SEARCH_PRICE)) return capped();
+      const firm = found.firm;
+      const fr: SearchOutcome = await retry(() => webSearch(firmQuery(firm), lo("f")));
+      paid(fr);
+      if (fr.s === "error") return failed(fr.code);
+      domain = firmDomainFrom(fr.results[0]?.url, firm, clients);
+    }
+    if (!domain) return done({ s: rejected ? "rejected" : "miss" });
+    c.domains!++;
+
+    // 4. The finder at the firm's domain.
+    if (!fits(LOOKUP_PRICE)) return capped();
+    const firmDomain = domain;
+    const fw: LookupOutcome = await retry(() => findWorkEmail(t.name, firmDomain, lo("d")));
+    paid(fw);
+    if (fw.s === "error") return failed(fw.code);
+    if (fw.s === "hit") {
+      const ok = acceptEmail(fw.email, firmDomain, fw.verified, { freeMail: true });
+      const atClient = ok.ok && !acceptProfileEmail(ok.email, clients, true).ok;
+      if (ok.ok && !atClient) {
+        c.firmHits!++;
+        return done({ s: "hit", email: ok.email });
+      }
+      rejected = true;
+    }
+    return done({ s: rejected ? "rejected" : "miss" });
   };
 
   try {
@@ -170,13 +300,31 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
         await save(true);
       }
     };
-    // Then fractionals: at their firm's domain, then by profile link. Fractionals only: by profile link first (the cheapest).
+    const bySearch = async () => {
+      while (!run.endedAt && searchesDone.length < searchLimit) {
+        const batch = await fsTargets({ skip: searchesDone, limit: Math.min(25, searchLimit - searchesDone.length) });
+        if (!batch.length) break;
+        for (const t of batch) {
+          searched = false;
+          const going = await askBySearch(t);
+          // Stopped before this person's search (the cap, the switch): not considered.
+          if (!going && !searched) break;
+          run.by.fs.companies++;
+          searchesDone.push(t.key);
+          if (!going || searchesDone.length >= searchLimit) break;
+        }
+        await save(true);
+      }
+    };
+    // Then fractionals: at their firm's domain, then by profile link, then search first. Fractionals only: by profile link first (the cheapest).
     if (run.mode === "fractionals") {
       await byProfile();
       await byFirmSite();
+      await bySearch();
     } else {
       await byFirmSite();
       await byProfile();
+      await bySearch();
     }
     if (!run.endedAt) stop("done");
     await save(true);

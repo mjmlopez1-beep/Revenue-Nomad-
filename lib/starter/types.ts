@@ -20,6 +20,13 @@
  *  - Fractionals (fr and fp, owner, Dec 15, 2026): every found address goes on the platform, a
  *    verified personal address (free mail) too; never a role mailbox, never unverified, never a
  *    client company's domain (fp), never another business domain than their firm's (fr).
+ *  - Fractionals with neither, search first (group "fs", owner, Dec 16, 2026): one web search for
+ *    the name, "fractional" and the seat's function; a public profile only when it is the only one
+ *    whose title starts with their full name (nobody is guessed). Then the profile lookup; if that
+ *    misses, the firm the profile names, its website by one more search (only a domain that matches
+ *    the firm's name, never a client's, a social site or a directory), and the name and firm domain
+ *    finder. Kept: verified, at the firm's domain or personal (acceptEmail with freeMail), never a
+ *    client's domain, never a role mailbox. Search credits count whether they find anything or not.
  *  - Nobody with an email on file, nobody tried before (the ledger, State.starterJob.people, keyed
  *    by a one-way hash of the name and domain, or of the name and profile link).
  *  - A credit cap per run, checked before each call at that call's listed price (LOOKUP_PRICE for a
@@ -45,10 +52,13 @@ export const EMAIL_SOURCES = "fellow fractionals and Merlin's starter set";
 export const starterPersonId = (seatId: string) => `p_starter_${seatId}`;
 export const isStarterPersonId = (id: string) => id.startsWith("p_starter_");
 
-/** dm: decision makers. fr: fractionals at their own firm's domain. fp: fractionals with no firm website, by their public profile link. */
-export type StarterGroup = "dm" | "fr" | "fp";
-export const STARTER_GROUPS: readonly StarterGroup[] = ["dm", "fr", "fp"];
-export const GROUP_WORDS: Record<StarterGroup, string> = { dm: "Decision makers", fr: "Fractionals", fp: "Fractionals by profile link" };
+/**
+ * dm: decision makers. fr: fractionals at their own firm's domain. fp: fractionals with no firm
+ * website, by their public profile link. fs: fractionals with neither, search first.
+ */
+export type StarterGroup = "dm" | "fr" | "fp" | "fs";
+export const STARTER_GROUPS: readonly StarterGroup[] = ["dm", "fr", "fp", "fs"];
+export const GROUP_WORDS: Record<StarterGroup, string> = { dm: "Decision makers", fr: "Fractionals", fp: "Fractionals by profile link", fs: "Fractionals by search" };
 
 /** One person's try, in the private ledger (State.starterJob.people, by one-way key). */
 export interface StarterAttempt {
@@ -70,6 +80,14 @@ export interface StarterCounts {
   rejected: number;
   errors: number;
   credits: number;
+  /** fs only: public profiles found by search, firms named, firm websites found. */
+  profiles?: number;
+  firms?: number;
+  domains?: number;
+  /** fs only: profile lookups kept (their own firm), profile lookups not kept (an employer or a client), emails found at the firm's domain. */
+  profileOwn?: number;
+  profileClient?: number;
+  firmHits?: number;
 }
 export const emptyCounts = (): StarterCounts => ({ companies: 0, sent: 0, found: 0, rejected: 0, errors: 0, credits: 0 });
 
@@ -98,6 +116,10 @@ export interface StarterRun {
   fractionalsDone: string[];
   /** Fractionals by profile link (one-way keys) considered in this run. */
   profilesDone?: string[];
+  /** Fractionals to try by search (fs). Absent on a run recorded before that path: none. */
+  searchLimit?: number;
+  /** Fractionals by search (one-way keys) considered in this run. */
+  searchesDone?: string[];
   /** Fractionals only: stop once this many fractional emails are found in the run. */
   target?: number;
 }
@@ -107,23 +129,27 @@ export interface StarterState {
   people: Record<string, StarterAttempt>;
   /** Seats whose starter email came by profile link (group fp), for the admin's counts. Seat ids only, never a name. */
   profileSeats?: string[];
+  /** Seats whose starter email came by search (group fs), for the admin's counts. Seat ids only. */
+  searchSeats?: string[];
   current: StarterRun | null;
   last: StarterRun | null;
 }
 export const emptyStarter = (): StarterState => ({ people: {}, current: null, last: null });
 
-/** The pilot: 100 companies, 100 fractionals (75 at their firm's domain, 25 by profile link), 3,000 credits at most. */
-export const PILOT = { companies: 100, fractionals: 75, profiles: 25, maxCredits: 3000 } as const;
+/** The pilot: 100 companies, 125 fractionals (75 at their firm's domain, 25 by profile link, 25 by search), 3,000 credits at most. */
+export const PILOT = { companies: 100, fractionals: 75, profiles: 25, searches: 25, maxCredits: 3000 } as const;
 /** The most one full run may take. */
-export const FULL_MAX = { companies: 20_000, fractionals: 20_000, profiles: 20_000, maxCredits: 500_000 } as const;
+export const FULL_MAX = { companies: 20_000, fractionals: 20_000, profiles: 20_000, searches: 20_000, maxCredits: 500_000 } as const;
 /** Decision makers per company: the CEO or founder and the head of each function it hires fractionals for. */
 export const PER_COMPANY = 3;
 /** The highest price of one email lookup (the provider's listed price per hit; a miss is free). The cap is checked against it. */
 export const LOOKUP_PRICE = 9;
 /** The listed price of one email lookup by profile link (a hit; a miss is free). The cap is checked against it for that path. */
 export const PROFILE_PRICE = 2;
-/** The listed price of one lookup for a group. */
-export const priceOf = (g: StarterGroup) => (g === "fp" ? PROFILE_PRICE : LOOKUP_PRICE);
+/** The listed price of one web search (5 results). Spent whether it finds anything or not. */
+export const SEARCH_PRICE = 2;
+/** The listed price of a group's first call (fs: the search; its later steps are checked at their own prices). */
+export const priceOf = (g: StarterGroup) => (g === "fp" ? PROFILE_PRICE : g === "fs" ? SEARCH_PRICE : LOOKUP_PRICE);
 
 /**
  * A public profile link as one form, "https://www.linkedin.com/in/<slug>", whatever form it was
@@ -200,7 +226,7 @@ const ROLE_LOCAL = new Set([
 export const isRoleMailbox = (local: string) => ROLE_LOCAL.has(local.toLowerCase()) || ROLE_LOCAL.has(local.toLowerCase().replace(/[._-]?\d+$/, ""));
 
 /** Why a found address is not kept, or null when it is. */
-export type RejectWhy = "not verified" | "not an address" | "another domain" | "free mail" | "role mailbox" | "a client's domain";
+export type RejectWhy = "not verified" | "not an address" | "another domain" | "free mail" | "role mailbox" | "a client's domain" | "not their own firm";
 
 /**
  * Keep an address only when the provider says it is verified, it is on the domain asked for (or a
@@ -250,6 +276,245 @@ export function acceptProfileEmail(email: unknown, clients: Iterable<string>, ve
   return { ok: true, email: b.email };
 }
 
+/* ---------- search first (fs): reading the results ---------- */
+
+/** One web search result. */
+export interface SearchResult {
+  url: string;
+  title: string;
+  description: string;
+}
+
+/** Lowercase, accents off, one space between words: how names are compared. */
+export const plainWords = (x: unknown) =>
+  String(x ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9&]+/g, " ")
+    .trim();
+/** Letters and digits only, lowercase, accents off. */
+const compact = (x: unknown) => plainWords(x).replace(/[^a-z0-9]/g, "");
+
+/**
+ * The person's public profile among search results: a linkedin.com/in/ link whose title starts with
+ * their full name (any case, any accents), and only when it is the only such profile. Two different
+ * profiles might be two people: none is picked, nobody is guessed.
+ */
+export function pickProfile(results: SearchResult[], fullName: string): { link: string; title: string; description: string } | null {
+  const want = plainWords(fullName);
+  if (!want || want.split(" ").length < 2) return null;
+  const found = new Map<string, SearchResult>();
+  for (const r of results) {
+    const link = profileLink(r.url);
+    if (!link) continue;
+    const t = plainWords(r.title);
+    if (t !== want && !t.startsWith(`${want} `)) continue;
+    const k = link.toLowerCase();
+    if (!found.has(k)) found.set(k, r);
+  }
+  if (found.size !== 1) return null;
+  const [[, r]] = [...found];
+  return { link: profileLink(r.url)!, title: r.title, description: r.description };
+}
+
+/** Words that name no firm. */
+const NOT_A_FIRM = /^(various|various companies|self[- ]?employed|freelance|freelancer|independent|independent consultant|consultant|consulting|stealth|stealth mode|stealth startup|confidential|n\/?a|none|linkedin|multiple|multiple clients|clients|my own firm|retired)$/i;
+const ROLE = String.raw`(?:co-?founder|founder|owner|principal|ceo|chief executive officer|managing partner|managing director|(?<!vice\s)president)`;
+const SEP = String.raw`\s*(?:,|\bof\b|\bat\b|@|\||-|\u2013|\u2014)\s*`;
+const FIRM_PATTERNS = [
+  new RegExp(String.raw`\b${ROLE}(?:\s*(?:,|&|\band\b|/)\s*${ROLE})*${SEP}(.+)`, "i"),
+  new RegExp(String.raw`\bfractional\s+[A-Za-z]+(?:\s+(?:of\s+)?[A-Za-z]+)?\s*(?:\bat\b|@|\||,)\s*(.+)`, "i"),
+  new RegExp(String.raw`(?:^|\s)@\s*(.+)`, "i"),
+];
+
+/** The firm's name as written: cut at the next separator, short, no trailing site words. */
+function cleanFirm(raw: string): string {
+  const cut = raw.split(/\s[-\u2013\u2014|·]\s|[|·,(;:]|\.\.\.|…|\.\s|\bLinkedIn\b/)[0] ?? "";
+  const words = cut.replace(/[.\s]+$/, "").trim().split(/\s+/).filter(Boolean);
+  return words.length && words.length <= 6 ? words.join(" ").slice(0, 60) : "";
+}
+
+/**
+ * The person's own firm from a profile result's title and description: "Founder, X", "Founder of X",
+ * "Owner, X", "Principal at X", "CEO, X", "Fractional CMO at X", "Fractional CRO | X", "@ X". Never
+ * "Various", "Self-employed", "Freelance", "Independent", and never a client company's name on file
+ * (`clients`): a fractional at a client says that client's name. The person's own name is no firm either.
+ */
+export function firmFromProfile(title: string, description: string, fullName: string, clients: Iterable<string>): string | null {
+  const banned = new Set([...clients].map(compact).filter(Boolean));
+  const own = compact(fullName);
+  // The title opens with the name: what follows is the headline.
+  const want = plainWords(fullName);
+  const t = String(title ?? "");
+  const head = plainWords(t).startsWith(want) ? t.replace(/^[^-\u2013\u2014|]*[-\u2013\u2014|]\s*/, "") : t;
+  for (const text of [head, String(description ?? "")])
+    for (const re of FIRM_PATTERNS) {
+      const m = re.exec(text);
+      if (!m) continue;
+      const firm = cleanFirm(m[1]);
+      const c = compact(firm);
+      if (!firm || !c || c.length < 2 || NOT_A_FIRM.test(plainWords(firm)) || banned.has(c) || c === own) continue;
+      return firm;
+    }
+  return null;
+}
+
+/** Sites that are never a firm's own: social, directories, link-in-bio pages, job boards, site builders, free mail. */
+const NOT_A_FIRM_SITE = new Set([
+  "linkedin.com", "facebook.com", "instagram.com", "twitter.com", "x.com", "youtube.com", "tiktok.com", "threads.net", "pinterest.com", "reddit.com", "quora.com",
+  "crunchbase.com", "zoominfo.com", "apollo.io", "rocketreach.co", "pitchbook.com", "bloomberg.com", "dnb.com", "opencorporates.com", "manta.com", "bizapedia.com",
+  "signalhire.com", "contactout.com", "lusha.com", "clutch.co", "g2.com", "glassdoor.com", "indeed.com", "ziprecruiter.com", "wellfound.com", "angel.co", "upwork.com",
+  "fiverr.com", "toptal.com", "yelp.com", "bbb.org", "wikipedia.org", "medium.com", "substack.com", "github.com", "google.com", "linktr.ee", "beacons.ai", "bio.link",
+  "about.me", "carrd.co", "wixsite.com", "squarespace.com", "godaddysites.com", "webflow.io", "notion.site", "calendly.com", "eventbrite.com", "meetup.com",
+  "forbes.com", "inc.com", "entrepreneur.com", "techcrunch.com", "businessinsider.com", "prnewswire.com", "businesswire.com", "globenewswire.com", "fastcompany.com",
+  "podbean.com", "spotify.com", "apple.com", "buzzsprout.com", "anchor.fm", "slideshare.net", "issuu.com", "scribd.com", "yahoo.com", "msn.com",
+]);
+const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "gov", "edu"]);
+/** The name part of a domain: "mktvelocity" for www.mktvelocity.com or mktvelocity.co.uk. */
+function domainLabel(host: string): { root: string; label: string } {
+  const parts = host.split(".");
+  const n = parts.length >= 3 && SECOND_LEVEL.has(parts[parts.length - 2]) && parts[parts.length - 1].length === 2 ? 3 : 2;
+  const root = parts.slice(-n).join(".");
+  return { root, label: parts[parts.length - n] ?? "" };
+}
+const LEGAL_SUFFIX = /\b(llc|l l c|inc|incorporated|ltd|limited|co|company|corp|corporation|pllc|lp|llp)\b/g;
+const GENERIC_WORDS = /\b(the|and|group|partners|consulting|consultants|advisors|advisory|solutions|strategies|strategy)\b/g;
+
+/**
+ * The firm's own website domain from the top result of a search for its name: only when the domain's
+ * name is the firm's name (letters and digits, with or without "LLC", "Group", "Consulting" and the
+ * like), never a client company's domain, a social site, a directory or free mail. Null otherwise.
+ */
+export function firmDomainFrom(topUrl: string | null | undefined, firm: string, clients: Iterable<string>): string | null {
+  let host = "";
+  try {
+    host = new URL(String(topUrl ?? "")).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+  if (!host || !host.includes(".")) return null;
+  const { root, label } = domainLabel(host);
+  if (NOT_A_FIRM_SITE.has(root) || isFreeMail(root)) return null;
+  for (const raw of clients) {
+    const c = String(raw ?? "").toLowerCase().replace(/^www\./, "");
+    if (c && (root === c || root.endsWith(`.${c}`) || c.endsWith(`.${root}`))) return null;
+  }
+  const name = compact(label);
+  const full = compact(firm);
+  const legal = plainWords(firm).replace(/&/g, " and ").replace(LEGAL_SUFFIX, " ").replace(/[^a-z0-9]/g, "");
+  const short = plainWords(firm).replace(/&/g, " and ").replace(LEGAL_SUFFIX, " ").replace(GENERIC_WORDS, " ").replace(/[^a-z0-9]/g, "");
+  // Without its generic words the name must still be distinctive: 5 letters or more.
+  if (!name || !(name === full || name === legal || (short.length >= 5 && name === short))) return null;
+  return root;
+}
+
+/** The search for a person: their full name in quotes and "fractional" (no function words: they cut good results, owner's test, Dec 16, 2026). */
+export const searchQuery = (fullName: string) => `"${fullName.replace(/"/g, "").trim()}" fractional`;
+/** The search for a firm's website: its name in quotes. */
+export const firmQuery = (firm: string) => `"${firm.replace(/"/g, "").trim()}"`;
+
+/** A result's own site, when it can be a firm's: not social, not a directory, not free mail, not a client's. */
+function ownSiteOf(url: string, clients: string[]): string | null {
+  let host = "";
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+  if (!host.includes(".")) return null;
+  const { root } = domainLabel(host);
+  if (NOT_A_FIRM_SITE.has(root) || isFreeMail(root)) return null;
+  for (const raw of clients) {
+    const c = String(raw ?? "").toLowerCase().replace(/^www\./, "");
+    if (c && (root === c || root.endsWith(`.${c}`) || c.endsWith(`.${root}`))) return null;
+  }
+  return root;
+}
+
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A title next to a name: one of these words in it. */
+const TITLE_WORD = /\b(founder|co-?founder|owner|principal|ceo|president|partner|fractional|consultant|advisor|director|head|vp|cmo|cro|cfo|coo|cto|chief|lead|officer)\b/i;
+const RUNS = String.raw`(?:co-?founder|founder|owner|principal|ceo|managing partner|managing director|president)`;
+
+/**
+ * The person's firm and, when a result shows it, the firm's website, from one search's results:
+ *  - the firm on their profile's headline first (firmFromProfile), when one profile was picked;
+ *  - else "<Full Name>, founder of <Firm>", or "<Title> at <Firm>" / "<Title>, <Firm>" right after
+ *    their name in any result;
+ *  - a result that says "Founded by <Full Name>" on a site named in its own title: that site is the
+ *    firm's website (no second search needed);
+ *  - else a result whose own site looks like the firm's name (firmDomainFrom).
+ * Never "Various", "Self-employed" and the like, never a client's name, never a client's, social or
+ * directory site.
+ */
+export function firmFromResults(
+  results: SearchResult[],
+  fullName: string,
+  profile: { title: string; description: string } | null,
+  clientNames: string[],
+  clients: string[],
+): { firm: string | null; domain: string | null } {
+  const banned = new Set(clientNames.map(compact).filter(Boolean));
+  const own = compact(fullName);
+  const okFirm = (raw: string | undefined) => {
+    const firm = cleanFirm(raw ?? "");
+    const c = compact(firm);
+    return firm && c.length >= 2 && !NOT_A_FIRM.test(plainWords(firm)) && !banned.has(c) && c !== own ? firm : null;
+  };
+  let firm = profile ? firmFromProfile(profile.title, profile.description, fullName, clientNames) : null;
+  let domain: string | null = null;
+  const nm = esc(fullName.trim()).replace(/\s+/g, "\\s+");
+  const founded = new RegExp(String.raw`\b(?:founded|run|led|owned)\s+by\s+${nm}\b`, "i");
+  const founderOf = new RegExp(String.raw`${nm}\s*,?\s*(?:the\s+|a\s+)?${RUNS}\s+(?:of|at)\s+(.+)`, "i");
+  const titleAt = new RegExp(String.raw`${nm}\s*(?:,|-|–|\||is)\s*(?:a\s+|an\s+|the\s+)?([A-Za-z][A-Za-z &/]{1,50}?)\s+(?:at|@)\s+(.+)`, "i");
+  const titleComma = new RegExp(String.raw`${nm}\s*(?:,|-|–|\|)\s*([A-Za-z][A-Za-z &/]{1,50}?)\s*,\s*(.+)`, "i");
+  for (const r of results) {
+    if (profileLink(r.url)) continue;
+    const text = `${r.title} ${r.description}`;
+    if (!firm) {
+      const m = founderOf.exec(text);
+      if (m) firm = okFirm(m[1]);
+    }
+    if (!firm) {
+      const m = titleAt.exec(r.description) ?? titleComma.exec(r.description);
+      if (m && TITLE_WORD.test(m[1])) firm = okFirm(m[2]);
+    }
+    // "Founded by <Full Name>" on a page whose own site is the page's subject (its name in the page's title): their firm's website.
+    if (!domain && founded.test(text)) {
+      const site = ownSiteOf(r.url, clients);
+      const label = site ? compact(domainLabel(site).label) : "";
+      if (site && label.length >= 4 && compact(r.title).includes(label)) domain = site;
+    }
+  }
+  if (!domain && firm) for (const r of results) if (!profileLink(r.url) && (domain = firmDomainFrom(r.url, firm, clients))) break;
+  return { firm, domain };
+}
+
+/**
+ * A profile lookup's address (group fs, owner's test, Dec 16, 2026): the lookup returns the address
+ * at whatever company the profile lists as current, an employer or a client as often as their own
+ * firm. Kept only when it is verified, no role mailbox, not at any client company's domain on file
+ * for them, and either the provider's company is the firm the search found, or the provider's job
+ * title says founder, owner, principal, managing partner, partner or fractional. A personal address
+ * (free mail) is theirs. Otherwise "not their own firm": the firm-domain step goes on.
+ */
+export function acceptProfileHit(
+  email: unknown,
+  verified: boolean,
+  clients: string[],
+  o: { company?: string | null; jobTitle?: string | null; firm?: string | null },
+): { ok: true; email: string } | { ok: false; why: RejectWhy } {
+  const b = acceptProfileEmail(email, clients, verified);
+  if (!b.ok) return b;
+  if (isFreeMail(b.email.split("@")[1] ?? "")) return b;
+  const co = compact(o.company);
+  const firm = compact(o.firm);
+  if (co && firm && co === firm) return b;
+  if (/\b(founder|co-?founder|owner|principal|managing partner|partner)\b|fractional/i.test(String(o.jobTitle ?? ""))) return b;
+  return { ok: false, why: "not their own firm" };
+}
+
 /* ---------- the admin's status line: counts only ---------- */
 
 const n0 = (n: number) => n.toLocaleString("en-US");
@@ -257,18 +522,22 @@ const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : "0%
 /** One group's counts in one line. Counts only. */
 export function groupWords(g: StarterGroup, c: StarterCounts): string {
   const first = g === "dm" ? `${n0(c.companies)} companies tried` : `${n0(c.companies)} fractionals checked`;
-  return `${GROUP_WORDS[g]}: ${first}, ${n0(c.sent)} people sent, ${n0(c.found)} emails found, ${pct(c.found, c.sent)} hit rate, ${n0(c.credits)} credits spent`;
+  const extra =
+    g === "fs"
+      ? `, ${n0(c.profiles ?? 0)} profiles found, ${n0(c.firms ?? 0)} firms found, ${n0(c.domains ?? 0)} firm websites found, ${n0(c.profileOwn ?? 0)} profile hits at their own firm, ${n0(c.profileClient ?? 0)} profile hits not kept (an employer or client), ${n0(c.firmHits ?? 0)} firm-domain hits`
+      : "";
+  return `${GROUP_WORDS[g]}: ${first}, ${n0(c.sent)} people sent, ${n0(c.found)} emails found, ${pct(c.found, c.sent)} hit rate, ${n0(c.credits)} credits spent${extra}`;
 }
 /** A run's counts, both groups, in one line, with how it stopped. Counts only: never a name, an email or a domain. */
 export function runWords(r: StarterRun): string {
   const by = countsOf(r);
-  const spent = by.dm.credits + by.fr.credits + by.fp.credits;
+  const spent = by.dm.credits + by.fr.credits + by.fp.credits + by.fs.credits;
   const stop = r.endedAt ? STOP_WORDS[r.stopped ?? "done"] : "Running";
-  const mode = r.mode === "pilot" ? "Pilot" : r.mode === "fractionals" ? `Fractionals only (${n0(by.fr.found + by.fp.found)} of ${n0(r.target ?? FRACTIONAL_TARGET)} found)` : "Full run";
+  const mode = r.mode === "pilot" ? "Pilot" : r.mode === "fractionals" ? `Fractionals only (${n0(by.fr.found + by.fp.found + by.fs.found)} of ${n0(r.target ?? FRACTIONAL_TARGET)} found)` : "Full run";
   return `${mode} (${n0(spent)} of ${n0(r.maxCredits)} credits). ${STARTER_GROUPS.map((g) => `${groupWords(g, by[g])}.`).join(" ")} ${stop}.`;
 }
 /** A run's counts for every group (a run recorded before the profile path has none for it). */
-export const countsOf = (r: StarterRun): Record<StarterGroup, StarterCounts> => ({ dm: r.by.dm ?? emptyCounts(), fr: r.by.fr ?? emptyCounts(), fp: r.by.fp ?? emptyCounts() });
+export const countsOf = (r: StarterRun): Record<StarterGroup, StarterCounts> => ({ dm: r.by.dm ?? emptyCounts(), fr: r.by.fr ?? emptyCounts(), fp: r.by.fp ?? emptyCounts(), fs: r.by.fs ?? emptyCounts() });
 export const STOP_WORDS: Record<StarterStop, string> = {
   done: "Finished",
   cap: "Stopped at the credit cap",

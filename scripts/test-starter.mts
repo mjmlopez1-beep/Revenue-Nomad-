@@ -90,6 +90,28 @@ const fpHolders: Fp[] = [
   { id: "SNAV-MO", name: "Moe Optout", slug: "moe-optout-fx", cos: [["cp15", "Hop Client", "clientp15.test", "Fargo, ND"]] },
 ];
 
+/* Fractionals with neither a firm website nor a profile link on file: found search first (group fs). */
+interface Fs { id: string; name: string; cos: [string, string, string, string, string?][]; extra?: Record<string, string> }
+const fsHolders: Fs[] = [
+  { id: "SNAV-AM", name: "Ava Marsh", cos: [["fs0", "Reed Client", "fsco0.test", "Austin, TX"]] },
+  { id: "SNAV-BOR", name: "Ben Ortiz", cos: [["fs1", "Moss Client", "fsco1.test", "Denver, CO"]] },
+  { id: "SNAV-CD", name: "Cal Dunn", cos: [["fs2", "Pond Client", "fsco2.test", "Tulsa, OK"]] },
+  { id: "SNAV-DF", name: "Dee Fox", cos: [["fs3", "Vale Client", "fsco3.test", "Omaha, NE"]] },
+  { id: "SNAV-EG", name: "Eli Grant", cos: [["fs4", "Lark Client", "fsco4.test", "Reno, NV"]] },
+  { id: "SNAV-FHA", name: "Fia Hale", cos: [["fs5", "Wren Client", "fsco5.test", "Mesa, AZ"]] },
+  { id: "SNAV-GI", name: "Gil Ives", cos: [["fs6", "Hill Client", "fsco6.test", "Tampa, FL"]] },
+  { id: "SNAV-HJ", name: "Hana Joy", cos: [["fs7", "Glen Client", "fsco7.test", "Waco, TX", "Ended"]] },
+  { id: "SNAV-IK", name: "Ira Kemp", cos: [["fs8", "Cove Client", "fsco8.test", "Fresno, CA"]] },
+  { id: "SNAV-JL", name: "Jai Lowe", cos: [["fs9", "Dale Client", "fsco9.test", "Erie, PA"]] },
+  { id: "SNAV-KM", name: "Kya Moss", cos: [["fs10", "Ford Client", "fsco10.test", "Ames, IA"]], extra: { email: "kya@mossco.test" } },
+  { id: "SNAV-LN", name: "Lou Nye", cos: [["fs11", "Mill Client", "fsco11.test", "Provo, UT"]] },
+  { id: "SNAV-MOR", name: "Max Orr", cos: [["fs12", "Knob Client", "fsco12.test", "Fargo, ND"], ["fs13", "Bayou Client", "fsco13.test", "Erie, PA", "Ended"]] },
+  { id: "SNAV-NP1", name: "Ned Pike", cos: [["fs14", "Pier Client", "fsco14.test", "Akron, OH"]] },
+  { id: "SNAV-NP2", name: "Ned Pike", cos: [["fs14", "Pier Client", "fsco14.test", "Akron, OH"]] },
+  { id: "SNAV-OQ", name: "Oda Quay", cos: [["fs15", "Rook Client", "fsco15.test", "Boise, ID"]] },
+];
+const fsCompanies = [...new Map(fsHolders.flatMap((h) => h.cos).map(([id, name, site, hq]) => [id, co(id, name, site, hq)])).values()];
+
 const seed = {
   builtAt: iso(-3),
   members: [
@@ -109,6 +131,7 @@ const seed = {
     co("c6", "Fern Labs", "fernlabs.test", "Chicago, IL"),
     ...fractionals.map((f, i) => co(`cf${i}`, `Clientco ${String.fromCharCode(65 + i)}`, `clientco${i}.test`, f.hq)),
     ...fpHolders.flatMap((h) => h.cos.map(([id, name, site, hq]) => co(id, name, site, hq))),
+    ...fsCompanies,
   ],
   engagements: [
     // Alder: a Marketing seat, a Finance seat, and an open Sales role (hiring now).
@@ -136,6 +159,15 @@ const seed = {
         }),
       ),
     ),
+    ...fsHolders.flatMap((h, i) =>
+      h.cos.map(([coId, , , , status], j) =>
+        seat(`e_fs${i}_${j}`, coId, "Marketing", {
+          holderKey: holderKey(h.id),
+          holderFrom: "public profile",
+          fields: { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", status: status ?? "Active", start: "2024-06", operator: h.name },
+        }),
+      ),
+    ),
   ],
   contacts: [
     person("p_riley", "c1", "Riley Stone", "CEO"),
@@ -158,6 +190,7 @@ const seed = {
     // The profile-link holders on file at their client, by the same name, with their public profile link.
     ...fpHolders.map((h, i) => person(`p_fph${i}`, h.cos[0][0], h.name, "Advisor", { ...(h.noLink ? {} : { linkedin: LI(h.slug!) }), ...(h.extra ?? {}) })),
     ...fpHolders.filter((h) => h.second).map((h) => person(`p_fph2_${h.id}`, h.cos[1][0], h.name, "Advisor", { linkedin: LI(h.second!) })),
+    ...fsHolders.filter((h) => h.extra).map((h, i) => person(`p_fsh${i}`, h.cos[0][0], h.name, "Advisor", h.extra)),
     // Avery Quinlan has a firm site: a profile link on file changes nothing, they stay on the firm-site path.
     person("p_avery_li", "cf0", "Avery Quinlan", "Advisor", { linkedin: LI("avery-quinlan-fx") }),
   ],
@@ -225,7 +258,7 @@ for (const k of ["log", "error", "warn", "info"] as const) {
 
 /* ---------- the fake provider ---------- */
 
-interface Sent { url: string; method: string; headers: Record<string, string>; body: { alexandria: { provider: string; capability: string; options: { name?: string; domain?: string; linkedin_url?: string } } } }
+interface Sent { url: string; method: string; headers: Record<string, string>; body: { alexandria: { provider: string; capability: string; options: { name?: string; domain?: string; linkedin_url?: string } } }; query?: string; limit?: number }
 const sent: Sent[] = [];
 const contact = (email: string, extra: Record<string, unknown> = {}) => ({ success: true, data: { alexandria: [{ provider: "findymail", capability: "people/email-find", data: { contact: { name: "x", email, domain: email.split("@")[1], ...extra } }, creditsUsed: 9 }] } });
 const MISS = { success: true, data: { alexandria: [{ provider: "findymail", capability: "people/email-find", data: { contact: null }, creditsUsed: 0 }] } };
@@ -241,9 +274,9 @@ const ANSWERS: Record<string, unknown> = {
   "Gray Lund": contact("gray@elsewhere.test"),
 };
 /* The profile lookup's answers, by profile link (Anymail Finder's people/email-linkedin shape). */
-const byLink = (email: string | null, status: string, valid: string | null, credits: number | null = 2) => ({
+const byLink = (email: string | null, status: string, valid: string | null, credits: number | null = 2, extra: Record<string, string> = {}) => ({
   success: true,
-  data: { alexandria: [{ provider: "anymailfinder", capability: "people/email-linkedin", data: { input: {}, email, email_status: status, valid_email: valid, mx_domain: null }, ...(credits === null ? {} : { creditsUsed: credits }) }] },
+  data: { alexandria: [{ provider: "anymailfinder", capability: "people/email-linkedin", data: { input: {}, email, email_status: status, valid_email: valid, mx_domain: null, ...extra }, ...(credits === null ? {} : { creditsUsed: credits }) }] },
 });
 const LINK_MISS = byLink(null, "not_found", null, 0);
 const LINK_ANSWERS: Record<string, unknown> = {
@@ -255,8 +288,18 @@ const LINK_ANSWERS: Record<string, unknown> = {
   [LI("vera-cho-fx")]: byLink("vera@chowise.test", "unknown", null),
   [LI("abe-nolan-fx")]: byLink("abe@nolanco.test", "valid", "abe@nolanco.test", null),
 };
+/* The web search's answers, by query (Firecrawl's v2 search shape). */
+interface Hit { url: string; title: string; description?: string }
+const web = (results: Hit[], credits = 2) => ({ success: true, data: { web: results.map((r) => ({ description: "", ...r })) }, creditsUsed: credits });
+const SEARCH_ANSWERS: Record<string, unknown> = {};
+const searches: string[] = [];
 const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
   const body = JSON.parse(String(init?.body ?? "{}"));
+  if (String(url).endsWith("/v2/search")) {
+    searches.push(body.query);
+    sent.push({ url: String(url), method: String(init?.method), headers: init?.headers as Record<string, string>, body: { alexandria: { provider: "search", capability: "search", options: {} } }, query: body.query, limit: body.limit } as Sent);
+    return new Response(JSON.stringify(SEARCH_ANSWERS[body.query] ?? web([])), { status: 200, headers: { "content-type": "application/json" } });
+  }
   sent.push({ url: String(url), method: String(init?.method), headers: init?.headers as Record<string, string>, body });
   const o = body?.alexandria?.options ?? {};
   const answer = o.linkedin_url ? (LINK_ANSWERS[o.linkedin_url] ?? LINK_MISS) : (ANSWERS[o.name] ?? MISS);
@@ -294,8 +337,53 @@ eq("  and a decision maker's free mail: never", types.acceptEmail("riley@gmail.c
 eq("a role mailbox: never", ["info", "sales", "hello"].map((l) => types.acceptProfileEmail(`${l}@sageadvisory.test`, CLIENTS, true).ok), [false, false, false]);
 eq("not verified: never", types.acceptProfileEmail("sage@sageadvisory.test", CLIENTS, false), { ok: false, why: "not verified" });
 eq("not an address: never", types.acceptProfileEmail("sage at advisory", CLIENTS, true), { ok: false, why: "not an address" });
-eq("the listed prices: 9 by name and domain, 2 by profile link", [types.priceOf("dm"), types.priceOf("fr"), types.priceOf("fp")], [9, 9, 2]);
+eq("the listed prices: 9 by name and domain, 2 by profile link, 2 a search", [types.priceOf("dm"), types.priceOf("fr"), types.priceOf("fp"), types.priceOf("fs"), types.SEARCH_PRICE], [9, 9, 2, 2, 2]);
 check("the profile path's group words never say LinkedIn", !/linkedin/i.test(types.GROUP_WORDS.fp));
+
+console.log("\nSearch first: reading the results");
+{
+  const R = (url: string, title: string, description = "") => ({ url, title, description });
+  eq("the search: the full name in quotes and fractional, no function words", types.searchQuery("Ava Marsh"), '"Ava Marsh" fractional');
+  eq("one profile whose title starts with the full name: picked, as /in/<slug>", types.pickProfile([R("https://linkedin.com/in/ava-marsh-fs/", "Ava Marsh - Founder, Marsh Lane Advisory | LinkedIn"), R("https://marshlane.test", "Ava Marsh")], "Ava Marsh")?.link, LI("ava-marsh-fs"));
+  eq("  any case, any accents", types.pickProfile([R(LI("zoe-alba"), "ZOE ALBA | Fractional CFO")], "Zoë Alba")?.link, LI("zoe-alba"));
+  eq("  a title that only starts with the same letters is someone else", types.pickProfile([R(LI("ava-marshall"), "Ava Marshall - Sales | LinkedIn")], "Ava Marsh"), null);
+  eq("  two different profiles by that name: none picked, nobody is guessed", types.pickProfile([R(LI("cal-dunn-a"), "Cal Dunn - Fractional CFO"), R(LI("cal-dunn-b"), "CAL DUNN | Consultant")], "Cal Dunn"), null);
+  eq("  the same profile twice is one", types.pickProfile([R(LI("cal-dunn-a"), "Cal Dunn - CFO"), R(`${LI("Cal-Dunn-A")}?trk=x`, "Cal Dunn | CFO")], "Cal Dunn")?.link, LI("cal-dunn-a"));
+  eq("  a company page or a Sales Navigator link is no profile", types.pickProfile([R("https://www.linkedin.com/company/dunn", "Cal Dunn"), R("https://www.linkedin.com/sales/lead/ACw1", "Cal Dunn")], "Cal Dunn"), null);
+  const firm = (t: string, d = "", clients: string[] = []) => types.firmFromProfile(t, d, "Jo Fake", clients);
+  eq(
+    "the firm on a profile: Founder, X / Founder of X / Owner, X / Principal at X / CEO, X / Fractional CMO at X / Fractional CRO | X / @ X",
+    [
+      firm("Jo Fake - Founder, Velo Works | LinkedIn"), firm("Jo Fake - Founder of Velo Works"), firm("Jo Fake - Owner, Ives & Co | LinkedIn"), firm("Jo Fake - Principal at Lake Partners"),
+      firm("Jo Fake - CEO, Ridge Labs"), firm("Jo Fake – Fractional CMO at Acme Fake | LinkedIn"), firm("Jo Fake - Fractional CRO | Peak Ops Partners | LinkedIn"), firm("Jo Fake - Growth @ Kite Co"),
+      firm("Jo Fake - Founder & CEO, Ridge Labs"), firm("Jo Fake - Advisor", "Owner of Lake Partners. Experience: Lake Partners"),
+    ],
+    ["Velo Works", "Velo Works", "Ives & Co", "Lake Partners", "Ridge Labs", "Acme Fake", "Peak Ops Partners", "Kite Co", "Ridge Labs", "Lake Partners"],
+  );
+  eq("  never Various, Self-employed, Freelance, Independent", [firm("Jo Fake - Principal at Various"), firm("Jo Fake - Founder, Self-employed"), firm("Jo Fake - Owner, Freelance"), firm("Jo Fake - Founder, Independent")], [null, null, null, null]);
+  eq("  never a client company's name on file (any case)", firm("Jo Fake – Fractional CMO at Lark Client | LinkedIn", "", ["lark client"]), null);
+  eq("  a vice president's company is no firm of theirs", firm("Jo Fake - Vice President of Sales at Big Co"), null);
+  const fr = (results: ReturnType<typeof R>[], name: string, clientNames: string[] = [], clients: string[] = []) => types.firmFromResults(results, name, types.pickProfile(results, name), clientNames, clients);
+  eq("the firm from any result: \"<Name>, founder of <Firm>\", and its own site among the results", fr([R("https://podcast.test/ep-12", "Episode 12", "Fia Hale, founder of Hale North, on fractional finance."), R("https://halenorth.test/", "Hale North")], "Fia Hale"), { firm: "Hale North", domain: "halenorth.test" });
+  eq("  \"<Title> at <Firm>\" next to their name", fr([R("https://speakers.test/hana", "Speakers", "Hana Joy - Fractional COO at Joy Works. Speaker on operations.")], "Hana Joy"), { firm: "Joy Works", domain: null });
+  eq("  \"<Title>, <Firm>\" next to their name", fr([R("https://speakers.test/hana", "Speakers", "Hana Joy, Managing Partner, Joy Works")], "Hana Joy"), { firm: "Joy Works", domain: null });
+  eq("  the profile's headline firm first", fr([R(LI("hana-joy"), "Hana Joy - Founder, North Joy | LinkedIn"), R("https://speakers.test/hana", "Speakers", "Hana Joy - Fractional COO at Joy Works")], "Hana Joy").firm, "North Joy");
+  eq("  \"Founded by <Name>\" on a site named in its title: that site, no second search; a news page is not", fr([R("https://news.test/a", "Business Daily", "A firm founded by Eli Grant"), R("https://www.grantgrowth.test/about", "About | Grant Growth", "Grant Growth was founded by Eli Grant in 2019.")], "Eli Grant"), { firm: null, domain: "grantgrowth.test" });
+  eq("  never a client's name, a client's site, a social site", fr([R("https://www.linkedin.com/company/lark", "Lark Client", "Eli Grant - Fractional CMO at Lark Client"), R("https://fsco4.test", "Lark Client", "founded by Eli Grant")], "Eli Grant", ["Lark Client"], ["fsco4.test"]), { firm: null, domain: null });
+  eq("  a firm named on a profile among two profiles is never read (nobody is guessed)", fr([R(LI("cal-dunn-a"), "Cal Dunn - Founder, Dunn Ledger"), R(LI("cal-dunn-b"), "Cal Dunn | CFO")], "Cal Dunn"), { firm: null, domain: null });
+  eq(
+    "the firm's website from a search for its name: only a domain named for the firm",
+    [types.firmDomainFrom("https://www.peakops.test/", "Peak Ops Partners", []), types.firmDomainFrom("https://velo-works.test/x", "Velo Works", []), types.firmDomainFrom("https://lake.test", "Lake Partners", []), types.firmDomainFrom("https://other.test", "Velo Works", [])],
+    ["peakops.test", "velo-works.test", null, null],
+  );
+  eq("  never a client's domain, a social site, a directory, a link-in-bio page", [types.firmDomainFrom("https://velo.test", "Velo", ["velo.test"]), types.firmDomainFrom("https://www.linkedin.com/company/ives-co", "Linkedin", []), types.firmDomainFrom("https://www.crunchbase.com/organization/velo", "Crunchbase", []), types.firmDomainFrom("https://linktr.ee/velo", "Linktr", [])], [null, null, null, null]);
+  const ph = (email: string, o: { company?: string; jobTitle?: string; firm?: string | null }, clients = ["fsco1.test"]) => types.acceptProfileHit(email, true, clients, o);
+  eq("a profile lookup's address at a client company: never, whatever the title says", ph("ben@fsco1.test", { company: "Moss Client", jobTitle: "Fractional CRO" }), { ok: false, why: "a client's domain" });
+  eq("  at their firm: the provider's company is the firm the search found", ph("ava@marshlane.test", { company: "Marsh Lane Advisory", jobTitle: "Head of Growth", firm: "Marsh Lane Advisory" }), { ok: true, email: "ava@marshlane.test" });
+  eq("  a founder, owner, principal, managing partner, partner or fractional title: kept", ["Founder & CEO", "Owner", "Principal", "Managing Partner", "Partner", "Fractional CMO"].map((t) => ph("x@somefirm.test", { company: "Some Firm", jobTitle: t }).ok), [true, true, true, true, true, true]);
+  eq("  an employer's address with an employee's title: not their own firm", ph("dee@bigemployer.test", { company: "Big Employer", jobTitle: "VP Marketing", firm: null }), { ok: false, why: "not their own firm" });
+  eq("  a verified personal address is theirs; a role mailbox or unverified, never", [ph("dee.fox@gmail.com", {}).ok, ph("info@somefirm.test", { jobTitle: "Founder" }).ok, types.acceptProfileHit("x@somefirm.test", false, [], { jobTitle: "Founder" }).ok], [true, false, false]);
+}
 
 console.log("\nWho is asked for at a company");
 const ppl = (titles: string[]) => titles.map((title, i) => ({ id: i, title }));
@@ -372,8 +460,9 @@ const noKey = await run.startStarter({ mode: "pilot", maxCredits: 3000, companie
 check("no provider key: a run can't start, and says which variable to set", !noKey.ok && /FIRECRAWL_API_KEY/.test((noKey as { error: string }).error), noKey);
 check("  nothing was sent, nothing is in the state", sent.length === 0 && !stateOnDisk().starterJob);
 check("the scheduler only checks with RN_STARTER=1", /process\.env\.RN_STARTER === "1"\) await import\("\.\/starter\/run"\)/.test(readFileSync(path.join(ROOT, "lib/jobs.ts"), "utf8")));
-eq("the pilot's sizes: 100 companies, 100 fractionals (75 by firm site, 25 by profile link), 3,000 credits", store.parseStart({ mode: "pilot" }), { mode: "pilot", maxCredits: 3000, companies: 100, fractionals: 75, profiles: 25 });
-eq("fractionals only: no decision makers, both paths, until 1,000 found by default", store.parseStart({ mode: "fractionals", maxCredits: 5000 }), { mode: "fractionals", maxCredits: 5000, companies: 0, fractionals: 20000, profiles: 20000, target: 1000 });
+eq("the pilot's sizes: 100 companies, 125 fractionals (75 by firm site, 25 by profile link, 25 by search), 3,000 credits", store.parseStart({ mode: "pilot" }), { mode: "pilot", maxCredits: 3000, companies: 100, fractionals: 75, profiles: 25, searches: 25 });
+eq("fractionals only: no decision makers, every fractional path, until 1,000 found by default", store.parseStart({ mode: "fractionals", maxCredits: 5000 }), { mode: "fractionals", maxCredits: 5000, companies: 0, fractionals: 20000, profiles: 20000, searches: 20000, target: 1000 });
+eq("  a full run takes a number by search too", (store.parseStart({ mode: "full", maxCredits: 500, searches: 9 }) as { searches: number }).searches, 9);
 eq("  a target of the admin's choosing", (store.parseStart({ mode: "fractionals", maxCredits: 5000, target: "250" }) as { target: number }).target, 250);
 check("  needs a cap", "error" in store.parseStart({ mode: "fractionals" }));
 eq("  the run's record carries the target", store.newRun({ mode: "fractionals", maxCredits: 10, companies: 0, fractionals: 1, profiles: 1, target: 7 }, new Date().toISOString()).target, 7);
@@ -717,6 +806,177 @@ console.log("\nFractionals only, until N found");
   const rf2 = await run.startStarter({ mode: "fractionals", maxCredits: 3, companies: 0, fractionals: 20000, profiles: 20000, target: 1000 }, { ...opts, wait: true });
   const cf2 = rf2.ok ? await rf2.done! : null;
   check("  or the credit cap, whichever comes first", cf2?.stopped === "cap" || cf2?.stopped === "done", cf2?.stopped);
+}
+
+console.log("\nSearch first (fs)");
+{
+  const R = (url: string, title: string, description = "") => ({ url, title, description });
+  const q = (n: string) => `"${n}" fractional`;
+  Object.assign(SEARCH_ANSWERS, {
+    [q("Ava Marsh")]: web([R(`${LI("ava-marsh-fs")}/`, "Ava Marsh - Founder, Marsh Lane Advisory | LinkedIn", "Experience: Marsh Lane Advisory"), R(LI("ava-marshall"), "Ava Marshall - Sales | LinkedIn")]),
+    [q("Ben Ortiz")]: web([R(LI("ben-ortiz-fs"), "Ben Ortiz - Fractional CRO | Peak Ops Partners | LinkedIn")]),
+    ['"Peak Ops Partners"']: web([R("https://www.peakops.test/", "Peak Ops")]),
+    [q("Cal Dunn")]: web([R(LI("cal-dunn-a"), "Cal Dunn - Fractional CFO at Dunn Ledger | LinkedIn"), R(LI("cal-dunn-b"), "CAL DUNN | Consultant | LinkedIn")]),
+    [q("Dee Fox")]: web([R(LI("dee-fox-fs"), "Dee Fox - Principal at Various | LinkedIn", "Self-employed")]),
+    [q("Eli Grant")]: web([R(LI("eli-grant-fs"), "Eli Grant - Fractional CMO at Lark Client | LinkedIn"), R("https://news.test/story", "Business Daily", "A firm founded by Eli Grant"), R("https://www.grantgrowth.test/about", "About | Grant Growth", "Grant Growth was founded by Eli Grant in 2019.")]),
+    [q("Fia Hale")]: web([R("https://podcast.test/ep-12", "Episode 12 | The Ops Show", "Fia Hale, founder of Hale North, on fractional finance."), R("https://halenorth.test/", "Hale North", "Fractional finance for growing companies.")]),
+    [q("Gil Ives")]: web([R(LI("gil-ives-fs"), "Gil Ives - Owner, Ives & Co | LinkedIn")]),
+    ['"Ives & Co"']: web([R("https://www.linkedin.com/company/ives-co", "Ives & Co | LinkedIn")]),
+    [q("Hana Joy")]: web([R("https://speakers.test/hana-joy", "Speakers", "Hana Joy - Fractional COO at Joy Works. Speaker on operations.")]),
+    ['"Joy Works"']: web([R("https://joyworks.test/", "Joy Works")]),
+  });
+  Object.assign(LINK_ANSWERS, {
+    [LI("ava-marsh-fs")]: byLink("ava@marshlane.test", "valid", "ava@marshlane.test", 2, { person_company_name: "Marsh Lane Advisory", person_job_title: "Head of Growth" }),
+    [LI("ben-ortiz-fs")]: byLink("ben@fsco1.test", "valid", "ben@fsco1.test", 2, { person_company_name: "Moss Client", person_job_title: "Fractional CRO" }),
+    [LI("dee-fox-fs")]: byLink("dee@bigemployer.test", "valid", "dee@bigemployer.test", 2, { person_company_name: "Big Employer", person_job_title: "VP Marketing" }),
+    [LI("gil-ives-fs")]: byLink("gil@fsco6.test", "valid", "gil@fsco6.test", 2, { person_company_name: "Hill Client", person_job_title: "Owner" }),
+  });
+  Object.assign(ANSWERS, { "Ben Ortiz": contact("ben@peakops.test"), "Eli Grant": contact("eli@grantgrowth.test"), "Fia Hale": contact("fia@halenorth.test"), "Hana Joy": contact("info@joyworks.test") });
+  const FS_SECRETS = [...fsHolders.map((h) => h.name), "fsco", "marshlane", "peakops", "grantgrowth", "halenorth", "joyworks", "nyeworks", "linkedin", "-fs", "@"];
+  const fsLeaks = (text: string) => FS_SECRETS.filter((x) => text.toLowerCase().includes(x.toLowerCase()));
+  const resetFs = () =>
+    T.mutate((st) => {
+      for (const [k, a] of Object.entries(st.starterJob!.people)) if (a.g === "fs" && a.s !== "hit") delete st.starterJob!.people[k];
+      for (const k of Object.keys(st.values)) if (/^p_starter_e_fs\d+_\d+\.linkedin$/.test(k) && !st.values[k.replace(/\.linkedin$/, ".email")]) delete st.values[k];
+    });
+  const fsOnly = (maxCredits: number) => run.startStarter({ mode: "full", maxCredits, companies: 0, fractionals: 0, profiles: 0, searches: 50 }, { ...opts, wait: true });
+  await table.nameOffByName("Jai Lowe", "Dale Client");
+  await resetFs();
+
+  console.log("\nImport: fractional rows named at a company (a manual run's)");
+  const fsRow = (extra: Record<string, unknown>) => ({ provider: "manual", verified: true, ...extra });
+  const n0i = sent.length;
+  const impN = await IM.importResults({
+    fractionals: [
+      fsRow({ companyDomain: "www.fsco11.test", name: "Lou Nye", email: "Lou@NyeWorks.test", firmDomain: "nyeworks.test", linkedin: "linkedin.com/in/lou-nye-fs" }),
+      fsRow({ companyId: T.pubId("fs15"), name: "Oda Quay", email: "oda.quay@gmail.com" }),
+      fsRow({ companyId: "fs12", name: "Max Orr", email: "max@fsco13.test" }),
+      fsRow({ companyId: "fs12", name: "Max Orr", email: "max@fsco12.test", firmDomain: "fsco12.test" }),
+      fsRow({ companyId: "fs14", name: "Ned Pike", email: "ned@pikeco.test", firmDomain: "pikeco.test" }),
+      fsRow({ companyId: "fs11", name: "Nobody Here", email: "nobody@here.test", firmDomain: "here.test" }),
+      fsRow({ companyDomain: "nowhere.test", name: "Lou Nye", email: "lou@nyeworks.test", firmDomain: "nyeworks.test" }),
+      fsRow({ companyId: "fs8", name: "Ira Kemp", email: "ira@kempco.test", firmDomain: "kempco.test" }),
+      fsRow({ companyId: "fs0", name: "Ava Marsh", email: "info@marshlane.test", firmDomain: "marshlane.test" }),
+      fsRow({ companyId: "fs0", name: "Ava Marsh", email: "ava@marshlane.test", firmDomain: "marshlane.test", verified: false }),
+      fsRow({ companyId: "fs0", name: "Ava Marsh", email: "ava@otherbiz.test" }),
+      fsRow({ companyId: "fs10", name: "Kya Moss", email: "kya@mossco.test", firmDomain: "mossco.test" }),
+      fsRow({ companyDomain: "fsco11.test", name: "lou nye", email: "lou@nyeworks.test", firmDomain: "nyeworks.test" }),
+    ],
+  });
+  eq("added: 2 (a firm address, a personal one), counts only", impN.added, { decisionMakers: 0, fractionals: 2, newPeople: 0, byName: 2 });
+  eq("  the same person again is a duplicate", impN.duplicates, 1);
+  eq(
+    "skipped, by reason",
+    Object.fromEntries(Object.entries(impN.skipped).sort(([a], [b]) => a.localeCompare(b))),
+    Object.fromEntries(
+      Object.entries({ "a client company's address": 2, "more than one seat holder by that name": 1, "seat holder not found": 1, "company not on file": 1, California: 1, "role mailbox": 1, "not verified": 1, "another domain": 1, "email on file": 1 }).sort(([a], [b]) => a.localeCompare(b)),
+    ),
+  );
+  check("  nothing was sent, nothing in the answer names anyone", sent.length === n0i && fsLeaks(JSON.stringify(impN)).length === 0);
+  const sti2 = stateOnDisk();
+  eq("the email on their seat's starter record, the profile link beside it as the search path puts it", [sti2.values["p_starter_e_fs11_0.email"]?.value, sti2.values["p_starter_e_fs11_0.linkedin"]?.value, sti2.values["p_starter_e_fs15_0.email"]?.value, sti2.values["p_starter_e_fs11_0.email"]?.by], ["lou@nyeworks.test", LI("lou-nye-fs"), "oda.quay@gmail.com", "starter"]);
+  check("  the ledger has the search path's one-way key for them", sti2.starterJob.people[store.searchKey("Lou Nye", holderKey("SNAV-LN"))]?.g === "fs" && sti2.starterJob.people[store.searchKey("Oda Quay", holderKey("SNAV-OQ"))]?.s === "hit");
+  check("  never a client's address on file", !sti2.values["p_starter_e_fs12_0.email"] && !sti2.values["p_starter_e_fs13_1.email"]);
+  const loRec = recOf(await view("tok-kim-st"), "p_starter_e_fs11_0");
+  check("  members see it locked, 1 credit to open, like any email", !!loRec && loRec.cells.email?.s === "locked" && (loRec.cells.email as { from?: string }).from === "starter", loRec?.cells.email);
+
+  console.log("\nWho is found search first");
+  const fsT = await store.fsTargets();
+  eq("holders with no firm website and no single profile link on file, every rule", [...fsT.map((t) => t.name)].sort(), ["Ava Marsh", "Ben Ortiz", "Cal Dunn", "Dee Fox", "Eli Grant", "Fia Hale", "Gil Ives", "Hana Joy", "Max Orr", "Ned Pike", "Ned Pike", "Una Dowling", "Xan Ives", "Yael Ross"]);
+  check("  a fractional whose firm site on file is free mail is no firm-site holder: searched", fsT.some((t) => t.name === "Una Dowling"));
+  check("  never: a California company, opted out, an email on file (a record by their name, or imported)", !fsT.some((t) => ["Ira Kemp", "Jai Lowe", "Kya Moss", "Lou Nye", "Oda Quay"].includes(t.name)));
+  check("  never anyone the firm-site or profile-link path covers", !fsT.some((t) => fr.some((f) => f.name === t.name) || fp.some((f) => f.name === t.name)));
+  check("  current seats first (an ended seat comes last)", fsT[fsT.length - 1].name === "Hana Joy", fsT.map((t) => t.name));
+  eq("  their client companies go with them: domains and names, past seats too", [fsT.find((t) => t.name === "Max Orr")?.clients?.sort(), fsT.find((t) => t.name === "Max Orr")?.clientNames?.sort()], [["fsco12.test", "fsco13.test"], ["Bayou Client", "Knob Client"]]);
+  check("  one-way ledger keys, no name in them", fsT.every((t) => /^[A-Za-z0-9_-]{24}$/.test(t.key) && t.g === "fs" && t.domain === ""));
+
+  console.log("\nA run, search first");
+  const n0 = sent.length;
+  const s0 = searches.length;
+  const rs = await fsOnly(1000);
+  const cs = rs.ok ? await rs.done! : null;
+  const these = sent.slice(n0);
+  const fsc = cs!.by.fs;
+  eq("counts: checked, sent, found, not kept, credits", [fsc.companies, fsc.sent, fsc.found, fsc.rejected, fsc.errors, fsc.credits], [14, 14, 4, 3, 0, 78]);
+  eq("  profiles, firms and firm websites found; profile hits kept and not; firm-domain hits", [fsc.profiles, fsc.firms, fsc.domains, fsc.profileOwn, fsc.profileClient, fsc.firmHits], [5, 5, 4, 1, 3, 3]);
+  eq("calls: 14 searches by name, 3 by firm name, 5 profile lookups, 4 finder lookups at a firm's domain", [searches.slice(s0).filter((x) => x.endsWith(" fractional")).length, searches.slice(s0).filter((x) => !x.endsWith(" fractional")).length, these.filter((x) => x.body.alexandria.capability === "people/email-linkedin").length, these.filter((x) => x.body.alexandria.capability === "people/email-find").length], [14, 3, 5, 4]);
+  check("  every search asks for 5 results, by the same key, an idempotency key with no name", these.filter((x) => x.query).every((x) => x.limit === 5 && x.headers.Authorization === `Bearer ${FAKE_KEY}` && /^starter-[A-Za-z0-9_-]{24}-[sf]$/.test(x.headers["x-request-id"])));
+  eq("  the finder only at a firm's domain, never a client's", these.filter((x) => x.body.alexandria.capability === "people/email-find").map((x) => x.body.alexandria.options.domain).sort(), ["grantgrowth.test", "halenorth.test", "joyworks.test", "peakops.test"]);
+  check("  no second search when a result shows the firm's own site", !searches.slice(s0).includes('"Hale North"') && !searches.slice(s0).some((x) => /grant growth/i.test(x)));
+  const sf = stateOnDisk();
+  eq(
+    "kept: the profile lookup at their own firm, the finder at the firm's domain (one named by a founded-by page, one by a founder-of line)",
+    ["fs0", "fs1", "fs4", "fs5"].map((c, i) => sf.values[`p_starter_e_${["fs0_0", "fs1_0", "fs4_0", "fs5_0"][i]}.email`]?.value),
+    ["ava@marshlane.test", "ben@peakops.test", "eli@grantgrowth.test", "fia@halenorth.test"],
+  );
+  check("  not kept: a profile hit at a client (Ben's first, Gil's), at an employer (Dee), a role mailbox at the firm (Hana)", !sf.values["p_starter_e_fs3_0.email"] && !sf.values["p_starter_e_fs6_0.email"] && !sf.values["p_starter_e_fs7_0.email"]);
+  eq("  the profile link found goes on their starter record", [sf.values["p_starter_e_fs0_0.linkedin"]?.value, sf.values["p_starter_e_fs3_0.linkedin"]?.value, sf.values["p_starter_e_fs2_0.linkedin"]], [LI("ava-marsh-fs"), LI("dee-fox-fs"), undefined]);
+  const fsLedger = Object.values(sf.starterJob.people as Record<string, { g: string; s: string; c: number }>).filter((a) => a.g === "fs");
+  eq("the ledger: one entry a person, by outcome, with every step's credits", [fsLedger.filter((a) => a.s === "hit").length, fsLedger.filter((a) => a.s === "rejected").length, fsLedger.filter((a) => a.s === "miss").length, fsLedger.reduce((a, x) => a + x.c, 0)], [6, 3, 7, 78]);
+  eq("  the ledger and the run's record hold no name, link, email or domain", fsLeaks(JSON.stringify(sf.starterJob)), []);
+  check("  a person whose profile link the search found: the profile path never pays for them again", !(await store.fpTargets()).some((t) => t.name === "Dee Fox" || t.name === "Gil Ives"));
+  const w = types.runWords(cs!);
+  check(
+    "the status line: counts only",
+    /Fractionals by search: 14 fractionals checked, 14 people sent, 4 emails found, 29% hit rate, 78 credits spent, 5 profiles found, 5 firms found, 4 firm websites found, 1 profile hits at their own firm, 3 profile hits not kept \(an employer or client\), 3 firm-domain hits\./.test(w) && fsLeaks(w).length === 0,
+    w,
+  );
+  const stS = await store.starterStatus({ enabled: true, keySet: true, running: false });
+  eq("the admin's counts: on file by search (4 found, 2 imported), the ledger by outcome", [stS.onFile.fs, stS.ledger.fs], [6, { hit: 6, miss: 7, rejected: 3, error: 0 }]);
+  check("  no name in the status", fsLeaks(JSON.stringify(stS)).length === 0);
+  const n1 = sent.length;
+  const again2 = await fsOnly(1000);
+  check("a second run sends nobody again", sent.length === n1 && (again2.ok ? (await again2.done!).stopped : null) === "done");
+
+  console.log("\nThe cap, search first");
+  await resetFs();
+  const left = await store.fsTargets();
+  eq("  (left to ask: the ones not found)", left.length, 10);
+  const n2 = sent.length;
+  const c1r = await fsOnly(1);
+  const c1 = c1r.ok ? await c1r.done! : null;
+  check("a 1-credit cap: no search (one costs 2)", sent.length === n2 && c1?.stopped === "cap" && c1.by.fs.sent === 0);
+  const c3r = await fsOnly(3);
+  const c3 = c3r.ok ? await c3r.done! : null;
+  check("a 3-credit cap: one search, its 2 credits counted, then it stops before a step that could pass the cap", sent.length === n2 + 1 && c3?.stopped === "cap" && c3.by.fs.credits === 2 && c3.by.fs.sent === 1, c3?.by.fs);
+  check("  the person is in the ledger with the 2 the search spent", Object.values(stateOnDisk().starterJob.people as Record<string, { g: string; s: string; c: number }>).filter((a) => a.g === "fs" && a.s !== "hit").map((a) => a.c).join() === "2");
+
+  console.log("\nA run, search first, resumed");
+  await resetFs();
+  const before3 = await store.fsTargets();
+  const rr = store.newRun({ mode: "full", maxCredits: 1000, companies: 0, fractionals: 0, profiles: 0, searches: 50 }, new Date().toISOString());
+  rr.searchesDone = [before3[0].key];
+  rr.by.fs.companies = 1;
+  check("a run's record claims the slot, one person considered (as if the server stopped right after)", await store.claimRun(rr));
+  const s3 = searches.length;
+  check("the due check carries on from the record", (await run.maybeStarter(opts)) === true);
+  const done3 = await run.starterFlight();
+  await flush();
+  const byName3 = searches.slice(s3).filter((x) => x.endsWith(" fractional"));
+  check("  it finishes, the rest asked once each, the one considered before never", done3?.stopped === "done" && byName3.length === before3.length - 1 && done3.by.fs.companies === before3.length && (before3[0].name === "Ned Pike" || !byName3.includes(q(before3[0].name))), { n: byName3.length, of: before3.length, stopped: done3?.stopped });
+
+  console.log("\nFractionals only: profile link, firm site, then search first");
+  await T.mutate((st) => {
+    for (const [k, a] of Object.entries(st.starterJob!.people)) if ((a.g === "fp" || a.g === "fr") && a.s !== "hit") delete st.starterJob!.people[k];
+    // One firm-site holder to ask again: the import put an address on file for them.
+    delete st.values["p_starter_e_fr6.email"];
+  });
+  await resetFs();
+  SEARCH_ANSWERS[q("Yael Ross")] = web([R("https://rossworks.test/", "Ross Works", "Ross Works was founded by Yael Ross.")]);
+  ANSWERS["Yael Ross"] = contact("yael@rossworks.test");
+  const n4 = sent.length;
+  const ro = await run.startStarter({ mode: "fractionals", maxCredits: 10000, companies: 0, fractionals: 20000, profiles: 20000, searches: 20000, target: 1 }, { ...opts, wait: true });
+  const co4 = ro.ok ? await ro.done! : null;
+  const s4 = sent.slice(n4);
+  const firstSearch = s4.findIndex((x) => !!x.query);
+  const frIdx = s4.map((x, i) => (x.body.alexandria.capability === "people/email-find" && /halestrategy|lundventures|quinlanadvisory|mendezops/.test(x.body.alexandria.options.domain ?? "") ? i : -1)).filter((i) => i >= 0);
+  const fpIdx = s4.map((x, i) => (i < firstSearch && x.body.alexandria.capability === "people/email-linkedin" ? i : -1)).filter((i) => i >= 0);
+  check("by profile link first, then the firm-site path, then search first", fpIdx.length > 0 && frIdx.length > 0 && Math.max(...fpIdx) < Math.min(...frIdx) && Math.max(...frIdx) < firstSearch, { fpIdx, frIdx, firstSearch });
+  check("  an email found search first counts toward the target, and the run stops there", co4?.stopped === "target" && co4.by.fs.found === 1 && co4.by.fp.found + co4.by.fr.found === 0 && /Fractionals only \(1 of 1 found\)/.test(types.runWords(co4)), co4 && { fs: co4.by.fs, stopped: co4.stopped });
+  check("  the ended seat's holder (last) was never searched", !searches.slice(searches.length - s4.filter((x) => x.query).length).includes(q("Hana Joy")));
+  eq("  the credits spent are every path's, searches included", co4!.by.fp.credits + co4!.by.fr.credits + co4!.by.fs.credits, Number(/\(([\d,]+) of 10,000 credits\)/.exec(types.runWords(co4!))?.[1].replace(/,/g, "")));
+  check("the admin card has the search path's number", /data-starter-searches/.test(read("app/post/AdminStarter.tsx")) && /searches: Number\(searches\)/.test(read("app/post/AdminStarter.tsx")));
+  eq("no log line names anyone", fsLeaks(logged.join("\n") + runLog.join("\n")), []);
 }
 
 console.log("\nThe copy");
