@@ -24,7 +24,7 @@ import { BallArt } from "../ball";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./crystalView";
 import dynamic from "next/dynamic";
-import { NO_SIGNALS_TODAY, RADAR_RANGES, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
+import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
@@ -39,6 +39,7 @@ import { useTargetIds } from "../pipelineStore";
 import { useToast } from "../../ui/shared";
 import { Ic } from "./icons";
 import { Av, Band, Chip, CoLogo, FitRing, RowMenu, Traits, Wait } from "./parts";
+import { openPlans } from "../Billing";
 import { FITS_IDEAL, NOT_IN_FIT, coFacts, coLine, coTitle, fit7, fitCountWhy, openRole, plural } from "./model";
 import { oppTitle } from "./Home";
 import { ActNowPanel, MySignalsSheet, actNowRows, loadActNow, useActNow } from "./ActNow";
@@ -65,6 +66,8 @@ interface CRow {
   i: CoInfo;
   fresh: boolean;
   group: TuneGroup;
+  /** Its place among Today's moves (1 to 3), 0 when it is not one. */
+  move?: number;
 }
 
 export function Ui3Crystal() {
@@ -94,8 +97,8 @@ export function Ui3Crystal() {
         .filter((x): x is { row: RadarRow; i: CoInfo } => !!x.i)
         // New this week: a signal that happened this week (its own day), or, with no day of its own, one Merlin first saw this
         // week (lib/radar/types.ts sigIsNew). One Merlin doesn't know the age of is never new.
-        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]) })),
-    [feed, c.byId, today],
+        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]), move: (view?.todayMoves ?? []).indexOf(row.id) + 1 })),
+    [feed, c.byId, today, view?.todayMoves],
   );
   // Today means today: only the companies with a signal dated today, or the latest with that said plainly.
   const todayCut = useMemo(() => (view?.range === "today" ? todayOnly(all.map((r) => ({ ...r, sigs: r.row.sigs ?? [] })), today) : null), [all, view?.range, today]);
@@ -248,6 +251,15 @@ export function Ui3Crystal() {
                 {cappedCount(TRIAL_OPENS_DAILY)}
               </p>
             )}
+            {view.total ? (
+              // Free: the top 10, described and never named (lib/moves.ts crystalList). Said once, with the plan that shows all.
+              <p className="m-small cb-cap" data-free-cap>
+                {freeCapWords(view.total)}{" "}
+                <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => openPlans("crystal")}>
+                  See Pro
+                </button>
+              </p>
+            ) : null}
             {todayCut?.none && (
               <p className="m-small cb-today-none" role="status" data-today-none>
                 {NO_SIGNALS_TODAY}
@@ -387,7 +399,7 @@ const TOP_N = 8;
 
 /**
  * Add to targets from a row (the one verb, on every surface, coActs.ts): a company the member can see goes in; a locked one
- * that opens free for the member (the trial below its cap, Free's one a day) opens, then goes in, in one tap (Getting
+ * that opens free for the member (the trial below its cap, Free's first move today) opens, then goes in, in one tap (Getting
  * started's step 1, journey.ts: "Crystal Ball lists them. Add one to your pipeline").
  */
 function usePipeAdd(i: CoInfo) {
@@ -397,7 +409,7 @@ function usePipeAdd(i: CoInfo) {
   const toast = useToast();
   const ui = useUi();
   const addPipe = async () => pipeAddedToast(toast, await acts.addPipe(i.c.id), { id: i.c.id, openCompany: c.openCompany });
-  const lockedAdd = i.c.hidden && pipeAddable(c.me);
+  const lockedAdd = i.c.hidden && pipeAddable(c.me, i.c.id);
   const [opening, setOpening] = useState(false);
   const openAndAdd = async () => {
     if (opening) return;
@@ -502,8 +514,8 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const following = i.c.following;
   const [sheet, setSheet] = useState<"draft" | "refer" | null>(null);
   const first = sigs[0];
-  // Free: Explore on a locked company spends the day's one free open, so the button says so (CrystalOpen's words).
-  const cb = i.c.hidden && !row.name ? crystalButton(c.me) : null;
+  // Free: Explore on today's first move opens it free, so its button says so (CrystalOpen's words).
+  const cb = i.c.hidden && !row.name ? crystalButton(c.me, undefined, row.id) : null;
   const go = cb?.kind === "crystal" && c.me.crystal === "one" ? cb.label : CO_ACT_WORDS.open;
   // Who the member can reach there: people they know first, else who decides, by name only where the member sees it.
   const known = useKnown().known;
@@ -561,10 +573,16 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
         <div className="op-sig">
           <Strength row={row} today={today} />
           <KindChip group={r.group} />
+          {r.move ? (
+            // The top of Crystal Ball is Today's moves, in the same order (lib/moves.ts crystalList).
+            <Chip kind="gold" sm dot>
+              {`Today's move ${r.move}`}
+            </Chip>
+          ) : null}
         </div>
         <FitRing fit={fit} />
         <div className="op-acts">
-          <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="open" onClick={onExplore} title={go !== CO_ACT_WORDS.open ? "Opens this company with everything on it, free. One a day on Free." : undefined}>
+          <button type="button" className="m-btn m-btn-primary m-btn-sm" data-co-act="open" onClick={onExplore} title={go !== CO_ACT_WORDS.open ? "Your first move today opens free, with all but rates, emails and phones." : undefined}>
             {go}
           </button>
           {/* In the pipeline already: said where the add would be. Adding is in the three-dot menu (one main button per row). */}

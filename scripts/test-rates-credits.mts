@@ -714,7 +714,7 @@ console.log("\nWays to earn and the rules");
       three[1].s.includes("1 credit on every plan") &&
       three[2].s.includes(`${EARN_CAP} credits in any 24 hours`),
   );
-  check("on Free the spend line prices a company at 3 credits with everything but rates, emails and phones, in the price set (P1, P2)", /On Free, opening a company costs 3 credits, with everything on it but rates, emails and phones\. One Crystal Ball company a day opens free\./.test(threeLines({ earnCap: EARN_CAP } as Me, 25)[1].s));
+  check("on Free the spend line prices a company at 3 credits with everything but rates, emails and phones, in the price set (P1, P2)", /On Free, opening a company costs 3 credits, with everything on it but rates, emails and phones\. Today's first move opens free\./.test(threeLines({ earnCap: EARN_CAP } as Me, 25)[1].s));
 }
 
 console.log("\nNo export, CSV or download anywhere");

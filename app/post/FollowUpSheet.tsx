@@ -29,7 +29,12 @@ import { useRecipientEmail } from "./recipient";
 import { companyStory } from "@/lib/outreachStory";
 import { useAppMaybe } from "./shell/pages";
 import { GatePanel } from "./MoveNote";
+import { planKind } from "./display";
+import { openPlans } from "./Billing";
 import "./movenote.css";
+
+/** Free: drafted follow-ups are Pro's (owner, Dec 16, 2026). Said in the sheet, where the draft would be. */
+export const FOLLOW_UP_PRO = "Pro drafts your follow-ups. Write yours below.";
 
 export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec | null; rec: PipelineRec; me: Me; onClose: () => void; /** Home's next move on a deal: the note is about this proposal or contract. */ paper?: "proposal" | "contract" }) {
   const toast = useToast();
@@ -44,8 +49,10 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
       me.voice ?? null,
     );
   }, [rec, f, me, company, fn, paper, info]);
+  // Free: outreach drafts are for open companies; follow-ups are drafted on Pro and the trial. The member writes their own here.
+  const freePlan = planKind(me) === "free";
   const [subject, setSubject] = useState(draft.subject);
-  const [body, setBody] = useState(draft.body);
+  const [body, setBody] = useState(freePlan ? "" : draft.body);
   const [done, setDone] = useState(false);
   const send = useSend();
   const approve = useApprove();
@@ -99,7 +106,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
     toast(ok ? "Follow-up copied. Paste it where you wrote to them." : "That didn't copy. Select the note and copy it yourself.", !ok);
     if (ok) void used(false);
   };
-  if (draft.gate)
+  if (draft.gate && !freePlan)
     return (
       <Sheet
         title={`A follow-up to ${rec.to.name ? firstOf(rec.to.name) : rec.to.label}`}
@@ -171,6 +178,14 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
           <p className="mn-now">
             <b>{company}.</b> {f ? f.line : rec.next ?? ""}
           </p>
+          {freePlan ? (
+            <p className="mn-now" data-followup-pro>
+              {FOLLOW_UP_PRO}{" "}
+              <button type="button" className="mv-link" onClick={() => openPlans("followup")}>
+                See Pro
+              </button>
+            </p>
+          ) : null}
         </div>
         <div className="mn-fields">
           <ToInput id="fu-to" value={toAddr} onChange={setTo} name={rec.to.name} />

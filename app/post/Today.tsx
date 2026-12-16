@@ -9,8 +9,8 @@
  *   (industry, size, region), what happened there, and a line on the warm path. One action
  *   (LeadAction, the one place it is decided, used by the card and by each move at a locked company):
  *     - a Crystal Ball company, while billing is live (CrystalOpen.tsx, Me.crystal): "Open" on Trial
- *       and Pro (free, theirs from then on), "Open free · 1 left today" on Free (one a day, with
- *       everything on it), then "Unlock · 3 credits" with "Pro opens all of these free" beside it,
+ *       and Pro (free, theirs from then on), "Open free · your first move" on Free (Today's first move, with
+ *       all but rates, emails and phones), then "Unlock · 3 credits" with "Pro opens all of these free" beside it,
  *     - else "Unlock free · your company of the day" while the free one is left,
  *     - "Unlock · 3 credits" after it,
  *     - "Open" for a company the member already knows.
@@ -149,7 +149,7 @@ function warmSeat(i: CoInfo, me: Pick<Me, "before" | "function">) {
 
 /**
  * The one action on a Crystal Ball company, in one place (Home's card and its rows both use it):
- * a Crystal Ball row by plan (CrystalOpen: Open, Open free · 1 left today, then Unlock · 3 credits),
+ * a Crystal Ball row by plan (CrystalOpen: Open, Open free · your first move, then Unlock · 3 credits),
  * else a locked company's unlock ("Unlock free · your company of the day" while the free one is left,
  * "Unlock · 3 credits" after it, "Unlocks again tomorrow" when the day's limit binds), or "Open"
  * for a company the member can see. With too few credits the zero-credits popover says what to add.
@@ -293,7 +293,7 @@ export function TrialEnded({ onSeePro, onSeen, art }: { onSeePro: () => void; on
         Your {TRIAL_NAME} ended.
       </p>
       <p>
-        <strong>You kept:</strong> your credits, fellow fractionals free, 1 saved view with the weekly email, {FEATURE_NAME} each morning with one company a day fully open, and every company you paid credits for, added to or held a seat at. The others your trial opened are locked again.
+        <strong>You kept:</strong> your credits, fellow fractionals free, 1 saved view with the weekly email, {FEATURE_NAME} each morning with your first move fully open, and every company you paid credits for, added to or held a seat at. The others your trial opened are locked again.
       </p>
       <p>
         <strong>Pro wins clients:</strong> {proStory()} {OPEN_SHORT} Open roles reach you the moment they post.

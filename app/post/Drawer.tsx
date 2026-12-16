@@ -23,6 +23,7 @@
  * (company/CompanyPage.tsx, the new look on wider screens) draws the same ones under its tabs.
  */
 import { planKind } from "./display";
+import { crystalHere } from "./todayModel";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Benchmarks } from "@/lib/tableTypes";
 import { FOUND_NOTE } from "@/lib/tableFields";
@@ -86,7 +87,7 @@ export function Drawer({
 }) {
   const ui = useUi();
   const c = i.c;
-  const fromBall = !!crystal && (ui.me.crystal === "all" || ui.me.crystal === "one");
+  const fromBall = !!crystal && (ui.me.crystal === "all" || crystalHere(ui.me, c.id) === "one");
   const coarse = useMedia("(hover: none) and (pointer: coarse)");
   const touch = phone || coarse;
   // Below 1024px the record is full width (post.css) and covers the table: there it is modal, as on a phone.

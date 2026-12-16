@@ -7,7 +7,7 @@ import { heldWords } from "@/lib/radar/types";
 import { trialEnd } from "@/lib/trialEnd";
 import type { Me, PlanView } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
-import { FEATURE_NAME } from "@/lib/radar/types";
+import { CRYSTAL_OPEN_ONE, FEATURE_NAME } from "@/lib/radar/types";
 import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import { TRIAL_DAYS, TRIAL_NAME, closeHidden } from "@/lib/billing/rules";
@@ -108,8 +108,8 @@ export function sinceWords(iso: string, now = new Date()): string {
 
 /**
  * The one button on a locked Crystal Ball company, by plan (Me.crystal) and balance:
- *   "crystal"  Trial and Pro "Open", Free "Open free · 1 left today": the free open from Crystal Ball;
- *   "unlock"   Free once today's is used: the company's ordinary unlock, "Unlock · 3 credits" (the free
+ *   "crystal"  Trial and Pro "Open", Free "Open free · your first move": the free open of today's first move;
+ *   "unlock"   Free at any other company, or once the first move is open: the company's ordinary unlock, "Unlock · 3 credits" (the free
  *              company of the day first, where one is left), with "Pro opens all of these free" beside it;
  *   "wall"     the same, short of credits: the same words, and a click shows the zero-credit wall;
  *   "later"    today's unlock limit binds: "Unlocks again tomorrow", nothing to click.
@@ -117,29 +117,46 @@ export function sinceWords(iso: string, now = new Date()): string {
  */
 export type CrystalButton = { kind: "crystal" | "unlock" | "wall" | "later"; label: string; pro: boolean };
 export const CRYSTAL_PRO_LINK = "Pro opens all of these free";
-export function crystalButton(me: Pick<Me, "crystal" | "credits" | "freeCompany" | "unlocksLeft"> & Partial<Pick<Me, "proOpens">>, price = COMPANY_PRICE): CrystalButton | null {
-  const mode = me.crystal ?? null;
+export function crystalButton(
+  me: Pick<Me, "crystal" | "credits" | "freeCompany" | "unlocksLeft"> & Partial<Pick<Me, "proOpens" | "freeMove">>,
+  price = COMPANY_PRICE,
+  id?: string,
+): CrystalButton | null {
+  const mode = crystalHere(me, id);
   if (!mode) return null;
   // The trial's companies for today are used: its Crystal Ball companies count toward them (lib/table.ts), so none opens
   // and none is quoted. The button says when they open, nothing to click.
   if (mode === "all" && me.proOpens && me.proOpens.left <= 0) return { kind: "later", label: CAPPED_SHORT, pro: true };
   if (mode === "all") return { kind: "crystal", label: "Open", pro: false };
-  if (mode === "one") return { kind: "crystal", label: "Open free · 1 left today", pro: false };
+  if (mode === "one") return { kind: "crystal", label: CRYSTAL_OPEN_ONE, pro: false };
   const free = !!me.freeCompany && (me.unlocksLeft ?? Infinity) >= price;
   if ((me.unlocksLeft ?? Infinity) < price && (me.credits >= price || !!me.freeCompany)) return { kind: "later", label: "Unlocks again tomorrow", pro: true };
   if (free) return { kind: "unlock", label: "Unlock free · your company of the day", pro: true };
   return { kind: me.credits >= price ? "unlock" : "wall", label: `Unlock · ${price} credits`, pro: true };
 }
-/** A click anywhere on a locked Crystal Ball company opens it free first where the plan does (Trial, Pro, Free's one a day); else it only opens the record, whose unlock states its cost. */
-export const rowOpensFree = (me: Pick<Me, "crystal"> & Partial<Pick<Me, "proOpens">>) => (me.crystal === "all" && !(me.proOpens && me.proOpens.left <= 0)) || me.crystal === "one";
+/**
+ * The plan's Crystal Ball mode at one company. Free's "one" is today's first move only (Me.freeMove, lib/movesView.ts):
+ * any other company reads as "used", its ordinary unlock. Before the first move is pinned the server pins it on the
+ * first free open and refuses any other company with words (lib/table.ts CRYSTAL_NOT_FIRST).
+ */
+export function crystalHere(me: Pick<Me, "crystal"> & Partial<Pick<Me, "freeMove">>, id?: string): Me["crystal"] | null {
+  const mode = me.crystal ?? null;
+  if (mode === "one" && id && me.freeMove && id !== me.freeMove) return "used";
+  return mode;
+}
+/** A click anywhere on a locked Crystal Ball company opens it free first where the plan does (Trial, Pro, Free's first move); else it only opens the record, whose unlock states its cost. */
+export const rowOpensFree = (me: Pick<Me, "crystal"> & Partial<Pick<Me, "proOpens" | "freeMove">>, id?: string) => {
+  const mode = crystalHere(me, id);
+  return (mode === "all" && !(me.proOpens && me.proOpens.left <= 0)) || (mode === "one" && !!id && (!me.freeMove || me.freeMove === id));
+};
 /**
  * A locked Crystal Ball row can go into the pipeline in one tap (it opens first, then goes in) only where that open is
- * free: the trial below its daily cap, Pro, or Free's one company a day. Elsewhere the row's Explore opens the company,
+ * free: the trial below its daily cap, Pro, or Free's first move. Elsewhere the row's Explore opens the company,
  * whose page has Add to pipeline once it is open. Never a tap that spends a credit unasked.
  */
-export const pipeAddable = (me: Pick<Me, "crystal"> & Partial<Pick<Me, "proOpens">>) => rowOpensFree(me);
-/** Free, after today's free Crystal Ball company: the line under a move's or a card's button. */
-export const CRYSTAL_USED_UNLOCK = `Today's free ${FEATURE_NAME} company is used. This one unlocks for ${COMPANY_PRICE} credits.`;
+export const pipeAddable = (me: Pick<Me, "crystal"> & Partial<Pick<Me, "proOpens" | "freeMove">>, id?: string) => rowOpensFree(me, id);
+/** Free, at a company other than today's first move: the line under a move's or a card's button. */
+export const CRYSTAL_USED_UNLOCK = `Only your first move opens free today. This company unlocks for ${COMPANY_PRICE} credits.`;
 
 /**
  * An open role's posted terms, as the member can see them once its company is open: "$150/hr · 20

@@ -62,7 +62,7 @@ import { NomadArt, Prop, Scene } from "../ui/fractions/lazy";
 import { PageHead } from "../ui/system";
 
 /** Where the plans were opened from: an upgrade moment. */
-export type PlansFrom = "trial" | "views" | "bench" | "credits" | "slack" | "claude" | "radar" | "crystal" | "proposals" | "billing" | "locked";
+export type PlansFrom = "trial" | "views" | "bench" | "credits" | "slack" | "claude" | "radar" | "crystal" | "proposals" | "billing" | "locked" | "followup";
 type Ask = { from: PlansFrom; caught?: number };
 
 let asked: Ask | null = null;
@@ -271,7 +271,8 @@ const TITLE: Record<PlansFrom, string> = {
   slack: "Every alert in Slack",
   claude: "Claude without the daily cap",
   radar: `${FEATURE_NAME} as it happens`,
-  crystal: `Every ${FEATURE_NAME} company open`,
+  crystal: "All 3 moves open",
+  followup: "Follow-ups drafted for you",
   locked: "Every company open",
   proposals: "Send it and get it signed",
   billing: "Plans",
@@ -305,8 +306,9 @@ function leadFor(plan: PlanView, a: Ask): string {
   if (a.from === "credits") return `Buy ${plan.prices.topupCredits} credits once, or get Pro. ${OPEN_SHORT}`;
   if (a.from === "slack") return "Free posts the weekly roles to Slack. Pro posts every alert: messages, your seats, and new roles as they open.";
   if (a.from === "claude") return `Agent access is on ${agentPlans()}. Move to Pro to connect your assistant, such as Claude, with no daily cap.`;
-  if (a.from === "radar") return `Everyone gets every ${FEATURE_NAME} signal each morning, and Free opens one of its companies a day, fully. ${OPEN_SHORT} Pro also posts signals to Slack as they happen.`;
-  if (a.from === "crystal") return `Free opens one ${FEATURE_NAME} company a day, with all but rates, emails and phones. ${OPEN_SHORT}`;
+  if (a.from === "radar") return `Free opens today's first move each morning, with all but rates, emails and phones. ${OPEN_SHORT} Pro opens all 3 moves, names your whole ${FEATURE_NAME}, and posts signals to Slack as they happen.`;
+  if (a.from === "crystal") return `Free opens your first move each day, with all but rates, emails and phones. ${OPEN_SHORT} Pro opens all 3 moves and names your whole ${FEATURE_NAME}.`;
+  if (a.from === "followup") return `Pro drafts every follow-up and outreach to any company. ${OPEN_SHORT}`;
   if (a.from === "locked") return `On Free a company opens for ${COMPANY_PRICE_SAY}. ${OPEN_SHORT}`;
   // Proposals and Contracts coming soon (owner, 2026-12-15): nothing sells either, so the plan line is the plain one.
   if (a.from === "proposals" && planShow().soon.includes("proposals") && planShow().soon.includes("contracts")) return valueLine();
@@ -1150,7 +1152,7 @@ export function Status({ plan }: { plan: PlanView }) {
         {plan.paidEnded ? `Your ${paidName(plan.paidEnded.tier)} plan ended on ${day(plan.paidEnded.at)}.` : plan.hadTrial ? "Your trial is over." : "Add facts to earn credits."}
       </p>
       <HowThis label="What Free includes">
-        You earn a credit for each fact you add, keep 1 saved view with the weekly email, see the median rates, and open one {FEATURE_NAME} company a day, fully.
+        You earn a credit for each fact you add, keep 1 saved view with the weekly email, see the median rates, and open your first move each day, fully.
       </HowThis>
     </>
   );

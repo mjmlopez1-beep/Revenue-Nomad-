@@ -198,7 +198,7 @@ export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLook
   const lines = valueLines(o.counts);
   const subject = `Your ${TRIAL_NAME} is over`;
   const link = oneLine(o.link);
-  const lead = `You're on Free now. Your credits, your saved view and the weekly email stay, and one ${FEATURE_NAME} company a day opens free, with all but rates, emails and phones. Nothing was charged.`;
+  const lead = `You're on Free now. Your credits, your saved view and the weekly email stay, and every morning your first move opens free, with all but rates, emails and phones. Nothing was charged.`;
   const got = lines.length ? "In your trial:" : null;
   const offer = o.notLooking
     ? `Not looking for a client right now? Free is the right plan. Pro is here when you are.`

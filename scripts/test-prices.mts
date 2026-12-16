@@ -222,8 +222,9 @@ async function main() {
   // Free's free company a day is Crystal Ball's, fully open; Pro opens every company in it free.
   const cost = fq.get("What does it cost?") ?? "";
   check(
-    "Questions: Free opens one Crystal Ball company a day, Pro opens everything, the trial 40 companies a day",
-    /open one company a day from your Crystal Ball for free, with everything on it/.test(cost) && cost.includes("On Pro, only email and phone numbers cost credits.") && cost.includes("It opens up to 40 companies a day") && !/unlock one company a day for free/.test(cost),
+    // Changed (owner, 2026-12-16): Free's free open is Today's first move.
+    "Questions: Free opens its first move each day, Pro opens everything, the trial 40 companies a day",
+    /your first move each day opens free, with all but rates, emails and phones/.test(cost) && cost.includes("On Pro, only email and phone numbers cost credits.") && cost.includes("It opens up to 40 companies a day") && !/unlock one company a day for free/.test(cost),
     cost,
   );
   // Fellow fractionals are free (PEERS_FREE).
@@ -360,7 +361,7 @@ async function main() {
     check("Pro reads its own rule", D.planRuleLine(pro) === "On Pro everything is open. Credits are only for email and phone numbers, where one is on file.");
     check("a paying member never reads 'Spend a credit to see one someone else added' or the trial", !/Spend a credit|trial/.test(D.planRuleLine(close) + D.planRuleLine(pro)));
     check("Free reads earning and spending", /Spend a credit to see one someone else added/.test(D.planRuleLine(free)));
-    check("Free's banner on Home, with true numbers", D.freeBannerWords(free, "Crystal Ball") === "You're on Free: 12 credits, 1 Crystal Ball company free a day. Upgrade to open everything." && D.freeBannerWords(close, "Crystal Ball") === null && D.freeBannerWords(trial, "Crystal Ball") === null);
+    check("Free's banner on Home, with true numbers", D.freeBannerWords(free, "Crystal Ball") === "You're on Free: 12 credits, and today's first move opens free. Upgrade to open everything." && D.freeBannerWords(close, "Crystal Ball") === null && D.freeBannerWords(trial, "Crystal Ball") === null);
     const rd = (f: string) => readFileSync(path.join(root, f), "utf8");
     check("Home shows Free's banner", /<FreeToday me=\{me\} \/>/.test(rd("app/post/ui3/Home.tsx")) && /freeToday\(me, FEATURE_NAME\)/.test(rd("app/post/ui3/HomeMoves.tsx")));
     check("the header pill reads the trial's one line", /trialPillWords\(me\)/.test(rd("app/post/TopBar.tsx")) && /planRuleLine\(me\)/.test(rd("app/post/TopBar.tsx")));

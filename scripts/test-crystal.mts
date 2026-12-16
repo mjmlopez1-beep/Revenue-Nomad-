@@ -307,7 +307,7 @@ async function main() {
   free = await view(FREE);
   const fb1 = company(free, B1);
   check("the first full open of the day costs 0", free.me!.credits === f1, { before: f1, after: free.me!.credits });
-  check("its message says what it was, and what Pro does", /Opened Orbweaver Analytics free/.test(full.message) && /Everything on it is open but rates, emails and phones, 1 credit each/.test(full.message) && /Pro opens every company in your Crystal Ball/.test(full.message), full.message);
+  check("its message says what it was, and what Pro does", /Opened Orbweaver Analytics free: your first move today\./.test(full.message) && /Everything on it is open but rates, emails and phones, 1 credit each/.test(full.message) && /Pro opens all 3 moves every morning\./.test(full.message), full.message);
   check("the company is hers: name, website, LinkedIn page", !fb1.hidden && fb1.name === "Orbweaver Analytics" && fb1.cells.website?.s === "value" && fb1.cells.linkedin?.s === "value", fb1.cells);
   const cellsOf = (c: Company) => [...c.engagements.map((e) => e.cells), ...peopleOf(c).map((p) => p.cells)];
   // No rates on Free, and emails and phones are 1 credit each (owner decisions, Dec 16, 2026).
@@ -351,23 +351,38 @@ async function main() {
   skew += DAY;
   free = await view(FREE);
   check("the next UTC day, Free has one again", free.me!.crystal === "one", free.me!.crystal);
+  // Changed (owner, 2026-12-16): Free's free open is Today's first move (lib/movesView.ts pins it), not any Crystal Ball company.
+  const { movesFor } = await import("../lib/movesView");
+  const fm2 = (await movesFor(FREE))!;
+  const pick = fm2.wire.free!;
+  check("the next day's free open is Today's first move", !!pick && pick === fm2.wire.list[0].id, { free: pick, first: fm2.wire.list[0]?.id });
+  if (pick !== B2) check("Quillmark, not today's first move, is refused with words", (await refused(open(FREE, B2))) === t.CRYSTAL_NOT_FIRST);
   const f2 = free.me!.credits;
-  const b2Before = company(free, B2);
+  const pickBefore = company(free, pick);
+  let q2: string | undefined;
+  if (pickBefore.hidden) await open(FREE, pick);
+  else q2 = await refused(open(FREE, pick));
+  free = await view(FREE);
+  if (pickBefore.hidden) check("the first move's full open costs 0 and opens all but rates, emails and phones", free.me!.credits === f2 && lockedOn(company(free, pick)).every((x) => NOT_FREE.includes(x.field)) && free.me!.crystal === "used", lockedOn(company(free, pick)));
   // On Free a company she paid for before opens everything on it (but rates, emails and phones), so its full open has nothing to add.
-  check("Quillmark: hers already (she paid 2 for it), everything but rates, emails and phones shows", !b2Before.hidden && lockedOn(b2Before).every((x) => NOT_FREE.includes(x.field)), lockedOn(b2Before));
-  const q2 = await refused(open(FREE, B2));
-  free = await view(FREE);
-  check("its full open spends nothing and keeps today's", !!q2 && /already see everything/.test(q2) && free.me!.credits === f2 && free.me!.crystal === "one", q2);
+  else check("a first move she already sees in full spends nothing and keeps today's", !!q2 && /already see everything/.test(q2) && free.me!.credits === f2 && free.me!.crystal === "one", q2);
   check("and refunds nothing paid before", !(await ledgerOf("mem_free")).some((l) => l.reason === "refund"));
-  check("Ravenmoor, paid before too, is refused the same way", /already see everything/.test((await refused(open(FREE, B3))) ?? "") && (await view(FREE)).me!.crystal === "one");
-  // Free unlocks a Crystal Ball company the ordinary way too (the button reads "Unlock · 3 credits"): 3 credits, as anywhere, and today's free one stays.
-  const B4 = idOf("Tidewater Goods");
-  const f4 = await credits(FREE);
-  check("Tidewater is locked for Fen and in her Crystal Ball", company(await view(FREE), B4).hidden === true && (await radar.crystalPublicIds(FREE)).has(B4));
-  const paid4 = await unlock(FREE, "company", B4, "identity");
-  free = await view(FREE);
-  check("its ordinary unlock opens it for 3 credits, named", !company(free, B4).hidden && company(free, B4).name === "Tidewater Goods" && (await credits(FREE)) === f4 - 3 && free.me!.crystal === "one", paid4.message);
-  check("and its ledger line is an ordinary 3-credit company unlock", (await ledgerOf("mem_free")).some((l) => l.ref === "c_ball4.identity" && l.delta === -3 && !l.why), (await ledgerOf("mem_free")).filter((l) => l.ref === "c_ball4.identity"));
+  const dayMode = (await view(FREE)).me!.crystal;
+  const f3 = await credits(FREE);
+  check("one more today is refused, and spends nothing", !!(await refused(open(FREE, B3))) && (await credits(FREE)) === f3);
+  // Free unlocks a Crystal Ball company the ordinary way too (the button reads "Unlock · 3 credits"): 3 credits, as anywhere.
+  const inBall = await radar.crystalPublicIds(FREE);
+  const B4 = (await view(FREE)).companies.find((c) => c.hidden && inBall.has(c.id) && c.id !== pick)?.id;
+  check("a company still locked for Fen is in her Crystal Ball", !!B4);
+  if (B4) {
+    const f4 = await credits(FREE);
+    const why = await refused(open(FREE, B4));
+    check("its free open is refused today", why === (dayMode === "used" ? types.CRYSTAL_USED_LINE : t.CRYSTAL_NOT_FIRST) && (await credits(FREE)) === f4, why);
+    const paid4 = await unlock(FREE, "company", B4, "identity");
+    free = await view(FREE);
+    check("its ordinary unlock opens it for 3 credits, named", !company(free, B4).hidden && !!company(free, B4).name && (await credits(FREE)) === f4 - 3 && free.me!.crystal === dayMode, paid4.message);
+    check("and its ledger line is an ordinary 3-credit company unlock", (await ledgerOf("mem_free")).some((l) => l.ref?.endsWith(".identity") && l.delta === -3 && !l.why));
+  }
 
   /* ---------- the connector ---------- */
   console.log("\nThe connector");
@@ -390,7 +405,8 @@ async function main() {
   const done = (await tools.unlock(triCtx, { entity: "company", id: B2, field: "identity", confirm: true })) as { confirmed?: boolean; credits_left?: number };
   check("confirmed, it spends nothing and the company is hers", done.confirmed === true && done.credits_left === (await credits(TRI)) && !company(await view(TRI), B2).hidden, done);
   const acct = (await tools.myAccount(await ctx(FREE))) as { free_company_today?: string; how_credits_work?: string };
-  check("my_account on Free: no free company here, one a day from Crystal Ball in the app", /none on the Free plan/.test(acct.free_company_today ?? "") && /Crystal Ball/.test(acct.how_credits_work ?? ""), acct.free_company_today);
+  // Changed (owner, 2026-12-16): Free's free open is Today's first move, in the app.
+  check("my_account on Free: no free company here, Today's first move free in the app", /none on the Free plan/.test(acct.free_company_today ?? "") && /Today's first move/.test(acct.free_company_today ?? "") && /first move/i.test(acct.how_credits_work ?? ""), acct);
   const acctPro = (await tools.myAccount(await ctx(PRO))) as { crystal_ball?: string };
   check("my_account on Pro: every Crystal Ball company opens free", /opens free \(0 credits\)/.test(acctPro.crystal_ball ?? ""), acctPro.crystal_ball);
   const qFree = (await tools.unlock(await ctx(OTH), { entity: "company", id: OUT, field: "identity" })) as { would_spend?: number };
@@ -423,8 +439,8 @@ async function main() {
   check("and in the email: its button says Open free, and the email says why once", mailPro.text.includes("Open free: ") && mailPro.html.includes(">Open free</a>") && !/Locked for you|credits/.test(mailPro.text) && mailPro.html.includes("opens free from your Crystal Ball"), mailPro.text);
   const freeCard = card({ company: null, locked: true, opens: "one", subject: "A SaaS company", place: undefined });
   const freeMail = fmt.renderRadarEmail({ name: "Fen", day: dayOf([freeCard]), unsubscribeUrl: "https://post.example.com/u", appUrl: BASE });
-  // Changed: on Free only one company a day opens free, so its card says which ("Open free (today's)"), never a bare "Open free".
-  check("Free in the email: one a day, from Crystal Ball", freeMail.text.includes("One Crystal Ball company a day opens free, with all but rates, emails and phones.") && freeMail.text.includes("Open free (today's): ") && !freeMail.html.includes(">Open free</a>"), freeMail.text);
+  // Changed (owner, 2026-12-16): on Free only Today's first move opens free, so its card says so, never a bare "Open free".
+  check("Free in the email: the first move opens free", freeMail.text.includes("Your first move opens free, with all but rates, emails and phones.") && freeMail.text.includes("Open your first move: ") && !freeMail.html.includes(">Open free</a>"), freeMail.text);
   const offCard = card({ company: null, locked: true, subject: "A SaaS company", place: undefined });
   const offMail = fmt.renderRadarEmail({ name: "Bo", day: dayOf([offCard]), unsubscribeUrl: "https://post.example.com/u", appUrl: BASE });
   check("billing off: the 3-credit unlock, and the button says Open in Merlin", offMail.text.includes("A locked company unlocks in Merlin for 3 credits.") && offMail.html.includes(">Open in Merlin</a>") && !offMail.html.includes(">Open free</a>"), offMail.text);

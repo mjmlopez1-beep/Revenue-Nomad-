@@ -397,10 +397,16 @@ export interface Me {
   /**
    * How a company in their Crystal Ball opens from Crystal Ball and the Today card, while billing
    * is live (left out otherwise: the 2-credit unlock, as anywhere). "all": Trial and Pro, every
-   * Crystal Ball company opens free (people there still cost what they cost). "one": Free, one
-   * Crystal Ball company a UTC day opens in full, free, and today's is left. "used": Free, today's is used.
+   * Crystal Ball company opens free (people there still cost what they cost). "one": Free, Today's
+   * first move (freeMove) opens in full, free, and today's is left. "used": Free, today's is used.
    */
   crystal?: "all" | "one" | "used";
+  /**
+   * Free while billing is live: today's free move, Today's first move (public company id, lib/moves.ts MoveLog.free).
+   * The only company that opens free from Crystal Ball and Today on Free. Left out on every other plan, and before
+   * today's moves were worked out.
+   */
+  freeMove?: string;
   /**
    * Company pick-list answers (industry, employees, revenue and the four under "How they sell")
    * that can still earn a credit today: 5 a day. Not counted on a company the member added or

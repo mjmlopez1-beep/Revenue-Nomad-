@@ -299,12 +299,13 @@ async function main() {
     const lockedCo = { c: { hidden: true, shownName: null, name: "", cells: { industry: { s: "value", v: "Fintech" }, employees: { s: "value", v: "11–50" }, revenue: { s: "value", v: "$5M–$20M" }, hq: { s: "value", v: "Austin, TX" } } } } as never;
     check("F8: a locked company reads as its facts, never a bare Locked company", M.coTitle(lockedCo) === "A Fintech company" && M.coFacts(lockedCo) === "11–50 people · $5M–$20M · Austin, TX", [M.coTitle(lockedCo), M.coFacts(lockedCo)]);
     const home = read("app/post/ui3/Home.tsx");
-    check("F8: Home lists one open-the-company move a day, with the company's facts", /if \(opens\+\+ && me\.crystal !== "all"\) continue;/.test(home) && /coFacts\(i\)/.test(home) && /coTitle\(i\)/.test(home));
+    // Changed (owner, 2026-12-16): Free's moves 2 and 3 show described, each with its unlock (homeMovesModel.ts lockedMoveLine).
+    check("F8: Home lists each locked move described, with its facts and its unlock", /lockedMoveLine\(m, /.test(home) && /coTitle\(i\)/.test(home) && /<UnlockCoButton i=\{m\.i\} crystal/.test(home));
     const cb = read("app/post/ui3/Crystal.tsx");
     // Changed (owner, 2026-12-11): the lanes are gone; the top rows and the cards still describe a locked company by its facts.
     check("F8: Crystal Ball's top rows and cards say a locked company's facts", /const name = row\.name \?\? coTitle\(i\)/.test(cb) && /coFacts\(i\)/.test(cb));
     // F9, F23, F5 on Crystal Ball.
-    check("F9: Explore on Free says it spends the day's free open (Open free · 1 left today)", /crystalButton\(c\.me\)/.test(cb) && /c\.me\.crystal === "one" \? cb\.label : CO_ACT_WORDS\.open/.test(cb));
+    check("F9: Explore on Free's first move says it opens free (Open free · your first move)", /crystalButton\(c\.me, undefined, row\.id\)/.test(cb) && /c\.me\.crystal === "one" \? cb\.label : CO_ACT_WORDS\.open/.test(cb));
     check("F23: no 'by how likely' anywhere in the new design", !/how likely/i.test(["Crystal.tsx", "Home.tsx", "Network.tsx", "Warm.tsx", "Targets.tsx", "Company.tsx"].map((f) => read(`app/post/ui3/${f}`)).join("\n")));
     check("F5: New this week is when a signal happened (its own day), never the day Merlin listed it", /fresh: \(row\.sigs \?\? \[\]\)\.some\(\(g\) => sigIsNew\(g, today\)\)/.test(cb) && !/fresh: !!row\.day/.test(cb) && !/whenLong/.test(cb));
     const co = read("app/post/ui3/Company.tsx");

@@ -27,7 +27,7 @@ export const CREDITS_SAY = `${PRO_CREDITS} credits each paid month`;
 
 /** The three plans in order, with what each costs and one line on what you get. */
 export const PLANS = [
-  { key: "free", name: "Free", month: 0, year: 0, line: `Credits to start, 1 for each fact you add, one ${FEATURE_NAME} company a day.` },
+  { key: "free", name: "Free", month: 0, year: 0, line: `Credits to start, 1 for each fact you add, your first move each day open in full.` },
   { key: "pro", name: TIER_NAME.pro, month: PRICES.month, year: PRICES.year, line: `Everything opens: every company, seat, rate and person. Every alert, and ${CREDITS_SAY} for email and phone numbers.` },
   { key: "close", name: TIER_NAME.close, month: PRICES.closeMonth, year: PRICES.closeYear, line: "Everything in Pro, plus proposals drafted from your call, sent and signed, and your Evidence Bank." },
 ] as const;
@@ -35,7 +35,7 @@ export const PLANS = [
 /** [what, Free, Pro, Close]. */
 export const PLAN_ROWS: [string, string, string, string][] = [
   // The same rule as OPEN_LINE, cell-sized.
-  ["Companies, seats, rates and people", `1 a day from ${FEATURE_NAME}, others ${COMPANY_PRICE} credits each with everything on it but rates`, "Everything opens, no credits, no daily cap", "Everything opens, no credits, no daily cap"],
+  ["Companies, seats, rates and people", `Your first move each day, others ${COMPANY_PRICE} credits each with everything on it but rates`, "Everything opens, no credits, no daily cap", "Everything opens, no credits, no daily cap"],
   ["Email and phone numbers", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set", "1 credit each where one is on file, from fellow fractionals and Merlin's starter set"],
   ["Fellow fractionals", "Free", "Free", "Free"],
   ["Proposals and e-signature", "In your trial only", PRO_NO, "Every template, send and get signed, unlimited"],
@@ -52,7 +52,7 @@ export const PLAN_ROWS: [string, string, string, string][] = [
   ["Give them options to pick from", "In your trial only", PRO_NO, "Up to 3 options and add-ons: they pick one, see the total and sign it"],
   ["Sealed PDF anyone can check", "In your trial only", PRO_NO, "Every signed proposal and document, sealed and emailed to both sides"],
   ["Saved views", "1, with the weekly email", "As many as you want, with alerts", "As many as you want, with alerts"],
-  [FEATURE_NAME, "Every signal each morning, one company a day open free", "Every company in it open, signals in Slack as they happen", "Every company in it open, signals in Slack as they happen"],
+  [FEATURE_NAME, "Your first move each morning, open free; your top 10 described", "All 3 moves open, every company named, signals in Slack as they happen", "All 3 moves open, every company named, signals in Slack as they happen"],
   ["Rate benchmarks", RATES_PRO, "Ranges by function and client size", "Ranges by function and client size"],
   ["Slack", "The weekly roles post", "Every alert", "Every alert"],
   ["Claude", FREE_NO, AGENT_ROW[2], AGENT_ROW[3]],
@@ -265,7 +265,7 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
       month: 0,
       year: 0,
       soon: false,
-      allowance: "1 company a day, free",
+      allowance: "Your first move each day, free",
       items: ["1 credit for each fact you add", `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`],
     },
     {
@@ -312,7 +312,7 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
   const props = show.soon.includes("proposals") ? SOON_TAG : true;
   const [f, p, c] = [WORKFLOW_PLAN.free, WORKFLOW_PLAN.pro, WORKFLOW_PLAN.close];
   return [
-    ["Companies, seats, people", `1 a day, others ${COMPANY_PRICE} credits`, true, true],
+    ["Companies, seats, people", `First move each day, others ${COMPANY_PRICE} credits`, true, true],
     ["Seat and posted rates", false, true, true],
     ["Email and phone numbers", "1 credit each, where added", "1 credit each, where added", "1 credit each, where added"],
     ["Credits each month", false, String(PRO_CREDITS), String(PRO_CREDITS)],

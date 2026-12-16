@@ -376,7 +376,7 @@ export interface LedgerEntry {
    * free (company unlocks): the member's free company of the day (delta 0, see freeCompanyLeft). It
    * counts as COMPANY_PRICE toward the day's unlock limit like a paid one. crystal (company unlocks):
    * Trial or Pro opened a company in their Crystal Ball, free (delta 0, see crystalOf). crystalFull
-   * (company unlocks): Free's one Crystal Ball company a UTC day, opened in full (delta 0; every fact
+   * (company unlocks): Free's first move of the UTC day, opened in full (delta 0; every fact
    * there is in State.unlocks with no line of its own). Neither counts toward the day's unlock limit. pending (fills): a fact
    * the member added at a company where their own new seat waits to be confirmed (pendingSeats):
    * it earns 0 until then, and is paid when the seat is confirmed (confirmSeat). plan (company
@@ -3581,8 +3581,8 @@ function unlockRoom(s: State, memberId: string, nowMs: number): { left: number; 
  * The free company of the day: a Trial or Pro member (and every member while billing is off)
  * unlocks one company a UTC day for no credits, anywhere. It makes the company theirs like a paid
  * unlock and counts toward the day's unlock limits (unlockRoom). It doesn't roll over. True while
- * today's is still left. Never on Free while billing is live: there the free one a day is Crystal
- * Ball's, opened in full from Crystal Ball only (crystalOf).
+ * today's is still left. Never on Free while billing is live: there Today's first move opens free
+ * instead, in full, from Today or Crystal Ball only (crystalOf, freeMoveOf).
  */
 function freeCompanyLeft(s: State, memberId: string, nowMs: number): boolean {
   return freeCompaniesLeft(s, memberId, nowMs) > 0;
@@ -3790,6 +3790,11 @@ function crystalOf(s: State, memberId: string, nowMs: number): "all" | "one" | "
   const today = new Date(nowMs).toISOString().slice(0, 10);
   return peek(s.ledger).some((l) => l.memberId === memberId && l.reason === "unlock" && l.why === "crystalFull" && l.at.slice(0, 10) === today) ? "used" : "one";
 }
+/** Free: today's free move (MoveLog.free, a public id), Today's first move, while billing is live. Null otherwise. */
+function freeMoveOf(s: State, memberId: string, nowMs: number): string | null {
+  const f = s.moves?.[memberId]?.free;
+  return f && f.day === new Date(nowMs).toISOString().slice(0, 10) && crystalOf(s, memberId, nowMs) !== "all" && crystalOf(s, memberId, nowMs) !== null ? f.id : null;
+}
 /** The credit history's words for it (LedgerRow.reason). */
 export const FREE_COMPANY_LINE = "Free company of the day";
 /**
@@ -3814,9 +3819,11 @@ export function planCreditsLine(rec: PlanRecord | undefined, ref?: string): stri
 }
 /** The credit history's words for a company opened free from Crystal Ball (Trial and Pro), and for Free's one a day. */
 export const CRYSTAL_LINE = `Opened free from ${FEATURE_NAME}`;
-export const CRYSTAL_FULL_LINE = `Free ${FEATURE_NAME} company of the day`;
-/** Free, after today's Crystal Ball company: the refusal, and the line Crystal Ball shows. */
+export const CRYSTAL_FULL_LINE = "Today's first move, opened free";
+/** Free, after today's first move opened: the refusal, and the line Crystal Ball shows. */
 export const CRYSTAL_USED = CRYSTAL_USED_LINE;
+/** Free: a request to open free a company in Crystal Ball that isn't today's free move (Today's first move). */
+export const CRYSTAL_NOT_FIRST = `Only your first move opens free today. This company unlocks for ${COMPANY_PRICE_SAY}.`;
 /** A request to open free a company that isn't in the member's Crystal Ball. */
 export const CRYSTAL_NOT_IN = `That company isn't in your ${FEATURE_NAME}, so it doesn't open free. Unlock it for ${COMPANY_PRICE_SAY}.`;
 /** Said after the unlock that used it. */
@@ -6629,7 +6636,10 @@ export function onFileAt(seed: Seed, s: State, memberId: string, companyId: stri
  * from their moves right now (done lately or snoozed), by public id, and how many moves they
  * marked done this calendar month. Null when the token is nobody's.
  */
-export async function moveState(token: string | null, nowMs = Date.now()): Promise<{ hidden: Set<string>; month: number } | null> {
+export async function moveState(
+  token: string | null,
+  nowMs = Date.now(),
+): Promise<{ hidden: Set<string>; month: number; crystal: "all" | "one" | "used" | null; free: string | null } | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -6640,7 +6650,23 @@ export async function moveState(token: string | null, nowMs = Date.now()): Promi
   // A lead the member passed to a peer is the peer's now (unless the peer declined it): never a move of the member's (audit d1).
   const passed = (s.peers?.passes ?? []).filter((q) => q.by === me.id && q.status !== "declined").map((q) => q.companyId);
   const hidden = new Set([...movesHidden(log, nowMs), ...pipelineHidden(s.pipeline?.[me.id], nowMs), ...memberOwnCompanyIds(seed, s, me.id), ...passed]);
-  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs) };
+  return { hidden: new Set([...hidden].map((id) => pubId(id))), month: movesThisMonth(log, nowMs), crystal: crystalOf(s, me.id, nowMs), free: freeMoveOf(s, me.id, nowMs) };
+}
+
+/**
+ * Free: pin today's free move (MoveLog.free), Today's first move as lib/movesView.ts picked it, when it changed. Only
+ * while today's free open is left (crystalOf "one"); nothing on any other plan. Written once a day, and again only when
+ * the pinned company left the day's moves before it opened (done or snoozed). `pub`: the company's public id.
+ */
+export async function pinFreeMove(token: string | null, pub: string, nowMs = Date.now()): Promise<void> {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  await mutate((s, seed) => {
+    const me = memberByToken(seed, token, s);
+    if (!me || crystalOf(s, me.id, nowMs) !== "one") return;
+    const log = ((s.moves ??= {})[me.id] ??= emptyMoveLog());
+    if (log.free?.day === day && log.free.id === pub) return;
+    log.free = { day, id: pub };
+  });
 }
 
 /**
@@ -7303,7 +7329,7 @@ async function fullView(
         put(l, { at: l.at, delta: l.delta, reason: freeOpenLine(planRec(s, me.id), Date.parse(l.at)), company: companyNameOf(id), field: "" });
         continue;
       }
-      // Opened free from Crystal Ball (Trial and Pro), or Free's one Crystal Ball company of the day, then the company (theirs now).
+      // Opened free from Crystal Ball (Trial and Pro), or Free's first move of the day, then the company (theirs now).
       if (l.reason === "unlock" && (l.why === "crystal" || l.why === "crystalFull")) {
         put(l, { at: l.at, delta: l.delta, reason: l.why === "crystal" ? CRYSTAL_LINE : CRYSTAL_FULL_LINE, company: companyNameOf(id), field: "" });
         continue;
@@ -7348,6 +7374,7 @@ async function fullView(
       unlocksLeft: unlockRoom(s, me.id, nowMs).left,
       freeCompany: freeCompanyLeft(s, me.id, nowMs),
       ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)),
+      ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)),
       ...planCounts(s, g, idx, me.id, nowMs),
       started: startedOf(s, me.id, me.email),
       ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}),
@@ -8564,6 +8591,13 @@ export async function perform(
   }
   // From Crystal Ball (an unlock with from "crystal"): its companies are read in the action, from the action's own state (lib/radar, loaded here so the two files don't import each other at start).
   const crystalMod = (a?.type === "unlock" || a?.type === "unlockMany") && a.from === "crystal" ? await import("./radar") : null;
+  // Free: the one company that opens free from Crystal Ball is Today's first move. Today's moves are worked out (and today's
+  // pinned, lib/movesView.ts) before the change, so the check inside it reads the same first move Home shows.
+  if (crystalMod && a?.type === "unlock") {
+    const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+    const m0 = memberByToken(seed0, token, s0);
+    if (m0 && crystalOf(s0, m0.id, Date.now()) === "one") await (await import("./movesView")).movesFor(token).catch(() => null);
+  }
   // A move is at a company in the member's own Crystal Ball: read the same way.
   const movesMod = a?.type === "move" ? await import("./radar") : null;
   // Suggested additions from the member's own files (lib/paths/suggest.ts): worked out again inside the change, never from the page.
@@ -9244,14 +9278,14 @@ export async function perform(
           // Only plain objects: a list with null, a number or a string in it (a broken or hostile client) is read without them, never a server error.
           const items = a.type === "unlock" ? [a] : (Array.isArray(a.items) ? a.items : []).filter((it) => !!it && typeof it === "object" && !Array.isArray(it)).slice(0, 60);
           /**
-           * Free's one Crystal Ball company a UTC day, opened in full: the company, and every fact on
+           * Free's free move: Today's first move (MoveLog.free), once a UTC day, opened in full: the company, and every fact on
            * file there the member doesn't see yet (who held each seat and the role, people's names and
            * titles and their LinkedIn, end months, postings), for 0 credits. Never a rate, an email or a
            * phone (owner decision, Dec 16, 2026).
            * Theirs for good, like paid unlocks, and nothing already paid comes back. One ledger line
            * (the company's, why crystalFull) marks the day's; a company with nothing left to open doesn't use it.
            */
-          const crystalFull = (co: CompanyNode, mode: "one" | "used"): ActionResult => {
+          const crystalFull = (co: CompanyNode, mode: "one" | "used", first: boolean): ActionResult => {
             if (mode === "used") throw new ActionError(CRYSTAL_USED);
             const coLocked = lockedFor(co.id);
             const sees = (entity: Entity, node: Node, field: string) => {
@@ -9266,7 +9300,9 @@ export async function perform(
             for (const p of g.contacts.values())
               if (p.companyId === co.id) for (const f of CONTACT_GATED) if (!(PAID_DETAILS as readonly string[]).includes(f) && !sees("contact", p, f)) open.push({ entity: "contact", node: p, field: f });
             // On Free an open company shows everything on it (planSees), so only a locked one has anything to open.
-            if (!coLocked) throw new ActionError(`You already see everything at ${co.name}, so your free ${FEATURE_NAME} company for today is still left.`);
+            if (!coLocked) throw new ActionError(`You already see everything at ${co.name}, so your free move today is still left.`);
+            // Free: only today's free move, Today's first (pinned before this change by lib/movesView.ts movesFor).
+            if (!first) throw new ActionError(CRYSTAL_NOT_FIRST);
             const idK = fkey(co.id, "identity");
             s.ledger.push({ memberId: me.id, delta: 0, reason: "unlock", ref: idK, at: now, why: "crystalFull" });
             const give = (k: string) => {
@@ -9275,7 +9311,7 @@ export async function perform(
             // The company's unlock opens the rest with it (planSees): nothing is recorded fact by fact.
             give(idK);
             return {
-              message: `Opened ${co.name} free: your ${FEATURE_NAME} company for today. Everything on it is open but rates, emails and phones, ${CONTACT_SAY} each. Pro opens every company in your ${FEATURE_NAME}.`,
+              message: `Opened ${co.name} free: your first move today. Everything on it is open but rates, emails and phones, ${CONTACT_SAY} each. Pro opens all 3 moves every morning.`,
               cells: [
                 ...open.map((x) => changed(x.entity, x.node, x.field)),
                 ...(coLocked ? [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", co, field)) : []),
@@ -9288,7 +9324,8 @@ export async function perform(
            * From Crystal Ball (from "crystal", lib/radar crystalCompanyIds: the companies the member's
            * own Crystal Ball lists, never what the client says). Trial and Pro: each company in it opens
            * for 0 credits (crystalFree), its people and seat holders cost what they cost, and the free
-           * company of the day stays. Free: one a UTC day opens in full (crystalFull, above). Billing off: an ordinary unlock.
+           * company of the day stays. Free: Today's first move opens in full, once a UTC day (crystalFull, above), and no
+           * other company opens free from Crystal Ball. Billing off: an ordinary unlock.
            */
           // Pro and Close open everything, so nothing here is Crystal Ball's to open; the trial's Crystal Ball companies open as its other companies do (TRIAL_OPENS_DAILY a day).
           const acc = accessFor(s, me.id, nowMs);
@@ -9300,7 +9337,7 @@ export async function perform(
               if (a.entity !== "company" || a.field !== "identity") throw new ActionError(`Only a company opens from your ${FEATURE_NAME}.`);
               const co = nodeOf("company", a.id);
               if (!ball.has(co.id)) throw new ActionError(CRYSTAL_NOT_IN);
-              if (crystalMode !== "all") return crystalFull(co as CompanyNode, crystalMode);
+              if (crystalMode !== "all") return crystalFull(co as CompanyNode, crystalMode, freeMoveOf(s, me.id, nowMs) === pubId(co.id));
               crystalFree.add(co.id);
             } else if (crystalMode === "all")
               for (const it of items) {
@@ -11621,7 +11658,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked, contactsUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }).catch((e) => {

@@ -1417,7 +1417,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** Get started step 1, "Unlock a company" (getStarted.ts startSteps): a locked company, one hiring in their function first. */
   const stepOne = useStable(() => {
     setDrawer(null);
-    // Free (billing live): the free company a day is Crystal Ball's, so "Unlock a company" opens Crystal Ball. Trial and Pro: every company there opens free.
+    // Free (billing live): Today's first move opens free from Crystal Ball, so "Unlock a company" opens Crystal Ball. Trial and Pro: every company there opens free.
     if ((me.crystal === "one" && !freeCompanyNow(me)) || me.crystal === "all") {
       setSigDay(null);
       setPage("radar");
@@ -3472,7 +3472,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     if (k === "invite") return invite();
     // Share a seat you held: Your seats, at its search for a seat when they have none yet.
     if (k === "enrich") return seatStats.n > 0 ? openSeats() : openSeatSearch();
-    // Free: open a company with credits (Crystal Ball's free one a day first, as Get started does). Paid plans: credits are for a
+    // Free: open a company with credits (Today's first move free first, as Get started does). Paid plans: credits are for a
     // decision maker's email or phone, on an open target's record (People), below.
     if (k === "unlock" && !journeyPaid(me)) return stepOne();
     // Draft a note: an open target's page with the note drafted and open at once (owner beta notes: the page alone left the

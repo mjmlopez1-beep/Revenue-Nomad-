@@ -102,7 +102,8 @@ console.log("\n4. Home's Free card");
 {
   const D = await import("../app/post/display.ts");
   const w = D.freeToday({ credits: 16, earned24h: 2, earnCap: 25, plan: { name: "free", hadTrial: true } as never, crystal: "one" }, "Crystal Ball");
-  check("three tiles: 1 free company today, 16 credits, 23 to earn today", !!w && w.tiles.map((t) => `${t.n} ${t.label}`).join("|") === "1 free company today|16 credits|23 to earn today", w);
+  // Changed (owner, 2026-12-16): Free's free open is Today's first move.
+  check("three tiles: 1 free move today, 16 credits, 23 to earn today", !!w && w.tiles.map((t) => `${t.n} ${t.label}`).join("|") === "1 free move today|16 credits|23 to earn today", w);
   check("each label two or three words, one line of what credits buy, one Pro button", !!w && w.tiles.every((t) => t.label.split(" ").length <= 4) && w.buys === "A company opens for 3 credits, an email or phone for 1." && w.button === "Open every company with Pro");
   const hm = read("app/post/ui3/HomeMoves.tsx");
   const card = hm.slice(hm.indexOf("export function FreeToday"), hm.indexOf("/* ---------- a first's moment"));
@@ -262,7 +263,7 @@ if (pw && BUILT) {
     await settle();
     const tiles = pg.locator(".h-freeday .hfd-tiles li");
     const tileText = (await tiles.allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-    check("8. the Free card: three tiles from the member's numbers", tileText.length === 3 && /^\d+ (free company today|free companies left today)$/.test(tileText[0]) && /^\d+ credits?$/.test(tileText[1]) && /^\d+ (to earn today|left to earn today)$/.test(tileText[2]), tileText);
+    check("8. the Free card: three tiles from the member's numbers", tileText.length === 3 && /^\d+ (free move today|free moves left today)$/.test(tileText[0]) && /^\d+ credits?$/.test(tileText[1]) && /^\d+ (to earn today|left to earn today)$/.test(tileText[2]), tileText);
     const boxes = await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), h: Math.round(r.height), w: Math.round(r.width) })));
     check("8. the three tiles sit on one row at 390, none taller than its neighbours by a line", boxes.length === 3 && new Set(boxes.map((b) => b.top)).size === 1 && boxes.every((b) => b.w >= 90), boxes);
     check("8. one line of what credits buy, and one Pro button", /A company opens for 3 credits, an email or phone for 1\./.test((await pg.locator(".h-freeday").innerText())) && (await pg.locator(".h-freeday .m-btn-primary").count()) === 1);

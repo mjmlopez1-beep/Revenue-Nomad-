@@ -48,15 +48,19 @@ export const YOUR_FEATURE = `Your ${FEATURE_NAME}`;
 export const yourFeature = `your ${FEATURE_NAME}`;
 
 /**
- * Opening a company from Crystal Ball (and the Today card, which shows its top row), by plan
- * (Me.crystal, lib/table.ts crystalOf). Trial and Pro: every company in it opens free, "Open". Free
- * (trial over): one a UTC day opens with everything on it, then "Upgrade to open more" and the line.
+ * Opening a company from Crystal Ball (and Today, whose moves are its top rows), by plan (Me.crystal, lib/table.ts
+ * crystalOf). Trial and Pro: every company in it opens free, "Open". Free (trial over): Today's first move opens with
+ * everything on it (Me.freeMove), and every other company unlocks as any company does.
  */
-export const CRYSTAL_OPEN_ONE = "Open free · 1 left today";
+export const CRYSTAL_OPEN_ONE = "Open free · your first move";
 export const CRYSTAL_UPGRADE = "Upgrade to open more";
-/** Get started's hint and the balance's line on Free while today's is left (the free company of the day is Crystal Ball's there). */
-export const CRYSTAL_FREE_TODAY = `1 free in ${FEATURE_NAME} today`;
-export const CRYSTAL_USED_LINE = `Your free ${FEATURE_NAME} company for today is used. Pro opens every company in your ${FEATURE_NAME}.`;
+/** Get started's hint and the balance's line on Free while today's free move is left (Today's first move). */
+export const CRYSTAL_FREE_TODAY = "Today's first move opens free";
+export const CRYSTAL_USED_LINE = "Today's free move is open. Pro opens all 3 moves every morning.";
+/** Free sees the top of its Crystal Ball, described: this many companies (owner, Dec 16, 2026). Pro sees every one, named. */
+export const FREE_LIST_MAX = 10;
+/** Free, under a list cut at FREE_LIST_MAX: "Pro shows all 37, named." */
+export const freeCapWords = (total: number) => `Your top ${FREE_LIST_MAX}. Pro shows all ${total}, named.`;
 
 export type RadarKind = "adjacent" | "role" | "seat" | "funding" | "sales-build" | "departure" | "tenure" | "rehire" | "arrival" | "team-build" | "headcount" | "gap";
 export const RADAR_KINDS: RadarKind[] = ["role", "seat", "departure", "adjacent", "arrival", "sales-build", "team-build", "funding", "rehire", "tenure", "headcount", "gap"];
@@ -102,15 +106,15 @@ export interface RadarCard {
   /**
    * The email's link for this card: the company's record opened from that day's Crystal Ball
    * (radarOpenPath), so it opens there as it would from the page (free on Trial and Pro, today's
-   * one on Free). Locked or not: the record of a locked company stays locked and unnamed.
+   * free move on Free). Locked or not: the record of a locked company stays locked and unnamed.
    */
   open?: string;
   /** The member's own table shows the company (a known company: Open), not only a name on the card (Trial and Pro). */
   known?: boolean;
   /**
    * A company the member doesn't know yet, and how it opens from their Crystal Ball: "free" (Trial
-   * and Pro: Open, no credits), "one" (Free: one company a day opens in full, free). Absent: the
-   * 2-credit unlock, as anywhere (billing off).
+   * and Pro: Open, no credits), "one" (Free: Today's first move, opened in full, free). Absent: its
+   * unlock, as anywhere.
    */
   opens?: "free" | "one";
   /** Only for a known company: a public https image of its logo (the icon service the app draws from). Never for a locked one. */
@@ -129,6 +133,11 @@ export interface RadarDay {
   url: string;
   /** daily: the morning ping. instant: Pro, sent in the batch after the scan or change that found it. */
   mode: "daily" | "instant";
+  /**
+   * The morning's own: Today's moves, in their order, as the cards' company ids (RadarCard.co). The email and the
+   * Slack post open with these, then the rest of the list (owner, Dec 16, 2026: one morning message).
+   */
+  moves?: string[];
 }
 
 /** The alert batch item lib/notify carries for the radar (Slack and webhooks). */
@@ -416,6 +425,8 @@ export interface RadarRow {
   sigs?: RadarSigView[];
   /** When a hire is likely, from the soonest of its signals: months from now [from, to]. */
   h?: [number, number];
+  /** It arrived during the day, after the morning (RadarSentRow.i): Pro and the trial get it as a new move. */
+  live?: true;
 }
 
 /** One signal at a company, as the page reads it. */
@@ -483,6 +494,12 @@ export interface RadarView {
   tune?: RadarTune;
   /** The trial has opened today's companies (TRIAL_OPENS_DAILY): the rest are described, not named, until tomorrow. Absent otherwise. */
   trialCap?: true;
+  /** Free while billing is live: the list shows its top FREE_LIST_MAX only (crystalList). Absent otherwise. */
+  freeCap?: true;
+  /** Set by crystalList (lib/moves.ts): Today's moves, public ids in their order, at the top of `rows`. */
+  todayMoves?: string[];
+  /** Set by crystalList on Free: how many companies the list holds before its cut, when it held more than FREE_LIST_MAX. */
+  total?: number;
 }
 
 /** A company in one delivery, kept for that day's view: the signal's key, the internal company id, its kind and line. */
@@ -500,6 +517,8 @@ export interface RadarSentRow {
   o?: 1;
   h?: [number, number];
   s?: number;
+  /** Kept during the day, after the morning (radarInstant, Pro and the trial): Today adds it as a new move. */
+  i?: 1;
 }
 
 /** Per member: what was sent, so a signal never goes twice, and each day's companies. */

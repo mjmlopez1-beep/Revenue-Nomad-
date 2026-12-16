@@ -935,7 +935,7 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
     ...(me.earnResetsAt ? { earning_opens_again_at: me.earnResetsAt } : {}),
     ...(me.unlocksLeft !== null && me.unlocksLeft !== undefined ? { unlocks_left_today: me.unlocksLeft } : {}),
     // Pro and Close open everything (open data on paid plans); the trial opens TRIAL_OPENS_DAILY companies a UTC day in full;
-    // Free: credits, and one company a day in full from Crystal Ball in the Merlin app; billing off: the first company each day free.
+    // Free: credits, and Today's first move in full in the Merlin app; billing off: the first company each day free.
     free_company_today: me.openAll
       ? `not needed: on their plan every company is open, with everything on it. ${OPEN_LINE}`
       : me.proOpens
@@ -943,7 +943,7 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
           ? `${me.proOpens.left} of ${me.proOpens.of} left: in their trial a company opens in full, free, up to ${me.proOpens.of} a UTC day. Past that, more open tomorrow (nothing is spent).`
           : `none left today: ${TRIAL_OPENS_USED}`
         : me.crystal === "one" || me.crystal === "used"
-          ? `none on the Free plan: every company unlock here costs ${COMPANY_PRICE_SAY}. Free opens one company a day from the member's ${FEATURE_NAME} in the Merlin app, with everything on it but rates, emails and phones (${me.crystal === "one" ? "today's is left" : "today's is used"}). ${OPEN_LINE}`
+          ? `none on the Free plan: every company unlock here costs ${COMPANY_PRICE_SAY}. On Free, Today's first move (the first of todays_moves) opens in the Merlin app, free, with everything on it but rates, emails and phones (${me.crystal === "one" ? "today's is left" : "today's is used"}). ${OPEN_LINE}`
           : me.freeCompany && (me.unlocksLeft ?? Infinity) >= COMPANY_PRICE
             ? "1 left: the next company unlock today costs no credits"
             : "used today: the next one is free tomorrow (UTC)",
@@ -958,7 +958,7 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
           me.proOpens
             ? `but in their trial a company opens in full for 0 credits, up to ${TRIAL_OPENS_DAILY} a day, and then everything there shows but email and phone`
             : me.crystal === "one" || me.crystal === "used"
-              ? `and on Free one company a day from ${FEATURE_NAME} opens in full, free, in the Merlin app`
+              ? "and on Free, Today's first move opens in full, free, in the Merlin app"
               : `and the first company each day is free${me.crystal === "all" ? `, and every company in ${FEATURE_NAME} opens free` : ""}`
         }. ${OPEN_LINE} A fractional you invite earns you both 10 credits when they add their first fact to a company already on Merlin. Your own seats are free to you. A seat you add at a company new to Merlin earns once another member or an admin confirms it.`,
     seats_on_file: seats.map((s) => ({ seat_id: s.e.id, company_id: s.i.c.id, company: s.i.c.name, function: shown(s.e.cells.function), missing: s.missing.filter((f) => f !== "introducedBy").map((f) => outKey(SEAT_KEYS, f)) })),

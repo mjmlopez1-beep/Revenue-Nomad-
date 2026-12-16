@@ -103,7 +103,7 @@ export interface CardContext {
   logo?: (companyId: string) => string | null;
   /**
    * How a company the member doesn't know yet opens from Crystal Ball: "free" (Trial and Pro, any
-   * Crystal Ball company), "one" (Free: one a day, in full), null (3 credits, as anywhere). Left out: null.
+   * Crystal Ball company), "one" (Free: Today's first move, in full), null (its unlock, as anywhere). Left out: null.
    */
   opens?: (companyId: string) => "free" | "one" | null;
   /** The company's record opened from this day's Crystal Ball (radarOpenPath): the email's card links. Left out: none. */
@@ -288,13 +288,16 @@ const BAND_RANK: Record<RadarBand, number> = { High: 0, Medium: 1, Low: 2 };
  * likely first), its lines in order, each with its note (band and why-now), and the company's best band.
  */
 export function rowsOf(
-  sent: { c: string; kind: RadarKind; l: string; b?: RadarBand; w?: string; a?: string; o?: 1; h?: [number, number]; seen?: string; chk?: string }[],
+  sent: { c: string; kind: RadarKind; l: string; b?: RadarBand; w?: string; a?: string; o?: 1; h?: [number, number]; seen?: string; chk?: string; i?: 1 }[],
   pub: (companyId: string) => string,
-): { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number] }[] {
-  const by = new Map<string, { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number] }>();
+): { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number]; live?: true }[] {
+  const by = new Map<string, { id: string; c: string; kinds: RadarKind[]; lines: string[]; notes: string[]; band?: RadarBand; sigs: RadarSigView[]; h?: [number, number]; live?: true; morning?: true }>();
   for (const x of sent) {
     let r = by.get(x.c);
     if (!r) by.set(x.c, (r = { id: pub(x.c), c: x.c, kinds: [], lines: [], notes: [], sigs: [] }));
+    // Arrived during the day (radarInstant) and not in the morning's list too: a new move for Pro and the trial.
+    if (x.i && !r.morning) r.live = true;
+    else if (!x.i) (r.morning = true), delete r.live;
     if (!r.kinds.includes(x.kind)) r.kinds.push(x.kind);
     if (!r.lines.includes(x.l)) {
       r.lines.push(x.l);
@@ -307,7 +310,7 @@ export function rowsOf(
   }
   // The side panel reads each company's signals strongest first (the line's order stays as it came).
   for (const r of by.values()) r.sigs.sort((a, b) => BAND_RANK[a.band ?? "Low"] - BAND_RANK[b.band ?? "Low"]);
-  return [...by.values()];
+  return [...by.values()].map(({ morning: _m, ...r }) => r); // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 
 /** A signal's weight in a word, from its band: never a number. */

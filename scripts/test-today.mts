@@ -192,11 +192,13 @@ async function firstSession(t: typeof import("../lib/table"), radar: typeof impo
   const m = await import("../app/post/todayModel");
   const gs = await import("../app/post/getStarted");
   const moves = await import("../lib/moves");
-  const me = (o: Partial<{ crystal: "all" | "one" | "used"; credits: number; freeCompany: boolean; unlocksLeft: number }>) => ({ crystal: undefined, credits: 25, freeCompany: false, unlocksLeft: undefined, ...o });
+  const me = (o: Partial<{ crystal: "all" | "one" | "used"; credits: number; freeCompany: boolean; unlocksLeft: number; freeMove: string }>) => ({ crystal: undefined, credits: 25, freeCompany: false, unlocksLeft: undefined, ...o });
 
   // The Crystal Ball button: Free after today's free one is the ordinary unlock, with Pro beside it, never only an upgrade.
   check("Trial and Pro: Open", JSON.stringify(m.crystalButton(me({ crystal: "all" }))) === JSON.stringify({ kind: "crystal", label: "Open", pro: false }));
-  check("Free with today's left: Open free · 1 left today", m.crystalButton(me({ crystal: "one" }))?.label === "Open free · 1 left today" && m.crystalButton(me({ crystal: "one" }))?.kind === "crystal");
+  // Changed (owner, 2026-12-16): on Free only Today's first move opens free; any other company is its ordinary unlock.
+  check("Free with today's left: Open free · your first move", m.crystalButton(me({ crystal: "one" }))?.label === "Open free · your first move" && m.crystalButton(me({ crystal: "one" }))?.kind === "crystal");
+  check("Free: the first move opens free, another company is its ordinary unlock", m.crystalButton(me({ crystal: "one", freeMove: "c_a" }), undefined, "c_a")?.kind === "crystal" && m.crystalButton(me({ crystal: "one", freeMove: "c_a", credits: 25 }), undefined, "c_b")?.kind === "unlock");
   const used = m.crystalButton(me({ crystal: "used", credits: 25 }));
   check("Free, today's used, credits in hand: Unlock · 3 credits, the ordinary unlock, with the Pro link", used?.kind === "unlock" && used.label === "Unlock · 3 credits" && used.pro && m.CRYSTAL_PRO_LINK === "Pro opens all of these free", used);
   const broke = m.crystalButton(me({ crystal: "used", credits: 1 }));
@@ -206,7 +208,7 @@ async function firstSession(t: typeof import("../lib/table"), radar: typeof impo
   check("billing off: no Crystal Ball button (the record's own Unlock company)", m.crystalButton(me({})) === null);
   check("the used line states the cost", m.CRYSTAL_USED_UNLOCK.includes("3 credits") && !/Upgrade/.test(m.CRYSTAL_USED_UNLOCK), m.CRYSTAL_USED_UNLOCK);
   // A click on the row opens free only where the plan does; never a credit on a row click.
-  check("a row click opens free on Trial, Pro and Free's one a day", m.rowOpensFree({ crystal: "all" }) && m.rowOpensFree({ crystal: "one" }));
+  check("a row click opens free on Trial, Pro and Free's first move", m.rowOpensFree({ crystal: "all" }) && m.rowOpensFree({ crystal: "one", freeMove: "c_a" }, "c_a") && !m.rowOpensFree({ crystal: "one", freeMove: "c_a" }, "c_b"));
   check("a row click spends nothing after Free's is used, or with billing off (the record states the cost)", !m.rowOpensFree({ crystal: "used" }) && !m.rowOpensFree({}));
 
   // The trial's one-time card and the phone's pill.

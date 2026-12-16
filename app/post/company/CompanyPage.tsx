@@ -23,6 +23,7 @@
  * note being changed), then the page, and focus goes back to the row it was opened from. The tabs
  * are a tab list: Left and Right move between them, Home and End go to the ends.
  */
+import { crystalHere } from "../todayModel";
 import { junkContact } from "@/lib/junkContact";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Benchmarks, EngagementRec, PersonRec } from "@/lib/tableTypes";
@@ -154,7 +155,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const c = i.c;
   const coarse = useMedia("(hover: none) and (pointer: coarse)");
   const env = recordEnv(i, { touch: coarse, phone: false, contact: contact ?? ui.contact ?? null });
-  const fromBall = !!crystal && (ui.me.crystal === "all" || ui.me.crystal === "one");
+  const fromBall = !!crystal && (ui.me.crystal === "all" || crystalHere(ui.me, c.id) === "one");
   // Back from connecting Clay with a Clay tap waiting: People, where that button is, so it runs by itself.
   const [tab, setTab] = useState<TabKey>(() => pick(startTab ?? (clayTapWaiting() ? "people" : tabFor(i, focus))));
   const [peek, setPeek] = useState<{ p: PersonRec; e: EngagementRec | null; el: HTMLElement } | null>(null);

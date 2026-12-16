@@ -1,8 +1,8 @@
 /**
  * GET /api/table?today=1[&since=ISO] (TodayView in lib/viewWire.ts): what Home draws before the
- * full view arrives. The member, their plan and free company of the day, Crystal Ball's top 4 of
- * its latest day (radarView's own rows, so a company is named only where the member's table names
- * it, Trial and Pro aside), today's moves (lib/movesView.ts: up to three of that day's companies,
+ * full view arrives. The member, their plan, Crystal Ball's top 4 of its latest day led by today's
+ * moves (lib/moves.ts crystalList: one ranking; radarView's own rows, so a company is named only
+ * where the member's table names it, Trial and Pro aside), today's moves (lib/movesView.ts: up to three of that day's companies,
  * each with who the member knows there from their own network) with their records exactly as the
  * table builds them (viewPatch), and with `since`, the counts for "Since Tuesday". A few KB, under
  * TODAY_MAX, built in milliseconds outside the view queue. Server side only.
@@ -13,6 +13,7 @@ import { STARTER_CREDITS, contactInfo, todayCounts } from "./table";
 import { emailEnabled } from "./email";
 import { packCompany, type TodayView } from "./viewWire";
 import { movesFor } from "./movesView";
+import { crystalList } from "./moves";
 
 /** The most Today's answer carries: past it, its companies are left off from the last. */
 export const TODAY_MAX = 20_000;
@@ -29,7 +30,11 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
   if (!mv) return null;
   // The day's top rows, and its first rows with an early signal (Home's card lists those, so a day led by posted roles
   // still shows them), with the counts Home's heading reads from the same rows.
-  const rows = homeRows(r.rows, TODAY_ROWS);
+  // One ranking (owner, Dec 16, 2026): Crystal Ball's top is Today's moves, in their order, then the rest of the day.
+  const moveIds = mv.wire.list.map((w) => w.id);
+  const moveRows = mv.wire.list.map((w) => w.row);
+  const day = crystalList(r, moveIds, moveRows);
+  const rows = homeRows(day.rows, TODAY_ROWS);
   const hc = homeCounts(r.rows);
   const me = mv.me;
   const sinceMs = Date.parse(sinceRaw ?? "");
@@ -38,7 +43,9 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
   // Nothing in the last week: what Crystal Ball still holds in its own range (onboarding's list), so Home never says it is empty when it isn't.
   // Crystal Ball's own page opens on its default range (Radar.tsx, &range=auto): its nav count reads the same list, so the
   // number beside "Crystal Ball" is the number its page heading shows (messaging audit M14).
-  const ranged = r.ready ? await radarView(token, null, new Date(nowMs).toISOString(), "auto") : null;
+  // Free sees its top FREE_LIST_MAX (crystalList), so the count is that list's.
+  const ranged0 = r.ready ? await radarView(token, null, new Date(nowMs).toISOString(), "auto") : null;
+  const ranged = ranged0 ? crystalList(ranged0, moveIds, moveRows) : null;
   const listed = ranged ? ranged.rows.length : 0;
   // Of those, the ones new this week (freshCount): the nav badge and the trial card count only these.
   const fresh = ranged ? freshCount(ranged.rows, ranged.today) : 0;
@@ -47,7 +54,7 @@ export async function todayView(token: string | null, sinceRaw?: string | null, 
     me,
     ...(me.plan ? { plan: me.plan } : {}),
     freeCompany: !!me.freeCompany,
-    radar: { day: r.day, fn: r.function, rows, newCount: r.rows.length, predicted: hc.predicted, hiring: hc.hiring, ...(total ? { total } : {}), ...(ranged ? { listed, fresh } : {}), on: r.on, ready: r.ready },
+    radar: { day: r.day, fn: r.function, rows, ...(day.todayMoves ? { today: day.todayMoves } : {}), newCount: r.rows.length, predicted: hc.predicted, hiring: hc.hiring, ...(total ? { total } : {}), ...(ranged ? { listed, fresh } : {}), on: r.on, ready: r.ready },
     moves: { ...mv.wire, list: [] },
     ...(sinceIso && counts
       ? { since: { radar: r.days.filter((d) => d.day >= sinceIso.slice(0, 10)).reduce((n, d) => n + d.companies, 0), roles: counts.roles, follows: counts.follows, sinceIso } }

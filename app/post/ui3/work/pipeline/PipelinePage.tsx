@@ -22,6 +22,7 @@
  *
  * A locked company's card says what it is and opens only after the price is said (ui.unlock).
  */
+import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import dynamic from "next/dynamic";
 import { MOVE_STAGES, STAGE_WORDS, isMoveStage, type IntroRec, type MoveStage, type PipelineRec } from "@/lib/pipeline";
@@ -620,6 +621,12 @@ export function Ui3Pipeline() {
       <div id="pl-body">{noMatch ? <NoMatch noun={DEAL_NOUN} filter={filterLabel} total={deals.length} onShowAll={() => setFilter("all")} /> : mode === "board" ? board : mode === "table" ? table : intros}</div>
       <p className="w-help pl3-sees">
         {view.sees.gmail || view.sees.calendar ? `Merlin reads ${[view.sees.gmail && "who wrote back in Gmail", view.sees.calendar && "meetings on your calendar"].filter(Boolean).join(" and ")} (never the words) to move your cards.` : "Connect Google and Merlin moves your cards when someone writes back or a meeting is booked."}{" "}
+        {/* Free: Gmail moves deals on Pro and the trial only, said here where it would apply (never a silent stop). */}
+        {view.sees.gmailPro ? (
+          <span data-gmail-pro>
+            {GMAIL_PRO_LINE}{" "}
+          </span>
+        ) : null}
         <button type="button" className="w-link" onClick={() => c.openPage("settings")}>
           Settings
         </button>

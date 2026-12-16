@@ -5,7 +5,7 @@
  * then, through the record's own unlock (ui.unlock: the same server path), with no question first: the toast after it carries
  * Undo. The page shows the company open in place. No offer panel, no trip down the page.
  *
- *   - Free's company of the day, Crystal Ball's one free a day, or the trial: the same button, "Unlock free" with what is left.
+ *   - Free's company of the day, Today's first move (free on Free), or the trial: the same button, "Unlock free" with what is left.
  *   - Short of the price: the label stays, and the tap opens the ways to get credits (ZeroCredits), never a silent no.
  *   - Today's unlock limit reached: the label stays, and the tap says the limit at that moment.
  *
@@ -34,14 +34,14 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
   const id = i.c.id;
   const me = ui.me;
   const busy = ui.busy.has(cellKey(id, "identity"));
-  // Opened from Crystal Ball while its free open is left (Free's one a day, the trial's): free, and the server checks it.
-  const ball = crystal ? crystalButton(me) : null;
+  // Opened from Crystal Ball while its free open is left (Free's first move today, the trial's): free, and the server checks it.
+  const ball = crystal ? crystalButton(me, undefined, id) : null;
   const fromBall = ball?.kind === "crystal";
   const free = fromBall || freeCompanyNow(me);
   const later = !fromBall && companyLater(me);
   const left = me.proOpens ? Math.max(0, me.proOpens.left) : 1;
   // The trial never pays credits for a company: its button says what is left of today's free opens, 0 included (the tap then says when more open).
-  const label = free || me.proOpens ? `Unlock free · ${left} left today` : UNLOCK_BTN;
+  const label = fromBall && me.crystal === "one" ? ball.label : free || me.proOpens ? `Unlock free · ${left} left today` : UNLOCK_BTN;
   const go = async () => {
     if (busy) return;
     if (later) return toast(UNLOCK_LIMIT_SAY, false);
