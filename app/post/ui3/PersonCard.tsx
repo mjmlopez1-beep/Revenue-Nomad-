@@ -802,7 +802,8 @@ function ProveIt({ id, field, earns }: { id: string; field: "email" | "phone"; e
     return (
       <button type="button" className="m-give" data-prove={field} {...(earns ? earnMark(earnAmt("credit"), "Add it") : {})} onClick={() => setOpen(true)}>
         <Ic n="plus" />
-        {earns ? "Add it, +1 credit" : "Add it"}
+        {/* The coin before it says "+1 credit" where a match earns (earnMark), so the words stay "Add it". */}
+        Add it
       </button>
     );
   return (

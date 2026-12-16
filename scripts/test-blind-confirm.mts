@@ -203,7 +203,9 @@ async function main() {
   check("connector: no tool sends a verify (confirm) action", !/type:\s*"verify"/.test(mcp));
   check("connector: the instructions say confirming earns only blind", /Confirming earns only before the member can see the value/.test(src("lib/mcp/server.ts")));
   check("words: no em dash in the new words", !/—/.test(src("lib/confirmWords.ts")));
-  check("words: the hidden-email card's buttons are 2 to 4 words", ["Add it, +1 credit", "Check it"].every((b) => b.split(/\s+/).length >= 2 && b.split(/\s+/).length <= 4) && /Add it, \+1 credit/.test(src("app/post/ui3/PersonCard.tsx")));
+  const pc = src("app/post/ui3/PersonCard.tsx");
+  const prove = pc.slice(pc.indexOf("function ProveIt"), pc.indexOf("/** \"Add the company's website\""));
+  check("words: the hidden-email card's buttons are 2 to 4 words, with the +1 credit coin where a match earns", /earnMark\(earnAmt\("credit"\), "Add it"\)/.test(prove) && />\s*Check it\s*</.test(prove) && /\n\s*Add it\n/.test(prove), prove.slice(0, 300));
   void me;
 
   console.log(`\n${passes} passed, ${failures} failed`);
