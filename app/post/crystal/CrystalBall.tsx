@@ -15,7 +15,7 @@
  * someone" (moving to a wider range with nobody known in this one), Free's "today's free company
  * is used" line, an expired day's note, the start questions with no function yet, the empty states,
  * the cards on phones, opening a locked company by plan (CrystalOpen: free on Trial and Pro and not
- * counted toward the trial's 40 a day, one a day on Free, 2 credits with billing off), "They have a full-time
+ * counted toward the trial's 40 a day, today's first move on Free, 2 credits with billing off), "They have a full-time
  * leader" (a fact, 1 credit), Refer it to a fractional, the delivery card with Slack as it happens on Pro,
  * and the signals radar_opened and radar_clicked.
  *
@@ -30,7 +30,7 @@ import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, COMPANY_PRICE_SAY } from "@/lib
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
 import type { Icp, UnlockQuote } from "@/lib/tableTypes";
-import { FEATURE_NAME, YOUR_FEATURE, rangeLabel, yourFeature, type RadarRange, type RadarRow, type RadarSigView, type RadarView } from "@/lib/radar/types";
+import { FEATURE_NAME, YOUR_FEATURE, freeCapWords, rangeLabel, yourFeature, type RadarRange, type RadarRow, type RadarSigView, type RadarView } from "@/lib/radar/types";
 import { OUT_WORDS, type OutReason, type RadarOutRow } from "@/lib/radar/out";
 import { TUNE_GROUPS, TUNE_WORDS, tuneFromWords, tunedCount, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
 import { IconX, post, useToast } from "../../ui/shared";
@@ -375,6 +375,12 @@ export function CrystalBallPage() {
         </div>
       </div>
 
+      {/* Free: the top 10, described and never named (lib/moves.ts crystalList). */}
+      {view.total ? (
+        <p className="cb-sub" data-free-cap>
+          {freeCapWords(view.total)}
+        </p>
+      ) : null}
       {/* The toolbar: sort, ranges with their counts, where you know someone, rows, Tune. */}
       {view.ready && (
         <div className="cb-bar" role="toolbar" aria-label="Crystal Ball">

@@ -6,9 +6,9 @@
  *
  *   "all"   Trial and Pro: "Open". Every company in their Crystal Ball opens free and is theirs, as a
  *           paid company unlock would make it. Its people and seat holders cost what they cost.
- *   "one"   Free (trial over): "Open free · 1 left today". One company a UTC day opens with
+ *   "one"   Free (trial over): "Open free · your first move". Today's first move opens with
  *           everything on it, contact details and who held its seats included.
- *   "used"  Free, today's is used: the company's ordinary unlock, "Unlock · 2 credits" (its cost on
+ *   "used"  Free, at any company but today's first move, or once it is open: the company's ordinary unlock, "Unlock · 2 credits" (its cost on
  *           the button, the zero-credit wall when the balance is short, "Unlocks again tomorrow" when
  *           the day's limit binds), and "Pro opens all of these free" beside it, to the plans.
  *
@@ -47,7 +47,7 @@ export function CrystalOpen({
   const pine = usePine();
   const ref = useRef<HTMLButtonElement>(null);
   const [zero, setZero] = useState(false);
-  const b = crystalButton(ui.me);
+  const b = crystalButton(ui.me, undefined, id);
   const busy = ui.busy.has(cellKey(id, "identity"));
   if (!b) return null;
   // Free's paid open at a company that fits their ideal client: the two choices side by side (LockedPair.tsx).
@@ -79,7 +79,7 @@ export function CrystalOpen({
       className={cls}
       disabled={busy}
       aria-busy={busy}
-      aria-label={busy ? "Opening" : ui.me.crystal === "all" ? `Open${name ? ` ${name}` : " this company"}, free from your Crystal Ball` : "Open this company free, with everything on it. 1 left today"}
+      aria-label={busy ? "Opening" : ui.me.crystal === "all" ? `Open${name ? ` ${name}` : " this company"}, free from your Crystal Ball` : "Open your first move free, with everything on it"}
       onClick={async () => {
         const ok = await ui.unlock({ entity: "company", id, field: "identity" }, { from: "crystal" });
         if (ok) onOpened?.();
@@ -92,7 +92,7 @@ export function CrystalOpen({
 
 /**
  * A click anywhere on a locked Crystal Ball company (its row, its card, a move's name): it opens the
- * way its Open button does where that is free (Trial and Pro, Free's one a day), then the record.
+ * way its Open button does where that is free (Trial and Pro, Free's first move today), then the record.
  * Otherwise only the record opens, and its own unlock states the cost. Never spends a credit.
  */
 export function useCrystalClick() {
@@ -102,7 +102,7 @@ export function useCrystalClick() {
   now.current = ui;
   return useCallback(async (id: string, hidden: boolean, open: () => void) => {
     const u = now.current;
-    if (hidden && rowOpensFree(u.me) && !u.busy.has(cellKey(id, "identity"))) await u.unlock({ entity: "company", id, field: "identity" }, { from: "crystal" });
+    if (hidden && rowOpensFree(u.me, id) && !u.busy.has(cellKey(id, "identity"))) await u.unlock({ entity: "company", id, field: "identity" }, { from: "crystal" });
     open();
   }, []);
 }

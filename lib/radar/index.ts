@@ -221,17 +221,18 @@ function emailFollowUps(c: Ctx, m: Member): (Omit<EmailFollowUp, "url"> & { path
 const PIPELINE_PATH = "/?p=pipeline";
 
 /** A member's cards for one UTC day: every link opens that day's companies; a named one also links to its record. */
-function cardContext(c: Ctx, m: Member, day: string, logos: Map<string, string> = new Map()): CardContext {
+function cardContext(c: Ctx, m: Member, day: string, logos: Map<string, string> = new Map(), freeMove: string | null = null): CardContext {
   // Pro and Close: every company shows (open data on paid plans), so every card names its company. The trial: a
   // card names a company the trial opened; the rest stay locked until opened (free, up to the trial's companies a day).
   const pro = isPro(c.s, m.id, c.nowMs);
-  // Free (trial over, billing live): one Crystal Ball company a day opens in full, free, while today's is left. Billing off: neither.
+  // Free (trial over, billing live): Today's first move opens in full, free, while today's is left (`freeMove`, its internal
+  // id, from lib/movesView.ts). Every other company unlocks as any does. Billing off: neither.
   const free = gated(planRecord(c.s, m.id), c.nowMs) && T.crystalOf(c.s, m.id, c.nowMs) === "one";
   return {
     // The member's own table, as a member: a company locked for them stays unnamed (an admin's too), unless they are on Pro.
     visible: (companyId) => knownTo(c, m, companyId),
-    // Trial and Pro open any Crystal Ball company free; Free opens one a day, in full.
-    opens: (companyId) => (knownTo(c, m, companyId) ? null : pro ? "free" : free ? "one" : null),
+    // Trial and Pro open any Crystal Ball company free; Free opens Today's first move, in full.
+    opens: (companyId) => (knownTo(c, m, companyId) ? null : pro ? "free" : free && companyId === freeMove ? "one" : null),
     cardId: (key) => cardId(m.id, key),
     coId: (companyId) => coId(m.id, companyId),
     url: radarPath(day),
@@ -258,6 +259,19 @@ const sentRow = (x: MemberSignal & { horizon?: [number, number]; score?: number 
   ...(x.horizon ? { h: x.horizon } : {}),
   ...(typeof x.score === "number" && Number.isFinite(x.score) ? { s: Math.round(x.score * 1000) / 1000 } : {}),
 });
+/**
+ * Keep `rows` as the day's companies: a row already kept stays once, and one the morning keeps loses its "during the
+ * day" mark (it is in the morning's list now).
+ */
+function keepRows(kept: RadarSentRow[], rows: MemberSignal[], live: boolean) {
+  for (const x of rows) {
+    const at = kept.find((y) => y.k === x.key);
+    if (at) {
+      if (!live) delete at.i;
+    // Kept during the day (radarInstant): a new move on Today for Pro and the trial.
+    } else if (kept.length < DAY_ROWS_MAX) kept.push(live ? { ...sentRow(x), i: 1 } : sentRow(x));
+  }
+}
 
 /** The member's radar profile, or null when the radar can match nothing for them (no function, or no Ideal Fractional Profile). */
 function readyProfile(c: Ctx, m: Member): RadarProfile | null {
@@ -287,7 +301,7 @@ const sentKeys = (s: State, id: string) => s.radar?.members?.[id]?.sent ?? {};
  * stayed on the page) as the day's companies, for the view the links open. Forgets sent keys older
  * than RADAR_KEEP_DAYS and days older than RADAR_KEEP_VIEW_DAYS.
  */
-function markSent(d: State, memberId: string, sigs: MemberSignal[], nowIso: string, via: string, rows: MemberSignal[] = sigs) {
+function markSent(d: State, memberId: string, sigs: MemberSignal[], nowIso: string, via: string, rows: MemberSignal[] = sigs, live = false) {
   const r = radarOf(d);
   const mine = (r.members[memberId] ??= { sent: {} });
   mine.sent ??= {};
@@ -301,8 +315,7 @@ function markSent(d: State, memberId: string, sigs: MemberSignal[], nowIso: stri
   const today = nowIso.slice(0, 10);
   const days = (mine.days ??= {});
   for (const k of Object.keys(days)) if (!SIG_DAY_RE.test(k) || nowMs - dayStart(k) > RADAR_KEEP_VIEW_DAYS * DAY) delete days[k];
-  const kept = (days[today] ??= []);
-  for (const x of rows) if (!kept.some((y) => y.k === x.key) && kept.length < DAY_ROWS_MAX) kept.push(sentRow(x));
+  keepRows((days[today] ??= []), rows, live);
   mine.lastAt = nowIso;
   mine.lastCount = sigs.length;
   mine.lastVia = via;
@@ -312,10 +325,9 @@ function markSent(d: State, memberId: string, sigs: MemberSignal[], nowIso: stri
  * A day nothing new went out (only companies still a good time): no email, no post, nothing marked
  * sent, but the day's view keeps them, so the page lists them today.
  */
-function keepForView(d: State, memberId: string, rows: MemberSignal[], nowIso: string) {
+function keepForView(d: State, memberId: string, rows: MemberSignal[], nowIso: string, live = false) {
   const mine = (radarOf(d).members[memberId] ??= { sent: {} });
-  const kept = ((mine.days ??= {})[nowIso.slice(0, 10)] ??= []);
-  for (const x of rows) if (!kept.some((y) => y.k === x.key) && kept.length < DAY_ROWS_MAX) kept.push(sentRow(x));
+  keepRows(((mine.days ??= {})[nowIso.slice(0, 10)] ??= []), rows, live);
 }
 
 /**
@@ -537,7 +549,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
 }
 
 /**
- * The companies in the member's Crystal Ball (internal ids): every company a day of their view
+ * The companies in the member's Crystal Ball (internal ids): every company each day of their view
  * lists, any day it still opens (today back to RADAR_KEEP_VIEW_DAYS). What the server checks before
  * a company opens free from Crystal Ball (lib/table.ts, the unlock with from "crystal"): a client
  * can't claim one. Pure on the seed and state it is given, so an action reads it from its own draft.
@@ -670,8 +682,10 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const chkOf = (x: RadarSentRow) => (x.kind === "role" ? roleChecked.get(/(?:^|:)role:([^:]+)$/.exec(x.k)?.[1] ?? "") : undefined);
   /** The day a company's rows were last listed: a role with no board on file was last seen open then. */
   const listedOn = (co: string) => shown.dayOf?.get(co) ?? null;
-  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => ((y) => ((k) => (k ? { ...y, chk: k } : y))(chkOf(x)))(x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h }) => ({
+  const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => ((y) => ((k) => (k ? { ...y, chk: k } : y))(chkOf(x)))(x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h, live }) => ({
     id,
+    // Arrived during the day (radarInstant): Today adds it as a new move on Pro and the trial.
+    ...(live && !range ? { live } : {}),
     ...(shown.dayOf ? { day: shown.dayOf.get(co) } : {}),
     kinds,
     lines,
@@ -713,6 +727,8 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
     ...(range ? { out } : {}),
     ...(tuned ? { tune: p.tune } : {}),
     ...(names === "capped" ? { trialCap: true as const } : {}),
+    // Free while billing is live: the list shows its top FREE_LIST_MAX, described (crystalList, lib/movesView.ts).
+    ...(gated(planRecord(s, m.id), nowMs) ? { freeCap: true as const } : {}),
   };
 }
 
@@ -786,6 +802,27 @@ function outRows(
 }
 
 /* ---------- the morning run ---------- */
+
+/**
+ * The morning's moves for one member (lib/movesView.ts movesFor), worked out from the day this run keeps: its rows are
+ * kept for the view first (nothing marked sent), so Today and the email read the one list. Internal company ids in the
+ * moves' order, and on Free today's free move. Null when they can't be read (the email then goes as before).
+ */
+async function morningMoves(m: Member, rows: MemberSignal[], nowIso: string): Promise<{ ids: string[]; free: string | null } | null> {
+  if (!rows.length) return null;
+  try {
+    await T.mutate((d) => keepForView(d, m.id, rows, nowIso));
+    const s = await loadState();
+    const mv = await (await import("../movesView")).movesFor(s.tokens?.[m.id] ?? m.token, { nowMs: Date.parse(nowIso) });
+    if (!mv) return null;
+    const byPub = new Map(rows.map((x) => [T.pubId(x.companyId), x.companyId] as const));
+    const ids = mv.wire.list.map((w) => byPub.get(w.id)).filter((x): x is string => !!x);
+    return { ids, free: mv.wire.free ? byPub.get(mv.wire.free) ?? null : null };
+  } catch (e) {
+    console.error("radar: today's moves not read for one member", e);
+    return null;
+  }
+}
 
 export interface RadarRun {
   /** False: not due (already ran today), or another run was going. */
@@ -911,7 +948,20 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
         if (rows.length) await T.mutate((d) => keepForView(d, m.id, rows, nowIso));
         if (!upsNew) continue;
       }
-      const day: RadarDay | null = upsOnly ? { cards: [], total: 0, companies: 0, day: today, url: radarPath(today), mode: "daily" } : dayOf(out_, cardContext(c, m, today, slack ? await logosFor(c, m, out_) : undefined), "daily", today);
+      // Today's moves lead the morning (owner, Dec 16, 2026): one message, Today on top, then the rest of the list. The day
+      // is kept first, so the moves are worked out from the very list this email carries (lib/movesView.ts).
+      const lead = upsOnly ? null : await morningMoves(m, rows, nowIso);
+      // Each move company's cards in the moves' order: what this run sends about it, else the day's own row for it.
+      const leadSigs = (lead?.ids ?? []).flatMap((id) => {
+        const sent = out_.filter((x) => x.companyId === id);
+        const own = sent.length ? sent : rows.filter((x) => x.companyId === id).slice(0, 1);
+        return own as Scored[];
+      });
+      const leadCos = new Set(leadSigs.map((x) => x.companyId));
+      const cardSigs = [...leadSigs, ...out_.filter((x) => !leadCos.has(x.companyId))];
+      const ctx = upsOnly ? null : cardContext(c, m, today, slack ? await logosFor(c, m, cardSigs) : undefined, lead?.free ?? null);
+      const day0: RadarDay | null = upsOnly ? { cards: [], total: 0, companies: 0, day: today, url: radarPath(today), mode: "daily" } : dayOf(cardSigs, ctx!, "daily", today);
+      const day: RadarDay | null = day0 && leadSigs.length ? { ...day0, moves: [...leadCos].map((id) => ctx!.coId(id)) } : day0;
       if (!day) continue;
       // Someone may have turned it off while the run was going.
       const now1 = radarPrefs((await loadState()).profiles[m.id]);
@@ -995,6 +1045,8 @@ export async function maybeRadar(origin?: string, nowMs = Date.now()): Promise<b
  * After a scan or a change to a seat: the signals it made go to Pro members with Slack or a
  * webhook in the next alert batch (lib/notify deliver), instead of the next morning. Nothing
  * happens while billing is off (nobody is on Pro). Members without Slack get them in the morning.
+ * Either way the day keeps them, marked as arrived during the day (RadarSentRow.i): Today adds
+ * them as new moves on Pro and the trial (lib/movesView.ts), without waiting for the morning.
  */
 export async function radarInstant(nowIso?: string): Promise<number> {
   if (!billingLive()) return 0;
@@ -1002,7 +1054,8 @@ export async function radarInstant(nowIso?: string): Promise<number> {
   const nowMs = Date.parse(now);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const c = ctxOf(seed, s, nowMs);
-  const pros = c.idx.all.filter((m) => isPro(s, m.id, nowMs) && hasDest(s, m.id) && radarPrefs(s.profiles[m.id]).slack && signedIn(c, m.id));
+  const pros = c.idx.all.filter((m) => isPro(s, m.id, nowMs) && signedIn(c, m.id));
+  const slackOn = (id: string) => hasDest(s, id) && radarPrefs(s.profiles[id]).slack;
   const since = await T.mutate((d) => {
     const r = radarOf(d);
     const prev = Date.parse(r.instantAt ?? "");
@@ -1023,10 +1076,15 @@ export async function radarInstant(nowIso?: string): Promise<number> {
     // A company the member left out ("Why not", lib/radar/out.ts) never posts; one left out "Not now" posts again once something new happens there.
     const mine: Scored[] = signalsFor(all, p, { counts, nowMs }).filter((x) => !sent[x.key] && !(x.of && sent[x.of]) && !(outs && isOut(outs[x.companyId], x.atMs)));
     const out_ = deliverable(mine);
+    // No Slack: nothing goes out now (the morning carries it), and Today has it as a new move.
+    if (!slackOn(m.id)) {
+      if (out_.length) await T.mutate((d) => keepForView(d, m.id, out_, now, true));
+      continue;
+    }
     const day = dayOf(out_, cardContext(c, m, now.slice(0, 10), await logosFor(c, m, out_)), "instant", now.slice(0, 10));
     if (!day) continue;
     await T.mutate((d) => {
-      markSent(d, m.id, out_, now, "instant", mine);
+      markSent(d, m.id, out_, now, "instant", mine, true);
       radarOf(d).stats.instant++;
       T.addSignal(d, m.id, "radar_sent", "instant", now);
     });

@@ -13,8 +13,11 @@ import { greetingAt, localHour } from "@/lib/localDay";
 import { lateFirst, memberToday, nextOf } from "../pipeline/model";
 import { useEffect, useMemo, useState } from "react";
 import { hiringLine, hiringOf, hiringScoped } from "@/lib/countRules";
-import { buildMove, type MovesWire } from "@/lib/moves";
-import { DealMoves, FirstMove, Firsts, FreeToday, LateMoves, leadMove, useDealMoves } from "./HomeMoves";
+import { MORE_MOVES_LINE, buildMove, type MovesWire } from "@/lib/moves";
+import { DealMoves, FirstMove, Firsts, FreeToday, LateMoves, leadMove, useDealMoves, useOncePerSession } from "./HomeMoves";
+import { lockedMoveLine, warmPathsAt } from "./homeMovesModel";
+import { UnlockCoButton } from "./UnlockCoButton";
+import { openPlans } from "../Billing";
 import { FEATURE_NAME, heldWords } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
@@ -101,7 +104,7 @@ export function Ui3Home() {
   const { opps } = useTargets();
   const warm = useWarmShared().data;
   const fn = me.function ?? null;
-  // Crystal Ball's own open: free on Trial and Pro, one a day on Free, else the record with its price.
+  // Crystal Ball's own open: free on Trial and Pro, today's first move on Free, else the record with its price.
   const crystalClick = useCrystalClick();
 
   const hello = useMemo(() => greetingAt(localHour()), []);
@@ -109,8 +112,8 @@ export function Ui3Home() {
 
   /* Crystal Ball's newest three, with their fit: predicted demand only (a posted role is Hiring now, in gold, never here) */
   const ball = useMemo(() => predicted(data?.rows ?? []).map((row) => ({ row, i: c.byId.get(row.id) })).filter((x): x is { row: RadarRow; i: CoInfo } => !!x.i).slice(0, 3), [data, c.byId]);
-  // Free: a click on a locked company spends the one free open of the day, so the row says so.
-  const freeOpen = crystalButton(me);
+  // Free: a click on today's first move opens it free, so that row says so (todayModel.ts crystalHere).
+  const freeOpenAt = (id: string) => crystalButton(me, undefined, id);
   // One number with the nav's badge: Crystal Ball's companies new this week (TodayData.fresh, TradingPost radarN), and what
   // it holds from before when none is new (crystalFresh).
   const { fresh: newN, held: heldN } = crystalFresh(data);
@@ -148,7 +151,8 @@ export function Ui3Home() {
     [wire, c.byId, me],
   );
   /* Home leads with one move: the best company for this member with its note drafted (HomeMoves.tsx FirstMove). */
-  const lead = useMemo(() => leadMove(built, me), [built, me]);
+  // Free: Home leads with today's first move, the one that opens free (MovesWire.free); Trial and Pro, the best of the three.
+  const lead = useMemo(() => (me.crystal === "one" || me.crystal === "used" ? built.find((x) => x.w.id === wire?.free) : null) ?? leadMove(built, me), [built, me, wire]);
   const pipeFirst = !!pipe && !pipe.entries.length && !(wire?.month ?? 0);
   // Today's moves failed to load (Today's data, or the whole table after its retries): Home says so with Try again, never
   // "No company fits" (audit b5). Try again loads the table again, else the page.
@@ -161,23 +165,23 @@ export function Ui3Home() {
   /* what needs you today: the rest of today's moves, then the follow-ups due */
   const moves = useMemo(() => {
     // `find`: the move is "Find who runs Marketing", so its button is the search that finds them (lib/moves.ts findBuyer).
-    const out: { id: string; i: CoInfo; title: string; line: string; find?: string | null }[] = [];
-    // The lead's own "open it" counts as Free's one a day.
-    let opens = lead?.m.hidden ? 1 : 0;
+    const out: { id: string; i: CoInfo; title: string; line: string; find?: string | null; unlock?: boolean }[] = [];
     for (const { w, i, m } of built) {
       if (lead && w.id === lead.w.id) continue;
-      // A locked company is its free facts, never "Locked company"; and on Free only one "open it" move a day (Free opens one free).
+      // A locked move is described by its free facts, never named, with its own unlock (Free's moves 2 and 3).
       if (m.hidden) {
-        if (opens++ && me.crystal !== "all") continue;
         // "Open the company: a SaaS company" lower-cases the description; a name shown on the trial keeps its own capital.
         const t = coTitle(i);
-        out.push({ id: w.id, i, title: `${m.title}: ${i.c.shownName ? t : t.replace(/^./, (x) => x.toLowerCase())}`, line: [coFacts(i), m.line].filter(Boolean).join(". ") });
+        out.push({ id: w.id, i, title: `${m.title}: ${i.c.shownName ? t : t.replace(/^./, (x) => x.toLowerCase())}`, line: lockedMoveLine(m, warmPathsAt(warm, w.id)), unlock: true });
         continue;
       }
       out.push({ id: w.id, i, title: m.name ? `${m.title} at ${m.name}`.replace(/ at (.+) at \1$/, " at $1") : m.title, line: m.line, ...(m.do === "find" && m.find ? { find: m.find.linkedin } : {}) });
     }
-    return out.slice(0, 3);
-  }, [built, lead, me]);
+    // Today's 3 moves, the lead among them, plus Pro's new moves as signals arrive during the day (MovesWire.live).
+    return out.slice(0, Math.max(0, 2 + (wire?.live ?? 0)));
+  }, [built, lead, warm, wire]);
+  // Free with a locked move showing: "Pro opens all 3 moves every morning", at most once a session (HomeMoves.tsx useOncePerSession).
+  const moreMoves = useOncePerSession("moves", (me.crystal === "one" || me.crystal === "used") && moves.some((m) => m.unlock));
   // Due on the member's own calendar day (pipeline/model.ts memberToday), the day the Pipeline page's cards read too.
   const localToday = memberToday();
   // Late moves on open deals rank above the day's first move (audit d1): the most days late first, then the biggest deal.
@@ -321,9 +325,9 @@ export function Ui3Home() {
                             <Chip kind="am" sm dot>
                               {kindLabel(row.kinds[0], fn)}
                             </Chip>
-                            {i.c.hidden && !row.name && freeOpen?.kind === "crystal" && me.crystal === "one" && (
+                            {i.c.hidden && !row.name && me.crystal === "one" && freeOpenAt(row.id)?.kind === "crystal" && (
                               <small className="m-small" style={{ marginLeft: 10 }}>
-                                {freeOpen.label}
+                                {freeOpenAt(row.id)?.label}
                               </small>
                             )}
                           </span>
@@ -429,7 +433,9 @@ export function Ui3Home() {
                         <b>{m.title}</b>
                         <small>{m.line}</small>
                       </div>
-                      {m.find ? (
+                      {m.unlock ? (
+                        <UnlockCoButton i={m.i} crystal className="m-btn m-btn-secondary m-btn-sm" />
+                      ) : m.find ? (
                         <a className="m-btn m-btn-secondary m-btn-sm" href={m.find} target="_blank" rel="noopener noreferrer" aria-label={`Search LinkedIn for ${m.title.replace(/^Find /, "")}`}>
                           <Ic n="search" />
                           Search LinkedIn
@@ -479,6 +485,14 @@ export function Ui3Home() {
                   ) : null}
                 </div>
               )}
+              {moreMoves && !firstInStep ? (
+                <div className="m-panel-b" data-more-moves>
+                  <p className="m-sub">{MORE_MOVES_LINE}</p>
+                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openPlans("crystal")}>
+                    See Pro
+                  </button>
+                </div>
+              ) : null}
             </section>
 
             <section className="m-panel kpis" aria-labelledby="h-glance">

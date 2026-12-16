@@ -80,3 +80,23 @@ export function emptyAction(steps: readonly { key: string; done: boolean }[]): {
   return { key: "alert", label: "Save a list with an alert", line: "Merlin tells you the day a company on it starts hiring." };
 }
 
+
+/**
+ * A locked move in Today's list (Free's moves 2 and 3), described and never named, in one short line (CLAUDE.md short
+ * cards): its size and region (the title already says its industry), why now (which names the function), and how many
+ * warm paths the member has there. Each part only when it is on file.
+ */
+export function lockedMoveLine(m: Pick<Move, "facts" | "why">, warmPaths: number): string {
+  const paths = warmPaths > 0 ? `${warmPaths} warm ${warmPaths === 1 ? "path" : "paths"}` : null;
+  // moveFacts: industry · size · region. The title names the industry, so the line starts at the size.
+  const facts = m.facts.split(" · ").slice(1).join(" · ");
+  return [facts, m.why.replace(/\.$/, ""), paths].filter((x): x is string => !!x && !!x.trim()).join(" · ");
+}
+
+/** How many warm paths the member has into one company (Warm Paths' row): every person on a route there, at least 1 when the way in is warm. */
+export function warmPathsAt(v: { rows?: readonly WarmPathRow[] } | null | undefined, id: string): number {
+  const r = (v?.rows ?? []).find((x) => x.id === id);
+  if (!r || !r.via || r.src === "direct") return 0;
+  return Math.max(1, r.people?.length ?? 0);
+}
+type WarmPathRow = { id: string; via: string | null; src: string | null; people?: readonly unknown[] };

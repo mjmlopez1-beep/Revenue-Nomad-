@@ -25,7 +25,7 @@
 import { wayInKind } from "./wayIn";
 import { roleAgoWords } from "./roleDates";
 import type { CompanyRec, EngagementRec, Icp, PersonRec } from "./tableTypes";
-import type { RadarBand, RadarRow } from "./radar/types";
+import { FREE_LIST_MAX, type RadarBand, type RadarRow } from "./radar/types";
 import { isDecisionMaker, type NetSource, type Warmth } from "./google/types";
 import { firstOf } from "./partners";
 import { shortName } from "./fractionalsCore";
@@ -96,10 +96,19 @@ export interface MovesWire {
   google: "off" | "connect" | "on";
   /** Connected: how many warm paths Your network lists (companies they know that are likely to hire them), for Home's link to them. */
   warm?: number;
+  /**
+   * Free while today's free move is left: the company (public id) that opens free today, Today's first move (MoveLog.free).
+   * Left out on every other plan, and once it is used.
+   */
+  free?: string;
+  /** Pro and the trial: moves after the first three, from signals that arrived during the day (RadarRow.live). */
+  live?: number;
 }
 
 /** How many moves Home shows, and how many of the day's companies are looked at to pick them. */
 export const MOVES_MAX = 3;
+/** Pro and the trial: at most this many more moves a day, from signals that arrived after the morning (RadarRow.live). */
+export const MOVES_LIVE_MAX = 3;
 export const MOVE_CANDIDATES = 24;
 /** Snooze hides a company for this long; Done for this long (then Crystal Ball may bring it back). */
 export const SNOOZE_DAYS = 7;
@@ -113,6 +122,12 @@ export interface MoveLog {
   snoozed: Record<string, string>;
   /** "2026-11" -> moves done that month. */
   months: Record<string, number>;
+  /**
+   * Free: the company that opens free today, Today's first move as it was first picked that UTC day (its public id).
+   * It leads the day's moves until it is opened, done or snoozed; a move done or snoozed before it opened hands the
+   * free open to the next first move (lib/movesView.ts). lib/table.ts opens nothing else free from Crystal Ball on Free.
+   */
+  free?: { day: string; id: string };
 }
 
 /* ---------- the member, as much of them as a move needs ---------- */
@@ -124,9 +139,20 @@ export interface MoveMe {
   before?: string[];
   icp?: Icp | null;
   crystal?: "all" | "one" | "used";
+  /** Free: today's free move (Me.freeMove, public id), the only locked company that opens free today. */
+  freeMove?: string | null;
   /** Their proof for a note (Me.proof): their seats and Evidence Bank results, private to them (lib/outreachStory.ts). */
   proof?: MemberProof | null;
 }
+
+/* ---------- Free's words for a locked move ---------- */
+
+/** Free: Today's first move, still locked, opens free with everything on it. */
+export const FREE_MOVE_LINE = "Your free move today. It opens with everything on it.";
+/** Free: a move after the first, locked: described, never named, and unlocked as any company is. */
+export const LOCKED_MOVE_LINE = "Unlock it to see its name and who to reach.";
+/** Free: the upgrade line under moves 2 and 3, said at most once a session (app/post/ui3/HomeMoves.tsx). */
+export const MORE_MOVES_LINE = "Pro opens all 3 moves every morning.";
 
 /* ---------- a move, as it is shown ---------- */
 
@@ -601,13 +627,14 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
   const base = { id: c.id, name: c.hidden ? row.name ?? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring, open: role ? roleWay(role) : null, band: row.band ?? null, why: moveWhy(row), way, find, story: companyStory(c, row, me.function) };
   const fnWord = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   if (c.hidden) {
+    // Free: only Today's first move opens free (MoveLog.free); the others unlock as any company does.
     const line =
       me.crystal === "all"
         ? `Free from your Crystal Ball. Its name, website and open roles open with it.`
-        : me.crystal === "one"
-          ? `Your one free Crystal Ball company today. It opens with everything on it.`
-          : me.crystal === "used"
-            ? `Your free Crystal Ball company for today is used.`
+        : me.crystal === "one" && me.freeMove === c.id
+          ? FREE_MOVE_LINE
+          : me.crystal === "one" || me.crystal === "used"
+            ? LOCKED_MOVE_LINE
             : `Open it to see its name, its website and who to reach.`;
     return { ...base, do: "open", title: "Open the company", line };
   }
@@ -814,6 +841,46 @@ export function pickMoves(cands: MoveCandidate[], me: MoveMe, max = MOVES_MAX): 
     .map((x, k) => ({ k, move: buildMove(x.rec, x.row, x.know, me), wire: { id: x.rec.id, row: x.row, ...(x.know && !x.rec.hidden ? { know: x.know } : {}) } as MoveWire }));
   built.sort((a, b) => wayRank(a.move.way) - wayRank(b.move.way) || BAND_RANK[a.move.band ?? "Low"] - BAND_RANK[b.move.band ?? "Low"] || a.k - b.k);
   return built.slice(0, max).map(({ move, wire }) => ({ move, wire }));
+}
+
+/**
+ * Crystal Ball and Today, one ranking (owner, Dec 16, 2026): the day's list with Today's moves on top, in the moves'
+ * order, then every other company in the list's own order. A move whose company the list doesn't hold (a range that
+ * reads other days) comes from `rowOf` when given, else is left out. Pure: Crystal Ball's page, Home's card, the morning
+ * email and Slack all read the list this way, so the top of Crystal Ball is always Today's moves.
+ */
+export function leadWithMoves<R extends { id: string }>(rows: readonly R[], moveIds: readonly string[], rowOf?: (id: string) => R | null | undefined): R[] {
+  if (!moveIds.length) return [...rows];
+  const byId = new Map(rows.map((r) => [r.id, r] as const));
+  const lead: R[] = [];
+  for (const id of moveIds) {
+    const r = byId.get(id) ?? rowOf?.(id) ?? null;
+    if (r && !lead.includes(r)) lead.push(r);
+  }
+  const ids = new Set(lead.map((r) => r.id));
+  return [...lead, ...rows.filter((r) => !ids.has(r.id))];
+}
+
+/**
+ * Crystal Ball's list as the member sees it (its page, Home's card): Today's moves on top in their order (leadWithMoves),
+ * then the rest; on Free (RadarView.freeCap) only the top FREE_LIST_MAX, with `total` saying how many it held. Locked
+ * companies stay described: radarView names none on Free. `moveRows`: the moves' own rows, for a range that lacks one.
+ */
+export function crystalList<V extends { rows: RadarRow[]; freeCap?: true }>(rv: V, moveIds: readonly string[], moveRows: readonly RadarRow[] = []): V & { todayMoves?: string[]; total?: number } {
+  const extra = new Map(moveRows.map((r) => [r.id, r] as const));
+  const led = leadWithMoves(rv.rows, moveIds, (id) => extra.get(id));
+  const todayMoves = moveIds.filter((id) => led.some((r) => r.id === id));
+  const cut = rv.freeCap && led.length > FREE_LIST_MAX;
+  return { ...rv, rows: cut ? led.slice(0, FREE_LIST_MAX) : led, ...(todayMoves.length ? { todayMoves } : {}), ...(cut ? { total: led.length } : {}) };
+}
+
+/**
+ * Free's free move leads the day: the picked moves with `free` (a public id) first when it is among them, the rest in
+ * their order. Nothing changes when it isn't (opened, done or snoozed: the next first move takes the free open).
+ */
+export function freeFirst<X extends { wire: { id: string } }>(picked: readonly X[], free: string | null | undefined): X[] {
+  const k = free ? picked.findIndex((x) => x.wire.id === free) : -1;
+  return k <= 0 ? [...picked] : [picked[k], ...picked.slice(0, k), ...picked.slice(k + 1)];
 }
 
 /**

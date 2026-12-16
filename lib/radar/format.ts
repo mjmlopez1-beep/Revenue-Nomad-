@@ -79,10 +79,14 @@ export function mergeDays(items: RadarItem[]): RadarDay | null {
   if (!items.length) return null;
   const seen = new Set<string>();
   const cards: RadarCard[] = [];
-  for (const it of items) for (const c of it.day.cards) if (!seen.has(c.id) && sendable(c)) (seen.add(c.id), cards.push(c));
+  // Today's moves lead the morning (RadarDay.moves): kept whatever their band, and first.
+  const moves = items.flatMap((it) => it.day.moves ?? []);
+  for (const it of items) for (const c of it.day.cards) if (!seen.has(c.id) && (sendable(c) || moves.includes(c.co))) (seen.add(c.id), cards.push(c));
   const last = items[items.length - 1].day;
+  const led = leadCards(cards, moves);
   return {
-    cards,
+    ...(led.moves.length ? { moves: [...new Set(led.moves.map((c) => c.co))] } : {}),
+    cards: [...led.moves, ...led.rest],
     total: cards.length,
     companies: new Set(cards.map((c) => c.co)).size,
     day: last.day,
@@ -90,6 +94,21 @@ export function mergeDays(items: RadarItem[]): RadarDay | null {
     mode: items.every((x) => x.day.mode === "instant") ? "instant" : "daily",
   };
 }
+
+/**
+ * Today's moves first (every card of each, in the moves' order), then every other card in its own order. The morning
+ * email and the Slack post open with these: Crystal Ball and Today are one list (owner, Dec 16, 2026).
+ */
+export function leadCards(cards: readonly RadarCard[], moves: readonly string[] | undefined): { moves: RadarCard[]; rest: RadarCard[] } {
+  const lead: RadarCard[] = [];
+  for (const co of moves ?? []) for (const c of cards) if (c.co === co && !lead.includes(c)) lead.push(c);
+  const cos = new Set(lead.map((c) => c.co));
+  return { moves: lead, rest: cards.filter((c) => !cos.has(c.co)) };
+}
+/** The group above the moves, in the email and on Slack: "Your 3 moves today". */
+export const movesTitle = (n: number) => (n === 1 ? "Your move today" : `Your ${n} moves today`);
+/** The group above the rest of the list once the moves lead it. */
+export const REST_TITLE = `More in your ${FEATURE_NAME}`;
 
 const capFirst = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 /** "Posted 3…" -> "posted 3…"; an acronym ("CRO …") stays. */
@@ -103,15 +122,17 @@ const lowerFirst = (v: string) => (/^[A-Z](?![A-Z])/.test(v) ? v.charAt(0).toLow
  * or Pro name opens free: such a card says so, and links to the day, not its record). A locked
  * card carries no name, no link to its record, no logo. Its note says how it opens (openLine).
  */
-export function radarEntry(c: RadarCard, base: string): AlertEntry {
+export function radarEntry(c: RadarCard, base: string, move = 0): AlertEntry {
   const abs = (u: string | undefined) => (!u ? "" : /^https?:\/\//i.test(u) ? u : base && u.startsWith("/") ? `${base}${u}` : "");
   const named = !c.locked && !!c.company;
+  // Today's moves lead the post: "Move 1 · Larkfield Robotics".
+  const tag = move ? `Move ${move} · ` : "";
   // Trial and Pro: a company named here but not theirs yet opens free from Crystal Ball (the day's companies), not on its record.
   const record = named && c.opens !== "free" ? abs(c.place) : "";
   const [now, ...next] = (c.whyNow ?? "").split(" · ");
   const a = c.about;
   return {
-    title: named ? c.subject || c.company! : c.subject || "A company that fits your ideal client",
+    title: `${tag}${named ? c.subject || c.company! : c.subject || "A company that fits your ideal client"}`,
     ...(record ? { link: record } : {}),
     text: c.signal || c.headline,
     fields: [
@@ -135,8 +156,11 @@ export function radarEntry(c: RadarCard, base: string): AlertEntry {
 export function radarAlert(items: RadarItem[], base: string): Alert | null {
   const d = mergeDays(items);
   if (!d || !d.cards.length) return null;
-  const shown = d.cards.slice(0, SLACK_CARDS);
-  const lines = shown.map((c) => [`${c.headline}. ${c.why}`, likelyLine(c)].filter(Boolean).join(". "));
+  // Today's moves first (mergeDays put them there), then the rest of the list.
+  const shown = d.cards.slice(0, Math.max(SLACK_CARDS, d.moves?.length ?? 0));
+  // "Move 2" on a move company's first card only.
+  const moveNo = (c: RadarCard) => (d.moves && shown.find((x) => x.co === c.co) === c ? d.moves.indexOf(c.co) + 1 : 0);
+  const lines = shown.map((c) => [`${moveNo(c) ? `Move ${moveNo(c)}: ` : ""}${c.headline}. ${c.why}`, likelyLine(c)].filter(Boolean).join(". "));
   const rest = d.cards.length - shown.length;
   if (rest > 0) lines.push(moreWords(rest));
   return {
@@ -147,7 +171,7 @@ export function radarAlert(items: RadarItem[], base: string): Alert | null {
     url: d.url,
     button: seeWords(d.companies),
     footer: RADAR_FOOTER,
-    entries: shown.map((c) => radarEntry(c, base.replace(/\/+$/, ""))),
+    entries: shown.map((c) => radarEntry(c, base.replace(/\/+$/, ""), moveNo(c))),
     ...(rest > 0 ? { after: [moreWords(rest)] } : {}),
   };
 }
@@ -159,7 +183,9 @@ export function radarAlert(items: RadarItem[], base: string): Alert | null {
  *   the hero     on pine: the lockup and the date, "3 companies are likely to hire today", the
  *                count by kind ("2 new · 1 still a good time"), then the Fractions strip (the
  *                Crystal Ball morning, or the same place at night on a day with nothing new)
- *   the cards    new events first, then "Still a good time", quieter. Each: the signal's icon and
+ *   the moves    "Your 3 moves today": Today's moves, the top of the same list (RadarDay.moves),
+ *                in Home's order. On Free the first opens free; the others are described.
+ *   the cards    the rest of the list: new events first, then "Still a good time", quieter. Each: the signal's icon and
  *                plain label, its likelihood chip, the company ("A SaaS company in Texas" while it is
  *                locked), what happened, the reason in smaller type, the free facts, one button
  *   the button   See the companies, then why they get it and the unsubscribe link
@@ -206,18 +232,18 @@ const followUps = (n: number) => plural(n, "follow-up");
 const lockedLine = `Locked for you: unlock it in Merlin for ${COMPANY_PRICE_SAY}.`;
 /** Trial and Pro: a Crystal Ball company opens free. */
 export const OPEN_FREE_LINE = `Open it in Merlin, free from your ${FEATURE_NAME}.`;
-/** Free: one Crystal Ball company a day opens in full. */
-export const OPEN_ONE_LINE = `Locked for you: open it in Merlin, free from your ${FEATURE_NAME} (one company a day, everything on it).`;
+/** Free: Today's first move opens in full, free. */
+export const OPEN_ONE_LINE = "Your first move today: open it free in Merlin, with everything on it.";
 /** What a card says about opening its company: null for one the member knows. */
 export const openLine = (c: Pick<RadarCard, "locked" | "opens">): string | null =>
   c.opens === "free" ? OPEN_FREE_LINE : c.opens === "one" ? OPEN_ONE_LINE : c.locked ? lockedLine : null;
 
-/** Free's button on the one company of the day the email offers free: the first card that opens that way. */
-export const OPEN_TODAYS = "Open free (today's)";
+/** Free's button on Today's first move, the one company the email offers free. */
+export const OPEN_TODAYS = "Open your first move";
 /**
  * The card's button: "Open free" on Trial and Pro (every Crystal Ball company opens free, `opens`
- * "free"); on Free, "Open free (today's)" on the first card only (`first`: one company a day opens
- * free), "Open in Merlin" on the rest and on every other card.
+ * "free"); on Free, "Open your first move" on Today's first move only (the one card that opens
+ * "one"), "Open in Merlin" on every other card.
  */
 export const openButton = (c: Pick<RadarCard, "opens">, first = true) => (c.opens === "free" ? "Open free" : c.opens === "one" && first ? OPEN_TODAYS : "Open in Merlin");
 /**
@@ -229,7 +255,7 @@ export const openNote = (c: Pick<RadarCard, "locked" | "opens">): string | null 
   c.opens === "free"
     ? `Each company here opens free from your ${FEATURE_NAME}.`
     : c.opens === "one"
-      ? `One ${FEATURE_NAME} company a day opens free, with everything on it.`
+      ? "Your first move opens free, with everything on it."
       : c.locked
         ? `A locked company unlocks in Merlin for ${COMPANY_PRICE_SAY}.`
         : null;
@@ -328,8 +354,8 @@ const CHIP: Record<RadarBand, { bg: string; ink: string; cls: string }> = {
 };
 
 export function renderRadarEmail(m: RadarMail): { subject: string; text: string; html: string } {
-  // Low never goes by email (it is on the page). The day passed in is cut already; this keeps it so.
-  const kept = m.day.cards.filter(sendable);
+  // Low never goes by email (it is on the page), except as one of Today's moves. The day passed in is cut already; this keeps it so.
+  const kept = m.day.cards.filter((c) => sendable(c) || (m.day.moves ?? []).includes(c.co));
   const d: RadarDay = kept.length === m.day.cards.length ? m.day : { ...m.day, cards: kept, total: kept.length, companies: new Set(kept.map((c) => c.co)).size };
   const first = oneLine(m.name).split(" ")[0].slice(0, 40) || "there";
   const n = d.cards.length;
@@ -339,11 +365,14 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
   const upsOnly = !n && ups.length > 0;
   const upsAll = m.followUps?.length ?? 0;
   const subject = oneLine(upsOnly ? `${YOUR_FEATURE}: ${followUps(upsAll)} due` : radarSubject(d));
-  // New events first, then the standing states, each most likely first as the run ranked them.
-  const ordered = [...d.cards.filter((c) => !isStill(c)), ...d.cards.filter(isStill)];
-  const shown = ordered.slice(0, EMAIL_CARDS);
-  const fresh = shown.filter((c) => !isStill(c));
-  const still = shown.filter(isStill);
+  // Today's moves open the email (owner, Dec 16, 2026: one morning message), then new events, then the standing states,
+  // each most likely first as the run ranked them.
+  const led = leadCards(d.cards, d.moves);
+  const ordered = [...led.moves, ...led.rest.filter((c) => !isStill(c)), ...led.rest.filter(isStill)];
+  const shown = ordered.slice(0, Math.max(EMAIL_CARDS, led.moves.length));
+  const movesShown = shown.filter((c) => led.moves.includes(c));
+  const fresh = shown.filter((c) => !movesShown.includes(c) && !isStill(c));
+  const still = shown.filter((c) => !movesShown.includes(c) && isStill(c));
   const rest = n - shown.length;
   const every = m.every ?? "daily";
   const button = upsOnly ? "Open your pipeline" : seeAllWords(d.companies);
@@ -351,7 +380,8 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
   const hero = upsOnly ? `You have ${followUps(upsAll)} due` : heroWords(d, every);
   const count = upsOnly ? `${countWords(d, every)} at your companies` : countWords(d, every);
   const date = dayWords(d.day);
-  const freshTitle = `New ${sinceWords(every)}`;
+  // Once the moves lead, the rest reads as more of the same list.
+  const freshTitle = movesShown.length ? REST_TITLE : `New ${sinceWords(every)}`;
   // Free: only the first card that opens as today's free one says so.
   const todays = shown.find((c) => c.opens === "one");
   const label = (c: RadarCard) => openButton(c, c === todays);
@@ -388,6 +418,7 @@ export function renderRadarEmail(m: RadarMail): { subject: string; text: string;
     [date, count].filter(Boolean).join(" · "),
     ...(oneNote ? [oneNote] : []),
     "",
+    ...(movesShown.length ? [movesTitle(new Set(movesShown.map((c) => c.co)).size).toUpperCase(), "", ...movesShown.flatMap(textCard)] : []),
     ...(ups.length ? [FOLLOW_UPS_TITLE.toUpperCase(), "", ...ups.flatMap((f) => [oneLine(f.title), oneLine(f.line), `Open it: ${f.url}`, ""]), ...(upsAll > ups.length ? [`And ${followUps(upsAll - ups.length)} more in Your pipeline.`, ""] : [])] : []),
     ...(fresh.length ? [freshTitle.toUpperCase(), "", ...fresh.flatMap(textCard)] : []),
     ...(still.length ? ["STILL A GOOD TIME", stillIntro, "", ...still.flatMap(textCard)] : []),
@@ -481,7 +512,9 @@ ${how ? `<td class="cb-muted" style="padding-left:12px;font-family:${F};font-siz
         ...(n ? [`<tr><td style="padding:6px 0 0"></td></tr>`] : []),
       ]
     : [];
+  const moveRows = movesShown.length ? [group("new", movesTitle(new Set(movesShown.map((c) => c.co)).size), null), ...movesShown.map((c) => card(c, false)), `<tr><td style="padding:6px 0 0"></td></tr>`] : [];
   const cards = [
+    ...moveRows,
     ...upRows,
     ...(fresh.length ? [group("new", freshTitle, null), ...fresh.map((c) => card(c, false))] : []),
     ...(still.length ? [`<tr><td style="padding:${fresh.length ? 16 : 0}px 0 0"></td></tr>`, group("still", "Still a good time", stillIntro), ...still.map((c) => card(c, true))] : []),

@@ -45,7 +45,7 @@ import { tidy, wellFormed } from "@/lib/tableFields";
 import { SIGNIN_TTL_MS, approveWait, claimWait, createSignIn, isOneTimeToken, newWaitKey, noAccountEmail, oneTimeEmail, redeemCode, redeemLinkFrom, rotateToken } from "@/lib/signin";
 import { listConversations, unreadFor } from "@/lib/messages";
 import { PreviewError, preview } from "@/lib/preview";
-import { radarView, returnQuery } from "@/lib/radar";
+import { returnQuery } from "@/lib/radar";
 import { yourFeature } from "@/lib/radar/types";
 import { runDueJobs } from "@/lib/jobs";
 import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
@@ -568,7 +568,8 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // Referral partners (lib/table.ts partnersView): who gets hired before and after the member, counts of members' answers, and the members listed.
   // The member's radar (lib/radar radarView): one day's companies, the list its email and Slack open; with &range=, the page's ranges.
   if (req.nextUrl.searchParams.get("radar") !== null) {
-    const r = await radarView(token, req.nextUrl.searchParams.get("day"), undefined, req.nextUrl.searchParams.get("range"));
+    // One list with Today (lib/movesView.ts crystalPage): today's moves on top, and on Free the top 10, described.
+    const r = await (await import("@/lib/movesView")).crystalPage(token, req.nextUrl.searchParams.get("day"), req.nextUrl.searchParams.get("range"));
     return r ? sendJson(req, r) : err(`You're signed out. Sign in again to see ${yourFeature}.`, 401);
   }
   // Fractionals (lib/fractionals.ts): one record per fractional, with its locks; or Home's line about who joined this week.

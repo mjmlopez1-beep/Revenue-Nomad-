@@ -29,8 +29,10 @@ export interface TodayView {
     /** The day shown (the latest day with companies, as Crystal Ball opens on), and the member's function. */
     day: string;
     fn: string | null;
-    /** The day's top 4, ranked, the same shape as GET ?radar=1's rows. */
+    /** The day's top 4, ranked, the same shape as GET ?radar=1's rows: today's moves first (lib/moves.ts crystalList). */
     rows: RadarRow[];
+    /** Today's moves, public ids in their order: the top of `rows`, as at the top of Crystal Ball's page. */
+    today?: string[];
     /** How many companies that day has in all. */
     newCount: number;
     /** Of those, with an early signal, and with only a posted role (lib/radar/types.ts homeCounts): Home's heading and card. */

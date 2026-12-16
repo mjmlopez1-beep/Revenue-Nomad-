@@ -49,6 +49,26 @@ import { CoLink } from "../CoLink";
 
 export { emptyAction, leadMove };
 
+/**
+ * True the first time `where` shows in this browser session while `on` holds, and for the rest of that view; false on any
+ * later view (ProOffer.tsx firstView's session key). An upgrade line shows at most once a session (CLAUDE.md upgrade moments).
+ */
+export function useOncePerSession(where: string, on: boolean): boolean {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (!on || show) return;
+    const key = `tp_pro_view_${where}`;
+    try {
+      if (window.sessionStorage.getItem(key)) return;
+      window.sessionStorage.setItem(key, "1");
+    } catch {
+      /* blocked storage: show it on this view only */
+    }
+    setShow(true);
+  }, [where, on, show]);
+  return show;
+}
+
 const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 
@@ -160,7 +180,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
   // The note has nowhere to go yet: the button is the honest next step ("Find Karen's email"), never "Review your note".
   const reach = drafts ? noteReach(nf, m, own?.email ?? null) : null;
   const noEmail = reach === "locked" || reach === "none" ? findEmailWords(firstOf(nf?.to?.name ?? ""), reach) : null;
-  const opensFree = m.hidden && rowOpensFree(me);
+  const opensFree = m.hidden && rowOpensFree(me, m.id);
   // The trial's 40 opens are used today: leadMove put a move that needs no open first where one exists; else this one says the cap.
   const capped = trialCapped(me);
 
@@ -179,7 +199,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
     void loadPipeline(true);
     toast(r.message);
   };
-  // Free's one Crystal Ball company, or any on the trial: it opens here, and the note is drafted in its place.
+  // Free's first move today, or any on the trial: it opens here, and the note is drafted in its place.
   const openHere = async () => {
     if (busy) return;
     setBusy(true);
@@ -223,7 +243,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
     opensFree ? (
       <button type="button" className="m-btn m-btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={() => void openHere()}>
         <Ic n="lock" />
-        {me.crystal === "one" ? "Open it free today" : "Open it free"}
+        {me.crystal === "one" ? "Open your free move" : "Open it free"}
       </button>
     ) : (
       <button type="button" className="m-btn m-btn-primary" onClick={() => c.openCompany(m.id)}>
