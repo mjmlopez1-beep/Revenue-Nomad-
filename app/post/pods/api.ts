@@ -14,7 +14,7 @@ export interface PodsListView {
   /** Names pass between pod-mates (RN_POD_REACH). Off: counts only. */
   reach: boolean;
   defaultName: string;
-  pods: { id: string; name: string; isLeader: boolean; leader: string; size: number; members: { id: string; name: string; pic: Pic }[]; myShare: boolean | null }[];
+  pods: { id: string; name: string; isLeader: boolean; leader: string; size: number; members: { id: string; name: string; pic: Pic }[]; myShare: boolean | null; talkNew: number; lastAt: string }[];
   invites: { id: string; name: string; from: string; fromName: string; size: number }[];
 }
 export interface ShareViewData {

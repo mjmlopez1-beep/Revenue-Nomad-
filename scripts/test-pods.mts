@@ -550,12 +550,12 @@ async function main() {
   // 11. The map's plan names its company.
   check("11. the map plans the company the member picked, named on the card: nothing by position", !/Turn this into a plan/.test(mapSrc) && /Plan your way into/.test(mapSrc) && /Pick a company to plan/.test(mapSrc) && /disabled=\{!picked\}/.test(mapSrc) && !/company: top\.id/.test(mapSrc));
   // 5. The open pod, tab and screen ride in the address.
-  const screens: import("../app/post/pods/parts.tsx").Screen[] = [{ k: "list" }, { k: "start" }, { k: "share" }, { k: "join", id: "pod_a", link: "k1" }, { k: "pod", id: "pod_a", tab: "targets" }, { k: "pod", id: "pod_a", tab: "targets", only: "adds" }, { k: "pod", id: "pod_a", tab: "board" }, { k: "pod", id: "pod_a", tab: "reach" }, { k: "pod", id: "pod_a", tab: "talk" }, { k: "closest", id: "pod_a", co: "co_1" }, { k: "map", id: "pod_a" }, { k: "plan", id: "pod_a", co: "co_1" }, { k: "pitch", id: "pod_a", co: "co_1" }, { k: "pitch", id: "pod_a", co: null }, { k: "give", id: "pod_a" }, { k: "invite", id: "pod_a" }, { k: "mate", id: "pod_a", mate: "m_1" }];
+  const screens: import("../app/post/pods/parts.tsx").Screen[] = [{ k: "list" }, { k: "start" }, { k: "share" }, { k: "join", id: "pod_a", link: "k1" }, { k: "pod", id: "pod_a", tab: "overview" }, { k: "pod", id: "pod_a", tab: "companies" }, { k: "pod", id: "pod_a", tab: "companies", only: "adds" }, { k: "pod", id: "pod_a", tab: "companies", view: "reach" }, { k: "pod", id: "pod_a", tab: "board" }, { k: "pod", id: "pod_a", tab: "talk" }, { k: "settings", id: "pod_a" }, { k: "home" }, { k: "closest", id: "pod_a", co: "co_1" }, { k: "map", id: "pod_a" }, { k: "plan", id: "pod_a", co: "co_1" }, { k: "pitch", id: "pod_a", co: "co_1" }, { k: "pitch", id: "pod_a", co: null }, { k: "give", id: "pod_a" }, { k: "invite", id: "pod_a" }, { k: "mate", id: "pod_a", mate: "m_1" }];
   const trip = screens.filter((s) => json(L.screenFromQuery(new URLSearchParams(L.searchFor("?p=pods&cols=a,b", s)))) !== json(s));
   check("5. every screen written to the address reads back as the same pod, tab and screen", trip.length === 0, trip);
-  check("5. the address is the app's own ?p=pods (no hash), other keys kept, a left screen's keys cleared", L.searchFor("?p=today&pod=old&pv=map&co=x&v=hiring", { k: "pod", id: "pod_a", tab: "board" }) === "?p=pods&pod=pod_a&pv=board&v=hiring" && L.searchFor("?p=pods&pod=a&pv=map", { k: "list" }) === "?p=pods");
+  check("5. the address is the app's own ?p=pods (no hash), other keys kept, a left screen's keys cleared", L.searchFor("?p=today&pod=old&pv=map&co=x&v=hiring", { k: "pod", id: "pod_a", tab: "board" }) === "?p=pods&pod=pod_a&pv=board&v=hiring" && L.searchFor("?p=pods&pod=a&pv=map", { k: "list" }) === "?p=pods&pv=all" && L.searchFor("?p=pods&pod=a&pv=map", { k: "home" }) === "?p=pods");
   const shell = readFileSync("app/post/TradingPost.tsx", "utf8");
-  check("5. the shell keeps Pods' keys while the page is Pods, and the page writes and reads them", /x\.p === "pods"[\s\S]{0,200}for \(const k of POD_KEYS\) if \(cur\.get\(k\)\) q\.set\(k, cur\.get\(k\)!\)/.test(shell) && /writeScreen\(s\)/.test(mapSrc) && /screenFromQuery\(q\)/.test(mapSrc) && /new URLSearchParams\(window\.location\.search\)/.test(mapSrc));
+  check("5. the shell keeps Pods' keys while the page is Pods, and the page writes and reads them", /x\.p === "pods"[\s\S]{0,200}for \(const k of POD_KEYS\) if \(cur\.get\(k\)\) q\.set\(k, cur\.get\(k\)!\)/.test(shell) && /writeScreen\(s, how\)/.test(mapSrc) && /screenFromQuery\(q\)/.test(mapSrc) && /new URLSearchParams\(window\.location\.search\)/.test(mapSrc));
   // 6. Every screen opens at its top.
   {
     const frame = { scrollTop: 900, parentElement: null as null };
@@ -651,14 +651,59 @@ async function main() {
   const boHome = await P.podView(BO, POD);
   check("15. a locked company among them stays described", boHome.top.every((x) => !x.locked || !NAMES.includes(x.name)) && !NAMES.filter((n) => boHome.targets.some((x) => x.locked) && n === "Northwind Clinics").some((n) => json(boHome.top).includes(n)));
   const pg2Src = readFileSync("app/post/pods/PodsPage.tsx", "utf8");
-  const homeSrc = pg2Src.slice(pg2Src.indexOf("function PodHead("), pg2Src.indexOf("function Targets("));
-  const at = (re: RegExp) => homeSrc.slice(homeSrc.indexOf("function PodHome(")).search(re);
-  check("15. order on the home: head and member strip, the adds line, the top opportunities, then the tabs", at(/<PodHead /) > 0 && at(/<PodHead /) < at(/<PodAdds /) && at(/<PodAdds /) < at(/<TopTargets /) && at(/<TopTargets /) < at(/className="pd-tabs"/));
-  const headSrc = homeSrc.slice(0, homeSrc.indexOf("function PodHome("));
-  check("15. one primary action on the head, and every admin control in one Pod settings menu", (headSrc.slice(0, headSrc.indexOf('role="menu"')).match(/pd-btn primary/g) ?? []).filter((_, i) => i > 0).length <= 1 && />Pod settings</.test(headSrc) && ["Invite people", "Rename the pod", "What you share", "Leave the pod"].every((w) => headSrc.slice(headSrc.indexOf('role="menu"')).includes(w)) && !/Leave the pod/.test(homeSrc.slice(homeSrc.indexOf("function PodHome("))));
-  check("15. function cover is the member strip, an open function one small chip, not a card", /className="pd-strip"/.test(headSrc) && /className="gap"/.test(headSrc) && !/Who covers what/.test(pg2Src));
-  check("15. each opportunity: logo, name, who has a way in, one button of 2 to 4 words", /<Logo /.test(homeSrc) && /wayIn\(t\.together\)/.test(homeSrc) && [...homeSrc.slice(homeSrc.indexOf("function TopTargets("), homeSrc.indexOf("function PodHome(")).matchAll(/>([A-Z][a-z ]+)<\/button>/g)].every((m) => m[1].split(" ").length >= 2 && m[1].split(" ").length <= 4));
-  check("15. the adds line is said once on a screen: the home says it, the lists under it don't", (pg2Src.match(/<PodAdds /g) ?? []).length === 2 && !/<PodAdds /.test(more2Src));
+  const fnSrc = (name: string) => pg2Src.slice(pg2Src.indexOf(`function ${name}(`), pg2Src.indexOf("\nfunction ", pg2Src.indexOf(`function ${name}(`) + 10));
+  const ovSrc = fnSrc("Overview");
+  const navSrc = readFileSync("app/post/pods/PodNav.tsx", "utf8");
+  const at = (re: RegExp) => ovSrc.search(re);
+  check("15. Overview's order: the headline, Needs you, what the pod unlocked, then What changed", at(/pd-ov-h1/) > 0 && at(/pd-ov-h1/) < at(/Needs you/) && at(/Needs you/) < at(/Pod unlocked/) && at(/Pod unlocked/) < at(/What changed/));
+  check("15. no section tabs under the cards: the sections live in the rail and the pod bar", !/pd-tabs/.test(pg2Src) && !/pd-tabs/.test(more2Src) && /data-sec=/.test(navSrc) && /<PodBar /.test(pg2Src));
+  check("15. opportunity cards only in Overview and Companies, never above Board or Talk", (pg2Src.match(/<TopTargets /g) ?? []).length === 1 && /<TopTargets /.test(fnSrc("Companies")) && !/<TopTargets |<Targets /.test(fnSrc("PodSection").replace(/<Companies [^>]*>/, "")));
+  check("15. every admin control in Pod settings, reachable from the rail and the sheet", ["Invite, link and activity", "Rename", "What you share", "Leave the pod"].every((w) => fnSrc("Settings").includes(w)) && (navSrc.match(/Pod settings/g) ?? []).length >= 2 && /Back to Merlin/.test(navSrc) && /Invite a fractional/.test(navSrc));
+  check("15. the members show with their function in the rail", /pr-mate-f/.test(navSrc) && /m\.fn/.test(navSrc));
+  check("15. each opportunity: logo, name, who has a way in, one button of 2 to 4 words", /<Logo /.test(fnSrc("TopTargets")) && /wayIn\(t\.together\)/.test(fnSrc("TopTargets")) && [...fnSrc("TopTargets").matchAll(/>([A-Z][a-z ]+)<\/button>/g)].every((m) => m[1].split(" ").length >= 2 && m[1].split(" ").length <= 4));
+  check("15. the opened count is said once on a screen: the headline says it, plain, never a multiplier", (pg2Src.match(/you couldn't reach alone/g) ?? []).length === 1 && !/you couldn't reach alone/.test(more2Src) && !/[0-9]x\b|×/.test(ovSrc));
+
+  // 17. Overview's numbers: what another member opens, never the member's own; what's new in Companies and Talk.
+  {
+    const own = (v: Awaited<ReturnType<typeof P.podView>>) => {
+      const me = v.members.find((m) => m.me)!.id;
+      return { me, ids: v.targets.filter((t) => t.ties.some((y) => y.mate === me)).map((t) => t.id) };
+    };
+    for (const [who, tok] of [["JO", JO], ["BO", BO]] as const) {
+      const v = await P.podView(tok, POD);
+      const o = own(v);
+      check(`17. ${who}: opened never holds the member's own companies`, !v.opened.some((t) => o.ids.includes(t.id)) && v.opened.every((t) => t.together > 0 && t.ties.every((y) => y.mate !== o.me)), { own: o.ids, opened: v.opened.map((t) => t.id) });
+      check(`17. ${who}: the headline count is the pod's adds, and opened lists up to 6 of them`, v.opened.length <= 6 && v.opened.length <= v.map.adds);
+    }
+    const before = await P.podView(JO, POD);
+    check("17. what the pod opened starts as new", before.companiesNew >= before.opened.length);
+    await P.podSeen(JO, POD);
+    const after = await P.podView(JO, POD);
+    check("17. looking at Companies clears the new count, for that member only", after.companiesNew === 0 && ((await P.podView(BO, POD)).companiesNew > 0 || (await P.podView(BO, POD)).opened.length === 0));
+    await P.podAct(JO, { op: "read", pod: POD });
+    const t0 = (await P.podView(JO, POD)).talkNew;
+    await P.podAct(BO, { op: "talk", pod: POD, text: "A note for the pod." });
+    const t1 = (await P.podView(JO, POD)).talkNew;
+    await P.podAct(JO, { op: "read", pod: POD });
+    const t2 = (await P.podView(JO, POD)).talkNew;
+    check("17. Talk counts what came in since the member last read, never their own", t0 === 0 && t1 === 1 && t2 === 0 && (await P.podView(BO, POD)).talkNew === 0, { t0, t1, t2 });
+    const ch = (await P.podView(JO, POD)).changed;
+    check("17. What changed: newest first, up to 8, each a plain line", ch.length > 0 && ch.length <= 8 && ch.every((x, i) => i === 0 || ch[i - 1].at >= x.at) && ch.every((x) => !/\u2014/.test(x.text) && x.text.length > 0));
+    const list = await P.podsList(JO);
+    check("17. the switcher's list carries unread Talk and the last activity", list.pods.every((p) => typeof p.talkNew === "number" && typeof p.lastAt === "string" && p.lastAt.length > 0));
+  }
+
+  // 18. Where Pods lands, and what it remembers.
+  {
+    const pods = [{ id: "a", lastAt: "2026-12-01T00:00:00Z" }, { id: "b", lastAt: "2026-12-05T00:00:00Z" }];
+    check("18. no pods: the list, to start one or accept an invite", L.landing([], L.emptyMemory()).k === "list");
+    check("18. one pod: straight into it", json(L.landing([pods[0]], L.emptyMemory())) === json({ k: "pod", id: "a", tab: "overview" }));
+    check("18. several: the most recently active", json(L.landing(pods, L.emptyMemory())) === json({ k: "pod", id: "b", tab: "overview" }));
+    const m = L.remember(L.emptyMemory(), { k: "pod", id: "a", tab: "talk" }, "2026-12-09T00:00:00Z");
+    check("18. the last pod and section come back", json(L.landing(pods, m)) === json({ k: "pod", id: "a", tab: "talk" }));
+    const nav = await import("../app/post/ui3/navGroups.ts");
+    check("18. on a phone, Pods takes Paths' place in the bottom bar", json(nav.phoneTabKeys(true)) === json(["today", "radar", "companies", "pods"]) && nav.phoneTabKeys(false).includes("warm"));
+  }
 
   // Pods is for working together: no pay for an intro, no split, no price for the pod.
   const podWords = [pg2Src, more2Src, shareSrc, readFileSync("app/post/pods/parts.tsx", "utf8"), readFileSync("app/post/pods/PodViz.tsx", "utf8"), readFileSync("lib/pods/core.ts", "utf8"), readFileSync("lib/pods/index.ts", "utf8")].join("\n").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");

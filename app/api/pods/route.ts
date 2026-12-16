@@ -13,6 +13,7 @@
  *                             the leader removed answers 403 "This invite has expired. Ask <leader> for a new one."
  * Any read or change of a pod the member isn't in (never was, left, or was removed) answers 403.
  * POST { op, ... }            a change, each by the member's own tap (lib/pods/index.ts PodOp)
+ * POST { op: "seen", pod }     the member looked at Companies: what the pod opened for them is no longer new
  *
  * Never an email or a phone, from any of these.
  */
@@ -22,7 +23,7 @@ import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { podsOn } from "@/lib/pods/core";
-import { PodDenied, joinPreview, mateView, memberSearch, podAct, podPoll, podsList, reachView, shareView, type PodOp } from "@/lib/pods";
+import { PodDenied, joinPreview, mateView, memberSearch, podAct, podPoll, podSeen, podsList, reachView, shareView, type PodOp } from "@/lib/pods";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -30,7 +31,7 @@ const noStore = { "cache-control": "no-store" };
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
 const ok = (v: unknown) => NextResponse.json(v, { headers: noStore });
-const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "source", "hide", "ask", "answer", "need", "card", "move", "archive", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "rate", "shareDeal", "talk", "read", "newLink", "linkOff"]);
+const OPS = new Set(["start", "invite", "uninvite", "join", "decline", "leave", "remove", "rename", "share", "source", "hide", "ask", "answer", "need", "card", "move", "archive", "help", "filter", "hideCard", "plan", "step", "stepStatus", "pitch", "rate", "shareDeal", "talk", "read", "newLink", "linkOff", "seen"]);
 
 const caught = (e: unknown) => {
   // Not in that pod (never, left or removed), or a link that doesn't let them in: 403, the same words whether the pod exists or not.
@@ -75,6 +76,8 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!body || typeof body.op !== "string" || !OPS.has(body.op)) return fail("That didn't go through. Refresh the page and try again.");
   if (limited(`pods-act:${token.slice(-16)}`, 300, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
   try {
+    // Companies was looked at: every company the pod opened for the member counts as seen (its "new" count goes to 0).
+    if (body.op === "seen") return ok(await podSeen(token, (body as { pod?: unknown }).pod));
     return ok(await podAct(token, body as PodOp));
   } catch (e) {
     return caught(e);

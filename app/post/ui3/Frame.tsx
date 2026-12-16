@@ -23,6 +23,8 @@ import { retryImport } from "../retryImport";
 // The pages load on their own: the bars and the navigation never wait for every page's code (journey R, 779px).
 const Ui3Page = nextDynamic(() => retryImport(() => import("./pages")).then((m) => m.Ui3Page), { ssr: false });
 import { menuCrumbs } from "./navGroups";
+import { usePodNav } from "../pods/podNav";
+import { PodRail } from "../pods/PodNav";
 
 export interface Ui3FrameProps {
   part: "nav" | "top" | "mtop" | "tabbar" | "page";
@@ -117,10 +119,13 @@ function NavParts(p: Ui3FrameProps) {
   useUi3Light();
   const [gear, setGear] = useState<HTMLButtonElement | null>(null);
   const [gearRef] = useState<{ current: HTMLButtonElement | null }>({ current: null });
+  // Inside a pod the sidebar folds to its icons and the pod rail opens beside it (pods/PodNav.tsx); leaving the pod unfolds it.
+  const pn = usePodNav();
   if (p.part === "nav")
     return (
       <>
-        <Ui3Nav groups={groups} me={p.me!} onNav={p.onNav!} onHome={p.onHome!} onAccount={p.onAccount!} accountRef={p.accountRef!} onGear={() => setGear((g) => (g ? null : gearRef.current))} gearRef={gearRef} />
+        <Ui3Nav groups={groups} me={p.me!} onNav={p.onNav!} onHome={p.onHome!} onAccount={p.onAccount!} accountRef={p.accountRef!} onGear={() => setGear((g) => (g ? null : gearRef.current))} gearRef={gearRef} folded={!!pn} />
+        {pn && <PodRail pod={pn.pod} list={pn.list} screen={pn.screen} go={pn.go} onHome={p.onHome!} />}
         {gear && <Ui3GearMenu groups={groups} anchor={gear} onNav={p.onNav!} onClose={() => setGear(null)} onSignOut={p.onSignOut} />}
       </>
     );

@@ -132,7 +132,7 @@ check("crumbs: measured, parents left out whole when they don't fit", /crumbPare
 const fx = read("app/post/ui3/fixes.css");
 check("crumbs: a parent never shrinks to a letter", /\.ui3 \.m-crumb \.u3-cr \{ flex: none; \}/.test(fx) && !/min-width: 2\.5em/.test(fx) && /\.ui3 \.m-top > \.m-crumb \{ flex: 1 1 auto; \}/.test(fx));
 const nav = between(shell, "export function Ui3Nav(", "\n}\n");
-check("sidebar: folds only by the member's choice, the same on every page", /const rail = pref === "rail";/.test(nav) && !/onPipe|innerWidth >= 1440/.test(nav));
+check("sidebar: folds only by the member's choice, the same on every page, and to icons inside a pod (the pod rail beside it)", /const rail = pref === "rail" \|\| folded;/.test(nav) && /folded=\{!!pn\}/.test(read("app/post/ui3/Frame.tsx")) && !/onPipe|innerWidth >= 1440/.test(nav));
 
 // 6. Coming soon.
 // Owner decision 2026-12-12: a Coming soon page (Proposals) stays in its own group with a small "Coming soon" tag, not moved to a foot line.

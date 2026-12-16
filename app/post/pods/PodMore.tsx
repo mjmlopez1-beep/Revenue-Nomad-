@@ -36,7 +36,7 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
   const taken = pod.size + pod.invited.length;
   return (
     <div className="pd-page">
-      <Back onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>{pod.name}</Back>
+      <Back onClick={() => go({ k: "pod", id: pod.id, tab: "overview" })}>{pod.name}</Back>
       <h1 className="pd-h1">Invite your pod</h1>
       <div className="pd-two">
         <div className="pd-stack">
@@ -116,7 +116,7 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
             </ul>
             <p className="pd-line">{`${Math.max(0, pod.max - taken)} spots left.`}</p>
             <div className="pd-acts">
-              <button type="button" className="pd-btn primary" onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>Open the pod</button>
+              <button type="button" className="pd-btn primary" onClick={() => go({ k: "pod", id: pod.id, tab: "overview" })}>Open the pod</button>
             </div>
           </section>
         </aside>
@@ -217,7 +217,7 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
   return (
     <section className="pd-sec">
       <div className="pd-head">
-        <h2 className="pd-h2">Pod board</h2>
+        <h1 className="pd-h1">Board</h1>
         <div className="pd-seg" role="group" aria-label="Show">
           {BOARD_FILTERS.map((x) => (
             <button key={x.key} type="button" aria-pressed={f === x.key} className={f === x.key ? "on" : ""} onClick={() => void run({ op: "filter", pod: pod.id, filter: x.key })}>{x.label}</button>
@@ -241,7 +241,7 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
               <h3 className="pd-colh">{col.label} <span className="pd-muted">{list.length}</span></h3>
               {list.length === 0 ? <p className="pd-muted">None yet.</p> : null}
               {list.map((c) => (
-                <article key={c.id} className={`pd-bcard${hidden.has(c.id) ? " dim" : ""}`}>
+                <section key={c.id} className={`pd-bcard${hidden.has(c.id) ? " dim" : ""}`}>
                   <div className="pd-bc-top">
                     <Logo t={c.company} />
                     <b>{c.company.name}</b>
@@ -269,7 +269,7 @@ export function Board({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
                     <button type="button" className="pd-link" onClick={() => void run({ op: "hideCard", pod: pod.id, card: c.id, on: !hidden.has(c.id) })}>{hidden.has(c.id) ? "Show" : "Hide"}</button>
                     <button type="button" className="pd-link" onClick={() => void run({ op: "archive", pod: pod.id, card: c.id, on: true, from: c.column })}>Archive</button>
                   </div>
-                </article>
+                </section>
               ))}
             </div>
           );
@@ -355,7 +355,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
       ) : null}
       <div className="pd-stack">
         {data?.companies.map((c) => (
-          <article key={c.id} className="pd-card">
+          <section key={c.id} className="pd-card">
             <div className="pd-bc-top">
               <Logo t={c} />
               <h3 className="pd-h2">{c.name}</h3>
@@ -393,7 +393,7 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
                 );
               })}
             </ul>
-          </article>
+          </section>
         ))}
       </div>
     </section>
@@ -507,7 +507,7 @@ export function Plan({ pod, co, go, run }: { pod: PodPageView; co: string; go: G
   if (!plan) return <div className="pd-page pd-wait" aria-busy="true">Opening the plan</div>;
   return (
     <div className="pd-page">
-      <Back onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>{pod.name}</Back>
+      <Back onClick={() => go({ k: "pod", id: pod.id, tab: "overview" })}>{pod.name}</Back>
       <p className="pd-eyebrow">Account plan</p>
       <h1 className="pd-h1">{plan.company.name}</h1>
       <section className="pd-card pd-best">
@@ -578,7 +578,7 @@ export function Pitch({ pod, co, go, run }: { pod: PodPageView; co: string | nul
   const hours = picked.reduce((n, id) => n + (team[id].hours || 0), 0);
   return (
     <div className="pd-page pd-narrow">
-      <Back onClick={() => (co ? go({ k: "plan", id: pod.id, co }) : go({ k: "pod", id: pod.id, tab: "targets" }))}>Back</Back>
+      <Back onClick={() => (co ? go({ k: "plan", id: pod.id, co }) : go({ k: "pod", id: pod.id, tab: "overview" }))}>Back</Back>
       <h1 className="pd-h1">Pitch as a pod</h1>
       <section className="pd-card">
         <Tag>Step 1</Tag>
@@ -638,12 +638,12 @@ export function Pitch({ pod, co, go, run }: { pod: PodPageView; co: string | nul
 export function GiveTake({ pod, go }: { pod: PodPageView; go: Go }) {
   return (
     <div className="pd-page">
-      <Back onClick={() => go({ k: "pod", id: pod.id, tab: "targets" })}>{pod.name}</Back>
+      <Back onClick={() => go({ k: "pod", id: pod.id, tab: "overview" })}>{pod.name}</Back>
       <h1 className="pd-h1">Give and take</h1>
       <p className="pd-muted">Sorted by name</p>
       <div className="pd-grid">
         {pod.members.map((m) => (
-          <article key={m.id} className="pd-card">
+          <section key={m.id} className="pd-card">
             <div className="pd-bc-top">
               <Avatar name={m.name} id={m.id} pic={m.pic} s={40} label={m.first} />
               <span className="pd-grow">
@@ -661,7 +661,7 @@ export function GiveTake({ pod, go }: { pod: PodPageView; go: Go }) {
                 <button type="button" className="pd-btn ghost" onClick={() => go({ k: "mate", id: pod.id, mate: m.id })}>{`See ${m.first}'s network`}</button>
               </div>
             ) : null}
-          </article>
+          </section>
         ))}
       </div>
     </div>

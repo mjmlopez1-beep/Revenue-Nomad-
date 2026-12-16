@@ -316,6 +316,8 @@ export interface StoredPod {
   needs: PodNeed[];
   pitches: PodPitch[];
   talk: { messages: PodTalkMessage[]; readAt: Record<string, string> };
+  /** Each member's companies the pod opened that they have looked at on Companies (public ids), so the rest count as new. */
+  seenCos?: Record<string, string[]>;
   events: PodEvent[];
   version: number;
 }
@@ -474,6 +476,15 @@ export function bend(x1: number, y1: number, x2: number, y2: number, gap: number
 }
 /** The word for a count: "company" for 1, "companies" for any other number. */
 export const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+/** How many companies the pod opened a member keeps as seen, newest first. */
+export const SEEN_KEEP = 2000;
+/** A pod's badge: the first letters of its first two words, or the first two letters ("Harbor Five" HF, "Pod" PO). */
+export function podBadge(name: string): string {
+  const w = name.replace(/[^\p{L}\p{N} ]+/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return "P";
+  if (w.length === 1) return w[0].slice(0, 2).toUpperCase();
+  return (w[0][0] + w[1][0]).toUpperCase();
+}
 /** A count and its word: "1 company", "16 companies", "1,204 people". */
 export const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${plural(n, one, many)}`;
 /** Line thickness for 1, 2, or 3 or more of you. */
