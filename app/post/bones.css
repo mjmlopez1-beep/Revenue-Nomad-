@@ -117,7 +117,10 @@
 
 /* Home's map tile (ui3/grow.css .gt): its padding, its rhythm and its height, so the tile takes the bones' place with no jump. */
 .bn-tile-shape { gap: 0; }
-.bn-tilecard { gap: 12px; padding: 20px 24px; min-height: 265px; align-content: start; }
+.bn-tilecard { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 20px 24px; min-height: 360px; }
+.bn-tilecard > .bn-b { max-width: 100%; }
+.bn-faces { display: flex; gap: 10px; }
+.bn-tilefind { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--bn-hair); }
 
 /* Your strongest warm paths (ui3/GrowMap.tsx .gp): the counts, the list beside the small map, the invite strip. */
 .bn-map { display: grid; gap: 16px; margin-bottom: 20px; }
@@ -183,6 +186,7 @@
   .bn-cols, .bn-form, .bn-grid { grid-template-columns: minmax(0, 1fr); }
   .bn-grid > :nth-child(n + 4) { display: none; }
   .bn-tile { min-height: 0; }
+  .bn-tilecard { min-height: 536px; padding: 16px; }
   .bn-form-nav { display: none; }
   .bn-board { grid-template-columns: minmax(0, 1fr); }
   .bn-board > :nth-child(n + 2) { display: none; }

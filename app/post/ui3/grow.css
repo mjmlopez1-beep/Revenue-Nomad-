@@ -65,9 +65,11 @@
 }
 
 /* ---------- Home's Your map card (GrowTile.tsx, owner Dec 16, 2026): tab, headline, one line, faces, buttons, Find more ---------- */
-.ui3 .gt { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; margin-bottom: 16px; }
-/* The tile in bones while it loads holds the tile's place (bones.tsx "tile"). */
-.ui3 .gt-wait { margin-bottom: 16px; }
+/* One height from the bones to the card, whatever it says (owner, 2026-12-11): the card's full height with faces is its least
+   height, and Find more sits at its foot. The bones (app/post/bones.css .bn-tilecard) hold the same height and the tab's room. */
+.ui3 .gt { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; margin-bottom: 16px; min-height: 360px; }
+.ui3 .gt > .gt-find { margin-top: auto; }
+.ui3 .gt-wait { margin: 32px 0 16px; }
 .ui3 .gt-head { margin: 0; text-wrap: balance; }
 .ui3 .gt-line { margin: -6px 0 0; font-size: var(--m-fs-16); line-height: 1.4; color: var(--m-ink-2); }
 .ui3 .gt-cos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -87,6 +89,7 @@
 .ui3 .gt-src.on { border-color: transparent; background: var(--m-forest-wash); color: var(--m-forest-ink); cursor: default; }
 .ui3 .gt-src.on svg { width: 14px; height: 14px; }
 @media (max-width: 760px) {
+  .ui3 .gt { min-height: 536px; }
   .ui3 .gt-acts .m-btn { flex: 1 1 100%; justify-content: center; }
   .ui3 .gt-faces { justify-content: space-between; }
 }

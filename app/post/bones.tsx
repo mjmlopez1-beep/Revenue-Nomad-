@@ -163,22 +163,23 @@ function Record() {
 
 /** Home's map tile (ui3/GrowTile.tsx): its name, its line, two numbers, the layers line and its two buttons. */
 function TileCard() {
+  // Home's Your map card (ui3/GrowTile.tsx): the headline, its one line, five faces, the two buttons, then Find more.
   return (
     <div className="bn-card bn-pad bn-tilecard">
-      <Bone w={84} h={10} soft />
-      <Bone w={380} h={14} />
-      <span className="bn-nums">
-        {[0, 1].map((k) => (
-          <span key={k} className="bn-two">
-            <Bone w={k ? 92 : 40} h={36} />
-            <Bone w={k ? 78 : 190} h={10} soft />
-          </span>
+      <Bone w={380} h={22} />
+      <Bone w={300} h={12} soft />
+      <span className="bn-faces">
+        {[0, 1, 2, 3, 4].map((k) => (
+          <Bone key={k} r="circle" w={44} h={44} soft />
         ))}
       </span>
-      <Bone w={120} h={12} soft />
       <span className="bn-pair">
-        <Bone r="pill" w={150} h={44} />
-        <Bone r="pill" w={220} h={44} soft />
+        <Bone r="pill" w={180} h={44} />
+        <Bone r="pill" w={150} h={44} soft />
+      </span>
+      <span className="bn-pair bn-tilefind">
+        <Bone r="pill" w={110} h={36} soft />
+        <Bone r="pill" w={110} h={36} soft />
       </span>
     </div>
   );
