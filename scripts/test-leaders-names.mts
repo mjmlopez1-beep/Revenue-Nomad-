@@ -300,11 +300,12 @@ const { marksConfirmed } = await import("../app/post/display");
 await unlock("tok-mo", cara.id, "name");
 check("  another member doesn't see Sal's find", byPid(await view("tok-mo"), "Mail Test", cara.id).cells.email.s === "empty");
 await table.perform("tok-mo", { type: "findEmail", id: cara.id }, BASE);
-await table.perform("tok-sal", { type: "verify", entity: "contact", id: cara.id, field: "email" }, BASE);
-await table.perform("tok-mo", { type: "verify", entity: "contact", id: cara.id, field: "email" }, BASE);
+// An email a member can see is never confirmed (blind confirms, owner rule Dec 16, 2026): both members' Confirm is refused.
+const salConf = await refused(() => table.perform("tok-sal", { type: "verify", entity: "contact", id: cara.id, field: "email" }, BASE));
+const moConf = await refused(() => table.perform("tok-mo", { type: "verify", entity: "contact", id: cara.id, field: "email" }, BASE));
 sal = await view("tok-sal");
 const cv = byPid(sal, "Mail Test", cara.id).cells.email;
-check("  confirmed by two members, it still never shows as verified", cv.s === "value" && cv.ver === 2 && cv.from === "pattern" && !marksConfirmed(cv), cv);
+check("  a likely email the members see can't be confirmed, and never shows as verified", !!salConf && !!moConf && cv.s === "value" && cv.ver === 0 && cv.from === "pattern" && !marksConfirmed(cv), { cv, salConf, moConf });
 eq("no likely email with two emails on two patterns, or with one email", [ppl(sal, "Mix Test").find((p) => p.source === types.LEADERS_SOURCE)?.cells.email.s, ppl(sal, "One Test").find((p) => p.source === types.LEADERS_SOURCE)?.cells.email.s], ["empty", "empty"]);
 const tools = await import("../lib/mcp/tools");
 const ctxMo = { member: (await table.memberForToken("tok-mo"))!, origin: BASE };
