@@ -75,6 +75,8 @@ export interface OwnEmail {
   pending?: true;
   /** A prospect's (outreach only): never shown in the app, whatever the switch. */
   prospect?: true;
+  /** The person's own sign-up replaced the address found here with their practice email (lib/practiceEmail.ts): who and when. */
+  self?: { memberId: string; at: string };
 }
 
 /** How a person's last try ended. */

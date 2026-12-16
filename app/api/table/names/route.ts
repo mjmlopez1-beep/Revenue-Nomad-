@@ -6,6 +6,7 @@ import { emailEnabled, escHtml, footerNote, mailButton, mailLinkLine, mailP, mai
 import { createSignIn, oneTimeEmail } from "@/lib/signin";
 import { tidy } from "@/lib/tableFields";
 import { isClaimToken } from "@/lib/claimToken";
+import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,12 @@ function forgetEmail(link: string) {
 const origin = (req: NextRequest) =>
   process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||
   `${req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")}://${req.headers.get("x-forwarded-host") ?? req.headers.get("host")}`;
+
+/** A seat claimed at sign-up or sign-in ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts). Never stops the claim. */
+async function practiceAtClaim(token: string): Promise<void> {
+  const m = await memberForToken(token).catch(() => null);
+  if (m) await practiceEmailAtSignIn(m.id).catch((e) => console.error("practice email not checked", e));
+}
 
 function withSession(req: NextRequest, res: NextResponse, token: string) {
   res.cookies.set(COOKIE, token, {
@@ -202,7 +209,9 @@ export const POST = guarded(async (req: NextRequest) => {
     if (token && (await memberForToken(token))) {
       if (limited(`claim:${ip}`, 30, 60 * 60_000)) return err(SLOW, 429);
       try {
-        return NextResponse.json(await activate(token), { headers: { "cache-control": "no-store" } });
+        const answer = await activate(token);
+        await practiceAtClaim(token);
+        return NextResponse.json(answer, { headers: { "cache-control": "no-store" } });
       } catch (e) {
         if (e instanceof ActionError) return err(e.message);
         throw e;
@@ -228,6 +237,7 @@ export const POST = guarded(async (req: NextRequest) => {
         if (!(e instanceof ActionError)) throw e;
         answer = { ok: true, activated: false, message: e.message };
       }
+      await practiceAtClaim(m.token);
       return withSession(req, NextResponse.json(answer, { headers: { "cache-control": "no-store" } }), m.token);
     } catch (e) {
       if (e instanceof ActionError) {
@@ -274,6 +284,7 @@ export const POST = guarded(async (req: NextRequest) => {
         if (!(e instanceof ActionError)) throw e;
         message = e.message;
       }
+      await practiceAtClaim(m.token);
       return withSession(req, NextResponse.json({ ok: true, claimed, waiting, message }, { headers: { "cache-control": "no-store" } }), m.token);
     } catch (e) {
       if (e instanceof ActionError) return err(e.message);

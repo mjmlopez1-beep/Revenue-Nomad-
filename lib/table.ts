@@ -334,6 +334,11 @@ export interface FieldValue {
    * unverified until claimed, confirmed by two members or approved by an admin (nameVerified).
    */
   pub?: true;
+  /**
+   * A person's email the person proved themselves (lib/practiceEmail.ts): a fractional's practice email from their own
+   * sign-up, on their own record. Verified by that sign-up: the member, and when.
+   */
+  self?: { memberId: string; at: string };
 }
 export interface FixRec {
   value: string;
@@ -710,6 +715,12 @@ export interface State extends MessagingState {
    * Shown only with RN_OWNSITES=1, as an unlockable email on the seat holder's record (ownSitePeople).
    */
   ownEmails?: Record<string, OwnEmail>;
+  /**
+   * Emails a person's own sign-up replaced on their record (lib/practiceEmail.ts), keyed like values (an own-site email
+   * as "own:<person key>"): the old value, who and when it was from, when it was replaced and by whose sign-up. Admins
+   * only: never in a view, the export or the connector.
+   */
+  emailHistory?: Record<string, { value: string; by: string; at: string; until: string; member: string; why: "practice" }[]>;
   /**
    * Companies opened in the trial (accessOf "trial"), by member, then company id, with when: kept
    * apart from State.unlocks (what was paid for), so they open everything there only while the

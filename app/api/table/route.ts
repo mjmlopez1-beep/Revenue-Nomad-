@@ -42,6 +42,7 @@ import { errorHealth } from "@/lib/errorRate";
 import { TARGETS_PAGE, targetsPage } from "@/lib/targetsPage";
 import { targetsAsk } from "@/app/post/ui3/targetsModel";
 import { tidy, wellFormed } from "@/lib/tableFields";
+import { practiceEmailAtSignIn } from "@/lib/practiceEmail";
 import { SIGNIN_TTL_MS, approveWait, claimWait, createSignIn, isOneTimeToken, newWaitKey, noAccountEmail, oneTimeEmail, redeemCode, redeemLinkFrom, rotateToken } from "@/lib/signin";
 import { listConversations, unreadFor } from "@/lib/messages";
 import { PreviewError, preview } from "@/lib/preview";
@@ -795,6 +796,11 @@ function sound<T>(x: T, depth = 0): T {
   return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, sound(v, depth + 1)])) as T;
 }
 
+/** The member's practice email on their own record (lib/practiceEmail.ts). Never stops a sign-in: a failure is logged. */
+async function practiceAtSignIn(memberId: string, proven: boolean): Promise<void> {
+  await practiceEmailAtSignIn(memberId, { proven }).catch((e) => console.error("practice email not checked", e));
+}
+
 /**
  * POST { signIn: tokenOrLink }        sign in with a personal link or the code at the end of it.
  *                                     A one-time link from a sign-in email (lib/signin.ts) works here once.
@@ -843,6 +849,8 @@ export const POST = guarded(async (req: NextRequest) => {
     if (!m) return answer(req, isOneTimeToken(token) ? LINK_USED : "That sign-in link or code didn't work. Paste the whole thing, or type your email and Merlin sends a new one.", 401);
     // The network a member signs in from is kept (hashed) for the invite rule: see touch().
     await touch(m.token, ip).catch((e) => console.error("sign-in network not saved", e));
+    // Their practice email on their own record (lib/practiceEmail.ts): a one-time link from an email proved the address.
+    await practiceAtSignIn(m.id, !!used);
     return withSession(req, NextResponse.json({ ok: true, ...(used?.handoff ? { handoff: used.handoff } : {}) }), m.token);
   }
 
@@ -854,6 +862,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const m = await claimWait(req.cookies.get(WAIT_COOKIE)?.value);
     if (!m) return NextResponse.json({ ok: true, in: false });
     await touch(m.token, ip).catch((e) => console.error("sign-in network not saved", e));
+    await practiceAtSignIn(m.id, true);
     const res = withSession(req, NextResponse.json({ ok: true, in: true }), m.token);
     res.cookies.delete({ name: WAIT_COOKIE, path: "/api/table" });
     return res;
@@ -879,6 +888,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const m = await redeemCode(key, code);
     if (!m) return answer(req, CODE_FAILED, 401);
     await touch(m.token, ip).catch((e) => console.error("sign-in network not saved", e));
+    await practiceAtSignIn(m.id, true);
     return withSession(req, NextResponse.json({ ok: true }), m.token);
   }
 
@@ -946,6 +956,7 @@ export const POST = guarded(async (req: NextRequest) => {
       // The member's Me with it (viewPatch of no records, a few milliseconds), so onboarding opens at once and the table follows in the background.
       // A trial due to start lands first, as on the view's GET.
       await billingVisit(m.token, origin(req)).catch((e) => console.error("plan visit failed", e));
+      await practiceAtSignIn(m.id, false);
       const me = (await viewPatch(m.token, []).catch(() => null))?.me;
       return withSession(req, NextResponse.json({ ok: true, ...(me ? { me } : {}) }), m.token);
     } catch (e) {
@@ -989,6 +1000,8 @@ export const POST = guarded(async (req: NextRequest) => {
     // Anything the action writes to the credit history is dated after this.
     const since = new Date().toISOString();
     const out = await perform(token, action, origin(req), { asMember });
+    // A seat claimed ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts).
+    if (action.type === "claimSeat" || action.type === "foundSeats") await practiceAtSignIn(me.id, false);
     // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.
     if (action.type === "profile") void memberClientIds(token).then((ids) => import("@/lib/about/run").then((m) => m.readClientsNow(ids))).catch(() => {});
     if (patchless(action)) return sendJson(req, { ...out, version: viewVersion() });

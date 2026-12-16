@@ -279,6 +279,34 @@ export function acceptProfileEmail(email: unknown, clients: Iterable<string>, ve
   return { ok: true, email: b.email };
 }
 
+/** What a member's own sign-up address is, for their record (lib/practiceEmail.ts). */
+export type PracticeVerdict = "practice" | "personal" | "client" | "role mailbox" | "not an address";
+
+/**
+ * A fractional's sign-up address (owner, Dec 16, 2026), read with the rules the starter set keeps a
+ * fractional's email by (acceptEmail, acceptProfileEmail): "practice" (their own firm's) is the only
+ * one written to their record.
+ *  - personal: free mail. It stays admin-only, as every member's sign-up address does.
+ *  - client: the domain (or a subdomain either way) of a company where they hold or held a seat or
+ *    another tie of theirs (`clients`), which no firm website overrides; else of any company on file
+ *    (`onFile`: every company on file is a client company), unless it is their firm's own website
+ *    on file (`firms`, a strong yes).
+ *  - role mailbox, or not an address: never.
+ * Anything else is their own firm's.
+ */
+export function practiceVerdict(email: unknown, o: { clients: Iterable<string>; onFile: (domain: string) => boolean; firms?: Iterable<string> }): PracticeVerdict {
+  const b = personalAddress(email);
+  if (!b.ok) return b.why === "role mailbox" ? "role mailbox" : "not an address";
+  if (isFreeMail(b.domain)) return "personal";
+  if (!acceptProfileEmail(b.email, o.clients, true).ok) return "client";
+  const firm = !acceptProfileEmail(b.email, o.firms ?? [], true).ok;
+  if (firm) return "practice";
+  // A company on file at this domain, or at the domain it is a subdomain of.
+  const parts = b.domain.split(".");
+  for (let i = 0; i < parts.length - 1; i++) if (o.onFile(parts.slice(i).join("."))) return "client";
+  return "practice";
+}
+
 /* ---------- search first (fs): reading the results ---------- */
 
 /** One web search result. */
