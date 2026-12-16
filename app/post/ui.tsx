@@ -1519,7 +1519,7 @@ export function FactSheet({ t, cell, label, company, onClose }: { t: FactRef; ce
         )}
         {canCheck && !asking && (
           <>
-            {cell.iv && !cell.pay ? (
+            {t.entity === "contact" && (t.field === "email" || t.field === "phone") ? null : cell.iv && !cell.pay ? (
               <p className="tp-fsheet-row tp-fsheet-done">
                 <IconCheck size={14} /> You confirmed this
               </p>

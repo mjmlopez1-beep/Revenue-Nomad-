@@ -47,6 +47,11 @@ export type Cell =
       likely?: number;
       /** A rate on Free (lib/tableFields.ts RATES_PRO): never sold, it shows on the trial, Pro and Ultra. Say "Rates are on Pro", never a price. */
       pro?: true;
+      /**
+       * A person's email or phone the member may prove blind ("Have their email?", perform "proveContact"): "credit" when a
+       * match pays them 1 credit now, "free" when it only shows it (Merlin's own, or already verified). Left out otherwise.
+       */
+      prove?: "credit" | "free";
     }
   | {
       s: "value";
@@ -1266,6 +1271,11 @@ export interface AdminStats {
    * paid (confirmSeat). Oldest first. `credits`: what it pays. Public ids.
    */
   pendingSeats?: { memberId: string; name: string; company: string; engagementId: string; at: string; credits: number }[];
+  /**
+   * Blind tries at a person's email or phone that didn't match (perform "proveContact"), for an admin to check like any
+   * fact added: who typed what, and what is on file. Oldest first. "Checked" clears one (perform "proveCheck").
+   */
+  proveChecks?: { key: string; name: string; company: string; person: string; field: string; typed: string; onFile: string; at: string }[];
   /** Pro waitlist: who asked, who saw the offer, and where they clicked. */
   pro: { interested: number; views: number; byWhere: Record<string, number> };
   /**
@@ -1398,6 +1408,8 @@ export type Action =
   | { type: "findEmail"; id: string }
   /** Admins: confirm a member's own seat at a company that was new to Merlin, so its credits are paid (AdminStats.pendingSeats). */
   | { type: "confirmSeat"; engagementId: string }
+  /** Admins: a blind try at an email or phone that didn't match, checked (AdminStats.proveChecks). */
+  | { type: "proveCheck"; key: string }
   /** A locked company's record was opened, or its card expanded: counted for Pilot metrics (once a member, company and day). */
   | { type: "lockedView"; companyId: string }
   /** A company record was opened (any company): the usage funnel's first open, written once a member (State.firstOpen). */
@@ -1529,6 +1541,11 @@ export type Action =
   /** Confirm a value you can see is correct (one confirmation per member per value). */
   | { type: "verify"; entity: Entity; id: string; field: string }
   /**
+   * Blind confirm of a person's email or phone the member can't see yet ("Have their email?"): they type it. A match earns
+   * like a confirmation and the value shows; a miss earns nothing, shows nothing and is saved for an admin to check.
+   */
+  | { type: "proveContact"; id: string; field: "email" | "phone"; value: string }
+  /**
    * Fix a company fact you can see: put the right value in. It shows for you at once and for everyone else once one
    * other member agrees (pickFix). FIX_DAILY_MAX a UTC day. Your own fix again changes it (no new fix); its old value takes it back.
    */
@@ -1642,6 +1659,10 @@ export type Action =
   | { type: "pipeline.sent"; companyId: string; channel?: Channel; to?: { name?: string | null; role?: string | null; google?: boolean }; from?: "network" | "record"; intro?: boolean; /** The member's "Mark as sent": answered "Moved to Sent." and kept for Undo (pipeline.unsent). */ mark?: boolean }
   | { type: "pipeline.followed"; id: string }
   | { type: "pipeline.snooze"; id: string }
+  /** Home's Late card: hide these deals' late reminders until their next move changes (Hide this, Clear all), or `undo` that. */
+  | { type: "pipeline.hideLate"; ids: string[]; undo?: boolean }
+  /** Home's Late card: the late next move is done (lib/pipeline.ts doneMove). */
+  | { type: "pipeline.done"; id: string }
   | { type: "pipeline.close"; id: string; stage: ManualStage }
   | { type: "pipeline.move"; id: string; stage: MoveStage }
   | { type: "pipeline.reopen"; id: string }

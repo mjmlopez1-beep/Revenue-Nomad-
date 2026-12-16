@@ -192,7 +192,7 @@ import { ui2Me, ui2Setting } from "./ui2";
 import { ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow } from "./california";
-import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY } from "./confirmWords";
+import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
 import { displayCompanyName } from "./companyDisplayName";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
@@ -597,6 +597,12 @@ export interface State extends MessagingState {
    * paid confirmation, after 12 months) rather than a new fact's first (three).
    */
   confirms?: Record<string, { for: string; win: string[]; at?: string; re?: boolean }>;
+  /**
+   * Blind confirms of a person's email or phone (perform "proveContact", owner rule Dec 16, 2026): each try, keyed like
+   * values. `hit`: it matched (the value shows to them since: unlocks, with no credit spent). A miss keeps what they typed
+   * (`value`) for an admin to check, like any fact added (`status` "open" until then). PROVE_TRIES misses a person a day.
+   */
+  proves?: { memberId: string; ref: string; at: string; hit: boolean; value?: string; status?: "open" | "kept" | "dropped" }[];
   /** People who joined from the landing page (seed members sign in with their link). */
   /** proven: joined while sign-in links went by email, so the link proved the address (see trustOf). */
   /**
@@ -2767,7 +2773,7 @@ const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", 
 let graphBlind: Set<string> | null = null;
 const graphBlindSet = () =>
   (graphBlind ??= new Set(
-    [...NOBODY_BLIND, "unlocks", "verifications", "confirms", "follows", "ledger", "held", "referralPaid", "reportLog", "signals", "seen", "ips", "radar", "lockedViews"].filter((k) => !GRAPH_READS.has(k)),
+    [...NOBODY_BLIND, "unlocks", "verifications", "confirms", "proves", "follows", "ledger", "held", "referralPaid", "reportLog", "signals", "seen", "ips", "radar", "lockedViews"].filter((k) => !GRAPH_READS.has(k)),
   ));
 /**
  * A change that touched only parts no graph reads (a follow, an unlock, a confirmation, credits) keeps the graph of the
@@ -2818,7 +2824,7 @@ const FRESH_QUIET = new Set([
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
 const FRESH_APPEND = new Set(["companies", "engagements", "contacts", "benchRates"]);
 const FRESH_BY_KEY = new Set(["planOpens", "finds", "found", "blocks", "network", "paths"]);
-const FRESH_BY_ROW = new Set(["ledger", "held", "reportLog", "roleClaims", "seatClaims", "pendingSeats"]);
+const FRESH_BY_ROW = new Set(["ledger", "held", "reportLog", "roleClaims", "seatClaims", "pendingSeats", "proves"]);
 const FRESH_VALUE_FIELDS = new Set(["hq", "country", "region", "location", "operator"]);
 let freshForced = 0;
 /** The members a commit from `a` to `b` reached in what gates privacy or money; "all" for everyone; none: an empty set. */
@@ -3173,11 +3179,62 @@ function confirmWindow(s: State, k: string, v: { at: string }, nowMs: number): {
   if (nowMs >= reopensAt(r.at)) return { win: [], max: CONFIRM_PAID_AGAIN, open: true, verifiedAt: r.at, fresh: true };
   return { win: r.win, max, open: false, verifiedAt: r.at, fresh: false };
 }
+/**
+ * Confirming earns only blind (owner rule, Dec 16, 2026): never on a value the member paid credits to see, never on a
+ * person's email or phone. Those are proven blind instead (perform "proveContact": the member types it, Merlin matches it).
+ * `at`: the fact's entity, its record and company, and whether it is gated (a free fact was free to see, so it still pays).
+ */
+export interface ConfirmAt {
+  entity: Entity;
+  node: string;
+  co: string;
+  field: string;
+  gated: boolean;
+}
+/** Records and companies a member spent credits to open (an unlock ledger line below 0), by member. Rebuilt when the ledger grows. */
+const boughtCache = new WeakMap<object, { n: number; by: Map<string, Set<string>> }>();
+function boughtBy(s: State, memberId: string): Set<string> {
+  const led = peek(s.ledger);
+  let c = boughtCache.get(led);
+  if (!c || c.n !== led.length) {
+    const by = new Map<string, Set<string>>();
+    for (const l of led) {
+      if (l.reason !== "unlock" || l.delta >= 0) continue;
+      const cut = l.ref.lastIndexOf(".");
+      if (cut < 1) continue;
+      let set = by.get(l.memberId);
+      if (!set) by.set(l.memberId, (set = new Set()));
+      set.add(l.ref.slice(0, cut));
+    }
+    c = { n: led.length, by };
+    boughtCache.set(led, c);
+  }
+  return c.by.get(memberId) ?? new Set();
+}
+/** The member can't earn by confirming this value: a person's email or phone, or a gated fact they paid credits to see (on the record, or its company). */
+export function seenForPay(s: State, memberId: string, at: ConfirmAt): boolean {
+  if (at.entity === "contact" && (PAID_DETAILS as readonly string[]).includes(at.field)) return true;
+  if (!at.gated) return false;
+  const b = boughtBy(s, memberId);
+  return b.has(at.node) || b.has(at.co);
+}
 /** This member would be paid for confirming this fact now (before the daily cap and the pending rule). */
-function confirmPays(s: State, me: Member | null, k: string, v: { at: string; by: string; status: string }, nowMs: number): boolean {
+function confirmPays(s: State, me: Member | null, k: string, v: { at: string; by: string; status: string }, nowMs: number, at: ConfirmAt | "blind"): boolean {
   if (!me || isSystem(v.by) || v.by === me.id || (v.status !== "live" && v.status !== "reported")) return false;
+  // "blind": a match the member typed before it showed to them (proveContact), the one way an email or phone earns.
+  if (at !== "blind" && seenForPay(s, me.id, at)) return false;
   const w = confirmWindow(s, k, v, nowMs);
   return w.open && !w.win.includes(me.id);
+}
+/** One blind try's id for an admin (AdminStats.proveChecks): who, what and when, with public ids. */
+const proveKey = (r: { memberId: string; ref: string; at: string }) => {
+  const cut = r.ref.lastIndexOf(".");
+  return `${pubId(r.memberId)}|${pubId(r.ref.slice(0, cut))}.${r.ref.slice(cut + 1)}|${r.at}`;
+};
+/** Where a fact sits, for confirmPays: its record, its company, and whether it is gated. */
+function confirmAt(node: Node, entity: Entity, field: string): ConfirmAt {
+  const co = entity === "company" ? node.id : (node as EngNode).companyId;
+  return { entity, node: node.id, co, field, gated: !!fieldDef(entity, field)?.gated };
 }
 /** Max facts a member can unlock per rolling 24 hours (stops scraping). */
 const UNLOCK_DAILY_MAX = 100;
@@ -4456,7 +4513,7 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
       const ck = fkey(node!.id, f.key);
       const cw = confirmWindow(s, ck, v, Date.now());
       if (cw.verifiedAt) out.vat = cw.verifiedAt.slice(0, 7);
-      if (confirmPays(s, me, ck, v, Date.now())) out.pay = true;
+      if (confirmPays(s, me, ck, v, Date.now(), confirmAt(node!, entity, key))) out.pay = true;
     }
     // Only to a viewer who sees the name: it is from public profiles and nobody has verified it yet (the Verify button).
     if (key === "operator" && entity === "engagement" && v.pub && !nameVerified(s, node!.id)) out.unverified = true;
@@ -4486,7 +4543,14 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   if (inReview) return { s: "reported", mine: false, ...(byMe ? { byMe } : {}) };
   const dated = (!isSystem(v.by) && !starter) || fromScan;
   const mon = dated && /^\d{4}-\d{2}/.test(v.at ?? "") ? (key === "rate" ? v.at.slice(0, 4) : v.at.slice(0, 7)) : null;
-  return { s: "locked", ver, ...from, ...(mon ? { mon } : {}) };
+  // A person's email or phone: the member may prove it blind ("Have their email?"), and whether a match pays them now.
+  const prove =
+    me && entity === "contact" && (PAID_DETAILS as readonly string[]).includes(key) && v.by !== me.id
+      ? confirmPays(s, me, fkey(node!.id, key), v, Date.now(), "blind") && !(s.verifications[fkey(node!.id, key)] ?? []).includes(me.id)
+        ? ("credit" as const)
+        : ("free" as const)
+      : null;
+  return { s: "locked", ver, ...from, ...(mon ? { mon } : {}), ...(prove ? { prove } : {}) };
 }
 
 /** The beta link's mark as the join form sends it ({ src? }, or true): null when there is none. The tag is kept short and plain. */
@@ -6770,7 +6834,7 @@ export function confirmQueueOf(seed: Seed, s: State, me: Member, nowMs: number):
     const w = why.get(co) ?? (fitsHere(co) ? "fit" : null);
     if (!w) continue;
     // Under the confirm rules now: paid to this member, and the window not already theirs.
-    if (!confirmPays(s, me, k, v, nowMs)) continue;
+    if (!confirmPays(s, me, k, v, nowMs, confirmAt(node, entity, field))) continue;
     const cell = cellOf(s, me, node, entity, field, idx);
     if (cell.s !== "value" || !cell.v) continue;
     found.push({ entity, id: pubId(nodeId), field, label: fieldDef(entity, field)?.label ?? field, value: cell.v, company: { id: pubId(co), name: null, described: "" }, why: w, at: v.at, k, co });
@@ -7944,6 +8008,22 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
         at: p.at,
         credits: peek(s.ledger).filter((l) => l.memberId === p.memberId && l.reason === "fill" && l.why === "pending" && !l.undone && refCompany(s, g, l.ref) === p.companyId && s.values[l.ref]?.status === "live").length,
       })),
+    proveChecks: (s.proves ?? [])
+      .filter((r) => !r.hit && r.status === "open" && idx.byId.has(r.memberId))
+      .map((r) => {
+        const cut = r.ref.lastIndexOf(".");
+        const person = g.contacts.get(r.ref.slice(0, cut));
+        return {
+          key: proveKey(r),
+          name: idx.byId.get(r.memberId)!.name,
+          company: person ? (g.companies.get(person.companyId)?.name ?? "") : "",
+          person: person ? (valueOf(person, s, "name")?.value ?? "") : "",
+          field: r.ref.slice(cut + 1),
+          typed: r.value ?? "",
+          onFile: person ? (valueOf(person, s, r.ref.slice(cut + 1))?.value ?? "") : "",
+          at: r.at,
+        };
+      }),
     pro: { interested: Object.values(s.profiles).filter((p) => p.proInterest).length, views, byWhere },
     topUnlocked: top("unlock"),
     topAdded: top("fill"),
@@ -10295,6 +10375,9 @@ export async function perform(
           const inReview = cur?.status === "reported" && cellOf(s, me, node, a.entity, f.key, idx0).s !== "value";
           if (!cur || (cur.status !== "live" && cur.status !== "reported") || inReview || !canSee || cur.reporters?.includes(me.id)) throw new ActionError("There's nothing here to confirm. You can only confirm a fact you can see.");
           if (cur.by === me.id) throw new ActionError("You added this one, so another member has to confirm it.");
+          // A person's email or phone the member can see is never confirmed (owner rule, Dec 16, 2026): it is proven blind
+          // before it shows (proveContact), so seeing it and then confirming it can't earn.
+          if (a.entity === "contact" && (PAID_DETAILS as readonly string[]).includes(f.key)) throw new ActionError(CONTACT_SEEN_SAY[f.key as "email" | "phone"]);
           // "I know this is right" on a name from public profiles: from a member who says the seat is theirs it would be their own word twice.
           const pubName = a.entity === "engagement" && f.key === "operator" && !!cur.pub;
           if (pubName && pendingClaimers(s, node.id).includes(me.id)) throw new ActionError("You said this seat is yours, so the name on it needs other members to confirm it.");
@@ -10302,7 +10385,7 @@ export async function perform(
           const list = s.verifications[k] ?? [];
           // Paid confirmations (confirmWindow): a fact another member added pays its first 3 confirmers 1 credit each, then
           // counts as verified; 12 months later it opens again and pays the first member who re-verifies it, and so on.
-          const pays = confirmPays(s, me, k, cur, nowMs);
+          const pays = confirmPays(s, me, k, cur, nowMs, confirmAt(node, a.entity, f.key));
           // One confirmation per member per window: a member who confirmed before confirms again only once it has opened again.
           if (list.includes(me.id) && !pays) return { message: "You already confirmed this." };
           if (!list.includes(me.id)) s.verifications[k] = [...list, me.id];
@@ -10345,6 +10428,61 @@ export async function perform(
           // Confirming a fact from Merlin's own records or research earns nothing: said plainly, never a silent 0.
           const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? ` ${CONFIRM_SYSTEM_SAY}` : " It's already verified, so confirming earns nothing until it opens again.";
           return { message: `Confirmed ${say(a.entity, f.key)}. That makes ${n} confirmation${n > 1 ? "s" : ""}.${tail}`, cells: [changed(a.entity, node, f.key)] };
+        }
+        case "proveContact": {
+          // Blind confirm (owner rule, Dec 16, 2026): the member types a person's email or phone they can't see yet.
+          // A match counts as a confirmation (its credit under the confirm rules) and the value shows to them since.
+          // A miss earns nothing, says nothing about ours, and is saved for an admin to check like any fact added.
+          const field = a.field;
+          if (field !== "email" && field !== "phone") throw new ActionError("Only an email or a phone can be checked this way.");
+          const node = nodeOf("contact", a.id) as PersonNode;
+          const k = fkey(node.id, field);
+          const what = field === "email" ? "email" : "phone";
+          if (hiddenFor(node.companyId)) throw new ActionError(`Open the company first. Then you can add their ${what}.`);
+          const cur = valueOf(node, s, field);
+          if (!cur || cur.status !== "live") throw new ActionError(`Merlin has no ${what} for them yet. Add it instead.`);
+          if (cur.by === me.id) throw new ActionError(`You added this ${what}, so another member has to confirm it.`);
+          if (cellOf(s, me, node, "contact", field, idx0).s === "value") throw new ActionError(CONTACT_SEEN_SAY[field as ProveField]);
+          const typed = String(a.value ?? "").slice(0, 200);
+          if (!proveOk(field, typed)) throw new ActionError(field === "email" ? "That doesn't look like an email. Check it and try again." : "That doesn't look like a phone number. Check it and try again.");
+          const rows = (s.proves ??= []);
+          const misses = peek(rows).filter((r) => r.memberId === me.id && r.ref === k && !r.hit && nowMs - Date.parse(r.at) < DAY).length;
+          if (misses >= PROVE_TRIES) throw new ActionError(PROVE_LIMIT_SAY);
+          if (proveNorm(field, typed) !== proveNorm(field, cur.value)) {
+            rows.push({ memberId: me.id, ref: k, at: now, hit: false, value: typed.trim(), status: "open" });
+            const left = PROVE_TRIES - misses - 1;
+            return { message: `${PROVE_MISS_SAY}${left ? "" : ` ${PROVE_LIMIT_SAY}`}`, cells: [changed("contact", node, field)] };
+          }
+          rows.push({ memberId: me.id, ref: k, at: now, hit: true });
+          // It shows to them from now on, with no credit spent (no unlock line: never refunded, never counted as bought).
+          if (!(s.unlocks[k] ?? []).includes(me.id)) s.unlocks[k] = [...(s.unlocks[k] ?? []), me.id];
+          const list = s.verifications[k] ?? [];
+          const pays = !list.includes(me.id) && confirmPays(s, me, k, cur, nowMs, "blind");
+          if (!list.includes(me.id)) s.verifications[k] = [...list, me.id];
+          trustNow = null;
+          let paidNow = 0;
+          if (pays) {
+            const w = confirmWindow(s, k, cur, nowMs);
+            const all = (s.confirms ??= {});
+            const rec = w.fresh ? { for: cur.at, win: [] as string[], ...(w.verifiedAt ? { re: true } : {}) } : all[k];
+            rec.win = [...rec.win, me.id];
+            delete rec.at;
+            if (rec.win.length >= w.max) rec.at = now;
+            all[k] = rec;
+            if (waitsAt(k)) {
+              s.ledger.push({ memberId: me.id, delta: 0, reason: "verify", ref: k, at: now, why: "pending" });
+              pendingNow++;
+            } else {
+              paidNow = EARN_CAP - earning(s, me.id, nowMs).earned > 0 ? 1 : 0;
+              if (!paidNow) capped = true;
+              s.ledger.push({ memberId: me.id, delta: paidNow, reason: "verify", ref: k, at: now });
+            }
+          }
+          // The member who added it earns +1 once two other members confirm it (the confirm rule).
+          if (!isSystem(cur.by) && cur.by !== STARTER_BY && list.length + 1 >= 2 && !peek(s.ledger).some((l) => l.reason === "confirm" && l.ref === k) && !s.held.some((h) => h.reason === "confirm" && h.ref === k))
+            grant(s, cur.by, 1, "confirm", k, now);
+          const tail = pays ? `${credits(paidNow)}${capNote()}` : isSystem(cur.by) || cur.by === STARTER_BY ? ` ${CONFIRM_SYSTEM_SAY}` : "";
+          return { message: `That matches. Their ${what} shows now.${tail}`, cells: [changed("contact", node, field)] };
         }
         case "fix":
         case "pickFix": {
@@ -10477,6 +10615,14 @@ export async function perform(
           // Wrong data: the field reopens, the filler loses what it earned, unlockers get theirs back.
           removeFact(k, cur);
           return { message: REMOVED };
+        }
+        case "proveCheck": {
+          // Admins: a blind try that didn't match (proveContact), looked at. Fix the record itself where the member was right.
+          if (!isAdmin(me)) throw new AdminOnlyError("Only admins can check these.");
+          const r = (s.proves ?? []).find((x) => !x.hit && x.status === "open" && proveKey(x) === a.key);
+          if (!r) throw new ActionError("That one isn't waiting any more.");
+          r.status = "kept";
+          return { message: "Checked." };
         }
         case "confirmSeat": {
           // Pilot metrics: an admin confirms a member's own seat at a company that was new to Merlin, and its credits are paid.
@@ -11873,6 +12019,7 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   for (const k of Object.keys(s.unlocks)) if (s.unlocks[k].includes(id)) s.unlocks[k] = s.unlocks[k].filter((x) => x !== id);
   for (const k of Object.keys(s.verifications)) if (s.verifications[k].includes(id)) s.verifications[k] = s.verifications[k].filter((x) => x !== id);
   for (const r of Object.values(s.confirms ?? {})) if (r.win.includes(id)) r.win = r.win.filter((x) => x !== id);
+  if (s.proves) s.proves = s.proves.filter((r) => r.memberId !== id);
   s.reportLog = s.reportLog.filter((r) => r.memberId !== id);
   if (s.fixes) for (const [k, x] of Object.entries(s.fixes)) if (x.by === id && x.status === "open") delete s.fixes[k];
   if (s.fixLog) s.fixLog = s.fixLog.filter((r) => r.memberId !== id);

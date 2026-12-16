@@ -200,7 +200,7 @@ export function Ui3Home() {
   // Due on the member's own calendar day (pipeline/model.ts memberToday), the day the Pipeline page's cards read too.
   const localToday = memberToday();
   // Late moves on open deals rank above the day's first move (audit d1): the most days late first, then the biggest deal.
-  const late = pipe ? lateFirst(pipe.entries, localToday).filter((r) => !dealCos.has(r.company) && nextOf(r, localToday).late > 0) : [];
+  const late = pipe ? lateFirst(pipe.entries, localToday).filter((r) => !dealCos.has(r.company) && nextOf(r, localToday).late > 0).filter((r) => !r.lateOff) : [];
   const lateIds = new Set(late.map((r) => r.id));
   const dueAll = (pipe?.due ?? []).filter((d) => !dealCos.has(d.company) && !lateIds.has(d.id) && (!d.due || d.due <= localToday));
   const due = dueAll.slice(0, Math.max(0, 4 - moves.length));

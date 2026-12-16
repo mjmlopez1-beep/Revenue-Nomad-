@@ -98,7 +98,9 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
     : listed && v?.from === "posting"
       ? `It hides for you now. Others still see it while the posting is listed.${back}`
       : `It hides for you now and for everyone after a second report.${back}`;
-  return { canCheck, canEdit, canFix, canPick, fixMine, reportBlocked, admin, source, confirmHelp, reportHelp, tappable: !!v && (canCheck || canEdit || admin || fixMine || !!v.fix) };
+  // A person's email or phone the member sees is never confirmed (owner rule, Dec 16, 2026): reported, never confirmed.
+  const canConfirm = canCheck && !(t.entity === "contact" && (t.field === "email" || t.field === "phone"));
+  return { canCheck, canConfirm, canEdit, canFix, canPick, fixMine, reportBlocked, admin, source, confirmHelp, reportHelp, tappable: !!v && (canCheck || canEdit || admin || fixMine || !!v.fix) };
 }
 export type FactInfo = ReturnType<typeof factInfo>;
 export type Step = null | "report" | "blocked" | "remove";
@@ -237,7 +239,7 @@ export function RowMore({ t, cell, f, label, setStep, onSheet }: { t: FactRef; c
               <span className="tp-menu-hint">A member fixed it</span>
             </button>
           )}
-          {f.canCheck &&
+          {f.canConfirm &&
             !(cell.s === "value" && cell.fix) &&
             (confirmed ? (
               <div className="tp-menu-group" role="presentation">
@@ -453,7 +455,7 @@ export function FactSheet({
                 <span>Fix it or bring it up to date. Edits earn no credit.</span>
               </button>
             )}
-            {f.canCheck &&
+            {f.canConfirm &&
               !cell.fix &&
               (cell.iv && !cell.pay ? (
                 <div className="tp-fs-row is-done">

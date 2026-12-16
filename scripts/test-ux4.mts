@@ -225,7 +225,8 @@ async function main() {
   check("Pro: no Clay where the email and phone are on file (they open for a credit)", !pro.clay.email && !pro.clay.phone);
   check("a value from Merlin's own records is not offered to confirm", pro.linkedin.k === "value" && !(pro.linkedin as { confirm?: boolean }).confirm);
   const shared = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), title: v("CEO"), email: { s: "value", v: "dee@juniper.example", ver: 1, paid: true }, phone: { s: "value", v: "555-0100", ver: 1, mine: true } }) });
-  check("a member-shared value can be confirmed; the member's own can't", (shared.email as { confirm?: string }).confirm === "free" && !(shared.phone as { confirm?: string }).confirm);
+  // Blind confirms (owner rule, Dec 16, 2026): an email or phone the member sees is never confirmed, bought or their own.
+  check("an email or phone the member sees is never offered to confirm (bought, or their own)", !(shared.email as { confirm?: string }).confirm && !(shared.phone as { confirm?: string }).confirm);
 
   const people = { name: v("Dee Decider"), title: v("CEO"), email: E, phone: E };
   const at = (country: string | null, region: string | null) => PM.cardOf({ me, co: { ...coOpen, country, region }, p: rec(people), clay: clayOn });
@@ -394,9 +395,9 @@ async function main() {
   check("rowGives: no Confirm chip past the cap", PM.rowGives({ ...me, earned24h: 25 }, giveCo({ people: [], fitMissing: [], cells: { revenue: v1("$5M–$20M", { pay: true }) } })).length === 0);
   check("rowGives: no Confirm chip where it doesn't pay (verified, own, or from our records)", PM.rowGives(me, giveCo({ people: [], fitMissing: [], cells: { revenue: v1("$5M–$20M", { vat: "2026-11" }), hq: v1("Austin", { mine: true }), industry: v1("SaaS", { from: "records" }) } })).length === 0);
   const pc = PM.cardOf({ me, co: coOpen, p: rec({ name: v("Dee Decider"), email: v1("dee@x.example", { pay: true, paid: true }), phone: v1("555-0100", { vat: "2026-03" }) }) });
-  check("the card: Confirm · +1 on an email that pays, Verified on a verified phone", (pc.email as { confirm?: string }).confirm === "credit" && (pc.phone as { vat?: string }).vat === "2026-03" && (pc.phone as { confirm?: string }).confirm === "free", pc);
+  check("the card: no Confirm on an email or phone it shows (blind confirms), Verified kept on a verified phone", !(pc.email as { confirm?: string }).confirm && (pc.phone as { vat?: string }).vat === "2026-03" && !(pc.phone as { confirm?: string }).confirm, pc);
   const pg2 = PM.personGives(me, coOpen, rec({ name: v("Dee Decider"), email: v1("dee@x.example", { pay: true }), phone: E }));
-  check("personGives: confirm their email, add their phone", pg2.map((g) => `${g.kind}:${g.t.field}`).join() === "confirm:email,add:phone", pg2);
+  check("personGives: never Confirm their email (blind confirms); add their phone", pg2.map((g) => `${g.kind}:${g.t.field}`).join() === "add:phone", pg2);
   /* ---------- 5. a fact proven wrong takes its confirmation credits back (within 90 days) ---------- */
   console.log("\nProven wrong");
   const LI = "c_open.linkedin";

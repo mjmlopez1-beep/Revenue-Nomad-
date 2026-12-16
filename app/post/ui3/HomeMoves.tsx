@@ -424,24 +424,37 @@ export function DealMoves({ moves, pipe }: { moves: DealMove[]; pipe: PipelineVi
 
 /**
  * The next moves on open deals that are late (audit d1): above the day's first move, the most days late first, then the
- * deal worth the most (app/post/pipeline/model.ts lateFirst, Pipeline's own order). Each opens the deal on Pipeline.
+ * deal worth the most (app/post/pipeline/model.ts lateFirst, Pipeline's own order). Each row is answered right here
+ * (owner, Dec 16, 2026): "Did they reply?" takes They replied (the deal moves to Replied), Not yet (the follow-up moves
+ * SNOOZE_FOLLOW_UP_DAYS out) or Hide this; any other late move takes Done or Hide this. Hide this, and Clear all on the
+ * whole card, are kept on the server per deal and move (pipeline.hideLate): a new next move shows again. Undo puts them back.
  */
 export function LateMoves({ late, today }: { late: readonly PipelineRec[]; today: string }) {
   const c = useApp();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
   if (!late.length) return null;
   const shown = late.slice(0, LATE_MOVES_MAX);
+  const run = async (key: string, a: Parameters<typeof pipelineAct>[0], undo?: string[]) => {
+    if (busy) return;
+    setBusy(key);
+    const r = await pipelineAct(a);
+    setBusy(null);
+    toast(r.message, !r.ok, r.ok && undo ? { action: { label: "Undo", onClick: () => void pipelineAct({ type: "pipeline.hideLate", ids: undo, undo: true }) } } : undefined);
+  };
   return (
     <section className="m-panel m-tabbed h-deals h-late" aria-labelledby="h-late" data-late-moves>
       <p className="m-eyebrow tab">Late</p>
       <h2 className="m-h3" id="h-late">
-        {late.length === 1 ? "1 next move on a deal is late." : `${late.length} next moves on your deals are late.`}
+        {late.length === 1 ? "1 deal needs a next move." : `${late.length} deals need a next move.`}
       </h2>
       <ul className="moves">
         {shown.map((r) => {
           const n = nextOf(r, today);
           const i = c.byId.get(r.company);
+          const off = busy !== null;
           return (
-            <li key={r.id} data-late={n.late}>
+            <li key={r.id} data-late={n.late} data-late-row={r.id}>
               {i ? (
                 <CoLink id={i.c.id} label={i.c.hidden ? "Open this company" : `Open ${i.c.name}`}>
                   <CoLogo i={i} s={40} />
@@ -454,14 +467,38 @@ export function LateMoves({ late, today }: { late: readonly PipelineRec[]; today
                 <small>
                   {r.name ?? "This company"} · {n.due}
                 </small>
+                <div className="hl-acts" role="group" aria-label={n.title}>
+                  {r.ask ? (
+                    <>
+                      <button type="button" className="m-btn m-btn-primary m-btn-sm" data-late-act="replied" disabled={off} onClick={() => void run(r.id, { type: "pipeline.move", id: r.id, stage: "replied" })}>
+                        They replied
+                      </button>
+                      <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-late-act="notyet" disabled={off} onClick={() => void run(r.id, { type: "pipeline.snooze", id: r.id })}>
+                        Not yet
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="m-btn m-btn-primary m-btn-sm" data-late-act="done" disabled={off} onClick={() => void run(r.id, { type: "pipeline.done", id: r.id })}>
+                      Done
+                    </button>
+                  )}
+                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-late-act="hide" disabled={off} onClick={() => void run(r.id, { type: "pipeline.hideLate", ids: [r.id] }, [r.id])}>
+                    Hide this
+                  </button>
+                </div>
+                <button type="button" className="hl-open" onClick={() => (setDealFocus(r.id), c.openPage("pipeline"))}>
+                  Open the deal
+                </button>
               </div>
-              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => (setDealFocus(r.id), c.openPage("pipeline"))}>
-                Open the deal
-              </button>
             </li>
           );
         })}
       </ul>
+      <div className="hl-foot">
+        <button type="button" className="hl-open" data-late-act="clear" disabled={busy !== null} onClick={() => void run("all", { type: "pipeline.hideLate", ids: shown.map((r) => r.id) }, shown.map((r) => r.id))}>
+          Clear all
+        </button>
+      </div>
     </section>
   );
 }

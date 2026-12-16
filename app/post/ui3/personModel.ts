@@ -18,6 +18,7 @@
  *   rowGives    at most two "Add, earn 1 credit" or "Confirm, earn 1 credit" chips for a list row, the
  *               most valuable first, and only where it really earns now.
  */
+import { PROVE_HEAD } from "@/lib/confirmWords";
 import { junkContact } from "@/lib/junkContact";
 import type { Cell, Me, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
@@ -123,8 +124,8 @@ export type Contact =
    * the member may add it to Merlin, with what that earns now (false: not here). Nothing is added until they tap.
    */
   | { k: "yours"; v: string; src: "google" | "own"; add: Earn | null | false }
-  /** On file, locked: what opening it costs (Merlin asks first). */
-  | { k: "locked"; price: number }
+  /** On file, locked: what opening it costs (Merlin asks first). `prove`: an email or phone the member may type in blind ("Have their email?"), "credit" when a match earns. */
+  | { k: "locked"; price: number; prove?: "credit" | "free" }
   /** Opens after something else: their name, or the company. */
   | { k: "after"; what: "name" | "company" }
   /** Not on file: the member can add it, and what that earns now (null: no credit today). */
@@ -192,10 +193,13 @@ const contactOf = (cell: Cell | undefined, named: boolean, coLocked: boolean, ea
     return { k: "value", v: cell.v, ...(confirm ? { confirm } : free ? { confirm: "free" as const } : {}), ...(cell.vat ? { vat: cell.vat } : {}) };
   }
   if (coLocked) return { k: "after", what: "company" };
-  if (cell.s === "locked") return named ? { k: "locked", price: 1 } : { k: "after", what: "name" };
+  if (cell.s === "locked") return named ? { k: "locked", price: 1, ...(cell.prove ? { prove: cell.prove } : {}) } : { k: "after", what: "name" };
   if (cell.s === "empty") return named ? { k: "add", earn } : { k: "none" };
   return { k: "none" };
 };
+
+/** An email or phone shows with no Confirm: confirming earns only blind (perform "proveContact"). */
+const noConfirm = (c: Contact): Contact => (c.k === "value" ? { k: "value", v: c.v, ...(c.vat ? { vat: c.vat } : {}) } : c);
 
 /** What the shared person card shows. */
 export function cardOf(x: CardIn): Card {
@@ -218,8 +222,9 @@ export function cardOf(x: CardIn): Card {
   const recNamed = !!recName;
   const conf = (field: string) => (co && !coLocked && p ? confirmEarnOf(x.me, co.id, p.cells[field]) : null);
   const ownSrc: "google" | "own" = k?.src.includes("google") ? "google" : "own";
-  const email = p ? contactOf(p.cells.email, recNamed, coLocked, earn("email"), ownEmail, conf("email"), ownSrc) : ownEmail ? { k: "yours" as const, v: ownEmail, src: ownSrc, add: false as const } : { k: "none" as const };
-  const phone = p ? contactOf(p.cells.phone, recNamed, coLocked, earn("phone"), null, conf("phone")) : { k: "none" as const };
+  // An email or phone the member can see is never confirmed (owner rule, Dec 16, 2026): it is proven blind before it shows.
+  const email = p ? noConfirm(contactOf(p.cells.email, recNamed, coLocked, earn("email"), ownEmail, null, ownSrc)) : ownEmail ? { k: "yours" as const, v: ownEmail, src: ownSrc, add: false as const } : { k: "none" as const };
+  const phone = p ? noConfirm(contactOf(p.cells.phone, recNamed, coLocked, earn("phone"), null, null)) : { k: "none" as const };
   const linkedin = p ? contactOf(p.cells.linkedin, recNamed, coLocked, earn("linkedin"), ownProfile, conf("linkedin"), ownSrc) : ownProfile ? { k: "yours" as const, v: ownProfile, src: ownSrc, add: false as const } : { k: "none" as const };
   // Clay: one person, by the name the member sees, at a company they see: the same rule as the full record's.
   // Who is never sent (California, outside the US, opted out) is the server's to say, from the person's own
@@ -291,6 +296,8 @@ function giveFor(me: EarnMe, companyId: string, own: boolean | undefined, entity
     const earn = earnOf(me, { entity, field, companyId, own });
     return earn ? { kind: "add", t, label: `Add ${what}`, ...(who ? { who } : {}), earn } : null;
   }
+  // A person's email or phone is never confirmed once it shows (owner rule, Dec 16, 2026).
+  if (entity === "contact" && (field === "email" || field === "phone")) return null;
   const earn = confirmEarnOf(me, companyId, cell);
   // The value is on the chip where it fits, so the member confirms what they can see (always in its tooltip).
   return earn && cell?.s === "value" ? { kind: "confirm", t, label: `Confirm ${what}${cell.v.length <= 28 ? `: ${cell.v}` : ""}`, v: cell.v, ...(who ? { who } : {}), earn } : null;
@@ -370,7 +377,7 @@ export type ClayGate = "ready" | "connect" | "never" | "no_site" | "off";
 export type ContactState =
   /** `known`: where the member's own copy came from (src "yours"). `add`: Add it to Merlin, with what it earns (false: not here). */
   | { k: "have"; field: "email" | "phone"; v: string; src: "record" | "yours" | "clay"; known?: "google" | "own"; add?: Earn | null | false }
-  | { k: "unlock"; field: "email" | "phone"; via: "self" | "name" | "company"; price: number | null }
+  | { k: "unlock"; field: "email" | "phone"; via: "self" | "name" | "company"; price: number | null; /** "Have their email?": the member may type it in blind (Contact.prove). */ prove?: "credit" | "free" }
   | { k: "missing"; field: "email" | "phone"; clay: ClayGate; never: ClayNever | null; earn: Earn | null | false; /** Who the button looks up: their record, or the member's own contact. */ target?: { kind: "p" | "k"; id: string } | null };
 
 export interface ContactCtx {
@@ -392,7 +399,7 @@ export function contactState(card: Card, field: "email" | "phone", x: ContactCtx
   // What the member's own Clay found: private to them until they add it (owner decision 2026-12-05). `add`: their record's
   // slot is empty, so one tap adds it to Merlin as a typed fact, with what that earns now (false: no record, or no slot).
   if (x.clayValue) return { k: "have", field, v: x.clayValue, src: "clay", add: c.k === "add" ? c.earn : false };
-  if (c.k === "locked") return { k: "unlock", field, via: "self", price: c.price };
+  if (c.k === "locked") return { k: "unlock", field, via: "self", price: c.price, ...(c.prove ? { prove: c.prove } : {}) };
   if (c.k === "after") return c.what === "name" ? { k: "unlock", field, via: "name", price: card.nameLock?.price ?? 1 } : { k: "unlock", field, via: "company", price: null };
   const earn: Earn | null | false = c.k === "add" ? c.earn : false;
   // The find-email button: a work email only, for someone whose name the member sees at a company they see: their record,
@@ -412,6 +419,7 @@ export function contactHead(s: ContactState): string {
   if (s.k === "have") return s.field === "email" ? "You have their email" : "You have their phone";
   // A locked company's person: one line, "Opens with the company" (owner 2026-12-08: never beside "On Merlin: unlock it").
   if (s.k === "unlock" && s.via === "company") return LOCKED_CO_WORDS;
+  if (s.k === "unlock" && s.via === "self" && s.prove) return PROVE_HEAD[s.field];
   if (s.k === "unlock") return "On Merlin: unlock it";
   return s.field === "email" ? "No email yet" : "No phone yet";
 }
@@ -437,6 +445,7 @@ export function contactSub(s: ContactState, first: string | null): string {
       : s.src === "yours"
         ? `Only you see it. ${s.add === false || s.add === undefined ? "It stays yours." : "It isn't on Merlin until you add it."}`
         : "On Merlin and open to you.";
+  if (s.k === "unlock" && s.via === "self" && s.prove) return "";
   if (s.k === "unlock")
     return s.via === "self"
       ? `It's on Merlin. ${s.price ?? 1} credit opens it. Merlin asks before it spends.`

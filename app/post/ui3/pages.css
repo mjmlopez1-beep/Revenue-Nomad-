@@ -916,6 +916,10 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .ui3 .pc-st-a { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 2px; min-width: 0; }
 .ui3 .pc-st-a .pc-st-note { display: inline-flex; align-items: center; gap: 6px; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-ink-2); }
 .ui3 .pc-st-a .pc-st-note svg { width: 14px; height: 14px; }
+/* "Have their email?": the member types it in, on its own row (ProveIt). */
+.ui3 .pc-prove { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.ui3 .pc-prove-l { flex: 0 0 100%; font-size: var(--m-fs-14); font-weight: 600; }
+.ui3 .pc-prove-i { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--m-line); border-radius: 10px; font: inherit; font-size: var(--m-fs-16); background: var(--m-panel); color: inherit; }
 /* A locked company's email or phone: the head alone, "Opens with the company" with the lock. */
 .ui3 .pc-st-h b.pc-st-note { display: inline-flex; align-items: center; gap: 6px; }
 .ui3 .pc-st-h b.pc-st-note svg { width: 14px; height: 14px; color: var(--m-ink-2); }
@@ -1052,6 +1056,16 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .h-deals .moves li { grid-template-columns: 40px minmax(0, 1fr) auto; }
 .u3p .h-deals .hd-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--m-gold-wash); color: var(--m-gold-ink); }
 .u3p .h-deals .hd-ic.pine { background: var(--m-forest-wash); color: var(--m-forest-ink); }
+/* Home's Late card: the standard card's padding and headline (as the confirm queue's), each row answered in place. */
+.u3p .h-late { padding: 24px; }
+.u3p .h-late h2 { margin: 6px 0 6px; font-size: var(--m-fs-20); line-height: 1.2; }
+.u3p .h-late .moves { padding: 0; }
+.u3p .h-late .moves li { grid-template-columns: 40px minmax(0, 1fr); align-items: start; }
+.u3p .h-late .hl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.u3p .h-late .hl-acts .m-btn { min-height: 44px; font-size: var(--m-fs-16); }
+.u3p .h-late .hl-open { margin-top: 8px; padding: 6px 0; border: 0; background: none; color: var(--m-muted); font: inherit; font-size: var(--m-fs-14); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.u3p .h-late .hl-foot { display: flex; justify-content: flex-end; border-top: 1px solid var(--m-line); }
+@media (max-width: 640px) { .u3p .h-late { padding: 18px 16px; } }
 .u3p .h-freeday { margin: 0 0 16px; }
 .u3p .h-freeday .m-panel-b { padding: 16px 24px 20px; }
 .u3p .h-freeday .m-h3 { margin: 6px 0 0; }

@@ -625,12 +625,14 @@ check("the fractional's record on their seat: the email locked, from the starter
 await table.perform("tok-sal-st", { type: "unlock", entity: "contact", id: quin!.id, field: "email" }, BASE);
 check("  1 credit opens it", (await credits("tok-sal-st")) === c1 - 1 && (recOf(await view("tok-sal-st"), "p_starter_e_fr0")?.cells.email as { v?: string }).v === "avery@quinlanadvisory.test");
 
-// Kim opens Riley's email and confirms it: a confirmation earns as usual.
+// Kim has Riley's email and types it in before it shows (blind confirms, owner rule Dec 16, 2026): a match earns as usual
+// and opens it. Once it shows, confirming it again is refused (an email you can see is never confirmed).
 const kimId = recOf(await view("tok-kim-st"), "p_riley")!.id;
-await table.perform("tok-kim-st", { type: "unlock", entity: "contact", id: kimId, field: "email" }, BASE);
 const k0 = await credits("tok-kim-st");
-const conf = await table.perform("tok-kim-st", { type: "verify", entity: "contact", id: kimId, field: "email" }, BASE);
-check("confirming it earns, as for a fellow fractional's", (await credits("tok-kim-st")) === k0 + 1, { k0, after: await credits("tok-kim-st"), conf: (conf as { message?: string }).message });
+const conf = await table.perform("tok-kim-st", { type: "proveContact", id: kimId, field: "email", value: "Riley@AlderRobotics.test" } as never, BASE);
+check("proving it blind earns, as for a fellow fractional's, and it shows", (await credits("tok-kim-st")) === k0 + 1 && (recOf(await view("tok-kim-st"), "p_riley")?.cells.email as { v?: string }).v === "riley@alderrobotics.test", { k0, after: await credits("tok-kim-st"), conf: (conf as { message?: string }).message });
+const kimAgain = await table.perform("tok-kim-st", { type: "verify", entity: "contact", id: kimId, field: "email" }, BASE).then(() => null, (e: Error) => e.message);
+check("  confirming it once it shows is refused, and earns nothing", !!kimAgain && (await credits("tok-kim-st")) === k0 + 1, kimAgain);
 check("  nobody is credited as its author", !stateOnDisk().ledger.some((l: { member?: string }) => l.member === "starter"));
 
 // Sal corrects Taylor's: a different address replaces it, and earns as a fact added.

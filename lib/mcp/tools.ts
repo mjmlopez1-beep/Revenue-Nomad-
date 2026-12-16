@@ -1558,7 +1558,8 @@ export async function myPipeline(ctx: Ctx): Promise<ToolOut> {
       to: who(e.to, e.channel),
       dates: Object.fromEntries(Object.entries(e.dates).map(([k, d]) => [STAGE_WORDS[k as keyof typeof STAGE_WORDS], String(d).slice(0, 10)])),
       ...(e.next ? { next_step: e.next } : {}),
-      ...(e.due ? { follow_up_due: e.due } : {}),
+      // A late reminder the member hid on Home stays out here too, until the deal's next move changes.
+      ...(e.due && !e.lateOff ? { follow_up_due: e.due } : {}),
       follow_ups_sent: e.follow,
       ...(e.notes.length ? { notes: e.notes.map((n) => ({ at: n.at.slice(0, 10), text: n.text })) } : {}),
       log: e.log.slice(-10).map((l) => `${l.at.slice(0, 10)}: ${l.text}`),

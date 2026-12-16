@@ -31,3 +31,37 @@ export function confirmHelp(c: { pay?: true; from?: string; vat?: string } | nul
   if (c.from) return `It tells other members this still holds. ${CONFIRM_SYSTEM_SAY}`;
   return c.vat ? `It tells other members this still holds. It's ${verifiedWords(c.vat)!.toLowerCase().replace("verified", "verified in")}, so confirming earns nothing until it opens again ${CONFIRM_MONTHS} months after that.` : "It tells other members this still holds.";
 }
+
+/*
+ * Blind confirms (owner rule, Dec 16, 2026): confirming earns only before the member can see the value. A person's
+ * email or phone is never confirmed once it shows. Before it shows, the member types what they have (perform
+ * "proveContact"): a match earns like a confirmation and the value shows, a miss earns nothing, shows nothing and is
+ * saved for an admin to check. A fact the member paid credits to see earns nothing on Confirm.
+ */
+/** Guesses at one person's email or phone, per member, in any 24 hours (nobody can try phone numbers until one fits). */
+export const PROVE_TRIES = 3;
+export type ProveField = "email" | "phone";
+/** An email compared without case or spaces; a phone by its digits, a US number with or without its leading 1. */
+export function proveNorm(field: ProveField, raw: string): string {
+  if (field === "email") return raw.trim().toLowerCase();
+  const d = raw.replace(/\D/g, "");
+  return d.length === 11 && d.startsWith("1") ? d.slice(1) : d;
+}
+/** Whether a typed value can be compared at all (a malformed one is refused and never counts as a try). */
+export function proveOk(field: ProveField, raw: string): boolean {
+  const v = proveNorm(field, raw);
+  return field === "email" ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) : v.length >= 7 && v.length <= 15;
+}
+/** Said when a member asks to confirm an email or phone they can see. */
+export const CONTACT_SEEN_SAY: Record<ProveField, string> = {
+  email: "Their email already shows to you, so confirming it earns nothing. Report it if it's wrong.",
+  phone: "Their phone already shows to you, so confirming it earns nothing. Report it if it's wrong.",
+};
+/** A miss: nothing about ours is said. */
+export const PROVE_MISS_SAY = "Saved. Merlin checks it before it counts.";
+/** Out of tries for this person today. */
+export const PROVE_LIMIT_SAY = `That's ${PROVE_TRIES} tries for this person today. Try again tomorrow.`;
+/** The card's words for a hidden email or phone (app/post/ui3/PersonCard.tsx). */
+export const PROVE_HEAD: Record<ProveField, string> = { email: "Have their email?", phone: "Have their phone?" };
+/** Said wherever confirming for credit is explained, beside CONFIRM_RULE. */
+export const CONFIRM_BLIND_RULE = "Confirming earns only before you can see the fact. Have someone's email or phone? Type it in. If it matches, you earn 1 credit and it shows.";

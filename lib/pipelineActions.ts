@@ -306,6 +306,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       next: ask ? P.askWords(e.channel) : P.nextStep(e, nowMs),
       fix,
       ...(ask ? { ask: true } : {}),
+      ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true as const } : {}),
       notes: e.notes,
       log: e.log.slice(-30),
       ...(e.won ? { won: { ...e.won, monthly: P.monthlyValue(e.won) } } : {}),
@@ -581,6 +582,24 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
         P.snoozeFollowUp(e, P.SNOOZE_FOLLOW_UP_DAYS, nowMs);
         return `Snoozed to ${P.shortDay(e.due!)}.`;
+      }
+      case "pipeline.hideLate": {
+        // Home's Late card: "Hide this" on one deal, "Clear all" on every row shown, and Undo. Kept per member, deal and move.
+        const ids = (Array.isArray(a.ids) ? a.ids : []).slice(0, 50).map(String);
+        if (!ids.length) throw new ActionError("Pick a deal.");
+        const es = ids.map((id) => entry(id));
+        for (const e of es) {
+          if (a.undo) delete e.lateOff;
+          else e.lateOff = P.lateSig(e);
+        }
+        if (a.undo) return es.length === 1 ? "It's back." : "They're back.";
+        return es.length === 1 ? "Hidden until its next move changes." : "Late moves hidden.";
+      }
+      case "pipeline.done": {
+        const e = entry(a.id);
+        const said = P.doneMove(e, nowMs);
+        if (!said) throw new ActionError("That deal has no move to mark done.");
+        return said;
       }
       case "pipeline.close": {
         const e = entry(a.id);

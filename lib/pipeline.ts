@@ -244,6 +244,11 @@ export interface PipelineEntry {
    * deal as it was just before (JSON), or null when the tap created it. Kept for MARK_UNDO_MS, never shown.
    */
   markUndo?: { at: string; prev: string | null };
+  /**
+   * Home's Late card, "Hide this" (pipeline.hideLate): the next move the member hid, as lateSig had it. Hidden while
+   * the deal's next move is still that one (same stage, same due day); a new move shows again.
+   */
+  lateOff?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -1286,7 +1291,7 @@ export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, 
   if (see) detectAll(log, see, nowMs);
   const today = dayOf(nowMs);
   return log.entries
-    .filter((e) => isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs)))
+    .filter((e) => isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs)) && !lateHidden(e))
     .map((e) => {
       const sentAt = e.lastOut ?? e.dates.sent ?? e.createdAt;
       const stageAt = e.dates[e.stage] ?? sentAt;
@@ -1497,6 +1502,25 @@ export interface PeersCounted {
 /* ---------- what the app and the connector are sent ---------- */
 
 /** One entry as its member sees it (GET ?pipeline=1). Public ids only. */
+/** The deal's next move as one string: its stage and due day. A late reminder hidden on it stays hidden until this changes. */
+export const lateSig = (e: Pick<PipelineEntry, "stage" | "due">) => `${e.stage}|${e.due ?? ""}`;
+/** The member hid this deal's late reminder, and its next move is still the one they hid. */
+export const lateHidden = (e: Pick<PipelineEntry, "stage" | "due" | "lateOff">) => !!e.lateOff && e.lateOff === lateSig(e);
+/**
+ * "Done" on a late next move that isn't a reply question (Home's Late card): the move it names, done. Book a meeting
+ * moves it to Meeting, a proposal or contract to send moves it to Proposal, and a follow-up or a check-in counts as
+ * followed up (a new due day). Returns the words said, or null when the deal has no move to do.
+ */
+export function doneMove(e: PipelineEntry, nowMs: number): string | null {
+  if (!isOpen(e.stage)) return null;
+  if (e.stage === "replied") return moveEntry(e, "meeting", nowMs) ? "Moved to Meeting." : null;
+  if (e.stage === "meeting") return moveEntry(e, "proposal", nowMs) ? "Moved to Proposal." : null;
+  if (e.stage === "sent" || e.stage === "proposal") {
+    followedUp(e, "note", nowMs, nowMs);
+    return `Done. Merlin nudges you again on ${shortDay(e.due ?? dayOf(nowMs))}.`;
+  }
+  return null;
+}
 export interface PipelineRec {
   id: string;
   /** The company's public id. */
@@ -1520,6 +1544,8 @@ export interface PipelineRec {
   fix: ("notReply" | "notMeeting" | "notWon" | "lost" | "notnow" | "reopen" | "remove")[];
   /** No reply seen and none could be (no Gmail, not on Merlin): the card asks "Did they reply by email?" with Replied and Meeting (askReply). */
   ask?: boolean;
+  /** The member hid this deal's late reminder on Home (lateHidden): it stays off the Late card until the next move changes. */
+  lateOff?: true;
   notes: PipelineNote[];
   log: PipelineNote[];
   won?: WonTerms & { monthly: number };

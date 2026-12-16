@@ -728,10 +728,13 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
     );
   else if (s.k === "unlock" && s.via === "self" && fact)
     act = (
-      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void ui.unlock(fact)} title="Merlin quotes the price and asks before it spends, and you can undo it.">
-        <Ic n="lock" />
-        Unlock {s.field === "email" ? "email" : "phone"} · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
-      </button>
+      <>
+        {s.prove ? <ProveIt id={fact.id} field={s.field} earns={s.prove === "credit"} /> : null}
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void ui.unlock(fact)} title="Merlin quotes the price and asks before it spends, and you can undo it.">
+          <Ic n="lock" />
+          Unlock {s.field === "email" ? "email" : "phone"} · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
+        </button>
+      </>
     );
   else if (s.k === "unlock" && s.via === "name" && !card.nameLock)
     act = (
@@ -782,6 +785,57 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
       {!compact && !(s.k === "have" && s.src === "clay") && contactSub(s, first) && <small>{contactSub(s, first)}</small>}
       {act && <span className="pc-st-a">{act}</span>}
     </div>
+  );
+}
+
+/**
+ * "Have their email?" (owner rule, Dec 16, 2026): the member types the email or phone they have for someone whose own is
+ * locked. A match earns like a confirmation and it shows; a miss earns nothing and says nothing about Merlin's
+ * (perform "proveContact"). Never offered once the value shows: an email you can see is never confirmed.
+ */
+function ProveIt({ id, field, earns }: { id: string; field: "email" | "phone"; earns: boolean }) {
+  const ui = useUi();
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!open)
+    return (
+      <button type="button" className="m-give" data-prove={field} {...(earns ? earnMark(earnAmt("credit"), "Add it") : {})} onClick={() => setOpen(true)}>
+        <Ic n="plus" />
+        {earns ? "Add it, +1 credit" : "Add it"}
+      </button>
+    );
+  return (
+    <form
+      className="pc-prove"
+      data-prove-form={field}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy || !v.trim()) return;
+        setBusy(true);
+        const r = await ui.act({ type: "proveContact", id, field, value: v });
+        setBusy(false);
+        if (r.ok) (setV(""), setOpen(false));
+      }}
+    >
+      <label className="pc-prove-l" htmlFor={`prove-${id}-${field}`}>
+        {field === "email" ? "Their email" : "Their phone"}
+      </label>
+      <input
+        id={`prove-${id}-${field}`}
+        className="pc-prove-i"
+        type={field === "email" ? "email" : "tel"}
+        inputMode={field === "email" ? "email" : "tel"}
+        autoComplete="off"
+        placeholder={field === "email" ? "name@company.com" : "(555) 010-2030"}
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        autoFocus
+      />
+      <button type="submit" className="m-btn m-btn-primary m-btn-sm" disabled={busy || !v.trim()} aria-busy={busy}>
+        Check it
+      </button>
+    </form>
   );
 }
 
