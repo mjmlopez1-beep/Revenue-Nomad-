@@ -159,6 +159,11 @@ export interface GrowNote {
   note: string;
   link: string;
   /**
+   * A typed address that belongs to someone on Merlin already (the Invite a fractional sheet): who, as this member may
+   * see their name, so the sheet offers Connect instead of an invite. Never the address of anyone else.
+   */
+  member?: { id: string; name: string; first: string };
+  /**
    * Connect (a fractional's card or seat, lib/connectCore.ts): this member's state with them, where the address came
    * from (never the address), Merlin asking for one when it has none, why they'd connect, and the email's subject.
    */
@@ -298,7 +303,17 @@ export async function growNote(token: string | null, q: { who?: string | null; e
   const me = memberByToken(seed, token, s);
   if (!me) return null;
   const t = await targetOf(seed, s, me, q, nowMs);
-  return t ? noteOf(seed, s, me, t, nowMs) : null;
+  if (!t) return null;
+  const out = noteOf(seed, s, me, t, nowMs);
+  const typed = !q.who && !q.cand ? cleanEmail(q.email) : null;
+  if (typed) {
+    const m = [...seed.members, ...s.members].find((x) => x.email && x.email.trim().toLowerCase() === typed && x.id !== me.id && !s.closures?.[x.id]);
+    if (m && !hiddenMember(s, m.id)) {
+      const name = T.memberNameFor(s, m, me.id);
+      out.member = { id: T.pubId(m.id), name, first: name.split(" ")[0] || name };
+    }
+  }
+  return out;
 }
 
 /* ---------- Flow 1b: the people offered ---------- */

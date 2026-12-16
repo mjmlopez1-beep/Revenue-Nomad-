@@ -600,6 +600,12 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on \
 # shown whole, an empty inbox with no row of zero filters and its purpose said once, Warm Paths saying who is missing with Connect your
 # contacts, the invite's honest credit line, and the person invited seeing who invited them on the first visit.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve community-bar env COMMUNITY_TOKEN=tok-ci-qa60-cffh0000 npx tsx scripts/test-community-bar.mts
+# Community > Fractionals under stress (scripts/test-fractionals-page.mts, owner 2026-12-16): one search box that narrows the cards as
+# you type and understands a sentence (removable chips, Enter keeps them), no total of everyone on file, never your own card, "Fractional"
+# once in a title, cards lined up with one button and the "..." menu, every chip alone and in pairs matching its count, Cards and
+# Directory, the menu, Connect, Message, Your card, How credits work, Referrals, Invite a fractional (name or email, Already on Merlin,
+# their email asked for, a preview, nothing before Send), a slow directory and 250 cards, for Free, Pro and the trial at 1440 and 390.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve fractionals-page env SEED_FILE="$JSEED" npx tsx scripts/test-fractionals-page.mts
 # Fresh-eyes flow fixes (scripts/test-fresh-b.mts): Draft a note opens the note or says why with the one fix, Warm Paths before an import, the intro ask to a past fractional, the invite sheet's email field, the header HQ and the Full record's ⋯, the journey's first step on Home, the strip's hide button, Join free. In process, then in a browser at 1440 and on an iPhone 13.
 SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on serve fresh-b env FRESH_TRIAL=tok-ci-qa63-cxre0000 FRESH_FREE=tok-ci-qa60-cffh0000 npx tsx scripts/test-fresh-b.mts
 # Trust at the moment of decision (scripts/test-trustfix.mts, outside audit 2026-12-04), in process and in Chromium at 1440 and 390 on

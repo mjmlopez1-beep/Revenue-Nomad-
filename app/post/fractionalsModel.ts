@@ -207,7 +207,25 @@ export function ballChip(r: Pick<FractionalRec, "ball">): string | null {
 export const levelLine = (r: Pick<FractionalRec, "level" | "fn">) => [r.level, r.fn && r.fn !== "Other" ? r.fn : null].filter(Boolean).join(" · ");
 
 /** What a record leads with: their title when the member can see it, else "Fractional Sales leader". */
-export const leadTitle = (r: Pick<FractionalRec, "title" | "fn">) => r.title || (r.fn && r.fn !== "Other" ? `Fractional ${r.fn} leader` : "Fractional leader");
+export const leadTitle = (r: Pick<FractionalRec, "title" | "fn">) => (r.title ? fracTitle(r.title) : r.fn && r.fn !== "Other" ? `Fractional ${r.fn} leader` : "Fractional leader");
+
+/**
+ * "Fractional" once, at the front: "Chief Clinical Officer (Fractional)" and "CFO, Fractional" read "Fractional Chief Clinical
+ * Officer" and "Fractional CFO", the way "Fractional CFO" already reads (owner, Dec 16). A local helper: the seat-title
+ * normalizer on the wayin-card branch may replace it.
+ */
+export function fracTitle(raw: string): string {
+  const t = String(raw ?? "").replace(/\s+/g, " ").trim();
+  if (!t || !/\bfractional\b/i.test(t)) return t;
+  const rest = t
+    .replace(/[([]\s*fractional\s*[)\]]/gi, " ")
+    .replace(/\bfractional\b/gi, " ")
+    .replace(/\s+([,)])/g, "$1")
+    .replace(/^[\s,;:|/–-]+|[\s,;:|/–-]+$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return rest ? `Fractional ${rest}` : "Fractional leader";
+}
 
 /* =====================================================================================
  * The Fractionals page in the new look (fractionals/FractionalsPage.tsx, Fractionals.dc.html):
@@ -433,17 +451,17 @@ export function cardName(me: { name: string; fractionals?: boolean | null; nameH
 /* ---------- Ask Merlin, by rules (BUILD_PLAN F4): words to a view and chips, the rest said back ---------- */
 
 const FN_WORDS: [RegExp, string][] = [
-  [/\b(cfo|finance|financial|controller)\b/, "Finance"],
-  [/\b(cmo|marketing|marketer|demand gen|growth)\b/, "Marketing"],
-  [/\b(cro|sales|vp sales|seller|selling)\b/, "Sales"],
+  [/\b(cfos?|finance|financial|controllers?)\b/, "Finance"],
+  [/\b(cmos?|marketing|marketers?|demand gen|growth)\b/, "Marketing"],
+  [/\b(cros?|sales|vp sales|sellers?|selling)\b/, "Sales"],
   [/\b(revops|rev ops|revenue operations|sales ops)\b/, "RevOps"],
-  [/\b(customer success|cs leader|cco|retention)\b/, "Customer Success"],
-  [/\b(cto|technology|engineering|tech)\b/, "Technology"],
-  [/\b(coo|operations)\b/, "Operations"],
-  [/\b(cpo|product)\b/, "Product"],
-  [/\b(chro|people|hr|talent)\b/, "People"],
+  [/\b(customer success|cs leaders?|ccos?|retention)\b/, "Customer Success"],
+  [/\b(ctos?|technology|engineering|tech)\b/, "Technology"],
+  [/\b(coos?|operations)\b/, "Operations"],
+  [/\b(cpos?|product)\b/, "Product"],
+  [/\b(chros?|hr|talent)\b/, "People"],
 ];
-const SKIP = new Set("a an the who that and or with for in of to on at is are be my me i we our you your their them they fractional fractionals leader leaders lead person people someone one any some like same kind serves serve serving works work working clients client companies company find show".split(" "));
+const SKIP = new Set("a an the who whom whose that and or with for in of to on at by from is are am be been do does did has have had can could would should want wants need needs looking look find finding show me my mine i we our you your their them they there here all any some fractional fractionals leader leaders lead person people persons someone somebody one ones like same kind serves serve serving works work working clients client companies company please".split(" "));
 
 export interface FxAsk {
   view: FxView | null;
@@ -452,6 +470,10 @@ export interface FxAsk {
   said: string[];
   /** Words it didn't know, said back (never guessed). */
   unknown: string[];
+  /** What it understood, each with the words it came from. */
+  parts: FxPart[];
+  /** The words left once the understood ones and the small ones are out: the search matches them on the cards. */
+  rest: string[];
 }
 
 /** "A fractional CFO who serves fintech and takes leads" -> Finance, industry Fintech, Open to leads. `industries` from the records in hand. */
@@ -459,29 +481,38 @@ export function askFx(text: string, industries: string[], fns: string[]): FxAsk 
   let t = ` ${text.toLowerCase().replace(/[^a-z0-9&\s-]/g, " ").replace(/\s+/g, " ")} `;
   const f = fxNone();
   const said: string[] = [];
+  const parts: FxPart[] = [];
   let view: FxView | null = null;
+  let last: RegExp | null = null;
   const take = (re: RegExp) => {
     const hit = re.test(t);
-    if (hit) t = t.replace(new RegExp(re.source, "g"), " ");
+    if (hit) (t = t.replace(new RegExp(re.source, "g"), " ")), (last = re);
     return hit;
   };
-  if (take(/\b(serves? my clients|my clients|same clients|clients like mine|like mine|my kind of client|my ideal client)\b/)) (view = "same"), said.push("Serve the same clients as you");
-  if (take(/\b(i know|you know|people i know|already know|know)\b/)) (view = "know"), said.push("You know");
-  if (take(/\b(referred me|referred you|referred a company|referrals? (for|to) (me|you)|passed me|passed you|passed a lead|sent me a lead)\b/)) (view = "passed"), said.push("Referred you a company");
-  if (take(/\b(takes? leads|open to leads|taking leads|wants? leads|leads)\b/)) f.chips.push("open"), said.push("Open to leads");
-  if (take(/\b(not on merlin|invite|not a member)\b/)) f.chips.push("off"), said.push("Not on Merlin");
-  else if (take(/\b(on merlin|members?)\b/)) f.chips.push("on"), said.push("On Merlin");
-  if (take(/\b(evidence|case studies|case study|cases|proof)\b/)) f.chips.push("ev"), said.push("Shows evidence");
-  if (take(/\b(c-level|c level|chief|executive)\b/)) f.chips.push("clevel"), said.push("C-level");
-  if (take(/\b(other functions?|different functions?|beside me|next to me)\b/)) f.chips.push("diff"), said.push("Other functions");
-  else if (take(/\b(my function|same function|like me)\b/)) f.chips.push("same"), said.push("Your function");
-  if (take(/\b(us|usa|united states|american)\b/)) f.chips.push("us"), said.push("US");
-  if (take(/\b(unlocked|i opened)\b/)) f.chips.push("unlocked"), said.push("Unlocked");
+  // What was understood, with the words it came from (so its chip can take those words back out of the box).
+  const say = (label: string, kind: FxPart["kind"], key: string) => {
+    said.push(label);
+    if (last) parts.push({ label, kind, key, re: last.source });
+  };
+  if (take(/\b(serves? my clients|my clients|same clients|clients like mine|like mine|my kind of client|my ideal client)\b/)) (view = "same"), say("Serve the same clients as you", "view", "same");
+  if (take(/\b(do i know|i know|you know|people i know|already know|know)\b/)) (view = "know"), say("You know", "view", "know");
+  if (take(/\b(referred me|referred you|referred a company|referrals? (for|to) (me|you)|passed me|passed you|passed a lead|sent me a lead)\b/)) (view = "passed"), say("Referred you a company", "view", "passed");
+  if (take(/\b(takes? leads|open to leads|taking leads|wants? leads|leads)\b/)) f.chips.push("open"), say("Open to leads", "chip", "open");
+  if (take(/\b(not on merlin|invite|not a member)\b/)) f.chips.push("off"), say("Not on Merlin", "chip", "off");
+  else if (take(/\b(on merlin|members?)\b/)) f.chips.push("on"), say("On Merlin", "chip", "on");
+  if (take(/\b(evidence|case studies|case study|cases|proof)\b/)) f.chips.push("ev"), say("Shows evidence", "chip", "ev");
+  if (take(/\b(c-level|c level|c-suite|chief|executive)\b/)) f.chips.push("clevel"), say("C-level", "chip", "clevel");
+  if (take(/\b(other functions?|different functions?|beside me|next to me)\b/)) f.chips.push("diff"), say("Other functions", "chip", "diff");
+  else if (take(/\b(my function|same function|like me)\b/)) f.chips.push("same"), say("Your function", "chip", "same");
+  if (take(/\b(us|usa|united states|american)\b/)) f.chips.push("us"), say("US", "chip", "us");
+  if (take(/\b(unlocked|i opened|opened by me)\b/)) f.chips.push("unlocked"), say("Opened by you", "chip", "unlocked");
   for (const [re, fn] of FN_WORDS)
-    if (!f.fn && take(re) && (fns.includes(fn) || !fns.length)) {
+    if (!f.fn && take(re)) {
+      // Said back even when nobody in this view holds it: the empty list then says so, never a silent no-op.
       f.fn = fn;
-      said.push(fn);
+      say(fn, "fn", fn);
     }
+  void fns;
   // An industry the records hold, by its own words ("fintech", "health care"): the longest first.
   for (const ind of [...industries].sort((a, b) => b.length - a.length)) {
     const w = ind.toLowerCase().replace(/[^a-z0-9&\s-]/g, " ").trim();
@@ -489,11 +520,105 @@ export function askFx(text: string, industries: string[], fns: string[]): FxAsk 
     const re = new RegExp(`\\b${w.replace(/[-\s]+/g, "[-\\s]+")}\\b`);
     if (take(re)) {
       f.industry = ind;
-      said.push(ind);
+      say(ind, "industry", ind);
     }
   }
   const unknown = [...new Set(t.split(" ").filter((w) => w && w.length > 1 && !SKIP.has(w) && !/^\d+$/.test(w)))];
-  return { view, f, said, unknown };
+  return { view, f, said, unknown, parts, rest: t.split(" ").filter((w) => w && !SKIP.has(w)) };
+}
+
+/** One thing the search box understood: a view, a chip, a function or an industry, and the words it came from. */
+export interface FxPart {
+  label: string;
+  kind: "view" | "chip" | "fn" | "industry";
+  key: string;
+  /** The words, as a regular expression's source, matched on the lowercased text. */
+  re: string;
+}
+
+/** The box with the words of one understood part taken out ("fractional CFOs in SaaS" without "CFOs"). */
+export function fxDropPart(text: string, p: FxPart): string {
+  const lower = ` ${text.toLowerCase().replace(/[^a-z0-9&\s-]/g, " ").replace(/\s+/g, " ")} `;
+  return lower.replace(new RegExp(p.re, "g"), " ").replace(/\s+/g, " ").trim();
+}
+
+/** Everything a member can read on a card, folded for search: never a locked name (the server never sends one). */
+const fold = (x: string) => x.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+export function fxHay(r: FractionalRec): string {
+  return fold(
+    [
+      r.locked ? "" : r.name ?? "",
+      r.title ?? "",
+      leadTitle(r),
+      r.fn ?? "",
+      ...(r.fns ?? []),
+      r.level ?? "",
+      ...(r.clients?.industries ?? []),
+      ...(r.clients?.countries ?? []),
+      ...(r.common?.names ?? []),
+      ...(r.ball?.names ?? []),
+      r.city ?? "",
+      r.headline ?? "",
+    ].join(" "),
+  ).replace(/[^\p{L}\p{N}&]+/gu, " ");
+}
+
+/**
+ * The search box as you type: the words it understands set the view and filters (askFx), and every other word must
+ * start a word on the card (a name, title, function, industry, a client the member can see, where they are). "lio"
+ * finds Lionel; "zebras" finds nobody, and the list says so.
+ */
+export function fxSearch(text: string, industries: string[], fns: string[]): FxAsk & { words: string[] } {
+  const a = askFx(text, industries, fns);
+  const words = [...new Set(a.rest.map((w) => fold(w).replace(/[^\p{L}\p{N}&]+/gu, "")).filter((w) => w.length > 0))];
+  return { ...a, words };
+}
+export function fxTextOk(r: FractionalRec, words: string[]): boolean {
+  if (!words.length) return true;
+  const hay = ` ${fxHay(r)}`;
+  return words.every((w) => hay.includes(` ${w}`));
+}
+
+/** The view and filters the member picked, with what the box understood laid over them. */
+export function fxMerge(f: FxFilters, g: FxFilters): FxFilters {
+  let out: FxFilters = { ...f };
+  for (const k of g.chips) if (!out.chips.includes(k)) out = fxFlip(out, k);
+  return { ...out, fn: g.fn || out.fn, level: g.level || out.level, region: g.region || out.region, industry: g.industry || out.industry };
+}
+
+/**
+ * The list's label in plain words: "All fractionals", or the view and every filter on ("You know · Open to leads"),
+ * with the search's words. Never a count over every fractional on file.
+ */
+export function fxStateWords(view: FxView, f: FxFilters, words: string[], chipWords: Record<string, string> = {}): string {
+  const bits = [
+    view === "all" ? "" : FX_VIEWS.find((v) => v.key === view)!.label,
+    ...f.chips.map((k) => chipWords[k] ?? FX_CHIPS.find((c) => c.key === k)!.label),
+    f.fn,
+    f.level,
+    f.region,
+    f.industry,
+    ...(words.length ? [`"${words.join(" ")}"`] : []),
+  ].filter(Boolean);
+  return bits.length ? bits.join(" · ") : "All fractionals, best fit first";
+}
+
+/**
+ * The signed-in member is never a card in their own list. The server marks their record (you); a second account of
+ * theirs on Merlin under the same name (a practice email and a client email) is marked here too: the same full name,
+ * or their first name and last initial in the same function.
+ */
+export function markSelf<R extends FractionalRec>(records: readonly R[], me: { name: string; fn?: string | null } | null | undefined): R[] {
+  const full = me ? foldName(me.name) : "";
+  if (!full || full.split(" ").length < 2) return [...records];
+  const parts = full.split(" ");
+  const short = `${parts[0]} ${parts[parts.length - 1].charAt(0)}`;
+  return records.map((r) => {
+    if (r.you || !r.name || r.locked) return r;
+    const n = foldName(r.name).replace(/\.$/, "");
+    const same = n === full || (r.onMerlin && n === short && !!me?.fn && (r.fn === me.fn || (r.fns ?? []).includes(me.fn)));
+    return same ? { ...r, you: true } : r;
+  });
 }
 
 /** A fellow fractional Peers knows of (a suggestion, someone you know, a lead or a team between you), as Peers names them. */

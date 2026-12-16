@@ -16,8 +16,13 @@ import { escHtml, footerNote, mailButton, mailCallout, mailFootLink, mailH, mail
 import { favorWords, firstOf, knownWords, remindWords, type FavorIn } from "./growCore";
 import { CONNECT_MAX, connectSubject } from "./connectCore";
 
-/** Every button that starts joining says this. */
+/** Every button that starts joining says this (the site's own buttons). */
 export const JOIN_WORDS = "Find your way in";
+/** The button in a member's own invite says whose it is (owner copy, Dec 16): "Accept Dana's invite". */
+export function acceptWords(inviter: string): string {
+  const first = oneLine(String(inviter ?? "")).split(" ")[0];
+  return first ? `Accept ${first}'s invite` : "Accept the invite";
+}
 const FROM = "Merlin is where fractionals refer work to each other and collaborate, from Revenue Nomad.";
 
 function foot(lines: string[], stopUrl?: string, settingsUrl?: string, stopWords = "Don't email me again") {
@@ -47,12 +52,13 @@ export function connectEmail(o: { inviter: string; note: string; reason: string 
     .filter(Boolean);
   const reason = o.reason ? oneLine(o.reason) : "";
   const f = foot([`${first} asked Merlin to send you this. Merlin never shares your email, and never sends more than ${CONNECT_MAX} from ${first}.`], o.stopUrl, undefined, NO_INVITE_WORDS);
-  const text = [subject, "", ...paras.flatMap((p) => [p, ""]), ...(reason ? [reason, ""] : []), `${JOIN_WORDS}: ${link}`, "", ...f.text].join("\n");
+  const cta = acceptWords(o.inviter);
+  const text = [subject, "", ...paras.flatMap((p) => [p, ""]), ...(reason ? [reason, ""] : []), `${cta}: ${link}`, "", ...f.text].join("\n");
   const body = [
     mailH(escHtml(subject)),
     ...paras.map((p) => mailP(escHtml(p).replace(/\n/g, "<br>"))),
     reason ? mailCallout(escHtml(reason)) : "",
-    mailButton(link, JOIN_WORDS, "margin:8px 0 20px"),
+    mailButton(link, cta, "margin:8px 0 20px"),
   ].join("\n");
   const html = mailShell({ title: subject, preheader: (reason || paras[0] || "").slice(0, 120), body, link, art: "letter", footer: f.html });
   return { subject, text, html, fromName: `${oneLine(o.inviter).slice(0, 60)} via Merlin` };
@@ -64,13 +70,14 @@ export function inviteEmail(o: FavorIn & { link: string; stopUrl: string }) {
   const link = oneLine(o.link);
   const why = `${firstOf(o.inviter)} asked Merlin to send you this. Merlin sends one reminder at most, then stops.`;
   const f = foot([why], o.stopUrl);
-  const text = [w.head, "", w.lead, ...(w.reason ? ["", w.reason] : []), "", w.story, "", `${JOIN_WORDS}: ${link}`, "", w.foot, "", ...f.text].join("\n");
+  const cta = acceptWords(o.inviter);
+  const text = [w.head, "", w.lead, ...(w.reason ? ["", w.reason] : []), "", w.story, "", `${cta}: ${link}`, "", w.foot, "", ...f.text].join("\n");
   const body = [
     mailH(escHtml(w.head)),
     mailP(escHtml(w.lead)),
     w.reason ? mailCallout(escHtml(w.reason)) : "",
     mailP(escHtml(w.story)),
-    mailButton(link, JOIN_WORDS, "margin:8px 0 20px"),
+    mailButton(link, cta, "margin:8px 0 20px"),
     mailSmall(escHtml(w.foot), "margin:0;"),
   ].join("\n");
   const html = mailShell({ title: w.subject, preheader: w.reason ?? w.lead.slice(0, 120), body, link, art: "letter", footer: f.html });
@@ -82,8 +89,9 @@ export function remindEmail(o: { inviter: string; daysLeft: number; link: string
   const w = remindWords(o);
   const link = oneLine(o.link);
   const f = foot([`${firstOf(o.inviter)} asked Merlin to send you an invite.`], o.stopUrl);
-  const text = [w.head, "", w.lead, "", w.story, "", `${JOIN_WORDS}: ${link}`, "", w.foot, "", ...f.text].join("\n");
-  const body = [mailH(escHtml(w.head)), mailP(escHtml(w.lead)), mailP(escHtml(w.story)), mailButton(link, JOIN_WORDS, "margin:8px 0 20px"), mailSmall(escHtml(w.foot), "margin:0;")].join("\n");
+  const cta = acceptWords(o.inviter);
+  const text = [w.head, "", w.lead, "", w.story, "", `${cta}: ${link}`, "", w.foot, "", ...f.text].join("\n");
+  const body = [mailH(escHtml(w.head)), mailP(escHtml(w.lead)), mailP(escHtml(w.story)), mailButton(link, cta, "margin:8px 0 20px"), mailSmall(escHtml(w.foot), "margin:0;")].join("\n");
   const html = mailShell({ title: w.subject, preheader: w.lead.slice(0, 120), body, link, art: "letter", footer: f.html });
   return { subject: w.subject, text, html, fromName: `${oneLine(o.inviter).slice(0, 60)} via Merlin` };
 }

@@ -39,9 +39,11 @@ import { CircleSection } from "../../../Peers";
 import { TeamSpace } from "../../../PeerSheets";
 import { peersAct, takePeersWant, usePeers } from "../../../peersStore";
 import { useFractionals, sharedOf, type SeatAt } from "../../../Fractionals";
-import { InvitePanel, InviteConnect } from "../../../Invite";
+import { InviteConnect } from "../../../Invite";
+import { InviteSheetBody } from "./InviteSheet";
 import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from "../../../fractionals/FractionalsPage";
-import { FX_CHIPS, FX_VIEWS, askFx, doneWantMember, peekWantMember, commonWords, fxAny, fxChipCounts, fxFlip, fxNone, fxPickers, fxRows, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, seatsLine, type FxCtx, type FxFilters, type FxView } from "../../../fractionalsModel";
+import { FX_CHIPS, FX_VIEWS, doneWantMember, peekWantMember, commonWords, fxAny, fxChipCounts, fxDropPart, fxFlip, fxMerge, fxNone, fxRows, fxSearch, fxStateWords, fxTextOk, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, markSelf, seatsLine, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
+import { plural } from "../../../hooks";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
 import { Av, Band, Chips, CoMark, Failed, Sheet, Skel, Tabs, WorkMain, useCoFinder, useDialog } from "../parts";
@@ -74,7 +76,7 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
     if (w?.team) setSpace(w.team);
   }, []);
   // The one list every count of fractionals reads (fractionalsModel.ts directoryRecords), Messages' "See all N" too.
-  const records = useMemo(() => directoryRecords(data?.records ?? [], data ? (peers ?? null) : null), [data, peers]);
+  const records = useMemo(() => markSelf(directoryRecords(data?.records ?? [], data ? (peers ?? null) : null), { name: c.me.name, fn: c.me.function }), [data, peers, c.me.name, c.me.function]);
   const partners = useMemo(() => partnerGroups(c.infos, c.me), [c.infos, c.me]);
   const partnerN = partners.groups.reduce((n, g) => n + g.seats.length, 0);
   // Waiting for the member on Referrals: a referral to take or leave, a team-up to answer.
@@ -85,7 +87,7 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
     if (c.page === "messages" && t !== "messages") c.openPage("fractionals" as never);
   };
   const titles: Record<CommunityTab, string> = { fractionals: "Find fractionals", referrals: "Referrals", messages: "Messages" };
-  const mine = records.find((r) => r.you) ?? null;
+  const mine = (data?.records ?? []).find((r) => r.you) ?? null;
   const openTeam = (peers?.teams ?? []).find((t) => t.id === space) ?? null;
 
   return (
@@ -94,7 +96,7 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
         <Band
           art="community"
           title={tab === "messages" ? "Messages" : "Fractionals"}
-          sub={tab === "messages" ? "Intros, referrals and questions with other fractionals. Their email and phone never show here." : "Fractionals who serve your kind of client, the ones you know, and the work you pass each other. Free on every plan."}
+          sub={tab === "messages" ? "Intros, referrals and questions with other fractionals. Their email and phone never show here." : "Meet, message and refer fellow fractionals. Free on every plan."}
           extra={
             <div className="w-row" style={{ marginTop: 6, flexWrap: "wrap" }}>
               <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setInvite(true)} title={INVITE_EARN_RULE}>
@@ -115,7 +117,7 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
           on={tab}
           set={go}
           items={[
-            { k: "fractionals", label: "Find fractionals", n: data ? records.filter((r) => !r.you).length : undefined },
+            { k: "fractionals", label: "Find fractionals" },
             { k: "referrals", label: "Referrals", n: waitingN || undefined },
           ]}
         />
@@ -158,11 +160,8 @@ export function Ui3Community({ tab: tab0 }: { tab: CommunityTab }) {
         </Side>
       )}
       {invite && (
-        <Sheet title="Invite a fractional" onClose={() => setInvite(false)}>
-          <p className="w-help">A fractional you trust, to swap the clients that aren&apos;t your fit.</p>
-          <div className="w3-host">
-            <InvitePanel fn={c.me.function ?? null} code={c.me.inviteCode} />
-          </div>
+        <Sheet title="Invite a fractional" onClose={() => setInvite(false)} lg>
+          <InviteSheetBody />
         </Sheet>
       )}
       {openTeam && <TeamSpace t={openTeam} onClose={() => setSpace(null)} openCompany={c.openCompany} />}
@@ -186,6 +185,13 @@ function Side({ onClose, label, children }: { onClose: () => void; label: string
 
 /* ---------------- Fractionals ---------------- */
 
+/**
+ * One search box (owner, Dec 16: "Why doesn't this Ask button do anything?"). The old box only knew filter words: a
+ * name, or any word it didn't know, was dropped and the list never moved. Now every keystroke narrows the cards: the
+ * words it understands set the view and filters (shown as chips you can remove), and every other word must start a
+ * word on the card (name, title, function, industry, a client the member can see, where they are). Enter keeps what it
+ * understood as the page's own filters.
+ */
 function Fractionals({ records, data, failed, load, peers, openTeam }: { records: FractionalRec[]; data: ReturnType<typeof useFractionals>["data"]; failed: ReturnType<typeof useFractionals>["failed"]; load: () => Promise<void>; peers: ReturnType<typeof usePeers>["view"]; openTeam: (id: string) => void }) {
   const c = useApp();
   const find = useCoFinder();
@@ -193,13 +199,19 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
   const hasIcp = !!me.icp && !!(me.icp.industries.length || me.icp.employees.length || me.icp.revenue.length || me.icp.countries.length);
   const [view, setView] = useState<FxView>("all");
   const [f, setF] = useState<FxFilters>(fxNone());
-  const [askText, setAskText] = useState("");
-  const [asked, setAsked] = useState<{ said: string[]; unknown: string[] } | null>(null);
+  const [text, setText] = useState("");
+  const [q, setQ] = useState("");
   const [layout, setLayout] = useState<"cards" | "dir">("cards");
   const [n, setN] = useState(STEP);
   const [open, setOpen] = useState<string | null>(null);
-  // FUNC-10: a Messages thread's Profile asks for that member's card (fractionalsModel.ts openFractionalFor). This page
-  // never read it, so Profile opened the bare directory. Their card opens once the directory and Peers are in.
+  const box = useRef<HTMLInputElement>(null);
+  void openTeam;
+  // Debounced: the list follows the box within a breath of the last key, never on every half-typed letter of a long list.
+  useEffect(() => {
+    const t = setTimeout(() => setQ(text), text.length < q.length ? 0 : 90);
+    return () => clearTimeout(t);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  // FUNC-10: a Messages thread's Profile asks for that member's card (fractionalsModel.ts openFractionalFor).
   const toast = useToast();
   const [wantMember] = useState(() => peekWantMember());
   useEffect(() => {
@@ -226,59 +238,133 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
     for (const i of c.infos) for (const e of i.engs) m.set(e.id, { i, e });
     return m;
   }, [c.infos]);
-  const rows = useMemo(() => fxRows(records, view, f, ctx), [records, view, f, ctx]);
+  const vocab = useMemo(() => {
+    const ind = new Set<string>();
+    const fns = new Set<string>();
+    for (const r of records) {
+      for (const i of r.clients?.industries ?? []) ind.add(i);
+      for (const x of r.fns ?? []) fns.add(x);
+    }
+    return { ind: [...ind], fns: [...fns] };
+  }, [records]);
+  const s = useMemo(() => fxSearch(q, vocab.ind, vocab.fns), [q, vocab]);
+  const viewNow: FxView = s.view ?? view;
+  const fNow = useMemo(() => fxMerge(f, s.f), [f, s.f]);
+  const textRecs = useMemo(() => (s.words.length ? records.filter((r) => fxTextOk(r, s.words)) : records), [records, s.words]);
+  const rows = useMemo(() => fxRows(textRecs, viewNow, fNow, ctx), [textRecs, viewNow, fNow, ctx]);
   const counts = useMemo(() => fxViewCounts(records, ctx), [records, ctx]);
-  const chipN = useMemo(() => fxChipCounts(records, view, f, ctx), [records, view, f, ctx]);
-  const pick = useMemo(() => fxPickers(records, view, ctx), [records, view, ctx]);
-  useEffect(() => setN(STEP), [view, f]);
-  const ask = (text: string) => {
-    const all = new Set<string>();
-    for (const r of records) for (const i of r.clients?.industries ?? []) all.add(i);
-    const a = askFx(text, [...all], pick.fn.map(([x]) => x));
-    setF(a.f);
-    if (a.view) setView(a.view);
-    setAsked({ said: a.said, unknown: a.unknown });
+  const chipN = useMemo(() => fxChipCounts(textRecs, viewNow, fNow, ctx), [textRecs, viewNow, fNow, ctx]);
+  useEffect(() => setN(STEP), [viewNow, fNow, s.words.join(" ")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const searching = !!q.trim();
+  /** Enter: what the box understood becomes the page's own view and filters; the rest of the words stay in the box. */
+  const keep = () => {
+    const now = fxSearch(text, vocab.ind, vocab.fns);
+    if (!now.parts.length) return;
+    if (now.view) setView(now.view);
+    setF((x) => fxMerge(x, now.f));
+    const rest = now.words.join(" ");
+    setText(rest);
+    setQ(rest);
+  };
+  const clearSearch = () => (setText(""), setQ(""), box.current?.focus());
+  const clearAll = () => (clearSearch(), setF(fxNone()), setView("all"));
+  const dropPart = (p: FxPart) => {
+    const t = fxDropPart(text, p);
+    setText(t);
+    setQ(t);
+  };
+  const onChip = (k: FxChip) => {
+    const fromBox = s.parts.find((p) => p.kind === "chip" && p.key === k);
+    if (fromBox) return dropPart(fromBox);
+    setF(fxFlip(f, k));
+  };
+  const onView = (k: FxView) => {
+    const fromBox = s.parts.find((p) => p.kind === "view");
+    let t = text;
+    if (fromBox) (t = fxDropPart(text, fromBox)), setText(t), setQ(t);
+    setView(k);
   };
   const openRec = open ? records.find((r) => r.id === open) ?? null : null;
   const at = openRec ? rows.findIndex((r) => r.id === openRec.id) : -1;
   const shownRows = rows.slice(0, n);
-  /** The list is scoped (a view other than All, or a filter on): only then does it say how many it holds. */
-  const fxScoped = view !== "all" || fxAny(f);
+  /** The list is scoped (a view other than All, a filter or a search): only then does it say how many it holds. */
+  const fxScoped = viewNow !== "all" || fxAny(fNow) || s.words.length > 0;
+  const state = fxStateWords(viewNow, fNow, s.words, CHIP_WORDS);
+  // A picked function, industry, level or region shows as its own chip, so it can be taken off.
+  const picked: { k: "fn" | "industry" | "level" | "region"; v: string }[] = (["fn", "industry", "level", "region"] as const).filter((k) => !!f[k] && !s.f[k]).map((k) => ({ k, v: f[k] }));
+  // A scroll sentinel: the next cards load as the member reaches the end, with Show more kept for keyboards.
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = end.current;
+    if (!el || rows.length <= n || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setN((x) => x + STEP), { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [rows.length, n]);
 
   return (
     <>
-      <div className="w-toolbar cm3-tools">
-        {/* All is every fractional on file: never counted (owner decision 2026-12-13, lib/countRules.ts scopedCount). */}
-        <Chips items={FX_VIEWS.map((v) => ({ k: v.key, label: v.label, n: data && v.key !== "all" ? counts[v.key] : undefined }))} on={view} set={(k) => (setView(k), setAsked(null))} label="Views" cls="cm3-views" />
-        <form
-          className="cm-ask"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (askText.trim()) ask(askText);
-          }}
-        >
-          <WIc n="spark" />
-          <input value={askText} maxLength={160} aria-label="Ask Merlin to narrow this list" placeholder="Ask Merlin: a fintech CFO open to leads" onChange={(e) => setAskText(e.target.value)} />
-          <button type="submit" className="m-btn m-btn-sm m-btn-primary">
-            Ask
+      <form
+        className="cm-find"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          keep();
+        }}
+      >
+        <WIc n="search" />
+        <input
+          ref={box}
+          data-fx-search
+          type="search"
+          enterKeyHint="search"
+          value={text}
+          maxLength={160}
+          aria-label="Search fractionals by name, function, industry or client"
+          placeholder="Search fractionals by name, function, industry or client"
+          autoComplete="off"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && text && (e.stopPropagation(), clearSearch())}
+        />
+        {text && (
+          <button type="button" className="cm-find-x" aria-label="Clear search" onClick={clearSearch}>
+            <WIc n="x" />
           </button>
-        </form>
-      </div>
+        )}
+      </form>
+      {s.parts.length > 0 && (
+        <div className="cm-heard" role="group" aria-label="Understood from your search" data-fx-understood>
+          <span className="m-small">Understood</span>
+          {s.parts.map((p) => (
+            <button key={p.kind + p.key} type="button" className="m-chip sm cm-heard-chip" aria-label={`Remove ${p.label}`} onClick={() => dropPart(p)}>
+              {p.label} <WIc n="x" />
+            </button>
+          ))}
+          <span className="m-small cm-heard-tip">Enter keeps them</span>
+        </div>
+      )}
+      <Chips items={FX_VIEWS.map((v) => ({ k: v.key, label: v.label, n: data && v.key !== "all" ? counts[v.key] : undefined }))} on={viewNow} set={onView} label="Views" cls="cm3-views" />
       <div className="w-chiprow cm3-chips" role="group" aria-label="Narrow the list">
-        {FX_CHIPS.filter((x) => ((x.key !== "same" && x.key !== "diff") || ctx.myFn) && (chipN[x.key] > 0 || f.chips.includes(x.key))).map((x) => (
-          <button key={x.key} type="button" className="m-chip sm" aria-pressed={f.chips.includes(x.key)} onClick={() => (setF(fxFlip(f, x.key)), setAsked(null))}>
-            {CHIP_WORDS[x.key] ?? x.label}{fxScoped ? ` (${chipN[x.key].toLocaleString("en-US")})` : ""}
+        {FX_CHIPS.filter((x) => ((x.key !== "same" && x.key !== "diff") || ctx.myFn) && (chipN[x.key] > 0 || fNow.chips.includes(x.key))).map((x) => (
+          <button key={x.key} type="button" className="m-chip sm" data-fx-chip={x.key} aria-pressed={fNow.chips.includes(x.key)} onClick={() => onChip(x.key)}>
+            {CHIP_WORDS[x.key] ?? x.label}
+            {fxScoped ? ` (${chipN[x.key].toLocaleString("en-US")})` : ""}
           </button>
         ))}
-        {fxAny(f) && (
-          <button type="button" className="w-link" onClick={() => (setF(fxNone()), setAsked(null), setAskText(""))}>
+        {picked.map((p) => (
+          <button key={p.k} type="button" className="m-chip sm" aria-pressed="true" aria-label={`Remove ${p.v}`} onClick={() => (setF({ ...f, [p.k]: "" }))}>
+            {p.v} <WIc n="x" />
+          </button>
+        ))}
+        {(fxAny(f) || view !== "all") && (
+          <button type="button" className="w-link" onClick={clearAll}>
             Clear
           </button>
         )}
       </div>
       <div className="w-row cm3-count">
-        <span className="m-small" role="status">
-          {!data ? (failed ? "Fellow fractionals didn't load." : "Finding fractionals") : asked && fxAny(f) ? `Merlin set ${asked.said.join(", ") || "these filters"}. ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "fractional matches" : "fractionals match"}.` : fxScoped ? `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "fractional" : "fractionals"}` : "Every fractional on file"}
+        <span className="m-small" role="status" data-fx-state>
+          {!data ? (failed ? "Fellow fractionals didn't load." : "Finding fractionals") : fxScoped ? `${plural(rows.length, "fractional")} · ${state}` : state}
         </span>
         <span className="w-sp" />
         <span className="m-seg" role="group" aria-label="Layout">
@@ -297,25 +383,38 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
           <Skel rows={3} line="Loading fellow fractionals" />
         )
       ) : !rows.length ? (
-        <div className="pr3-empty">
-          <b className="w-h4">{view === "know" ? "Nobody you know is here yet" : view === "passed" ? "No fractional has referred you a company yet" : view === "same" && !hasIcp ? "Say who your clients are" : "Nobody matches"}</b>
-          <p className="w-help">
-            {view === "know" ? "Connect your network and the fellow fractionals you've met show here. Only you see it." : view === "same" && !hasIcp ? "Set your ideal client and this view fills with the fractionals who serve the same kind." : "Try fewer chips."}
-          </p>
-          {fxAny(f) && (
-            <button type="button" className="w-link" onClick={() => (setF(fxNone()), setAsked(null))}>
-              Clear the filters
+        <div className="pr3-empty" data-fx-empty>
+          <b className="w-h4">
+            {s.words.length
+              ? `No fractional matches "${s.words.join(" ")}".`
+              : searching || fxAny(fNow)
+                ? "Nobody matches these filters."
+                : viewNow === "know"
+                  ? "Nobody you know is here yet."
+                  : viewNow === "passed"
+                    ? "No fractional has referred you a company yet."
+                    : viewNow === "same" && !hasIcp
+                      ? "Say who your clients are first."
+                      : "Nobody matches."}
+          </b>
+          {searching || fxAny(fNow) ? (
+            <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={searching ? clearSearch : clearAll}>
+              {searching ? "Clear search" : "Clear filters"}
             </button>
-          )}
+          ) : viewNow === "same" && !hasIcp ? (
+            <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={c.openProfile}>
+              Set your ideal client
+            </button>
+          ) : null}
         </div>
       ) : layout === "cards" ? (
-        <div className="cm-cards">
+        <div className="cm-cards" data-fx-cards>
           {shownRows.map((r) => (
             <FrCard key={r.id} r={r} myFn={ctx.myFn} know={ctx.know.get(keyOf(r))} muted={!!r.memberId && muted.has(r.memberId)} onOpen={() => setOpen(r.id)} reload={load} find={find} />
           ))}
         </div>
       ) : (
-        <div className="m-table cm-dir" role="table" aria-label="Fellow fractionals">
+        <div className="m-table cm-dir" role="table" aria-label="Fellow fractionals" data-fx-dir>
           <div className="m-thead" role="row">
             <span role="columnheader">Name</span>
             <span role="columnheader">Function</span>
@@ -337,8 +436,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
                     <div className="m-name">
                       <span>{nameOf(r)}</span>
                     </div>
-                    {/* Not on Merlin: the row's own button is Connect (RowAction), or nothing where nobody can connect with them. */}
-                    {r.onMerlin && <small>{r.memberId && muted.has(r.memberId) ? "Muted" : r.connected ? "Connected" : ctx.know.get(keyOf(r))?.from ?? "On Merlin"}</small>}
+                    <small>{r.onMerlin ? (r.memberId && muted.has(r.memberId) ? "Muted" : r.connected ? "Connected" : ctx.know.get(keyOf(r))?.from ?? "On Merlin") : leadTitle(r)}</small>
                   </div>
                 </div>
                 <span className="m-ph-hide" role="cell">
@@ -359,16 +457,17 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
                   {lw === "Open" ? <span className="cm-open">Open to leads</span> : <span className="m-small">{lw || "Not said"}</span>}
                 </span>
                 <div className="m-rowact w-racts m-ph-z" onClick={(e) => e.stopPropagation()}>
-                  {r.memberId ? <ConnectButton member={{ id: r.memberId, first: firstOf(r) }} conversationId={r.conversationId} label="Message" className="m-btn m-btn-sm m-btn-secondary" shared={sharedOf(r)} /> : <RowAction r={r} reload={load} wide />}
+                  <CardAction r={r} reload={load} onOpen={() => setOpen(r.id)} small />
                 </div>
               </div>
             );
           })}
         </div>
       )}
+      <div ref={end} aria-hidden />
       {rows.length > n && (
         <button type="button" className="m-btn m-btn-sm m-btn-secondary cm3-more" onClick={() => setN((x) => x + STEP)}>
-          Show {fxScoped ? Math.min(STEP, rows.length - n) : STEP} more
+          Show {Math.min(STEP, rows.length - n)} more
         </button>
       )}
       {openRec && (
@@ -398,86 +497,93 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
   );
 }
 
-/** One fractional as a card: who they are, what they bring, how you would work together. Only facts on file. */
 /** "6 seats on file · 1 now": one card a person, with every seat of theirs counted on it. */
 export const seatsOnFile = (r: Pick<FractionalRec, "seats">) => seatsLine(r);
 
+/**
+ * A card's one main button, the same size on every card: Message (on Merlin), Connect or See who (not on Merlin),
+ * else See card. Never a card with no button.
+ */
+function CardAction({ r, reload, onOpen, small }: { r: FractionalRec; reload: () => Promise<void>; onOpen: () => void; small?: boolean }) {
+  const cls = `m-btn ${small ? "m-btn-sm " : ""}m-btn-secondary`;
+  if (r.memberId) return <ConnectButton member={{ id: r.memberId, first: firstOf(r) }} conversationId={r.conversationId} label="Message" className={`m-btn ${small ? "m-btn-sm " : ""}m-btn-primary`} shared={sharedOf(r)} />;
+  if ((r.locked && !r.onMerlin) || (r.invite && r.name)) return <RowAction r={r} reload={reload} wide />;
+  return (
+    <button type="button" className={cls} onClick={onOpen}>
+      See card
+    </button>
+  );
+}
+
+/**
+ * One fractional as a card, the same five parts on every card in the same order (owner, Dec 16: rows line up, buttons
+ * line up): who they are, up to three tags, how they work beside you, two facts, then one button and the "..." menu.
+ * A part with nothing to say keeps its place, so a row of cards lines up (subgrid).
+ */
 function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalRec; myFn: string | null; know?: { from: string; why: string }; muted: boolean; onOpen: () => void; reload: () => Promise<void>; find: ReturnType<typeof useCoFinder> }) {
   const lw = leadsWord(r);
   const [refer, setRefer] = useState(false);
   const expertise = [...new Set([...(r.fns ?? []), ...(r.clients?.industries ?? [])])].slice(0, 3);
   const complement = !r.fn || !myFn ? null : r.fn !== myFn ? `Works beside your ${myFn} work: ${r.fn}` : `Same function: someone to pass the clients you can't take`;
   const cw = r.common;
+  const status = r.onMerlin ? (muted ? "Muted" : r.connected ? "Connected" : lw === "Open" ? "Open to leads" : lw === "Not now" ? "Not taking leads now" : "On Merlin") : null;
+  // The second fact: what you share, else how you know them, else the evidence they show, else nothing in common yet.
+  const second: { k: string; v: ReactNode } =
+    cw && (cw.names.length > 0 || cw.locked > 0)
+      ? {
+          k: cw.why === "seat" ? "Shared clients" : cw.why === "pipeline" ? "In your pipeline" : "In your Crystal Ball",
+          v: (
+            <>
+              {cw.names[0] && <CoMark i={find(null, cw.names[0])} name={cw.names[0]} s={20} />}
+              <b>{cw.names[0] ?? `${cw.locked} locked`}</b>
+              {cw.names.length + cw.locked > 1 && <span className="m-chip sm">+{cw.names.length + cw.locked - 1}</span>}
+            </>
+          ),
+        }
+      : know
+        ? { k: "How you know them", v: know.from }
+        : r.cases?.length
+          ? { k: "Evidence", v: r.cases.length === 1 ? "1 case study shown" : `${r.cases.length} case studies shown` }
+          : { k: "In common", v: <span className="m-small">None yet</span> };
+  const menu = [
+    { icon: "user" as const, label: "Open their card", onClick: onOpen },
+    ...(r.memberId ? [{ icon: "team" as const, label: "Refer it to a fractional", sub: r.leads === "off" ? `${firstOf(r)} is not taking leads right now` : "Free for them", disabled: r.leads === "off", onClick: () => setRefer(true) }] : []),
+  ];
   return (
-    <section className="cm-card" onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen()} aria-label={`${nameOf(r)}, ${leadTitle(r)}`}>
+    <section className="cm-card" data-fx-card={r.id} onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen()} aria-label={`${nameOf(r)}, ${leadTitle(r)}`}>
       <div className="cm-card-h">
         <Av name={r.locked ? "?" : nameOf(r)} s={56} id={r.id} pic={r.pic} hid={r.locked} />
         <div style={{ minWidth: 0 }}>
           <b>{nameOf(r)}</b>
-          <small>{r.title ?? leadTitle(r)}</small>
-          {/* Not on Merlin: the card's own button is Connect (RowAction, below), or nothing where nobody can connect with them. */}
-          {r.onMerlin && (
-            <span className={`cm3-avail${lw === "Open" ? " on" : ""}`}>{muted ? "Muted" : r.connected ? "Connected" : lw === "Open" ? "Open to leads" : lw === "Not now" ? "Not taking leads now" : "On Merlin"}</span>
-          )}
+          <small>{leadTitle(r)}</small>
+          {status ? <span className={`cm3-avail${lw === "Open" && !muted ? " on" : ""}`}>{status}</span> : <span className="cm3-avail" aria-hidden />}
         </div>
       </div>
-      {expertise.length > 0 && (
-        <div className="w3-tags">
-          {expertise.map((t) => (
-            <span key={t} className="m-chip soft">
-              {t}
-            </span>
-          ))}
-        </div>
-      )}
-      {complement && (
-        <p className="cm-comp">
-          <WIc n="people" /> {complement}
-        </p>
-      )}
-      {r.headline && <p className="cm3-line">{r.headline}</p>}
+      <div className="w3-tags cm-card-tags">
+        {expertise.map((t) => (
+          <span key={t} className="m-chip soft">
+            {t}
+          </span>
+        ))}
+      </div>
+      <p className="cm-comp">{complement ? <><WIc n="people" /> {complement}</> : null}</p>
       <dl className="cm-facts">
-        {cw && (cw.names.length > 0 || cw.locked > 0) && (
-          <div>
-            <dt>{cw.why === "seat" ? "Shared clients" : cw.why === "pipeline" ? "In your pipeline" : "In your Crystal Ball"}</dt>
-            <dd className="cm-common">
-              {cw.names[0] && <CoMark i={find(null, cw.names[0])} name={cw.names[0]} s={20} />}
-              <b>{cw.names[0] ?? `${cw.locked} locked`}</b>
-              {cw.names.length + cw.locked > 1 && <span className="m-chip sm">+{cw.names.length + cw.locked - 1}</span>}
-            </dd>
-          </div>
-        )}
-        {seatsOnFile(r) && (
-          <div>
-            <dt>Seats held</dt>
-            <dd>{seatsOnFile(r)}</dd>
-          </div>
-        )}
-        {know && (
-          <div>
-            <dt>How you know them</dt>
-            <dd>{know.from}</dd>
-          </div>
-        )}
-        {r.cases?.length ? (
-          <div>
-            <dt>Evidence</dt>
-            <dd>{r.cases.length === 1 ? "1 case study shown" : `${r.cases.length} case studies shown`}</dd>
-          </div>
-        ) : null}
+        <div>
+          <dt>Seats held</dt>
+          <dd>{seatsOnFile(r) ?? <span className="m-small">Not on file</span>}</dd>
+        </div>
+        <div>
+          <dt>{second.k}</dt>
+          <dd className="cm-common">{second.v}</dd>
+        </div>
       </dl>
       <div className="cm-card-f" onClick={(e) => e.stopPropagation()}>
-        <div className="m-rowact">
-          {r.memberId ? (
-            <>
-              <ConnectButton member={{ id: r.memberId, first: firstOf(r) }} conversationId={r.conversationId} label="Message" className="m-btn m-btn-sm m-btn-primary" shared={sharedOf(r)} />
-              {/* One main button: Refer it to a fractional is in the three-dot menu. */}
-              <PassButtonFor r={r} open={refer} onClose={() => setRefer(false)} />
-              <RowMenu label={`More for ${nameOf(r)}`} items={[{ icon: "team", label: "Refer it to a fractional", sub: r.leads === "off" ? `${firstOf(r)} is not taking leads right now` : "Free for them", disabled: r.leads === "off", onClick: () => setRefer(true) }]} />
-            </>
-          ) : (
-            <RowAction r={r} reload={reload} wide />
-          )}
+        <div className="cm-act">
+          <div className="cm-act-main">
+            <CardAction r={r} reload={reload} onOpen={onOpen} />
+          </div>
+          {r.memberId && <PassButtonFor r={r} open={refer} onClose={() => setRefer(false)} />}
+          <RowMenu label={`More for ${nameOf(r)}`} items={menu} />
         </div>
       </div>
     </section>
