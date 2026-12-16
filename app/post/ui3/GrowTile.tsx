@@ -1,17 +1,22 @@
 "use client";
 
 /**
- * Home's map tile (lib/grow.ts growTile): "Your map: X fractionals you know, Y warm paths, +N this week", and the
- * warm paths by layer ("12 through someone you know, 5 through a fractional on Merlin": lib/growCore.ts layerLine),
- * with See your map (My Network, where the map comes first) and Invite more fractionals. Real counts only:
- * they go down when a fractional leaves.
+ * Home's "Your map" card (lib/grow.ts growTile, lib/growCore.ts mapCardWords; owner, Dec 16, 2026: show the payoff and
+ * the next move, not stats). A short card: the color tab, one headline that states a fact with the member's own numbers
+ * ("You know 340 fractionals. 28 are on Merlin.", or "You know someone at 4 of your targets." with their logos), at most
+ * one line, the faces of the strongest fractionals they know who aren't on Merlin, "Build your network" (the invite sheet with
+ * those five ticked) and "See your map", then "Find more": each source that finds more, connected or one tap away.
+ * How Merlin finds them sits behind "How this works". Real counts only; never a whole-dataset total.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { loadGrowTile, openInviteKnown } from "../growStore";
 import { useApp } from "../shell/pages";
 import { Failed, Loading } from "../states";
+import { HowThis } from "../HowThis";
+import { CoLogo, Av } from "./parts";
+import { CompanyLogo } from "../../ui/shared";
+import { FindMore } from "./FindMore";
 import "./grow.css";
-import { Num } from "../../ui/Num";
 
 type Tile = Exclude<Awaited<ReturnType<typeof loadGrowTile>>, { error: string }>;
 
@@ -47,44 +52,62 @@ export function GrowTile({ preload }: { preload?: Tile }) {
         <Loading line="Loading your map" shape="tile" retry={retry} />
       </div>
     );
-  const k = t.counts;
+  const k = t.card;
+  const faces = k.faces;
   return (
-    <section className="m-panel gt" aria-label={t.words.line} data-grow-tile>
-      <h2 className="gt-h">{t.words.head}</h2>
-      {t.words.why && <p className="gt-why">{t.words.why}</p>}
-      {/* The counts are a list of numbers with their units, marked as the map marks its own (GrowMap's gm-stats): not lines of the card. */}
-      <div className="gt-row" role="list" data-tile-counts>
-        <div role="listitem">
-          <b>
-            <Num n={k.fractionals} />
-          </b>
-          <span>{t.words.fr}</span>
-        </div>
-        <div role="listitem">
-          <b>
-            <Num n={k.paths} />
-          </b>
-          <span>{t.words.paths}</span>
-        </div>
-        {t.words.week && (
-          <span className="gt-up" role="listitem">
-            {t.words.week}
-          </span>
-        )}
-      </div>
-      {t.words.layers && (
-        <p className="gt-layers" data-tile-layers>
-          {t.words.layers}
-        </p>
+    <section className="m-panel m-tabbed gt" aria-labelledby="gt-h" data-grow-tile data-paths={t.counts.paths}>
+      <p className="m-eyebrow tab" id="gt-tab">
+        {k.tab}
+      </p>
+      <h2 className="m-h3 gt-head" id="gt-h" data-map-head>
+        {k.head}
+      </h2>
+      {k.targets.length > 0 && (
+        <ul className="gt-cos" aria-label="Your targets with a warm path">
+          {k.targets.map((co) => {
+            const i = c.byId.get(co.id);
+            return (
+              <li key={co.id}>
+                <button type="button" className="gt-co" onClick={() => c.openCompany(co.id)} aria-label={`Open ${co.name}`} data-map-target>
+                  {i ? (
+                    <CoLogo i={i} s={28} name={co.name} />
+                  ) : (
+                    <span className="m-logo" style={{ "--s": "28px" } as CSSProperties} aria-hidden="true">
+                      <CompanyLogo name={co.name} domain={null} seed={co.id} />
+                    </span>
+                  )}
+                  <span>{co.name}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {k.line && <p className="gt-line">{k.line}</p>}
+      {faces.length > 0 && (
+        <ul className="gt-faces" aria-label="Fractionals you know who aren't on Merlin yet" data-map-faces={faces.length}>
+          {faces.map((f) => (
+            <li key={f.id} title={`${f.name}: ${f.why}`}>
+              <Av name={f.name} s={44} />
+              <span className="gt-face-n">{f.name.split(" ")[0]}</span>
+            </li>
+          ))}
+        </ul>
       )}
       <div className="gt-acts">
-        <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("warm")} data-see-map>
+        {k.invite && (
+          <button type="button" className="m-btn m-btn-primary" onClick={() => openInviteKnown(faces.map((f) => f.id))} data-invite-more>
+            {k.invite}
+          </button>
+        )}
+        <button type="button" className={`m-btn ${k.invite ? "m-btn-secondary" : "m-btn-primary"}`} onClick={() => c.openPage("warm")} data-see-map>
           See your map
         </button>
-        <button type="button" className="m-btn m-btn-secondary" onClick={openInviteKnown} data-invite-more>
-          Invite more fractionals
-        </button>
       </div>
+      <FindMore find={k.find} />
+      <HowThis>
+        Merlin looks through your own sources for fractionals: a title like Fractional or Interim, an advisory firm, a fractional firm&apos;s email, or a seat on Merlin&apos;s record. Only you see who. Nothing is sent until you tap Invite. When they join, the companies they held seats at become your warm paths.
+      </HowThis>
     </section>
   );
 }

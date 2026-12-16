@@ -435,7 +435,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
       {
         title: "Save my network",
         description:
-          "Save who the member already knows at companies, from what you found in their own Gmail (or another inbox you can read for them), so Merlin can show them where they have a way in. Only when the member asks you to. Send conclusions only, never email text: for each company the website domain (best) or its exact name, and for a person their name and title, about how many emails went back and forth, the last (and first) contact date, whether replies go both ways, and the relationship. NEVER send subjects, bodies, snippets, quotes or any other field: an entry with anything else is refused and nothing is saved. Skip newsletters, notifications, automated senders and personal addresses (gmail.com and the like). Up to 200 entries a call, 5 calls a day. It is private to the member: other members and admins never see it, it earns and costs no credits, and the member can delete it on Merlin. A company they know someone at is named for them free. Returns counts (matched, not_on_merlin, skipped) and the top warm matches to tell the member.",
+          "Save who the member already knows at companies, from what you found in their own Gmail (or another inbox you can read for them), so Merlin can show them where they have a way in. Only when the member asks you to. Send conclusions only, never email text: for each company the website domain (best) or its exact name, and for a person their name and title, about how many emails went back and forth, the last (and first) contact date, whether replies go both ways, and the relationship. NEVER send subjects, bodies, snippets, quotes or any other field: an entry with anything else is refused and nothing is saved. Skip newsletters, notifications, automated senders and personal addresses (gmail.com and the like). Up to 200 entries a call, 5 calls a day. It is private to the member: other members and admins never see it, it earns and costs no credits, and the member can delete it on Merlin. A company they know someone at is named for them free. Fractionals the member knows (relationship \"fractional\") are kept so Merlin can suggest inviting them; the member picks who, and nothing is sent until they tap. Returns counts (matched, not_on_merlin, skipped, fractionals_saved) and the top warm matches to tell the member.",
         inputSchema: {
           entries: z
             .array(
@@ -447,7 +447,10 @@ export function makeServer(ctx: T.Ctx): McpServer {
                 last_contact: z.string().optional().describe("YYYY-MM-DD (or YYYY-MM) of the last email."),
                 first_contact: z.string().optional().describe("YYYY-MM-DD (or YYYY-MM) of the first email."),
                 both_ways: z.boolean().optional().describe("true when both sides wrote, not only one."),
-                relationship: z.enum(["client", "former client", "referral partner", "prospect", "peer", "other"]).optional(),
+                relationship: z
+                  .enum(["client", "former client", "referral partner", "prospect", "peer", "fractional", "other"])
+                  .optional()
+                  .describe('"fractional" for someone who works as a fractional, interim or part-time leader. For them, company may be their email address or their own firm, even one not on Merlin.'),
               }),
             )
             .describe("Up to 200 entries, warmest first. Only the fields listed: anything else refuses the call."),

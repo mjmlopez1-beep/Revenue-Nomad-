@@ -137,6 +137,23 @@ export interface GoogleLink {
   firstMs?: number;
 }
 
+/**
+ * Someone the member's own Claude or ChatGPT saved as a fractional (save_my_network, relationship "fractional"), kept
+ * even when their firm isn't on Merlin, for Invite the fractionals you know alone (lib/growMine.ts). At most
+ * CLAUDE_FRACTIONALS_MAX, the newest kept. The member's own; never in the exchange.
+ */
+export interface ClaudeFractional {
+  name: string;
+  title?: string;
+  /** Their address, when the entry's company was one. */
+  email?: string;
+  /** Their firm's name or website, as the entry gave it. */
+  company?: string;
+  emails?: number;
+  last?: string;
+}
+export const CLAUDE_FRACTIONALS_MAX = 500;
+
 export interface MemberNetwork {
   google?: GoogleLink;
   gmail?: GoogleLink;
@@ -144,7 +161,7 @@ export interface MemberNetwork {
   con?: SourceData;
   gm?: SourceData;
   /** What the member saved through their own Claude (save_my_network). */
-  claude?: SourceData & { saves: string[]; named: { id: string; at: string }[] };
+  claude?: SourceData & { saves: string[]; named: { id: string; at: string }[]; fractionals?: ClaudeFractional[] };
   /** When the member saw the result of their first read (the connect moment shows once). ISO. */
   found?: string;
   /** Internal company ids the member said were "Not a seat": those seat guesses stay dismissed. */

@@ -382,7 +382,7 @@ export function gmailSource(msgs: GmailMeta[], self: Set<string>, dir: Directory
 
 /* ---------- what a member's Claude saves ---------- */
 
-export const RELATIONSHIPS = ["client", "former client", "referral partner", "prospect", "peer", "other"] as const;
+export const RELATIONSHIPS = ["client", "former client", "referral partner", "prospect", "peer", "fractional", "other"] as const;
 /** The only fields an entry may have. Anything else (a subject, a body, a snippet) refuses the call. */
 export const CLAUDE_FIELDS = ["company", "person_name", "person_title", "emails", "last_contact", "first_contact", "both_ways", "relationship"] as const;
 
