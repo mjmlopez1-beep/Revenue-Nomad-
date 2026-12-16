@@ -2225,6 +2225,8 @@ function pageWordsName(name: string): boolean {
  *    is a software company. Filters, search, lookalikes and fit all read it, since they read the graph.
  *  - the website, when it disagrees with the company's own LinkedIn page (lib/siteCheck.ts verifiedSite): the verified
  *    domain, so its logo is read from its own site again. The old one is kept as history (websiteWas).
+ * It reads only the values and the seed, never the website reader's state (s.about): the graph is kept per state part
+ * (test-viewparts), and Warm paths and a way in must not read it (test-fresh).
  * The seed's own object is never changed: a copy, kept while what it is read from is the same.
  */
 const correctedKept = new Map<string, { sig: string; fields: Record<string, string> }>();
@@ -2235,10 +2237,9 @@ function correctedFields(c: SeedCompany, s: State): Record<string, string> {
   const about = aboutV ? (aboutV.status === "live" ? aboutV.value : "") : (f.about ?? "");
   const sellsV = val("sellsTo");
   const sellsTo = sellsV ? (sellsV.status === "live" ? sellsV.value : "") : (f.sellsTo ?? "");
-  const st = s.about?.companies[c.id];
   const indFree = !val("industry");
   const webFree = !val("website");
-  const sig = [about, sellsTo, st?.host ?? "", st?.s ?? "", indFree, webFree].join("\u0000");
+  const sig = [about, sellsTo, indFree, webFree].join("\u0000");
   const hit = correctedKept.get(c.id);
   if (hit && hit.sig === sig && correctedSame.get(hit.fields) === f) return hit.fields;
   let out: Record<string, string> = f;
@@ -2248,7 +2249,7 @@ function correctedFields(c: SeedCompany, s: State): Record<string, string> {
     if (next) Object.assign(copy(), { industry: next, industryWas: f.industry });
   }
   if (webFree && f.website) {
-    const v = verifiedSite({ website: f.website, linkedin: f.linkedin, linkedinWebsite: f.linkedinWebsite, reached: st ? { host: st.host ?? null, failed: st.s === "failed" } : null });
+    const v = verifiedSite({ website: f.website, linkedin: f.linkedin, linkedinWebsite: f.linkedinWebsite });
     if (v) Object.assign(copy(), { website: v.domain, websiteWas: f.website, websiteFrom: v.from });
   }
   if (correctedKept.size > 100_000) correctedKept.clear();
