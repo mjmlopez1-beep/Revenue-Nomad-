@@ -39,6 +39,8 @@ html .ui3 .opp-ev > section.opp-next .m-eyebrow.tab { background: #d7f36b; color
 html .ui3 .opp-ev > section.opp-next .m-h3 { color: #fbf9f4 !important; }
 html .ui3 .opp-ev > section.opp-next .m-sub { color: #c9d3cd !important; }
 @media (max-width: 760px) {
+  /* A tap target on a phone is 44px tall, the small strip included. */
+  a.opp-strip.sm { min-height: 44px; margin-top: 0; }
   .opp-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .opp-rows li div { grid-template-columns: minmax(0, 1fr); }
   .opp-rows small { grid-row: auto; }
