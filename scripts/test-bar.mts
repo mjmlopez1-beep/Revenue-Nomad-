@@ -234,7 +234,10 @@ const PROBE = `(${String.raw`(cfg) => {
       // Off screen (a sheet's hidden rows, a carousel's next card): checked when it is on screen.
       if (r.bottom < 0 || r.top > innerHeight * 3 || r.right < 0 || r.left > innerWidth) continue;
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      if (cy < 22 || cy > innerHeight - 22) { e.scrollIntoView({ block: "center", behavior: "instant" }); }
+      // Near the top or bottom edge it is probed at the centre of the screen: the phone's fixed top bar and bottom menu lie
+      // over the edges, and a control that scrolls clear of them is not a small target (a row's menu 75px from the bottom
+      // read as covered by the bottom menu).
+      if (cy < 96 || cy > innerHeight - 96) { e.scrollIntoView({ block: "center", behavior: "instant" }); }
       const b = e.getBoundingClientRect();
       const x = b.left + b.width / 2, y = b.top + b.height / 2;
       const pts = [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]];
