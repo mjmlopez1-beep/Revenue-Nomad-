@@ -21,6 +21,7 @@ import "./verify.css";
 import { NetworkMetrics } from "./network/Network"; // [google network]
 import { AutoJobs } from "./AdminJobs";
 import { Freshness, Health, ServerErrors, Storage, Usage } from "./AdminHealth";
+import { DataAccuracy } from "./AdminAccuracy";
 import { TestMembers } from "./AdminTestMembers";
 import { CloseAccounts } from "./AdminCloseAccount";
 import { MembersListCard } from "./AdminMembers";
@@ -1006,6 +1007,8 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
       {/* Usage and data freshness (lib/funnel.ts): counts and dates only. */}
       {a.usageFunnel && <Usage f={a.usageFunnel} />}
       {a.freshness && <Freshness x={a.freshness} />}
+      {/* Data accuracy (GET /api/admin/accuracy): counts only. */}
+      <DataAccuracy />
       {/* Then the background jobs: what runs on its own, how often, and Run now. */}
       <div className="tp-pm-grid tp-pm-jobs-top">
         <AutoJobs refresh={refresh} />

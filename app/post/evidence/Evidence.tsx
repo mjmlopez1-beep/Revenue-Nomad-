@@ -19,6 +19,7 @@
 import { ExportProof } from "../network/ExportPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CompanyLogo, IconPlus, IconSearch, useToast } from "../../ui/shared";
+import { CoLink } from "../CoLink";
 import { ShellHeader } from "../shell/Header";
 import { useApp } from "../shell/pages";
 import { proposalWithCases } from "../WriteProposal";
@@ -359,9 +360,14 @@ function Bank() {
               return (
                 <div key={r.key} className="ev-row" role="row" data-company={r.key}>
                   <div className="ev-co" role="cell">
-                    <CompanyLogo name={companyName(r)} domain={null} seed={r.logoId ?? undefined} hidden={!r.name} size="lg" />
+                    {/* The logo and the name open the company's page (owner, Dec 16, 2026), for a company on Merlin the member can name. */}
+                    <CoLink id={r.name ? r.logoId : null} label={`Open ${companyName(r)}`} className="ev-co-logo">
+                      <CompanyLogo name={companyName(r)} domain={null} seed={r.logoId ?? undefined} hidden={!r.name} size="lg" />
+                    </CoLink>
                     <span className="ev-co-t">
-                      <strong className="ev-co-name">{companyName(r)}</strong>
+                      <strong className="ev-co-name">
+                        <CoLink id={r.name ? r.logoId : null}>{companyName(r)}</CoLink>
+                      </strong>
                       {r.facts && <span className="ev-co-sub">{r.facts}</span>}
                       <span className="ev-co-sub">{r.cases.length ? plural(r.cases.length, "case study", "case studies") : r.seat ? `Your seat: ${r.seat.role}` : "No case study yet"}</span>
                     </span>

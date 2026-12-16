@@ -689,6 +689,10 @@ run company-page npx tsx scripts/test-company-page.mts
 run lookalikes npx tsx scripts/test-lookalikes.mts
 # The owner's data accuracy report (app/api/admin/accuracy, lib/table.ts accuracyReport): admins only, counts only (no name, website or About), each count on a made-up seed, and 40 random company ids, ids only. In process.
 run accuracy npx tsx scripts/test-accuracy.mts
+# The company page's facts put right where they show (owner, Dec 16, 2026): Key facts and the header open the fix sheet with a pencil, an admin's fix is
+# everyone's at once, logos and names open the company (Evidence Bank and others), the widened industry map, the verified website, the lettered tile,
+# and the accuracy report's new counts. In process.
+run company-facts npx tsx scripts/test-company-facts.mts
 run sources npx tsx scripts/test-sources.mts
 run workbench npx tsx scripts/test-workbench.mts
 # The owner's first-time audit, the app pages (scripts/test-audit-pages.mts): a recruiter posting is never a hiring signal and Companies sorts by fit first; My Network and Companies at a 1,040px laptop; My Network's empty list with no filter on; Warm Paths' one label a path and its loading picker; Rate benchmarks' heading and no Pro badge in the trial; Add from a list and Send for signature once; Workflows' names wrap; Fractionals' two tabs and How credits work. In process.

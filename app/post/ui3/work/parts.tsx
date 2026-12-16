@@ -246,10 +246,18 @@ export function useCoFinder() {
       const i = c.byId.get(id);
       if (i) return i;
     }
-    const nm = name?.trim().toLowerCase();
-    return nm ? c.infos.find((i) => !i.c.hidden && i.c.name.toLowerCase() === nm) ?? null : null;
+    // A client typed by name finds its company however it was written ("Buildinglink", "BuildingLink, Inc."), never a
+    // locked one (a locked company is described, never named).
+    const nm = coKey(name);
+    return nm ? c.infos.find((i) => !i.c.hidden && coKey(i.c.name) === nm) ?? null : null;
   };
 }
+/** A company name as one key: lowercase letters and digits, without a trailing Inc, LLC, Ltd, Co or Corp. */
+export const coKey = (name: string | null | undefined): string =>
+  String(name ?? "")
+    .toLowerCase()
+    .replace(/[,.]?\s+(inc|llc|ltd|limited|co|corp|corporation|company|gmbh|plc)\.?$/, "")
+    .replace(/[^a-z0-9]+/g, "");
 
 /** An empty state: the app's one (states.tsx Empty), a heading, a line and one action. `art` is kept for the callers. */
 export function Empty({ art: _art, title, children, act }: { art?: WorkArt; title: string; children?: ReactNode; act?: ReactNode }) {

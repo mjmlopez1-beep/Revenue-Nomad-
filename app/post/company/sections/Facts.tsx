@@ -66,8 +66,10 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
   const fromSite = !!v && t.entity === "company" && v.from === "website";
   const canEdit = (!!v?.mine || (!!v && ownFn) || fromSite) && !fixed;
   // Fix it: a company fact the member can see and didn't add. While another member's fix waits, they pick between the two instead.
-  const canPick = !!v?.fix && !fixMine && canCheck;
-  const canFix = (canCheck && fixable(t.entity, t.field) && !canEdit && !v?.fix) || fixMine;
+  // An admin fixes any company fact they see, and it changes for everyone at once (perform "fix"): their own included.
+  const adminFix = !!v && ui.me.admin && fixable(t.entity, t.field) && !fixed;
+  const canPick = !!v?.fix && !fixMine && canCheck && !adminFix;
+  const canFix = adminFix || (canCheck && fixable(t.entity, t.field) && !canEdit && !v?.fix) || fixMine;
   const source = !v
     ? ""
     : v.from === "pattern"
@@ -100,7 +102,7 @@ export function factInfo(t: FactRef, cell: Cell, ui: Ui, own: boolean, listed: b
       : `It hides for you now and for everyone after a second report.${back}`;
   // A person's email or phone the member sees is never confirmed (owner rule, Dec 16, 2026): reported, never confirmed.
   const canConfirm = canCheck && !(t.entity === "contact" && (t.field === "email" || t.field === "phone"));
-  return { canCheck, canConfirm, canEdit, canFix, canPick, fixMine, reportBlocked, admin, source, confirmHelp, reportHelp, tappable: !!v && (canCheck || canEdit || admin || fixMine || !!v.fix) };
+  return { canCheck, canConfirm, canEdit: canEdit && !adminFix, canFix, canPick, fixMine, adminFix, reportBlocked, admin, source, confirmHelp, reportHelp, tappable: !!v && (canCheck || canEdit || admin || adminFix || fixMine || !!v.fix) };
 }
 export type FactInfo = ReturnType<typeof factInfo>;
 export type Step = null | "report" | "blocked" | "remove";
@@ -347,6 +349,9 @@ export function FactSheet({
   const [err, setErr] = useState<string | null>(null);
   const def = fieldDef(t.entity, t.field);
   const [draft, setDraft] = useState(cell.s === "value" && cell.fix?.mine ? cell.v : "");
+  // Edit in the sheet itself, where it opened away from the full record (the company view's Key facts and header): a
+  // member's own fact, or how the company sells as its website says it, saved as their own (perform "fill").
+  const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const qid = useId();
   useEscape(true, () => (step && step !== start ? (setStep(null), setErr(null)) : onClose()), ref);
@@ -371,7 +376,8 @@ export function FactSheet({
     if (!def) return;
     const { error, value } = cleanValue(def, raw);
     if (error) return setErr(error);
-    if (!f.fixMine && value === cell.v) return setErr("That's what it says now. If it's right, tap This is right.");
+    if (!f.fixMine && value === cell.v) return setErr(editing ? "That's what it says now." : "That's what it says now. If it's right, tap This is right.");
+    if (editing) return void run({ type: "fill", entity: t.entity, id: t.id, field: t.field, value: value! }, true);
     void run({ type: "fix", entity: t.entity, id: t.id, field: t.field, value: value! }, true);
   };
   const remove = step === "remove";
@@ -412,10 +418,11 @@ export function FactSheet({
         {step === "fix" && def && (
           <div className="tp-fs-fix" role="group" aria-labelledby={qid}>
             <p className="tp-fs-pick-q" id={qid}>
-              {f.fixMine ? "Change your fix" : `What's the right ${factWord(label)}?`}
+              {f.fixMine && !editing && !f.adminFix ? "Change your fix" : `What's the right ${factWord(label)}?`}
             </p>
             <p className="tp-fs-src">
-              {f.fixMine && was ? `Everyone else sees ${shown(was)}.` : `It says ${shown(cell.v)} now.`} You see your fix right away. Everyone else sees it once 1 more member agrees.
+              {f.fixMine && was ? `Everyone else sees ${shown(was)}.` : `It says ${shown(cell.v)} now.`}{" "}
+              {editing ? "" : f.adminFix ? "Your fix shows for everyone right away." : "You see your fix right away. Everyone else sees it once 1 more member agrees."}
             </p>
             <FieldInput f={def} value={draft} onChange={(v) => (setDraft(v), setErr(null))} onSave={(v) => (setDraft(v), fix(v))} autoFocus big aria={{ "aria-labelledby": qid }} />
             {err && (
@@ -429,7 +436,7 @@ export function FactSheet({
               </button>
               {!oneTap && (
                 <button type="button" className="btn btn-lg btn-volt" disabled={busy || !draft.trim()} aria-busy={busy} onClick={() => fix(draft)}>
-                  {busy ? "Saving" : "Save fix"}
+                  {busy ? "Saving" : editing ? "Save" : "Save fix"}
                 </button>
               )}
             </div>
@@ -447,8 +454,9 @@ export function FactSheet({
                 type="button"
                 className="tp-fs-row"
                 onClick={() => {
+                  if (!anchor) return (setErr(null), setDraft(cell.v), setEditing(true), setStep("fix"));
                   onClose();
-                  if (anchor) ui.edit(anchor, t, cell.v);
+                  ui.edit(anchor, t, cell.v);
                 }}
               >
                 <b>Edit</b>
@@ -470,9 +478,9 @@ export function FactSheet({
                 </button>
               ))}
             {f.canFix && !step && (
-              <button type="button" className="tp-fs-row" onClick={() => (setErr(null), setStep("fix"))}>
-                <b>{f.fixMine ? "Change your fix" : "Fix it"}</b>
-                <span>{f.fixMine ? "Pick or type the right one." : "Put in the right one. You earn 1 credit once another member agrees."}</span>
+              <button type="button" className="tp-fs-row" data-fix-it onClick={() => (setErr(null), setEditing(false), setStep("fix"))}>
+                <b>{f.fixMine && !f.adminFix ? "Change your fix" : "Fix it"}</b>
+                <span>{f.adminFix ? "Admins only. It changes for everyone right away." : f.fixMine ? "Pick or type the right one." : "Put in the right one. You earn 1 credit once another member agrees."}</span>
               </button>
             )}
             {f.canCheck &&

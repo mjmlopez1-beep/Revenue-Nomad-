@@ -2027,3 +2027,36 @@ export interface FoundSeat {
   company: string | null;
   facts: string;
 }
+
+/** The owner's data accuracy report: counts only, never a name, a website or an About. */
+export interface AccuracyReport {
+  at: string;
+  companies: number;
+  /** Labeled IT Services, with an About that reads as software (lib/industryMap.ts readsAsSoftware). */
+  itServicesReadsAsSoftware: number;
+  /** Whose industry the company's own words would change (refineIndustry): our records' or the website's value, and a member's (never changed). */
+  industryWouldChange: number;
+  industryWouldChangeMemberSet: number;
+  /** A website of its own and no About. */
+  websiteNoAbout: number;
+  /** Websites that led to a login page, and of those how many have a marketing site found. */
+  loginPages: number;
+  loginPagesWithSite: number;
+  /** No Sells to on file. */
+  noSellsTo: number;
+  about: { withWebsite: number; withAbout: number; coverage: number; read: number; due: number; perDay: number; daysLeft: number };
+  /**
+   * A generic tech industry (IT Services, or a raw label such as "IT Services and IT Consulting"): `before` as it is on
+   * file, `after` as everything reads it now (the company's own words read again, correctedFields).
+   */
+  genericIndustry: { before: number; after: number };
+  /** Websites on file that disagree with the company's LinkedIn page (its slug or the site it lists), and how many read the verified one now. */
+  websiteDisagrees: number;
+  websiteCorrected: number;
+  /** Logos: no website of its own (no logo can be read), and of those with one, found, looked up with none, not looked up yet. */
+  logo: { noWebsite: number; found: number; none: number; notYet: number };
+  /** How many companies have each key fact on file. */
+  onFile: { industry: number; revenue: number; employees: number; hq: number; website: number; linkedin: number; about: number; sellsTo: number };
+  /** Public company ids picked at random for a manual spot-check. Ids only. */
+  sample: string[];
+}

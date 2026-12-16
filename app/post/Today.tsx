@@ -23,6 +23,7 @@
  * the day counts, the free company from Me, and the since counts from the view.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CoLink } from "./CoLink";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
 import { FEATURE_NAME, homeCounts, homeRows } from "@/lib/radar/types";
@@ -211,9 +212,13 @@ export function LeadCard({ i, row, me, onOpen, title = "Your best lead today" }:
         {title}
       </p>
       <div className="td-co">
-        <CompanyLogo name={c.hidden ? "" : c.name} domain={c.hidden ? null : c.iconDomain} hidden={c.hidden} seed={c.id} />
+        <CoLink id={c.id} label={name ? `Open ${name}` : "Open this company"}>
+          <CompanyLogo name={c.hidden ? "" : c.name} domain={c.hidden ? null : c.iconDomain} hidden={c.hidden} seed={c.id} />
+        </CoLink>
         <div className="td-co-id">
-          <span className="td-co-name">{name ?? <LockedName seed={c.id} />}</span>
+          <span className="td-co-name">
+            <CoLink id={c.id}>{name ?? <LockedName seed={c.id} />}</CoLink>
+          </span>
           {facts ? <span className="td-co-facts">{facts}</span> : null}
         </div>
       </div>

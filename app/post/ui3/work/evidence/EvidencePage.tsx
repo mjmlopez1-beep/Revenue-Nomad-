@@ -422,9 +422,13 @@ function Bank() {
           onClose={() => setEditing(null)}
           head={
             <div className="w-row" style={{ gap: 14 }}>
-              <CoMark i={find(editing.companyId, editing.client.name)} name={editing.client.name || editing.client.label} s={48} />
+              <CoLink id={find(editing.companyId, editing.client.name)?.c.id} label={`Open ${editing.client.name || editing.client.label || "the company"}`}>
+                <CoMark i={find(editing.companyId, editing.client.name)} name={editing.client.name || editing.client.label} s={48} />
+              </CoLink>
               <div style={{ minWidth: 0 }}>
-                <h2 className="m-h3">{editing.client.name || editing.client.label || "Client company"}</h2>
+                <h2 className="m-h3">
+                  <CoLink id={find(editing.companyId, editing.client.name)?.c.id}>{editing.client.name || editing.client.label || "Client company"}</CoLink>
+                </h2>
                 <p className="m-small">{[editing.role, editing.dates].filter(Boolean).join(" · ")}</p>
               </div>
             </div>
@@ -528,9 +532,14 @@ function Matcher({ cases }: { cases: Study[] }) {
             const nm = x?.client.name || x?.client.label || "Client company";
             return (
               <div key={m.caseId} className="ev-mrow">
-                <CoMark i={x ? find(x.companyId, x.client.name) : null} name={nm} />
+                <CoLink id={x ? find(x.companyId, x.client.name)?.c.id : null} label={`Open ${nm}`}>
+                  <CoMark i={x ? find(x.companyId, x.client.name) : null} name={nm} />
+                </CoLink>
                 <div style={{ minWidth: 0 }}>
-                  <b>{nm}</b> <span className="m-small">· {m.title}</span>
+                  <b>
+                    <CoLink id={x ? find(x.companyId, x.client.name)?.c.id : null}>{nm}</CoLink>
+                  </b>{" "}
+                  <span className="m-small">· {m.title}</span>
                   <p className="ev-why">
                     {m.same.length ? `Same: ${m.same.join(", ")}.` : ""}
                     {m.diff.length ? <em> Different: {m.diff.join(", ")}.</em> : null}

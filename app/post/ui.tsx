@@ -16,7 +16,8 @@ import { confirmHelp, confirmPrice, verifiedWords } from "@/lib/confirmWords";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Action, Cell, Me } from "@/lib/tableTypes";
-import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, RATES_PRO, RATES_PRO_SAY, cleanValue, seatNameWho, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
+import { COMPANY_PRICE, COMPANY_PRICE_SAY, INVITE_EARN, RATES_PRO, RATES_PRO_SAY, RN_INDUSTRIES, cleanValue, seatNameWho, fieldDef, picksJoin, picksOf, type FieldDef } from "@/lib/tableFields";
+import { industryOf } from "@/lib/industryMap";
 import { IconCheck, IconLock, IconSearch, IconX, TOAST_KEEP_ON_LEAVE_MS, ToastClose, fmtValue, hrefFor, monoTint, initials, onToastsLeave, type Act } from "../ui/shared";
 import { HELD_WORDS, cellKey, type FactRef } from "./model";
 import { benchRead } from "@/lib/rates";
@@ -1637,7 +1638,11 @@ export function FieldInput({
   }
   if (f.kind === "choice" && f.options) {
     if (f.options.length > 10) {
-      const opts = f.options.filter((o) => o.toLowerCase().includes(q.toLowerCase()));
+      const typed = f.options.filter((o) => o.toLowerCase().includes(q.toLowerCase()));
+      // An industry in anyone's words ("property management software", "IT consulting", "dentists") finds the closest
+      // one on the list first (lib/industryMap.ts), so no reasonable entry is refused.
+      const near = q.trim().length > 2 && f.options === RN_INDUSTRIES ? industryOf(q) : null;
+      const opts = near && !typed.includes(near) ? [near, ...typed] : typed;
       return (
         <div className="tp-choice-search">
           <label className="tp-inline-search">

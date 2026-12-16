@@ -786,3 +786,22 @@ export async function logoResponse(req: Request, publicId: string): Promise<Resp
   if (!img) return noLogoFor(req, true);
   return iconResponse(img);
 }
+
+/**
+ * For the owner's accuracy report (app/api/admin/accuracy): of these domains, each one's company counted: how many have an icon kept (in memory or
+ * on the volume), how many were looked up and have none, and how many were never looked up yet. Counts only; nothing
+ * is fetched.
+ */
+export async function logoCounts(domains: string[]): Promise<{ found: number; none: number; notYet: number }> {
+  const out = { found: 0, none: 0, notYet: 0 };
+  const seen = new Map<string, Kept | null>();
+  for (const d of domains) {
+    if (!seen.has(d)) seen.set(d, memory.get(d) ?? (await readDisk(d)));
+    const k = seen.get(d);
+    if (!k) out.notYet++;
+    else if (k.img) out.found++;
+    else if (k.soft) out.notYet++;
+    else out.none++;
+  }
+  return out;
+}

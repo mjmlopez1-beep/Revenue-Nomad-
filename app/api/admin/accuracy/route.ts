@@ -4,11 +4,14 @@
  *
  * GET   companies labeled IT Services whose About reads as software; companies whose industry the
  *       company's own words would change; companies with a website and no About; websites that are
- *       login pages; companies with no Sells to; About coverage and the days left at the daily limit.
+ *       login pages; companies with no Sells to; About coverage and the days left at the daily limit; generic tech
+ *       industries before and after the company's own words are read again; websites that disagree with the
+ *       company's LinkedIn page; logos found, missing and not looked up yet; and each key fact on file.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
+import { logoCounts } from "@/lib/logo";
 import { accuracyReport, isAdmin, memberForToken } from "@/lib/table";
 
 export const dynamic = "force-dynamic";
@@ -28,5 +31,5 @@ export const GET = guarded(async (req: NextRequest) => {
   if (req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || req.nextUrl.searchParams.get("as") === "member")
     return fail("You're seeing Merlin as a member. Switch back to the admin view first.", 403);
   if (limited(`accuracy:${token}`, 30, 60 * 60_000)) return fail("That's 30 in an hour, which is the limit. Try again later.", 429);
-  return NextResponse.json({ report: await accuracyReport() }, { headers: NO_STORE });
+  return NextResponse.json({ report: await accuracyReport(Date.now(), 40, Math.random, logoCounts) }, { headers: NO_STORE });
 });

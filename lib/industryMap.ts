@@ -466,13 +466,59 @@ const GENERIC_TECH = new Set(
 );
 /** The company runs or resells other companies' IT: an MSP, IT consulting, a systems integrator, outsourcing. */
 const IT_SERVICE_WORDS =
-  /managed (it )?services?|managed service provider|\bmsps?\b|\bit consult|it consulting|\bit services\b|\bit support\b|systems? integrat|\boutsourc|help ?desk services|staff augmentation|software (development|engineering) (agency|agencies|company|companies|firm|firms|services|shop|studio|partner|team for hire)|custom software|(app|web|software) development (agency|agencies|services|studio|shop)|\bdev shop|development agency|digital agency|nearshore|offshore/;
+  /managed (it )?services?|managed service provider|\bmsps?\b|\bit solutions?\b|managed it|technology solutions provider|network(ing)? services|cloud (consulting|services provider|migration)|\bconsultancy\b|\bit consult|it consulting|\bit services\b|\bit support\b|systems? integrat|\boutsourc|help ?desk services|staff augmentation|software (development|engineering) (agency|agencies|company|companies|firm|firms|services|shop|studio|partner|team for hire)|custom software|(app|web|software) development (agency|agencies|services|studio|shop)|\bdev shop|development agency|digital agency|nearshore|offshore/;
 /** The company sells its own software. */
 const SOFTWARE_WORDS = /\bsoftware\b|\bsaas\b|software as a service|\bplatform\b|\bapps?\b|cloud based|cloud-based/;
+/**
+ * Vertical software in its own words, with no word "software" in them (owner, Dec 16, 2026: an About like "used in over
+ * 6,000 properties for efficient management, communication and an elevated resident experience" kept IT Services).
+ * Read only under a generic tech label: the label already says the company is in tech, so a product used across a
+ * vertical's sites, a platform or app for someone, a portal for residents or patients, or "<vertical> management" says
+ * it sells its own software. Matched on key()'s lowercase words (digits kept, punctuation gone).
+ */
+const VERTICAL_SITES =
+  "propert(?:y|ies)|buildings?|apartments?|condos?|hoas?|communit(?:y|ies)|associations?|units|doors|homes|residences|clinics?|practices?|hospitals?|health systems?|pharmacies|labs?|schools?|districts?|campus(?:es)?|universit(?:y|ies)|colleges?|restaurants?|venues?|stores?|retailers?|merchants?|dealerships?|hotels?|resorts?|gyms?|studios?|salons?|spas?|fleets?|vehicles|warehouses?|facilit(?:y|ies)|churches|congregations|nonprofits?|law firms?|firms|agencies|brands|locations|sites|offices|teams|businesses|companies|organi[sz]ations|customers|users";
+const VERTICAL_WORDS = new RegExp(
+  [
+    // "used in over 6,000 properties", "trusted by 2,500+ clinics", "powers 10 000 restaurants", "in use at 300 schools"
+    `\\b(?:used|trusted|relied on|chosen|loved|in use|deployed|installed)\\s+(?:by|in|at|across|on)\\s+(?:over\\s+|more than\\s+|nearly\\s+|almost\\s+|about\\s+|some\\s+)?\\d[\\d ]*k?\\s+(?:[a-z]+\\s+){0,2}(?:${VERTICAL_SITES})\\b`,
+    `\\b(?:powers|powering|serves|serving|supports|supporting|helps|helping|manages|managing)\\s+(?:over\\s+|more than\\s+|nearly\\s+)?\\d[\\d ]*k?\\s+(?:[a-z]+\\s+){0,2}(?:${VERTICAL_SITES})\\b`,
+    // "a platform for property managers", "the app for clinics", "an all in one solution for restaurants"
+    "\\b(?:platform|app|application|portal|suite)s?\\s+(?:for|that helps|built for|designed for|made for)\\b",
+    "\\ball in one\\b",
+    // "resident portal", "tenant app", "patient engagement", "student information", "guest experience"
+    "\\b(?:resident|tenant|patient|student|parent|member|guest|owner|homeowner|employee|driver|donor|renter)s?\\s+(?:portal|app|apps|experience|engagement|communication|communications|self service|information system|scheduling|check in|payments)\\b|\\bclient portal\\b",
+    // "property management", "practice management", "fleet management": a product category under a tech label
+    "\\b(?:property|practice|fleet|facility|facilities|building|community|association|hoa|condo|inventory|restaurant|school|church|clinic|hotel|construction|project|case|matter|learning|asset|maintenance|work order|event|venue|membership|donor|volunteer|warehouse|order|field service|dealer|salon|studio|gym)\\s+management\\b",
+    // A product's own words: a login, a dashboard, integrations, an API, a mobile or web app, online booking.
+    "\\b(?:mobile app|web app|web based|dashboard|integrates with|online booking|online ordering|free trial|book a demo|request a demo|sign up free)\\b",
+  ].join("|"),
+);
+/** Industries that are themselves tech or IT: Sells to one of these says nothing about a vertical. */
+const TECH_VALUES = new Set(["SaaS", "SMB Software", "Enterprise Software", "Developer Tools", "Cybersecurity", "Deep Tech / AI", "Data & Analytics", "IT Services", "Telecommunications & Connectivity", "Data Centers & Colocation", "Hardware / IoT", "Marketplace"]);
+/** What else is on file that says what the company does, beside its name and About. */
+export interface IndustrySignals {
+  /** Sells to (lib/tableFields.ts), "; " between values. */
+  sellsTo?: string | null;
+  /** The industry its LinkedIn page lists, when on file. */
+  linkedinIndustry?: string | null;
+  /** Its website's own title and description, when on file. */
+  siteText?: string | null;
+}
+/** Sells to names a vertical (one industry that is not itself tech). */
+const sellsVertical = (sellsTo: string | null | undefined) =>
+  String(sellsTo ?? "")
+    .split(/;\s*/)
+    .map((x) => x.trim())
+    .some((x) => x && RN_INDUSTRIES.includes(x) && !TECH_VALUES.has(x));
 /** Whether a generic tech label's company reads as a software company by its own words (and not as IT services). */
-export function readsAsSoftware(context: string): boolean {
-  const w = key(context);
-  return !!w && SOFTWARE_WORDS.test(w) && !IT_SERVICE_WORDS.test(w);
+export function readsAsSoftware(context: string, sig: IndustrySignals = {}): boolean {
+  const w = key(`${context} ${sig.siteText ?? ""}`);
+  if (IT_SERVICE_WORDS.test(w)) return false;
+  if (w && (SOFTWARE_WORDS.test(w) || VERTICAL_WORDS.test(w))) return true;
+  if (sellsVertical(sig.sellsTo)) return true;
+  const li = sig.linkedinIndustry ? industryBase(sig.linkedinIndustry, "", false) : null;
+  return !!li && SOFTWARE_VALUES.has(li);
 }
 /**
  * A generic tech label read through the company's own words alone, or undefined when the company
@@ -480,15 +526,20 @@ export function readsAsSoftware(context: string): boolean {
  * IT services words give IT Services; software words give SaaS, or a closer software value the
  * Software family names (SMB Software, Enterprise Software, Fintech, Developer Tools and others).
  */
-function genericTech(target: string, context: string): string | null | undefined {
-  const w = key(context);
-  if (!w) return undefined;
+function genericTech(target: string, context: string, sig: IndustrySignals = {}): string | null | undefined {
+  const w = key(`${context} ${sig.siteText ?? ""}`);
+  const li = sig.linkedinIndustry ? industryBase(sig.linkedinIndustry, "", false) : null;
+  if (!w && !sellsVertical(sig.sellsTo) && !li) return undefined;
   const fam = FAMILIES["Software & IT Services"];
   // Cybersecurity, data centers and telecom first, as the family reads them.
   for (const [re, tag] of fam.rules.slice(0, 3)) if (re.test(w)) return tag;
   if (IT_SERVICE_WORDS.test(w)) return "IT Services";
-  if (SOFTWARE_WORDS.test(w)) return resolve("@Software", w);
-  return resolve(target, w);
+  if (SOFTWARE_WORDS.test(w) || VERTICAL_WORDS.test(w)) return resolve("@Software", w);
+  // The LinkedIn page's own industry, when it names software ("Software Development"), or a closer tech value.
+  if (li && li !== "IT Services" && (SOFTWARE_VALUES.has(li) || TECH_VALUES.has(li))) return li;
+  // A tech company that sells to one vertical (Sells to: Property Management) sells it software.
+  if (sellsVertical(sig.sellsTo)) return resolve("@Software", w);
+  return w ? resolve(target, w) : undefined;
 }
 
 /** Values that already say the company sells software: a self-description never moves one of these. */
@@ -509,13 +560,13 @@ export function selfSoftware(context: string): boolean {
  * value, when the words say "<industry> software". Used for an About read from the website
  * (lib/table.ts saveAbout) and the owner's accuracy report.
  */
-export function refineIndustry(current: string | null | undefined, context: string): string | null {
+export function refineIndustry(current: string | null | undefined, context: string, sig: IndustrySignals = {}): string | null {
   const w = key(context);
-  if (!w) return null;
-  if (current === "IT Services") {
-    const g = genericTech("IT Services", context);
+  if (current === "IT Services" || (current && GENERIC_TECH.has(key(current)))) {
+    const g = genericTech("IT Services", context, sig);
     return g && g !== current ? g : null;
   }
+  if (!w) return null;
   if (current && SOFTWARE_VALUES.has(current)) return null;
   if (!selfSoftware(context)) return null;
   const v = resolve("@Software", w);

@@ -81,7 +81,7 @@ function CopyCsv({ csv, what }: { csv: () => string; what: string }) {
   );
 }
 
-function HCard({ title, span = 3, children, action }: { title: string; span?: 2 | 3 | 6; children: ReactNode; action?: ReactNode }) {
+export function HCard({ title, span = 3, children, action }: { title: string; span?: 2 | 3 | 6; children: ReactNode; action?: ReactNode }) {
   return (
     <section className={`tp-card tp-pm-card tp-pm-span${span}`}>
       <div className="tp-pm-card-top">

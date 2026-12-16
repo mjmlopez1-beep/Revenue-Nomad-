@@ -483,6 +483,19 @@
 /* A company fact on a card or the company view that opens its fact sheet (FactTap): confirm, fix or report it in place. */
 .ui3 .m-facttap { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .ui3 .m-facttap:hover, .ui3 .m-facttap:focus-visible { text-decoration-style: solid; color: var(--m-ink); }
+.ui3 .m-facttap-pen svg { width: 13px; height: 13px; margin-left: 5px; vertical-align: -1px; color: var(--m-muted); flex: none; }
+.ui3 .m-facttap-pen:hover svg, .ui3 .m-facttap-pen:focus-visible svg { color: var(--m-ink); }
+.ui3 .m-facttap-pen.is-hover svg { display: none; }
+.ui3 .m-facttap-pen.is-hover:hover svg, .ui3 .m-facttap-pen.is-hover:focus-visible svg { display: inline; }
+@media (hover: none) { .ui3 .m-facttap-pen.is-hover svg { display: inline; } }
+.ui3 .m-facttap-only { text-decoration: none; padding: 2px; margin-left: -2px; }
+/* A phone gives every button a 44px tap target: keep it, without pushing the next fact away. */
+.tp-app.ui3.tp-phone .m-facttap-only { display: inline-flex; align-items: center; justify-content: flex-start; vertical-align: middle; margin: -12px -26px -12px -2px; }
+.ui3 .m-facttap-only svg { margin-left: 2px; }
+.ui3 .cv-site { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; white-space: nowrap; }
+.ui3 .cv-site:hover, .ui3 .cv-site:focus-visible { color: var(--m-ink); }
+.ui3 .cv-li { display: inline-flex; align-items: center; gap: 4px; color: inherit; white-space: nowrap; }
+.ui3 .cv-li svg { width: 14px; height: 14px; }
 .ui3 .m-facttap-chip { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--m-gold-wash); color: var(--m-gold-ink); font-size: var(--m-fs-12); font-weight: 600; line-height: 18px; text-decoration: none; vertical-align: 1px; }
 .u3p .tg-cocell .tg-coline { display: block; padding-left: 56px; margin-top: -2px; font-size: var(--m-fs-14); color: var(--m-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Short cards (owner, Dec 6, 2026): one headline, at most one short line, then the buttons. Headlines balance across

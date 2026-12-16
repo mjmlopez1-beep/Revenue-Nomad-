@@ -89,8 +89,10 @@ const rep = ok.j.report;
 
 console.log("\nThe counts");
 check("every company counted", rep.companies === companies.length, rep.companies);
-check("labeled IT Services with an About that reads as software: 1 (the MSP is not)", rep.itServicesReadsAsSoftware === 1, rep.itServicesReadsAsSoftware);
-check("industry the company's own words would change: ours 1 (IT Services to SaaS; SaaS stays SaaS), a member's 1", rep.industryWouldChange === 1 && rep.industryWouldChangeMemberSet === 1, [rep.industryWouldChange, rep.industryWouldChangeMemberSet]);
+// Towerline's generic label is read again through its own words as everything reads it now (lib/table.ts correctedFields): SaaS.
+check("labeled IT Services with an About that reads as software: 0 now (Towerline reads as SaaS; the MSP is not software)", rep.itServicesReadsAsSoftware === 0, rep.itServicesReadsAsSoftware);
+check("industry the company's own words would change: ours 0 (already read again), a member's 1 (never changed)", rep.industryWouldChange === 0 && rep.industryWouldChangeMemberSet === 1, [rep.industryWouldChange, rep.industryWouldChangeMemberSet]);
+check("a generic tech industry: 2 as on file (Towerline, the MSP), 1 now (the MSP)", rep.genericIndustry?.before === 2 && rep.genericIndustry?.after === 1, rep.genericIndustry);
 check("a website and no About", rep.websiteNoAbout === 1, rep.websiteNoAbout);
 check("websites that are login pages, and those with a marketing site found", rep.loginPages === 2 && rep.loginPagesWithSite === 1, [rep.loginPages, rep.loginPagesWithSite]);
 check("no Sells to", rep.noSellsTo === companies.length - 1, rep.noSellsTo);
