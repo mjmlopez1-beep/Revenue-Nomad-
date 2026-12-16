@@ -237,6 +237,8 @@ const REGISTERED: [string, string, string][] = [
   ["MIN_SIGNALS_MAX", "lib/signals/types.ts", "The highest 'at least N signals' filter."],
   ["ACTNOW_LIMITS", "lib/signals/types.ts", "Act now lists kept."],
   ["TODAY_MAX", "lib/today.ts", "Rows Today reads."],
+  ["MOVES_LIVE_MAX", "lib/moves.ts", "New moves Pro and the trial get during the day, after the morning's 3 (checked in test-cb-today)."],
+  ["FREE_LIST_MAX", "lib/radar/types.ts", "Companies Free's Crystal Ball lists, described; the page says \"Your top 10. Pro shows all N, named.\" (checked at its edge in test-cb-today)."],
   ["MAX_ACTIVE", "lib/viewQueue.ts", "Views built at once."],
   ["MAX_WAITING", "lib/viewQueue.ts", "Views waiting to be built."],
   ["CARD_MAX", "lib/evidenceWire.ts", "Evidence cards shown."],

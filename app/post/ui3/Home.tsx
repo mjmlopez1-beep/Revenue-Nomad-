@@ -426,9 +426,16 @@ export function Ui3Home() {
                 <ul className="moves">
                   {(firstInStep ? [] : moves).map((m) => (
                     <li key={m.id}>
-                      <CoLink id={m.id} label={m.i.c.hidden ? "Open this company" : `Open ${m.i.c.name}`}>
-                        <CoLogo i={m.i} s={40} />
-                      </CoLink>
+                      {m.unlock ? (
+                        // A locked move: its one action is its unlock button, so the logo is no second, small tap target.
+                        <span aria-hidden>
+                          <CoLogo i={m.i} s={40} />
+                        </span>
+                      ) : (
+                        <CoLink id={m.id} label={m.i.c.hidden ? "Open this company" : `Open ${m.i.c.name}`}>
+                          <CoLogo i={m.i} s={40} />
+                        </CoLink>
+                      )}
                       <div>
                         <b>{m.title}</b>
                         <small>{m.line}</small>

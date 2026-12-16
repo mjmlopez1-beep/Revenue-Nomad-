@@ -446,7 +446,7 @@ async function main() {
   // The parts of the state a save may change without the shared records being built again. Building Nobody's table
   // reads these of them, each only by the viewer's own id (Nobody has nothing there). A new name here means a new
   // read of a passed-over part: look at it before adding it to the list.
-  const byOwnId = new Set(["aiUsage", "benchRates", "billing", "clayFound", "connector", "conversations", "documents", "evidence", "fixes", "follows", "held", "inviteJoins", "ledger", "network", "paths", "peers", "personDrafts", "pipeline", "proposals", "seatInvites", "unlocks", "voice"]);
+  const byOwnId = new Set(["aiUsage", "benchRates", "billing", "clayFound", "connector", "conversations", "documents", "evidence", "fixes", "follows", "held", "inviteJoins", "ledger", "moves", "network", "paths", "peers", "personDrafts", "pipeline", "proposals", "seatInvites", "unlocks", "voice"]);
   const reads = await t.nobodyReads();
   const blind = new Set(t.nobodyBlind());
   const odd = reads.filter((k) => blind.has(k) && !byOwnId.has(k));
