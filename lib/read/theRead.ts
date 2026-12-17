@@ -1,0 +1,462 @@
+/**
+ * The read: the story of one company for one member, in four labeled lines, each with where it comes from and how sure
+ * it is (owner, Dec 16, 2026: "the UI needs to quickly be intuitive to tell you exactly what this story is that I've had
+ * to leave the platform to figure out").
+ *
+ *   Situation         who leads the member's function (lib/read/leaderStatus.ts) and what the company is hiring, by name
+ *   Likely need       the strategy matrix's answer (lib/read/matrix.ts)
+ *   Who to approach   the function's leader when one is in place, else the founder or CEO; with the warm path if any
+ *   Your angle        the member's own case or seat closest to that need
+ *
+ * The same read is behind the company page's card, Home's recommendation line, the Need tooltip, the drafted note
+ * (readDraft, lib/outreachStory.ts) and the connector (get_company, find_clients, todays_moves, draft_outreach,
+ * prep_meeting). Every open role is named with its day and its link where the member may see it (a locked company's
+ * links stay locked). Nothing is invented: a line with nothing behind it says so.
+ *
+ * Pure: type-only imports and relative imports only.
+ */
+import type { CompanyRec } from "../tableTypes";
+import type { RadarRow } from "../radar/types";
+import type { CaseProof, MemberProof, PickedProof } from "../outreachStory";
+import type { OppWay } from "../opportunity";
+import type { CompanyCareers } from "./careers";
+import { leaderTitle } from "./careers";
+import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
+import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./matrix";
+import { sinceWords } from "../leaders/types";
+
+export interface RoleLine {
+  title: string;
+  fn: string | null;
+  /** YYYY-MM-DD (or YYYY-MM) when known. */
+  day: string | null;
+  /** "posted": the board's own day; "seen": the day Merlin first saw it listed. */
+  dayKind: "posted" | "seen";
+  /** The posting's link, "locked" at a locked company, or null when none is on file. */
+  url: string | null;
+  /** A leader's seat (Head, VP, Director, Chief). */
+  lead: boolean;
+  /** A fractional, interim or part-time seat. */
+  fractional: boolean;
+  /** In the member's function, or the function whose leader they sell to. */
+  mine: boolean;
+  /** Where it is on file: the company's career page, or the weekly scan of job boards. */
+  from: "careers" | "scan";
+}
+
+export interface ReadLine {
+  label: "Situation" | "Likely need" | "Who to approach" | "Your angle";
+  text: string;
+  source: string;
+  confidence: Confidence;
+}
+
+export interface Read {
+  fn: string;
+  leader: LeaderStatus;
+  /** Every open role on file, the member's function first, newest first. */
+  roles: RoleLine[];
+  /** The Need tooltip: the facts behind the need in one line ("Posted Enterprise Account Executive, Dec 15. Also hiring Head of Channel Partnerships."). */
+  needTip: string | null;
+  hiring: Hiring;
+  stage: Stage;
+  strategy: MatrixOut;
+  /** The card's headline: the fact, naming the company. */
+  head: string;
+  lines: [ReadLine, ReadLine, ReadLine, ReadLine];
+  /** Who to approach, as data: a person on file, a seat with no name, or "check". */
+  approach: { kind: "leader" | "founder" | "check"; name: string | null; title: string | null; personId: string | null; warm: string | null };
+  /** The member's closest proof to the need, as the drafted note says it. */
+  proof: PickedProof | null;
+  /** The newest role in the member's function: what a note opens with. */
+  signal: RoleLine | null;
+  /** Crystal Ball saw the first full-time roles in the function posted (no titles on file). */
+  firstPosted: string | null;
+}
+
+export interface ReadIn {
+  c: Pick<CompanyRec, "people" | "engagements" | "cells"> & Partial<Pick<CompanyRec, "leads" | "hidden" | "id">> & { careers?: CompanyCareers | null };
+  /** The company as a sentence names it: its name, or null for a locked one ("This company"). */
+  name: string | null;
+  fn: string | null;
+  me: { proof?: MemberProof | null };
+  row?: Pick<RadarRow, "kinds" | "sigs" | "lines"> | null;
+  way?: OppWay | null;
+  now: number;
+}
+
+const flat = (s: string | null | undefined) => String(s ?? "").replace(/\s+/g, " ").trim();
+const cellV = (c: { s: string; v?: string } | undefined): string | null => (c && c.s === "value" && typeof c.v === "string" && c.v ? c.v : null);
+const nameKey = (v: string | null | undefined) => flat(v).normalize("NFKD").toLowerCase().replace(/[^a-z]+/g, " ").trim();
+const a = (w: string) => (/^[aeiou]/i.test(w) && !/^(?:one|uni|use)/i.test(w) ? "an" : "a");
+const FRACTIONAL = /\b(?:fractional|interim|part[- ]time|contract|freelance)\b/i;
+const TOP = /\b(?:ceo|chief executive|founder|co-founder|cofounder|president|owner|managing director)\b/i;
+const RANK: Record<Confidence, number> = { Confirmed: 2, Likely: 1, "Not known": 0 };
+const least = (...cs: Confidence[]): Confidence => cs.reduce((m, c) => (RANK[c] < RANK[m] ? c : m), "Confirmed" as Confidence);
+
+/** The member's function when it names one. */
+export const readFn = (fn: string | null | undefined): string | null => (fn && fn !== "Other" && fn !== "Executive" ? fn : null);
+
+/* ---------- the open roles ---------- */
+
+/** Every open role on file: the career page's (full-time included) and the weekly scan's fractional ones. */
+export function rolesOf(c: ReadIn["c"], fn: string | null): RoleLine[] {
+  const want = fn ? [fn, leadFnOf(fn)] : [];
+  const out: RoleLine[] = [];
+  const seen = new Set<string>();
+  const push = (r: RoleLine) => {
+    const k = nameKey(r.title);
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    out.push(r);
+  };
+  for (const e of c.engagements ?? []) {
+    const open = e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status as { s: string; v?: string }) === "Open role");
+    if (!open || e.unseen || e.yours) continue;
+    const f = cellV(e.cells.function as { s: string; v?: string });
+    // A rate never rides along in a title: the member reads a role's rate where the plan opens it.
+    const t0 = cellV(e.cells.role as { s: string; v?: string });
+    const t = (t0 ? t0.replace(/\s*\([^)]*(?:\$|€|£|\/(?:mo|hr|h|month|hour))[^)]*\)/gi, "").trim() : "") || (f ? `Fractional ${f} role` : "Fractional role");
+    const p = e.cells.posting as { s: string; v?: string } | undefined;
+    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t), fractional: true, mine: !!f && want.includes(f), from: "scan" });
+  }
+  for (const r of c.careers?.roles ?? []) {
+    push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title), mine: !!r.fn && want.includes(r.fn), from: "careers" });
+  }
+  return out.sort((x, y) => Number(y.mine) - Number(x.mine) || flat(y.day).localeCompare(flat(x.day)));
+}
+
+/** Crystal Ball's sales build at the company ("Posted its first full-time sales roles"), with its day, when it is the first. */
+function salesBuildOf(row: ReadIn["row"]): { first: boolean; day: string | null; line: string } | null {
+  const g = (row?.sigs ?? []).find((s) => s.kind === "sales-build") ?? null;
+  const line = g?.line ?? (row?.kinds ?? []).map((k, i) => (k === "sales-build" ? row?.lines[i] ?? "" : "")).find(Boolean) ?? null;
+  if (!line) return null;
+  return { first: /\bfirst\b/i.test(line), day: g?.at ?? null, line: line.split(" · ")[0].replace(/\.$/, "") };
+}
+
+/**
+ * The Need tooltip: the facts behind the need in one line. The newest role in the member's function by name and day, then
+ * up to two more roles ("Also hiring ..."). With no titles on file, Crystal Ball's own signal and its day.
+ */
+export function needTipOf(roles: readonly RoleLine[], row: ReadIn["row"], now: number): string | null {
+  const parts: string[] = [];
+  const top = roles[0] ?? null;
+  if (top) parts.push(`${top.dayKind === "posted" ? "Posted" : "Listed"} ${top.title}${top.day ? `, ${dayWords(top.day, now)}` : ""}.`);
+  const rest = roles.slice(1, 3).map((r) => r.title);
+  if (rest.length) parts.push(`Also hiring ${rest.join(" and ")}${roles.length > 3 ? `, and ${roles.length - 3} more` : ""}.`);
+  if (!parts.length) {
+    const sb = salesBuildOf(row);
+    if (sb) parts.push(`${sb.line}${sb.day ? `, ${dayWords(sb.day, now)}` : ""}.`);
+    else {
+      const g = row?.sigs?.[0];
+      if (g) parts.push(`${g.line.split(" · ")[0].replace(/\.$/, "")}${g.at ? `, ${dayWords(g.at, now)}` : ""}.`);
+    }
+  }
+  return parts.length ? parts.join(" ") : null;
+}
+
+/** What the company is hiring in the member's function, as the matrix reads it. */
+function hiringOf(roles: readonly RoleLine[], fn: string, c: ReadIn["c"], row: ReadIn["row"]): { kind: Hiring; ics: RoleLine[]; leadRole: RoleLine | null; frac: RoleLine | null; first: boolean } {
+  const mine = roles.filter((r) => r.mine);
+  const frac = mine.find((r) => r.fractional) ?? null;
+  const leadRole = mine.find((r) => r.lead && !r.fractional && leaderIn(r.title, fn).ok) ?? null;
+  const ics = mine.filter((r) => !r.lead && !r.fractional);
+  const cues = (c.careers?.roles ?? []).filter((r) => r.fn && (r.fn === fn || r.fn === leadFnOf(fn))).map((r) => r.cues ?? {});
+  const sb = ["Sales", "Enablement", "RevOps", "AI GTM"].includes(fn) ? salesBuildOf(row) : null;
+  const firstCue = cues.some((x) => x.first || x.founder);
+  const teamCue = cues.some((x) => x.team !== undefined);
+  if (frac) return { kind: "fractional", ics, leadRole, frac, first: false };
+  if (ics.length || sb) {
+    const first = firstCue || (!!sb?.first && !teamCue) || (ics.length === 1 && !teamCue && !sb);
+    return { kind: first ? "first" : "team", ics, leadRole, frac: null, first };
+  }
+  if (leadRole) return { kind: "leader", ics, leadRole, frac: null, first: false };
+  return { kind: "none", ics, leadRole: null, frac: null, first: false };
+}
+
+/* ---------- people ---------- */
+
+interface Person {
+  id: string;
+  name: string;
+  title: string;
+}
+function topPerson(c: ReadIn["c"]): Person | null {
+  for (const p of c.people ?? []) {
+    const name = cellV(p.cells.name as { s: string; v?: string });
+    const title = cellV(p.cells.title as { s: string; v?: string });
+    if (name && title && TOP.test(title)) return { id: p.id, name, title };
+  }
+  return null;
+}
+
+/** The warm path to a person, from the page's way in: "You know them", "Sam can introduce you". Null without one. */
+function warmTo(way: OppWay | null | undefined, name: string | null): string | null {
+  if (!way) return null;
+  if (way.kind === "know") return name && nameKey(way.name) === nameKey(name) ? "You know them" : `You know ${way.name} there`;
+  if (way.kind === "intro") return `${way.name} can introduce you`;
+  if (way.kind === "holder" && way.name) return `${way.name} held a seat there`;
+  return null;
+}
+
+/* ---------- the member's angle ---------- */
+
+const hay = (c: CaseProof) => flat([c.client, c.outcome?.k, c.outcome?.unit, c.took].filter(Boolean).join(" ")).toLowerCase();
+
+/** The member's case or seat closest to the need: its function first (the kit's own order), then the work it names, then industry and size. */
+export function angleOf(proof: MemberProof | null | undefined, kit: Pick<MatrixOut["words"], "fns" | "tags">, co: { industry: string | null; size: string | null }): PickedProof | null {
+  const fnScore = (f: string | null) => {
+    const k = f ? kit.fns.indexOf(f) : -1;
+    return k < 0 ? 0 : 6 - k * 2;
+  };
+  let best: { p: PickedProof; s: number } | null = null;
+  const take = (p: PickedProof, s: number) => {
+    if (s > 0 && (!best || s > best.s)) best = { p, s };
+  };
+  (proof?.cases ?? []).forEach((c, k) => {
+    if (!c.outcome || !flat(c.outcome.k) || !flat(c.outcome.before) || !flat(c.outcome.after)) return;
+    const si = !!co.industry && flat(c.industry).toLowerCase() === co.industry.toLowerCase();
+    const ss = !!co.size && flat(c.size) === co.size;
+    const tag = kit.tags.some((t) => hay(c).includes(t)) ? 3 : 0;
+    const f = fnScore(c.fn);
+    if (!f && !tag) return;
+    take({ kind: "case", c, sameIndustry: si, sameSize: ss, id: `p:case:${c.id || k}` }, 1 + f + tag + (si ? 2 : 0) + (ss ? 1 : 0));
+  });
+  const seats = proof?.seats ?? [];
+  for (const f of kit.fns) {
+    const xs = seats.filter((s) => s.fn === f);
+    if (!xs.length) continue;
+    const ind = xs.filter((s) => !!co.industry && flat(s.industry).toLowerCase() === co.industry.toLowerCase());
+    const pick = ind.length ? ind : xs;
+    const size = pick.some((s) => !!co.size && s.size === co.size) ? co.size : null;
+    take({ kind: "seats", n: pick.length, fn: f, industry: ind.length ? co.industry : null, size, id: `p:seats:${f}` }, fnScore(f) + (ind.length ? 2 : 0) + (size ? 1 : 0));
+  }
+  return (best as { p: PickedProof; s: number } | null)?.p ?? null;
+}
+
+/** The angle in the member's own words, for the card: "Your Enablement seat at a SaaS company this size". */
+export function angleWords(p: PickedProof): string {
+  if (p.kind === "case") {
+    const o = p.c.outcome!;
+    return `Your ${flat(p.c.client)} case: ${flat(o.k).replace(/^./, (x) => x.toLowerCase())} from ${flat(o.before)} to ${flat(o.after)}${o.unit && !/[%x]$/.test(flat(o.after)) ? ` ${o.unit}` : ""}`;
+  }
+  const seat = `${p.n === 1 ? "seat" : `${p.n} seats`}`;
+  const where = p.industry ? ` at ${p.n === 1 ? `${a(p.industry)} ${p.industry} company` : `${p.industry} companies`}` : "";
+  return `Your ${p.fn ?? "fractional"} ${seat}${where}${p.size ? " this size" : ""}`;
+}
+
+/* ---------- the read ---------- */
+
+/** The read for one company and one member. Null when the member has no function named (the read is about their function). */
+export function readOf(x: ReadIn): Read | null {
+  const fn = readFn(x.fn);
+  if (!fn) return null;
+  const now = x.now;
+  const who = x.name ?? "This company";
+  const word = fnWord(leadFnOf(fn));
+  const leader = leaderStatus({ fn, c: x.c, now });
+  const roles = rolesOf(x.c, fn);
+  const needTip = needTipOf(roles, x.row, now);
+  const h = hiringOf(roles, fn, x.c, x.row);
+  const stage = stageOf(cellV(x.c.cells.employees as { s: string; v?: string }));
+  const st = strategy({ leader: leader.state, fractionalLeader: !!leader.person?.fractional, hiring: h.kind, stage, fn });
+  const sb = salesBuildOf(x.row);
+  const signal = h.frac ?? h.ics[0] ?? h.leadRole ?? null;
+
+  /* Situation: who leads, then what they are hiring, by name and day. */
+  const lp = leader.person;
+  const since = lp?.since ? ` since ${sinceWords(lp.since) ?? lp.since}` : "";
+  const tenure = tenureWords(lp?.since, now);
+  const leadBit =
+    leader.state === "has"
+      ? `${lp!.name ? `${lp!.name}, ` : ""}${lp!.title}${since}${tenure === "under a year" ? " (under a year)" : ""}.`
+      : leader.state === "hiring"
+        ? `${leader.head}.`
+        : leader.state === "none"
+          ? `No ${word} leader found.`
+          : `Who leads ${word} is not checked yet.`;
+  const roleName = (r: RoleLine) => r.title.replace(/^(?:Fractional|Interim)\s+/i, (w) => w);
+  const hireBit =
+    h.kind === "fractional"
+      ? `Posted ${a(h.frac!.title)} ${roleName(h.frac!)} role${h.frac!.day ? ` ${dayWords(h.frac!.day, now)}` : ""}.`
+      : h.kind === "first"
+        ? h.ics[0]
+          ? `Hiring their first ${roleName(h.ics[0])}.`
+          : `Posted their first full-time ${word} roles${sb?.day ? ` ${dayWords(sb.day, now)}` : ""}.`
+        : h.kind === "team"
+          ? h.ics.length > 1
+            ? `Hiring ${h.ics.length} ${word} roles.`
+            : h.ics[0]
+              ? `Hiring ${a(h.ics[0].title)} ${roleName(h.ics[0])}.`
+              : `Hiring more ${word} roles.`
+          : h.kind === "leader" && leader.state !== "hiring"
+            ? `Also posted ${h.leadRole!.title}.`
+            : "";
+  const roleSource = signal ? (signal.from === "careers" ? `their ${signal.dayKind === "posted" ? "job posting" : "careers page"}` : "the job posting") : sb ? "Crystal Ball" : null;
+  const situation: ReadLine = {
+    label: "Situation",
+    text: [leadBit, hireBit].filter(Boolean).join(" "),
+    source: [leader.source, roleSource ? `${roleSource.replace(/^./, (c) => c.toUpperCase())}` : null].filter(Boolean).join(". "),
+    confidence: least(leader.confidence === "Not known" ? "Likely" : leader.confidence, signal || sb ? "Confirmed" : "Likely"),
+  };
+
+  /* Likely need: the matrix. */
+  const need: ReadLine = {
+    label: "Likely need",
+    text: `${st.words.need}.`,
+    source: leader.state === "unchecked" ? "The answer changes with who leads it" : `Read from: ${leader.head.toLowerCase()}, ${h.kind === "none" ? "nothing open" : h.kind === "fractional" ? "a fractional role" : h.kind === "leader" ? "a leader posting" : h.kind === "first" ? "first hires" : "more hires"}`,
+    confidence: leader.state === "unchecked" ? "Not known" : "Likely",
+  };
+
+  /* Who to approach: the leader when one is in place, else the founder or CEO. */
+  const top = topPerson(x.c);
+  let approach: Read["approach"];
+  let whoLine: ReadLine;
+  if (st.approach === "leader" && lp) {
+    const warm = warmTo(x.way, lp.name);
+    approach = { kind: "leader", name: lp.name, title: lp.title, personId: lp.personId ?? null, warm };
+    whoLine = {
+      label: "Who to approach",
+      text: `${lp.name ? `${lp.name}, ${lp.title}` : `Their ${lp.title} (name not on file)`}${warm ? `. ${warm}` : ""}.`,
+      source: leader.source,
+      confidence: lp.name ? leader.confidence : "Likely",
+    };
+  } else if (st.approach === "check") {
+    approach = { kind: "check", name: top?.name ?? null, title: top?.title ?? null, personId: top?.id ?? null, warm: warmTo(x.way, top?.name ?? null) };
+    whoLine = { label: "Who to approach", text: `Check who leads ${word} first${top ? `. Until then, ${top.name}, ${top.title}` : ""}.`, source: "Who leads it decides who to write to", confidence: "Not known" };
+  } else {
+    const warm = warmTo(x.way, top?.name ?? null);
+    approach = { kind: "founder", name: top?.name ?? null, title: top?.title ?? null, personId: top?.id ?? null, warm };
+    whoLine = {
+      label: "Who to approach",
+      text: `${top ? `${top.name}, ${top.title}` : "The founder or CEO (not on file yet)"}${warm ? `. ${warm}` : ""}.`,
+      source: top ? "From people on file" : "Nobody who decides is on file",
+      confidence: top ? "Confirmed" : "Not known",
+    };
+  }
+
+  /* Your angle: the member's closest case or seat to the need. */
+  const proof = angleOf(x.me.proof, st.words, { industry: cellV(x.c.cells.industry as { s: string; v?: string }), size: cellV(x.c.cells.employees as { s: string; v?: string }) });
+  const angle: ReadLine = proof
+    ? { label: "Your angle", text: `${angleWords(proof)}.`, source: proof.kind === "case" ? "From your Evidence Bank" : "From your seats", confidence: "Confirmed" }
+    : { label: "Your angle", text: "No case or seat of yours matches this need yet.", source: "Add a past seat or a case", confidence: "Not known" };
+
+  /* The headline: the fact, naming the company. */
+  const leadHead =
+    leader.state === "has"
+      ? `has ${a(lp!.title)} ${lp!.title}`
+      : leader.state === "hiring"
+        ? `is hiring ${leader.head.includes("first") ? `its first ${word} leader` : `a ${word} leader`}`
+        : leader.state === "none"
+          ? `has no ${word} leader on file`
+          : null;
+  const hireHead =
+    h.kind === "first"
+      ? h.ics[0]
+        ? `is hiring its first ${roleName(h.ics[0])}`
+        : `posted its first full-time ${word} roles`
+      : h.kind === "team"
+        ? `is hiring ${h.ics.length > 1 ? `${h.ics.length} ${word} roles` : h.ics[0] ? `${a(h.ics[0].title)} ${roleName(h.ics[0])}` : `more ${word} roles`}`
+        : h.kind === "fractional"
+          ? `posted ${a(h.frac!.title)} ${roleName(h.frac!)} role`
+          : null;
+  const head = leadHead && hireHead ? `${who} ${leadHead} and ${hireHead}.` : leadHead ? `${who} ${leadHead}.` : hireHead ? `${who} ${hireHead}.` : `Who leads ${word} at ${x.name ?? "this company"} is not checked yet.`;
+
+  return {
+    fn,
+    leader,
+    roles,
+    needTip,
+    hiring: h.kind,
+    stage,
+    strategy: st,
+    head,
+    lines: [situation, need, whoLine, angle],
+    approach,
+    proof,
+    signal,
+    firstPosted: !signal && sb?.first ? sb.line : null,
+  };
+}
+
+/** Home's recommendation line: the situation in one short line ("Head of Sales since Feb 2026. Hiring their first Enterprise Account Executive."). */
+export const readHomeLine = (r: Read) => r.lines[0].text;
+
+/* ---------- the drafted note ---------- */
+
+/** What a drafted note takes from the read (lib/outreachStory.ts StoryCompany.read). Plain data, safe to send to the page. */
+export interface ReadDraft {
+  key: string;
+  /** The opening: the specific signal, by name ("I saw you posted an Enterprise Account Executive role on Dec 15."). Null with no signal. */
+  opener: string | null;
+  openerFact: { id: string; says: string; from: string; field: string } | null;
+  /** After "I help": the one offer matched to the likely need. */
+  offer: string;
+  ask: string;
+  proof: PickedProof | null;
+  /** Who the read says to write to: the leader (by name or title) or the founder. */
+  approach: "leader" | "founder" | "check";
+  leaderName: string | null;
+  leaderTitle: string | null;
+  subject: string;
+  /**
+   * The read writes the note: its opener is a full-time posting or a first-hires signal, where the member's offer has to
+   * match what the team needs next. A fractional seat's own posting keeps the trigger note (lib/outreachStory.ts storyNote).
+   */
+  takes: boolean;
+}
+
+export function readDraft(r: Read, now: number): ReadDraft {
+  const s = r.signal;
+  const word = fnWord(leadFnOf(r.fn));
+  let opener: string | null = null;
+  let says: string | null = null;
+  if (s) {
+    const role = s.title.replace(/^(?:Fractional|Interim)\b/, (w) => w.toLowerCase());
+    const d = s.day ? dayWords(s.day, now) : "";
+    opener = `I saw you posted ${a(role)} ${role} role${d ? ` on ${d}` : ""}.`;
+    says = `Posted ${s.title}${d ? `, ${d}` : ""}`;
+  } else if (r.firstPosted) {
+    opener = `I saw you're hiring your first full-time ${word} roles.`;
+    says = r.firstPosted;
+  } else if (r.leader.state === "hiring" && r.leader.posting) {
+    opener = `I saw you're hiring ${a(r.leader.posting.title)} ${r.leader.posting.title}.`;
+    says = `Posted ${r.leader.posting.title}`;
+  }
+  const lp = r.leader.person;
+  return {
+    key: r.strategy.key,
+    opener,
+    openerFact: opener && says ? { id: "t:read:signal", says, from: s?.from === "careers" ? "Their careers page" : s ? "The job posting" : "Crystal Ball", field: "read.signal" } : null,
+    offer: r.strategy.words.offer,
+    ask: r.strategy.words.ask,
+    proof: r.proof,
+    approach: r.approach.kind,
+    leaderName: lp?.name ?? null,
+    leaderTitle: lp?.title ?? null,
+    takes: !!opener && (s ? s.from === "careers" : true),
+    subject: s ? `Your ${s.title.replace(/^(?:Fractional|Interim)\b/, (w) => w.toLowerCase())} hire` : `${r.fn} at your stage`,
+  };
+}
+
+/** The read as the connector returns it: the leader's state and the four lines, nothing private. */
+export function readWire(r: Read) {
+  return {
+    leader_status: {
+      state: r.leader.state,
+      says: r.leader.head,
+      detail: r.leader.line,
+      person: r.leader.person ? { name: r.leader.person.name, title: r.leader.person.title, since: r.leader.person.since, source: r.leader.person.source } : null,
+      source: r.leader.source,
+      confidence: r.leader.confidence,
+      checked: r.leader.checks.filter((k) => k.ran).map((k) => ({ what: k.label, found: k.found, at: k.at })),
+    },
+    read: {
+      headline: r.head,
+      lines: r.lines.map((l) => ({ label: l.label, text: l.text, source: l.source, confidence: l.confidence })),
+      strategy: r.strategy.key,
+      need_tip: r.needTip,
+      open_roles: r.roles.map((x) => ({ title: x.title, function: x.fn, day: x.day, posting: x.url, leader_seat: x.lead, fractional: x.fractional })),
+    },
+  };
+}

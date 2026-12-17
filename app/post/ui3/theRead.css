@@ -1,0 +1,27 @@
+/* The read (TheRead.tsx): four labeled lines under one headline, the same card padding as The evidence (opp.css). */
+.ui3 .rd, .u3p .rd { margin: 0 0 16px; padding: 24px; }
+.rd .m-h3 { margin: 0; text-wrap: balance; }
+.rd-rows { list-style: none; margin: 14px 0 6px; padding: 0; display: grid; }
+.rd-rows li { display: grid; grid-template-columns: 132px minmax(0, 1fr); column-gap: 16px; row-gap: 2px; padding: 12px 0; border-top: 1px solid var(--m-line, #e3e6e1); }
+.rd-rows b { font-weight: 650; grid-row: 1 / span 2; }
+.rd-rows span { color: var(--m-ink-2, #33423c); }
+.rd-rows small { grid-column: 2; font-size: var(--m-fs-12); color: var(--m-muted, #5d6a64); }
+.rd-conf { font-style: normal; font-weight: 600; }
+.rd-conf.ok { color: var(--m-forest, #2f6b4f); }
+.rd-conf.maybe { color: var(--m-gold-ink, #8a6411); }
+.rd-conf.none { color: var(--m-muted, #5d6a64); }
+.rd-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.rd-earn { margin-left: 8px; font-size: var(--m-fs-12); font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--m-lime, #d8f36a); color: var(--m-ink, #14201b); }
+@media (max-width: 640px) {
+  .ui3 .rd, .u3p .rd { padding: 18px 16px; }
+  .rd-rows li { grid-template-columns: minmax(0, 1fr); }
+  .rd-rows b { grid-row: auto; }
+  .rd-rows small { grid-column: 1; }
+  .rd-acts .m-btn { flex: 1 1 100%; justify-content: center; }
+}
+/* The Need cell's facts: hover on a desktop, a tap on a phone. */
+.rd-tip { position: relative; display: inline-block; }
+.rd-tip-btn { all: unset; cursor: help; font-weight: 700; border-bottom: 1px dotted currentColor; }
+.rd-tip-btn:focus-visible { outline: 2px solid var(--m-cobalt, #2a4fd6); outline-offset: 2px; }
+.rd-tip-box { position: absolute; z-index: 20; left: 0; top: calc(100% + 6px); width: max-content; max-width: min(320px, 80vw); padding: 8px 10px; border-radius: 8px; background: var(--m-ink, #14201b); color: #fff; font-size: var(--m-fs-12); font-weight: 500; line-height: 1.4; opacity: 0; pointer-events: none; transform: translateY(-2px); transition: opacity 0.12s, transform 0.12s; }
+.rd-tip.open .rd-tip-box { opacity: 1; transform: none; }

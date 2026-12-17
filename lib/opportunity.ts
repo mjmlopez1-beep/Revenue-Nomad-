@@ -19,12 +19,14 @@
  *
  * Pure: no I/O, relative imports only. Reads only what the member can already see (a locked cell is locked here too).
  */
-import { ICP_KEYS, ICP_WORDS, practiceFit, type FitFacts } from "./idealClient";
+import { ICP_KEYS, ICP_WORDS, fitCountWords, practiceFit, type FitFacts } from "./idealClient";
 import { RN_EMPLOYEES, RN_REVENUE } from "./tableFields";
 import type { ClientMark, CompanyRec, EngagementRec, Icp, IcpKey } from "./tableTypes";
 import type { RadarKind, RadarRow } from "./radar/types";
 import { KNOWN_DAYS, checkedWords, isFullTimeLead, leadsReadAt, websiteSourceWords, type LeadLine } from "./leaders/types";
 import type { MemberProof } from "./outreachStory";
+import { rolesInFn } from "./read/leaderStatus";
+import type { CompanyCareers } from "./read/careers";
 import { RECRUITER_ROLE, openRoleSeat, type Move } from "./moves";
 
 export type OppLevel = "Strong" | "Some" | "None";
@@ -80,7 +82,7 @@ export type OppWay =
   | { kind: "none" };
 
 export interface OppIn {
-  c: Pick<CompanyRec, "id" | "cells" | "engagements"> & Partial<Pick<CompanyRec, "leads" | "funding" | "hidden">>;
+  c: Pick<CompanyRec, "id" | "cells" | "engagements"> & Partial<Pick<CompanyRec, "leads" | "funding" | "hidden">> & { careers?: CompanyCareers | null };
   /** The company's facts as the fit reads them (app/post/model.ts coFitFacts). */
   facts: FitFacts;
   /** The company's Crystal Ball row for the member, when it has one. */
@@ -217,6 +219,8 @@ export function skipOf(x: OppIn, s: SeatState = seatState(x)): OppSkip | null {
   if (overCeiling(x.me.icp, x.facts)) return { why: "limit", head: `${who} is over your revenue limit. Skip for now.`, line: "Merlin will tell you if the revenue on file changes." };
   // A posted role in the member's function is a confirmed need, whoever leads the function.
   if (s.open) return null;
+  // So is a leader building the team: full-time roles posted under them (lib/read/theRead.ts, matrix rows leader-*).
+  if (fn && teamRoles(x, fn).length) return null;
   if (s.lead && fn) {
     const since = dayMs(s.lead.since);
     const just = since !== null && x.now - since <= 120 * DAY && (s.lead.since ?? "").length >= 7;
@@ -239,11 +243,14 @@ function fitPart(x: OppIn): OppPart {
   const ind = x.facts.industries?.[0] ?? null;
   const size = x.facts.employees?.[0] ?? null;
   const what = [ind, size ? `${size} people` : null].filter(Boolean).join(", ");
-  const part = (level: OppLevel, reason: string): OppPart => ({ key: "fit", label: OPP_LABEL.fit, level, reason });
+  // One story (owner, Dec 16, 2026): the Fit part opens with the very count the fit ring shows ("6 of 9 parts match"),
+  // from the same practiceFit, so the two never read as two explanations.
+  const count = fitCountWords({ matched: p.matched, known: p.known ? 1 : 0, asked: p.asked });
+  const part = (level: OppLevel, reason: string): OppPart => ({ key: "fit", label: OPP_LABEL.fit, level, reason: p.asked && p.known ? `${count}. ${reason}` : reason });
   if (!p.asked) return part("None", "Your ideal client is not set yet.");
   if (!p.known) return part("None", "Nothing your ideal client asks is on file here.");
   if (!missed.length && !p.unknown.length) return part("Strong", `${what ? `${what}. ` : ""}Inside every limit you set.`);
-  if (!missed.length) return part("Some", `Inside your limits so far. Not on file: ${p.unknown.map(say).join(", ")}.`);
+  if (!missed.length) return part("Some", `Not on file: ${p.unknown.map(say).join(", ")}.`);
   // One band off on size or revenue is a near miss, never a plain miss.
   const near = (k: IcpKey, list: readonly string[]) => {
     const want = ((x.me.icp as unknown as Record<string, string[] | undefined>)?.[k] ?? []).map((v) => list.indexOf(v)).filter((n) => n >= 0);
@@ -265,6 +272,8 @@ function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
     const role = cellV(s.open.cells.role);
     return part("Strong", role ? `An open ${role} role is posted.` : `An open ${fn ? `${fn} ` : ""}role is posted.`);
   }
+  const team = fn ? teamRoles(x, fn) : [];
+  if (team.length) return part("Strong", team.length === 1 ? `Hiring ${/^[aeiou]/i.test(team[0].title) ? "an" : "a"} ${team[0].title} on their careers page.` : `Hiring ${team.length} full-time ${fn} roles on their careers page.`);
   const filled = !!s.lead || !!s.held;
   if (!filled && s.ended && fn) {
     const end = cellV(s.ended.cells.end);
@@ -279,6 +288,8 @@ function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
   if (other.length) return part("None", `Only a past fractional ${other[0]} hire is on file.`);
   return part("None", "No sign of a need is on file yet.");
 }
+/** Full-time roles in the function on the company's own careers page, not the leader's seat. */
+const teamRoles = (x: OppIn, fn: string) => rolesInFn(x.c.careers, fn).filter((r) => !r.lead);
 const upper = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
 
 /** The newest dated signal: an open role's posting day, a seat's end, a Crystal Ball signal's day (or the day Merlin first saw it). */

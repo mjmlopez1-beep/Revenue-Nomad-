@@ -741,7 +741,7 @@ function directFacts(i: CoInfo, me: ReturnType<typeof useApp>["me"], row: RadarR
     link: null,
     pattern: buyerCtx(i.c, me, null),
     // The outreach engine (lib/outreachStory.ts): the company's own record and the member's proof, or the gate.
-    story: { company: companyStory(i.c, row, fn), proof: me.proof ?? null, tie: null },
+    story: { company: companyStory(i.c, row, fn, Date.now(), { proof: me.proof ?? null }), proof: me.proof ?? null, tie: null },
   };
 }
 

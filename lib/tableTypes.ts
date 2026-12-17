@@ -328,6 +328,12 @@ export interface CompanyRec {
    */
   leads?: CompanyLeads;
   /**
+   * Its open roles from its own career feed, full-time ones included (lib/read/careers.ts): title, function, day and the
+   * posting's link ("locked" at a locked company), and what each posting says about who leads the function. Left out
+   * when no career feed answered.
+   */
+  careers?: import("./read/careers").CompanyCareers;
+  /**
    * Raises from SEC Form D filings (lib/funding), newest first: the amount, the day it happened and
    * the kind of security when the filing says, source "SEC filing". A public-source company fact,
    * free like industry and size. At a locked company the band and the month show instead of the

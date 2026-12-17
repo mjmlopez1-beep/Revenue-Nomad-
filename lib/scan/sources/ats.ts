@@ -579,7 +579,14 @@ export function teamHireCounts(jobs: Pick<ScanRawJob, "title">[]): Record<string
  */
 export function atsSources(
   boards: { board: AtsBoard; company: AtsCompany }[],
-  opts: { fetch?: FeedFetch; gone?: (domain: string) => void; salesCount?: (domain: string, n: number) => void; teamCount?: (domain: string, counts: Record<string, number>) => void } = {},
+  opts: {
+    fetch?: FeedFetch;
+    gone?: (domain: string) => void;
+    salesCount?: (domain: string, n: number) => void;
+    teamCount?: (domain: string, counts: Record<string, number>) => void;
+    /** Every role the feed lists, full-time included, for the read's open roles (lib/read/careers.ts). */
+    roles?: (domain: string, jobs: ScanRawJob[]) => void;
+  } = {},
 ): ScanSource[] {
   const fetch = opts.fetch ?? fetchFeed;
   const list = boards.slice(0, FEEDS_PER_RUN);
@@ -598,6 +605,7 @@ export function atsSources(
         // Only a feed that answered and read counts: a failure is never read as no sales hires.
         if (parsed) opts.salesCount?.(company.domain.toLowerCase(), salesHireCount(parsed));
         if (parsed) opts.teamCount?.(company.domain.toLowerCase(), teamHireCounts(parsed));
+        if (parsed) opts.roles?.(company.domain.toLowerCase(), parsed);
         return parsed ?? [];
       });
       if (!ok && mine.length) throw new Error(`No ${ats} feed answered (${mine.length} tried)`);

@@ -13,6 +13,7 @@
  *   relBand      a relationship band (Strong, Good, Fading, Cold) only where the app derives one
  *                (mail and calendar, messages on Merlin); null otherwise, and nothing is shown.
  */
+import { fnWord, leadFnOf, leaderStatus, leaderWords, type LeaderIn } from "@/lib/read/leaderStatus";
 import { roleAgoWords } from "@/lib/roleDates";
 import { initials } from "@/lib/initials";
 import { routeLabel } from "@/lib/paths/rank";
@@ -118,10 +119,11 @@ export const clientAt = (me: Pick<Me, "clients">, companyId: string): ClientMark
  * The member's function at a company, in the one set of words both views use (the buying signal
  * here, "Why it fits you" on the full record): a hire on file, else an open role, else none.
  */
-export function yourFnWords(i: Pick<CoInfo, "fnState">, fn: string): string {
+export function yourFnWords(i: Pick<CoInfo, "fnState"> & { c?: LeaderIn["c"] }, fn: string): string {
   if (i.fnState.hired.includes(fn)) return `Hired a fractional ${fn} before`;
   if (i.fnState.hiring.includes(fn)) return `An open ${fn} role, no ${fn} hire on file yet`;
-  return `No ${fn} hire listed`;
+  // Never "No Sales hire listed": who leads the function here, as far as Merlin has checked (lib/read/leaderStatus.ts).
+  return i.c ? leaderWords(leaderStatus({ fn, c: i.c, now: Date.now() })) : `Who leads ${fnWord(leadFnOf(fn))}: not checked yet`;
 }
 
 /** The buying signals: facts about the company's fractional hiring, apart from fit. */

@@ -23,6 +23,7 @@
  */
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
+import { readDraft, readOf, type ReadDraft } from "./read/theRead";
 
 /* ---------- inputs ---------- */
 
@@ -94,6 +95,12 @@ export interface StoryCompany {
   triggers: Trigger[];
   /** How they bought before: a fractional seat's function and hours, for an ask that mirrors it. */
   shape: { fn: string | null; hours: string | null; field: string } | null;
+  /**
+   * The read of the company for this member (lib/read/theRead.ts readDraft): when present, a note to who decides follows
+   * it. It opens with the named posting, keeps one identity, makes the one offer matched to the likely need, says the
+   * member's matching proof in one line and ends with a small ask.
+   */
+  read?: ReadDraft | null;
 }
 
 /** The warm path that leads a note. "introMade": the intro was actually made; "mutual": both know them; "known": the recipient is the member's own contact. */
@@ -342,7 +349,7 @@ const monthIdx = (d: string | null | undefined): number | null => {
  * open roles, a leader gone, a seat ending or a year in, fractionals it hired and when, a raise, growth. Only what is
  * there, only recent enough to be "now", and only in the member's function where that matters.
  */
-export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fnIn: string | null | undefined, nowMs = Date.now()): StoryCompany {
+export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fnIn: string | null | undefined, nowMs = Date.now(), withRead?: { proof?: MemberProof | null } | null): StoryCompany {
   const fn = fnOk(fnIn);
   const now = new Date(nowMs);
   const nowIdx = now.getUTCFullYear() * 12 + now.getUTCMonth();
@@ -405,6 +412,11 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
     region: c.region ?? cellV(c.cells.hq),
     triggers: out,
     shape: sh ? { fn: fnOk(cellV(sh.cells.function)), hours: hoursWords(cellV(sh.cells.hours)), field: `seat:${sh.id}` } : null,
+    // The read (lib/read/theRead.ts), when the caller asks for it with the member's proof: the note then follows it.
+    ...(withRead && fn ? (() => {
+      const r = readOf({ c, name: c.hidden ? null : flat(c.name) || null, fn, me: { proof: withRead.proof ?? null }, row: row ?? null, now: nowMs });
+      return r ? { read: readDraft(r, nowMs) } : {};
+    })() : {}),
   };
 }
 
@@ -639,6 +651,7 @@ export function storyNote(i: StoryIn): StoryResult {
   const facts = factsOf(i, ts, ps);
   const gate = gateOf(i);
   if (gate) return { ok: false, gate, facts };
+  if (i.company.read?.takes && i.mode !== "intro") return readNote(i, i.company.read, ts, facts);
   // A public trigger is stated; with only private ones (a seat ending, a past hire, hours: a fellow member's facts), the
   // timing is the member's own: who they work with, from their matched proof. The private fact is cited for the panel only.
   const pub = ts.filter((x) => !isPrivate(x));
@@ -687,6 +700,44 @@ export function storyNote(i: StoryIn): StoryResult {
     stories.push(build("proof", [...tie, me, { part: "now", text: plain, cites: [t.id] }, bridge, ask]));
   }
   return { ok: true, stories, facts, rung, improve: rung > 1 ? [IMPROVE_SEAT] : [] };
+}
+
+/* ---------- a note that follows the read ---------- */
+
+const keyOf = (v: string | null | undefined) => flat(v).normalize("NFKD").toLowerCase().replace(/[^a-z]+/g, " ").trim();
+
+/**
+ * A note that follows the read (lib/read/theRead.ts): addressed to who the read says, opening with the specific signal
+ * (the named posting), one identity (the member's own title), one offer matched to the likely need, the member's matching
+ * proof in one line, and a small ask. Written to someone who is not the leader the read names, the ask is to be pointed
+ * to them. Each line cites the facts it rests on.
+ */
+function readNote(i: StoryIn, r: ReadDraft, ts: Trigger[], facts0: StoryFact[]): StoryResult {
+  const nowMs = i.nowMs ?? Date.now();
+  const facts = [...facts0];
+  if (r.openerFact) facts.push({ ...r.openerFact });
+  const p = r.proof;
+  if (p && !facts.some((f) => f.id === p.id)) facts.push({ id: p.id, says: proofLine(p).replace(/\.$/, ""), from: p.kind === "case" ? "Your Evidence Bank" : "Your seats", field: p.kind === "case" ? `evidence:${p.c.id}` : "member.seats" });
+  facts.push({ id: "read:need", says: r.offer, from: "The read", field: "read.need" });
+  const tie = tieLines(i.tie);
+  const via = i.tie && !tie.length ? ["tie"] : [];
+  // With no signal on the read, the best public trigger on file opens instead.
+  const pub = ts.find((x) => !isPrivate(x)) ?? null;
+  const open: StoryLine | null = r.opener && r.openerFact ? { part: "now", text: r.opener, cites: [r.openerFact.id, ...via] } : pub ? { part: "now", text: plainNow(pub, nowMs).replace(/^I'm writing because /, "I saw that ").replace(/^I saw that your /, "I saw your "), cites: [pub.id, ...via] } : null;
+  const as = asOf(i.me);
+  const offer: StoryLine = { part: "me", text: `I'm ${as}, and I help ${r.offer}.`, cites: ["me", "read:need"] };
+  const proof: StoryLine | null = p ? { part: "me", text: proofLine(p), cites: [p.id] } : null;
+  const toName = flat(i.to?.name);
+  const notLeader = r.approach === "leader" && !!toName && (r.leaderName ? keyOf(r.leaderName) !== keyOf(toName) : true);
+  const leaderRef = r.leaderName ? r.leaderName.split(" ")[0] : r.leaderTitle ? `your ${r.leaderTitle}` : null;
+  const askText = notLeader && leaderRef ? `If ${leaderRef} owns this, would you point me to ${r.leaderName ? "them" : "that person"}?` : r.ask;
+  const ask: StoryLine = { part: "ask", text: askText, cites: ["ask"] };
+  const lines = [...tie, ...(open ? [open] : []), offer, ...(proof ? [proof] : []), ask];
+  const idx = (pred: (l: StoryLine) => boolean) => lines.map((l, k) => (pred(l) ? k : -1)).filter((k) => k >= 0);
+  const groups = [idx((l) => l.part === "tie" || l.part === "now" || l === offer), idx((l) => l === proof), idx((l) => l.part === "ask")].filter((g) => g.length);
+  const rung: Rung = p ? (p.kind === "case" || p.industry || p.size ? 1 : 2) : open ? 3 : 4;
+  const story: Story = { angle: "trigger", rung, label: "Lead with the timing", subject: r.subject, lines, groups };
+  return { ok: true, stories: [story], facts, rung, improve: rung > 1 ? [IMPROVE_SEAT] : [] };
 }
 
 /* ---------- follow-ups ---------- */
