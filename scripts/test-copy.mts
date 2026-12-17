@@ -106,6 +106,8 @@ console.log("\n3. Claude only where a member connects their own");
 // Where a member connects or uses their own Claude: the connector's pages, Agent access, the voice and
 // network prompts for their own Claude, Build this for me, the call workflow's Open in Claude, and the plans' row.
 const CLAUDE_OK = new Set([
+  // Home map card's Find more: where a member connects their own Claude or ChatGPT, or asks it to save the fractionals they know.
+  "app/post/ui3/FindMore.tsx",
   "app/post/UseInClaude.tsx",
   // Set-up's "Build your ideal client": connect Claude or ChatGPT and it drafts the set-up (owner, 2026-12-03).
   "app/onboard/AutoSetup.tsx",
