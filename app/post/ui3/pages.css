@@ -1064,7 +1064,12 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 .u3p .h-late .hl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .u3p .h-late .hl-acts .m-btn { min-height: 44px; font-size: var(--m-fs-16); }
 .u3p .h-late .hl-open { margin-top: 8px; padding: 6px 0; border: 0; background: none; color: var(--m-muted); font: inherit; font-size: var(--m-fs-14); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.u3p .h-late .hl-foot { display: flex; justify-content: flex-end; border-top: 1px solid var(--m-line); }
+.u3p .h-late .hl-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--m-line); }
+.u3p .h-late .hl-foot .m-btn { min-height: 44px; font-size: var(--m-fs-16); }
+.u3p .h-late .hl-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.u3p .h-late .hl-row b { font-size: var(--m-fs-16); text-decoration: underline; text-decoration-color: var(--m-line); text-underline-offset: 3px; }
+.u3p .h-late .hl-days { color: var(--m-warn, #8a4b00); font-weight: 600; font-size: var(--m-fs-14); }
+.u3p .h-late .hl-more { margin: 4px 0 12px; color: var(--m-muted); font-size: var(--m-fs-14); }
 @media (max-width: 640px) { .u3p .h-late { padding: 18px 16px; } }
 .u3p .h-freeday { margin: 0 0 16px; }
 .u3p .h-freeday .m-panel-b { padding: 16px 24px 20px; }

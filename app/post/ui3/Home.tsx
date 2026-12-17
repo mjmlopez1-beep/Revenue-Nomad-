@@ -10,7 +10,7 @@ import { PageShell } from "./frames";
  * count of real things. The one-time trial and Pro cards and Getting started stay, as on Home today.
  */
 import { greetingAt, localHour } from "@/lib/localDay";
-import { lateFirst, memberToday, nextOf } from "../pipeline/model";
+import { lateDeals, memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useState } from "react";
 import { hiringLine, hiringOf, hiringScoped } from "@/lib/countRules";
 import { MORE_MOVES_LINE, buildMove, type MovesWire } from "@/lib/moves";
@@ -185,8 +185,7 @@ export function Ui3Home() {
   const movesFailed = (!data && hp.failed) || (!!c.fullFailed && !built.length);
   const leadLoading = !movesFailed && ((!data && !hp.failed) || (!!wire?.list.length && !built.length && c.waiting));
   /* the next moves on open deals, from the member's proposal and contract events (lib/dealMoves.ts) */
-  const deals = useDealMoves(pipe);
-  const dealCos = new Set(deals.map((d) => d.company));
+  const dealsAll = useDealMoves(pipe);
 
   /* what needs you today: the rest of today's moves, then the follow-ups due */
   const moves = useMemo(() => {
@@ -212,9 +211,14 @@ export function Ui3Home() {
   const moreMoves = useOncePerSession("moves", freePlan && (wire?.more ?? 0) > 0);
   // Due on the member's own calendar day (pipeline/model.ts memberToday), the day the Pipeline page's cards read too.
   const localToday = memberToday();
-  // Late moves on open deals rank above the day's first move (audit d1): the most days late first, then the biggest deal.
-  const late = pipe ? lateFirst(pipe.entries, localToday).filter((r) => !dealCos.has(r.company) && nextOf(r, localToday).late > 0).filter((r) => !r.lateOff) : [];
+  // Every late move on an open deal leads the page (audit d1, QA retest Dec 17, 2026): the most days late first, then the
+  // biggest deal. One test for late (pipeline/model.ts lateDeals), so the count here is Pipeline's late count. Hidden rows
+  // (Hide this, Clear all) stay off both until their next move changes.
+  const late = pipe ? lateDeals(pipe.entries, localToday) : [];
   const lateIds = new Set(late.map((r) => r.id));
+  // A late deal is on the Late card, never also on Next moves on your deals.
+  const deals = dealsAll.filter((d) => !lateIds.has(d.id));
+  const dealCos = new Set(deals.map((d) => d.company));
   const dueAll = (pipe?.due ?? []).filter((d) => !dealCos.has(d.company) && !lateIds.has(d.id) && (!d.due || d.due <= localToday));
   const due = dueAll.slice(0, Math.max(0, 4 - moves.length));
   const todoN = moves.length + dueAll.length + late.length;
@@ -254,6 +258,8 @@ export function Ui3Home() {
       <div className="u3-wrap">
         {/* The terrace band: a door lit while Crystal Ball shows companies below. */}
         <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
+        {/* Late next moves on deals come first (QA retest Dec 17, 2026): every one, most days late first, the count Pipeline shows. */}
+        <LateMoves late={late} today={localToday} pipe={pipe} />
         {/* Set-up put off (Not now): a quiet way back, where they left it. */}
         <FinishSetup me={me} />
         {/* First win (PMF F1): how many openings sit in the network they already have, then their three best. Leads Home
@@ -265,8 +271,6 @@ export function Ui3Home() {
         <DealMoves moves={deals} pipe={pipe} />
         {/* A prospect read a case study the member shared (lib/caseShare): Follow up now. */}
         <CaseOpens />
-        {/* Late next moves on deals: above any new first move (audit d1), most days late first. */}
-        <LateMoves late={late} today={localToday} />
 
         {/* Home leads with the single best company for this member, its note drafted, one clear next tap (owner audit
             2026-12-11: the best move at the top, its button the page's one lime). While step 1 is next, the journey holds it. */}
@@ -515,7 +519,7 @@ export function Ui3Home() {
                 </ul>
               ) : (
                 <div className="m-panel-b">
-                  <p className="m-sub">{!data && !hp.failed ? "Finding your moves for today." : "Nothing is due today."}</p>
+                  <p className="m-sub">{!data && !hp.failed ? "Finding your moves for today." : late.length ? "Only your late follow-ups above need you today." : "Nothing is due today."}</p>
                   {data || hp.failed ? (
                     // What Home suggests comes with the button that does it (owner beta feedback).
                     <div className="nm-acts" style={{ marginTop: 10 }}>

@@ -7,7 +7,10 @@
  *   - Hide this, and Clear all on the card, are kept on the server per member, deal and move (pipeline.hideLate): still
  *     hidden after a reload, back once the deal's next move changes, and Undo puts them back.
  *   - The connector's my_pipeline leaves a hidden reminder out too (its follow-ups due and the deal's follow_up_due).
- *   - The card: the standard card's padding and headline, "N deals need a next move.", Open the deal a small text link.
+ *   - The card (QA retest, Dec 17, 2026): first on Home, "Three follow-ups are late.", every late deal named with how late,
+ *     most days late first ("and N more" past LATE_MOVES_MAX), each row opening its follow-up, Review all opening Pipeline
+ *     filtered to Late. Its count is Pipeline's (one test for late, lateDeals), and "Nothing is due today" or "moves done"
+ *     never stands above it or in its place. Checked on three made-up deals 14, 10 and 1 day late.
  *
  *   npx tsx scripts/test-late-card.mts      exits 1 on any failure
  *
@@ -32,16 +35,25 @@ const dir = mkdtempSync(path.join(tmpdir(), "rn-latecard-"));
 const NAMES = ["Alderwick Tools", "Bramblecove Labs", "Corriedale Health", "Dunmore Freight", "Elmstead Software", "Foxbury Pay"];
 const companies = NAMES.map((name, k) => ({ id: `c_${k}`, fields: { name, website: `${name.split(" ")[0].toLowerCase()}.example`, industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX" } }));
 const engagements = companies.map((c) => ({ id: `e_${c.id.slice(2)}`, companyId: c.id, verified: false, fields: { type: "Fractional", status: "Active", end: "Ongoing", start: "2025-01", source: "Member success story", role: "Fractional CRO", function: "Sales" } }));
-const members = [{ id: "mem_lat", name: "Lou Late", email: "lou.late@example.com", title: "Fractional VP Sales", token: "tok-lat-late" }];
+const THREE = ["Glimmerfen Tools", "Hollowmere Labs", "Inkbarrow Giving"];
+const companies3 = THREE.map((name, k) => ({ id: `c3_${k}`, fields: { name, website: `${name.split(" ")[0].toLowerCase()}.example`, industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX" } }));
+companies.push(...companies3);
+const members = [
+  { id: "mem_lat", name: "Lou Late", email: "lou.late@example.com", title: "Fractional VP Sales", token: "tok-lat-late" },
+  { id: "mem_three", name: "Tess Three", email: "tess.three@example.com", title: "Fractional CMO", token: "tok-lat-three" },
+];
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies, engagements, contacts: [] }));
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
     ledger: [],
     values: {},
-    unlocks: Object.fromEntries(companies.map((c) => [`${c.id}.identity`, ["mem_lat"]])),
-    seen: { mem_lat: iso(-3_600_000) },
-    profiles: { mem_lat: { function: "Sales", onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } } },
+    unlocks: Object.fromEntries(companies.map((c) => [`${c.id}.identity`, ["mem_lat", "mem_three"]])),
+    seen: { mem_lat: iso(-3_600_000), mem_three: iso(-3_600_000) },
+    profiles: {
+      mem_lat: { function: "Sales", onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } },
+      mem_three: { function: "Marketing", onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } },
+    },
   }),
 );
 Object.assign(process.env, {
@@ -63,6 +75,8 @@ async function main() {
   const PA = await import("../lib/pipelineActions");
   const M = await import("../app/post/pipeline/model");
   const TOOLS = await import("../lib/mcp/tools");
+  const HMM = await import("../app/post/ui3/homeMovesModel");
+  const DM = await import("../lib/dealMoves");
   const TOK = "tok-lat-late";
   const pub = T.tableInternals.pubId;
   const today = P.dayOf(NOW);
@@ -72,7 +86,7 @@ async function main() {
   const view = async () => (await PA.pipelineViewFor(TOK))!;
   const late = async () => {
     const v = await view();
-    return M.lateFirst(v.entries, today).filter((r) => M.nextOf(r, today).late > 0).filter((r) => !r.lateOff);
+    return M.lateDeals(v.entries, today);
   };
   const idOf = async (k: number) => (await view()).entries.find((e) => e.company === pub(`c_${k}`))!.id;
   const backdate = (k: number, days: number) =>
@@ -149,13 +163,61 @@ async function main() {
   const card = HM.slice(HM.indexOf("export function LateMoves"), HM.indexOf("/* ---------- Free's day"));
   check("card: They replied, Not yet and Hide this on a reply question; Done and Hide this otherwise", />\s*They replied\s*</.test(card) && />\s*Not yet\s*</.test(card) && />\s*Hide this\s*</.test(card) && />\s*Done\s*</.test(card));
   check("card: the buttons call the server (pipeline.move replied, pipeline.snooze, pipeline.hideLate, pipeline.done)", /type: "pipeline\.move", id: r\.id, stage: "replied"/.test(card) && /type: "pipeline\.snooze"/.test(card) && /type: "pipeline\.hideLate", ids: \[r\.id\]/.test(card) && /type: "pipeline\.done"/.test(card));
-  check("card: Open the deal is a small text link, not a fourth big button", /className="hl-open"[^\n]*\n\s*Open the deal\n/.test(card) && !/m-btn[^\n]*\n\s*Open the deal\n/.test(card));
-  check("card: Clear all in the footer hides every row shown, with Undo", /hl-foot/.test(card) && /Clear all/.test(card) && /ids: shown\.map/.test(card) && /label: "Undo"/.test(card) && /undo: true/.test(card));
-  check("card: the headline names the deals", /"1 deal needs a next move\."/.test(card) && /deals need a next move\./.test(card));
-  check("card: Home leaves hidden rows out", /\.filter\(\(r\) => !r\.lateOff\)/.test(src("app/post/ui3/Home.tsx")));
+  check("card: a row's company opens that deal's follow-up (the drafted note, else the deal on Pipeline); no Open the deal link", /data-late-open=\{r\.id\}/.test(card) && /onClick=\{\(\) => followUp\(r\)\}/.test(card) && /FollowUpSheet/.test(card) && /setDealFocus\(r\.id\)/.test(card) && !/Open the deal/.test(card));
+  check("card: Clear all in the footer hides every late row, with Undo", /hl-foot/.test(card) && /Clear all/.test(card) && /ids: late\.map/.test(card) && /label: "Undo"/.test(card) && /undo: true/.test(card));
+  check("card: Review all opens Pipeline filtered to Late", /setPipelineFilter\("late"\), c\.openPage\("pipeline"\)/.test(card) && /lateReviewLabel\(late\.length\)/.test(card));
+  check("card: the headline counts every late deal", /lateHeadline\(late\.length\)/.test(card) && /data-late-count=\{late\.length\}/.test(card));
+  check("card: Home reads the one test for late, which leaves hidden rows out", /lateDeals\(pipe\.entries, localToday\)/.test(src("app/post/ui3/Home.tsx")) && /!r\.lateOff/.test(src("app/post/pipeline/model.ts").slice(src("app/post/pipeline/model.ts").indexOf("export function isLate"))));
   const css = src("app/post/ui3/pages.css");
   check("card: the standard card's padding and headline (24px, 18px 16px on a phone, 20px headline)", /\.u3p \.h-late \{ padding: 24px; \}/.test(css) && /\.u3p \.h-late \{ padding: 18px 16px; \}/.test(css) && /\.u3p \.h-late h2 \{[^}]*font-size: var\(--m-fs-20\)/.test(css));
-  check("card: every button is 1 to 4 words", ["They replied", "Not yet", "Hide this", "Done", "Clear all", "Open the deal"].every((w) => w.split(" ").length <= 4));
+  check("card: every button is 1 to 4 words", ["They replied", "Not yet", "Hide this", "Done", "Clear all", HMM.lateReviewLabel(1), HMM.lateReviewLabel(3), HMM.lateReviewLabel(12)].every((w) => w.split(" ").length >= 1 && w.split(" ").length <= 4));
+
+  /* ---------- three late deals on Home (QA retest, Dec 17, 2026) ---------- */
+  const TOK3 = "tok-lat-three";
+  const act3 = (a: Record<string, unknown>) => PA.performPipeline(TOK3, a as never);
+  const view3 = async () => (await PA.pipelineViewFor(TOK3))!;
+  for (let k = 0; k < 3; k++) await act3({ type: "pipeline.sent", companyId: pub(`c3_${k}`) });
+  const LATE3 = [14, 10, 1];
+  await T.tableInternals.mutate((s) => {
+    for (let k = 0; k < 3; k++) {
+      const e = s.pipeline!.mem_three.entries.find((x) => x.companyId === `c3_${k}`)!;
+      e.due = P.dayOf(NOW - LATE3[k] * DAY);
+      e.lastOut = iso(-(LATE3[k] + 4) * DAY);
+    }
+  });
+  // Shuffle the board's order, so "most days late first" is the card's doing, not the setup's.
+  await T.tableInternals.mutate((s) => void s.pipeline!.mem_three.entries.reverse());
+  const v3 = await view3();
+  const home3 = M.lateDeals(v3.entries, today);
+  const pipeLate = M.dueCounts(v3.entries, today).late;
+  const pipeFilter = v3.entries.filter((r) => M.passes("late", r, today)).length;
+  check("three late: Home lists all three", home3.length === 3, home3.map((r) => r.name));
+  check("three late: Home's count equals Pipeline's (its summary and its Late filter)", home3.length === pipeLate && pipeLate === pipeFilter && M.dueSummaryWords(M.dueCounts(v3.entries, today)) === "3 next moves are late.", { home: home3.length, pipeLate, pipeFilter });
+  check("three late: named most days late first, with how late", home3.map((r) => `${r.name} · ${HMM.lateDays(M.nextOf(r, today).late)}`).join(" | ") === "Glimmerfen Tools · 14 days late | Hollowmere Labs · 10 days late | Inkbarrow Giving · 1 day late", home3.map((r) => [r.name, M.nextOf(r, today).late]));
+  check("three late: the headline and the button", HMM.lateHeadline(3) === "Three follow-ups are late." && HMM.lateReviewLabel(3) === "Review all three" && HMM.lateHeadline(1) === "One follow-up is late.", [HMM.lateHeadline(3), HMM.lateReviewLabel(3)]);
+  const rows3 = HMM.lateRows(home3, DM.LATE_MOVES_MAX);
+  check("three late: every one shown, no and N more", rows3.shown.length === 3 && rows3.more === 0);
+  const rows8 = HMM.lateRows([...Array(8).keys()], DM.LATE_MOVES_MAX);
+  check(`past ${DM.LATE_MOVES_MAX}: the top ones, then and N more`, DM.LATE_MOVES_MAX === 5 && rows8.shown.join(",") === "0,1,2,3,4" && rows8.more === 3 && /and \{more\} more/.test(card));
+  check("three late: a hidden one leaves Home and Pipeline's count alike", await (async () => {
+    await act3({ type: "pipeline.hideLate", ids: [home3[2].id] });
+    const v = await view3();
+    const ok = M.lateDeals(v.entries, today).length === 2 && M.dueCounts(v.entries, today).late === 2;
+    await act3({ type: "pipeline.hideLate", ids: [home3[2].id], undo: true });
+    return ok && M.lateDeals((await view3()).entries, today).length === 3;
+  })());
+
+  /* ---------- Home never says nothing is due above or instead of late work ---------- */
+  const H = src("app/post/ui3/Home.tsx");
+  // Positions in the page Home draws (from its PageShell on), not in the props set up above it.
+  const at = (needle: string) => H.indexOf(needle, H.indexOf("<PageShell"));
+  const lateAt = at("<LateMoves late={late}");
+  check("Home: the Late card is drawn first, above every other card", lateAt > 0 && ["<FinishSetup", "<FirstWinCard", "<DealMoves", "<FirstMove {...firstMoveProps}", "{firstInStep ? journey", "{firstInStep ? null : journey}", 'id="h-today"'].every((n) => at(n) > lateAt), ["<FinishSetup", "<DealMoves", "<FirstMove {...firstMoveProps}", 'id="h-today"'].map((n) => [n, at(n), lateAt]));
+  check('Home: "Nothing is due today." only when nothing is late', /late\.length \? "Only your late follow-ups above need you today\." : "Nothing is due today\."/.test(H));
+  check("Home: a late deal is never dropped for another card (no company filter on late)", !/dealCos\.has\(r\.company\)/.test(H) && /dealsAll\.filter\(\(d\) => !lateIds\.has\(d\.id\)\)/.test(H));
+  check('Home: no "today\'s moves done" anywhere; the prospecting moves say so by name', !/today(?:&apos;|')s moves done/.test(HM) && !/today(?:&apos;|')s moves done/.test(H) && /Your prospecting moves are done\./.test(HM));
+  const PP = src("app/post/ui3/work/pipeline/PipelinePage.tsx");
+  check("Pipeline: opens on the Late filter Home asked for", /useState<FilterKey>\(\(\) => peekPipelineFilter\(\) \?\? "all"\)/.test(PP) && M.FILTERS.some((f) => f.key === "late"));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

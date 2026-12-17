@@ -135,7 +135,7 @@ const REGISTERED: [string, string, string][] = [
   ["NAME_CHANGES_MAX", "lib/memberName.ts", "Display name changes in NAME_CHANGE_DAYS (refused in words, test-names)."],
   ["STRIPS_MAX", "lib/ui2.ts", "Rows a strip shows."],
   ["DEAL_MOVES_MAX", "lib/dealMoves.ts", "Deal moves Home shows."],
-  ["LATE_MOVES_MAX", "lib/dealMoves.ts", "Late next moves on deals Home's late card shows; the rest are on Pipeline."],
+  ["LATE_MOVES_MAX", "lib/dealMoves.ts", "Late deals Home's late card names; the rest read and N more, all on Pipeline."],
   ["PERSON_DRAFT_LIMITS", "lib/personDrafts.ts", "Drafts kept, characters in a subject and a note."],
   ["PASS_DAILY", "lib/peersCore.ts", "Leads passed a day (refused in words, test-peers)."],
   ["SHARE_DAILY", "lib/table.ts", "New share links a member makes a day (refused in words, test-grow)."],

@@ -9,3 +9,11 @@ let dealFocus: { id: string; at: number } | null = null;
 export const setDealFocus = (dealId: string, nowMs = Date.now()) => void (dealFocus = { id: dealId, at: nowMs });
 export const peekDealFocus = (nowMs = Date.now()): string | null => (dealFocus && nowMs - dealFocus.at < 15_000 ? dealFocus.id : null);
 export const doneDealFocus = () => void (dealFocus = null);
+
+/* ---------- the filter Pipeline opens on ---------- */
+
+let filterFocus: { key: "late"; at: number } | null = null;
+/** Home's Late card "Review all": Pipeline opens filtered to its late deals (the same 15 seconds, read without using it up). */
+export const setPipelineFilter = (key: "late", nowMs = Date.now()) => void (filterFocus = { key, at: nowMs });
+export const peekPipelineFilter = (nowMs = Date.now()): "late" | null => (filterFocus && nowMs - filterFocus.at < 15_000 ? filterFocus.key : null);
+export const donePipelineFilter = () => void (filterFocus = null);

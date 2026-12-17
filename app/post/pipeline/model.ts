@@ -96,7 +96,21 @@ export function lateFirst(deals: readonly PipelineRec[], today: string): Pipelin
 }
 
 /**
- * Today's moves, counted from the very words the cards say (nextOf): due today, and late. The summary above the
+ * The one test for "late" (QA retest, Dec 17, 2026): an open deal whose next move's card says "N days late", and that the
+ * member has not hidden from Home's Late card (pipeline.hideLate, until its next move changes). Home's Late card, its
+ * count, Pipeline's summary and Pipeline's Late filter all read this, so Home's count always equals Pipeline's.
+ */
+export function isLate(r: PipelineRec, today: string): boolean {
+  return isOpen(r.stage) && !r.lateOff && nextOf(r, today).late > 0;
+}
+
+/** Every late deal (isLate), the most days late first, then the deal worth the most (lateFirst's order). */
+export function lateDeals(deals: readonly PipelineRec[], today: string): PipelineRec[] {
+  return lateFirst(deals, today).filter((r) => isLate(r, today));
+}
+
+/**
+ * Today's moves, counted from the very words the cards say (nextOf): due today, and late (isLate). The summary above the
  * board reads these, so it can never say "due today" of a card that says "1 day late".
  */
 export function dueCounts(deals: readonly PipelineRec[], today: string): { today: number; late: number } {
@@ -106,8 +120,9 @@ export function dueCounts(deals: readonly PipelineRec[], today: string): { today
     if (colOf(r.stage) === "closed" || r.stage === "won") continue;
     const n = nextOf(r, today);
     if (!n.hot) continue;
-    if (n.late > 0) late++;
-    else t++;
+    if (n.late > 0) {
+      if (isLate(r, today)) late++;
+    } else t++;
   }
   return { today: t, late };
 }
@@ -185,10 +200,11 @@ export const closedWords = (s: Stage) => (s === "lost" ? "Lost" : s === "notnow"
 
 /* ---------- filters and sorts ---------- */
 
-export type FilterKey = "all" | "due" | "paper" | "noway" | "peer";
+export type FilterKey = "all" | "due" | "late" | "paper" | "noway" | "peer";
 export const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "All deals" },
   { key: "due", label: "Next move due" },
+  { key: "late", label: "Late" },
   { key: "paper", label: "Has a proposal or contract" },
   { key: "noway", label: "No way in chosen" },
   { key: "peer", label: "With a peer" },
@@ -197,6 +213,8 @@ export function passes(k: FilterKey, r: PipelineRec, today: string, route?: Rout
   switch (k) {
     case "due":
       return nextOf(r, today).hot && colOf(r.stage) !== "closed";
+    case "late":
+      return isLate(r, today);
     case "paper":
       return !!r.paper;
     case "noway":
