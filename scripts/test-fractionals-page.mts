@@ -439,6 +439,19 @@ async function browser() {
       if (await preview.count()) check(`${tag}: the invite shows as they get it, with Accept ${who.name.split(" ")[0]}'s invite`, (await preview.innerText()).includes(`Accept ${who.name.split(" ")[0]}'s invite`));
       check(`${tag}: nothing goes before Send`, (await sheet.locator('[data-invite-row="sent"]').count()) === 0 && (await sheet.locator("[data-invite-send]").count()) <= 1);
       await pg.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/fracs-invite-${plan}-${dev}.png` : "/dev/null" }).catch(() => {});
+      const sendBtn = sheet.locator("[data-invite-send]");
+      if (!disabled && (await sendBtn.count()) && !(await sendBtn.isDisabled())) {
+        await sendBtn.click();
+        await sheet.locator('[data-invite-row="sent"], [data-invite-row="failed"]').first().waitFor({ timeout: 8000 }).catch(() => {});
+        await settle();
+        if (await sheet.locator('[data-invite-row="sent"]').count()) {
+          const done = sheet.locator("[data-invite-done]");
+          check(`${tag}: once sent, the drawer says so plainly and the dead Send button is gone`, (await done.count()) === 1 && /sent\./.test(await done.innerText()) && (await sheet.locator("[data-invite-send]").count()) === 0);
+          await sheet.locator("[data-invite-another]").click();
+          await settle();
+          check(`${tag}: Invite someone else empties the list and puts the cursor back in the box`, (await sheet.locator('[data-invite-row="sent"]').count()) === 0 && (await pg.evaluate(() => (document.activeElement as HTMLElement | null)?.hasAttribute("data-invite-find") ?? false)));
+        }
+      }
       await pg.keyboard.press("Escape");
       await settle();
       check(`${tag}: Esc closes the invite`, (await sheet.count()) === 0);

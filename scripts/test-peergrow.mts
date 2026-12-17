@@ -522,6 +522,8 @@ async function main() {
     check("Home: the Your map card with Build your network and See your map", /<GrowTile \/>/.test(read("app/post/ui3/Home.tsx")) && /See your map/.test(read("app/post/ui3/GrowTile.tsx")) && C.MAP_INVITE === "Build your network" && /\{k\.invite\}/.test(read("app/post/ui3/GrowTile.tsx")));
     const ji = read("app/post/ui3/JourneyInvite.tsx");
     check("the one-person invite: the note first, then Send", /<FavorCard/.test(ji) && /data-invite-send/.test(ji) && /how: "send"/.test(ji) && /Copy invite/.test(ji) && /Open in Gmail/.test(ji));
+    const isx = read("app/post/ui3/work/community/InviteSheet.tsx");
+    check("the invite drawer: once every invite has gone it says so, the dead Send button goes, and Invite someone else clears the list", /data-invite-done/.test(isx) && /allDone \? \(/.test(isx) && /Invite sent\./.test(isx) && /invites sent\./.test(isx) && /data-invite-another/.test(isx) && /box\.current\?\.focus\(\)/.test(isx));
     const pv = read("app/privacy/Privacy.tsx");
     check("the privacy page says it plainly", pv.includes("Merlin emails only the people you pick, once, with one reminder.") && pv.includes("never to anyone else in your contacts"));
     const words = [ik, read("app/post/ui3/GrowMap.tsx"), read("app/post/ui3/GrowTile.tsx"), read("lib/growCore.ts"), read("lib/growMail.ts"), read("app/i/[id]/page.tsx")].join("\n");

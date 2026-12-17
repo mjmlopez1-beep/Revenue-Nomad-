@@ -141,6 +141,15 @@ export function InviteSheetBody() {
   const needsMail = (x: Invitee) => !!x.who && !x.note?.canSend && !x.email.trim();
   const waiting = list.filter((x) => x.state === "ready");
   const toSend = waiting.filter(ready);
+  const sentCount = list.filter((x) => x.state === "sent").length;
+  /** Every row has gone: say so plainly and offer the next step, instead of a Send button that can do nothing. */
+  const allDone = sentCount > 0 && !sending && list.every((x) => x.state === "sent" || x.state === "failed");
+  const another = () => {
+    setList((l) => l.filter((x) => x.state === "failed"));
+    for (const x of list) if (x.state === "sent" && x.who) added.current.delete(x.who);
+    setText("");
+    box.current?.focus();
+  };
   const send = async () => {
     if (going.current) return;
     going.current = true;
@@ -316,12 +325,24 @@ export function InviteSheetBody() {
               </span>
             </div>
           )}
+          {allDone ? (
+            <div className="jri-acts ivs-done" role="status" data-invite-done>
+              <p className="ivs-done-h">
+                <WIc n="check" />
+                {sentCount === 1 ? "Invite sent." : `${sentCount} invites sent.`}
+              </p>
+              <button type="button" className="m-btn m-btn-secondary" data-invite-another onClick={another}>
+                Invite someone else
+              </button>
+            </div>
+          ) : (
           <div className="jri-acts">
             <button type="button" className="m-btn m-btn-primary" data-invite-send disabled={!toSend.length || sending} onClick={() => void send()}>
               <WIc n="send" />
               {sending ? "Sending…" : toSend.length > 1 ? `Send ${toSend.length} invites` : "Send"}
             </button>
           </div>
+          )}
           {waiting.length > toSend.length && !sending && <p className="jri-muted">Add an email for each person marked, then Send.</p>}
         </section>
       )}
