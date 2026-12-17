@@ -12,8 +12,11 @@
  *   2. The chips in the member's words ("Industry: Advertising & Media Agencies", "Revenue: $4M to $10M"), one per
  *      kind, each coming off on its own; the range as asked survives a link and a saved alert, and the saved alert
  *      matches the same bands.
- *   3. End to end on made-up companies: the owner's sentence lists only agency rows whose revenue on file is within
+ *   3. End to end on made-up companies: the owner's sentence lists only agency rows whose revenue band on file overlaps
  *      $4M to $10M, leaves out the ones with no revenue on file and counts them for "Show them" (which adds them).
+ *      Revenue is on file only as bands (QA retest 2026-12-17): a band inside the range is a match, a band that only
+ *      overlaps it is a possible match (tagged with its band, listed after the matches, counted apart), never a false
+ *      exact count. "$4M to $10M", "$4-10m", "$4M to $5M", "$2M to $3M" and "$2B to $3B" on a small fixture.
  *   4. The connector: search_companies and find_clients read the same sentence in process, on a made-up seed in a
  *      temporary data dir, and say what they understood, what they didn't use and how many have no revenue on file.
  *   5. The screen: the chip row under the bar, its "Show them" line, the copy rules.
@@ -23,10 +26,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ask, revenueBands, type AskFilters } from "../lib/ask";
+import { ask, revenueBands, revenueFit, type AskFilters } from "../lib/ask";
 import type { Cell, CompanyRec, EngagementRec, Me } from "../lib/tableTypes";
 import { GROUPS, RN_INDUSTRIES } from "../lib/tableFields";
-import { EMPTY_FILTERS, applyFilters, criteriaOf, decodeFilters, deriveAll, encodeFilters, filterChips, rowsFor, shown, viewName, type Filters } from "../app/post/model";
+import { EMPTY_FILTERS, applyFilters, criteriaOf, decodeFilters, deriveAll, encodeFilters, filterChips, possibleTag, possibleWhy, revenueFirst, revenueFitOf, revenueLine, rowsFor, shown, sortRows, viewName, type Filters } from "../app/post/model";
 import { filtersFromAsk } from "../app/post/find/findModel";
 
 let passed = 0;
@@ -130,7 +133,7 @@ const ownerF: Filters = filtersFromAsk(ask(OWNER, V).filters, false);
 {
   const chips = filterChips(ownerF);
   check("the table's chips: Industry and Revenue in the member's words", same(chips.map((c) => c.label), ["Industry: Advertising & Media Agencies", "Revenue: $4M to $10M"]), chips.map((c) => c.label));
-  check("the revenue chip says what it matches on file (ranges), in its title", /Matching: \$1M to \$5M, \$5M to \$20M/.test(chips[1].title ?? ""), chips[1].title);
+  check("the revenue chip's title says no band lies inside $4M to $10M and which overlap it (possible)", /Inside \$4M to \$10M: none\. Overlapping it, possible: \$1M to \$5M, \$5M to \$20M\./.test(chips[1].title ?? ""), chips[1].title);
   const noRev = chips[1].clear(ownerF);
   check("the revenue chip's x takes off the range, its bands and its no-revenue choice", !noRev.revenue.length && !noRev.revenueMin && !noRev.revenueMax && !noRev.revenueUnknown && same(noRev.industry, [AG]));
   check("the industry chip's x leaves revenue as it was", same(chips[0].clear(ownerF).revenue, ownerF.revenue) && !chips[0].clear(ownerF).industry.length);
@@ -202,7 +205,8 @@ const me = { id: "m_qa", function: "Marketing", icp: null, savedViews: [], bench
   const names = rows.map((r) => r.i.c.name).sort();
   check("the owner's sentence lists only agency rows within $4M to $10M on file", same(names, ["Bramblewick Media Qa", "Copperfinch Creative Qa", "Larkhollow Studio Qa"]), names);
   check("every row is in the agency industry", rows.every((r) => shown(r.i.c.cells.industry) === AG));
-  check("every row's revenue on file overlaps $4M to $10M", rows.every((r) => ["$1M–$5M", "$5M–$20M"].includes(shown(r.i.c.cells.revenue) ?? "")));
+  check("no row is called a match: every band on file only overlaps $4M to $10M (possible)", rows.every((r) => revenueFitOf(ownerF, r.i.c) === "possible"));
+  check("the count says so: 0 fit exactly, 3 possible", facets.revenueMatch === 0 && facets.revenuePossible === 3, { m: facets.revenueMatch, p: facets.revenuePossible });
   check("none of the old reading's rows (other industries with a Marketing seat)", !rows.some((r) => ["Deep Tech / AI", "SaaS", "IT Services", "Hardware / IoT", "Fintech", "Media & Content"].includes(shown(r.i.c.cells.industry) ?? "")));
   check("the companies with no revenue on file are left out and counted (2)", facets.revenueBlank === 2, facets.revenueBlank);
   const all = applyFilters(rowsFor("companies", infos), { ...ownerF, revenueUnknown: true }, "all", "", me, true).rows.map((r) => r.i.c.name).sort();
@@ -210,6 +214,67 @@ const me = { id: "m_qa", function: "Marketing", icp: null, savedViews: [], bench
   const old = applyFilters(rowsFor("companies", infos), { ...EMPTY_FILTERS, fn: ["Marketing"], revenue: ["$1M–$5M", "$5M–$20M"] }, "all", "", me, true).rows.length;
   check(`the old reading (Marketing function plus bands) listed ${old} rows, mostly other industries`, old === 6);
   check("no revenue filter, no count: nothing to say", applyFilters(rowsFor("companies", infos), { ...EMPTY_FILTERS, industry: [AG] }, "all", "", me).facets.revenueBlank === 2 && filterChips({ ...EMPTY_FILTERS, industry: [AG] }).length === 1);
+}
+
+/* ---------- 3b. confirmed versus possible on a small fixture ---------- */
+
+console.log("\n3b. Confirmed versus possible (revenue on file as bands)");
+// The band rule itself: inside is a match, overlapping is possible, outside is out.
+check("revenueFit: $1M to $5M inside under $10M is a match", revenueFit("$1M–$5M", 0, 10) === "match");
+check("revenueFit: $5M to $20M only overlaps $4M to $10M (possible)", revenueFit("$5M–$20M", 4, 10) === "possible");
+check("revenueFit: $5M to $20M is outside $4M to $5M (touches its edge only)", revenueFit("$5M–$20M", 4, 5) === null);
+check("revenueFit: $50M+ inside $50M or more is a match", revenueFit("$50M+", 50, 0) === "match");
+check("revenueFit: $50M+ for $2B to $3B is possible, never a match (no upper bound)", revenueFit("$50M+", 2000, 3000) === "possible");
+check("revenueFit: $50M+ for $2B or more is possible, never a match", revenueFit("$50M+", 2000, 0) === "possible");
+check("revenueFit: $20M to $50M is outside $2B to $3B", revenueFit("$20M–$50M", 2000, 3000) === null);
+check("revenueFit: around $12M is possible, never a match (a band is never one number)", revenueFit("$5M–$20M", 12, 12) === "possible");
+check("revenueFit: Pre-revenue and an unknown label never fit", revenueFit("Pre-revenue", 0, 10) === null && revenueFit("lots", 0, 10) === null);
+const REV = deriveAll([
+  co("Ambergate Qa", { industry: AG, revenue: "Under $1M" }),
+  co("Birchmoor Qa", { industry: AG, revenue: "$1M–$5M" }),
+  co("Cindervale Qa", { industry: AG, revenue: "$1M–$5M" }),
+  co("Dunmore Qa", { industry: AG, revenue: "$5M–$20M" }),
+  co("Elmstead Qa", { industry: AG, revenue: "$20M–$50M" }),
+  co("Fernhallow Qa", { industry: AG, revenue: "$50M+" }),
+  co("Glenrock Qa", { industry: AG, revenue: "$50M+" }),
+  co("Hazelmere Qa", { industry: AG }),
+]);
+const run = (text: string) => {
+  const f = filtersFromAsk(ask(text, V).filters, false);
+  const { rows, facets } = applyFilters(rowsFor("companies", REV), f, "all", "", me);
+  const order = revenueFirst(sortRows(rows, "name", false, "", { me }), f);
+  return { f, rows: order, facets, line: revenueLine(f, facets.revenueMatch, facets.revenuePossible), names: order.map((r) => r.i.c.name), fits: order.map((r) => revenueFitOf(f, r.i.c)) };
+};
+{
+  const a = run("digital marketing agencies doing $4M to $10M");
+  check("$4M to $10M: 0 fit exactly, 3 possible", a.facets.revenueMatch === 0 && a.facets.revenuePossible === 3 && a.rows.length === 3, { m: a.facets.revenueMatch, p: a.facets.revenuePossible, names: a.names });
+  check("$4M to $10M: the line says it plainly", a.line === "0 fit $4M to $10M exactly. 3 possible: their revenue band overlaps it.", a.line);
+  check("$4M to $10M: each possible row is tagged with its band", possibleTag(a.rows[0].i.c) === "Possible · $1M to $5M" && a.rows.every((r) => /^Possible · \$/.test(possibleTag(r.i.c))), a.rows.map((r) => possibleTag(r.i.c)));
+  check("$4M to $10M: the no-revenue company stays counted apart (1)", a.facets.revenueBlank === 1, a.facets.revenueBlank);
+  const b = run("digital marketing agencies doing $4–10m");
+  check("shorthand $4-10m reads the same: 0 fit, 3 possible, same line", same(b.names, a.names) && b.line === a.line, { names: b.names, line: b.line });
+  const c = run("agencies doing $4M–$5M");
+  check("$4M to $5M: only the $1M to $5M band, possible (2); $5M to $20M is outside", c.facets.revenueMatch === 0 && c.facets.revenuePossible === 2 && same(c.names, ["Birchmoor Qa", "Cindervale Qa"]), { names: c.names, m: c.facets.revenueMatch });
+  check("$4M to $5M: the line", c.line === "0 fit $4M to $5M exactly. 2 possible: their revenue band overlaps it.", c.line);
+  const d = run("agencies doing $2M–$3M");
+  check("$2M to $3M: the same 2, possible, never matches", same(d.names, c.names) && d.facets.revenueMatch === 0, d.names);
+  const e = run("agencies doing $2B–$3B");
+  check("$2B to $3B: only $50M+ companies, as possible (none called a match)", same(e.names, ["Fernhallow Qa", "Glenrock Qa"]) && e.fits.every((x) => x === "possible") && e.facets.revenueMatch === 0, { names: e.names, fits: e.fits });
+  check("$2B to $3B: the line", e.line === "0 fit $2B to $3B exactly. 2 possible: their revenue band overlaps it.", e.line);
+  const why = possibleWhy(e.f, e.rows[0].i.c) ?? "";
+  check("$2B to $3B: why a $50M+ company is only possible (no upper bound)", /\$50M\+, no upper bound/.test(why) && /possible, not confirmed/.test(why) && !/\u2014/.test(why), why);
+  const g = run("agencies doing $2B+");
+  check("$2B or more: $50M+ is possible, not a match", g.facets.revenueMatch === 0 && g.facets.revenuePossible === 2, { m: g.facets.revenueMatch, p: g.facets.revenuePossible });
+  const h = run("agencies doing $50M+");
+  check("$50M or more: $50M+ is a match, and every row fits, so no extra line", h.facets.revenueMatch === 2 && h.facets.revenuePossible === 0 && h.line === null, { m: h.facets.revenueMatch, line: h.line });
+  check("the connector's form of an all-match line", revenueLine(h.f, 2, 0, true) === "2 fit $50M or more exactly.", revenueLine(h.f, 2, 0, true));
+  const u = run("agencies under $10M");
+  check("under $10M: matches first (3), then the possible one", same(u.fits, ["match", "match", "match", "possible"]) && u.names[3] === "Dunmore Qa", { names: u.names, fits: u.fits });
+  check("under $10M: the line counts the matches and the more possible", u.line === "3 fit under $10M exactly. 1 more possible: their revenue band overlaps it.", u.line);
+  // A band changed in the filter panel: the bands are the filter, every row in them is a match, nothing is said.
+  const panel = { ...EMPTY_FILTERS, industry: [AG], revenue: ["$1M–$5M"] };
+  const pf = applyFilters(rowsFor("companies", REV), panel, "all", "", me).facets;
+  check("bands picked in the panel (no range asked): no possible label, no line", !revenueFitOf(panel, REV[1].c) && pf.revenueMatch === 0 && pf.revenuePossible === 0 && revenueLine(panel, 0, 0, true) === null);
 }
 
 /* ---------- 4. the connector ---------- */
@@ -245,6 +310,15 @@ try {
   check("search_companies says what it understood", same(out.understood, ["Industry: Advertising & Media Agencies", "Revenue: $4M to $10M"]), out.understood);
   check("search_companies counts the companies with no revenue on file", out.no_revenue_on_file === 2, out.no_revenue_on_file);
   check("search_companies lists only agencies within the range", cos.every((c) => JSON.stringify(c).includes(AG)), cos.map((c) => c.id));
+  check("search_companies labels each company possible, never a match, with why", cos.every((c) => c.revenue_fit === "possible" && /overlaps \$4M to \$10M/.test(String(c.revenue_note))), cos.map((c) => [c.revenue_fit, c.revenue_note]));
+  check("search_companies states the counts in its summary line", out.revenue_summary === "0 fit $4M to $10M exactly. 3 possible: their revenue band overlaps it." && out.revenue_matches === 0 && out.revenue_possible === 3, out.revenue_summary);
+  const under = (await tools.searchCompanies(ctx, { query: "agencies under $10M", limit: 25 })) as Record<string, unknown>;
+  const ucos = (under.companies as Record<string, unknown>[]) ?? [];
+  check("search_companies lists matches first, then possible", same(ucos.map((c) => c.revenue_fit), ["match", "match", "possible", "possible"]) && under.revenue_summary === "2 fit under $10M exactly. 2 more possible: their revenue band overlaps it.", { fits: ucos.map((c) => c.revenue_fit), s: under.revenue_summary });
+  const big = (await tools.searchCompanies(ctx, { query: "agencies doing $2B to $3B" })) as Record<string, unknown>;
+  check("search_companies for $2B to $3B claims no match", big.revenue_matches === 0 && !((big.companies as Record<string, unknown>[]) ?? []).some((c) => c.revenue_fit === "match"), big.revenue_summary);
+  const bands = (await tools.searchCompanies(ctx, { industry: AG, revenue: ["$1M–$5M"] })) as Record<string, unknown>;
+  check("bands given as bands (no range): no fit labels, no summary", !bands.revenue_summary && !((bands.companies as Record<string, unknown>[]) ?? []).some((c) => "revenue_fit" in c), bands.revenue_summary);
   const words = (await tools.searchCompanies(ctx, { query: "agencies doing quantum widgets" })) as Record<string, unknown>;
   check("search_companies says back the words it didn't use", same(words.not_used, ["doing", "quantum", "widgets"]), words.not_used);
   const name = (await tools.searchCompanies(ctx, { query: "Bramblewick" })) as Record<string, unknown>;
@@ -268,6 +342,9 @@ console.log("\n5. The screen");
   check("each chip opens the filter panel and has its own x", /aria-haspopup="dialog"/.test(chipsTsx) && /Take off \$\{c\.label\}/.test(chipsTsx));
   check("the no-revenue line uses the real count and a Show them button", /facets\.revenueBlank/.test(chipsTsx) && />\s*Show them\s*</.test(chipsTsx) && /no revenue on file/.test(chipsTsx));
   check("no unused-words line: the chips show what the search used", !/Didn&apos;t use/.test(chipsTsx));
+  check("the chip row says confirmed versus possible (revenueLine with both counts)", /revenueLine\(f, facets\.revenueMatch, facets\.revenuePossible\)/.test(chipsTsx));
+  check("the table lists matches first and tags each possible row with its band", /revenueFirst\(sortRows/.test(wb) && /possibleTag\(r\.i\.c\)/.test(wb) && /className="wb-possible"/.test(wb) && /tag=\{possible\}/.test(wb));
+  check("nothing fits: a Take off revenue button beside Show every company", />\s*Take off revenue\s*</.test(wb));
   const css = src("app/post/workbench/workbench.css");
   check("big taps: the chip, its x and the button are 44px tall", /\.wb-fchip-t \{[^}]*min-height: 44px/.test(css) && /\.wb-fchip-x \{[^}]*min-height: 44px/.test(css) && /\.wb-fchips-btn \{[^}]*min-height: 44px/.test(css));
   const touched = [chipsTsx, src("lib/ask.ts"), src("app/post/AskBar.tsx")].join("\n");

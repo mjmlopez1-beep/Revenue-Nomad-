@@ -14,7 +14,7 @@ import {
   isSharedHost, linkedinKey,
 } from "@/lib/tableFields";
 import { normalizeHq } from "@/lib/geo";
-import { employeesAsked, hqWords, revenueAsked } from "@/lib/ask";
+import { bandSay, employeesAsked, hqWords, revenueAsked, revenueFit } from "@/lib/ask";
 import { HIRED_DEFAULT_WINDOW, HIRED_WINDOWS, cleanWindow, fnLeader, hireMonth, hireWhat, monthsAgo, startMs, startWords, windowPhrase, windowWords } from "@/lib/hired";
 import { isFractionalLead, isFullTimeLead, ledFullTimeWords, onTheTeamWords, type LeadLine } from "@/lib/leaders/types";
 import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
@@ -1527,6 +1527,59 @@ export interface Facets {
   raised: Record<number, number>;
   /** Rows every other filter lets through that have no revenue on file (what "Show them" adds to a revenue filter). */
   revenueBlank: number;
+  /** With a revenue range as asked: the rows listed whose band lies inside it, and those whose band only overlaps it (revenueFitOf). Both 0 without one. */
+  revenueMatch: number;
+  revenuePossible: number;
+}
+
+/**
+ * The revenue range as asked, while its bands stand (lib/ask.ts revenueAsked): lo and hi in $M and
+ * its words. Null otherwise: then the bands picked are the filter, and every row in them matches.
+ */
+export function revenueRangeOf(f: Pick<Filters, "revenue" | "revenueMin" | "revenueMax">): { lo: number; hi: number; said: string } | null {
+  const said = revenueAsked(f);
+  return said ? { lo: f.revenueMin, hi: f.revenueMax, said } : null;
+}
+/**
+ * How a company's revenue on file fits the range asked for: "match" (its band lies inside),
+ * "possible" (its band only overlaps), null with no range asked or no revenue on file.
+ */
+export function revenueFitOf(f: Pick<Filters, "revenue" | "revenueMin" | "revenueMax">, c: Pick<CompanyRec, "cells">): "match" | "possible" | null {
+  const r = revenueRangeOf(f);
+  const band = shown(c.cells.revenue);
+  return r && band ? revenueFit(band, r.lo, r.hi) : null;
+}
+/** The rows with confirmed revenue first, then the possible ones, then the rest (no revenue on file), each in its order. */
+export function revenueFirst(rows: Row[], f: Pick<Filters, "revenue" | "revenueMin" | "revenueMax">): Row[] {
+  if (!revenueRangeOf(f)) return rows;
+  const rank = (r: Row) => {
+    const fit = revenueFitOf(f, r.i.c);
+    return fit === "match" ? 0 : fit === "possible" ? 1 : 2;
+  };
+  return rows.map((r, k) => [rank(r), k, r] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+}
+const lowFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+/**
+ * What a revenue range found, said plainly and never as a false exact count: "0 fit $4M to $10M
+ * exactly. 234 possible: their revenue band overlaps it." Null with no range asked, or (unless
+ * `always`) when every row fits exactly and the chip says it all.
+ */
+export function revenueLine(f: Pick<Filters, "revenue" | "revenueMin" | "revenueMax">, match: number, possible: number, always = false): string | null {
+  const r = revenueRangeOf(f);
+  if (!r || (!possible && !always)) return null;
+  const said = lowFirst(r.said);
+  const n = (x: number) => x.toLocaleString("en-US");
+  if (!possible) return match ? `${n(match)} fit ${said} exactly.` : `No company fits ${said}.`;
+  return `${n(match)} fit ${said} exactly. ${n(possible)}${match ? " more" : ""} possible: their revenue band overlaps it.`;
+}
+/** A possible row's tag: "Possible · $1M to $5M". */
+export const possibleTag = (c: Pick<CompanyRec, "cells">): string => `Possible · ${(shown(c.cells.revenue) ?? "").replace(/\u2013/g, " to ")}`;
+/** Why a row is only possible, for a tooltip or the connector: "Revenue on file is $50M+, no upper bound. That band overlaps $2B to $3B, so a match is possible, not confirmed." */
+export function possibleWhy(f: Pick<Filters, "revenue" | "revenueMin" | "revenueMax">, c: Pick<CompanyRec, "cells">): string | null {
+  const r = revenueRangeOf(f);
+  const band = shown(c.cells.revenue);
+  if (!r || !band || revenueFit(band, r.lo, r.hi) !== "possible") return null;
+  return `Revenue on file is ${bandSay(band)}. That band overlaps ${lowFirst(r.said)}, so a match is possible, not confirmed.`;
 }
 
 /** Filtered rows plus counts for every filter option (each group counted with its own selection lifted). */
@@ -1645,7 +1698,15 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
   for (const w of RAISED_WINDOWS) raised[w] = raiseBase.filter(raisedTest(w, now)).length;
   let revenueBlank = 0;
   for (const r of rows) if (pass(r, cs, "revenue") && !shown(r.i.c.cells.revenue)) revenueBlank++;
-  return { rows: result, facets: { toggles, lists, fit, tabs, hiringMine, everyone, hiredFn, hiredWithin, hiredAny, signals, ended, raised, revenueBlank } };
+  let revenueMatch = 0;
+  let revenuePossible = 0;
+  if (revenueRangeOf(f))
+    for (const r of result) {
+      const fit = revenueFitOf(f, r.i.c);
+      if (fit === "match") revenueMatch++;
+      else if (fit === "possible") revenuePossible++;
+    }
+  return { rows: result, facets: { toggles, lists, fit, tabs, hiringMine, everyone, hiredFn, hiredWithin, hiredAny, signals, ended, raised, revenueBlank, revenueMatch, revenuePossible } };
 }
 
 export function activeCount(f: Filters): number {
@@ -1711,11 +1772,11 @@ export function filterChips(f: Filters): { id: string; label: string; title?: st
   if (f.industry.length) out.push({ id: "industry", label: `Industry: ${industryWords(f.industry).join(", ")}`, clear: (x) => ({ ...x, industry: [] }) });
   if (f.revenue.length) {
     const asked = revenueAsked(f);
-    const ranges = RN_REVENUE.filter((v) => f.revenue.includes(v)).map(dash).join(", ");
+    const of = (fit: "match" | "possible") => RN_REVENUE.filter((v) => f.revenue.includes(v) && revenueFit(v, f.revenueMin, f.revenueMax) === fit).map(dash).join(", ") || "none";
     out.push({
       id: "revenue",
       label: `Revenue: ${asked ?? dash(bandRange(RN_REVENUE, f.revenue))}${f.revenueUnknown ? ", or not on file" : ""}`,
-      ...(asked ? { title: `Revenue is on file as ranges. Matching: ${ranges}` } : {}),
+      ...(asked ? { title: `Revenue is on file as ranges. Inside ${asked}: ${of("match")}. Overlapping it, possible: ${of("possible")}.` } : {}),
       clear: (x) => ({ ...x, revenue: [], revenueMin: 0, revenueMax: 0, revenueUnknown: false }),
     });
   }

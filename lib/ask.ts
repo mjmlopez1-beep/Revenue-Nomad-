@@ -69,7 +69,8 @@ export interface AskFilters {
   raisedWithin?: number;
   /**
    * The revenue range as asked, in $M (0 for no floor or no cap; both 0: none). A label only: the
-   * table matches `revenue`, the bands on file that overlap it (revenueBands).
+   * table matches `revenue`, the bands on file that overlap it (revenueBands); a band inside it is a
+   * match and one that only overlaps it a possible match (revenueFit).
    */
   revenueMin?: number;
   revenueMax?: number;
@@ -337,6 +338,27 @@ export function revenueBands(lo: number, hi: number): string[] {
     return point ? a <= lo && lo < b : a < top && b > lo;
   });
 }
+/**
+ * How a revenue band on file fits a range asked for in $M (hi 0 or Infinity for no cap; lo = hi a
+ * point). Revenue is on file only as bands (QA retest 2026-12-17: "$4M to $10M" listed 234 companies
+ * as if all matched, and every band only overlapped it):
+ *   - "match": the whole band lies inside the range, so the company is in it for sure.
+ *   - "possible": the band only overlaps the range (a point is never a whole band, and "$50M+" has no
+ *     upper bound), so the company may or may not be in it.
+ *   - null: the band lies outside the range, or the label is no band (Pre-revenue, unknown).
+ * The bands it doesn't leave out are exactly revenueBands(lo, hi).
+ */
+export function revenueFit(band: string, lo: number, hi: number): "match" | "possible" | null {
+  const k = RN_REVENUE.indexOf(band);
+  if (k < 1) return null;
+  const top = !hi ? Infinity : hi;
+  const [a, b] = REV_BANDS[k];
+  if (lo === top) return a <= lo && lo < b ? "possible" : null;
+  if (!(a < top && b > lo)) return null;
+  return lo <= a && b <= top ? "match" : "possible";
+}
+/** A band in words: "$1M to $5M", "$50M+, no upper bound". */
+export const bandSay = (band: string): string => (band === RN_REVENUE[RN_REVENUE.length - 1] ? `${band}, no upper bound` : band.replace(/–/g, " to "));
 /**
  * The employee bands a range of people overlaps (hi 0 or Infinity for no cap). A band that only
  * touches the range at its edge is left out: "50-200 employees" is 51–200, not 11–50 too.
