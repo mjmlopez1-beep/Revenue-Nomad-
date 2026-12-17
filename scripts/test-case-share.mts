@@ -33,7 +33,8 @@ import { AI_NAMES, AI_WORD, EM_DASH, WE_ANY } from "./copyRules.mts";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const DAY = 86_400_000;
-const t0 = Date.now();
+/** The test's clock. Its opens run up to 5 hours on and must land on the same UTC day, so late in a UTC day it starts 8 hours back. */
+const t0 = new Date().getUTCHours() >= 18 ? Date.now() - 8 * 3_600_000 : Date.now();
 const iso = (ms: number) => new Date(t0 + ms).toISOString();
 let passes = 0;
 let failures = 0;

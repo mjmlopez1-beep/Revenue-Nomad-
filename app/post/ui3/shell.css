@@ -98,7 +98,7 @@ html:has(.tp-app.ui3) body { background: #fbf9f4; }
 .ui3 .u3-more { max-height: 86vh; overflow-y: auto; align-self: end; border-radius: 22px 22px 0 0; padding: 14px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
 .ui3 div.m-scrim { z-index: 110; }
 /* A message sheet opened from inside another dialog (Invite a fractional > Connect) sits above it, never behind. */
-html body .tp-sheet-wrap:has(.ms-over) { z-index: 130 !important; }
+html body:has(.tp-app.ui3) .tp-sheet-wrap:has(.ms-over) { z-index: 130 !important; }
 /* Only the phone's More menu rises from the bottom; every other sheet opens centered above phone width (ui3.css). */
 .ui3 .m-scrim:has(> .u3-more) { place-items: end center; padding: 0; }
 .ui3 .u3-more .m-nav-sec { color: var(--m-faint); padding: 16px 4px 8px; }
