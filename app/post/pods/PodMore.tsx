@@ -404,6 +404,38 @@ export function Reach({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) 
 
 export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
   const [text, setText] = useState("");
+  // What was just sent and is still on its way shows at once; one send at a time; a failure puts the words back.
+  const [sending, setSending] = useState<{ key: number; text: string; at: string }[]>([]);
+  const [failed, setFailed] = useState(false);
+  const busy = useRef(false);
+  const keyN = useRef(0);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [gone, setGone] = useState<string[]>([]);
+  const send = async () => {
+    const t = text.trim();
+    if (!t || busy.current) return;
+    busy.current = true;
+    const item = { key: ++keyN.current, text: t, at: new Date().toISOString() };
+    setText("");
+    setFailed(false);
+    setSending((l) => [...l, item]);
+    try {
+      const r = await run({ op: "talk", pod: pod.id, text: t });
+      if (!r) {
+        setFailed(true);
+        setText((cur) => (cur.trim() ? cur : t));
+      }
+    } finally {
+      setSending((l) => l.filter((x) => x.key !== item.key));
+      busy.current = false;
+    }
+  };
+  const unsend = async (id: string) => {
+    setAsking(null);
+    setGone((g) => [...g, id]);
+    const r = await run({ op: "unsend", pod: pod.id, id });
+    if (!r) setGone((g) => g.filter((x) => x !== id));
+  };
   // The page keeps the pod fresh (PodsPage: focus, the tab showing again, a gentle poll). New messages are marked read as they show.
   const seen = useRef("");
   const last = pod.talk[pod.talk.length - 1]?.id ?? "";
@@ -419,7 +451,7 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
       <div className="pd-card pd-talk">
         <ul className="pd-thread">
           {pod.talk.length === 0 ? <li className="pd-muted">No messages yet. Say hello to your pod.</li> : null}
-          {pod.talk.map((m) => {
+          {pod.talk.filter((m) => !gone.includes(m.id)).map((m) => {
             const who = pod.members.find((x) => x.id === m.mate);
             return (
               <li key={m.id} className={m.mine ? "mine" : ""}>
@@ -428,14 +460,38 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
                   <span className="pd-who">{m.who} <span className="pd-muted">{when(m.at)}</span></span>
                   <p className="pd-msg">{m.text}</p>
                   {m.pitch ? <PitchMine key={`${m.pitch.id}:${m.pitch.rate?.amount ?? ""}:${m.pitch.rate?.unit ?? ""}`} pod={pod} p={m.pitch} run={run} /> : null}
+                  {m.mine && !m.pitch && !/^I started a pod proposal for /.test(m.text) ? (
+                    asking === m.id ? (
+                      <span className="pd-del-ask">
+                        Delete this message?
+                        <button type="button" className="pd-btn ghost sm pd-keep" onClick={() => void unsend(m.id)}>Yes</button>
+                        <button type="button" className="pd-btn ghost sm pd-keep" onClick={() => setAsking(null)}>No</button>
+                      </span>
+                    ) : (
+                      <button type="button" className="pd-del" onClick={() => setAsking(m.id)}>Delete</button>
+                    )
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+          {sending.map((x) => {
+            const me = pod.members.find((y) => y.me);
+            return (
+              <li key={`s${x.key}`} className="mine pd-sending" aria-live="polite">
+                {me ? <Avatar name={me.name} id={me.id} pic={me.pic} s={32} label={me.first} /> : <span className="pd-av-gone" aria-hidden="true" />}
+                <div>
+                  <span className="pd-who">You <span className="pd-muted">Sending</span></span>
+                  <p className="pd-msg">{x.text}</p>
                 </div>
               </li>
             );
           })}
         </ul>
-        <form className="pd-compose" onSubmit={(e) => (e.preventDefault(), text.trim() && void run({ op: "talk", pod: pod.id, text }, () => setText("")))}>
+        <form className="pd-compose" onSubmit={(e) => (e.preventDefault(), void send())}>
           <textarea className="pd-input" rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write to the pod" aria-label="Write to the pod" />
-          <button type="submit" className="pd-btn primary" disabled={!text.trim()}>Send to the pod</button>
+          {failed ? <span className="pd-muted" role="alert">Didn't send. Try again.</span> : null}
+          <button type="submit" className="pd-btn primary pd-keep" disabled={!text.trim()}>Send</button>
         </form>
       </div>
       <aside className="pd-side">

@@ -1119,6 +1119,7 @@ export type PodOp =
   | { op: "rate"; pod: unknown; pitch: unknown; amount: unknown; unit?: unknown }
   | { op: "shareDeal"; pod: unknown; company: unknown }
   | { op: "talk"; pod: unknown; text: unknown }
+  | { op: "unsend"; pod: unknown; id: unknown }
   | { op: "read"; pod: unknown }
   | { op: "newLink"; pod: unknown }
   | { op: "linkOff"; pod: unknown };
@@ -1552,10 +1553,28 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const p = mine(a.pod);
         const text = cleanText(a.text, TALK_MAX);
         if (!text) throw new ActionError("Write a message first.");
+        // The same words from the same member within 10 seconds are one message (a double tap, a retry): stored once.
+        const nowMs = Date.parse(now);
+        const twin = p.talk.messages.find((m) => m.by === me.id && !m.pitch && m.text === text && nowMs - Date.parse(m.at) < 10_000);
+        if (twin) {
+          p.talk.readAt[me.id] = now;
+          return { message: "", pod: p.id };
+        }
         p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text });
         if (p.talk.messages.length > TALK_KEEP) p.talk.messages = p.talk.messages.slice(-TALK_KEEP);
         p.talk.readAt[me.id] = now;
         return { message: "", pod: p.id };
+      }
+      case "unsend": {
+        const p = mine(a.pod);
+        const i = p.talk.messages.findIndex((m) => m.id === String(a.id ?? ""));
+        // Gone already (a second tap, or someone on another screen): nothing to do. Never another member's, never a pitch notice.
+        if (i < 0) return { message: "", pod: p.id };
+        const m = p.talk.messages[i]!;
+        if (m.by !== me.id) throw new ActionError("You can only delete your own messages.");
+        if (m.pitch || /^I started a pod proposal for /.test(m.text)) throw new ActionError("A pitch notice can't be deleted.");
+        p.talk.messages.splice(i, 1);
+        return { message: "Message deleted.", pod: p.id };
       }
       case "read": {
         const p = mine(a.pod);

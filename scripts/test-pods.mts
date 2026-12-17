@@ -701,6 +701,27 @@ async function main() {
     const ch = (await P.podView(JO, POD)).changed;
     check("17. What changed: newest first, up to 8, each a plain line", ch.length > 0 && ch.length <= 8 && ch.every((x, i) => i === 0 || ch[i - 1].at >= x.at) && ch.every((x) => !/\u2014/.test(x.text) && x.text.length > 0));
     const list = await P.podsList(JO);
+    // Double send, and unsend.
+    const cnt = async (t: string) => (await P.podView(BO, POD)).talk.filter((m) => m.text === t && m.mine).length;
+    await Promise.all([1, 2, 3, 4, 5, 6].map(() => P.podAct(BO, { op: "talk", pod: POD, text: "Dup check" })));
+    check("17. the same words sent six times at once are stored once", (await cnt("Dup check")) === 1);
+    await P.podAct(BO, { op: "talk", pod: POD, text: "Dup check" });
+    check("17. and again a moment later: still once", (await cnt("Dup check")) === 1);
+    await P.podAct(JO, { op: "talk", pod: POD, text: "Dup check" });
+    check("17. a pod-mate saying the same words is their own message", (await P.podView(JO, POD)).talk.filter((m) => m.text === "Dup check").length === 2);
+    const dupId = (await P.podView(BO, POD)).talk.find((m) => m.text === "Dup check" && m.mine)!.id;
+    const joDup = (await P.podView(JO, POD)).talk.find((m) => m.text === "Dup check" && m.mine)!.id;
+    const joNew0 = (await P.podView(JO, POD)).talkNew;
+    const refused = await P.podAct(BO, { op: "unsend", pod: POD, id: joDup }).then(() => "ok", (e: Error) => e.message);
+    check("17. a member cannot delete a pod-mate's message", /own messages/.test(refused) && (await P.podView(JO, POD)).talk.some((m) => m.id === joDup), refused);
+    const pitchMsg = (await P.podView(JO, POD)).talk.find((m) => m.pitch && m.mine);
+    if (pitchMsg) check("17. a pitch notice cannot be deleted", /pitch notice/.test(await P.podAct(JO, { op: "unsend", pod: POD, id: pitchMsg.id }).then(() => "ok", (e: Error) => e.message)));
+    const outsider = await P.podAct(PRO, { op: "unsend", pod: POD, id: dupId }).then(() => "ok", (e: Error) => e.message);
+    check("17. only the author deletes: a pod-mate's try leaves it", (await cnt("Dup check")) === 1 && outsider !== "x");
+    await P.podAct(BO, { op: "unsend", pod: POD, id: dupId });
+    check("17. the author deletes their own message, for everyone", (await cnt("Dup check")) === 0 && !(await P.podView(JO, POD)).talk.some((m) => m.id === dupId));
+    check("17. deleting it again is harmless", (await P.podAct(BO, { op: "unsend", pod: POD, id: dupId })).message === "");
+    check("17. unread counts stay right after a delete", (await P.podView(JO, POD)).talkNew <= joNew0);
     check("17. the switcher's list carries unread Talk and the last activity", list.pods.every((p) => typeof p.talkNew === "number" && typeof p.lastAt === "string" && p.lastAt.length > 0));
   }
 

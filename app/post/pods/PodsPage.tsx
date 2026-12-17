@@ -168,8 +168,16 @@ export function PodsPage() {
     getList().then((l) => void (!off && setList(l)), () => undefined);
     return () => void (off = true);
   }, [podId, listTick, pod?.talkNew]);
+  // One tap, one send: the same action still waiting on the server is not sent twice. Taps show at once (pd-busy).
+  const inflight = useRef(new Set<string>());
+  const [busy, setBusy] = useState(0);
   const run = useCallback(
     async (body: Record<string, unknown>, after?: (r: { message: string; pod?: string }) => void) => {
+      const key = JSON.stringify(body);
+      if (inflight.current.has(key)) return null;
+      inflight.current.add(key);
+      const quiet = body.op === "read" || body.op === "seen";
+      if (!quiet) setBusy((n) => n + 1);
       try {
         const r = await act(body);
         // The card changed under the member: nothing was applied. Show the pod as it stands and say what happened.
@@ -190,6 +198,9 @@ export function PodsPage() {
       } catch (e) {
         flash.say((e as Error).message, true);
         return null;
+      } finally {
+        inflight.current.delete(key);
+        if (!quiet) setBusy((n) => n - 1);
       }
     },
     [reload, flash, podId, only, show],
@@ -238,7 +249,7 @@ export function PodsPage() {
   else if (screen.k === "give") body = <GiveTake pod={pod} go={go} />;
   else body = <MateNet pod={pod} mate={screen.mate} go={go} run={run} />;
   return (
-    <div className={`pd-root${inPod ? " pd-inpod" : ""}`} ref={rootRef}>
+    <div className={`pd-root${inPod ? " pd-inpod" : ""}${busy > 0 ? " pd-busy" : ""}`} ref={rootRef}>
       {inPod ? <PodBar pod={pod!} list={list} screen={screen} go={go} /> : null}
       {flash.node}
       {body}
