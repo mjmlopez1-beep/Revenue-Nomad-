@@ -15,7 +15,7 @@
 }
 .ui3 .fw-big {
   flex: 0 0 auto;
-  font-size: 56px;
+  font-size: var(--m-fs-40);
   line-height: 1;
   font-weight: 700;
   color: var(--m-forest-ink, var(--m-forest));
@@ -77,19 +77,23 @@
   font-size: var(--m-fs-16);
   line-height: 1.35;
   color: var(--m-ink);
-  opacity: 0.25;
-  transform: translateY(4px);
-  transition:
-    opacity 0.3s ease,
-    transform 0.3s ease;
+  /* Not landed yet: kept out of sight (never a faint, low-contrast row), then it fills in. */
+  visibility: hidden;
 }
 .ui3 .fw-row.in {
-  opacity: 1;
-  transform: none;
+  visibility: visible;
+  animation: fw-in 0.3s ease both;
+}
+@keyframes fw-in {
+  from {
+    transform: translateY(4px);
+  }
+  to {
+    transform: none;
+  }
 }
 .ui3 .fw-row.fw-wait {
-  opacity: 0.6;
-  transform: none;
+  visibility: visible;
 }
 .ui3 .fw-n {
   flex: 0 0 auto;
@@ -184,25 +188,18 @@
   .ui3 .fw-best {
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   }
-  .ui3 .fw-big {
-    font-size: 72px;
-  }
 }
 @media (max-width: 480px) {
   .ui3 .fw {
     padding: 18px 16px;
-  }
-  .ui3 .fw-big {
-    font-size: 44px;
   }
   .ui3 .fw-acts .m-btn {
     flex: 1 1 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ui3 .fw-row,
+  .ui3 .fw-row.in,
   .ui3 .fw-dots i {
-    transition: none;
     animation: none;
   }
 }

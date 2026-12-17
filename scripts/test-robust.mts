@@ -739,6 +739,8 @@ console.log("\nThe API's routes");
     "api/documents", "api/documents/file",
     // Evidence Bank (lib/evidence): the member's cookie for their own cases; Close only.
     "api/evidence", "api/evidence/closest",
+    // First win (lib/firstWinView.ts): the member's cookie for their own reveal; each count's company list only to an admin or a test server.
+    "api/firstwin",
     // A link in the weekly email or an email's footer: a signed grant for one member, 7 days, used once (lib/emailIn.ts); it only ever goes to a path in the app.
     "api/go",
     // "Don't email me again" in an invite or its reminder (lib/grow.ts stopMail): the invite id is the only key; the address goes on the never-email list as a one-way hash.
