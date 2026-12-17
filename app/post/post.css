@@ -7986,5 +7986,5 @@ div.tp-pcard-when {
 /* A company card whose revenue band only overlaps the range asked (CardList's tag). */
 .tp-possible {
   display: inline-block; align-self: flex-start; margin: 4px 0; padding: 2px 8px; border-radius: 999px; background: #fdf3dc; color: #7a5200;
-  font-size: 13px; font-weight: 700;
+  font-size: var(--m-fs-12); font-weight: 700;
 }

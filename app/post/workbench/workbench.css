@@ -1045,5 +1045,5 @@
 /* A company whose revenue band only overlaps the range asked: a small "Possible · $1M to $5M" tag, never read as a match. */
 .wb-possible {
   display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: #fdf3dc; color: #7a5200;
-  font-size: 13px; font-weight: 700; white-space: nowrap;
+  font-size: var(--m-fs-12); font-weight: 700; white-space: nowrap;
 }
