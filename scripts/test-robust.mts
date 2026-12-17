@@ -734,7 +734,11 @@ console.log("\nThe API's routes");
     // api/billing/ai-pack: the proposal pack's checkout, the member's cookie (Close and the trial).
     "api/billing", "api/billing/ai-pack", "api/billing/webhook",
     // Check a copy (/check, lib/seal.ts): public on purpose; the PDF is hashed in memory and kept nowhere, and the answer names only who signed and when.
-    "api/check", "api/contracts",
+    "api/check",
+    // The "Claim your seat" pilot (lib/claimPilot.ts): stop is "Don't email me again" (the pilot's one-way key is the only key; a GET asks first);
+    // seen is the claim page's own first-party report that the link was opened (the key must name the link's seat).
+    "api/claim-mail/seen", "api/claim-mail/stop",
+    "api/contracts",
     // Documents to sign (lib/documents): the member's cookie for their own uploads; api/documents/file: the member's cookie, the signer's own signing link, or the finished copy's link.
     "api/documents", "api/documents/file",
     // Evidence Bank (lib/evidence): the member's cookie for their own cases; Close only.

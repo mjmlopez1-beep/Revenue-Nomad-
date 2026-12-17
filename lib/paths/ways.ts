@@ -1366,7 +1366,7 @@ export const WAY_BLIND: ReadonlySet<string> = new Set([
   "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "emailGrants", "tokens", "aiUsage", "aiDrafts", "messageAi", "evidenceAi",
   "auditAi", "outbox", "companyNotes", "personDrafts", "about", "websites", "moves", "found", "findMisses", "integrations", "inviteJoins", "setupDrafts",
   "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "leadersRun", "leadersDaily", "ownSitesJob",
-  "starterJob", "sentLinks", "myTemplates", "memberSignatures", "n", "at", "firstAt", "hist", "rises",
+  "starterJob", "claimPilot", "sentLinks", "myTemplates", "memberSignatures", "n", "at", "firstAt", "hist", "rises",
 ]);
 export const WARM_BLIND: ReadonlySet<string> = new Set([...WAY_BLIND, "follows"]);
 useFoundBlind(WARM_BLIND);

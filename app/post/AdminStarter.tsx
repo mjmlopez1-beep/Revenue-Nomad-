@@ -13,6 +13,10 @@ import { useCallback, useEffect, useState } from "react";
 import type { StarterStatus } from "@/lib/starter/store";
 import type { ImportResult } from "@/lib/starter/import";
 import { FRACTIONAL_TARGET, GROUP_WORDS, PILOT, STARTER_GROUPS, runWords } from "@/lib/starter/types";
+import type { ClaimPilotStatus, ClaimPreview, ClaimSendResult } from "@/lib/claimPilot";
+import { CLAIM_DAILY_MAX, CLAIM_DEFAULT_N } from "@/lib/claimMail";
+
+type CardStatus = StarterStatus & { claim?: ClaimPilotStatus };
 
 const API = "/api/admin/starter";
 const n0 = (n: number) => n.toLocaleString("en-US");
@@ -39,7 +43,7 @@ async function call<T>(body?: Record<string, unknown>): Promise<{ ok: true; data
 }
 
 export function StarterEmails() {
-  const [st, setSt] = useState<StarterStatus | null>(null);
+  const [st, setSt] = useState<CardStatus | null>(null);
   const [cap, setCap] = useState("10000");
   const [companies, setCompanies] = useState("1000");
   const [fractionals, setFractionals] = useState("1000");
@@ -52,7 +56,7 @@ export function StarterEmails() {
   const [imported, setImported] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const r = await call<StarterStatus>();
+    const r = await call<CardStatus>();
     if (r.ok) setSt(r.data);
     else setNote(r.error);
   }, []);
@@ -209,6 +213,93 @@ export function StarterEmails() {
           ))}
         </ul>
       )}
+      <ClaimPilot claim={st?.claim ?? null} onStatus={(x) => setSt(x)} />
     </section>
+  );
+}
+
+/** Skips in words: "member 3, California 1". Counts only. */
+const skipWords = (o: Partial<Record<string, number>>) =>
+  Object.entries(o)
+    .filter(([, n]) => n)
+    .map(([why, n]) => `${why} ${n0(n ?? 0)}`)
+    .join(", ");
+
+/**
+ * The "Claim your seat" pilot (lib/claimPilot.ts): pick how many, read every email exactly as it goes, then one tap
+ * sends them. Nothing sends without that tap. Counts only: sent, opened the link, claimed. No address on the page.
+ */
+function ClaimPilot({ claim, onStatus }: { claim: ClaimPilotStatus | null; onStatus: (s: CardStatus) => void }) {
+  const [n, setN] = useState(String(CLAIM_DEFAULT_N));
+  const [preview, setPreview] = useState<ClaimPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const room = claim?.room ?? CLAIM_DAILY_MAX;
+  const ask = async () => {
+    setBusy(true);
+    setNote(null);
+    const r = await call<{ preview: ClaimPreview }>({ op: "claim-preview", n: Number(n) || CLAIM_DEFAULT_N });
+    setBusy(false);
+    if (!r.ok) return setNote(r.error);
+    setPreview(r.data.preview);
+    if (!r.data.preview.items.length) setNote(r.data.preview.room ? "Nobody to email right now." : `Today's ${CLAIM_DAILY_MAX} are sent. More tomorrow.`);
+  };
+  const send = async () => {
+    if (!preview?.items.length) return;
+    setBusy(true);
+    setNote(null);
+    const r = await call<{ result: ClaimSendResult; status: CardStatus }>({ op: "claim-send", keys: preview.items.map((x) => x.key) });
+    setBusy(false);
+    if (!r.ok) return setNote(r.error);
+    const sk = skipWords(r.data.result.skipped);
+    setNote(`Sent ${n0(r.data.result.sent)}.${r.data.result.failed ? ` ${n0(r.data.result.failed)} didn't go out.` : ""}${sk ? ` Skipped: ${sk}.` : ""}`);
+    setPreview(null);
+    onStatus(r.data.status);
+  };
+  const count = preview?.items.length ?? 0;
+  return (
+    <div className="tp-tm-form" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }} data-claim-pilot>
+      <h3 className="tp-card-h" style={{ fontSize: 17 }}>Claim your seat emails</h3>
+      {claim && (
+        <p className="tp-small" data-claim-counts>
+          Sent {n0(claim.sent)} · Opened the link {n0(claim.opened)} · Claimed {n0(claim.claimed)} · Today {n0(claim.today)} of {n0(claim.max)}
+          {claim.stopped ? ` · Stopped ${n0(claim.stopped)}` : ""}
+        </p>
+      )}
+      <div className="tp-tm-form">
+        <label className="tp-tm-field">
+          <span className="tp-small">How many (up to {n0(room)} today)</span>
+          <input className="input" inputMode="numeric" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, "").slice(0, 2))} data-claim-n />
+        </label>
+        <button type="button" className="btn btn-sm" disabled={busy || !room} aria-busy={busy} onClick={() => void ask()} data-claim-preview>
+          Preview emails
+        </button>
+      </div>
+      {preview && count > 0 && (
+        <>
+          <p className="tp-small" data-claim-eligible>
+            {n0(count)} ready of {n0(preview.eligible)} who can get one.{skipWords(preview.skipped) ? ` Left out: ${skipWords(preview.skipped)}.` : ""}
+          </p>
+          <ol className="tp-small" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 8 }} data-claim-items>
+            {preview.items.map((x, i) => (
+              <li key={x.key} data-claim-item={x.key}>
+                <details open={i === 0}>
+                  <summary style={{ cursor: "pointer", fontWeight: 700 }}>{x.subject}</summary>
+                  <iframe title={x.subject} srcDoc={x.html} sandbox="" style={{ width: "100%", height: 620, border: "1px solid var(--line, #ddd)", borderRadius: 8, marginTop: 8, background: "#fff" }} />
+                </details>
+              </li>
+            ))}
+          </ol>
+          <button type="button" className="btn btn-pine" disabled={busy} aria-busy={busy} onClick={() => void send()} data-claim-send>
+            Send to {n0(count)}
+          </button>
+        </>
+      )}
+      {note && (
+        <p className="tp-small" role="status" data-claim-note>
+          {note}
+        </p>
+      )}
+    </div>
   );
 }

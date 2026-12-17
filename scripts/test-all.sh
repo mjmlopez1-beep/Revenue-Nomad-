@@ -322,6 +322,8 @@ run ownsites env OWNSITES_PORT="$PORT" npx tsx scripts/test-ownsites.mts
 run starter npx tsx scripts/test-starter.mts
 # A fractional's practice email (lib/practiceEmail.ts, owner 2026-12-16): at sign-up and sign-in their own firm's address replaces the email on their own record (tied by a claimed seat, their person key or their LinkedIn profile link, never a name); never a client's domain, free mail or a role mailbox; never unproven; the old value kept for admins, the new one verified; a member who bought the old one sees the new one free; California and opted-out people untouched; idempotent. In process, made-up data.
 run practice-email npx tsx scripts/test-practice-email.mts
+# The "Claim your {company} seat" pilot (lib/claimMail.ts, lib/claimPilot.ts, owner 2026-12-17): the template's copy rules and subject; never a member, California, outside the United States, opted out, a role mailbox, a client company's domain, anyone the pilot emailed (one per person, the 90-day rule) or a member invited in the last 90 days, or an address at the weekly cap; 50 a day at most; the preview is exactly what is sent and nothing sends without the admin's tap; sent, opened (first-party) and claimed counts; Don't email me again; the link opens the right seat. In process, a fake email API, made-up data.
+run claim-mail npx tsx scripts/test-claim-mail.mts
 run signin env SIGNIN_PORT="$PORT" npx tsx scripts/test-signin.mjs
 # Accessibility on the key screens (landing, sign-in, onboarding, Home, Pipeline, a company page, the plans): labels, names, alt text, visible focus, dialogs that hold focus and close on Escape.
 run a11y env A11Y_PORT="$PORT" npx tsx scripts/test-a11y.mts

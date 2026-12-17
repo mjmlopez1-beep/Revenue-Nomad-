@@ -6,6 +6,9 @@
  * POST { op: "start", mode: "full", maxCredits, companies?, fractionals?, profiles?, searches? }   a full run with a chosen cap.
  * POST { op: "start", mode: "fractionals", maxCredits, target? }   fractionals only, until target emails are found (1,000 by default) or the cap.
  * POST ?op=import, a results file's JSON as the body (up to 5 MB)   import it: every row through the job's rules; counts back.
+ * POST { op: "claim-preview", n }                       the "Claim your seat" pilot (lib/claimPilot.ts): the next n emails exactly as
+ *                                                       they would go (subject and body, no address), and who is left out, by reason. Sends nothing.
+ * POST { op: "claim-send", keys }                       the admin's tap: send the previewed emails (their keys), every rule checked again.
  *
  * Only with RN_STARTER=1 and FIRECRAWL_API_KEY set. The run goes on in the background on the server.
  */
@@ -32,8 +35,9 @@ async function admin(req: NextRequest) {
 }
 
 async function status() {
-  const [{ starterStatus }, { starterEnabled, starterKeySet, starterProgress }] = await Promise.all([import("@/lib/starter/store"), import("@/lib/starter/types")]);
-  return starterStatus({ enabled: starterEnabled(), keySet: starterKeySet(), running: starterProgress.running });
+  const [{ starterStatus }, { starterEnabled, starterKeySet, starterProgress }, { claimPilotStatus }] = await Promise.all([import("@/lib/starter/store"), import("@/lib/starter/types"), import("@/lib/claimPilot")]);
+  const [st, claim] = await Promise.all([starterStatus({ enabled: starterEnabled(), keySet: starterKeySet(), running: starterProgress.running }), claimPilotStatus()]);
+  return { ...st, claim };
 }
 
 export const GET = guarded(async (req: NextRequest) => {
@@ -59,7 +63,17 @@ export const POST = guarded(async (req: NextRequest) => {
     const result = await importResults(parsed.data);
     return NextResponse.json({ result, status: await status() }, { headers: NO_STORE });
   }
-  const body = (await req.json().catch(() => null)) as { op?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown; searches?: unknown; target?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { op?: unknown; mode?: unknown; maxCredits?: unknown; companies?: unknown; fractionals?: unknown; profiles?: unknown; searches?: unknown; target?: unknown; n?: unknown; keys?: unknown } | null;
+  // The "Claim your seat" pilot: a preview first (sends nothing), then the admin's tap sends exactly what it showed.
+  if (body?.op === "claim-preview") {
+    const { claimPreview } = await import("@/lib/claimPilot");
+    return NextResponse.json({ preview: await claimPreview(body.n, publicOrigin(req)) }, { headers: NO_STORE });
+  }
+  if (body?.op === "claim-send") {
+    const { claimSend } = await import("@/lib/claimPilot");
+    const result = await claimSend(body.keys, publicOrigin(req));
+    return NextResponse.json({ result, status: await status() }, { headers: NO_STORE });
+  }
   if (body?.op !== "start") return fail("That didn't go through. Refresh the page and try again.");
   const { parseStart } = await import("@/lib/starter/store");
   const p = parseStart(body);

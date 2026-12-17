@@ -152,6 +152,7 @@ import { isDue, settingOf, type ScheduleState } from "./schedule";
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
 import { warmOpensOf } from "./paths/opens";
 import type { WarmOpenWhy } from "./paths/types";
+import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
@@ -752,6 +753,8 @@ export interface State extends MessagingState {
    * while the seat's name from public profiles stands and may show.
    */
   starterSeats?: string[];
+  /** The "Claim your seat" pilot (lib/claimPilot.ts): each email by a one-way key, when it went, opened and stops. Admins see counts only. */
+  claimPilot?: ClaimPilotState;
   /**
    * Who leads each function, read from each company's own website (lib/leaders), by internal
    * company id: the function, level, full-time or fractional, since when and the page, and for
@@ -2878,7 +2881,7 @@ const FRESH_QUIET = new Set([
   "pipeline", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
   "memberSignatures", "evidence", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
-  "leadersDaily", "ownSitesJob", "starterJob", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
+  "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites",
   "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync",
@@ -5700,7 +5703,7 @@ const NOBODY_BLIND = new Set([
   // What the server keeps for its own running, which no record reads: when each automatic job last ran (lib/schedule.ts),
   // the last run of the leaders and own-sites jobs, the website finder's notes, sign-in links and codes waiting, email
   // grants, and the tokens that work now (a member is found by theirs; Nobody has none).
-  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "websites", "signins", "signinWaits", "emailGrants", "tokens",
+  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "emailGrants", "tokens",
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",

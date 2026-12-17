@@ -317,6 +317,13 @@ export function ClaimView({ token, initial, refCode, support, starter }: { token
     if (done) head.current?.focus();
   }, [done]);
 
+  // Opened from a "Claim your seat" email (?cm=, lib/claimPilot.ts): the page says so, once, first-party. Never stops the page.
+  useEffect(() => {
+    const cm = new URL(window.location.href).searchParams.get("cm");
+    if (!cm || !/^[A-Za-z0-9_-]{16}$/.test(cm)) return;
+    void fetch("/api/claim-mail/seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, cm }) }).catch(() => null);
+  }, [token]);
+
   // An invite code that came with the link counts on the homepage too (app/Root.tsx keeps it the same way).
   useEffect(() => {
     if (!refCode) return;
