@@ -39,7 +39,7 @@ import { AddDeal, AddFromList } from "../../../pipeline/AddDeal";
 import { Band, Chips, CoMark, Failed, MatchCount, More, NoMatch, Skel, St, Tabs, WorkMain, money, type MenuItem, type Tone } from "../parts";
 import { kMoney, moneyHead, moneyOf } from "./money";
 import { WIc } from "../icons";
-import { doneDealFocus, peekDealFocus } from "../../dealFocus";
+import { doneDealFocus, donePipelineFilter, peekDealFocus, peekPipelineFilter } from "../../dealFocus";
 import { TerraceSteps } from "../../terrace";
 import "../../../workbench/workbench.css";
 import "../../../pipeline/board.css";
@@ -84,7 +84,12 @@ export function Ui3Pipeline() {
   const routes = useMemo(() => new Map<string, RouteHint>((plans ?? []).filter((p) => !p.done).map((p) => [p.company, { via: p.via }])), [plans]);
   const [mode, setMode] = useState<View>(() => keep.get() ?? "board");
   useEffect(() => keep.set(mode), [mode]);
-  const [filter, setFilter] = useState<FilterKey>("all");
+  // Home's Late card "Review all" opens the board filtered to its late deals (isLate, the count Home showed).
+  const [filter, setFilter] = useState<FilterKey>(() => peekPipelineFilter() ?? "all");
+  // Used up once the board is in (the shell can mount the page twice while it settles, as with peekDealFocus).
+  useEffect(() => {
+    if (view) donePipelineFilter();
+  }, [view]);
   const [sort, setSort] = useState<SortKey>("due");
   const [panel, setPanel] = useState<Panel>(null);
   const [wonOpen, setWonOpen] = useState(false);

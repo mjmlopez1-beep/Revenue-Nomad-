@@ -25,7 +25,7 @@ import { noteFacts } from "@/lib/moveNote";
 import { LATE_MOVES_MAX, dealMoves, type DealMove } from "@/lib/dealMoves";
 import type { PipelineRec, PipelineView } from "@/lib/pipeline";
 import { nextOf } from "../pipeline/model";
-import { setDealFocus } from "./dealFocus";
+import { setDealFocus, setPipelineFilter } from "./dealFocus";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
 import { loadPipeline, pipelineAct } from "../pipelineStore";
@@ -41,7 +41,7 @@ import type { CoInfo } from "../model";
 import { Ic } from "./icons";
 import { CoLogo } from "./parts";
 import { coFacts, coTitle } from "./model";
-import { emptyAction, findEmailWords, leadMove, noteReach, noteState, trialCapped } from "./homeMovesModel";
+import { emptyAction, findEmailWords, lateDays, lateHeadline, lateReviewLabel, lateRows, leadMove, noteReach, noteState, trialCapped } from "./homeMovesModel";
 import { useRecipientEmail } from "../recipient";
 import { firstOf } from "@/lib/partners";
 import { cappedCount } from "@/lib/priceWords";
@@ -159,7 +159,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
         <section className="m-panel m-tabbed h-first empty" aria-labelledby="h-first">
           <p className="m-eyebrow tab">Your best move today</p>
           <h2 className="m-h3" id="h-first">
-            That&apos;s today&apos;s moves done.
+            Your prospecting moves are done.
           </h2>
           <p className="m-sub">Tomorrow&apos;s arrive with the morning&apos;s {FEATURE_NAME}.</p>
         </section>
@@ -428,18 +428,22 @@ export function DealMoves({ moves, pipe }: { moves: DealMove[]; pipe: PipelineVi
 /* ---------- late moves on deals ---------- */
 
 /**
- * The next moves on open deals that are late (audit d1): above the day's first move, the most days late first, then the
- * deal worth the most (app/post/pipeline/model.ts lateFirst, Pipeline's own order). Each row is answered right here
- * (owner, Dec 16, 2026): "Did they reply?" takes They replied (the deal moves to Replied), Not yet (the follow-up moves
- * SNOOZE_FOLLOW_UP_DAYS out) or Hide this; any other late move takes Done or Hide this. Hide this, and Clear all on the
- * whole card, are kept on the server per deal and move (pipeline.hideLate): a new next move shows again. Undo puts them back.
+ * Every late next move on an open deal, in one card at the top of Home (audit d1; QA retest Dec 17, 2026: Home showed one
+ * of three while saying nothing was due). The headline counts them all, the same count as Pipeline (lateDeals). Rows name
+ * each company and how late, most days late first, then the deal worth the most; past LATE_MOVES_MAX the rest read
+ * "and N more". A row's company opens that deal's follow-up. Each row is answered right here (owner, Dec 16, 2026): "Did
+ * they reply?" takes They replied (the deal moves to Replied), Not yet (the follow-up moves SNOOZE_FOLLOW_UP_DAYS out) or
+ * Hide this; any other late move takes Done or Hide this. Hide this, and Clear all on the whole card, are kept on the server
+ * per deal and move (pipeline.hideLate): a new next move shows again. Undo puts them back. Review all opens Pipeline
+ * filtered to Late.
  */
-export function LateMoves({ late, today }: { late: readonly PipelineRec[]; today: string }) {
+export function LateMoves({ late, today, pipe }: { late: readonly PipelineRec[]; today: string; pipe: PipelineView | null }) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   if (!late.length) return null;
-  const shown = late.slice(0, LATE_MOVES_MAX);
+  const { shown, more } = lateRows(late, LATE_MOVES_MAX);
   const run = async (key: string, a: Parameters<typeof pipelineAct>[0], undo?: string[]) => {
     if (busy) return;
     setBusy(key);
@@ -447,17 +451,21 @@ export function LateMoves({ late, today }: { late: readonly PipelineRec[]; today
     setBusy(null);
     toast(r.message, !r.ok, r.ok && undo ? { action: { label: "Undo", onClick: () => void pipelineAct({ type: "pipeline.hideLate", ids: undo, undo: true }) } } : undefined);
   };
+  // A row opens that deal's follow-up: the drafted note when one is due, else the deal on Pipeline.
+  const followUp = (r: PipelineRec) => (pipe?.due.some((x) => x.id === r.id) ? setOpen(r.id) : (setDealFocus(r.id), c.openPage("pipeline")));
+  const rec = open ? late.find((x) => x.id === open) ?? null : null;
   return (
-    <section className="m-panel m-tabbed h-deals h-late" aria-labelledby="h-late" data-late-moves>
+    <section className="m-panel m-tabbed h-deals h-late" aria-labelledby="h-late" data-late-moves data-late-count={late.length}>
       <p className="m-eyebrow tab">Late</p>
       <h2 className="m-h3" id="h-late">
-        {late.length === 1 ? "1 deal needs a next move." : `${late.length} deals need a next move.`}
+        {lateHeadline(late.length)}
       </h2>
       <ul className="moves">
         {shown.map((r) => {
           const n = nextOf(r, today);
           const i = c.byId.get(r.company);
           const off = busy !== null;
+          const name = r.name ?? "This company";
           return (
             <li key={r.id} data-late={n.late} data-late-row={r.id}>
               {i ? (
@@ -468,11 +476,11 @@ export function LateMoves({ late, today }: { late: readonly PipelineRec[]; today
                 <span className="hd-ic"><Ic n="send" /></span>
               )}
               <div>
-                <b>{n.title}</b>
-                <small>
-                  {r.name ?? "This company"} · {n.due}
-                </small>
-                <div className="hl-acts" role="group" aria-label={n.title}>
+                <button type="button" className="hl-row" data-late-open={r.id} aria-label={`Open the follow-up for ${name}, ${lateDays(n.late)}`} onClick={() => followUp(r)}>
+                  <b>{name}</b> <span className="hl-days">{lateDays(n.late)}</span>
+                </button>
+                <small>{n.title}</small>
+                <div className="hl-acts" role="group" aria-label={`${n.title}: ${name}`}>
                   {r.ask ? (
                     <>
                       <button type="button" className="m-btn m-btn-primary m-btn-sm" data-late-act="replied" disabled={off} onClick={() => void run(r.id, { type: "pipeline.move", id: r.id, stage: "replied" })}>
@@ -491,19 +499,25 @@ export function LateMoves({ late, today }: { late: readonly PipelineRec[]; today
                     Hide this
                   </button>
                 </div>
-                <button type="button" className="hl-open" onClick={() => (setDealFocus(r.id), c.openPage("pipeline"))}>
-                  Open the deal
-                </button>
               </div>
             </li>
           );
         })}
       </ul>
+      {more > 0 ? (
+        <p className="hl-more" data-late-more={more}>
+          and {more} more
+        </p>
+      ) : null}
       <div className="hl-foot">
-        <button type="button" className="hl-open" data-late-act="clear" disabled={busy !== null} onClick={() => void run("all", { type: "pipeline.hideLate", ids: shown.map((r) => r.id) }, shown.map((r) => r.id))}>
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-late-act="review" onClick={() => (setPipelineFilter("late"), c.openPage("pipeline"))}>
+          {lateReviewLabel(late.length)}
+        </button>
+        <button type="button" className="hl-open" data-late-act="clear" disabled={busy !== null} onClick={() => void run("all", { type: "pipeline.hideLate", ids: late.map((r) => r.id) }, late.map((r) => r.id))}>
           Clear all
         </button>
       </div>
+      {rec ? <FollowUpSheet f={pipe?.due.find((x) => x.id === rec.id) ?? null} rec={rec} me={c.me} onClose={() => setOpen(null)} /> : null}
     </section>
   );
 }

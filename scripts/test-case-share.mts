@@ -275,7 +275,7 @@ async function inProcess() {
   check("a new open brings it back", (await S.shareMoves(J, NOW + 12 * 3_600_000)).moves.length === 1);
   check("after 3 days the move is gone on its own", (await S.shareMoves(J, NOW + 12 * 3_600_000 + 3 * DAY + 60_000)).moves.length === 0);
   const homeSrc = src("app/post/ui3/Home.tsx");
-  check("Home draws the read alerts right under the deal moves", homeSrc.indexOf("<CaseOpens />") > homeSrc.indexOf("<DealMoves moves={deals} pipe={pipe} />") && homeSrc.indexOf("<CaseOpens />") < homeSrc.indexOf("<LateMoves"));
+  check("Home draws the read alerts right under the deal moves, below the Late card that leads the page", homeSrc.indexOf("<CaseOpens />") > homeSrc.indexOf("<DealMoves moves={deals} pipe={pipe} />") && homeSrc.indexOf("<CaseOpens />") > homeSrc.indexOf("<LateMoves") && homeSrc.indexOf("<LateMoves") > 0);
   check("the bell takes the new kind and opens Evidence Bank", src("lib/inbox.ts").includes('"case"') && /p === "alerts" \|\| p === "workflows" \|\| !p \|\| !ui\) return go\.alerts\(\);\s*ui\.openPage\(p as never\)/.test(src("app/post/shell/Bell.tsx")));
 
   console.log("\nEach member's own");

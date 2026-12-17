@@ -215,7 +215,7 @@ export function MovesSection({
         <>
           <p className="mv-none">
             {month > 0 && dayN > 0 ? (
-              "That's today's moves done. Tomorrow's arrive with the morning's Crystal Ball."
+              "Your prospecting moves are done. Tomorrow's arrive with the morning's Crystal Ball."
             ) : crystalN > 0 ? (
               <>
                 Your {FEATURE_NAME} has {crystalN === 1 ? "1 company" : `${withCommas(crystalN)} companies`}.{" "}

@@ -119,8 +119,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
   check("0.3 Pipeline's strip reads lateFirst before it takes three", /const hot = lateFirst\(/.test(PP) && /hot\.slice\(0, 3\)/.test(PP));
   const HOME = src("app/post/ui3/Home.tsx");
   check("0.3 Home's late card comes before any first move", HOME.indexOf("<LateMoves") > HOME.indexOf("return (") && HOME.indexOf("<LateMoves") < HOME.indexOf("{firstInStep ? journey : bestTop ? <FirstMove"), HOME.indexOf("<LateMoves"));
-  check("0.3 Home's late card reads the same order, late only, and leaves Needs you today", /lateFirst\(pipe\.entries, localToday\)\.filter\(\(r\) => !dealCos\.has\(r\.company\) && nextOf\(r, localToday\)\.late > 0\)/.test(HOME) && /!lateIds\.has\(d\.id\)/.test(HOME));
-  check("0.3 the late card shows at most LATE_MOVES_MAX, a registered limit", DM.LATE_MOVES_MAX === 3 && /late\.slice\(0, LATE_MOVES_MAX\)/.test(src("app/post/ui3/HomeMoves.tsx")) && /"LATE_MOVES_MAX", "lib\/dealMoves\.ts"/.test(src("scripts/test-limits.mts")));
+  check("0.3 Home's late card reads the same order, late only, and leaves Needs you today", /lateDeals\(pipe\.entries, localToday\)/.test(HOME) && /return lateFirst\(deals, today\)\.filter\(\(r\) => isLate\(r, today\)\)/.test(src("app/post/pipeline/model.ts")) && /!lateIds\.has\(d\.id\)/.test(HOME));
+  check("0.3 the late card names at most LATE_MOVES_MAX, a registered limit", DM.LATE_MOVES_MAX === 5 && /lateRows\(late, LATE_MOVES_MAX\)/.test(src("app/post/ui3/HomeMoves.tsx")) && /"LATE_MOVES_MAX", "lib\/dealMoves\.ts"/.test(src("scripts/test-limits.mts")));
 }
 
 /* ---------- 0.7: no revenue on Home; Pipeline counts only engagements still going ---------- */
