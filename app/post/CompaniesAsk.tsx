@@ -13,9 +13,7 @@
 import { useMemo, useState } from "react";
 import { emptyPlan, type AskPlan, type AskVocab } from "@/lib/ask";
 import { AskBar } from "./AskBar";
-import { encodeFilters, icpEmpty } from "./model";
-import { filtersFromAsk } from "./find/findModel";
-import { rememberAsk } from "./askMemory";
+import { icpEmpty } from "./model";
 import { askGo, listGo, lookupGo, openCompanies, useApp, type AppCtx } from "./shell/pages";
 import { looksLikeFullName } from "../ui/find";
 import "./companiesAsk.css";
@@ -67,8 +65,6 @@ export function CompaniesAsk({ apply }: { apply?: CompaniesApply }) {
         onGo={(plan, text) => {
           lastAsk = text;
           setSaid(text);
-          // The table's chips say which words this search didn't use, while its filters stay as it set them.
-          rememberAsk(encodeFilters(filtersFromAsk(plan.filters, false)), plan.unknown);
           companiesAskGo(c, plan, text, apply);
         }}
       />

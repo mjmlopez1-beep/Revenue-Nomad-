@@ -16,7 +16,7 @@
  *      $4M to $10M, leaves out the ones with no revenue on file and counts them for "Show them" (which adds them).
  *   4. The connector: search_companies and find_clients read the same sentence in process, on a made-up seed in a
  *      temporary data dir, and say what they understood, what they didn't use and how many have no revenue on file.
- *   5. The screen: the chip row under the bar, its "Show them" line and "Didn't use" line, the copy rules.
+ *   5. The screen: the chip row under the bar, its "Show them" line, the copy rules.
  *
  *   npx tsx scripts/test-smart-search.mts      exits 1 on any failure
  */
@@ -267,10 +267,10 @@ console.log("\n5. The screen");
   check("the toolbar no longer says Filter · N where the chips show", /filterCount=\{false\}/.test(wb));
   check("each chip opens the filter panel and has its own x", /aria-haspopup="dialog"/.test(chipsTsx) && /Take off \$\{c\.label\}/.test(chipsTsx));
   check("the no-revenue line uses the real count and a Show them button", /facets\.revenueBlank/.test(chipsTsx) && />\s*Show them\s*</.test(chipsTsx) && /no revenue on file/.test(chipsTsx));
-  check("the unused words line names the words", /Didn&apos;t use: /.test(chipsTsx));
+  check("no unused-words line: the chips show what the search used", !/Didn&apos;t use/.test(chipsTsx));
   const css = src("app/post/workbench/workbench.css");
   check("big taps: the chip, its x and the button are 44px tall", /\.wb-fchip-t \{[^}]*min-height: 44px/.test(css) && /\.wb-fchip-x \{[^}]*min-height: 44px/.test(css) && /\.wb-fchips-btn \{[^}]*min-height: 44px/.test(css));
-  const touched = [chipsTsx, src("app/post/askMemory.ts"), src("lib/ask.ts"), src("app/post/AskBar.tsx")].join("\n");
+  const touched = [chipsTsx, src("lib/ask.ts"), src("app/post/AskBar.tsx")].join("\n");
   check("copy: no em dashes in the touched files", !/\u2014/.test(touched));
   check("copy: no AI words in the chip row", !/\bAI\b|artificial intelligence|\bLLM\b|\bGPT\b/.test(chipsTsx));
 }

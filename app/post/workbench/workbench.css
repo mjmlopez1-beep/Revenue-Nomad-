@@ -1041,4 +1041,3 @@
   min-height: 44px; padding: 0 16px; border: 2px solid var(--pine, #24503a); border-radius: 10px; background: #fff; color: var(--pine, #24503a);
   font: inherit; font-size: var(--m-fs-16); font-weight: 700; cursor: pointer;
 }
-.wb-fchips-unused { color: var(--muted-ink, #55635e); }

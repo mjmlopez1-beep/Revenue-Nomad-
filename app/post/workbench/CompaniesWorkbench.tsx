@@ -34,7 +34,7 @@ import { PassSheet } from "../PeerSheets";
 import { useLayout, store } from "../hooks";
 import {
   fitsIcp, icpSourceWords,
-  EMPTY_FILTERS, TABS, absolutePlace, activeCount, applyFilters, bandRange, criteriaOf, encodeFilters, icpEmpty, rowsFor, sortFor, sortRows, withIcpSpelled,
+  EMPTY_FILTERS, TABS, absolutePlace, activeCount, applyFilters, bandRange, criteriaOf, icpEmpty, rowsFor, sortFor, sortRows, withIcpSpelled,
   type CoInfo, type Filters, type RecordType, type Row, type SortKey, type Tab,
 } from "../model";
 import { useUi, type AppPage } from "../ui";
@@ -47,7 +47,6 @@ import { SelectionBar } from "./SelectionBar";
 import { StatusLine } from "./StatusLine";
 import { Toolbar, type ViewOption } from "./Toolbar";
 import { FilterChips } from "./FilterChips";
-import { unusedWords } from "../askMemory";
 import { ToolsPanel } from "./ToolsPanel";
 import type { ToolDo, ToolTab } from "./tools";
 import { Workbench } from "./Workbench";
@@ -482,7 +481,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   // Companies' Ask Merlin bar, full width at the top (CompaniesAsk.tsx: Find's plain-words search since 2026-12-15).
   const askTop = type === "companies" && askBar ? <div className="wb-askbar">{typeof askBar === "function" ? askBar(applyAsk) : askBar}</div> : null;
   // What the list is filtered by, as chips under the bar (FilterChips.tsx): each one changes or comes off on its own.
-  const chipRow = <FilterChips f={filters} setF={(f) => setFilters({ ...f, icp: false })} facets={facets} panel={filterPanel} unused={unusedWords(encodeFilters({ ...filters, icp: false }))} />;
+  const chipRow = <FilterChips f={filters} setF={(f) => setFilters({ ...f, icp: false })} facets={facets} panel={filterPanel} />;
 
   /* ----- the phone: the card list, with the view and the filters ----- */
   if (layout === "phone")

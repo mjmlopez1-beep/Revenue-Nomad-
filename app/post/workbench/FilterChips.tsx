@@ -11,12 +11,12 @@ import { useRef, useState, type ReactNode } from "react";
 import { filterChips, type Facets, type Filters } from "../model";
 import { Anchored } from "../ui";
 
-export function FilterChips({ f, setF, facets, panel, unused }: { f: Filters; setF: (f: Filters) => void; facets: Facets; panel: () => ReactNode; unused: string[] }) {
+export function FilterChips({ f, setF, facets, panel }: { f: Filters; setF: (f: Filters) => void; facets: Facets; panel: () => ReactNode }) {
   const chips = filterChips(f);
   const [editing, setEditing] = useState<string | null>(null);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const blank = f.revenue.length ? facets.revenueBlank : 0;
-  if (!chips.length && !unused.length) return null;
+  if (!chips.length) return null;
   const anchor = editing ? refs.current[editing] : null;
   return (
     <div className="wb-fchips" data-filter-chips>
@@ -65,11 +65,6 @@ export function FilterChips({ f, setF, facets, panel, unused }: { f: Filters; se
               </button>
             </>
           )}
-        </p>
-      )}
-      {unused.length > 0 && (
-        <p className="wb-fchips-line wb-fchips-unused" data-unused>
-          Didn&apos;t use: {unused.map((w) => `"${w}"`).join(", ")}
         </p>
       )}
       {editing && anchor && (
