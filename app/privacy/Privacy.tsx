@@ -175,6 +175,14 @@ export function PrivacyView({ support, send = false }: { support: string | null;
             random id in a cookie on the signing page, keeps only a scrambled form of it, and never uses the IP address or a fingerprint of the device for this.
             Only the sender sees it.
           </p>
+          <h3 className="df-h3">When a member shares a case study</h3>
+          <p className="cl-p">
+            A member on Pro can send a prospect a link to one of their case studies. While the link is on, Merlin records when the page was opened, about how long it
+            was on screen and which sections were reached. It shows this only to the member who sent it, so they know when to follow up. Merlin tells one reader from
+            another with a random id in a cookie on that page, keeps only a scrambled form of that id, and never uses the reader&apos;s IP address or a fingerprint of their
+            device for this. The page says near its foot that the sender sees when it is opened. The member can turn the link off at any time, and the page then reads
+            &quot;This page is no longer shared.&quot;
+          </p>
           <h3 className="df-h3">When you use the site</h3>
           <p className="cl-p">
             Merlin sets a sign-in cookie for members, short-lived cookies while you connect Google or Slack, and on a signing page the reader cookie above. It saves a few preferences in your browser&apos;s own
