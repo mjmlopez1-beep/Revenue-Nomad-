@@ -97,7 +97,7 @@ export function WayInCard({ i, companyId, company, routes, way, waiting, sel, on
       ) : lead === "route" ? (
         <>
           {/* The relationship map (RelMap.tsx), compact: the warm routes only; a cold note is a row of its own below. */}
-          <RelMap routes={warm} way={way} companyId={companyId} company={company} i={i} sel={sel} onSel={onSel} compact onAsk={onAsk} />
+          <RelMap routes={warm} way={way} companyId={companyId} company={company} i={i} sel={sel} onSel={onSel} compact onAsk={onAsk} toward={readPath?.kind === "through" ? readPath.to : null} />
           {(sways.length > 0 || cold) && (
             <div className="m-panel-b wi-more">
               <SeatWayList i={i} ways={sways} onRecord={onRecord} max={2} eyebrow="Fractionals who worked there" how={false} />
