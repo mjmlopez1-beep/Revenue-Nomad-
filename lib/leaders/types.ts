@@ -28,8 +28,18 @@ export const REFRESH_DAYS = 75;
  * the old one read instead of waiting REFRESH_DAYS. Bump it when extract.ts or run.ts read better.
  * 2: an About page holding the team grid counts as a team page; CPTO, CBO and a bare CCO; photo alt text; script data.
  * 3: keeps the name and title of each function's leader and of the top leader (CEO, president or founder).
+ * 4: reads pages up to LEADERS_MAX_BYTES (a site builder's page puts its team after 700 KB of script), and a team page
+ *    counts as read only when it shows people (TEAM_EVIDENCE_VERSION): one cut short or drawn by script is a miss.
  */
-export const READER_VERSION = 3;
+export const READER_VERSION = 4;
+/**
+ * From this reader on, a record's teamAt means a team page was read and showed people. A record made by an older reader
+ * set teamAt for any page at a team address, even one cut off before its first name: such a read stands for "nobody
+ * leads it" only when it found someone there (teamReadAt).
+ */
+export const TEAM_EVIDENCE_VERSION = 4;
+/** The most a leadership read takes of one page (after decompression): a site builder's page is often 1 MB, its team near the end. */
+export const LEADERS_MAX_BYTES = 3 * 1024 * 1024;
 /** A read is what we know about a company's leadership for this long. After that, or with no read, its leadership is unknown. */
 export const KNOWN_DAYS = 90;
 
@@ -103,6 +113,20 @@ export interface LeadersRecord {
   teamAt?: string;
   /** The top leader (CEO, president or founder), with their name. */
   top?: LeaderTop;
+  /** The team or leadership page the last team read was on (never an address that spells a name). */
+  teamUrl?: string;
+  /**
+   * A team or leadership page the last read reached but could not read people from (cut short, drawn by script, no
+   * names on it), when no team page was read that time: what the app says in place of "nobody leads it".
+   */
+  teamMiss?: TeamMiss;
+}
+
+/** A team page Merlin reached and could not read people from. `why`: "too large" (cut short) or "no names" (none on the page as sent). */
+export interface TeamMiss {
+  url: string;
+  at: string;
+  why: "too large" | "no names";
 }
 
 /** A run's counts (State.leadersRun, and the run under way). */
@@ -156,6 +180,12 @@ export interface LeadersOutcome {
   top?: LeaderTop;
   /** Named leaders kept when it was saved (lib/table.ts saveLeaders sets it): names stay only where they may. */
   named?: number;
+  /** The team page read (team true): the first that showed people. */
+  teamUrl?: string;
+  /** A team-address page reached with nobody readable on it, when no team page showed people. */
+  teamMiss?: Omit<TeamMiss, "at">;
+  /** The pages that showed people this read (normUrl): a leader on file is gone only from a page read again here. */
+  shown?: string[];
 }
 
 /** One function's leader as the view sends it (CompanyRec.leads). `url` is left out at a hidden company. */
@@ -182,6 +212,34 @@ export interface CompanyLeads {
   fns: LeadLine[];
   /** The last read of a team or leadership page there, in the last KNOWN_DAYS. Absent: we haven't checked their team page. */
   teamAt?: string;
+  /** That page ("sagent.net/leadership" as pageWords says it). Left out at a hidden company. */
+  teamUrl?: string;
+  /** The first read that showed the page as it reads now (before teamAt only when it read the same way twice or more). */
+  teamFirst?: string;
+  /** No team page read OK: one Merlin reached and could not read (pageWords of its address, left out at a hidden company). */
+  teamMiss?: { at: string; why: TeamMiss["why"]; url?: string };
+}
+
+/** An address compared without its scheme, "www.", query, fragment or trailing slash (as lib/leaders/extract.ts normUrl). Null when it is no address. */
+export function pageKey(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return `${u.hostname.replace(/^www\./i, "").toLowerCase()}${u.pathname.replace(/\/+$/, "") || "/"}`;
+  } catch {
+    return null;
+  }
+}
+
+/** An address as a member reads it: "sagent.net/leadership" (no scheme, "www." or trailing slash). */
+export function pageWords(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/\/+$/, "");
+    return `${u.hostname.replace(/^www\./i, "").toLowerCase()}${path}`;
+  } catch {
+    return null;
+  }
 }
 
 /** The run under way in this process (one at a time), for Pilot metrics. */
@@ -331,14 +389,33 @@ export type FnKnow =
   | { s: "unknown" };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** When a team page there was last read, if in the last KNOWN_DAYS; else null. A record from before teamAt was kept reads its team flag. */
-export function teamReadAt(rec: Pick<LeadersRecord, "teamAt" | "team" | "checkedAt" | "status" | "ok"> | null | undefined, nowMs: number): string | null {
+/**
+ * When a team page there was last read and showed people, if in the last KNOWN_DAYS; else null. A record from before
+ * teamAt was kept reads its team flag. A record from a reader before TEAM_EVIDENCE_VERSION counted any page at a team
+ * address, even one cut short before its first name: it stands only when that read found someone on a team page (a
+ * function's leader or the top leader), the sign the page was really read.
+ */
+export function teamReadAt(rec: (Pick<LeadersRecord, "teamAt" | "team" | "checkedAt" | "status" | "ok"> & Partial<Pick<LeadersRecord, "v" | "functions" | "top">>) | null | undefined, nowMs: number): string | null {
   if (!rec) return null;
+  if (!teamEvidence(rec)) return null;
   const at = rec.teamAt ?? (rec.team && rec.ok !== false && (rec.status === "found" || rec.status === "none") ? rec.checkedAt : undefined);
   if (!at) return null;
   const age = nowMs - Date.parse(at);
   return Number.isFinite(age) && age <= KNOWN_DAYS * DAY_MS ? at : null;
 }
+
+/** The record's team read is evidence: a reader that checks it showed people, or an older read that found someone on a team page. */
+export function teamEvidence(rec: Partial<Pick<LeadersRecord, "v" | "functions" | "top">>): boolean {
+  if ((rec.v ?? 1) >= TEAM_EVIDENCE_VERSION) return true;
+  return Object.values(rec.functions ?? {}).some((l) => l.how === "team page") || rec.top?.how === "team page";
+}
+
+/**
+ * A departure (State.leaderDepartures) stands only when it carries the earlier sighting: a leader read on a team page
+ * before (`seenAt`, a day before `at`) and the same page read again without them. Entries stored before both dates
+ * were kept could have come from a page cut short on its second read, so they never show.
+ */
+export const leaderDepartureOk = (x: { at: string; seenAt?: string }) => !!x.seenAt && x.seenAt.slice(0, 10) < x.at.slice(0, 10);
 
 /** The reports that stand for a function: one per member (their newest), newest first. */
 export function reportsOf(list: LeaderReport[] | undefined): LeaderReport[] {

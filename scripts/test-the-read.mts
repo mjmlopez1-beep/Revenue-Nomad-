@@ -140,7 +140,9 @@ const hireFrac = lst(co({ engs: [openSeat("Sales", "Fractional VP Sales", "2026-
 check("hiring: a fractional VP Sales seat on file is the leader's seat", hireFrac.state === "hiring" && /Fractional VP Sales/.test(hireFrac.line), hireFrac);
 // none: only after a check ran.
 const none = lst(co({ leads: { checkedAt: "2026-12-02T00:00:00Z", readAt: "2026-12-02T00:00:00Z", teamAt: "2026-12-02T00:00:00Z", fns: [] } }));
-check("none: the team page read and named nobody, with its day", none.state === "none" && none.head === "No sales leader found" && none.line === "Checked their team page Dec 2" && none.checkedAt === "2026-12-02T00:00:00Z", none);
+check("none: the team page read and named nobody, with its day", none.state === "none" && none.head === "No sales leader found" && none.line === "Not listed on their team page, read Dec 2" && none.checkedAt === "2026-12-02T00:00:00Z", none);
+// One read of a team page listing nobody is "One read", never Confirmed (an absence can't be) and not Likely.
+check("none: one read of the team page is One read, never Confirmed", none.confidence === "One read" && none.page?.words === "their team page" && none.source === "From their team page", none);
 const noneCue = lst(co({ careers: withText([{ title: "Account Executive", day: "2026-12-10", text: words.toCeo }]) }));
 check("none: a posting that reports to the CEO", noneCue.state === "none" && /reports to the CEO/.test(noneCue.line) && noneCue.confidence === "Likely", noneCue);
 // unchecked: nothing ran that could tell.

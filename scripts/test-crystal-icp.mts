@@ -61,10 +61,10 @@ writeFileSync(
     profiles: { mem_tri: { function: "Sales", onboarded: true, icp: icpOf([SW]) }, mem_free: { function: "Sales", onboarded: true, icp: icpOf([SW]) } },
     billing: { members: { mem_tri: { trialStartedAt: iso(t0 - 3 * DAY), trialEndsAt: iso(t0 + 11 * DAY) }, mem_free: { trialStartedAt: iso(t0 - 40 * DAY), trialEndsAt: iso(t0 - 26 * DAY) } }, events: [], payments: [], ended: [] },
     leaderDepartures: [
-      { companyId: "c_hcsales", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 2 * DAY) },
-      { companyId: "c_hcmkt", fn: "Marketing", kind: "full-time", level: "VP", at: iso(t0 - 3 * DAY) },
-      { companyId: "c_swsales", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 4 * DAY) },
-      { companyId: "c_swmkt", fn: "Marketing", kind: "full-time", level: "VP", at: iso(t0 - 5 * DAY) },
+      { companyId: "c_hcsales", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 2 * DAY), seenAt: iso(t0 - 32 * DAY) },
+      { companyId: "c_hcmkt", fn: "Marketing", kind: "full-time", level: "VP", at: iso(t0 - 3 * DAY), seenAt: iso(t0 - 33 * DAY) },
+      { companyId: "c_swsales", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 4 * DAY), seenAt: iso(t0 - 34 * DAY) },
+      { companyId: "c_swmkt", fn: "Marketing", kind: "full-time", level: "VP", at: iso(t0 - 5 * DAY), seenAt: iso(t0 - 35 * DAY) },
     ],
   }),
 );

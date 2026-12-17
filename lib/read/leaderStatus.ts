@@ -22,12 +22,17 @@
  * Pure: type-only imports from the record and relative imports only.
  */
 import type { CompanyRec, PersonRec } from "../tableTypes";
-import { KNOWN_DAYS, leadsReadAt, roleLabel, sinceWords, type CompanyLeads, type LeadLine } from "../leaders/types";
+import { KNOWN_DAYS, leadsReadAt, pageWords, roleLabel, sinceWords, type CompanyLeads, type LeadLine } from "../leaders/types";
 import { leaderTitle, roleFnOf, type CompanyCareers, type CareerRoleView } from "./careers";
 
 export type LeaderState = "has" | "hiring" | "none" | "unchecked";
 export type LeaderSource = "people" | "website" | "members" | "posting";
-export type Confidence = "Confirmed" | "Likely" | "Not known";
+/**
+ * How sure the read is. "One read": a single read of their team page listed nobody in the function. That says what
+ * the page showed that day, not that the seat is empty: weaker than Likely, which takes the page reading the same way
+ * twice or more (CompanyLeads.teamFirst). A team page listing nobody is never Confirmed: an absence can't be.
+ */
+export type Confidence = "Confirmed" | "Likely" | "One read" | "Not known";
 
 export interface LeaderPerson {
   /** Null when the record names the seat but not the person (a team page outside the US, a posting's "reporting to"). */
@@ -68,6 +73,11 @@ export interface LeaderStatus {
   line: string;
   /** Where it comes from, in the member's words. */
   source: string;
+  /**
+   * The team page behind state "none" or a miss, as a member reads it ("sagent.net/leadership"; "their team page" at a
+   * hidden company), with the day Merlin read it. `miss`: Merlin reached the page and could not read anyone on it.
+   */
+  page?: { words: string; at: string; miss?: true };
 }
 
 const DAY = 86_400_000;
@@ -234,7 +244,11 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
 
   // Nobody found to lead it: the checks that could tell, and what they said.
   const teamSaysNone = !!teamAt && now - Date.parse(teamAt) <= KNOWN_DAYS * DAY;
-  const noneWhy = teamSaysNone ? `Checked their team page ${dayWords(teamAt, now)}` : noLeadCue ? `Their ${noLeadCue.title} posting ${noLeadCue.cues?.founder ? "reports to the CEO" : "calls it the first hire"}` : null;
+  const pageW = pageWords(leads?.teamUrl) ?? "their team page";
+  // Once is what one read showed; the same page reading the same way twice or more is Likely. Never Confirmed: an absence can't be.
+  const teamConf: Confidence = leads?.teamFirst && teamAt && leads.teamFirst < teamAt ? "Likely" : "One read";
+  const noneWhy = teamSaysNone ? `Not listed on ${pageW}, read ${dayWords(teamAt, now)}` : noLeadCue ? `Their ${noLeadCue.title} posting ${noLeadCue.cues?.founder ? "reports to the CEO" : "calls it the first hire"}` : null;
+  const pageOf = teamSaysNone ? { page: { words: pageW, at: teamAt! } } : {};
 
   if (leadPosting || fracSeat) {
     const title = leadPosting ? leadPosting.title : cellV(fracSeat!.cells.role as { s: string; v?: string } | undefined) ?? `Fractional ${lf} leader`;
@@ -242,6 +256,7 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
     const first = !!noneWhy;
     return {
       ...base,
+      ...pageOf,
       state: "hiring",
       person: null,
       posting: leadPosting,
@@ -255,13 +270,31 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
   if (noneWhy) {
     return {
       ...base,
+      ...pageOf,
       state: "none",
       person: null,
       posting: null,
-      confidence: teamSaysNone ? "Confirmed" : "Likely",
+      confidence: teamSaysNone ? teamConf : "Likely",
       head: `No ${word} leader found`,
       line: noneWhy,
-      source: teamSaysNone ? `From their team page, read ${dayWords(teamAt, now)}` : `From their ${noLeadCue!.title} posting`,
+      source: teamSaysNone ? "From their team page" : `From their ${noLeadCue!.title} posting`,
+    };
+  }
+
+  // Merlin reached their team page and could not read anyone on it (cut short, drawn by script): said as that.
+  const miss = leads?.teamMiss ?? null;
+  if (miss) {
+    const words = pageWords(miss.url) ?? "their team page";
+    return {
+      ...base,
+      state: "unchecked",
+      person: null,
+      posting: null,
+      confidence: "Not known",
+      head: "Not checked yet",
+      line: `Merlin could not read ${words} on ${dayWords(miss.at, now)}`,
+      source: `Could not read ${words}`,
+      page: { words, at: miss.at, miss: true },
     };
   }
 

@@ -27,7 +27,8 @@ import { useWayIn } from "../network/useWays";
 import { likeParts, likeShared, shown, type CoInfo } from "../model";
 import { defaultSeeds, profileOf } from "../find/lookalikes";
 import { kindLabel, sigLine, sigShown, sigWhen, strengthOf } from "../crystal/crystalModel";
-import { leaderOfRec } from "@/lib/read/leaderStatus";
+import { dayWords, leaderOfRec } from "@/lib/read/leaderStatus";
+import { leaderMarkers, spreadX, type TlEvent } from "./needTimeline";
 import { SIGNAL_FULL_DAYS } from "@/lib/radar/types";
 import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
@@ -208,13 +209,13 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   // Need over time: dated facts in the last six months.
   const now = Date.now();
   const events = useMemo(() => {
-    const ev: { at: string; t: string; s: string; hot: boolean }[] = [];
-    const add = (at: string | null | undefined, t: string, s: string) => {
+    const ev: TlEvent[] = [];
+    const add = (at: string | null | undefined, t: string, s: string, state?: true) => {
       if (!at) return;
       const iso = at.length === 7 ? `${at}-01` : at.slice(0, 10);
       const ms = Date.parse(`${iso}T12:00:00Z`);
       if (!Number.isFinite(ms) || now - ms > 182 * DAY || ms > now + DAY) return;
-      ev.push({ at: iso, t, s, hot: now - ms < 14 * DAY });
+      ev.push({ at: iso, t, s, hot: now - ms < 14 * DAY, ...(state ? { state } : {}) });
     };
     // The seats and postings on file first, by the day each happened; Crystal Ball's signal about the same event (a hire
     // that month, a role posted within the week) is the same dot, never drawn twice (acceptance F5).
@@ -236,7 +237,11 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
     // Raises from SEC filings, by the day each happened (Crystal Ball's funding signal is the same raise: drawn once).
     const raised = i.c.funding?.raises ?? [];
     for (const x of raised) add(x.on, `Raised ${x.amount}`, `${x.round ? `${x.round[0].toUpperCase()}${x.round.slice(1)} · ` : ""}from an ${x.source}`);
+    // Who leads the function: a leader no longer listed (an event) and the team page listing nobody (a state), never one
+    // read drawn twice (needTimeline.ts). Crystal Ball's gap is that state, so it is not drawn again below.
+    for (const m of leaderMarkers(radar?.sigs ?? [], leadSt, fn, now)) add(m.at, m.t, m.s, m.state);
     for (const g of radar?.sigs ?? []) {
+      if (g.kind === "departure" || g.kind === "gap") continue;
       const k = g.kind === "role" ? "role" : g.kind === "adjacent" || g.kind === "rehire" ? "hire" : null;
       if (g.kind === "funding" && raised.length) continue;
       if (k && g.at && kinds.some((x) => x.k === k && near(x.at, g.at!, k === "role" ? 10 : 31))) continue;
@@ -904,7 +909,7 @@ function OpenRoles({ i }: { i: CoInfo }) {
   );
 }
 
-function Timeline({ events }: { events: { at: string; t: string; s: string; hot: boolean }[] }) {
+function Timeline({ events }: { events: TlEvent[] }) {
   const W = 520;
   const H = 150;
   const L = 14;
@@ -924,10 +929,12 @@ function Timeline({ events }: { events: { at: string; t: string; s: string; hot:
   // above or below its dot, whichever side has room, and a dot with no room left keeps its own hint (point at or tap it).
   const GAP = 150;
   const last = { up: -Infinity, down: -Infinity };
-  const placed = [...events]
-    .sort((a, b) => a.at.localeCompare(b.at))
+  const sorted = [...events].sort((a, b) => a.at.localeCompare(b.at));
+  // Markers on the same day or close together are spread apart, so two never sit on each other.
+  const xs = spreadX(sorted.map((e) => x(e.at)), L + 10, R - 10, 24);
+  const placed = sorted
     .map((e, k) => {
-      const cx = Math.min(R - 10, Math.max(L + 10, x(e.at)));
+      const cx = xs[k];
       const pref: "up" | "down" = k % 2 === 0 ? "up" : "down";
       const other: "up" | "down" = pref === "up" ? "down" : "up";
       const side = cx - last[pref] >= GAP ? pref : cx - last[other] >= GAP ? other : null;
@@ -951,21 +958,31 @@ function Timeline({ events }: { events: { at: string; t: string; s: string; hot:
           const r = e.hot ? 10 : 7;
           const anchor = cx > W - 90 ? "end" : cx < 90 ? "start" : "middle";
           const tx = anchor === "end" ? cx + 10 : anchor === "start" ? cx - 10 : cx;
-          const when = agoWords(e.at) ?? "";
+          const ago = agoWords(e.at) ?? "";
+          // Each marker says when by its day ("Nov 25"); how long ago is in its tooltip.
+          const day = dayWords(e.at, now);
+          const tip = <title>{`${e.t} · ${day}. ${ago}. ${e.s}`}</title>;
           return (
-            <g key={k}>
+            <g key={k} data-tl-kind={e.state ? "state" : "event"}>
               <line x1={cx} x2={cx} y1={up ? y - 34 : y + r} y2={up ? y - r : y + 26} className="tl-stem" />
-              {e.hot && <circle cx={cx} cy={y} r="18" className="rv-glow" />}
-              <circle cx={cx} cy={y} r={r} className={`rv-dot ${e.hot ? "new" : "old"}`} tabIndex={0} aria-label={`${e.t}, ${when}`}>
-                <title>{`${e.t}. ${when}. ${e.s}`}</title>
-              </circle>
+              {e.hot && !e.state && <circle cx={cx} cy={y} r="18" className="rv-glow" />}
+              {e.state ? (
+                // A state seen on a read (their team page lists nobody): a square, never a dot like an event.
+                <rect x={cx - r} y={y - r} width={r * 2} height={r * 2} rx="2" className="rv-dot rv-state" tabIndex={0} aria-label={`${e.t}, ${day}`}>
+                  {tip}
+                </rect>
+              ) : (
+                <circle cx={cx} cy={y} r={r} className={`rv-dot ${e.hot ? "new" : "old"}`} tabIndex={0} aria-label={`${e.t}, ${day}`}>
+                  {tip}
+                </circle>
+              )}
               {label && (
                 <>
                   <text className="tl-w" x={tx} y={up ? y - 52 : y + 40} textAnchor={anchor}>
-                    {when}
+                    {day}
                   </text>
                   <text className="tl-l" x={tx} y={up ? y - 38 : y + 56} textAnchor={anchor}>
-                    {e.t.length > 26 ? `${e.t.slice(0, 25)}…` : e.t}
+                    {e.t.length > 30 ? `${e.t.slice(0, 29)}…` : e.t}
                   </text>
                 </>
               )}

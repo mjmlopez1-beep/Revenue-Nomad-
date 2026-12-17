@@ -312,7 +312,8 @@ async function main() {
 
   console.log("\nA leader gone from the website");
   const lead = (fn: string, kind = "full-time") => ({ [fn]: { level: "VP" as const, kind: kind as "full-time", how: "team page" as const, url: "https://tamarind.example/team", seenAt: ago(DAY) } });
-  const out = (status: "found" | "none" | "failed", functions: Record<string, unknown>, team = true) => ({ companyId: "c_two", status, functions, pages: 2, team, press: false, robots: 0, ...(status === "failed" ? { why: "network" } : {}) }) as import("../lib/leaders/types").LeadersOutcome;
+  // `shown`: the team page read this time showed people (lib/leaders/run.ts): a leader is gone only from a page read again.
+  const out = (status: "found" | "none" | "failed", functions: Record<string, unknown>, team = true) => ({ companyId: "c_two", status, functions, pages: 2, team, press: false, robots: 0, ...(team && status !== "failed" ? { shown: ["tamarind.example/team"] } : {}), ...(status === "failed" ? { why: "network" } : {}) }) as import("../lib/leaders/types").LeadersOutcome;
   await t.saveLeaders([out("found", { ...lead("Finance"), ...lead("Marketing") })], null, ago(40 * DAY));
   await t.saveLeaders([out("failed", {})], null, ago(30 * DAY));
   check("a read that failed is no departure (what was on file stays)", !(await t.loadState()).leaderDepartures?.length && Object.keys((await t.loadState()).leaders!.c_two.functions).length === 2);
@@ -375,7 +376,8 @@ async function main() {
   const bsUnknown = M.scoreFor({ ...build, lead: undefined, atMs: Date.now() - 4 * 30 * DAY }, sales);
   check("a sales build at a company nobody checked: never High, honest words", !!bsUnknown && bsUnknown.band !== "High" && /^A sales team being built\. No fractional Sales leader on Merlin/.test(bsUnknown.why), bsUnknown && [bsUnknown.band, bsUnknown.why]);
   check("no line says 'they have no fractional … yet' any more", ![unk, chk, old, mem, bsUnknown!].some((x) => /have no fractional/.test(x.why)));
-  const rec = (o: Record<string, unknown> = {}) => ({ status: "none", checkedAt: "2026-11-02T10:00:00.000Z", ok: true, functions: {}, team: true, teamAt: "2026-11-02T10:00:00.000Z", ...o }) as import("../lib/leaders/types").LeadersRecord;
+  // v 4: a reader whose team reads always showed people (TEAM_EVIDENCE_VERSION).
+  const rec = (o: Record<string, unknown> = {}) => ({ status: "none", checkedAt: "2026-11-02T10:00:00.000Z", ok: true, v: 4, functions: {}, team: true, teamAt: "2026-11-02T10:00:00.000Z", ...o }) as import("../lib/leaders/types").LeadersRecord;
   check("fnKnow: a team page read in 90 days, nobody in Sales: none", L.fnKnow(rec(), undefined, "Sales", nowMs).s === "none");
   check("fnKnow: no record: unknown; a read 4 months ago: unknown", L.fnKnow(null, undefined, "Sales", nowMs).s === "unknown" && L.fnKnow(rec({ teamAt: new Date(nowMs - 120 * DAY).toISOString() }), undefined, "Sales", nowMs).s === "unknown");
   check("fnKnow: a read that reached no team page is unknown", L.fnKnow(rec({ team: false, teamAt: undefined }), undefined, "Sales", nowMs).s === "unknown");
@@ -605,7 +607,7 @@ async function main() {
   check("not when their team page names a full-time Finance leader", M.scoreFor({ ...gapSig, lead: { teamAt: new Date().toISOString(), ft: { Finance: { how: "team page", level: "C-level", confirmed: true } } } }, fin) === null);
   await T.mutate((d) => {
     d.leaders ??= {};
-    d.leaders.c_two = { status: "none", checkedAt: new Date().toISOString(), ok: true, functions: {}, why: "no leaders found", team: true, readAt: new Date().toISOString(), teamAt: new Date().toISOString() };
+    d.leaders.c_two = { status: "none", checkedAt: new Date().toISOString(), ok: true, v: 4, functions: {}, why: "no leaders found", team: true, readAt: new Date().toISOString(), teamAt: new Date().toISOString() };
   });
   const sGap = await t.loadState();
   const gaps = S.detectSignals(seedF, sGap, Date.now() - DAY, Date.now() + 5000).filter((x) => x.kind === "gap" && x.companyId === "c_two");

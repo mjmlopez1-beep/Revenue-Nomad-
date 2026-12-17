@@ -69,9 +69,9 @@ writeFileSync(
     },
     // A Sales leader left each company lately: an opening for a VP Sales at every one of them, but two are Pat's own.
     leaderDepartures: [
-      { companyId: "c_skylark", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 2 * DAY) },
-      { companyId: "c_ferncliff", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 3 * DAY) },
-      { companyId: "c_tallpine", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 4 * DAY) },
+      { companyId: "c_skylark", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 2 * DAY), seenAt: iso(t0 - 2 * DAY - 60 * DAY) },
+      { companyId: "c_ferncliff", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 3 * DAY), seenAt: iso(t0 - 3 * DAY - 60 * DAY) },
+      { companyId: "c_tallpine", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 4 * DAY), seenAt: iso(t0 - 4 * DAY - 60 * DAY) },
     ],
   }),
 );

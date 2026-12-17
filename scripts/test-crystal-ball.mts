@@ -290,7 +290,7 @@ async function main() {
   const goneAt = `${day2}T09:00:00.000Z`;
   const gKey = `gone:${P.q}:Sales:${day2}`;
   await T.mutate((d) => {
-    d.leaderDepartures = [{ companyId: "c_q", fn: "Sales", kind: "full-time", level: "C-level", at: goneAt }];
+    d.leaderDepartures = [{ companyId: "c_q", fn: "Sales", kind: "full-time", level: "C-level", at: goneAt, seenAt: ago(40) }];
     const mem = d.radar!.members.mem_jor;
     mem.days = { ...(mem.days ?? {}), [day2]: [{ k: gKey, c: "c_q", kind: "departure", l: "Their CRO is no longer on their website", b: "High", w: "CRO gone from its website · interim or fractional cover usually follows within 2 months", s: 0.5, a: day2, h: [0, 2] }] };
     mem.sent = { ...(mem.sent ?? {}), [gKey]: goneAt };
