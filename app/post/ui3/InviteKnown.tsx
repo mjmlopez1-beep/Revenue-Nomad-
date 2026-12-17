@@ -115,12 +115,12 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
     onClose();
     c.openPage("warm");
   };
-  const missing: { k: FindSource; on: boolean }[] = data
+  const missing: { k: FindSource; on: boolean; ask?: boolean }[] = data
     ? [
         { k: "linkedin" as const, on: data.have.linkedin },
         ...(data.have.google === null ? [] : [{ k: "google" as const, on: data.have.google }]),
         ...(data.have.granola === null ? [] : [{ k: "granola" as const, on: data.have.granola }]),
-        ...(data.have.claude === null ? [] : [{ k: "claude" as const, on: data.have.claude }]),
+        ...(data.have.claude === null ? [] : [{ k: "claude" as const, on: data.have.claude, ask: !data.have.claude && data.have.claudeLinked }]),
       ].filter((x) => !x.on)
     : [];
   const room = data ? roomWords(data.room, want) : null;

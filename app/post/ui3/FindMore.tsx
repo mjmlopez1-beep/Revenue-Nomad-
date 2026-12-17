@@ -9,7 +9,7 @@
  */
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { FIND_WORDS, type FindSource } from "@/lib/growCore";
+import { ASK_AGENT_PROMPT, FIND_WORDS, type FindSource } from "@/lib/growCore";
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
 import { useApp } from "../shell/pages";
 import { Ic } from "./icons";
@@ -17,9 +17,17 @@ import { Ic } from "./icons";
 const ImportPicker = dynamic(() => import("./ImportPicker").then((m) => m.ImportPicker), { ssr: false });
 const ICON: Record<FindSource, Service> = { linkedin: "linkedin", google: "google", granola: "granola", claude: "claude" };
 
-export function FindMore({ find }: { find: { k: FindSource; on: boolean }[] }) {
+export function FindMore({ find }: { find: { k: FindSource; on: boolean; ask?: boolean }[] }) {
   const c = useApp();
   const [pick, setPick] = useState<"linkedin" | "google" | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(ASK_AGENT_PROMPT).then(
+      () => setCopied(true),
+      () => setCopied(false),
+    );
+  };
   if (!find.length) return null;
   const go = (k: FindSource) => (k === "linkedin" || k === "google" ? setPick(k) : k === "granola" ? c.openPage("integrations") : c.openPage("agent"));
   return (
@@ -28,7 +36,12 @@ export function FindMore({ find }: { find: { k: FindSource; on: boolean }[] }) {
       <ul className="gt-find-l" aria-label="Sources that find fractionals you know">
         {find.map((x) => (
           <li key={x.k} data-src={x.k} data-on={x.on ? "1" : "0"}>
-            {x.on ? (
+            {x.ask ? (
+              <button type="button" className="gt-src" aria-expanded={asking} onClick={() => setAsking((a) => !a)}>
+                <ServiceIcon service={ICON[x.k]} size={16} />
+                {FIND_WORDS[x.k].ask}
+              </button>
+            ) : x.on ? (
               <span className="gt-src on">
                 <ServiceIcon service={ICON[x.k]} size={16} />
                 {FIND_WORDS[x.k].name}
@@ -43,6 +56,15 @@ export function FindMore({ find }: { find: { k: FindSource; on: boolean }[] }) {
           </li>
         ))}
       </ul>
+      {asking && (
+        <div className="gt-ask" data-ask-agent>
+          <p className="gt-ask-h">Your Claude or ChatGPT is connected. Paste this into it:</p>
+          <p className="gt-ask-q">{ASK_AGENT_PROMPT}</p>
+          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={copy}>
+            {copied ? "Copied" : "Copy the words"}
+          </button>
+        </div>
+      )}
       {pick && <ImportPicker start={pick} onClose={() => setPick(null)} backLabel="Back to Home" />}
     </div>
   );

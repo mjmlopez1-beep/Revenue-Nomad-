@@ -753,11 +753,13 @@ export function mapCardWords(c: MapCardIn): { tab: string; head: string; line: s
 }
 /** The "Find more" row: each source, connected or the button that connects it (2 to 4 words). */
 export type FindSource = "linkedin" | "google" | "granola" | "claude";
-export const FIND_WORDS: Record<FindSource, { name: string; add: string }> = {
+/** What a member pastes into their connected Claude or ChatGPT so it saves the fractionals they know (save_my_network). */
+export const ASK_AGENT_PROMPT = "Using Merlin, save the fractionals I know to my network. Show me the list before you save it.";
+export const FIND_WORDS: Record<FindSource, { name: string; add: string; ask?: string }> = {
   linkedin: { name: "LinkedIn", add: "Add LinkedIn" },
   google: { name: "Google", add: "Connect Google" },
   granola: { name: "Granola", add: "Connect Granola" },
-  claude: { name: "Claude or ChatGPT", add: "Connect Claude or ChatGPT" },
+  claude: { name: "Claude or ChatGPT", add: "Connect Claude or ChatGPT", ask: "Ask Claude or ChatGPT" },
 };
 
 /**

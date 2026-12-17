@@ -297,6 +297,9 @@ async function main() {
     const gt = read("app/post/ui3/GrowTile.tsx");
     check("the card's parts: the tab, one headline, the line, the faces, Build your network opens the sheet with them ticked, See your map, Find more, How this works", /m-eyebrow tab/.test(gt) && /data-map-head/.test(gt) && /openInviteKnown\(faces\.map\(\(f\) => f\.id\)\)/.test(gt) && /See your map/.test(gt) && /<FindMore/.test(gt) && /<HowThis/.test(gt) && !/Stop cold pitching/.test(gt));
     const ik = read("app/post/ui3/InviteKnown.tsx");
+    const fm = read("app/post/ui3/FindMore.tsx");
+    const gr = read("lib/grow.ts");
+    check("a connected Claude or ChatGPT that hasn't saved the network says Ask, never Connect, and shows the words to paste", /ask: !h\.claude && h\.claudeLinked/.test(gr) && /x\.ask \?/.test(fm) && /ASK_AGENT_PROMPT/.test(fm) && C.FIND_WORDS.claude.ask === "Ask Claude or ChatGPT");
     check("the sheet is never a dead end: the missing sources, and Add by name or email", /Add by name or email/.test(ik) && /<FindMore/.test(ik) && /Name or email/.test(ik));
   }
 

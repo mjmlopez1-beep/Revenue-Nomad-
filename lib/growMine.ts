@@ -41,6 +41,8 @@ export interface SourcesHave {
   granola: boolean | null;
   /** The member's Claude or ChatGPT saved their network (save_my_network). Null: not on for Merlin. */
   claude: boolean | null;
+  /** The member's Claude or ChatGPT is connected to Merlin, whether or not it has saved their network yet. */
+  claudeLinked: boolean;
   csv: boolean;
 }
 
@@ -280,6 +282,7 @@ export async function minePeople(
     google: networkOn() ? !!(net?.google || net?.con || net?.cal) : null,
     granola: granolaOn() ? !!(await import("./granola")).linkOf(s, me.id) : null,
     claude: networkOn() ? !!net?.claude : null,
+    claudeLinked: (await (await import("./mcp/oauth")).connectionOf(me.id)).connected,
     csv: !!paths?.csv?.rows?.length,
   };
   return { people: out, firmDomains: rec.firmDomains, have, members };

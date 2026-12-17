@@ -88,6 +88,9 @@
 .ui3 .gt-src:hover { border-color: var(--m-line-2); }
 .ui3 .gt-src.on { border-color: transparent; background: var(--m-forest-wash); color: var(--m-forest-ink); cursor: default; }
 .ui3 .gt-src.on svg { width: 14px; height: 14px; }
+.ui3 .gt-ask { margin-top: 12px; padding: 14px 16px; border-radius: 14px; background: var(--m-forest-wash); display: grid; gap: 10px; justify-items: start; }
+.ui3 .gt-ask-h { margin: 0; font: 600 var(--m-fs-14)/1.4 var(--m-f-text); color: var(--m-ink); }
+.ui3 .gt-ask-q { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--m-bg); font: 500 var(--m-fs-16)/1.45 var(--m-f-text); color: var(--m-ink); user-select: all; }
 @media (max-width: 760px) {
   .ui3 .gt { min-height: 536px; }
   .ui3 .gt-acts .m-btn { flex: 1 1 100%; justify-content: center; }

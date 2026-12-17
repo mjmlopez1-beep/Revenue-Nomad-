@@ -959,7 +959,7 @@ export interface MapCard {
   /** Targets with a warm path the member can see by name (at most 3), for their logos. */
   targets: { id: string; name: string }[];
   /** The sources that find more fractionals, each connected or not. Google, Granola and Claude only while on for Merlin. */
-  find: { k: FindSource; on: boolean }[];
+  find: { k: FindSource; on: boolean; ask?: boolean }[];
 }
 
 /** Home's tile: the counts and the words, and the card. */
@@ -984,7 +984,7 @@ export async function growTile(token: string | null, nowMs = Date.now()) {
       { k: "linkedin" as const, on: h.linkedin },
       ...(h.google === null ? [] : [{ k: "google" as const, on: h.google }]),
       ...(h.granola === null ? [] : [{ k: "granola" as const, on: h.granola }]),
-      ...(h.claude === null ? [] : [{ k: "claude" as const, on: h.claude }]),
+      ...(h.claude === null ? [] : [{ k: "claude" as const, on: h.claude, ask: !h.claude && h.claudeLinked }]),
     ],
   };
   return { counts: m.counts, words: tileWords(m.counts), card };
