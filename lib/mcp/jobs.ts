@@ -29,6 +29,7 @@ import { shown, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
 import { draftNote, gmailLink, noteFacts, type NoteFacts } from "../moveNote";
 import { companyStory, pickRecipient } from "../outreachStory";
+import { readOf } from "../read/theRead";
 import { fromGoogle, isBuyer, personNoteMove } from "../moves";
 import { tieOf } from "../warmNote";
 
@@ -251,7 +252,10 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     const buyers = i.people.filter(({ p: x, e }) => isBuyer(x, !!e));
     const named = buyers.filter(({ p: x }) => x.cells.name?.s === "value");
     const pool = (named.length ? named : buyers).map((b) => ({ b, title: b.p.cells.title?.s === "value" ? b.p.cells.title.v ?? null : null }));
-    p = pickRecipient(pool, mv.view.me?.function ?? null)?.b.p ?? null;
+    // The read's person first (lib/read/theRead.ts), as the company page writes to them: one person, one story.
+    const r = i.c.hidden ? null : readOf({ c: i.c, name: i.c.name, fn: me.function ?? null, me: { proof: me.proof ?? null }, now: Date.now() });
+    const rp = r?.approach.personId ? i.people.find((x) => x.p.id === r.approach.personId)?.p ?? null : null;
+    p = rp ?? pickRecipient(pool, mv.view.me?.function ?? null)?.b.p ?? null;
   }
   if (i.c.hidden)
     return {

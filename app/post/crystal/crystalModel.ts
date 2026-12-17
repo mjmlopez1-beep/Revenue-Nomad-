@@ -10,10 +10,11 @@ import type { Icp } from "@/lib/tableTypes";
 import { STRENGTH_WORD, sigAge, sigIsNew, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
 import { withCommas } from "@/lib/withCommas";
+import { gapWords, type LeaderStatus } from "@/lib/read/leaderStatus";
 import { sentenceParts } from "@/lib/matchRules";
 
 /** A signal's short name on a row's chip: the real kind, in the member's words. */
-export function kindLabel(kind: RadarKind, fn: string | null): string {
+export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatus | null): string {
   const f = fn && fn !== "Other" ? fn.toLowerCase() : "";
   switch (kind) {
     case "role":
@@ -39,8 +40,15 @@ export function kindLabel(kind: RadarKind, fn: string | null): string {
     case "headcount":
       return "More people";
     case "gap":
-      return f ? `No ${f} leader listed` : "No leader listed";
+      // Never "no leader" unless the read checked and found nobody (lib/read/leaderStatus.ts gapWords).
+      return gapWords(lead ?? null, fn).chip;
   }
+}
+
+/** A signal's line as the page shows it: a leadership gap says what the read knows unless it checked and found nobody. */
+export function sigShown(g: Pick<RadarSigView, "kind" | "line">, fn: string | null, lead?: LeaderStatus | null): string {
+  if (g.kind !== "gap") return g.line;
+  return gapWords(lead ?? null, fn).line ?? g.line;
 }
 
 /** Where a signal's fact comes from: never LinkedIn, never a person's name. */

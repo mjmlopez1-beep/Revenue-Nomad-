@@ -240,6 +240,8 @@ export async function stepDraft(s: State, m: Member, trigger: WfTrigger, company
     const mv = await memberView(m);
     const i = mv.byId.get(T.pubId(companyId));
     if (i && !i.c.hidden) story = { company: companyStory(i.c, null, f, Date.now(), { proof: mv.view.me?.proof ?? null }), proof: mv.view.me?.proof ?? null, tie: null };
+    // Who the note goes to follows the read, as on the company page (its person first, then who decides): one person.
+    if (story?.company.read?.toName) to = story.company.read.toName;
   }
   const d = draftNote(
     {

@@ -14,7 +14,10 @@
 import { leaderStatus, leaderIn, leaderWords, whoLeadsAsk, type LeaderIn } from "../lib/read/leaderStatus";
 import { careersView, noteCareerRoles, postingCues, roleFnOf, leaderTitle, leaderTitleWords, type CareerRec, type CompanyCareers } from "../lib/read/careers";
 import { RULES, strategy, stageOf, kitsFor, type MatrixIn } from "../lib/read/matrix";
-import { readOf, readDraft, readWire, rolesOf, needTipOf, angleOf, type ReadIn, type Read } from "../lib/read/theRead";
+import { readOf, readDraft, readWire, rolesOf, needTipOf, angleOf, readRoutesOf, type ReadIn, type Read, type ReadRoute } from "../lib/read/theRead";
+import { gapWords, leaderOfRec } from "../lib/read/leaderStatus";
+import { kindLabel, sigShown } from "../app/post/crystal/crystalModel";
+import { readFileSync } from "node:fs";
 import { storyNote, plainNote, companyStory, type StoryIn } from "../lib/outreachStory";
 import { opportunity } from "../lib/opportunity";
 import { practiceFit, fitCountWords } from "../lib/idealClient";
@@ -257,6 +260,81 @@ check("draft: a full-time posting from their careers page takes the note", readD
 check("draft: first full-time roles with a leader take the note", readDraft(sbRead, NOW).takes);
 const hid = readWire(read(co({ careers: careers([{ title: "Account Executive", day: "2026-12-10" }]) }), { name: null }));
 check("wire: a locked company's read never names it", !/Lumenfold/.test(JSON.stringify(hid)) && /This company/.test(hid.read.headline), hid.read.headline);
+
+
+/* ---------- one person, one story: the read and the Warm path (gap 1) ---------- */
+// Routes as lib/paths draws them (RouteView), reduced by readRoutesOf: made-up people only.
+type RV = Parameters<typeof readRoutesOf>[0] extends readonly (infer X)[] | null | undefined ? X : never;
+const node = (role: "you" | "person" | "target", label: string, sub: string | null = null, o: { locked?: boolean; company?: boolean } = {}) => ({ role, label, sub, initials: "XX", ...o });
+const route = (id: string, nodes: ReturnType<typeof node>[], o: { decides?: boolean; src?: string; none?: boolean } = {}): RV =>
+  ({ id, nodes, between: nodes.length - 2, decides: o.decides ?? false, src: (o.src ?? "linkedin") as never, type: (o.src === "direct" ? "Direct outreach" : "Direct connection") as never, links: [{ none: !!o.none }] as never }) as RV;
+const you = node("you", "You");
+const rowanKnown = route("r_rowan", [you, node("target", "Rowan Vale", "Co-founder & CEO · decides")], { decides: true });
+const ivoVia = route("r_ivo", [you, node("person", "Jun Park", "Peer on Merlin"), node("target", "Ivo Marsh", "Head of Sales · decides")], { decides: true });
+const ivoKnown = route("r_ivo_k", [you, node("target", "Ivo Marsh", "Head of Sales · decides")], { decides: true });
+const rowanCold = route("r_rowan_c", [you, node("target", "Rowan Vale", "Co-founder & CEO · decides")], { decides: true, src: "direct", none: true });
+const rr = (routes: RV[]) => readRoutesOf(routes);
+check("routes: reduced to who each ends at, who stands between, and cold", JSON.stringify(rr([ivoVia, rowanCold])) === JSON.stringify([
+  { id: "r_ivo", to: "Ivo Marsh", toTitle: "Head of Sales", decides: true, via: ["Jun"], cold: false },
+  { id: "r_rowan_c", to: "Rowan Vale", toTitle: "Co-founder & CEO", decides: true, via: [], cold: true },
+] satisfies ReadRoute[]), rr([ivoVia, rowanCold]));
+// The owner's bug: "Write to Rowan" beside "Write to Ivo". The warm path to Rowan is now the way to Ivo.
+const g1 = read(owner, { routes: rr([rowanKnown]) });
+check("gap 1: the read keeps Ivo (the Head of Sales) and the warm path is an intro to Ivo via Rowan", g1.approach.name === "Ivo Marsh" && g1.path?.kind === "through" && g1.path.to === "Ivo" && g1.path.via === "Rowan" && g1.path.routeId === "r_rowan", g1.path);
+check("gap 1: the Warm path words name Ivo, never Rowan alone", g1.path?.head === "An intro to Ivo" && g1.path.act === "Ask Rowan", g1.path);
+check("gap 1: Who to approach says the same way in", L(g1, 2) === "Ivo Marsh, Head of Sales. Rowan can introduce you.", L(g1, 2));
+const g2 = read(owner, { routes: rr([rowanKnown, ivoVia]) });
+check("gap 1: a route that ends at Ivo shows first, through Jun", g2.path?.kind === "intro" && g2.path.routeId === "r_ivo" && g2.path.head === "1 introduction to Ivo" && g2.path.act === "Ask Jun" && L(g2, 2) === "Ivo Marsh, Head of Sales. Jun can introduce you.", [g2.path, L(g2, 2)]);
+const g3 = read(owner, { routes: rr([rowanKnown, ivoKnown]) });
+check("gap 1: the member knows Ivo", g3.path?.kind === "know" && g3.path.head === "You know Ivo" && g3.path.act === "Write to Ivo" && L(g3, 2) === "Ivo Marsh, Head of Sales. You know them.", [g3.path, L(g3, 2)]);
+const g4 = read(owner, { routes: rr([rowanCold]) });
+check("gap 1: only a cold note to Rowan on file: the page writes to Ivo directly, Rowan is not named", g4.path?.kind === "cold" && g4.path.head === "Write to Ivo directly" && !/Rowan/.test(L(g4, 2)), [g4.path, L(g4, 2)]);
+// The read can only point at the founder (no leader in place), and the member knows who decides: the read says so.
+const mara = route("r_mara", [you, node("target", "Mara Holt", "CFO · decides")], { decides: true });
+const g5 = read(co({ people: [person("Rowan Vale", "Founder & CEO"), person("Mara Holt", "CFO")], careers: withText([{ title: "Account Executive", day: "2026-12-10", text: words.toCeo }]) }), { routes: rr([mara]) });
+check("gap 1: a decider the member knows beats the founder by default, and the read says so", g5.approach.name === "Mara Holt" && L(g5, 2) === "Mara Holt, CFO, who decides there. You know them." && g5.path?.kind === "know" && !!g5.approach.personId, [g5.approach, L(g5, 2)]);
+const g6 = read(co({ people: [person("Rowan Vale", "CEO")], careers: withText([{ title: "Account Executive", day: "2026-12-10" }]) }), { routes: rr([mara]) });
+check("gap 1: check first, until then the decider the member knows", g6.approach.kind === "check" && L(g6, 2) === "Check who leads sales first. Until then, Mara Holt, CFO, who decides there. You know them.", L(g6, 2));
+// A leader in place is never swapped for someone else: the warm path is said as the way to them.
+check("gap 1: a named leader is never swapped for a decider the member knows", read(owner, { routes: rr([mara]) }).approach.name === "Ivo Marsh" && read(owner, { routes: rr([mara]) }).path?.head === "An intro to Ivo" && read(owner, { routes: rr([mara]) }).path?.act === "Ask Mara");
+// One person on the page: every name the Warm path and Who to approach say is the read's person or who they go through.
+for (const [k, r] of [g1, g2, g3, g4, g5, g6].entries()) {
+  const names = new Set([r.approach.name?.split(" ")[0], r.path?.via].filter(Boolean));
+  const said = [r.path?.head, r.path?.act, L(r, 2)].join(" ");
+  const others = ["Rowan", "Ivo", "Jun", "Mara"].filter((x) => said.includes(x) && !names.has(x));
+  check(`gap 1: one story (case ${k + 1}) names only the read's person and the way to them`, !others.length, { said, others });
+  if (r.path) check(`gap 1: the Warm path button is 2 to 4 words (case ${k + 1})`, r.path.act.split(/\s+/).length >= 2 && r.path.act.split(/\s+/).length <= 4, r.path.act);
+}
+check("gap 1: the note goes to the read's person (toName)", readDraft(g1, NOW).toName === "Ivo Marsh" && readDraft(g5, NOW).toName === "Mara Holt");
+check("gap 1: no routes given, the read is as before (no path)", r0.path === null);
+{
+  const co0 = readFileSync(new URL("../app/post/ui3/Company.tsx", import.meta.url), "utf8");
+  const wi = readFileSync(new URL("../app/post/ui3/WayIn.tsx", import.meta.url), "utf8");
+  check("gap 1: the company page gives the read its routes and shows the read's route first", /routes: wayWait \? null : readRoutesOf\(routes0\)/.test(co0) && /read\?\.path\?\.routeId/.test(co0));
+  check("gap 1: the Warm path cell says the read's path", /rpath && !tileLocked/.test(co0) && /\{rpath\.head\}/.test(co0) && /\{rpath\.act\}/.test(co0));
+  check("gap 1: How you get in follows the read (an intro to its person, a cold note to its person)", /readPath=\{tileLocked \? null : rpath\}/.test(co0) && /can introduce you to \$\{readPath\.to\}/.test(wi) && /Write to \$\{readPath!\.to\} directly/.test(wi));
+}
+
+/* ---------- Crystal Ball's leadership gap follows the read (gap 3) ---------- */
+const unSt = leaderOfRec(co({ people: [person("Rowan Vale", "CEO")] }) as never, "Sales", NOW);
+const noneSt = leaderOfRec(co({ leads: { checkedAt: "2026-12-02T00:00:00Z", readAt: "2026-12-02T00:00:00Z", teamAt: "2026-12-02T00:00:00Z", fns: [] } }) as never, "Sales", NOW);
+const hasSt = leaderOfRec(owner as never, "Sales", NOW);
+check("gap 3: states for the checks", unSt?.state === "unchecked" && noneSt?.state === "none" && hasSt?.state === "has", [unSt?.state, noneSt?.state, hasSt?.state]);
+check("gap 3: nothing checked: never claims no leader, says not checked yet, with the one-tap ask", gapWords(unSt, "Sales").title === "Who leads sales is not checked yet" && gapWords(unSt, "Sales").ask && !/\bno\b/i.test(gapWords(unSt, "Sales").title));
+check("gap 3: no record at all is not checked either", gapWords(null, "Sales").title === "Who leads sales is not checked yet" && kindLabel("gap", "Sales") === "Not checked yet" && kindLabel("gap", "Sales", null) === "Not checked yet");
+check("gap 3: after a real check that found nobody: No sales leader found", gapWords(noneSt, "Sales").title === "No sales leader found" && kindLabel("gap", "Sales", noneSt) === "No leader found" && !gapWords(noneSt, "Sales").ask);
+check("gap 3: a leader on file: the read's words, never a gap", gapWords(hasSt, "Sales").title === "Has a sales leader" && sigShown({ kind: "gap", line: "Lists no Sales leader on its team page" }, "Sales", hasSt) === hasSt!.line);
+check("gap 3: the signal's own line stays only after a real check", sigShown({ kind: "gap", line: "Lists no Sales leader on its team page" }, "Sales", noneSt) === "Lists no Sales leader on its team page" && !/Lists no/.test(sigShown({ kind: "gap", line: "Lists no Sales leader on its team page" }, "Sales", unSt)));
+check("gap 3: other signals are untouched", sigShown({ kind: "role", line: "New open role" }, "Sales", unSt) === "New open role" && kindLabel("role", "Sales") === "Role posted");
+{
+  const home = readFileSync(new URL("../app/post/ui3/Home.tsx", import.meta.url), "utf8");
+  const cry = readFileSync(new URL("../app/post/ui3/Crystal.tsx", import.meta.url), "utf8");
+  const appSrc = ["Home.tsx", "Crystal.tsx", "Company.tsx", "Lookalikes.tsx", "Targets.tsx", "Network.tsx"].map((f) => readFileSync(new URL(`../app/post/ui3/${f}`, import.meta.url), "utf8")).join("\n") + readFileSync(new URL("../app/post/crystal/crystalModel.ts", import.meta.url), "utf8");
+  check("gap 3: no \"leader listed\" claim left in Crystal Ball's titles", !/leader listed/.test(appSrc));
+  check("gap 3: the card's title and chips read the leader status", /gapWords\(lead \?\? null, fn\)\.title/.test(home) && /oppTitle\(row, fn, lead\)/.test(cry) && /kindLabel\(g\.kind, fn, lead\)/.test(cry) && /whoLeadsAsk\(fn\)/.test(cry));
+  const words3 = [unSt, noneSt, hasSt, null].flatMap((x) => Object.values(gapWords(x, "Sales")).filter((y): y is string => typeof y === "string"));
+  check("gap 3: copy: no em dash, no AI word, never a professional network", !words3.some((t) => EM_DASH.test(t) || AI_WORD.test(t) || /linkedin/i.test(t)), words3);
+}
 
 console.log(`\n${failures ? "FAIL" : "PASS"} the-read: ${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

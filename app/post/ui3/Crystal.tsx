@@ -29,7 +29,8 @@ import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGE
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, useApp } from "../shell/pages";
 import { useCrystalClick } from "../CrystalOpen";
-import { kindLabel, leadSig, sigLine, sigParts, sigWhen, sourcesLine, strengthOf, todayOnly, whyLine } from "../crystal/crystalModel";
+import { kindLabel, leadSig, sigLine, sigParts, sigShown, sigWhen, sourcesLine, strengthOf, todayOnly, whyLine } from "../crystal/crystalModel";
+import { gapWords, leaderOfRec, whoLeadsAsk } from "@/lib/read/leaderStatus";
 import { crystalButton, pipeAddable } from "../todayModel";
 import { useUi } from "../ui";
 import { shown, type CoInfo } from "../model";
@@ -517,6 +518,10 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
   const following = i.c.following;
   const [sheet, setSheet] = useState<"draft" | "refer" | null>(null);
   const first = sigs[0];
+  // Who leads the member's function there, as the read says it: a leadership gap is claimed only after a real check.
+  const lead = useMemo(() => leaderOfRec(i.c, fn), [i.c, fn]);
+  const gapAsk = row.kinds[0] === "gap" && !i.c.hidden && gapWords(lead, fn).ask;
+  const ui = useUi();
   // Free: Explore on today's first move opens it free, so its button says so (CrystalOpen's words).
   const cb = i.c.hidden && !row.name ? crystalButton(c.me, undefined, row.id) : null;
   const go = cb?.kind === "crystal" && c.me.crystal === "one" ? cb.label : CO_ACT_WORDS.open;
@@ -536,7 +541,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           over the card (crystal.css .op-hit::after), so a click anywhere on it that isn't another control opens the record,
           and the keyboard reaches it as the one button with the company's name. */}
       <div className="op-main">
-        <button type="button" className="m-co op-hit" onClick={onExplore} data-card-open aria-label={`Open ${name}: ${oppTitle(row, fn)}`}>
+        <button type="button" className="m-co op-hit" onClick={onExplore} data-card-open aria-label={`Open ${name}: ${oppTitle(row, fn, lead)}`}>
           <CoLogo i={i} s={48} name={row.name} />
           <div>
             <span className="m-name">
@@ -546,8 +551,14 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           </div>
         </button>
         <div className="op-opp">
-          <b>{oppTitle(row, fn)}</b>
-          <span>{sigLine(first.line, sigWhen(first, today))}</span>
+          <b data-gap-state={row.kinds[0] === "gap" ? (lead?.state ?? "unchecked") : undefined}>{oppTitle(row, fn, lead)}</b>
+          <span>{sigLine(sigShown(first, fn, lead), first.kind === "gap" && lead?.state !== "none" ? "" : sigWhen(first, today))}</span>
+          {gapAsk && fn && (
+            // The one-tap check: who leads it settles "not checked yet" and earns a credit (the read's own ask).
+            <button type="button" className="m-link op-ask" data-who-leads onClick={() => ui.openAdd({ companyId: i.c.id, mode: "person" })}>
+              {whoLeadsAsk(fn)}
+            </button>
+          )}
           {wayKind === "holder" && holder?.cells.operator?.s === "value" && (
             <span className="op-who" data-way-kind="holder">
               Held a seat there
@@ -636,14 +647,14 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
             <ul className="sigs">
               {sigs.map((g, k) => {
                 const fresh = sigIsNew(g, today);
-                const { what, more } = sigParts(g.line);
+                const { what, more } = sigParts(sigShown(g, fn, lead));
                 return (
                   <li key={k} className={fresh ? "new" : ""}>
                     <i />
                     <span>
                       <b>{what}</b>
                       {more && <small className="sig-more">{more}</small>}
-                      <small>{[kindLabel(g.kind, fn), sigWhen(g, today) || null].filter(Boolean).join(" · ")}</small>
+                      <small>{[kindLabel(g.kind, fn, lead), sigWhen(g, today) || null].filter(Boolean).join(" · ")}</small>
                     </span>
                   </li>
                 );

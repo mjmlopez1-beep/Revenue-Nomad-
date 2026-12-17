@@ -43,6 +43,8 @@ import { markOpened, useFlashRow } from "../keepOpened";
 import { icpEmpty } from "../model";
 import { FIT_TIP, coLine, coName, coTitle, isGoodFit, keepPlace, plural, predicted } from "./model";
 import { oppTitle } from "./Home";
+import { sigShown } from "../crystal/crystalModel";
+import { leaderOfRec } from "@/lib/read/leaderStatus";
 import { raisedWithin } from "@/lib/funding/types";
 import { DraftBtn, GiveChips, PersonBtn, useClayBack, type PersonRef } from "./PersonCard";
 import { PassButton } from "../PeerSheets";
@@ -498,7 +500,7 @@ function TRowView({ r, cols, radar, fn, onPipe, onHide, busy, opened, flashing, 
   const sig: { ic: IconName; cls: string; b: string; s: string | null } = r.role && r.hire
     ? { ic: "brief", cls: "gold", b: r.role.title, s: [r.role.dated, r.role.rate].filter(Boolean).join(" · ") || null }
     : pred
-      ? { ic: "trend", cls: "", b: oppTitle(pred, fn), s: pred.lines[0]?.split(" · ")[0] ?? null }
+      ? ((lead) => ({ ic: "trend", cls: "", b: oppTitle(pred, fn, lead), s: pred.lines[0] ? sigShown({ kind: pred.kinds[0], line: pred.lines[0] }, fn, lead).split(" · ")[0] : null }))(leaderOfRec(i.c, fn))
       : r.role
         ? { ic: "brief", cls: "", b: `Open role: ${r.role.title}`, s: [fn ? `Outside ${fn}` : null, r.role.dated].filter(Boolean).join(" · ") || null }
         : i.c.friendly.fractional

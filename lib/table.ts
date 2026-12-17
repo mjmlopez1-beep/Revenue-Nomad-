@@ -12341,12 +12341,46 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
  * shows, read straight from the graph and handed to lib/outreachStory.ts companyStory, so a note drafted here rests on
  * exactly what the app's note would. `named` false keeps the company's name out (a locked company).
  */
-export function storyCompanyFor(seed: Seed, s: State, companyId: string, fn: string | null, named: boolean, nowMs = Date.now()): import("./outreachStory").StoryCompany | null {
+/** The people on file at each company, indexed once per graph (storyCompanyFor runs for every route a page draws). */
+const contactsIdx = new WeakMap<Graph, Map<string, PersonNode[]>>();
+function contactsAt(g: Graph, companyId: string): PersonNode[] {
+  let m = contactsIdx.get(g);
+  if (!m) {
+    m = new Map();
+    for (const p of g.contacts.values()) {
+      const l = m.get(p.companyId);
+      if (l) l.push(p);
+      else m.set(p.companyId, [p]);
+    }
+    contactsIdx.set(g, m);
+  }
+  return m.get(companyId) ?? [];
+}
+export function storyCompanyFor(
+  seed: Seed,
+  s: State,
+  companyId: string,
+  fn: string | null,
+  named: boolean,
+  nowMs = Date.now(),
+  /**
+   * The read (lib/read/theRead.ts), as the company page has it: `see` gives each person's name and title as the member
+   * may see them (lib/paths personOf), and `proof` the member's own cases and seats. With both, the story carries the
+   * read, so a note drafted here follows who leads the function, the likely need and the member's angle.
+   */
+  withRead?: { see: (personId: string) => { name: string | null; title: string | null }; proof: import("./outreachStory").MemberProof | null; viewer?: string } | null,
+): import("./outreachStory").StoryCompany | null {
   const g = viewGraph(seed, s);
   const c = g.companies.get(companyId);
   if (!c) return null;
   const tracks = tracksOf(seed, s);
   const cell = (v: string | null | undefined) => (v ? { s: "value", v } : { s: "empty" });
+  // The people on file, named only as the member may see them; who they were to a seat, as the record keeps it.
+  const personRec = (p: PersonNode) => {
+    const v = withRead!.see(p.id);
+    return { id: p.id, engagementId: p.engagementId, source: p.source, cells: { name: cell(v.name), title: cell(v.title), relationship: cell(live(p, s, "relationship")) }, ...(p.site ? { site: { at: p.site.at } } : {}) };
+  };
+  const contacts = withRead ? contactsAt(g, companyId) : [];
   const engagements = [...g.engagements.values()]
     .filter((e) => e.companyId === companyId)
     .map((e) => {
@@ -12362,6 +12396,7 @@ export function storyCompanyFor(seed: Seed, s: State, companyId: string, fn: str
         posted: t?.postedAt ? t.postedAt.slice(0, 10) : null,
         unseen: !!(t && isUnseen(t)),
         cells: { function: cell(fnOf(e, s)), role: cell(live(e, s, "role")), hours: cell(live(e, s, "hours")), start: cell(live(e, s, "start")), end: cell(live(e, s, "end")), status: cell(open ? "Open role" : live(e, s, "status")) },
+        people: contacts.filter((p) => p.engagementId === e.id).map(personRec),
       };
     });
   const rec = {
@@ -12371,8 +12406,15 @@ export function storyCompanyFor(seed: Seed, s: State, companyId: string, fn: str
     funding: null,
     cells: { industry: cell(live(c, s, "industry")), employees: cell(live(c, s, "employees")), revenue: cell(live(c, s, "revenue")), hq: cell(live(c, s, "hq")) },
     engagements,
+    ...(withRead
+      ? (() => {
+          const leads = leadsOf(s, companyId, !named, withRead.viewer, nowMs);
+          const careers = careersView(s.careerRoles?.[companyId], !named, c.name);
+          return { people: contacts.filter((p) => !p.engagementId || !g.engagements.has(p.engagementId)).map(personRec), ...(leads ? { leads } : {}), ...(careers ? { careers } : {}) };
+        })()
+      : {}),
   } as unknown as CompanyRec;
-  return companyStoryOf(rec, null, fn, nowMs);
+  return companyStoryOf(rec, null, fn, nowMs, withRead ? { proof: withRead.proof } : null);
 }
 /**
  * A member's ideal client: what they chose (Profile.icp, never changed here), what their clients

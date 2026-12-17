@@ -289,3 +289,21 @@ export function leaderWords(s: LeaderStatus): string {
 export const whoLeadsAsk = (fn: string) => `Who leads ${fnWord(leadFnOf(fn))} here?`;
 /** The title the "Who leads" form starts with: "Head of Sales". */
 export const leaderTitleFor = (fn: string) => `Head of ${leadFnOf(fn)}`;
+
+/** Who leads the member's function at a company, from its record (null with no function named). */
+export function leaderOfRec(c: LeaderIn["c"] | null | undefined, fn: string | null | undefined, now = Date.now()): LeaderStatus | null {
+  return c && fn && fn !== "Other" && fn !== "Executive" ? leaderStatus({ fn, c, now }) : null;
+}
+
+/**
+ * Crystal Ball's leadership-gap signal in the read's words. "No Sales leader found" only when the read's checks ran and
+ * found nobody (state "none"); with nothing checked, "Who leads sales is not checked yet" and the one-tap ask (`ask`);
+ * with a leader on file or the seat posted, what the read says instead (`line`, in place of the signal's own line).
+ */
+export function gapWords(st: LeaderStatus | null, fn: string | null | undefined): { title: string; chip: string; line: string | null; ask: boolean } {
+  const f = fn && fn !== "Other" && fn !== "Executive" ? fnWord(leadFnOf(fn)) : null;
+  if (st?.state === "none") return { title: st.head, chip: "No leader found", line: null, ask: false };
+  if (st?.state === "has") return { title: st.head, chip: "Leader on file", line: st.line, ask: false };
+  if (st?.state === "hiring") return { title: st.head, chip: "Hiring a leader", line: st.line, ask: false };
+  return { title: f ? `Who leads ${f} is not checked yet` : "Leader not checked yet", chip: "Not checked yet", line: st ? st.source : "Nothing on file can tell yet", ask: !!f };
+}
