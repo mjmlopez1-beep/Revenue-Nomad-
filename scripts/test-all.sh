@@ -666,6 +666,15 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_SCHEDULER
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve wayin npx tsx scripts/test-wayin.mts
+# First win (scripts/test-first-win.mts, PMF F1: lib/firstWin.ts, lib/firstWinView.ts, ui3/FirstWin.tsx): each of the five counts
+# traced to its company list, the distinct headline (never the sum), zero rows hidden, the ideal client limits, the member's own
+# clients left out, every state, the next step's payoff before the ask, Free's three best opened once and a locked company
+# described, never named, the reveal running again on a new source, fast, the copy rules; then over HTTP as the journey's made-up
+# Free, trial and Pro members (each count against the test server's trace), and in Chromium at 390 and 1440 (FW_SHOTS keeps shots).
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_SCHEDULER=0 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve first-win env FW_SHOTS="${FW_SHOTS:-}" npx tsx scripts/test-first-win.mts
 # Click through and edit your own past work (scripts/test-edit.mts; owner, Dec 15, 2026): every company logo and name is one
 # tap to its page (app/post/CoLink.tsx), every seat of the member's own opens its editor (Edit seat: title, function, type, status,
 # months, hours, rate, why they hired, remove), Key facts under the company header, and a fact a member added that two members

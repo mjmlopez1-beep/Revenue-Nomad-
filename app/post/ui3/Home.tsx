@@ -47,6 +47,7 @@ import { Chip, CoLogo, FitRing, SummaryBand, ownClick } from "./parts";
 import { coFacts, coTitle, fit7, numWord, plural, predicted, readyPath } from "./model";
 import { crystalButton, crystalFresh, sinceWords } from "../todayModel";
 import { FinishSetup } from "./FinishSetup";
+import { FirstWinCard } from "./FirstWin";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
 import { GrowTile } from "./GrowTile";
@@ -255,6 +256,9 @@ export function Ui3Home() {
         <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
         {/* Set-up put off (Not now): a quiet way back, where they left it. */}
         <FinishSetup me={me} />
+        {/* First win (PMF F1): how many openings sit in the network they already have, then their three best. Leads Home
+            until the three best are opened, and again when a new source is connected (FirstWin.tsx). */}
+        <FirstWinCard />
         {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
         <InviteJoins />
         {/* The next moves on open deals: a proposal opened, signed, or stalled (lib/dealMoves.ts). */}
