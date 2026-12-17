@@ -893,6 +893,12 @@ export interface State extends MessagingState {
   proposals?: StoredProposal[];
   /** Request beta access (lib/soon.ts, the Coming soon pages): by member id, the products they asked for, each with when (ISO), kept once. */
   betaWaitlist?: Record<string, Partial<Record<SoonKey, string>>>;
+  /**
+   * Accounts the owner marked by hand as test accounts in the admin portal (lib/adminPortal.ts): by member id, when and
+   * which admin. Read by the admin metrics alone (testAccountsOf): the account works and shows as before everywhere else.
+   * Unmarking deletes the entry. Account deletion deletes it too.
+   */
+  testMarks?: Record<string, { at: string; by: string }>;
   /** Documents to sign (lib/documents): each member's own uploads, their fields, signers and audit trails. The PDFs are files on the volume, never here. Private like proposals. */
   documents?: StoredDocument[];
   /** Each member's saved signature (lib/proposals/memberSig.ts), by member id: typed words, or a drawn one's fingerprint (the PNG is a file on the volume). Private like proposals. */
@@ -4650,12 +4656,51 @@ export interface TestMark {
 export const testIdsOf = (s: Pick<State, "members">): Set<string> => new Set(s.members.filter((m) => m.test).map((m) => m.id));
 
 /**
+ * The admin portal's one test-account rule (owner, Dec 17, 2026: "admin portal does not include tester accounts including
+ * mine in the data and covers them elsewhere so we have visibility"). An account is a test account when any of these holds:
+ *   created  an admin made it as a test member (State.members[].test, lib/testMembers.ts);
+ *   noMail   its address can never receive mail, or it reads as a test one (lib/peersCore.ts looksLikeTestAccount: .invalid,
+ *            .test, .example, a throwaway inbox, a "test" address or name; example.com unless the seed is made up);
+ *   team     it is the owner's or the team's: an admin (RN_ADMIN_EMAILS, isAdmin);
+ *   marked   the owner marked it by hand (State.testMarks).
+ * Every admin metric leaves these out (metricsState, adminBlock, lib/adminPortal.ts). Nothing else reads it: the product
+ * treats the account as before (memberIndex keeps its own rule, created test members only).
+ */
+export type TestReason = "created" | "noMail" | "team" | "marked";
+export const TEST_REASONS: TestReason[] = ["created", "team", "noMail", "marked"];
+const testAccountsKept = new WeakMap<State, { seedMembers: readonly Member[]; env: string; out: Map<string, TestReason[]> }>();
+export function testAccountsOf(seedMembers: readonly Member[], s: State): Map<string, TestReason[]> {
+  const env = process.env.RN_ADMIN_EMAILS || "";
+  const hit = testAccountsKept.get(s);
+  if (hit && hit.seedMembers === seedMembers && hit.env === env) return hit.out;
+  const madeUp = madeUpMembers(seedMembers as Member[]);
+  const joined = new Map(s.members.map((m) => [m.id, m]));
+  const out = new Map<string, TestReason[]>();
+  const seen = new Set<string>();
+  for (const m of [...seedMembers, ...s.members]) {
+    if (seen.has(m.id)) continue;
+    seen.add(m.id);
+    const why: TestReason[] = [];
+    if (joined.get(m.id)?.test) why.push("created");
+    if (isAdmin(m)) why.push("team");
+    if (looksLikeTestAccount(m, madeUp)) why.push("noMail");
+    if (s.testMarks?.[m.id]) why.push("marked");
+    if (why.length) out.set(m.id, why);
+  }
+  testAccountsKept.set(s, { seedMembers, env, out });
+  return out;
+}
+/** The ids testAccountsOf finds, as a set. */
+export const testAccountIds = (seedMembers: readonly Member[], s: State): Set<string> => new Set(testAccountsOf(seedMembers, s).keys());
+
+/**
  * The state as the admin metrics read it: test members (State.members[].test) left out of the
  * members, profiles, visits, ledger, billing and the other per-member counts. Read only; the same
  * state back when there are none.
  */
-export function metricsState(s: State): State {
-  const ids = testIdsOf(s);
+export function metricsState(s: State, seedMembers?: readonly Member[]): State {
+  // With the seed's members: the portal's whole rule (testAccountsOf). Without: the members an admin created as tests.
+  const ids = seedMembers ? testAccountIds(seedMembers, s) : testIdsOf(s);
   if (!ids.size) return s;
   const omit = <T>(rec: Record<string, T> | undefined) => (rec ? Object.fromEntries(Object.entries(rec).filter(([k]) => !ids.has(k))) : rec);
   const keep = <T extends { memberId?: string }>(list: T[] | undefined) => (list ? list.filter((x) => !x.memberId || !ids.has(x.memberId)) : list);
@@ -4663,6 +4708,11 @@ export function metricsState(s: State): State {
     ...s,
     members: s.members.filter((m) => !ids.has(m.id)),
     profiles: omit(s.profiles)!,
+    pipeline: omit(s.pipeline),
+    betaWaitlist: omit(s.betaWaitlist),
+    planOpens: omit(s.planOpens),
+    network: omit(s.network),
+    personDrafts: omit(s.personDrafts),
     seen: omit(s.seen)!,
     firstOpen: omit(s.firstOpen),
     visitDays: omit(s.visitDays),
@@ -7728,7 +7778,7 @@ const pauseFor = (s: State) => (served(s) ? viewPause() : null);
  */
 const ADMIN_KEEP_MS = 30_000;
 type AdminBlock = NonNullable<View["admin"]>;
-const adminKept = new WeakMap<State, { seed: Seed; at: number; p: Promise<{ ms: State; block: AdminBlock }> }>();
+const adminKept = new WeakMap<State, { seed: Seed; at: number; p: Promise<{ ms: State; midx: MemberIndex; block: AdminBlock }> }>();
 let adminCounts = 0;
 /** For the checks: how many times the Pilot metrics were counted from a state. */
 export const adminBlockStats = () => ({ counts: adminCounts });
@@ -7749,24 +7799,33 @@ export const betaRequesters = (s: Pick<State, "betaWaitlist">, memberOf: (id: st
     ]),
   ) as Record<SoonKey, { name: string; email: string; at: string }[]>;
 
+/** The member index as the admin metrics read it: the test accounts (testAccountsOf) out of every list and lookup. */
+function metricsIndex(idx: MemberIndex, tests: Set<string>): MemberIndex {
+  return { ...idx, all: idx.all.filter((m) => !tests.has(m.id)), byId: new Map([...idx.byId].filter(([id]) => !tests.has(id))) };
+}
+
 async function adminBlock(
   seed: Seed, s: State, g: Graph, idx: MemberIndex, tracks: Tracks, nowMs: number, scan: ScanSummary, entityOf: (id: string) => Entity,
   storage: AdminBlock["storage"] | null, visits: Record<string, number> | null, pause: (() => Promise<void> | void) | null,
 ): Promise<AdminBlock> {
   const count = async () => {
     adminCounts++;
-    const ms = metricsState(s);
-    const stats = await adminStats(seed, ms, g, idx, nowMs, scan, entityOf, pause);
+    // Every test account left out (testAccountsOf): the state's records, the seed's members and the member index the counts read.
+    const tests = testAccountIds(seed.members, s);
+    const ms = metricsState(s, seed.members);
+    const mseed = seed.members.some((m) => tests.has(m.id)) ? { ...seed, members: seed.members.filter((m) => !tests.has(m.id)) } : seed;
+    const midx = tests.size ? metricsIndex(idx, tests) : idx;
+    const stats = await adminStats(mseed, ms, g, midx, nowMs, scan, entityOf, pause);
     await pause?.();
     const rest = {
       messages: messageStats(ms),
       integrations: integrationStats(ms.integrations),
       finds: findStats(ms, nowMs),
-      ...(billingLive() ? { billing: billingStats(ms, idx, nowMs) } : {}),
+      ...(billingLive() ? { billing: billingStats(ms, midx, nowMs) } : {}),
     };
     await pause?.();
     const fresh = freshnessOf(seed, ms, g, tracks, nowMs);
-    return { ms, block: { ...stats, ...rest, freshness: fresh } as AdminBlock };
+    return { ms, midx, block: { ...stats, ...rest, freshness: fresh } as AdminBlock };
   };
   let kept = served(s) ? adminKept.get(s) : undefined;
   if (!kept || kept.seed !== seed || nowMs - kept.at >= ADMIN_KEEP_MS || nowMs < kept.at) {
@@ -7777,7 +7836,7 @@ async function adminBlock(
       entry.p.catch(() => adminKept.get(s) === entry && adminKept.delete(s));
     }
   }
-  const { ms, block } = await kept.p;
+  const { ms, midx, block } = await kept.p;
   const { freshness: fresh, messages, integrations, finds, billing, ...stats } = block;
   // In the order the page has always had them.
   return {
@@ -7787,8 +7846,8 @@ async function adminBlock(
     ...(stats.leaders ? { leaders: { ...stats.leaders, running: leadersProgress.running, run: leadersProgress.run ?? s.leadersRun ?? null } } : {}),
     funding: fundingAdminStats(s.funding, nowMs, fundingProgress.backfill),
     // Request beta access on the Coming soon pages: counts per product, live.
-    beta: betaCounts(s),
-    betaWho: betaRequesters(s, (id) => idx.byId.get(id)),
+    beta: betaCounts(metricsState(s, seed.members)),
+    betaWho: betaRequesters(metricsState(s, seed.members), (id) => midx.byId.get(id)),
     health: { ...stats.health, usage: { ...usageStats(nowMs), ...trialOpenStats(ms, nowMs) } },
     messages,
     integrations,
@@ -7796,7 +7855,7 @@ async function adminBlock(
     ...(billing ? { billing } : {}),
     ...(storage ? { storage } : {}),
     // Usage and data freshness (lib/funnel.ts): counts and dates only.
-    usageFunnel: usageFunnel({ s: ms, nowMs, isMember: (id) => idx.byId.has(id), visits: visits ?? {} }),
+    usageFunnel: usageFunnel({ s: ms, nowMs, isMember: (id) => midx.byId.has(id), visits: visits ?? {} }),
     freshness: fresh,
     // Server errors in the last 5 minutes and the last alert (lib/errorRate.ts).
     errors: errorHealth(),
@@ -12067,6 +12126,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.companyNotes);
   // Their beta requests (Request beta access on a Coming soon page).
   del(s.betaWaitlist);
+  // Marked as a test account by the owner (the admin portal): nothing of them is kept.
+  del(s.testMarks);
   del(s.personDrafts);
   del(s.myTemplates);
   del(s.aiDrafts);
@@ -12607,6 +12668,8 @@ export const tableInternals = {
   // Closing an account (lib/account.ts): its personal data deleted after CLOSURE_DAYS; the member index rebuilt after a restore.
   purgeMember,
   addTestMember,
+  // The admin portal (lib/adminPortal.ts): each member's first actions, and the billing panel's counts.
+  startedOf, billingStats,
   memberIndexReset: () => {
     memberIndexCache = null;
     if (stateCache) memberIndexes.delete(stateCache);
