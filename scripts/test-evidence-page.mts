@@ -234,12 +234,12 @@ async function main() {
 
   /* ----- Build this for me ----- */
   const prompt = M.buildPrompt("https://merlin.example");
-  check("the prompt: Claude's memory and the member's email (Gmail or Outlook), past client engagements", prompt.includes("Use what you remember about my work") && prompt.includes("connected email (Gmail or Outlook)") && prompt.includes("past client engagements"));
+  check("the prompt: earlier case studies first, then Claude's memory and the member's email (Gmail or Outlook)", prompt.includes("what you remember about my work") && prompt.includes("connected email (Gmail or Outlook)") && prompt.includes("case studies we already wrote") && prompt.includes("past chats"));
   check("the prompt: the company, the role, the dates, the problem, what I did, the result, how long, the quote", ["the company", "my seat or role", "the start and end month", "the problem when I got there", "what I did", "the result with numbers", "how long it took", "a quote"].every((w) => prompt.includes(w)));
   check("the prompt: never invent a number, and marked blanks where unsure", prompt.includes("Never invent, round or guess a number") && prompt.includes("[add the result number]") && prompt.includes("Leave a date out rather than guess it"));
   check("the prompt: save_evidence_case once per case study, straight in, no waiting for approval", prompt.includes("save_evidence_case") && !prompt.includes("Show me the list first and ask") && !prompt.includes("confirm: true") && prompt.includes("client_name") && prompt.includes("leave client_named off") && /Check this/.test(prompt));
   check("the prompt: then check them in Merlin and tap Looks right", prompt.includes("https://merlin.example/?p=evidence") && prompt.includes("Looks right"));
-  check("the prompt: plain words, no invented promise, short enough for a link", !M.NOT_OUR_WORDS.test(prompt) && prompt.length < 1800 && M.claudeLink(prompt).length < 4000);
+  check("the prompt: plain words, no invented promise, short enough for a link", !M.NOT_OUR_WORDS.test(prompt) && prompt.length < 2400 && M.claudeLink(prompt).length < 5000);
   check("the link opens Claude with the prompt ready", M.claudeLink(prompt) === `https://claude.ai/new?q=${encodeURIComponent(prompt)}` && decodeURIComponent(M.claudeLink(prompt).split("?q=")[1]) === prompt);
   check("which agent: Claude by its name; Claude Code and ChatGPT are not the claude.ai link", M.agentState([{ name: "Claude" }]).claude && !M.agentState([{ name: "Claude Code" }]).claude && M.agentState([{ name: "Claude Code" }]).any && !M.agentState([{ name: "ChatGPT" }]).claude && !M.agentState([]).any);
   const B = await import("../app/post/evidence/BuildForMe");
