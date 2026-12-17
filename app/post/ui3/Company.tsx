@@ -455,8 +455,9 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
         </header>
         {referOpen && <PassButton company={id} from="record" open onClose={() => setReferOpen(false)} />}
         {/* The short facts from Everything on file, right under the header (owner, Dec 15, 2026). */}
-        {read ? <TheRead read={read} draftTo={draftFirst} onDraft={tileLocked ? null : openDraft} onWhoLeads={tileLocked ? null : () => ui.openAdd({ companyId: id, mode: "person" })} /> : null}
         {!tileLocked && <KeyFacts i={i} onAll={toRecord} />}
+        {/* The read (lib/read/theRead.ts), right under the short facts: who leads, the likely need, who to approach, your angle. */}
+        {read ? <TheRead read={read} draftTo={draftFirst} onDraft={tileLocked ? null : openDraft} onWhoLeads={tileLocked ? null : () => ui.openAdd({ companyId: id, mode: "person" })} /> : null}
 
         <div className="cv-sum">
           <div className="cv-cell">

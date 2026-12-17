@@ -503,6 +503,20 @@ export function readOut(i: CoInfo, mv: MemberView, row?: RadarRow | null, fn?: s
   return w;
 }
 
+/**
+ * The read as todays_moves gives it: no person in it. A move names only the person its way in names (and never one
+ * from the member's Google account), so who leads and who to approach stay on the company (get_company, prep_meeting).
+ */
+export function readOutNoPeople(i: CoInfo, mv: MemberView, row?: RadarRow | null): ToolOut {
+  const w = readOut(i, mv, row) as { leader_status?: Record<string, unknown>; read?: { headline: string; lines: { label: string }[]; strategy: string; need_tip: string | null } };
+  if (!w.leader_status) return {};
+  const { state, says, confidence, checked } = w.leader_status;
+  return {
+    leader_status: { state, says, ...(confidence ? { confidence } : {}), ...(checked ? { checked } : {}) },
+    ...(w.read ? { read: { headline: w.read.headline, strategy: w.read.strategy, need_tip: w.read.need_tip, lines: w.read.lines.filter((l) => l.label === "Likely need" || l.label === "Your angle"), more: "Who leads and who to approach: get_company." } } : {}),
+  };
+}
+
 export function companyOut(i: CoInfo, mv: MemberView, base = publicBase() ?? "", about?: Cell): ToolOut {
   const c = i.c;
   const ball = inBall(i, mv);
@@ -1731,7 +1745,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
       ...(m.find ? { find_the_buyer: findOut(m.find) } : {}),
       your_move: words.title,
       how: words.line,
-      ...(ci && view ? readOut(ci, view, row) : {}),
+      ...(ci && view ? readOutNoPeople(ci, view, row) : {}),
       // Only when there is something to write: a locked company or a locked seat holder has no note yet.
       ...(facts
         ? {

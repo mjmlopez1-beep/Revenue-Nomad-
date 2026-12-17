@@ -91,6 +91,7 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["CAREER_MAX", "lib/read/careers.ts", "Full-time roles kept per company from its career feed (the read). Storage bound, the newest kept."],
   ["POD_MAX", "lib/pods/core.ts", "People in one pod (owner spec, 2026-12-14): the invite and the link say \"A pod holds up to 8 people\" when it applies (checked at its edge in test-pods)."],
   ["REACH_MAX", "lib/pods/core.ts", "People Our reach lists at once (owner spec); a search narrows it (checked in test-pods)."],
   ["NAME_MAX", "lib/pods/core.ts", "Characters a pod's name keeps; the field stops typing there (maxLength)."],
