@@ -151,7 +151,7 @@ const nameKey = (v: string | null | undefined) => flat(v).normalize("NFKD").toLo
 const a = (w: string) => (/^[aeiou]/i.test(w) && !/^(?:one|uni|use)/i.test(w) ? "an" : "a");
 const FRACTIONAL = /\b(?:fractional|interim|part[- ]time|contract|freelance)\b/i;
 const TOP = /\b(?:ceo|chief executive|founder|co-founder|cofounder|president|owner|managing director)\b/i;
-const RANK: Record<Confidence, number> = { Confirmed: 2, Likely: 1, "Not known": 0 };
+const RANK: Record<Confidence, number> = { Confirmed: 3, Likely: 2, "One read": 1, "Not known": 0 };
 const least = (...cs: Confidence[]): Confidence => cs.reduce((m, c) => (RANK[c] < RANK[m] ? c : m), "Confirmed" as Confidence);
 
 /** The member's function when it names one. */
@@ -342,8 +342,12 @@ export function readOf(x: ReadIn): Read | null {
       : leader.state === "hiring"
         ? `${leader.head}.`
         : leader.state === "none"
-          ? `No ${word} leader found.`
-          : `Who leads ${word} is not checked yet.`;
+          ? leader.page
+            ? `No ${word} leader listed on ${leader.page.words} when Merlin read it on ${dayWords(leader.page.at, now)}.`
+            : `No ${word} leader found.`
+          : leader.page?.miss
+            ? `Merlin could not read ${leader.page.words} on ${dayWords(leader.page.at, now)}.`
+            : `Who leads ${word} is not checked yet.`;
   const roleName = (r: RoleLine) => r.title.replace(/^(?:Fractional|Interim)\s+/i, (w) => w);
   const hireBit =
     h.kind === "fractional"
@@ -374,7 +378,8 @@ export function readOf(x: ReadIn): Read | null {
     label: "Likely need",
     text: `${st.words.need}.`,
     source: leader.state === "unchecked" ? "The answer changes with who leads it" : `Read from: ${leader.head.toLowerCase()}, ${h.kind === "none" ? "nothing open" : h.kind === "fractional" ? "a fractional role" : h.kind === "leader" ? "a leader posting" : h.kind === "first" ? "first hires" : "more hires"}`,
-    confidence: leader.state === "unchecked" ? "Not known" : "Likely",
+    // One read of a team page listing nobody is not strong evidence of a need: the need is only as sure as that read.
+    confidence: leader.state === "unchecked" ? "Not known" : leader.confidence === "One read" ? "One read" : "Likely",
   };
 
   /* Who to approach: the leader when one is in place, else the founder or CEO. */
@@ -449,7 +454,10 @@ export function readOf(x: ReadIn): Read | null {
       : leader.state === "hiring"
         ? `is hiring ${leader.head.includes("first") ? `its first ${word} leader` : `a ${word} leader`}`
         : leader.state === "none"
-          ? `has no ${word} leader on file`
+          ? // What the page showed, never "has no leader" as a fact: one read can miss someone.
+            leader.page
+            ? `lists no ${word} leader on its team page`
+            : `has no ${word} leader on file`
           : null;
   const hireHead =
     h.kind === "first"

@@ -333,7 +333,7 @@ const pagesAt = (h: string) => hostSeen(h).filter((s) => !["/", "/robots.txt", "
 /* ---------- one company at a time ---------- */
 console.log("\nOne company (mock sites on localhost)");
 
-const { leadersOne, runLeaders, PAGE_CAP } = await import("../lib/leaders/run");
+const { leadersOne, runLeaders, PAGE_CAP, GUESS_MISSES } = await import("../lib/leaders/run");
 const one = (companyId: string, domain: string) => leadersOne({ companyId, name: companyId, domain, prev: null }, { fetch: fo, delayMs: 0, now: at(0)() });
 const sorted = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 const summary = (fns: Record<string, { level: string; kind: string; since?: string; how: string }>) =>
@@ -358,7 +358,8 @@ check("  the address shown with who leads never spells the name, even now the na
 
 o = await one("c_ld", "jsonld.test");
 eq("JSON-LD: a fractional CFO and an interim head of marketing, the account executive left out", summary(o.functions), sorted({ Marketing: "Head/interim/-/team page", Finance: "C-level/fractional/-/team page" }));
-check("  with no links, the guessed paths stay under the cap", pagesAt("jsonld.test").length <= PAGE_CAP, pagesAt("jsonld.test").map((s) => s.path));
+// A guessed address that isn't there costs a guess, not a page (GUESS_MISSES of them): the requests stay under both caps.
+check("  with no links, the guessed paths stay under the cap", pagesAt("jsonld.test").length <= PAGE_CAP + GUESS_MISSES, pagesAt("jsonld.test").map((s) => s.path));
 
 o = await one("c_cards", "cards.test");
 eq("team cards: advisory CMO, part-time VP Sales since 2023, Director of RevOps; former and below-lead left out", summary(o.functions), sorted({ Sales: "VP/part-time/2023/team page", Marketing: "C-level/advisor/-/team page", RevOps: "Director/full-time/-/team page" }));

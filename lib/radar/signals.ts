@@ -52,7 +52,7 @@ import {
   GAP_FUNCTIONS, GAP_MIN_BAND, GAP_MIN_SHARE, GAP_STAGES, GAP_STARTS, HEADCOUNT_PRIORS, REHIRE_MONTHS, SIZE_BANDS, TENURE_MARKS, TENURE_UNTIL, countTransitions, dayInMonthMs, isStage, monthIndex, monthSpan, propensity, windowOpensMs,
   type SeatPoint, type TransitionCounts,
 } from "./predict";
-import { fnKnow, teamReadAt } from "../leaders/types";
+import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
 
 /** An adjacent hire is news while its start is at most this many months ago (the longest timing window, lib/radar/predict.ts). */
 export const HIRE_FRESH_MONTHS = 18;
@@ -122,8 +122,8 @@ export interface RawSignal {
   endReason?: string | null;
   /** sales-build: the count of full-time sales hires before and now. */
   build?: { from: number; to: number };
-  /** departure: who was on file (full-time, fractional; the level). Never a name. */
-  gone?: { kind: string; level: string };
+  /** departure: who was on file (full-time, fractional; the level) and the earlier read that listed them (YYYY-MM-DD). Never a name. */
+  gone?: { kind: string; level: string; seenAt?: string };
   /**
    * What we know about who leads each function there (lib/leaders/types.ts fnKnow): when a team
    * page there was last read (in the last KNOWN_DAYS, else null: we haven't checked), and each
@@ -507,7 +507,7 @@ const sinceDay = (since: string | null | undefined, nowMs: number) => (since && 
 /** When a leader of this function was last seen gone from the company's website, by nowMs (the day a gap there began, as far as Merlin knows). */
 const leftDay = (s: State, companyId: string, fn: string, nowMs: number) =>
   (s.leaderDepartures ?? [])
-    .filter((x) => x.companyId === companyId && x.fn === fn && Date.parse(x.at) <= nowMs)
+    .filter((x) => x.companyId === companyId && x.fn === fn && Date.parse(x.at) <= nowMs && leaderDepartureOk(x))
     .map((x) => x.at.slice(0, 10))
     .sort()
     .pop();
@@ -612,11 +612,12 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     }
   }
 
-  // 6. A leader gone from the company's own website.
+  // 6. A leader gone from the company's own website: listed on a read of a team page, missing from a later read of the
+  // same page (both dates on file, leaderDepartureOk). An entry without the earlier sighting never shows.
   for (const x of s.leaderDepartures ?? []) {
     const at = Date.parse(x.at);
-    if (!inWindow(at) || !g.companies.has(x.companyId)) continue;
-    push({ key: `gone:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "departure", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, gone: { kind: x.kind, level: x.level } });
+    if (!inWindow(at) || !g.companies.has(x.companyId) || !leaderDepartureOk(x)) continue;
+    push({ key: `gone:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "departure", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, gone: { kind: x.kind, level: x.level, seenAt: x.seenAt!.slice(0, 10) } });
   }
 
   // 7. Tenure: an active fractional seat reached the months seats like it usually last (predict.ts TENURE_MARKS), on a

@@ -67,6 +67,29 @@ function spellOut(t: string): string {
   );
 }
 
+/**
+ * Function words a leader's title uses that the seat rules (functionOf) leave to other cues: "VP of Technology",
+ * "Vice President of Information Technology", "Head of IT", "VP Ops", "Director of People". Only for a title that already
+ * reads as a leader's (classifyTitle checks the level), so a bare word never makes a function.
+ */
+const LEADER_FN_WORDS: [RegExp, string][] = [
+  // "IT" and "HR" only in capitals: "it" is a word.
+  [/\b(?:information technology|technology|engineering)\b/i, "Technology"],
+  [/\bIT\b/, "Technology"],
+  [/\b(?:operations|ops)\b/i, "Operations"],
+  [/\b(?:people|human resources|talent)\b/i, "People"],
+  [/\bHR\b/, "People"],
+];
+/**
+ * A leader title's function: the seat rules first, then LEADER_FN_WORDS. The seat rules read "Vice President of People"
+ * as Executive (its "president"): a vice president's title names a function, so the words decide there.
+ */
+function leaderFnOf(t: string): string | null {
+  const f = functionOf(t);
+  if (f && !(f === "Executive" && /\b(?:vice|svp|evp|avp)[\s-]*president\b/i.test(t))) return f;
+  return LEADER_FN_WORDS.find(([re]) => re.test(t))?.[1] ?? f;
+}
+
 const levelOf = (s: Seniority | null): LeaderLevel | null => (s && DIRECTOR_PLUS.includes(s) ? (s as LeaderLevel) : null);
 
 /**
@@ -90,9 +113,9 @@ export function classifyTitle(raw: string): { fn: string; level: LeaderLevel; ki
   for (const p of parts) {
     const own = seniorityOf(p);
     // A part with a level of its own keeps it ("Sales Manager" stays a manager); one without takes the title's ("VP Sales and Marketing").
-    add(functionOf(p), own ? levelOf(own) : levelOf(whole));
+    add(leaderFnOf(p), own ? levelOf(own) : levelOf(whole));
   }
-  if (!out.length && parts.length > 1) add(functionOf(t), levelOf(whole));
+  if (!out.length && parts.length > 1) add(leaderFnOf(t), levelOf(whole));
   return out;
 }
 

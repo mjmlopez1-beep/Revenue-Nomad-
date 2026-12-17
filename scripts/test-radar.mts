@@ -271,7 +271,7 @@ async function main() {
     const seedX = { ...seedLoaded, engagements: [...seedLoaded.engagements, old, gone] } as typeof seedLoaded;
     const sx = structuredClone(s1);
     const readAt = ago(2 * DAY);
-    sx.leaders = { ...(sx.leaders ?? {}), c_beta: { status: "found", checkedAt: readAt, ok: true, team: true, teamAt: readAt, hash: "hgapfixture1", hashAt: readAt, functions: {} } } as typeof sx.leaders;
+    sx.leaders = { ...(sx.leaders ?? {}), c_beta: { status: "found", checkedAt: readAt, ok: true, v: 4, team: true, teamAt: readAt, hash: "hgapfixture1", hashAt: readAt, functions: {} } } as typeof sx.leaders;
     sx.leaderArrivals = [{ companyId: "c_echo", fn: "Finance", kind: "full-time", level: "VP", since: monthAgo(5), at: ago(3 * DAY) }];
     sx.salesBuild = { c_fox: { n: 3, at: ago(20 * DAY), hist: [{ n: 0, at: ago(60 * DAY) }, { n: 3, at: ago(20 * DAY) }], rises: [{ at: ago(20 * DAY), from: 0, to: 3 }] } };
     const nowMs = Date.now();
@@ -279,7 +279,7 @@ async function main() {
     // The gaps the page shows at Beta; a leader of the first of them was seen leaving 40 days ago.
     const gapFns = sig.detectSignals(seedX, sx, nowMs - 30 * DAY, nowMs).filter((x) => x.kind === "gap" && x.companyId === "c_beta").map((x) => x.fn!);
     check("old dates: the fixture's team page shows at least two gaps", gapFns.length >= 2, gapFns);
-    sx.leaderDepartures = [{ companyId: "c_beta", fn: gapFns[0], kind: "full-time", level: "VP", at: ago(40 * DAY) }];
+    sx.leaderDepartures = [{ companyId: "c_beta", fn: gapFns[0], kind: "full-time", level: "VP", at: ago(40 * DAY), seenAt: ago(70 * DAY) }];
     const ev = sig.detectSignals(seedX, sx, nowMs - 30 * DAY, nowMs);
     const st = sig.standingSignals(seedX, sx, nowMs);
     const by = (xs: typeof ev, f: (x: (typeof ev)[number]) => boolean) => xs.filter(f);

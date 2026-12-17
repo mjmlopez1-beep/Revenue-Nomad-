@@ -74,7 +74,7 @@ writeFileSync(
     // The day's run already went out (before Nia finished onboarding).
     radar: { lastRunAt: iso(t0 - 3600_000), lastRunDay: today, members: {}, stats: { runs: 1, sent: 0, emails: 0, slack: 0, instant: 0 } },
     // Hollowfen's Marketing leader left its website: a signal, but the seat is filled, so no opening for a Marketing member.
-    leaderDepartures: [{ companyId: "c_fill", fn: "Marketing", kind: "full-time", level: "VP", at: iso(t0 - 3 * DAY) }],
+    leaderDepartures: [{ companyId: "c_fill", fn: "Marketing", kind: "full-time", level: "VP", at: iso(t0 - 3 * DAY), seenAt: iso(t0 - 3 * DAY - 60 * DAY) }],
   }),
 );
 Object.assign(process.env, {

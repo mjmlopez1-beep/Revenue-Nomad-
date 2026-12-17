@@ -5,8 +5,8 @@
  * most PAGE_CAP more pages on the same registrable domain, chosen in this order: a leadership or
  * team page, else an about page (which often links the team page), a press or news page, and the
  * press releases linked from it whose words name an appointment. Pages come from the homepage's
- * links, then sitemap.xml, then a few common paths (/leadership, /team, /about, /about-us,
- * /company, /press, /news). robots.txt is read once per host and every page's own path is
+ * links (the nav included), then sitemap.xml, then a few common paths (/leadership, /team,
+ * /our-team, /management, /about, /about-us, /company, /press, /news). robots.txt is read once per host and every page's own path is
  * checked against it. Every request goes through lib/about/fetch.ts with all its safety checks
  * (public addresses only, redirects checked, 8 seconds, 512 KB, html only, the plain User-Agent).
  *
@@ -20,9 +20,11 @@
  * next 200 companies or all), and once a UTC day in the background (maybeLeaders: DAILY_BATCH
  * companies, Crystal Ball's first). Not part of the weekly scan.
  *
- * A page counts as a team page by its address and words (a leadership or team page), or by what
- * it holds: two or more name-and-title cards (an About page holding the team grid). Crystal Ball
- * says "nobody leads Sales there" only from a team page read in the last KNOWN_DAYS.
+ * A page counts as a team page read only by what it holds: two or more name-and-title cards, or a
+ * leader read from its cards (a leadership page, or an About page holding the team grid). A page at
+ * a team address with nobody readable on it (cut short at LEADERS_MAX_BYTES, or drawn by script) is
+ * a miss (LeadersOutcome.teamMiss), never "nobody leads it". Crystal Ball says "nobody leads Sales
+ * there" only from a team page read in the last KNOWN_DAYS.
  */
 import { hostGates } from "../about/run";
 import { pageJunk } from "../about/extract";
@@ -31,7 +33,7 @@ import { claimLeadersDay, leadersTargets, loadState, saveLeaders } from "../tabl
 import { isDue, settingOf } from "../schedule";
 import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind } from "./extract";
 import { pickFunctions, pickTop } from "./pick";
-import { DAILY_BATCH, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
+import { DAILY_BATCH, LEADERS_MAX_BYTES, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
 import { withCommas } from "../withCommas";
 
 export const CONCURRENCY = 4;
@@ -39,6 +41,8 @@ export const CONCURRENCY = 4;
 export const DELAY_MS = 300;
 /** Pages read per company besides the homepage. */
 export const PAGE_CAP = 5;
+/** Guessed addresses that are not there (a 404 or the like), read besides PAGE_CAP: each is one small request. */
+export const GUESS_MISSES = 6;
 const BATCH = 20;
 const SAVE_EVERY_MS = 15_000;
 
@@ -47,10 +51,11 @@ const SAVE_EVERY_MS = 15_000;
  * place in the order. They rank below the pages the site links to, so a guess that misses never
  * takes the place of a press release the site names.
  */
-const GUESSES: { path: string; kind: Exclude<LinkKind, "release">; p: number }[] = [
+export const GUESSES: { path: string; kind: Exclude<LinkKind, "release">; p: number }[] = [
   { path: "/leadership", kind: "team", p: 45 },
   { path: "/team", kind: "team", p: 44 },
   { path: "/our-team", kind: "team", p: 43 },
+  { path: "/management", kind: "team", p: 42 },
   { path: "/about", kind: "about", p: 35 },
   { path: "/press", kind: "press", p: 33 },
   { path: "/about-us", kind: "about", p: 25 },
@@ -94,7 +99,8 @@ export interface OneOpts {
  * when it names them clearly. lib/table.ts saveLeaders decides which names may be kept.
  */
 export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<LeadersOutcome> {
-  const opts: FetchOpts = { ...o.fetch, allow: o.fetch?.allow ?? testAllowance() };
+  // A site builder's page carries its team after hundreds of KB of script: read up to LEADERS_MAX_BYTES of each page.
+  const opts: FetchOpts = { ...o.fetch, maxBytes: o.fetch?.maxBytes ?? LEADERS_MAX_BYTES, allow: o.fetch?.allow ?? testAllowance() };
   const pause = () => (o.delayMs ?? DELAY_MS) > 0 ? new Promise((r) => setTimeout(r, o.delayMs ?? DELAY_MS)) : Promise.resolve();
   const res: LeadersOutcome = { companyId: t.companyId, status: "none", functions: {}, pages: 0, team: false, press: false, robots: 0 };
   let home: Page;
@@ -130,7 +136,16 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const TEAM_CARDS = 2;
   const homeCards = { cards: 0 };
   const cands: Candidate[] = [...extractLeaders(home.html, home.url, false, names, homeCards)];
-  if (homeCards.cards >= TEAM_CARDS) res.team = true;
+  /** The pages that showed people (normUrl), the first of them the team page read. */
+  const shown: string[] = [];
+  let teamUrl: string | null = null;
+  let miss: LeadersOutcome["teamMiss"] | null = null;
+  // A page shows people: two or more name-and-title cards, or a leader read from its cards.
+  const showsPeople = (cards: number, got: Candidate[]) => cards >= TEAM_CARDS || got.some((c) => c.how === "team page");
+  if (showsPeople(homeCards.cards, cands)) {
+    shown.push(normUrl(new URL(home.url)));
+    if (homeCards.cards >= TEAM_CARDS) (res.team = true), (teamUrl = home.url);
+  }
   /** Each page found, by the page it was found on. */
   const via = new Map<string, string>();
   const seen = new Set<string>([normUrl(new URL(home.url))]);
@@ -174,6 +189,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
     for (const g of GUESSES) if (!linked.has(g.kind)) push(new URL(g.path, home.url).href, g.kind, "guess", g.p);
 
     let budget = PAGE_CAP;
+    let guessMisses = 0;
     const st = { team: res.team, press: false };
     while (budget > 0 && queue.length) {
       queue.sort((a, b) => priority(b, st) - priority(a, st));
@@ -185,18 +201,32 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
         res.robots++;
         continue;
       }
-      budget--;
       await pause();
+      // A guessed address that isn't there (a 404) costs a guess, not a page: up to GUESS_MISSES of them, so the common
+      // addresses (/leadership, /team, /our-team, /management, /about, /about-us) all get their turn.
+      if (!page.ok && it.from === "guess" && guessMisses < GUESS_MISSES) {
+        guessMisses++;
+        continue;
+      }
+      budget--;
       if (!page.ok) continue;
       // A page that redirected off the company's own site is not read.
       if (!sameSite(new URL(page.url))) continue;
       res.pages++;
-      if (it.kind === "team") st.team = res.team = true;
       if (it.kind === "press" || it.kind === "release") st.press = res.press = true;
       if (normUrl(new URL(page.url)) !== normUrl(new URL(it.url))) via.set(normUrl(new URL(page.url)), via.get(normUrl(new URL(it.url))) ?? home.url);
       const cards = { cards: 0 };
-      cands.push(...extractLeaders(page.html, page.url, it.kind === "release", names, cards));
-      if (cards.cards >= TEAM_CARDS && it.kind !== "release") st.team = res.team = true;
+      const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards);
+      cands.push(...got);
+      // A team page is read only when it shows people. One at a team address with nobody on it (cut short, drawn by
+      // script) is a miss: never "nobody leads it", and the next team page in the queue still gets its turn.
+      if (it.kind !== "release" && showsPeople(cards.cards, got)) {
+        shown.push(normUrl(new URL(page.url)));
+        if (it.kind === "team" || cards.cards >= TEAM_CARDS) {
+          st.team = res.team = true;
+          teamUrl ??= page.url;
+        }
+      } else if (it.kind === "team" && !miss) miss = { url: page.url, why: page.truncated ? "too large" : "no names" };
       for (const l of linksOf(page.html, page.url, sameSite)) push(l.url, l.kind, "link", undefined, page.url);
     }
   } catch (e) {
@@ -220,6 +250,9 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   };
   // `url` never spells a name; `page`, the very page a person was read on, goes out only with their name.
   const kept = cands.map((c) => ({ ...c, page: c.url, url: safeUrl(c.url) }));
+  res.shown = [...new Set(shown)];
+  if (res.team && teamUrl) res.teamUrl = safeUrl(teamUrl);
+  else if (miss) res.teamMiss = { ...miss, url: safeUrl(miss.url) };
   const seenAt = o.now ?? new Date().toISOString();
   res.functions = pickFunctions(kept, seenAt);
   const top = pickTop(kept, seenAt);

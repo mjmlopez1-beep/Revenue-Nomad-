@@ -15,7 +15,7 @@ import { HowThis } from "../HowThis";
 import { Ic } from "./icons";
 import "./theRead.css";
 
-const CONF_CLS: Record<string, string> = { Confirmed: "ok", Likely: "maybe", "Not known": "none" };
+const CONF_CLS: Record<string, string> = { Confirmed: "ok", Likely: "maybe", "One read": "none", "Not known": "none" };
 
 export function TheRead({ read, onDraft, onWhoLeads, draftTo }: { read: Read; onDraft: (() => void) | null; onWhoLeads: (() => void) | null; /** The first name the note goes to, for the button. */ draftTo: string | null }) {
   const ask = read.leader.state === "unchecked" && onWhoLeads;

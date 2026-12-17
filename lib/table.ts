@@ -134,7 +134,7 @@ import { OWNSITE_RELATIONSHIP, OWNSITE_SOURCE, ownInvitesOnly, ownSitesEnabled, 
 import { STARTER_BY, STARTER_PERSON_SOURCE, STARTER_RELATIONSHIP, STARTER_SAY, STARTER_SOURCE, starterPersonId, type StarterState } from "./starter/types";
 import { neverWhy } from "./clay/rules";
 import {
-  REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, READER_VERSION as LEADERS_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, CONFIRM_MEMBERS,
+  REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, READER_VERSION as LEADERS_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
   LEADERS_SOURCE, LEADER_RELATIONSHIP, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
@@ -824,8 +824,10 @@ export interface State extends MessagingState {
   /**
    * A leader the company's own website showed for a function is gone from it, read OK both times
    * (lib/table.ts saveLeaders). Crystal Ball's "departure" signal. Newest last, 180 days kept. No names.
+   * `seenAt`: the earlier read that listed them; `at`: the later read of the same page without them. One with no
+   * `seenAt` (stored before both dates were kept) is not shown (lib/leaders/types.ts leaderDepartureOk).
    */
-  leaderDepartures?: { companyId: string; fn: string; kind: string; level: string; at: string }[];
+  leaderDepartures?: LeaderDeparture[];
   /**
    * A leader the company's own website didn't show for a function before and shows now, read OK
    * both times with a team page both times (lib/table.ts saveLeaders). Crystal Ball's "arrival"
@@ -15242,7 +15244,7 @@ function crystalModelStats(seed: Seed, s: State, g: Graph, nowMs: number): NonNu
     top: pairs.slice(0, 8),
     facts,
     salesBuild: { companies: builds.length, rises: builds.reduce((n, [, r]) => n + (r.rises?.length ?? 0), 0) },
-    departures: (s.leaderDepartures ?? []).filter((x) => nowMs - Date.parse(x.at) < 180 * DAY_MS).length,
+    departures: (s.leaderDepartures ?? []).filter((x) => nowMs - Date.parse(x.at) < 180 * DAY_MS && leaderDepartureOk(x)).length,
   };
 }
 
@@ -15815,6 +15817,18 @@ export function claimLeadersDay(nowIso: string): Promise<boolean> {
   });
 }
 
+/** One State.leaderDepartures entry. */
+export interface LeaderDeparture {
+  companyId: string;
+  fn: string;
+  kind: string;
+  level: string;
+  /** The read of the page without them. */
+  at: string;
+  /** The earlier read that listed them on the same page. */
+  seenAt?: string;
+}
+
 const leadersHash = (fns: LeadersRecord["functions"]) =>
   createHash("sha256")
     .update(JSON.stringify(Object.keys(fns).sort().map((k) => [k, fns[k].level, fns[k].kind, fns[k].since ?? ""])))
@@ -15844,16 +15858,26 @@ export function saveLeaders(outcomes: LeadersOutcome[], run: LeadersRunSummary |
       const prev = all[o.companyId];
       const counts = { pages: o.pages, ...(o.team ? { team: true } : {}), ...(o.press ? { press: true } : {}), ...(o.robots ? { robots: o.robots } : {}) };
       if (o.status === "found" || o.status === "none") {
+        const shownNow = new Set(o.shown ?? []);
+        const samePage = (l: LeaderFn) => [l.page, l.url].some((u) => !!u && shownNow.has(pageKey(u) ?? ""));
         const functions = mergeFunctions(prev?.functions, o.functions);
+        // A leader read on a team page stays until that page is read again and shows people without them: a read that
+        // could not read the page (cut short, drawn by script, not reached) says nothing about who is on it.
+        // Kept while that sighting is what Merlin knows (KNOWN_DAYS), as any read is.
+        for (const [fn, l] of Object.entries(prev?.functions ?? {}))
+          if (!functions[fn] && l.how === "team page" && !samePage(l) && nowMs - Date.parse(l.seenAt) <= LEADERS_KNOWN_DAYS * DAY_MS) functions[fn] = l;
         const found = Object.keys(functions).length > 0;
-        // A leader on file is gone: only when the last read and this one both read the site (a
-        // failure keeps what was on file), and a team page read before was read again.
-        if (prev && leadersReadOk(prev) && (!prev.team || o.team))
+        // A leader on file is gone: only when the last read and this one both read the site (a failure keeps what was on
+        // file), the leader was read on a team page, and that same page was read again and showed people without them.
+        // A page cut short or drawn by script shows nobody (lib/leaders/run.ts), so it never makes a leader "leave".
+        if (prev && leadersReadOk(prev) && o.team)
           for (const [fn, l] of Object.entries(prev.functions))
-            if (!functions[fn] && FUNCTIONS.includes(fn) && fn !== "Other") s.leaderDepartures.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, at: now });
+            if (!functions[fn] && FUNCTIONS.includes(fn) && fn !== "Other" && l.how === "team page" && l.seenAt && l.seenAt < now && samePage(l))
+              s.leaderDepartures.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, at: now, seenAt: l.seenAt });
         // A leader on file now that wasn't before: only when both reads reached the site and a team page both times (a
         // team page read for the first time lists everyone as new), and not one the page says has been there for over a year.
-        if (prev && leadersReadOk(prev) && prev.team && o.team) {
+        // An older reader's team flag with nobody read from the page (teamEvidence) is no first read to compare with.
+        if (prev && leadersReadOk(prev) && prev.team && teamEvidence(prev) && o.team) {
           s.leaderArrivals = (s.leaderArrivals ?? []).filter((x) => nowMs - Date.parse(x.at) < 180 * DAY_MS);
           for (const [fn, l] of Object.entries(o.functions)) {
             if (prev.functions[fn] || !FUNCTIONS.includes(fn) || fn === "Other") continue;
@@ -15863,7 +15887,9 @@ export function saveLeaders(outcomes: LeadersOutcome[], run: LeadersRunSummary |
             s.leaderArrivals.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, ...(since ? { since } : {}), at: now });
           }
         }
-        const teamAt = o.team ? now : prev?.teamAt;
+        const teamAt = o.team ? now : teamEvidence(prev ?? {}) ? prev?.teamAt : undefined;
+        const teamUrl = o.team ? o.teamUrl : teamAt ? prev?.teamUrl : undefined;
+        const teamMiss: TeamMiss | undefined = !o.team && o.teamMiss ? { ...o.teamMiss, at: now } : undefined;
         // The same leaders as the last read (and a team page read before): the reading keeps the day it was first seen.
         const hash = leadersHash(functions);
         const sameReading = !!prev && prev.hash === hash && (!!prev.teamAt || !o.team);
@@ -15873,6 +15899,7 @@ export function saveLeaders(outcomes: LeadersOutcome[], run: LeadersRunSummary |
         o.named = keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         all[o.companyId] = {
           status: found ? "found" : "none", checkedAt: now, ok: true, v: LEADERS_READER_VERSION, hash, hashAt, functions, ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
+          ...(teamUrl ? { teamUrl } : {}), ...(teamMiss ? { teamMiss } : {}),
           ...(named.top ? { top: named.top } : {}),
         };
         payLeaderBack(s, o.companyId, functions, now);
@@ -15883,14 +15910,17 @@ export function saveLeaders(outcomes: LeadersOutcome[], run: LeadersRunSummary |
         // A record from before readAt and teamAt were kept: its own read stands for them.
         const wasOk = !!prev && leadersReadOk(prev);
         const readAt = prev?.readAt ?? (wasOk ? prev!.checkedAt : undefined);
-        const teamAt = prev?.teamAt ?? (wasOk && prev!.team ? prev!.checkedAt : undefined);
+        // A team read by an older reader stands only where it showed people (teamEvidence): this record is stamped with
+        // the current reader's version, so an unproven teamAt is let go here rather than carried forward as proven.
+        const teamAt = prev && teamEvidence(prev) ? prev.teamAt ?? (wasOk && prev.team ? prev.checkedAt : undefined) : undefined;
         // The names on file stay only where they still may; this read kept none of its own.
         const named: Pick<LeadersRecord, "functions" | "top"> = { functions, ...(prev?.top ? { top: prev.top } : {}) };
         keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         o.named = 0;
         all[o.companyId] = {
           status: kept ? "found" : o.status, checkedAt: now, ok: false, v: LEADERS_READER_VERSION, ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(o.why ? { why: o.why } : {}), ...counts,
-          ...(readAt ? { readAt } : {}), ...(teamAt ? { teamAt } : {}), ...(named.top ? { top: named.top } : {}),
+          ...(readAt ? { readAt } : {}), ...(teamAt ? { teamAt } : {}), ...(teamAt && prev?.teamUrl ? { teamUrl: prev.teamUrl } : {}), ...(prev?.teamMiss ? { teamMiss: prev.teamMiss } : {}),
+          ...(named.top ? { top: named.top } : {}),
         };
       }
       n++;
@@ -15920,10 +15950,22 @@ function leadsOf(s: State, companyId: string, hidden: boolean, viewer?: string, 
     return [{ fn, level: k.level, kind: "full-time", how: "members", role: k.role, confirmed: k.confirmed, ...(mine ? { mine: true } : {}) }];
   });
   const teamAt = teamReadAt(r, nowMs);
-  if (!fns.length && !teamAt) return undefined;
+  // A team page reached and not readable (cut short, drawn by script), with no team page read OK: said as that, never as "nobody leads it".
+  const miss = !teamAt && r?.teamMiss && nowMs - Date.parse(r.teamMiss.at) <= LEADERS_KNOWN_DAYS * DAY_MS ? r.teamMiss : null;
+  if (!fns.length && !teamAt && !miss) return undefined;
   // "Checked <day>" says when the leaders shown were read: a later try that could not reach the site does not move it.
   const readAt = r ? r.readAt ?? (leadersReadOk(r) ? r.checkedAt : undefined) : undefined;
-  return { checkedAt: r?.checkedAt ?? "", ...(readAt ? { readAt } : {}), fns, ...(teamAt ? { teamAt } : {}) };
+  // The page read the same way before this read: "not listed" twice is more than once.
+  const teamFirst = teamAt && r?.hashAt && r.hashAt < teamAt ? r.hashAt : undefined;
+  return {
+    checkedAt: r?.checkedAt ?? "",
+    ...(readAt ? { readAt } : {}),
+    fns,
+    ...(teamAt ? { teamAt } : {}),
+    ...(teamAt && r?.teamUrl && !hidden ? { teamUrl: r.teamUrl } : {}),
+    ...(teamFirst ? { teamFirst } : {}),
+    ...(miss ? { teamMiss: { at: miss.at, why: miss.why, ...(hidden ? {} : { url: miss.url }) } } : {}),
+  };
 }
 
 /** A members' leader report's ledger ref: "<companyId>.ftLeader:Sales" (the credit history reads "Full-time Sales leader"). */

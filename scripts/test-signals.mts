@@ -69,11 +69,11 @@ writeFileSync(
     billing: { members: { mem_jordan: { tier: "pro", proUntil: future }, mem_free: { tier: "free", trialEnds: iso(t0 - 20 * DAY) } }, events: [], payments: [], ended: [] },
     // A Sales leader gone from the website at Cedar and Pine (locked), Halcyon (outside the ideal client), Larkspur (Jordan's client), Pinecrest (in his pipeline at Meeting), Maple Harbor (at Target).
     leaderDepartures: [
-      { companyId: "c_cedar", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 3 * DAY) },
-      { companyId: "c_halcyon", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 4 * DAY) },
-      { companyId: "c_lark", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 5 * DAY) },
-      { companyId: "c_pine", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 6 * DAY) },
-      { companyId: "c_maple", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 40 * DAY) },
+      { companyId: "c_cedar", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 3 * DAY), seenAt: iso(t0 - 3 * DAY - 60 * DAY) },
+      { companyId: "c_halcyon", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 4 * DAY), seenAt: iso(t0 - 4 * DAY - 60 * DAY) },
+      { companyId: "c_lark", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 5 * DAY), seenAt: iso(t0 - 5 * DAY - 60 * DAY) },
+      { companyId: "c_pine", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 6 * DAY), seenAt: iso(t0 - 6 * DAY - 60 * DAY) },
+      { companyId: "c_maple", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - 40 * DAY), seenAt: iso(t0 - 40 * DAY - 60 * DAY) },
     ],
     // A raise at Northwind (open for Jordan), from an SEC filing, as lib/funding keeps it.
     funding: {
@@ -302,7 +302,7 @@ async function main() {
   const k1 = await S.signalsTick(t0, undefined, true);
   check("the first look notes the list and sets off nothing", k1.looked === 1 && k1.entered === 0 && k1.runs === 0, k1);
   // A new signal: a Sales leader leaves Quillstone Labs (locked for Frankie).
-  await T.mutate((d) => void d.leaderDepartures!.push({ companyId: "c_quill", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - DAY) }));
+  await T.mutate((d) => void d.leaderDepartures!.push({ companyId: "c_quill", fn: "Sales", kind: "full-time", level: "VP", at: iso(t0 - DAY), seenAt: iso(t0 - DAY - 60 * DAY) }));
   const k2 = await S.signalsTick(t0 + 60_000, undefined, true);
   await settle();
   check("a company entering sets off the workflow once", k2.entered === 1 && k2.runs === 1, k2);
@@ -322,7 +322,7 @@ async function main() {
   // Hidden again, then a new signal there brings it back: that is a new entry.
   await postR(FR, { op: "hide", id: pub("c_quill"), r: "notnow" });
   await S.signalsTick(t0 + 300_000, undefined, true);
-  await T.mutate((d) => void d.leaderDepartures!.push({ companyId: "c_quill", fn: "Sales", kind: "full-time", level: "Director", at: iso(t0 + 310_000) }));
+  await T.mutate((d) => void d.leaderDepartures!.push({ companyId: "c_quill", fn: "Sales", kind: "full-time", level: "Director", at: iso(t0 + 310_000), seenAt: iso(t0 + 310_000 - 60 * DAY) }));
   const k5 = await S.signalsTick(t0 + 360_000, undefined, true);
   await settle();
   check("after it left, a new signal brings it back and it fires again", k5.entered === 1 && k5.runs === 1, k5);
