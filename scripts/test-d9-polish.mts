@@ -55,7 +55,7 @@ console.log("\n1. Big counts, short");
   check("the sidebar's badges and counts and the phone tabs' badges are short, the exact count in their label", (shell.match(/compactCount\(it\.badge\)/g) ?? []).length === 2 && /compactCount\(it\.count\)/.test(shell) && /compactCount\(t\.badge\)/.test(shell) && /aria-label=\{`\$\{fullCount\(it\.badge\)\} new`\}/.test(shell));
   const home = read("app/post/ui3/Home.tsx");
   check("Home's glance: each tile's number through Num, the exact count in the button's label", (home.match(/<Num n=\{(knownN|opps\.length|warmN)\}/g) ?? []).length === 3 && /aria-label=\{knownN == null \? "People you already know" : `\$\{fullCount\(knownN\)\}/.test(home));
-  check("My Network's strip, the grow tile and the trial's tiles are short too", /const num = \(x: number\) => compactCount\(x\)/.test(read("app/post/ui3/Network.tsx")) && /<Num n=\{k\.paths\} \/>/.test(read("app/post/ui3/GrowTile.tsx")) && /<Num n=\{x\.n\} \/>/.test(read("app/post/ui3/AfterTrial.tsx")));
+  check("My Network's strip and the trial's tiles are short too; Home's Your map card says its numbers in its headline, no big number", /const num = \(x: number\) => compactCount\(x\)/.test(read("app/post/ui3/Network.tsx")) && !/<Num |\{k\.paths\}/.test(read("app/post/ui3/GrowTile.tsx")) && /<Num n=\{x\.n\} \/>/.test(read("app/post/ui3/AfterTrial.tsx")));
 }
 
 /* ---------- 2. Slack ---------- */

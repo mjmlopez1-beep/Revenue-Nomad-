@@ -15,6 +15,7 @@
 .ui3 .gw-reward svg, .ui3 .gw-done-mark svg { flex: none; }
 .ui3 .gw-reward svg { width: 18px; height: 18px; margin-top: 2px; }
 .ui3 .gw-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ui3 .gw-people > li, .ui3 .gw-person { min-width: 0; }
 .ui3 .gw-person { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); cursor: pointer; }
 .ui3 .gw-person:hover { border-color: var(--m-line-2); background: var(--m-panel-2); }
 .ui3 .gw-person.on { border-color: var(--m-forest-3); background: var(--m-forest-wash); }
@@ -31,6 +32,13 @@
 .ui3 .gw-done-mark { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--m-forest-wash); color: var(--m-forest-ink); }
 .ui3 .gw-done-mark svg { width: 28px; height: 28px; }
 .ui3 .gw-empty { display: flex; flex-direction: column; gap: 12px; }
+.ui3 .gw-q input { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--m-line-2); border-radius: 12px; background: var(--m-panel); font-size: var(--m-fs-16); color: var(--m-ink); }
+.ui3 .gw-sub { margin: 4px 0 0; font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-muted); }
+.ui3 .gw-person .m-btn-sm { flex: none; min-height: 40px; }
+.ui3 .gw-add { display: grid; gap: 8px; padding: 14px; border: 1px dashed var(--m-line-2); border-radius: 14px; }
+.ui3 .gw-add-h { font: 600 var(--m-fs-16)/1.2 var(--m-f-text); color: var(--m-ink); }
+.ui3 .gw-add input { min-height: 48px; padding: 0 14px; border: 1px solid var(--m-line-2); border-radius: 12px; background: var(--m-panel); font-size: var(--m-fs-16); color: var(--m-ink); }
+.ui3 .gw-person-t small { white-space: normal; }
 @media (max-width: 1100px) {
   /* Below the phone's top bar, and the foot pinned to the sheet's own bottom edge. */
   .ui3 .gw-sheet { max-height: calc(100dvh - 64px); }
@@ -56,21 +64,34 @@
   .ui3 .gm-list { max-height: none; }
 }
 
-/* ---------- Home's map tile ---------- */
-.ui3 .gt { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; margin-bottom: 16px; }
-/* The tile in bones while it loads holds the tile's place (bones.tsx "tile"). */
-.ui3 .gt-wait { margin-bottom: 16px; }
-.ui3 .gt-h { margin: 0; font-size: var(--m-fs-14); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--m-muted); }
-.ui3 .gt-why { margin: 4px 0 0; font-size: var(--m-fs-16); line-height: 1.4; font-weight: 600; color: var(--m-ink); }
-.ui3 .gt-row { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: flex-end; }
-.ui3 .gt-row > div { display: flex; flex-direction: column; }
-.ui3 .gt-row b { font-family: var(--m-f-display); font-size: var(--m-fs-40); line-height: 1; color: var(--m-ink); }
-.ui3 .gt-row span { font-size: var(--m-fs-14); color: var(--m-muted); }
-.ui3 .gt-up { align-self: center; padding: 4px 10px; border-radius: 99px; background: var(--m-gold-wash); color: var(--m-gold-ink); font-weight: 700; font-size: var(--m-fs-14); }
+/* ---------- Home's Your map card (GrowTile.tsx, owner Dec 16, 2026): tab, headline, one line, faces, buttons, Find more ---------- */
+/* One height from the bones to the card, whatever it says (owner, 2026-12-11): the card's full height with faces is its least
+   height, and Find more sits at its foot. The bones (app/post/bones.css .bn-tilecard) hold the same height and the tab's room. */
+.ui3 .gt { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; margin-bottom: 16px; min-height: 360px; }
+.ui3 .gt > .gt-find { margin-top: auto; }
+.ui3 .gt-wait { margin: 32px 0 16px; }
+.ui3 .gt-head { margin: 0; text-wrap: balance; }
+.ui3 .gt-line { margin: -6px 0 0; font-size: var(--m-fs-16); line-height: 1.4; color: var(--m-ink-2); }
+.ui3 .gt-cos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ui3 .gt-co { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px 6px 6px; border: 1px solid var(--m-line); border-radius: 99px; background: var(--m-panel); color: var(--m-ink); font: 600 var(--m-fs-14)/1.2 var(--m-f-text); cursor: pointer; max-width: 100%; }
+.ui3 .gt-co > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui3 .gt-co:hover { border-color: var(--m-line-2); }
+.ui3 .gt-faces { display: flex; gap: 10px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
+.ui3 .gt-faces li { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 52px; }
+.ui3 .gt-face-n { max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-fs-12); color: var(--m-muted); }
 .ui3 .gt-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .ui3 .gt-acts .m-btn { min-height: 44px; }
+.ui3 .gt-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 12px; border-top: 1px solid var(--m-line); }
+.ui3 .gt-find-h { font: 600 var(--m-fs-14)/1.2 var(--m-f-text); color: var(--m-muted); }
+.ui3 .gt-find-l { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ui3 .gt-src { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--m-line); border-radius: 99px; background: transparent; color: var(--m-ink); font: 600 var(--m-fs-14)/1.2 var(--m-f-text); cursor: pointer; }
+.ui3 .gt-src:hover { border-color: var(--m-line-2); }
+.ui3 .gt-src.on { border-color: transparent; background: var(--m-forest-wash); color: var(--m-forest-ink); cursor: default; }
+.ui3 .gt-src.on svg { width: 14px; height: 14px; }
 @media (max-width: 760px) {
+  .ui3 .gt { min-height: 536px; }
   .ui3 .gt-acts .m-btn { flex: 1 1 100%; justify-content: center; }
+  .ui3 .gt-faces { justify-content: space-between; }
 }
 
 /* rel20: warm paths in three layers (lib/paths/layers.ts). 2 Connected on Merlin, 1 You know them, 3 Their line of sight. */

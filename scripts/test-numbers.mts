@@ -255,7 +255,9 @@ async function main() {
   }
   const every = await warmP.locator("[data-every-way]").first().innerText().catch(() => "");
   check("Every way in says it counts every company on the map, warm or not (never called fit)", new RegExp(`^Every way in: ${warm?.fitting.toLocaleString("en-US")} compan(y|ies) on your map, warm or not$`).test(every.trim()), every);
-  check("Home's map counts fractionals on Merlin, in those words", /fractionals? you know on Merlin/.test(homeT) && /fractionals? you know on Merlin/.test(netT));
+  // Home's Your map card (owner, Dec 16, 2026) states it as a fact: "You know 340 fractionals. 28 are on Merlin." (or the
+  // card's set-up words before any source); My Network keeps its count's label.
+  check("Home's map counts the fractionals you know and those on Merlin, in those words", (/You know [\d,]+ fractionals?\. (?:[\d,]+ (?:is|are) on Merlin|None are on Merlin yet)\./.test(homeT) || /Merlin hasn't seen your network yet\.|No fractionals in your sources yet\./.test(homeT)) && /fractionals? you know on Merlin/.test(netT), homeT.match(/.*(?:fractional|network).*/g));
 
   console.log("\n3. Getting started");
   const doneOf = (t: string) => /(\d+) of (\d+) done/.exec(t)?.slice(1, 3).join("/") ?? null;

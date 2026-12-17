@@ -11,9 +11,9 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ActionError, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { functionOf, siteKey } from "../tableFields";
 import {
-  CLAUDE_ENTRIES_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
+  CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
   isFreeMail, mergeCompany, networkIds, networkOn, touchWords, warmthFor, warmthScore, WARMTH_RANK, domainOf, deleteDayOf, goneExpired, seatConfirmFields,
-  type ClientView, type GoogleLink, type IntroView, type LinkView, type LoosePerson, type LooseView, type MemberNetwork, type NetCompany, type NetCompanyView, type NetPerson, type NetPersonView, type NetworkAnswer,
+  type ClaudeFractional, type ClientView, type GoogleLink, type IntroView, type LinkView, type LoosePerson, type LooseView, type MemberNetwork, type NetCompany, type NetCompanyView, type NetPerson, type NetPersonView, type NetworkAnswer,
   type NetworkView, type NotRelWhy, type SeatGuessView, type SetKind, type SetView, type SourceData, type SyncStage,
 } from "./types";
 import { domainName, judgeCompany, personKind, seatPattern } from "./judge";
@@ -1208,8 +1208,19 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
   const incoming = new Map<string, NetCompany>();
   let notOnMerlin = 0;
   const skipped = { not_a_company: 0, your_own_or_personal_email: 0, over_todays_limit: 0 };
+  // Owner, Dec 16, 2026: someone their app says works as a fractional is kept for Invite the fractionals you know, even
+  // at a firm not on Merlin (lib/growMine.ts). Their address only when the entry's company was one. Never a way in here.
+  const frs: ClaudeFractional[] = [];
   for (const e of entriesRaw as Record<string, unknown>[]) {
     const raw = String(e.company ?? "").trim();
+    if (typeof e.relationship === "string" && e.relationship.toLowerCase() === "fractional" && typeof e.person_name === "string" && e.person_name.trim()) {
+      const mail = raw.includes("@") && /^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i.test(raw) ? raw.toLowerCase() : null;
+      const title = typeof e.person_title === "string" ? e.person_title.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+      const emails = Number.isFinite(Number(e.emails)) ? Math.max(0, Math.min(100_000, Math.round(Number(e.emails)))) : 0;
+      const last = cleanDate(e.last_contact, nowMs);
+      frs.push({ name: e.person_name.replace(/\s+/g, " ").trim().slice(0, 80), ...(title ? { title } : {}), ...(mail ? { email: mail } : raw ? { company: raw.slice(0, 120) } : {}), ...(emails ? { emails } : {}), ...(last ? { last } : {}) });
+      continue;
+    }
     if (!raw) {
       skipped.not_a_company++;
       continue;
@@ -1276,6 +1287,11 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
       cl.companies[id] = c;
       ok++;
     }
+    if (frs.length) {
+      const key = (x: ClaudeFractional) => (x.email ?? x.name.toLowerCase());
+      const fresh = new Set(frs.map(key));
+      cl.fractionals = [...(cl.fractionals ?? []).filter((x) => !fresh.has(key(x))), ...frs].slice(-CLAUDE_FRACTIONALS_MAX);
+    }
     cl.at = at;
     cl.unmatched = notOnMerlin;
     cl.real = Object.values(cl.companies).reduce((a, x) => a + x.people.filter((p) => p.both).length, 0);
@@ -1288,6 +1304,7 @@ export async function saveFromClaude(member: Member, entriesRaw: unknown, nowMs 
   return {
     matched,
     not_on_merlin: notOnMerlin,
+    ...(frs.length ? { fractionals_saved: frs.length, fractionals_note: "Merlin suggests them on Invite the fractionals you know. The member picks who to invite; nothing is sent until they tap." } : {}),
     skipped,
     saves_left_today: Math.max(0, CLAUDE_SAVES_DAILY - savesToday(netOf(s, member.id), nowMs)),
     top_warm_matches: top,

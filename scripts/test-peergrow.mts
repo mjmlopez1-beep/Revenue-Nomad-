@@ -484,8 +484,9 @@ async function main() {
   console.log("\n6. The screens and the policy");
   {
     const ik = read("app/post/ui3/InviteKnown.tsx");
-    check("the invite screen: one plain consent line, Invite all N or Invite K, Skip for now, the room line", /\{INVITE_CONSENT\}/.test(ik) && C.INVITE_CONSENT === "Merlin emails only the people you pick, once, with one reminder." && /inviteButton\(people\.length, picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /roomWords/.test(ik));
-    check("nothing pre-picked on the screen", /useState<ReadonlySet<string>>\(new Set\(\)\)/.test(ik));
+    check("the invite screen: one plain consent line, Invite all N or Invite K, Skip for now, the room line", /\{INVITE_CONSENT\}/.test(ik) && C.INVITE_CONSENT === "Merlin emails only the people you pick, once, with one reminder." && /inviteButton\(mailable\.length, picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /roomWords/.test(ik));
+    // Nothing is picked unless the member asked: Home's "Build your network" opens it with the strongest ticked (owner, Dec 16, 2026).
+    check("nothing pre-picked on the screen, but what Build your network ticked", /useState<ReadonlySet<string>>\(new Set\(ticked \?\? \[\]\)\)/.test(ik) && /setOpen\(\(o\) => o \?\? \{ how: "offer", ticked: \[\] \}\)/.test(ik) && /openInviteKnown\(faces\.map/.test(read("app/post/ui3/GrowTile.tsx")));
     check("then N invites sent, with See your map", /sentWords/.test(ik) && /See your map/.test(ik));
     check("it opens after Google or the LinkedIn file, and later from Warm Paths' network strip and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/Network.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
     const nw = read("app/post/ui3/Network.tsx");
@@ -518,7 +519,7 @@ async function main() {
       check("+N more is a button that opens every warm path, as See all does", /<button\s+type="button"\s+className="gp-more"/.test(gm) && /aria-label=\{seeAllWords\(k\.paths\)\}/.test(gm) && /setAll\(true\);\s*setLayer\("all"\)/.test(gm));
       check("short motion only, and none with reduced motion; the map stays off phones", /prefers-reduced-motion: reduce\) \{\s*\.ui3 \.gp-e, \.ui3 \.gp-path/.test(css) && /@media \(max-width: 1100px\) \{\s*\.ui3 \.gp-grid \{ grid-template-columns: minmax\(0, 1fr\); \}\s*\.ui3 \.gp-map \{ display: none; \}/.test(css));
     }
-    check("Home: the tile with See your map and Invite more fractionals", /<GrowTile \/>/.test(read("app/post/ui3/Home.tsx")) && /See your map/.test(read("app/post/ui3/GrowTile.tsx")) && /Invite more fractionals/.test(read("app/post/ui3/GrowTile.tsx")));
+    check("Home: the Your map card with Build your network and See your map", /<GrowTile \/>/.test(read("app/post/ui3/Home.tsx")) && /See your map/.test(read("app/post/ui3/GrowTile.tsx")) && C.MAP_INVITE === "Build your network" && /\{k\.invite\}/.test(read("app/post/ui3/GrowTile.tsx")));
     const ji = read("app/post/ui3/JourneyInvite.tsx");
     check("the one-person invite: the note first, then Send", /<FavorCard/.test(ji) && /data-invite-send/.test(ji) && /how: "send"/.test(ji) && /Copy invite/.test(ji) && /Open in Gmail/.test(ji));
     const pv = read("app/privacy/Privacy.tsx");
@@ -576,7 +577,8 @@ async function main() {
     check("the story's words", C.COLD_LINE === "Stop cold pitching. A warm path through a fractional you know beats cold outreach.");
     check("the growth emails tell it: the invite, the reminder, you already know each other", [inv, rem, kn].every((m) => /cold pitch/i.test(m.text) && /warm path/i.test(m.text)));
     // My Network's strongest warm paths say what they are and stop there (owner, 2026-12-11): the invite screen and Home's tile tell the story.
-    check("the invite screen and Home's tile tell it", /\{COLD_STOP\}/.test(read("app/post/ui3/InviteKnown.tsx")) && /t\.words\.why/.test(read("app/post/ui3/GrowTile.tsx")) && C.tileWords({ fractionals: 1, paths: 1, newWeek: 0 }).why === "Stop cold pitching. Go in warm through fractionals you know.");
+    // Home's Your map card states a fact instead (owner, Dec 16, 2026): the story stays in the emails and the tile's words.
+    check("Home's card says what invites do, in one line, not the slogan", C.tileWords({ fractionals: 1, paths: 1, newWeek: 0 }).why === "Stop cold pitching. Go in warm through fractionals you know." && !/COLD_STOP|t\.words\.why/.test(read("app/post/ui3/GrowTile.tsx")) && C.mapCardWords({ known: 40, onMerlin: 3, offered: 20, targets: 0, sources: true }).line === "Invite them and their clients become your warm paths.");
     const owner = ["The fractional world. Connected.", "Your next Fractional client is looking for you.", "More operators move into fractional work every year. Cut through noise and stand out.", "Real rates, shared."];
     const landing = ["app/landing/skin/SkinLanding.tsx"].map((p) => { try { return read(p); } catch { return ""; } }).join("\n");
     check("the owner's lines stand as written wherever they are", owner.every((l) => !landing.includes(l.slice(0, 20)) || landing.includes(l)));

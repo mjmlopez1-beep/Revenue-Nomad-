@@ -256,7 +256,7 @@ export function Ui3Home() {
         {/* A company from today's list that is not open after all (a full-time leader, a seat still held): one line why, and Watch instead. */}
         {!freePlan && skipped?.opp.skip ? <SkipCard skip={skipped.opp.skip} watching={!!skipped.i.c.following} busy={coActs.busy === skipped.i.c.id} onWatch={() => void coActs.follow(skipped.i.c.id, true)} onOpen={() => seeEvidence(skipped.i.c.id)} /> : null}
 
-        {/* Your map (lib/grow.ts): the fractionals you know and the warm paths they open, with See your map and Invite more fractionals. */}
+        {/* Your map (lib/grow.ts growTile): the fractionals the member knows, the strongest as faces with Build your network, See your map, and Find more. */}
         <GrowTile />
 
         {/* Since your last visit: real counts only (new roles in their function, alerts, follows with news, Crystal Ball, conversations), each opening its place; hidden when all are zero. */}

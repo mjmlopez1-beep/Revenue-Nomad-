@@ -5,7 +5,7 @@
  * fractionals you know, and your map. Each read is the member's own (GET /api/table?grow=...); each send
  * is the member's tap (POST grow.invite, grow.inviteMany).
  */
-import type { GrowNote, KnownInvite, MapView } from "@/lib/grow";
+import type { GrowNote, KnownInvite, MapCard, MapView } from "@/lib/grow";
 import type { MapCounts } from "@/lib/growCore";
 import { errorText, post } from "../ui/shared";
 
@@ -20,10 +20,12 @@ async function get<T>(q: Record<string, string>, fallback: string): Promise<T | 
 }
 
 /** The favor note for one fractional from Home's search (`who`) or a typed address (`email`). */
-export const loadGrowNote = (q: { who?: string; email?: string; name?: string; cand?: string }) =>
-  get<GrowNote>({ grow: "note", ...(q.who ? { who: q.who } : {}), ...(q.cand ? { cand: q.cand } : {}), ...(q.email ? { email: q.email } : {}), ...(q.name ? { name: q.name } : {}) }, "Your invite didn't load. Try again.");
+export const loadGrowNote = (q: { who?: string; email?: string; name?: string; cand?: string; kc?: string }) =>
+  get<GrowNote>({ grow: "note", ...(q.who ? { who: q.who } : {}), ...(q.cand ? { cand: q.cand } : {}), ...(q.kc ? { kc: q.kc } : {}), ...(q.email ? { email: q.email } : {}), ...(q.name ? { name: q.name } : {}) }, "Your invite didn't load. Try again.");
 
-export const loadKnownInvite = () => get<KnownInvite>({ grow: "known" }, "The fractionals you know didn't load. Try again.");
+/** Invite the fractionals you know (lib/grow.ts knownInvite). `q`: the member's typed name or email narrows the list. */
+export const loadKnownInvite = (o: { q?: string; limit?: number } = {}) =>
+  get<KnownInvite>({ grow: "known", ...(o.q ? { q: o.q } : {}), ...(o.limit ? { limit: String(o.limit) } : {}) }, "The fractionals you know didn't load. Try again.");
 /**
  * Warm Paths' count as its page last read it (the map's counts.paths): the sidebar badge follows it, so the badge and the
  * page body are one number from one read (data audit 2026-12-12: the badge read 1 while the page said "No warm paths yet").
@@ -39,18 +41,20 @@ export const loadGrowMap = () =>
     if (!("error" in r) && r.counts && mapPathsNow !== r.counts.paths) (mapPathsNow = r.counts.paths), mapPathsSubs.forEach((f) => f());
     return r;
   });
-export const loadGrowTile = () => get<{ counts: MapCounts; words: { head: string; why?: string; fr: string; paths: string; week: string | null; layers?: string | null; line: string } }>({ grow: "tile" }, "Your map didn't load.");
+export const loadGrowTile = () => get<{ counts: MapCounts; words: { head: string; why?: string; fr: string; paths: string; week: string | null; layers?: string | null; line: string }; card: MapCard }>({ grow: "tile" }, "Your map didn't load.");
 export const loadGrowOffer = () => get<{ offer: boolean; n: number }>({ grow: "offer" }, "");
 
-export const sendInvite = (a: { who?: string; email?: string; name?: string; cand?: string; how: "send" | "copy" | "linkedin" | "gmail"; note?: string }) =>
+export const sendInvite = (a: { who?: string; email?: string; name?: string; cand?: string; kc?: string; how: "send" | "copy" | "linkedin" | "gmail"; note?: string }) =>
   post<{ message: string; id?: string }>({ action: { type: "grow.invite", ...a } });
-export const sendInvites = (ids: string[] | "all") => post<{ message: string; sent?: number; waiting?: number }>({ action: { type: "grow.inviteMany", ids } });
+export const sendInvites = (ids: string[] | "all") => post<{ message: string; sent?: number; waiting?: number; noAddress?: number }>({ action: { type: "grow.inviteMany", ids } });
 export const offerSeen = () => post<{ message: string }>({ action: { type: "grow.offerSeen" } });
 
-/** Open Invite the fractionals you know from anywhere on the page (InviteKnownHost listens). */
+/** Open Invite the fractionals you know from anywhere on the page (InviteKnownHost listens), with these people ticked (Home's "Build your network"). */
 export const INVITE_KNOWN_EVENT = "rn:invite-known";
-export const openInviteKnown = () => {
-  if (typeof window !== "undefined") window.dispatchEvent(new Event(INVITE_KNOWN_EVENT));
+export const openInviteKnown = (ticked?: string[] | unknown) => {
+  // A click handler passes its event here: only a list of ids ticks anyone.
+  const ids = Array.isArray(ticked) ? ticked.filter((x): x is string => typeof x === "string") : [];
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(INVITE_KNOWN_EVENT, { detail: { ticked: ids } }));
 };
 
 /** Asked after new contacts may have come in (the import picker closes): should Invite the fractionals you know open by itself? */

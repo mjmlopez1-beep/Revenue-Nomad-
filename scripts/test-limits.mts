@@ -125,6 +125,7 @@ const REGISTERED: [string, string, string][] = [
   ["MAX_FAILURES", "lib/notify/index.ts", "Slack delivery failures before a link is marked broken."],
   ["KNOWN_MAX", "lib/notify/knownView.ts", "Job changes Home lists."],
   ["STATES_MAX", "lib/notify/slackApp.ts", "Slack OAuth states kept in memory."],
+  ["CLAUDE_FRACTIONALS_MAX", "lib/google/types.ts", "Fractionals a member's own Claude or ChatGPT saves with save_my_network (relationship fractional); past it the oldest are dropped."],
   ["KEEP_MAX", "lib/readShare.ts", "Answers kept a few seconds for the same read (and KEEP_BYTES in all)."],
   ["SLACK_LIMITS", "lib/notify/format.ts", "Slack Block Kit's own limits."],
   ["DISPLAY_NAME_MAX", "lib/memberName.ts", "Characters in a member's display name."],

@@ -29,7 +29,6 @@ import { ownTitle } from "./memberName";
 import { clientKinds } from "./partners";
 import { REFERRAL_BONUS, functionOf } from "./tableFields";
 import { looksLikeTestAccount } from "./peersCore";
-import { nameMayShow, type PersonPlace } from "./california";
 import { networkOn, type MemberNetwork } from "./google/types";
 import { connectEmail, inviteEmail, knownEmail, remindEmail } from "./growMail";
 import { connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
@@ -41,14 +40,17 @@ import type { Evidence } from "./paths/rank";
 import type { CoLayer } from "./paths/layers";
 import { worldOf } from "./paths/world";
 import { inCalifornia } from "./california";
+import { matchesQuery, mergePeople, rankCandidates, type Candidate, type Merged, type Skip } from "./growCandidates";
+import { minePeople, type KnownMember, type SourcesHave } from "./growMine";
 import {
   CAP_KINDS, MANY_DAILY, ONE_DAILY, REINVITE_DAYS, INVITE_OPEN_DAYS,
-  buildMap, capGive, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, pickCandidates, remindDue, sentToday, tileWords,
-  type Candidate, type CapKind, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge, type RawContact,
+  MAP_FACES, buildMap, capGive, mapCardWords, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, remindDue, sentToday, tileWords,
+  type CapKind, type FindSource, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge,
   withJoinEmail, connectSends,
 } from "./growCore";
 
 const DAY = 86_400_000;
+const firstOfName = (n: string) => n.split(" ")[0] || "them";
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const newId = () => randomBytes(12).toString("base64url");
 /** A one-way hash of an address: kept in place of the address once an invite closes. */
@@ -274,7 +276,17 @@ function memberEmails(seed: Seed, s: State): Set<string> {
 }
 
 /** What `who` (a fractional from Home's search, "r:<record>"), `cand` (someone on the map not on Merlin yet) or `email` names, as the invite needs it. */
-async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | null; email?: string | null; name?: string | null; cand?: string | null }, nowMs: number): Promise<(Target & { typed?: string | null }) | null> {
+async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | null; email?: string | null; name?: string | null; cand?: string | null; kc?: string | null }, nowMs: number): Promise<(Target & { typed?: string | null; ck?: string }) | null> {
+  if (q.kc) {
+    // Someone from Invite the fractionals you know: on Merlin's record, the person's record (Connect); else their own address.
+    const c = (await candidatesOf(seed, s, me, nowMs, { granola: true })).list.find((x) => x.id === String(q.kc).slice(0, 40));
+    if (!c) return null;
+    if (c.who) {
+      const t = await targetOf(seed, s, me, { who: c.who, email: q.email ?? c.email }, nowMs);
+      if (t) return t;
+    }
+    return { name: c.name, email: cleanEmail(q.email) ?? c.email, path: `/?ref=${inviteCode(me.id)}`, fn: functionOf(c.title) === "Other" ? null : functionOf(c.title), seatCos: [] as string[], ck: c.key };
+  }
   if (q.cand) {
     // The map's "Invite Pat to make this path stronger": resolved here, the address never left the server.
     const t = nudgeTargets(seed, s, me, nowMs).get(String(q.cand).slice(0, 40));
@@ -298,7 +310,7 @@ async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | nu
   return { name, email, path: `/?ref=${inviteCode(me.id)}`, fn: null, seatCos: [] as string[] };
 }
 
-export async function growNote(token: string | null, q: { who?: string | null; email?: string | null; name?: string | null; cand?: string | null }, nowMs = Date.now()): Promise<GrowNote | null> {
+export async function growNote(token: string | null, q: { who?: string | null; email?: string | null; name?: string | null; cand?: string | null; kc?: string | null }, nowMs = Date.now()): Promise<GrowNote | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -326,70 +338,73 @@ function stampOf(s: State, id: string): string {
   return parts.some(Boolean) ? parts.join("|") : "";
 }
 
-/** People in the member's own sources, as the invite screen reads them. Only this member's data. */
-async function rawContactsOf(seed: Seed, s: State, me: Member, nowMs: number): Promise<RawContact[]> {
-  const out: RawContact[] = [];
-  const g = T.graph(seed, s);
-  const idx = T.memberIndex(seed, s);
-  const tracks = T.tracksOf(seed, s);
-  const { contactsOf } = await import("./paths");
-  const { worldOf } = await import("./paths/world");
-  const w = worldOf(seed, s, nowMs);
-  // Seat holders among the member's contacts first: "Held a seat at …" is the better line.
-  try {
-    for (const c of contactsOf(seed, s, me, nowMs).contacts) {
-      if (!c.seats?.length || !c.email || c.member) continue;
-      const e = g.engagements.get(c.seats[0]);
-      const op = e ? T.valueOf(e, s, "operator") : null;
-      const geo = e ? T.geoOf(g.companies.get(e.companyId), s) : null;
-      const away = !e || !op || !nameMayShow(op as PersonPlace) || geo?.country !== "United States";
-      const seatAt = e && !T.identityHidden(g, s, idx, tracks, me, e.companyId) ? g.companies.get(e.companyId)?.name ?? "" : "";
-      out.push({ email: c.email, name: c.name, title: c.title, src: c.src.includes("google") ? "google" : c.src.includes("linkedin") ? "linkedin" : "csv", seatAt, away });
+const candId = (memberId: string, key: string) => createHash("sha256").update(`rn-grow-cand:${memberId}:${key}`).digest("base64url").slice(0, 16);
+
+/** A candidate as the server keeps them: the address (the member's own, else none) and their record key stay here. */
+type HeldCandidate = Candidate & { email: string | null; key: string };
+
+/**
+ * Whether any member invited this person in the last REINVITE_DAYS (or an older invite is still open). The member's own
+ * invites also hide a record by its key or name.
+ * Only invites members made (grow.invite, grow.inviteMany, Connect): Merlin's starter emails and the claim-your-seat
+ * outreach are never in State.grow.invites and never hide anyone (owner, Dec 16, 2026). A send that failed doesn't count.
+ */
+const selfKeyOf = (key: string) => `n:${createHash("sha256").update(key).digest("hex").slice(0, 16)}`;
+
+function invitedTest(s: State, me: Member, nowMs: number) {
+  const list = (s.grow?.invites ?? []).filter((x) => !x.failed);
+  const mineTo = new Set<string>();
+  const mineRec = new Set<string>();
+  const mineName = new Set<string>();
+  const openTo = new Set<string>();
+  for (const x of list) {
+    const recent = nowMs - Date.parse(x.at) < REINVITE_DAYS * DAY;
+    if (x.by === me.id && recent) {
+      mineTo.add(x.to);
+      if (x.rec) mineRec.add(x.rec);
+      if (x.nk) mineName.add(x.nk);
     }
-  } catch {
-    /* their contacts couldn't be matched: the titles below still count */
+    if (!x.self && (recent || inviteStage(x, nowMs) === "open")) openTo.add(x.to);
   }
-  const net = (s as { network?: Record<string, MemberNetwork> }).network?.[me.id];
-  if (networkOn() && net)
-    for (const src of [net.con, net.cal, net.gm]) {
-      if (!src) continue;
-      for (const co of Object.values(src.companies ?? {})) for (const p of co.people) out.push({ email: p.email ?? null, name: p.name ?? null, title: p.title ?? null, src: "google" });
-      for (const p of src.loose ?? []) out.push({ email: p.email ?? null, name: p.name ?? null, title: p.title ?? null, src: "google" });
-    }
-  const paths = (s as { paths?: Record<string, { linkedin?: { rows: { f: string; l: string; p?: string; e?: string; u?: string }[] }; csv?: { rows: { n: string; t?: string; e?: string }[] } }> }).paths?.[me.id];
-  for (const r of paths?.linkedin?.rows ?? []) if (r.e) out.push({ email: r.e, name: `${r.f} ${r.l}`.trim(), title: r.p ?? null, src: "linkedin", away: !!r.u && w.caSlugs.has(r.u) });
-  for (const r of paths?.csv?.rows ?? []) if (r.e) out.push({ email: r.e, name: r.n, title: r.t ?? null, src: "csv" });
-  return out;
+  return (m: { email: string | null; key: string; name: string }) => {
+    const k = m.email ? mailKey(m.email) : null;
+    return (!!k && (mineTo.has(k) || openTo.has(k))) || mineRec.has(m.key) || mineTo.has(selfKeyOf(m.key)) || (m.key.startsWith("r:") && mineName.has(nameKeyOf(m.name)));
+  };
 }
 
-const candId = (memberId: string, email: string) => createHash("sha256").update(`rn-grow-cand:${memberId}:${email}`).digest("base64url").slice(0, 16);
-
-async function candidatesOf(seed: Seed, s: State, me: Member, nowMs: number): Promise<(Candidate & { email: string })[]> {
+/** Everyone the member knows who works as a fractional, from their own sources (lib/growMine.ts), graded and ranked. */
+async function candidatesOf(
+  seed: Seed,
+  s: State,
+  me: Member,
+  nowMs: number,
+  o: { granola?: boolean } = {},
+): Promise<{ list: HeldCandidate[]; found: number; skipped: Record<Skip, number>; members: KnownMember[]; have: SourcesHave }> {
   const g = s.grow;
-  const raw = await rawContactsOf(seed, s, me, nowMs);
-  const members = memberEmails(seed, s);
-  const recent = new Set((g?.invites ?? []).filter((x) => nowMs - Date.parse(x.at) < REINVITE_DAYS * DAY).map((x) => x.to));
-  const mine = new Set((g?.invites ?? []).filter((x) => x.by === me.id).map((x) => x.to));
+  const mined = await minePeople(seed, s, me, nowMs, o);
+  const merged = mergePeople(mined.people, { firmDomains: mined.firmDomains, self: me.email, nowMs });
   const off = new Set(g?.noMail ?? []);
-  const byId = new Map<string, string>();
-  const list = pickCandidates(raw, {
-    self: me.email,
-    idOf: (e) => {
-      const id = candId(me.id, e);
-      byId.set(id, e);
+  const noInvite = new Set(g?.noInvite ?? []);
+  const invited = invitedTest(s, me, nowMs);
+  const byId = new Map<string, Merged>();
+  const r = rankCandidates(merged, {
+    idOf: (key) => {
+      const id = candId(me.id, key);
+      byId.set(id, merged.find((m) => m.key === key)!);
       return id;
     },
-    isMember: (e) => members.has(e),
-    invitedRecently: (e) => recent.has(mailKey(e)),
-    invitedByMe: (e) => mine.has(mailKey(e)),
-    noMail: (e) => off.has(mailKey(e)),
-    isTest: (name, email) => looksLikeTestAccount({ name, email }, madeUp(seed)),
+    invited: (m) => invited(m),
+    optedOut: (m) => (!!m.email && off.has(mailKey(m.email))) || noInvite.has(m.key),
+    isTest: (name, email) => looksLikeTestAccount({ name, ...(email ? { email } : {}) }, madeUp(seed)),
   });
-  return list.map((c) => ({ ...c, email: byId.get(c.id)! }));
+  // Members found in their sources are offered as "On Merlin, connect" (mined.members), counted with the fractionals they know.
+  const found = merged.filter((m) => !m.member).length + mined.members.length;
+  return { list: r.people.map((c) => ({ ...c, email: byId.get(c.id)?.email ?? null, key: byId.get(c.id)?.key ?? c.id })), found, skipped: r.skipped, members: mined.members, have: mined.have };
 }
 
 /** GET ?grow=known: Invite the fractionals you know. */
 export interface KnownInvite {
+  /** Fractionals the member knows who aren't on Merlin, strongest first (narrowed by `q` when given). */
   people: Candidate[];
   /** How many more Merlin sends today from this screen; past it, the rest wait for tomorrow. */
   room: number;
@@ -398,15 +413,32 @@ export interface KnownInvite {
   /** The member has connected Google or brought in a file at all. */
   sources: boolean;
   canSend: boolean;
+  /** Members the member knows from their own sources: "On Merlin, connect", never an invite. */
+  members: KnownMember[];
+  /** Which sources Merlin has and which it could have: the empty state names the missing ones. */
+  have: SourcesHave;
+  /** Fractionals found in their sources in all, members included, before anyone was left out. */
+  found: number;
+  /** Found but not offered, by why (counts only). */
+  skipped: Record<Skip, number>;
+  /** People offered in all (before `q` and `limit`). */
+  total: number;
 }
 
-export async function knownInvite(token: string | null, nowMs = Date.now()): Promise<KnownInvite | null> {
+export async function knownInvite(token: string | null, nowMs = Date.now(), q: { q?: string | null; limit?: number | null } = {}): Promise<KnownInvite | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
-  const people = (await candidatesOf(seed, s, me, nowMs)).map(({ email: _e, ...c }) => c); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const c = await candidatesOf(seed, s, me, nowMs, { granola: true });
+  const text = String(q.q ?? "").slice(0, 80);
+  const limit = Math.max(1, Math.min(500, Math.floor(Number(q.limit) || 500)));
+  const people = c.list
+    .filter((x) => matchesQuery(x, x.email, text))
+    .slice(0, limit)
+    .map(({ email: _e, key: _k, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
   const room = Math.max(0, MANY_DAILY - madeToday(s.grow?.invites ?? [], me.id, "contacts", nowMs));
-  return { people, room, onMerlin: linksOf(seed, s, me).size, sources: !!stampOf(s, me.id), canSend: emailEnabled() };
+  const members = text ? c.members.filter((m) => matchesQuery({ name: m.name, title: m.title, why: [] }, null, text)) : c.members;
+  return { people, room, onMerlin: linksOf(seed, s, me).size, sources: !!stampOf(s, me.id), canSend: emailEnabled(), members, have: c.have, found: c.found, skipped: c.skipped, total: c.list.length };
 }
 
 /** GET ?grow=offer: open the invite screen by itself? Only once after new contacts, and only with someone to offer. */
@@ -416,14 +448,14 @@ export async function growOffer(token: string | null, nowMs = Date.now()): Promi
   if (!me) return null;
   const stamp = stampOf(s, me.id);
   if (!stamp || s.grow?.offer[me.id] === stamp || isTest(seed, s, me.id)) return { offer: false, n: 0 };
-  const n = (await candidatesOf(seed, s, me, nowMs)).length;
+  const n = (await candidatesOf(seed, s, me, nowMs)).list.length;
   return { offer: n > 0, n };
 }
 
 /* ---------- the actions ---------- */
 
 type GrowAction =
-  | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
+  | { type: "grow.invite"; who?: string; email?: string; name?: string; cand?: string; kc?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
   | { type: "grow.inviteMany"; ids: string[] | "all" }
   | { type: "grow.offerSeen" };
 
@@ -441,7 +473,7 @@ function inviteMailOf(seed: Seed, s: State, me: Member, inv: MailInvite, base: s
   return { mail: inviteEmail({ ...fav, link, stopUrl }), stop: stopUrl };
 }
 
-export async function performGrow(token: string | null, raw: { type: string } & Record<string, unknown>, origin?: string): Promise<{ message: string; sent?: number; waiting?: number; id?: string }> {
+export async function performGrow(token: string | null, raw: { type: string } & Record<string, unknown>, origin?: string): Promise<{ message: string; sent?: number; waiting?: number; id?: string; noAddress?: number }> {
   const a = raw as unknown as GrowAction;
   const base = baseUrl(origin);
   const nowMs = Date.now();
@@ -460,8 +492,8 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     if (!me0) throw new ActionError(SIGNED_OUT);
     // Connect: an email the member typed is checked before anything else, in words they can act on.
     if (a.who && typeof a.email === "string" && a.email.trim() && !cleanEmail(a.email)) throw new ActionError("That doesn't look like an email yet, like pat@company.com.");
-    const t = await targetOf(seed0, s0, me0, { who: a.who ?? null, email: a.email ?? null, name: a.name ?? null, cand: a.cand ?? null }, nowMs);
-    if (!t) throw new ActionError(a.cand ? "Merlin can't invite them from here now. Refresh your map." : a.who ? "That fractional can't be invited from here." : "That doesn't look like an email yet, like pat@company.com.");
+    const t = await targetOf(seed0, s0, me0, { who: a.who ?? null, email: a.email ?? null, name: a.name ?? null, cand: a.cand ?? null, kc: a.kc ?? null }, nowMs);
+    if (!t) throw new ActionError(a.cand ? "Merlin can't invite them from here now. Refresh your map." : a.kc ? "Merlin can't invite them from here now. Refresh the list." : a.who ? "That fractional can't be invited from here." : "That doesn't look like an email yet, like pat@company.com.");
     const how = a.how ?? "send";
     const fav = favorFor(seed0, s0, me0, { first: t.name, fn: t.fn, seatCos: t.seatCos });
     const reason = t.key ? connectReason(seed0, s0, me0, t, false) : null;
@@ -485,7 +517,9 @@ export async function performGrow(token: string | null, raw: { type: string } & 
       if (key && t.seatId) keepSeatInvite(s, me.id, t.seatId, at, note);
       if (how !== "send") {
         // The member sends it themselves: kept for Health and the join, never emailed by Merlin, no address kept.
-        const k = t.email ? mailKey(t.email) : key ? `n:${createHash("sha256").update(key).digest("hex").slice(0, 16)}` : `n:${randomBytes(6).toString("hex")}`;
+        // Someone from their own sources with no address (a LinkedIn connection): kept by their key there, so the list
+        // knows they were invited (selfKeyOf).
+        const k = t.email ? mailKey(t.email) : key ? selfKeyOf(key) : t.ck ? selfKeyOf(t.ck) : `n:${randomBytes(6).toString("hex")}`;
         if (!key) {
           const had = g.invites.find((x) => x.by === me.id && x.to === k && x.self && inviteStage(x, nowMs) === "open");
           if (had) return { message: "", id: had.id };
@@ -536,11 +570,34 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     const me0 = memberByToken(seed0, token, s0);
     if (!me0) throw new ActionError(SIGNED_OUT);
     if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Try again later.");
-    const all = await candidatesOf(seed0, s0, me0, nowMs);
+    const all = (await candidatesOf(seed0, s0, me0, nowMs, { granola: true })).list;
     const want = a.ids === "all" ? all : all.filter((c) => (Array.isArray(a.ids) ? a.ids : []).includes(c.id));
     if (!want.length) throw new ActionError("Tick the people to invite, or tap Invite all.");
+    // Each one's address: their own, from the member's sources; for someone on Merlin's record with none, the address
+    // Merlin holds for them (as Connect sends it, lib/peers.ts inviteeFor), and their seat's claim link with the member's code.
+    const { inviteeFor } = await import("./peers");
+    const go: { c: HeldCandidate; email: string; path: string; rec: string | null }[] = [];
+    let noAddress = 0;
+    for (const c of want) {
+      let email = c.email;
+      let path = `/?ref=${inviteCode(me0.id)}`;
+      let rec: string | null = null;
+      if (c.who) {
+        const hit = inviteeFor(seed0, s0, me0, c.who, nowMs);
+        if (!hit) {
+          noAddress++;
+          continue;
+        }
+        email ??= hit.held;
+        path = hit.path;
+        rec = hit.key;
+      }
+      if (!email) noAddress++;
+      else go.push({ c, email, path, rec });
+    }
+    if (!go.length) throw new ActionError(want.length === 1 ? `Merlin has no email for ${firstOfName(want[0].name)}. Invite them on LinkedIn.` : "Merlin has no email for them. Invite them on LinkedIn.");
     // Their words, worked out once per person (their function from their title).
-    const favs = new Map(want.map((c) => [c.id, favorFor(seed0, s0, me0, { first: c.name, fn: functionOf(c.title) === "Other" ? null : functionOf(c.title), seatCos: [] })]));
+    const favs = new Map(go.map(({ c }) => [c.id, favorFor(seed0, s0, me0, { first: c.name, fn: functionOf(c.title) === "Other" ? null : functionOf(c.title), seatCos: [] })]));
     const out = await T.mutate((s, seed): { sends: Outgoing[]; waiting: number } => {
       const me = memberByToken(seed, token, s);
       if (!me) throw new ActionError(SIGNED_OUT);
@@ -549,16 +606,16 @@ export async function performGrow(token: string | null, raw: { type: string } & 
       const sends: Outgoing[] = [];
       let waiting = 0;
       const at = new Date(nowMs).toISOString();
-      for (const c of want) {
-        const k = mailKey(c.email);
-        // Picked twice, or invited since the screen was drawn: once only.
-        if (g.invites.some((x) => x.to === k && (x.by === me.id || nowMs - Date.parse(x.at) < REINVITE_DAYS * DAY))) continue;
-        const inv: MailInvite = { id: newId(), by: me.id, to: k, email: c.email, name: c.name, src: "contacts", at, path: `/?ref=${inviteCode(me.id)}` };
-        if (room > 0 && capTake(g, addrKey(c.email), nowMs)) {
+      for (const { c, email, path, rec } of go) {
+        const k = mailKey(email);
+        // Picked twice, invited by the member since the screen was drawn, or someone's invite still open: once only.
+        if (invitedTest(s, me, nowMs)({ email, key: c.key, name: c.name }) || (rec && g.noInvite?.includes(rec)) || g.noMail.includes(k)) continue;
+        const inv: MailInvite = { id: newId(), by: me.id, to: k, email, name: c.name, src: "contacts", at, path, ...(rec ? { rec, nk: nameKeyOf(c.name) } : {}) };
+        if (room > 0 && capTake(g, addrKey(email), nowMs)) {
           inv.sent = at;
           room--;
           const { mail, stop } = inviteMailOf(seed, s, me, inv, base, favs.get(c.id)!);
-          sends.push({ inv: inv.id, to: c.email, mail, stop });
+          sends.push({ inv: inv.id, to: email, mail, stop });
         } else {
           // Past today's room (or the address's cap): it waits, and the scheduler sends it when there is room.
           inv.queued = true;
@@ -572,7 +629,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     });
     let sent = 0;
     for (const x of out.sends) if (await deliver(x)) sent++;
-    return { message: "", sent, waiting: out.waiting };
+    return { message: "", sent, waiting: out.waiting, ...(noAddress ? { noAddress } : {}) };
   }
   throw new ActionError("That isn't something Merlin can do yet. Reload the page and try again.");
 }
@@ -890,11 +947,47 @@ export function mapCountsOf(seed: Seed, s: State, me: Member, nowMs: number): Gr
   return mapFor(seed, s, me, nowMs).counts;
 }
 
-/** Home's tile: the counts and the words. */
+/** Home's "Your map" card, beside the map's counts (owner, Dec 16, 2026: the payoff and the next move, lib/growCore.ts mapCardWords). */
+export interface MapCard {
+  tab: string;
+  head: string;
+  line: string | null;
+  /** "Build your network": opens Invite the fractionals you know with these ticked. Null with nobody to offer. */
+  invite: string | null;
+  /** The strongest fractionals the member knows who aren't on Merlin (at most MAP_FACES): initials and one reason. */
+  faces: { id: string; name: string; initials: string; why: string }[];
+  /** Targets with a warm path the member can see by name (at most 3), for their logos. */
+  targets: { id: string; name: string }[];
+  /** The sources that find more fractionals, each connected or not. Google, Granola and Claude only while on for Merlin. */
+  find: { k: FindSource; on: boolean }[];
+}
+
+/** Home's tile: the counts and the words, and the card. */
 export async function growTile(token: string | null, nowMs = Date.now()) {
-  const m = await growMap(token, nowMs);
-  if (!m) return null;
-  return { counts: m.counts, words: tileWords(m.counts) };
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  const m = mapFor(seed, s, me, nowMs);
+  // Granola is read on the sheet, not on every Home draw (its attendees join once it has been read: lib/growMine.ts).
+  const c = await candidatesOf(seed, s, me, nowMs);
+  const onMerlin = new Set([...c.members.map((x) => x.id), ...m.frs.map((f) => f.id)]).size;
+  const targetCos = m.cos.filter((x) => x.target);
+  const h = c.have;
+  const card: MapCard = {
+    ...mapCardWords({ known: c.found - c.members.length + onMerlin, onMerlin, targets: targetCos.length, offered: c.list.length, sources: !!(h.linkedin || h.csv || h.google || h.granola || h.claude) }),
+    faces: c.list.slice(0, MAP_FACES).map((x) => ({ id: x.id, name: x.name, initials: x.initials, why: x.line })),
+    targets: targetCos
+      .filter((x) => !x.locked && x.name)
+      .slice(0, 3)
+      .map((x) => ({ id: x.id, name: x.name! })),
+    find: [
+      { k: "linkedin" as const, on: h.linkedin },
+      ...(h.google === null ? [] : [{ k: "google" as const, on: h.google }]),
+      ...(h.granola === null ? [] : [{ k: "granola" as const, on: h.granola }]),
+      ...(h.claude === null ? [] : [{ k: "claude" as const, on: h.claude }]),
+    ],
+  };
+  return { counts: m.counts, words: tileWords(m.counts), card };
 }
 
 /* ---------- Health: lib/growCore.ts growHealth ---------- */

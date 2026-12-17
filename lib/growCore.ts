@@ -26,6 +26,7 @@
  *  member is connected with (buildMap). Real counts only.
  */
 
+import { mergePeople, rankCandidates, type Candidate, type SourcePerson } from "./growCandidates";
 import { LAYER_WORDS, type WarmLayer } from "./paths/types";
 import { isFresh, tieRank, type TieLabel } from "./paths/tieLabel";
 import { initials } from "./initials";
@@ -256,14 +257,8 @@ export interface RawContact {
   away?: boolean;
 }
 
-/** Someone offered on the invite screen. `id` names them for this member alone; the address never leaves the server. */
-export interface Candidate {
-  id: string;
-  name: string;
-  initials: string;
-  title: string;
-  line: string;
-}
+/** Someone offered on the invite screen (lib/growCandidates.ts): `id` names them for this member alone; the address never leaves the server. */
+export type { Candidate } from "./growCandidates";
 
 const EMAIL_RE = /^[^\s@<>,]+@[^\s@<>,]+\.[a-z]{2,}$/i;
 export const cleanEmail = (v: unknown) => {
@@ -273,31 +268,36 @@ export const cleanEmail = (v: unknown) => {
 export const initialsOf = initials;
 
 /**
- * Who the invite screen offers: people in the member's own contacts who look like fractionals (the
- * title says so, or they hold a seat on Merlin), with an address, and none of: the member, a member
- * already, someone invited in the last REINVITE_DAYS days by anyone, someone this member invited
- * ever, someone who asked Merlin not to email, someone known to be in California or outside the
- * US, a test account. One row an address. Nothing is picked here: the screen starts with no box ticked.
+ * Who the invite screen offers from raw contacts (the server reads more sources: lib/growMine.ts, lib/growCandidates.ts):
+ * people who look like fractionals (lib/fractionalSignals.ts: the title, a seat on Merlin, a fractional firm's address),
+ * with an address, and none of: the member, a member already, someone invited recently (`invitedRecently`), someone this
+ * member invited (`invitedByMe`), someone who asked Merlin not to email, someone known to be in California or outside the
+ * US, a test account. One row a person, strongest first. Nothing is picked here: the screen starts with no box ticked.
  */
 export function pickCandidates(
   raw: RawContact[],
   o: { self: string; idOf: (email: string) => string; isMember: (email: string) => boolean; invitedRecently: (email: string) => boolean; invitedByMe: (email: string) => boolean; noMail: (email: string) => boolean; isTest: (name: string, email: string) => boolean },
 ): Candidate[] {
-  const out = new Map<string, Candidate>();
-  for (const r of raw) {
+  const people: SourcePerson[] = raw.map((r) => {
     const email = cleanEmail(r.email);
-    if (!email || email === o.self.toLowerCase() || out.has(email)) continue;
     const seat = r.seatAt !== undefined && r.seatAt !== null;
-    if (!looksFractional(r.title) && !seat) continue;
-    const name = String(r.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
-    if (!name || name.includes("@")) continue;
-    if (r.away || o.isMember(email) || o.invitedRecently(email) || o.invitedByMe(email) || o.noMail(email) || o.isTest(name, email)) continue;
-    const title = String(r.title ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
-    const from = r.src === "google" ? "In your Google contacts" : r.src === "linkedin" ? "One of your connections" : "In your contacts file";
-    const line = seat ? (r.seatAt ? `Held a seat at ${r.seatAt}` : "Holds a seat on Merlin") : from;
-    out.set(email, { id: o.idOf(email), name, initials: initialsOf(name), title, line });
-  }
-  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+    return {
+      src: r.src === "google" ? "contacts" : r.src,
+      name: r.name,
+      email,
+      title: r.title,
+      away: !!r.away,
+      member: email && o.isMember(email) ? `e:${email}` : null,
+      record: seat && email ? { key: `s:${email}`, why: r.seatAt ? `Held a seat at ${r.seatAt}` : "Holds a seat on Merlin" } : null,
+    };
+  });
+  const merged = mergePeople(people, { self: o.self, nowMs: Date.now() }).filter((m) => !!m.email);
+  return rankCandidates(merged, {
+    idOf: (key) => o.idOf(merged.find((m) => m.key === key)?.email ?? key),
+    invited: (m) => o.invitedRecently(m.email!) || o.invitedByMe(m.email!),
+    optedOut: (m) => o.noMail(m.email!),
+    isTest: (name, email) => o.isTest(name, email ?? ""),
+  }).people.map((c) => ({ ...c, who: null }));
 }
 
 /* ---------- the words ---------- */
@@ -717,6 +717,48 @@ export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek"
   layers: layerLine(c),
   line: `Your map: ${num(c.fractionals)} ${c.fractionals === 1 ? "fractional" : "fractionals"} you know on Merlin, ${num(c.paths)} ${c.paths === 1 ? "warm path" : "warm paths"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
 });
+
+/**
+ * Home's "Your map" card (owner, Dec 16, 2026: show the payoff and the next move, not stats). One headline that states a
+ * fact with the member's own numbers, at most one line of 12 words or fewer, then the strongest fractionals they know
+ * as faces with "Build your network", and the sources that would find more. Never a whole-dataset total. `known`: fractionals
+ * found in the member's own sources plus those they are connected with on Merlin; `onMerlin`: of those, members.
+ */
+export interface MapCardIn {
+  known: number;
+  onMerlin: number;
+  /** Targets (pipeline or followed) with a warm path. */
+  targets: number;
+  /** Fractionals offered for an invite. */
+  offered: number;
+  /** The member has any source at all (LinkedIn file, Google, a contacts file, Granola, Claude or ChatGPT). */
+  sources: boolean;
+}
+export const MAP_FACES = 5;
+export const MAP_INVITE = "Build your network";
+export function mapCardWords(c: MapCardIn): { tab: string; head: string; line: string | null; invite: string | null } {
+  const n = (x: number) => Math.max(0, Math.floor(x) || 0);
+  const known = n(c.known);
+  const onM = Math.min(n(c.onMerlin), known);
+  const t = n(c.targets);
+  const offered = n(c.offered);
+  // Owner, Dec 16, 2026: the button reads "Build your network", never a count. It opens the sheet with the top ones ticked.
+  const invite = offered ? MAP_INVITE : null;
+  const onLine = onM ? `${num(onM)} ${onM === 1 ? "is" : "are"} on Merlin.` : "None are on Merlin yet.";
+  if (!c.sources) return { tab: "Your map", head: "Merlin hasn't seen your network yet.", line: "Add LinkedIn or Google to find the fractionals you know.", invite: null };
+  if (!known) return { tab: "Your map", head: "No fractionals in your sources yet.", line: "Add another source below to find more.", invite: null };
+  const knowHead = `You know ${num(known)} ${known === 1 ? "fractional" : "fractionals"}.`;
+  if (t) return { tab: "Your map", head: `You know someone at ${num(t)} of your targets.`, line: `${knowHead} ${onLine}`, invite };
+  return { tab: "Your map", head: `${knowHead} ${onLine}`, line: offered ? "Invite them and their clients become your warm paths." : null, invite };
+}
+/** The "Find more" row: each source, connected or the button that connects it (2 to 4 words). */
+export type FindSource = "linkedin" | "google" | "granola" | "claude";
+export const FIND_WORDS: Record<FindSource, { name: string; add: string }> = {
+  linkedin: { name: "LinkedIn", add: "Add LinkedIn" },
+  google: { name: "Google", add: "Connect Google" },
+  granola: { name: "Granola", add: "Connect Granola" },
+  claude: { name: "Claude or ChatGPT", add: "Connect Claude or ChatGPT" },
+};
 
 /**
  * The weekly email's map line: the same counts as Home's tile and the map (buildMap, warm paths' one number), what is
