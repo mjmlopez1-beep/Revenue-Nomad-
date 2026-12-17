@@ -333,6 +333,40 @@ export function threadWords(state: ThreadState, at: string, nowMs: number): stri
   return state === "you" ? `You wrote ${ago}` : `Wrote to you ${ago}`;
 }
 
+/** The latest conversation with someone, where it stands for the viewer: who wrote last and whether it is read. */
+export function threadOfConv(
+  c: { id: string; a: string; b: string; messages: { by: string; at: string; removed?: unknown }[]; readAt: { a?: string; b?: string } },
+  meId: string,
+  nowMs: number,
+): { id: string; state: ThreadState; at: string; words: string } | undefined {
+  const msgs = c.messages.filter((m) => !m.removed);
+  const last = msgs[msgs.length - 1];
+  if (!last) return undefined;
+  const read = c.readAt[c.a === meId ? "a" : "b"] ?? "";
+  let state: ThreadState;
+  if (last.by === meId) state = "you";
+  else if (last.at > read) state = "unread";
+  else state = msgs.some((m) => m.by === meId && m.at < last.at) ? "replied" : "them";
+  return { id: c.id, state, at: last.at, words: threadWords(state, last.at, nowMs) };
+}
+
+/**
+ * A member on Merlin, as the viewer stands with them: one answer everywhere they show (Fractionals, Community, the
+ * Invite a fractional search, Home's invite search, the invite dialog's "On Merlin" list).
+ *   connected  linked both ways (lib/paths/links.ts linksOf): "Connected", and Message, never Connect.
+ *   talking    a conversation already (theirs or the viewer's, waiting on a reply or not): where it stands, and Message.
+ *   new        neither: Connect.
+ */
+export type Standing = "connected" | "talking" | "new";
+export function standingOf(r: { connected?: boolean | null; thread?: object | null }): Standing {
+  return r.connected ? "connected" : r.thread ? "talking" : "new";
+}
+/** The line under their name: "Connected", the thread ("You wrote 2 days ago"), else the caller's own words ("On Merlin"). */
+export function standingWords(r: { connected?: boolean | null; thread?: { words: string } | null }, none = "On Merlin"): string {
+  const st = standingOf(r);
+  return st === "connected" ? "Connected" : st === "talking" ? r.thread!.words : none;
+}
+
 /** "just now", "3 hours ago", "yesterday", "2 days ago", "Nov 3". */
 export function agoWords(at: string, nowMs: number): string {
   const t = Date.parse(at);
@@ -567,6 +601,10 @@ export interface PeerFind {
   invited?: boolean;
   /** Not on Merlin: Connect, as their card has it (lib/connectCore.ts). */
   connect?: { path: string; seat?: string; at?: string; n?: number; connected?: true };
+  /** On Merlin: connected with the viewer (lib/paths/links.ts), as the Fractionals directory says it (standingOf). */
+  connected?: true;
+  /** On Merlin: the latest conversation with them, and where it stands. */
+  thread?: { id: string; words: string };
 }
 
 export interface PeerFindResult {

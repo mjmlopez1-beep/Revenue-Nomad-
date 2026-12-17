@@ -12,6 +12,7 @@ import { nameForOthers } from "@/lib/memberName";
 import { NAME_HIDDEN } from "@/lib/tableFields";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { LEVELS, levelRank, shortCountry } from "@/lib/fractionalsCore";
+import { CONTACTS_VIEW } from "@/lib/growCore";
 
 /**
  * The address the app opened with, read once when the app's code loads (the table rewrites the
@@ -242,7 +243,9 @@ export type FxView = "all" | "same" | "know" | "passed";
 export const FX_VIEWS: { key: FxView; label: string }[] = [
   { key: "all", label: "All" },
   { key: "same", label: "Serve the same clients as you" },
-  { key: "know", label: "You know" },
+  // Anyone on the list found in the member's own contacts or messages, on Merlin or not (lib/growCore.ts CONTACTS_VIEW).
+  // Never "You know": Warm Paths counts the fractionals connected with them, a different group.
+  { key: "know", label: CONTACTS_VIEW },
   { key: "passed", label: "Referred you a company" },
 ];
 
@@ -495,7 +498,7 @@ export function askFx(text: string, industries: string[], fns: string[]): FxAsk 
     if (last) parts.push({ label, kind, key, re: last.source });
   };
   if (take(/\b(serves? my clients|my clients|same clients|clients like mine|like mine|my kind of client|my ideal client)\b/)) (view = "same"), say("Serve the same clients as you", "view", "same");
-  if (take(/\b(do i know|i know|you know|people i know|already know|know)\b/)) (view = "know"), say("You know", "view", "know");
+  if (take(/\b(do i know|i know|you know|people i know|already know|know)\b/)) (view = "know"), say(CONTACTS_VIEW, "view", "know");
   if (take(/\b(referred me|referred you|referred a company|referrals? (for|to) (me|you)|passed me|passed you|passed a lead|sent me a lead)\b/)) (view = "passed"), say("Referred you a company", "view", "passed");
   if (take(/\b(takes? leads|open to leads|taking leads|wants? leads|leads)\b/)) f.chips.push("open"), say("Open to leads", "chip", "open");
   if (take(/\b(not on merlin|invite|not a member)\b/)) f.chips.push("off"), say("Not on Merlin", "chip", "off");

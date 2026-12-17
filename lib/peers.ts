@@ -37,6 +37,7 @@ import { crystalCompanyIds } from "./radar";
 import { contactsOf } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
+import { linksOf } from "./paths/links";
 import { networkOn } from "./google/types";
 import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailP, mailShell, oneLine, sendEmail } from "./email";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
@@ -49,10 +50,10 @@ import type { Action, ActionResult, FractionalRecFull as FractionalRec } from ".
 import {
   CIRCLE_MAX, DECLINE_WHYS, DECLINE_WORDS, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
   FIND_MAX, FIND_MIN, INVITE_DAILY, INVITE_VIA,
-  agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadWords,
+  agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadOfConv,
   type InviteIntent, type InviteTo, type InviteVia, type JoinInvite, type JoinRec, type PeerFind, type PeerFindResult, type PeerInvite,
   type Circle, type CircleOffer, type CircleRec, type ClientShape, type KnownFrom, type LeadPass, type LeadRec, type PassFrom, type PeerPick, type PeerPicks, type PeerRec,
-  type PeersHome, type PeersState, type PeersView, type TeamRec, type TeamUp, type ThreadState,
+  type PeersHome, type PeersState, type PeersView, type TeamRec, type TeamUp,
 } from "./peersCore";
 
 const DAY = 86_400_000;
@@ -190,17 +191,7 @@ const initialsOf = initials;
 /** Where the viewer's latest conversation with a member stands. */
 function threadOf(x: Ctx, otherId: string): PeerRec["thread"] | undefined {
   const c = x.convWith.get(otherId);
-  if (!c) return undefined;
-  const msgs = c.messages.filter((m) => !m.removed);
-  const last = msgs[msgs.length - 1];
-  if (!last) return undefined;
-  const side = c.a === x.me.id ? "a" : "b";
-  const read = c.readAt[side] ?? "";
-  let state: ThreadState;
-  if (last.by === x.me.id) state = "you";
-  else if (last.at > read) state = "unread";
-  else state = msgs.some((m) => m.by === x.me.id && m.at < last.at) ? "replied" : "them";
-  return { id: c.id, state, at: last.at, words: threadWords(state, last.at, x.nowMs) };
+  return c ? threadOfConv(c, x.me.id, x.nowMs) : undefined;
 }
 
 /** An open role's function, title and posted rate as the viewer sees them. */
@@ -872,6 +863,7 @@ function joinFindOf(seed: Seed, s: State, me: Member, qRaw: string, nowMs: numbe
   const q = String(qRaw ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
   if (q.length < FIND_MIN) return { q, results: [], more: false };
   const hits: (PeerFind & { score: number })[] = [];
+  const links = linksOf(seed, s, me);
   for (const m of x.idx.all) {
     if (m.id === me.id || !x.peerOk(m.id) || x.mutedBy(m.id, me.id)) continue;
     const name = x.nameOf(m.id);
@@ -879,7 +871,10 @@ function joinFindOf(seed: Seed, s: State, me: Member, qRaw: string, nowMs: numbe
     const title = x.titleOf(m.id);
     const match = nameScore(name, q);
     if (!match) continue;
-    hits.push({ id: T.pubId(m.id), name, first: firstOf(name), initials: initialsOf(name), title, fn, why: "On Merlin already", best: false, onMerlin: true, score: match * 10 + 1 });
+    // Where the viewer stands with them, by the directory's own rules (lib/paths/links.ts, threadOf): Connected, a
+    // conversation, or neither. The search never offers Connect to someone already connected.
+    const t = threadOf(x, m.id);
+    hits.push({ id: T.pubId(m.id), name, first: firstOf(name), initials: initialsOf(name), title, fn, why: "On Merlin already", best: false, onMerlin: true, ...(links.has(m.id) ? { connected: true as const } : {}), ...(t ? { thread: { id: t.id, words: t.words } } : {}), score: match * 10 + 1 });
   }
   const mine = (x.p.invites ?? []).filter((i) => i.by === me.id);
   const marked = new Set(s.profiles[me.id]?.journey?.invited ?? []);

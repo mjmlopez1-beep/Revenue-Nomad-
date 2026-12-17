@@ -5,7 +5,7 @@
  * (owner audit 2026-12-03: Find fractionals and Referrals, every feature of the four tabs before kept).
  * Relationships should feel human: the page leads with people and the work they pass each other.
  *
- *   Find fractionals   the views (All, Serve the same clients as you, You know, Referred you a
+ *   Find fractionals   the views (All, Serve the same clients as you, In your contacts, Referred you a
  *                      company) and chips with counts; Ask Merlin sets them from plain words (askFx);
  *                      Cards (expertise, how they complement you, availability, shared clients, how
  *                      you know them) or the compact Directory. A card opens today's card panel
@@ -23,7 +23,7 @@
  * The credit rules sit behind one "How credits work" link, never spread over the screen.
  *
  * Free on every plan; nothing here spends a credit but a locked company's own open, which asks first.
- * Other members' networks stay private: "You know" is built from the member's own sources only.
+ * Other members' networks stay private: "In your contacts" is built from the member's own sources only.
  */
 import { NotForMe } from "../../../NotForMe";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -390,7 +390,7 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
               : searching || fxAny(fNow)
                 ? "Nobody matches these filters."
                 : viewNow === "know"
-                  ? "Nobody you know is here yet."
+                  ? "Nobody in your contacts is here yet."
                   : viewNow === "passed"
                     ? "No fractional has referred you a company yet."
                     : viewNow === "same" && !hasIcp
