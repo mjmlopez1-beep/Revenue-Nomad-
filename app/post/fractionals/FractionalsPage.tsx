@@ -7,7 +7,7 @@
  *
  *   Referrals       a strip on top: referrals for you (Take it, Not for me; team-up asks) and the
  *                   referrals you sent, with what came of them
- *   Views           All, Serve the same clients as you, You know (the member's own sources, and the
+ *   Views           All, Serve the same clients as you, In your contacts (the member's own sources, and the
  *                   sources themselves: "Your network" lives here), Referred you a company
  *   The list        a table (Name, Function, Seats held, Companies in common, Industries, Evidence
  *                   shown, Open to leads, and How you know them as an eighth column) or cards, with
@@ -34,7 +34,8 @@ import { SOON_TAG, evidenceSoonNow } from "@/lib/soon";
 import { Count, countText } from "../loadState";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FractionalRec, Me } from "@/lib/tableTypes";
-import { KNOWN_WORDS, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
+import { KNOWN_WORDS, standingWords, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
+import { contactsViewLine } from "@/lib/growCore";
 import { countryShort, icpSourceWords } from "../model";
 import { IconCheck, IconChevron, IconSearch, IconUsers, IconX, fmtMonth, timeAgo, useToast } from "../../ui/shared";
 import { useApp } from "../shell/pages";
@@ -273,7 +274,7 @@ export function FractionalsPage() {
       {stage === 1 ? (
         <>
           <span className="wb-strip-t">
-            <strong>{me.fractionals ? `Your card is live. Members see ${cardName(me).name}.` : "Your choice is saved. You are out of the directory."}</strong> Next, connect your network. The You know view then fills with the fractionals you have already met.
+            <strong>{me.fractionals ? `Your card is live. Members see ${cardName(me).name}.` : "Your choice is saved. You are out of the directory."}</strong> Next, connect your network. The In your contacts view then fills with the fractionals you have already met.
           </span>
           <button type="button" className="btn btn-pine" onClick={() => (setBottom("dir"), setView("know"))}>
             Connect your network
@@ -520,7 +521,7 @@ export function FractionalsPage() {
   const subOf = (r: FractionalRec) =>
     // Not on Merlin: the row's own button is Connect (RowAction), and where nobody can connect with them the line is their
     // title, a neutral fact. Never a "Not on Merlin" label.
-    !r.onMerlin ? (r.invite?.connected ? "Connected" : leadTitle(r)) : r.memberId && muted.has(r.memberId) ? "Muted" : r.connected ? "Connected" : peerBy.get(keyOf(r))?.thread?.words ?? (r.name && /\.$/.test(r.name) ? "First name only for now" : "On Merlin");
+    !r.onMerlin ? (r.invite?.connected ? "Connected" : leadTitle(r)) : r.memberId && muted.has(r.memberId) ? "Muted" : standingWords({ connected: r.connected, thread: peerBy.get(keyOf(r))?.thread }, r.name && /\.$/.test(r.name) ? "First name only for now" : "On Merlin");
   const table = (
     <div className="wb-scroll fy-scroll">
       <table className="wb-table fy-table">
@@ -780,13 +781,13 @@ function headlineOf(view: FxView, records: FractionalRec[], rows: FractionalRec[
     const same = others.filter((r) => r.fits);
     return `${same.length.toLocaleString("en-US")} ${same.length === 1 ? "fractional serves" : "fractionals serve"} companies like yours. ${on(same).toLocaleString("en-US")} are on Merlin.`;
   }
-  if (view === "know") return `${plural(counts.know, "fractional", "fractionals")} you already know. Only you see this view.`;
+  if (view === "know") return contactsViewLine(counts.know);
   return `${plural(counts.passed, "fractional has", "fractionals have")} referred you a company.`;
 }
 
 function emptyWords(view: FxView, filtered: boolean, anySource: boolean): string {
   if (filtered) return "Nobody matches these filters.";
-  if (view === "know") return anySource ? "Nobody you know is a fractional on Merlin yet. Invite them from All." : "Connect your network above, and the fractionals you have already met show here.";
+  if (view === "know") return anySource ? "Nobody in your contacts is on this list yet. Invite them from All." : "Connect your network above, and the fractionals you have already met show here.";
   if (view === "passed") return "Nobody has referred you a company yet. While you are open to leads, a company a fractional refers to you opens free for you.";
   if (view === "same") return "Say who your clients are, and Merlin finds the fractionals who serve the same kind.";
   return "Nobody on file yet.";

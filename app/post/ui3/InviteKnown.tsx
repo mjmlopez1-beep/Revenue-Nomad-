@@ -13,8 +13,9 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { KnownInvite } from "@/lib/grow";
-import { INVITE_CONSENT, inviteButton, roomWords, sentWords, type FindSource } from "@/lib/growCore";
+import { INVITE_CONSENT, inviteButton, notOnMerlinWords, roomWords, sentWords, type FindSource } from "@/lib/growCore";
 import { matchesQuery } from "@/lib/growCandidates";
+import { standingWords } from "@/lib/peersCore";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadGrowNote, loadKnownInvite, offerSeen, sendInvite, sendInvites } from "../growStore";
 import { takeOpenedGrow, useApp } from "../shell/pages";
@@ -178,7 +179,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
         ) : (
           <>
             <p className="gw-big" data-known-count>
-              {data.total === 1 ? "1 fractional you know isn't on Merlin yet." : `${data.total.toLocaleString("en-US")} fractionals you know aren't on Merlin yet.`}
+              {notOnMerlinWords(data.total)}
             </p>
             {!c.me.openAll && !c.me.proOpens && (
               <p className="gw-note" data-warm-opens>
@@ -228,15 +229,17 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
             {q && !people.length && <AddByEmail typed={q} onSent={(m) => setSaid(m)} />}
             {members.length > 0 && (
               <>
-                <h3 className="gw-sub">On Merlin</h3>
-                <ul className="gw-people" aria-label="Fractionals you know on Merlin">
+                <h3 className="gw-sub">In your contacts, on Merlin</h3>
+                <ul className="gw-people" aria-label="Fractionals in your contacts on Merlin">
                   {members.map((m) => (
-                    <li key={m.id}>
+                    <li key={m.id} data-standing={m.linked ? "connected" : "new"}>
                       <div className="gw-person">
                         <Av name={m.name} s={40} />
                         <span className="gw-person-t">
                           <b>{m.name}</b>
                           {m.title && <span>{m.title}</span>}
+                          {/* As the Fractionals directory says it (lib/peersCore.ts standingWords): never Connect to someone already connected. */}
+                          <small>{standingWords({ connected: m.linked }, "Not connected yet")}</small>
                         </span>
                         <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => (onClose(), c.openPage(m.linked ? "warm" : "fractionals"))}>
                           {m.linked ? "See your map" : "Connect"}

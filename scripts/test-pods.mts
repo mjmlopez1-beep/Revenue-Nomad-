@@ -869,6 +869,19 @@ async function main() {
   });
   check("ends lined up on one axis are moved apart, so no map line is ever straight", bent);
   check("line thickness for 1, 2, and 3 or more of you", C.strokeFor(1) < C.strokeFor(2) && C.strokeFor(2) < C.strokeFor(3) && C.strokeFor(3) === C.strokeFor(7));
+  // QA retest, Dec 17, 2026: alone in a pod the map read "One of you reach 80 companies".
+  check(
+    "the map's headline: alone it reads You reach, never One of you; together it counts who",
+    C.reachHead(1, 80, 80) === "You reach 80 companies" &&
+      C.reachHead(1, 1, 1) === "You reach 1 company" &&
+      C.reachHead(0, 0, 0) === "You reach 0 companies" &&
+      C.reachHead(3, 40, 90) === "Three of you reach 2 times more companies" &&
+      C.reachHead(2, 50, 80) === "Two of you reach 80 companies" &&
+      C.reachHead(2, 0, 12) === "Two of you reach 12 companies" &&
+      !/One of you/.test(C.reachHead(1, 5, 5)),
+    [C.reachHead(1, 80, 80), C.reachHead(3, 40, 90), C.reachHead(2, 50, 80)],
+  );
+  check("the map's headline comes from reachHead alone, no other 'of you reach' in Pods", /reachHead\(n, pod\.map\.alone\.companies, pod\.map\.together\.companies\)/.test(readFileSync("app/post/pods/PodsPage.tsx", "utf8")) && !/of you reach/.test(readFileSync("app/post/pods/PodsPage.tsx", "utf8")));
   check("sizes read in words: 51 to 200, 1,001 or more", C.sizeWords("51–200") === "51 to 200" && C.sizeWords("1,001+") === "1,001 or more");
   const srcFiles = ["lib/pods/core.ts", "lib/pods/index.ts", ...readdirSync("app/post/pods").filter((f) => /\.tsx?$/.test(f)).map((f) => `app/post/pods/${f}`)];
   const strings = srcFiles.flatMap((f) => [...readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").matchAll(/"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`|>([^<>{}]+)</g)].map((m) => m[0]));

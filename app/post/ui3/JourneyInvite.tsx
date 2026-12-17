@@ -20,7 +20,7 @@
  */
 import { useEffect, useId, useState } from "react";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
-import { FIND_MIN, inviteText, type JoinInvite, type PeerFind, type PeerFindResult } from "@/lib/peersCore";
+import { FIND_MIN, inviteText, standingOf, standingWords, type JoinInvite, type PeerFind, type PeerFindResult } from "@/lib/peersCore";
 import { gmailLink } from "@/lib/moveNote";
 import { useToast } from "../../ui/shared";
 import { noEmailWords } from "../NoEmail";
@@ -209,7 +209,10 @@ export function JourneyInvite() {
                       <span>{p.title || p.why}</span>
                     </span>
                     {p.onMerlin ? (
-                      <span className="jri-chip">On Merlin already</span>
+                      // Where the member stands with them, as the Fractionals directory says it: "Connected", the conversation, or "On Merlin already".
+                      <span className="jri-chip" data-standing={standingOf(p)}>
+                        {standingWords(p, "On Merlin already")}
+                      </span>
                     ) : (
                       <button type="button" className="m-btn m-btn-secondary m-btn-sm jri-go" onClick={() => setPick(p)}>
                         {p.invited || marked.has(p.id) ? `Invite ${p.first} again` : `Invite ${p.first}`}

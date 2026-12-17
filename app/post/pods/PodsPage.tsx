@@ -13,11 +13,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone } from "../shell/pages";
 import { HowThis } from "../HowThis";
-import { ONLY_POD, POD_MAX_SAY, count, plural, shareCopy, type PodLevel } from "@/lib/pods/core";
+import { ONLY_POD, POD_MAX_SAY, count, plural, reachHead, shareCopy, type PodLevel } from "@/lib/pods/core";
 import { act, getJoin, getList, getPod, type PodPageView, type PodsListView, type TargetView } from "./api";
 import { Closest, Legend, NetworkMap, Ring } from "./PodViz";
 import { Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
-import { Back, Failed, Logo, PodAdds, NUM_WORD, Pill, Stat, Tag, useFlash, type Go, type Run, type Screen } from "./parts";
+import { Back, Failed, Logo, PodAdds, Pill, Stat, Tag, useFlash, type Go, type Run, type Screen } from "./parts";
 import { FAILED_LOAD, MEMORY_KEY, keepFresh, landing, podOf, readMemory, remember, screenFromQuery, searchFor, toTop } from "./live";
 import { podNav } from "./podNav";
 import { PodBar } from "./PodNav";
@@ -850,8 +850,7 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const withPath = pod.targets.slice(0, pod.listed.shown).filter((t) => t.together > 0);
   const shown = withPath.slice(0, 12);
   const n = pod.members.length;
-  const who = NUM_WORD[n] ?? String(n);
-  const head = pod.map.alone.companies > 0 && pod.map.together.companies >= 2 * pod.map.alone.companies ? `${who} of you reach ${Math.floor(pod.map.together.companies / pod.map.alone.companies)} times more companies` : `${who} of you reach ${count(pod.map.together.companies, "company", "companies")}`;
+  const head = reachHead(n, pod.map.alone.companies, pod.map.together.companies);
   const together = pod.map.together2;
   const best = withPath.slice(0, 5);
   const reach = new Map(pod.map.byMate.map((m) => [m.mate, m.companies] as const));

@@ -23,7 +23,10 @@
 .ui3 .gw-person:focus-within { outline: 2px solid var(--m-focus); outline-offset: 2px; }
 .ui3 .gw-person-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ui3 .gw-person-t b { font-size: var(--m-fs-16); color: var(--m-ink); }
-.ui3 .gw-person-t span, .ui3 .gw-person-t small { font-size: var(--m-fs-14); color: var(--m-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui3 .gw-person-t b { overflow-wrap: anywhere; }
+/* A long title wraps to two lines, never cut to one (QA retest, Dec 17, 2026), and never wider than the row on a phone. */
+.ui3 .gw-person-t span, .ui3 .gw-person-t small { font-size: var(--m-fs-14); color: var(--m-muted); overflow: hidden; overflow-wrap: anywhere; }
+.ui3 .gw-person-t span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .ui3 .gw-foot { position: sticky; bottom: -24px; margin: 0 -24px -24px; padding: 14px 24px 24px; background: var(--m-panel); border-top: 1px solid var(--m-line); display: flex; flex-direction: column; gap: 10px; }
 .ui3 .gw-room { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--m-gold-wash); color: var(--m-gold-ink); font-weight: 600; }
 .ui3 .gw-consent { margin: 0; font-size: var(--m-fs-14); color: var(--m-ink-2); }

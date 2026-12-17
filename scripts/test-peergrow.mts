@@ -443,7 +443,7 @@ async function main() {
     const m3 = C.buildMap([], [], new Set(["c3"]), 0, n0);
     check("a fractional who leaves: the counts go down", m2.counts.fractionals === 1 && m2.counts.twoWays === 0 && m3.counts.paths === 0 && m3.counts.fractionals === 0, [m2.counts, m3.counts]);
     check("described: industry and size", C.lockedAbout("SaaS", "51–200") === "SaaS, 51–200 people" && C.lockedAbout(null, null) === "A company on Merlin");
-    check("the tile's line", C.tileWords({ fractionals: 9, paths: 40, newWeek: 6 }).line === "Your map: 9 fractionals you know on Merlin, 40 warm paths, +6 this week");
+    check("the tile's line", C.tileWords({ fractionals: 9, paths: 40, newWeek: 6 }).line === "Your map: 9 fractionals connected with you, 40 warm paths, +6 this week");
     // Owner decision 2026-12-11: the strongest warm paths rank by the strength of the path first (Connected on Merlin, then
     // You know them, then Their line of sight), then, within a layer, by fit to the ideal client, then the old tie-breaks.
     const rk = (id: string, layer: 1 | 2 | 3, fit: number, sizeMiss = false) => ({ id, name: id, about: "", target: false, layer, via: layer === 2 ? ["f1"] : [], sight: layer === 3 ? ["f1"] : [], know: layer === 1 ? 1 : 0, since: null, fit, sizeMiss });
@@ -545,13 +545,26 @@ async function main() {
 
     // 7b. The weekly email's map line: the same counts as the tile, only when something is new, real numbers only.
     const D = await import("../lib/digest.ts");
-    check("the map line's words", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 })?.line === "Your map this week: 9 fractionals you know on Merlin, 40 warm paths. New this week: +2 fractionals, +6 warm paths.", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 }));
-    check("one of each: singular words", C.mapWeekWords({ fractionals: 1, paths: 1, newWeek: 1, newFr: 0 })?.line === "Your map this week: 1 fractional you know on Merlin, 1 warm path. New this week: +1 warm path.");
+    check("the map line's words", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 })?.line === "Your map this week: 9 fractionals connected with you, 40 warm paths. New this week: +2 fractionals, +6 warm paths.", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 6, newFr: 2 }));
+    check("one of each: singular words", C.mapWeekWords({ fractionals: 1, paths: 1, newWeek: 1, newFr: 0 })?.line === "Your map this week: 1 fractional connected with you, 1 warm path. New this week: +1 warm path.");
+    // QA retest, Dec 17, 2026: three different groups, each named for who it counts, never two "you know" counts.
+    {
+      const FM = await import("../app/post/fractionalsModel.ts");
+      const groups = [C.connectedWords(2), C.CONTACTS_VIEW, C.notOnMerlinWords(1144)];
+      check(
+        "who each count counts: connected with you (Warm Paths), in your contacts (the directory), in your contacts and not on Merlin yet (the invite dialog)",
+        C.connectedWords(1) === "fractional connected with you" && C.connectedWords(2) === "fractionals connected with you" && C.CONTACTS_VIEW === "In your contacts" && C.contactsViewLine(19) === "19 fractionals here are in your contacts. Only you see this view." && C.contactsViewLine(1) === "1 fractional here is in your contacts. Only you see this view." && C.notOnMerlinWords(1144) === "1,144 fractionals in your contacts aren't on Merlin yet." && C.notOnMerlinWords(1) === "1 fractional in your contacts isn't on Merlin yet.",
+        groups,
+      );
+      check("no two of the labels are the same words, and none is a bare You know", new Set(groups.map((g) => g.replace(/[\d,]+/g, "").trim())).size === 3 && !groups.some((g) => /^you know\b/i.test(g)));
+      check("the directory's view reads In your contacts, never You know", FM.FX_VIEWS.find((v) => v.key === "know")?.label === "In your contacts" && !FM.FX_VIEWS.some((v) => v.label === "You know"));
+      check("Warm Paths' strip names the connected count, and the invite dialog the not-on-Merlin count", /connectedWords\(fractionals\)/.test(read("app/post/ui3/Network.tsx")) && !/you know on Merlin/.test(read("app/post/ui3/Network.tsx")) && /notOnMerlinWords\(data\.total\)/.test(read("app/post/ui3/InviteKnown.tsx")) && /contactsViewLine\(counts\.know\)/.test(read("app/post/fractionals/FractionalsPage.tsx")));
+    }
     check("nothing new this week: no map line", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 0, newFr: 0 }) === null && C.mapWeekWords(null) === null);
     check("never an invented number: new can't exceed the total, and anything that isn't a count is nothing", C.mapWeekWords({ fractionals: 2, paths: 3, newWeek: 99, newFr: 99 })?.line.includes("+2 fractionals, +3 warm paths") === true && C.mapWeekWords({ fractionals: NaN, paths: -4, newWeek: "7" as never, newFr: Infinity }) === null);
     const base = { name: "Ivy Inviter", email: "ivy@example.com", function: "Sales", newRoles: 3, newRolesMine: 2, newRolesMineHidden: 0, byFunction: [{ function: "Sales", n: 2 }, { function: "Marketing", n: 1 }], closedRoles: 0, seatFactsMissing: 0, credits: 12, appUrl: "https://post.example.com/", unsubscribeUrl: "https://post.example.com/api/table/unsubscribe?m=x&s=y", rolesUrl: "https://post.example.com/?v=hiring" };
     const withMap = D.renderDigest({ ...base, map: { fractionals: 9, paths: 40, newWeek: 6, newFr: 2, url: "https://post.example.com/?p=network&k=x" } } as never);
-    check("the weekly email carries the one map line and See your map, in the text and the HTML", withMap.text.includes("Your map this week: 9 fractionals you know on Merlin, 40 warm paths. New this week: +2 fractionals, +6 warm paths.") && withMap.text.includes("See your map: https://post.example.com/?p=network&k=x") && withMap.html.includes("Your map this week: 9 fractionals") && /data-map-line[^>]*>See your map</.test(withMap.html));
+    check("the weekly email carries the one map line and See your map, in the text and the HTML", withMap.text.includes("Your map this week: 9 fractionals connected with you, 40 warm paths. New this week: +2 fractionals, +6 warm paths.") && withMap.text.includes("See your map: https://post.example.com/?p=network&k=x") && withMap.html.includes("Your map this week: 9 fractionals") && /data-map-line[^>]*>See your map</.test(withMap.html));
     const flat = D.renderDigest({ ...base, map: { fractionals: 9, paths: 40, newWeek: 0, newFr: 0, url: "https://post.example.com/?p=network" } } as never);
     const none = D.renderDigest(base as never);
     check("nothing new on the map, or no map: no map line at all", !/Your map/.test(flat.text + flat.html) && !/Your map/.test(none.text + none.html));

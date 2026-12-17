@@ -5,9 +5,11 @@
  * for who I want to invite, or add an email for someone who is not (or is)?").
  *
  * One field, "Name or email":
- *  - a name suggests as you type every fractional Merlin knows (lib/peers.ts joinFind): someone on Merlin reads "Already
- *    on Merlin" with Connect, never an invite; someone not on Merlin is added to the list.
- *  - an email works too: an address that belongs to a member says who it is, with Connect (lib/grow.ts growNote member).
+ *  - a name suggests as you type every fractional Merlin knows (lib/peers.ts joinFind): someone on Merlin is never an
+ *    invite. Their line says where the member stands with them, as the Fractionals directory says it (lib/peersCore.ts
+ *    standingOf): "Connected" with Message, their conversation with Message, else "Already on Merlin" with Connect.
+ *    Someone not on Merlin is added to the list.
+ *  - an email works too: an address that belongs to a member says who it is, the same way (lib/grow.ts growNote member).
  *  - an added person Merlin holds an address for is invited without that address ever reaching the page; with none,
  *    the row asks for "Their email". The member can always type a different one.
  * Several people go on the list, the invite shows as they will read it, and nothing goes until the member taps Send.
@@ -18,7 +20,7 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
-import { FIND_MIN, type PeerFind } from "@/lib/peersCore";
+import { FIND_MIN, standingOf, standingWords, type PeerFind } from "@/lib/peersCore";
 import type { GrowNote } from "@/lib/grow";
 import { ONE_DAILY } from "@/lib/growCore";
 import { useApp } from "../../../shell/pages";
@@ -43,6 +45,8 @@ export const inviteApi = {
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 /** The most people on one send: the day's own limit for invites Merlin sends (lib/growCore.ts ONE_DAILY). */
 export const INVITE_LIST_MAX = Math.min(10, ONE_DAILY);
+/** Someone on Merlin who is not connected with the member and has no conversation yet. */
+const ALREADY = "Already on Merlin";
 
 type Invitee = {
   key: string;
@@ -189,14 +193,14 @@ export function InviteSheetBody() {
               Checking…
             </p>
           ) : mailNote.member ? (
-            <ul className="jri-found" aria-label="Already on Merlin">
-              <li className="jri-row" data-on-merlin="1">
+            <ul className="jri-found" aria-label="On Merlin">
+              <li className="jri-row" data-on-merlin="1" data-standing={standingOf(mailNote.member)}>
                 <Av name={mailNote.member.name} s={40} />
                 <span className="jri-row-t">
                   <b>{mailNote.member.name}</b>
-                  <span>Already on Merlin</span>
+                  <span>{standingWords(mailNote.member, ALREADY)}</span>
                 </span>
-                <ConnectButton member={{ id: mailNote.member.id, first: mailNote.member.first }} label="Connect" className="m-btn m-btn-secondary m-btn-sm jri-go" />
+                <MemberAct m={mailNote.member} />
               </li>
             </ul>
           ) : (
@@ -232,14 +236,14 @@ export function InviteSheetBody() {
             {found.map((p) => {
               const on = list.some((x) => x.who === p.id);
               return (
-                <li key={p.id} className="jri-row" data-on-merlin={p.onMerlin ? "1" : "0"}>
+                <li key={p.id} className="jri-row" data-on-merlin={p.onMerlin ? "1" : "0"} {...(p.onMerlin ? { "data-standing": standingOf(p) } : {})}>
                   <Av name={p.name} s={40} />
                   <span className="jri-row-t">
                     <b>{p.name}</b>
-                    <span>{p.onMerlin ? "Already on Merlin" : [p.title, p.invited ? "Invited before" : ""].filter(Boolean).join(" · ") || p.why}</span>
+                    <span>{p.onMerlin ? standingWords(p, ALREADY) : [p.title, p.invited ? "Invited before" : ""].filter(Boolean).join(" · ") || p.why}</span>
                   </span>
                   {p.onMerlin ? (
-                    <ConnectButton member={{ id: p.id, first: p.first }} label="Connect" className="m-btn m-btn-secondary m-btn-sm jri-go" />
+                    <MemberAct m={p} />
                   ) : (
                     <button type="button" className="m-btn m-btn-secondary m-btn-sm jri-go" data-invite-add disabled={on || full} onClick={() => addWho(p)}>
                       {on ? "Added" : "Add"}
@@ -334,6 +338,22 @@ export function InviteSheetBody() {
         </div>
       </section>
     </div>
+  );
+}
+
+/**
+ * Someone on Merlin, on a row: never an invite. As the Fractionals directory has it (lib/peersCore.ts standingOf):
+ * connected or already talking, Message (their conversation when there is one); neither, Connect.
+ */
+function MemberAct({ m }: { m: { id: string; first: string; connected?: boolean; thread?: { id: string } | null } }) {
+  const st = standingOf(m);
+  return (
+    <ConnectButton
+      member={{ id: m.id, first: m.first }}
+      conversationId={m.thread?.id ?? null}
+      label={st === "new" ? "Connect" : "Message"}
+      className="m-btn m-btn-secondary m-btn-sm jri-go"
+    />
   );
 }
 

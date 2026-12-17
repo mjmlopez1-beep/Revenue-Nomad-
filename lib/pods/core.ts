@@ -487,6 +487,16 @@ export function podBadge(name: string): string {
 }
 /** A count and its word: "1 company", "16 companies", "1,204 people". */
 export const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${plural(n, one, many)}`;
+const REACH_WHO = ["", "", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
+/**
+ * The Network map's headline. Alone in the pod: "You reach 80 companies" (never "One of you reach"). Two or more:
+ * "Three of you reach 3 times more companies" when together is at least double, else "Three of you reach 80 companies".
+ */
+export function reachHead(members: number, alone: number, together: number): string {
+  if (members <= 1) return `You reach ${count(together, "company", "companies")}`;
+  const who = `${REACH_WHO[members] ?? members.toLocaleString("en-US")} of you`;
+  return alone > 0 && together >= 2 * alone ? `${who} reach ${Math.floor(together / alone)} times more companies` : `${who} reach ${count(together, "company", "companies")}`;
+}
 /** Line thickness for 1, 2, or 3 or more of you. */
 export const strokeFor = (n: number) => (n >= 3 ? 6 : n === 2 ? 4 : 2);
 

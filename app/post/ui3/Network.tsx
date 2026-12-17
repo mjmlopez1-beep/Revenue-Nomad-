@@ -45,6 +45,7 @@ import type { CoInfo } from "../model";
 import { useUi3Head } from "./head";
 import { knownCount, setWarmFocus, useTargets, useWarmShared, type TRow } from "./data";
 import { knownLine, type PeopleCount } from "@/lib/countRules";
+import { connectedWords } from "@/lib/growCore";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, RowMenu, Wait } from "./parts";
 import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, relOfWarmth, tintOf, type RelBand } from "./model";
@@ -826,7 +827,7 @@ export function NetStrip({
         // Nothing yet: the three zeros on one line, never three lines of nothing (short cards).
         <p className="ws-l1">
           <span>
-            <b data-n="paths">0</b> warm paths, <b data-n="people">0</b> people you know, <b data-n="fractionals">0</b> fractionals on Merlin
+            <b data-n="paths">0</b> warm paths, <b data-n="people">0</b> people you know, <b data-n="fractionals">0</b> {connectedWords(0)}
           </span>
         </p>
       ) : (
@@ -844,7 +845,7 @@ export function NetStrip({
           </span>
         )}
         <span>
-          <b data-n="fractionals" title={full(fractionals)}>{num(fractionals)}</b> {fractionals === 1 ? "fractional you know on Merlin" : "fractionals you know on Merlin"}
+          <b data-n="fractionals" title={full(fractionals)}>{num(fractionals)}</b> {connectedWords(fractionals)}
         </span>
         {week > 0 && (
           <span className="gp-up">

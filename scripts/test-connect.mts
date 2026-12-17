@@ -374,6 +374,62 @@ async function main() {
     check("the invite bonus and its notice run as always (the invite loop)", (s.inviteJoins ?? []).some((j) => j.by === "mem_robin" && j.invitee === joined.id));
   }
 
+  /* ---------- 6b. one standing everywhere (QA retest, Dec 17, 2026) ---------- */
+  console.log("\n6b. Connected reads the same in the invite search as in the directory");
+  {
+    const PC = await import("../lib/peersCore.ts");
+    // Both in the directory (their own yes), as members who show to each other.
+    await T.mutate((s) => {
+      for (const id of ["mem_robin", "mem_mo"]) s.profiles[id] = { ...(s.profiles[id] ?? {}), fractionals: true };
+    });
+    // Robin and Mo are both members, not linked yet: the invite search says On Merlin with Connect.
+    const findMo = async () => {
+      const r = await P.joinFind("tok-mem_robin", "Mo");
+      return r && !("error" in r) ? r.results.find((x) => x.onMerlin && x.name.startsWith("Mo")) : undefined;
+    };
+    const mo0 = await findMo();
+    const note0 = await G.growNote("tok-mem_robin", { email: "mem_mo@example.com" });
+    check("not connected: the search and the email match read On Merlin, Connect (standing new)", !!mo0 && PC.standingOf(mo0) === "new" && !mo0.connected && !!note0?.member && PC.standingOf(note0.member) === "new", { mo0, member: note0?.member });
+    // The directory's Connected is linksOf (lib/fractionals.ts rec.connected): not linked yet.
+    const [sd0, st0] = await Promise.all([t.loadSeed(), t.loadState()]);
+    check("the directory's source agrees: not linked", !L.linksOf(sd0, st0, { id: "mem_robin" }).has("mem_mo"));
+    // A conversation from Robin, no reply yet: where it stands, never Connect again.
+    await T.mutate((s) => {
+      const at = new Date(Date.now() - 2 * DAY).toISOString();
+      (s.conversations ??= []).push({ id: "cv_rm", a: "mem_robin", b: "mem_mo", about: { companyId: "", engagementId: "" }, kind: "partners", messages: [{ id: "mg_rm", by: "mem_robin", text: "Hi Mo", at }], readAt: { a: at }, createdAt: at } as never);
+    });
+    const mo1 = await findMo();
+    const note1 = await G.growNote("tok-mem_robin", { email: "mem_mo@example.com" });
+    check("a conversation: the search and the email match say where it stands (You wrote ...), with its id", !!mo1 && PC.standingOf(mo1) === "talking" && mo1.thread?.id === "cv_rm" && /^You wrote /.test(PC.standingWords(mo1)) && note1?.member?.thread?.id === "cv_rm", { mo1, member: note1?.member });
+    // Linked both ways (each in the other's contacts): Connected, in the directory and in the search alike.
+    await T.mutate((s) => {
+      ((s.grow ??= { invites: [] } as never) as { pairs?: { a: string; b: string; at: string }[] }).pairs ??= [];
+      (s.grow as unknown as { pairs: { a: string; b: string; at: string }[] }).pairs.push({ a: "mem_robin", b: "mem_mo", at: new Date().toISOString() });
+    });
+    const [sd, st] = await Promise.all([t.loadSeed(), t.loadState()]);
+    const linked = L.linksOf(sd, st, { id: "mem_robin" }).has("mem_mo");
+    const mo2 = await findMo();
+    const note2 = await G.growNote("tok-mem_robin", { email: "mem_mo@example.com" });
+    check(
+      "connected: the directory says Connected, and so do the invite search and the email match (never Already on Merlin)",
+      linked && mo2?.connected === true && PC.standingWords(mo2) === "Connected" && PC.standingWords(mo2, "Already on Merlin") === "Connected" && note2?.member?.connected === true,
+      { linked, mo2, member: note2?.member },
+    );
+    check("both ways: Mo sees Robin Connected too", await (async () => {
+      const r = await P.joinFind("tok-mem_mo", "Robin");
+      const hit = r && !("error" in r) ? r.results.find((x) => x.onMerlin) : undefined;
+      return hit?.connected === true;
+    })());
+    const sheet = read("app/post/ui3/work/community/InviteSheet.tsx");
+    check(
+      "the Invite a fractional sheet: every member row goes through the shared standing (MemberAct), never a bare Connect",
+      (sheet.match(/<MemberAct m=\{/g) ?? []).length === 2 && !/label="Connect"/.test(sheet) && /label=\{st === "new" \? "Connect" : "Message"\}/.test(sheet) && /standingWords\(mailNote\.member, ALREADY\)/.test(sheet) && /standingWords\(p, ALREADY\)/.test(sheet),
+    );
+    check("Home's invite search and the invite dialog say Connected the same way", /standingWords\(p, "On Merlin already"\)/.test(read("app/post/ui3/JourneyInvite.tsx")) && /standingWords\(\{ connected: m\.linked \}/.test(read("app/post/ui3/InviteKnown.tsx")));
+    check("the directory reads the same words (standingWords)", /standingWords\(\{ connected: r\.connected, thread: peerBy\.get\(keyOf\(r\)\)\?\.thread \}/.test(read("app/post/fractionals/FractionalsPage.tsx")));
+    check("a long title wraps to two lines in the invite rows, never cut to one", /\.jri-row-t span \{[^}]*-webkit-line-clamp: 2;[^}]*\}/.test(read("app/post/ui3/journey.css")) && !/\.jri-row-t span \{[^}]*white-space: nowrap/.test(read("app/post/ui3/journey.css")) && /\.gw-person-t span \{[^}]*-webkit-line-clamp: 2;/.test(read("app/post/ui3/grow.css")) && !/\.gw-person-t span, \.ui3 \.gw-person-t small \{[^}]*nowrap/.test(read("app/post/ui3/grow.css")));
+  }
+
   /* ---------- 7. the copy rules ---------- */
   console.log("\n7. The copy rules");
   {

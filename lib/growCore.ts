@@ -706,16 +706,29 @@ export const nudgeWords = (first: string) => `Invite ${firstOf(first)} to make t
 /** The map's one line about layer 3 and the setting behind it, in the legend beside "Their line of sight" (12 words at most: a card's lines are short). */
 export const SIGHT_MAP_LINE = "Only from fractionals who turn it on in Settings. Never who.";
 
+/**
+ * Who each count of fractionals counts, named exactly (QA retest, Dec 17, 2026: "You know 19" in the directory beside
+ * "2 fractionals you know on Merlin" on Warm Paths read as one group counted twice). Three groups, three names:
+ *   connected   Warm Paths and the map: members linked with the member both ways (lib/paths/links.ts linksOf).
+ *   contacts    the Fractionals directory's view: anyone on its list found in the member's own contacts or messages,
+ *               on Merlin or not (lib/peers.ts viewOf know).
+ *   notOnMerlin the invite dialog: everyone in the member's own sources who looks like a fractional and isn't on Merlin yet.
+ */
+export const connectedWords = (n: number) => (n === 1 ? "fractional connected with you" : "fractionals connected with you");
+export const CONTACTS_VIEW = "In your contacts";
+export const contactsViewLine = (n: number) => `${num(n)} ${n === 1 ? "fractional here is" : "fractionals here are"} in your contacts. Only you see this view.`;
+export const notOnMerlinWords = (n: number) => (n === 1 ? "1 fractional in your contacts isn't on Merlin yet." : `${num(n)} fractionals in your contacts aren't on Merlin yet.`);
+
 /** Home's tile. */
 export const tileWords = (c: Pick<MapCounts, "fractionals" | "paths" | "newWeek"> & Partial<Pick<MapCounts, "known" | "linked" | "sight" | "held">>) => ({
   head: "Your map",
   why: `${COLD_STOP} Go in warm through fractionals you know.`,
-  // "on Merlin": the fractionals the member is connected to here. The ones they know who are not on Merlin yet are the invite list's (QA audit DATA-6).
-  fr: `${c.fractionals === 1 ? "fractional" : "fractionals"} you know on Merlin`,
+  // The fractionals the member is connected with here (connectedWords). The ones they know who are not on Merlin yet are the invite list's (QA audit DATA-6).
+  fr: connectedWords(c.fractionals),
   paths: `${c.paths === 1 ? "warm path" : "warm paths"}`,
   week: c.newWeek ? `+${num(c.newWeek)} this week` : null,
   layers: layerLine(c),
-  line: `Your map: ${num(c.fractionals)} ${c.fractionals === 1 ? "fractional" : "fractionals"} you know on Merlin, ${num(c.paths)} ${c.paths === 1 ? "warm path" : "warm paths"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
+  line: `Your map: ${num(c.fractionals)} ${connectedWords(c.fractionals)}, ${num(c.paths)} ${c.paths === 1 ? "warm path" : "warm paths"}${c.newWeek ? `, +${num(c.newWeek)} this week` : ""}`,
 });
 
 /**
@@ -778,7 +791,7 @@ export function mapWeekWords(c: (Pick<MapCounts, "fractionals" | "paths" | "newW
   const sum = whole(c?.known) + whole(c?.held) + whole(c?.linked) + whole(c?.sight);
   const layers = sum === paths ? layerLine(c) : null;
   return {
-    line: `Your map this week: ${num(fr)} ${fr === 1 ? "fractional" : "fractionals"} you know on Merlin, ${num(paths)} ${paths === 1 ? "warm path" : "warm paths"}${layers ? ` (${layers})` : ""}. New this week: ${fresh}.`,
+    line: `Your map this week: ${num(fr)} ${connectedWords(fr)}, ${num(paths)} ${paths === 1 ? "warm path" : "warm paths"}${layers ? ` (${layers})` : ""}. New this week: ${fresh}.`,
     cta: "See your map",
   };
 }

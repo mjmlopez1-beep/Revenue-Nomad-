@@ -46,7 +46,7 @@ console.log("The search box's rules");
   check("each understood part says what it is, with the words it came from", a.parts.map((p) => p.label).join("|") === "Serve the same clients as you|Finance|SaaS", a.parts);
   check("a part's chip takes its words back out of the box", FM.fxDropPart("fractional CFOs in SaaS", a.parts[1]) === "fractional in saas");
   const b = FM.fxSearch("who do I know in marketing", [], []);
-  check("who do I know in marketing: You know and Marketing", b.view === "know" && b.f.fn === "Marketing" && b.words.length === 0, b);
+  check("who do I know in marketing: In your contacts and Marketing", b.view === "know" && b.f.fn === "Marketing" && b.words.length === 0, b);
   const c = FM.fxSearch("lionel", [], []);
   check("a name is a word to match on the cards, never dropped", c.words.join(" ") === "lionel" && !c.parts.length, c);
   const d = FM.fxSearch("CFO open to leads in the US", [], []);
@@ -57,7 +57,7 @@ console.log("The search box's rules");
   check("lio finds Lionel; a client the member can see finds them; a stranger's word finds nobody", FM.fxTextOk(lionel, ["lio"]) && FM.fxTextOk(lionel, ["halcyon"]) && FM.fxTextOk(lionel, ["saas"]) && !FM.fxTextOk(lionel, ["zebra"]));
   check("words start a word: 'nel' is not Lionel", !FM.fxTextOk(lionel, ["nel"]));
   check("a locked record is searched by what shows, never a name", !FM.fxHay(locked).includes("undefined") && FM.fxTextOk(locked, ["cmo"]));
-  check("the list's label names the filters, never a count of everyone on file", FM.fxStateWords("all", FM.fxNone(), []) === "All fractionals, best fit first" && FM.fxStateWords("know", { ...FM.fxNone(), chips: ["open"], fn: "Finance" }, ["lio"]) === 'You know · Open to leads · Finance · "lio"');
+  check("the list's label names the filters, never a count of everyone on file", FM.fxStateWords("all", FM.fxNone(), []) === "All fractionals, best fit first" && FM.fxStateWords("know", { ...FM.fxNone(), chips: ["open"], fn: "Finance" }, ["lio"]) === 'In your contacts · Open to leads · Finance · "lio"');
   const m = FM.fxMerge(FM.fxFlip(FM.fxNone(), "on"), { ...FM.fxNone(), chips: ["off"], fn: "Sales" });
   check("the box's filters lie over the chips, an opposite chip turned off", m.chips.join() === "off" && m.fn === "Sales", m);
 }
@@ -217,8 +217,8 @@ async function browser() {
       await settle();
       await search.fill("who do I know in marketing");
       await pg.waitForTimeout(300);
-      check(`${tag}: who do I know in marketing: You know is the view`, (await pg.locator('.cm3-views [aria-pressed="true"]').innerText()).startsWith("You know"));
-      await pg.locator("[data-fx-understood] .cm-heard-chip", { hasText: "You know" }).click();
+      check(`${tag}: who do I know in marketing: You know is the view`, (await pg.locator('.cm3-views [aria-pressed="true"]').innerText()).startsWith("In your contacts"));
+      await pg.locator("[data-fx-understood] .cm-heard-chip", { hasText: "In your contacts" }).click();
       await settle();
       check(`${tag}: removing an understood chip takes its words out of the box`, !/know/i.test(await search.inputValue()) && /marketing/i.test(await search.inputValue()), await search.inputValue());
       await search.fill("");
@@ -263,7 +263,7 @@ async function browser() {
       check(`${tag}: ${chipKeys.length} chips alone and in pairs: each count is the cards shown`, chipKeys.length >= 3 && bad.length === 0, { chipKeys, bad: bad.slice(0, 6) });
 
       // Views.
-      for (const v of ["You know", "Referred you a company", "Serve the same clients as you", "All"]) {
+      for (const v of ["In your contacts", "Referred you a company", "Serve the same clients as you", "All"]) {
         await pg.locator(".cm3-views .m-fchip", { hasText: v }).first().click();
         await settle();
         const m = (await pg.locator(".cm3-views .m-fchip", { hasText: v }).first().innerText()).match(/\((\d+)\)$/);
@@ -365,7 +365,14 @@ async function browser() {
       await find.fill(other.email);
       await sheet.locator("[data-on-merlin]").first().waitFor({ timeout: 6000 }).catch(() => {});
       const known = await sheet.innerText();
-      check(`${tag}: a member's email: Already on Merlin, with Connect, not an invite`, /Already on Merlin/.test(known) && (await sheet.getByRole("button", { name: "Connect" }).count()) >= 1, known.slice(0, 300));
+      // Where the member stands with them, as the directory says it: Connected (Message), a conversation (Message), or Already on Merlin (Connect).
+      const standing = await sheet.locator("[data-on-merlin='1']").first().getAttribute("data-standing").catch(() => null);
+      const btn = (name: string) => sheet.locator("[data-on-merlin='1']").first().getByRole("button", { name }).count();
+      check(
+        `${tag}: a member's email: their standing as the directory has it, never an invite`,
+        standing === "connected" ? /Connected/.test(known) && !/Already on Merlin/.test(known) && (await btn("Connect")) === 0 && (await btn("Message")) === 1 : standing === "talking" ? (await btn("Message")) === 1 && (await btn("Connect")) === 0 : standing === "new" && /Already on Merlin/.test(known) && (await btn("Connect")) === 1,
+        { standing, text: known.slice(0, 300) },
+      );
       // A new email.
       await find.fill("nobody.yet.qa@example.org");
       await pg.waitForTimeout(700);

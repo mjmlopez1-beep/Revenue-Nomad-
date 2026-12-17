@@ -526,12 +526,19 @@
   font-size: var(--m-fs-16);
   color: var(--m-ink);
 }
+.ui3 .jri-row-t b {
+  overflow-wrap: anywhere;
+}
+/* A long title wraps to two lines, never cut to one (QA retest, Dec 17, 2026), and never wider than the row on a phone. */
 .ui3 .jri-row-t span {
   font-size: var(--m-fs-14);
   color: var(--m-muted);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 .ui3 .jri-chip {
   flex: 0 0 auto;
