@@ -24,7 +24,7 @@ const tz = () => -new Date().getTimezoneOffset();
 
 export function ShareButton({ study, onOpen }: { study: Study; onOpen: (s: Study) => void }) {
   return (
-    <button type="button" className="m-btn m-btn-sm m-btn-secondary" data-share-case={study.id} onClick={() => onOpen(study)}>
+    <button type="button" className="w-link cs3-share" data-share-case={study.id} onClick={() => onOpen(study)}>
       <WIc n="link" /> Share
     </button>
   );

@@ -41,9 +41,11 @@ export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err("You're signed out. Sign in again to share a case study.", 401);
-  if (soonFor("evidence", me.email)) return err(soonRefusal("evidence"), SOON_STATUS);
+  const homeMoves = req.nextUrl.searchParams.get("moves") === "1";
+  // Home asks on every load: while Evidence Bank is not open to this member, there are simply no moves (never an error in the console).
+  if (soonFor("evidence", me.email)) return homeMoves ? NextResponse.json({ moves: [] }, { headers: NO_STORE }) : err(soonRefusal("evidence"), SOON_STATUS);
   if (limited(`cs-get:${me.id}`, 120, 60_000)) return err(SLOW, 429);
-  if (req.nextUrl.searchParams.get("moves") === "1") return answer(() => shareMoves(token));
+  if (homeMoves) return answer(() => shareMoves(token));
   return answer(() => listLinks(token, req.nextUrl.searchParams.get("caseId") ?? "", { origin: origin(req) }));
 });
 

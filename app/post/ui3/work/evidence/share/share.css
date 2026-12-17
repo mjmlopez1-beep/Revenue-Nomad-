@@ -5,8 +5,8 @@
 .ui3 .w3 .cs3-two { display: grid; grid-template-columns: 1fr; gap: 14px; }
 .ui3 .w3 .cs3-hide { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; background: var(--m-panel); border: 1px solid var(--m-line); }
 .ui3 .w3 .cs3-hide > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ui3 .w3 .cs3-hide b { font-size: 15px; }
-.ui3 .w3 .cs3-hide small { font-size: 13px; color: var(--m-muted); overflow-wrap: anywhere; }
+.ui3 .w3 .cs3-hide b { font-size: var(--m-fs-16); }
+.ui3 .w3 .cs3-hide small { font-size: var(--m-fs-14); color: var(--m-muted); overflow-wrap: anywhere; }
 .ui3 .w3 .cs3-make { min-height: 48px; width: 100%; justify-content: center; font-size: 16px; }
 .ui3 .w3 .cs3-list { display: flex; flex-direction: column; gap: 10px; }
 .ui3 .w3 .cs3-list h3 { margin: 6px 0 0; }
@@ -15,9 +15,9 @@
 .ui3 .w3 .cs3-link.made { border-color: var(--m-forest-3); box-shadow: 0 0 0 3px var(--m-forest-wash); }
 .ui3 .w3 .cs3-link.off { background: var(--m-panel-2); }
 .ui3 .w3 .cs3-link-h { display: flex; align-items: flex-start; gap: 10px; }
-.ui3 .w3 .cs3-name { display: block; font-size: 17px; overflow-wrap: anywhere; }
+.ui3 .w3 .cs3-name { display: block; font-size: var(--m-fs-16); font-weight: 700; overflow-wrap: anywhere; }
 .ui3 .w3 .cs3-co { display: block; color: var(--m-muted); font-size: 14px; overflow-wrap: anywhere; }
-.ui3 .w3 .cs3-opens { margin: 0; font-size: 15px; font-weight: 600; color: var(--m-ink); }
+.ui3 .w3 .cs3-opens { margin: 0; font-size: var(--m-fs-16); font-weight: 600; color: var(--m-ink); }
 .ui3 .w3 .cs3-link.off .cs3-opens { color: var(--m-muted); font-weight: 500; }
 .ui3 .w3 .cs3-more { margin: 0; font-size: 14px; color: var(--m-muted); }
 .ui3 .w3 .cs3-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
@@ -26,3 +26,4 @@
   .ui3 .w3 .cs3-two { grid-template-columns: 1fr 1fr; }
   .ui3 .w3 .cs3-make { width: auto; align-self: flex-start; }
 }
+.ui3 .w3 .cs3-share { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; font-weight: 600; }
