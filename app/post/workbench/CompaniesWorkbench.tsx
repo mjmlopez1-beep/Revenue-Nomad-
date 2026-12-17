@@ -18,7 +18,7 @@ import { chipCount, hiringScoped } from "@/lib/countRules";
 import { evidencePlan } from "@/lib/billing/rules";
 import { keepPlace } from "../ui3/model";
 import { markOpened, useFlashRow } from "../keepOpened";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { COMPANY_PRICE, RN_EMPLOYEES, RN_REVENUE } from "@/lib/tableFields";
 import { CAPPED_SHORT, cappedCount } from "@/lib/priceWords";
 import { proOpensUsed } from "../display";
@@ -34,7 +34,7 @@ import { PassSheet } from "../PeerSheets";
 import { useLayout, store } from "../hooks";
 import {
   fitsIcp, icpSourceWords,
-  EMPTY_FILTERS, TABS, absolutePlace, activeCount, applyFilters, bandRange, criteriaOf, icpEmpty, rowsFor, sortFor, sortRows, withIcpSpelled,
+  EMPTY_FILTERS, TABS, absolutePlace, activeCount, applyFilters, bandRange, criteriaOf, icpEmpty, possibleTag, possibleWhy, revenueFirst, revenueFitOf, rowsFor, sortFor, sortRows, withIcpSpelled,
   type CoInfo, type Filters, type RecordType, type Row, type SortKey, type Tab,
 } from "../model";
 import { useUi, type AppPage } from "../ui";
@@ -50,6 +50,7 @@ import { FilterChips } from "./FilterChips";
 import { ToolsPanel } from "./ToolsPanel";
 import type { ToolDo, ToolTab } from "./tools";
 import { Workbench } from "./Workbench";
+import { companyCell } from "./cells";
 import { useClosest } from "../useClosest";
 import { useAppMaybe } from "../shell/pages";
 import { LockedPair, OPEN_FOR, lockedPairOn } from "../LockedPair";
@@ -248,7 +249,24 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const icpOnly = viewKey === "icp" && hasIcp && !bind?.listName;
   const { rows: filtered0, facets } = useMemo(() => applyFilters(all, eff, tab, "", me), [all, eff, tab, me]);
   const filtered = useMemo(() => (icpOnly ? filtered0.filter((r) => fitsIcp(me.icp, r.i.c)) : filtered0), [filtered0, icpOnly, me.icp]);
-  const sorted = useMemo(() => sortRows(filtered, sort, false, "", { me }), [filtered, sort, me]);
+  // A revenue range as asked: the companies whose band lies inside it first, then the possible ones (their band only overlaps it).
+  const sorted = useMemo(() => revenueFirst(sortRows(filtered, sort, false, "", { me }), eff), [filtered, sort, me, eff]);
+  // A possible row says so, with its band: "Possible · $1M to $5M" (never listed as if it matched).
+  const possible = useCallback((r: Row) => (type === "companies" && revenueFitOf(eff, r.i.c) === "possible" ? possibleTag(r.i.c) : null), [eff, type]);
+  const cellFor = useCallback(
+    (id: string, r: Row) => {
+      const tag = id === "company" ? possible(r) : null;
+      return tag ? (
+        <>
+          {companyCell(id, r, me.function)}
+          <span className="wb-possible" title={possibleWhy(eff, r.i.c) ?? undefined}>
+            {tag}
+          </span>
+        </>
+      ) : undefined;
+    },
+    [possible, me.function, eff],
+  );
   const cols = visibleColumns(type, picked);
   // A header click sorts the whole list by that column, both ways; the Sort menu's pick clears it.
   const colSort = useWorkbenchSort(sorted, cols, `wb.${type}`);
@@ -505,7 +523,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
           {scoped && <span className="wb-phone-n num">{sorted.length.toLocaleString("en-US")} {sorted.length === 1 ? "row" : "rows"}</span>}
         </div>
         {first && viewKey === "icp" && hasIcp && <p className="wb-icp-line">Filtered to your ideal client, {icpSourceWords(me)}.</p>}
-        <CardList type={type} rows={inView} me={me} onOpen={openRow} tab={tab} />
+        <CardList type={type} rows={inView} me={me} onOpen={openRow} tab={tab} tag={possible} />
         {sorted.length > limit && (
           <button type="button" className="btn wb-more" onClick={() => setLimit((n) => n + pageSize)}>
             Show {Math.min(pageSize, sorted.length - limit)} more
@@ -639,10 +657,16 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
               fillNote={first}
               fresh={fresh}
               rowClass={(r) => (r.key === flashId ? "row-flash" : pinned.has(r.key) ? "wb-opened" : "")}
+              cell={cellFor}
             />
           ) : (
             <div className="wb-empty-list">
               <strong>Nothing matches these filters.</strong>
+              {filters.revenue.length > 0 && (
+                <button type="button" className="tp-flink" onClick={() => setFilters({ ...filters, revenue: [], revenueMin: 0, revenueMax: 0, revenueUnknown: false, icp: false })}>
+                  Take off revenue
+                </button>
+              )}
               <button type="button" className="tp-flink" onClick={() => (setFilters(EMPTY_FILTERS), setViewKey("all"))}>
                 Show every company
               </button>

@@ -4,11 +4,12 @@
  * What the table is filtered by, as plain chips under the search bar (owner, 2026-12-16: "needs to feel like magic,
  * not clunky software"). One chip per kind of filter, in the member's words ("Industry: Advertising & Media Agencies",
  * "Revenue: $4M to $10M"). Tap a chip to change it in the filter panel; its x takes it off. Under them, one line each,
- * only when it applies: the companies a revenue filter leaves out for having no revenue on file (real count, with
- * "Show them"), and the words the search didn't use.
+ * only when it applies: what a revenue range found, confirmed versus possible (revenue is on file only as bands, so a
+ * band that only overlaps the range is a possible match, never counted as a match), and the companies a revenue filter
+ * leaves out for having no revenue on file (real count, with "Show them").
  */
 import { useRef, useState, type ReactNode } from "react";
-import { filterChips, type Facets, type Filters } from "../model";
+import { filterChips, revenueLine, type Facets, type Filters } from "../model";
 import { Anchored } from "../ui";
 
 export function FilterChips({ f, setF, facets, panel }: { f: Filters; setF: (f: Filters) => void; facets: Facets; panel: () => ReactNode }) {
@@ -16,6 +17,7 @@ export function FilterChips({ f, setF, facets, panel }: { f: Filters; setF: (f: 
   const [editing, setEditing] = useState<string | null>(null);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const blank = f.revenue.length ? facets.revenueBlank : 0;
+  const fits = revenueLine(f, facets.revenueMatch, facets.revenuePossible);
   if (!chips.length) return null;
   const anchor = editing ? refs.current[editing] : null;
   return (
@@ -43,6 +45,11 @@ export function FilterChips({ f, setF, facets, panel }: { f: Filters; setF: (f: 
             </li>
           ))}
         </ul>
+      )}
+      {fits && (
+        <p className="wb-fchips-line" data-revenue-fit={`${facets.revenueMatch}/${facets.revenuePossible}`}>
+          <span>{fits}</span>
+        </p>
       )}
       {blank > 0 && (
         <p className="wb-fchips-line" data-revenue-blank={blank}>

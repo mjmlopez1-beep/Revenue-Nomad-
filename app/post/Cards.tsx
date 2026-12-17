@@ -147,7 +147,7 @@ const SignalCard = memo(function SignalCard({ r, onOpen, lines, notes, action }:
 });
 const NO_LINES: string[] = [];
 
-const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, hire, top }: { r: Row; me: Me; onOpen: (r: Row) => void; miss: boolean; hire?: HireCtx | null; top: boolean }) {
+const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, hire, top, tag }: { r: Row; me: Me; onOpen: (r: Row) => void; miss: boolean; hire?: HireCtx | null; top: boolean; tag?: string | null }) {
   const ui = useCellUi();
   const i = r.i;
   const c = i.c;
@@ -175,6 +175,7 @@ const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, h
       {/* The line under the header gives the company's industry, size, revenue and HQ, and while sorted by best fit its one hiring note: said once. */}
       <Head r={r} right={<Fit i={i} />} onOpen={onOpen} noWhy />
       <FirmoLine c={c} note={fitOn ? bestFit(i, me).note : null} />
+      {tag && <span className="tp-possible">{tag}</span>}
       {(i.fns.length > 0 || own) && (
         <div className="tp-pcard-fns">
           {own && <YourSeat id={own.id} />}
@@ -422,6 +423,7 @@ export function CardList({
   tab,
   hire = null,
   signals = null,
+  tag,
 }: {
   type: "companies" | "engagements" | "people";
   rows: Row[];
@@ -432,6 +434,8 @@ export function CardList({
   hire?: HireCtx | null;
   /** The radar's day: each company's lines and its own button (SignalCard). */
   signals?: SignalRows | null;
+  /** A short tag for a company card, when one applies ("Possible · $1M to $5M" for a revenue band that only overlaps the range asked). */
+  tag?: (r: Row) => string | null;
 }) {
   // "N things still missing here" belongs to Needs facts. Without the tab, every card keeps it.
   const miss = !tab || tab === "needs";
@@ -442,7 +446,7 @@ export function CardList({
         type === "companies" && signals ? (
           <SignalCard key={r.key} r={r} onOpen={onOpen} lines={signals.lines.get(r.i.c.id) ?? NO_LINES} notes={signals.notes?.get(r.i.c.id)} action={signals.action} />
         ) : type === "companies" ? (
-          <CompanyCard key={r.key} r={r} me={me} onOpen={onOpen} miss={miss} hire={hire} top={k === 0} />
+          <CompanyCard key={r.key} r={r} me={me} onOpen={onOpen} miss={miss} hire={hire} top={k === 0} tag={tag?.(r)} />
         ) : type === "engagements" ? (
           <EngCard key={r.key} r={r} me={me} onOpen={onOpen} top={k === 0} />
         ) : (

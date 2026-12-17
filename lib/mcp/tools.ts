@@ -36,7 +36,7 @@ import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
 import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICING_MODELS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, HIRE_REASONS, SOURCED_VIA, STATUSES, RELATIONSHIPS, type Entity } from "../tableFields";
 import {
-  EMPTY_FILTERS, activeCount, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, lockedInEngagement, lockedOf, mySeats, rowsFor, shown, sortRows,
+  EMPTY_FILTERS, activeCount, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFirst, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown, sortRows,
   fractionalLeadFns, fullTimeLead,
   type CoInfo, type FactRef, type Filters, type SortKey,
 } from "@/app/post/model";
@@ -750,6 +750,18 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
   rows = sortRows(rows, sort, false, q, { hire });
   // "No Sales yet": a company whose website shows a full-time leader of that function has no opening there, so it comes after the ones with nobody on file.
   if (notYet) rows = [...rows.filter((r) => !fullTimeLead(r.i, notYet)), ...rows.filter((r) => !!fullTimeLead(r.i, notYet))];
+  // A revenue range as asked: revenue is on file only as bands, so a band inside the range is a match and one that only
+  // overlaps it is a possible match. Matches first, each company labelled, and the counts said plainly (never one false exact count).
+  const range = revenueRangeOf(f);
+  rows = revenueFirst(rows, f);
+  let matchN = 0;
+  let possibleN = 0;
+  if (range)
+    for (const r of rows) {
+      const fit = revenueFitOf(f, r.i.c);
+      if (fit === "match") matchN++;
+      else if (fit === "possible") possibleN++;
+    }
   const limit = clampLimit(a.limit, 10, 25);
   const offset = Math.max(0, Math.floor(Number(a.offset) || 0));
   const page = rows.slice(offset, offset + limit);
@@ -759,6 +771,7 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
   return {
     ...(read ? { understood: read.understood, ...(read.notUsed.length ? { not_used: read.notUsed } : {}) } : {}),
     ...(narrowed ? { total: rows.length } : {}),
+    ...(range ? { revenue_summary: revenueLine(f, matchN, possibleN, true), revenue_matches: matchN, revenue_possible: possibleN } : {}),
     // Companies with no revenue on file are left out of a revenue filter: how many, so it is never silent.
     ...(f.revenue.length && !place && filtered.facets.revenueBlank ? { no_revenue_on_file: filtered.facets.revenueBlank } : {}),
     showing: page.length,
@@ -772,7 +785,9 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
         : r.i.c.leads?.teamAt
           ? `No ${notYet} leader on their team page (checked ${monthYear(r.i.c.leads.teamAt)})`
           : `No fractional ${notYet} leader on Merlin. We haven't checked their team page yet`;
-      return { ...companySummary(r.i, mv), ...(e ? { recent_hire: recentHireOut(r.i, e) } : {}), ...(notYet ? { no_function_yet_note: note } : {}) };
+      const fit = range ? revenueFitOf(f, r.i.c) : null;
+      const why = fit === "possible" ? possibleWhy(f, r.i.c) : null;
+      return { ...companySummary(r.i, mv), ...(fit ? { revenue_fit: fit } : {}), ...(why ? { revenue_note: why } : {}), ...(e ? { recent_hire: recentHireOut(r.i, e) } : {}), ...(notYet ? { no_function_yet_note: note } : {}) };
     }),
     ...(rows.length === 0
       ? {
