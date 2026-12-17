@@ -1,6 +1,6 @@
 /**
  * The Members list, for admins (Pilot metrics, app/post/AdminMembers.tsx, app/api/admin/members): who signed up,
- * who is active, who went quiet, who churned. One row per member, test members left out (metricsState), the same
+ * who is active, who went quiet, who churned. One row per member, test accounts left out (metricsState, testAccountsOf), the same
  * as the Members card's counts.
  *
  * Status, first that fits:
@@ -16,7 +16,7 @@
  * Read only. Nothing is logged.
  */
 import { pausedAt, planOf, type PlanRecord } from "./plan";
-import { ActionError, isAdmin, loadSeed, loadState, memberByToken, metricsState, tableInternals as T, type Member, type State } from "./table";
+import { ActionError, isAdmin, loadSeed, loadState, memberByToken, metricsState, testAccountIds, tableInternals as T, type Member, type State } from "./table";
 
 const DAY = 86_400_000;
 export const NEW_DAYS = 7;
@@ -83,8 +83,9 @@ function viaOf(rec: Joined | undefined): JoinedVia {
 
 /** Every member and closed account in the state as the metrics read it (no test members). Newest joined first. */
 export function membersListOf(seedMembers: Member[], state: State, nowMs = Date.now()): MembersList {
-  const s = metricsState(state);
-  const tests = new Set(state.members.filter((m) => m.test).map((m) => m.id));
+  // Every test account (lib/table.ts testAccountsOf) is left out: the admin portal lists them under Test accounts.
+  const s = metricsState(state, seedMembers);
+  const tests = testAccountIds(seedMembers, state);
   const closures = s.closures ?? {};
   const ended = new Set((s.billing?.ended ?? []).map((x) => x.memberId));
   const joinedBy = new Map(s.members.map((m) => [m.id, m]));

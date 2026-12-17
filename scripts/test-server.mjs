@@ -1391,7 +1391,9 @@ section("pilot", async () => {
   check("pro views and interest are counted", a1.pro.views === a0.pro.views + 2 && a1.pro.interested === a0.pro.interested + 1, { before: a0.pro, after: a1.pro });
   check("pro interest is recorded once per member, by place", (a1.pro.byWhere["unlock-wall"] ?? 0) === (a0.pro.byWhere["unlock-wall"] ?? 0) + 1 && (a1.pro.byWhere["my-credits"] ?? 0) === (a0.pro.byWhere["my-credits"] ?? 0), a1.pro.byWhere);
 
-  check("members counts are sane", a1.members.total >= a1.members.joined && a1.members.joined >= 2 && a1.members.onboarded >= 1 && a1.members.total === (await adm.view()).stats.members + 0, a1.members);
+  // The admin's numbers leave out test accounts (lib/table.ts testAccountsOf: the admins among them), so the total is at most the site's member count.
+  const allMembers = (await adm.view()).stats.members;
+  check("members counts are sane", a1.members.total >= a1.members.joined && a1.members.joined >= 2 && a1.members.onboarded >= 1 && a1.members.total <= allMembers && a1.members.total >= allMembers - 10, { ...a1.members, allMembers });
   await new Promise((r) => setTimeout(r, 400)); // last seen is saved just after the GET
   const a2 = (await adm.view()).admin;
   check("a visit counts the member as active in the last 7 and 30 days", a2.members.active7 >= 2 && a2.members.active30 >= a2.members.active7 && a2.members.active7 <= a2.members.total, a2.members);

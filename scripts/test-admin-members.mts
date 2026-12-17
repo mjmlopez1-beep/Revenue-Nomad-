@@ -222,7 +222,8 @@ async function main() {
   const card = (await t.buildView(ADMIN, { fresh: true })).admin!.members;
   const c = ok.j.counts as Record<string, number>;
   check("every group adds up to All", c.all === list.rows.length && ["new", "active", "quiet", "inactive", "churned", "closed"].reduce((n, k) => n + c[k], 0) === c.all, c);
-  check("the counts as given: New 1, Active 5, Quiet 3, Inactive 3, Churned 2, Closed 3", [c.new, c.active, c.quiet, c.inactive, c.churned, c.closed].join() === "1,5,3,3,2,3", c);
+  // The admin is a test account (lib/table.ts testAccountsOf, owner Dec 17, 2026): left out, so Active is 4, not 5.
+  check("the counts as given: New 1, Active 4, Quiet 3, Inactive 3, Churned 2, Closed 3 (the admin left out)", [c.new, c.active, c.quiet, c.inactive, c.churned, c.closed].join() === "1,4,3,3,2,3" && !list.rows.some((r) => r.name === "Ada Admin"), c);
   check("New + Active = the card's Active in the last 7 days", c.new + c.active === card.active7, { c, card });
   check("New + Active + Quiet = the card's Active in the last 30 days", c.new + c.active + c.quiet === card.active30, { c, card });
   const seenIn = (ms: number) => open.filter((r) => r.lastActive && t0 - Date.parse(r.lastActive) < ms).length;
@@ -233,8 +234,8 @@ async function main() {
   console.log("\nThe panel");
   const ui = src("app/post/AdminMembers.tsx");
   const admin = src("app/post/Admin.tsx");
-  check("below the Members card in Pilot metrics", /\["Active in the last 30 days", n0\(a\.members\.active30\)\],[\s\S]{0,200}<MembersListCard \/>/.test(admin));
-  check("chips: All, New, Active, Quiet, Inactive, Churned, Closed, each with its count", ['label: "All"', 'label: "New"', 'label: "Active"', 'label: "Quiet"', 'label: "Inactive"', 'label: "Churned"', 'label: "Closed"'].every((x) => ui.includes(x)) && ui.includes("data.counts[f.key]"));
+  check("below the Members card in Pilot metrics", /\["Active in the last 30 days", n0\(a\.members\.active30\)\],[\s\S]{0,200}<MembersListCard onOpen=\{open\} flags=\{flags\} \/>/.test(admin));
+  check("chips: All, New, Active, Quiet, Inactive, Churned, Closed, each with its count", ['label: "All"', 'label: "New"', 'label: "Active"', 'label: "Quiet"', 'label: "Inactive"', 'label: "Churned"', 'label: "Closed"'].every((x) => ui.includes(x)) && /data\.counts\[f\.key( as [^\]]+)?\]/.test(ui));
   check("a name or email search", ui.includes("Name or email") && /type="search"/.test(ui));
   check("25 at a time with Show more and Showing N of M: no silent cap", /MEMBERS_PAGE = 25/.test(ui) && ui.includes("Show more") && ui.includes("Showing {n0(page.length)} of {n0(rows.length)}"));
   check("a card each on a phone, a table on a wider screen", ui.includes("tp-mb-cards") && ui.includes("<table") && /@media \(min-width: 900px\)[\s\S]{0,120}\.tp-mb-cards \{\s*display: none/.test(src("app/post/pages.css")));

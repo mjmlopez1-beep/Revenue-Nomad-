@@ -477,7 +477,8 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     check("the day's first snapshot runs the disk check", /snappedDay = day;\s*\/\/[^\n]*\n\s*void checkDisk\(dataDir\);/.test(backupSrc));
     const ui = readFileSync(path.join(path.dirname(THIS), "..", "app", "post", "AdminHealth.tsx"), "utf8");
     const adminUi = readFileSync(path.join(path.dirname(THIS), "..", "app", "post", "Admin.tsx"), "utf8");
-    check("Pilot metrics shows the Storage card after Health", /\{a\.health && <Health h=\{a\.health\} \/>\}[\s\S]{0,200}\{a\.storage && <Storage s=\{a\.storage\} \/>\}/.test(adminUi) && /export function Storage/.test(ui));
+    // The admin portal (app/post/admin2): Health is in Trends, and the Storage card opens System health.
+    check("Pilot metrics shows the Storage card first in System health", /\{a\.health && <Health h=\{a\.health\} \/>\}/.test(adminUi) && /health: \(\s*<>[\s\S]{0,200}\{a\.storage && <Storage s=\{a\.storage\} \/>\}/.test(adminUi) && /export function Storage/.test(ui));
     const card = ui.slice(ui.indexOf("export function Storage"));
     check("the card's words have no em dash and no 'AI'", !card.includes("\u2014") && !/\bAI\b/.test(card));
   },

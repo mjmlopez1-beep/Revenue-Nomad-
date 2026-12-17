@@ -722,10 +722,14 @@ console.log("\nThe API's routes");
     "api/admin/close-account",
     // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/members",
+    // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
+    "api/admin/portal",
     // Reputation Index override (lib/keepsakes): an admin's cookie only, never as "See it as a member"; off with RN_KEEPSAKES.
     "api/admin/reputation",
     // Starter emails (lib/starter): an admin's cookie only, never as "See it as a member"; counts only.
     "api/admin/starter",
+    // Mark or unmark a test account (lib/adminPortal.ts setTestMark): an admin's cookie only, never as "See it as a member"; left out of the admin's numbers only.
+    "api/admin/test-accounts",
     // Test members (lib/testMembers.ts): an admin's cookie only, never as "See it as a member".
     "api/admin/test-members",
     // Agent access (lib/mcp/log.ts): the member's cookie for their own agents' switches, spend limit and log.

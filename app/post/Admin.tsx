@@ -1,16 +1,16 @@
 "use client";
 
 /**
- * Pilot metrics, for admins. Everything comes from View.admin (AdminStats). Laid out to be
- * scanned: four headline numbers, then one compact card per question the pilot asks, each
- * labeled the way a founder would ask it. Numbers are right-aligned with tabular figures.
- * No ember here: it is a report. Without the admin block (not an admin) the page renders nothing.
+ * Pilot metrics, for admins: the admin portal (app/post/admin2/Portal.tsx, the owner's approved mockups of Dec 17, 2026)
+ * with these earlier cards in the section each belongs to (legacySlots). Everything here comes from View.admin
+ * (AdminStats), with every test account left out (lib/table.ts testAccountsOf). Without the admin block (not an
+ * admin) the page renders nothing.
  *
  * Two lists let an admin act: who added the most this week (with "Remove everything this
  * member added", behind a confirm), and the open roles members said they took.
  */
 import { SOON_KEYS, SOON_PAGE } from "@/lib/soon";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AdminStats, View } from "@/lib/tableTypes";
 import { IconChevron, Num } from "../ui/shared";
 import { useUi } from "./ui";
@@ -26,7 +26,8 @@ import { TestMembers } from "./AdminTestMembers";
 import { CloseAccounts } from "./AdminCloseAccount";
 import { MembersListCard } from "./AdminMembers";
 import { StarterEmails } from "./AdminStarter";
-import { PageHead, Stat } from "../ui/system";
+import { AdminPortal, type SectionKey } from "./admin2/Portal";
+import { Stat } from "../ui/system";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 
 const n0 = (n: number) => n.toLocaleString("en-US");
@@ -983,49 +984,119 @@ function BillingCard({ b }: { b: NonNullable<NonNullable<View["admin"]>["billing
   );
 }
 
-export function Admin({ view, refresh }: { view: View; refresh: () => Promise<void> }) {
-  const a = view.admin;
-  if (!a) return null;
+/**
+ * Every earlier Pilot metrics card, in the admin portal's section it belongs to (app/post/admin2/Portal.tsx). Nothing
+ * was dropped: health, the jobs, data accuracy, the requests, Claim your seat and starter emails (each Send only after
+ * the admin's tap), test members, close an account and the backup are all here. Test accounts are left out of every
+ * count (lib/table.ts testAccountsOf, metricsState).
+ */
+function legacySlots(view: View, refresh: () => Promise<void>, open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>): Partial<Record<SectionKey, ReactNode>> {
+  const a = view.admin!;
   const act = a.activity;
   const places = Object.entries(a.pro.byWhere).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
-  return (
-    <div className="page-wide tp-pm">
-      <PageHead
-        title="Pilot metrics"
-        actions={
-          <a className="btn btn-sm" href="/api/table?export=1" download>
-            Download backup
-          </a>
-        }
-      />
-      {/* Health first: what's working, what isn't, and the numbers behind it (lib/health.ts). */}
-      {a.health && <Health h={a.health} />}
-      {/* The data volume: the state, the backups, uploaded files, free space (lib/storage.ts). */}
-      {a.storage && <Storage s={a.storage} />}
-      {/* Server errors: the last 5 minutes and the last alert (lib/errorRate.ts). */}
-      {a.errors && <ServerErrors e={a.errors} />}
-      {/* Usage and data freshness (lib/funnel.ts): counts and dates only. */}
-      {a.usageFunnel && <Usage f={a.usageFunnel} />}
-      {a.freshness && <Freshness x={a.freshness} />}
-      {/* Data accuracy (GET /api/admin/accuracy): counts only. */}
-      <DataAccuracy />
-      {/* Then the background jobs: what runs on its own, how often, and Run now. */}
-      <div className="tp-pm-grid tp-pm-jobs-top">
-        <AutoJobs refresh={refresh} />
-      </div>
-      {/* Test members: try Merlin as a brand-new member, with a one-time sign-in link (lib/testMembers.ts). */}
-      <div className="tp-pm-grid tp-pm-jobs-top">
-        <TestMembers />
-      </div>
-      {/* Close an account: find a member, confirm in the page, restore within 30 days (lib/adminClose.ts). */}
-      <div className="tp-pm-grid tp-pm-jobs-top">
-        <CloseAccounts />
-      </div>
-      {/* Starter emails: a pilot or a full run with a credit cap, counts only (lib/starter). */}
-      <div className="tp-pm-grid tp-pm-jobs-top">
-        <StarterEmails />
-      </div>
+  return {
+    trends: (
+      <>
+        <h2 className="ap-legacy-h">Every count from before</h2>
+        {/* Health first: what's working, what isn't, and the numbers behind it (lib/health.ts). */}
+        {a.health && <Health h={a.health} />}
+      </>
+    ),
+    activation: (
+      <>
+        <h2 className="ap-legacy-h">More counts</h2>
+        {/* Usage and data freshness (lib/funnel.ts): counts and dates only. */}
+        {a.usageFunnel && <Usage f={a.usageFunnel} />}
+        <div className="tp-pm-grid">
+        <Card title="Added and unlocked" span={3}>
+          <table className="tp-pm-table">
+            <thead>
+              <tr>
+                <th scope="col">
+                  <span className="sr-only">Measure</span>
+                </th>
+                <th scope="col" className="num">
+                  All time
+                </th>
+                <th scope="col" className="num">
+                  Last 7 days
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Facts added</th>
+                <td className="num">
+                  <Num>{n0(act.adds)}</Num>
+                </td>
+                <td className="num">
+                  <Num>{n0(act.adds7)}</Num>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Facts unlocked</th>
+                <td className="num">
+                  <Num>{n0(act.unlocks)}</Num>
+                </td>
+                <td className="num">
+                  <Num>{n0(act.unlocks7)}</Num>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Added per unlock</th>
+                <td className="num">
+                  <Num>{ratio(act.adds, act.unlocks)}</Num>
+                </td>
+                <td className="num">
+                  <Num>{ratio(act.adds7, act.unlocks7)}</Num>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+        <Card title="What members unlock most" span={3}>
+          <Bars items={a.topUnlocked} tone="pine" unit="unlocks" empty="Nothing has been unlocked yet." />
+        </Card>
+        <Card title="What members add most" span={3}>
+          <Bars items={a.topAdded} tone="volt" unit="added" empty="Nothing has been added yet." />
+        </Card>
 
+        <Card title="Your seats">
+          <Rows
+            items={[
+              ["Members matched to a seat", n0(a.seats.linkedMembers)],
+              ["Facts still missing on those seats", n0(a.seats.factsMissing)],
+            ]}
+          />
+        </Card>
+        <Card title="Rates in the benchmarks">
+          <Rows
+            items={[
+              ["On seats", n0(a.benchmarks.memberRates)],
+              ["Shared privately", n0(a.benchmarks.privateRates)],
+              ["From the Rate Index", n0(a.benchmarks.indexRates)],
+            ]}
+          />
+        </Card>
+        {a.finds && (
+          <Card title="Found by exact name (24 hours)">
+            <Rows
+              items={[
+                ["Companies looked up", n0(a.finds.today)],
+                ["Members who looked one up", n0(a.finds.members)],
+                ["Members at their daily limit", n0(a.finds.atCap)],
+                ["Lookups with no match", n0(a.finds.misses)],
+                ["Members at the no-match limit", n0(a.finds.missCap)],
+              ]}
+            />
+          </Card>
+        )}
+        </div>
+      </>
+    ),
+    revenue: (
+      <>
+        <h2 className="ap-legacy-h">More counts</h2>
       <div className="tp-stats">
         <Tile value={n0(a.members.active7)} label="Members active this week" sub={`${n0(a.members.active30)} in the last 30 days`} />
         <Tile value={ratio(act.adds, act.unlocks)} label="Facts added per unlock" sub={`${n0(act.adds)} added, ${n0(act.unlocks)} unlocked`} />
@@ -1039,40 +1110,6 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
 
       <div className="tp-pm-grid">
         {a.billing && <BillingCard b={a.billing} />}
-        <Card title="Members">
-          <Rows
-            items={[
-              // The two parts add up to the first line (QA audit DATA-6: "2 joined" sat beside 280 with nothing saying how they relate).
-              ["Members in all", n0(a.members.total)],
-              ["On the first member list", n0(a.members.total - a.members.joined)],
-              ["Signed up since, not on that list", n0(a.members.joined)],
-              ["Finished onboarding", n0(a.members.onboarded)],
-              ["Active in the last 7 days", n0(a.members.active7)],
-              ["Active in the last 30 days", n0(a.members.active30)],
-            ]}
-          />
-        </Card>
-        {/* Every member, below the counts: status, plan, joined, last seen (lib/adminMembers.ts). */}
-        <MembersListCard />
-        {/* Request beta access on the Coming soon pages (lib/soon.ts): members on each product's waitlist, counts only. */}
-        {a.beta && (
-          <Card title="Beta waitlist">
-            <Rows items={SOON_KEYS.map((k) => [SOON_PAGE[k].name, n0(a.beta?.[k] ?? 0)] as [string, ReactNode])} />
-            {SOON_KEYS.filter((k) => (a.betaWho?.[k]?.length ?? 0) > 0).map((k) => (
-              <details key={k} className="tp-pm-who" data-beta-who={k}>
-                <summary>Who asked for {SOON_PAGE[k].name}</summary>
-                <ul>
-                  {a.betaWho![k].map((w) => (
-                    <li key={`${w.email}-${w.at}`}>
-                      <b>{w.name}</b> {w.email ? <span className="muted">{w.email}</span> : null} <span className="muted" style={{ whiteSpace: "nowrap" }}>{w.at.slice(0, 10)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))}
-            <p className="tp-small muted tp-pm-foot">Members who tapped Request beta access on a Coming soon page.</p>
-          </Card>
-        )}
         <Card title="Credit balances">
           <Rows
             items={[
@@ -1133,52 +1170,6 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
           </Card>
         )}
 
-        <Card title="Added and unlocked" span={3}>
-          <table className="tp-pm-table">
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span className="sr-only">Measure</span>
-                </th>
-                <th scope="col" className="num">
-                  All time
-                </th>
-                <th scope="col" className="num">
-                  Last 7 days
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Facts added</th>
-                <td className="num">
-                  <Num>{n0(act.adds)}</Num>
-                </td>
-                <td className="num">
-                  <Num>{n0(act.adds7)}</Num>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Facts unlocked</th>
-                <td className="num">
-                  <Num>{n0(act.unlocks)}</Num>
-                </td>
-                <td className="num">
-                  <Num>{n0(act.unlocks7)}</Num>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Added per unlock</th>
-                <td className="num">
-                  <Num>{ratio(act.adds, act.unlocks)}</Num>
-                </td>
-                <td className="num">
-                  <Num>{ratio(act.adds7, act.unlocks7)}</Num>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </Card>
         {/* The waitlist from before billing: gone once billing is on. */}
         {!a.billing && (
           <Card title="Pro waitlist" span={3}>
@@ -1198,53 +1189,30 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
           </Card>
         )}
 
-        <Card title="What members unlock most" span={3}>
-          <Bars items={a.topUnlocked} tone="pine" unit="unlocks" empty="Nothing has been unlocked yet." />
-        </Card>
-        <Card title="What members add most" span={3}>
-          <Bars items={a.topAdded} tone="volt" unit="added" empty="Nothing has been added yet." />
-        </Card>
-
-        {a.recentAdds && <RecentAdds rows={a.recentAdds} />}
-        <ClosedAccounts />
-        {a.roleClaims && <RoleClaims rows={a.roleClaims} />}
-        {a.seatClaims && <RoleClaims rows={a.seatClaims.map((c) => ({ ...c, closed: false }))} seats />}
-        {a.names && <PublicNames n={a.names} refresh={refresh} />}
-        {a.pendingSeats && <PendingSeats rows={a.pendingSeats} refresh={refresh} />}
-
-        <Scan a={a} lastOkAt={view.scan ? view.scan.lastOkAt ?? (a.boards ? null : undefined) : undefined} />
-        {a.about && <AboutFill a={a} />}
-        {a.leaders && <LeadersRead a={a} refresh={refresh} />}
-        {a.funding && <FundingFilings a={a} refresh={refresh} />}
-
-        <Card title="Weekly email">
-          <Rows
-            items={[
-              ["Sending", <span key="s" className={`tp-pm-flag${a.digest.enabled ? " on" : ""}`}>{a.digest.enabled ? "On" : "Off"}</span>],
-              ["Last sent", stamp(a.digest.lastSentAt, "Not yet")],
-              ["Emails sent", n0(a.digest.sent)],
-              ["Members who turned it off", n0(a.digest.optedOut)],
-            ]}
-          />
-          {!a.digest.enabled && <p className="tp-small muted tp-pm-foot">It starts going out once email sending is set up.</p>}
-        </Card>
-        <Card title="Your seats">
-          <Rows
-            items={[
-              ["Members matched to a seat", n0(a.seats.linkedMembers)],
-              ["Facts still missing on those seats", n0(a.seats.factsMissing)],
-            ]}
-          />
-        </Card>
-        <Card title="Rates in the benchmarks">
-          <Rows
-            items={[
-              ["On seats", n0(a.benchmarks.memberRates)],
-              ["Shared privately", n0(a.benchmarks.privateRates)],
-              ["From the Rate Index", n0(a.benchmarks.indexRates)],
-            ]}
-          />
-        </Card>
+        {/* Request beta access on the Coming soon pages (lib/soon.ts): members on each product's waitlist, counts only. */}
+        {a.beta && (
+          <Card title="Beta waitlist">
+            <Rows items={SOON_KEYS.map((k) => [SOON_PAGE[k].name, n0(a.beta?.[k] ?? 0)] as [string, ReactNode])} />
+            {SOON_KEYS.filter((k) => (a.betaWho?.[k]?.length ?? 0) > 0).map((k) => (
+              <details key={k} className="tp-pm-who" data-beta-who={k}>
+                <summary>Who asked for {SOON_PAGE[k].name}</summary>
+                <ul>
+                  {a.betaWho![k].map((w) => (
+                    <li key={`${w.email}-${w.at}`}>
+                      <b>{w.name}</b> {w.email ? <span className="muted">{w.email}</span> : null} <span className="muted" style={{ whiteSpace: "nowrap" }}>{w.at.slice(0, 10)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+            <p className="tp-small muted tp-pm-foot">Members who tapped Request beta access on a Coming soon page.</p>
+          </Card>
+        )}
+        </div>
+      </>
+    ),
+    network: (
+      <div className="tp-pm-grid">
         {a.radar && <Radar r={a.radar} />}
         {a.radarModel && (
           <Card title={`${FEATURE_NAME}: what our data says`}>
@@ -1268,19 +1236,6 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
             <p className="tp-small muted tp-pm-foot">Each next seat moves the research&apos;s priors a little. About 30 in a cell before it can be trusted on its own.</p>
           </Card>
         )}
-        {a.finds && (
-          <Card title="Found by exact name (24 hours)">
-            <Rows
-              items={[
-                ["Companies looked up", n0(a.finds.today)],
-                ["Members who looked one up", n0(a.finds.members)],
-                ["Members at their daily limit", n0(a.finds.atCap)],
-                ["Lookups with no match", n0(a.finds.misses)],
-                ["Members at the no-match limit", n0(a.finds.missCap)],
-              ]}
-            />
-          </Card>
-        )}
         {a.integrations && (
           <Card title="Alerts in Slack">
             <Rows
@@ -1301,6 +1256,99 @@ export function Admin({ view, refresh }: { view: View; refresh: () => Promise<vo
         {/* [google network] counts only: no names, no emails (nothing with RN_GOOGLE off). */}
         <NetworkMetrics Card={Card} Rows={Rows} />
       </div>
-    </div>
-  );
+    ),
+    members: (
+      <div className="tp-pm-grid">
+        <Card title="Members">
+          <Rows
+            items={[
+              // The two parts add up to the first line (QA audit DATA-6: "2 joined" sat beside 280 with nothing saying how they relate).
+              ["Members in all", n0(a.members.total)],
+              ["On the first member list", n0(a.members.total - a.members.joined)],
+              ["Signed up since, not on that list", n0(a.members.joined)],
+              ["Finished onboarding", n0(a.members.onboarded)],
+              ["Active in the last 7 days", n0(a.members.active7)],
+              ["Active in the last 30 days", n0(a.members.active30)],
+            ]}
+          />
+        </Card>
+        {/* Every member, below the counts: status, plan, joined, last seen (lib/adminMembers.ts). */}
+        <MembersListCard onOpen={open} flags={flags} />
+        {a.recentAdds && <RecentAdds rows={a.recentAdds} />}
+      </div>
+    ),
+    data: (
+      <>
+        {a.freshness && <Freshness x={a.freshness} />}
+        {/* Data accuracy (GET /api/admin/accuracy): counts only. */}
+        <DataAccuracy />
+        <div className="tp-pm-grid">
+        {a.roleClaims && <RoleClaims rows={a.roleClaims} />}
+        {a.seatClaims && <RoleClaims rows={a.seatClaims.map((c) => ({ ...c, closed: false }))} seats />}
+        {a.names && <PublicNames n={a.names} refresh={refresh} />}
+        {a.pendingSeats && <PendingSeats rows={a.pendingSeats} refresh={refresh} />}
+
+        <Scan a={a} lastOkAt={view.scan ? view.scan.lastOkAt ?? (a.boards ? null : undefined) : undefined} />
+        {a.about && <AboutFill a={a} />}
+        {a.leaders && <LeadersRead a={a} refresh={refresh} />}
+        {a.funding && <FundingFilings a={a} refresh={refresh} />}
+
+        </div>
+      </>
+    ),
+    health: (
+      <>
+        {/* The data volume: the state, the backups, uploaded files, free space (lib/storage.ts). */}
+        {a.storage && <Storage s={a.storage} />}
+        {/* Server errors: the last 5 minutes and the last alert (lib/errorRate.ts). */}
+        {a.errors && <ServerErrors e={a.errors} />}
+        {/* Then the background jobs: what runs on its own, how often, and Run now. */}
+        <div className="tp-pm-grid tp-pm-jobs-top">
+          <AutoJobs refresh={refresh} />
+        </div>
+        <div className="tp-pm-grid">
+        <Card title="Weekly email">
+          <Rows
+            items={[
+              ["Sending", <span key="s" className={`tp-pm-flag${a.digest.enabled ? " on" : ""}`}>{a.digest.enabled ? "On" : "Off"}</span>],
+              ["Last sent", stamp(a.digest.lastSentAt, "Not yet")],
+              ["Emails sent", n0(a.digest.sent)],
+              ["Members who turned it off", n0(a.digest.optedOut)],
+            ]}
+          />
+          {!a.digest.enabled && <p className="tp-small muted tp-pm-foot">It starts going out once email sending is set up.</p>}
+        </Card>
+        </div>
+      </>
+    ),
+    tools: (
+      <>
+        {/* Starter emails: a pilot or a full run with a credit cap, counts only (lib/starter). Claim your seat is in it: nothing sends before Send. */}
+        <div className="tp-pm-grid tp-pm-jobs-top">
+          <StarterEmails />
+        </div>
+        {/* Test members: try Merlin as a brand-new member, with a one-time sign-in link (lib/testMembers.ts). */}
+        <div className="tp-pm-grid tp-pm-jobs-top">
+          <TestMembers />
+        </div>
+        {/* Close an account: find a member, confirm in the page, restore within 30 days (lib/adminClose.ts). */}
+        <div className="tp-pm-grid tp-pm-jobs-top">
+          <CloseAccounts />
+        </div>
+        <div className="tp-pm-grid">
+        <ClosedAccounts />
+        </div>
+        <a className="btn btn-sm" href="/api/table?export=1" download>
+          Download backup
+        </a>
+      </>
+    ),
+  };
+}
+
+/** The admin portal (app/post/admin2/Portal.tsx), with the earlier cards in their sections. Admins only (View.admin). */
+export function Admin({ view, refresh }: { view: View; refresh: () => Promise<void> }) {
+  const legacy = useCallback((open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>) => legacySlots(view, refresh, open, flags), [view, refresh]);
+  if (!view.admin) return null;
+  return <AdminPortal view={view} legacy={legacy} />;
 }
