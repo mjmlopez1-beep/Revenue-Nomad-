@@ -75,6 +75,7 @@ import {
   peekWantMember,
   doneWantMember,
   withPeers,
+  markSelf,
   type FxCtx,
   type FxFilters,
   type PeerLike,
@@ -119,16 +120,16 @@ export function FractionalsPage() {
   // The directory's records, and the members Peers shows that hold no seat on file (withPeers).
   const records = useMemo(() => {
     const list = data?.records ?? [];
-    if (!peers || !data) return list;
+    if (!peers || !data) return markSelf(list, { name: me.name, fn: me.function });
     const extra: PeerLike[] = [
       ...peers.serve.map((p) => ({ ...p, memberId: p.memberId ?? "", fits: !!p.why && /clients like yours|Crystal Ball/.test(p.why), conversationId: p.thread?.id })),
       ...peers.know.map((p) => ({ ...p, memberId: p.memberId ?? "", conversationId: p.thread?.id })),
       ...[...peers.inbox, ...peers.sent].map((l) => ({ memberId: l.who.id, name: l.who.name, first: l.who.first, fn: null, conversationId: l.conversationId })),
       ...peers.teams.map((t) => ({ memberId: t.with.id, name: t.with.name, first: t.with.first, title: t.with.title, fn: t.with.fn })),
     ];
-    return withPeers(list, extra, peers.unlisted ?? []);
-  }, [data, peers]);
-  const mine = records.find((r) => r.you) ?? null;
+    return markSelf(withPeers(list, extra, peers.unlisted ?? []), { name: me.name, fn: me.function });
+  }, [data, peers, me.name, me.function]);
+  const mine = (data?.records ?? []).find((r) => r.you) ?? null;
   const own = (peers?.inbox.length ?? 0) + (peers?.sent.length ?? 0) + (peers?.teams.length ?? 0);
   // First visit: no choice about the card yet, and nothing between them and a fellow fractional.
   const first = me.fractionals === null && !!peers && own === 0;
@@ -774,7 +775,7 @@ function headlineOf(view: FxView, records: FractionalRec[], rows: FractionalRec[
   const on = (list: FractionalRec[]) => list.filter((r) => r.onMerlin).length;
   if (filtered) return `${plural(rows.length, "row matches", "rows match")} these filters`;
   // Every fractional on file is never counted (owner decision 2026-12-13): the view says what it is instead.
-  if (view === "all") return "Every fractional on file. Message the ones on Merlin from their card.";
+  if (view === "all") return "All fractionals, best fit first. Message the ones on Merlin from their card.";
   if (view === "same") {
     const same = others.filter((r) => r.fits);
     return `${same.length.toLocaleString("en-US")} ${same.length === 1 ? "fractional serves" : "fractionals serve"} companies like yours. ${on(same).toLocaleString("en-US")} are on Merlin.`;

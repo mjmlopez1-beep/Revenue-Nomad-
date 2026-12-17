@@ -42,3 +42,49 @@
 /* In the page head's actions, at the right edge (layout3's one-line headings): it opens to the left, never past the screen. */
 @media (min-width: 761px) { .ui3 .w3 .lt-acts .cm3-how-p { left: auto; right: 0; } }
 @media (max-width: 760px) { .ui3 .w3 .cm3-how-p { position: fixed; left: 16px; right: 16px; top: auto; bottom: 88px; width: auto; } }
+
+/* One search box (owner, Dec 16): filters as you type, understands a sentence, Enter keeps what it understood. */
+.ui3 .w3 .cm-find { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 8px 0 16px; margin: 0 0 10px; border-radius: 14px; background: var(--m-panel); border: 1px solid var(--m-line-2, var(--m-line)); box-shadow: var(--m-sh-1); max-width: 760px; }
+.ui3 .w3 .cm-find:focus-within { border-color: var(--m-ink); }
+.ui3 .w3 .cm-find svg { width: 18px; height: 18px; flex: none; color: var(--m-muted); }
+.ui3 .w3 .cm-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: var(--m-fs-16); color: var(--m-ink); text-overflow: ellipsis; }
+.ui3 .w3 .cm-find input::-webkit-search-cancel-button { display: none; }
+.ui3 .w3 .cm-find-x { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border: 0; border-radius: 99px; background: transparent; color: var(--m-muted); cursor: pointer; }
+.ui3 .w3 .cm-find-x:hover { background: var(--m-wash, rgba(0,0,0,.05)); color: var(--m-ink); }
+.ui3 .w3 .cm-heard { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.ui3 .w3 .cm-heard-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--m-am-wash); border-color: transparent; color: var(--m-ink); }
+.ui3 .w3 .cm-heard-chip svg, .ui3 .w3 .cm3-chips .m-chip svg { width: 12px; height: 12px; }
+.ui3 .w3 .cm3-views { margin: 0 0 10px; }
+
+/* Every card the same five parts, lined up across a row (subgrid), one button and the menu at the foot. */
+.ui3 .w3 .cm-cards { grid-auto-rows: auto; }
+.ui3 .w3 .cm-card { display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 12px; align-content: start; }
+.ui3 .w3 .cm-card-h small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui3 .w3 .cm-card-h b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui3 .w3 .cm3-avail { display: block; min-height: 1.4em; }
+.ui3 .w3 .cm-card-tags { min-height: 0; align-content: start; }
+.ui3 .w3 .cm-comp { margin: 0; }
+.ui3 .w3 .cm-comp:empty { display: block; }
+.ui3 .w3 .cm-card-f { align-self: end; margin-top: 0; }
+.ui3 .w3 .cm-act { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.ui3 .w3 .cm-act-main { min-width: 0; display: flex; }
+.ui3 .w3 .cm-act-main > *, .ui3 .w3 .cm-act-main .cn-sent { flex: 1 1 auto; min-width: 0; }
+.ui3 .w3 .cm-act-main :is(.m-btn, .btn) { width: 100%; height: 44px; justify-content: center; }
+.ui3 .w3 .cm-act-main .cn-sent { display: flex; gap: 8px; }
+.ui3 .w3 .cm-act-main .cn-sent > .btn { flex: 1 1 auto; width: auto; }
+.ui3 .w3 .cm-act .m-more { width: 44px; height: 44px; }
+.ui3 .w3 .pr3-empty[data-fx-empty] { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+@media (max-width: 760px) {
+  .ui3 .w3 .cm-find { max-width: none; }
+  .ui3 .w3 .cm3-views { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ui3 .w3 .cm3-views .m-fchip { flex: none; }
+}
+
+/* Invite a fractional: one field, a list, a preview, Send. */
+.ui3 .ivs-field { display: grid; gap: 8px; }
+.ui3 .ivs-list .ivs-row { flex-wrap: wrap; }
+.ui3 .ivs-mail { flex: 1 1 100%; display: grid; gap: 6px; padding-left: 48px; }
+.ui3 .ivs-other { flex: 1 1 100%; padding-left: 48px; text-align: left; }
+.ui3 .ivs-preview { display: grid; gap: 8px; margin: 12px 0; }
+.ui3 .ivs-cta { justify-self: start; display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 10px; background: var(--m-action); color: var(--m-on-action); font-weight: 650; font-size: var(--m-fs-14); }
+@media (max-width: 760px) { .ui3 .ivs-mail, .ui3 .ivs-other { padding-left: 0; } }

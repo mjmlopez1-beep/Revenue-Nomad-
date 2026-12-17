@@ -187,7 +187,7 @@ async function main() {
     check("the foot: open 7 days, 10 credits each on the first fact", /open for 7 days/.test(w.foot) && /10 credits/.test(w.foot) && /first fact/.test(w.foot), w.foot);
     check("from <Inviter> via Merlin", w.from === "Ivy Inviter via Merlin", w.from);
     const em = M.inviteEmail({ inviter: "Ivy Inviter", title: "Fractional VP Sales", clients: "SaaS companies", theirFn: "Marketing", reason: { k: "type", clients: "SaaS companies" }, first: "Pat", bonus: 10, link: "https://post.example.com/i/x", stopUrl: "https://post.example.com/api/grow/stop?i=x" });
-    check("the email: Find your way in, its link, Don't email me again, no em dash, no tool words", em.html.includes("Find your way in") && em.html.includes("/i/x") && /Don(&#39;|'|’)t email me again/.test(em.html) && ![em.html, em.text, em.subject].some((x) => /—|\bAI\b/.test(x)), em.subject);
+    check("the email: Accept Ivy's invite, its link, Don't email me again, no em dash, no tool words", /Accept Ivy(&#39;|'|’)s invite/.test(em.html) && em.html.includes("/i/x") && /Don(&#39;|'|’)t email me again/.test(em.html) && ![em.html, em.text, em.subject].some((x) => /—|\bAI\b/.test(x)), em.subject);
 
     // Send it: Ivy types an address.
     const pat = `pat.lane@${MAIL}`;

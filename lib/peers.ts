@@ -884,7 +884,8 @@ function joinFindOf(seed: Seed, s: State, me: Member, qRaw: string, nowMs: numbe
   const mine = (x.p.invites ?? []).filter((i) => i.by === me.id);
   const marked = new Set(s.profiles[me.id]?.journey?.invited ?? []);
   for (const rec of fractionalRecords(seed, s, me, nowMs)) {
-    const ok = inviteSeat(x, rec);
+    // Anyone the member may invite, by a team-up's seat or by Connect's (the Invite a fractional sheet invites by Connect).
+    const ok = inviteSeat(x, rec) ?? inviteSeat(x, rec, true);
     if (!ok) continue;
     const match = nameScore(ok.name, q);
     if (!match) continue;
@@ -914,12 +915,12 @@ export async function joinInviteTo(token: string | null, who: string, nowMs = Da
   const me = memberByToken(seed, token, s);
   if (!me) return null;
   const x = ctxOf(seed, s, me, nowMs);
-  const hit = inviteeOf(seed, s, x, who, nowMs);
+  const hit = inviteeOf(seed, s, x, who, nowMs) ?? inviteeOf(seed, s, x, who, nowMs, true);
   if (!hit) return null;
   const e = x.g.engagements.get(hit.seatId);
   const company = e ? x.companyName(e.companyId) : null;
   const { to, profile } = reachOf(seed, s, x, hit.rec.id, hit.seatId, hit.name, nowMs);
-  return { id: who, name: hit.name, first: firstOf(hit.name), company, link: hit.rec.team!.path, profile, to, note: joinNote(firstOf(hit.name), company, REFERRAL_BONUS) };
+  return { id: who, name: hit.name, first: firstOf(hit.name), company, link: (hit.rec.team ?? hit.rec.invite)!.path, profile, to, note: joinNote(firstOf(hit.name), company, REFERRAL_BONUS) };
 }
 
 /**

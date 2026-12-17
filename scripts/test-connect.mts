@@ -285,9 +285,9 @@ async function main() {
     check("from Robin Kearney via Merlin", !!m && /Robin Kearney via Merlin/.test(m.from), m?.from);
     check("the member's note, word for word", !!m && m.text.includes("Want to connect there?") && m.html.includes("Want to connect there?"));
     check("why they'd connect, in the email too", !!m && m.text.includes("You and Robin both held fractional seats at Brightloom Learning."), m?.text);
-    check("one join button, Find your way in", !!m && /Find your way in/.test(m.html) && m.text.includes(`Find your way in: ${BASE}/i/`));
+    check("one button, Accept Robin's invite (owner, Dec 16)", !!m && /Accept Robin(&#39;|'|’)s invite/.test(m.html) && m.text.includes(`Accept Robin's invite: ${BASE}/i/`), m?.text);
     check("Don't invite me again in the footer, with List-Unsubscribe", !!m && /Don(&#39;|'|’)t invite me again/.test(m.html) && m.text.includes(`${BASE}/api/grow/stop?i=`) && /api\/grow\/stop\?i=/.test(m.headers["List-Unsubscribe"] ?? "") && m.headers["List-Unsubscribe-Post"] === "List-Unsubscribe=One-Click", m?.headers);
-    check("every join button in the code says Find your way in", Mm.JOIN_WORDS === "Find your way in" && C.CONNECT_WORDS.join === "Find your way in" && !/COLLAB_WORDS|"See Merlin"/.test(read("lib/growMail.ts")));
+    check("site join buttons say Find your way in; member invites say Accept <first>'s invite", Mm.JOIN_WORDS === "Find your way in" && C.CONNECT_WORDS.join === "Find your way in" && Mm.acceptWords("Robin Kearney") === "Accept Robin's invite" && !/COLLAB_WORDS|"See Merlin"/.test(read("lib/growMail.ts")));
     const own = m.text.slice(m.text.indexOf("Robin asked Merlin"));
     check("the email's own words: no em dash, no tool words, Merlin never says we", ![m.subject, own, "You and Robin both held fractional seats at Brightloom Learning."].some((x) => EM_DASH.test(x) || TOOL_WORDS.test(x) || WE.test(x)), own);
     check("the email never names the address in its words", !m.text.replace(`To: ${SAM_MAIL}`, "").includes(SAM_MAIL));
