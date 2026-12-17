@@ -43,7 +43,7 @@
 .pd-busy .pd-btn:not(.pd-keep) { cursor: progress; }
 .pd-busy .pd-btn.primary:not(.pd-keep) { opacity: 0.75; }
 .pd-sending { opacity: 0.6; }
-.pd-del { margin-top: 2px; font-size: 13px; color: var(--pd-ink2, #4a5a52); background: none; border: 0; padding: 6px 0; min-height: 32px; cursor: pointer; text-decoration: underline; font-family: inherit; }
+.pd-del { margin-top: 2px; font-size: var(--m-fs-14); color: var(--pd-ink2, #4a5a52); background: none; border: 0; padding: 6px 0; min-height: 32px; cursor: pointer; text-decoration: underline; font-family: inherit; }
 .pd-del-ask { display: flex; gap: 10px; align-items: center; font-size: 14px; margin-top: 2px; }
 .pd-btn.primary { background: var(--pd-lime); color: var(--pd-ink); }
 .pd-btn.primary:hover:not(:disabled) { background: #d5f56e; }
