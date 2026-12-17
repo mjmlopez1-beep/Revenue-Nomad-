@@ -20,6 +20,7 @@
  * own follow-on runs (`sendAs.onGmailSent`). Off: the sheet is exactly as before.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useDraftedPing } from "./evidence/useDrafted";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { buyerWhat, knowLine, type Move } from "@/lib/moves";
@@ -134,6 +135,8 @@ export function NoteSheet({
   const facts = useMemo(() => given ?? noteFacts(m, row, me, typeof window === "undefined" ? "" : window.location.origin), [given, m, row, me]);
   const voice = me.voice ?? null;
   const draft = useMemo(() => (facts ? draftNote(facts, voice) : null), [facts, voice]);
+  // "Used in N drafts this week" on a ready case study this note leans on (Evidence Bank): counted once, never shown here.
+  useDraftedPing(draft && !draft.gate ? draft.facts : null, m.hidden ? null : m.id);
   // The angle the member picked (lib/outreachStory.ts: lead with the timing, or with their result).
   const [angle, setAngle] = useState(0);
   const variants = draft?.variants ?? [];

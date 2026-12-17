@@ -93,6 +93,8 @@ import {
 } from "./types";
 import { NOTIFICATIONS_PATH, emailLinker, grantQuery, safePath } from "../emailIn";
 import { withCommas } from "../withCommas";
+import { proofPickerIn } from "../evidence/store";
+import { PROOF_RANK, proofFitLine } from "../evidence/closest";
 
 const DAY = 24 * 60 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
@@ -682,6 +684,10 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const chkOf = (x: RadarSentRow) => (x.kind === "role" ? roleChecked.get(/(?:^|:)role:([^:]+)$/.exec(x.k)?.[1] ?? "") : undefined);
   /** The day a company's rows were last listed: a role with no board on file was last seen open then. */
   const listedOn = (co: string) => shown.dayOf?.get(co) ?? null;
+  // The member's closest ready proof at each company (lib/evidence/closest.ts): a range only, where Evidence Bank is open
+  // (storyProofOf gives no case otherwise). Its reason line shows on the card, and it lifts the company inside its strength.
+  const proofAt = range ? proofPickerIn(seed, s, m.id, nowMs) : null;
+  const proofOf = (co: string) => ((p) => (p ? { proof: { line: proofFitLine(p), label: p.label } } : {}))(proofAt?.(co) ?? null);
   const rows = rowsOf(shown.rows.filter((x) => !leftOut(x.c)).map((x) => ((y) => ((k) => (k ? { ...y, chk: k } : y))(chkOf(x)))(x.a ? x : ((n) => (n ? { ...x, seen: n } : x))(seenOf(x.k)))), T.pubId).map(({ id, c: co, kinds, lines, notes, band, sigs, h, live }) => ({
     id,
     // Arrived during the day (radarInstant): Today adds it as a new move on Pro and the trial.
@@ -693,6 +699,7 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
     ...(band ? { band } : {}),
     // Trial and Pro see each company named here, free (the table still keeps it locked and theirs to unlock).
     ...proName(co),
+    ...(range ? proofOf(co) : {}),
     ...(range ? { sigs: sigs.map((g) => (g.ongoing ? { ...g, checked: checkedOn(co) ?? shown.dayOf?.get(co) ?? today } : g.kind === "role" && !g.checked && listedOn(co) ? { ...g, checked: listedOn(co)! } : g)), ...(h ? { h } : {}) } : {}),
     co,
   }));
@@ -701,12 +708,14 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   // last listed, and a state re-listed every morning (an open role, a gap, a kept standing state) sat on top every day.
   // A member who tuned: their own weights after New, before age. Same age: the order the days list them in (newest first).
   const tuned = isTuned(p.tune);
+  /** The modest lift for proof that fits: after strength and New this week, before the member's own weights and age. */
+  const proofRank = (r: { proof?: { label: "Same" | "Close" } }) => (r.proof ? PROOF_RANK[r.proof.label] : 2);
   const rank = new Map(range ? rows.map((r) => [r.co, rankAge(r.sigs ?? [], r.band, today)] as const) : []);
   if (range)
     rows.sort((a, b) => {
       const x = rank.get(a.co)!;
       const y = rank.get(b.co)!;
-      return bandOrder(a.band) - bandOrder(b.band) || x.fresh - y.fresh || (tuned ? (score.get(b.co) ?? 0) - (score.get(a.co) ?? 0) : 0) || x.age - y.age;
+      return bandOrder(a.band) - bandOrder(b.band) || x.fresh - y.fresh || proofRank(a) - proofRank(b) || (tuned ? (score.get(b.co) ?? 0) - (score.get(a.co) ?? 0) : 0) || x.age - y.age;
     });
   const out = range ? outRows(c, m, p, byDay, raw, outs, kept, proName) : [];
   return {

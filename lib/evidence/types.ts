@@ -113,6 +113,15 @@ export interface EvidenceCase {
    */
   from?: string;
   review?: boolean;
+  /**
+   * What the member should check, one line each, set when their agent saved the case: the seat's title or dates the
+   * agent gave that differ from the member's seat on Merlin's record for that company ("Title: Claude said VP Sales.
+   * Merlin's record says Fractional VP Sales."). Merlin's record wins on save; the line stays until the member taps
+   * Looks right or saves the case on their page.
+   */
+  checks?: string[];
+  /** Outreach drafts this case went into: when, and the company's public id (one a company a day). The newest kept. */
+  drafted?: { at: string; co: string }[];
   /** The case as it reads. */
   text: string;
   textBy: TextBy;
@@ -146,6 +155,8 @@ export const EVIDENCE_LIMITS = {
   usedIn: 200,
   matchRows: 200,
   quote: 600,
+  checks: 4,
+  drafted: 60,
 } as const;
 
 /**
@@ -206,6 +217,10 @@ export const ONLY_READY = "Only a ready case goes into a proposal or on your car
 export const HIDDEN_CLIENT = "Client hidden";
 export const HAS_BLANKS = "Fill in the blanks in square brackets first. Then the case study is ready.";
 export const IN_REVIEW = "Check this case study and save it first. Then it goes into proposals.";
+/** The tab on a case study the member's agent saved, until the member checks it. */
+export const CHECK_THIS = "Check this";
+/** The one button that marks a checked case study ready. */
+export const LOOKS_RIGHT = "Looks right";
 
 /** A problem to say in a sentence, with the status for the route and the upgrade link on a plan refusal. */
 export class EvidenceProblem extends Error {
@@ -256,6 +271,13 @@ export interface CaseView {
   review: boolean;
   /** The blanks still to fill, as written. */
   blanks: string[];
+  /** What to check, one line each (EvidenceCase.checks): a seat title or dates Merlin's record corrected. */
+  checks: string[];
+  /**
+   * What a ready case earns (the member's own page only): the companies on Merlin it matches that the member can see
+   * (never a whole-dataset total), and the outreach drafts it went into in the last 7 days.
+   */
+  earns?: { matches: number; drafts: number };
   text: string;
   textBy: TextBy;
   showOnCard: boolean;

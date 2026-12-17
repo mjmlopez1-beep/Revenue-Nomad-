@@ -6,7 +6,9 @@
  *                        did, the numbers as they typed them, the type of work
  *   match_evidence       their ready cases ranked for one company (its id): Same, Close or Different, with what is
  *                        the same and what differs, in words. Never a percentage, never a credit
- *   save_evidence_case   a new case or a change: without confirm it saves nothing and shows how it would read
+ *   save_evidence_case   a new case or a change, saved at once as a private draft marked Check this (owner, 2026-12-17:
+ *                        no waiting room). Never used anywhere until the member taps Looks right in Merlin. Merlin's
+ *                        record of the member's seat wins on its title and dates, and the case says what differed
  *
  * Close only (the trial counts): on Free and Pro each says so with the upgrade link. Never a
  * client's name unless the member named it, never an internal id or the seat's company id, and
@@ -18,9 +20,9 @@ import { z } from "zod";
 import { loadState } from "../table";
 import { publicBase } from "../links";
 import { upgradeUrl } from "../plan";
-import { CLOSE_EVIDENCE, EvidenceProblem, caseIn, evidenceOpen, listEvidence, matchEvidence, previewCase, quoteOut, safeText, saveCase } from "../evidence/store";
+import { CLOSE_EVIDENCE, EvidenceProblem, caseIn, evidenceOpen, listEvidence, matchEvidence, quoteOut, safeText, saveCase } from "../evidence/store";
 import { whoOf } from "../evidence/draft";
-import { CASE_MOTIONS, PROBLEMS, blanksIn, caseWords, datesOf, type EvidenceCase } from "../evidence/types";
+import { CASE_MOTIONS, CHECK_THIS, LOOKS_RIGHT, PROBLEMS, blanksIn, caseWords, datesOf, type EvidenceCase } from "../evidence/types";
 import { FIT_CATEGORIES } from "../evidence/tags";
 import { caseReady } from "../evidence/quality";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
@@ -70,6 +72,7 @@ export function caseOut(c: EvidenceCase): ToolOut {
     quote: quoteOut(c) ?? null,
     blanks_left: blanksIn(...caseWords(c)).map(t),
     waiting_for_review: !!c.review,
+    check_this: (c.checks ?? []).map(t),
     text: t(c.text),
     on_my_card: c.showOnCard,
     used_in_proposals: c.usedIn.length,
@@ -181,24 +184,20 @@ export async function saveEvidenceTool(ctx: Ctx, a: SaveArgs): Promise<ToolOut> 
     ...(a.ready !== undefined ? { status: a.ready ? "ready" : "draft" } : {}),
   };
   const who = { origin: ctx.origin, agent: ctx.app ?? "" };
-  if (!a.confirm) {
-    const p = await wrap(() => previewCase(ctx.member.token, input, who));
-    const out = caseOut(p.case);
-    delete out.case_id;
-    return {
-      confirmed: false,
-      message: `Nothing was saved. This is how the ${p.isNew ? "new case study" : "case study"} would read.`,
-      would_save: out,
-      next: "Show the member the case as it would read, the client as its label unless they asked to name it. Only if they say save, call again with the same arguments and confirm: true.",
-    };
-  }
+  // No waiting room (owner, 2026-12-17): every call saves the case straight into Merlin as a private draft marked
+  // Check this. confirm is no longer needed; a call with confirm: false still saves, so nothing waits in the chat.
   const v = await wrap(() => saveCase(ctx.member.token, input, who));
   const c = caseIn(await loadState(), ctx.member.id, v.id);
   const left = c ? blanksIn(...caseWords(c)).length : 0;
+  const checks = c?.checks ?? [];
+  const page = `${base(ctx)}/?p=evidence`;
   return {
+    saved: true,
     confirmed: true,
-    message: `${a.case_id ? "Saved the change." : "Saved the case study in the member's Evidence Bank."} It shows there marked for review, and goes into proposals once the member checks it${left ? ` and fills the ${left === 1 ? "blank" : `${left} blanks`}` : ""}.`,
+    status: "Draft",
+    message: `${a.case_id ? "Saved the change" : "Saved the case study"} in the member's Evidence Bank as a private draft marked ${CHECK_THIS}. It is used nowhere until the member taps ${LOOKS_RIGHT} in Merlin${left ? `, after filling the ${left === 1 ? "blank" : `${left} blanks`}` : ""}.${checks.length ? ` Merlin's record of the member's seat there won: ${checks.join("; ")}.` : ""}`,
     case: c ? caseOut(c) : { case_id: v.id },
+    next: `Save the next case the same way. When done, tell the member how many you saved, that each waits in Merlin's Evidence Bank (${page}) marked ${CHECK_THIS}, which blanks are left, and any line in check_this. Never call a case ready: only the member marks it ready in Merlin.`,
   };
 }
 
@@ -234,7 +233,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     "save_evidence_case",
     {
       title: "Save a case to my Evidence Bank",
-      description: `Save a new case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member told you or what you found in their own email or your memory of their work: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it: the member fills the blanks in Merlin. The client stays hidden by default in proposals and reads as its label; set client_named only when the member asks to name the client. A case saved here shows in Merlin as From <your name>, review, and stays out of proposals until the member checks it. ALWAYS ASK THE MEMBER FIRST. Call it without confirm: it saves nothing and shows how the case would read. Only if the member says save, call again with the same arguments and confirm: true. One call per case study. Close (the trial included).`,
+      description: `Save a case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member told you or what you found in their own email or your memory of their work: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it. Each call saves straight into Merlin as a private draft marked ${CHECK_THIS}: no need to ask first, and nothing is used in outreach, matching or proposals until the member taps ${LOOKS_RIGHT} in Merlin. Where the member holds or held a seat at that company, Merlin's record of the seat's title and dates wins, and the case notes what differed for the member to check. The client stays hidden by default and reads as its label; set client_named only when the member asks. One call per case study. On the plan with Evidence Bank (the trial included).`,
       inputSchema: {
         case_id: z.string().optional().describe("A case to change, from list_evidence. Leave out for a new case."),
         title: z.string().optional().describe("A short plain title, without the client's name."),
@@ -262,8 +261,8 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
         problems: z.array(z.string()).optional().describe(`What the client needed, any of: ${PROBLEMS.join(", ")}, or the member's own words.`),
         type_of_work: z.array(z.string()).optional().describe(`Type of work tags, filed under: ${FIT_CATEGORIES.join(", ")}, Finance, Technology. The member's own words work too.`),
         worked_with: z.array(z.string()).optional().describe("Titles only, never names: CEO, 4 account executives."),
-        ready: z.boolean().optional().describe("Mark it ready (needs the problem and what the member did)."),
-        confirm: z.boolean().optional(),
+        ready: z.boolean().optional().describe("Ignored: only the member marks a case ready, in Merlin."),
+        confirm: z.boolean().optional().describe("Not needed: every call saves the case as a draft for the member to check."),
       },
       annotations: { title: "Save a case", ...CHANGE },
     },

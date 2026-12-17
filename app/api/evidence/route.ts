@@ -3,7 +3,7 @@ import { guarded } from "@/lib/apiGuard";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
-import { EvidenceProblem, agreeToCaseAi, draftFromSeat, listEvidence, matchEvidence, removeCase, saveCase, setCard, suggestFor, tagPicker, toProof, writeCase } from "@/lib/evidence/store";
+import { EvidenceProblem, agreeToCaseAi, draftFromSeat, listEvidence, matchEvidence, noteDrafted, removeCase, saveCase, setCard, suggestFor, tagPicker, toProof, writeCase } from "@/lib/evidence/store";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +47,8 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "write", id, paste?, agree? }           Merlin writes the case (switch on, Close, agreed, AI usage left):
  *                          { case, kept }. 409 when off, 428 to agree first, 402 when the usage is used up.
  * POST { op: "agree_ai" }
+ * POST { op: "drafted", caseIds, companyId }       The app drafted an outreach note with these ready cases as its proof, at
+ *                          that company (its public id): counted for "Used in N drafts this week", one a company a day.
  */
 export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
@@ -80,7 +82,7 @@ export const POST = guarded(async (req: NextRequest) => {
     case "list":
       return answer(() => listEvidence(token, { reveal: b.reveal === true, ...o }));
     case "save":
-      return answer(() => saveCase(token, b, o));
+      return answer(() => saveCase(token, b, { ...o, keepCheck: b.keepCheck === true }));
     case "remove":
       return answer(() => removeCase(token, b.id, o));
     case "draftFromSeat":
@@ -98,6 +100,8 @@ export const POST = guarded(async (req: NextRequest) => {
       return answer(() => writeCase(token, b.id, { paste: b.paste, agree: b.agree }, o));
     case "agree_ai":
       return answer(() => agreeToCaseAi(token));
+    case "drafted":
+      return answer(() => noteDrafted(token, { caseIds: b.caseIds, companyId: b.companyId }));
     default:
       return err("That didn't go through. Refresh the page and try again.");
   }

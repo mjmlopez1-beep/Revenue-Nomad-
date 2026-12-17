@@ -45,6 +45,7 @@ import { alertMatches, type SavedSearch } from "./alerts";
 import { memberView } from "./view";
 import { tidyLine } from "../matchRules";
 import { waysIn } from "./ways";
+import { draftCaseIds, noteDraftedFor } from "../evidence/store";
 import * as T from "./tools";
 
 type Run = (ctx: T.Ctx, work: () => Promise<T.ToolOut>) => Promise<CallToolResult>;
@@ -311,6 +312,8 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   })();
   const d = (warmNote ?? coldNote)!;
   const note = { subject: d.subject, body: d.body };
+  // "Used in N drafts this week" on the case (Evidence Bank): a ready case this note leans on, once per company a day.
+  if (!d.gate) await noteDraftedFor(ctx.member.id, draftCaseIds(d.facts), i.c.id).catch(() => undefined);
   // The address: the member's own lookup (recipientModel), then the send rules, then never California, outside the US or opted out.
   const rcpt = p ? recipientEmail({ record: p, companyId: i.c.id }) : null;
   let gmail: string | null = null;

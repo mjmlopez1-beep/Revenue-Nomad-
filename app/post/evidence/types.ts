@@ -50,6 +50,8 @@ export interface StudyInput {
   workType?: string[];
   showOnCard?: boolean;
   status?: EvidenceStatus;
+  /** A one-tap fill on a Check this card: the case stays marked to check until the member taps Looks right. */
+  keepCheck?: boolean;
 }
 
 /** The most case studies a member keeps. */

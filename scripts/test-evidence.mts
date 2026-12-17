@@ -358,11 +358,11 @@ async function main() {
   const rt = await (await POST(req("POST", J, { op: "suggestTags", text: "Rebuilt the forecast methodology." }))).json();
   check("  suggestTags on Ultra: from the words", rt.tags?.[0]?.name === "Forecast methodology", rt);
 
-  console.log("\nThe connector asks first");
-  const prev = await MC.saveEvidenceTool(ctxR, { title: "A brand plan", problem: "No brand at Cedar and Pine.", what_i_did: "Wrote the brand plan.", client_name: "Cedar and Pine", industry: "SaaS", ready: true });
-  check("save_evidence_case without confirm saves nothing, and shows it with the client hidden", prev.confirmed === false && !(await T.loadState()).evidence?.mem_riley?.length && !JSON.stringify(prev).includes("Cedar and Pine") && (prev.would_save as { client: string }).client === "A SaaS company", prev);
-  const conf = await MC.saveEvidenceTool(ctxR, { title: "A brand plan", problem: "No brand at Cedar and Pine.", what_i_did: "Wrote the brand plan.", client_name: "Cedar and Pine", industry: "SaaS", ready: true, confirm: true });
-  check("  with confirm: saved, still hidden", conf.confirmed === true && (await T.loadState()).evidence?.mem_riley?.length === 1 && !JSON.stringify(conf).includes("Cedar and Pine"), conf);
+  console.log("\nThe connector saves straight in (owner, 2026-12-17: no waiting room)");
+  const conf = await MC.saveEvidenceTool(ctxR, { title: "A brand plan", problem: "No brand at Cedar and Pine.", what_i_did: "Wrote the brand plan.", client_name: "Cedar and Pine", industry: "SaaS", ready: true });
+  const conf0 = (await T.loadState()).evidence?.mem_riley?.[0];
+  check("save_evidence_case without confirm saves at once: a private draft marked Check this, the client hidden", conf.saved === true && conf.confirmed === true && (await T.loadState()).evidence?.mem_riley?.length === 1 && conf0?.status === "draft" && conf0?.review === true && !conf0?.showOnCard && !JSON.stringify(conf).includes("Cedar and Pine") && /marked Check this/.test(String(conf.message)), conf);
+  check("  ready: true is ignored: only the member marks a case ready", conf0?.status === "draft" && (conf.case as { status: string }).status === "Draft" && (conf.case as { waiting_for_review: boolean }).waiting_for_review === true, conf.case);
 
   console.log("\nBuild this for me: case studies the member's agent saves");
   const PM = await import("../app/post/evidence/evidenceModel");
@@ -376,26 +376,24 @@ async function main() {
   const ctxRC = { ...ctxR, app: "Claude" };
   const found = { client_name: "Larkspur Learning", role: "Fractional CMO", start: "[add the start month]", end: "2025-09", problem: "Marketing brought no pipeline.", what_i_did: "Rebuilt demand generation and the website.", result: "Pipeline went from [add the starting number] to $3.4M.", how_long: "6 months", quote: "Riley rebuilt our pipeline.", quote_by: "Sam Lee", quote_title: "CEO", quote_where: "Denver, CO", ready: true };
   const nRiley = (await T.loadState()).evidence?.mem_riley?.length ?? 0;
-  const pv = await MC.saveEvidenceTool(ctxRC, found);
-  const pvc = pv.would_save as { status: string; blanks_left: string[]; how_long: string; waiting_for_review: boolean };
-  check("the connector's preview: nothing saved, a draft while a blank is left, the blank listed, how long it took", pv.confirmed === false && ((await T.loadState()).evidence?.mem_riley?.length ?? 0) === nRiley && pvc.status === "Draft" && pvc.blanks_left.join() === "[add the starting number]" && pvc.how_long === "6 months" && pvc.waiting_for_review === true, pv);
-  const sv = await MC.saveEvidenceTool(ctxRC, { ...found, confirm: true });
+  const sv = await MC.saveEvidenceTool(ctxRC, found);
+  const svc = sv.case as { status: string; blanks_left: string[]; how_long: string; waiting_for_review: boolean };
   const stored = (await T.loadState()).evidence!.mem_riley.find((c) => c.clientName === "Larkspur Learning")!;
-  check("saved by the agent: From Claude, for review, a draft (a blank is left), the blank date left out", !!stored && stored.from === "Claude" && stored.review === true && stored.status === "draft" && stored.start === "" && stored.end === "2025-09" && stored.took === "6 months" && stored.quote?.by === "Sam Lee", stored);
-  check("  it tells the agent the case study waits for the member's check and the blank", sv.confirmed === true && /marked for review/.test(String(sv.message)) && /fills the blank/.test(String(sv.message)), sv.message);
+  check("saved by the agent at once: From Claude, marked Check this, a draft, the blank date left out", ((await T.loadState()).evidence?.mem_riley?.length ?? 0) === nRiley + 1 && !!stored && stored.from === "Claude" && stored.review === true && stored.status === "draft" && stored.start === "" && stored.end === "2025-09" && stored.took === "6 months" && stored.quote?.by === "Sam Lee", stored);
+  check("  it tells the agent the case is used nowhere until Looks right, and the blank", sv.confirmed === true && svc.status === "Draft" && svc.waiting_for_review === true && svc.blanks_left.join() === "[add the starting number]" && svc.how_long === "6 months" && /used nowhere until the member taps Looks right/.test(String(sv.message)) && /filling the blank/.test(String(sv.message)), sv);
   const rl = await S.listEvidence(R, { reveal: true });
   const rv = rl.cases.find((c) => c.id === stored.id)!;
-  check("  the member's page reads it as From Claude · review, the blank to fill", rv.review && rv.from === "Claude" && rv.blanks.join() === "[add the starting number]" && PM.statusOf(rv).word === "From Claude · review" && rv.client.name === "Larkspur Learning");
+  check("  the member's page reads it as Check this, the blank to fill", rv.review && rv.from === "Claude" && rv.blanks.join() === "[add the starting number]" && PM.statusOf(rv).word === "Check this" && rv.client.name === "Larkspur Learning");
   const cover1 = await coverNow();
-  check("coverage: 0 of 10 categories, and saving one case study in a category (through save_evidence_case) moves it to 1 of 10", cover0.n === 0 && cover0.of === 10 && cover1.n === 1 && cover1.of === 10 && cover1.covered.join() === "Marketing", [cover0, cover1]);
+  check("coverage: the agent's first case, linked to Riley's Marketing seat on Merlin's record, already counts 1 of 10; a second in the same category stays 1 of 10", cover0.n === 1 && cover0.of === 10 && cover0.covered.join() === "Marketing" && cover1.n === 1 && cover1.of === 10 && cover1.covered.join() === "Marketing", [cover0, cover1]);
   const brand = (await T.loadState()).evidence!.mem_riley.find((c) => c.title === "A brand plan")!;
-  check("a ready case study the agent saved stays out of proposals and the card until checked", brand.status === "ready" && brand.review === true && S.proofIn(seed, await T.loadState(), riley.id, null).length === 0 && (await refused(S.toProof(R, { caseIds: [brand.id] })))?.message === Ty.IN_REVIEW && (await refused(S.setCard(R, brand.id, true)))?.message === Ty.IN_REVIEW);
+  check("a case study the agent saved stays out of proposals and the card until checked", brand.status === "draft" && brand.review === true && S.proofIn(seed, await T.loadState(), riley.id, null).length === 0 && [Ty.ONLY_READY, Ty.IN_REVIEW].includes((await refused(S.toProof(R, { caseIds: [brand.id] })))?.message ?? "") && [Ty.ONLY_READY, Ty.IN_REVIEW].includes((await refused(S.setCard(R, brand.id, true)))?.message ?? ""));
   const blanky = await refused(S.saveCase(R, { id: stored.id, status: "ready" }));
   check("the member can't mark it ready while a blank is left", blanky?.message === Ty.HAS_BLANKS, blanky);
   const fixed = await S.saveCase(R, { id: stored.id, answers: { numbers: "Pipeline went from $1.2M to $3.4M." }, status: "ready" });
   check("the member fills the blank on their page and saves: ready, the review mark gone, the numbers as typed", fixed.status === "ready" && !fixed.review && fixed.blanks.length === 0 && JSON.stringify(fixed.outcomes) === JSON.stringify([{ k: "Pipeline", before: "$1.2M", after: "$3.4M" }]) && fixed.from === "Claude", fixed);
-  const ok = await S.saveCase(R, { id: brand.id });
-  check("  saving with nothing changed is the member's check too: now in proposals", !ok.review && S.proofIn(seed, await T.loadState(), riley.id, null).length === 2);
+  const ok = await S.saveCase(R, { id: brand.id, status: "ready" });
+  check("  Looks right (status ready) is the member's check: now in proposals", !ok.review && S.proofIn(seed, await T.loadState(), riley.id, null).length === 2);
   const pq = S.proofIn(seed, await T.loadState(), riley.id, null).find((i) => i.caseId === stored.id)!;
   check("the quote in a proposal while the client is hidden: by title only, scrubbed", pq.quote?.text === "Riley rebuilt our pipeline." && pq.quote?.by === "The CEO" && !JSON.stringify(pq).includes("Sam Lee") && !JSON.stringify(pq).includes("Larkspur") && Ty.proofLine(pq).includes('"Riley rebuilt our pipeline." (The CEO)'), pq);
   await S.saveCase(R, { id: stored.id, clientNamed: true });
@@ -407,7 +405,7 @@ async function main() {
   check("  the member's own page still shows all of it", (await S.listEvidence(R, { reveal: true })).cases.find((c) => c.id === stored.id)!.quote?.by === "Sam Lee");
   const badQ = await refused(S.saveCase(R, { id: stored.id, quote: { text: "x", by: "sam@larkspur.example" } }));
   check("who said a quote is a name and a title, never an email", !!badQ, badQ);
-  check("the tool's description: blanks in square brackets, never invent a number, From you, review", /\[add the result number\]/.test(src("lib/mcp/evidence.ts")) && /never invent, round or estimate one/.test(src("lib/mcp/evidence.ts")) && /stays out of proposals until the member checks it/.test(src("lib/mcp/evidence.ts")));
+  check("the tool's description: blanks in square brackets, never invent a number, From you, review", /\[add the result number\]/.test(src("lib/mcp/evidence.ts")) && /never invent, round or estimate one/.test(src("lib/mcp/evidence.ts")) && /nothing is used in outreach, matching or proposals until the member taps \$\{LOOKS_RIGHT\}/.test(src("lib/mcp/evidence.ts")));
   check("the agent's name as the member reads it", Ty.agentWord("Claude") === "Claude" && Ty.agentWord("claude-code") === "Claude Code" && Ty.agentWord("ChatGPT") === "ChatGPT" && Ty.agentWord("") === "your agent");
   Tg.resetFitTags(keepTags);
 

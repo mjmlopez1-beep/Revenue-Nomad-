@@ -24,6 +24,7 @@
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
 import { readDraft, readOf, type ReadDraft } from "./read/theRead";
+import { closestCases } from "./evidence/closest";
 
 /* ---------- inputs ---------- */
 
@@ -67,6 +68,12 @@ export interface CaseProof {
   /** The first result the member typed: what, before, after, unit. Only the member's own numbers. */
   outcome: { k: string; before: string; after: string; unit?: string } | null;
   took?: string | null;
+  /** How the client sold, what it needed and the type of work, for the closest-proof match (lib/evidence/closest.ts). */
+  motion?: string | null;
+  problems?: string[] | null;
+  workType?: string[] | null;
+  /** The case's title, hidden-client-safe. */
+  title?: string | null;
 }
 
 /** One of the member's own past or current seats, with the client's facts (never its name). */
@@ -439,15 +446,25 @@ export type PickedProof =
   | { kind: "case"; c: CaseProof; sameIndustry: boolean; sameSize: boolean; id: string }
   | { kind: "seats"; n: number; fn: string | null; industry: string | null; size: string | null; id: string };
 
-export function rankProof(co: Pick<StoryCompany, "industry" | "size" | "revenue">, p: MemberProof | null | undefined, fn: string | null): PickedProof[] {
+export function rankProof(co: Pick<StoryCompany, "industry" | "size" | "revenue"> & { motion?: string | null }, p: MemberProof | null | undefined, fn: string | null): PickedProof[] {
   const out: { p: PickedProof; score: number }[] = [];
-  (p?.cases ?? []).forEach((c, k) => {
-    if (!c.outcome || !flat(c.outcome.k) || !flat(c.outcome.before) || !flat(c.outcome.after)) return;
+  // The closest proof first (lib/evidence/closest.ts, the one rule the read, the company page and the connector use): a
+  // ready case with a result that reads Same or Close to this company, closest first. Then the seats like it.
+  const cases = p?.cases ?? [];
+  closestCases(cases, co).forEach((x, k) => {
+    const c = x.c;
+    out.push({ p: { kind: "case", c, sameIndustry: same(c.industry, co.industry), sameSize: same(c.size, co.size), id: `p:case:${c.id || cases.indexOf(c)}` }, score: 100 - k + (fn && c.fn === fn ? 0.5 : 0) });
+  });
+  // Then, as before, a case with a result that shares the industry, size or revenue, after every closest one.
+  const picked = new Set(out.map((x) => x.p.id));
+  cases.forEach((c, k) => {
+    const id = `p:case:${c.id || k}`;
+    if (picked.has(id) || !c.outcome || !flat(c.outcome.k) || !flat(c.outcome.before) || !flat(c.outcome.after)) return;
     const si = same(c.industry, co.industry);
     const ss = same(c.size, co.size);
     const sr = same(c.revenue, co.revenue);
     if (!si && !ss && !sr) return;
-    out.push({ p: { kind: "case", c, sameIndustry: si, sameSize: ss, id: `p:case:${c.id || k}` }, score: 10 + (si ? 4 : 0) + (ss ? 2 : 0) + (sr ? 1 : 0) + (fn && c.fn === fn ? 1 : 0) });
+    out.push({ p: { kind: "case", c, sameIndustry: si, sameSize: ss, id }, score: 10 + (si ? 4 : 0) + (ss ? 2 : 0) + (sr ? 1 : 0) + (fn && c.fn === fn ? 1 : 0) });
   });
   const seats = p?.seats ?? [];
   const ind = seats.filter((s) => same(s.industry, co.industry));

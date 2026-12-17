@@ -4,7 +4,7 @@
  * One case study as a tile in column B (title, the result, the role and dates, where it stands),
  * and the same tile opened into its form right where it is: click it, change it, Save or Cancel.
  * No side panel. Saving goes through the route's save (api.ts), the same as everywhere; saving a
- * case study the member's agent wrote is their check ("From Claude · review" goes away).
+ * case study the member's agent wrote is their check ("Check this" goes away).
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE } from "@/lib/tableFields";
@@ -84,6 +84,7 @@ export function blankStudy(at: { name: string; companyId?: string | null; indust
     quote: null,
     from: null,
     review: false,
+    checks: [],
     blanks: [],
     text: "",
     textBy: "template",
@@ -229,7 +230,7 @@ export function CaseForm({
       >
         {c.review && (
           <p className="ev-review" role="note">
-            <strong>From {c.from || "your agent"}, to review.</strong> {c.from || "Your agent"} found this in your email or its memory of your work. Check it, fill in anything in square brackets, then save. It goes into proposals once you have.
+            <strong>Check this.</strong> {c.from || "Your agent"} saved it from your email or its memory of your work. Fill in anything in square brackets, then save. Merlin uses it once you have.
           </p>
         )}
         <div className="ev-grid">

@@ -15,7 +15,7 @@
  * hand (inside mutate, say). All of them answer hidden-client-safe.
  */
 import { randomBytes } from "crypto";
-import { loadSeed, loadState, memberByToken, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
+import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
 import { toStandard } from "../industryMap";
 import { PRICES } from "../billing/rules";
@@ -26,6 +26,7 @@ import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "../proposals/aiUs
 import type { Cell } from "../tableTypes";
 import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, clientSpellings, cleanAnswer, draftTitle, numbersOk, parseOutcomes, scrubClient, whoOf, writeWithAi } from "./draft";
 import { caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
+import { closestCase, type ClosestProof, type ProofCase } from "./closest";
 import { allTags, cleanTags, fitTags, suggestTags } from "./tags";
 import { nameMayShow } from "../california";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
@@ -47,6 +48,7 @@ import {
   PROBLEMS,
   SEAT_NOT_YOURS,
   datesOf,
+  monthWords,
   outcomeLine,
   type CaseAnswers,
   type CaseMatch,
@@ -211,6 +213,7 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
     from: c.from ?? null,
     review: !!c.review,
     blanks: blanksIn(...caseWords(c)),
+    checks: [...(c.checks ?? [])],
     text: out(c.text),
     textBy: c.textBy,
     showOnCard: c.showOnCard,
@@ -301,6 +304,9 @@ function quoteOf(raw: unknown): CaseQuote | undefined {
   return { text, by, title, where };
 }
 
+/** A field that is only a blank left to fill ("[add a quote]"). */
+const PURE_BLANK = /^\[[^\[\]\n]{2,80}\]$/;
+
 /** What a save may change. Everything else on a case is Merlin's. */
 const PATCH_KEYS = ["title", "clientNamed", "clientName", "clientLabel", "role", "fn", "start", "end", "hours", "size", "revenue", "motion", "industry", "soldTo", "problems", "workType", "outcomes", "workedWith", "answers", "took", "quote", "text", "showOnCard", "status"] as const;
 
@@ -375,6 +381,12 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
   if (has("status")) {
     if (p.status !== "ready" && p.status !== "draft") throw new EvidenceProblem("A case is a draft or ready.");
     c.status = p.status;
+    // Looks right: how long it took and a quote are optional, so a blank left there alone ("[add a quote]") is cleared,
+    // never a reason to refuse. A blank in the problem, what they did or the result still has to be filled.
+    if (p.status === "ready") {
+      if (c.took && PURE_BLANK.test(c.took.trim())) delete c.took;
+      if (c.quote && (!c.quote.text.trim() || PURE_BLANK.test(c.quote.text.trim()))) delete c.quote;
+    }
   }
   if (c.status === "ready" && (!c.answers.problem || !c.answers.did)) throw new EvidenceProblem(NOT_READY);
   if (c.status === "ready" && has("status") && blanksIn(...caseWords(c)).length) throw new EvidenceProblem(HAS_BLANKS);
@@ -428,8 +440,114 @@ export async function listEvidence(token: string | null, o: { reveal?: boolean; 
   const tags = { categories: fitTags().categories.map((c) => c.name), tags: allTags() };
   const common = { limit: L.cases, tags, problems: [...PROBLEMS], motions: [...CASE_MOTIONS], ai: aiState(s, me.id) };
   if (!T.closeNow(s, me.id, nowMs)) return { canUse: false, plan: CLOSE_EVIDENCE, upgrade: upgradeUrl(base(o.origin), "evidence"), kept: mine.length, cases: [], ...common, tags: { categories: tags.categories, tags: [] }, ai: { on: false, agreed: common.ai.agreed } };
-  const cases = [...mine].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).map((c) => caseView(c, !!o.reveal));
+  const earns = earnsIn(seed, s, me, nowMs);
+  const cases = [...mine].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).map((c) => ({ ...caseView(c, !!o.reveal), ...(earns.has(c.id) ? { earns: earns.get(c.id)! } : {}) }));
   return { canUse: true, kept: mine.length, cases, ...common };
+}
+
+/* ---------- what a ready case earns ---------- */
+
+const WEEK_MS = 7 * 86_400_000;
+/** Each company's free facts as the closest-proof match reads them, kept once per graph. */
+const freeFactsKept = new WeakMap<object, { id: string; facts: Pick<CompanyFacts, "industry" | "size" | "revenue" | "motion"> }[]>();
+function freeFactsOf(seed: Seed, s: State) {
+  const g = T.graph(seed, s);
+  let list = freeFactsKept.get(g);
+  if (!list) {
+    list = [];
+    for (const c of g.companies.values()) {
+      if (T.isFirmNode(c, s)) continue;
+      const v = (f: string) => {
+        const x = T.live(c, s, f);
+        return x ? currentValue(f, x) : "";
+      };
+      list.push({ id: c.id, facts: { industry: v("industry"), size: v("employees"), revenue: v("revenue"), motion: v("motion") } });
+    }
+    freeFactsKept.set(g, list);
+  }
+  return list;
+}
+
+/**
+ * What each of the member's ready cases earns, for their own page: the companies on Merlin it reads Same or Close to
+ * that the member can see (a company locked for them never counts, so it is never a whole-dataset total), and the
+ * outreach drafts it went into in the last 7 days.
+ */
+export function earnsIn(seed: Seed, s: State, me: Member, nowMs = Date.now()): Map<string, { matches: number; drafts: number }> {
+  const out = new Map<string, { matches: number; drafts: number }>();
+  const ready = mineIn(s, me.id).filter(usable);
+  if (!ready.length) return out;
+  const g = T.graph(seed, s);
+  const idx = T.memberIndex(seed, s);
+  const tracks = T.tracksOf(seed, s);
+  const own = new Set(seatRecordsIn(seed, s, me.id).map((x) => x.companyId));
+  const seen = freeFactsOf(seed, s).filter((x) => !own.has(x.id) && !T.identityHidden(g, s, idx, tracks, me, x.id, true));
+  const since = nowMs - WEEK_MS;
+  for (const c of ready) {
+    let matches = 0;
+    for (const x of seen) if (scoreCase(c, { ...x.facts, founderLed: false, reasons: [], openFns: [], endedFns: [] }).match.label !== "Different") matches++;
+    const drafts = (c.drafted ?? []).filter((d) => Date.parse(d.at) >= since).length;
+    out.set(c.id, { matches, drafts });
+  }
+  return out;
+}
+
+/** Note that these ready cases went into an outreach draft at one company (inside mutate). One a company a UTC day. */
+export function noteDraftedIn(s: State, memberId: string, caseIds: readonly string[], co: string, nowMs = Date.now()): number {
+  const day = now(nowMs).slice(0, 10);
+  let n = 0;
+  for (const c of mineIn(s, memberId)) {
+    if (!caseIds.includes(c.id) || !usable(c)) continue;
+    const list = (c.drafted ??= []);
+    if (list.some((d) => d.co === co && d.at.slice(0, 10) === day)) continue;
+    list.push({ at: now(nowMs), co });
+    if (list.length > L.drafted) list.splice(0, list.length - L.drafted);
+    n++;
+  }
+  return n;
+}
+
+/** POST op "drafted": the member's app drafted a note with these cases as its proof, at this company (its public id). Close; nothing on another plan. */
+export async function noteDrafted(token: string | null, a: { caseIds?: unknown; companyId?: unknown }, nowMs = Date.now()): Promise<{ ok: true; noted: number }> {
+  const ids = (Array.isArray(a.caseIds) ? a.caseIds : []).filter((x): x is string => typeof x === "string").slice(0, 4);
+  const co = typeof a.companyId === "string" ? a.companyId.slice(0, 80) : "";
+  if (!ids.length || !co) return { ok: true, noted: 0 };
+  return T.mutate((s, seed) => {
+    const me = meOf(seed, s, token);
+    if (!T.closeNow(s, me.id, nowMs)) return { ok: true as const, noted: 0 };
+    return { ok: true as const, noted: noteDraftedIn(s, me.id, ids, co, nowMs) };
+  });
+}
+
+/** The same, by member id (the connector's draft_outreach). */
+export async function noteDraftedFor(memberId: string, caseIds: readonly string[], co: string, nowMs = Date.now()): Promise<void> {
+  if (!caseIds.length || !co) return;
+  await T.mutate((s) => {
+    if (!T.closeNow(s, memberId, nowMs)) return;
+    noteDraftedIn(s, memberId, caseIds, co, nowMs);
+  });
+}
+
+/** The case ids an outreach draft's facts rest on (lib/outreachStory.ts cites a case as field "evidence:<id>"). */
+export const draftCaseIds = (facts: readonly { field?: string | null }[] | null | undefined): string[] => [...new Set((facts ?? []).map((f) => /^evidence:(.+)$/.exec(String(f.field ?? ""))?.[1]).filter((x): x is string => !!x))];
+
+/**
+ * The member's closest proof at any company (internal id), on the committed state: the same rule as the read
+ * (lib/evidence/closest.ts) over the same proof list (lib/table.ts storyProofOf), from the company's free facts.
+ * Crystal Ball's order reads it. Null for every company without Close.
+ */
+export function proofPickerIn(seed: Seed, s: State, memberId: string, nowMs = Date.now()): (companyId: string) => ClosestProof<ProofCase> | null {
+  const cases = storyProofOf(seed, s, memberId, nowMs).cases;
+  if (!cases.length) return () => null;
+  const facts = new Map(freeFactsOf(seed, s).map((x) => [x.id, x.facts]));
+  const kept = new Map<string, ClosestProof<ProofCase> | null>();
+  return (companyId) => {
+    if (kept.has(companyId)) return kept.get(companyId)!;
+    const f = facts.get(companyId);
+    const r = f ? closestCase(cases, f) : null;
+    kept.set(companyId, r);
+    return r;
+  };
 }
 
 /** The fit tag picker: the categories with their groups and tags (never the taxonomy's sources or role documents). Close, like the page. */
@@ -446,33 +564,151 @@ export async function suggestFor(token: string | null, text: unknown, o: { origi
 }
 
 /**
- * Who saved it: the member on their own page (the default), or their agent through the connector
- * (`agent`, its registered name). An agent's save is marked for review and, while a blank is left
- * in it, kept a draft; the member's save (any save on their page, even with nothing changed) is
- * their check, and takes the mark off.
+ * Who saved it: the member on their own page (the default), or their agent through the connector (`agent`, its
+ * registered name). An agent's save is always a private draft marked Check this (owner, 2026-12-17: no waiting room):
+ * it lands in Merlin at once, and is never used in outreach, matching, proposals or the card until the member taps
+ * Looks right. The member's save on their page is their check, and takes the mark and the lines to check off, except
+ * a one-tap fill on a Check this card (`keepCheck`, while the case is still a draft).
  */
-function markWho(c: EvidenceCase, agent: string | undefined, wantReady: boolean): void {
+function markWho(c: EvidenceCase, agent: string | undefined, keepCheck = false): void {
   if (agent !== undefined) {
     c.from = agentWord(agent);
     c.review = true;
-    const blanks = blanksIn(...caseWords(c)).length > 0;
-    if (wantReady) c.status = c.answers.problem && c.answers.did && !blanks && caseHasContent(c) ? "ready" : "draft";
-    else if (blanks) c.status = "draft";
-    if (!caseReady(c)) c.showOnCard = false;
-  } else if (c.review) delete c.review;
+    c.status = "draft";
+    c.showOnCard = false;
+  } else if (!(keepCheck && c.review && c.status !== "ready")) {
+    // keepCheck: a blank filled with one tap on a Check this card is no check yet; Looks right (ready) always is.
+    if (c.review) delete c.review;
+    if (c.checks) delete c.checks;
+  }
 }
-/** A save's fields, and whether it asks for ready. An agent's "ready" is decided after the save (markWho): its blanks keep it a draft. */
-function patchOf(input: Record<string, unknown>, agent: string | undefined): { patch: Record<string, unknown>; wantReady: boolean } {
+
+/** The member's seat on Merlin's record at the company a case names, as an agent's save is checked against it. */
+interface SeatRecord {
+  seatId: string;
+  companyId: string;
+  name: string;
+  site: string;
+  role: string;
+  fn: string;
+  start: string;
+  end: string;
+  industry: string;
+  size: string;
+  revenue: string;
+}
+const normName = (x: string) => String(x ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\b(inc|llc|ltd|co|corp|corporation|company)\b\.?/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const hostOf = (x: string) => String(x ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0].trim();
+const monthOk = (x: string) => /^\d{4}(-\d{2})?$/.test(x);
+
+/** Every seat the member holds or held on Merlin's record, with its company's name and site (the committed state). */
+function seatRecordsIn(seed: Seed, s: State, memberId: string): SeatRecord[] {
+  const g = T.graph(seed, s);
+  const out: SeatRecord[] = [];
+  for (const id of T.memberSeatIds(g, s, memberId)) {
+    const e = g.engagements.get(id);
+    const c = e ? g.companies.get(e.companyId) : undefined;
+    if (!e || !c) continue;
+    const v = (n: typeof e | typeof c, f: string) => String(T.live(n, s, f) ?? "").trim();
+    const start = v(e, "start");
+    const endRaw = v(e, "end");
+    const end = /^ongoing$/i.test(endRaw) ? "Ongoing" : monthOk(endRaw) ? endRaw : v(e, "status") === "Active" ? "Ongoing" : "";
+    out.push({
+      seatId: e.id,
+      companyId: c.id,
+      name: (c as { name?: string }).name ?? "",
+      site: v(c, "website"),
+      role: v(e, "role"),
+      fn: v(e, "function"),
+      start: monthOk(start) ? start : "",
+      end,
+      industry: toStandard("industry", v(c, "industry")) ?? "",
+      size: toStandard("employees", v(e, "employees") || v(c, "employees")) ?? "",
+      revenue: toStandard("revenue", v(e, "revenue") || v(c, "revenue")) ?? "",
+    });
+  }
+  return out;
+}
+
+/** The member's seat at the case's company: by the case's linked seat or company, else its client's name or website. */
+function seatFor(c: Pick<EvidenceCase, "seatId" | "companyId" | "clientName" | "clientSite">, seats: SeatRecord[]): SeatRecord | null {
+  if (c.seatId) {
+    const x = seats.find((y) => y.seatId === c.seatId);
+    if (x) return x;
+  }
+  if (c.companyId) {
+    const x = seats.find((y) => y.companyId === c.companyId);
+    if (x) return x;
+  }
+  const n = normName(c.clientName ?? "");
+  const h = hostOf(c.clientSite ?? "") || (/\.[a-z]{2,}$/i.test(c.clientName ?? "") ? hostOf(c.clientName ?? "") : "");
+  return seats.find((y) => (n && normName(y.name) === n) || (h && hostOf(y.site) === h) || (n && hostOf(y.site) && normName(hostOf(y.site).replace(/\.[a-z]+$/, "")) === n.replace(/\s+/g, ""))) ?? null;
+}
+
+/** Two months the same, or one the year of the other ("2024" and "2024-02" agree). */
+const sameMonth = (a: string, b: string) => a === b || (!!a && !!b && (a.startsWith(`${b}-`) || b.startsWith(`${a}-`)));
+
+/**
+ * Merlin's record wins (owner, 2026-12-17): an agent's case at a company where the member holds or held a seat takes the
+ * seat's title and dates from Merlin's record. Where the agent said something else, a line names the difference for
+ * the member to check. What the agent left out is filled from the seat with no line. Changes the case in place.
+ */
+function applySeatRecord(c: EvidenceCase, seat: SeatRecord): void {
+  const checks: string[] = [];
+  // The title the template wrote from the agent's own role and dates, to follow the record below.
+  const madeTitle = draftTitle(c.role, datesOf(c.start, c.end));
+  c.seatId = seat.seatId;
+  c.companyId = seat.companyId;
+  if (!c.clientName && seat.name) c.clientName = seat.name;
+  if (!c.clientSite && seat.site) c.clientSite = seat.site;
+  if (seat.role) {
+    if (c.role && normName(c.role) !== normName(seat.role)) checks.push(`Title on record: ${seat.role}, not ${c.role}`);
+    c.role = seat.role;
+  }
+  // One short line each (a card's line is 12 words or fewer): "Start on record: Feb 2024, not Jan 2024".
+  const mw = (m: string) => (m === "Ongoing" ? "ongoing" : monthWords(m));
+  if (seat.start && c.start && !sameMonth(c.start, seat.start)) checks.push(`Start on record: ${mw(seat.start)}, not ${mw(c.start)}`);
+  if (seat.end && c.end && !sameMonth(c.end, seat.end)) checks.push(`End on record: ${mw(seat.end)}, not ${mw(c.end)}`);
+  if (seat.start) c.start = seat.start;
+  if (seat.end) c.end = seat.end;
+  if (!c.fn && FUNCTIONS.includes(seat.fn)) c.fn = seat.fn;
+  if (!c.industry && seat.industry) c.industry = seat.industry;
+  if (!c.size && seat.size) c.size = seat.size;
+  if (!c.revenue && seat.revenue) c.revenue = seat.revenue;
+  // The title the template wrote from the agent's role and dates follows the record too.
+  if (!c.title || /^\[/.test(c.title) || c.title === madeTitle) c.title = draftTitle(c.role, datesOf(c.start, c.end));
+  if (c.textBy !== "member") c.text = caseText(c);
+  c.clientLabel = c.clientLabel === "A client company" || !c.clientLabel ? clientLabelOf(c) : c.clientLabel;
+  if (checks.length) c.checks = checks.slice(0, L.checks);
+  else delete c.checks;
+}
+
+/** A save's fields. An agent never sets ready, or puts a case on the card: only the member does, on their page. */
+function patchOf(input: Record<string, unknown>, agent: string | undefined): { patch: Record<string, unknown> } {
   const patch: Record<string, unknown> = Object.fromEntries(PATCH_KEYS.filter((k) => k in input).map((k) => [k, input[k]]));
-  const wantReady = agent !== undefined && patch.status === "ready";
-  if (wantReady) delete patch.status;
-  return { patch, wantReady };
+  if (agent !== undefined) {
+    delete patch.status;
+    delete patch.showOnCard;
+  }
+  return { patch };
 }
 
 /** Save a case: a new one (no id), or changes to one of theirs. Close. `agent`: saved by the member's agent (the connector). */
-export async function saveCase(token: string | null, input: Record<string, unknown>, o: { origin?: string; agent?: string } = {}, nowMs = Date.now()): Promise<CaseView> {
+export async function saveCase(token: string | null, input: Record<string, unknown>, o: { origin?: string; agent?: string; keepCheck?: boolean } = {}, nowMs = Date.now()): Promise<CaseView> {
   const id = typeof input.id === "string" ? input.id : "";
-  const { patch, wantReady } = patchOf(input, o.agent);
+  const { patch } = patchOf(input, o.agent);
+  // An agent's save is checked against the member's seats on Merlin's record (read on the committed state).
+  let seats: SeatRecord[] = [];
+  if (o.agent !== undefined) {
+    const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+    const me0 = memberByToken(seed0, token, s0);
+    if (me0) seats = seatRecordsIn(seed0, s0, me0.id);
+  }
+  const settle = (work: EvidenceCase) => {
+    if (o.agent === undefined) return;
+    const seat = seatFor(work, seats);
+    if (seat) applySeatRecord(work, seat);
+  };
   return T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
     gate(s, me.id, nowMs, o.origin);
@@ -485,28 +721,31 @@ export async function saveCase(token: string | null, input: Record<string, unkno
       c = blank(newId(), now(nowMs));
       const work = structuredClone(c);
       applyPatch(work, patch, now(nowMs));
-      markWho(work, o.agent, wantReady);
+      settle(work);
+      markWho(work, o.agent, o.keepCheck);
       mine.push(work);
       return caseView(work, o.agent === undefined);
     }
     // Changed on a copy: a refusal leaves the stored case as it was.
     const work = structuredClone(c);
     applyPatch(work, patch, now(nowMs));
-    markWho(work, o.agent, wantReady);
+    settle(work);
+    markWho(work, o.agent, o.keepCheck);
     if (!work.quote) delete c.quote;
+    if (!work.took) delete c.took;
     if (!work.review) delete c.review;
+    if (!work.checks) delete c.checks;
     Object.assign(c, work);
     return caseView(c, o.agent === undefined);
   });
 }
 
 /**
- * What a save would make, without saving: the case as it would read (the connector's
- * save_evidence_case shows it to the member first). The same checks as saveCase. Close.
+ * What a save would make, without saving: the case as it would read. The same checks as saveCase. Close.
  */
 export async function previewCase(token: string | null, input: Record<string, unknown>, o: { origin?: string; agent?: string } = {}, nowMs = Date.now()): Promise<{ case: EvidenceCase; isNew: boolean }> {
   const id = typeof input.id === "string" ? input.id : "";
-  const { patch, wantReady } = patchOf(input, o.agent);
+  const { patch } = patchOf(input, o.agent);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = meOf(seed, s, token);
   gate(s, me.id, nowMs, o.origin);
@@ -516,7 +755,11 @@ export async function previewCase(token: string | null, input: Record<string, un
   if (!c && mine.length >= L.cases) throw new EvidenceProblem(FULL, 409);
   const work = structuredClone(c ?? blank("ev_new", now(nowMs)));
   applyPatch(work, patch, now(nowMs));
-  markWho(work, o.agent, wantReady);
+  if (o.agent !== undefined) {
+    const seat = seatFor(work, seatRecordsIn(seed, s, me.id));
+    if (seat) applySeatRecord(work, seat);
+  }
+  markWho(work, o.agent);
   return { case: work, isNew: !c };
 }
 

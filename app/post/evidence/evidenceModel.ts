@@ -162,9 +162,9 @@ export function resultLine(c: Pick<Study, "outcomes" | "answers" | "took">): str
   return `${first.length > 110 ? `${first.slice(0, 107).trimEnd()}...` : first.replace(/[.]$/, "")}${took}`;
 }
 export type Tone = "ready" | "draft" | "review";
-/** Where a case study stands, in a word or two: Ready, Draft (and how many blanks), From Claude · review. */
+/** Where a case study stands, in a word or two: Ready, Draft (and how many blanks), Check this (saved by the member's own app). */
 export function statusOf(c: Pick<Study, "status" | "review" | "from" | "blanks">): { word: string; tone: Tone } {
-  if (c.review) return { word: `From ${c.from || "your agent"} · review`, tone: "review" };
+  if (c.review) return { word: "Check this", tone: "review" };
   if (c.blanks.length) return { word: `Draft · ${plural(c.blanks.length, "blank")} to fill`, tone: "draft" };
   return c.status === "ready" ? { word: "Ready", tone: "ready" } : { word: "Draft", tone: "draft" };
 }
@@ -343,10 +343,11 @@ export function agentState(apps: readonly { name: string }[]): { claude: boolean
 }
 
 /**
- * The prompt the member takes to their own Claude: use its memory and their connected email to
- * find past client engagements, save each one with Merlin's save_evidence_case, leave marked
- * blanks where unsure and never invent a number. It asks before it saves. Claude reads the email
- * in the member's own Claude account: Merlin never sees it.
+ * The prompt the member takes to their own Claude or ChatGPT: use its memory and their connected email to find past
+ * client engagements and save each one straight into Merlin with save_evidence_case, as a private draft marked Check
+ * this (owner, 2026-12-17: no waiting room, nothing left only in the chat). Marked blanks where unsure, never an
+ * invented number, and Merlin's record of the member's seats wins on titles and dates. The member checks each draft
+ * in Merlin and taps Looks right. The email is read in the member's own account: Merlin never sees it.
  */
 export function buildPrompt(origin: string): string {
   const page = `${origin.replace(/\/$/, "")}/?p=evidence`;
@@ -356,8 +357,9 @@ export function buildPrompt(origin: string): string {
     "1. Use what you remember about my work, and search my connected email (Gmail or Outlook) for my past client engagements: proposals, statements of work, kickoff and wrap-up notes, results updates, thank-you notes.",
     "2. For each client, find: the company, my seat or role (like Fractional VP Sales), the start and end month, the problem when I got there, what I did, the result with numbers, how long it took, and a quote from someone there who can vouch for it, with their name and title.",
     "3. Never invent, round or guess a number, a date, a name or a quote. Where you are not sure, leave a clearly marked blank like [add the result number], [add how long it took] or [add a quote]. Leave a date out rather than guess it.",
-    "4. Show me the list first and ask which ones to save. Then call Merlin's save_evidence_case once per case study, with confirm: true. Put the company in client_name and leave client_named off, so the client's name stays out of my proposals until I choose.",
-    `5. When you're done, tell me how many you saved and which blanks are left, and remind me to review them in Merlin's Evidence Bank (${page}), where each one shows "From Claude · review" until I check it.`,
+    "4. Save every case study straight into Merlin: call Merlin's save_evidence_case once per case study. Don't wait for me to approve a list first. Each one lands in Merlin as a private draft marked Check this, used nowhere until I check it. Put the company in client_name and leave client_named off, so the client's name stays out of anything I send until I choose.",
+    "5. Merlin's record of my seats is right. Where your title or dates for a seat differ from it, Merlin keeps its own and shows me the difference to check.",
+    `6. When you're done, tell me how many you saved and which blanks are left, and send me to Merlin's Evidence Bank (${page}) to check each one and tap Looks right.`,
   ].join("\n");
 }
 /** Claude with the prompt ready to send (the member presses send there; nothing runs before that). */
