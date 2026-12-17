@@ -68,8 +68,10 @@
 
 /* ---------- phones: the pod bar under the top bar ---------- */
 .pr-mbar { position: sticky; top: calc(58px + env(safe-area-inset-top, 0px)); z-index: 20; margin: 0 -32px; background: var(--pr-bg); color: var(--pr-ink); }
-/* The page's frame clips sideways with overflow: hidden, which would hold the bar inside it: clip keeps it stuck under the top bar. */
-.tp-app.ui3 main.pd-host:has(.pd-inpod) { overflow-x: clip; overflow-y: visible; }
+/* The page's frame clips sideways with overflow: hidden, which would hold the bar inside it: clip keeps it stuck under the top bar.
+   Phones only: on a desktop or tablet the shell never scrolls and the page is its own scroll area (post.css .tp-main-page),
+   so taking its scroll away there cut off everything below the window, the map's Plan button among them. */
+.tp-app.ui3.tp-phone main.pd-host:has(.pd-inpod) { overflow-x: clip; overflow-y: visible; }
 .pr-mbar-btn { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pr-lime { color: var(--pr-lime) !important; font-weight: 600; }
 /* The rail does this job wherever the sidebar is drawn. */

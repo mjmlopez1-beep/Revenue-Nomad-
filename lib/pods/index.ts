@@ -1461,8 +1461,11 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
       case "plan": {
         const p = mine(a.pod);
         const co = companyOf(g, a.company);
-        p.plans[co] ??= { steps: [], at: now };
-        p.version++;
+        // One plan per company: opening it again (a second tap, a retry, a plan link) reuses the plan and changes nothing.
+        if (!p.plans[co]) {
+          p.plans[co] = { steps: [], at: now };
+          p.version++;
+        }
         return { message: "", pod: p.id };
       }
       case "step": {

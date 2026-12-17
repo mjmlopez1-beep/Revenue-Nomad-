@@ -862,6 +862,16 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   // The plan's company is the member's pick, named on the card: nothing is planned by position.
   const [planFor, setPlanFor] = useState("");
   const picked = best.find((t) => t.id === planFor) ?? null;
+  // Opening a plan: the button says it is working, a second tap waits for the first, and a failure says so beside it
+  // with Try again. The server keeps one plan per company (lib/pods "plan"), so a retry never makes a second one.
+  const [opening, setOpening] = useState<"" | "busy" | "failed">("");
+  const openPlan = async () => {
+    if (!picked || opening === "busy") return;
+    setOpening("busy");
+    const co = picked.id;
+    const r = await run({ op: "plan", pod: pod.id, company: co }, () => go({ k: "plan", id: pod.id, co }));
+    if (!r) setOpening("failed");
+  };
   return (
     <div className="pd-page">
       <Back onClick={() => go({ k: "pod", id: pod.id, tab: "overview" })}>{pod.name}</Back>
@@ -935,16 +945,17 @@ function MapScreen({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
           <h2 className="pd-h2">{picked ? `Plan your way into ${picked.locked ? lower(picked.name) : picked.name}` : "Pick a company to plan"}</h2>
           <label className="pd-field">
             <span>The company to plan</span>
-            <select className="pd-select" value={planFor} onChange={(e) => setPlanFor(e.target.value)}>
+            <select className="pd-select" value={planFor} onChange={(e) => (setPlanFor(e.target.value), setOpening(""))}>
               <option value="">Pick a company</option>
               {best.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </label>
           <div className="pd-acts">
-            <button type="button" className="pd-btn primary" disabled={!picked} onClick={() => picked && void run({ op: "plan", pod: pod.id, company: picked.id }, () => go({ k: "plan", id: pod.id, co: picked.id }))}>
-              {picked && !picked.locked && picked.name.length <= 24 ? `Plan ${picked.name}` : "Open the plan"}
+            <button type="button" className="pd-btn primary" data-plan-open disabled={!picked} aria-busy={opening === "busy"} onClick={() => void openPlan()}>
+              {opening === "busy" ? "Opening the plan" : picked && !picked.locked && picked.name.length <= 24 ? `Plan ${picked.name}` : "Open the plan"}
             </button>
           </div>
+          {opening === "failed" ? <Failed text="The plan didn't open." onRetry={() => void openPlan()} /> : null}
         </section>
       ) : null}
     </div>

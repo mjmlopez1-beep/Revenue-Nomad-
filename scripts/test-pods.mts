@@ -331,6 +331,17 @@ async function main() {
   await P.podAct(RITA, { op: "stepStatus", pod: POD, company: pub(LARK), step: stepId, status: "done" });
   const plan = (await P.podView(RITA, POD)).plans[0];
   check("a plan: the best way in, numbered steps with an owner and a status", plan.best === "You work there now" && plan.steps.length === 2 && plan.steps[0].n === 1 && plan.steps[0].status === "done" && plan.done === 1 && plan.steps[1].ownerName === "Jordan", plan);
+  // Opening a plan again (the map's Plan button tapped twice, a retry, a plan link) reuses the one plan: no second record, no empty one, steps kept.
+  const planState = () => T.mutate((s) => {
+    const p = s.pods!.list.find((x) => x.id === POD)!;
+    return { n: Object.keys(p.plans).length, version: p.version };
+  });
+  const planBefore = await planState();
+  await Promise.all([P.podAct(JO, { op: "plan", pod: POD, company: pub(LARK) }), P.podAct(RITA, { op: "plan", pod: POD, company: pub(LARK) })]);
+  await P.podAct(JO, { op: "plan", pod: POD, company: pub(LARK) });
+  const planAfter = await planState();
+  const again = (await P.podView(JO, POD)).plans.filter((x) => x.company.id === pub(LARK));
+  check("opening a plan again reuses it: one plan for the company, its steps kept, nothing changed", planAfter.n === planBefore.n && planAfter.version === planBefore.version && again.length === 1 && again[0].steps.length === 2, { planBefore, planAfter, again });
   const fyJo = (await P.podView(JO, POD)).forYou;
   check("For you: a step that is mine", fyJo.some((f) => /^Step 2 of the plan for (Larkspur Learning|a SaaS company of 51 to 200 people) is yours$/.test(f.text)), fyJo);
   // Talk, through Messages.
@@ -548,7 +559,7 @@ async function main() {
   check("9. saying no is confirmed truthfully", (await P.podAct(JO, { op: "share", pod: POD, on: false })).message === "Your pod sees nobody you know.");
   await P.podAct(JO, { op: "share", pod: POD, on: true });
   // 11. The map's plan names its company.
-  check("11. the map plans the company the member picked, named on the card: nothing by position", !/Turn this into a plan/.test(mapSrc) && /Plan your way into/.test(mapSrc) && /Pick a company to plan/.test(mapSrc) && /disabled=\{!picked\}/.test(mapSrc) && !/company: top\.id/.test(mapSrc));
+  check("11. the map plans the company the member picked, named on the card: nothing by position", !/Turn this into a plan/.test(mapSrc) && /Plan your way into/.test(mapSrc) && /Pick a company to plan/.test(mapSrc) && /disabled=\{!picked\}/.test(mapSrc) && /Opening the plan/.test(mapSrc) && /The plan didn't open\./.test(mapSrc) && !/company: top\.id/.test(mapSrc));
   // 5. The open pod, tab and screen ride in the address.
   const screens: import("../app/post/pods/parts.tsx").Screen[] = [{ k: "list" }, { k: "start" }, { k: "share" }, { k: "join", id: "pod_a", link: "k1" }, { k: "pod", id: "pod_a", tab: "overview" }, { k: "pod", id: "pod_a", tab: "companies" }, { k: "pod", id: "pod_a", tab: "companies", only: "adds" }, { k: "pod", id: "pod_a", tab: "companies", view: "reach" }, { k: "pod", id: "pod_a", tab: "board" }, { k: "pod", id: "pod_a", tab: "talk" }, { k: "settings", id: "pod_a" }, { k: "home" }, { k: "closest", id: "pod_a", co: "co_1" }, { k: "map", id: "pod_a" }, { k: "plan", id: "pod_a", co: "co_1" }, { k: "pitch", id: "pod_a", co: "co_1" }, { k: "pitch", id: "pod_a", co: null }, { k: "give", id: "pod_a" }, { k: "invite", id: "pod_a" }, { k: "mate", id: "pod_a", mate: "m_1" }];
   const trip = screens.filter((s) => json(L.screenFromQuery(new URLSearchParams(L.searchFor("?p=pods&cols=a,b", s)))) !== json(s));

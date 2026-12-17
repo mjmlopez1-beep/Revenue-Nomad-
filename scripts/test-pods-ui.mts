@@ -7,7 +7,8 @@
  *   2. desktop: inside a pod the main sidebar folds to icons and the pod rail opens beside it (switcher, the four sections,
  *      members, Invite a fractional, Pod settings, Back to Merlin); leaving the pod unfolds the sidebar;
  *   3. the switcher: every pod with its unread dot, invites waiting with Join, All pods, Create another pod;
- *   4. browser Back steps back through the sections, and a direct link to an account plan opens it;
+ *   4. browser Back steps back through the sections, a direct link to an account plan opens it, and the network map's
+ *      Plan button opens the picked company's plan (a real click, a failure with Try again, one plan on a second open);
  *   5. Overview: the headline counts only companies another member opens (never the member's own), equal to the pod's
  *      "adds"; opportunity cards never sit above Board or Talk; no section tabs under the cards;
  *   6. phones: Pods in the bottom bar in place of Paths (Paths moves into More), the pod bar under the top bar and its sheet;
@@ -196,6 +197,48 @@ async function shot(pg: any, name: string) {
 
 const settle = (pg: any, ms = 900) => pg.waitForLoadState("networkidle").catch(() => undefined).then(() => pg.waitForTimeout(ms));
 
+/**
+ * The network map's Plan button, the way a member uses it (the QA report of Dec 17, 2026: the button did nothing). A real
+ * click, so the button has to be on screen or reachable by scrolling the page; a failure says so with Try again; the plan
+ * opens for the company picked; a second open lands on the same plan and makes no second record.
+ */
+async function mapPlan(pg: any, seed: Seed, made: Awaited<ReturnType<typeof setup>>, q: (pg: any) => URLSearchParams) {
+  const token = seed.members[made.V].token;
+  const plansOf = async () => (await api(token, `?pod=${made.A}`)).pod.plans as { company: { id: string }; steps: unknown[] }[];
+  const onPlan = (co: string) => pg.waitForFunction((c: string) => { const u = new URLSearchParams(location.search); return u.get("pv") === "plan" && u.get("co") === c; }, co, { timeout: 8000 }).then(() => true, () => false);
+  await pg.goto(`${BASE}/?${qs({ k: "map", id: made.A })}`, { waitUntil: "networkidle" });
+  await settle(pg);
+  const pick = pg.locator(".pd-planpick select");
+  const btn = pg.locator("[data-plan-open]");
+  const cos: string[] = await pick.locator("option").evaluateAll((xs: HTMLOptionElement[]) => xs.map((x) => x.value).filter(Boolean));
+  const before = await plansOf();
+  const co = cos.find((c) => !before.some((p) => p.company.id === c)) ?? cos[0];
+  check("map: companies to plan", !!co, cos);
+  if (!co) return;
+  // A failure: the button says so beside it, with Try again, and the map stays.
+  await pg.route("**/api/pods", (r: any) => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "That didn't go through. Try again." }) }) : r.continue()));
+  await pick.selectOption(co);
+  const clicked = await btn.click({ timeout: 5000 }).then(() => true, (e: Error) => e.message.split("\n")[0]);
+  check("map: the Plan button is on screen and takes a click", clicked === true, clicked);
+  await pg.locator(".pd-planpick .pd-failed").waitFor({ timeout: 5000 }).catch(() => undefined);
+  check("map: a failed open says so, with Try again", (await pg.locator(".pd-planpick .pd-failed", { hasText: "The plan didn't open." }).count()) === 1 && (await pg.locator(".pd-planpick .pd-failed button", { hasText: "Try again" }).count()) === 1);
+  check("map: a failed open stays on the map", q(pg).get("pv") === "map", pg.url());
+  await pg.unroute("**/api/pods");
+  // Try again opens it.
+  await pg.locator(".pd-planpick .pd-failed button", { hasText: "Try again" }).click({ timeout: 5000 }).catch(() => undefined);
+  check("map: Try again opens that company's plan", await onPlan(co), pg.url());
+  await pg.locator(".pd-eyebrow", { hasText: "Account plan" }).waitFor({ timeout: 8000 }).catch(() => undefined);
+  check("map: the plan is drawn", (await pg.locator(".pd-eyebrow", { hasText: "Account plan" }).count()) === 1);
+  // Back to the map and Plan again: the same plan, no second record, nothing empty added.
+  await pg.goBack();
+  await settle(pg);
+  await pick.selectOption(co, { timeout: 5000 }).catch(() => undefined);
+  await btn.click({ timeout: 5000 }).catch(() => undefined);
+  check("map: Plan opens that company's plan", await onPlan(co), pg.url());
+  const after = await plansOf();
+  check("map: one plan for the company after opening it twice", after.filter((p) => p.company.id === co).length === 1 && after.length === before.length + 1, { before: before.length, after: after.length });
+}
+
 async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
   const pw = await playwright();
   const br = await pw.chromium.launch();
@@ -331,6 +374,7 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await settle(pg);
     check("a plan link opens the plan", q(pg).get("pv") === "plan" && q(pg).get("co") === made.plan, pg.url());
     check("a plan link keeps the rail", (await rail(pg).count()) === 1);
+    await mapPlan(pg, seed, made, q);
     check("desktop: no page errors", !errs.length, errs.slice(0, 3));
     await ctx.close();
   }

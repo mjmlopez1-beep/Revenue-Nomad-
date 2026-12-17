@@ -499,11 +499,24 @@ export function Plan({ pod, co, go, run }: { pod: PodPageView; co: string; go: G
   const plan = pod.plans.find((p) => p.company.id === co);
   const [text, setText] = useState("");
   const [owner, setOwner] = useState(pod.me);
+  // A plan link to a company with no plan yet makes it (one per company, lib/pods "plan"). A failure says so, with Try again.
+  const [failed, setFailed] = useState(false);
+  const make = () => {
+    setFailed(false);
+    void run({ op: "plan", pod: pod.id, company: co }).then((r) => void (!r && setFailed(true)));
+  };
   useEffect(() => {
-    if (!plan) void run({ op: "plan", pod: pod.id, company: co });
+    if (!plan) make();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [co]);
   const next: Record<StepStatus, StepStatus> = { todo: "doing", doing: "done", done: "todo" };
+  if (!plan && failed)
+    return (
+      <div className="pd-page">
+        <Back onClick={() => go({ k: "pod", id: pod.id, tab: "overview" })}>{pod.name}</Back>
+        <Failed text="The plan didn't open." onRetry={make} />
+      </div>
+    );
   if (!plan) return <div className="pd-page pd-wait" aria-busy="true">Opening the plan</div>;
   return (
     <div className="pd-page">
