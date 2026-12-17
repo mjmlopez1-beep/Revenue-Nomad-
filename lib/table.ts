@@ -516,6 +516,11 @@ interface Profile {
    * invite from Home's invite sheet (ISO), and for whom (record ids). Theirs alone.
    */
   journey?: { invite?: string; invited?: string[] };
+  /**
+   * First win (PMF F1, lib/firstWin.ts): the reveal's sources when last seen (so it reruns on a new one), when the member
+   * opened their three best, and the companies that open gave them (internal ids: once, on any plan where they were locked).
+   */
+  firstWin?: { seen?: string[]; seenAt?: string; opened?: string; gift?: string[] };
   /** Why they left (lib/leaving.ts): the one optional question when they cancel a paid plan or close their account. The reason and when only. */
   leaving?: LeavingRec;
   /** "Your Revenue Nomad profile link": the operator id only (lib/keepsakes/reputation.ts parseOperatorId), read by the reputation sync. */
@@ -12236,6 +12241,41 @@ export function memberOwnCompanyIds(seed: Seed, s: State, memberId: string): Set
   for (const c of memberClients(seed, s, memberId)) if (c.companyId) out.add(c.companyId);
   for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.stage === "won") out.add(e.companyId);
   return out;
+}
+/**
+ * First win (lib/firstWinView.ts): the reveal seen with these sources, and on "Show my 3 best" the three opened. `open`:
+ * the three best's public ids, worked out on the server (never what a page sends). The first open on the member's
+ * account opens each one still locked for them in full, for no credit (the company's unlock, as Free's first move:
+ * planSees keeps rates, emails and phones closed on Free). Any later open opens nothing: normal plan rules apply.
+ * Returns the internal ids it opened.
+ */
+export async function firstWinMark(memberId: string, x: { seen: string[]; open?: string[] }): Promise<string[]> {
+  return mutate((s, seed) => {
+    const prof = (s.profiles[memberId] ??= {});
+    const fw = (prof.firstWin ??= {});
+    const now = new Date().toISOString();
+    fw.seen = [...new Set(x.seen)].slice(0, 10);
+    fw.seenAt = now;
+    if (!x.open) return [];
+    const first = !fw.opened;
+    fw.opened ??= now;
+    if (!first) return [];
+    const g = viewGraph(seed, s);
+    const ix = companyIndex(g);
+    const idx = memberIndex(seed, s);
+    const me = idx.byId.get(memberId) ?? null;
+    const gave: string[] = [];
+    for (const pub of x.open.slice(0, 3)) {
+      const id = ix.get(pub);
+      if (!id || !g.companies.has(id) || !me) continue;
+      if (!identityHidden(g, s, idx, tracksOf(seed, s), me, id)) continue;
+      const k = fkey(id, "identity");
+      if (!(s.unlocks[k] ?? []).includes(memberId)) s.unlocks[k] = [...(s.unlocks[k] ?? []), memberId];
+      gave.push(id);
+    }
+    fw.gift = gave;
+    return gave;
+  });
 }
 /** memberOwnCompanyIds by public id, for a member by id (the connector's find_clients). Empty for nobody. */
 export async function memberOwnPubIds(memberId: string): Promise<Set<string>> {

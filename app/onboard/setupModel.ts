@@ -108,6 +108,11 @@ export interface IdealCounts {
    * open role in the member's function, and the nearest sets when there are none. What onboarding promises.
    */
   roles: DayOneCounts;
+  /**
+   * First win's payoff for "The function you sell" (lib/firstWin.ts stepPayoff "fn"): companies on file that hired that
+   * function as a fractional (a seat, never an open role or the member's own), said before the rest is asked. Null with no function.
+   */
+  fnHired: number | null;
   /** Likely to need the member's function next: the first view before it widens. */
   likely: number;
 }
@@ -128,7 +133,9 @@ export function idealCounts(infos: CoInfo[], me: Me, a: { fn: string | null; icp
   // "Fit and hiring for Sales now" is Home's number by the same function (lib/countRules.ts hiringOf), never a second rule.
   const h = namedFn(a.fn) ? hiringOf(onFile.map((r) => r.i), who) : null;
   const roles: DayOneCounts = h ? { ...day, yours: h.companies, yoursOutside: h.outside } : day;
-  return { rows, hiringIds, total, match: rows.length, hiring: hiringIds.size, likely, roles };
+  const nf = namedFn(a.fn);
+  const fnHired = nf ? onFile.filter((r) => r.i.engs.some((e) => !isOpenRole(e) && !e.yours && shown(e.cells.function) === nf)).length : null;
+  return { rows, hiringIds, total, match: rows.length, hiring: hiringIds.size, likely, roles, fnHired };
 }
 
 /**

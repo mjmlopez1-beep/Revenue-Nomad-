@@ -1,0 +1,208 @@
+/* First win (FirstWin.tsx): the reveal at the end of set-up and at the top of Home. Phone first: one column, big number. */
+.ui3 .fw {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  margin-bottom: 16px;
+  border: 1px solid var(--m-line-2);
+}
+.ui3 .fw-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.ui3 .fw-big {
+  flex: 0 0 auto;
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--m-forest-ink, var(--m-forest));
+  font-variant-numeric: tabular-nums;
+}
+.ui3 .fw-h {
+  margin: 0;
+  font-size: var(--m-fs-20);
+  line-height: 1.25;
+  color: var(--m-ink);
+  text-wrap: balance;
+  min-width: 0;
+}
+.ui3 .fw-line {
+  margin: 0;
+}
+.ui3 .fw-dots {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.ui3 .fw-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--m-forest);
+  animation: fw-dot 1s infinite ease-in-out;
+}
+.ui3 .fw-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.ui3 .fw-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes fw-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.ui3 .fw-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.ui3 .fw-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--m-forest-wash);
+  font-size: var(--m-fs-16);
+  line-height: 1.35;
+  color: var(--m-ink);
+  opacity: 0.25;
+  transform: translateY(4px);
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+.ui3 .fw-row.in {
+  opacity: 1;
+  transform: none;
+}
+.ui3 .fw-row.fw-wait {
+  opacity: 0.6;
+  transform: none;
+}
+.ui3 .fw-n {
+  flex: 0 0 auto;
+  min-width: 48px;
+  font-size: var(--m-fs-20);
+  font-weight: 700;
+  color: var(--m-forest-ink, var(--m-forest));
+  font-variant-numeric: tabular-nums;
+}
+.ui3 .fw-t {
+  min-width: 0;
+}
+.ui3 .fw-bar {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--m-line);
+}
+.ui3 .fw-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ui3 .fw-best {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.ui3 .fw-co {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--m-line-2);
+  border-radius: 14px;
+  background: var(--m-bg);
+  min-width: 0;
+}
+.ui3 .fw-co-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ui3 .fw-rank {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: var(--m-forest);
+  color: #fff;
+}
+.ui3 .fw-logo {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: var(--m-line);
+  color: var(--m-ink);
+}
+.ui3 .fw-logo.locked svg {
+  width: 18px;
+  height: 18px;
+}
+.ui3 .fw-co-t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ui3 .fw-co-t b {
+  font-size: var(--m-fs-16);
+  color: var(--m-ink);
+}
+.ui3 .fw-co-t small {
+  color: var(--m-ink-2);
+  overflow-wrap: anywhere;
+}
+.ui3 .fw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (min-width: 900px) {
+  .ui3 .fw-best {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+  .ui3 .fw-big {
+    font-size: 72px;
+  }
+}
+@media (max-width: 480px) {
+  .ui3 .fw {
+    padding: 18px 16px;
+  }
+  .ui3 .fw-big {
+    font-size: 44px;
+  }
+  .ui3 .fw-acts .m-btn {
+    flex: 1 1 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui3 .fw-row,
+  .ui3 .fw-dots i {
+    transition: none;
+    animation: none;
+  }
+}
