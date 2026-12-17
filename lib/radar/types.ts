@@ -431,6 +431,12 @@ export interface RadarRow {
   h?: [number, number];
   /** It arrived during the day, after the morning (RadarSentRow.i): Pro and the trial get it as a new move. */
   live?: true;
+  /**
+   * In a range, where Evidence Bank is open: the member's closest ready case study reads Same or Close to the company
+   * (lib/evidence/closest.ts). A modest lift: it orders the company inside its strength and freshness, never above a
+   * stronger one. `line`: "Your proof fits: win rate from 22% to 31% in 6 months at a SaaS company".
+   */
+  proof?: { line: string; label: "Same" | "Close" };
 }
 
 /** One signal at a company, as the page reads it. */

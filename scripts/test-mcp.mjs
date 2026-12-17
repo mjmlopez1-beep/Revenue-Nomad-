@@ -843,10 +843,11 @@ async function main() {
   } else {
     const EV = { title: "One sales process", problem: "Four reps at Northwind Clinics sold four different ways.", what_i_did: "Set one sales process and a weekly forecast.", numbers: "Win rate went from 22% to 31%.", client_name: "Northwind Clinics", industry: "Health Care", revenue: "$20M–$50M", ready: true };
     const evPrev = await tool(at, "save_evidence_case", EV);
-    check("save_evidence_case without confirm saves nothing and shows how it reads", evPrev.out?.confirmed === false && /Nothing was saved/.test(evPrev.out.message) && (await tool(at, "list_evidence")).out?.cases?.length === evList0.out.cases.length, evPrev.out);
-    check("  the preview keeps the client hidden: its label, never its name", evPrev.out?.would_save?.client === "A health care company, $20M to $50M" && !evPrev.text.includes("Northwind"), evPrev.text.slice(0, 300));
-    const evSaved = await tool(at, "save_evidence_case", { ...EV, confirm: true });
-    check("with confirm it saves the case, the numbers as typed", evSaved.out?.confirmed === true && evSaved.out.case?.numbers?.[0]?.before === "22%" && evSaved.out.case.numbers[0].after === "31%", evSaved.out);
+    // No waiting room (owner, 2026-12-17): every save goes straight in as a private draft marked Check this.
+    check("save_evidence_case saves at once, without confirm: a private draft marked Check this", evPrev.out?.saved === true && evPrev.out.case?.status === "Draft" && evPrev.out.case.waiting_for_review === true && /marked Check this/.test(evPrev.out.message) && (await tool(at, "list_evidence")).out?.cases?.length === evList0.out.cases.length + 1, evPrev.out);
+    check("  the client stays hidden: its label, never its name", evPrev.out?.case?.client === "A health care company, $20M to $50M" && !evPrev.text.includes("Northwind"), evPrev.text.slice(0, 300));
+    const evSaved = evPrev;
+    check("  the numbers as typed", evSaved.out?.confirmed === true && evSaved.out.case?.numbers?.[0]?.before === "22%" && evSaved.out.case.numbers[0].after === "31%", evSaved.out);
     const evList = await tool(at, "list_evidence");
     check("list_evidence never names a hidden client, and gives no company or seat id", evList.out?.cases?.length === evList0.out.cases.length + 1 && !evList.text.includes("Northwind") && !/"company_id"|"seat_id"|"companyId"|"seatId"/.test(evList.text), evList.text.slice(0, 300));
     const someCo = (await tool(at, "search_companies", { limit: 1 })).out?.companies?.[0]?.id;

@@ -17,7 +17,8 @@
  */
 import type { CompanyRec } from "../tableTypes";
 import type { RadarRow } from "../radar/types";
-import type { CaseProof, MemberProof, PickedProof } from "../outreachStory";
+import type { MemberProof, PickedProof } from "../outreachStory";
+import { closestCase, resultWords } from "../evidence/closest";
 import type { OppWay } from "../opportunity";
 import type { CompanyCareers } from "./careers";
 import { leaderTitle } from "./careers";
@@ -201,10 +202,19 @@ function warmTo(way: OppWay | null | undefined, name: string | null): string | n
 
 /* ---------- the member's angle ---------- */
 
-const hay = (c: CaseProof) => flat([c.client, c.outcome?.k, c.outcome?.unit, c.took].filter(Boolean).join(" ")).toLowerCase();
-
-/** The member's case or seat closest to the need: its function first (the kit's own order), then the work it names, then industry and size. */
-export function angleOf(proof: MemberProof | null | undefined, kit: Pick<MatrixOut["words"], "fns" | "tags">, co: { industry: string | null; size: string | null }): PickedProof | null {
+/**
+ * The member's angle at the company: their closest ready case with its result when one reads Same or Close to the
+ * company (lib/evidence/closest.ts, the one rule the outreach note, the company page and the connector share), else
+ * their seats closest to the need: its function first (the kit's own order), then industry and size.
+ */
+export function angleOf(proof: MemberProof | null | undefined, kit: Pick<MatrixOut["words"], "fns" | "tags">, co: { industry: string | null; size: string | null; revenue?: string | null; motion?: string | null }): PickedProof | null {
+  const cases = proof?.cases ?? [];
+  const top = closestCase(cases, co);
+  if (top) {
+    const c = top.c;
+    const same = (x: string | null | undefined, y: string | null | undefined) => !!y && flat(x).toLowerCase() === y.toLowerCase();
+    return { kind: "case", c, sameIndustry: same(c.industry, co.industry), sameSize: same(c.size, co.size), id: `p:case:${c.id || cases.indexOf(c)}` };
+  }
   const fnScore = (f: string | null) => {
     const k = f ? kit.fns.indexOf(f) : -1;
     return k < 0 ? 0 : 6 - k * 2;
@@ -213,15 +223,6 @@ export function angleOf(proof: MemberProof | null | undefined, kit: Pick<MatrixO
   const take = (p: PickedProof, s: number) => {
     if (s > 0 && (!best || s > best.s)) best = { p, s };
   };
-  (proof?.cases ?? []).forEach((c, k) => {
-    if (!c.outcome || !flat(c.outcome.k) || !flat(c.outcome.before) || !flat(c.outcome.after)) return;
-    const si = !!co.industry && flat(c.industry).toLowerCase() === co.industry.toLowerCase();
-    const ss = !!co.size && flat(c.size) === co.size;
-    const tag = kit.tags.some((t) => hay(c).includes(t)) ? 3 : 0;
-    const f = fnScore(c.fn);
-    if (!f && !tag) return;
-    take({ kind: "case", c, sameIndustry: si, sameSize: ss, id: `p:case:${c.id || k}` }, 1 + f + tag + (si ? 2 : 0) + (ss ? 1 : 0));
-  });
   const seats = proof?.seats ?? [];
   for (const f of kit.fns) {
     const xs = seats.filter((s) => s.fn === f);
@@ -237,8 +238,9 @@ export function angleOf(proof: MemberProof | null | undefined, kit: Pick<MatrixO
 /** The angle in the member's own words, for the card: "Your Enablement seat at a SaaS company this size". */
 export function angleWords(p: PickedProof): string {
   if (p.kind === "case") {
-    const o = p.c.outcome!;
-    return `Your ${flat(p.c.client)} case: ${flat(o.k).replace(/^./, (x) => x.toLowerCase())} from ${flat(o.before)} to ${flat(o.after)}${o.unit && !/[%x]$/.test(flat(o.after)) ? ` ${o.unit}` : ""}`;
+    const who = flat(p.c.client).replace(/[.,;]+$/, "");
+    const at = /^(?:A|An)\s/.test(who) ? who.charAt(0).toLowerCase() + who.slice(1) : who;
+    return `Your case at ${at}: ${resultWords({ outcome: p.c.outcome, took: null })}`;
   }
   const seat = `${p.n === 1 ? "seat" : `${p.n} seats`}`;
   const where = p.industry ? ` at ${p.n === 1 ? `${a(p.industry)} ${p.industry} company` : `${p.industry} companies`}` : "";
@@ -336,7 +338,7 @@ export function readOf(x: ReadIn): Read | null {
   }
 
   /* Your angle: the member's closest case or seat to the need. */
-  const proof = angleOf(x.me.proof, st.words, { industry: cellV(x.c.cells.industry as { s: string; v?: string }), size: cellV(x.c.cells.employees as { s: string; v?: string }) });
+  const proof = angleOf(x.me.proof, st.words, { industry: cellV(x.c.cells.industry as { s: string; v?: string }), size: cellV(x.c.cells.employees as { s: string; v?: string }), revenue: cellV(x.c.cells.revenue as { s: string; v?: string }), motion: cellV(x.c.cells.motion as { s: string; v?: string }) });
   const angle: ReadLine = proof
     ? { label: "Your angle", text: `${angleWords(proof)}.`, source: proof.kind === "case" ? "From your Evidence Bank" : "From your seats", confidence: "Confirmed" }
     : { label: "Your angle", text: "No case or seat of yours matches this need yet.", source: "Add a past seat or a case", confidence: "Not known" };

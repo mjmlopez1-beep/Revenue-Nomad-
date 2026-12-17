@@ -4,10 +4,10 @@
  * "Build this for me": the member's own Claude builds their case studies. With Claude connected
  * through Agent access, a link opens Claude with the prompt ready (evidenceModel buildPrompt); the
  * member presses send there, and nothing runs before they do. Claude uses its memory and the
- * member's email (Gmail or Outlook, connected in Claude: Merlin never sees it), asks which clients
- * to save, and saves each with Merlin's save_evidence_case, blanks marked where it isn't sure. Each
- * one shows "From Claude · review" here until the member checks it. Without Claude connected, the
- * three steps to connect it come first.
+ * member's email (Gmail or Outlook, connected in Claude: Merlin never sees it) and saves each case
+ * straight into Merlin with save_evidence_case, blanks marked where it isn't sure. Each one lands
+ * here as a private draft marked Check this, used nowhere until the member taps Looks right (owner,
+ * 2026-12-17: no waiting room). Without Claude connected, the three steps to connect it come first.
  *
  * This is the member's own assistant, named as the service it is. Merlin's own writing is never
  * called Claude.
@@ -57,9 +57,9 @@ export function BuildForMePanel({ agents, origin, onRecheck, checking, onClose, 
       ) : agents.claude || agents.any ? (
         <>
           <p className="ev-bfm-p">
-            {agents.claude ? "Claude opens in a new tab with the prompt ready. Press send there." : "Copy the prompt and paste it into your agent."} It looks through your email (Gmail or Outlook, connected in Claude) and what it remembers of your work, asks you which clients to save, and saves each one here with blanks marked where it isn't sure. It never makes up a number.
+            {agents.claude ? "Claude opens with the prompt ready. Press send there." : "Paste the prompt into Claude or ChatGPT."} Each case study lands here as a private draft marked Check this.
           </p>
-          <p className="ev-bfm-p ev-bfm-quiet">Your email stays in your own Claude account. Merlin never sees it, only the case studies you tell Claude to save. Each one shows here as From Claude, review, until you check it.</p>
+          <p className="ev-bfm-p ev-bfm-quiet">Your email stays in your own account. Nothing is used until you tap Looks right.</p>
           <div className="ev-bfm-actions">
             {agents.claude && (
               <a className="btn btn-pine" href={claudeLink(prompt)} target="_blank" rel="noopener noreferrer" data-claude-link>

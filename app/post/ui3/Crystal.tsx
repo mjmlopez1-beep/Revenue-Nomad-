@@ -576,6 +576,12 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
         <div className="op-sig">
           <Strength row={row} today={today} />
           <KindChip group={r.group} />
+          {row.proof ? (
+            // The member's closest ready case study fits here (lib/evidence/closest.ts): a modest lift in the order, said why under Why it matters.
+            <Chip kind="forest" sm icon="check" title={`${row.proof.line}.`}>
+              {row.proof.label === "Same" ? "Your proof fits" : "Your proof is close"}
+            </Chip>
+          ) : null}
           {r.move ? (
             // The top of Crystal Ball is Today's moves, in the same order (lib/moves.ts crystalList).
             <Chip kind="gold" sm dot>
@@ -653,6 +659,11 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
           <div>
             <p className="m-eyebrow">Why it matters</p>
             <p className="op-wt">{sigs.map((g) => g.whyNow).find(Boolean) ?? row.notes?.[0] ?? "Signals like these usually come before a fractional role is posted."}</p>
+            {row.proof ? (
+              <p className="op-wt op-proof" data-proof-fit={row.proof.label}>
+                {row.proof.line}.
+              </p>
+            ) : null}
             <details>
               <summary>
                 <Ic n="right" />

@@ -25,6 +25,7 @@
  * PersonBtn: the avatar or name chip that opens it.
  */
 import type { Pic } from "@/lib/avatar";
+import { useDraftedPing } from "../evidence/useDrafted";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
@@ -304,18 +305,21 @@ export function PcAbout({ role, tenure, why }: { role: string | null; tenure: st
 }
 
 /** The note to them as it reads now (the member's own version when they changed it): what Open in Gmail and Copy note carry. */
-function useNoteText(me: Me, draft: { m: Move; row: RadarRow } | null, name: string | null): { subject: string; body: string; to: string | null } | null {
+function useNoteText(me: Me, draft: { m: Move; row: RadarRow } | null, name: string | null): { subject: string; body: string; to: string | null; facts?: { field?: string | null }[] | null } | null {
   const key = draft && name ? personDraftKey(draft.m.id, name) : null;
   const kept = usePersonDraft(key);
-  return useMemo(() => {
+  const out = useMemo(() => {
     if (!draft) return null;
     const f = noteFacts(draft.m, draft.row, me, typeof window === "undefined" ? "" : window.location.origin);
     if (!f) return null;
     const d = draftNote(f, me.voice ?? null);
     // Not enough to make it relevant yet (lib/outreachStory.ts): no note to copy or open; the sheet says what is missing.
     if (d.gate && !kept.draft) return null;
-    return { subject: kept.draft?.subject ?? d.subject, body: kept.draft?.body ?? d.body, to: f.to?.email ?? null };
+    return { subject: kept.draft?.subject ?? d.subject, body: kept.draft?.body ?? d.body, to: f.to?.email ?? null, facts: d.gate ? null : d.facts ?? null };
   }, [draft, me, kept.draft]);
+  // "Used in N drafts this week" on a ready case study the note leans on (Evidence Bank).
+  useDraftedPing(out?.facts, draft && !draft.m.hidden ? draft.m.id : null);
+  return out;
 }
 
 export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; onClose: () => void }) {

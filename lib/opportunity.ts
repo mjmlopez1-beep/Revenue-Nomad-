@@ -25,6 +25,7 @@ import type { ClientMark, CompanyRec, EngagementRec, Icp, IcpKey } from "./table
 import type { RadarKind, RadarRow } from "./radar/types";
 import { KNOWN_DAYS, checkedWords, isFullTimeLead, leadsReadAt, websiteSourceWords, type LeadLine } from "./leaders/types";
 import type { MemberProof } from "./outreachStory";
+import { closestCase, proofFitLine } from "./evidence/closest";
 import { rolesInFn } from "./read/leaderStatus";
 import type { CompanyCareers } from "./read/careers";
 import { RECRUITER_ROLE, openRoleSeat, type Move } from "./moves";
@@ -349,6 +350,10 @@ function whyPart(x: OppIn): OppPart {
   const size = x.facts.employees?.[0] ?? null;
   const past = [...(x.me.proof?.seats ?? []), ...(x.me.proof?.cases ?? [])];
   if (!past.length) return part("None", "No past seat is on file for you.");
+  // The member's closest proof (lib/evidence/closest.ts): a ready case with its result that reads Same or Close here.
+  // Same counts as Strong, Close as Some, and the line says the result in the member's own numbers.
+  const top = closestCase(x.me.proof?.cases, { industry: ind, size, revenue: x.facts.revenue?.[0] ?? null, motion: x.facts.motion?.[0] ?? null });
+  if (top?.label === "Same") return part("Strong", `${proofFitLine(top)}.`);
   let best = 0;
   let bi = false;
   let bs = false;
@@ -360,6 +365,7 @@ function whyPart(x: OppIn): OppPart {
     if (i && z && f) return part("Strong", `You held a ${fn} seat in ${ind} at this size.`);
     if ((i || z) && n > best) (best = n), (bi = i), (bs = z);
   }
+  if (top) return part("Some", `${proofFitLine(top)}.`);
   if (bi && bs) return part("Some", `You worked in ${ind} at this size, in another function.`);
   if (bi) return part("Some", `You worked in ${ind}, at a different size.`);
   if (bs) return part("Some", `You worked at this size${ind ? `, not in ${ind}` : ""}.`);

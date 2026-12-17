@@ -181,6 +181,7 @@ import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/typ
 import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } from "./milestones";
 import { isLeavingReason, type LeavingReason, type LeavingRec } from "./leaving";
 import { caseReady } from "./evidence/quality";
+import { clientSpellings, scrubClient } from "./evidence/scrub";
 import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, proposalCountOf, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
 import { aiConfigured } from "./proposals/aiConfig";
@@ -12331,7 +12332,9 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
         .filter((k) => caseReady(k) && !k.review)
         .map((k) => {
           const o = k.outcomes.find((x) => x.k?.trim() && x.before?.trim() && x.after?.trim()) ?? null;
-          return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : k.clientLabel, industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: o.k, before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ?? null };
+          // Hidden-client-safe: the client by its label unless named, and the title without the client's name or website.
+          const hide = (t: string) => (k.clientNamed ? t : scrubClient(t, clientSpellings(k.clientName, k.clientSite)));
+          return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : k.clientLabel, industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: hide(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
         })
     : [];
   return { cases, seats };

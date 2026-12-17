@@ -71,6 +71,15 @@ export async function save(input: StudyInput): Promise<Study | Fail> {
   return j;
 }
 
+/**
+ * The app drafted an outreach note with these ready case studies as its proof, at this company: counted for "Used in N
+ * drafts this week" on the case. Once a company a day per case; a failure is never shown (it is only a count).
+ */
+export async function drafted(caseIds: readonly string[], companyId: string): Promise<void> {
+  if (!caseIds.length || !companyId) return;
+  await post("drafted", { caseIds: [...caseIds], companyId }).catch(() => null);
+}
+
 export async function remove(id: string): Promise<{ ok: true } | Fail> {
   const j = await post("remove", { id });
   if (failed(j)) return j;

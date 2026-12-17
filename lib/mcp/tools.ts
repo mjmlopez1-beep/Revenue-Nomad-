@@ -67,6 +67,7 @@ import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] count
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
 import { movesFor } from "../movesView";
 import { readOf, readWire } from "../read/theRead";
+import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
@@ -503,7 +504,29 @@ export function readOut(i: CoInfo, mv: MemberView, row?: RadarRow | null, fn?: s
   if (!r) return {};
   const w = readWire(r);
   if (i.c.hidden) return { leader_status: { state: w.leader_status.state, says: w.leader_status.says, note: "Who it is opens with the company." } };
-  return w;
+  return { ...w, ...closestProofOut(i, me?.proof ?? null) };
+}
+
+/**
+ * The member's closest proof at the company (lib/evidence/closest.ts, the rule the read's "Your angle", the outreach
+ * note and the company page share): their ready case study with a result that reads Same or Close here. Only ready,
+ * checked cases are in the proof list; a draft or a case still marked Check this never is. Their own, never shown to
+ * anyone else. Absent with no fitting case.
+ */
+export function closestProofOut(i: CoInfo, proof: Me["proof"] | null): ToolOut {
+  const top = closestCase(proof?.cases, { industry: shown(i.c.cells.industry), size: shown(i.c.cells.employees), revenue: shown(i.c.cells.revenue), motion: shown(i.c.cells.motion) });
+  if (!top) return {};
+  return {
+    closest_proof: {
+      match: top.label,
+      client: top.c.client,
+      ...(top.c.title ? { title: top.c.title } : {}),
+      result: resultWords(top.c),
+      same: top.same,
+      ...(top.diff.length ? { different: top.diff } : {}),
+      how_to_use: "The member's own closest case study here, with its result in their own numbers. Lead with it as their angle. Never change a number or add one.",
+    },
+  };
 }
 
 /**

@@ -58,7 +58,7 @@ fi
 # running every suite both ways and comparing (2026-12-13), with each suite that reads either flag. The rest give the
 # same result either way. ONLY_SUITES=flag-sensitive runs these.
 FLAG_SUITES="plan-matrix agentplg beta billing call-triggers close-merge company-page contracts copy dealdesk documents
-  evidence evidence-page func journey legal mcp nav overlays personas plg prices proposals proposals3 skin stale-select
+  evidence evidence-page evidence-plus func journey legal mcp nav overlays personas plg prices proposals proposals3 skin stale-select
   stripe-e2e today trustfix wf3 workflows workflows2 yours-bar soon"
 if [ "${ONLY_SUITES:-}" = "flag-sensitive" ]; then
   ONLY_SUITES="$(printf '%s' "$FLAG_SUITES" | tr -s ' \n' ' ')"

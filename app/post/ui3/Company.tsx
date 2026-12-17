@@ -60,6 +60,7 @@ import { useShareCompany } from "./ShareButton";
 import { checkedWords } from "@/lib/provenance";
 import { readOf, rolesOf } from "@/lib/read/theRead";
 import { NeedTip, TheRead } from "./TheRead";
+import { ClosestProofCard } from "./ClosestProof";
 import "./company.css";
 import { withCommas } from "@/lib/withCommas";
 import { linkedinKey, siteKey } from "@/lib/tableFields";
@@ -595,6 +596,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
         </div>
 
         <div className="cv-grid">
+          <ClosestProofCard i={i} />
           <section className="m-panel m-tabbed">
             <div className="m-panel-h">
               <div>

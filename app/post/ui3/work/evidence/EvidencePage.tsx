@@ -11,10 +11,14 @@
  *                         Use in proposal starts one with that case (proposalWithCases).
  *   Seats to finish       past clients (the member's seats) with no case study yet; one tap starts
  *                         the draft from the seat (op "draftFromSeat").
- *   Case studies          the table: client, the story and its result, tags, status (Ready,
- *                         Draft, From Claude · review), Use in proposal and "..." (Edit, On my
- *                         card, Name the client in proposals, Remove). Tag chips and a search.
- *                         A row opens today's case form in a drawer.
+ *   Check this            one short card per case the member's own Claude or ChatGPT saved
+ *                         (CheckCards.tsx): the blanks as one-tap fields, Looks right marks it
+ *                         ready, Ask for a quote drafts a note for the member to send.
+ *   Case studies          the table: client, the story and its result, what a ready case earns
+ *                         (Matches N companies · Used in N drafts this week), tags, status (Ready,
+ *                         Draft, Check this), Use in proposal and "..." (Edit, Ask for a quote,
+ *                         On my card, Name the client in proposals, Remove). Tag chips and a
+ *                         search. A row opens today's case form in a drawer.
  *   Add a case study      today's four-step wizard (Wizard.tsx), resumable; Build this for me,
  *                         today's panel (the member's own Claude, marked for review).
  */
@@ -36,6 +40,7 @@ import type { Study, TagCatalogue } from "../../../evidence/types";
 import type { RankedCase } from "@/lib/evidence/types";
 import { Band, Chips, CoMark, Drawer, Failed, More, Skel, St, Switch, WorkMain, useCoFinder, type Tone } from "../parts";
 import { WIc } from "../icons";
+import { CheckCards, EarnLine, QuoteAskSheet } from "./CheckCards";
 import "../../../evidence/evidence.css";
 import "./evidence.css";
 import { proposalsSoonNow } from "@/lib/soon";
@@ -102,6 +107,7 @@ function Bank() {
   const [catalogue, setCatalogue] = useState<TagCatalogue>({ categories: [], tags: [] });
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<Study | null>(null);
+  const [ask, setAsk] = useState<Study | null>(null);
   // Sent here from a proposal ("Add one", or "Save this as a case study" once won): the add form opens with a
   // start, and saving it goes back to that proposal. Nothing is added until the member saves.
   const handoff = useMemo(() => evidenceHandoff(), []);
@@ -254,6 +260,7 @@ function Bank() {
   return (
     <>
       <Band art="evidence" title="Evidence Bank" sub={sub} />
+      <CheckCards cases={cases.filter((x) => x.review)} onCase={put} onEdit={(x) => (setWiz(null), setEditing(x))} onAsk={setAsk} />
       {ready > 0 && <Matcher cases={cases} />}
       {unfinished.length > 0 && !wiz && (
         <div className="ev-seats" role="note">
@@ -369,6 +376,7 @@ function Bank() {
                 <div role="cell" style={{ minWidth: 0 }}>
                   <div className="ev-title">{titleOf(x)}</div>
                   {res && <div className="ev-result">{res}</div>}
+                  {st.tone === "ready" && <EarnLine c={x} />}
                 </div>
                 <div className="w3-tags m-ph-hide" role="cell">
                   {x.workType.slice(0, 2).map((t) => (
@@ -391,6 +399,7 @@ function Bank() {
                     label={`More for ${nm}`}
                     items={() => [
                       { t: "Edit", icon: "pen", go: () => setEditing(x) },
+                      ...(!x.quote?.text?.trim() ? [{ t: "Ask for a quote", icon: "send" as const, go: () => setAsk(x) }] : []),
                       { t: x.showOnCard ? "Take it off my card" : "Show on my Fractionals card", icon: "user", sub: "The client stays hidden unless you name it", go: () => void setCard(x, !x.showOnCard) },
                       { t: x.client.named ? "Stop naming the client in proposals" : "Name the client in proposals", icon: "eye", sub: x.client.named ? "Proposals will say its industry and size" : "Off: proposals say its industry and size", go: () => void setNamed(x, !x.client.named) },
                       "-",
@@ -415,6 +424,7 @@ function Bank() {
       <div className="w3-host ev3-proof">
         <ExportProof />
       </div>
+      {ask && <QuoteAskSheet c={ask} me={{ name: c.me.name }} onClose={() => setAsk(null)} />}
       {editing && (
         <Drawer
           wide
