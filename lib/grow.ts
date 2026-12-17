@@ -60,10 +60,10 @@ export const mailKey = (email: string) => createHash("sha256").update(`rn-grow-m
 export const nameKeyOf = (name: string) => createHash("sha256").update(`rn-grow-name:${normName(name)}`).digest("hex").slice(0, 24);
 /** The note Merlin sends when the member left theirs empty: the same draft the sheet opens with. */
 /** The member's short note. It names a function only when it is theirs too ("we both work fractional in Marketing"). */
-const connectDraftFor = (s: State, me: Member, first: string, fn: string | null) => {
+const connectDraftFor = (s: State, me: Member, first: string, fn: string | null, tie?: string | null) => {
   const prof = s.profiles[me.id] ?? {};
   const myFn = prof.function ?? functionOf(prof.title || (me as { title?: string }).title);
-  return connectDraft(first, fn && fn === myFn ? fn : null, me.name.split(" ")[0] || null);
+  return connectDraft(first, fn && fn === myFn ? fn : null, me.name.split(" ")[0] || null, tie);
 };
 /**
  * Connect on a seat: the Invite to connect record (State.seatInvites), so a claim of that seat through the member's link
@@ -185,7 +185,7 @@ export interface GrowNote {
   };
 }
 
-type Target = { name: string | null; email: string | null; path: string; fn: string | null; seatCos: string[]; key?: string; from?: ConnectFrom | null; seats?: string[]; seatId?: string };
+type Target = { name: string | null; email: string | null; path: string; fn: string | null; seatCos: string[]; tie?: string | null; key?: string; from?: ConnectFrom | null; seats?: string[]; seatId?: string };
 
 function noteOf(seed: Seed, s: State, me: Member, target: Target, nowMs: number): GrowNote {
   const f = favorFor(seed, s, me, { first: target.name, fn: target.fn, seatCos: target.seatCos });
@@ -193,7 +193,7 @@ function noteOf(seed: Seed, s: State, me: Member, target: Target, nowMs: number)
   const why = !target.email ? null : refuseSend(seed, s, me, target.email, nowMs, target.key);
   // The copied note uses the member's own link, which doesn't close: it says nothing about 7 days.
   // Connect (a person's card): the member's short note (lib/connectCore.ts connectDraft), the one their sheet shows.
-  const note = target.key && target.name ? connectDraftFor(s, me, target.name.split(" ")[0] || target.name, target.fn) : w.note.replace(/ The link is open for \d+ days\.$/, "");
+  const note = target.key && target.name ? connectDraftFor(s, me, target.name.split(" ")[0] || target.name, target.fn, target.tie) : w.note.replace(/ The link is open for \d+ days\.$/, "");
   const out: GrowNote = {
     name: target.name,
     canSend: !!target.email && emailEnabled() && !why,
@@ -303,7 +303,7 @@ async function targetOf(seed: Seed, s: State, me: Member, q: { who?: string | nu
     const own = cleanEmail(s.grow?.own?.[me.id]?.[hit.key]);
     const email = typed || own || hit.held;
     const from: ConnectFrom | null = typed || own ? "typed" : hit.from;
-    return { name: hit.name, email: email || null, path: hit.path, fn: hit.fn, seatCos: hit.seatCos, key: hit.key, from: email ? from : null, seats: hit.seats, seatId: hit.seatId, typed: typed || null };
+    return { name: hit.name, email: email || null, path: hit.path, fn: hit.fn, seatCos: hit.seatCos, tie: hit.tie, key: hit.key, from: email ? from : null, seats: hit.seats, seatId: hit.seatId, typed: typed || null };
   }
   const email = cleanEmail(q.email);
   if (!email) return null;
@@ -560,7 +560,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         if (t.typed) ((g.own ??= {})[me.id] ??= {})[key] = t.typed;
         const link = `${base}/i/${inv.id}`;
         const stop = `${base}/api/grow/stop?i=${encodeURIComponent(inv.id)}`;
-        const mail = connectEmail({ inviter: me.name, note: note || connectDraftFor(s, me, first, t.fn), reason, link, stopUrl: stop });
+        const mail = connectEmail({ inviter: me.name, note: note || connectDraftFor(s, me, first, t.fn, t.tie), reason, link, stopUrl: stop });
         return { message: `Sent. Merlin emailed ${first} your note.`, send: { inv: inv.id, to: inv.email!, mail, stop }, id: inv.id };
       }
       const { mail, stop } = inviteMailOf(seed, s, me, inv, base, fav);

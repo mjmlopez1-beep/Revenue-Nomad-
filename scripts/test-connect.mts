@@ -114,7 +114,7 @@ writeFileSync(
     },
     names: { removed: { e_rae_1: { at: ago(5 * DAY), how: "removed" } } },
     // Robin's own LinkedIn connections file: Kit is in it, with an address.
-    paths: { mem_robin: { linkedin: { at: ago(2 * DAY), skipped: 0, rows: [{ f: "Kit", l: "Calloway", c: "Pinecrest Outfitters", p: "Fractional CMO", e: KIT_MAIL }] } } },
+    paths: { mem_robin: { linkedin: { at: ago(2 * DAY), skipped: 0, rows: [{ f: "Kit", l: "Calloway", c: "Pinecrest Outfitters", p: "Fractional CMO", e: KIT_MAIL, d: "2019-04-02" }] } } },
   }),
 );
 Object.assign(process.env, {
@@ -267,6 +267,25 @@ async function main() {
     check("Robin's next send to Lee uses the address Robin added", nLee2?.connect?.from === "typed", nLee2?.connect);
   }
 
+  /* ---------- 3b. the note says how they know each other ---------- */
+  console.log("\n3b. The note says how they know each other (only what Merlin holds)");
+  {
+    const kitNote = await note("mem_robin", { who: `r:${kit.id}` });
+    check("someone in the member's own LinkedIn connections: the note leads with that, with the year", /^Hi Kit,\n\nWe've been connected on LinkedIn since 2019\. I'm on Merlin/.test(kitNote?.note ?? ""), kitNote?.note);
+    check("and not the line written for a stranger", !/I saw we both work fractional/.test(kitNote?.note ?? ""));
+    const samNote = await note("mem_robin", { who: `r:${sam.id}` });
+    const leeNote = await note("mem_robin", { who: `r:${lee.id}` });
+    check("no signal at all: the existing shared-work line, never an invented tie", /I saw we both work fractional/.test(samNote?.note ?? "") && !/We've|We're/.test(`${samNote?.note}${leeNote?.note}`), [samNote?.note, leeNote?.note]);
+    check("a tie is a fact in plain words: connected on Merlin first, then LinkedIn, mail, meetings", C.connectTie({ connected: true }) === "We're already connected on Merlin." && C.connectTie({ linkedin: true, since: "2021-03-01" }) === "We've been connected on LinkedIn since 2021." && C.connectTie({ linkedin: true, emails: 3, both: true }) === "We're connected on LinkedIn and have traded emails." && C.connectTie({ emails: 4, both: true, meetings: 2 }) === "We've traded emails and been in meetings together." && C.connectTie({ emails: 1 }) === "We've been in touch by email before." && C.connectTie({ meetings: 2 }) === "We've been in meetings together before." && C.connectTie({ talked: true }) === "We've talked on Merlin before.");
+    check("nothing says they know each other: no tie (a saved contact alone, a pending invitation, zero counts)", C.connectTie({}) === null && C.connectTie({ emails: 0, meetings: 0 }) === null && C.connectTie(null) === null && C.connectTie({ linkedin: false, since: "2020-01-01" }) === null);
+    check("the note with a tie keeps the owner's closing and the member's name", C.connectDraft("Eric", "Marketing", "Matt", "We've traded emails before.") === "Hi Eric,\n\nWe've traded emails before. I'm on Merlin, where fractionals refer work to each other and collaborate. Want to connect there?\n\nMatt");
+    const Pa = await import("../lib/partners.ts");
+    check("a message to a member on Merlin leads with the tie, never 'I found you in the directory' for someone they know", /^Hi Eric, We've traded emails before\. Open to swapping notes/.test(Pa.partnerOpener({ first: "Eric", tie: "We've traded emails before." })) && /I found you in Merlin's Fractionals directory/.test(Pa.partnerOpener({ first: "Eric", myTitle: "Fractional CMO" })));
+    const [seed2, s2] = await Promise.all([t.loadSeed(), t.loadState()]);
+    const page = JSON.stringify([kitNote, samNote]);
+    check("a tie says counts and years only: no address, no word of any message", !page.includes(KIT_MAIL) && !/subject|wrote|said/i.test(kitNote?.note ?? "") && !!seed2 && !!s2);
+  }
+
   /* ---------- 4. the email ---------- */
   console.log("\n4. The email");
   {
@@ -275,7 +294,7 @@ async function main() {
     check("the preview says why they'd connect: both held seats at Brightloom", nSam?.connect?.reason === "You and Sam both held fractional seats at Brightloom Learning.", nSam?.connect?.reason);
     check("the drafted note names no function Robin doesn't share (Sam is RevOps, Robin Marketing)", !!nSam?.note && nSam.note.startsWith("Hi Sam,") && !/fractional in /.test(nSam.note) && /\n\nRobin$/.test(nSam.note), nSam?.note);
     const nKit = await note("mem_robin", { who: `r:${kit.id}` });
-    check("and names the one they share (Kit and Robin, Marketing)", !!nKit?.note && /I saw we both work fractional in Marketing\./.test(nKit.note), nKit?.note);
+    check("with no tie it names the function they share (Kit and Robin, Marketing): here Kit is in Robin's LinkedIn, so the note says that and the preview's reason keeps the function", !!nKit?.note && /connected on LinkedIn/.test(nKit.note) && /both work fractional in Marketing/.test(nKit.connect?.reason ?? ""), { note: nKit?.note, reason: nKit?.connect?.reason });
     check("the preview shows the subject: who it's from", nSam?.connect?.subject === "Robin Kearney would like to refer you fractional business on Merlin", nSam?.connect?.subject);
     const before = mails.length;
     await send("mem_robin", { who: `r:${sam.id}`, how: "send", note: myNote });

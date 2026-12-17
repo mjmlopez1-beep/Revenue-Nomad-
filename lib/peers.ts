@@ -38,6 +38,7 @@ import { contactsOf } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
 import { linksOf } from "./paths/links";
+import { connectTie, type TieSignals } from "./connectCore";
 import { networkOn } from "./google/types";
 import { MAIL, emailEnabled, escHtml, footerNote, mailButton, mailH, mailP, mailShell, oneLine, sendEmail } from "./email";
 import { NOTIFICATIONS_PATH, emailLinker } from "./emailIn";
@@ -50,7 +51,7 @@ import type { Action, ActionResult, FractionalRecFull as FractionalRec } from ".
 import {
   CIRCLE_MAX, DECLINE_WHYS, DECLINE_WORDS, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
   FIND_MAX, FIND_MIN, INVITE_DAILY, INVITE_VIA,
-  agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadOfConv,
+  agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, nameTokensScore, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadOfConv,
   type InviteIntent, type InviteTo, type InviteVia, type JoinInvite, type JoinRec, type PeerFind, type PeerFindResult, type PeerInvite,
   type Circle, type CircleOffer, type CircleRec, type ClientShape, type KnownFrom, type LeadPass, type LeadRec, type PassFrom, type PeerPick, type PeerPicks, type PeerRec,
   type PeersHome, type PeersState, type PeersView, type TeamRec, type TeamUp,
@@ -644,15 +645,13 @@ function needsOf(x: Ctx, companyId: string, roleId: string | undefined): string 
   return role?.fn ?? firstRole?.fn ?? x.fnOfMember(x.me.id);
 }
 
-/** How well a search matches a name: 6 the whole name, 5 its start, 4 the start of a word, 2 inside it, 0 not at all. */
+/**
+ * How well a search matches a name: 6 the whole name, 5 its start, 4 the start of a word (or the typed words in the
+ * name's order), 3 the typed words in another order, 2 inside a word, 0 not at all. Every typed word must start a
+ * different word of the name: "eric c" is Eric Chen, never Eric Ahn (lib/peersCore.ts nameTokensScore).
+ */
 export function nameScore(name: string, q: string): number {
-  const n = normName(name);
-  const t = normName(q);
-  if (!n || !t) return 0;
-  if (n === t) return 6;
-  if (n.startsWith(t)) return 5;
-  if (` ${n}`.includes(` ${t}`)) return 4;
-  return n.includes(t) ? 2 : 0;
+  return nameTokensScore(name, q);
 }
 /** A search for a function or title ("cmo", "finance"): 1 when it matches either. */
 const fnScore = (fn: string | null, title: string, q: string) => {
@@ -762,6 +761,67 @@ function findOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: s
   }
   hits.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   return { q, results: hits.slice(0, FIND_MAX).map(({ score: _score, ...h }) => h), more: hits.length > FIND_MAX }; // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
+/**
+ * How the member knows people, from what Merlin already holds of their own: LinkedIn connections, the headers of their
+ * mail and calendar (counts, never a word), Merlin's links and conversations. Once per member and state; by a member's
+ * internal id, and by a fractional record's id for someone not on Merlin yet.
+ */
+const tieMemo = new WeakMap<State, Map<string, { byMember: Map<string, TieSignals>; byRid: Map<string, TieSignals> }>>();
+function tiesOf(seed: Seed, s: State, me: Member, nowMs: number) {
+  let per = tieMemo.get(s);
+  if (!per) tieMemo.set(s, (per = new Map()));
+  const had = per.get(me.id);
+  if (had) return had;
+  const byMember = new Map<string, TieSignals>();
+  const byRid = new Map<string, TieSignals>();
+  let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
+  try {
+    contacts = contactsOf(seed, s, me, nowMs).contacts;
+  } catch {
+    contacts = [];
+  }
+  if (contacts.length) {
+    const w = worldOf(seed, s, nowMs);
+    const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
+    const merge = (map: Map<string, TieSignals>, key: string, g: TieSignals) => {
+      const o = map.get(key);
+      if (!o) return void map.set(key, g);
+      map.set(key, { ...o, linkedin: o.linkedin || g.linkedin, since: o.since ?? g.since, emails: Math.max(o.emails ?? 0, g.emails ?? 0), both: o.both || g.both, meetings: Math.max(o.meetings ?? 0, g.meetings ?? 0), talked: o.talked || g.talked });
+    };
+    for (const c of contacts) {
+      const g: TieSignals = {
+        linkedin: c.src.includes("linkedin") && !c.invited,
+        since: c.connected ?? null,
+        emails: c.emails ?? 0,
+        both: !!c.both,
+        meetings: c.meetings ?? 0,
+        talked: c.src.includes("messages") && (c.msgCount ?? 0) > 0,
+      };
+      let memberId = c.member && c.member !== me.id ? c.member : null;
+      let rid: string | null = null;
+      if (!memberId) {
+        const person = personOfContact(w, c);
+        const gr = person ? groups[Number(person.slice(1))] : undefined;
+        if (gr?.member && gr.member !== me.id) memberId = gr.member;
+        else if (gr && !gr.member) rid = gr.rid;
+      }
+      if (memberId) merge(byMember, memberId, g);
+      else if (rid) merge(byRid, rid, g);
+    }
+  }
+  const out = { byMember, byRid };
+  if (per.size > 500) per.clear();
+  per.set(me.id, out);
+  return out;
+}
+/** The sentence for how the member knows one person (connectTie), or null: "who" is a member's internal id or a record id. */
+function tieFor(seed: Seed, s: State, me: Member, who: { memberId?: string; rid?: string }, nowMs: number): string | null {
+  const x = tiesOf(seed, s, me, nowMs);
+  const g = (who.memberId ? x.byMember.get(who.memberId) : who.rid ? x.byRid.get(who.rid) : undefined) ?? {};
+  const connected = !!who.memberId && linksOf(seed, s, me).has(who.memberId);
+  return connectTie({ ...g, connected });
 }
 
 /** GET ?peers=find&c=ID&q=…[&for=team|refer][&role=ID]. Null when signed out or the company isn't on Merlin. */
@@ -874,7 +934,8 @@ function joinFindOf(seed: Seed, s: State, me: Member, qRaw: string, nowMs: numbe
     // Where the viewer stands with them, by the directory's own rules (lib/paths/links.ts, threadOf): Connected, a
     // conversation, or neither. The search never offers Connect to someone already connected.
     const t = threadOf(x, m.id);
-    hits.push({ id: T.pubId(m.id), name, first: firstOf(name), initials: initialsOf(name), title, fn, why: "On Merlin already", best: false, onMerlin: true, ...(links.has(m.id) ? { connected: true as const } : {}), ...(t ? { thread: { id: t.id, words: t.words } } : {}), score: match * 10 + 1 });
+    const tie = tieFor(seed, s, me, { memberId: m.id }, nowMs);
+    hits.push({ id: T.pubId(m.id), name, first: firstOf(name), initials: initialsOf(name), title, fn, why: "On Merlin already", best: false, onMerlin: true, ...(links.has(m.id) ? { connected: true as const } : {}), ...(t ? { thread: { id: t.id, words: t.words } } : {}), ...(tie ? { tie } : {}), score: match * 10 + 1 });
   }
   const mine = (x.p.invites ?? []).filter((i) => i.by === me.id);
   const marked = new Set(s.profiles[me.id]?.journey?.invited ?? []);
@@ -944,6 +1005,8 @@ export function inviteeFor(
   seatId: string;
   company: string | null;
   invite: NonNullable<FractionalRec["invite"]>;
+  /** How the member knows them, when Merlin holds a true signal (lib/connectCore.ts connectTie). */
+  tie: string | null;
 } | null {
   const x = ctxOf(seed, s, me, nowMs);
   const hit = inviteeOf(seed, s, x, who, nowMs, true);
@@ -966,6 +1029,7 @@ export function inviteeFor(
     seatId: hit.seatId,
     company: e && !x.hiddenCo(e.companyId) ? x.companyName(e.companyId) : null,
     invite: hit.rec.invite!,
+    tie: tieFor(seed, s, me, { rid: hit.rec.id }, nowMs),
   };
 }
 

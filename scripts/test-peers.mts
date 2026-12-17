@@ -209,6 +209,20 @@ async function main() {
 
   /* ---------- pure ---------- */
   console.log("\nThe rules");
+  // The invite search narrows as the second word is typed: every word starts a DIFFERENT word of the name, any order.
+  {
+    const ok = (n: string, q: string, e?: string) => core.nameTokensScore(n, q, e) > 0;
+    check("'eric c' finds Eric Chen and Eric Cho, never Eric Ahn or Eric Baker", ok("Eric Chen", "eric c") && ok("Eric Cho", "eric c") && !ok("Eric Ahn", "eric c") && !ok("Eric Baker", "eric c"));
+    check("a second word narrows further: 'eric ch' keeps Chen and Cho, 'eric che' only Chen", ok("Eric Cho", "eric ch") && !ok("Eric Cho", "eric che") && ok("Eric Chen", "eric che"));
+    check("either order: 'chen e' finds Eric Chen, and 'c eric' finds Eric Chen", ok("Eric Chen", "chen e") && ok("Eric Chen", "c eric"));
+    check("each typed word takes a different name word: 'e e' is not Eric alone", !ok("Eric Ahn", "e e") && ok("Eric Edwards", "e e"));
+    check("the name's own order scores above another order, the whole name above its start", core.nameTokensScore("Eric Chen", "eric c") > core.nameTokensScore("Eric Chen", "c eric") && core.nameTokensScore("Eric Chen", "eric chen") > core.nameTokensScore("Eric Chen", "eric c"));
+    check("accents, case and extra spaces don't matter", ok("Éric  Chen", "  ERIC   c "));
+    check("an address's start counts as one more word, where the caller may match addresses", ok("Eric Chen", "eric ec", "ecohen") && !ok("Eric Chen", "eric ec", "pat") && core.nameTokensScore("Pat Smith", "psm", "psmith") > 0);
+    check("one word works as it always did: start of a word, inside a name, nothing", core.nameTokensScore("Eric Chen", "chen") === 4 && core.nameTokensScore("Eric Chen", "ric") === 2 && core.nameTokensScore("Eric Chen", "zebra") === 0);
+    check("the invite search (peers.nameScore) is the same matcher", peers.nameScore("Eric Ahn", "eric c") === 0 && peers.nameScore("Eric Chen", "eric c") > 0);
+    check("the invite sheet narrows what it shows by the same matcher while the next answer loads", /nameTokensOk\(p\.name, t\)/.test(readFileSync(new URL("../app/post/ui3/work/community/InviteSheet.tsx", import.meta.url), "utf8")));
+  }
   check("a VP Sales and a CMO complement each other, two VPs Sales don't", core.complements("Sales", "Marketing") && core.complements("Marketing", "Sales") && !core.complements("Sales", "Sales"));
   check("the lead line", core.leadLine({ from: "Ana Ruiz", company: "Acme", role: "Sales", rate: "$9k/mo" }) === "Ana referred Acme to you: open Sales role, posted $9k/mo");
   check("a circle never takes a ninth", core.circleFit({ size: 8, fns: [], shape: ICP }, { fn: "Sales", shape: ICP }) === null && core.circleFit({ size: 3, fns: ["Sales", "Sales"], shape: ICP }, { fn: "Sales", shape: ICP }) === null);

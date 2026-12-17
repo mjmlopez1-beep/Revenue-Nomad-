@@ -153,6 +153,9 @@ function ConnectSheet({
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  /** Repeat taps while a send or a copy goes are ignored at once, before the buttons have redrawn. */
+  const going = useRef(false);
+  const [copying, setCopying] = useState(false);
   const link = `${typeof window === "undefined" ? "" : window.location.origin}${p.path}`;
   useEffect(() => {
     let live = true;
@@ -175,6 +178,8 @@ function ConnectSheet({
   const typed = email.trim();
   const typedOk = EMAIL_RE.test(typed);
   const send = async () => {
+    if (going.current) return;
+    going.current = true;
     setBusy(true);
     setErr(null);
     const r = await sendInvite({
@@ -184,21 +189,30 @@ function ConnectSheet({
       ...(ask ? { email: typed } : {}),
     });
     setBusy(false);
+    going.current = false;
     if (r.error) return setErr(r.error);
     toast(r.message || `Sent. Merlin emailed ${first} your note.`);
     onDone();
   };
   const own = async (how: "gmail" | "copy") => {
+    if (going.current) return;
+    going.current = true;
     setErr(null);
-    const full = withLink(text, link);
-    if (how === "copy") {
-      const ok = await copyText(full);
-      if (!ok) return setErr("That didn't copy. Select the note and copy it yourself.");
-      toast(`Copied. Paste it wherever you can reach ${first}.`);
+    if (how === "copy") setCopying(true);
+    try {
+      const full = withLink(text, link);
+      if (how === "copy") {
+        const ok = await copyText(full);
+        if (!ok) return setErr("That didn't copy. Select the note and copy it yourself.");
+        toast(`Copied. Paste it wherever you can reach ${first}.`);
+      }
+      const r = await sendInvite({ who: p.who, how });
+      if (r.error) return setErr(r.error);
+      onDone();
+    } finally {
+      going.current = false;
+      setCopying(false);
     }
-    const r = await sendInvite({ who: p.who, how });
-    if (r.error) return setErr(r.error);
-    onDone();
   };
   const subject = c?.subject ?? `${me ?? "A fractional"} would like to refer you fractional business on Merlin`;
   const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(withLink(text, link))}`;
@@ -238,7 +252,7 @@ function ConnectSheet({
               />
               {c?.reason && <p className="cn-why">{c.reason}</p>}
               <span className="cn-fake-btn" aria-hidden>
-                {CONNECT_WORDS.join}
+                {me ? `Accept ${firstOf(me)}'s invite` : "Accept the invite"}
               </span>
             </div>
             {ask ? (
@@ -270,7 +284,7 @@ function ConnectSheet({
                   : note === "failed"
                     ? `Merlin couldn't check how to reach ${first}. Copy the note and link, or open your email.`
                     : canSend
-                      ? `${c?.from ? `${CONNECT_FROM_WORDS[c.from]}. ` : ""}Merlin sends it from you and never shows ${first}'s email, even to you.`
+                      ? `${c?.from ? `${CONNECT_FROM_WORDS[c.from]}. ` : ""}Merlin sends it for you and never shows ${first}'s email, even to you.`
                       : (why ?? `Copy the note and link, or open your email.`)}
               </p>
             )}
@@ -284,17 +298,20 @@ function ConnectSheet({
         <div className="cn-acts">
           {!limit && (canSend || ask) && (
             <button type="button" className="btn btn-pine btn-lg cn-primary" data-connect-send disabled={busy || empty || (ask && !typedOk)} aria-busy={busy} onClick={() => void send()}>
-              {CONNECT_WORDS.send}
+              {busy ? "Sending" : CONNECT_WORDS.send}
             </button>
           )}
           {!limit && (
             <>
-              <button type="button" className="btn btn-lg cn-secondary" data-connect-copy disabled={empty} onClick={() => void own("copy")}>
-                Copy note and link
+              <button type="button" className="btn btn-lg cn-secondary" data-connect-copy disabled={empty || copying} aria-busy={copying} onClick={() => void own("copy")}>
+                {copying ? "Copying" : "Copy note and link"}
               </button>
-              <a className="btn btn-lg cn-secondary" data-connect-mail href={empty ? undefined : mailto} aria-disabled={empty} onClick={() => !empty && void own("gmail")}>
-                Open my email
-              </a>
+              {/* Merlin sends it, from its own address, for the member: their own email is the way out only when Merlin can't. */}
+              {!canSend && !ask && (
+                <a className="btn btn-lg cn-secondary" data-connect-mail href={empty ? undefined : mailto} aria-disabled={empty} onClick={() => !empty && void own("gmail")}>
+                  Open my email
+                </a>
+              )}
             </>
           )}
           <button type="button" className="btn btn-ghost btn-lg cn-ghost" onClick={onClose}>

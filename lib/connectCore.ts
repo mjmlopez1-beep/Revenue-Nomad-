@@ -52,12 +52,55 @@ export function connectLimit(stage: ConnectStage): string | null {
 /** The email's subject: who it's from, in their own name. */
 export const connectSubject = (memberName: string) => `${flat(memberName).slice(0, 80) || "A fractional"} would like to refer you fractional business on Merlin`;
 
-/** The note, as the member's own words (owner copy, Dec 13): "I saw we both work fractional in Marketing. ..." */
-export function connectDraft(first: string, fn: string | null, me: string | null): string {
+/**
+ * What Merlin already knows of how the member knows one person, counts and dates only (never a word of any message):
+ * from the member's own LinkedIn connections, their mail and calendar headers, Merlin's own links and conversations.
+ */
+export interface TieSignals {
+  /** Connected on Merlin (mutual, invited or a lead passed). */
+  connected?: boolean;
+  /** In the member's own LinkedIn connections (a real connection, not a pending invitation), and the year they connected. */
+  linkedin?: boolean;
+  since?: string | null;
+  /** Mail and calendar headers: emails between them (a count), whether each side wrote, and meetings both were on. */
+  emails?: number;
+  both?: boolean;
+  meetings?: number;
+  /** They have written to each other on Merlin. */
+  talked?: boolean;
+}
+
+/**
+ * The true thing about how they know each other, in the member's own words, strongest first: connected on Merlin,
+ * connected on LinkedIn, then emails, then meetings, then a conversation here. One short sentence naming at most two
+ * facts. Null when nothing says they know each other: the note then says the shared function instead, never a made-up tie.
+ */
+export function connectTie(t: TieSignals | null | undefined): string | null {
+  if (!t) return null;
+  const mail = (t.emails ?? 0) > 0 ? (t.both ? "traded emails" : "been in touch by email") : null;
+  const meet = (t.meetings ?? 0) > 0 ? "been in meetings together" : null;
+  const year = t.since && /^\d{4}/.test(t.since) ? t.since.slice(0, 4) : null;
+  if (t.connected) return mail ? `We're connected on Merlin and have ${mail}.` : "We're already connected on Merlin.";
+  if (t.linkedin) {
+    const more = mail ?? meet;
+    return more ? `We're connected on LinkedIn and have ${more}.` : year ? `We've been connected on LinkedIn since ${year}.` : "We're connected on LinkedIn.";
+  }
+  if (mail) return meet ? `We've ${mail} and ${meet}.` : `We've ${mail} before.`;
+  if (meet) return `We've ${meet} before.`;
+  if (t.talked) return "We've talked on Merlin before.";
+  return null;
+}
+
+/**
+ * The note, as the member's own words (owner copy, Dec 13): "I saw we both work fractional in Marketing. ..."
+ * With a `tie` (connectTie) the true thing leads instead ("We're connected on LinkedIn and have traded emails."), so
+ * someone the member knows well never gets the line written for a stranger.
+ */
+export function connectDraft(first: string, fn: string | null, me: string | null, tie?: string | null): string {
   const f = fn && fn !== "Other" ? ` in ${fn}` : "";
   return [
     `Hi ${first},`,
-    `I saw we both work fractional${f}. I'm on Merlin, where fractionals refer work to each other and collaborate. Want to connect there?`,
+    `${tie ? flat(tie) : `I saw we both work fractional${f}.`} I'm on Merlin, where fractionals refer work to each other and collaborate. Want to connect there?`,
     ...(me ? [me] : []),
   ].join("\n\n");
 }

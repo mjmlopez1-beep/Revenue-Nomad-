@@ -517,6 +517,8 @@ export function ConnectButton({
   label = "Connect",
   className = "btn btn-sm btn-pine",
   shared,
+  tie,
+  over,
 }: {
   member: { id: string; first: string };
   conversationId?: string | null;
@@ -524,6 +526,10 @@ export function ConnectButton({
   className?: string;
   /** Companies in the member's Crystal Ball this fractional serves (named only where the member has them unlocked): said in the first message. */
   shared?: SharedCompanies | null;
+  /** How the member knows them, said first in the message (lib/connectCore.ts connectTie), when Merlin holds a true signal. */
+  tie?: string | null;
+  /** Opened from inside another dialog (the Invite a fractional sheet): the message sheet sits above it. */
+  over?: boolean;
 }) {
   const ui = useUi();
   const [open, setOpen] = useState(false);
@@ -546,7 +552,8 @@ export function ConnectButton({
           to={{ memberId: member.id }}
           first={member.first}
           about="From Peers: a fractional who serves the same kind of clients."
-          opener={partnerOpener({ first: member.first, myTitle: ui.me.title, myFn: ui.me.function, icp: ui.me.icp, shared })}
+          opener={partnerOpener({ first: member.first, myTitle: ui.me.title, myFn: ui.me.function, icp: ui.me.icp, shared, tie })}
+          over={over}
           onClose={() => setOpen(false)}
           onSent={(c) => setSent(c.id)}
           restore={() => btn.current}
@@ -565,7 +572,10 @@ function Compose({
   onSent,
   restore,
   unlockFirst,
+  over,
 }: {
+  /** Above another open dialog (a sheet opened from inside the Invite a fractional sheet). */
+  over?: boolean;
   /** A seat holder (a conversation about their seat), or a member from Referral partners (about no seat). */
   to: { engagementId: string } | { memberId: string };
   first: string;
@@ -590,9 +600,19 @@ function Compose({
   const [needs, setNeeds] = useState<FactRef | null>(unlockFirst ?? null);
   const id = useId();
   const len = [...text].length;
+  const going = useRef(false);
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (busy || !text.trim() || len > MAX) return;
+    // Repeat taps while it goes are ignored at once, before the button has even redrawn.
+    if (going.current || busy || !text.trim() || len > MAX) return;
+    going.current = true;
+    try {
+      await submitOnce();
+    } finally {
+      going.current = false;
+    }
+  };
+  const submitOnce = async () => {
     setErr(null);
     if (needs) {
       // One question, here, before anything is spent: what the credits open, and that the message then sends.
@@ -629,7 +649,7 @@ function Compose({
       title={`Message ${first}`}
       onClose={onClose}
       dialog
-      className="ms-compose"
+      className={`ms-compose${over ? " ms-over" : ""}`}
       restore={restore}
       footer={
         <div className="ms-compose-acts">

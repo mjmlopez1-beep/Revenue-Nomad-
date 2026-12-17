@@ -145,9 +145,11 @@ export function inviteNote(o: SeatWords & { icp?: Icp | null; link: string }): s
 }
 
 /** The first message to a member listed in Referral partners ("Connect"), about no seat. */
-export function partnerOpener(o: { first: string; myTitle?: string | null; myFn?: string | null; icp?: Icp | null; shared?: SharedCompanies | null }): string {
+export function partnerOpener(o: { first: string; myTitle?: string | null; myFn?: string | null; icp?: Icp | null; shared?: SharedCompanies | null; tie?: string | null }): string {
   const kinds = clientKinds(o.icp);
   const shared = o.shared ? ` ${sharedLine(o.shared)}` : "";
+  // Someone the member knows (lib/connectCore.ts connectTie) is never "found in the directory": the true thing leads.
+  if (o.tie) return `Hi ${o.first}, ${o.tie.trim()}${shared} Open to swapping notes and referrals on Merlin?`;
   return `Hi ${o.first}, I'm ${myWords(o.myTitle, o.myFn)}${kinds ? ` working with ${kinds}` : ""}. I found you in Merlin's Fractionals directory.${shared} Open to swapping notes and referrals?`;
 }
 

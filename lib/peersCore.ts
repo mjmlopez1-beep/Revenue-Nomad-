@@ -580,6 +580,44 @@ export const INVITE_DAILY = 20;
 export const FIND_PLACEHOLDER = "Search fractionals by name or function";
 export const MORE_WORDS = "Type more of the name to narrow it.";
 
+/** Names compare without case, accents, punctuation or extra spaces (the same rule as lib/table.ts normName). */
+const foldName = (n: string) => String(n ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Does a typed search narrow to this person? Every word typed must start a DIFFERENT word of the name, in any order
+ * ("eric c" finds Eric Chen, "chen er" does too, "eric c" never finds Eric Ahn). An address's start before the @ counts
+ * as one more word of the name (only where the caller may match addresses at all). Score: 6 the whole name, 5 the name's
+ * start, 4 the words in the name's own order, 3 the words in any order, 0 no match. A single word also matches inside a
+ * name (2), as the search always did.
+ */
+export function nameTokensScore(name: string, q: string, emailLocal?: string | null): number {
+  const n = foldName(name);
+  const t = foldName(q);
+  if (!n || !t) return 0;
+  if (n === t) return 6;
+  if (n.startsWith(t)) return 5;
+  const words = n.split(" ");
+  const want = t.split(" ");
+  if (want.length === 1) {
+    if (` ${n}`.includes(` ${t}`)) return 4;
+    const e = foldName(emailLocal ?? "").replace(/\s/g, "");
+    if (e && e.startsWith(t)) return 3;
+    return n.includes(t) ? 2 : 0;
+  }
+  // Each typed word takes a different name word it starts (an address's start is one more).
+  const pool = [...words, ...(emailLocal ? [foldName(emailLocal).replace(/\s/g, "")] : [])].filter(Boolean);
+  const used = new Set<number>();
+  const order: number[] = [];
+  for (const w of want) {
+    const k = pool.findIndex((p, i) => !used.has(i) && p.startsWith(w));
+    if (k < 0) return 0;
+    used.add(k);
+    order.push(k);
+  }
+  return order.every((k, i) => i === 0 || k > order[i - 1]) ? 4 : 3;
+}
+export const nameTokensOk = (name: string, q: string, emailLocal?: string | null) => nameTokensScore(name, q, emailLocal) > 0;
+
 /**
  * One person a search in the Team up or Refer it sheet found: a member (Ask them to team up, Refer it)
  * or a fractional who held seats Merlin knows of and isn't on Merlin yet (Invite). Never an email.
@@ -605,6 +643,8 @@ export interface PeerFind {
   connected?: true;
   /** On Merlin: the latest conversation with them, and where it stands. */
   thread?: { id: string; words: string };
+  /** On Merlin: what Merlin knows of how the viewer knows them, as a first-person sentence ("We've traded emails before."), or none. */
+  tie?: string;
 }
 
 export interface PeerFindResult {

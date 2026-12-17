@@ -20,7 +20,7 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
-import { FIND_MIN, standingOf, standingWords, type PeerFind } from "@/lib/peersCore";
+import { FIND_MIN, nameTokensOk, standingOf, standingWords, type PeerFind } from "@/lib/peersCore";
 import type { GrowNote } from "@/lib/grow";
 import { ONE_DAILY } from "@/lib/growCore";
 import { useApp } from "../../../shell/pages";
@@ -67,11 +67,15 @@ export function InviteSheetBody() {
   const c = useApp();
   const [text, setText] = useState("");
   const [found, setFound] = useState<PeerFind[] | null>(null);
+  /** The search the list above answers: a longer one narrows it at once (every typed word starts a different word of the name), before the next answer lands. */
+  const [foundFor, setFoundFor] = useState("");
   const [more, setMore] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [mailNote, setMailNote] = useState<GrowNote | null>(null);
   const [list, setList] = useState<Invitee[]>([]);
   const [sending, setSending] = useState(false);
+  /** Taps that land while a send or an add is going are ignored at once, before the screen has redrawn. */
+  const going = useRef(false);
   const [copied, setCopied] = useState(false);
   const fieldId = useId();
   const box = useRef<HTMLInputElement>(null);
@@ -80,6 +84,7 @@ export function InviteSheetBody() {
   const mailOk = isMail && EMAIL_RE.test(t);
   const full = list.filter((x) => x.state !== "sent").length >= INVITE_LIST_MAX;
   const myFirst = firstWord(c.me.name);
+  const shown = found && !isMail && t.length >= FIND_MIN ? found.filter((p) => nameTokensOk(p.name, t)) : found;
 
   // A name: every fractional Merlin knows, as you type.
   useEffect(() => {
@@ -91,6 +96,7 @@ export function InviteSheetBody() {
         if (!live) return;
         if ("error" in r) return void (setErr(r.error), setFound(null));
         setFound(r.results);
+        setFoundFor(t);
         setMore(r.more);
       });
     }, 180);
@@ -112,8 +118,10 @@ export function InviteSheetBody() {
   }, [t, mailOk]);
 
   const patch = (key: string, p: Partial<Invitee>) => setList((l) => l.map((x) => (x.key === key ? { ...x, ...p } : x)));
+  const added = useRef(new Set<string>());
   const addWho = (p: PeerFind) => {
-    if (full || list.some((x) => x.who === p.id)) return;
+    if (full || added.current.has(p.id) || list.some((x) => x.who === p.id)) return;
+    added.current.add(p.id);
     const key = `w:${p.id}`;
     setList((l) => [...l, { key, who: p.id, name: p.name, title: p.title || (p.fn ? `Fractional ${p.fn} leader` : ""), email: "", note: null, state: "ready", said: null }]);
     void inviteApi.note({ who: p.id }).then((r) => patch(key, "error" in r ? { said: r.error } : { note: r }));
@@ -134,6 +142,8 @@ export function InviteSheetBody() {
   const waiting = list.filter((x) => x.state === "ready");
   const toSend = waiting.filter(ready);
   const send = async () => {
+    if (going.current) return;
+    going.current = true;
     setSending(true);
     for (const x of toSend) {
       patch(x.key, { state: "sending", said: null });
@@ -142,6 +152,7 @@ export function InviteSheetBody() {
       if (!r.error) void c.act({ type: "journeyMark", what: "invite", ...(x.who ? { who: x.who } : {}) }, { quiet: true, silentError: true });
     }
     setSending(false);
+    going.current = false;
   };
   const preview = list.find((x) => x.note && x.state !== "sent")?.note ?? null;
   const link = inviteUrl(c.me.inviteCode);
@@ -174,7 +185,7 @@ export function InviteSheetBody() {
             if (e.key !== "Enter") return;
             e.preventDefault();
             if (mailOk && !mailNote?.member) addMail();
-            else if (found?.length === 1 && !found[0].onMerlin) addWho(found[0]);
+            else if (shown?.length === 1 && !shown[0].onMerlin) addWho(shown[0]);
           }}
         />
         {full ? (
@@ -223,17 +234,17 @@ export function InviteSheetBody() {
           <p className="jri-err" role="alert">
             {err}
           </p>
-        ) : !found ? (
+        ) : !shown || (!shown.length && foundFor !== t) ? (
           <p className="jri-muted" role="status">
             Searching…
           </p>
-        ) : !found.length ? (
+        ) : !shown.length ? (
           <p className="jri-muted" role="status" data-find-none>
             No fractional named {t} on Merlin&apos;s list. Type their email to invite them.
           </p>
         ) : (
           <ul className="jri-found" aria-label="Fractionals found" data-invite-found>
-            {found.map((p) => {
+            {shown.map((p) => {
               const on = list.some((x) => x.who === p.id);
               return (
                 <li key={p.id} className="jri-row" data-on-merlin={p.onMerlin ? "1" : "0"} {...(p.onMerlin ? { "data-standing": standingOf(p) } : {})}>
@@ -275,7 +286,7 @@ export function InviteSheetBody() {
                   </span>
                 </span>
                 {x.state === "ready" && (
-                  <button type="button" className="m-iconbtn sm plain" aria-label={`Remove ${x.name ?? x.email}`} onClick={() => setList((l) => l.filter((y) => y.key !== x.key))}>
+                  <button type="button" className="m-iconbtn sm plain" aria-label={`Remove ${x.name ?? x.email}`} onClick={() => (x.who && added.current.delete(x.who), setList((l) => l.filter((y) => y.key !== x.key)))}>
                     <WIc n="x" />
                   </button>
                 )}
@@ -345,7 +356,7 @@ export function InviteSheetBody() {
  * Someone on Merlin, on a row: never an invite. As the Fractionals directory has it (lib/peersCore.ts standingOf):
  * connected or already talking, Message (their conversation when there is one); neither, Connect.
  */
-function MemberAct({ m }: { m: { id: string; first: string; connected?: boolean; thread?: { id: string } | null } }) {
+function MemberAct({ m }: { m: { id: string; first: string; connected?: boolean; thread?: { id: string } | null; tie?: string } }) {
   const st = standingOf(m);
   return (
     <ConnectButton
@@ -353,6 +364,8 @@ function MemberAct({ m }: { m: { id: string; first: string; connected?: boolean;
       conversationId={m.thread?.id ?? null}
       label={st === "new" ? "Connect" : "Message"}
       className="m-btn m-btn-secondary m-btn-sm jri-go"
+      tie={m.tie ?? null}
+      over
     />
   );
 }
