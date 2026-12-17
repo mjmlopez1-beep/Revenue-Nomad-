@@ -665,7 +665,7 @@ function MemberPage({ id, back, go, at }: { id: string; back: () => void; go: (k
           <div className="ap-head" data-member-head>
             <span className="ap-av big">{initials(m.name)}</span>
             <span>
-              <h1 className="ap-h1">{m.name}</h1>
+              <h2 className="ap-h1">{m.name}</h2>
               <span className="ap-sub">{`${m.plan}. ${m.joined ? `Joined ${ago(m.joined, at).toLowerCase()}.` : "On the first member list."}${m.closed ? " Closed." : ""}`}</span>
               {m.email ? <span className="ap-sub ap-mail">{m.email}</span> : null}
             </span>
