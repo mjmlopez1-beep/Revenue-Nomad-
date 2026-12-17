@@ -46,6 +46,8 @@ import { likelyWords } from "../leaders/likely";
 import { OWNSITE_SAY } from "../ownsites/types";
 import { STARTER_SAY } from "../starter/types";
 import { cleanWindow } from "../hired";
+import { ask } from "../ask";
+import { filtersFromAsk } from "@/app/post/find/findModel";
 import { ALERT_MAX, alertMatches, alertOf, cleanCriteria, cleanListFields, describeAlert, pickFrom, type RoleFacts, type SavedSearch } from "./alerts";
 import { HuntError, alertPlanProblem, sameView, savedViewAction } from "../hunt";
 import { COUNTRIES_FIRST, inPlace, placeFilter } from "../geo";
@@ -605,6 +607,19 @@ function recentHireOut(i: CoInfo, e: EngagementRec): ToolOut {
   };
 }
 
+/**
+ * A member's sentence in `query` ("digital marketing agencies doing $4M - $10M ARR"), read by the same rules as the
+ * app's search bar (lib/ask.ts): the filters it understood, in the table's own keys, and the words it didn't use.
+ * Null when the words name no filter (a company's name, say): then they stay a text search.
+ */
+export function queryFilters(query: string | undefined, myFn: string | null): { f: Filters; understood: string[]; notUsed: string[] } | null {
+  const text = String(query ?? "").trim();
+  if (!text) return null;
+  const plan = ask(text, { myFn, hasIcp: false });
+  if (plan.page !== "find" || plan.kind !== "companies" || plan.company || !plan.chips.length) return null;
+  return { f: filtersFromAsk(plan.filters, false), understood: plan.explain, notUsed: plan.unknown };
+}
+
 export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
   const me = mv.view.me!;
@@ -646,8 +661,23 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
   const hired = a.function_hired ? listValue("function_hired", FUNCTIONS, a.function_hired) : null;
   const notYet = a.no_function_yet ? listValue("no_function_yet", FUNCTIONS, a.no_function_yet) : null;
   const tab = a.hiring_now ? "hiring" : a.following ? "following" : a.unlocked ? "unlocked" : a.repeat_hirer ? "repeat" : "all";
-  const q = String(a.query ?? "").slice(0, 200);
-  let rows = applyFilters(rowsFor("companies", mv.infos), f, tab, q, me).rows;
+  let q = String(a.query ?? "").slice(0, 200);
+  // A sentence in query sets the filters it names, where no argument already set them; the rest is said back.
+  const read = queryFilters(q, me.function ?? null);
+  if (read) {
+    const fx = f as unknown as Record<string, unknown>;
+    const placeSet = !!place || f.hq.length > 0;
+    for (const [k, v] of Object.entries(read.f)) {
+      if (k === "icp" || (placeSet && (k === "country" || k === "region" || k === "hq"))) continue;
+      const cur = fx[k];
+      const empty = Array.isArray(cur) ? cur.length === 0 : !cur;
+      const given = Array.isArray(v) ? v.length > 0 : !!v;
+      if (empty && given) fx[k] = v;
+    }
+    q = "";
+  }
+  const filtered = applyFilters(rowsFor("companies", mv.infos), f, tab, q, me);
+  let rows = filtered.rows;
   if (place) rows = rows.filter((r) => inPlace({ country: r.i.c.country ?? null, region: r.i.c.region ?? null }, place!));
   // The tab covers one of these; the others are checked here. fractional_friendly keeps its old meaning (the app no longer has that tab).
   if (a.fractional_friendly) rows = a.hiring_now ? rows.filter((r) => r.i.c.friendly.fractional > 0) : rows.filter((r) => friendlyCo(r.i));
@@ -675,7 +705,10 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
   // which a member never learns (owner decision 2026-12-13, lib/countRules.ts scopedCount).
   const narrowed = tab !== "all" || !!q.trim() || !!place || activeCount(f) > 0 || !!a.fractional_friendly || !!hired || !!notYet;
   return {
+    ...(read ? { understood: read.understood, ...(read.notUsed.length ? { not_used: read.notUsed } : {}) } : {}),
     ...(narrowed ? { total: rows.length } : {}),
+    // Companies with no revenue on file are left out of a revenue filter: how many, so it is never silent.
+    ...(f.revenue.length && !place && filtered.facets.revenueBlank ? { no_revenue_on_file: filtered.facets.revenueBlank } : {}),
     showing: page.length,
     ...(offset + page.length < rows.length ? { next_offset: offset + page.length } : {}),
     companies: page.map((r) => {

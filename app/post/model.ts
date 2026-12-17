@@ -14,6 +14,7 @@ import {
   isSharedHost, linkedinKey,
 } from "@/lib/tableFields";
 import { normalizeHq } from "@/lib/geo";
+import { employeesAsked, hqWords, revenueAsked } from "@/lib/ask";
 import { HIRED_DEFAULT_WINDOW, HIRED_WINDOWS, cleanWindow, fnLeader, hireMonth, hireWhat, monthsAgo, startMs, startWords, windowPhrase, windowWords } from "@/lib/hired";
 import { isFractionalLead, isFullTimeLead, ledFullTimeWords, onTheTeamWords, type LeadLine } from "@/lib/leaders/types";
 import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
@@ -739,6 +740,17 @@ export interface Filters {
    * Read from the row alone, so the table and a saved list list the same companies.
    */
   like: string[];
+  /**
+   * The revenue range a member asked for in words, in $M (0: no floor, or no cap), and the size in
+   * people. Labels only: `revenue` and `employees` hold the bands on file that overlap them, and
+   * their chips say the range as asked while those bands are unchanged (lib/ask.ts revenueAsked).
+   */
+  revenueMin: number;
+  revenueMax: number;
+  employeesMin: number;
+  employeesMax: number;
+  /** With a revenue filter on: also list the companies with no revenue on file ("Show them"). Off, they are left out. */
+  revenueUnknown: boolean;
 }
 
 export const EMPTY_FILTERS: Filters = {
@@ -781,6 +793,11 @@ export const EMPTY_FILTERS: Filters = {
   inPipeline: false,
   wayIn: false,
   like: [],
+  revenueMin: 0,
+  revenueMax: 0,
+  employeesMin: 0,
+  employeesMax: 0,
+  revenueUnknown: false,
 };
 
 /* ---------- lookalikes: how many of a profile's traits a company shares ---------- */
@@ -1448,7 +1465,9 @@ function clauses(f: Filters, tab: Tab, q: string, me: Me): Clause[] {
     const sel = f[k];
     if (sel.length) {
       const tests = sel.map((o) => optionTest(k, o));
-      out.push({ group: k, test: (r) => tests.some((t) => t(r)) });
+      // Revenue: the companies with none on file are left out, unless the member asked to see them too.
+      if (k === "revenue" && f.revenueUnknown) out.push({ group: k, test: (r) => !shown(r.i.c.cells.revenue) || tests.some((t) => t(r)) });
+      else out.push({ group: k, test: (r) => tests.some((t) => t(r)) });
     }
   }
   if (f.fitMin > 0) out.push({ group: "fitMin", test: (r) => r.i.c.friendly.score >= f.fitMin });
@@ -1506,6 +1525,8 @@ export interface Facets {
   ended: Record<number, number>;
   /** "Raised in the last" 12 months and 3 years, counted with its own selection lifted. */
   raised: Record<number, number>;
+  /** Rows every other filter lets through that have no revenue on file (what "Show them" adds to a revenue filter). */
+  revenueBlank: number;
 }
 
 /** Filtered rows plus counts for every filter option (each group counted with its own selection lifted). */
@@ -1622,7 +1643,9 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
   const raised: Record<number, number> = {};
   const raiseBase = rows.filter((r) => pass(r, cs, "raisedWithin"));
   for (const w of RAISED_WINDOWS) raised[w] = raiseBase.filter(raisedTest(w, now)).length;
-  return { rows: result, facets: { toggles, lists, fit, tabs, hiringMine, everyone, hiredFn, hiredWithin, hiredAny, signals, ended, raised } };
+  let revenueBlank = 0;
+  for (const r of rows) if (pass(r, cs, "revenue") && !shown(r.i.c.cells.revenue)) revenueBlank++;
+  return { rows: result, facets: { toggles, lists, fit, tabs, hiringMine, everyone, hiredFn, hiredWithin, hiredAny, signals, ended, raised, revenueBlank } };
 }
 
 export function activeCount(f: Filters): number {
@@ -1672,6 +1695,53 @@ export function activeChips(f: Filters): { id: string; label: string; clear: (f:
   if (f.raisedWithin > 0) out.push({ id: "raisedWithin", label: raisedLabel(f.raisedWithin), clear: (x) => ({ ...x, raisedWithin: 0 }) });
   if (f.like.length) out.push({ id: "like", label: "Like your past clients", clear: (x) => ({ ...x, like: [] }) });
   for (const k of SIGNAL_KEYS) if (f[k]) out.push({ id: k, label: SIGNAL_LABEL[k], clear: (x) => ({ ...x, [k]: false }) });
+  return out;
+}
+
+/**
+ * The filters as plain chips, one per kind of filter, in the words a member used: "Industry:
+ * Advertising & Media Agencies", "Revenue: $4M to $10M", "In: Bay Area". Each clears its whole
+ * kind (a revenue range with its bands and its "no revenue on file" choice). `title` says what the
+ * chip matches on file when that differs from its words (revenue is on file as ranges).
+ */
+export function filterChips(f: Filters): { id: string; label: string; title?: string; clear: (f: Filters) => Filters }[] {
+  const out: { id: string; label: string; title?: string; clear: (f: Filters) => Filters }[] = [];
+  const dash = (v: string) => v.replace(/\u2013/g, " to ");
+  const join = (vs: string[]) => vs.map(dash).join(" or ");
+  if (f.industry.length) out.push({ id: "industry", label: `Industry: ${industryWords(f.industry).join(", ")}`, clear: (x) => ({ ...x, industry: [] }) });
+  if (f.revenue.length) {
+    const asked = revenueAsked(f);
+    const ranges = RN_REVENUE.filter((v) => f.revenue.includes(v)).map(dash).join(", ");
+    out.push({
+      id: "revenue",
+      label: `Revenue: ${asked ?? dash(bandRange(RN_REVENUE, f.revenue))}${f.revenueUnknown ? ", or not on file" : ""}`,
+      ...(asked ? { title: `Revenue is on file as ranges. Matching: ${ranges}` } : {}),
+      clear: (x) => ({ ...x, revenue: [], revenueMin: 0, revenueMax: 0, revenueUnknown: false }),
+    });
+  }
+  if (f.employees.length) {
+    const asked = employeesAsked(f);
+    out.push({
+      id: "employees",
+      label: `Size: ${asked ?? `${dash(bandRange(RN_EMPLOYEES, f.employees))} people`}`,
+      ...(asked ? { title: `Size is on file as ranges. Matching: ${RN_EMPLOYEES.filter((v) => f.employees.includes(v)).map(dash).join(", ")} people` } : {}),
+      clear: (x) => ({ ...x, employees: [], employeesMin: 0, employeesMax: 0 }),
+    });
+  }
+  if (f.fn.length) out.push({ id: "fn", label: `Function: ${f.fn.join(" or ")}`, clear: (x) => ({ ...x, fn: [] }) });
+  if (hiredOn(f)) out.push({ id: "hired", label: hiredLabel(f), clear: (x) => ({ ...x, hiredFn: [], hiredWithin: 0 }) });
+  if (f.hq.length) out.push({ id: "hq", label: `In: ${hqWords(f.hq)}`, clear: (x) => ({ ...x, hq: [] }) });
+  if (f.region.length) out.push({ id: "region", label: `In: ${f.region.join(" or ")}`, clear: (x) => ({ ...x, region: [], country: x.country.length === 1 && x.country[0] === "United States" ? [] : x.country }) });
+  else if (f.country.length) out.push({ id: "country", label: `In: ${f.country.join(" or ")}`, clear: (x) => ({ ...x, country: [] }) });
+  for (const k of ["businessModel", "motion", "dealSize", "salesCycle", "ownership", "type", "reason", "pricing", "source", "relationship"] as const)
+    if (f[k].length) out.push({ id: k, label: `${LIST_LABEL[k]}: ${k === "source" ? f[k].map((v) => SOURCE_LABEL[v] ?? v).join(" or ") : join(f[k])}`, clear: (x) => ({ ...x, [k]: [] }) });
+  if (f.roleState.length) out.push({ id: "roleState", label: f.roleState.map((v) => (v === "Closed" ? "Role closed" : "Role open now")).join(" or "), clear: (x) => ({ ...x, roleState: [] }) });
+  for (const k of TOGGLES) if (f[k]) out.push({ id: k, label: TOGGLE_LABEL[k], clear: (x) => ({ ...x, [k]: false }) });
+  for (const k of SIGNAL_KEYS) if (f[k]) out.push({ id: k, label: SIGNAL_LABEL[k], clear: (x) => ({ ...x, [k]: false }) });
+  if (f.endedWithin > 0) out.push({ id: "endedWithin", label: endedLabel(f.endedWithin), clear: (x) => ({ ...x, endedWithin: 0 }) });
+  if (f.raisedWithin > 0) out.push({ id: "raisedWithin", label: raisedLabel(f.raisedWithin), clear: (x) => ({ ...x, raisedWithin: 0 }) });
+  if (f.fitMin) out.push({ id: "fit", label: `Fit ${f.fitMin}+`, clear: (x) => ({ ...x, fitMin: 0 }) });
+  if (f.like.length) out.push({ id: "like", label: "Like your past clients", clear: (x) => ({ ...x, like: [] }) });
   return out;
 }
 
@@ -2422,6 +2492,11 @@ export function encodeFilters(f: Filters): string {
   }
   return parts.join("~");
 }
+/** A range bound from an address: a positive number in range, else 0. */
+const amountOf = (v: unknown, max: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.min(max, n) : 0;
+};
 export function decodeFilters(s: string): Filters {
   const f = { ...EMPTY_FILTERS } as Record<string, unknown>;
   for (const part of s.split("~")) {
@@ -2448,6 +2523,10 @@ export function decodeFilters(s: string): Filters {
     hiredWithin: cleanWindow(x.hiredWithin),
     endedWithin: Math.max(0, Math.min(24, Math.round(Number(x.endedWithin) || 0))),
     raisedWithin: RAISED_WINDOWS.includes(Number(x.raisedWithin)) ? Number(x.raisedWithin) : 0,
+    revenueMin: amountOf(x.revenueMin, 1e6),
+    revenueMax: amountOf(x.revenueMax, 1e6),
+    employeesMin: Math.round(amountOf(x.employeesMin, 1e7)),
+    employeesMax: Math.round(amountOf(x.employeesMax, 1e7)),
   };
 }
 
@@ -2536,8 +2615,8 @@ export function viewName(f: Filters, tab: Tab, type: RecordType, hireFn: string 
   const tabWord = tab === "repeat" ? "repeat hirers" : tab === "following" ? "companies you follow" : "";
   const parts = [
     tabWord && !ind && subject === "Companies" ? tabWord.charAt(0).toUpperCase() + tabWord.slice(1) : tabWord ? `${head} among ${tabWord}` : head,
-    bandRange(RN_REVENUE, f.revenue),
-    f.employees.length ? `${bandRange(RN_EMPLOYEES, f.employees)} employees` : "",
+    revenueAsked(f) ? `${revenueAsked(f)} revenue` : bandRange(RN_REVENUE, f.revenue),
+    employeesAsked(f) ? employeesAsked(f)!.replace(/ people$/, " employees") : f.employees.length ? `${bandRange(RN_EMPLOYEES, f.employees)} employees` : "",
     f.country.length ? `in ${f.country.map(countryShort).join(" or ")}` : "",
     f.region.length ? f.region.join(" or ") : "",
     f.hq.length ? `in ${f.hq.join(" or ")}` : "",
