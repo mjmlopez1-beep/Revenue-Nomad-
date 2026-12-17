@@ -164,6 +164,7 @@ import { PersonDraftProblem, personDraftsOf, savePersonDraft, type PersonDraft, 
 import { NoteProblem, addNote, editNote, forgetCompany as forgetCompanyNotes, mergeCompany as mergeCompanyNotes, notesOf, removeNote, type CompanyNote, type CompanyNotesState } from "./companyNotes";
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
 import { forgetCompanyEvidence, forgetMemberEvidence, mergeCompanyEvidence, type EvidenceState } from "./evidence/types";
+import { forgetMemberShares, type CaseShareState } from "./caseShare/types";
 import { creditsMeterOf, meterBell, type BuyCtx, type CreditsMeter, type MeterBellMark } from "./creditsMeter";
 import { forgetAlerts, logAlert, markRead, pushInbox, type AlertLogRow, type InboxEntry, type MemberAlertPrefs, type WatchState } from "./inbox";
 import { exportWorkflows, forgetWorkflows, type WorkflowsState } from "./workflows/types";
@@ -909,6 +910,12 @@ export interface State extends MessagingState {
   evidence?: EvidenceState;
   /** When each member agreed that their case answers may go to Merlin to write a case (lib/evidence/store.ts writeCase), by member id. */
   evidenceAi?: Record<string, string>;
+  /**
+   * Case share (lib/caseShare, Pro): each member's links to a ready case study, one per prospect, with what the
+   * public page saw (opens, seconds, sections, readers by a hashed first-party cookie). The member's alone: never in
+   * another member's view or the admin export; account closure's purge deletes them.
+   */
+  caseShare?: CaseShareState;
   /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin to read their employers, titles and dates (lib/onboardAudit.ts), by member id. */
   auditAi?: Record<string, string>;
   /**
@@ -2877,7 +2884,7 @@ const FRESH_QUIET = new Set([
   "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays",
   "pipeline", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
-  "memberSignatures", "evidence", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
+  "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites",
@@ -5704,7 +5711,7 @@ const NOBODY_BLIND = new Set([
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
-  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "peers", "close", "grow", "sentLinks",
+  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "caseShare", "peers", "close", "grow", "sentLinks",
   // Pods (lib/pods): members' own groups, sharing and threads. No record reads them.
   "pods",
 ]);
@@ -11945,7 +11952,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, signinWaits: _signinWaits, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -12057,6 +12064,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   // Their Evidence Bank (lib/evidence): every case, and their agreement for Merlin to write them.
   forgetMemberEvidence(s.evidence, id);
   del(s.evidenceAi);
+  // Their case study links (lib/caseShare): every link and what its page saw.
+  forgetMemberShares(s.caseShare, id);
   // Their agreement for Merlin to read a resume during set-up (lib/onboardAudit.ts).
   del(s.auditAi);
   // Their agreement for Merlin to draft a reply in Messages (lib/messagesAi.ts).

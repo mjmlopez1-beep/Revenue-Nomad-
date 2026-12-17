@@ -426,6 +426,8 @@ run evidence npx tsx scripts/test-evidence.mts
 run evidence-wire npx tsx scripts/test-evidence-wire.mts
 # Evidence Bank's page (app/post/evidence): Case studies by client with real name and logo, tiles that edit in place, tag search, the wizard and where it picks up, Build this for me, the coverage count from the saved list, Close only, no export. Pure.
 run evidence-page npx tsx scripts/test-evidence-page.mts
+# Case share (lib/caseShare, owner 2026-12-17): a ready case study as a one-page case study at /c/<token>, one link a prospect; Pro only (the trial and Ultra; Pro while Evidence Bank is open to it), Free told what it is; the client named by default, the description only when the member hides it; unguessable tokens; opens, seconds, sections, returns and forwards recorded first-party; the bell line and Home's Follow up now; turned off, no longer ready or off Pro reads no longer shared; noindex, no member email, no leak; the copy rules and short cards; no sideways scroll at 390. In process, then its own server and Chromium.
+run case-share env CASE_SHARE_PORT="$PORT" npx tsx scripts/test-case-share.mts
 run yours-bar npx tsx scripts/test-yours-bar.mts
 # Documents to sign (lib/documents): a PDF uploaded and kept private on the volume, fields placed for each signer, signing in order (the sender too), the plan gate, the signer's code, consent, hash and fields, typed and drawn signatures, the final PDF with the values stamped in and the audit trail page (read back with pdf-lib and pdf.js), both fingerprints, everyone emailed the PDF, decline, void, expiry, the pipeline, privacy. In process, PDFs made here, email to a fake endpoint.
 RN_CONTRACTS_OPEN=on run documents npx tsx scripts/test-documents.mts

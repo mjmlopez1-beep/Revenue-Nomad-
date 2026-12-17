@@ -55,6 +55,7 @@ import { fullCount } from "@/lib/compactCount";
 import { CoLink } from "../CoLink";
 import { readHomeLine, readOf } from "@/lib/read/theRead";
 import type { MemberProof } from "@/lib/outreachStory";
+import { CaseOpens } from "./work/evidence/share/CaseOpens";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
@@ -256,6 +257,8 @@ export function Ui3Home() {
         <InviteJoins />
         {/* The next moves on open deals: a proposal opened, signed, or stalled (lib/dealMoves.ts). */}
         <DealMoves moves={deals} pipe={pipe} />
+        {/* A prospect read a case study the member shared (lib/caseShare): Follow up now. */}
+        <CaseOpens />
         {/* Late next moves on deals: above any new first move (audit d1), most days late first. */}
         <LateMoves late={late} today={localToday} />
 

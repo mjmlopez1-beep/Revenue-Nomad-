@@ -1160,3 +1160,6 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
   .u3p .others .ot-row { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
   .u3p .ot-cmp .ot-t { width: auto; }
 }
+/* Home's read alerts for shared case studies (work/evidence/share/CaseOpens.tsx). */
+.u3p .h-deals .cs3-move-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.u3p .h-deals .cs3-move-acts .m-btn { min-height: 44px; }

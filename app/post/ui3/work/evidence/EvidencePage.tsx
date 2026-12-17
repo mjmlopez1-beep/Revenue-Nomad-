@@ -40,6 +40,7 @@ import "../../../evidence/evidence.css";
 import "./evidence.css";
 import { proposalsSoonNow } from "@/lib/soon";
 import { CoLink } from "../../../CoLink";
+import { ShareButton, ShareSheet } from "./share/ShareSheet";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const store = {
@@ -102,6 +103,7 @@ function Bank() {
   const [catalogue, setCatalogue] = useState<TagCatalogue>({ categories: [], tags: [] });
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<Study | null>(null);
+  const [sharing, setSharing] = useState<Study | null>(null);
   // Sent here from a proposal ("Add one", or "Save this as a case study" once won): the add form opens with a
   // start, and saving it goes back to that proposal. Nothing is added until the member saves.
   const handoff = useMemo(() => evidenceHandoff(), []);
@@ -382,6 +384,7 @@ function Bank() {
                   <St tone={TONE[st.tone]}>{st.word}</St>
                 </span>
                 <div className="m-rowact w-racts m-ph-z" role="cell" onClick={(e) => e.stopPropagation()}>
+                  {st.tone === "ready" ? <ShareButton study={x} onOpen={setSharing} /> : null}
                   {proposalsSoonNow() ? null : (
                     <button type="button" className="m-btn m-btn-sm m-btn-secondary" disabled={st.tone !== "ready"} title={st.tone !== "ready" ? "Finish it first: a proposal uses ready case studies" : undefined} onClick={() => proposalWithCases(c, [x.id], null)}>
                       Use in proposal
@@ -415,6 +418,7 @@ function Bank() {
       <div className="w3-host ev3-proof">
         <ExportProof />
       </div>
+      {sharing && <ShareSheet study={sharing} onClose={() => setSharing(null)} />}
       {editing && (
         <Drawer
           wide
