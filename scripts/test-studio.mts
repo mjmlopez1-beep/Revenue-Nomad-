@@ -282,7 +282,7 @@ console.log("Pages");
     ["Use it in Claude", "app/post/UseInClaude.tsx", "page-narrow"],
     ["Rate benchmarks", "app/post/Benchmarks.tsx", "page-wide"],
     ["Crystal Ball", "app/post/Radar.tsx", "page-wide"],
-    ["Pilot metrics", "app/post/Admin.tsx", "page-wide"],
+    ["Pilot metrics", "app/post/admin2/Portal.tsx", "page-wide"], // the admin portal's shell (app/post/Admin.tsx draws it)
     ["Your network", "app/post/network/Network.tsx", "page-wide"],
   ];
   for (const [name, file, width] of PAGES) {

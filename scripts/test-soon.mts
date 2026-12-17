@@ -168,9 +168,10 @@ async function main() {
   const adaView = await t.buildView(ADA);
   const piaView = await t.buildView(PIA);
   const adminOf = (v: unknown) => (v as { admin?: { beta?: Record<string, number>; betaWho?: Record<string, unknown[]> } }).admin;
-  check("the admin's view carries the counts and the requesters", adminOf(adaView)?.beta?.contracts === 2 && (adminOf(adaView)?.betaWho?.contracts ?? []).length === 2, adminOf(adaView)?.beta);
+  // Ada is the admin, a test account (lib/table.ts testAccountsOf): her own request is left out of the admin's counts.
+  check("the admin's view carries the counts and the requesters (the admin's own left out)", adminOf(adaView)?.beta?.contracts === 1 && adminOf(adaView)?.beta?.proposals === 1 && (adminOf(adaView)?.betaWho?.contracts ?? []).length === 1, adminOf(adaView)?.beta);
   check("a member's view never carries the waitlist", !adminOf(piaView) && !JSON.stringify(piaView).includes("ada.admin@example.com"));
-  check("the admin's stats carry them, live (adminBlock beta: betaCounts)", /beta: betaCounts\(s\)/.test(readFileSync(path.join(process.cwd(), "lib/table.ts"), "utf8")));
+  check("the admin's stats carry them, live (adminBlock beta: betaCounts)", /beta: betaCounts\(metricsState\(s, seed\.members\)\)/.test(readFileSync(path.join(process.cwd(), "lib/table.ts"), "utf8")));
   check("Admin shows a Beta waitlist card with a row per product", /Beta waitlist/.test(readFileSync(path.join(process.cwd(), "app/post/Admin.tsx"), "utf8")) && /SOON_KEYS\.map\(\(k\) => \[SOON_PAGE\[k\]\.name, n0\(a\.beta/.test(readFileSync(path.join(process.cwd(), "app/post/Admin.tsx"), "utf8")));
   const tableRoute = readFileSync(path.join(process.cwd(), "app/api/table/route.ts"), "utf8");
   check("the action goes through the signed-in table route", /betaRequest/.test(tableRoute));

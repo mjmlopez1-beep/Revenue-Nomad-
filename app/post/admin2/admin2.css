@@ -32,13 +32,23 @@
   color: var(--ap-on-forest);
   padding: 14px 16px 0;
 }
-.ap-title {
+.ap-title.page-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+.ap-title .t-page {
+  color: var(--ap-on-forest);
   font-weight: 800;
   font-size: var(--m-fs-16);
-  margin-bottom: 10px;
+  margin: 0;
+}
+.ap-title .page-head-main {
+  min-width: 0;
 }
 .ap-date {
   font-weight: 600;

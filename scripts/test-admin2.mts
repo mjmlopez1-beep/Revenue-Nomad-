@@ -386,6 +386,7 @@ async function main() {
     ["the members list, opening a member's page", /<MembersListCard onOpen=\{open\}/],
   ] as const)
     check(`still reachable: ${what}`, re.test(admin));
+  check("one members list, not two", (admin.match(/<MembersListCard\b/g) ?? []).length === 1);
   check("the Send gate is untouched: claim-send only from the preview's Send", /op: "claim-send", keys: preview\.items/.test(src("app/post/AdminStarter.tsx")));
   const css = src("app/post/admin2/admin2.css");
   check("type sizes are the six tokens only", [...css.matchAll(/font-size:\s*([^;]+);/g)].every((m) => /^var\(--m-fs-(12|14|16|20|28|40)\)$/.test(m[1].trim())));

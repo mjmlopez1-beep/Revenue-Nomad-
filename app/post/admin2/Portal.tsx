@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import type { View } from "@/lib/tableTypes";
 import type { AttentionKind, MemberDetail, PortalReport, PortalWindow, WeekRow } from "@/lib/adminPortal";
 import { SOON_KEYS, SOON_PAGE } from "@/lib/soon";
+import { PageHead } from "../../ui/system";
 import { Funnel, pctOf } from "./Funnel";
 import "./admin2.css";
 
@@ -899,12 +900,9 @@ export function AdminPortal({ view, legacy }: { view: View; legacy: Legacy }) {
   const extra = !member && tab !== "members" ? slots[tab] : null;
 
   return (
-    <div className="ap" data-admin-portal>
-      <header className="ap-top">
-        <div className="ap-title">
-          <span>Merlin Admin</span>
-          <span className="ap-date">{today}</span>
-        </div>
+    <div className="page-wide ap" data-admin-portal>
+      <div className="ap-top">
+        <PageHead className="ap-title" title="Merlin Admin" actions={<span className="ap-date">{today}</span>} />
         <nav className="ap-tabs" aria-label="Admin sections">
           {SECTIONS.map((s) => (
             <button key={s.key} type="button" className={`ap-tab${tab === s.key ? " on" : ""}`} aria-current={tab === s.key ? "page" : undefined} onClick={() => go(s.key)} data-admin-tab={s.key}>
@@ -912,7 +910,7 @@ export function AdminPortal({ view, legacy }: { view: View; legacy: Legacy }) {
             </button>
           ))}
         </nav>
-      </header>
+      </div>
       <div className="ap-pad">
         <button type="button" className="ap-chip" onClick={() => go("members", undefined, true)} data-test-chip>
           <span>{r ? `${plural(r.testCount, "test account is", "test accounts are")} left out of every number` : "Test accounts are left out of every number"}</span>

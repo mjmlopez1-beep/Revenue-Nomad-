@@ -27,7 +27,7 @@ import { CloseAccounts } from "./AdminCloseAccount";
 import { MembersListCard } from "./AdminMembers";
 import { StarterEmails } from "./AdminStarter";
 import { AdminPortal, type SectionKey } from "./admin2/Portal";
-import { PageHead, Stat } from "../ui/system";
+import { Stat } from "../ui/system";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 
 const n0 = (n: number) => n.toLocaleString("en-US");
@@ -1272,8 +1272,6 @@ function legacySlots(view: View, refresh: () => Promise<void>, open: (memberId: 
             ]}
           />
         </Card>
-        {/* Every member, below the counts: status, plan, joined, last seen (lib/adminMembers.ts). */}
-        <MembersListCard />
         {/* Every member, below the counts: status, plan, joined, last seen (lib/adminMembers.ts). */}
         <MembersListCard onOpen={open} flags={flags} />
         {a.recentAdds && <RecentAdds rows={a.recentAdds} />}

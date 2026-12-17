@@ -633,10 +633,11 @@ async function main() {
   delete process.env.RESEND_API_KEY;
 
   console.log("\nPilot metrics");
+  // Ada is the admin, a test account (lib/table.ts testAccountsOf): her ended trial is left out of the panel.
   const adm = (await t.buildView(AD)).admin?.billing;
   check(
     "the billing panel: plans, trial to paid, MRR, churn, top-ups",
-    !!adm && adm.pro === 1 && adm.trial >= 3 && adm.trialsEnded >= 2 && adm.trialsPaid === 0 && adm.mrrCents === Math.round(59000 / 12) && adm.topups === 1 && adm.topupCents === 1900 && adm.churnMonth === 0,
+    !!adm && adm.pro === 1 && adm.trial >= 3 && adm.trialsEnded >= 1 && adm.trialsPaid === 0 && adm.mrrCents === Math.round(59000 / 12) && adm.topups === 1 && adm.topupCents === 1900 && adm.churnMonth === 0,
     adm,
   );
   await hook({ id: "evt_w9", type: "customer.subscription.deleted", data: { object: { id: "sub_w", customer: "cus_w" } } });
