@@ -16,7 +16,7 @@
  *      the closest ready case with its result; with none, the seats as before.
  *   4. Crystal Ball and the fit score: Same proof is Strong in Why you, Close is Some, the line says the result; the
  *      ball's picker and its order (strength, New, then proof) and the card's line.
- *   5. What a ready case earns: matches only among companies the member can see (never their own seat's), drafts this
+ *   5. What a ready case earns: matches among every company that fits, only as a number (never their own seat's), drafts this
  *      week counted once per company a day, from the app (op "drafted") and the connector.
  *   6. The quote ask: a ready-to-send note, no address filled in, nothing sent.
  *   7. Closest proof on the company page: Pro (Ultra not on sale), the trial and Ultra; never Free; hidden while
@@ -228,13 +228,9 @@ async function main() {
 
   /* ===== 5. What a ready case earns ===== */
   console.log("\n5. What a ready case earns");
-  const g = T.tableInternals.graph(seed, st2);
-  const idx = T.tableInternals.memberIndex(seed, st2);
-  const tracks = T.tableInternals.tracksOf(seed, st2);
-  const canSee = ["c_halcyon", "c_birch", "c_cedar"].filter((id) => !T.tableInternals.identityHidden(g, st2, idx, tracks, jordan, id, true));
-  const expect = canSee.filter((id) => id !== "c_cedar").length;
   const e0 = (await S.listEvidence(J)).cases.find((x) => x.id === c1.id)!.earns;
-  check("Matches N companies: only those the member can see, never their own seat's company", !!e0 && e0.matches === expect && e0.matches <= 2, { e0, canSee });
+  check("Matches N companies: every company that fits counts, locked or not (owner, 2026-12-17), never the member's own seat's", !!e0 && e0.matches === 2, { e0 });
+  check("  only the number goes out: no company is named or listed", !!e0 && Object.keys(e0).sort().join() === "drafts,matches", e0);
   check("  a draft earns nothing yet", (await S.listEvidence(J)).cases.filter((x) => x.status !== "ready").every((x) => !x.earns || x.earns.matches === 0));
   const { POST } = await import("../app/api/evidence/route");
   const { NextRequest } = await import("next/server");
@@ -287,6 +283,15 @@ async function main() {
   delete process.env.RN_SOON;
   check("the company page shows it, not only on the top plan", src("app/post/ui3/Company.tsx").includes("<ClosestProofCard i={i} />") && /\(!me\.plan \|\| me\.plan\.canClose\) && !evidenceSoonNow\(\)/.test(src("app/post/ui3/ClosestProof.tsx")));
   check("never LinkedIn named in the new member text", !/LinkedIn/i.test(src("app/post/ui3/ClosestProof.tsx") + src("app/post/ui3/work/evidence/CheckCards.tsx") + src("lib/evidence/quoteAsk.ts")));
+
+  /* ===== 8. The fuller write-up (owner, 2026-12-17) ===== */
+  console.log("\n8. The fuller write-up");
+  check("the prompt starts from the case studies already written in past chats, projects and files, keeping every detail", /^1\. Start with the case studies we already wrote together\. Search our past chats, my projects and any files/m.test(prompt) && /never make it shorter/.test(prompt) && /whole write-up in story/.test(prompt), prompt);
+  const story = "Situation: four reps sold four different ways. Step 1: one sales process. Step 2: a weekly forecast. Step 3: a deal desk. Result: win rate went from 22% to 31% in 6 months. ".repeat(6).trim();
+  const s8 = await MC.saveEvidenceTool(ctx, { client_name: "Fabrikam Labs", story } as never);
+  const c8 = (await T.loadState()).evidence!.mem_jordan.find((x) => x.clientName === "Fabrikam Labs");
+  check("story keeps the whole write-up as written, never shortened", s8.saved === true && !!c8 && c8.text === story && c8.textBy === "member" && c8.review === true, { len: c8?.text.length, want: story.length });
+  check("the tool tells the agent to look in earlier chats and keep every detail", /earlier chats, projects and files/.test(src("lib/mcp/evidence.ts")) && /story: z\.string\(\)/.test(src("lib/mcp/evidence.ts")));
 }
 
 main()

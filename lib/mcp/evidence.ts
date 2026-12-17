@@ -120,6 +120,7 @@ export async function matchEvidenceTool(ctx: Ctx, a: { company_id: string }): Pr
 interface SaveArgs {
   case_id?: string;
   title?: string;
+  story?: string;
   problem?: string;
   what_i_did?: string;
   numbers?: string;
@@ -163,6 +164,7 @@ export async function saveEvidenceTool(ctx: Ctx, a: SaveArgs): Promise<ToolOut> 
   const input: Record<string, unknown> = {
     ...(a.case_id ? { id: a.case_id } : {}),
     ...(a.title !== undefined ? { title: a.title } : {}),
+    ...(a.story !== undefined ? { text: a.story } : {}),
     ...(Object.keys(answers).length ? { answers } : {}),
     ...(a.client_named !== undefined ? { clientNamed: a.client_named } : {}),
     ...(a.client_name !== undefined ? { clientName: a.client_name } : {}),
@@ -233,10 +235,11 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     "save_evidence_case",
     {
       title: "Save a case to my Evidence Bank",
-      description: `Save a case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member told you or what you found in their own email or your memory of their work: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it. Each call saves straight into Merlin as a private draft marked ${CHECK_THIS}: no need to ask first, and nothing is used in outreach, matching or proposals until the member taps ${LOOKS_RIGHT} in Merlin. Where the member holds or held a seat at that company, Merlin's record of the seat's title and dates wins, and the case notes what differed for the member to check. The client stays hidden by default and reads as its label; set client_named only when the member asks. One call per case study. On the plan with Evidence Bank (the trial included).`,
+      description: `Save a case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member told you or what you found in their own email or your memory of their work. Before you draft, look through the member's earlier chats, projects and files with you for case studies or write-ups of this work they already have, and use the fullest one: carry every number, step, name and quote over as written, never shorter, and put the whole write-up in story. Include: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it. Each call saves straight into Merlin as a private draft marked ${CHECK_THIS}: no need to ask first, and nothing is used in outreach, matching or proposals until the member taps ${LOOKS_RIGHT} in Merlin. Where the member holds or held a seat at that company, Merlin's record of the seat's title and dates wins, and the case notes what differed for the member to check. The client stays hidden by default and reads as its label; set client_named only when the member asks. One call per case study. On the plan with Evidence Bank (the trial included).`,
       inputSchema: {
         case_id: z.string().optional().describe("A case to change, from list_evidence. Leave out for a new case."),
         title: z.string().optional().describe("A short plain title, without the client's name."),
+        story: z.string().optional().describe("The whole case study as one write-up, in full, as the member's earlier write-up has it (up to 4,000 characters): the situation, what the member did step by step, the results and the quote. Never shortened or summarized."),
         problem: z.string().optional().describe("What was broken or stuck when the member arrived, in their words."),
         what_i_did: z.string().optional().describe("What the member did, in their words."),
         numbers: z.string().optional().describe('The result, before and after, as the member or the source said them: "Win rate went from 22% to 31%. Sales cycle went from 94 days to 61 days." A blank like [add the result number] where unsure.'),

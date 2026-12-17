@@ -469,19 +469,16 @@ function freeFactsOf(seed: Seed, s: State) {
 }
 
 /**
- * What each of the member's ready cases earns, for their own page: the companies on Merlin it reads Same or Close to
- * that the member can see (a company locked for them never counts, so it is never a whole-dataset total), and the
- * outreach drafts it went into in the last 7 days.
+ * What each of the member's ready cases earns, for their own page: how many companies on Merlin it reads Same or Close
+ * to (owner, 2026-12-17: every company that fits counts, locked or not), and the outreach drafts it went into in the
+ * last 7 days. Only the number leaves here: which companies they are is never said, so a locked company stays locked.
  */
 export function earnsIn(seed: Seed, s: State, me: Member, nowMs = Date.now()): Map<string, { matches: number; drafts: number }> {
   const out = new Map<string, { matches: number; drafts: number }>();
   const ready = mineIn(s, me.id).filter(usable);
   if (!ready.length) return out;
-  const g = T.graph(seed, s);
-  const idx = T.memberIndex(seed, s);
-  const tracks = T.tracksOf(seed, s);
   const own = new Set(seatRecordsIn(seed, s, me.id).map((x) => x.companyId));
-  const seen = freeFactsOf(seed, s).filter((x) => !own.has(x.id) && !T.identityHidden(g, s, idx, tracks, me, x.id, true));
+  const seen = freeFactsOf(seed, s).filter((x) => !own.has(x.id));
   const since = nowMs - WEEK_MS;
   for (const c of ready) {
     let matches = 0;

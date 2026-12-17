@@ -343,7 +343,8 @@ export function agentState(apps: readonly { name: string }[]): { claude: boolean
 }
 
 /**
- * The prompt the member takes to their own Claude or ChatGPT: use its memory and their connected email to find past
+ * The prompt the member takes to their own Claude or ChatGPT: start from the case studies it already wrote with them in
+ * past chats, projects and files (owner, 2026-12-17: keep every detail), then its memory and their connected email to find past
  * client engagements and save each one straight into Merlin with save_evidence_case, as a private draft marked Check
  * this (owner, 2026-12-17: no waiting room, nothing left only in the chat). Marked blanks where unsure, never an
  * invented number, and Merlin's record of the member's seats wins on titles and dates. The member checks each draft
@@ -354,12 +355,13 @@ export function buildPrompt(origin: string): string {
   return [
     "Please build my case studies in Merlin's Evidence Bank. Merlin is connected to you as a connector.",
     "",
-    "1. Use what you remember about my work, and search my connected email (Gmail or Outlook) for my past client engagements: proposals, statements of work, kickoff and wrap-up notes, results updates, thank-you notes.",
-    "2. For each client, find: the company, my seat or role (like Fractional VP Sales), the start and end month, the problem when I got there, what I did, the result with numbers, how long it took, and a quote from someone there who can vouch for it, with their name and title.",
-    "3. Never invent, round or guess a number, a date, a name or a quote. Where you are not sure, leave a clearly marked blank like [add the result number], [add how long it took] or [add a quote]. Leave a date out rather than guess it.",
-    "4. Save every case study straight into Merlin: call Merlin's save_evidence_case once per case study. Don't wait for me to approve a list first. Each one lands in Merlin as a private draft marked Check this, used nowhere until I check it. Put the company in client_name and leave client_named off, so the client's name stays out of anything I send until I choose.",
-    "5. Merlin's record of my seats is right. Where your title or dates for a seat differ from it, Merlin keeps its own and shows me the difference to check.",
-    `6. When you're done, tell me how many you saved and which blanks are left, and send me to Merlin's Evidence Bank (${page}) to check each one and tap Looks right.`,
+    "1. Start with the case studies we already wrote together. Search our past chats, my projects and any files I gave you for case studies, write-ups and results summaries of my client work. Where one exists, use it as the source: keep every detail, number, step and quote as written, and never make it shorter.",
+    "2. Then fill the gaps from what you remember about my work and my connected email (Gmail or Outlook): proposals, statements of work, kickoff and wrap-up notes, results updates, thank-you notes.",
+    "3. For each client, find: the company, my seat or role (like Fractional VP Sales), the start and end month, the problem when I got there, what I did, the result with numbers, how long it took, and a quote from someone there who can vouch for it, with their name and title.",
+    "4. Never invent, round or guess a number, a date, a name or a quote. Where you are not sure, leave a clearly marked blank like [add the result number], [add how long it took] or [add a quote]. Leave a date out rather than guess it.",
+    "5. Save every case study straight into Merlin: call Merlin's save_evidence_case once per case study, with the whole write-up in story and each part in its own field. Don't wait for me to approve a list first. Each one lands in Merlin as a private draft marked Check this, used nowhere until I check it. Put the company in client_name and leave client_named off, so the client's name stays out of anything I send until I choose.",
+    "6. Merlin's record of my seats is right. Where your title or dates for a seat differ from it, Merlin keeps its own and shows me the difference to check.",
+    `7. When you're done, tell me how many you saved and which blanks are left, and send me to Merlin's Evidence Bank (${page}) to check each one and tap Looks right.`,
   ].join("\n");
 }
 /** Claude with the prompt ready to send (the member presses send there; nothing runs before that). */
