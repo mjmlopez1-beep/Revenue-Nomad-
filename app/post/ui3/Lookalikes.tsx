@@ -22,7 +22,8 @@ import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
 import { LIKE_TRAITS, applyFilters, likeParts, raisedTest, regionOf, repeatHirer, rowsFor, sellsToOf, shown, type CoInfo, type LikeTrait } from "../model";
 import { defaultSeeds, likeFilters, profileOf, rankLike, thenFact, withoutTrait, type LikeRow } from "../find/lookalikes";
-import { kindLabel } from "../crystal/crystalModel";
+import { kindLabel, sigShown } from "../crystal/crystalModel";
+import { leaderOfRec } from "@/lib/read/leaderStatus";
 import { tuneGroupOf } from "@/lib/radar/tune";
 import { useUi3Head } from "./head";
 import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
@@ -353,8 +354,9 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t, past = true }: 
   const role = t?.role ?? null;
   const grow = radar?.sigs?.find((g) => tuneGroupOf(g.kind) === "grow");
   const band = bandOf(same, of);
+  const lead = leaderOfRec(i.c, fn);
   const facts: { ic: IconName; b: string; s: string }[] = [
-    { ic: "brief", b: role ? "Hiring now" : "Demand", s: role ? role.title : radar ? oppTitle(radar, fn) : "No signal yet" },
+    { ic: "brief", b: role ? "Hiring now" : "Demand", s: role ? role.title : radar ? oppTitle(radar, fn, lead) : "No signal yet" },
     { ic: "team", b: warm ? routeTypeWord(warm) : "Warm path", s: warm ? warm.via ?? "A warm path" : t?.ways?.n ? plural(t.ways.n, "warm path") : "No path yet" },
     { ic: "trend", b: "Growth signal", s: grow ? grow.line.split(" · ")[0] : "None on file" },
     { ic: "layers", b: "Why it's a fit", s: r.why || "Shares the profile" },
@@ -476,8 +478,8 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t, past = true }: 
                 <li key={k}>
                   <i />
                   <span>
-                    <b>{g.line.split(" · ")[0]}</b>
-                    <small>{kindLabel(g.kind, fn)}</small>
+                    <b>{sigShown(g, fn, lead).split(" · ")[0]}</b>
+                    <small>{kindLabel(g.kind, fn, lead)}</small>
                   </span>
                 </li>
               ))}

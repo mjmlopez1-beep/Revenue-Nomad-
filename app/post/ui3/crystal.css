@@ -66,6 +66,7 @@
 .u3p .op .op-opp > b, .u3p .op .op-opp > span { display: block; }
 /* "Who decides" with its people, spaced (it read "Who decidesSC Sawyer Calloway") */
 .u3p .op .op-opp > span.op-who { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; }
+.u3p .op .op-opp > .op-ask { display: inline-block; margin-top: 8px; font-size: var(--m-fs-14); font-weight: 600; min-height: 32px; }
 .u3p .op .op-who .pc-btn { display: inline-flex; align-items: center; gap: 6px; }
 .u3p .op .op-who .pc-btn span { display: inline; margin: 0; }
 .u3p .op .op-sig { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }

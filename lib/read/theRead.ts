@@ -19,6 +19,7 @@ import type { CompanyRec } from "../tableTypes";
 import type { RadarRow } from "../radar/types";
 import type { CaseProof, MemberProof, PickedProof } from "../outreachStory";
 import type { OppWay } from "../opportunity";
+import type { RouteView } from "../paths/types";
 import type { CompanyCareers } from "./careers";
 import { leaderTitle } from "./careers";
 import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
@@ -66,6 +67,12 @@ export interface Read {
   lines: [ReadLine, ReadLine, ReadLine, ReadLine];
   /** Who to approach, as data: a person on file, a seat with no name, or "check". */
   approach: { kind: "leader" | "founder" | "check"; name: string | null; title: string | null; personId: string | null; warm: string | null };
+  /**
+   * The way to the person the read names, from the page's own routes (ReadIn.routes): one person, one story. The warm
+   * path to someone else there is said as the way to this person ("Ask Rowan to introduce you to Ivo"). Null when the
+   * caller gave no routes, or the read names nobody.
+   */
+  path: ReadPath | null;
   /** The member's closest proof to the need, as the drafted note says it. */
   proof: PickedProof | null;
   /** The newest role in the member's function: what a note opens with. */
@@ -82,7 +89,59 @@ export interface ReadIn {
   me: { proof?: MemberProof | null };
   row?: Pick<RadarRow, "kinds" | "sigs" | "lines"> | null;
   way?: OppWay | null;
+  /** The company page's routes (lib/paths), best first (readRoutesOf). With them the read and the Warm path agree on one person. */
+  routes?: readonly ReadRoute[] | null;
   now: number;
+}
+
+/** A route as the read needs it (lib/paths RouteView, reduced by readRoutesOf). */
+export interface ReadRoute {
+  id: string;
+  /** The last person, as the member may see them. Null for the company itself or a name behind a lock. */
+  to: string | null;
+  /** Their title on the route ("VP Sales"), when it says one. */
+  toTitle: string | null;
+  /** The last person decides on fractional hires there. */
+  decides: boolean;
+  /** Who stands between the member and the last person, first names as the member may see them, in order. */
+  via: string[];
+  /** A note to someone never met, with nobody in between: never a warm path. */
+  cold: boolean;
+}
+
+/** The read's one way to its person (Read.path). */
+export interface ReadPath {
+  /** know: the member knows them. intro: a route ends at them. through: a warm path to someone else there leads to them. cold: no warm path. */
+  kind: "know" | "intro" | "through" | "cold";
+  /** The person the read names (a first name). */
+  to: string;
+  /** Who the member goes through first, when anyone. */
+  via: string | null;
+  /** The route the page shows first (its id), or null when no route is behind it. */
+  routeId: string | null;
+  /** The Warm path cell's words: "You know Ivo", "1 introduction to Ivo", "An intro to Ivo", "Write to Ivo directly". */
+  head: string;
+  /** Its button, 2 to 4 words under the words above: "Write to Ivo", "Ask Rowan", "Go through Jun". */
+  act: string;
+}
+
+type RouteLike = Pick<RouteView, "id" | "nodes" | "between" | "decides" | "src" | "type" | "links">;
+const routeCold = (r: RouteLike) => r.between === 0 && (r.src === "direct" || r.type === "Direct outreach" || !!r.links[0]?.none);
+const shownLabel = (n: RouteLike["nodes"][number] | undefined) => (n && !n.locked && !n.company ? flat(n.label) || null : null);
+/** The page's routes as the read reads them: who each ends at, who stands between, and whether it is a cold note. */
+export function readRoutesOf(routes: readonly RouteLike[] | null | undefined): ReadRoute[] {
+  return (routes ?? []).map((r) => {
+    const last = r.nodes[r.nodes.length - 1];
+    const title = last && !last.company ? flat((last.sub ?? "").split(" · ")[0]) : "";
+    return {
+      id: r.id,
+      to: shownLabel(last),
+      toTitle: title && !/^decides$/i.test(title) && !/^whoever/i.test(title) ? title : null,
+      decides: r.decides,
+      via: r.nodes.slice(1, -1).map((n) => (shownLabel(n) ?? "").split(" ")[0]).filter(Boolean),
+      cold: routeCold(r),
+    };
+  });
 }
 
 const flat = (s: string | null | undefined) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -187,6 +246,14 @@ function topPerson(c: ReadIn["c"]): Person | null {
     const title = cellV(p.cells.title as { s: string; v?: string });
     if (name && title && TOP.test(title)) return { id: p.id, name, title };
   }
+  return null;
+}
+
+/** The person on file with this name, for the note's button. */
+function personIdOf(c: ReadIn["c"], name: string): string | null {
+  const k = nameKey(name);
+  for (const p of c.people ?? []) if (nameKey(cellV(p.cells.name as { s: string; v?: string })) === k) return p.id;
+  for (const e of c.engagements ?? []) for (const p of e.people ?? []) if (nameKey(cellV(p.cells.name as { s: string; v?: string })) === k) return p.id;
   return null;
 }
 
@@ -311,29 +378,61 @@ export function readOf(x: ReadIn): Read | null {
   /* Who to approach: the leader when one is in place, else the founder or CEO. */
   const top = topPerson(x.c);
   let approach: Read["approach"];
-  let whoLine: ReadLine;
+  /** The line without its warm path, which follows from the way in below. */
+  let wl: Omit<ReadLine, "label">;
   if (st.approach === "leader" && lp) {
-    const warm = warmTo(x.way, lp.name);
-    approach = { kind: "leader", name: lp.name, title: lp.title, personId: lp.personId ?? null, warm };
-    whoLine = {
-      label: "Who to approach",
-      text: `${lp.name ? `${lp.name}, ${lp.title}` : `Their ${lp.title} (name not on file)`}${warm ? `. ${warm}` : ""}.`,
-      source: leader.source,
-      confidence: lp.name ? leader.confidence : "Likely",
-    };
+    approach = { kind: "leader", name: lp.name, title: lp.title, personId: lp.personId ?? null, warm: null };
+    wl = { text: lp.name ? `${lp.name}, ${lp.title}` : `Their ${lp.title} (name not on file)`, source: leader.source, confidence: lp.name ? leader.confidence : "Likely" };
   } else if (st.approach === "check") {
-    approach = { kind: "check", name: top?.name ?? null, title: top?.title ?? null, personId: top?.id ?? null, warm: warmTo(x.way, top?.name ?? null) };
-    whoLine = { label: "Who to approach", text: `Check who leads ${word} first${top ? `. Until then, ${top.name}, ${top.title}` : ""}.`, source: "Who leads it decides who to write to", confidence: "Not known" };
+    approach = { kind: "check", name: top?.name ?? null, title: top?.title ?? null, personId: top?.id ?? null, warm: null };
+    wl = { text: `Check who leads ${word} first${top ? `. Until then, ${top.name}, ${top.title}` : ""}`, source: "Who leads it decides who to write to", confidence: "Not known" };
   } else {
-    const warm = warmTo(x.way, top?.name ?? null);
-    approach = { kind: "founder", name: top?.name ?? null, title: top?.title ?? null, personId: top?.id ?? null, warm };
-    whoLine = {
-      label: "Who to approach",
-      text: `${top ? `${top.name}, ${top.title}` : "The founder or CEO (not on file yet)"}${warm ? `. ${warm}` : ""}.`,
-      source: top ? "From people on file" : "Nobody who decides is on file",
-      confidence: top ? "Confirmed" : "Not known",
-    };
+    approach = { kind: "founder", name: top?.name ?? null, title: top?.title ?? null, personId: top?.id ?? null, warm: null };
+    wl = { text: top ? `${top.name}, ${top.title}` : "The founder or CEO (not on file yet)", source: top ? "From people on file" : "Nobody who decides is on file", confidence: top ? "Confirmed" : "Not known" };
   }
+
+  /* One person, one story: with the page's routes, the read's person and the Warm path agree. */
+  let path: ReadPath | null = null;
+  if (x.routes) {
+    const rs = x.routes;
+    const same = (r: ReadRoute, n: string | null) => !!n && !!r.to && nameKey(r.to) === nameKey(n);
+    const warmRoute = (n: string | null) => rs.find((r) => !r.cold && same(r, n)) ?? null;
+    // Someone who decides there, whom the member knows with nobody in between, is the better approach than a person the
+    // read can only point at (the founder by default, a leader with no name, or "check first"). The read says so.
+    const known = rs.find((r) => !r.cold && r.decides && !!r.to && !r.via.length) ?? null;
+    if (known && !warmRoute(approach.name) && (!approach.name || approach.kind !== "leader")) {
+      const name = known.to!;
+      const isLead = !!known.toTitle && leaderIn(known.toTitle, fn).ok;
+      const kind = approach.kind === "check" ? "check" : isLead ? "leader" : "founder";
+      approach = { kind, name, title: known.toTitle, personId: personIdOf(x.c, name), warm: null };
+      const them = `${name}${known.toTitle ? `, ${known.toTitle}` : ""}`;
+      wl = {
+        text: kind === "check" ? `Check who leads ${word} first. Until then, ${them}, who decides there` : `${them}, who decides there`,
+        source: "From your network",
+        confidence: kind === "check" ? "Not known" : "Confirmed",
+      };
+    }
+    const P = approach.name;
+    if (P) {
+      const f = P.split(" ")[0];
+      const r1 = warmRoute(P);
+      const rw = rs.find((r) => !r.cold && (!!r.to || r.via.length > 0)) ?? null;
+      if (r1)
+        path = r1.via.length
+          ? { kind: "intro", to: f, via: r1.via[0], routeId: r1.id, head: r1.via.length === 1 ? `1 introduction to ${f}` : `${r1.via.length} introductions to ${f}`, act: `Ask ${r1.via[0]}` }
+          : { kind: "know", to: f, via: null, routeId: r1.id, head: `You know ${f}`, act: `Write to ${f}` };
+      else if (rw) {
+        const via = rw.via[0] ?? rw.to!.split(" ")[0];
+        path = { kind: "through", to: f, via, routeId: rw.id, head: `An intro to ${f}`, act: rw.via.length ? `Go through ${via}` : `Ask ${via}` };
+      } else path = { kind: "cold", to: f, via: null, routeId: rs.find((r) => same(r, P))?.id ?? null, head: `Write to ${f} directly`, act: `Write to ${f}` };
+      approach.warm = path.kind === "know" ? "You know them" : path.kind === "cold" ? null : `${path.via} can introduce you`;
+    }
+  } else {
+    approach.warm = warmTo(x.way, approach.name);
+  }
+  // Without routes, "check first" keeps its line as it was: the warm path belongs to whoever leads, not yet known.
+  const sayWarm = approach.warm && (x.routes || approach.kind !== "check");
+  const whoLine: ReadLine = { label: "Who to approach", text: `${wl.text}${sayWarm ? `. ${approach.warm}` : ""}.`, source: wl.source, confidence: wl.confidence };
 
   /* Your angle: the member's closest case or seat to the need. */
   const proof = angleOf(x.me.proof, st.words, { industry: cellV(x.c.cells.industry as { s: string; v?: string }), size: cellV(x.c.cells.employees as { s: string; v?: string }) });
@@ -373,6 +472,7 @@ export function readOf(x: ReadIn): Read | null {
     head,
     lines: [situation, need, whoLine, angle],
     approach,
+    path,
     proof,
     signal,
     firstPosted: !signal && sb?.first ? sb.line : null,
@@ -398,6 +498,9 @@ export interface ReadDraft {
   approach: "leader" | "founder" | "check";
   leaderName: string | null;
   leaderTitle: string | null;
+  /** The person the read says to write to, by name when on file: who a note drafted without a person goes to. */
+  toName: string | null;
+  toTitle: string | null;
   subject: string;
   /**
    * The read writes the note: its opener is a full-time posting or a first-hires signal, where the member's offer has to
@@ -432,8 +535,10 @@ export function readDraft(r: Read, now: number): ReadDraft {
     ask: r.strategy.words.ask,
     proof: r.proof,
     approach: r.approach.kind,
-    leaderName: lp?.name ?? null,
-    leaderTitle: lp?.title ?? null,
+    leaderName: r.approach.kind === "leader" ? (r.approach.name ?? lp?.name ?? null) : (lp?.name ?? null),
+    leaderTitle: r.approach.kind === "leader" ? (r.approach.title ?? lp?.title ?? null) : (lp?.title ?? null),
+    toName: r.approach.name,
+    toTitle: r.approach.title,
     takes: !!opener && (s ? s.from === "careers" : true),
     subject: s ? `Your ${s.title.replace(/^(?:Fractional|Interim)\b/, (w) => w.toLowerCase())} hire` : `${r.fn} at your stage`,
   };

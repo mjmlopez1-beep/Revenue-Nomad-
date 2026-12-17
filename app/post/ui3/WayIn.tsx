@@ -18,6 +18,7 @@
  */
 import { useState } from "react";
 import type { RouteView, WayInView } from "@/lib/paths/types";
+import type { ReadPath } from "@/lib/read/theRead";
 import type { CoInfo } from "../model";
 import { HowThis } from "../HowThis";
 import { Ic } from "./icons";
@@ -52,15 +53,24 @@ export interface WayInCardProps {
   onAsk: (r: RouteView) => void;
   onFull: () => void;
   onRecord: () => void;
+  /**
+   * The read's one way to the person it names (lib/read/theRead.ts Read.path). A warm path to someone else there is
+   * said as the way to them ("Rowan can introduce you to Ivo"), and a cold note goes to them, never a second name.
+   */
+  readPath?: ReadPath | null;
+  /** The title of the person the read names, for their row. */
+  readTitle?: string | null;
 }
 
-export function WayInCard({ i, companyId, company, routes, way, waiting, sel, onSel, sways, steps, report, fn, onDraft, onAsk, onFull, onRecord }: WayInCardProps) {
+export function WayInCard({ i, companyId, company, routes, way, waiting, sel, onSel, sways, steps, report, fn, onDraft, onAsk, onFull, onRecord, readPath, readTitle }: WayInCardProps) {
   const hidden = !!i.c.hidden;
   const holders = sways.map((w) => ({ first: w.s.name ? w.s.name.trim().split(/\s+/)[0] : null }));
   const warm = warmRoutesOf(routes);
   const cold = routes.find(isColdRoute) ?? null;
   const lead = wayLeadOf({ routes, holders, hidden });
-  const head = wayHead({ routes, holders, hidden, numWord });
+  // The cold note goes to the person the read names when it is someone else on file (one person, one story).
+  const coldOther = !!readPath && lead === "cold" && !!cold && firstOf(targetOf(cold)) !== readPath.to;
+  const head = readPath?.kind === "through" && lead === "route" ? `${readPath.via} can introduce you to ${readPath.to}` : coldOther ? `Write to ${readPath!.to} directly` : wayHead({ routes, holders, hidden, numWord });
   const named = sways.filter((w) => !!w.s.name);
   const unnamed = sways.filter((w) => !w.s.name);
   return (
@@ -71,7 +81,7 @@ export function WayInCard({ i, companyId, company, routes, way, waiting, sel, on
           <h2 className="m-h3 wi-h" data-wi-head>
             {waiting ? `Finding your way in at ${company}` : head}
           </h2>
-          {!waiting && lead === "cold" && cold && <p className="m-sub wi-sub">{coldLine(cold)}</p>}
+          {!waiting && lead === "cold" && cold && <p className="m-sub wi-sub">{coldOther ? `No warm path to ${readPath!.to} yet.` : coldLine(cold)}</p>}
         </div>
         {!waiting && lead === "route" && (
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={onFull}>
@@ -87,7 +97,7 @@ export function WayInCard({ i, companyId, company, routes, way, waiting, sel, on
       ) : lead === "route" ? (
         <>
           {/* The relationship map (RelMap.tsx), compact: the warm routes only; a cold note is a row of its own below. */}
-          <RelMap routes={warm} way={way} companyId={companyId} company={company} i={i} sel={sel} onSel={onSel} compact onAsk={onAsk} />
+          <RelMap routes={warm} way={way} companyId={companyId} company={company} i={i} sel={sel} onSel={onSel} compact onAsk={onAsk} toward={readPath?.kind === "through" ? readPath.to : null} />
           {(sways.length > 0 || cold) && (
             <div className="m-panel-b wi-more">
               <SeatWayList i={i} ways={sways} onRecord={onRecord} max={2} eyebrow="Fractionals who worked there" how={false} />
@@ -107,10 +117,10 @@ export function WayInCard({ i, companyId, company, routes, way, waiting, sel, on
         </div>
       ) : lead === "cold" && cold ? (
         <div className="m-panel-b wi-more">
-          <ColdRow route={cold} companyId={companyId} onAsk={onAsk} lead />
+          {coldOther ? <ReadRow name={readPath!.to} title={readTitle ?? null} onDraft={onDraft} /> : <ColdRow route={cold} companyId={companyId} onAsk={onAsk} lead />}
           {sways.length > 0 && <SeatWayList i={i} ways={sways} onRecord={onRecord} how={false} />}
           <HowThis>
-            Merlin found nobody you know who is tied to {firstOf(targetOf(cold))}. Connect Google or add your LinkedIn connections, and any warm path shows here.{sways.length > 0 ? ` ${HOLDER_HOW}` : ""}
+            Merlin found nobody you know who is tied to {coldOther ? readPath!.to : firstOf(targetOf(cold))}. Connect Google or add your LinkedIn connections, and any warm path shows here.{sways.length > 0 ? ` ${HOLDER_HOW}` : ""}
           </HowThis>
         </div>
       ) : lead === "locked" ? (
@@ -153,6 +163,27 @@ function ColdRow({ route, companyId, onAsk, lead }: { route: RouteView; companyI
         </li>
       </ul>
       {open && named && <PersonDraftSheet r={{ companyId, label: t.label, named: true, sub: t.sub, how: [route.chain] }} onClose={() => setOpen(false)} onNone={() => (setOpen(false), onAsk(route))} />}
+    </div>
+  );
+}
+
+/** The person the read names, as the card's one cold note: their name, their title, and Draft a note (the page's note to them). */
+function ReadRow({ name, title, onDraft }: { name: string; title: string | null; onDraft: () => void }) {
+  return (
+    <div className="cvw wi-cold" data-wi-cold="read">
+      <ul className="cvw-list">
+        <li>
+          <Av name={name} s={44} />
+          <span className="cvw-t">
+            <b>{name}</b>
+            {title && <small>{title}</small>}
+          </span>
+          <button type="button" className="m-btn m-btn-sm m-btn-primary" data-wi-draft onClick={onDraft}>
+            <Ic n="mail" />
+            Draft a note
+          </button>
+        </li>
+      </ul>
     </div>
   );
 }

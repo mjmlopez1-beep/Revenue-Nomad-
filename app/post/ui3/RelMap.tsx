@@ -52,6 +52,8 @@ import "./relmap.css";
 
 export interface RelMapProps {
   routes: RouteView[];
+  /** The person the read names (a first name), when the routes lead to someone else there: the count says "to" them. */
+  toward?: string | null;
   way: WayInView | null;
   /** The company's public id and its name as the member may see it. */
   companyId: string;
@@ -72,7 +74,7 @@ export interface RelMapProps {
   signal?: string | null;
 }
 
-export function RelMap({ routes, way, companyId, company, i, sel, onSel, onAsk, compact = false, rows = [], onCompany, onSignal, signal }: RelMapProps) {
+export function RelMap({ routes, way, companyId, company, i, sel, onSel, onAsk, compact = false, rows = [], onCompany, onSignal, signal, toward = null }: RelMapProps) {
   const [mode, setMode] = useState<"map" | "compare">("map");
   const [topOnly, setTopOnly] = useState(false);
   const many = routes.length > 1;
@@ -80,7 +82,9 @@ export function RelMap({ routes, way, companyId, company, i, sel, onSel, onAsk, 
   const shown = topOnly ? routes.slice(0, 1) : routes;
   const route = routes[topOnly ? 0 : s] ?? null;
   if (!route) return null;
-  const count = wayCount(shown, company);
+  const count0 = wayCount(shown, company);
+  // One person, one story: routes that reach someone else there are counted as the way to the read's person.
+  const count = count0 && toward ? `${count0.replace(/ · to .*$/, "")} · to ${toward}` : count0;
   return (
     <section className={`m-panel rm${compact ? " rm-compact" : ""}`} data-relmap={mode} aria-label={`Your relationship map at ${company}`}>
       {many && (

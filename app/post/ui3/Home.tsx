@@ -54,6 +54,7 @@ import { Num } from "../../ui/Num";
 import { fullCount } from "@/lib/compactCount";
 import { CoLink } from "../CoLink";
 import { readHomeLine, readOf } from "@/lib/read/theRead";
+import { gapWords, leaderOfRec, type LeaderStatus } from "@/lib/read/leaderStatus";
 import type { MemberProof } from "@/lib/outreachStory";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
@@ -66,7 +67,7 @@ function readLineOf(i: CoInfo, row: RadarRow, fn: string | null, proof: MemberPr
 }
 
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
-export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null): string {
+export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
   const f = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
   const emerging = f ? `An emerging ${f} opportunity` : "An emerging opportunity";
   switch (row.kinds[0]) {
@@ -79,7 +80,8 @@ export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null): strin
     case "departure":
       return f ? `A ${f} leadership gap` : "A leadership gap";
     case "gap":
-      return f ? `No ${f} leader listed` : "No leader listed";
+      // Never "no leader" unless the read checked and found nobody: the read's own words (lib/read/leaderStatus.ts gapWords).
+      return gapWords(lead ?? null, fn).title;
     case "arrival":
       return "A new leader will need a plan";
     case "rehire":
@@ -341,15 +343,16 @@ export function Ui3Home() {
                 <ul className="cbp-rows">
                   {ball.map(({ row, i }) => {
                     const fit = fit7(i, me);
+                    const lead = leaderOfRec(i.c, fn);
                     return (
                       <li key={row.id}>
                         <button type="button" className="cbp-row" onClick={() => void crystalClick(row.id, !!i.c.hidden, () => c.openCompany(row.id))}>
                           <CoLogo i={i} s={44} />
                           <span className="cbp-t">
                             <b>{row.name ?? coTitle(i)}</b>
-                            <span>{i.c.hidden && !row.name ? [coFacts(i), oppTitle(row, fn)].filter(Boolean).join(" · ") : (!i.c.hidden && readLineOf(i, row, fn, me.proof)) || oppTitle(row, fn)}</span>
+                            <span>{i.c.hidden && !row.name ? [coFacts(i), oppTitle(row, fn, lead)].filter(Boolean).join(" · ") : (!i.c.hidden && readLineOf(i, row, fn, me.proof)) || oppTitle(row, fn, lead)}</span>
                             <Chip kind="am" sm dot>
-                              {kindLabel(row.kinds[0], fn)}
+                              {kindLabel(row.kinds[0], fn, lead)}
                             </Chip>
                             {i.c.hidden && !row.name && me.crystal === "one" && freeOpenAt(row.id)?.kind === "crystal" && (
                               <small className="m-small" style={{ marginLeft: 10 }}>

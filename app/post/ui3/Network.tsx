@@ -48,8 +48,9 @@ import { knownLine, type PeopleCount } from "@/lib/countRules";
 import { Ic, type IconName } from "./icons";
 import { Av, Band, Chip, CoLogo, RowMenu, Wait } from "./parts";
 import { agoWords, coName, initialsOf, isGoodFit, numWord, plural, predicted, relOfWarmth, tintOf, type RelBand } from "./model";
-import { latestAt } from "../crystal/crystalModel";
+import { latestAt, sigShown } from "../crystal/crystalModel";
 import { oppTitle } from "./Home";
+import { leaderOfRec } from "@/lib/read/leaderStatus";
 import { GiveChips, PersonBtn, cardCo, personNote, useClayBack, type PersonRef } from "./PersonCard";
 import { personGives } from "./personModel";
 import { signalOf, sourceLine } from "@/lib/warmNote";
@@ -224,7 +225,7 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
           const tr = p.company ? byT.get(p.company) ?? null : null;
           const rr = p.company ? radarOf.get(p.company) : undefined;
           const own = !!p.company && clientCos.has(p.company);
-          const demand = own ? null : tr?.role && tr.hire ? { k: "hire" as const, line: tr.role.title } : rr ? { k: "emerge" as const, line: rr.lines[0]?.split(" · ")[0] ?? oppTitle(rr, fn) } : null;
+          const demand = own ? null : tr?.role && tr.hire ? { k: "hire" as const, line: tr.role.title } : rr ? ((lead) => ({ k: "emerge" as const, line: rr.lines[0] ? sigShown({ kind: rr.kinds[0], line: rr.lines[0] }, fn, lead).split(" · ")[0] : oppTitle(rr, fn, lead) }))(leaderOfRec(i?.c, fn)) : null;
           // A fellow fractional is a fellow member on Merlin: the one count on the card, the chip and the line below (acceptance F32).
           return { p, i, band: relOfWarmth(p.warmth), tie: p.tie ?? null, demand, dm: !!p.title && DM_TITLE.test(p.title) && !FRACTIONAL_TITLE.test(p.title), client: own, fellow: !!p.member, t: tr };
         }),

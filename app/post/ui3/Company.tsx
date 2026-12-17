@@ -26,7 +26,8 @@ import { useKnown } from "../network/usePaths";
 import { useWayIn } from "../network/useWays";
 import { likeParts, likeShared, shown, type CoInfo } from "../model";
 import { defaultSeeds, profileOf } from "../find/lookalikes";
-import { kindLabel, sigLine, sigWhen, strengthOf } from "../crystal/crystalModel";
+import { kindLabel, sigLine, sigShown, sigWhen, strengthOf } from "../crystal/crystalModel";
+import { leaderOfRec } from "@/lib/read/leaderStatus";
 import { SIGNAL_FULL_DAYS } from "@/lib/radar/types";
 import { Ui3HeaderCtx, useUi3Head, useUi3Header } from "./head";
 import { isWarm, pipeAddedToast, setWarmFocus, useCoActs, useTargets } from "./data";
@@ -58,7 +59,7 @@ import { PeerSection } from "../company/sections/Record";
 import { HowThis } from "../HowThis";
 import { useShareCompany } from "./ShareButton";
 import { checkedWords } from "@/lib/provenance";
-import { readOf, rolesOf } from "@/lib/read/theRead";
+import { readOf, readRoutesOf, rolesOf } from "@/lib/read/theRead";
 import { NeedTip, TheRead } from "./TheRead";
 import "./company.css";
 import { withCommas } from "@/lib/withCommas";
@@ -143,8 +144,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const role = row?.role ?? null;
   const warm = isWarm(row?.warm) ? row!.warm : null;
   const way = useWayIn(i.c.hidden ? null : id);
-  const routes: RouteView[] = useMemo(() => oneRoutePerTarget(way.data?.routes ?? []), [way.data]);
-  const best = routes[0] ?? null;
+  const routes0: RouteView[] = useMemo(() => oneRoutePerTarget(way.data?.routes ?? []), [way.data]);
   const [alt, setAlt] = useState(0);
   const [traitsOpen, setTraitsOpen] = useState(false);
   const known = useKnown().known;
@@ -156,6 +156,38 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const report = useMemo(() => reportLine(all, fn, me.title ?? null, shown(i.c.cells.employees)), [all, fn, me.title, i.c.cells.employees]);
   const seats = useMemo(() => seatsOf(i, fn), [i, fn]);
   const radar: RadarRow | null = useMemo(() => [...(c.shell.radar.data?.rows ?? []), ...(c.legacy.homeProps.data?.rows ?? [])].find((r) => r.id === id) ?? null, [c.shell.radar.data, c.legacy.homeProps.data, id]);
+  // The way in is still on its way: the summary says so until it settles, never an interim answer that flips after load.
+  const wayWait = way.data === null && !way.off && !way.failed && !i.c.hidden;
+  // The read (lib/read/theRead.ts): who leads the member's function here, what they likely need, who to write to and
+  // the member's angle. It reads the page's routes, so the read and the Warm path name one person (Read.path): the
+  // route to that person shows first, and a warm path to someone else there is said as the way to them.
+  const move0 = c.legacy.homeProps.data?.moves?.list.find((w) => w.id === id) ?? null;
+  const read = useMemo(
+    () => {
+      if (i.c.hidden) return null;
+      const h0 = seatWays(seats)[0];
+      return readOf({
+        c: i.c,
+        name: coName(i),
+        fn: me.function ?? null,
+        me: { proof: me.proof ?? null },
+        row: radar,
+        way: move0 || !wayWait ? wayForCompany(i, move0, me, () => wayOfRoute(routes0[0] ?? null, h0 ? { name: h0.s.name, member: h0.s.member } : null, role)) : null,
+        routes: wayWait ? null : readRoutesOf(routes0),
+        now: Date.now(),
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [i, radar, routes0, seats, role, me, wayWait, move0],
+  );
+  // Who leads the member's function here (the read's, else from the record at a locked company): a gap signal says it.
+  const leadSt = useMemo(() => read?.leader ?? leaderOfRec(i.c, fn), [read, i.c, fn]);
+  const routes: RouteView[] = useMemo(() => {
+    const k = read?.path?.routeId ? routes0.findIndex((r) => r.id === read.path!.routeId) : -1;
+    return k > 0 ? [routes0[k], ...routes0.slice(0, k), ...routes0.slice(k + 1)] : routes0;
+  }, [routes0, read]);
+  const best = routes[0] ?? null;
+  const rpath = read?.path ?? null;
 
   // The closest past client: the member's own seats' companies, by traits shared.
   const like = useMemo(() => {
@@ -207,10 +239,10 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
       const k = g.kind === "role" ? "role" : g.kind === "adjacent" || g.kind === "rehire" ? "hire" : null;
       if (g.kind === "funding" && raised.length) continue;
       if (k && g.at && kinds.some((x) => x.k === k && near(x.at, g.at!, k === "role" ? 10 : 31))) continue;
-      add(g.at, kindLabel(g.kind, fn), `${g.line.split(" · ")[0]} · from Crystal Ball`);
+      add(g.at, kindLabel(g.kind, fn, leadSt), `${sigShown(g, fn, leadSt).split(" · ")[0]} · from Crystal Ball`);
     }
     return ev.sort((a, b) => a.at.localeCompare(b.at)).slice(-6);
-  }, [radar, i, fn, now]);
+  }, [radar, i, fn, now, leadSt]);
 
   const fund = fundingOf(i.c);
   // Need reads Crystal Ball's own row for this company (one source, owner audit 2026-12-03): its strength, capped by how
@@ -242,7 +274,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
           ? `An early sign ${whoMid} may hire`
           : `No sign ${whoMid} is hiring yet`;
   const firstSig = radar?.sigs?.[0] ?? null;
-  const needLine = role ? role.title : ftRole ? ftRole.title : radar ? oppTitle(radar, fn) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal yet";
+  const needLine = role ? role.title : ftRole ? ftRole.title : radar ? oppTitle(radar, fn, leadSt) : i.c.friendly.fractional ? plural(i.c.friendly.fractional, "fractional hire") : "No signal yet";
   const via = best?.nodes.find((n) => n.role === "person");
   /** The route's first person is a fellow fractional on Merlin (not someone the member knows). */
   const viaFellow = !!via && best?.src === "fellow";
@@ -253,8 +285,6 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   // A fractional who worked there, by name, leads a cold note to who decides (lib/wayIn.ts warmHolder).
   const wayKind = companyWayKind(best, sways.length, sways.some((w) => !!w.s.name));
   const steps = noPathSteps(i, report);
-  // The way in is still on its way: the summary says so until it settles, never an interim answer that flips after load.
-  const wayWait = way.data === null && !way.off && !way.failed && !i.c.hidden;
 
   const addPipe = async () => {
     const res = await acts.addPipe(id);
@@ -267,28 +297,11 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const tail = best && best.between === 0 ? best.nodes[best.nodes.length - 1] ?? null : null;
   const tailRef: PersonRef | null = tail && !tail.locked && !tail.company ? { companyId: id, label: tail.label, named: true, sub: tail.sub, how: [best!.chain] } : null;
   const leaderRef = steps.draftTo ? refOf(i, steps.draftTo) : null;
-  // The read (lib/read/theRead.ts): who leads the member's function here, what they likely need, who to write to and
-  // the member's angle. Its person, when on file, is who the page's note goes to.
-  const move0 = c.legacy.homeProps.data?.moves?.list.find((w) => w.id === id) ?? null;
-  const read = useMemo(
-    () =>
-      i.c.hidden
-        ? null
-        : readOf({
-            c: i.c,
-            name: coName(i),
-            fn: me.function ?? null,
-            me: { proof: me.proof ?? null },
-            row: radar,
-            way: move0 || !wayWait ? wayForCompany(i, move0, me, () => wayOfRoute(best, sways[0] ? { name: sways[0].s.name, member: sways[0].s.member } : null, role)) : null,
-            now: Date.now(),
-          }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [i, radar, best, sways.length, role, me, wayWait, move0],
-  );
   const readPerson = read?.approach.personId ? all.find((x) => x.p?.id === read.approach.personId) ?? null : null;
   const readRef = readPerson ? refOf(i, readPerson) : null;
-  const draftRef = readRef ?? tailRef ?? leaderRef;
+  // One person, one story: a direct route's last person stands in only when they are the person the read names.
+  const tailOk = !rpath || !tailRef || (tailRef.label ?? "").trim().split(/\s+/)[0] === rpath.to;
+  const draftRef = readRef ?? (tailOk ? tailRef : null) ?? leaderRef;
   const [noteTo, setNoteTo] = useState<PersonRef | "company" | null>(null);
   const openDraft = () => setNoteTo(draftRef ?? "company");
   /** The company is still locked for the member: its main button is Unlock, and the tiles offer no move of their own. */
@@ -558,6 +571,18 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                     One moment
                   </span>
                 </>
+              ) : rpath && !tileLocked ? (
+                // The read names one person (Read.path): the Warm path is the way to them, never a second name beside it.
+                <>
+                  <b data-way-kind={wayKind} data-read-path={rpath.kind}>
+                    {rpath.head}
+                  </b>
+                  <span className="m-small cv-cell-act">
+                    <button type="button" className="m-link" data-way-go onClick={rpath.kind === "cold" ? openDraft : ask}>
+                      {rpath.act}
+                    </button>
+                  </span>
+                </>
               ) : (
                 <>
                   <b data-way-kind={wayKind}>{wayKind === "buyer" ? WAY_IN_WORDS.buyer : wayKind === "know" ? "Who decides, in your network" : wayKind === "intro" ? (best!.between === 1 ? "1 introduction" : `${best!.between} introductions`) : wayKind === "holder" ? WAY_IN_WORDS.holder : "Three next steps"}</b>
@@ -804,6 +829,8 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
             onAsk={() => (setWarmFocus(id, true), c.openPage("warm"))}
             onFull={() => (setWarmFocus(id), c.openPage("warm"))}
             onRecord={onRecord}
+            readPath={tileLocked ? null : rpath}
+            readTitle={read?.approach.title ?? null}
           />
         </div>
         {/* With a peer (Refer it to a fractional, Team up), right after the way in: the Full record tab's own section, never both on one screen (the tabs show one at a time). */}
