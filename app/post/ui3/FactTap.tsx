@@ -10,6 +10,7 @@ import type { Cell } from "@/lib/tableTypes";
 import { fieldDef } from "@/lib/tableFields";
 import { useUi, shortLabel } from "../ui";
 import { CompanyFactSheet, factTappable } from "../company/sections/Facts";
+import { Ic } from "./icons";
 
 /**
  * A fix waiting for a second member, in two words beside the fact. `of`: the fact the fix is to, when the row shows
@@ -19,11 +20,35 @@ import { CompanyFactSheet, factTappable } from "../company/sections/Facts";
 export const fixChip = (cell: Cell | undefined, of?: string): string | null =>
   cell?.s === "value" && cell.fix ? (cell.fix.mine ? `Your ${of ? `${of} ` : ""}fix, waiting` : `${of ? `${of.charAt(0).toUpperCase()}${of.slice(1)} fix` : "Fix"} waiting`) : null;
 
-export function FactTap({ companyId, field, cell, children, className, of }: { companyId: string; field: string; cell: Cell | undefined; children: ReactNode; className?: string; /** The fact a derived row reads from, for its chip. */ of?: string }) {
+export function FactTap({
+  companyId,
+  field,
+  cell,
+  children,
+  className,
+  of,
+  pencil,
+  only,
+}: {
+  companyId: string;
+  field: string;
+  cell: Cell | undefined;
+  children: ReactNode;
+  className?: string;
+  /** The fact a derived row reads from, for its chip. */
+  of?: string;
+  /**
+   * A small pencil after the value, so a fact reads as one to fix at a glance (owner, Dec 16, 2026: "Why can't I fix key
+   * facts from this view?"). "always", or "hover": shown on hover and focus, and always on a touch screen.
+   */
+  pencil?: "always" | "hover";
+  /** The pencil alone, after something else that is not a button (a website link): `children` is its label for screen readers. */
+  only?: boolean;
+}) {
   const ui = useUi();
   const [open, setOpen] = useState(false);
   const def = fieldDef("company", field);
-  if (!cell || !def || !factTappable(companyId, field, cell, ui)) return <>{children}</>;
+  if (!cell || !def || !factTappable(companyId, field, cell, ui)) return only ? null : <>{children}</>;
   const label = shortLabel(def);
   const chip = fixChip(cell, of);
   const v = cell.s === "value" ? cell.v : "";
@@ -31,7 +56,9 @@ export function FactTap({ companyId, field, cell, children, className, of }: { c
     <>
       <button
         type="button"
-        className={`m-facttap${className ? ` ${className}` : ""}`}
+        className={`m-facttap${pencil ? ` m-facttap-pen is-${pencil}` : ""}${only ? " m-facttap-only" : ""}${className ? ` ${className}` : ""}`}
+        data-fact-tap={field}
+        title={`Fix ${def.label.toLowerCase()}`}
         aria-haspopup="dialog"
         aria-label={`${label}: ${v}. ${cell.s === "value" && cell.fix?.mine ? "Your fix. Open to change it." : chip ? "A member fixed this. Open to pick which is right." : "Open to confirm, fix or report it."}`}
         onClick={(e) => {
@@ -39,7 +66,8 @@ export function FactTap({ companyId, field, cell, children, className, of }: { c
           setOpen(true);
         }}
       >
-        {children}
+        {only ? <span className="m-sr">{children}</span> : children}
+        {pencil && <Ic n="pencil" />}
         {chip && <span className="m-facttap-chip">{chip}</span>}
       </button>
       {open && <CompanyFactSheet companyId={companyId} field={field} cell={cell} label={label} onClose={() => setOpen(false)} />}

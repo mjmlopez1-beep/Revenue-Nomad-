@@ -235,7 +235,7 @@ const src = ["lib/tableFields.ts", "app/post/company/sections/Facts.tsx", "app/p
 const tableSrc = readFileSync(new URL("../lib/table.ts", import.meta.url), "utf8");
 const fixCase = tableSrc.slice(tableSrc.indexOf('case "fix":'), tableSrc.indexOf('case "review": {'));
 check("no em dashes in the fix code's words", !/—/.test(fixCase) && !/—/.test(src.slice(src.indexOf("FIX_DAILY_MAX"))));
-check("the sheet offers This is right, Fix it and Which is right?", /This is right · /.test(src) && />\s*\{f\.fixMine \? "Change your fix" : "Fix it"\}/.test(src) && /Which is right\?/.test(src));
+check("the sheet offers This is right, Fix it and Which is right?", /This is right · /.test(src) && />\s*\{f\.fixMine && !f\.adminFix \? "Change your fix" : "Fix it"\}/.test(src) && /Which is right\?/.test(src));
 check("Merlin never says we in it", !/\bwe\b/i.test(fixCase.replace(/\/\/.*$/gm, "")));
 
 rmSync(dir, { recursive: true, force: true });

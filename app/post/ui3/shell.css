@@ -123,7 +123,7 @@ html:has(.tp-app.ui3) body { background: #fbf9f4; }
 /* A logo's tile holds its space from the first paint (ui3.css: --s by --s) and shows the company's initials until the
    picture is in (CompanyLogo's data-loaded), never a blank square that fills in seconds later (owner audit 2026-12-10, UX-5). */
 .ui3 .m-logo[data-initials] { position: relative; }
-.ui3 .m-logo[data-initials]:has(> img.logo:not([data-loaded]))::before { content: attr(data-initials); position: absolute; inset: 0; display: grid; place-items: center; font-weight: 650; font-size: var(--fs, 14px); line-height: 1; color: var(--m-muted); }
+.ui3 .m-logo[data-initials]:has(> img.logo:not([data-loaded]))::before { content: attr(data-initials); position: absolute; inset: 0; display: grid; place-items: center; font-weight: 650; font-size: var(--fs, 14px); line-height: 1; color: var(--mt-fg, var(--m-muted)); background: var(--mt-bg, transparent); border-radius: inherit; }
 
 /* ---------- the sidebar folds to a 72px icon rail (Ui3Nav; the choice is kept in this browser) ---------- */
 .ui3 aside.m-nav { position: relative; }

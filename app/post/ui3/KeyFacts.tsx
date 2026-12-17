@@ -54,7 +54,7 @@ export function KeyFacts({ i, onAll }: { i: CoInfo; onAll: () => void }) {
               <dd>
                 {cell.s === "value" ? (
                   <>
-                    <FactTap companyId={i.c.id} field={k} cell={cell}>
+                    <FactTap companyId={i.c.id} field={k} cell={cell} pencil="always">
                       {k === "employees" ? `${fmtValue("company", k, cell.v)} people` : fmtValue("company", k, cell.v)}
                     </FactTap>
                     {cell.review && <ReviewMark t={t} review={cell.review} iv={cell.iv} />}

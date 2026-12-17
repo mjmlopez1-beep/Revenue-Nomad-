@@ -87,6 +87,7 @@ import {
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
 import { STANDARD_FIELDS, readsAsSoftware, refineIndustry, toStandard } from "./industryMap";
+import { siteDisagrees, verifiedSite } from "./siteCheck";
 import { companyFirm, memberHoldsSeat, purgeFirms, seedFirmIds, type FirmReview, type RemovedFirms } from "./firmRemoval";
 import type {
   Action, ActionResult, AdminStats, BenchRate, BenchmarkRow, Benchmarks, PublicBench, Cell, RateStat, CompanyRec, EngagementRec, Friendly, LedgerRow, Me, OnboardDraft, PartnersView, PersonRec,
@@ -105,7 +106,7 @@ import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, name
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
 import { cleanNote, connectText, notePitch } from "./partners";
-import type { ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
+import type { AccuracyReport, ClientMark, Icp, IcpDropped, IcpKey, IcpLearned } from "./tableTypes";
 import { ICP_KEYS, ICP_NEW_KEYS, ICP_OPTIONS, SALES_LED, SELLS_KEYS, clientWords, criterion, crystalFits, dropValue, icpIsBlank, idealIcp, learnIcp, type ClientFacts, type FitFacts } from "./idealClient";
 import { integrationStats, type IntegrationsState } from "./notify/types";
 import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
@@ -2226,6 +2227,49 @@ function pageWordsName(name: string): boolean {
   }
   return v;
 }
+/**
+ * A seed company's fields as everything reads them (owner, Dec 16, 2026: "Why isn't this fixed when I already told you
+ * it's wrong?"). Two corrections from what is on file, only where no member, admin or the website reader set the
+ * field (their value in the state wins anyway, and is never changed here):
+ *  - the industry a generic tech label gave ("IT Services") read again through the company's own words, its Sells to,
+ *    its LinkedIn industry and its website's title (lib/industryMap.ts refineIndustry): "used in over 6,000 properties"
+ *    is a software company. Filters, search, lookalikes and fit all read it, since they read the graph.
+ *  - the website, when it disagrees with the company's own LinkedIn page (lib/siteCheck.ts verifiedSite): the verified
+ *    domain, so its logo is read from its own site again. The old one is kept as history (websiteWas).
+ * It reads only the values and the seed, never the website reader's state (s.about): the graph is kept per state part
+ * (test-viewparts), and Warm paths and a way in must not read it (test-fresh).
+ * The seed's own object is never changed: a copy, kept while what it is read from is the same.
+ */
+const correctedKept = new Map<string, { sig: string; fields: Record<string, string> }>();
+function correctedFields(c: SeedCompany, s: State): Record<string, string> {
+  const f = c.fields;
+  const val = (k: string) => s.values[fkey(c.id, k)];
+  const aboutV = val("about");
+  const about = aboutV ? (aboutV.status === "live" ? aboutV.value : "") : (f.about ?? "");
+  const sellsV = val("sellsTo");
+  const sellsTo = sellsV ? (sellsV.status === "live" ? sellsV.value : "") : (f.sellsTo ?? "");
+  const indFree = !val("industry");
+  const webFree = !val("website");
+  const sig = [about, sellsTo, indFree, webFree].join("\u0000");
+  const hit = correctedKept.get(c.id);
+  if (hit && hit.sig === sig && correctedSame.get(hit.fields) === f) return hit.fields;
+  let out: Record<string, string> = f;
+  const copy = () => (out === f ? (out = { ...f }) : out);
+  if (indFree && f.industry) {
+    const next = refineIndustry(f.industry, `${f.name ?? ""} ${about}`, { sellsTo, linkedinIndustry: f.linkedinIndustry ?? null, siteText: f.siteTitle ?? null });
+    if (next) Object.assign(copy(), { industry: next, industryWas: f.industry });
+  }
+  if (webFree && f.website) {
+    const v = verifiedSite({ website: f.website, linkedin: f.linkedin, linkedinWebsite: f.linkedinWebsite });
+    if (v) Object.assign(copy(), { website: v.domain, websiteWas: f.website, websiteFrom: v.from });
+  }
+  if (correctedKept.size > 100_000) correctedKept.clear();
+  correctedKept.set(c.id, { sig, fields: out });
+  correctedSame.set(out, f);
+  return out;
+}
+/** Which seed fields object each corrected copy was made from (a new seed read makes new objects). */
+const correctedSame = new WeakMap<Record<string, string>, Record<string, string>>();
 /** The fields without one key (a copy; the seed's own object is never changed). */
 function withoutKey<T extends object>(o: T, k: string): T {
   const copy = { ...o } as Record<string, unknown>;
@@ -2289,7 +2333,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
   for (const c of s.companies) if (!out.has(c.id) && placeholderOut(c.id, c.name)) out.add(c.id);
   yield;
   // The name shown is the brand alone, capitalised (lib/companyDisplayName.ts, owner audit 2026-12-03): the stored name is kept as it was.
-  for (const c of seed.companies) if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: c.fields, name: displayCompanyName(c.fields.name ?? "") });
+  for (const c of seed.companies) if (!out.has(c.id)) g.companies.set(c.id, { id: c.id, seedFields: correctedFields(c, s), name: displayCompanyName(c.fields.name ?? "") });
   for (const c of s.companies) {
     if (g.companies.has(c.id) || out.has(c.id)) continue;
     // A name a member typed is shown as they typed it ("TEST - delete me" stays whole, never "TEST"): only a name read
@@ -10510,6 +10554,18 @@ export async function perform(
           if (!cur || cur.status !== "live" || cur.reporters?.includes(me.id)) throw new ActionError(nothing);
           const fixes = (s.fixes ??= {});
           const open = openFix(s, k, cur);
+          if (a.type === "fix" && isAdmin(me)) {
+            // An admin's fix is the value for everyone at once (owner, Dec 16, 2026): no second member, no daily limit,
+            // no credit. A fix another member left open is settled by it.
+            const { value, error } = cleanValue(f, a.value);
+            if (error) throw new ActionError(`${f.label}. ${error}`);
+            if (value === cur.value && !open) throw new ActionError(`That's what it says already. If it's right, tap This is right.`);
+            if (open) Object.assign(open, { status: open.value === value ? "agreed" : "kept", pickedBy: me.id, pickedAt: now });
+            s.values[k] = { value: value!, by: me.id, at: now, status: "live", ...(f.key === "hq" ? { geo: normalizeHq(value!) } : {}) };
+            delete s.verifications[k];
+            if (s.confirms) delete s.confirms[k];
+            return { message: `Fixed ${say(a.entity, f.key)}. It reads ${value} for everyone now.`, cells: [changed(a.entity, node, f.key)] };
+          }
           if (a.type === "fix") {
             if (cur.by === me.id) throw new ActionError("You added this one. Edit it instead.");
             const { value, error } = cleanValue(f, a.value);
@@ -14995,7 +15051,7 @@ export function saveAbout(outcomes: AboutOutcome[], run: AboutRunSummary | null,
       if (stored && (stored.by !== ABOUT_BY || stored.status !== "live")) return;
       const current = stored?.status === "live" ? stored.value : node.seedFields.industry ?? null;
       const base = stored ? node.seedFields.industry ?? null : current;
-      const next = refineIndustry(base, `${node.name} ${text}`);
+      const next = refineIndustry(base, `${node.name} ${text}`, { sellsTo: live(node, s, "sellsTo"), linkedinIndustry: node.seedFields.linkedinIndustry ?? null, siteText: node.seedFields.siteTitle ?? null });
       if (next && next !== current) {
         s.values[k] = { value: next, by: ABOUT_BY, at: now, status: "live" };
         delete s.verifications[k];
@@ -15106,33 +15162,23 @@ async function aboutStats(s: State, g: Graph, nowMs: number, pause: (() => Promi
 
 /* ---------- the owner's accuracy report (app/api/admin/accuracy) ---------- */
 
-/** The owner's data accuracy report: counts only, never a name, a website or an About. */
-export interface AccuracyReport {
-  at: string;
-  companies: number;
-  /** Labeled IT Services, with an About that reads as software (lib/industryMap.ts readsAsSoftware). */
-  itServicesReadsAsSoftware: number;
-  /** Whose industry the company's own words would change (refineIndustry): our records' or the website's value, and a member's (never changed). */
-  industryWouldChange: number;
-  industryWouldChangeMemberSet: number;
-  /** A website of its own and no About. */
-  websiteNoAbout: number;
-  /** Websites that led to a login page, and of those how many have a marketing site found. */
-  loginPages: number;
-  loginPagesWithSite: number;
-  /** No Sells to on file. */
-  noSellsTo: number;
-  about: { withWebsite: number; withAbout: number; coverage: number; read: number; due: number; perDay: number; daysLeft: number };
-  /** Public company ids picked at random for a manual spot-check. Ids only. */
-  sample: string[];
-}
+export type { AccuracyReport };
+/** The generic tech labels as they can be on file. */
+const GENERIC_INDUSTRY = /^(it services|it services and it consulting|information technology( (and|&) services)?|technology, information and internet|internet|software & it services)$/i;
 
 /** By whom a value is ours rather than a member's: our records, the website reader, the website finder, the scan. */
 const SYSTEM_BY = new Set(["seed", ABOUT_BY, "found", "scan"]);
 
-export async function accuracyReport(nowMs = Date.now(), sampleSize = 40, rand: () => number = Math.random): Promise<AccuracyReport> {
+export async function accuracyReport(
+  nowMs = Date.now(),
+  sampleSize = 40,
+  rand: () => number = Math.random,
+  /** lib/logo.ts logoCounts: what the icon store holds for these domains (the route passes it; the report alone counts nothing there). */
+  logos?: (domains: string[]) => Promise<{ found: number; none: number; notYet: number }>,
+): Promise<AccuracyReport> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const g = graph(seed, s);
+  const seedCos = new Map(seed.companies.map((c) => [c.id, c]));
   const r: AccuracyReport = {
     at: new Date(nowMs).toISOString(),
     companies: 0,
@@ -15144,22 +15190,39 @@ export async function accuracyReport(nowMs = Date.now(), sampleSize = 40, rand: 
     loginPagesWithSite: 0,
     noSellsTo: 0,
     about: { withWebsite: 0, withAbout: 0, coverage: 0, read: 0, due: 0, perDay: ABOUT_DAILY_LIMIT, daysLeft: 0 },
+    genericIndustry: { before: 0, after: 0 },
+    websiteDisagrees: 0,
+    websiteCorrected: 0,
+    logo: { noWebsite: 0, found: 0, none: 0, notYet: 0 },
+    onFile: { industry: 0, revenue: 0, employees: 0, hq: 0, website: 0, linkedin: 0, about: 0, sellsTo: 0 },
     sample: [],
   };
   const ids: string[] = [];
+  const domains: string[] = [];
   for (const node of g.companies.values()) {
     r.companies++;
     ids.push(node.id);
     const about = live(node, s, "about");
     const ind = valueOf(node, s, "industry");
     const words = `${node.name} ${about ?? ""}`;
-    if (ind?.value === "IT Services" && about && readsAsSoftware(about)) r.itServicesReadsAsSoftware++;
-    if (ind && refineIndustry(ind.value, words)) {
+    const sig = { sellsTo: live(node, s, "sellsTo"), linkedinIndustry: node.seedFields.linkedinIndustry ?? null, siteText: node.seedFields.siteTitle ?? null };
+    // As on file: a value in the state, else the seed's own (before correctedFields read it again).
+    const raw = s.values[fkey(node.id, "industry")] ? ind?.value : (seedCos.get(node.id)?.fields.industry ?? node.seedFields.industry);
+    if (raw && GENERIC_INDUSTRY.test(raw.trim())) r.genericIndustry.before++;
+    if (ind && GENERIC_INDUSTRY.test(ind.value.trim())) r.genericIndustry.after++;
+    const sf = seedCos.get(node.id)?.fields;
+    if (sf && siteDisagrees({ website: s.values[fkey(node.id, "website")]?.value ?? sf.website, linkedin: live(node, s, "linkedin"), linkedinWebsite: sf.linkedinWebsite })) r.websiteDisagrees++;
+    if (node.seedFields.websiteWas && !s.values[fkey(node.id, "website")]) r.websiteCorrected++;
+    for (const k of Object.keys(r.onFile) as (keyof AccuracyReport["onFile"])[]) if (live(node, s, k)) r.onFile[k]++;
+    if (ind?.value === "IT Services" && readsAsSoftware(about ?? "", sig)) r.itServicesReadsAsSoftware++;
+    if (ind && refineIndustry(ind.value, words, sig)) {
       if (SYSTEM_BY.has(ind.by)) r.industryWouldChange++;
       else r.industryWouldChangeMemberSet++;
     }
     const site = siteKey(live(node, s, "website"));
     const own = !!site && !site.includes("/");
+    if (own) domains.push(site!);
+    else r.logo.noWebsite++;
     if (own) r.about.withWebsite++;
     if (about) r.about.withAbout++;
     if (own && !about) r.websiteNoAbout++;
@@ -15172,6 +15235,8 @@ export async function accuracyReport(nowMs = Date.now(), sampleSize = 40, rand: 
     if (!live(node, s, "sellsTo")) r.noSellsTo++;
     if (aboutDue(s, node, nowMs)) r.about.due++;
   }
+  if (logos) Object.assign(r.logo, await logos(domains));
+  else r.logo.notYet = domains.length;
   r.about.coverage = r.about.withWebsite ? Math.round((r.about.withAbout / r.about.withWebsite) * 1000) / 10 : 0;
   r.about.daysLeft = Math.ceil(r.about.due / ABOUT_DAILY_LIMIT);
   // A partial shuffle: the first sampleSize places hold a random pick.

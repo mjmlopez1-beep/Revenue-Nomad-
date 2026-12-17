@@ -8,7 +8,7 @@ import { Loading } from "../states";
 import { PageHead } from "./frames";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CompanyLogo, initials } from "../../ui/shared";
+import { CompanyLogo, coTint, companyInitials } from "../../ui/shared";
 import { menuKeys, useLayer } from "../ui";
 import type { CoInfo } from "../model";
 import { Art, type ArtName } from "./illustrations";
@@ -76,7 +76,12 @@ export function CoLogo({ i, s = 40, name }: { i: CoInfo; s?: number; name?: stri
   const locked = i.c.hidden && !shown;
   return (
     // data-initials: what the tile shows while its picture is on its way (shell.css), so the space is never a blank square.
-    <span className={`m-logo${locked ? " locked" : ""}`} data-initials={locked ? undefined : initials(shown!).slice(0, s < 24 ? 1 : 2)} style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
+    <span
+      className={`m-logo${locked ? " locked" : ""}`}
+      data-initials={locked ? undefined : companyInitials(shown!).slice(0, s < 24 ? 1 : 2)}
+      style={{ "--s": `${s}px`, "--fs": avFs(s), ...(locked ? {} : { "--mt-bg": coTint(shown!).background, "--mt-fg": coTint(shown!).color }) } as CSSProperties}
+      aria-hidden="true"
+    >
       <CompanyLogo name={locked ? "Locked company" : shown!} domain={i.domain} hidden={locked} seed={i.c.id} letters={s < 24 ? 1 : 2} />
     </span>
   );

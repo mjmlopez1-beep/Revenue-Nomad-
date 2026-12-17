@@ -60,6 +60,7 @@ import { useShareCompany } from "./ShareButton";
 import { checkedWords } from "@/lib/provenance";
 import "./company.css";
 import { withCommas } from "@/lib/withCommas";
+import { linkedinKey, siteKey } from "@/lib/tableFields";
 
 /** The words for this page's fit (the same as Crystal Ball's): what the count is, and a fact not on file. */
 const FIT_HEAD = FITS_IDEAL;
@@ -304,6 +305,16 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const ind = shown(i.c.cells.industry);
   // The same line as `sub`, fact by fact, each with the field it comes from (null: a region, not a fact to fix).
   const hqV = shown(i.c.cells.hq);
+  // The website as its bare domain ("acme.com"), and the LinkedIn page as a link that opens it.
+  const siteV = (() => {
+    const w = shown(i.c.cells.website);
+    const k = w ? siteKey(w) : null;
+    return k && !k.includes("/") ? k : null;
+  })();
+  const liV = (() => {
+    const k = linkedinKey(shown(i.c.cells.linkedin));
+    return k ? `https://www.${k}` : null;
+  })();
   const headFacts: { text: string; field: string | null }[] = [
     ...line.split(" · ").filter(Boolean).map((t) => ({ text: t, field: t === ind ? "industry" : hqV && t === hqV.split(",")[0].trim() ? "hq" : null })),
     ...(size && !line.includes(size) ? [{ text: `${withCommas(size)} people`, field: "employees" }] : []),
@@ -363,7 +374,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                     <span key={f.field ?? k}>
                       {k > 0 && " · "}
                       {f.field ? (
-                        <FactTap companyId={i.c.id} field={f.field} cell={i.c.cells[f.field]}>
+                        <FactTap companyId={i.c.id} field={f.field} cell={i.c.cells[f.field]} pencil="hover">
                           {f.text}
                         </FactTap>
                       ) : (
@@ -371,6 +382,27 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                       )}
                     </span>
                   ))}
+              {/* Its website, to open in a new tab, and its LinkedIn page (owner, Dec 16, 2026: "Where is their website URL on
+                  page?"). The website takes a fix like any fact: the pencil beside it. */}
+              {!i.c.hidden && siteV && (
+                <span data-head-site>
+                  {" · "}
+                  <a className="cv-site" href={`https://${siteV}`} target="_blank" rel="noopener noreferrer">
+                    {siteV}
+                  </a>
+                  <FactTap companyId={i.c.id} field="website" cell={i.c.cells.website} pencil="hover" only>
+                    {`Website: ${siteV}`}
+                  </FactTap>
+                </span>
+              )}
+              {!i.c.hidden && liV && (
+                <span data-head-linkedin>
+                  {" · "}
+                  <a className="cv-li" href={liV} target="_blank" rel="noopener noreferrer">
+                    LinkedIn
+                  </a>
+                </span>
+              )}
               {i.c.unconfirmed ? (
                 <span className="cv-checked" data-checked data-unconfirmed>
                   {" · "}

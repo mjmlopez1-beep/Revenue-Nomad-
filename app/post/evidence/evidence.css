@@ -1031,3 +1031,5 @@
 .ev-handoff { margin: 0 0 18px; }
 .ev-handoff-note, .ev-usedin { margin: 0 0 10px; font-size: var(--m-fs-14); color: var(--m-muted, #5c625c); }
 .ev-usedin a { color: inherit; font-weight: 600; text-underline-offset: 3px; }
+.ev-co-name a.co-link:hover, .ev-co-name a.co-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.ev-co-logo { flex: none; display: inline-flex; }

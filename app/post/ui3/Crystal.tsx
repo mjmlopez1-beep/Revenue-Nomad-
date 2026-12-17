@@ -1,6 +1,7 @@
 "use client";
 
 import { PageShell } from "./frames";
+import { CoLink } from "../CoLink";
 
 /**
  * Crystal Ball in the new design (find-design/v5 flagship): the editorial top with the count, the
@@ -466,7 +467,9 @@ function TopRow({ r, today, onOpen }: { r: CRow; today: string; onOpen: () => vo
   const { inPipe, lockedAdd, opening, openAndAdd, addPipe, acts } = usePipeAdd(i);
   return (
     <li className="cb-top-r" data-top-row={row.id} data-new={r.fresh || undefined}>
-      <CoLogo i={i} s={44} name={row.name} />
+      <CoLink id={i.c.id} label={row.name ? `Open ${row.name}` : "Open this company"}>
+        <CoLogo i={i} s={44} name={row.name} />
+      </CoLink>
       <div className="cb-top-b">
         <span className="cb-top-h">
           <button type="button" className="cb-top-name" onClick={onOpen}>

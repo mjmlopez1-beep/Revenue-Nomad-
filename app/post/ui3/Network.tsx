@@ -1,6 +1,7 @@
 "use client";
 
 import { PageShell } from "./frames";
+import { CoLink } from "../CoLink";
 
 /**
  * Warm Paths' first view (owner, 2026-12-11: "why are there two pages doing the same thing?"). My Network and Warm Paths
@@ -636,9 +637,13 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
                             </PersonBtn>
                           </div>
                           <p className="m-small nw-nwhy">
-                            {x.i && <CoLogo i={x.i} s={18} />}
+                            {x.i && (
+                              <CoLink id={x.i.c.id} label={`Open ${coName(x.i)}`}>
+                                <CoLogo i={x.i} s={18} />
+                              </CoLink>
+                            )}
                             <span>
-                              {x.i ? coName(x.i) : "Their company"} {x.demand ? (x.demand.k === "hire" ? `is hiring: ${x.demand.line}` : `shows emerging demand: ${x.demand.line}`) : "is one of your target companies"}.
+                              {x.i ? <CoLink id={x.i.c.id}>{coName(x.i)}</CoLink> : "Their company"} {x.demand ? (x.demand.k === "hire" ? `is hiring: ${x.demand.line}` : `shows emerging demand: ${x.demand.line}`) : "is one of your target companies"}.
                               {x.p.last && x.p.lastKind ? ` ${x.p.lastKind === "Meeting" ? "Last met" : x.p.lastKind === "Email" ? "Last emailed" : "Last message"} ${(agoWords(x.p.last) ?? "").toLowerCase()}.` : ""}
                             </span>
                           </p>

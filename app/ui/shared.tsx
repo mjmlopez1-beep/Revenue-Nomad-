@@ -529,8 +529,8 @@ export function Num({ children }: { children: ReactNode }) {
   return <span className="num">{children}</span>;
 }
 
-import { initials } from "@/lib/initials";
-export { initials };
+import { companyInitials, initials } from "@/lib/initials";
+export { companyInitials, initials };
 /**
  * The tiles a monogram (a company with no logo, a person with no picture) can take: brand tints
  * only, each with pine or ink letters. Never a hue of its own (no violet, no pink, nothing near
@@ -547,6 +547,8 @@ export type MonoTint = (typeof MONO_TINTS)[number];
 const monoIndex = (s: string) => [...s].reduce((a, c) => a + c.charCodeAt(0), 0) % MONO_TINTS.length;
 /** A name's monogram tile: its background and letter colour, as a style object. */
 export const monoTint = (s: string): MonoTint => MONO_TINTS[monoIndex(s)];
+/** A company's lettered tile: a brand tint, never the plain grey one (owner, Dec 16, 2026: "not a bare grey B"). */
+export const coTint = (s: string): MonoTint => MONO_TINTS[monoIndex(s) % (MONO_TINTS.length - 1)];
 
 /** "2024-03" -> "Mar 2024", "2024" -> "2024", "Ongoing" stays. */
 /** "2025-03" as "Mar 2025". Kept once worked out: a table of a few thousand seats asks for the same months over and over. */
@@ -833,8 +835,8 @@ export function CompanyLogo({
   }
   if (idx >= sources.length)
     return (
-      <span className={cls} aria-hidden style={{ ...monoTint(name), borderColor: "transparent" }}>
-        {letters === 1 ? initials(name).slice(0, 1) : initials(name)}
+      <span className={cls} aria-hidden data-co-initials style={{ ...coTint(name), borderColor: "transparent" }}>
+        {letters === 1 ? companyInitials(name).slice(0, 1) : companyInitials(name)}
       </span>
     );
   return (
