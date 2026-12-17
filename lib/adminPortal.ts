@@ -151,7 +151,8 @@ export interface PortalReport {
     pairs: number;
     intros: { asked: number; made: number };
   };
-  data: { companies: number; revenueOnFile: number; revenueExact: number; fields: { key: string; label: string; n: number }[] };
+  /** Companies, revenue on file and how much of it is one figure, each fact's coverage, and wrong or outdated reports in the last 30 days. */
+  data: { companies: number; revenueOnFile: number; revenueExact: number; fields: { key: string; label: string; n: number }[]; reports30: number };
   attention: AttentionRow[];
   /** Counted members' public ids with what the Members list filters by. */
   flags: Record<string, { opened: boolean }>;
@@ -466,6 +467,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     revenueOnFile: cos.filter((c) => !!c.revenue).length,
     revenueExact: cos.filter((c) => !!c.revenue && exactRevenue(c.revenue)).length,
     fields: FIELDS.map(([key, label]) => ({ key, label, n: cos.filter((c) => c.fields[key]).length })),
+    reports30: (s.reportLog ?? []).filter((r) => counted.has(r.memberId) && nowMs - at(r.at) < 30 * DAY && at(r.at) <= nowMs).length,
   };
 
   /* ---------- who needs a look ---------- */

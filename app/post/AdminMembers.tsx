@@ -13,7 +13,7 @@ import { Avatar } from "../ui/Avatar";
 const API = "/api/admin/members";
 export const MEMBERS_PAGE = 25;
 
-type Filter = MemberStatus | "all";
+type Filter = MemberStatus | "all" | "pro" | "trial" | "free" | "never";
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "new", label: "New" },
@@ -23,6 +23,14 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "churned", label: "Churned" },
   { key: "closed", label: "Closed" },
 ];
+/** The admin portal's chips (app/post/admin2): by plan, and members who never opened a company (the portal's flags). */
+const MORE: { key: Filter; label: string; ok: (r: MemberRow, flags?: Flags) => boolean }[] = [
+  { key: "pro", label: "Pro", ok: (r) => r.plan === "Pro" || r.plan === "Ultra" },
+  { key: "trial", label: "Trial", ok: (r) => r.plan === "Trial" },
+  { key: "free", label: "Free", ok: (r) => r.plan === "Free" || r.plan === "Paused" },
+  { key: "never", label: "Never opened a company", ok: (r, f) => r.status !== "closed" && !!f && f[r.id]?.opened === false },
+];
+type Flags = Record<string, { opened: boolean }>;
 const STATUS_WORD: Record<MemberStatus, string> = { new: "New", active: "Active", quiet: "Quiet", inactive: "Inactive", churned: "Churned", closed: "Closed" };
 
 const n0 = (n: number) => n.toLocaleString("en-US");
@@ -35,7 +43,8 @@ function Status({ s }: { s: MemberStatus }) {
   return <span className={`chip tp-mb-st tp-mb-st-${s}`}>{STATUS_WORD[s]}</span>;
 }
 
-export function MembersListCard() {
+/** `onOpen`: a member's name opens their page in the admin portal. `flags`: the portal's per-member flags (Never opened a company). */
+export function MembersListCard({ onOpen, flags }: { onOpen?: (memberId: string) => void; flags?: Flags } = {}) {
   const [data, setData] = useState<MembersList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -59,8 +68,18 @@ export function MembersListCard() {
   const want = norm(q);
   const rows = useMemo(() => {
     if (!data) return [];
-    return data.rows.filter((r) => (filter === "all" || r.status === filter) && (!want || (r.name !== null && (norm(r.name).includes(want) || norm(r.email ?? "").includes(want)))));
-  }, [data, filter, want]);
+    const more = MORE.find((m) => m.key === filter);
+    return data.rows.filter((r) => (filter === "all" || (more ? more.ok(r, flags) : r.status === filter)) && (!want || (r.name !== null && (norm(r.name).includes(want) || norm(r.email ?? "").includes(want)))));
+  }, [data, filter, want, flags]);
+  const moreCount = (k: Filter) => (data ? data.rows.filter((r) => MORE.find((m) => m.key === k)!.ok(r, flags)).length : 0);
+  const nameOf = (r: MemberRow) =>
+    onOpen ? (
+      <button type="button" className="tp-mb-name tp-mb-open" onClick={() => onOpen(r.id)} data-members-open>
+        {r.name}
+      </button>
+    ) : (
+      <span className="tp-mb-name">{r.name}</span>
+    );
   const page = rows.slice(0, shown);
   const pick = (f: Filter) => {
     setFilter(f);
@@ -89,9 +108,23 @@ export function MembersListCard() {
                 onClick={() => pick(f.key)}
                 data-members-chip={f.key}
               >
-                {f.label} <span className="num tp-mb-chip-n">{n0(data.counts[f.key])}</span>
+                {f.label} <span className="num tp-mb-chip-n">{n0(data.counts[f.key as MemberStatus | "all"])}</span>
               </button>
             ))}
+            {onOpen
+              ? MORE.filter((m) => m.key !== "never" || !!flags).map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    className={`chip tp-chipbtn tp-mb-chip${filter === f.key ? " chip-on" : ""}`}
+                    aria-pressed={filter === f.key}
+                    onClick={() => pick(f.key)}
+                    data-members-chip={f.key}
+                  >
+                    {f.label} <span className="num tp-mb-chip-n">{n0(moreCount(f.key))}</span>
+                  </button>
+                ))
+              : null}
           </div>
           <label className="tp-tm-field tp-mb-find">
             <span className="tp-small">Name or email</span>
@@ -128,7 +161,7 @@ export function MembersListCard() {
                       <div className="tp-mb-card-top">
                         <Avatar name={r.name!} id={r.id} s={36} label="" />
                         <div className="tp-mb-who">
-                          <span className="tp-mb-name">{r.name}</span>
+                          {nameOf(r)}
                           <span className="tp-mb-line">{r.email}</span>
                         </div>
                         <Status s={r.status} />
@@ -177,7 +210,7 @@ export function MembersListCard() {
                             <div className="tp-mb-member">
                               <Avatar name={r.name!} id={r.id} s={32} label="" />
                               <div className="tp-mb-who">
-                                <span className="tp-mb-name">{r.name}</span>
+                                {nameOf(r)}
                                 <span className="tp-mb-line">{r.email}</span>
                               </div>
                             </div>
