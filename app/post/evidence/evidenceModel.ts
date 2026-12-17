@@ -36,6 +36,7 @@ export const UPGRADE = {
     { h: "Private by default", p: "Only you see your case studies. In a proposal the client's name stays out, and it reads like \"A health care company, $20M to $50M\", until you choose to name the client." },
     { h: "Matched to any company", p: "Merlin says which case study is closest to a company and why, in words. Matching never costs a credit." },
     { h: "Build this for me", p: "Merlin looks through your email and the work you have on file, saves the case studies it finds, and leaves blanks for you to fill." },
+    { h: "Share with prospects", p: "Send each prospect their own link to a one-page case study, and see when they read it." },
   ],
   get cta() { return `See the ${closeTierName()} plan`; },
 } as const;

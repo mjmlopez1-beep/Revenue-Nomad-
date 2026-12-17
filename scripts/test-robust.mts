@@ -733,6 +733,9 @@ console.log("\nThe API's routes");
     "api/ask",
     // api/billing/ai-pack: the proposal pack's checkout, the member's cookie (Close and the trial).
     "api/billing", "api/billing/ai-pack", "api/billing/webhook",
+    // Case share (lib/caseShare): api/c, the public case page's reading beacon, a valid live share token is the only key, a random reader cookie, never the IP;
+    // api/case-share, the member's cookie for their own links only.
+    "api/c", "api/case-share",
     // Check a copy (/check, lib/seal.ts): public on purpose; the PDF is hashed in memory and kept nowhere, and the answer names only who signed and when.
     "api/check",
     // The "Claim your seat" pilot (lib/claimPilot.ts): stop is "Don't email me again" (the pilot's one-way key is the only key; a GET asks first);
