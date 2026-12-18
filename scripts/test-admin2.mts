@@ -209,6 +209,8 @@ async function main() {
   const il = r.network.inviteLog;
   check("invite list: all 5 invitations, newest first", il.length === 5 && il.every((x, i) => !i || il[i - 1].at >= x.at), il.map((x) => x.at));
   check("invite list: names who sent each and to whom", il.every((x) => !!x.by && !!x.to && !!x.how && !!x.status), il);
+  check("invite list: never shows an address hash (a sent invite whose address is gone reads as a person)", il.every((x) => !/\b[0-9a-f]{20,}\b/i.test(x.to)), il.map((x) => x.to));
+  check("invite list: a row stacks who, how and the tags, so a phone never overlaps them", ((src) => src.includes("ap-inv-who") && src.includes("ap-inv-tags"))(readFileSync(path.join(process.cwd(), "app/post/admin2/Portal.tsx"), "utf8")));
   check("invite list: the owner's 2 are marked Test, the members' 3 are not", il.filter((x) => x.byTest).length === 2, il.map((x) => x.byTest));
   check("invite list: the one accepted names who they joined as", il.filter((x) => x.joined).length >= 1 && il.filter((x) => x.joined).every((x) => x.status === "Joined" && !!x.joinedId), il.filter((x) => x.joined));
   check("invite list: the portal draws it (data-invite-row, Show all past 8)", ((src) => src.includes("data-invite-row") && src.includes("slice(0, 8)"))(readFileSync(path.join(process.cwd(), "app/post/admin2/Portal.tsx"), "utf8")));

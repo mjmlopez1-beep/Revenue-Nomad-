@@ -234,7 +234,8 @@ export function inviteLogOf(seed: Pick<Seed, "members">, state: State, tests: { 
   const push = (by: string, at: string, to: string, how: string, status: string, joined: string | null | undefined) =>
     rows.push({ at, byId: T.pubId(by), by: nm(by), byTest: tests.has(by), to: to || "Someone", how, status: joined ? "Joined" : status, joinedId: joined ? T.pubId(joined) : null, joined: joined ? nm(joined) : null });
   for (const x of state.grow?.invites ?? []) {
-    const to = x.name && x.email ? `${x.name} (${x.email})` : x.name || x.email || x.to;
+    // `to` is the address's hash (the address itself is removed once the invite is done): never shown.
+    const to = x.name && x.email ? `${x.name} (${x.email})` : x.name || x.email || (x.joined ? nm(x.joined) : "Someone by email");
     const status = x.failed ? "Could not send" : x.closed ? "Closed" : x.self ? "They shared the link" : x.sent ? (x.opened ? "Opened" : "Sent") : x.queued ? "Waiting to send" : "Not sent yet";
     push(x.by, x.at, to, x.src === "contacts" ? "Email, from their contacts" : "Email", status, x.joined);
   }

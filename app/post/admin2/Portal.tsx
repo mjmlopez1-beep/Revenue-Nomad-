@@ -524,13 +524,15 @@ function Network({ r }: { r: PortalReport }) {
       </Card>
       <Card tag="Invites" title={log.length ? `${plural(log.length, "invitation", "invitations")}, newest first` : "No invitations yet"} data="invite-log">
         {invShown.map((x, i) => (
-          <div key={`${x.byId}-${x.at}-${i}`} className="ap-person" data-invite-row="">
+          <div key={`${x.byId}-${x.at}-${i}`} className="ap-person ap-inv" data-invite-row="">
             <span className="ap-av">{initials(x.by)}</span>
-            <span className="ap-person-n">{`${x.by} invited ${x.to}`}</span>
-            <span className="ap-person-r">
-              {x.byTest ? <span className="ap-tag">Test</span> : null}
-              <span className={`ap-tag${x.joined ? " lime" : ""}`}>{x.joined ? `Joined as ${x.joined}` : x.status}</span>
+            <span className="ap-inv-who">
+              <span className="ap-person-n">{`${x.by} invited ${x.to}`}</span>
               <span className="ap-sub">{`${x.how}, ${ago(x.at, Date.parse(r.at))}`}</span>
+              <span className="ap-inv-tags">
+                {x.byTest ? <span className="ap-tag">Test</span> : null}
+                <span className={`ap-tag${x.joined ? " lime" : ""}`}>{x.joined ? `Joined as ${x.joined}` : x.status}</span>
+              </span>
             </span>
           </div>
         ))}

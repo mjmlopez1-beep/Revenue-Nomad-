@@ -646,3 +646,29 @@
   text-decoration: underline;
   min-height: 24px;
 }
+/* The invite list: who invited whom, then how and when, then the tags, stacked so a phone never overlaps them. */
+.ap-inv {
+  align-items: flex-start;
+  padding: 10px 0;
+}
+.ap-inv-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ap-inv .ap-person-n {
+  overflow-wrap: anywhere;
+}
+.ap-inv-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ap-inv-tags .ap-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
