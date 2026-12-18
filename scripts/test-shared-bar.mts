@@ -178,7 +178,8 @@ console.log("\n12. Set-up");
   const css = read("app/onboard/auto.css");
   check('"Open Claude" stays on one line, its arrow at the words\' size', /\.as-ai-open \{[^}]*white-space: nowrap/.test(css) && /\.as-ai-open svg \{ *\n? *width: 16px/.test(css));
   const a = read("app/onboard/AutoSetup.tsx");
-  check('"Fastest" shows above the title (order: -1), never inside it, and the button\'s name starts with the title', /<strong>Add your best fractional clients<\/strong>\s*<span className="m-chip soft sm as-way-chip">Fastest<\/span>/.test(a) && /\.as-way-t > \.as-way-chip \{[^}]*order: -1;[^}]*align-self: flex-start/.test(css));
+  // Owner, 2026-12-18: four tiles of one size. "Fastest" is a tag on the tile's top edge, out of the flow, so it never changes the tile's height.
+  check('"Fastest" is a tag on the tile\'s top edge (out of the flow), never inside the title, and the button\'s name starts with the title', /<strong>Add your best fractional clients<\/strong>\s*<span className="m-chip soft sm as-way-chip">Fastest<\/span>/.test(a) && /\.as-way-t > \.as-way-chip \{[^}]*position: absolute;[^}]*top: -/.test(css) && /\.as-way \{[^}]*position: relative;/.test(css));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

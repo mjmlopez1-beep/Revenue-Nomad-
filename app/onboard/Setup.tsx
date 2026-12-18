@@ -499,7 +499,7 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
     <div className="su">
       <header className="su-top">
         <span className="su-brand">
-          <BrandMark height={30} />
+          <BrandMark height={28} />
         </span>
         <span className="su-left">
           Getting set up · <strong>{timeLeftWords(key)}</strong>
@@ -766,8 +766,8 @@ function Ideal(p: {
   const fns = FUNCTIONS;
   return (
     <>
-      <Head eyebrow={`Step 1 of ${SETUP_STEPS}`} title="Who is your ideal client?">
-        The function you sell, the industries, the company size. Merlin tunes Find, Crystal Ball and every list to them. You can change it later in Settings.
+      <Head eyebrow={`Step 1 of ${SETUP_STEPS}`} title="Who is your ideal client?" how="Merlin tunes Find, Crystal Ball and every list to your ideal client. You can change it later in Settings.">
+        Pick the function you sell, the industries and the company size.
       </Head>
       <div className="su-count" aria-live="polite">
         {/* Nothing picked, the count would be every company on Merlin: none shows until the member picks (owner decision 2026-12-13). */}

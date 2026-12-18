@@ -5,6 +5,7 @@ import { Avatar } from "../ui/Avatar";
 import type { Pic } from "@/lib/avatar";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import "./account.css";
+import { HowThis } from "../post/HowThis";
 
 export function Switch({ on, onChange, label, hint, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: ReactNode; disabled?: boolean }) {
   return (
@@ -19,7 +20,8 @@ export function Switch({ on, onChange, label, hint, disabled }: { on: boolean; o
     </button>
   );
 }
-export function Head({ eyebrow, title, children }: { eyebrow: string; title: string; children?: ReactNode }) {
+/** A screen's head: the eyebrow, one headline, at most one short line, and anything longer behind "How this works". */
+export function Head({ eyebrow, title, children, how }: { eyebrow: string; title: string; children?: ReactNode; how?: ReactNode }) {
   return (
     <div className="su-head">
       <span className="su-eyebrow">{eyebrow}</span>
@@ -27,6 +29,7 @@ export function Head({ eyebrow, title, children }: { eyebrow: string; title: str
         {title}
       </h1>
       {children ? <p className="su-lead">{children}</p> : null}
+      {how ? <HowThis>{how}</HowThis> : null}
     </div>
   );
 }
