@@ -1091,7 +1091,11 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 18px 16px;
+  /* The conversation reads as one column (at most 760px, centered) on a wide screen: your messages sit near theirs, never at the far edge. */
+  padding: 14px max(18px, calc((100% - 760px) / 2)) 16px;
+}
+.ms2-msg.pending {
+  opacity: 0.7;
 }
 .ms2-context {
   margin: 0;
@@ -1388,7 +1392,7 @@ button.ms2-co-name:hover {
 .ms2-composer {
   background: var(--surface);
   border-top: 1px solid var(--line);
-  padding: 12px 18px 14px;
+  padding: 12px max(18px, calc((100% - 760px) / 2)) 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;

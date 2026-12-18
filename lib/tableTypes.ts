@@ -945,6 +945,8 @@ export interface MessageRec {
   reported?: boolean;
   /** An admin removed it after a report. `text` is then empty. */
   removed?: boolean;
+  /** Client only: tapped Send, not yet confirmed by the server (shown at once, marked Sending). */
+  pending?: boolean;
 }
 
 /**

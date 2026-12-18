@@ -229,6 +229,11 @@ check("M1: a conversation the filter leaves out is not drawn: no thread and no r
 check("M1: Show all puts focus back on the picked conversation", /const showAll = \(\) => \{[\s\S]{0,300}\.ms2-row\[aria-current='true'\]/.test(page));
 check("L1: the filtered empty list names the filter, says the conversations are still there, and the count is read out (aria-live)", /data-empty="filtered"[\s\S]{0,200}noneHead\(filterLabel, filter, q\)/.test(page) && /aria-live="polite" aria-atomic="true">\s*\{first \? "" : matchCountLine\(/.test(page));
 check("no export or download anywhere on the page", !/download|export CSV|\.csv/i.test(page));
+// Instant send (owner, Dec 18, 2026): a reply or a pod message shows the moment Send is tapped, the box clears before
+// anything is awaited (a second tap finds it empty: never a double send), and a failure puts the words back.
+check("instant: the reply shows at once, marked Sending, before the server answers", /setPending\(\(p\) => \(\{ \.\.\.p, \[c\.id\]: \[\.\.\.\(p\[c\.id\] \?\? \[\]\), tmp\] \}\)\);\s*const drop[\s\S]{0,120}const r = await send\(\{ type: "message\.send"/.test(page) && /msg\.pending \? "Sending" : when\(msg\.at\)/.test(page));
+check("instant: the box clears before the send is awaited, and a failure restores it", /if \(instant\) \{[\s\S]{0,260}setDraft\(app\.me\.id, k, null\);\s*const r = await onSend\(words\);\s*if \(r !== null\) \{\s*if \(was\) setDraft\(app\.me\.id, k, was\);/.test(page) && /onSend=\{\(t\) => sendReply\(open, t\)\}\s*instant/.test(page));
+check("a wide screen: the conversation and the reply box sit in one centered column (760px)", (src("app/post/messages.css").match(/calc\(\(100% - 760px\) \/ 2\)/g) ?? []).length >= 2);
 
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${passes} passed, ${failures} failed`);

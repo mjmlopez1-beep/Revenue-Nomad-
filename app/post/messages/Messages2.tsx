@@ -32,7 +32,7 @@ import { countText } from "../loadState";
 import { WorkflowDrafts } from "../alerts/Workflows";
 import { Outbox } from "../send/Send";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ConversationRec, FractionalRec, FractionalsView } from "@/lib/tableTypes";
+import type { ConversationRec, FractionalRec, FractionalsView, MessageRec } from "@/lib/tableTypes";
 import { PASS_CREDIT, type LeadRec, type PeerRec } from "@/lib/peersCore";
 import { STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
 import { bestBuyer } from "@/lib/moves";
@@ -312,6 +312,8 @@ export function Messages2() {
   const toLocked = composeReason !== "peer" && composeReason !== "lead" && !!to?.seat && !!toSeat && !toSeat.named;
   const needNow: FactRef | null = needs ?? (toLocked && to?.seat ? { entity: "company", id: to.seat.companyId, field: "identity" } : null);
   useEffect(() => setNeeds(null), [toI, reason]);
+  const [pending, setPending] = useState<Record<string, MessageRec[]>>({});
+  const pendingSeq = useRef(0);
   const sendNew = async (text: string): Promise<string | null> => {
     if (!to) return "Pick who to write to under Suggested.";
     if (needNow) {
@@ -347,9 +349,14 @@ export function Messages2() {
     return null;
   };
   const sendReply = async (c: ConversationRec, text: string): Promise<string | null> => {
+    // Instant: the message shows the moment Send is tapped, marked Sending until Merlin has it (owner, Dec 18, 2026).
+    const tmp: MessageRec = { id: `pending-${++pendingSeq.current}`, mine: true, at: new Date().toISOString(), text, pending: true };
+    setPending((p) => ({ ...p, [c.id]: [...(p[c.id] ?? []), tmp] }));
+    const drop = () => setPending((p) => ({ ...p, [c.id]: (p[c.id] ?? []).filter((x) => x.id !== tmp.id) }));
     const r = await send({ type: "message.send", conversationId: c.id, text });
-    if (r.error) return r.error;
     if (r.conversation) put(r.conversation);
+    drop();
+    if (r.error) return r.error;
     if (typeof r.unread === "number") tellUnread(r.unread);
     setJustSent(null);
     return null;
@@ -484,7 +491,7 @@ export function Messages2() {
     ) : m === "thread" && open ? (
       <ThreadPane
         key={open.id}
-        c={open}
+        c={pending[open.id]?.length ? { ...open, messages: [...open.messages, ...pending[open.id]!] } : open}
         kind={kind!}
         lead={lead}
         justSent={justSent === open.id}
@@ -516,6 +523,7 @@ export function Messages2() {
               )
             }
             onSend={(t) => sendReply(open, t)}
+            instant
           />
         }
       />
@@ -852,11 +860,11 @@ function ThreadPane({ c, kind, lead, justSent, put, composer, onBack }: { c: Con
                 <span />
               </div>
             )}
-            <div className={`ms2-msg${msg.mine ? " mine" : ""}`}>
+            <div className={`ms2-msg${msg.mine ? " mine" : ""}${msg.pending ? " pending" : ""}`} data-pending={msg.pending ? "" : undefined}>
               {c.pod && !msg.mine && msg.who && <div className="ms2-msg-who">{msg.who}</div>}
               <div className={`ms2-bubble${msg.removed ? " removed" : ""}`}>{msg.removed ? "Removed by an admin." : msg.text}</div>
               <div className="ms2-msg-foot">
-                <span className="num">{when(msg.at)}</span>
+                <span className="num">{msg.pending ? "Sending" : when(msg.at)}</span>
                 {msg.removed ? (
                   <span>An admin removed this message.</span>
                 ) : msg.reported ? (
@@ -1166,7 +1174,7 @@ function ComposePane({
 /* ---------- the composer ---------- */
 
 function Composer({
-  k, label, to, canSend, rows, ai, setAi, conversationId, template, onSend, sendText,
+  k, label, to, canSend, rows, ai, setAi, conversationId, template, onSend, sendText, instant,
 }: {
   /** The draft's key: a conversation id, or "new". */
   k: string;
@@ -1182,6 +1190,8 @@ function Composer({
   /** null when sent, else the words to show ("" for a quiet stop, such as No to the spend question). */
   onSend: (text: string) => Promise<string | null>;
   sendText?: string;
+  /** A reply: the box clears the moment Send is tapped and the message shows at once; a failure puts the words back. */
+  instant?: boolean;
 }) {
   const app = useApp();
   const id = useId();
@@ -1216,6 +1226,19 @@ function Composer({
   };
   const submit = async () => {
     if (!ok) return;
+    if (instant) {
+      // Cleared before anything is awaited, so a second tap finds an empty box (never a double send).
+      const words = text.trim();
+      const was = d;
+      setErr(null);
+      setDraft(app.me.id, k, null);
+      const r = await onSend(words);
+      if (r !== null) {
+        if (was) setDraft(app.me.id, k, was);
+        if (r) setErr(r);
+      }
+      return;
+    }
     setBusy("send");
     setErr(null);
     const r = await onSend(text.trim());
