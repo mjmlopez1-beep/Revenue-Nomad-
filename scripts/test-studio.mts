@@ -297,7 +297,7 @@ console.log("Pages");
 
   // Numbers are Stats, empty lists EmptyStates.
   check("Your pipeline's numbers are Stats and its empty states EmptyStates", (src("app/post/Pipeline.tsx").match(/<Stat /g) ?? []).length === 4 && (src("app/post/Pipeline.tsx").match(/<EmptyState /g) ?? []).length === 2 && !src("app/post/Pipeline.tsx").includes("pl-stats num"));
-  check("Your credits' and Pilot metrics' numbers are Stats, never a filled tile", /<Stat n=\{me\.added\}/.test(src("app/post/Credits.tsx")) && /<Stat n=\{<Num>\{value\}<\/Num>\} label=\{label\} \/>/.test(src("app/post/Admin.tsx")) && !/className="tp-stat[" ]/.test(src("app/post/Credits.tsx") + src("app/post/Admin.tsx")));
+  check("Your credits' and Pilot metrics' numbers are Stats, never a filled tile", /<Stat n=\{me\.added\}/.test(src("app/post/Credits.tsx")) && /<span className="ap-big">\{value\}<\/span>/.test(src("app/post/admin2/Portal.tsx")) && !/className="tp-stat[" ]/.test(src("app/post/Credits.tsx") + src("app/post/Admin.tsx") + src("app/post/admin2/Portal.tsx")));
   check("Proposals, Messages and Peers use EmptyState, Peers' spots calm beside the head's prop", /<EmptyState spot="noMessages" title="Nothing sent yet">/.test(src("app/post/Proposals.tsx")) && /<EmptyState spot="noMessages" title="No messages yet"/.test(src("app/post/Messages.tsx")) && (src("app/post/Peers.tsx").match(/<EmptyState [^>]*ember=\{false\}/g) ?? []).length === 2);
 
   // Volt is for earning only: no btn-primary in the member's app, and btn-volt only on the buttons that earn a credit.

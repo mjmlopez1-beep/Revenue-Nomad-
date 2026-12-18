@@ -236,7 +236,7 @@ async function main() {
     await G.growTick(now() + 2000, "https://post.example.com");
     const h = C.growHealth((await load()).grow);
     check("Health: sent, opened, accepted and the rate", h.emailed === 2 && h.opened === 2 && h.accepted === 1 && h.rate === 50, h);
-    check("Admin Health shows them", /favorInvites/.test(read("lib/health.ts")) && /favorInvites/.test(read("app/post/AdminHealth.tsx")));
+    check("Admin Health shows them", /favorInvites/.test(read("lib/health.ts")) && /favorInvites/.test(read("app/post/admin2/Portal.tsx")));
     check("the referral bonus stays 10 each on the first fact (the link carries Ivy's code)", /REFERRAL_BONUS = 10\b/.test(read("lib/tableFields.ts")) && (await load()).grow!.invites.every((x) => x.path.includes("ref=")));
 
     // [fix4] The invite's words: "one of them" only right after the clients it means; the closed link's words with and without a name; the join form's email.
@@ -648,7 +648,7 @@ async function main() {
     const h1 = SW.sentHealth(s7.sentLinks);
     check("visits through the line are counted by where it was, and an unknown place is not", !bad && h1.visits - h0.visits === 3 && h1.by.find((x) => x.src === "proposal")!.visits === 2 && h1.by.find((x) => x.src === "sign")!.visits === 1, h1);
     check("a sign-up through the line is counted, a plain one is not", h1.joins - h0.joins === 1 && s7.members.find((m) => m.email === `sam.sentlink@${MAIL}`)?.sentFrom === "proposal" && !s7.members.find((m) => m.email === `rae.plainjoin@${MAIL}`)?.sentFrom, h1);
-    check("Admin Health shows the visits and sign-ups", /sentLinks: sentHealth\(s\.sentLinks\)/.test(read("lib/health.ts")) && /Visits from Sent with Merlin/.test(read("app/post/AdminHealth.tsx")) && /Sign-ups from Sent with Merlin/.test(read("app/post/AdminHealth.tsx")));
+    check("Admin Health shows the visits and sign-ups", /sentLinks: sentHealth\(s\.sentLinks\)/.test(read("lib/health.ts")) && /Visits from Sent with Merlin/.test(read("app/post/admin2/Portal.tsx")) && /Sign-ups from Sent with Merlin/.test(read("app/post/admin2/Portal.tsx")));
     check("nothing about who is kept or sent: the counts hold no ids, and the link no member", !JSON.stringify(s7.sentLinks).includes("mem_") && !/memberId|token|email/.test(read("lib/sentWith.ts").split("\n").filter((l) => !l.trim().startsWith("*") && !l.trim().startsWith("/")).join("\n")));
     const root = read("app/Root.tsx");
     check("the visit: no invite code is kept from it, it is counted once in the browser, and a join from it says where it came from", /sentFromUrl\(url\.search\)/.test(root) && /keepSent\(sentSrc\)/.test(root) && /\} else if \(ref\) \{/.test(root) && /sent: sentFrom/.test(read("app/landing/JoinForm.tsx")) && /body\.join\.sent\)/.test(read("app/api/table/route.ts")));

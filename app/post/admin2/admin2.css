@@ -27,10 +27,19 @@
   color: inherit;
   cursor: pointer;
 }
+/* A selected chip keeps its light words (the line above would make them dark on dark). */
+.ap button.chip-on {
+  color: #fff;
+}
 .ap-top {
   background: var(--ap-forest);
   color: var(--ap-on-forest);
   padding: 14px 16px 0;
+}
+/* One content width for the whole portal: the header's title and tabs line up with the cards below. */
+.ap-top-in {
+  max-width: 1120px;
+  margin: 0 auto;
 }
 .ap-title.page-head {
   display: flex;
@@ -88,8 +97,54 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-width: 760px;
+  max-width: 1152px;
   margin: 0 auto;
+}
+/* Every tab is one grid: 1 card a row on a phone, 2 on a tablet, 3 on a desktop. Wide cards take the whole row. */
+.ap-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (min-width: 720px) {
+  .ap-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1040px) {
+  .ap-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.ap-grid > .wide,
+.ap-grid > .ap-part,
+.ap-grid > .tp-pm-span6 {
+  grid-column: 1 / -1;
+}
+/* The older cards' half widths become one cell of the portal's grid. */
+.ap-grid > .tp-pm-span2,
+.ap-grid > .tp-pm-span3 {
+  grid-column: auto;
+}
+.ap-grid > .ap-card,
+.ap-grid > .tp-pm-card {
+  align-self: stretch;
+  min-width: 0;
+}
+.ap-part {
+  margin: 14px 0 -4px;
+  font-size: var(--m-fs-16);
+  font-weight: 800;
+  color: var(--ap-forest-2);
+}
+.ap-part:first-child {
+  margin-top: 0;
+}
+.ap-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
 }
 .ap-chip {
   display: flex;
@@ -135,16 +190,26 @@
   background: #fff;
   border: 1px solid var(--ap-line);
   border-radius: 16px;
-  padding: 16px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   text-align: left;
+  min-width: 0;
+}
+.ap-card > .how-this {
+  margin-top: auto;
 }
 .ap-card.dark {
   background: var(--ap-forest);
   border-color: var(--ap-forest);
   color: var(--ap-on-forest);
+}
+.ap-card.dark .ap-h2 {
+  color: var(--ap-on-forest);
+}
+.ap-tile > .how-this {
+  margin-top: auto;
 }
 .ap-card.dark .ap-sub {
   color: var(--ap-nav-ink);
@@ -623,16 +688,6 @@
   border-top: 1px solid var(--ap-line);
   padding-top: 10px;
 }
-.ap-legacy {
-  padding: 0 16px 24px;
-  max-width: 1200px;
-  margin: 0 auto;
-}
-.ap-legacy-h {
-  margin: 8px 0 0;
-  font-size: var(--m-fs-16);
-  font-weight: 800;
-}
 @media (min-width: 900px) {
   .ap-pad {
     padding: 24px 16px;
@@ -671,4 +726,302 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The north star's numbers: one row of three, then four, side by side on a wide screen. */
+.ap-ns {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 900px) {
+  .ap-ns {
+    grid-template-columns: 3fr 4fr;
+    gap: 12px;
+  }
+}
+/* What's working and what isn't: the statements under the headline. */
+.ap-said {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ap-said li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ap-said li + li {
+  border-top: 1px solid var(--ap-bone);
+  padding-top: 8px;
+}
+/* Not measured yet: one closed list per tab. */
+.ap-nm {
+  gap: 0;
+  background: var(--ap-bone);
+  border-color: var(--ap-bone);
+}
+.ap-nm summary,
+.ap-more summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.ap-nm {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.ap-nm summary,
+.ap-more summary {
+  list-style: none;
+  gap: 8px;
+}
+.ap-nm summary::-webkit-details-marker,
+.ap-more summary::-webkit-details-marker {
+  display: none;
+}
+.ap-nm summary::after,
+.ap-more summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.ap-nm[open] summary::after,
+.ap-more[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+.ap-nm-row {
+  align-items: flex-start;
+  padding: 8px 0;
+  flex-wrap: wrap;
+}
+.ap-nm-row dd {
+  text-align: left;
+  font-weight: 500;
+}
+.ap-more > div,
+.ap-more > ul {
+  margin-top: 8px;
+}
+/* Small tables inside a card. */
+.ap-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.ap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--m-fs-14);
+  font-variant-numeric: tabular-nums;
+}
+.ap-table th,
+.ap-table td {
+  padding: 7px 8px 7px 0;
+  border-top: 1px solid var(--ap-bone);
+  text-align: left;
+  white-space: nowrap;
+}
+.ap-table thead th {
+  border-top: 0;
+  color: var(--ap-muted);
+  font-weight: 700;
+  font-size: var(--m-fs-12);
+}
+.ap-table .num {
+  text-align: right;
+}
+.ap-small-table + .ap-small-table {
+  margin-top: 14px;
+}
+.ap-small-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ap-who {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ap-who li {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-top: 1px solid var(--ap-bone);
+}
+.ap-ellip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The admin tools drawn by app/post/Admin.tsx (tp-card): the portal's card, padding and headline, so every card matches. */
+.ap .tp-card.tp-pm-card {
+  margin: 0;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--ap-line);
+  background: #fff;
+  box-shadow: none;
+  min-width: 0;
+}
+.ap .tp-pm-card .tp-card-h {
+  font-size: var(--m-fs-20);
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+.ap .tp-pm-rows {
+  margin-top: 4px;
+}
+.ap .tp-pm-rows > div {
+  min-height: 40px;
+  align-items: center;
+  border-top: 1px solid var(--ap-bone);
+}
+.ap .tp-pm-rows > div:first-child {
+  border-top: 0;
+}
+.ap .tp-pm-rows dt {
+  font-weight: 600;
+}
+.ap .tp-pm-scroll {
+  overflow-x: auto;
+}
+
+/* Every member: name and email on one line each, the email muted and cut short with its full text on hover. */
+.ap .tp-mb-table .tp-mb-member {
+  min-width: 220px;
+  max-width: 340px;
+}
+.ap .tp-mb-table .tp-mb-who {
+  min-width: 0;
+}
+.ap .tp-mb-table .tp-mb-name,
+.ap .tp-mb-table .tp-mb-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  max-width: 100%;
+  text-align: left;
+}
+.ap .tp-mb-table td {
+  white-space: nowrap;
+}
+/* A job's Run now that sends email asks first, across the whole row. */
+.ap .tp-jobs-ask {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  max-width: none;
+}
+/* On target: the skin paints it garden green, so the words go light to stay readable. */
+.ap .tp-hl-ret-met {
+  color: #fbf9f4;
+}
+/* A long list of rows reads across the card's width: 2 columns, then 3. */
+.ap-rows.ap-cols {
+  display: grid;
+  grid-template-columns: 1fr;
+  column-gap: 32px;
+}
+@media (min-width: 720px) {
+  .ap-rows.ap-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1040px) {
+  .ap-rows.ap-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* A full-width card's long list of rows reads down 2 columns, then 3, instead of one line across the page. */
+@media (min-width: 720px) {
+  .ap .tp-pm-span6 > .tp-pm-rows {
+    display: block;
+    columns: 2;
+    column-gap: 32px;
+  }
+  .ap .tp-pm-span6 > .tp-pm-rows > div {
+    break-inside: avoid;
+  }
+}
+@media (min-width: 1040px) {
+  .ap .tp-pm-span6 > .tp-pm-rows {
+    columns: 3;
+  }
+}
+/* The older cards: a little air between the headline and what follows. */
+.ap .tp-card.tp-pm-card > .tp-card-h + * {
+  margin-top: 6px;
+}
+/* Each step's number sits on the same line, whether its label takes one line or two. */
+.ap-funnel-n {
+  margin-top: auto;
+}
+/* Phone member cards: the email stays on one line, cut short with its full text in the title. */
+.ap .tp-mb-card .tp-mb-who {
+  flex: 1 1 auto;
+}
+.ap .tp-mb-card .tp-mb-who > .tp-mb-line,
+.ap .tp-mb-card .tp-mb-who .tp-mb-name {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+/* Retention signals: each signal's name and note stay readable; the table scrolls sideways on a phone. */
+.ap .tp-hl-ret tbody th {
+  display: table-cell;
+  min-width: 220px;
+}
+.ap .tp-hl-ret-l,
+.ap .tp-hl-ret-d {
+  display: block;
+}
+/* Older cards' rows: the label wraps, the number keeps its line inside the card. */
+.ap .tp-pm-rows > div {
+  min-width: 0;
+}
+.ap .tp-pm-rows dt {
+  flex: 1 1 auto;
+}
+.ap .tp-pm-rows dd {
+  flex: 0 1 auto;
+  white-space: normal;
+  text-align: right;
+}
+/* All six tabs fit on a phone, with no hidden tab to scroll to. */
+@media (max-width: 480px) {
+  .ap-tabs {
+    gap: 0;
+    padding: 0 4px;
+  }
+  .ap-tab {
+    padding: 0 7px;
+  }
+}
+/* A long button label wraps inside its card instead of running past the edge. */
+.ap .tp-pm-card .btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 40px;
+  white-space: normal;
+  text-align: center;
 }

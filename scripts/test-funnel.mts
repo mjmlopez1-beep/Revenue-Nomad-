@@ -313,15 +313,16 @@ async function main() {
   (globalThis as { React?: unknown }).React = React;
   const { renderToStaticMarkup } = await import("react-dom/server");
   const H = await import("../app/post/AdminHealth");
-  const html = renderToStaticMarkup(React.createElement(H.Usage, { f: u }));
-  check("Usage: heading and the three windows", html.includes(">Usage<") && ["Last 7 days", "Last 30 days", "All time"].every((w) => html.includes(w)));
-  check("Usage: a count with its share of the step before", html.includes("2 (67%)") && html.includes("3 (50%)") && html.includes(">30<"), html.slice(0, 1500));
-  check("Usage: Copy as CSV", html.includes("Copy as CSV"));
+  // The usage funnel's steps each have one home in the admin portal (owner, Dec 18, 2026): visits on Story's Site visits tile
+  // (by the window picked there), active on 2 or more days on Growth's week two card; sign-ups, opens, pipeline, trial and
+  // paid in the portal's own funnels. scripts/test-admin2.mts checks the tile.
+  const portal = (await import("node:fs")).readFileSync(new URL("../app/post/admin2/Portal.tsx", import.meta.url), "utf8");
+  check("Usage: visits on Story by window, 2 or more days on Growth", /rows\.find\(\(x\) => x\.key === "visits"\)\?\.n\[win\]/.test(portal) && /rows\.find\(\(x\) => x\.key === "days2"\)\?\.n\.all/.test(portal) && u.rows.some((r) => r.key === "visits") && u.rows.some((r) => r.key === "days2"));
   const fhtml = renderToStaticMarkup(React.createElement(H.Freshness, { x: fr }));
   check("Data freshness: the dates and the share", fhtml.includes("Dec 5, 2026") && fhtml.includes("Jan 15, 2025") && fhtml.includes("50% (2 of 4)") && fhtml.includes("Dec 6, 2026"), fhtml);
   const none = renderToStaticMarkup(React.createElement(H.Freshness, { x: F.freshness({ nowMs: NOW, companies: [], facts: [], openRoles: [] }) }));
   check("Data freshness with nothing on file: None yet", none.includes("None yet"));
-  for (const [what, h] of [["Usage", html], ["Data freshness", fhtml]] as const) {
+  for (const [what, h] of [["Data freshness", fhtml]] as const) {
     const text = h.replace(/<[^>]+>/g, " ");
     check(`${what}: no em dash`, !text.includes("\u2014"));
     check(`${what}: never "we"`, !/\bwe\b/i.test(text));

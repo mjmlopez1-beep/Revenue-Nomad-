@@ -234,7 +234,7 @@ async function main() {
   console.log("\nThe panel");
   const ui = src("app/post/AdminMembers.tsx");
   const admin = src("app/post/Admin.tsx");
-  check("below the Members card in Pilot metrics", /\["Active in the last 30 days", n0\(a\.members\.active30\)\],[\s\S]{0,200}<MembersListCard onOpen=\{open\} flags=\{flags\} \/>/.test(admin));
+  check("below the Members card in Pilot metrics", /"members\.list": <MembersListCard onOpen=\{open\} flags=\{flags\} \/>/.test(admin) && /slots\["members\.list"\]/.test(src("app/post/admin2/Portal.tsx")));
   check("chips: All, New, Active, Quiet, Inactive, Churned, Closed, each with its count", ['label: "All"', 'label: "New"', 'label: "Active"', 'label: "Quiet"', 'label: "Inactive"', 'label: "Churned"', 'label: "Closed"'].every((x) => ui.includes(x)) && /data\.counts\[f\.key( as [^\]]+)?\]/.test(ui));
   check("a name or email search", ui.includes("Name or email") && /type="search"/.test(ui));
   check("25 at a time with Show more and Showing N of M: no silent cap", /MEMBERS_PAGE = 25/.test(ui) && ui.includes("Show more") && ui.includes("Showing {n0(page.length)} of {n0(rows.length)}"));

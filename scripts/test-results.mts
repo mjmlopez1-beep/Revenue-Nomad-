@@ -197,10 +197,11 @@ async function signals() {
   (globalThis as { React?: unknown }).React = React;
   const { renderToStaticMarkup } = await import("react-dom/server");
   const AH = await import("../app/post/AdminHealth");
-  const html = renderToStaticMarkup(React.createElement(AH.Health, { h }));
+  // The admin portal (owner, Dec 18, 2026): Retention signals is its own card at the top of Growth.
+  const html = renderToStaticMarkup(React.createElement(AH.RetentionSignalsCard, { r: h.retention! }));
   check("Health shows the block: the title, each value with its counts, the targets and the status", ["Retention signals", "81.8% (9 of 11)", "42.9% (6 of 14)", "0.2% (2 of 1,000)", "Target", "Over 50%", "Under 1%", "On target", "Below target", "Left for a good reason", "11.8% (2 of 17)"].every((t) => html.includes(t)), html.slice(html.indexOf("Retention"), html.indexOf("Retention") + 600));
-  check("  its table has no Copy as CSV of its own (Health keeps 5)", (html.match(/>Copy as CSV</g) ?? []).length === 5);
-  const untracked = renderToStaticMarkup(React.createElement(AH.Health, { h: noPipe }));
+  check("  its table has no Copy as CSV of its own", (html.match(/>Copy as CSV</g) ?? []).length === 0);
+  const untracked = renderToStaticMarkup(React.createElement(AH.RetentionSignalsCard, { r: noPipe.retention! }));
   check("  Not tracked yet where it can't be computed", untracked.includes("Not tracked yet") && !html.includes("Not tracked yet"));
   check("  counts only: no name or email", !/Name j|@example\.com/.test(html));
 }

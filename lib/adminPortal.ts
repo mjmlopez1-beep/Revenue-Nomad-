@@ -504,6 +504,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     ["revenue", "Revenue"],
     ["hq", "Headquarters"],
     ["website", "Website"],
+    ["linkedin", "LinkedIn page"],
     ["sellsTo", "Who it sells to"],
     ["about", "About"],
   ];
@@ -674,7 +675,7 @@ async function companyFacts(seed: Seed, s: State) {
   for (const node of g.companies.values()) {
     if (pause && (++i & 1023) === 0) await pause();
     const fields: Record<string, boolean> = {};
-    for (const k of ["industry", "employees", "revenue", "hq", "website", "sellsTo", "about"]) fields[k] = !!T.live(node, s, k);
+    for (const k of ["industry", "employees", "revenue", "hq", "website", "linkedin", "sellsTo", "about"]) fields[k] = !!T.live(node, s, k);
     out.push({ revenue: T.live(node, s, "revenue") ?? null, fields });
   }
   return out;

@@ -74,7 +74,7 @@ export function MembersListCard({ onOpen, flags }: { onOpen?: (memberId: string)
   const moreCount = (k: Filter) => (data ? data.rows.filter((r) => MORE.find((m) => m.key === k)!.ok(r, flags)).length : 0);
   const nameOf = (r: MemberRow) =>
     onOpen ? (
-      <button type="button" className="tp-mb-name tp-mb-open" onClick={() => onOpen(r.id)} data-members-open>
+      <button type="button" className="tp-mb-name tp-mb-open" title={r.name ?? undefined} onClick={() => onOpen(r.id)} data-members-open>
         {r.name}
       </button>
     ) : (
@@ -162,7 +162,9 @@ export function MembersListCard({ onOpen, flags }: { onOpen?: (memberId: string)
                         <Avatar name={r.name!} id={r.id} s={36} label="" />
                         <div className="tp-mb-who">
                           {nameOf(r)}
-                          <span className="tp-mb-line">{r.email}</span>
+                          <span className="tp-mb-line" title={r.email ?? undefined}>
+                                  {r.email}
+                                </span>
                         </div>
                         <Status s={r.status} />
                       </div>
@@ -211,7 +213,9 @@ export function MembersListCard({ onOpen, flags }: { onOpen?: (memberId: string)
                               <Avatar name={r.name!} id={r.id} s={32} label="" />
                               <div className="tp-mb-who">
                                 {nameOf(r)}
-                                <span className="tp-mb-line">{r.email}</span>
+                                <span className="tp-mb-line" title={r.email ?? undefined}>
+                                  {r.email}
+                                </span>
                               </div>
                             </div>
                           </td>

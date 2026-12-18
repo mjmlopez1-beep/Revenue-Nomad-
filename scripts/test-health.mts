@@ -357,22 +357,39 @@ async function main() {
   const React = await import("react");
   (globalThis as { React?: unknown }).React = React;
   const { renderToStaticMarkup } = await import("react-dom/server");
+  // The admin portal's cards that read Health (app/post/admin2/Portal.tsx HEALTH_CARDS); its stylesheets load as nothing here.
+  const NM = await import("node:module");
+  (NM.default as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+    m.exports = {};
+  };
+  NM.register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
   const AH = await import("../app/post/AdminHealth");
-  const html = renderToStaticMarkup(React.createElement(AH.Health, { h }));
-  check("it renders: What's working, What isn't, and each table", ["What&#x27;s working", "What isn&#x27;t", "Activation", "Coming back, by month joined", "Facts added, last 12 weeks", "Credits earned, last 12 weeks", "Credits spent, last 12 weeks", "Invites", "Plans", "Outcomes"].every((t) => html.includes(t)), html.slice(0, 400));
-  check("every table has its Copy as CSV (5)", (html.match(/>Copy as CSV</g) ?? []).length === 5);
-  check("the outcomes slot is live: its rows, and No deals in anyone's pipeline yet while there are none", html.includes("Members with a deal") && html.includes("No deals in anyone&#x27;s pipeline yet.") && !html.includes("Deal tracking not live yet."));
-  const hpHtml = renderToStaticMarkup(React.createElement(AH.Health, { h: hp }));
+  const HC = (await import("../app/post/admin2/Portal")).HEALTH_CARDS;
+  const el = React.createElement;
+  const cards = (x: typeof h) =>
+    [
+      el(HC.Said, { tag: "What's working", list: x.insights.working, waiting: x.insights.waiting, data: "working" }),
+      el(HC.Said, { tag: "What isn't", list: x.insights.notWorking, data: "not-working" }),
+      el(HC.Outcomes, { h: x }),
+      el(HC.CreditsByKind, { h: x }),
+      el(HC.FactsByWeek, { h: x }),
+    ]
+      .map((c) => renderToStaticMarkup(c as never))
+      .join("\n");
+  const html = cards(h);
+  check("it renders: What's working, What isn't, and each table", ["What&#x27;s working", "What isn&#x27;t", "Facts added, last 12 weeks", "Credits earned", "Credits spent", "By kind, last 12 weeks"].every((t) => html.includes(t)), html.slice(0, 600));
+  check("every table has its Copy as CSV (3)", (html.match(/>Copy as CSV</g) ?? []).length === 3);
+  check("the outcomes slot is live: its rows, and No deals in anyone's pipeline yet while there are none", html.includes("Members with a deal") && html.includes("No deals in anyone&#x27;s pipeline yet") && !html.includes("Deal tracking not live yet"));
+  const hpHtml = cards(hp);
   check("with deals: dollars a month and shares as such, and no empty note", hpHtml.includes("$105,000") && hpHtml.includes("84%") && !hpHtml.includes("No deals in anyone") && !/Private Person|Private note/.test(hpHtml));
-  const notLive = renderToStaticMarkup(React.createElement(AH.Health, { h: { ...h, outcomes: null } }));
-  check("a state without the pipeline at all reads Deal tracking not live yet", notLive.includes("Deal tracking not live yet."));
+  const notLive = renderToStaticMarkup(el(HC.Outcomes, { h: { ...h, outcomes: null } }) as never);
+  check("a state without the pipeline at all reads Deal tracking not live yet", notLive.includes("Deal tracking not live yet"));
   check("the statements and their numbers are on it", html.includes("80% vs 20%") && html.includes("24 of 30 members vs 6 of 30"));
-  check("the cohort cells say the share and the counts", html.includes("50% (30/60)") && html.includes("Sep 2026"));
   check("no name or email in the markup", !/Name m|@example\.com/.test(html));
   const csv = AH.toCsv(["Week of", "By members"], [["2026-11-16", 3], ['say "hi", ok', 1]]);
   check("CSV: a header row, a row each, fields with a comma or a quote quoted", csv === 'Week of,By members\n2026-11-16,3\n"say ""hi"", ok",1', csv);
-  const off = renderToStaticMarkup(React.createElement(AH.Health, { h: { ...h, plans: { billing: false, trialsEnded: 0, trialsPaid: 0, paidNow: 0 }, outcomes: [{ label: "Deals won", n: 4 }] } }));
-  check("billing off says so; outcomes show once they are wired", off.includes("Billing is off") && off.includes("Deals won") && !off.includes("Deal tracking not live yet"));
+  const off = renderToStaticMarkup(el(HC.Outcomes, { h: { ...h, outcomes: [{ label: "Deals won", n: 4 }] } }) as never);
+  check("outcomes show once they are wired", off.includes("Deals won") && !off.includes("Deal tracking not live yet"));
 
   const DF = await import("../app/data/DataFlows");
   const page = renderToStaticMarkup(React.createElement(DF.DataFlows));
