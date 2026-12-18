@@ -1992,7 +1992,11 @@ export interface FractionalRec {
    * they joined through the viewer's link.
    */
   /** `seat`: only for a seat at a company the viewer sees (a locked company's seat id never goes out). */
-  invite?: { path: string; seat?: string; at?: string; n?: number; connected?: true };
+  /**
+   * `reach` (Fractionals only, lib/grow.ts connectReach): what one tap does. "send" sends; "ask" opens the sheet that asks
+   * for their email; "copy" opens the sheet with why Merlin can't email them now. Never the address itself.
+   */
+  invite?: { path: string; seat?: string; at?: string; n?: number; connected?: true; reach?: "send" | "ask" | "copy" };
   /** A member on Merlin the viewer is connected with (lib/paths/links.ts linksOf): their card reads "Connected". */
   connected?: true;
   /**

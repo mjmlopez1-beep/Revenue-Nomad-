@@ -1034,6 +1034,73 @@ export function inviteeFor(
 }
 
 /**
+ * The Fractionals list's Connect, worked out once for every card the way one tap sends it (inviteeFor, then lib/grow.ts
+ * targetOf): whether the record can be invited at all (inviteSeat), and the address the send would use, from the member's
+ * own contacts first, else the one Merlin holds (heldEmail). One pass over the contacts for the whole list, never one per
+ * card (the list can be ~1400 rows). The addresses stay on the server: lib/grow.ts connectReach turns them into a word.
+ * `null`: the send path can't resolve the card (no Connect). `{ email: null }`: no address anywhere.
+ */
+export function connectAddresses(seed: Seed, s: State, me: Member, recs: FractionalRec[], nowMs: number): Map<string, { email: string | null } | null> {
+  const out = new Map<string, { email: string | null } | null>();
+  const todo = recs.filter((r) => r.invite);
+  if (!todo.length) return out;
+  const x = ctxOf(seed, s, me, nowMs);
+  const okMail = (v: unknown) => (typeof v === "string" && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v.trim()) ? v.trim() : null);
+  // The member's own contacts matched to a record (reachOf's first part), once for the whole list.
+  let mine: Map<string, string> | null = null;
+  const mineOf = (rid: string) => {
+    if (!mine) {
+      mine = new Map();
+      try {
+        const contacts = contactsOf(seed, s, me, nowMs).contacts;
+        if (contacts.length) {
+          const w = worldOf(seed, s, nowMs);
+          const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
+          for (const c of contacts) {
+            const person = c.member ? null : personOfContact(w, c);
+            const gr = person ? groups[Number(person.slice(1))] : undefined;
+            if (!gr || gr.member || !gr.rid || mine.has(gr.rid)) continue;
+            const e = okMail(c.email);
+            if (e) mine.set(gr.rid, e);
+          }
+        }
+      } catch {
+        /* their own contacts couldn't be read: no address from them */
+      }
+    }
+    return mine.get(rid) ?? null;
+  };
+  // People on file by company and name (heldEmail's last step), indexed once.
+  let byName: Map<string, string> | null = null;
+  const byNameOf = (companyId: string, name: string) => {
+    if (!byName) {
+      byName = new Map();
+      for (const pn of x.g.contacts.values()) {
+        const v = okMail(T.live(pn, s, "email"));
+        if (!v) continue;
+        const k = `${pn.companyId}\u0000${normName(T.live(pn, s, "name") ?? "")}`;
+        if (!byName.has(k)) byName.set(k, v);
+      }
+    }
+    return byName.get(`${companyId}\u0000${normName(name)}`) ?? null;
+  };
+  for (const rec of todo) {
+    const ok = inviteSeat(x, rec, true);
+    if (!ok) {
+      out.set(rec.id, null);
+      continue;
+    }
+    const e = x.g.engagements.get(ok.seatId)!;
+    const op = T.valueOf(e, s, "operator");
+    const holder = op ? T.seatHolder(s, x.idx, e.id, op) : null;
+    const starter = x.g.contacts.get(starterPersonId(e.id));
+    const held = okMail(holder?.email) ?? (starter ? okMail(T.live(starter, s, "email")) : null) ?? byNameOf(e.companyId, ok.name);
+    out.set(rec.id, { email: mineOf(rec.id) ?? held });
+  }
+  return out;
+}
+
+/**
  * An address Merlin holds for the person, whether or not the member may see it: a person on file at the seat's company
  * by the same name, or the seat holder's own account (a member who never signed in). Used only to send an Invite to
  * collaborate on the member's tap, and never sent to the page.

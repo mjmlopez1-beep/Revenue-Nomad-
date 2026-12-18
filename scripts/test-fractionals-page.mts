@@ -142,7 +142,36 @@ const PLANS: [string, number][] = [
   ["trial", 63],
 ];
 
+/**
+ * Every Connect on the list goes (owner, Dec 18): for each test member, every card the page draws Connect on resolves on
+ * the send path (GET ?grow=note, which the send reads the same way), and its reach says what one tap does. Read before
+ * any tap, through the API the page uses.
+ */
+async function reachEveryCard() {
+  const seed = JSON.parse(readFileSync(SEED, "utf8"));
+  for (const [plan, at] of PLANS) {
+    const h = { cookie: `rn_table=${seed.members[at].token}` };
+    const v = (await (await fetch(`${BASE}/api/table?fractionals=1`, { headers: h })).json()) as { records: FractionalRec[] };
+    const cards = v.records.filter((r) => !r.memberId && !r.you && !r.locked && r.invite && r.name && !r.invite.at && !r.invite.connected);
+    const lost: string[] = [];
+    const wrong: unknown[] = [];
+    for (const r of cards) {
+      const res = await fetch(`${BASE}/api/table?${new URLSearchParams({ grow: "note", who: `r:${r.id}` })}`, { headers: h });
+      if (res.status !== 200) {
+        lost.push(`${res.status}`);
+        continue;
+      }
+      const n = (await res.json()) as { canSend: boolean; connect?: { ask?: boolean } };
+      const want = n.connect?.ask ? "ask" : n.canSend ? "send" : "copy";
+      if (r.invite!.reach !== want) wrong.push({ reach: r.invite!.reach, want });
+    }
+    check(`${plan}: every card showing Connect resolves on the send path, no 404 (${cards.length} cards)`, cards.length > 0 && lost.length === 0, { cards: cards.length, lost });
+    check(`${plan}: every Connect card's reach matches what the send would do`, wrong.length === 0, wrong.slice(0, 5));
+  }
+}
+
 async function browser() {
+  await reachEveryCard();
   const seed = JSON.parse(readFileSync(SEED, "utf8"));
   const pw = await playwright();
   const br = await pw.chromium.launch();
@@ -329,7 +358,14 @@ async function browser() {
         // A refusal (the server can't invite them from here): the button turns back to Connect and the reason is said.
         const back = /^Connect$/.test((await one.innerText().catch(() => "")).trim());
         const said = (await pg.locator('[role="status"], [role="alert"]').allInnerTexts()).some((x: string) => /can't|cannot|won't|didn't/i.test(x));
-        check(`${tag}: Connect sends on one tap and reads Connection sent at once (with no address it asks for one; a refusal turns back and says why)`, (sent && dialogs === 0) || asks || (back && said && dialogs === 0), { sentNow, sent, dialogs, asks, back, said });
+        // The list said what the tap does (lib/grow.ts connectReach): send reads Connection sent at once with no sheet; ask
+        // opens the ask for their email, and copy the sheet with why, both with nothing flashed as sent first.
+        const reach = await pg.locator(`[data-fx-card="${id}"] [data-connect-reach]`).getAttribute("data-connect-reach").catch(() => null);
+        check(
+          `${tag}: Connect does what its card says on one tap (reach ${reach}): send reads Connection sent with no sheet; with no address the ask opens and nothing flashes as sent`,
+          reach === "send" ? sentNow && sent && dialogs === 0 : reach === "ask" ? asks && !sentNow : reach === "copy" ? dialogs >= 1 && !sentNow : false,
+          { reach, sentNow, sent, dialogs, asks, back, said },
+        );
         if (dialogs) await pg.keyboard.press("Escape");
         await settle();
       }

@@ -54,7 +54,9 @@ const seat = (id: string, companyId: string, operator: string, role: string, fn:
   ...(key ? { holderFrom: "public profile", holderKey: key } : {}),
 });
 const M = (id: string, name: string, title: string) => ({ id, name, email: `${id}@example.com`, title, token: `tok-${id}` });
-const members = [M("mem_robin", "Robin Kearney", "Fractional CMO"), M("mem_mo", "Mo Lindqvist", "Fractional VP Sales")];
+// Hal: an account on Merlin who never signed in, holding a seat (Revenue Nomad's own members come in this way). The
+// directory reads them as not on Merlin yet, and the send refuses their address: no Connect for them on the list.
+const members = [M("mem_robin", "Robin Kearney", "Fractional CMO"), M("mem_mo", "Mo Lindqvist", "Fractional VP Sales"), M("mem_hal", "Hal Quietbrook", "Fractional CTO")];
 const seed = {
   builtAt: ago(30 * DAY),
   members,
@@ -88,6 +90,8 @@ const seed = {
     seat("e_rae_1", "c_rae", "Rae Removable", "Fractional VP Marketing", "Marketing", "2025-02", "Active", K.rae),
     // Cal: a seat at a California company: never.
     seat("e_cal", "c_sun", "Cal Coastwise", "Fractional CRO", "Sales", "2025-04", "Active", K.cal),
+    // Hal: his own account (mem_hal) holds this seat by his name, and he never signed in.
+    seat("e_hal", "c_opal", "Hal Quietbrook", "Fractional CTO", "Technology", "2025-05", "Active", null, "Published engagement"),
     // Opal: taps "Don't invite me again" in Robin's email.
     seat("e_opt", "c_opal", "Opal Tern", "Fractional COO", "Operations", "2024-08", "Active", K.opt),
   ],
@@ -218,7 +222,7 @@ async function main() {
   // Owner, Dec 18: "if they hit Connect, they should just send that invite out. Say, connection sent. And that's it."
   {
     const top = ui.slice(ui.indexOf("export function ConnectInvite("), ui.indexOf("export function ConnectWrite("));
-    check("one tap sends: Connect calls sendInvite with the default note, no sheet first", /data-connect=\{p\.who\} onClick=\{\(e\) => void send\(e\)\}/.test(top) && /await sendInvite\(\{ who: p\.who, how: "send" \}\)/.test(top) && !/onClick=\{tap\}/.test(top));
+    check("one tap sends: Connect calls sendInvite with the default note, no sheet first", /data-connect=\{p\.who\} data-connect-reach=\{p\.reach\} onClick=\{\(e\) => void send\(e\)\}/.test(top) && /await sendInvite\(\{ who: p\.who, how: "send" \}\)/.test(top) && !/onClick=\{tap\}/.test(top));
     check("the button turns to Connection sent before the answer is back, and turns back on a failure", /setAt\(new Date\(\)\.toISOString\(\)\);\s*setN\(\(x\) => x \+ 1\);\s*setJust\(true\);\s*const r = await sendInvite/.test(top) && /if \(r\.error\) \{\s*setAt\(was\.at\);\s*setN\(was\.n\);/.test(top));
     check("only with no address does the sheet open, to ask for one; any other refusal is said", /if \(connectAsks\(r\.error\)\) setOpen\(\{ err: null \}\)/.test(top) && /else toast\(r\.error, true\)/.test(top));
     check("the server's no-address refusal is the words the card listens for", C.connectAsks(C.connectAskWords("Lee")) && !C.connectAsks("You can send again tomorrow.") && /connectAskWords\(first\)/.test(read("lib/grow.ts")));
@@ -246,6 +250,44 @@ async function main() {
     const label = VIEWS.filter((f) => /["'>]\s*Not on Merlin\s*["'<]/.test(code(read(f))));
     check("no fractional card or row reads Not on Merlin in any look, whether or not Connect shows", label.length === 0, label);
     check("where nobody can connect with them, the line is a neutral fact (their title)", /!r\.onMerlin \? \(r\.invite\?\.connected \? "Connected" : leadTitle\(r\)\)/.test(read("app/post/fractionals/FractionalsPage.tsx")));
+  }
+
+  /* ---------- 2b. the list offers only a Connect that goes (owner, Dec 18) ---------- */
+  console.log("\n2b. Every Connect on the list goes");
+  {
+    // Before any send: every card the list draws Connect on (FractionalsPage RowAction: a name, an invite, not on Merlin).
+    for (const who of ["mem_robin", "mem_mo"]) {
+      const view = (await fr.fractionalsView(`tok-${who}`))!;
+      const cards = view.records.filter((r) => !r.memberId && !r.you && !r.locked && r.invite && r.name && !r.invite.at && !r.invite.connected);
+      const notes = await Promise.all(cards.map((r) => note(who, { who: `r:${r.id}` })));
+      const lost = cards.filter((_, i) => !notes[i]).map((r) => r.name);
+      check(`${who}: every card showing Connect resolves on the send path (no "can't be invited from here")`, cards.length > 0 && lost.length === 0, { cards: cards.length, lost });
+      const wrong = cards
+        .map((r, i) => {
+          const n = notes[i];
+          const want = !n ? "lost" : n.connect?.ask ? "ask" : n.canSend ? "send" : "copy";
+          return r.invite!.reach === want ? null : { name: r.name, reach: r.invite!.reach, want };
+        })
+        .filter(Boolean);
+      check(`${who}: each card's reach says what the tap does, as the send decides it (send, ask, copy)`, wrong.length === 0, wrong);
+      check(`${who}: the list carries the word only, never an address`, ![SAM_MAIL, ABBY_MAIL, KIT_MAIL, OPT_MAIL, "mem_hal@example.com"].some((m) => JSON.stringify(view).includes(m)));
+    }
+    const view = (await fr.fractionalsView("tok-mem_robin"))!;
+    const at = (name: string) => view.records.find((r) => r.name === name);
+    check("Lee (no address anywhere): reach ask, so the tap opens the ask at once", at("Lee Single")?.invite?.reach === "ask", at("Lee Single")?.invite);
+    check("Abby (Merlin's starter set) and Kit (Robin's own connections): reach send, one tap sends", at("Abby Fairweather")?.invite?.reach === "send" && at("Kit Calloway")?.invite?.reach === "send", [at("Abby Fairweather")?.invite, at("Kit Calloway")?.invite]);
+    // The root cause, kept: an account that never signed in reads "not on Merlin" by the directory's rule, and the send
+    // refuses its address ("They're on Merlin already."). The list no longer offers Connect there.
+    const halRaw = await recBy("mem_robin", "Hal Quietbrook");
+    const halWhy = halRaw ? await refused(() => send("mem_robin", { who: `r:${halRaw.id}`, how: "send" })) : "no record";
+    check("Hal's account never signed in: the send refuses his address (the old mismatch)", !!halRaw && !halRaw.onMerlin && /on Merlin already/.test(halWhy), { halRaw: halRaw?.invite, halWhy });
+    const hal = at("Hal Quietbrook");
+    check("so the list shows no Connect on Hal's card (he gets See card)", !!hal && !hal.invite && !hal.onMerlin, hal);
+    const ui = read("app/post/ConnectInvite.tsx");
+    const top = ui.slice(ui.indexOf("export function ConnectInvite("), ui.indexOf("export function ConnectWrite("));
+    check("reach ask or copy: the tap opens the sheet before anything flips to Connection sent", /if \(p\.reach === "ask" \|\| p\.reach === "copy"\) return setOpen\(\{ err: null \}\);\s*going\.current = true;\s*const was = \{ at, n \};\s*setAt\(new Date/.test(top));
+    const pages = ["app/post/fractionals/FractionalsPage.tsx", "app/post/Fractionals.tsx", "app/post/ui3/work/community/CommunityPage.tsx"].filter((f) => !/reach: r\.invite\.reach/.test(read(f)));
+    check("every Fractionals look passes the card's reach to Connect", pages.length === 0, pages);
   }
 
   /* ---------- 3. where the email comes from ---------- */

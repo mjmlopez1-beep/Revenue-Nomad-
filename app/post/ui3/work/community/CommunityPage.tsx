@@ -593,7 +593,7 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
           {r.memberId && <PassButtonFor r={r} open={refer} onClose={() => setRefer(false)} />}
           <RowMenu label={`More for ${nameOf(r)}`} items={menu} />
         </div>
-        {write && r.invite && r.name && <ConnectWrite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected }} me={me.name} onClose={() => setWrite(false)} onDone={() => void reload()} />}
+        {write && r.invite && r.name && <ConnectWrite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected, reach: r.invite.reach }} me={me.name} onClose={() => setWrite(false)} onDone={() => void reload()} />}
       </div>
     </section>
   );

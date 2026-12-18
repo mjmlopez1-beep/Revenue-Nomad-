@@ -614,7 +614,7 @@ function Action({ r, reload, wide }: { r: FractionalRec; reload: () => Promise<v
     return <ConnectButton member={{ id: r.memberId, first: r.first ?? "them" }} conversationId={r.conversationId} label="Message" className={`btn btn-sm${w}`} shared={sharedOf(r)} />;
   // Connect (app/post/ConnectInvite.tsx): "Connect" (one tap sends it), then "Connection sent", then "Connected".
   if (r.invite && r.name)
-    return <ConnectInvite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected }} me={ui.me.name} className={w.trim()} onDone={() => void reload()} stop />;
+    return <ConnectInvite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected, reach: r.invite.reach }} me={ui.me.name} className={w.trim()} onDone={() => void reload()} stop />;
   return null;
 }
 

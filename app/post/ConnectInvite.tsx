@@ -7,7 +7,8 @@
  *
  *   Tap        sends it (owner, Dec 18). With an email Merlin holds or one in the member's own contacts, Merlin sends the
  *              member's default note at once and never shows the address: the button reads "Connection sent" before
- *              the answer is back, and turns back with the reason if it fails. Without one, the sheet asks the member
+ *              the answer is back, and turns back with the reason if it fails. Where the list knows there is no address
+ *              (`reach`, lib/grow.ts connectReach), the tap opens the sheet at once. Without one, the sheet asks the member
  *              to add it ("Add Abby's email and Merlin sends it for you"), used only for this invite and kept as the
  *              member's own, or to copy the note and link, or open their email. Writing their own note first is in
  *              the card's "..." menu (ConnectWrite).
@@ -39,6 +40,11 @@ export interface ConnectWho {
   at?: string;
   n?: number;
   connected?: boolean;
+  /**
+   * What one tap does, when the list worked it out (lib/grow.ts connectReach): "send" sends; "ask" (no address anywhere)
+   * and "copy" (Merlin can't email them now) open the sheet at once, with nothing flashed as sent first.
+   */
+  reach?: "send" | "ask" | "copy";
 }
 
 const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
@@ -86,6 +92,8 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
   const send = async (e: MouseEvent) => {
     if (stop) e.stopPropagation();
     if (going.current) return;
+    // No address Merlin can email: straight to the sheet that asks for one (or says why), never "Connection sent" first.
+    if (p.reach === "ask" || p.reach === "copy") return setOpen({ err: null });
     going.current = true;
     const was = { at, n };
     setAt(new Date().toISOString());
@@ -127,7 +135,7 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
   if (stage === "new")
     return (
       <>
-        <button ref={btn} type="button" className={`btn cn-btn ${className}`} data-connect={p.who} onClick={(e) => void send(e)}>
+        <button ref={btn} type="button" className={`btn cn-btn ${className}`} data-connect={p.who} data-connect-reach={p.reach} onClick={(e) => void send(e)}>
           {CONNECT_WORDS.button}
         </button>
         {sheet}

@@ -30,6 +30,7 @@ import { clientKinds } from "./partners";
 import { REFERRAL_BONUS, functionOf } from "./tableFields";
 import { looksLikeTestAccount, threadOfConv } from "./peersCore";
 import type { StoredConversation } from "./messageState";
+import type { FractionalRecFull } from "./tableTypes";
 import { networkOn, type MemberNetwork } from "./google/types";
 import { connectEmail, inviteEmail, knownEmail, remindEmail } from "./growMail";
 import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
@@ -245,12 +246,15 @@ function connectReason(seed: Seed, s: State, me: Member, target: Target, forMemb
   return line;
 }
 
+const ON_MERLIN = "They're on Merlin already.";
+const OWN_EMAIL = "That's your own email.";
+
 /** Why Merlin won't email this address for this member, or null. */
 function refuseSend(seed: Seed, s: State, me: Member, email: string, nowMs: number, key?: string): string | null {
   const e = cleanEmail(email);
   if (!e) return "That doesn't look like an email yet, like pat@company.com.";
-  if (e === me.email.toLowerCase()) return "That's your own email.";
-  if (memberEmails(seed, s).has(e)) return "They're on Merlin already.";
+  if (e === me.email.toLowerCase()) return OWN_EMAIL;
+  if (memberEmails(seed, s).has(e)) return ON_MERLIN;
   const g = s.grow;
   const k = mailKey(e);
   if (key && g?.noInvite?.includes(key)) return "They asked not to be invited again.";
@@ -267,7 +271,45 @@ function refuseSend(seed: Seed, s: State, me: Member, email: string, nowMs: numb
   return null;
 }
 
-let memberEmailCache: { s: State; seed: Seed; set: Set<string> } | null = null;
+/**
+ * What one tap on each Fractionals card's Connect does, decided by the same rules the send uses (targetOf, refuseSend),
+ * so the list never offers a Connect that fails (owner, Dec 18). Keyed by record id:
+ *   "send"    Merlin holds an address it may email now: the tap sends.
+ *   "ask"     no address anywhere: the tap opens the sheet that asks the member for theirs, with nothing flashed first.
+ *   "copy"    an address Merlin can't email now (they asked not to be emailed, emailed enough this week, email off):
+ *             the tap opens the sheet with the reason, the note to copy and their own email.
+ *   "none"    the send can't go: they're on Merlin already (the address is a member's own account), or the card can't
+ *             be invited from here. The list shows no Connect for them.
+ * Only the word goes to the page, never the address.
+ */
+export type ConnectReach = "send" | "ask" | "copy" | "none";
+export async function connectReach(seed: Seed, s: State, me: Member, recs: FractionalRecFull[], nowMs = Date.now()): Promise<Map<string, ConnectReach>> {
+  const out = new Map<string, ConnectReach>();
+  if (!recs.some((r) => r.invite)) return out;
+  const { connectAddresses } = await import("./peers");
+  const addr = connectAddresses(seed, s, me, recs, nowMs);
+  const on = emailEnabled();
+  const own = s.grow?.own?.[me.id] ?? {};
+  for (const [id, a] of addr) {
+    const key = `r:${id}`;
+    if (!a) {
+      out.set(id, "none");
+      continue;
+    }
+    // An address the member typed for them before is theirs, and the send uses it first (targetOf).
+    const email = cleanEmail(own[key]) || a.email;
+    if (!email) {
+      out.set(id, "ask");
+      continue;
+    }
+    const why = refuseSend(seed, s, me, email, nowMs, key);
+    if (why === ON_MERLIN || why === OWN_EMAIL) out.set(id, "none");
+    else out.set(id, why || !on ? "copy" : "send");
+  }
+  return out;
+}
+
+let memberEmailCache:{ s: State; seed: Seed; set: Set<string> } | null = null;
 function memberEmails(seed: Seed, s: State): Set<string> {
   if (memberEmailCache && memberEmailCache.s === s && memberEmailCache.seed === seed) return memberEmailCache.set;
   const set = new Set<string>();

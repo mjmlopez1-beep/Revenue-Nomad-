@@ -878,7 +878,7 @@ export function RowAction({ r, reload, wide }: { r: FractionalRec; reload: () =>
     );
   // Connect (app/post/ConnectInvite.tsx): "Connect" (one tap sends it), then "Connection sent", then "Connected".
   if (r.invite && r.name)
-    return <ConnectInvite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected }} me={ui.me.name} className={wide ? "fy-wide" : ""} onDone={() => void reload()} stop />;
+    return <ConnectInvite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected, reach: r.invite.reach }} me={ui.me.name} className={wide ? "fy-wide" : ""} onDone={() => void reload()} stop />;
   return null;
 }
 

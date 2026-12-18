@@ -379,7 +379,21 @@ export async function fractionalsView(token: string | null): Promise<Fractionals
   if (!me) return null;
   const prof = s.profiles[me.id] ?? {};
   const fn = prof.function ?? functionOf(prof.title || me.title);
-  const records = wireSeats(seed, s, me, recordsFor(seed, s, me));
+  const nowMs = Date.now();
+  const raw = recordsFor(seed, s, me, nowMs);
+  // What one tap on each card's Connect does, by the send's own rules (lib/grow.ts connectReach): a card the send can't
+  // resolve, or someone whose address is a member's own account, shows no Connect; no address opens the ask at once.
+  const reach = await (await import("./grow")).connectReach(seed, s, me, raw, nowMs);
+  const records = wireSeats(seed, s, me, raw, nowMs).map((r) => {
+    const how = r.invite ? reach.get(r.id) : undefined;
+    if (!r.invite || !how) return r;
+    // A past send keeps its state on the card ("Connection sent", "Connected"), whatever the address is now.
+    if (how === "none" && !r.invite.at && !r.invite.connected) {
+      const { invite: _invite, ...rest } = r; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return rest;
+    }
+    return how === "none" ? r : { ...r, invite: { ...r.invite, reach: how } };
+  });
   withCases(seed, s, me, records);
   return { records, fn: fn && fn !== "Other" ? fn : null, shown: prof.fractionals ?? (prof.partnersOff ? false : null) };
 }
