@@ -214,7 +214,18 @@ async function main() {
   check("every look draws Connect: Fractionals (both looks, ui3), seat holders (both looks), Your network, peer search, a warm path", missing.length === 0, missing);
   check("ui3's directory uses the same row action as the new look", /RowAction/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && /<ConnectInvite\b/.test(read("app/post/fractionals/FractionalsPage.tsx")));
   const ui = read("app/post/ConnectInvite.tsx");
-  check("the button reads Connect, then Connection pending with the date, then Connected", /CONNECT_WORDS\.button/.test(ui) && /CONNECT_WORDS\.pending/.test(ui) && /Sent \{fmtStamp\(at\)\}/.test(ui) && /ConnectedPill/.test(ui) && C.CONNECT_WORDS.button === "Connect" && C.CONNECT_WORDS.pending === "Connection pending" && C.CONNECT_WORDS.connected === "Connected");
+  check("the button reads Connect, then Connection sent (the date its tooltip), then Connected", /CONNECT_WORDS\.button/.test(ui) && /CONNECT_WORDS\.pending/.test(ui) && /`Sent \$\{fmtStamp\(at\)\}\.`/.test(ui) && /title=\{said \|\| undefined\}/.test(ui) && /ConnectedPill/.test(ui) && C.CONNECT_WORDS.button === "Connect" && C.CONNECT_WORDS.pending === "Connection sent" && C.CONNECT_WORDS.connected === "Connected");
+  // Owner, Dec 18: "if they hit Connect, they should just send that invite out. Say, connection sent. And that's it."
+  {
+    const top = ui.slice(ui.indexOf("export function ConnectInvite("), ui.indexOf("export function ConnectWrite("));
+    check("one tap sends: Connect calls sendInvite with the default note, no sheet first", /data-connect=\{p\.who\} onClick=\{\(e\) => void send\(e\)\}/.test(top) && /await sendInvite\(\{ who: p\.who, how: "send" \}\)/.test(top) && !/onClick=\{tap\}/.test(top));
+    check("the button turns to Connection sent before the answer is back, and turns back on a failure", /setAt\(new Date\(\)\.toISOString\(\)\);\s*setN\(\(x\) => x \+ 1\);\s*setJust\(true\);\s*const r = await sendInvite/.test(top) && /if \(r\.error\) \{\s*setAt\(was\.at\);\s*setN\(was\.n\);/.test(top));
+    check("only with no address does the sheet open, to ask for one; any other refusal is said", /if \(connectAsks\(r\.error\)\) setOpen\(\{ err: null \}\)/.test(top) && /else toast\(r\.error, true\)/.test(top));
+    check("the server's no-address refusal is the words the card listens for", C.connectAsks(C.connectAskWords("Lee")) && !C.connectAsks("You can send again tomorrow.") && /connectAskWords\(first\)/.test(read("lib/grow.ts")));
+    check("writing your own note first is in the card's ... menu, out of the tap's way", /export function ConnectWrite\(/.test(ui) && /label: "Write your own note"/.test(read("app/post/ui3/work/community/CommunityPage.tsx")) && /<ConnectWrite\b/.test(read("app/post/ui3/work/community/CommunityPage.tsx")));
+    const css = read("app/post/connectInvite.css");
+    check("sent is one quiet line the Connect button's height, centered, never a grey slab or a second line", /\.cn-pill \{[^}]*min-height: 44px[^}]*background: transparent[^}]*white-space: nowrap/.test(css) && !/cn-pending/.test(css + ui) && !/<small>Sent/.test(ui));
+  }
   check(
     "a big tap: the system's buttons, 44px at least on the card, the large size (48px) in the sheet",
     /\.cn-btn \{[^}]*min-height: 44px/.test(read("app/post/connectInvite.css")) && /className=\{`btn cn-btn /.test(read("app/post/ConnectInvite.tsx")) && /"btn btn-pine btn-lg cn-primary"/.test(read("app/post/ConnectInvite.tsx")),

@@ -32,7 +32,7 @@ import { looksLikeTestAccount, threadOfConv } from "./peersCore";
 import type { StoredConversation } from "./messageState";
 import { networkOn, type MemberNetwork } from "./google/types";
 import { connectEmail, inviteEmail, knownEmail, remindEmail } from "./growMail";
-import { connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
+import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
 import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
 import { foundFor } from "./paths";
@@ -535,7 +535,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         g.invites.push(inv);
         return { message: "", id: inv.id };
       }
-      if (!t.email) throw new ActionError(key ? `Add ${first}'s email and Merlin sends it for you.` : `Merlin doesn't have ${first}'s email. Copy the invite and send it yourself.`);
+      if (!t.email) throw new ActionError(key ? connectAskWords(first) : `Merlin doesn't have ${first}'s email. Copy the invite and send it yourself.`);
       const why = refuseSend(seed, s, me, t.email, nowMs, key);
       if (why) throw new ActionError(why);
       if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Copy the note and link, or open your email.");

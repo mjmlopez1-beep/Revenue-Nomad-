@@ -8,7 +8,7 @@
   white-space: nowrap;
 }
 .cn-btn:focus-visible,
-.cn-pending:focus-visible,
+.cn-pill:focus-visible,
 .cn-again:focus-visible,
 .cn-primary:focus-visible,
 .cn-secondary:focus-visible,
@@ -25,24 +25,73 @@
 }
 .cn-sent {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
-.cn-pending {
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 48px;
-  padding: 4px 14px;
-  border-style: dashed;
-  background: var(--surface-2, #ecefed);
-  line-height: 18px;
-  text-align: left;
+.cn-sent > .btn {
+  flex: 1 1 auto;
 }
-.cn-pending small {
-  font-size: var(--m-fs-12);
-  font-weight: 500;
+/* Sent (owner, Dec 18: "It looks so undesigned"): one quiet line, the Connect button's own height and radius, centered,
+   a check and "Connection sent". No grey slab, no second line: the date is the tooltip, and a tap says it. */
+.cn-pill {
+  min-height: 44px;
+  min-width: 0;
+  gap: 8px;
+  border-color: var(--line, #dde2df);
+  background: transparent;
   color: var(--muted, #5b6a64);
+  font-size: var(--m-fs-16);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color 600ms ease-out, color 600ms ease-out, border-color 600ms ease-out;
+}
+.cn-pill > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cn-pill .cn-short {
+  display: none;
+}
+/* A phone's directory row: the name keeps its room, the line reads "Sent". */
+@media (max-width: 760px) {
+  .m-rowact .cn-pill {
+    padding: 0 14px;
+  }
+  .m-rowact .cn-pill .cn-long {
+    display: none;
+  }
+  .m-rowact .cn-pill .cn-short {
+    display: inline;
+  }
+}
+.cn-pill svg {
+  flex: none;
+  color: var(--pine, #0b1d18);
+}
+/* Over the skin's quiet fill for every .btn (skin.css, html[data-skin="merlin"] .btn): sent never looks like a button to press. */
+.cn-sent .btn.cn-pill.cn-pill {
+  border: 1px solid var(--line, #dde2df);
+  background: transparent;
+  color: var(--muted, #5b6a64);
+  box-shadow: none;
+}
+/* Just sent: a brief pine wash, then back to quiet. */
+.cn-sent .btn.cn-pill.cn-pill.cn-just {
+  border-color: var(--pine, #0b1d18);
+  background: var(--pine-8, rgba(7, 63, 47, 0.08));
+  color: var(--pine, #0b1d18);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cn-pill {
+    transition: none;
+  }
+}
+.cn-sent > .cn-again {
+  flex: none;
 }
 .cn-again {
   min-height: 44px;

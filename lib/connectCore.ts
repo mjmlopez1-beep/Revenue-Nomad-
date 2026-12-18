@@ -6,11 +6,11 @@
  *   Connect             every fractional card or row for someone not on Merlin, in every look. Never for someone outside
  *                       the US, in California, who used Remove my name or tapped "Don't invite me again": no button and
  *                       no "Not on Merlin" label there.
- *   Tap, then send      the member taps Connect, reads a short preview with their own note, and taps Send. Merlin emails it
- *                       from them ("<Member> would like to refer you fractional business on Merlin") and never shows the
- *                       address. Without an address, the member adds one (used only for this invite, kept as the
- *                       member's own) or sends it themselves.
- *   Connection pending  after a send, with the date, for that member.
+ *   One tap             the member taps Connect and Merlin sends their default note at once (owner, Dec 18), from them
+ *                       ("<Member> would like to refer you fractional business on Merlin"), never showing the address.
+ *                       The tap is the member's tap: nothing goes without it. Without an address, a sheet asks the
+ *                       member to add one (used only for this invite, kept as the member's own) or to send it themselves.
+ *   Connection sent     after a send, for that member, with the date as its tooltip.
  *   Send again          once every CONNECT_GAP_HOURS, at most CONNECT_MAX sends per member per person, never after
  *                       "Don't invite me again". The limit is said at the moment it applies.
  *   Connected           they joined through the link: connected on Merlin, on every card, for that member.
@@ -23,12 +23,18 @@ export const CONNECT_MAX = 3;
 
 export const CONNECT_WORDS = {
   button: "Connect",
-  pending: "Connection pending",
+  pending: "Connection sent",
+  /** The same, where a phone's directory row has room for one word beside the name. */
+  sent: "Sent",
   again: "Send again",
   connected: "Connected",
   send: "Send",
   join: "Find your way in",
 } as const;
+
+/** The server's refusal when it has no address for them (lib/grow.ts grow.invite): the card's one tap opens the sheet that asks for one. */
+export const connectAskWords = (first: string) => `Add ${first}'s email and Merlin sends it for you.`;
+export const connectAsks = (msg: string | null | undefined) => !!msg && /^Add .+'s email and Merlin sends it for you\.$/.test(msg.trim());
 
 /** What a member's Connect for one person reads now. */
 export type ConnectStage = "new" | "pending" | "again" | "capped" | "connected";

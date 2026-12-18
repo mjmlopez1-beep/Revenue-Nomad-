@@ -593,7 +593,7 @@ export function HolderAct({ i, w, onRecord }: { i: CoInfo; w: Pick<SeatWay, "s" 
   if (!name) return null;
   // Not on Merlin: find them on LinkedIn, with the ask for an introduction drafted (fresh-eyes new-cmo-warm-intro-2).
   if (w.act === "profile") return <IntroAsk ui3 name={name} what={s.what} company={i.c.hidden ? null : i.c.name} myFn={ui.me.function} myName={ui.me.name} />;
-  // Not on Merlin: Connect (app/post/ConnectInvite.tsx), found by the seat: "Connection pending" once sent, "Connected" once they join.
+  // Not on Merlin: Connect (app/post/ConnectInvite.tsx), found by the seat: "Connection sent" once sent, "Connected" once they join.
   if (s.invite && !s.member) return <ConnectInvite p={{ who: `s:${s.id}`, name, fn: s.fn ?? null, path: s.invite.path, at: s.invite.at, n: s.invite.n, connected: s.invite.connected }} me={ui.me.name} />;
   return (
     <>
