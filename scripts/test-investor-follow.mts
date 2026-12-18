@@ -135,6 +135,130 @@ const r0 = await read.readPortfolio("emptyfirm.com", fake({ "https://emptyfirm.c
 check("no portfolio page: a miss, never a throw, and only the guessed pages tried", !r0.ok && asked.filter((u) => u.includes("emptyfirm")).length <= read.PAGE_CAP + 2, r0);
 check("  each guess is one of the usual addresses", asked.filter((u) => u.includes("emptyfirm")).every((u) => read.PORTFOLIO_GUESSES.some((g) => u.endsWith(g))));
 
+/* ---------- the portfolio reader: precision first ---------- */
+
+console.log("\nThe portfolio reader: only the portfolio grid, real names, statuses, nothing guessed");
+const NW = "northwindpartners.example";
+const isoAt = (ms: number) => new Date(ms).toISOString();
+const CHROME = `<header class="site-header"><nav><a href="/">Home</a><a href="/portfolio/">Portfolio</a>
+  <a href="https://investors.fundadmin-portal.example/login">Investors</a>
+  <a href="https://northwindpartners.sharepoint.com/sites/staff">Employees</a>
+  <a href="https://careers.${NW}/">View Openings</a></nav></header>`;
+const FOOTER = `<footer class="site-footer"><a href="https://www.linkedin.com/company/northwind">LinkedIn</a><a href="/privacy">Privacy</a>
+  <a href="https://partnerco-supply.example/">Partnerco Supply</a></footer>
+  <div class="cookie-consent"><ul><li><a href="https://cookie-vendor.example/a">Analytics cookie</a></li><li><a href="https://cookie-vendor.example/b">Ads cookie</a></li><li><a href="https://cookie-vendor.example/c">Video cookie</a></li></ul></div>`;
+const fields = (o: Record<string, string>) => JSON.stringify(o).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+// A script-drawn grid (a WordPress theme): no links on the cards, the facts in a data- attribute.
+const WP_GRID = `<html><body>${CHROME}<main><div class="companies-grid">
+  <div class="grid-item" data-status="Current" data-fields="${fields({ title: "Acme Polymers", status: "Current", url: "https://www.acme-polymers.example/", investment_date: "2026-11-20" })}"><div class="grid-item--inner"><img src="/u/a.png" alt=""></div></div>
+  <div class="grid-item status-hidden-item" data-status="Realized" data-fields="${fields({ title: "Bluegill Foods", status: "Realized", url: "https://www.lakeshore-holdings.example/" })}"><div class="grid-item--inner"><img src="/u/b.png" alt=""></div></div>
+  <div class="grid-item" data-status="Current" data-fields="${fields({ title: "Cedar Ridge Tooling", status: "Current", url: "https://cedarridgetooling.example/", investment_date: "2025" })}"><div class="grid-item--inner"><img src="/u/c.png" alt=""></div></div>
+  <div class="grid-item" data-status="Current" data-fields="${fields({ title: "Dunmore Valve", status: "Current", url: "" })}"><div class="grid-item--inner"><img src="/u/d.png" alt=""></div></div>
+</div></main>${FOOTER}</body></html>`;
+const wp = read.portfolioOf(WP_GRID, `https://www.${NW}/our-private-equity-portfolio/`, NW);
+eq("a script-drawn grid: each card named from its own data, menu and footer links never read", wp.items.map((x) => x.name), ["Acme Polymers", "Bluegill Foods", "Cedar Ridge Tooling", "Dunmore Valve"]);
+eq("  each card's status, as the grid states it", wp.items.map((x) => x.status), ["current", "realized", "current", "current"]);
+eq("  a website kept only when it is the company's own (a buyer's site after an exit is not)", wp.items.map((x) => x.site ?? null), ["acme-polymers.example", null, "cedarridgetooling.example", null]);
+eq("  a full date kept, a year alone never", wp.items.map((x) => x.acquired ?? null), ["2026-11-20", null, null, null]);
+const junkWords = /investor|employee|opening|sharepoint|careers|linkedin|privacy|cookie|partnerco/i;
+check("  no portal, file share, careers subdomain, footer or cookie link is a company", !wp.items.some((x) => junkWords.test(`${x.name} ${x.site ?? ""}`)), wp.items);
+const onlyChrome = read.portfolioOf(`<html><body>${CHROME}<main><h1>Our portfolio</h1><p>Coming soon.</p></main>${FOOTER}</body></html>`, `https://${NW}/portfolio`, NW);
+check("a page of only menu, door and footer links: no read, with a why", !onlyChrome.ok && !!onlyChrome.why && !onlyChrome.items.length, onlyChrome);
+const doorsGrid = read.portfolioOf(`<html><body><main><ul class="links">
+  <li><a href="https://investors.fundadmin-portal.example/">Investors</a></li><li><a href="https://northwindpartners.sharepoint.com/">Employees</a></li>
+  <li><a href="https://careers.${NW}/">View Openings</a></li><li><a href="https://www.lp-login.example/login">LP Login</a></li></ul></main></body></html>`, `https://${NW}/portfolio`, NW);
+check("a list made of doors (investor portal, file share, careers, a login): no read", !doorsGrid.ok && !doorsGrid.items.length, doorsGrid);
+
+// A logo wall: each card a logo, a heading and a "Website" link; a strip of partner logos and a news grid beside it.
+const wallCard = (name: string, host: string, extra = "") => `<div class="image-box"><div class="image-part"><img alt="Northwind Partners | ${name}" src="/l.png"></div><div class="content-box"><h4>${name}</h4><p>Maker of industrial parts for many markets around the world.</p>${extra}<p><a href="https://www.${host}/"><strong class="learn-more">Website</strong></a></p></div></div>`;
+const news = (n: number) => `<article class="post-card"><img src="/n${n}.jpg" alt="Deal photo"><h3>Northwind closes fund ${n}</h3><a href="/news/fund-${n}/">Read more</a></article>`;
+const WALL = `<html><body>${CHROME}<main>
+  <section class="portfolio-grid">${wallCard("Elmstead Coatings, Inc.", "elmsteadcoatings.example", "<p>Platform · Acquired Dec 2, 2026</p>")}${wallCard("Foxglove Labs", "foxglovelabs.example", "<p>Add-on to Elmstead Coatings, Inc.</p>")}${wallCard("Granger Hydraulics", "renold-granger.example")}${wallCard("Hollis Packaging", "bigbuyer.example", "<span>Exited</span>")}</section>
+  <section class="news-grid">${[1, 2, 3, 4, 5, 6].map(news).join("")}</section>
+  <div class="partners"><a href="https://partner-one.example/"><img src="/p1.png" alt=""></a><a href="https://partner-two.example/"><img src="/p2.png" alt=""></a><a href="https://partner-three.example/"><img src="/p3.png" alt=""></a></div>
+</main>${FOOTER}</body></html>`;
+const wall = read.portfolioOf(WALL, `https://${NW}/portfolio/`, NW);
+eq("a logo wall: names from each card's heading, never from a host", wall.items.map((x) => x.name), ["Elmstead Coatings, Inc.", "Foxglove Labs", "Granger Hydraulics", "Hollis Packaging"]);
+eq("  websites kept where they agree with the name", wall.items.map((x) => x.site ?? null), ["elmsteadcoatings.example", "foxglovelabs.example", "renold-granger.example", null]);
+eq("  platform, add-on, date and exit from the card's short labels only", wall.items.map((x) => [x.deal ?? null, x.addOnTo ?? null, x.acquired ?? null, x.status ?? null]), [["platform", null, "2026-12-02", null], ["add-on", "Elmstead Coatings, Inc.", null, null], [null, null, null, null], [null, null, null, "realized"]]);
+check("  the news grid and the partner logos are not the portfolio", !wall.items.some((x) => /fund|partner/i.test(`${x.name} ${x.site ?? ""}`)), wall.items);
+const descr = read.portfolioOf(WALL.replace("Maker of industrial parts for many markets around the world.", "A leading platform for add-on growth across many markets worldwide today."), `https://${NW}/portfolio/`, NW);
+check("  a description that mentions a platform states no deal", descr.items[2]?.deal === undefined && descr.items[3]?.deal === undefined, descr.items);
+
+// Company pages on the firm's own site, in a plain list: named by the card, else by the address.
+const OWN = `<html><body>${CHROME}<main><ul class="portfolio-list">
+  <li><a href="/portfolio/acme-polymers/"><img src="/a.png" alt=""></a></li>
+  <li><a href="/portfolio/bluegill-foods/"><img src="/b.png" alt=""></a></li>
+  <li><a href="/portfolio/cedar-ridge-tooling/"><span class="company-name">Cedar Ridge Tooling</span></a></li>
+  <li><a href="/portfolio/dunmore-valve/"><img src="/d.png" alt="Dunmore Valve logo"></a></li>
+</ul></main></body></html>`;
+const own = read.portfolioOf(OWN, `https://${NW}/portfolio/`, NW);
+eq("internal company pages are companies, named by the card or the address", own.items.map((x) => x.name), ["Acme Polymers", "Bluegill Foods", "Cedar Ridge Tooling", "Dunmore Valve"]);
+check("  with no website guessed", own.items.every((x) => !x.site), own.items);
+
+// Tabs: All, Current, Realized. A company under Realized is realized wherever else it shows.
+const tile = (name: string) => `<div class="tile"><a href="https://${foldName(name)}.example/"><img src="/t.png" alt="${name}"></a></div>`;
+function foldName(n: string) {
+  return n.toLowerCase().replace(/[^a-z]+/g, "");
+}
+const TABS = `<html><body><main><div class="tabs"><button id="t1" role="tab">All Investments</button><button id="t2" role="tab">Current Portfolio</button><button id="t3" role="tab">Prior Investments</button>
+  <div role="tabpanel" aria-labelledby="t1"><div class="row">${["Ivybridge Dental", "Juniper Cold Storage", "Kestrel Fabrication", "Larkspur Media"].map(tile).join("")}</div></div>
+  <div role="tabpanel" aria-labelledby="t2"><div class="row">${["Ivybridge Dental", "Juniper Cold Storage"].map(tile).join("")}</div></div>
+  <div role="tabpanel" aria-labelledby="t3"><div class="row">${["Kestrel Fabrication"].map(tile).join("")}</div><h3>Larkspur</h3><div class="row">${["Larkspur Media"].map(tile).join("")}</div></div>
+</div></main></body></html>`;
+const tabs = read.portfolioOf(TABS, `https://${NW}/portfolio`, NW);
+eq("tabs: each company once, with the status of the tab it sits under", tabs.items.map((x) => [x.name, x.status ?? null]), [["Ivybridge Dental", "current"], ["Juniper Cold Storage", "current"], ["Kestrel Fabrication", "realized"], ["Larkspur Media", "realized"]]);
+check("a realized company is never news, even dated this week", !types.isNewHolding({ firstSeen: isoAt(Date.now()), acquired: isoAt(Date.now()).slice(0, 10), status: "realized" }, Date.now()) && types.isNewHolding({ firstSeen: isoAt(Date.now()), acquired: isoAt(Date.now()).slice(0, 10), status: "current" }, Date.now()));
+const stState = { investors: { firms: { fx: { id: "fx", name: "Northwind Partners", website: NW, by: "seed", at: isoAt(Date.now()), companies: [] as import("../lib/investors/types").PortfolioCo[] } } } };
+const co = { find: () => null, create: (n: string) => `co_${foldName(n)}` };
+store.savePortfolioRead(stState as never, "fx", { ok: true, url: `https://${NW}/portfolio`, items: tabs.items.slice(0, 2) }, isoAt(Date.now() - 86_400_000), co);
+store.savePortfolioRead(stState as never, "fx", { ok: true, url: `https://${NW}/portfolio`, items: tabs.items }, isoAt(Date.now()), co);
+const kept = stState.investors.firms.fx.companies;
+eq("  kept with its status; a realized company added later is no news", kept.map((c) => [c.name, c.status ?? null, types.isNewHolding(c, Date.now())]), [["Ivybridge Dental", "current", false], ["Juniper Cold Storage", "current", false], ["Kestrel Fabrication", "realized", false], ["Larkspur Media", "realized", false]]);
+store.savePortfolioRead(stState as never, "fx", { ok: true, url: `https://${NW}/portfolio`, items: [{ ...tabs.items[0], status: "realized" }, ...tabs.items.slice(1)] }, isoAt(Date.now()), co);
+eq("  a current company the page later calls realized becomes realized", kept[0].status, "realized");
+
+// Names only from hosts, too few, mostly doors: no read.
+const HOSTS = `<html><body><main><div class="logos">${["aa-one", "bb-two", "cc-three", "dd-four"].map((h) => `<a class="logo" href="https://${h}.example/"><img src="/x.png" alt=""></a>`).join("")}</div></main></body></html>`;
+const hosts = read.portfolioOf(HOSTS, `https://${NW}/portfolio`, NW);
+check("a wall of bare logos (names only from hosts): no read", !hosts.ok && /names/.test(hosts.why ?? ""), hosts);
+const MOSTLY = HOSTS.replace(/<a class="logo" href="https:\/\/(aa-one|bb-two|cc-three)\.example\/"><img src="\/x.png" alt="">/g, (_m, h: string) => `<a class="logo" href="https://${h}.example/"><img src="/x.png" alt="${h === "aa-one" ? "Acme Polymers" : h === "bb-two" ? "Bluegill Foods" : "Cedar Ridge Tooling"}">`);
+const mostly = read.portfolioOf(MOSTLY, `https://${NW}/portfolio`, NW);
+eq("most cards named: the one named only by its host is dropped", [mostly.ok, mostly.items.map((x) => x.name), mostly.stats.dropped], [true, ["Acme Polymers", "Bluegill Foods", "Cedar Ridge Tooling"], 1]);
+const two = read.portfolioOf(`<html><body><main><div class="g">${wallCard("Acme Polymers", "acme-polymers.example")}${wallCard("Bluegill Foods", "bluegillfoods.example")}</div></main></body></html>`, `https://${NW}/portfolio`, NW);
+check(`fewer than ${read.ITEMS_MIN} companies: no read, with a why`, !two.ok && /few|grid/.test(two.why ?? ""), two);
+const TEAM = `<html><body><main><div class="team">${["Ana Wright", "Ben Ortiz", "Cy Ling", "Di Park"].map((n) => `<div class="member"><img src="/p.jpg" alt="${n}"><h4>${n}</h4><p>Managing Director</p></div>`).join("")}</div></main></body></html>`;
+check("a grid of people is no portfolio", !read.portfolioOf(TEAM, `https://${NW}/portfolio`, NW).ok);
+
+// A grid drawn from JSON in the page.
+const NEXT = `<html><body><div id="__next"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { portfolio: [
+  { name: "Mapleton Freight", website: "https://mapletonfreight.example", status: "Active", investmentDate: "2026-12-01" },
+  { name: "Northgate Clinics", website: "https://northgateclinics.example", status: "Exited" },
+  { name: "Oakhurst Software", website: "https://oakhurstsoftware.example", status: "Active" },
+], nav: [{ name: "About", url: "/about" }] } } })}</script></body></html>`;
+const nx = read.portfolioOf(NEXT, `https://${NW}/portfolio`, NW);
+eq("a grid drawn from the page's JSON is read from it", nx.items.map((x) => [x.name, x.site, x.status, x.acquired ?? null]), [["Mapleton Freight", "mapletonfreight.example", "current", "2026-12-01"], ["Northgate Clinics", "northgateclinics.example", "realized", null], ["Oakhurst Software", "oakhurstsoftware.example", "current", null]]);
+
+// Finding the page: the menu's Portfolio link, on a sister site whose name carries the firm's own.
+const SISTER = `https://northwindprivateequity.example/companies`;
+const homeNav = `<header><nav><a href="/about">About</a><a href="https://news-wire.example/portfolio">Portfolio news</a><a href="https://unrelated-firm.example/portfolio">Portfolio</a><a href="${SISTER}">Portfolio</a></nav></header>`;
+eq("the homepage's Portfolio link to a sister site is followed; another firm's never", read.portfolioLinks(homeNav, `https://${NW}/`, NW), [SISTER]);
+eq("  a deeper page whose own name says portfolio is found too", read.portfolioLinks(`<a href="/our-firm/our-private-equity-portfolio/">Companies</a><a href="/portfolio/acme-polymers/">Acme</a>`, `https://${NW}/`, NW), [`https://${NW}/our-firm/our-private-equity-portfolio/`]);
+const askedC: string[] = [];
+const sisterPages: Record<string, string> = { [`https://${NW}/`]: homeNav, [SISTER]: WALL.replace(/https:\/\/careers\.northwindpartners\.example\//g, "https://careers.northwindprivateequity.example/") };
+const rc = await read.readPortfolio(NW, {
+  fetchHome: async (d: string) => ({ ok: true as const, url: `https://${d}/`, host: d, status: 200, html: sisterPages[`https://${d}/`] ?? "", truncated: false }),
+  fetchPage: async (url: string) => {
+    askedC.push(url);
+    const html = sisterPages[url];
+    return html ? { ok: true as const, url, host: new URL(url).host, status: 200, html, truncated: false } : { ok: false as const, kind: "failed" as const, reason: "404" };
+  },
+});
+eq("  the reader reads the sister site's portfolio", [rc.ok, rc.url, rc.items.length], [true, SISTER, 4]);
+check("  and asks that page first, before any guessed address", askedC[0] === SISTER, askedC);
+const rBad = await read.readPortfolio("junkfirm.example", fake({ "https://junkfirm.example/": `<a href="/portfolio">Portfolio</a>`, "https://junkfirm.example/portfolio": `<html><body>${CHROME}</body></html>` }));
+check("a portfolio page of only junk: a miss with its reason, nothing kept", !rBad.ok && !rBad.items.length && !!rBad.why, rBad);
+
 /* ---------- the diff and the signal ---------- */
 
 console.log("\nThe diff: a new company is news, an unchanged page is none");

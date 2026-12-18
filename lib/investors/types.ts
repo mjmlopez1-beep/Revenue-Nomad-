@@ -73,6 +73,8 @@ export interface PortfolioCo {
   deal?: "platform" | "add-on";
   /** An add-on: the platform it joined (internal company id), only when stated and that platform is in the same portfolio. */
   platformOf?: string;
+  /** Current or realized, only when the page says so. A realized company is never news. */
+  status?: "current" | "realized";
   /** Seen on the firm's first read: its baseline, never news on its own. */
   base?: true;
   /** Gone from the page on a later read (ISO). Kept, never news. */
@@ -210,6 +212,8 @@ export interface PortfolioItem {
   deal?: "platform" | "add-on";
   /** An add-on's platform, by the name the page gives. */
   addOnTo?: string;
+  /** Current or realized (exited, former, prior), only when the card, its data or its tab says so. */
+  status?: "current" | "realized";
 }
 
 /** What one read of a firm changed: the companies new to its portfolio, the ones gone, and the list as it is now. */
@@ -250,10 +254,11 @@ export const newsDay = (x: Pick<PortfolioCo, "acquired" | "firstSeen">) => (x.ac
 
 /**
  * The company is news: added in the last INVESTOR_NEW_DAYS days. A baseline company (the firm's first read) is news
- * only when the page dates its deal inside the window; a company gone from the page never is.
+ * only when the page dates its deal inside the window; a company gone from the page, or one the page calls realized
+ * (exited, former), never is.
  */
-export function isNewHolding(x: Pick<PortfolioCo, "acquired" | "firstSeen" | "base" | "goneAt">, nowMs: number): boolean {
-  if (x.goneAt) return false;
+export function isNewHolding(x: Pick<PortfolioCo, "acquired" | "firstSeen" | "base" | "goneAt" | "status">, nowMs: number): boolean {
+  if (x.goneAt || x.status === "realized") return false;
   if (x.base && !x.acquired) return false;
   const d = Date.parse(`${newsDay(x)}T12:00:00Z`);
   return Number.isFinite(d) && d <= nowMs + 86_400_000 && nowMs - d <= INVESTOR_NEW_DAYS * 86_400_000;

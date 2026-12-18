@@ -313,6 +313,7 @@ const REGISTERED: [string, string, string][] = [
   ["PAGE_CAP", "lib/leaders/run.ts", "Team pages read a company."],
   ["PAGE_CAP", "lib/investors/read.ts", "Pages read per followed firm besides its homepage."],
   ["ITEMS_MAX", "lib/investors/read.ts", "Companies kept from one portfolio page."],
+  ["DEPTH_MAX", "lib/investors/dom.ts", "Nesting depth of a portfolio page's parsed tree."],
   ["INVESTORS_MAX", "lib/investors/types.ts", "Firms a member follows (said in words, test-investor-follow)."],
   ["FIRM_NAME_MAX", "lib/investors/types.ts", "Characters in a firm's name."],
   ["MOVED_MAX", "lib/radar/wave1.ts", "Connection moves kept per member."],
