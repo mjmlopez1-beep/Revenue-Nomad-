@@ -651,7 +651,7 @@ async function main() {
     check("Admin Health shows the visits and sign-ups", /sentLinks: sentHealth\(s\.sentLinks\)/.test(read("lib/health.ts")) && /Visits from Sent with Merlin/.test(read("app/post/admin2/Portal.tsx")) && /Sign-ups from Sent with Merlin/.test(read("app/post/admin2/Portal.tsx")));
     check("nothing about who is kept or sent: the counts hold no ids, and the link no member", !JSON.stringify(s7.sentLinks).includes("mem_") && !/memberId|token|email/.test(read("lib/sentWith.ts").split("\n").filter((l) => !l.trim().startsWith("*") && !l.trim().startsWith("/")).join("\n")));
     const root = read("app/Root.tsx");
-    check("the visit: no invite code is kept from it, it is counted once in the browser, and a join from it says where it came from", /sentFromUrl\(url\.search\)/.test(root) && /keepSent\(sentSrc\)/.test(root) && /\} else if \(ref\) \{/.test(root) && /sent: sentFrom/.test(read("app/landing/JoinForm.tsx")) && /body\.join\.sent\)/.test(read("app/api/table/route.ts")));
+    check("the visit: no invite code is kept from it, it is counted once in the browser, and a join from it says where it came from", /sentFromUrl\(url\.search\)/.test(root) && /keepSent\(sentSrc\)/.test(root) && /\} else if \(ref\) \{/.test(root) && /sent: sentFrom/.test(read("app/landing/JoinForm.tsx")) && /body\.join\.sent[,)]/.test(read("app/api/table/route.ts")));
   }
 }
 
