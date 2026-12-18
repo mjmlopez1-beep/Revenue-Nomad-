@@ -377,7 +377,7 @@ export type ClayGate = "ready" | "connect" | "never" | "no_site" | "off";
 export type ContactState =
   /** `known`: where the member's own copy came from (src "yours"). `add`: Add it to Merlin, with what it earns (false: not here). */
   | { k: "have"; field: "email" | "phone"; v: string; src: "record" | "yours" | "clay"; known?: "google" | "own"; add?: Earn | null | false }
-  | { k: "unlock"; field: "email" | "phone"; via: "self" | "name" | "company"; price: number | null; /** "Have their email?": the member may type it in blind (Contact.prove). */ prove?: "credit" | "free" }
+  | { k: "unlock"; field: "email" | "phone"; via: "self" | "name" | "company"; price: number | null; /** "Have their email?": the member may type it in blind (Contact.prove). */ prove?: "credit" | "free"; /** An email on file, locked: the member's own Clay is connected, so "Enrich email" finds it there instead of spending a credit (owner, Dec 18, 2026). Who it looks up. */ clay?: { kind: "p"; id: string } }
   | { k: "missing"; field: "email" | "phone"; clay: ClayGate; never: ClayNever | null; earn: Earn | null | false; /** Who the button looks up: their record, or the member's own contact. */ target?: { kind: "p" | "k"; id: string } | null };
 
 export interface ContactCtx {
@@ -399,7 +399,14 @@ export function contactState(card: Card, field: "email" | "phone", x: ContactCtx
   // What the member's own Clay found: private to them until they add it (owner decision 2026-12-05). `add`: their record's
   // slot is empty, so one tap adds it to Merlin as a typed fact, with what that earns now (false: no record, or no slot).
   if (x.clayValue) return { k: "have", field, v: x.clayValue, src: "clay", add: c.k === "add" ? c.earn : false };
-  if (c.k === "locked") return { k: "unlock", field, via: "self", price: c.price, ...(c.prove ? { prove: c.prove } : {}) };
+  if (c.k === "locked") {
+    // Their email is on Merlin but locked: with the member's own Clay connected, "Enrich email" beside "Unlock email" is
+    // the other way to get it (on their Clay credits, never Merlin's). Email only, someone Clay may be asked about, with
+    // the company's website on file: the same gate as an empty email's button.
+    const ready = !!x.clay?.on && !!x.clay.connected && !x.clay.broken && x.site !== false;
+    const clay = field === "email" && ready && card.named && card.rec && card.co && !card.co.locked && !clayNeverOf(card.co) ? { kind: "p" as const, id: card.rec } : null;
+    return { k: "unlock", field, via: "self", price: c.price, ...(c.prove ? { prove: c.prove } : {}), ...(clay ? { clay } : {}) };
+  }
   if (c.k === "after") return c.what === "name" ? { k: "unlock", field, via: "name", price: card.nameLock?.price ?? 1 } : { k: "unlock", field, via: "company", price: null };
   const earn: Earn | null | false = c.k === "add" ? c.earn : false;
   // The find-email button: a work email only, for someone whose name the member sees at a company they see: their record,

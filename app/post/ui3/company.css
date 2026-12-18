@@ -22,8 +22,20 @@
 .u3p .cvp .cvp-list > li.cvp-row > .pc-sts { max-width: 720px; }
 .u3p .cvp .cvp-list > li.cvp-row .cvp-tags { order: 2; }
 .u3p .cvp .cvp-list > li.cvp-row .cvp-acts { order: 4; }
+/* Who they are with their tags right beside the name ("Decides"), never at the far edge (owner, Dec 18, 2026). */
+.u3p .cvp .cvp-list > li.cvp-row > .cvp-who { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.u3p .cvp .cvp-list > li.cvp-row > .cvp-who > .m-person { flex: 0 1 auto; min-width: 0; }
+.u3p .cvp .cvp-list > li.cvp-row > .cvp-who > .cvp-tags { justify-content: flex-start; }
+/* A fractional who held a seat there: one line, who and when on the left, the one way in on the right, centred. */
+.u3p .cvp .cvp-list > li.cvp-row.cvp-seat > .cvp-who { grid-column: 1; }
+.u3p .cvp .cvp-list > li.cvp-row.cvp-seat > .cvp-acts { grid-column: 2; justify-content: flex-end; flex-wrap: nowrap; }
+.u3p .cvp-seat .cvp-acts .cn-btn, .u3p .cvp-seat .cvp-acts .cn-again { height: 36px; min-height: 36px; padding: 0 16px; font-size: var(--m-fs-14); border-radius: 10px; }
 .u3p .cvp-rec { margin-bottom: 16px; }
-@media (max-width: 760px) { .u3p .cvp .cvp-list > li.cvp-row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .u3p .cvp .cvp-list > li.cvp-row { grid-template-columns: minmax(0, 1fr); }
+  .u3p .cvp .cvp-list > li.cvp-row.cvp-seat { grid-template-columns: minmax(0, 1fr) auto; }
+  .u3p .cvp-seat .cvp-acts .cn-btn, .u3p .cvp-seat .cvp-acts .cn-again, .u3p .cvp-seat .cvp-acts .m-btn-sm { min-height: 40px; }
+}
 @media (max-width: 760px) { .u3p .cvp-g > .m-eyebrow, .u3p .cvp-g > .m-small, .u3p .cvp-g > .cvp-none, .u3p .cvp-g > .evb { margin-left: 16px; margin-right: 16px; } }
 .u3p .cvp > .evb { margin: 4px 24px 16px; }
 .u3p .cvp .m-panel-b { padding-top: 0; }

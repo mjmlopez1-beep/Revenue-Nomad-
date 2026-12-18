@@ -886,7 +886,7 @@
 .u3p .pair .pc-btn { gap: 8px; }
 .u3p .cv-people .m-person > span { min-width: 0; }
 .u3p .cv-onfile { margin-top: 24px; }
-.u3p .cv-of > li { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.3fr); gap: 8px 24px; align-items: center; padding: 16px 24px; border-top: 1px solid var(--m-line); }
+.u3p .cv-of > li { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(260px, 1.3fr); gap: 8px 24px; align-items: center; padding: 16px 24px; border-top: 1px solid var(--m-line); border-radius: 0; }
 .u3p .cv-of .m-person > span { min-width: 0; }
 .u3p .cv-of .m-person b, .u3p .cv-of .m-person small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The people to target (CompanyPeople PersonRow): the title and how the member knows them read in full, each wrapping (owner beta 2026-12-05: "3 Link..."). */
@@ -925,7 +925,12 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 /* A locked company's email or phone: the head alone, "Opens with the company" with the lock. */
 .ui3 .pc-st-h b.pc-st-note { display: inline-flex; align-items: center; gap: 6px; }
 .ui3 .pc-st-h b.pc-st-note svg { width: 14px; height: 14px; color: var(--m-ink-2); }
-.ui3 .pc-st-a .m-btn-sm { height: 36px; padding: 0 12px; font-size: var(--m-fs-14); }
+.ui3 .pc-st-a .m-btn-sm { height: 40px; padding: 0 12px; font-size: var(--m-fs-14); }
+/* A contact card's buttons, one size (owner, Dec 18, 2026): Add it, Unlock email and "Enrich email" with Clay's mark after it. */
+.ui3 .pc-st-a .cy-btn-l { min-height: 40px; padding: 0 12px; border-radius: 10px; gap: 8px; }
+.ui3 .pc-st-a > .m-give, .ui3 .pc-st-a > .pc-clay > .m-give { min-height: 40px; font-size: var(--m-fs-14); }
+/* The email and phone cards side by side keep their heads and buttons at the top, whatever the other card holds. */
+.ui3 .pc-inline.pc-sts > .pc-st { align-content: start; }
 .ui3 .pc-st.sm { padding: 6px 10px; gap: 2px; }
 .ui3 .pc-clay { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .ui3 .pc-clay .cy-line { flex-basis: 100%; }
