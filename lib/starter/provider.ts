@@ -91,7 +91,7 @@ function creditsOf(top: Record<string, unknown> | null, r: Record<string, unknow
 type Called = { ok: true; top: Record<string, unknown>; r: Record<string, unknown> } | { ok: false; out: LookupOutcome };
 
 /** One capability call through the scrape endpoint: its result, or the outcome when there is none to read (an error, a miss by code). */
-async function callCapability(alexandria: Record<string, unknown>, o: LookupOpts, price: number): Promise<Called> {
+export async function callCapability(alexandria: Record<string, unknown>, o: LookupOpts, price: number): Promise<Called> {
   const f = o.fetch ?? fetch;
   let res: Response;
   try {

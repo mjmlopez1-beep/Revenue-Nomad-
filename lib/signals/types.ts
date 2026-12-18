@@ -33,6 +33,22 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   tenure: { name: "A fractional seat is a year in", sub: "A fractional seat like yours reached the months seats usually last." },
   headcount: { name: "Grew into a bigger size", sub: "Its headcount moved up a size band." },
   gap: { name: "No leader in my function", sub: "Its own team page lists nobody leading your function." },
+  "leader-seat": { name: "Posted a leader role", sub: "A full-time leader role in your function, on its careers page." },
+  "first-seats": { name: "Posted a first hire", sub: "Its first role in a function, on its careers page." },
+  "rapid-hiring": { name: "Hiring fast", sub: "Its open roles jumped in 30 days." },
+  "first-managers": { name: "Posted first managers", sub: "Its first manager roles in a team." },
+  "gtm-ai": { name: "Posted a GTM engineer role", sub: "A first GTM engineer or automation role." },
+  migration: { name: "Moving systems", sub: "Roles that name a CRM, billing or finance system move." },
+  "leader-change": { name: "Changed its CEO or a leader", sub: "A new CEO or leader on its own website." },
+  "second-raise": { name: "Raised again", sub: "A second raise in 18 months, from its SEC filings." },
+  regulated: { name: "Works under regulation", sub: "Regulated work named on its own website." },
+  trust: { name: "Starting compliance work", sub: "A first security or compliance role, or a compliance claim." },
+  plg: { name: "Moving to product-led", sub: "Its website changed to product-led sales." },
+  "partner-program": { name: "Starting a partner program", sub: "A partner program or first partnerships role." },
+  "connection-moved": { name: "Someone I know moved there", sub: "From your own connections file, seen only by you." },
+  "member-need": { name: "A member heard of a need", sub: "A fellow member reported a need there." },
+  "seat-need": { name: "A leader seat taking shape", sub: "Several signs together, with no leader in your function listed." },
+  "stale-seat": { name: "A sales leader search still open", sub: "A sales leader role open 60 days or reposted." },
 };
 
 /**
@@ -54,6 +70,22 @@ export const FRESH_DEFAULT: Record<RadarKind, number> = {
   tenure: 30,
   headcount: 30,
   gap: 30,
+  "leader-seat": 30,
+  "first-seats": 30,
+  "rapid-hiring": 30,
+  "first-managers": 30,
+  "gtm-ai": 30,
+  migration: 30,
+  "leader-change": 60,
+  "second-raise": 90,
+  regulated: 30,
+  trust: 30,
+  plg: 30,
+  "partner-program": 30,
+  "connection-moved": 90,
+  "member-need": 30,
+  "seat-need": 30,
+  "stale-seat": 30,
 };
 export const FRESH_MIN = 1;
 export const FRESH_MAX = 365;
@@ -287,6 +319,8 @@ export function chipWords(x: { kind: RadarKind; fn?: string | null; at: string; 
       return `Grew to ${x.sizeTo ?? "a bigger size"} people ${w}`;
     case "gap":
       return `No ${fnW(x.fn)}leader on their team page, seen ${w}`;
+    default:
+      return `${SIGNAL_NAMES[x.kind].name} ${w}`;
   }
 }
 const lowerFirst = (v: string) => (/^[A-Z](?![A-Z])/.test(v) ? v.charAt(0).toLowerCase() + v.slice(1) : v);

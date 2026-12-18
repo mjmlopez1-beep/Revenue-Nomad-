@@ -1492,6 +1492,8 @@ export type Action =
    * `from`: the Crystal Ball page or the record.
    */
   | { type: "leaderReport"; companyId: string; fn: string; role: string; from?: "radar" | "record" }
+  /** A need a member heard at a company ("they asked me for a CFO"), as a fact without the person: 1 credit like any fact. */
+  | { type: "needReport"; companyId: string; fn: string }
   /**
    * Crystal Ball's "What counts most" (lib/radar/tune.ts): Less, Normal or More for each group of
    * signal kinds. `tune` replaces what was set ({} puts everything back to Normal).

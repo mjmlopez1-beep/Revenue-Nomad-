@@ -16,6 +16,7 @@ import { isNewRole } from "../roleDates";
 import { STRENGTH_WORD, type RadarBand, type RadarCard, type RadarDay, type RadarKind, type RadarSigView } from "./types";
 import type { RawSignal } from "./signals";
 import { monthWords } from "./predict";
+import { waveWhat } from "./wave1";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "Oct 3" from "2026-10-03". Empty with no day. */
@@ -162,6 +163,10 @@ export function cardOf(sig: MemberSignal, ctx: CardContext): RadarCard {
     case "gap":
       headline = `${cap(who)} ${lowerFirst(signalWords(sig, title))}`;
       break;
+    default:
+      // The first wave: the finding's own words, with a title only as the card may show it.
+      headline = `${cap(who)} ${waveWhat(sig.w ?? { what: "changed", alt: "" }, waveTitle(sig, seen))}`;
+      break;
   }
   // A locked company is never linked, never pictured: only a company the card names has a place, only one the member knows a logo.
   const known = seen && (ctx.known ? ctx.known(sig.companyId) : true);
@@ -212,6 +217,14 @@ export function aboutOf(co: RawSignal["co"]): NonNullable<RadarCard["about"]> {
 /** "New open role" only while the posting is under NEW_ROLE_DAYS old (its posting day, else the day Merlin first saw it); after that "Open role". */
 export const roleNoun = (sig: Pick<MemberSignal, "happened">, nowMs = Date.now()) => (isNewRole(sig.happened, null, nowMs) ? "New open role" : "Open role");
 
+/** A first-wave finding's title as a card may show it: none for a locked company when it could name the company. */
+function waveTitle(sig: MemberSignal, seen: boolean): string | null {
+  if (!sig.title) return null;
+  if (seen) return sig.title;
+  const t = safeTitle(sig.title, sig.co.name, null);
+  return t === safeTitle(null, sig.co.name, null) ? null : t;
+}
+
 export function signalWords(sig: MemberSignal, title: string): string {
   const fn = sig.fn ?? "";
   switch (sig.kind) {
@@ -239,6 +252,8 @@ export function signalWords(sig: MemberSignal, title: string): string {
       return sig.size ? `Grew from ${sig.size.from} to ${withCommas(sig.size.to)} people` : "Grew";
     case "gap":
       return `Lists no ${fn} leader on its team page`;
+    default:
+      return cap(waveWhat(sig.w ?? { what: "changed", alt: "" }, title || waveTitle(sig, false)));
   }
 }
 
@@ -275,6 +290,8 @@ export function viewLine(sig: MemberSignal): string {
     case "headcount":
     case "gap":
       return `${sig.standing ? "Still a good time · " : ""}${signalWords(sig, "")} · ${sig.why}`;
+    default:
+      return `${sig.standing ? "Still a good time · " : ""}${cap(waveWhat(sig.w ?? { what: "changed", alt: "" }, waveTitle(sig, false)))} · ${sig.w?.src ?? sig.why}`;
   }
 }
 

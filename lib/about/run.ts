@@ -21,6 +21,7 @@
 import { createHash } from "node:crypto";
 import { saveAbout, aboutTargets, loadState, type AboutSaved } from "../table";
 import { cleanText, extractAbout, pageJunk, titleOf } from "./extract";
+import { marksOf, stackOf } from "./stack";
 import { fetchHomepage, fetchPageAt, fetchRobotsTxt, registrable, robotsAllowsPath, startUrl, testAllowance, type FetchOpts, type Page } from "./fetch";
 import { readSells, sellLinks, sellsToFromAbout, type SellPage } from "./sells";
 import { RN_INDUSTRIES, SELLS_TO_MAX } from "../tableFields";
@@ -235,7 +236,7 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
       sells = { ...sells, sellsTo: RN_INDUSTRIES.filter((i) => all.has(i)).slice(0, SELLS_TO_MAX) };
     }
   }
-  const more = { ...tried, ...(sells ? { sells } : {}), ...where };
+  const more = { ...tried, ...(sells ? { sells } : {}), ...where, stack: stackOf(page.html), marks: marksOf(page.html, new Date().toISOString()) };
   if (!got.ok) return { companyId: t.companyId, s: "skipped", why: got.reason, host: page.host, ...more };
   return { companyId: t.companyId, s: "filled", text: got.text, hash: hashText(got.text), host: page.host, ...more };
 

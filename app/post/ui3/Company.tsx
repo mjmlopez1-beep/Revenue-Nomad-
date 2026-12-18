@@ -215,6 +215,8 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
       const iso = at.length === 7 ? `${at}-01` : at.slice(0, 10);
       const ms = Date.parse(`${iso}T12:00:00Z`);
       if (!Number.isFinite(ms) || now - ms > 182 * DAY || ms > now + DAY) return;
+      // One marker per day and label: two signals about the same thing never draw two dots.
+      if (ev.some((x) => x.at === iso && x.t === t)) return;
       ev.push({ at: iso, t, s, hot: now - ms < 14 * DAY, ...(state ? { state } : {}) });
     };
     // The seats and postings on file first, by the day each happened; Crystal Ball's signal about the same event (a hire
@@ -243,7 +245,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
     for (const g of radar?.sigs ?? []) {
       if (g.kind === "departure" || g.kind === "gap") continue;
       const k = g.kind === "role" ? "role" : g.kind === "adjacent" || g.kind === "rehire" ? "hire" : null;
-      if (g.kind === "funding" && raised.length) continue;
+      if ((g.kind === "funding" || g.kind === "second-raise") && raised.length) continue;
       if (k && g.at && kinds.some((x) => x.k === k && near(x.at, g.at!, k === "role" ? 10 : 31))) continue;
       add(g.at, kindLabel(g.kind, fn, leadSt), `${sigShown(g, fn, leadSt).split(" · ")[0]} · from Crystal Ball`);
     }

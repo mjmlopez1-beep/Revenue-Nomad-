@@ -64,8 +64,31 @@ export const FREE_LIST_MAX = 10;
 /** Free, under a list cut at FREE_LIST_MAX: "Pro shows all 37, named." */
 export const freeCapWords = (total: number) => `Your top ${FREE_LIST_MAX}. Pro shows all ${total}, named.`;
 
-export type RadarKind = "adjacent" | "role" | "seat" | "funding" | "sales-build" | "departure" | "tenure" | "rehire" | "arrival" | "team-build" | "headcount" | "gap";
-export const RADAR_KINDS: RadarKind[] = ["role", "seat", "departure", "adjacent", "arrival", "sales-build", "team-build", "funding", "rehire", "tenure", "headcount", "gap"];
+export type RadarKind = "adjacent" | "role" | "seat" | "funding" | "sales-build" | "departure" | "tenure" | "rehire" | "arrival" | "team-build" | "headcount" | "gap" | WaveKind;
+/**
+ * The signal matrix's first wave (docs/signal-matrix.md, lib/radar/wave1.ts): read from what Merlin already keeps (career
+ * feeds, team pages, About text, SEC filings, members' own connections and reports), no new crawling.
+ */
+export type WaveKind =
+  | "leader-seat" | "first-seats" | "rapid-hiring" | "first-managers" | "gtm-ai" | "migration" | "leader-change" | "second-raise" | "regulated" | "trust" | "plg" | "partner-program" | "connection-moved" | "member-need" | "seat-need" | "stale-seat";
+export const WAVE_KINDS: readonly WaveKind[] = [
+  "leader-seat", "first-seats", "rapid-hiring", "first-managers", "gtm-ai", "migration", "leader-change", "second-raise", "regulated", "trust", "plg", "partner-program", "connection-moved", "member-need", "seat-need", "stale-seat",
+];
+/**
+ * State.pe[companyId]: private equity facts a reader of investor portfolio pages and press releases records (the matrix's
+ * wave 2). Nothing writes it yet: where it is absent, the paths that read it never fire (nothing is guessed).
+ *   since  the day (YYYY-MM-DD, or YYYY-MM) the current PE owner bought the company, as its portfolio page or a release says
+ *   deals  a platform acquisition, an add-on or a merger, dated by the release (`brands`: companies or brands brought together)
+ */
+export interface PeRecord {
+  since?: string;
+  /** cro: the deal's release names a CRO. platformCro: an add-on into a platform that has a CRO. strategic: sold to a strategic buyer, not an investor. */
+  deals?: { kind: "platform" | "add-on" | "merger" | "take-private"; on: string; src: "portfolio" | "newsroom"; brands?: number; cro?: true; platformCro?: true; strategic?: true }[];
+  /** The newsroom says layoffs or distress (wave 2), on this day. */
+  distress?: string;
+}
+export const isWaveKind = (k: string): k is WaveKind => (WAVE_KINDS as readonly string[]).includes(k);
+export const RADAR_KINDS: RadarKind[] = ["role", "seat", "departure", "adjacent", "arrival", "sales-build", "team-build", "funding", "rehire", "tenure", "headcount", "gap", ...WAVE_KINDS];
 /** How likely, in a word: never a percentage. */
 export type RadarBand = "High" | "Medium" | "Low";
 

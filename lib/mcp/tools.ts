@@ -140,7 +140,7 @@ const URL_FIELDS = new Set(["website", "linkedin", "posting"]);
 /** Output keys (what a model reads and sends back) and the field each one is. */
 const COMPANY_KEYS: Record<string, string> = {
   website: "website", industry: "industry", employees: "employees", revenue: "revenue", hq: "hq", linkedin: "linkedin", about: "about",
-  sells_to: "sellsTo", customer_size: "customerSize", business_model: "businessModel", sales_motion: "motion", deal_size: "dealSize", sales_cycle: "salesCycle", ownership: "ownership",
+  sells_to: "sellsTo", customer_size: "customerSize", business_model: "businessModel", sales_motion: "motion", deal_size: "dealSize", sales_cycle: "salesCycle", ownership: "ownership", sales_team_size: "salesTeam",
 };
 const SEAT_KEYS: Record<string, string> = {
   function: "function", role: "role", type: "type", status: "status", seat_holder: "operator", start: "start", end: "end", why_hired: "reason",

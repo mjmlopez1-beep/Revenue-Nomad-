@@ -42,6 +42,38 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
     case "gap":
       // Never "no leader" unless the read checked and found nobody (lib/read/leaderStatus.ts gapWords).
       return gapWords(lead ?? null, fn).chip;
+    case "leader-seat":
+      return "Leader role posted";
+    case "first-seats":
+      return f ? `First ${f} hire` : "First hire";
+    case "rapid-hiring":
+      return "Hiring fast";
+    case "first-managers":
+      return "First managers";
+    case "gtm-ai":
+      return "GTM engineer posted";
+    case "migration":
+      return "Systems move";
+    case "leader-change":
+      return "Leadership change";
+    case "second-raise":
+      return "Raised again";
+    case "regulated":
+      return "Regulated work";
+    case "trust":
+      return "Compliance push";
+    case "plg":
+      return "Product-led move";
+    case "partner-program":
+      return "Partner program";
+    case "connection-moved":
+      return "Someone you know";
+    case "member-need":
+      return "Member heard";
+    case "seat-need":
+      return f ? `${fn} seat forming` : "Leader seat forming";
+    case "stale-seat":
+      return "Search still open";
   }
 }
 
@@ -65,6 +97,22 @@ export const SOURCE_OF: Record<RadarKind, string> = {
   "sales-build": "their careers page",
   "team-build": "their careers page",
   headcount: "company facts on file",
+  "leader-seat": "their careers page",
+  "first-seats": "their careers page",
+  "rapid-hiring": "their careers page",
+  "first-managers": "their careers page",
+  "gtm-ai": "their careers page",
+  migration: "their careers page",
+  "stale-seat": "their careers page",
+  "leader-change": "their team page",
+  "second-raise": "a public filing (SEC Form D)",
+  regulated: "their website",
+  trust: "their website",
+  plg: "their website",
+  "partner-program": "their website",
+  "connection-moved": "your own connections file",
+  "member-need": "a fellow member",
+  "seat-need": "their careers, team and home pages",
 };
 
 /** "From seats on file and the job posting." */
