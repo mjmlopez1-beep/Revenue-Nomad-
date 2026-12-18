@@ -74,6 +74,10 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
       return f ? `${fn} seat forming` : "Leader seat forming";
     case "stale-seat":
       return "Search still open";
+    case "investor-new-company":
+      return "New owner";
+    case "investor-add-on":
+      return "Added a company";
   }
 }
 
@@ -113,6 +117,8 @@ export const SOURCE_OF: Record<RadarKind, string> = {
   "connection-moved": "your own connections file",
   "member-need": "a fellow member",
   "seat-need": "their careers, team and home pages",
+  "investor-new-company": "the investor's portfolio page",
+  "investor-add-on": "the investor's portfolio page",
 };
 
 /** "From seats on file and the job posting." */

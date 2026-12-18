@@ -17,7 +17,7 @@ import type { RadarKind } from "../radar/types";
 import type { FitBand } from "../idealClient";
 
 /** The signal kinds in the order the settings list them: the ones members ask for most first. */
-export const SIGNAL_KINDS: RadarKind[] = ["seat", "funding", "arrival", "departure", "role", "sales-build", "adjacent", "team-build", "rehire", "tenure", "headcount", "gap"];
+export const SIGNAL_KINDS: RadarKind[] = ["seat", "funding", "arrival", "departure", "role", "sales-build", "adjacent", "team-build", "rehire", "tenure", "headcount", "gap", "investor-new-company", "investor-add-on"];
 
 /** Each kind in plain words: its name in the settings and one line on what it is. */
 export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
@@ -49,6 +49,8 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   "member-need": { name: "A member heard of a need", sub: "A fellow member reported a need there." },
   "seat-need": { name: "A leader seat taking shape", sub: "Several signs together, with no leader in your function listed." },
   "stale-seat": { name: "A sales leader search still open", sub: "A sales leader role open 60 days or reposted." },
+  "investor-new-company": { name: "An investor bought it", sub: "A private equity or venture firm added it to its portfolio." },
+  "investor-add-on": { name: "Added a company", sub: "Its owner added another company to it, as its portfolio page says." },
 };
 
 /**
@@ -86,6 +88,8 @@ export const FRESH_DEFAULT: Record<RadarKind, number> = {
   "member-need": 30,
   "seat-need": 30,
   "stale-seat": 30,
+  "investor-new-company": 30,
+  "investor-add-on": 30,
 };
 export const FRESH_MIN = 1;
 export const FRESH_MAX = 365;
@@ -319,6 +323,10 @@ export function chipWords(x: { kind: RadarKind; fn?: string | null; at: string; 
       return `Grew to ${x.sizeTo ?? "a bigger size"} people ${w}`;
     case "gap":
       return `No ${fnW(x.fn)}leader on their team page, seen ${w}`;
+    case "investor-new-company":
+      return `Joined an investor's portfolio ${w}`;
+    case "investor-add-on":
+      return `Added a company under its owner ${w}`;
     default:
       return `${SIGNAL_NAMES[x.kind].name} ${w}`;
   }

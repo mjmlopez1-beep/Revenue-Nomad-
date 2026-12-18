@@ -280,6 +280,21 @@ function AboutFill({ a }: { a: AdminStats }) {
  * years of history", the last daily run and all runs, matched by rule and unmatched by reason.
  * Counts only: never a company or a person.
  */
+/** Investors you work with (lib/investors): counts only, never which member follows which firm. */
+function InvestorPortfolios({ a }: { a: AdminStats }) {
+  const x = a.investors!;
+  return (
+    <Card title="Investor portfolios" span={3}>
+      <Rows
+        items={[
+          ["Firms members work with", n0(x.followed)],
+          ["Portfolio companies found, last 7 days", n0(x.newCompanies7)],
+        ]}
+      />
+    </Card>
+  );
+}
+
 function FundingFilings({ a, refresh }: { a: AdminStats; refresh: () => Promise<void> }) {
   const x = a.funding!;
   const last = x.last;
@@ -1292,6 +1307,7 @@ function legacySlots(view: View, refresh: () => Promise<void>, open: (memberId: 
         {a.about && <AboutFill a={a} />}
         {a.leaders && <LeadersRead a={a} refresh={refresh} />}
         {a.funding && <FundingFilings a={a} refresh={refresh} />}
+        {a.investors && <InvestorPortfolios a={a} />}
 
         </div>
       </>

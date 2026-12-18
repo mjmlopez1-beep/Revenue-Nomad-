@@ -30,6 +30,12 @@
  *   headcount   the company's size band rose into one the research ties a seat to (State.headcount).
  *   gap         a team page read in the window shows no leader in a function usual at the company's stage,
  *               and no fractional seat in it is on file (a state, emitted when a reading first shows it).
+ *   investor-new-company  a firm's portfolio page (lib/investors) lists the company, first seen in the window and new
+ *               in the last INVESTOR_NEW_DAYS (its deal's date when the page states one, else the day Merlin first saw
+ *               it; never a firm's first read on its own). One signal per firm and company: who works with which firm
+ *               is the member's own (lib/radar/match.ts reads it).
+ *   investor-add-on       the firm's page states that a new company is an add-on to one of its platforms: at the
+ *               platform company. Only when stated; never guessed.
  * A seat that came with the seed came into Merlin when the seed was built (seed.builtAt).
  * standingSignals: what is still true today, for a day with few fresh events (see there).
  * Firms kept for an admin's review are no clients: nothing there is a signal.
@@ -54,6 +60,7 @@ import {
 } from "./predict";
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
 import { waveFindings, type WaveFinding, type WaveInfo } from "./wave1";
+import { isNewHolding, newsDay } from "../investors/types";
 
 /** An adjacent hire is news while its start is at most this many months ago (the longest timing window, lib/radar/predict.ts). */
 export const HIRE_FRESH_MONTHS = 18;
@@ -156,6 +163,12 @@ export interface RawSignal {
   sameAs?: string[];
   /** Internal member id of a member who holds the seat: never sent their own seat. Internal: never sent. */
   holderId?: string | null;
+  /**
+   * Investors (investor-new-company, investor-add-on): the firm (internal id and name), the deal's day, platform or
+   * add-on when stated, the add-on company (at its platform's signal), and the state of a Sales leader search there now
+   * (an open Sales leadership role, or a Sales leader gone from its website or a Sales seat ended in the last 12 months).
+   */
+  inv?: { firmId: string; firm: string; day: string; deal?: "platform" | "add-on"; addOn?: { companyId: string; name: string }; sales?: "open" | "left" };
   /** Functions with an active fractional seat there now (not ended), or a fractional or interim leader on its website. */
   activeFns?: string[];
   /**
@@ -453,7 +466,7 @@ function readTable(seed: Seed, s: State, nowMs: number) {
   // The first wave's findings (lib/radar/wave1.ts), read once for the events and the standing states.
   let wave: WaveFinding[] | null = null;
   const waveOf = () => (wave ??= waveFindings({ s, nowMs, g, leadsOf, hiredFns, firms }));
-  return { g, tracks, firms, out, push, addedOf, hiredFns, activeFns, leadsOf, filledOf, waveOf };
+  return { g, tracks, firms, out, push, addedOf, hiredFns, activeFns, leadsOf, filledOf, waveOf, byCompanyOf: (companyId: string) => byCompany.get(companyId) };
 }
 type TableRead = ReturnType<typeof readTable>;
 
@@ -693,6 +706,35 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
       const [from, to] = [h[i - 1].band, h[i].band];
       if (!inWindow(at) || !HEADCOUNT_PRIORS[to] || SIZE_BANDS.indexOf(from) < 0 || SIZE_BANDS.indexOf(to) <= SIZE_BANDS.indexOf(from)) continue;
       push({ key: `size:${T.pubId(companyId)}:${to}:${h[i].at.slice(0, 10)}`, kind: "headcount", at: new Date(at).toISOString(), atMs: at, happened: h[i].at.slice(0, 10), companyId, engagementId: null, fn: null, title: null, size: { from, to } });
+    }
+  }
+
+  // 12b. Investors (lib/investors): a firm's new company, and a platform's stated add-on. The Sales search there now rides
+  // along, so a RevOps member reads the private equity path whole (lib/radar/match.ts).
+  const salesNow = (companyId: string): "open" | "left" | undefined => {
+    const seats = (r.byCompanyOf(companyId) ?? []).filter((e) => T.fnOf(e, s) === "Sales");
+    if (seats.some((e) => T.isOpenRole(e, s, tracks) && !T.belowLead(T.live(e, s, "role")))) return "open";
+    const year = nowMs - 365 * 86_400_000;
+    if ((s.leaderDepartures ?? []).some((x) => x.companyId === companyId && x.fn === "Sales" && leaderDepartureOk(x) && Date.parse(x.at) >= year && Date.parse(x.at) <= nowMs)) return "left";
+    if (seats.some((e) => {
+      const x = endedSeat(e, s, tracks, nowMs);
+      return !!x && x.span.to >= monthOfMs(year);
+    })) return "left";
+    return undefined;
+  };
+  for (const f of Object.values(s.investors?.firms ?? {})) {
+    for (const c of f.companies) {
+      const at = Date.parse(c.firstSeen);
+      if (!inWindow(at) || !isNewHolding(c, nowMs) || !g.companies.has(c.companyId)) continue;
+      const day = newsDay(c);
+      const sales = salesNow(c.companyId);
+      const base = { firmId: f.id, firm: f.name, day, ...(c.deal ? { deal: c.deal } : {}) };
+      push({ key: `inv:${f.id}:${T.pubId(c.companyId)}`, kind: "investor-new-company", at: new Date(at).toISOString(), atMs: at, happened: day, companyId: c.companyId, engagementId: null, fn: null, title: null, inv: { ...base, ...(sales ? { sales } : {}) } });
+      // An add-on the page states, to a platform in the same portfolio: news at the platform too (two brands to bring together).
+      if (c.deal === "add-on" && c.platformOf && g.companies.has(c.platformOf)) {
+        const ps = salesNow(c.platformOf);
+        push({ key: `invadd:${f.id}:${T.pubId(c.platformOf)}:${T.pubId(c.companyId)}`, kind: "investor-add-on", at: new Date(at).toISOString(), atMs: at, happened: day, companyId: c.platformOf, engagementId: null, fn: null, title: null, inv: { ...base, addOn: { companyId: c.companyId, name: c.name }, ...(ps ? { sales: ps } : {}) } });
+      }
     }
   }
 

@@ -17,6 +17,9 @@
  *   team-build   its career feed posted a burst of full-time hires in their function (marketing, engineering…)
  *   headcount    its size band rose to where the research puts the next fractional seat (People)
  *   gap          its own team page shows no leader in their function, at a stage where one is usual (a state)
+ *   investor-new-company  a private equity or venture firm added it to its portfolio (lib/investors): High for a member
+ *                who works with that firm, above ordinary signals; for anyone else, at most Medium and the firm unnamed
+ *   investor-add-on       a firm's platform company added another company (stated on the firm's page, never guessed)
  *
  * Besides these events, a member's day can be filled with standing states (still true, not new:
  * "Still a good time: …") when fewer than two fresh events reach them (lib/radar/match.ts pickDaily).
@@ -64,7 +67,7 @@ export const FREE_LIST_MAX = 10;
 /** Free, under a list cut at FREE_LIST_MAX: "Pro shows all 37, named." */
 export const freeCapWords = (total: number) => `Your top ${FREE_LIST_MAX}. Pro shows all ${total}, named.`;
 
-export type RadarKind = "adjacent" | "role" | "seat" | "funding" | "sales-build" | "departure" | "tenure" | "rehire" | "arrival" | "team-build" | "headcount" | "gap" | WaveKind;
+export type RadarKind = "adjacent" | "role" | "seat" | "funding" | "sales-build" | "departure" | "tenure" | "rehire" | "arrival" | "team-build" | "headcount" | "gap" | "investor-new-company" | "investor-add-on" | WaveKind;
 /**
  * The signal matrix's first wave (docs/signal-matrix.md, lib/radar/wave1.ts): read from what Merlin already keeps (career
  * feeds, team pages, About text, SEC filings, members' own connections and reports), no new crawling.
@@ -88,7 +91,10 @@ export interface PeRecord {
   distress?: string;
 }
 export const isWaveKind = (k: string): k is WaveKind => (WAVE_KINDS as readonly string[]).includes(k);
-export const RADAR_KINDS: RadarKind[] = ["role", "seat", "departure", "adjacent", "arrival", "sales-build", "team-build", "funding", "rehire", "tenure", "headcount", "gap", ...WAVE_KINDS];
+export const RADAR_KINDS: RadarKind[] = ["investor-new-company", "investor-add-on", "role", "seat", "departure", "adjacent", "arrival", "sales-build", "team-build", "funding", "rehire", "tenure", "headcount", "gap", ...WAVE_KINDS];
+/** Investors you work with (lib/investors): a firm the member works with bought a company, or its platform company added one. */
+export const INVESTOR_KINDS: readonly RadarKind[] = ["investor-new-company", "investor-add-on"];
+export const isInvestorKind = (k: string) => k === "investor-new-company" || k === "investor-add-on";
 /** How likely, in a word: never a percentage. */
 export type RadarBand = "High" | "Medium" | "Low";
 

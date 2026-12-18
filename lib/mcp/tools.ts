@@ -22,6 +22,8 @@
  * - an end month that only says the seat is still going is free (the server shows it).
  * Results are small JSON objects with each record's public id for follow-up calls.
  */
+import { INVESTOR_REL_WORDS } from "@/lib/investors/types";
+import { kindLabel as radarKindLabel } from "@/lib/radar/format";
 import { seatTitle } from "../seatTitle";
 import { sendWords } from "./send";
 import { randomBytes } from "crypto";
@@ -1087,6 +1089,8 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
         }. ${OPEN_LINE} A fractional you invite earns you both 10 credits when they add their first fact to a company already on Merlin. Your own seats are free to you. A seat you add at a company new to Merlin earns once another member or an admin confirms it.`,
     seats_on_file: seats.map((s) => ({ seat_id: s.e.id, company_id: s.i.c.id, company: s.i.c.name, function: shown(s.e.cells.function), missing: s.missing.filter((f) => f !== "introducedBy").map((f) => outKey(SEAT_KEYS, f)) })),
     following: mv.infos.filter((i) => i.c.following).map((i) => ({ id: i.c.id, name: i.c.name })),
+    // Investors you work with: the firms the member named, private to them. A company a firm buys reaches them the same day.
+    investors: (me.investors ?? []).map((v) => ({ investor_id: v.id, name: v.name, ...(v.website ? { website: v.website } : {}), relationship: INVESTOR_REL_WORDS[v.rel], portfolio_companies_found: v.companies })),
     saved_searches: alerts.length,
     // Their plan, only while billing is live. No price: the member sees prices on Merlin.
     ...(me.plan
@@ -1494,7 +1498,15 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
       new_this_week: week,
     };
   };
-  if (a.action === "list") return { saved_searches: mine.map(show), delivery: emailNote(mv) };
+  if (a.action === "list") {
+    // Investors you work with alert on their own: a company one of them buys is a move the same day (signal investor-new-company).
+    const firms = mv.view.me?.investors?.length ?? 0;
+    return {
+      saved_searches: mine.map(show),
+      delivery: emailNote(mv),
+      ...(firms ? { investor_alerts: { investors: firms, signals: ["investor-new-company", "investor-add-on"], note: "A company an investor the member works with buys shows as a High move the same day, in todays_moves and the morning email." } } : {}),
+    };
+  }
   if (a.action === "delete") {
     const gone = await updateConnector((c) => {
       const list = c.alerts[ctx.member.id] ?? [];
@@ -1792,6 +1804,8 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
       about: m.facts,
       status: m.hiring ? "Hiring now: an open role" : `Likely to hire${m.band ? ` · ${m.band}` : ""}`,
       why_now: m.why,
+      // The signal behind the move, e.g. "investor-new-company" (a firm the member works with bought the company).
+      ...(row.kinds?.[0] ? { signal: row.kinds[0], signal_label: radarKindLabel({ kind: row.kinds[0], headline: "" }) } : {}),
       way_in:
         way.kind === "know" && kept
           ? {

@@ -15,6 +15,7 @@ import { aboutEnabled, aboutProgress } from "./about/types";
 import { leadersEnabled, leadersProgress } from "./leaders/types";
 import { runWords, websitesEnabled, websitesProgress } from "./websites/types";
 import { ownSitesEnabled, ownSitesProgress, dryRunCount, runWords as ownWords } from "./ownsites/types";
+import { investorsEnabled, investorsProgress } from "./investors/types";
 import { JOBS, JOB_WORDS, TICK_MS, envOff, jobsRuntime, nextRunAt, settingOf, type JobId, type JobRow, type JobSetting, type JobsPanel } from "./schedule";
 
 const HOUR = 60 * 60 * 1000;
@@ -35,6 +36,7 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
     about: () => (aboutEnabled() ? import("./about/run").then((m) => m.maybeAbout({ nowMs })) : false),
     websites: () => (websitesEnabled() ? import("./websites/run").then((m) => m.maybeWebsites({ nowMs })) : false),
     ownsites: () => (ownSitesEnabled() ? import("./ownsites/run").then((m) => m.maybeOwnSites({ nowMs })) : false),
+    investors: () => (investorsEnabled() ? import("./investors/run").then((m) => m.maybeInvestors(nowMs)) : false),
   };
   const out = {} as Record<JobId, boolean>;
   // Not a job of its own: Google access removed 30 days ago means Merlin deletes what it read from it (lib/google expireRevoked).
@@ -138,6 +140,8 @@ function dueFrom(s: State, job: JobId): number {
       return Date.parse(s.websites?.lastRun?.startedAt ?? "");
     case "ownsites":
       return Date.parse(s.ownSitesJob?.lastRun?.startedAt ?? "");
+    case "investors":
+      return Date.parse(s.investors?.lastRunAt ?? "");
   }
 }
 
@@ -189,6 +193,12 @@ function lastOf(s: State, job: JobId): { at: string | null; note: string | null;
       if (!r.endedAt && !ownSitesProgress.running) return { at: r.startedAt, note: `Stopped before the end, ${n0(r.tried)} of ${n0(r.total)} read`, failed: true };
       return { at: r.startedAt, note: ownWords(r), failed: false };
     }
+    case "investors": {
+      const at = s.investors?.lastRunAt ?? null;
+      const x = s.investors?.last;
+      if (!at) return { at: null, note: null, failed: false };
+      return { at, note: x ? `${plural(x.read, "firm", "firms")} read, ${plural(x.found, "new company", "new companies")}${x.failed ? `, ${n0(x.failed)} failed` : ""}` : null, failed: false };
+    }
   }
 }
 
@@ -200,6 +210,7 @@ const runningNow: Record<JobId, () => boolean> = {
   about: () => aboutProgress.running,
   websites: () => websitesProgress.running,
   ownsites: () => ownSitesProgress.running,
+  investors: () => investorsProgress.running,
 };
 
 /** Whether "Run now" can start the job on this server (the scan and Crystal Ball always can; the rest need their switch). */
@@ -211,6 +222,7 @@ const canRun: Record<JobId, () => string | null> = {
   about: () => (aboutEnabled() ? null : "Set RN_ABOUT=1 in Railway first."),
   websites: () => (websitesEnabled() ? null : "Set RN_WEBSITES=1 in Railway first. Dry run works now: it writes nothing."),
   ownsites: () => (ownSitesEnabled() ? null : "Set RN_OWNSITES=1 in Railway first. Dry run works now: what it finds stays unusable."),
+  investors: () => (investorsEnabled() ? null : "Set RN_INVESTORS=1 in Railway first."),
 };
 
 /** The website finder's last dry run, in this process: its counts, or how far it has got. */

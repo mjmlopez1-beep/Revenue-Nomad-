@@ -24,9 +24,23 @@ const shortDay = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}/.te
 /** A departure's earlier sighting: " it listed Oct 3", so the line carries both reads (the signal's own day is the later one). */
 const listedOn = (sig: { gone?: { seenAt?: string } }) => (sig.gone?.seenAt ? ` it listed ${shortDay(sig.gone.seenAt)}` : "");
 import { withCommas } from "../withCommas";
+import { dayWords } from "../investors/types";
 
 /** A signal as a member gets it: why it is theirs, and (scored) its band and why-now. */
-export type MemberSignal = RawSignal & { why: string; band?: RadarBand; whyNow?: string };
+export type MemberSignal = RawSignal & { why: string; band?: RadarBand; whyNow?: string; follows?: string };
+
+/**
+ * An investor signal in words, with the company as `who` (its name, or described for a member who can't see it) and
+ * the add-on company the same way (`addOnWho`). The firm is named only to a member who works with it (`follows`):
+ * "Northfield Capital added Acme Polymers to its portfolio on Dec 12".
+ */
+function investorWords(sig: MemberSignal, who: string, addOnWho: string): string {
+  const x = sig.inv;
+  const on = x?.day ? ` on ${dayWords(x.day)}` : "";
+  if (sig.kind === "investor-add-on") return sig.follows && x ? `${cap(who)} added ${addOnWho} under ${x.firm}${on}` : `${cap(who)} added ${addOnWho} under the same owner${on}`;
+  const as = x?.deal === "platform" ? " as a platform" : "";
+  return sig.follows && x ? `${x.firm} added ${who} to its portfolio${as}${on}` : `${cap(who)} joined a private equity or venture portfolio${as}${on}`;
+}
 
 const SHORT_COUNTRY: Record<string, string> = { "United States": "US", "United Kingdom": "UK" };
 const an = (word: string) => (/^[aeiou]/i.test(word) && !/^(one|uni|use|eu)/i.test(word) ? "an" : "a");
@@ -163,6 +177,13 @@ export function cardOf(sig: MemberSignal, ctx: CardContext): RadarCard {
     case "gap":
       headline = `${cap(who)} ${lowerFirst(signalWords(sig, title))}`;
       break;
+    case "investor-new-company":
+    case "investor-add-on": {
+      // The add-on company is named only when the member may see it too; else described.
+      const add = sig.inv?.addOn;
+      headline = investorWords(sig, who, add && ctx.visible(add.companyId) ? add.name : "another company");
+      break;
+    }
     default:
       // The first wave: the finding's own words, with a title only as the card may show it.
       headline = `${cap(who)} ${waveWhat(sig.w ?? { what: "changed", alt: "" }, waveTitle(sig, seen))}`;
@@ -252,9 +273,22 @@ export function signalWords(sig: MemberSignal, title: string): string {
       return sig.size ? `Grew from ${sig.size.from} to ${withCommas(sig.size.to)} people` : "Grew";
     case "gap":
       return `Lists no ${fn} leader on its team page`;
+    case "investor-new-company":
+    case "investor-add-on":
+      // Without the company (the post names it above): the firm only to a member who works with it.
+      return investorLine(sig);
     default:
       return cap(waveWhat(sig.w ?? { what: "changed", alt: "" }, title || waveTitle(sig, false)));
   }
+}
+
+/** An investor signal without the company: "Added to Northfield Capital's portfolio on Dec 12", "Added another company under its owner". */
+function investorLine(sig: MemberSignal): string {
+  const x = sig.inv;
+  const on = x?.day ? ` on ${dayWords(x.day)}` : "";
+  const firm = sig.follows && x ? x.firm : null;
+  if (sig.kind === "investor-add-on") return firm ? `Added another company under ${firm}${on}` : `Added another company under its owner${on}`;
+  return firm ? `Added to ${firm}'s portfolio${x?.deal === "platform" ? " as a platform" : ""}${on}` : `Added to a private equity or venture portfolio${on}`;
 }
 
 const TEAM_WORDS: Record<string, string> = { Marketing: "marketing", Technology: "engineering", Finance: "finance", People: "people", "Customer Success": "customer success" };
@@ -290,6 +324,9 @@ export function viewLine(sig: MemberSignal): string {
     case "headcount":
     case "gap":
       return `${sig.standing ? "Still a good time · " : ""}${signalWords(sig, "")} · ${sig.why}`;
+    case "investor-new-company":
+    case "investor-add-on":
+      return `${investorLine(sig)} · ${sig.why}`;
     default:
       return `${sig.standing ? "Still a good time · " : ""}${cap(waveWhat(sig.w ?? { what: "changed", alt: "" }, waveTitle(sig, false)))} · ${sig.w?.src ?? sig.why}`;
   }

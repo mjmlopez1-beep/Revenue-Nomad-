@@ -195,6 +195,10 @@ export function sawClause(row: RadarRow, company: string): string | null {
     }
     case "funding":
       return `${company} just raised a round`;
+    case "investor-new-company":
+      return `${company} has a new owner`;
+    case "investor-add-on":
+      return `${company} just added another company`;
     case "sales-build":
       return `${company} ${lowerFirst(head)}`;
     case "departure":
