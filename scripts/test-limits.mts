@@ -316,6 +316,7 @@ const REGISTERED: [string, string, string][] = [
   ["INVESTORS_MAX", "lib/investors/types.ts", "Firms a member follows (said in words, test-investor-follow)."],
   ["FIRM_NAME_MAX", "lib/investors/types.ts", "Characters in a firm's name."],
   ["MOVED_MAX", "lib/radar/wave1.ts", "Connection moves kept per member."],
+  ["INVITE_LOG_MAX", "lib/adminPortal.ts", "Invitations listed in Admin's Network section."],
 ];
 
 /** The limit-named constants: *_MAX, *_CAP, *_LIMIT(S), *_DAILY, *_PER_DAY, *_PER_WINDOW, MAX_*, and LIMIT(S). */

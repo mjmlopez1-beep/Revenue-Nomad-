@@ -205,6 +205,13 @@ async function main() {
   check("week two: 1 of 2 who joined 14+ days ago came back", same(r.retention.week2, { back: 1, of: 2 }), r.retention.week2);
   check("invites: 3 sent by counted members, 1 accepted, 1 invited back (the owner's 2 left out)", same(r.network.invites, { invited: 3, accepted: 1, invitedBack: 1 }), r.network.invites);
   check("top inviters: Jo (2 sent, 1 joined), then Max", r.network.inviters.map((x) => `${x.name}:${x.sent}:${x.joined}`).join() === "Jo One:2:1,Max Mark:1:0", r.network.inviters);
+  // The invite list: every invitation, the owner's (a test account) too, marked; who was invited and whether they joined.
+  const il = r.network.inviteLog;
+  check("invite list: all 5 invitations, newest first", il.length === 5 && il.every((x, i) => !i || il[i - 1].at >= x.at), il.map((x) => x.at));
+  check("invite list: names who sent each and to whom", il.every((x) => !!x.by && !!x.to && !!x.how && !!x.status), il);
+  check("invite list: the owner's 2 are marked Test, the members' 3 are not", il.filter((x) => x.byTest).length === 2, il.map((x) => x.byTest));
+  check("invite list: the one accepted names who they joined as", il.filter((x) => x.joined).length >= 1 && il.filter((x) => x.joined).every((x) => x.status === "Joined" && !!x.joinedId), il.filter((x) => x.joined));
+  check("invite list: the portal draws it (data-invite-row, Show all past 8)", ((src) => src.includes("data-invite-row") && src.includes("slice(0, 8)"))(readFileSync(path.join(process.cwd(), "app/post/admin2/Portal.tsx"), "utf8")));
   check("fractionals connected: 1 pair (the owner's pair left out); intros: none from counted members", r.network.pairs === 1 && same(r.network.intros, { asked: 0, made: 0 }), r.network);
   check("credits: 1 company unlock, 0 contact unlocks, 1 wall (the owner's left out)", same(r.revenue.spend, { companyUnlocks: 1, contactUnlocks: 0, walls: 1 }), r.revenue.spend);
   check("billing off: no revenue figure, funnel 4 sign-ups, 0 trials", !r.revenue.billing && r.revenue.mrrCents === 0 && same(r.revenue.funnel, { members: 4, trial: 0, paid: 0 }), r.revenue);
@@ -233,7 +240,8 @@ async function main() {
     return x as typeof s;
   };
   const without = P.portalReport(seed, strip(s, "mem_owner"), t0);
-  const drop = (x: Obj) => ({ ...x, testAccounts: null, at: null });
+  // Test accounts show in the invite list on purpose (marked Test), as in testAccounts: compare the members' rows only.
+  const drop = (x: Obj) => ({ ...x, testAccounts: null, at: null, network: { ...x.network, inviteLog: x.network.inviteLog.filter((l: Obj) => !l.byTest) } });
   check("the portal's report: the same with and without everything the owner did", same(drop(r), drop(without)), { a: drop(r), b: drop(without) });
   const pick = async () => {
     const a = (await t.buildView(TEAM, { fresh: true })).admin!;

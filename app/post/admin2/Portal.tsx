@@ -484,6 +484,9 @@ function Revenue({ r, a }: { r: PortalReport; a: Admin }) {
 
 function Network({ r }: { r: PortalReport }) {
   const n = r.network;
+  const [allInv, setAllInv] = useState(false);
+  const log = n.inviteLog ?? [];
+  const invShown = allInv ? log : log.slice(0, 8);
   return (
     <>
       <Card tag={n.invites.invited && n.invites.accepted * 4 < n.invites.invited ? "Needs you" : undefined} tone="amber" title={n.invites.invited ? `${n0(n.invites.accepted)} of ${plural(n.invites.invited, "invitation was", "invitations were")} accepted` : "No invitations sent yet"} line={n.invites.invited ? "The invite loop is the growth engine." : undefined} data="invite-loop">
@@ -518,6 +521,24 @@ function Network({ r }: { r: PortalReport }) {
             <span className="ap-sub">{`${n0(x.sent)} sent, ${n0(x.joined)} joined`}</span>
           </div>
         ))}
+      </Card>
+      <Card tag="Invites" title={log.length ? `${plural(log.length, "invitation", "invitations")}, newest first` : "No invitations yet"} data="invite-log">
+        {invShown.map((x, i) => (
+          <div key={`${x.byId}-${x.at}-${i}`} className="ap-person" data-invite-row="">
+            <span className="ap-av">{initials(x.by)}</span>
+            <span className="ap-person-n">{`${x.by} invited ${x.to}`}</span>
+            <span className="ap-person-r">
+              {x.byTest ? <span className="ap-tag">Test</span> : null}
+              <span className={`ap-tag${x.joined ? " lime" : ""}`}>{x.joined ? `Joined as ${x.joined}` : x.status}</span>
+              <span className="ap-sub">{`${x.how}, ${ago(x.at, Date.parse(r.at))}`}</span>
+            </span>
+          </div>
+        ))}
+        {log.length > invShown.length ? (
+          <button type="button" className="ap-btn ghost" onClick={() => setAllInv(true)}>
+            {`Show all ${n0(log.length)}`}
+          </button>
+        ) : null}
       </Card>
     </>
   );

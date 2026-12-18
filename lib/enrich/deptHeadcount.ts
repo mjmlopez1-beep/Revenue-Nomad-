@@ -153,7 +153,11 @@ export async function maybeDeptHeadcount(nowMs = Date.now(), o: Omit<DeptOpts, "
   running = true;
   try {
     const f = await deptLookups(await loadSeed(), await loadState(), { ...o, nowMs });
-    if (f.lookups) await T.mutate((s: State) => deptStore(s, f));
+    if (f.lookups) {
+      await T.mutate((s: State) => deptStore(s, f));
+      // Counts only, never a company's name.
+      console.log(`headcount: ${f.lookups} lookups, ${f.recs.length} companies answered`);
+    }
     return f.lookups > 0;
   } finally {
     running = false;

@@ -146,6 +146,8 @@ export interface PortalReport {
   network: {
     invites: { invited: number; accepted: number; invitedBack: number };
     inviters: { memberId: string; name: string; sent: number; joined: number }[];
+    /** Every invitation, newest first (up to INVITE_LOG_MAX): who sent it, to whom, how, and what came of it. Admin only. */
+    inviteLog: InviteLogRow[];
     /** Pods with a counted member and something new in the last 7 days (a message or a join). Null while pods aren't on. */
     podsActive: number | null;
     pairs: number;
@@ -203,6 +205,42 @@ function countedMembers(seedMembers: readonly Member[], s: State, tests: Map<str
 function funnelOf(ids: string[], opened: Set<string>, s: State): Funnel3 {
   const o = ids.filter((id) => opened.has(id));
   return { signups: ids.length, opened: o.length, pipeline: o.filter((id) => (s.pipeline?.[id]?.entries ?? []).length > 0).length };
+}
+
+/** Invitations listed in Admin's Network section, newest first. */
+export const INVITE_LOG_MAX = 100;
+export interface InviteLogRow {
+  at: string;
+  byId: string;
+  by: string;
+  /** The inviter is a test account (left out of every count above). */
+  byTest: boolean;
+  /** The person invited: their name or email as the inviter gave it. */
+  to: string;
+  how: string;
+  status: string;
+  /** The member they joined as, when they did. */
+  joinedId: string | null;
+  joined: string | null;
+}
+
+/** Every invitation on file, from the raw state (test accounts included and marked), newest first. */
+export function inviteLogOf(seed: Pick<Seed, "members">, state: State, tests: { has(id: string): boolean }): InviteLogRow[] {
+  const names = new Map<string, string>();
+  for (const m of seed.members ?? []) names.set(m.id, m.name);
+  for (const m of state.members ?? []) names.set(m.id, m.name);
+  const nm = (id: string) => state.profiles?.[id]?.displayName || names.get(id) || "A member";
+  const rows: InviteLogRow[] = [];
+  const push = (by: string, at: string, to: string, how: string, status: string, joined: string | null | undefined) =>
+    rows.push({ at, byId: T.pubId(by), by: nm(by), byTest: tests.has(by), to: to || "Someone", how, status: joined ? "Joined" : status, joinedId: joined ? T.pubId(joined) : null, joined: joined ? nm(joined) : null });
+  for (const x of state.grow?.invites ?? []) {
+    const to = x.name && x.email ? `${x.name} (${x.email})` : x.name || x.email || x.to;
+    const status = x.failed ? "Could not send" : x.closed ? "Closed" : x.self ? "They shared the link" : x.sent ? (x.opened ? "Opened" : "Sent") : x.queued ? "Waiting to send" : "Not sent yet";
+    push(x.by, x.at, to, x.src === "contacts" ? "Email, from their contacts" : "Email", status, x.joined);
+  }
+  for (const x of state.peers?.invites ?? []) push(x.by, x.at, x.nameKey.replace(/\b\w/g, (c) => c.toUpperCase()), "Fractionals page", x.via.length ? `Shared by ${x.via.join(", ")}` : "Link made", x.joined);
+  for (const x of state.seatInvites ?? []) push(x.by, x.at, "A seat holder", "Seat claim link", "Link made", x.claimedBy);
+  return rows.sort((a, b) => b.at.localeCompare(a.at)).slice(0, INVITE_LOG_MAX);
 }
 
 export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = Date.now(), o: { companies?: { revenue: string | null; fields: Record<string, boolean> }[]; podsOn?: boolean } = {}): PortalReport {
@@ -451,6 +489,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
   const network = {
     invites: { invited: mine.length, accepted: joinedFrom.size, invitedBack: [...joinedFrom].filter((id) => sentBy.has(id)).length },
     inviters,
+    inviteLog: inviteLogOf(seed, state, tests),
     podsActive,
     pairs: (s.grow?.pairs ?? []).filter((p) => counted.has(p.a) && counted.has(p.b)).length,
     intros: { asked: intrAsked, made: intrMade },
