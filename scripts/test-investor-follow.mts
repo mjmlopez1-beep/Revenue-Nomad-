@@ -259,6 +259,36 @@ check("  and asks that page first, before any guessed address", askedC[0] === SI
 const rBad = await read.readPortfolio("junkfirm.example", fake({ "https://junkfirm.example/": `<a href="/portfolio">Portfolio</a>`, "https://junkfirm.example/portfolio": `<html><body>${CHROME}</body></html>` }));
 check("a portfolio page of only junk: a miss with its reason, nothing kept", !rBad.ok && !rBad.items.length && !!rBad.why, rBad);
 
+console.log("\nA flood is a redesign, not deals: kept as a new baseline; a few new companies are still news");
+const EIGHT = ["Acme Polymers", "Bluegill Foods", "Cedar Ridge Tooling", "Dunmore Valve", "Elmstead Coatings", "Foxglove Labs", "Granger Hydraulics", "Hollis Packaging"];
+const pageA = (names: string[]) => `<html><body><main><section class="portfolio-grid">${names.map((n) => wallCard(n, `${foldName(n)}.example`)).join("")}</section></main></body></html>`;
+// The redesign: new markup (a script-drawn grid), and every company now named with its legal suffix.
+const pageB = (names: string[]) => `<html><body><main><div class="companies">${names.map((n) => `<div class="co-tile" data-fields="${fields({ title: `${n}, Inc.`, status: "Current" })}"><img src="/x.png" alt=""></div>`).join("")}</div></main></body></html>`;
+const fresh = () => ({ investors: { firms: { fz: { id: "fz", name: "Northwind Partners", website: NW, by: "seed", at: isoAt(Date.now()), companies: [] as import("../lib/investors/types").PortfolioCo[], lastRead: undefined as undefined | { at: string; ok: boolean; rebased?: string } } } } });
+const readOf = (html: string) => {
+  const r = read.portfolioOf(html, `https://${NW}/portfolio`, NW);
+  return { ok: r.ok, url: `https://${NW}/portfolio`, items: r.items };
+};
+const fl = fresh();
+const t0 = Date.now() - 3 * 86_400_000;
+store.savePortfolioRead(fl as never, "fz", readOf(pageA(EIGHT)), isoAt(t0), co);
+const redesign = readOf(pageB(EIGHT));
+check("  the redesigned page still reads, with every company new by name", redesign.ok && redesign.items.length === 8 && types.diffPortfolio(fl.investors.firms.fz.companies, redesign.items).added.length === 8, redesign.items.map((x) => x.name).length);
+const rd = store.savePortfolioRead(fl as never, "fz", redesign, isoAt(t0 + 86_400_000), co);
+const newsNow = () => fl.investors.firms.fz.companies.filter((c) => types.isNewHolding(c, Date.now())).length;
+eq(`more than ${types.REBASE_NEW_MAX} new at once: kept, marked re-baselined with a why, no news`, [rd.added, !!fl.investors.firms.fz.lastRead?.rebased, newsNow()], [8, true, 0]);
+check("  the why says how many against how many", /^8 new companies at once against 8 on file$/.test(fl.investors.firms.fz.lastRead?.rebased ?? ""), fl.investors.firms.fz.lastRead);
+const genuine = readOf(pageB([...EIGHT, "Ivybridge Dental", "Juniper Cold Storage"]));
+const gd = store.savePortfolioRead(fl as never, "fz", genuine, isoAt(t0 + 2 * 86_400_000), co);
+eq("a genuine two-company addition after it: both are news", [gd.added, newsNow(), fl.investors.firms.fz.lastRead?.rebased ?? null], [2, 2, null]);
+const big = fresh();
+const FORTY = Array.from({ length: 40 }, (_, i) => `Company ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))} Works`);
+const SEVEN = ["Kestrel Fabrication", "Larkspur Media", "Mapleton Freight", "Northgate Clinics", "Oakhurst Software", "Pinecrest Optics", "Quarry Lane Stone"];
+store.savePortfolioRead(big as never, "fz", { ok: true, url: `https://${NW}/portfolio`, items: FORTY.map((name) => ({ name })) }, isoAt(t0), co);
+store.savePortfolioRead(big as never, "fz", { ok: true, url: `https://${NW}/portfolio`, items: [...FORTY, ...SEVEN].map((name) => ({ name })) }, isoAt(t0 + 86_400_000), co);
+const bigNews = big.investors.firms.fz.companies.filter((c) => types.isNewHolding(c, Date.now()));
+eq(`seven new against forty on file: no re-baseline, but at most ${types.SIGNALS_PER_READ_MAX} become news, the rest kept quiet`, [!!big.investors.firms.fz.lastRead?.rebased, bigNews.length, big.investors.firms.fz.companies.filter((c) => c.quiet).length], [false, 5, 2]);
+
 /* ---------- the diff and the signal ---------- */
 
 console.log("\nThe diff: a new company is news, an unchanged page is none");

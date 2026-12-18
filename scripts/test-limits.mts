@@ -316,6 +316,8 @@ const REGISTERED: [string, string, string][] = [
   ["DEPTH_MAX", "lib/investors/dom.ts", "Nesting depth of a portfolio page's parsed tree."],
   ["INVESTORS_MAX", "lib/investors/types.ts", "Firms a member follows (said in words, test-investor-follow)."],
   ["FIRM_NAME_MAX", "lib/investors/types.ts", "Characters in a firm's name."],
+  ["REBASE_NEW_MAX", "lib/investors/types.ts", "New companies one portfolio read may add before it is kept as a new baseline (test-investor-follow)."],
+  ["SIGNALS_PER_READ_MAX", "lib/investors/types.ts", "New-company signals one read of one firm may produce (test-investor-follow)."],
   ["MOVED_MAX", "lib/radar/wave1.ts", "Connection moves kept per member."],
   ["INVITE_LOG_MAX", "lib/adminPortal.ts", "Invitations listed in Admin's Network section."],
 ];

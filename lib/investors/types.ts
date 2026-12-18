@@ -38,6 +38,14 @@ export const FIRM_NAME_MAX = 80;
 
 /** A new company counts as new for this many days after its deal (or the day Merlin first saw it). */
 export const INVESTOR_NEW_DAYS = 30;
+/**
+ * A later read that would add more new current companies than this at once (or REBASE_SHARE of those on file, if
+ * more) is kept as a new baseline with no news: a redesign or a page that suddenly lists everything, not a buying spree.
+ */
+export const REBASE_NEW_MAX = 5;
+export const REBASE_SHARE = 0.25;
+/** At most this many new companies from one read of one firm become news; the rest are kept quiet. */
+export const SIGNALS_PER_READ_MAX = 5;
 /** A firm any member follows is read each day; any other firm every this many days. */
 export const READ_FOLLOWED_DAYS = 1;
 export const READ_OTHER_DAYS = 30;
@@ -75,6 +83,8 @@ export interface PortfolioCo {
   platformOf?: string;
   /** Current or realized, only when the page says so. A realized company is never news. */
   status?: "current" | "realized";
+  /** Kept quiet: added by a read kept as a new baseline, or past the per-read signal cap. Never news. */
+  quiet?: true;
   /** Seen on the firm's first read: its baseline, never news on its own. */
   base?: true;
   /** Gone from the page on a later read (ISO). Kept, never news. */
@@ -93,7 +103,8 @@ export interface InvestorRec {
   by: string;
   at: string;
   /** The last read: when, whether it read a portfolio, and how many companies it listed. */
-  lastRead?: { at: string; ok: boolean; why?: string; n?: number };
+  /** `rebased`: the read was kept as a new baseline instead of news, and why (a redesign, a page suddenly much longer). */
+  lastRead?: { at: string; ok: boolean; why?: string; n?: number; rebased?: string };
   companies: PortfolioCo[];
 }
 
@@ -257,8 +268,8 @@ export const newsDay = (x: Pick<PortfolioCo, "acquired" | "firstSeen">) => (x.ac
  * only when the page dates its deal inside the window; a company gone from the page, or one the page calls realized
  * (exited, former), never is.
  */
-export function isNewHolding(x: Pick<PortfolioCo, "acquired" | "firstSeen" | "base" | "goneAt" | "status">, nowMs: number): boolean {
-  if (x.goneAt || x.status === "realized") return false;
+export function isNewHolding(x: Pick<PortfolioCo, "acquired" | "firstSeen" | "base" | "goneAt" | "status" | "quiet">, nowMs: number): boolean {
+  if (x.goneAt || x.quiet || x.status === "realized") return false;
   if (x.base && !x.acquired) return false;
   const d = Date.parse(`${newsDay(x)}T12:00:00Z`);
   return Number.isFinite(d) && d <= nowMs + 86_400_000 && nowMs - d <= INVESTOR_NEW_DAYS * 86_400_000;

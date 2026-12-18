@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import type { State } from "../table";
 import type { PortfolioRead } from "./read";
 import {
-  INVESTOR_RELS, INVESTOR_REL_WORDS, INVESTORS_MAX, INVESTORS_MAX_SAY, cleanFirmInput, diffPortfolio, firmFor, foldFirm, investorAdminStats, itemKey, memberInvestors, suggestFirms,
+  INVESTOR_RELS, INVESTOR_REL_WORDS, INVESTORS_MAX, INVESTORS_MAX_SAY, cleanFirmInput, diffPortfolio, REBASE_NEW_MAX, REBASE_SHARE, SIGNALS_PER_READ_MAX, firmFor, foldFirm, investorAdminStats, itemKey, memberInvestors, suggestFirms,
   type InvestorAdminStats, type InvestorRec, type InvestorRel, type InvestorView, type InvestorsState, type MemberInvestor, type PortfolioCo,
 } from "./types";
 
@@ -119,6 +119,12 @@ export function savePortfolioRead(s: Pick<State, "investors">, firmId: string, r
   if (!read.ok) return { added: 0, gone: 0 };
   if (read.url) f.portfolioUrl = read.url;
   const d = diffPortfolio(f.companies, read.items);
+  // Too many new current companies at once reads as a redesign, not deals: kept as a new baseline, no news.
+  const onFile = f.companies.filter((c) => !c.goneAt).length;
+  const newCurrent = d.added.filter((x) => x.status !== "realized").length;
+  const rebase = !first && newCurrent > Math.max(REBASE_NEW_MAX, Math.floor(onFile * REBASE_SHARE));
+  if (rebase) f.lastRead.rebased = `${newCurrent} new companies at once against ${onFile} on file`;
+  let news = 0;
   let added = 0;
   for (const it of d.added) {
     const site = it.site ?? null;
@@ -141,6 +147,11 @@ export function savePortfolioRead(s: Pick<State, "investors">, firmId: string, r
       ...(it.status ? { status: it.status } : {}),
       ...(first ? { base: true as const } : {}),
     };
+    // Past the per-read cap (or a re-baselined read): kept, never news.
+    if (!first && it.status !== "realized") {
+      if (rebase || news >= SIGNALS_PER_READ_MAX) rec.quiet = true;
+      else news++;
+    }
     f.companies.push(rec);
     added++;
   }
