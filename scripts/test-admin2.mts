@@ -394,6 +394,41 @@ async function main() {
   check("the new routes never log", !/console\./.test(src("app/api/admin/portal/route.ts")) && !/console\./.test(src("app/api/admin/test-accounts/route.ts")) && !/console\./.test(src("lib/adminPortal.ts")));
   check("nothing was sent anywhere", sent.length === 0, sent);
 
+  /* ---------- 9. caches kept by state, and production's size ---------- */
+  console.log("\n9. The test-account rule keeps every cache kept by state, and the portal at production's size");
+  {
+    // Production 2026-12-17: with the owner and team always test accounts, metricsState made a new copy on every call, every
+    // cache kept by state missed, and Pilot metrics rebuilt the whole graph once a member (121 s in one piece, then a restart).
+    const s9 = await t.loadState();
+    check("one metrics copy and one test-id set per committed state", t.metricsState(s9, seed.members) === t.metricsState(s9, seed.members) && t.testAccountIds(seed.members, s9) === t.testAccountIds(seed.members, s9) && t.metricsState(s9, seed.members) !== s9);
+    await t.buildView(OWNER);
+    await P.portalFor(OWNER);
+    const c0 = { admin: t.adminBlockStats().counts, portal: P.portalReportStats().counts, graphs: t.graphBuildStats().builds };
+    for (let i = 0; i < 3; i++) {
+      await t.buildView(OWNER);
+      await P.portalFor(OWNER);
+      await getPortal({ token: OWNER });
+    }
+    const c1 = { admin: t.adminBlockStats().counts, portal: P.portalReportStats().counts, graphs: t.graphBuildStats().builds };
+    check("an admin's table and the portal again on one state: nothing counted again, no graph built", same(c0, c1) && (await t.loadState()) === s9, { c0, c1 });
+    const tc0 = (await getPortal({ token: OWNER })).j.report.testCount;
+    const marked = await postMark({ token: OWNER, body: { memberId: pub("mem_ana"), mark: true } });
+    const tc1 = (await getPortal({ token: OWNER })).j.report.testCount;
+    check("a mark makes a new state: the report is counted again at once", marked.status === 200 && P.portalReportStats().counts === c1.portal + 1 && tc1 === tc0 + 1, { status: marked.status, counts: P.portalReportStats().counts - c1.portal, tc0, tc1 });
+    await postMark({ token: OWNER, body: { memberId: pub("mem_ana"), mark: false } });
+    // The made-up world at production's size (scripts/admin-perf-world.mts), in a process of its own: time, the longest
+    // stretch the thread is held, and the caches reused on a second ask. Generous bounds, so a slower machine passes.
+    const { spawnSync } = await import("node:child_process");
+    const env: Record<string, string> = {};
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|STRIPE_|RESEND_|NODE_OPTIONS)/.test(k)) env[k] = v;
+    const run = spawnSync("npx", ["tsx", "scripts/bench-admin.mts"], { cwd: ROOT, env: { ...env, ADMIN_PERF_CHECK: "1", NODE_OPTIONS: "--max-old-space-size=2048" }, encoding: "utf8", timeout: 600_000 });
+    const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
+    for (const line of out.split("\n")) if (/^(world|admin table|portal report|member detail|members list|rss)/.test(line.trim()) || /^ +(companies|people|seedMembers|joined|ledger):/.test(line)) console.log(`  ${line.trim()}`);
+    const lines = out.split("\n").filter((l) => /^(PASS|FAIL) /.test(l) && !/^(PASS|FAIL) admin perf:/.test(l));
+    for (const l of lines) check(`at production's size: ${l.slice(5)}`, l.startsWith("PASS"));
+    check("the production-size check ran to the end", run.status === 0 && lines.length >= 7, { status: run.status, signal: run.signal, tail: out.slice(-1500) });
+  }
+
   console.log(`\n${passes} passed, ${failures} failed`);
   done(failures ? 1 : 0);
 }

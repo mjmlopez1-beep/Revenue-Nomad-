@@ -19,7 +19,7 @@
  * Pure where it counts (portalReport, memberDetail): the seed's members, the state and the time come in. Admins only
  * through portalFor and detailFor. Member emails are in the test accounts' rows and a member's detail, for admins alone.
  */
-import { ActionError, countsAsAdded, isAdmin, loadSeed, loadState, memberByToken, metricsState, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason } from "./table";
+import { ActionError, countsAsAdded, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, metricsState, testAccountsOf, tableInternals as T, type Member, type Seed, type State, type TestReason } from "./table";
 import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
 import { billingLive, planOf } from "./plan";
@@ -163,6 +163,11 @@ const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const at = (iso: string | undefined | null) => (iso ? Date.parse(iso) : NaN);
 /** The Monday 00:00 UTC of the week holding `ms`. */
 export const weekStart = (ms: number) => {
+  // UTC days from the epoch (a Thursday): the arithmetic, read once a ledger row, never a date made and printed.
+  if (Number.isFinite(ms) && Math.abs(ms) <= 8.64e15) {
+    const day = Math.floor(ms / DAY);
+    return (day - ((((day + 3) % 7) + 7) % 7)) * DAY;
+  }
   const d = new Date(Date.parse(`${dayOf(ms)}T00:00:00.000Z`));
   return d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY;
 };
@@ -620,11 +625,14 @@ function adminOf(seed: Seed, s: State, token: string | null, why = NOT_ADMIN_POR
   return me;
 }
 
-/** Every company's revenue and which facts are on file, for Data quality (counts only leave this file). */
-function companyFacts(seed: Seed, s: State) {
-  const g = T.graph(seed, s);
+/** Every company's revenue and which facts are on file, for Data quality (counts only leave this file). In pieces, the thread given back between them. */
+async function companyFacts(seed: Seed, s: State) {
+  const g = await T.graphSliced(seed, s);
+  const pause = T.pauseFor(s);
   const out: { revenue: string | null; fields: Record<string, boolean> }[] = [];
+  let i = 0;
   for (const node of g.companies.values()) {
+    if (pause && (++i & 1023) === 0) await pause();
     const fields: Record<string, boolean> = {};
     for (const k of ["industry", "employees", "revenue", "hq", "website", "sellsTo", "about"]) fields[k] = !!T.live(node, s, k);
     out.push({ revenue: T.live(node, s, "revenue") ?? null, fields });
@@ -634,11 +642,42 @@ function companyFacts(seed: Seed, s: State) {
 
 const podsOn = () => process.env.RN_PODS === "1" || process.env.RN_PODS === "on";
 
+/**
+ * The report is kept with the committed state it was counted on for REPORT_KEEP_MS (and the seed, the admin list and the
+ * pods switch it read), so an admin moving between the portal's tabs, or opening member after member, does not count
+ * every member and company again. A change makes a new state, so a mark or any member's action is counted at once.
+ */
+const REPORT_KEEP_MS = 60_000;
+type Kept = { seed: Seed; env: string; pods: boolean; at: number; p: Promise<PortalReport> };
+const reportsKept = new WeakMap<State, Kept>();
+let reportCounts = 0;
+/** For the checks: how many times the portal's report was counted. */
+export const portalReportStats = () => ({ counts: reportCounts });
+async function reportOf(seed: Seed, s: State, nowMs: number): Promise<PortalReport> {
+  const env = process.env.RN_ADMIN_EMAILS || "";
+  const pods = podsOn();
+  const committed = isCommittedState(s);
+  const hit = committed ? reportsKept.get(s) : undefined;
+  if (hit && hit.seed === seed && hit.env === env && hit.pods === pods && nowMs - hit.at < REPORT_KEEP_MS && nowMs >= hit.at) return hit.p;
+  const p = (async () => {
+    reportCounts++;
+    const companies = await companyFacts(seed, s);
+    await T.pauseFor(s)?.();
+    return portalReport(seed, s, nowMs, { companies, podsOn: pods });
+  })();
+  if (committed) {
+    const entry = { seed, env, pods, at: nowMs, p };
+    reportsKept.set(s, entry);
+    p.catch(() => reportsKept.get(s) === entry && reportsKept.delete(s));
+  }
+  return p;
+}
+
 /** The portal's numbers, for an admin only. */
 export async function portalFor(token: string | null, nowMs = Date.now()): Promise<PortalReport> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   adminOf(seed, s, token);
-  return portalReport(seed, s, nowMs, { companies: companyFacts(seed, s), podsOn: podsOn() });
+  return reportOf(seed, s, nowMs);
 }
 
 /** One member, by public id, for an admin only. */
@@ -648,7 +687,7 @@ export async function detailFor(token: string | null, memberId: unknown, nowMs =
   const want = String(memberId ?? "");
   const m = [...seed.members, ...s.members].find((x) => T.pubId(x.id) === want);
   if (!m) throw new ActionError("That member isn't on Merlin anymore.");
-  return memberDetail(seed, s, m.id, nowMs, portalReport(seed, s, nowMs))!;
+  return memberDetail(seed, s, m.id, nowMs, await reportOf(seed, s, nowMs))!;
 }
 
 /**

@@ -113,7 +113,7 @@ import { integrationStats, type IntegrationsState } from "./notify/types";
 import { billingLive, gated, hasPro, pastDueHold, planOf, trialDaysLeft, type PlanRecord } from "./plan";
 import { agentAsk } from "./agentAsk";
 import { usageStats } from "./usageGuard";
-import { healthStats } from "./health";
+import { healthStatsSliced } from "./health";
 import { freshness, usageFunnel, type Freshness } from "./funnel";
 import { readVisits } from "./visits";
 import {
@@ -2322,12 +2322,16 @@ function oddNamesInReview(g: Graph): { companyId: string; name: string; flag: Co
   return out;
 }
 
+let graphBuilds = 0;
+/** For the checks: how many whole graphs were built (a state's graph kept by viewGraph is built once). */
+export const graphBuildStats = () => ({ builds: graphBuilds });
 /**
  * The graph, built in steps: `graph` runs them in one piece (a draft an action is changing, and every caller that
  * cannot wait), viewGraphSliced gives the thread back between them for a served state (on the real table one build
  * held it for 100 to 250 ms after every save). The same graph either way.
  */
 function graph(seed: Seed, s: State): Graph {
+  graphBuilds++;
   const steps = graphSteps(seed, s);
   let r = steps.next();
   while (!r.done) r = steps.next();
@@ -2827,6 +2831,7 @@ const viewGraphs = new WeakMap<State, { seed: Seed; g: Graph }>();
 async function viewGraphSliced(seed: Seed, s: State, pause: () => Promise<void> | void): Promise<Graph> {
   const hit = viewGraphs.get(s);
   if (hit && hit.seed === seed) return hit.g;
+  graphBuilds++;
   const steps = graphSteps(seed, s);
   let stretch = performance.now();
   let r = steps.next();
@@ -4670,11 +4675,12 @@ export const testIdsOf = (s: Pick<State, "members">): Set<string> => new Set(s.m
  */
 export type TestReason = "created" | "noMail" | "team" | "marked";
 export const TEST_REASONS: TestReason[] = ["created", "team", "noMail", "marked"];
-const testAccountsKept = new WeakMap<State, { seedMembers: readonly Member[]; env: string; out: Map<string, TestReason[]> }>();
-export function testAccountsOf(seedMembers: readonly Member[], s: State): Map<string, TestReason[]> {
+const testAccountsKept = new WeakMap<State, { seedMembers: readonly Member[]; env: string; out: Map<string, TestReason[]>; ids: Set<string> }>();
+/** The kept rule for this state, seed and RN_ADMIN_EMAILS: worked out once per committed state (a draft's every time). */
+function testAccountsEntry(seedMembers: readonly Member[], s: State): { out: Map<string, TestReason[]>; ids: Set<string> } {
   const env = process.env.RN_ADMIN_EMAILS || "";
-  const hit = testAccountsKept.get(s);
-  if (hit && hit.seedMembers === seedMembers && hit.env === env) return hit.out;
+  const hit = served(s) ? testAccountsKept.get(s) : undefined;
+  if (hit && hit.seedMembers === seedMembers && hit.env === env) return hit;
   const madeUp = madeUpMembers(seedMembers as Member[]);
   const joined = new Map(s.members.map((m) => [m.id, m]));
   const out = new Map<string, TestReason[]>();
@@ -4689,20 +4695,32 @@ export function testAccountsOf(seedMembers: readonly Member[], s: State): Map<st
     if (s.testMarks?.[m.id]) why.push("marked");
     if (why.length) out.set(m.id, why);
   }
-  testAccountsKept.set(s, { seedMembers, env, out });
-  return out;
+  const entry = { seedMembers, env, out, ids: new Set(out.keys()) };
+  if (served(s)) testAccountsKept.set(s, entry);
+  return entry;
 }
-/** The ids testAccountsOf finds, as a set. */
-export const testAccountIds = (seedMembers: readonly Member[], s: State): Set<string> => new Set(testAccountsOf(seedMembers, s).keys());
+export const testAccountsOf = (seedMembers: readonly Member[], s: State): Map<string, TestReason[]> => testAccountsEntry(seedMembers, s).out;
+/** The ids testAccountsOf finds, as a set: the same set for one committed state (read it, never change it). */
+export const testAccountIds = (seedMembers: readonly Member[], s: State): Set<string> => testAccountsEntry(seedMembers, s).ids;
 
 /**
  * The state as the admin metrics read it: test members (State.members[].test) left out of the
  * members, profiles, visits, ledger, billing and the other per-member counts. Read only; the same
  * state back when there are none.
  */
+const metricsKept = new WeakMap<State, { ids: Set<string> | null; ms: State }>();
 export function metricsState(s: State, seedMembers?: readonly Member[]): State {
   // With the seed's members: the portal's whole rule (testAccountsOf). Without: the members an admin created as tests.
-  const ids = seedMembers ? testAccountIds(seedMembers, s) : testIdsOf(s);
+  // One copy per committed state and rule (production 2026-12-17: the owner and team are always test accounts, so a new copy
+  // on every call missed every cache kept by state and rebuilt the whole graph once a member in Pilot metrics, minutes).
+  const ids = seedMembers ? testAccountIds(seedMembers, s) : null;
+  const hit = served(s) ? metricsKept.get(s) : undefined;
+  if (hit && hit.ids === ids) return hit.ms;
+  const ms = metricsCopy(s, ids ?? testIdsOf(s));
+  if (served(s)) metricsKept.set(s, { ids, ms });
+  return ms;
+}
+function metricsCopy(s: State, ids: Set<string>): State {
   if (!ids.size) return s;
   const omit = <T>(rec: Record<string, T> | undefined) => (rec ? Object.fromEntries(Object.entries(rec).filter(([k]) => !ids.has(k))) : rec);
   const keep = <T extends { memberId?: string }>(list: T[] | undefined) => (list ? list.filter((x) => !x.memberId || !ids.has(x.memberId)) : list);
@@ -7817,7 +7835,7 @@ async function adminBlock(
     const ms = metricsState(s, seed.members);
     const mseed = seed.members.some((m) => tests.has(m.id)) ? { ...seed, members: seed.members.filter((m) => !tests.has(m.id)) } : seed;
     const midx = tests.size ? metricsIndex(idx, tests) : idx;
-    const stats = await adminStats(mseed, ms, g, midx, nowMs, scan, entityOf, pause);
+    const stats = await adminStats(mseed, ms, g, midx, nowMs, scan, entityOf, pause, { s, seed });
     await pause?.();
     const rest = {
       messages: messageStats(ms),
@@ -7826,7 +7844,8 @@ async function adminBlock(
       ...(billingLive() ? { billing: billingStats(ms, midx, nowMs) } : {}),
     };
     await pause?.();
-    const fresh = freshnessOf(seed, ms, g, tracks, nowMs);
+    // By company: the committed state's (its values are the copy's).
+    const fresh = freshnessOf(seed, s, g, tracks, nowMs);
     return { ms, midx, block: { ...stats, ...rest, freshness: fresh } as AdminBlock };
   };
   let kept = served(s) ? adminKept.get(s) : undefined;
@@ -7848,8 +7867,8 @@ async function adminBlock(
     ...(stats.leaders ? { leaders: { ...stats.leaders, running: leadersProgress.running, run: leadersProgress.run ?? s.leadersRun ?? null } } : {}),
     funding: fundingAdminStats(s.funding, nowMs, fundingProgress.backfill),
     // Request beta access on the Coming soon pages: counts per product, live.
-    beta: betaCounts(metricsState(s, seed.members)),
-    betaWho: betaRequesters(metricsState(s, seed.members), (id) => midx.byId.get(id)),
+    beta: betaCounts(ms),
+    betaWho: betaRequesters(ms, (id) => midx.byId.get(id)),
     health: { ...stats.health, usage: { ...usageStats(nowMs), ...trialOpenStats(ms, nowMs) } },
     messages,
     integrations,
@@ -7984,15 +8003,31 @@ function freshnessOf(seed: Seed, s: State, g: Graph, tracks: Tracks, nowMs: numb
   return freshness({ nowMs, companies: g.companies.keys(), facts, openRoles });
 }
 
-async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: number, scan: ScanSummary, entityOf: (id: string) => Entity, pause: (() => Promise<void> | void) | null = null): Promise<AdminStats> {
+/**
+ * `s` is the state as the metrics read it (metricsState: the test accounts' records out); `real` is the committed state it
+ * was made from. What is counted by company (About, leaders, the model, each seat's facts) or reads one counted member's
+ * own records (their ideal client, the seats they hold) is the same on both, so it reads `real`, whose graph and other
+ * kept work every view already shares: on the copy each of those is worked out again (production 2026-12-17: the whole
+ * graph once a member for the radar count, 121 s in one piece).
+ */
+async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowMs: number, scan: ScanSummary, entityOf: (id: string) => Entity, pause: (() => Promise<void> | void) | null = null, committed?: { s: State; seed: Seed }): Promise<AdminStats> {
+  // The committed state and the whole seed (its members too): every cache kept by state or seed is theirs.
+  const real = committed?.s ?? s;
+  const rseed = committed?.seed ?? seed;
   // The long counts first, each a piece of its own with the thread given back between them (pause). They read `s` alone, which never changes in place.
   await pause?.();
-  const about = await aboutStats(s, g, nowMs, pause);
+  const about = await aboutStats(real, g, nowMs, pause);
   await pause?.();
-  const leaders = await leadersStats(s, g, nowMs, pause);
+  const leaders = await leadersStats(real, g, nowMs, pause);
   await pause?.();
   let stretch = performance.now();
-  const health = healthStats({
+  // In pieces: each piece's time is logged as admin.health.
+  const healthPause = async () => {
+    took("admin.health", stretch);
+    await pause?.();
+    stretch = performance.now();
+  };
+  const health = await healthStatsSliced({
     s,
     nowMs,
     starter: STARTER_CREDITS,
@@ -8002,15 +8037,62 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
     seatImports: seed.engagements.filter((e) => e.addedAt).map((e) => ({ at: e.addedAt!, facts: Object.values(e.fields).filter(Boolean).length })),
     // Retention signals (lib/health.ts retentionSignals): every member now, seed members included, and the seed's facts.
     memberIds: idx.all.map((m) => m.id),
-    seedFacts: seedFactCount(seed),
-  });
+    seedFacts: seedFactCount(rseed),
+  }, healthPause);
   took("admin.health", stretch);
   await pause?.();
-  const radarModel = timed("admin.model", () => crystalModelStats(seed, s, g, nowMs));
+  const radarModel = timed("admin.model", () => crystalModelStats(rseed, real, g, nowMs));
   await pause?.();
   const odd = oddNamesInReview(g);
   await pause?.();
+  // Each seat's holder and the facts missing on it, and each counted member whose radar can match something: long loops
+  // over every seat and member, in pieces with the thread given back between them.
   stretch = performance.now();
+  const linked = new Set<string>();
+  let factsMissing = 0;
+  let memberRates = 0;
+  let step = 0;
+  for (const e of g.engagements.values()) {
+    if (pause && (++step & 1023) === 0) {
+      took("admin.seats", stretch);
+      await pause();
+      stretch = performance.now();
+    }
+    const holder = seatHolder(real, idx, e.id, valueOf(e, real, "operator"));
+    if (holder) {
+      linked.add(holder.id);
+      factsMissing += missingOnSeat(e, real);
+    }
+    const rate = live(e, real, "rate");
+    if (rate && readRate(rate, live(e, real, "pricing"))) memberRates++;
+  }
+  took("admin.seats", stretch);
+  await pause?.();
+  stretch = performance.now();
+  // Members whose radar is on (its email, or Slack with Slack connected) and can match something: signed in, a function, an Ideal Fractional Profile.
+  let radarOn = 0;
+  step = 0;
+  for (const m of idx.all) {
+    if (pause && (++step & 255) === 0) {
+      took("admin.radarOn", stretch);
+      await pause();
+      stretch = performance.now();
+    }
+    const p = s.profiles[m.id];
+    const fn = p?.function ?? functionOf(p?.title || m.title);
+    if (!(signedIn(s, idx, m.id) && ((x) => x.email !== "off" || (x.slack && [s.integrations?.members[m.id]?.slack, s.integrations?.members[m.id]?.webhook].some((d) => !!d && !d.broken)))(radarPrefs(p)) && !!fn && fn !== "Other")) continue;
+    const icp = idealIcpOf(rseed, real, m.id);
+    if (icp && (icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length)) radarOn++;
+  }
+  took("admin.radarOn", stretch);
+  await pause?.();
+  stretch = performance.now();
+  /** Ends a piece of the count: the thread is given back before the next. */
+  const piece = async (label: string) => {
+    took(label, stretch);
+    await pause?.();
+    stretch = performance.now();
+  };
   // Balances of everyone who has shown up: joined, signed in, onboarded or in the ledger.
   const sums = new Map<string, number>();
   for (const l of peek(s.ledger)) sums.set(l.memberId, (sums.get(l.memberId) ?? 0) + l.delta);
@@ -8018,6 +8100,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
   const balances = [...active].filter((id) => idx.byId.has(id)).map((id) => STARTER_CREDITS + (sums.get(id) ?? 0)).sort((a, b) => a - b);
   const median = balances.length ? balances[Math.floor((balances.length - 1) / 2)] : STARTER_CREDITS;
   const seenWithin = (ms: number) => Object.values(s.seen).filter((at) => nowMs - Date.parse(at) < ms).length;
+  await piece("admin.balances");
 
   const top = (reason: "fill" | "unlock") => {
     const n = new Map<string, number>();
@@ -8041,6 +8124,10 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
     if (l.reason === "fill" && !l.undone) (adds++, recent && adds7++);
     else if (l.reason === "unlock") (unlocks++, recent && unlocks7++);
   }
+  const topUnlocked = top("unlock");
+  await piece("admin.activity");
+  const topAdded = top("fill");
+  await piece("admin.activity");
 
   // Who added the most this week, so a flood of guesses is easy to spot. Only facts on records
   // that still stand count (the newest fill of each), so a member whose facts were removed drops out.
@@ -8066,6 +8153,19 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
     .sort(([, a], [, b]) => b.adds7 - a.adds7 || b.adds24h - a.adds24h || (b.lastAt ?? "").localeCompare(a.lastAt ?? ""))
     .slice(0, 20)
     .map(([id, r]) => ({ memberId: pubId(id), name: idx.byId.get(id)!.name, adds24h: r.adds24h, adds7: r.adds7, privateRates: privateBy.get(id) ?? 0, lastAt: r.lastAt }));
+  await piece("admin.adds");
+  const lockedViews = lockedViewStats(s, nowMs);
+  // Credits each pending seat's member earned on facts at its company, still waiting: the ledger read once, not once a seat.
+  const pendingCredits = new Map<string, number>();
+  if (s.pendingSeats?.length) {
+    const waiting = new Set(s.pendingSeats.map((p) => p.memberId));
+    for (const l of peek(s.ledger)) {
+      if (l.reason !== "fill" || l.why !== "pending" || l.undone || !waiting.has(l.memberId) || s.values[l.ref]?.status !== "live") continue;
+      const k = `${l.memberId} ${refCompany(s, g, l.ref)}`;
+      pendingCredits.set(k, (pendingCredits.get(k) ?? 0) + 1);
+    }
+  }
+  await piece("admin.pending");
 
   const walled = new Set<string>();
   let hits = 0;
@@ -8079,18 +8179,6 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
     else if (x.name === "pro_interest") byWhere[x.where] = (byWhere[x.where] ?? 0) + 1;
   }
 
-  const linked = new Set<string>();
-  let factsMissing = 0;
-  let memberRates = 0;
-  for (const e of g.engagements.values()) {
-    const holder = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
-    if (holder) {
-      linked.add(holder.id);
-      factsMissing += missingOnSeat(e, s);
-    }
-    const rate = live(e, s, "rate");
-    if (rate && readRate(rate, live(e, s, "pricing"))) memberRates++;
-  }
   const out: AdminStats = {
     members: {
       total: seed.members.length + s.members.length,
@@ -8139,7 +8227,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
       // A name that may be real but reads oddly (a bare domain, digits only, 1 or 2 characters): listed, never left out.
       .concat(odd.map((r) => ({ companyId: pubId(r.companyId), company: r.name, reason: `name is ${r.flag}`, at: "" }))),
     walls: { members: walled.size, hits },
-    lockedViews: lockedViewStats(s, nowMs),
+    lockedViews,
     pendingSeats: (s.pendingSeats ?? [])
       .filter((p) => idx.byId.has(p.memberId) && g.engagements.has(p.engagementId))
       .map((p) => ({
@@ -8148,7 +8236,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
         company: g.companies.get(p.companyId)?.name ?? "",
         engagementId: pubId(p.engagementId),
         at: p.at,
-        credits: peek(s.ledger).filter((l) => l.memberId === p.memberId && l.reason === "fill" && l.why === "pending" && !l.undone && refCompany(s, g, l.ref) === p.companyId && s.values[l.ref]?.status === "live").length,
+        credits: pendingCredits.get(`${p.memberId} ${p.companyId}`) ?? 0,
       })),
     proveChecks: (s.proves ?? [])
       .filter((r) => !r.hit && r.status === "open" && idx.byId.has(r.memberId))
@@ -8167,8 +8255,8 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
         };
       }),
     pro: { interested: Object.values(s.profiles).filter((p) => p.proInterest).length, views, byWhere },
-    topUnlocked: top("unlock"),
-    topAdded: top("fill"),
+    topUnlocked,
+    topAdded,
     scan: { lastRunAt: scan.lastRunAt, openNow: scan.openNow ?? 0, opened7: scan.opened7 ?? 0, closed30: scan.closed30 ?? 0, sources: s.scan.sources },
     boards: scanBoards(s.scan),
     digest: { enabled: digestOn(), lastSentAt: s.digest.lastSentAt, sent: s.digest.sent, optedOut: Object.values(s.profiles).filter((p) => p.digestOff).length },
@@ -8187,17 +8275,11 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
       s.radar,
       s.signals,
       s.profiles,
-      // Members whose radar is on (its email, or Slack with Slack connected) and can match something: signed in, a function, an Ideal Fractional Profile.
-      idx.all.filter((m) => {
-        const p = s.profiles[m.id];
-        const fn = p?.function ?? functionOf(p?.title || m.title);
-        const icp = idealIcpOf(seed, s, m.id);
-        return signedIn(s, idx, m.id) && ((x) => x.email !== "off" || (x.slack && [s.integrations?.members[m.id]?.slack, s.integrations?.members[m.id]?.webhook].some((d) => !!d && !d.broken)))(radarPrefs(p)) && !!fn && fn !== "Other" && !!icp && !!(icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length);
-      }).length,
+      radarOn,
       nowMs,
     ),
     radarModel,
-    ...(seed.engagements.some((e) => e.holderFrom === PUBLIC_PROFILE) || s.names ? { names: namesStats(seed, s, g, idx) } : {}),
+    ...(rseed.engagements.some((e) => e.holderFrom === PUBLIC_PROFILE) || real.names ? { names: namesStats(rseed, real, g, idx) } : {}),
   };
   took("admin.rest", stretch);
   return out;
@@ -12646,7 +12728,13 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 
 export const tableInternals = {
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
-  mutate, graph: viewGraph, memberIndex, seatHolder, signedIn, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
+  mutate, graph: viewGraph, memberIndex, seatHolder,
+  // The same graph, built with the thread given back between its steps (a committed state's; a draft's is built whole), and that pause.
+  graphSliced: (seed: Seed, s: State): Graph | Promise<Graph> => {
+    const pause = pauseFor(s);
+    return pause ? viewGraphSliced(seed, s, pause) : viewGraph(seed, s);
+  },
+  pauseFor, signedIn, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
   // Your network's "Your seat" card: who is already on file at the member's own seat company; the seat a seat guess's Confirm claims.
   onFileAt, claimableSeats,
   // Messages: the conversations a member sees (a real member never sees a test one).

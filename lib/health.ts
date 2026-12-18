@@ -174,6 +174,23 @@ const activeIn = (times: number[] | undefined, joined: number, fromDay: number, 
   !!times?.some((t) => t >= joined + fromDay * DAY && t < joined + toDay * DAY);
 
 export function healthStats(o: HealthInput): HealthStats {
+  const steps = healthSteps(o);
+  let r = steps.next();
+  while (!r.done) r = steps.next();
+  return r.value;
+}
+/** healthStats with the thread given back (pause) between its counts: Pilot metrics' Health on a large state. */
+export async function healthStatsSliced(o: HealthInput, pause: (() => Promise<void> | void) | null): Promise<HealthStats> {
+  const steps = healthSteps(o);
+  let r = steps.next();
+  while (!r.done) {
+    await pause?.();
+    r = steps.next();
+  }
+  return r.value;
+}
+/** healthStats in steps: each yield is a place to give the thread back. */
+function* healthSteps(o: HealthInput): Generator<void, HealthStats, void> {
   const { s, nowMs } = o;
   const joined = s.members.filter((m) => o.isMember(m.id) && Number.isFinite(Date.parse(m.at)));
   const times = activityTimes(s);
@@ -201,6 +218,7 @@ export function healthStats(o: HealthInput): HealthStats {
     pool = pool.filter(ok);
     return { step, n: pool.length };
   });
+  yield;
 
   /* ---------- retention by signup month ---------- */
   const byMonth = new Map<string, typeof joined>();
@@ -224,6 +242,7 @@ export function healthStats(o: HealthInput): HealthStats {
     return { month, joined: list.length, w1: share(list, 1), w4: share(list, 4), w8: share(list, 8) };
   });
 
+  yield;
   /* ---------- facts a week ---------- */
   const thisWeek = weekStart(nowMs);
   const first = thisWeek - (WEEKS - 1) * WEEK;
@@ -256,6 +275,7 @@ export function healthStats(o: HealthInput): HealthStats {
     const i = weekIdx(e.at);
     if (i >= 0) weeks[i].imported += e.facts;
   }
+  yield;
   let facts = 0;
   let confirmed = 0;
   for (const [k, v] of Object.entries(s.values)) {
@@ -264,6 +284,7 @@ export function healthStats(o: HealthInput): HealthStats {
     if ((s.verifications[k] ?? []).some((id) => id !== v.by)) confirmed++;
   }
 
+  yield;
   /* ---------- credits a week ---------- */
   const credits: CreditWeek[] = weeks.map((w) => ({
     week: w.week,
@@ -299,6 +320,7 @@ export function healthStats(o: HealthInput): HealthStats {
     }
   }
 
+  yield;
   /* ---------- invites and plans ---------- */
   const invites = {
     sent: (s.seatInvites ?? []).length,
@@ -331,8 +353,11 @@ export function healthStats(o: HealthInput): HealthStats {
     outcomes: [...outcomeRows(outcomeStats(s, nowMs)), ...sendRows(s, nowMs)],
     ai: aiUsageTotals(s, nowMs),
     insights: { working: [], notWorking: [], waiting: [] },
-    retention: retentionSignals(o, joined, times),
+    retention: { signals: [], leftGood: { n: 0, of: 0 }, closedNoReason: 0 },
   };
+  yield;
+  out.retention = retentionSignals(o, joined, times);
+  yield;
   out.insights = insights(o, out, joined, times, firstFill, firstUnlock);
   return out;
 }
