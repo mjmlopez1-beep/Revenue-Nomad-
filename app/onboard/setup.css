@@ -243,8 +243,8 @@
 }
 .su-h1 {
   margin: 0;
-  font-size: 28px;
-  line-height: 34px;
+  font-size: var(--m-fs-28);
+  line-height: 1.2;
   font-weight: 800;
   color: var(--ink);
 }
@@ -253,8 +253,15 @@
 }
 .su-lead {
   margin: 0;
-  font-size: 15px;
-  line-height: 23px;
+  font-size: var(--m-fs-16);
+  line-height: 1.45;
+}
+.su-head .how-this {
+  margin-top: 0;
+}
+.su-earn .how-this {
+  flex-basis: 100%;
+  margin-top: -8px;
 }
 .su-small {
   margin: 0;
@@ -1276,6 +1283,13 @@
   .su-saved {
     display: none;
   }
+  /* The brand, the balance, Not now and the account on one row at 390 (they used to push the account to a row of its own). */
+  .su-top {
+    gap: 8px;
+  }
+  .su-credits {
+    padding: 0 8px;
+  }
   .su-left {
     flex-basis: 100%;
     order: 9;
@@ -1311,10 +1325,6 @@
   .su-main {
     padding: 20px 16px;
     flex-basis: 100%;
-  }
-  .su-h1 {
-    font-size: 24px;
-    line-height: 30px;
   }
   .su-like-row,
   .su-first-row {

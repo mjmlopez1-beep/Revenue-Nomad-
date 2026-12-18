@@ -26,6 +26,7 @@ import { SEAT_YIELD } from "@/app/post/earnBack";
 import { FindSeats } from "./FindSeats";
 import { ExportSeats } from "@/app/post/network/ExportPanel";
 import { Head, Switch } from "./setupParts";
+import { HowThis } from "../post/HowThis";
 import { HOURS_PICKS, LIKE_LIST_NAME, LIKE_SHOWN, factsLine, likeListAction, likeRowView, seatSource, type LikeStep } from "./setupModel";
 import { SETUP_EARN_LINE, SETUP_STEPS } from "./setupModel";
 
@@ -188,17 +189,17 @@ export function SeatsScreen(p: {
   // Facts at a seat added here wait at 0 until a member confirms it (EngagementRec.pending, a ledger row's pending): the earn line says so for every seat.
   return (
     <>
-      <Head eyebrow={`Step 2 of ${SETUP_STEPS}`} title="The seats you have held">
+      <Head eyebrow={`Step 2 of ${SETUP_STEPS}`} title="The seats you have held" how={`${SEAT_MEANS} Each seat becomes a way in.`}>
         {!p.ready
           ? "Finding the seats on file under your name."
-          : `${SEAT_MEANS} ` +
-            (n
-            ? `Merlin has ${plural(n, "seat", "seats")} on file that may be yours. Confirm each in a tap. Each seat becomes a way in.`
-            : "Merlin has no seat under your name yet. Add the ones you held below. Each seat becomes a way in.")}
+          : n
+            ? `Merlin has ${plural(n, "seat", "seats")} on file that may be yours. Confirm each in a tap.`
+            : "Merlin has no seat under your name yet. Add the ones you held below."}
       </Head>
       <div className="su-earn" aria-live="polite">
         <strong className="num">+{total}</strong>
-        <span>{`${total ? "credits earned so far" : "credits so far"}. ${SETUP_EARN_LINE}`}</span>
+        <span>{total ? "credits earned so far" : "credits so far"}</span>
+        <HowThis label="How credits work">{SETUP_EARN_LINE}</HowThis>
         {[...byCo].slice(0, 4).map(([c, k]) => (
           <span key={c} className="su-earn-chip num">
             {c} <strong>+{k}</strong>
@@ -282,8 +283,12 @@ export function LikeScreen(p: {
   };
   return (
     <>
-      <Head eyebrow={`Step 3 of ${SETUP_STEPS}`} title="Companies like your past clients">
-        Merlin reads what the companies where you held a seat have in common, and lists the companies that share the most of it. Save them as your first list and Merlin tells you when one starts hiring.
+      <Head
+        eyebrow={`Step 3 of ${SETUP_STEPS}`}
+        title="Companies like your past clients"
+        how="Merlin reads what the companies where you held a seat have in common, and lists the companies that share the most of it."
+      >
+        Save them as your first list. Merlin tells you when one starts hiring.
       </Head>
       {!p.ready ? (
         <div className="su-skel" aria-hidden />

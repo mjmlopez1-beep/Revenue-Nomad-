@@ -25,17 +25,39 @@
   color: var(--m-ink);
   font-weight: 600;
 }
-.as-h1 {
-  font-size: clamp(34px, 7vw, 56px);
-  margin: 10px 0 12px;
+/* One headline size on every set-up screen (owner, 2026-12-18): 28 on a phone, 40 from 760px. */
+.as-h1,
+.as-h1.sm {
+  font-size: var(--m-fs-28);
+  margin: var(--m-sp-1) 0 var(--m-sp-1);
   outline: none;
 }
-.as-h1.sm {
-  font-size: clamp(28px, 5vw, 40px);
-}
 .as-h2 {
-  font: 600 15px/1.3 var(--m-f-text);
+  font: 700 var(--m-fs-16)/1.3 var(--m-f-text);
   color: var(--m-ink);
+}
+/* Step n of 3: three bars and the words, above the eyebrow on every screen. */
+.as-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--m-sp-1);
+  margin: 0 0 var(--m-sp-2);
+  font-size: var(--m-fs-12);
+  font-weight: 600;
+  color: var(--m-muted);
+}
+.as-steps-bars {
+  display: inline-flex;
+  gap: var(--m-sp-h);
+}
+.as-steps-bars > span {
+  width: 24px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--m-line-2);
+}
+.as-steps-bars > span.on {
+  background: var(--m-forest);
 }
 .as .m-lede {
   max-width: 56ch;
@@ -44,17 +66,25 @@
 /* ---------- start ---------- */
 .as-start {
   width: 100%;
-  max-width: 1040px;
+  max-width: 960px;
   margin: 0 auto;
-  padding: clamp(8px, 4vh, 48px) clamp(16px, 4vw, 40px) 40px;
+  padding: var(--m-sp-2) var(--m-sp-2) var(--m-sp-5);
   display: grid;
-  gap: 24px;
+  gap: var(--m-sp-3);
   grid-template-columns: minmax(0, 1fr);
 }
+/* The headline block and the art share one row, centred on each other; the art never sets the row's height. */
 .as-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--m-sp-3);
+}
+.as-hero-t {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  min-width: 0;
 }
 .as-go {
   height: 52px;
@@ -67,7 +97,7 @@
   cursor: default;
 }
 .as-fine {
-  margin-top: 12px;
+  margin: 0;
 }
 .as-art {
   display: none;
@@ -163,6 +193,26 @@
   min-height: 32px;
 }
 
+/* ---------- every screen after the start: one width, one padding (owner, 2026-12-18) ---------- */
+.as .as-step {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--m-sp-2) var(--m-sp-2) var(--m-sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-sp-2);
+}
+.as-step > .m-eyebrow,
+.as-step > .as-h1,
+.as-step > .m-lede {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.as-step > .as-steps {
+  margin-bottom: 0;
+}
+
 /* ---------- the three questions ---------- */
 .as-quick {
   width: 100%;
@@ -181,9 +231,9 @@
   min-width: 0;
 }
 .as-q legend {
-  font: 600 15px/1.3 var(--m-f-text);
+  font: 700 var(--m-fs-16)/1.3 var(--m-f-text);
   padding: 0;
-  margin-bottom: 10px;
+  margin-bottom: var(--m-sp-1);
 }
 /* A choice: the flat secondary (#ECEFED, evergreen words, no outline) until it is picked, then solid (docs/brand.md). */
 .as-pick {
@@ -208,13 +258,36 @@
   border-color: var(--m-action);
   color: var(--m-on-action);
 }
+/* The buttons under a screen: on a phone the main one is full width on top and Back sits under it; from 760px Back is on
+   the left and the main one on the right, every screen the same. */
 .as-foot {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 8px;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: var(--m-sp-1);
+  margin-top: var(--m-sp-1);
+  padding-top: var(--m-sp-2);
+  border-top: 1px solid var(--m-line);
+}
+.as-foot .m-btn {
+  width: 100%;
+  height: 52px;
+  font-size: var(--m-fs-16);
+}
+.as-foot .as-manual {
+  justify-self: center;
+  align-self: center;
+}
+@media (min-width: 760px) {
+  .as-foot {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .as-foot .m-btn {
+    width: auto;
+    padding: 0 var(--m-sp-3);
+  }
 }
 .as-foot .m-btn:disabled {
   opacity: 0.6;
@@ -226,10 +299,13 @@
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 4px clamp(16px, 4vw, 40px) 0;
+  padding: var(--m-sp-2) var(--m-sp-2) 0;
 }
 .as-rhead {
-  margin-bottom: 18px;
+  margin-bottom: var(--m-sp-3);
+}
+.as-rhead .m-lede {
+  margin: 0;
 }
 .as-cols {
   display: grid;
@@ -457,13 +533,22 @@
 }
 
 @media (min-width: 760px) {
+  .as-h1,
+  .as-h1.sm {
+    font-size: var(--m-fs-40);
+  }
   .as-start {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-    align-items: center;
+    padding-top: var(--m-sp-5);
+    gap: var(--m-sp-4);
+  }
+  .as-hero {
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: var(--m-sp-4);
   }
   .as-art {
     display: block;
   }
+
   .as-one {
     grid-column: 1 / -1;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -542,8 +627,10 @@
 /* Every function on Merlin as a big button: one tap, no guessing. */
 .as-fn-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
+  /* Three across on a wide screen (no name wraps), two on a phone; every button one height. */
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 46%), 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--m-sp-1);
 }
 .as-fn {
   min-height: 56px;
@@ -578,105 +665,154 @@
 .as-add {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 6px;
   max-width: 560px;
+  text-align: left;
 }
 
-/* The four ways in (owner, 2026-12-03): big cards, one tap each, the profile ways open their link box in place. */
+/*
+ * The four ways in (owner, 2026-12-03), as four tiles of one size (owner, 2026-12-18): one column on a phone, two by two
+ * from 760px. Every tile has the same padding and min-height, the icon in the same spot, a one-line title and one line
+ * under it, so the rows line up (grid rows stretch). "Fastest" is a tag on the first tile's top edge, out of the flow.
+ * A profile way's link box opens in a panel across the full row under that tile (dense flow keeps the tiles in place).
+ */
 .as-ways {
-  grid-column: 1 / -1;
   display: grid;
-  /* Four ways: two by two on a wide screen (three across left the fourth alone on its row), one column on a phone. */
-  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
-  /* a way that opens its link box grows alone; the card beside it keeps its own height */
-  align-items: start;
-  gap: 12px;
-  max-width: 960px;
-}
-/* "Fastest" sits above the first way's title at every width, so it never drops onto a line of its own under it (audit 2026-12-04). */
-.as-way-t > .as-way-chip {
-  order: -1;
-  align-self: flex-start;
-  margin: 0 0 2px;
-  white-space: nowrap;
-  font-size: 12.5px;
-  line-height: 1.3;
-  color: var(--m-ink-2);
-}
-.as-way-box {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--m-line-2);
-  border-radius: 14px;
-  background: var(--m-panel);
-}
-.as-way-box.on {
-  border-color: var(--m-forest);
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: row dense;
+  align-items: stretch;
+  gap: var(--m-sp-2);
 }
 .as-way {
+  position: relative;
   width: 100%;
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 18px;
+  min-height: 108px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--m-sp-2);
+  padding: var(--m-sp-2);
   border: 1px solid var(--m-line-2);
-  border-radius: 14px;
+  border-radius: var(--m-r-lg);
   background: var(--m-panel);
   font: inherit;
   text-align: left;
   color: var(--m-ink);
   cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
 }
-.as-way-box .as-way {
-  border: 0;
-  background: none;
-}
-.as-way:hover {
-  border-color: var(--m-forest);
-}
-.as-way-top {
+.as-way:hover:not(:disabled) {
   border-color: var(--m-forest);
   box-shadow: 0 0 0 1px var(--m-forest);
 }
+.as-way:focus-visible {
+  outline: 2px solid var(--m-focus);
+  outline-offset: 2px;
+}
+/* The way that is open: a forest ring and a soft wash, the same ring hover shows, so the open one reads as picked. */
+.as-way.on,
+.as-way[aria-expanded="true"] {
+  border-color: var(--m-forest);
+  box-shadow: 0 0 0 1px var(--m-forest);
+  background: var(--m-forest-wash, var(--m-panel));
+}
+.as-way:disabled {
+  cursor: default;
+}
 .as-way-ic {
-  flex: 0 0 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--m-forest-50, #eef6f1);
   color: var(--m-forest);
 }
+.ui3 .as-way-ic svg {
+  width: 24px;
+  height: 24px;
+}
 .as-way-t {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--m-sp-h);
 }
+/* The title is one line at every width: it is sized to fit a 390px phone. */
 .as-way-t strong {
-  font-size: 17px;
+  font-size: var(--m-fs-16);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.as-way-t > span {
-  font-size: 14px;
+.as-way-t > span:last-child {
+  font-size: var(--m-fs-14);
   line-height: 1.45;
   color: var(--m-ink-2);
 }
+.ui3 .as-way-t > .as-way-chip {
+  position: absolute;
+  top: -11px;
+  left: var(--m-sp-2);
+  white-space: nowrap;
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+  line-height: 1.6;
+  padding: 0 var(--m-sp-1);
+  background: var(--m-forest);
+  color: var(--m-panel);
+  border-radius: 999px;
+}
+.as-way-panel {
+  grid-column: 1 / -1;
+  border: 1px solid var(--m-forest);
+  border-radius: var(--m-r-lg);
+  background: var(--m-panel);
+  padding: var(--m-sp-2);
+}
 .as-way-form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 0 18px 18px;
+  display: grid;
+  gap: var(--m-sp-2);
 }
 .as-way-form input {
   width: 100%;
   height: 48px;
-  padding: 0 14px;
+  padding: 0 var(--m-sp-2);
   border: 1px solid var(--m-line-2);
   border-radius: 10px;
   font: inherit;
-  font-size: 16px;
+  font-size: var(--m-fs-16);
+}
+.as-way-form .as-go {
+  margin-top: 0;
+  width: 100%;
+}
+.as-bad {
+  color: var(--m-gold-ink);
+  font-weight: 600;
+}
+@media (min-width: 760px) {
+  .as-ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .as-way {
+    padding: var(--m-sp-3);
+  }
+  .as-way-panel {
+    padding: var(--m-sp-3);
+  }
+  .as-way-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .as-way-form .as-go {
+    width: auto;
+    margin-top: 26px;
+  }
 }
 
 /* The AI screen (owner decision 2026-12-03): connect the AI app the member uses and it drafts the set-up. */
@@ -828,8 +964,13 @@
   margin-top: 4px;
   font-size: 18px;
 }
-.as-ai-alt {
+.ui3 .as-ai-alt {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
+  min-height: 0;
+}
+.as-ai-alt .as-way-t strong {
+  white-space: normal;
 }
 .as-ai-alt > svg {
   flex: none;

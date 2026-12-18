@@ -5,6 +5,9 @@
  *   npx next build && npx tsx scripts/test-onb-home.mts       exits 1 on any failure
  *   ONBHOME_PORT=7471 npx tsx scripts/test-onb-home.mts        the server's port (default 7471)
  *
+ *   - Set-up's start at 390 and 1440 (owner, 2026-12-18): the four tiles one height and width, each title one line, the
+ *     icon in one spot, "Fastest" out of the flow, the link box under its tile, one headline size, Step n of 3, and the
+ *     main button full width on a phone and on the right on a wide screen.
  *   - Onboarding ends on Home, at 390 and 1440 wide: the three steps by hand ("Finish: open Home"), and Set-up's
  *     "Add your best fractional clients" with "Looks right".
  *   - A save Merlin refuses keeps the member on the step with the reason in words next to the button (never a jump to
@@ -190,6 +193,67 @@ try {
     const n = await refuseProfile(page, "That saved view is gone already.", (b) => /"firstView":/.test(b));
     await btn(page, /Finish: open Home/i).click();
     ok("390: a refused first view still opens Home (saved again without it)", await onHome(page), `refused ${n()} times`);
+    await ctx.close();
+  }
+
+  // ---- Set-up's start, designed (owner, 2026-12-18: "the tiles are not even the same size") ----
+  // At 1440 and 390: the four tiles are one height, each title one line, every tile a big target and on screen above the
+  // fold; "Fastest" doesn't change its tile's height; opening a profile way keeps the tiles' size and puts its link box
+  // right under its own row; one headline size on the start, the three questions and the review.
+  for (const w of [1440, 390]) {
+    const { ctx, page } = await open(w, await join());
+    await page.goto(srv.base + "/", { waitUntil: "networkidle" });
+    await page.waitForSelector(".as-ways .as-way", { timeout: 20_000 });
+    await page.waitForTimeout(500);
+    const tiles = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll(".as-ways > .as-way")].map((e) => {
+          const r = e.getBoundingClientRect();
+          const t = e.querySelector(".as-way-t strong") as HTMLElement;
+          const ic = e.querySelector(".as-way-ic")!.getBoundingClientRect();
+          return { h: Math.round(r.height), w: Math.round(r.width), top: Math.round(r.top), bottom: Math.round(r.bottom), x: Math.round(r.left), oneLine: t.scrollWidth <= t.clientWidth + 1 && t.getBoundingClientRect().height < 30, icX: Math.round(ic.left - r.left), icY: Math.round(ic.top - r.top) };
+        }),
+      );
+    const t = await tiles();
+    const fold = w < 600 ? 844 : 900;
+    ok(`${w}: four tiles`, t.length === 4, JSON.stringify(t));
+    ok(`${w}: the four tiles are the same height`, t.length === 4 && Math.max(...t.map((x) => x.h)) - Math.min(...t.map((x) => x.h)) <= 1, JSON.stringify(t.map((x) => x.h)));
+    ok(`${w}: the four tiles are the same width`, t.length === 4 && Math.max(...t.map((x) => x.w)) - Math.min(...t.map((x) => x.w)) <= 1, JSON.stringify(t.map((x) => x.w)));
+    ok(`${w}: each icon sits in the same spot`, t.every((x) => x.icX === t[0].icX && x.icY === t[0].icY), JSON.stringify(t.map((x) => [x.icX, x.icY])));
+    ok(`${w}: each title is one line`, t.every((x) => x.oneLine), JSON.stringify(t.map((x) => x.oneLine)));
+    ok(`${w}: each tile is a big target (44px or more)`, t.every((x) => x.h >= 44 && x.w >= 44));
+    ok(`${w}: ${w < 600 ? "one column" : "two by two"}`, new Set(t.map((x) => x.x)).size === (w < 600 ? 1 : 2), JSON.stringify(t.map((x) => x.x)));
+    if (w >= 600) ok(`${w}: all four tiles show above the fold`, t.every((x) => x.bottom <= fold), JSON.stringify(t.map((x) => x.bottom)));
+    else ok(`${w}: the first tile shows above the fold`, t[0].bottom <= fold, String(t[0]?.bottom));
+    const tag = await page.evaluate(() => {
+      const c = document.querySelector(".as-way-top .as-way-chip") as HTMLElement | null;
+      return c ? { pos: getComputedStyle(c).position, text: c.textContent } : null;
+    });
+    ok(`${w}: "Fastest" is out of the tile's flow`, tag?.pos === "absolute" && tag.text === "Fastest", JSON.stringify(tag));
+    const h1 = async () => page.evaluate(() => getComputedStyle(document.querySelector(".as-h1")!).fontSize);
+    const startH1 = await h1();
+    await btn(page, /Use your LinkedIn profile/i).click();
+    await page.waitForTimeout(400);
+    const open2 = await tiles();
+    ok(`${w}: opening a profile way keeps the tiles one size`, open2.length === 4 && Math.max(...open2.map((x) => x.h)) - Math.min(...open2.map((x) => x.h)) <= 1, JSON.stringify(open2.map((x) => x.h)));
+    const panel = await page.evaluate(() => {
+      const p = document.querySelector(".as-way-panel")?.getBoundingClientRect();
+      const b = document.querySelector('.as-way[aria-expanded="true"]')?.getBoundingClientRect();
+      return p && b ? { pTop: Math.round(p.top), bBottom: Math.round(b.bottom) } : null;
+    });
+    ok(`${w}: the link box opens right under its tile's row`, !!panel && panel.pTop >= panel.bBottom && panel.pTop - panel.bBottom <= 24, JSON.stringify(panel));
+    await btn(page, /Use your LinkedIn profile/i).click();
+    await btn(page, /Add your best fractional clients/i).click();
+    await page.waitForSelector(".as-quick", { timeout: 10_000 });
+    ok(`${w}: the three questions' headline is the start's size`, (await h1()) === startH1, `${await h1()} vs ${startH1}`);
+    const foot = await page.evaluate(() => {
+      const b = document.querySelector(".as-quick .as-foot .m-btn-primary")!.getBoundingClientRect();
+      const f = document.querySelector(".as-quick .as-foot")!.getBoundingClientRect();
+      return { bw: Math.round(b.width), fw: Math.round(f.width), right: Math.round(f.right - b.right) };
+    });
+    ok(`${w}: the main button is ${w < 600 ? "full width" : "on the right"}`, w < 600 ? foot.bw >= foot.fw - 1 : foot.right <= 1 && foot.bw < foot.fw / 2, JSON.stringify(foot));
+    const steps = await page.locator(".as-steps").first().innerText().catch(() => "");
+    ok(`${w}: the three questions say where the member is`, /Step 2 of 3/.test(steps), steps);
     await ctx.close();
   }
 

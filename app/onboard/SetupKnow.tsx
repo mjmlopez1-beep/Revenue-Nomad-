@@ -88,8 +88,8 @@ export function KnowScreen({ onLeave }: { onLeave: () => void }) {
   const nevers = ["The text of any email or message", "Meeting titles, notes or attachments", "Anything in your contacts' own accounts", "Your contacts are never shown to another member, and nobody on them is contacted"];
   return (
     <>
-      <Head eyebrow="Optional" title="Who you know">
-        Bring in your contacts and Merlin finds the people who can open a door at the companies that fit. Each source works on its own or with the others. Only you see your network.
+      <Head eyebrow="Optional" title="Who you know" how="Merlin finds the people who can open a door at the companies that fit. Each source works on its own or with the others.">
+        Bring in your contacts. Only you see your network.
       </Head>
       <div className="su-count" aria-live="polite">
         <strong className="su-count-n num">{people.length.toLocaleString("en-US")}</strong>

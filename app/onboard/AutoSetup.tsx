@@ -23,7 +23,8 @@
  * comes back to the review). A profile link is read on the device for the name in it and never
  * opened, sent or kept.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { HowThis } from "@/app/post/HowThis";
 import "@/app/post/ui3/fonts";
 import "./auto.css";
 import { CHATGPT, CLAUDE } from "@/lib/externalSteps";
@@ -549,84 +550,98 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       {phase === "start" ? (
         <main className="as-start">
           <div className="as-hero">
-            <span className="m-eyebrow forest">Welcome, {first}</span>
-            <h1 className="m-display as-h1" tabIndex={-1} ref={headRef}>
-              Let&apos;s set up your Merlin.
-            </h1>
-            <p className="m-lede">Pick one way to start. It takes about a minute, and you check everything on one screen before it is saved.</p>
-            {invited ? (
-              <p className="as-invite">
-                <span className="m-chip gold sm">+{REFERRAL_BONUS} credits</span>
-                <span>
-                  <strong>{invited[0]}</strong> {invited[1]}
-                </span>
-              </p>
-            ) : null}
+            <div className="as-hero-t">
+              <Steps at={1} />
+              <span className="m-eyebrow forest">Welcome, {first}</span>
+              <h1 className="m-display as-h1" tabIndex={-1} ref={headRef}>
+                Let&apos;s set up your Merlin.
+              </h1>
+              <p className="m-lede">Pick one way to start. It takes about a minute.</p>
+              {invited ? (
+                <p className="as-invite">
+                  <span className="m-chip gold sm">+{REFERRAL_BONUS} credits</span>
+                  <span>
+                    <strong>{invited[0]}</strong> {invited[1]}
+                  </span>
+                </p>
+              ) : null}
+            </div>
+            <Art name="trailhead" className="as-art" />
           </div>
-          <Art name="trailhead" className="as-art" />
-          {/* Four ways in (owner, 2026-12-03): the clients, a profile link Merlin reads the name from, or by hand. No file. */}
+          {/* Four ways in (owner, 2026-12-03): the clients, a profile link Merlin reads the name from, or by hand. No file.
+              Four tiles of one size (owner, 2026-12-18): same padding, the icon in one place, a one-line title, one short line. A profile
+              way opens its link box in a panel under its own row (a phone: right under the tile), so the tiles never change size. */}
           <section className="as-ways" aria-label="How to start">
             <button type="button" className="as-way as-way-top" onClick={() => (setWay(null), setPhase("quick"))} disabled={!!busy}>
               <span className="as-way-ic" aria-hidden>
                 <Ic n="building" />
               </span>
               <span className="as-way-t">
-                {/* The chip shows above the title (auto.css order: -1), so the title and its line keep the card's full width and the chip never wraps alone (audits 2026-12-04).
+                {/* "Fastest" is a tag on the tile's top edge (auto.css position: absolute), so it never changes the tile's height.
                     It comes after the title in the page, so the button's name starts with what it does: "Add your best fractional clients". */}
                 <strong>Add your best fractional clients</strong>
                 <span className="m-chip soft sm as-way-chip">Fastest</span>
-                <span>Type up to {QUICK_CLIENTS} companies, by name or website. Merlin finds the companies like them.</span>
+                <span>Type up to {QUICK_CLIENTS} companies, by name or website.</span>
               </span>
             </button>
             {(["linkedin", "rn"] as const).map((w) => (
-              <div key={w} className={`as-way-box${way === w ? " on" : ""}`}>
-                <button type="button" className="as-way" aria-expanded={way === w} onClick={() => (setWay(way === w ? null : w), setLink(""), setLinkChecked(false))} disabled={!!busy}>
+              <Fragment key={w}>
+                <button
+                  type="button"
+                  className={`as-way${way === w ? " on" : ""}`}
+                  aria-expanded={way === w}
+                  aria-controls={way === w ? "as-way-panel" : undefined}
+                  onClick={() => (setWay(way === w ? null : w), setLink(""), setLinkChecked(false))}
+                  disabled={!!busy}
+                >
                   <span className="as-way-ic" aria-hidden>
                     <Ic n={w === "linkedin" ? "link" : "user"} />
                   </span>
                   <span className="as-way-t">
                     <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
-                    <span>{w === "linkedin" ? "Paste your profile link. Merlin finds the seats it already has on file under your name." : "Paste your Revenue Nomad profile link. Merlin finds the seats it has under your name."}</span>
+                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your seats on file." : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
                   </span>
                 </button>
                 {way === w ? (
-                  <form
-                    className="as-way-form"
-                    // Merlin says what's wrong with the link under the box (linkChecked), not the browser's own bubble.
-                    noValidate
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void run();
-                    }}
-                  >
-                    <label className="as-field">
-                      <span>{w === "linkedin" ? "Your LinkedIn profile link" : "Your Revenue Nomad profile link"}</span>
-                      <input
-                        type="url"
-                        inputMode="url"
-                        autoComplete="url"
-                        autoFocus
-                        placeholder={w === "linkedin" ? "linkedin.com/in/your-name" : "revenuenomad.com/your-name"}
-                        value={link}
-                        maxLength={300}
-                        aria-invalid={linkChecked && linkBad}
-                        aria-describedby="as-link-say"
-                        onChange={(e) => {
-                          setLink(e.target.value);
-                          if (linkShaped(e.target.value)) setLinkChecked(false);
-                        }}
-                        onBlur={() => setLinkChecked(true)}
-                      />
-                      <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
-                        {linkChecked && linkBad ? LINK_SHAPE : "Merlin reads only the name in the link. It never opens the page or keeps the link."}
-                      </span>
-                    </label>
-                    <button type="submit" className="m-btn m-btn-primary as-go" disabled={!link.trim() || !!busy || waiting} aria-busy={!!busy || waiting}>
-                      {busy ?? (waiting ? "Reading what Merlin has on file" : "Find my clients")}
-                    </button>
-                  </form>
+                  <div className="as-way-panel" id="as-way-panel" data-way={w}>
+                    <form
+                      className="as-way-form"
+                      // Merlin says what's wrong with the link under the box (linkChecked), not the browser's own bubble.
+                      noValidate
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void run();
+                      }}
+                    >
+                      <label className="as-field">
+                        <span>{w === "linkedin" ? "Your LinkedIn profile link" : "Your Revenue Nomad profile link"}</span>
+                        <input
+                          type="url"
+                          inputMode="url"
+                          autoComplete="url"
+                          autoFocus
+                          placeholder={w === "linkedin" ? "linkedin.com/in/your-name" : "revenuenomad.com/your-name"}
+                          value={link}
+                          maxLength={300}
+                          aria-invalid={linkChecked && linkBad}
+                          aria-describedby="as-link-say"
+                          onChange={(e) => {
+                            setLink(e.target.value);
+                            if (linkShaped(e.target.value)) setLinkChecked(false);
+                          }}
+                          onBlur={() => setLinkChecked(true)}
+                        />
+                        <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
+                          {linkChecked && linkBad ? LINK_SHAPE : "Merlin reads only the name in the link. It never opens the page or keeps the link."}
+                        </span>
+                      </label>
+                      <button type="submit" className="m-btn m-btn-primary as-go" disabled={!link.trim() || !!busy || waiting} aria-busy={!!busy || waiting}>
+                        {busy ?? (waiting ? "Reading what Merlin has on file" : "Find my clients")}
+                      </button>
+                    </form>
+                  </div>
                 ) : null}
-              </div>
+              </Fragment>
             ))}
             <button type="button" className="as-way" onClick={() => (setWay(null), setPhase("ai"))} disabled={!!busy}>
               <span className="as-way-ic" aria-hidden>
@@ -638,11 +653,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               </span>
             </button>
           </section>
-          <p className="m-small as-fine">Nothing is saved until you say it looks right. Everything stays editable in Settings.</p>
+          <p className="m-small as-fine">Nothing is saved until you say it looks right.</p>
         </main>
       ) : phase === "ai" ? (
         /* Fix 3 (owner, 2026-12-04): answering by hand is the main path; Claude or ChatGPT is the second choice. */
-        <main className="as-ai">
+        <main className="as-ai as-step">
+          <Steps at={2} />
           <span className="m-eyebrow forest">Build your ideal client</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             How do you want to build it?
@@ -657,7 +673,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             </span>
             <span className="as-way-t">
               <strong>Let Claude or ChatGPT draft it</strong>
-              <span>It drafts your ideal client from what it knows about your work. You check it here.</span>
+              <span>Drafted from what Claude or ChatGPT knows about your work.</span>
             </span>
             <Ic n="arrow" />
           </button>
@@ -674,7 +690,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           </div>
         </main>
       ) : phase === "connect" ? (
-        <main className="as-ai">
+        <main className="as-ai as-step">
+          <Steps at={2} />
           <span className="m-eyebrow forest">Build your ideal client</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             {conn?.connected ? `Ask ${conn.app ? appName(conn.app) : "Claude or ChatGPT"} for your draft.` : "Let Claude or ChatGPT draft it."}
@@ -766,12 +783,13 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           </div>
         </main>
       ) : phase === "quick" ? (
-        <main className="as-quick">
+        <main className="as-quick as-step">
+          <Steps at={2} />
           <span className="m-eyebrow forest">Three quick questions</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             Tell Merlin about your work.
           </h1>
-          <p className="m-lede">Three answers, and Merlin finds the companies that fit you.</p>
+          <p className="m-lede">Merlin finds the companies that fit you.</p>
           <fieldset className="as-q">
             <legend>1. What do you do as a fractional?</legend>
             <p className="m-small as-q-help">Pick one.</p>
@@ -836,6 +854,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : (
         <main className="as-review">
           <div className="as-rhead">
+            <Steps at={3} />
             <span className="m-eyebrow forest">Your setup</span>
             <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
               Here is what Merlin found, {first}.
@@ -994,7 +1013,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   <div className="as-sec-h">
                     <h2 className="as-h2">Usually hired before you</h2>
                     <span className="m-small">
-                      {pr.before.why}. Pick up to {BEFORE_MAX}. Merlin watches for these hires, because a company that just made one often needs you next.
+                      {pr.before.why}. Pick up to {BEFORE_MAX}.
                     </span>
                   </div>
                   <div className="m-chips">
@@ -1022,6 +1041,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                       {BEFORE_FULL_SAY}
                     </p>
                   ) : null}
+                  <HowThis>Merlin watches for these hires, because a company that just made one often needs you next.</HowThis>
                 </section>
               ) : null}
             </div>
@@ -1081,5 +1101,19 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         </main>
       )}
     </div>
+  );
+}
+
+/** Where the member is in "Set it up for me": pick a way, answer, check it. Three bars and the words, the same on every screen. */
+function Steps({ at }: { at: 1 | 2 | 3 }) {
+  return (
+    <p className="as-steps">
+      <span className="as-steps-bars" aria-hidden>
+        {[1, 2, 3].map((i) => (
+          <span key={i} className={i <= at ? "on" : undefined} />
+        ))}
+      </span>
+      <span>Step {at} of 3</span>
+    </p>
   );
 }
