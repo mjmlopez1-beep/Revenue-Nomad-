@@ -55,6 +55,11 @@ export interface LinkedInStore {
   skipped: number;
   /** The file has names and profile links only (LinkedIn's files from December 2026: no company, title or email). */
   namesOnly?: true;
+  /**
+   * Connections whose company changed between two of the member's own files (lib/radar/wave1.ts movedBetween): a one-way
+   * key, the new company and title. Theirs alone, deleted with the file.
+   */
+  moved?: import("../radar/wave1").MovedRow[];
 }
 
 /**

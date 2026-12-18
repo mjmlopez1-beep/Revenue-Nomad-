@@ -58,6 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
@@ -846,6 +847,23 @@ export interface State extends MessagingState {
    * that answered. The read (lib/read/theRead.ts) names each role and works out who leads the function from it.
    */
   careerRoles?: Record<string, CareerRec>;
+  /** Private equity facts by internal company id (lib/radar/types.ts PeRecord): from investor portfolio pages and press releases only. */
+  pe?: Record<string, import("./radar/types").PeRecord>;
+  /**
+   * A need a member heard at a company, by internal company id and function (lib/radar/wave1.ts member-need): who said it
+   * and when. A fact without the person (it earns 1 credit, as any fact does). Never shown with who said it.
+   */
+  needReports?: Record<string, Record<string, { by: string; at: string }[]>>;
+  /**
+   * How many sellers a company has, where a source Merlin keeps says so (a team page, careers postings, a press release, a
+   * member's own connections as a count only, a member's fact). The first wave's sales leader seat reads it; nothing
+   * writes it yet (wave 2). Absent: the seller count is unknown, and the paths that need it stay at Medium.
+   */
+  sellers?: Record<string, { n: number; at: string; src: "team-page" | "careers" | "press" | "connections" | "member" }>;
+  /** Department headcount estimates for shortlisted companies (lib/enrich/deptHeadcount.ts, RN_HEADCOUNT=1). */
+  deptHeadcount?: Record<string, import("./enrich/sellers").DeptHeadcount>;
+  /** Lookups made today, against RN_HEADCOUNT_DAILY. */
+  deptHeadcountRun?: { day: string; n: number };
   /** Each company's employee band as it changed (oldest first), so a crossing of 25 or 50 can be read later. */
   headcount?: Record<string, { band: string; at: string }[]>;
   /** Funding events from SEC Form D filings, matched to companies on file, and each run's counts (lib/funding). No person's name. */
@@ -2904,7 +2922,7 @@ const FRESH_QUIET = new Set([
   "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
-  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
   "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
@@ -7892,6 +7910,8 @@ const fieldLabel = (entity: Entity, field: string) =>
     ? HIDDEN_COMPANY
     : entity === "company" && field.startsWith(FT_LEADER_REF)
       ? `Full-time ${field.slice(FT_LEADER_REF.length)} leader`
+      : entity === "company" && field.startsWith(NEED_REF)
+      ? `A ${field.slice(NEED_REF.length)} need`
       : fieldDef(entity, field)?.label ?? field;
 /** The same for a row in the credit history. A person's fields say so: "Person email", not "Email". */
 const ledgerLabel = (entity: Entity, field: string) => (entity === "contact" ? `Person ${lower(fieldLabel(entity, field))}` : fieldLabel(entity, field));
@@ -10304,6 +10324,23 @@ export async function perform(
             }`,
             capped,
           };
+        }
+        case "needReport": {
+          // "They asked me for a CFO": a need a member heard, as a fact without the person (1 credit, the daily limits).
+          // Crystal Ball shows it to every other member serving the function (lib/radar/wave1.ts, member-need), never to them.
+          const c = g.companies.get(fromPub.get(String(a.companyId)) ?? "");
+          if (!c) throw new ActionError(gone("company"));
+          mustSee(c.id);
+          const fn = String(a.fn ?? "");
+          if (!FUNCTIONS.includes(fn) || fn === "Other") throw new ActionError("Pick the function they need.");
+          const byCo = ((s.needReports ??= {})[c.id] ??= {});
+          const list = (byCo[fn] ??= []);
+          const had = list.find((r) => r.by === me.id && nowMs - Date.parse(r.at) <= 30 * DAY_MS);
+          if (had) return { message: `You already told Merlin about this ${fn} need. Thanks.` };
+          list.push({ by: me.id, at: now });
+          if (list.length > 20) list.splice(0, list.length - 20);
+          const earned = awardFill(`${c.id}.${NEED_REF}${fn}`);
+          return { message: `Thanks. Members who serve ${fn} see this need, never who told us.${credits(earned)}${capNote()}`, capped };
         }
         case "follow": {
           const c = g.companies.get(fromPub.get(String(a.companyId)) ?? "");
@@ -15203,12 +15240,33 @@ export function saveAbout(outcomes: AboutOutcome[], run: AboutRunSummary | null,
       }
       if (sellsOn && o.sellsTried) {
         st.sellsAt = now;
-        if (o.sells) (st.sellsOk = true), writeSells(s, node, o.sells, now);
+        if (o.sells) {
+          // A change of sales motion from a known one (the first wave's plg signal): kept with when it was seen.
+          const was = live(node, s, "motion");
+          st.sellsOk = true;
+          writeSells(s, node, o.sells, now);
+          const is = live(node, s, "motion");
+          if (was && is && was !== is) st.motionWas = { from: was, to: is, at: now };
+          else if (prev?.motionWas) st.motionWas = prev.motionWas;
+        }
         else delete st.sellsOk;
       } else if (prev?.sellsAt) {
         st.sellsAt = prev.sellsAt;
         if (prev.sellsOk) st.sellsOk = true;
         else delete st.sellsOk;
+      }
+      if (!st.motionWas && prev?.motionWas) st.motionWas = prev.motionWas;
+      // The homepage's tools and marks (lib/about/stack.ts), and what changed since the last read: kept through a read that did not reach it.
+      if (o.marks) {
+        const d = siteDiff(prev, { marks: o.marks, host: o.host }, now);
+        st.marks = o.marks;
+        st.stack = { tools: o.stack ?? [], at: now };
+        if (d) st.diff = d;
+        else if (prev?.diff && Date.parse(now) - Date.parse(prev.diff.at) <= 365 * DAY_MS) st.diff = prev.diff;
+      } else {
+        if (prev?.marks) st.marks = prev.marks;
+        if (prev?.stack) st.stack = prev.stack;
+        if (prev?.diff) st.diff = prev.diff;
       }
     }
     if (run) about.lastRun = { ...run };
@@ -15941,7 +15999,12 @@ export function saveLeaders(outcomes: LeadersOutcome[], run: LeadersRunSummary |
         // team page read for the first time lists everyone as new), and not one the page says has been there for over a year.
         // An older reader's team flag with nobody read from the page (teamEvidence) is no first read to compare with.
         if (prev && leadersReadOk(prev) && prev.team && teamEvidence(prev) && o.team) {
-          s.leaderArrivals = (s.leaderArrivals ?? []).filter((x) => nowMs - Date.parse(x.at) < 180 * DAY_MS);
+          // Kept two years: the first wave reads sales leader churn over 24 months (lib/radar/wave1.ts); each signal reads its own window.
+          s.leaderArrivals = (s.leaderArrivals ?? []).filter((x) => nowMs - Date.parse(x.at) < 730 * DAY_MS);
+          // A new CEO: the top leader by rank 0 on both reads, by a different name. Function Executive, never a name kept here.
+          const topName = (t: LeaderTop | undefined) => (t && t.rank === 0 && t.name ? t.name.toLowerCase().replace(/[^a-z]+/g, " ").trim() : "");
+          if (topName(prev.top) && topName(o.top) && topName(prev.top) !== topName(o.top))
+            s.leaderArrivals.push({ companyId: o.companyId, fn: "Executive", kind: o.top!.kind, level: "C-level", at: now });
           for (const [fn, l] of Object.entries(o.functions)) {
             if (prev.functions[fn] || !FUNCTIONS.includes(fn) || fn === "Other") continue;
             const since = /^\d{4}(-\d{2})?$/.test(l.since ?? "") ? l.since! : undefined;
@@ -16033,6 +16096,8 @@ function leadsOf(s: State, companyId: string, hidden: boolean, viewer?: string, 
 
 /** A members' leader report's ledger ref: "<companyId>.ftLeader:Sales" (the credit history reads "Full-time Sales leader"). */
 const FT_LEADER_REF = "ftLeader:";
+/** A member's need report's ledger ref: "<companyId>.need:Finance" (the credit history reads "A Finance need"). */
+const NEED_REF = "need:";
 /**
  * Credits back for a members' report, the rule kept simple so it can't be farmed: the member
  * unlocked the company (COMPANY_PRICE) in the LEADER_BACK_DAYS before saying it, the company was on

@@ -53,6 +53,7 @@ import {
   type SeatPoint, type TransitionCounts,
 } from "./predict";
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
+import { waveFindings, type WaveFinding, type WaveInfo } from "./wave1";
 
 /** An adjacent hire is news while its start is at most this many months ago (the longest timing window, lib/radar/predict.ts). */
 export const HIRE_FRESH_MONTHS = 18;
@@ -162,6 +163,14 @@ export interface RawSignal {
    * its start month: a seat recently filled. In the member's own function it is no opening for them (match.ts matchWhy).
    */
   filled?: { fn: string; ym: string }[];
+  /** A wave signal (lib/radar/wave1.ts): what it says, where it was read, and per function its likelihood and whether it meets the doc's High threshold. */
+  w?: WaveInfo;
+  /** Internal member id: shown to this member alone (their own connections). Never sent. */
+  onlyFor?: string;
+  /** Internal member ids it is never shown to (the members who reported a need). Never sent. */
+  notFor?: string[];
+  /** A standing state that still meets the doc's High threshold (a leader seat still listed inside 45 days): counted as high intent when it scores High. */
+  listed?: true;
 }
 
 /** A fractional seat still going that started at most this many months ago was filled recently: no opening in its function. */
@@ -441,7 +450,10 @@ function readTable(seed: Seed, s: State, nowMs: number) {
   const seedIds = new Set(seed.engagements.map((e) => e.id));
   const builtMs = Date.parse(seed.builtAt ?? "");
   const addedOf = (e: EngNode): number | undefined => added.get(T.pubId(e.id)) ?? (seedIds.has(e.id) && Number.isFinite(builtMs) ? builtMs : undefined);
-  return { g, tracks, firms, out, push, addedOf, hiredFns, activeFns, leadsOf, filledOf };
+  // The first wave's findings (lib/radar/wave1.ts), read once for the events and the standing states.
+  let wave: WaveFinding[] | null = null;
+  const waveOf = () => (wave ??= waveFindings({ s, nowMs, g, leadsOf, hiredFns, firms }));
+  return { g, tracks, firms, out, push, addedOf, hiredFns, activeFns, leadsOf, filledOf, waveOf };
 }
 type TableRead = ReturnType<typeof readTable>;
 
@@ -516,6 +528,12 @@ const gapDate = (s: State, companyId: string, fn: string, nowMs: number): Pick<R
   const d = leftDay(s, companyId, fn, nowMs);
   return d ? { happened: d } : { ongoing: true };
 };
+
+/** The first wave's context on a table (lib/radar/wave1.ts), for the checks (scripts/test-signals-wave1.mts). */
+export function waveCtxFor(seed: Seed, s: State, nowMs: number) {
+  const r = readTable(seed, s, nowMs);
+  return { s, nowMs, g: r.g, leadsOf: r.leadsOf, hiredFns: r.hiredFns, firms: r.firms };
+}
 
 export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = []): RawSignal[] {
   return funding.length ? detectSignalsOf(seed, s, sinceMs, nowMs, funding) : passKept(seed, s, nowMs, `detect:${sinceMs}`, () => detectSignalsOf(seed, s, sinceMs, nowMs, funding));
@@ -649,7 +667,8 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
   // 9. A new leader on the company's own website, read OK both times (State.leaderArrivals, lib/table.ts saveLeaders).
   for (const x of s.leaderArrivals ?? []) {
     const at = Date.parse(x.at);
-    if (!inWindow(at) || !g.companies.has(x.companyId)) continue;
+    // A new CEO (function Executive) is the first wave's leader-change, never an arrival.
+    if (!inWindow(at) || !g.companies.has(x.companyId) || x.fn === "Executive") continue;
     push({ key: `arrive:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "arrival", at: new Date(at).toISOString(), atMs: at, happened: sinceDay(x.since, nowMs) ?? x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, arrived: { kind: x.kind, level: x.level, ...(x.since ? { since: x.since } : {}) } });
   }
 
@@ -683,6 +702,12 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
       // A gap is a state: dated by the day its leader left where Merlin saw that, else "Ongoing" (never the day the page was read).
       push({ key: x.key, kind: "gap", at: new Date(at).toISOString(), atMs: at, ...gapDate(s, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
     }
+  }
+
+  // 13. The first wave (lib/radar/wave1.ts): each finding once, in the window Merlin first saw it.
+  for (const f of r.waveOf()) {
+    if (f.stateOnly || !inWindow(f.atMs)) continue;
+    push({ key: f.key, kind: f.kind, at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });
   }
 
   return out.sort((a, b) => b.atMs - a.atMs);
@@ -784,6 +809,13 @@ function standingSignalsOf(seed: Seed, s: State, nowMs: number): RawSignal[] {
     push({ key: `still:role:${T.pubId(x.e.id)}`, of: `role:${T.pubId(x.e.id)}`, sameAs: [`role:${T.pubId(x.e.id)}`], standing: true, kind: "role", at, atMs: nowMs, happened: x.day, companyId: x.e.companyId, engagementId: x.e.id, fn: x.fn, title: x.title });
   for (const companyId of Object.keys(s.leaders ?? {}))
     for (const x of gapsAt(r, s, companyId, nowMs)) push({ key: `still:${x.key}`, sameAs: [x.key], standing: true, kind: "gap", at, atMs: nowMs, ...gapDate(s, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
+  // The first wave's states still true today: a finding inside its threshold window (listed: it still meets the doc's
+  // High threshold, so Crystal Ball may count it as high intent), or a state read from the company's own website.
+  for (const f of r.waveOf()) {
+    if (f.atMs > nowMs || nowMs > f.until) continue;
+    const listed = !f.stateOnly && Object.values(f.w.per).some((x) => x.high);
+    push({ key: `still:${f.key}`, sameAs: [f.key], standing: true, ...(listed ? { listed: true as const } : {}), kind: f.kind, at, atMs: nowMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });
+  }
   return out;
 }
 

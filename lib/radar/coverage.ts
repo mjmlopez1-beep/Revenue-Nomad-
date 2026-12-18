@@ -132,9 +132,10 @@ const fnOfMember = (s: State, m: Member): string | null => {
 };
 
 /** One signal's tier, or null when it is no opportunity on the day (Low). */
-export function tierOf(x: Pick<Scored, "kind" | "band" | "standing" | "reopen">): CoverageTier | null {
+export function tierOf(x: Pick<Scored, "kind" | "band" | "standing" | "reopen"> & { listed?: true }): CoverageTier | null {
   if (x.kind === "role") return "high";
-  if (x.standing) return x.band === "Low" ? null : "warming";
+  // A first-wave state still listed (a posting still up, a claim still on the website) counts as high at High.
+  if (x.standing) return x.band === "Low" ? null : x.listed && x.band === "High" ? "high" : "warming";
   if (x.band === "Low") return null;
   if (isCalendar(x)) return "building";
   return x.band === "High" ? "high" : "building";

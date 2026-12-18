@@ -279,6 +279,22 @@ const KIND: Record<RadarKind, { label: string; icon: IconArt }> = {
   "sales-build": { label: "Team hiring", icon: "team" },
   "team-build": { label: "Team hiring", icon: "team" },
   headcount: { label: "Growing", icon: "growing" },
+  "leader-seat": { label: "Leader role posted", icon: "role" },
+  "first-seats": { label: "First hire posted", icon: "team" },
+  "rapid-hiring": { label: "Hiring fast", icon: "team" },
+  "first-managers": { label: "First managers posted", icon: "team" },
+  "gtm-ai": { label: "GTM engineer posted", icon: "role" },
+  migration: { label: "Systems move", icon: "new" },
+  "leader-change": { label: "Leadership change", icon: "arrival" },
+  "second-raise": { label: "Raised again", icon: "funding" },
+  regulated: { label: "Regulated work", icon: "new" },
+  trust: { label: "Compliance push", icon: "new" },
+  plg: { label: "Product-led move", icon: "growing" },
+  "partner-program": { label: "Partner program", icon: "new" },
+  "connection-moved": { label: "Someone you know", icon: "arrival" },
+  "member-need": { label: "A member heard", icon: "new" },
+  "seat-need": { label: "Leader seat forming", icon: "gap" },
+  "stale-seat": { label: "Search still open", icon: "role" },
 };
 /** "Team hiring", "Seat at 15 months": the card's label. */
 export function kindLabel(c: Pick<RadarCard, "kind" | "signal" | "headline">): string {

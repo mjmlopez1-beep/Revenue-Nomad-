@@ -49,7 +49,7 @@ import type { CompanyRec, EngagementRec, Icp, IcpKey } from "../tableTypes";
 import { ICP_KEYS, ICP_WORDS, crystalFits, fitParts, icpIsBlank, sellsFitNote, type FitFacts } from "../idealClient";
 import type { CompanyFacts, RawSignal } from "./signals";
 import { isCalendar, isLeaderRaw } from "./signals";
-import { RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DAY_MIN, RADAR_STILL, type RadarBand } from "./types";
+import { RADAR_COMPANY_QUIET_DAYS, RADAR_DAY_MAX, RADAR_DAY_MIN, RADAR_STILL, isWaveKind, type RadarBand, type WaveKind } from "./types";
 import {
   ARRIVAL_PRIORS, GAP_MIN_SHARE, HEADCOUNT_PRIORS, HIGH_AT, MEDIUM_AT, REHIRE_MONTHS, REHIRE_NEXT_SHARE, REHIRE_SAME_P, SCORE_FLOOR, SIGNAL_PRIORS, TEAM_PRIORS, TENURE_MARKS, TENURE_PRIOR, agoWords, bandOf,
   hireWhyNow, isStage, leadWord, likelihood, monthSpan, monthWords, ownerOf, propensity, thinLift, timing, windowGone, windowOpensMs, windowPassed, type TenureMark, type TransitionCounts,
@@ -204,6 +204,9 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
   if (!p.fn || p.fn === "Other" || (!any && !inIcp(p.icp, sig.co))) return null;
   // A member is never sent their own seat.
   if (sig.holderId && sig.holderId === p.memberId) return null;
+  // Shown to one member alone (their own connections), and never to the members who reported it.
+  if (sig.onlyFor && sig.onlyFor !== p.memberId) return null;
+  if (sig.notFor?.includes(p.memberId)) return null;
   // Nor anything at their own company: a client now or before, a former employer, a deal they won (owner audit
   // 2026-12-07: a past employer must never read as a prospect), whoever its seats read as held by.
   if (p.clients?.has(sig.companyId)) return null;
@@ -244,8 +247,33 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
       return sig.size && HEADCOUNT_PRIORS[sig.size.to]?.[p.fn] && !sig.hiredFns.includes(p.fn) ? `Growing. ${leaderLine(sig, p.fn)}` : null;
     case "gap":
       return sig.fn === p.fn && !sig.hiredFns.includes(p.fn) ? `No ${p.fn} leader on their team page${where}` : null;
+    default: {
+      // The first wave (lib/radar/wave1.ts): only for a function it names, never where a fractional in it is active now.
+      if (!sig.w || !(sig.w.per[p.fn] ?? sig.w.per["*"]) || activeHere) return null;
+      return `${WAVE_WHY[sig.kind as WaveKind]}${where}`;
+    }
   }
 }
+
+/** Why a first-wave signal is for the member, in a few words (the reason line, before "at a company that fits ..."). */
+const WAVE_WHY: Record<WaveKind, string> = {
+  "leader-seat": "A leader seat posted",
+  "first-seats": "First seats posted",
+  "rapid-hiring": "Hiring fast",
+  "first-managers": "First managers posted",
+  "gtm-ai": "GTM engineer roles posted",
+  migration: "A systems move posted",
+  "leader-change": "A leadership change",
+  "second-raise": "A second raise",
+  regulated: "Regulated work",
+  trust: "A compliance program starting",
+  plg: "Moving to product-led",
+  "partner-program": "A partner program starting",
+  "connection-moved": "Someone you know is there now",
+  "member-need": "A member heard of a need",
+  "seat-need": "A leader seat taking shape",
+  "stale-seat": "A sales leader search still open",
+};
 
 /** A signal scored for one member. */
 export interface Scored extends RawSignal {
@@ -439,6 +467,16 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       whyNow = `No ${p.fn} leader on their team page${checked}, and no fractional ${p.fn} seat on file · at ${stage} revenue, about 1 in ${Math.round(1 / share)} fractional seats is ${p.fn}`;
       break;
     }
+    default: {
+      // The first wave: the function's likelihood and window, from the event's own day (a standing copy too).
+      const pr = sig.w ? sig.w.per[p.fn] ?? sig.w.per["*"] : undefined;
+      if (!pr || !sig.w) return null;
+      const t = sinceMonths(sig.w.on, nowMs);
+      score = pr.p * timing(t, pr.gap) * fit;
+      ahead = aheadOf(pr.gap, t);
+      whyNow = `${sig.w.short} · ${pr.why}${sig.w.buyer ? ` · ${sig.w.buyer}` : ""}`;
+      break;
+    }
   }
   // A standing state says what it is: still true, nothing new today.
   // An open role is no standing state: it is open now, whenever the scan first saw it.
@@ -458,6 +496,13 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
     if (ftLed) (score = Math.min(score * (sig.kind === "adjacent" ? FT_PENALTY : 1), FT_CAP)), (cap = FT_CAP);
     else if (know.s === "unknown") (score = Math.min(score, UNKNOWN_CAP)), (cap = UNKNOWN_CAP);
   }
+  // The first wave: a full-time leader of the member's function known there holds it under Medium (unless the finding read
+  // the leaders itself, or a member said so); below the doc's High threshold, it is held under High.
+  if (isWaveKind(sig.kind)) {
+    const pr = sig.w?.per[p.fn] ?? sig.w?.per["*"];
+    if (ftLed && !pr?.keep) (score = Math.min(score * FT_PENALTY, FT_CAP)), (cap = FT_CAP);
+    else if (!pr?.high) (score = Math.min(score, UNKNOWN_CAP)), (cap = UNKNOWN_CAP);
+  }
   // A thin-prior function's adjacent hires keep a floor lowered by the same lift, so its members get them at all (Low, on the page).
   if (!(score >= SCORE_FLOOR / floorLift)) return null;
   // A re-surfaced hire goes out only when it now reads Medium or High (Low never goes by email), on its untuned score.
@@ -475,7 +520,11 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
 /** The months-ago words, for lines that are not a hire's ("this month", "2 months ago"). */
 export const sinceWords = (atMs: number, nowMs: number) => agoWords(sinceMonths(atMs, nowMs));
 
-const KIND_RANK: Record<RawSignal["kind"], number> = { role: 0, seat: 1, departure: 2, adjacent: 3, arrival: 4, "sales-build": 5, "team-build": 6, funding: 7, rehire: 8, tenure: 9, headcount: 10, gap: 11 };
+const KIND_RANK: Record<RawSignal["kind"], number> = {
+  role: 0, seat: 1, departure: 2, adjacent: 3, arrival: 4, "sales-build": 5, "team-build": 6, funding: 7, rehire: 8, tenure: 9, headcount: 10, gap: 11,
+  "member-need": 12, "connection-moved": 13, "seat-need": 14, "leader-seat": 15, "first-seats": 16, "leader-change": 17, "stale-seat": 18, "rapid-hiring": 19, "second-raise": 20, migration: 21,
+  "gtm-ai": 22, "first-managers": 23, trust: 24, "partner-program": 25, plg: 26, regulated: 27,
+};
 
 /** The signals for this member, ranked by score (most likely first); ties by kind (roles first), then newest. */
 export function signalsFor(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Scored[] {

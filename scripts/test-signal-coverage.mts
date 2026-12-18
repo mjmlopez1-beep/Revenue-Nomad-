@@ -286,7 +286,65 @@ async function main() {
   check("--json: the same counts", js.total.covered === cov.total.covered && js.functions.length === 17 && !("members" in js), js.total);
   check("the script wrote nothing", dirHash() === diskBefore);
 
+  /* ---------- 8. after the first wave: the same seed with careers, team pages and members' reports for every function ---------- */
+  console.log("\n8. After the first wave (lib/radar/wave1.ts)");
+  const after = afterWave(sd, s);
+  const cov2 = dailyCoverage(after.seed, after.state, t0);
+  console.log(`   before: ${cov.total.covered} of ${cov.total.members} covered (high ${cov.total.high}); after: ${cov2.total.covered} of ${cov2.total.members} (high ${cov2.total.high})`);
+  for (const f of cov2.functions) console.log(`   ${f.fn}: ${byFn.get(f.fn)!.covered} -> ${f.covered} of ${f.members}`);
+  check("the first wave covers more members than before", cov2.total.covered > cov.total.covered, cov2.total);
+  check("every function with a ready member is covered after", cov2.functions.filter((f) => f.fn !== "Other").every((f) => f.covered === f.ready), cov2.functions.map((f) => [f.fn, f.covered, f.ready]));
+  check("nobody covered before loses it", cov.members.every((m) => m.high < COVERAGE_GOAL || cov2.members.find((x) => x.memberId === m.memberId)!.high >= COVERAGE_GOAL));
+  check("the base state was not touched", JSON.stringify(s) === before);
+
   console.log(`\n${failures ? "FAILED" : "ok"}: ${passes} passed, ${failures} failed`);
+}
+
+/** The first wave's inputs on the made-up seed: two made-up companies a function, each with a fresh careers read and a team page read twice. */
+const WAVE_TITLES: Record<string, [string, string]> = {
+  Sales: ["VP of Sales", "Founding Account Executive"],
+  Marketing: ["Head of Marketing", "Marketing Manager"],
+  RevOps: ["Director of Revenue Operations", "Revenue Operations Analyst"],
+  "Customer Success": ["Head of Customer Success", "Customer Success Manager"],
+  Partnerships: ["Head of Partnerships", "Partner Manager"],
+  Growth: ["Head of Growth", "Growth Marketing Manager"],
+  "Product Marketing": ["Director of Product Marketing", "Product Marketing Manager"],
+  Enablement: ["Head of Sales Enablement", "Sales Enablement Manager"],
+  "AI GTM": ["Head of GTM Engineering", "GTM Engineer"],
+  Technology: ["VP of Engineering", "Senior Software Engineer"],
+  Finance: ["VP of Finance", "Controller"],
+  Operations: ["VP of Operations", "Operations Manager"],
+  People: ["Head of People", "Recruiter"],
+  Product: ["Head of Product", "Product Manager"],
+  Legal: ["General Counsel", "Contracts Manager"],
+  Executive: ["Chief of Staff", "Executive Assistant"],
+};
+const WAVE_NAMES = ["Ashby", "Brindle", "Corrow", "Dunmere", "Eskdale", "Farrow", "Gilmour", "Halloway", "Inchmore", "Jessop", "Kilburn", "Lowther", "Marchant", "Norbury", "Ormsby", "Penrith"];
+function afterWave<Sd extends { companies: { id: string; fields: Record<string, string> }[] }, St extends Record<string, unknown>>(sd: Sd, s: St): { seed: Sd; state: St } {
+  const seed2 = JSON.parse(JSON.stringify(sd)) as Sd;
+  const st2 = JSON.parse(JSON.stringify(s)) as St & Record<string, any>;
+  st2.careerRoles ??= {};
+  st2.leaders ??= {};
+  st2.needReports ??= {};
+  st2.leaderArrivals ??= [];
+  const teamAt = iso(t0 - 4 * DAY);
+  Object.keys(WAVE_TITLES).forEach((fn, i) => {
+    const [lead, first] = WAVE_TITLES[fn];
+    for (const k of [1, 2]) {
+      const id = `c_w${i}_${k}`;
+      seed2.companies.push(co(id, `${WAVE_NAMES[i]} ${k === 1 ? "Forge" : "Harbor"}`, { industry: "SaaS" }) as Sd["companies"][number]);
+      st2.leaders[id] = { status: "found", checkedAt: teamAt, ok: true, hash: `w${i}${k}`, hashAt: iso(t0 - 40 * DAY), team: true, teamAt, readAt: teamAt, v: 4, functions: {} };
+      const posted = day(t0 - (k === 1 ? 2 : 3) * DAY);
+      const role = k === 1 ? { t: lead, u: `https://${id.slice(2)}.example/jobs/lead`, s: posted, f: fn, l: 1 } : { t: first, u: `https://${id.slice(2)}.example/jobs/first`, s: posted, f: fn, c: { first: 1 } };
+      st2.careerRoles[id] = { at: iso(t0 - DAY), roles: fn === "Executive" ? [] : [role] };
+    }
+    // Executive: a new CEO on a team page, and a need two members heard.
+    if (fn === "Executive") {
+      st2.leaderArrivals.push({ companyId: `c_w${i}_1`, fn: "Executive", kind: "full-time", level: "C-level", at: iso(t0 - 2 * DAY) });
+      st2.needReports[`c_w${i}_2`] = { Executive: [{ by: "mem_sales_3", at: iso(t0 - 3 * DAY) }, { by: "mem_marketing_2", at: iso(t0 - 2 * DAY) }] };
+    }
+  });
+  return { seed: seed2, state: st2 };
 }
 
 main()

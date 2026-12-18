@@ -60,6 +60,8 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
   // Not a job of its own either: RN_OWNSITES_DRYRUN=N runs the own-sites reader once, in the background, after the server starts.
   if (dryRunCount()) await import("./ownsites/run").then((m) => m.maybeOwnSitesDry()).catch((e) => console.error("ownsites dry run check failed", e instanceof Error ? e.message : "error"));
   // Nor this: a starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record. Nothing while off.
+  // Nor this: department headcount for shortlisted companies (lib/enrich/deptHeadcount.ts, RN_HEADCOUNT=1, at most RN_HEADCOUNT_DAILY lookups a day). Nothing while off.
+  if (process.env.RN_HEADCOUNT === "1") await import("./enrich/deptHeadcount").then((m) => m.maybeDeptHeadcount(nowMs)).catch((e) => console.error("headcount check failed", e instanceof Error ? e.name : "error"));
   if (process.env.RN_STARTER === "1") await import("./starter/run").then((m) => m.maybeStarter()).catch((e) => console.error("starter emails check failed", e instanceof Error ? e.name : "error"));
   // Nor this: keepsakes (lib/keepsakes, RN_KEEPSAKES): the Reputation Index read from linked Revenue Nomad profiles (RN_REPUTATION_SYNC, each at most
   // once a day, one at a time), then every member's shelf worked out at most every 10 minutes and stored. Nothing while off.

@@ -469,6 +469,7 @@ export const GROUPS: GroupDef[] = [
       { key: "dealSize", label: "Average deal size", short: "Deal size", kind: "choice", gated: false, options: RN_DEAL_SIZES, say: "the average deal size" },
       { key: "salesCycle", label: "Average sales cycle", short: "Sales cycle", kind: "choice", gated: false, options: RN_SALES_CYCLES, say: "the average sales cycle" },
       { key: "ownership", label: "Ownership", kind: "choice", gated: false, options: OWNERSHIP_TYPES, hint: "Who owns the company: venture investors, private equity, its founders, a family, the public markets.", say: "the ownership type" },
+      { key: "salesTeam", label: "Sales team size", short: "Sales team", kind: "number", gated: false, placeholder: "6", hint: "How many people sell there today, leaders included.", say: "the sales team size" },
     ],
   },
   {

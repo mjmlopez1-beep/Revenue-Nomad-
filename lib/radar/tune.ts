@@ -25,13 +25,13 @@ export const TUNE_WORDS: Record<TuneStep, string> = { 0: "Less", 1: "Normal", 2:
 
 /** The groups in the order the page lists them, each with the words members read and the kinds in it. */
 export const TUNE_GROUPS: { key: TuneGroup; label: string; kinds: RadarKind[]; ask: string[] }[] = [
-  { key: "role", label: "A role like yours is posted", kinds: ["role"], ask: ["role", "post", "job", "opening"] },
+  { key: "role", label: "A role like yours is posted", kinds: ["role", "member-need"], ask: ["role", "post", "job", "opening"] },
   { key: "seat", label: "A seat like yours ended, or is a year in", kinds: ["seat", "tenure"], ask: ["seat", "ended", "tenure", "year in"] },
-  { key: "lead", label: "A leader left, or a new one arrived", kinds: ["departure", "arrival"], ask: ["leader", "left", "ceo", "arriv", "depart", "new leader"] },
+  { key: "lead", label: "A leader left, or a new one arrived", kinds: ["departure", "arrival", "leader-change", "stale-seat", "connection-moved"], ask: ["leader", "left", "ceo", "arriv", "depart", "new leader"] },
   { key: "adj", label: "They hired a fractional in another function", kinds: ["adjacent"], ask: ["another function", "cmo", "cfo", "marketing", "finance", "adjacent", "other function"] },
   { key: "rep", label: "They have hired fractionals before", kinds: ["rehire"], ask: ["repeat", "before", "rehire", "hired fractionals"] },
-  { key: "grow", label: "They are growing: money, sales hires, people", kinds: ["funding", "sales-build", "team-build", "headcount"], ask: ["grow", "money", "fund", "raise", "people", "headcount", "sales hires", "team"] },
-  { key: "gap", label: "No leader like you on their team page", kinds: ["gap"], ask: ["gap", "no leader", "no sales", "team page"] },
+  { key: "grow", label: "They are growing: money, sales hires, people", kinds: ["funding", "sales-build", "team-build", "headcount", "second-raise", "rapid-hiring", "first-seats", "leader-seat", "first-managers", "gtm-ai", "migration", "regulated", "trust", "plg", "partner-program"], ask: ["grow", "money", "fund", "raise", "people", "headcount", "sales hires", "team"] },
+  { key: "gap", label: "No leader like you on their team page", kinds: ["gap", "seat-need"], ask: ["gap", "no leader", "no sales", "team page"] },
 ];
 
 const GROUP_OF = new Map<RadarKind, TuneGroup>(TUNE_GROUPS.flatMap((g) => g.kinds.map((k) => [k, g.key] as const)));

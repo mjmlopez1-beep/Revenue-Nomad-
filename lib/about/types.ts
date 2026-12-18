@@ -28,6 +28,14 @@ export interface AboutStatus {
   host?: string;
   sellsAt?: string;
   sellsOk?: true;
+  /** The sales motion read from the website changed from one known value to another (lib/table.ts saveAbout): what Crystal Ball's product-led signal reads. */
+  motionWas?: { from: string; to: string; at: string };
+  /** The marketing tools and ad tags its homepage loads, as of the last read that reached it (lib/about/stack.ts). */
+  stack?: { tools: import("./stack").StackTool[]; at: string };
+  /** The homepage's marks (a "contact sales" call to action, short names), as of the last read. */
+  marks?: import("./stack").SiteMarks;
+  /** The newest change between two reads (siteDiff), kept a year. */
+  diff?: import("./stack").SiteDiff;
   /** The website on file led to a login page (lib/about/run.ts loginReason). */
   login?: true;
   /**
@@ -105,6 +113,9 @@ export interface AboutOutcome {
   login?: true;
   /** The marketing site read in its place, when one was found. */
   site?: AboutSite;
+  /** The homepage's tools and marks (lib/about/stack.ts), when the page was reached. */
+  stack?: import("./stack").StackTool[];
+  marks?: import("./stack").SiteMarks;
 }
 
 /** The run under way in this process (one at a time), for Pilot metrics. */

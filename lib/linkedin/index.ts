@@ -21,6 +21,7 @@
  * deletes State.paths with the rest (lib/table.ts purgeMember). Nothing here is shown to another
  * member, used for anyone else's results or sent through the connector by name.
  */
+import { movedBetween } from "../radar/wave1";
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, tableInternals as T, type State } from "../table";
 import { FUNCTIONS, functionOf } from "../tableFields";
@@ -208,7 +209,8 @@ export async function importExport(token: string | null, raw: unknown, nowMs = D
     if (conn && conn.ok) {
       const rows = conn.namesOnly && p.linkedin?.rows.length ? carryOver(conn.rows, p.linkedin.rows) : conn.rows;
       const keptNames = !!conn.namesOnly && rows.every((x) => !x.c && !x.e);
-      p.linkedin = { at, rows, skipped: conn.skipped, ...(keptNames ? { namesOnly: true as const } : {}) };
+      const moved = movedBetween(p.linkedin?.rows, rows, at, p.linkedin?.moved);
+      p.linkedin = { at, rows, skipped: conn.skipped, ...(keptNames ? { namesOnly: true as const } : {}), ...(moved.length ? { moved } : {}) };
       store.connections = true;
       store.counts.connections = rows.length;
     } else if (was?.connections && p.linkedin) store.connections = true;
