@@ -58,6 +58,24 @@ console.log("The search box's rules");
   check("words start a word: 'nel' is not Lionel", !FM.fxTextOk(lionel, ["nel"]));
   check("a locked record is searched by what shows, never a name", !FM.fxHay(locked).includes("undefined") && FM.fxTextOk(locked, ["cmo"]));
   check("the list's label names the filters, never a count of everyone on file", FM.fxStateWords("all", FM.fxNone(), []) === "All fractionals, best fit first" && FM.fxStateWords("know", { ...FM.fxNone(), chips: ["open"], fn: "Finance" }, ["lio"]) === 'In your contacts · Open to leads · Finance · "lio"');
+  // Owner, Dec 18: "I typed in Eric space C, and it still didn't shortlist down to Eric Clark." Made-up names.
+  const people = [
+    rec({ id: "p1", name: "Ezra Cobbleton", title: "Fractional CMO", fn: "Marketing", fns: ["Marketing"] }),
+    rec({ id: "p2", name: "Ezra Albrightly", title: "Fractional CFO", fn: "Finance", fns: ["Finance"], clients: { industries: ["Consumer"], employees: [], revenue: [], countries: [], from: "seats", line: "" } as never }),
+    rec({ id: "p3", name: "Mabel Ezrine", title: "Fractional CRO", fn: "Sales", fns: ["Sales"] }),
+    rec({ id: "p4", name: "Cora Willowby", title: "Fractional COO", fn: "Operations", fns: ["Operations"] }),
+    locked,
+  ];
+  const find = (t: string) => FM.fxFind(people, FM.fxSearch(t, [], []).words).map((r) => r.id).join();
+  check('"ezra c" narrows to the one name whose words start with ezra and c', find("ezra c") === "p1", find("ezra c"));
+  check('"ezra c" never keeps a name that only matched c in a title or an industry', !find("ezra c").includes("p2"));
+  check("any order: c ezra is the same person", find("c ezra") === "p1", find("c ezra"));
+  check("every word must match (AND), never any one", find("ezra zebra") === "", find("ezra zebra"));
+  check("one word still matches anywhere a word starts (names, titles)", find("ezra") === "p1,p2" && find("albright") === "p2", [find("ezra"), find("albright")]);
+  check("two words with no name match fall back to every field, each word still required", find("ezra consumer") === "p2", find("ezra consumer"));
+  check("a locked name is never searched", !FM.fxNameOk(locked, ["c"]));
+  const page = src("app/post/ui3/work/community/CommunityPage.tsx");
+  check("cards and Directory both read the found set, and the views' counts follow it", /const textRecs = useMemo\(\(\) => fxFind\(records, s\.words\)/.test(page) && /fxViewCounts\(textRecs, ctx\)/.test(page) && /fxChipCounts\(textRecs/.test(page));
   const m = FM.fxMerge(FM.fxFlip(FM.fxNone(), "on"), { ...FM.fxNone(), chips: ["off"], fn: "Sales" });
   check("the box's filters lie over the chips, an opposite chip turned off", m.chips.join() === "off" && m.fn === "Sales", m);
 }
@@ -295,13 +313,24 @@ async function browser() {
       await pg.keyboard.press("Escape");
       await settle();
       check(`${tag}: Esc closes it and stays on the page`, (await pg.locator('[role="dialog"]').count()) === 0 && /p=fractionals|p=peers/.test(pg.url()));
+      // Connect is one tap (owner, Dec 18): it reads Connection sent at once, with no sheet; only with no address
+      // anywhere does a sheet open, asking for one.
       const connect = pg.locator("[data-fx-card] .cm-act-main button", { hasText: /^Connect$/ }).first();
       if (await connect.count()) {
-        await connect.click();
+        const id = await pg.evaluate(() => [...document.querySelectorAll("[data-fx-card]")].find((c) => /^Connect$/.test((c.querySelector(".cm-act-main button") as HTMLElement)?.innerText.trim() ?? ""))?.getAttribute("data-fx-card") ?? "");
+        await pg.locator(`[data-fx-card="${id}"] .cm-act-main button`, { hasText: /^Connect$/ }).click();
+        const one = pg.locator(`[data-fx-card="${id}"] .cm-act-main`);
+        const sentNow = /Connection sent/.test(await one.innerText().catch(() => ""));
         await settle();
-        const opened = await pg.locator('[role="dialog"]').count();
-        check(`${tag}: Connect opens its note`, opened >= 1, opened);
-        await pg.keyboard.press("Escape");
+        await pg.waitForTimeout(800);
+        const dialogs = await pg.locator('[role="dialog"]').count();
+        const asks = dialogs >= 1 && (await pg.locator('[role="dialog"] input[type="email"]').count()) >= 1;
+        const sent = /Connection sent/.test(await one.innerText().catch(() => ""));
+        // A refusal (the server can't invite them from here): the button turns back to Connect and the reason is said.
+        const back = /^Connect$/.test((await one.innerText().catch(() => "")).trim());
+        const said = (await pg.locator('[role="status"], [role="alert"]').allInnerTexts()).some((x: string) => /can't|cannot|won't|didn't/i.test(x));
+        check(`${tag}: Connect sends on one tap and reads Connection sent at once (with no address it asks for one; a refusal turns back and says why)`, (sent && dialogs === 0) || asks || (back && said && dialogs === 0), { sentNow, sent, dialogs, asks, back, said });
+        if (dialogs) await pg.keyboard.press("Escape");
         await settle();
       }
       const msg = pg.locator("[data-fx-card] .cm-act-main button", { hasText: /^Message$/ }).first();

@@ -582,6 +582,36 @@ export function fxTextOk(r: FractionalRec, words: string[]): boolean {
   return words.every((w) => hay.includes(` ${w}`));
 }
 
+/**
+ * Each typed word starts a different word of the name ("eric c" is Eric Clark, never Eric Anderson), in any order.
+ * Longer words claim theirs first, so "e eric" still finds Eric Ellis. A locked name is never searched.
+ */
+export function fxNameOk(r: FractionalRec, words: string[]): boolean {
+  if (!words.length || r.locked || !r.name) return false;
+  const parts = fold(r.name).replace(/[^\p{L}\p{N}&]+/gu, " ").split(" ").filter(Boolean);
+  const used = new Set<number>();
+  for (const w of [...words].sort((a, b) => b.length - a.length)) {
+    const i = parts.findIndex((p, k) => !used.has(k) && p.startsWith(w));
+    if (i < 0) return false;
+    used.add(i);
+  }
+  return true;
+}
+
+/**
+ * The search box's cards (owner, Dec 18: "I typed in Eric space C, and it still didn't shortlist down to Eric Clark").
+ * Every word must match (AND), each the start of a word. Names first: with two words or more, when some names take
+ * every word, only those show. Otherwise every word must start a word somewhere on the card (fxTextOk).
+ */
+export function fxFind<R extends FractionalRec>(records: R[], words: string[]): R[] {
+  if (!words.length) return records;
+  if (words.length > 1) {
+    const named = records.filter((r) => fxNameOk(r, words));
+    if (named.length) return named;
+  }
+  return records.filter((r) => fxTextOk(r, words));
+}
+
 /** The view and filters the member picked, with what the box understood laid over them. */
 export function fxMerge(f: FxFilters, g: FxFilters): FxFilters {
   let out: FxFilters = { ...f };

@@ -5,18 +5,19 @@
  * cards in every look, a seat holder on a company, Your network, peer search, a warm path), a small "Connect" button
  * takes the place of the old "Not on Merlin" label.
  *
- *   Tap        a short preview: who it's from, the member's own note (prefilled, editable), why they'd connect and the
- *              "Find your way in" button the person gets.
- *   Send       only on the member's tap. With an email Merlin holds or one in the member's own contacts, Merlin sends it
- *              and never shows it. Without one, the member adds it ("Add Abby's email and Merlin sends it for you"),
- *              used only for this invite and kept as the member's own, or copies the note and link, or opens their email.
- *   After      "Connection pending" with the date, for that member. "Send again" after 24 hours, 3 sends in all, never
+ *   Tap        sends it (owner, Dec 18). With an email Merlin holds or one in the member's own contacts, Merlin sends the
+ *              member's default note at once and never shows the address: the button reads "Connection sent" before
+ *              the answer is back, and turns back with the reason if it fails. Without one, the sheet asks the member
+ *              to add it ("Add Abby's email and Merlin sends it for you"), used only for this invite and kept as the
+ *              member's own, or to copy the note and link, or open their email. Writing their own note first is in
+ *              the card's "..." menu (ConnectWrite).
+ *   After      "Connection sent", one quiet line the size of the button; the date is its tooltip. "Send again" after 24 hours, 3 sends in all, never
  *              after "Don't invite me again". The limit is said at the moment it applies.
  *   Joined     "Connected" on every card for that member.
  */
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import type { GrowNote } from "@/lib/grow";
-import { CONNECT_FROM_WORDS, CONNECT_WORDS, connectDraft, connectLimit, connectStage, type ConnectStage } from "@/lib/connectCore";
+import { CONNECT_FROM_WORDS, CONNECT_WORDS, connectAsks, connectDraft, connectLimit, connectStage, type ConnectStage } from "@/lib/connectCore";
 import { useToast } from "../ui/shared";
 import { copyText } from "./hooks";
 import { fmtStamp } from "./RoleDate";
@@ -55,21 +56,54 @@ export function ConnectedPill({ className = "" }: { className?: string }) {
   );
 }
 
-/** "Connect", then "Connection pending <date>" (and "Send again" after 24 hours), then "Connected". */
+/**
+ * One tap (owner, Dec 18: "if they hit Connect, they should just send that invite out. Say, connection sent. And that's
+ * it."): the Connect tap is the member's tap. Merlin sends the default note at once and the button turns into
+ * "Connection sent" before the answer is back. A failure turns it back and says why. Only when Merlin has no address
+ * for them does the sheet open, to ask for one. Writing their own note first is in the card's "..." menu (ConnectWrite).
+ */
 export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: ConnectWho; me: string | null; className?: string; onDone?: () => void; stop?: boolean }) {
-  const [open, setOpen] = useState(false);
+  const toast = useToast();
+  const [open, setOpen] = useState<{ err: string | null } | null>(null);
   const [at, setAt] = useState<string | undefined>(p.at);
   const [n, setN] = useState<number>(p.n ?? (p.at ? 1 : 0));
+  const [just, setJust] = useState(false);
+  const going = useRef(false);
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     setAt(p.at);
     setN(p.n ?? (p.at ? 1 : 0));
   }, [p.at, p.n]);
+  useEffect(() => {
+    if (!just) return;
+    const t = window.setTimeout(() => setJust(false), 2400);
+    return () => window.clearTimeout(t);
+  }, [just]);
   const stage = connectStage({ at, n, connected: p.connected }, Date.now());
   if (stage === "connected") return <ConnectedPill className={className} />;
-  const tap = (e: MouseEvent) => {
+  const first = firstOf(p.name);
+  /** The one tap: sent now, in the button, with the default note. */
+  const send = async (e: MouseEvent) => {
     if (stop) e.stopPropagation();
-    setOpen(true);
+    if (going.current) return;
+    going.current = true;
+    const was = { at, n };
+    setAt(new Date().toISOString());
+    setN((x) => x + 1);
+    setJust(true);
+    const r = await sendInvite({ who: p.who, how: "send" });
+    going.current = false;
+    if (r.error) {
+      setAt(was.at);
+      setN(was.n);
+      setJust(false);
+      // No address anywhere: the sheet asks for one. Merlin can't email now: the sheet offers the note to copy.
+      if (connectAsks(r.error)) setOpen({ err: null });
+      else if (/Copy the note|open your email/i.test(r.error)) setOpen({ err: r.error });
+      else toast(r.error, true);
+      return;
+    }
+    onDone?.();
   };
   const sheet = open && (
     <ConnectSheet
@@ -78,12 +112,14 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
       stage={stage}
       at={at}
       n={n}
-      onClose={() => setOpen(false)}
+      err0={open.err}
+      onClose={() => setOpen(null)}
       restore={() => btn.current}
       onDone={() => {
         setAt(new Date().toISOString());
         setN((x) => x + 1);
-        setOpen(false);
+        setJust(true);
+        setOpen(null);
         onDone?.();
       }}
     />
@@ -91,35 +127,74 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
   if (stage === "new")
     return (
       <>
-        <button ref={btn} type="button" className={`btn cn-btn ${className}`} data-connect={p.who} onClick={tap}>
+        <button ref={btn} type="button" className={`btn cn-btn ${className}`} data-connect={p.who} onClick={(e) => void send(e)}>
           {CONNECT_WORDS.button}
         </button>
         {sheet}
       </>
     );
-  // Sent: "Connection pending" with the date. A tap explains when Merlin can send again, or offers Send again.
+  // Sent: one quiet line the size of the button. The date and any limit are its tooltip, and a tap says them.
+  const limit = connectLimit(stage);
+  const said = [at ? `Sent ${fmtStamp(at)}.` : "", limit ?? ""].filter(Boolean).join(" ");
   return (
     <>
       <span className={`cn-sent ${className}`} data-connect-state={stage}>
         <button
           ref={btn}
           type="button"
-          className="btn btn-wrap cn-pending"
+          className={`btn cn-pill${just ? " cn-just" : ""}`}
           data-connect-pending={at}
-          onClick={tap}
-          aria-label={`${CONNECT_WORDS.pending}, sent ${at ? fmtStamp(at) : ""}. ${stage === "again" ? CONNECT_WORDS.again : (connectLimit(stage) ?? "")}`}
+          title={said || undefined}
+          aria-label={`${CONNECT_WORDS.pending} to ${first}. ${said}`.trim()}
+          onClick={(e) => {
+            if (stop) e.stopPropagation();
+            if (said) toast(said);
+          }}
         >
-          <span>{CONNECT_WORDS.pending}</span>
-          {at && <small>Sent {fmtStamp(at)}</small>}
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+            <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="cn-long">{CONNECT_WORDS.pending}</span>
+          <span className="cn-short" aria-hidden>
+            {CONNECT_WORDS.sent}
+          </span>
         </button>
         {stage === "again" && (
-          <button type="button" className="btn cn-again" data-connect-again onClick={tap}>
+          <button type="button" className="btn cn-again" data-connect-again onClick={(e) => void send(e)}>
             {CONNECT_WORDS.again}
           </button>
         )}
       </span>
+      <span className="sr-only" role="status" aria-live="polite">
+        {just ? `${CONNECT_WORDS.pending} to ${first}.` : ""}
+      </span>
       {sheet}
     </>
+  );
+}
+
+/**
+ * Write your own note first: from the card's "..." menu, never in the way of the one tap. The same sheet, opened
+ * straight away; it sends only on Send.
+ */
+export function ConnectWrite({ p, me, onClose, onDone }: { p: ConnectWho; me: string | null; onClose: () => void; onDone?: () => void }) {
+  const stage = connectStage({ at: p.at, n: p.n ?? (p.at ? 1 : 0), connected: p.connected }, Date.now());
+  if (stage === "connected") return null;
+  return (
+    <ConnectSheet
+      p={p}
+      me={me}
+      stage={stage}
+      at={p.at}
+      n={p.n ?? (p.at ? 1 : 0)}
+      err0={null}
+      onClose={onClose}
+      restore={() => null}
+      onDone={() => {
+        onClose();
+        onDone?.();
+      }}
+    />
   );
 }
 
@@ -132,12 +207,14 @@ function ConnectSheet({
   onClose,
   restore,
   onDone,
+  err0,
 }: {
   p: ConnectWho;
   me: string | null;
   stage: ConnectStage;
   at?: string;
   n: number;
+  err0: string | null;
   onClose: () => void;
   restore: () => HTMLElement | null;
   onDone: () => void;
@@ -152,7 +229,7 @@ function ConnectSheet({
   const [note, setNote] = useState<GrowNote | null | "failed">(null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(err0);
   /** Repeat taps while a send or a copy goes are ignored at once, before the buttons have redrawn. */
   const going = useRef(false);
   const [copying, setCopying] = useState(false);
@@ -191,7 +268,7 @@ function ConnectSheet({
     setBusy(false);
     going.current = false;
     if (r.error) return setErr(r.error);
-    toast(r.message || `Sent. Merlin emailed ${first} your note.`);
+    // The button behind the sheet says it: "Connection sent".
     onDone();
   };
   const own = async (how: "gmail" | "copy") => {
@@ -223,7 +300,7 @@ function ConnectSheet({
         {stage !== "new" && at && (
           <p className={`cn-state${limit ? " cn-state-wait" : ""}`} role="status">
             <b>
-              {CONNECT_WORDS.pending}. You sent it {fmtStamp(at)}
+              {CONNECT_WORDS.pending} {fmtStamp(at)}
               {n > 1 ? `, ${n} times so far` : ""}.
             </b>
             {limit && <span>{limit}</span>}

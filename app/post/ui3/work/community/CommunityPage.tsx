@@ -40,9 +40,11 @@ import { TeamSpace } from "../../../PeerSheets";
 import { peersAct, takePeersWant, usePeers } from "../../../peersStore";
 import { useFractionals, sharedOf, type SeatAt } from "../../../Fractionals";
 import { InviteConnect } from "../../../Invite";
+import { ConnectWrite } from "../../../ConnectInvite";
+import { connectStage } from "@/lib/connectCore";
 import { InviteSheetBody } from "./InviteSheet";
 import { CardPanel, MutedList, PassButtonFor, RowAction, Teams, YourCard } from "../../../fractionals/FractionalsPage";
-import { FX_CHIPS, FX_VIEWS, doneWantMember, peekWantMember, commonWords, fxAny, fxChipCounts, fxDropPart, fxFlip, fxMerge, fxNone, fxRows, fxSearch, fxStateWords, fxTextOk, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, markSelf, seatsLine, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
+import { FX_CHIPS, FX_VIEWS, doneWantMember, peekWantMember, commonWords, fxAny, fxChipCounts, fxDropPart, fxFlip, fxMerge, fxNone, fxRows, fxSearch, fxStateWords, fxFind, fxViewCounts, keyOf, leadTitle, leadsWord, directoryRecords, markSelf, seatsLine, type FxChip, type FxCtx, type FxFilters, type FxPart, type FxView } from "../../../fractionalsModel";
 import { plural } from "../../../hooks";
 import { partnerGroups, seatLead, holderIsMember } from "../../../partnersModel";
 import { shown as cellShown } from "../../../model";
@@ -250,9 +252,10 @@ function Fractionals({ records, data, failed, load, peers, openTeam }: { records
   const s = useMemo(() => fxSearch(q, vocab.ind, vocab.fns), [q, vocab]);
   const viewNow: FxView = s.view ?? view;
   const fNow = useMemo(() => fxMerge(f, s.f), [f, s.f]);
-  const textRecs = useMemo(() => (s.words.length ? records.filter((r) => fxTextOk(r, s.words)) : records), [records, s.words]);
+  const textRecs = useMemo(() => fxFind(records, s.words), [records, s.words]);
   const rows = useMemo(() => fxRows(textRecs, viewNow, fNow, ctx), [textRecs, viewNow, fNow, ctx]);
-  const counts = useMemo(() => fxViewCounts(records, ctx), [records, ctx]);
+  // The views' counts follow the search: "eric c" counts only the cards it shows.
+  const counts = useMemo(() => fxViewCounts(textRecs, ctx), [textRecs, ctx]);
   const chipN = useMemo(() => fxChipCounts(textRecs, viewNow, fNow, ctx), [textRecs, viewNow, fNow, ctx]);
   useEffect(() => setN(STEP), [viewNow, fNow, s.words.join(" ")]); // eslint-disable-line react-hooks/exhaustive-deps
   const searching = !!q.trim();
@@ -545,8 +548,13 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
         : r.cases?.length
           ? { k: "Evidence", v: r.cases.length === 1 ? "1 case study shown" : `${r.cases.length} case studies shown` }
           : { k: "In common", v: <span className="m-small">None yet</span> };
+  const [write, setWrite] = useState(false);
+  const me = useApp().me;
+  // Connect sends on one tap (ConnectInvite); writing your own note first is here, out of its way.
+  const canWrite = !r.memberId && !!r.invite && !!r.name && ["new", "again"].includes(connectStage(r.invite, Date.now()));
   const menu = [
     { icon: "user" as const, label: "Open their card", onClick: onOpen },
+    ...(canWrite ? [{ icon: "pencil" as const, label: "Write your own note", onClick: () => setWrite(true) }] : []),
     ...(r.memberId ? [{ icon: "team" as const, label: "Refer it to a fractional", sub: r.leads === "off" ? `${firstOf(r)} is not taking leads right now` : "Free for them", disabled: r.leads === "off", onClick: () => setRefer(true) }] : []),
   ];
   return (
@@ -585,6 +593,7 @@ function FrCard({ r, myFn, know, muted, onOpen, reload, find }: { r: FractionalR
           {r.memberId && <PassButtonFor r={r} open={refer} onClose={() => setRefer(false)} />}
           <RowMenu label={`More for ${nameOf(r)}`} items={menu} />
         </div>
+        {write && r.invite && r.name && <ConnectWrite p={{ who: `r:${r.id}`, name: r.name, fn: r.fn, path: r.invite.path, at: r.invite.at, n: r.invite.n, connected: r.invite.connected }} me={me.name} onClose={() => setWrite(false)} onDone={() => void reload()} />}
       </div>
     </section>
   );

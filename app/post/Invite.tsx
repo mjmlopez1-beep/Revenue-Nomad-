@@ -153,7 +153,7 @@ export function InvitePanel({ fn, code, onSent }: { fn: string | null; code: str
 export function InviteConnect({ e, name }: { e: EngagementRec; name: string; company?: string; emailTo?: string | null }) {
   const ui = useUi();
   if (!e.invite) return null;
-  // Connect (app/post/ConnectInvite.tsx): the seat's holder, found by the seat. "Connection pending" once sent, "Connected" once they join.
+  // Connect (app/post/ConnectInvite.tsx): the seat's holder, found by the seat. "Connection sent" once sent, "Connected" once they join.
   return <ConnectInvite p={{ who: `s:${e.id}`, name, fn: shown(e.cells.function) ?? null, path: e.invite.path, at: e.invite.at, n: e.invite.n, connected: e.invite.connected }} me={ui.me.name} />;
 }
 
