@@ -164,7 +164,7 @@ async function main() {
   /* ---------- the pure parts ---------- */
   console.log("\nThe words and the rules");
   const d0 = ST.DEFAULT_PREFS();
-  check("every kind has a plain name and a default freshness", ST.SIGNAL_KINDS.length === 12 && ST.SIGNAL_KINDS.every((k) => ST.SIGNAL_NAMES[k].name && ST.FRESH_DEFAULT[k] > 0));
+  check("every kind has a plain name and a default freshness", ST.SIGNAL_KINDS.length === 14 && ST.SIGNAL_KINDS.every((k) => ST.SIGNAL_NAMES[k].name && ST.FRESH_DEFAULT[k] > 0));
   check("the defaults: every signal on, Good opportunity or better, 1 signal, no way-in rule, pipeline and hidden left out, and no clients switch (own clients are always left out, owner 2026-12-08)", ST.SIGNAL_KINDS.every((k) => d0.kinds[k].on) && d0.fit === "good" && d0.min === 1 && !d0.wayIn && !("clients" in d0.exclude) && d0.exclude.pipeline && d0.exclude.hidden && d0.preset === "all");
   check("the defaults' freshness comes from Crystal Ball's windows: a role 14 days, an ended seat 180", d0.kinds.role.days === 14 && d0.kinds.seat.days === 180);
   check("the four presets are there, by their plain names", ["Seat just opened", "New money", "New leader", "Everything"].every((x) => ST.PRESETS.some((p) => p.name === x)));

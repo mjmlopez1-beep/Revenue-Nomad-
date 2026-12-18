@@ -16,7 +16,7 @@
  * The env switches still win: a job whose switch is off never runs on its own (envOff).
  */
 
-export const JOBS = ["scan", "radar", "leaders", "funding", "about", "websites", "ownsites"] as const;
+export const JOBS = ["scan", "radar", "leaders", "funding", "about", "websites", "ownsites", "investors"] as const;
 export type JobId = (typeof JOBS)[number];
 
 export const CADENCES = ["daily", "twice-weekly", "weekly", "off"] as const;
@@ -46,6 +46,9 @@ export const JOB_DEFAULTS: Record<JobId, JobSetting> = {
   about: { every: "daily", hourUtc: 9 },
   websites: { every: "daily", hourUtc: 3 },
   ownsites: { every: "daily", hourUtc: 4 },
+  // Investors you work with (lib/investors): each day at 07:00 UTC, before Crystal Ball's run at 13:00, so a firm's new
+  // company reaches the member that morning. Firms nobody follows are read every 30 days inside the run.
+  investors: { every: "daily", hourUtc: 7 },
 };
 
 /** The names and the few words Pilot metrics shows for each job. */
@@ -56,6 +59,7 @@ export const JOB_WORDS: Record<JobId, { name: string; what: string }> = {
   funding: { name: "Funding filings", what: "Reads the day's SEC Form D filings for new raises (and once, 3 years of SEC data sets)." },
   about: { name: "About texts", what: "Reads company websites for the About text and how the company sells: who it sells to, its model and motion." },
   websites: { name: "Website finder", what: "Finds the website of companies with none, from their name. Admins only: members never see how a website was found." },
+  investors: { name: "Investor portfolios", what: "Reads the portfolio pages of investors members work with for new companies: followed firms daily, the rest every 30 days." },
   ownsites: { name: "Own sites", what: "Reads fractionals' own firm websites for the email they publish there, US only. Members see it locked on the seat holder's record, From their website." },
 };
 
@@ -145,6 +149,8 @@ export function envOff(job: JobId, env: Record<string, string | undefined> = pro
       return env.RN_WEBSITES === "1" ? null : "Off: set RN_WEBSITES=1 in Railway";
     case "ownsites":
       return env.RN_OWNSITES === "1" ? null : "Off: set RN_OWNSITES=1 in Railway";
+    case "investors":
+      return env.RN_INVESTORS === "1" ? null : "Off: set RN_INVESTORS=1 in Railway";
   }
 }
 

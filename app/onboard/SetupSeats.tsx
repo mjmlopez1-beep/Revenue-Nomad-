@@ -18,6 +18,7 @@
 import { useState } from "react";
 import { IconCheck, IconX, fmtMonth, type Act, type View } from "../ui/shared";
 import type { Me } from "@/lib/tableTypes";
+import { InvestorsCard } from "../post/InvestorsCard";
 import { NAME_HIDDEN, NAME_HIDDEN_SAY, seatNameWho } from "@/lib/tableFields";
 import { shown, type CoInfo, type LikeTrait, type SeatInfo } from "@/app/post/model";
 import { FoundSeats } from "@/app/post/FoundSeats";
@@ -226,6 +227,8 @@ export function SeatsScreen(p: {
           <FindSeats companies={p.view.companies} fn={p.fn} title={p.title} name={me.name} credits={me.credits} clients={p.clients} setClients={p.setClients} act={p.act} added={p.added} setAdded={p.setAdded} />
         ) : null}
       </section>
+      {/* Investors you work with (lib/investors): a company one of them buys reaches the member the same day. */}
+      {p.ready ? <InvestorsCard investors={me.investors} act={p.act} /> : null}
       <section className="su-names" aria-label="Your name on your seats">
         <Switch
           on={nameHidden}

@@ -15,6 +15,7 @@
  *                                   and checks and writes nothing (works with the switch off).
  * GET ?finds=websites               admins: the website finder's recent finds (lib/websites/store.ts).
  * POST { op: "undoWebsite", companyId }         admins: take one find back.
+ * POST { op: "run", job: "investors" }          admins: "Run now" for investor portfolios (RN_INVESTORS=1).
  * POST { op: "run", job: "ownsites", dry? }      admins: "Run now" for own sites (RN_OWNSITES=1), or
  *                                   its "Dry run" (what it finds is stored pending, never usable).
  * GET ?finds=ownsites               admins: own sites' counts and a short sample of found emails (lib/ownsites/store.ts).
@@ -121,6 +122,14 @@ export const POST = guarded(async (req: NextRequest) => {
       { message: dry ? `Dry run started. It reads up to ${OWN_BATCH} sites and makes nothing usable. The counts show here when it ends.` : `Started. It reads up to ${OWN_BATCH} sites, so give it a while.` },
       { headers: noStore },
     );
+  }
+  if (body?.op === "run" && body.job === "investors") {
+    const { investorsEnabled, investorsProgress } = await import("@/lib/investors/types");
+    if (!investorsEnabled()) return fail("Investor portfolios is off. Set RN_INVESTORS=1 in Railway to turn it on.");
+    if (investorsProgress.running) return NextResponse.json({ message: "Already running." }, { headers: noStore });
+    const { runInvestors } = await import("@/lib/investors/run");
+    void runInvestors().catch((e) => console.error("investors run failed", e instanceof Error ? e.message : "error"));
+    return NextResponse.json({ message: "Started. It reads each due firm's portfolio page, one at a time." }, { headers: noStore });
   }
   if (body?.op === "undoOwnSites") {
     if (ownSitesProgress.running) return fail("Own sites is running. Undo once it ends.");

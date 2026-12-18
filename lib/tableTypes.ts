@@ -522,6 +522,8 @@ export interface Me {
    * The foundSeats action answers. Empty when there are none.
    */
   foundSeats?: FoundSeat[];
+  /** Investors you work with (lib/investors): the member's own list, never anyone else's. Always sent (empty: none). */
+  investors?: import("./investors/types").InvestorView[];
   /** Their own shelf of keepsakes, only what they earned, and the ones the first-earn overlay still shows (lib/keepsakes, RN_KEEPSAKES). Absent while keepsakes are off. */
   keepsakes?: import("./keepsakes/catalog").OwnShelf;
   /** Their card in Fractionals: one line about them and where they are based (Profile.headline, city). */
@@ -1378,6 +1380,8 @@ export interface AdminStats {
   };
   /** Funding events from SEC Form D filings (lib/funding), counts only: the last run, all runs, events in the last 30 days. `enabled`: RN_FUNDING=1. */
   funding?: FundingAdminStats;
+  /** Investors you work with (lib/investors): firms members follow, and portfolio companies first seen in the last 7 days. Counts only. */
+  investors?: import("./investors/types").InvestorAdminStats;
   /** Health (lib/health.ts): activation, retention, facts, credits, invites, plans, outcomes, and what's working. Counts only. */
   health?: HealthStats;
   /** The data volume (lib/storage.ts): the state file, the backups, uploaded files by folder, and free space. Sizes only. */
@@ -1474,6 +1478,11 @@ export type Action =
   /** Suggested additions from the member's own connections file or CSV (lib/paths/suggest.ts, RN_SUGGEST): the keys they ticked. */
   | { type: "suggestAdd"; keys: string[] }
   | { type: "follow"; companyId: string; on: boolean }
+  /**
+   * Investors you work with (lib/investors): add a firm by its name or website (a firm on file by `firmId`), change how
+   * the member knows it (`rel`), or take it off their list. The list is theirs alone.
+   */
+  | { type: "investor"; op: "add" | "rel" | "remove"; name?: string; website?: string; firmId?: string; rel?: string }
   /**
    * "They have a full-time Sales leader": a member's fact about who leads a function at a company
    * they can see, with a title from the pick list (lib/leaders/types.ts memberRoles). It earns 1

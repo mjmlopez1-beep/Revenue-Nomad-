@@ -30,7 +30,7 @@ export const TUNE_GROUPS: { key: TuneGroup; label: string; kinds: RadarKind[]; a
   { key: "lead", label: "A leader left, or a new one arrived", kinds: ["departure", "arrival"], ask: ["leader", "left", "ceo", "arriv", "depart", "new leader"] },
   { key: "adj", label: "They hired a fractional in another function", kinds: ["adjacent"], ask: ["another function", "cmo", "cfo", "marketing", "finance", "adjacent", "other function"] },
   { key: "rep", label: "They have hired fractionals before", kinds: ["rehire"], ask: ["repeat", "before", "rehire", "hired fractionals"] },
-  { key: "grow", label: "They are growing: money, sales hires, people", kinds: ["funding", "sales-build", "team-build", "headcount"], ask: ["grow", "money", "fund", "raise", "people", "headcount", "sales hires", "team"] },
+  { key: "grow", label: "They are growing: money, sales hires, people", kinds: ["funding", "sales-build", "team-build", "headcount", "investor-new-company", "investor-add-on"], ask: ["grow", "money", "fund", "raise", "people", "headcount", "sales hires", "team", "investor", "new owner", "portfolio"] },
   { key: "gap", label: "No leader like you on their team page", kinds: ["gap"], ask: ["gap", "no leader", "no sales", "team page"] },
 ];
 

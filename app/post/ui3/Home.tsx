@@ -90,6 +90,10 @@ export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?:
       return "A company that hires fractionals again";
     case "funding":
       return "Growing after a raise";
+    case "investor-new-company":
+      return "A new owner just bought in";
+    case "investor-add-on":
+      return "Two companies coming together";
     case "sales-build":
     case "team-build":
       return "Building the team";

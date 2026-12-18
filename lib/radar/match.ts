@@ -60,6 +60,8 @@ import type { Warmth } from "../google/types"; // [google network]
 import { cleanTune, tuneMultiplier, type RadarTune } from "./tune";
 import { isOut, wantsAnyway, type RadarOutEntry } from "./out";
 import { withCommas } from "../withCommas";
+import { dayWords, memberInvestors, warmWords, whoBuysWords, type InvestorRel } from "../investors/types";
+import { isInvestorKind } from "./types";
 
 export interface RadarProfile {
   memberId: string;
@@ -84,6 +86,11 @@ export interface RadarProfile {
    * or before, a former employer), a deal they won, an Evidence Bank case. Nothing there is ever an opening for them.
    */
   clients?: ReadonlySet<string>;
+  /**
+   * Investors you work with (Profile.investors, lib/investors): firm id -> how the member knows it. A new company at a
+   * firm here is High for them, above ordinary signals. Theirs alone.
+   */
+  investors?: ReadonlyMap<string, InvestorRel>;
 }
 
 /** [ux ws3] The profile reads as any company: asked for (`any`) and nothing in it. */
@@ -198,10 +205,17 @@ export const FT_CAP = MEDIUM_AT * 0.99;
 /** Nobody has read their team page: never High on "nobody leads it yet" alone (capped under HIGH_AT). */
 export const UNKNOWN_CAP = HIGH_AT * 0.99;
 
+/** The firm behind an investor signal is one the member works with: how they know it, else null. */
+export const followsOf = (sig: Pick<RawSignal, "inv">, p: Pick<RadarProfile, "investors">): InvestorRel | null => (sig.inv ? p.investors?.get(sig.inv.firmId) ?? null : null);
+/** No fact on file says no to the ideal client (an unknown fact never does): how a followed firm's new company is read. */
+const noConflict = (icp: Icp | null | undefined, co: CompanyFacts) => !icp || icpParts(icp, co).every((x) => x !== false);
+
 /** Why a signal is for this member, or null when it isn't (the hard filters). */
 export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
   const any = anyCompany(p);
-  if (!p.fn || p.fn === "Other" || (!any && !inIcp(p.icp, sig.co))) return null;
+  // A firm the member works with bought it: a company Merlin just met has few facts yet, so only a fact that says no rules it out.
+  const follows = isInvestorKind(sig.kind) ? followsOf(sig, p) : null;
+  if (!p.fn || p.fn === "Other" || (!any && !(follows ? noConflict(p.icp, sig.co) : inIcp(p.icp, sig.co)))) return null;
   // A member is never sent their own seat.
   if (sig.holderId && sig.holderId === p.memberId) return null;
   // Nor anything at their own company: a client now or before, a former employer, a deal they won (owner audit
@@ -244,8 +258,44 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
       return sig.size && HEADCOUNT_PRIORS[sig.size.to]?.[p.fn] && !sig.hiredFns.includes(p.fn) ? `Growing. ${leaderLine(sig, p.fn)}` : null;
     case "gap":
       return sig.fn === p.fn && !sig.hiredFns.includes(p.fn) ? `No ${p.fn} leader on their team page${where}` : null;
+    case "investor-new-company":
+    case "investor-add-on":
+      if (!sig.inv) return null;
+      // The warm path is the member's own relationship with the firm, and who buys is its operating team.
+      if (follows) return `${warmWords(follows, sig.inv.firm)} ${whoBuysWords(sig.inv.firm)}`;
+      // Anyone else: the firm is not named.
+      return sig.kind === "investor-add-on" ? `Two companies coming together under one owner${where}` : `New owners usually bring in operators${where}`;
   }
 }
+
+/** A followed firm's new company outranks every ordinary signal: an open role scores at most ROLE_P x 1 (x 1.6 for a Hot path). */
+export const INVESTOR_FOLLOW_P = 3;
+/** Anyone else: a light prior by function (the matrix's pe-portfolio-add), never High (capped under it). */
+export const INVESTOR_PRIORS: Record<string, number> = { Finance: 0.2, Operations: 0.15, RevOps: 0.15, Sales: 0.12, Marketing: 0.1, People: 0.1 };
+
+/**
+ * An investor signal's why-now, never naming the company (the row and the card name it when the member may see it):
+ * "Joined Northfield Capital's portfolio on Dec 12 · new owners usually bring in operators fast". For RevOps, the
+ * private equity paths say so: a new platform with a Sales leader search open or one that ended, or two brands merging.
+ */
+export function investorWhyNow(sig: Pick<RawSignal, "kind" | "inv">, fn: string, followed: boolean): string {
+  const x = sig.inv!;
+  const firm = followed ? x.firm : "a private equity or venture firm";
+  const day = dayWords(x.day);
+  const on = day ? ` on ${day}` : "";
+  const platform = x.deal === "platform";
+  const sales = x.sales === "open" ? "with a Sales leader search open" : x.sales === "left" ? "after its last Sales leader left" : "";
+  if (sig.kind === "investor-add-on") {
+    const head = `Added another company under ${firm}${on}`;
+    if (fn === "RevOps") return `${head} · two brands to merge onto one revenue system, a VP RevOps job${sales ? `, ${sales}` : ""}`;
+    return `${head} · two companies to bring together`;
+  }
+  const head = `Joined ${firm}'s portfolio${platform ? " as a platform" : ""}${on}`;
+  if (fn === "RevOps" && platform && sales) return `${head}, ${sales} · a new platform usually hires its VP RevOps next`;
+  if (fn === "RevOps") return `${head} · new owners usually rebuild the revenue engine`;
+  return `${head} · new owners usually bring in operators fast`;
+}
+
 
 /** A signal scored for one member. */
 export interface Scored extends RawSignal {
@@ -257,6 +307,8 @@ export interface Scored extends RawSignal {
   horizon: [number, number];
   /** A full-time leader of the member's function is known there now, so the score is held under Medium (FT_CAP). */
   held?: true;
+  /** An investor signal at a firm the member works with: how they know it (the card names the firm then). */
+  follows?: InvestorRel;
 }
 
 /** A rule's window [a, b] months after the event, `t` months after it: months from now. Past the window: soon, if at all. */
@@ -430,6 +482,21 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       whyNow = `Grew from ${sig.size.from} to ${withCommas(sig.size.to)} people (on file ${monthWords(sig.at.slice(0, 7))}) · ${pr.why}`;
       break;
     }
+    case "investor-new-company":
+    case "investor-add-on": {
+      if (!sig.inv) return null;
+      const follows = followsOf(sig, p);
+      if (follows) {
+        score = INVESTOR_FOLLOW_P * fit;
+        ahead = [0, 3];
+      } else {
+        const pr = INVESTOR_PRIORS[p.fn] ?? 0.06;
+        score = Math.min(pr * timing(sinceMonths(sig.atMs, nowMs), [0, 6]) * fit, UNKNOWN_CAP);
+        ahead = aheadOf([0, 6], sinceMonths(sig.atMs, nowMs));
+      }
+      whyNow = investorWhyNow(sig, p.fn, !!follows);
+      break;
+    }
     case "gap": {
       const share = stage ? propensity(p.fn, stage) : 0;
       if (!stage || share < GAP_MIN_SHARE || know.s === "full-time") return null;
@@ -446,7 +513,9 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
   // Who leads the member's function there: a full-time leader known (website or members) keeps it on the page only;
   // nobody has read their team page: never High on "nobody leads it yet" alone.
   /** The ceiling the caps put on this signal, which tuning keeps (lib/radar/tune.ts). */
-  let cap = sig.kind === "gap" ? UNKNOWN_CAP : Infinity;
+  const followed = isInvestorKind(sig.kind) ? followsOf(sig, p) : null;
+  // A firm the member doesn't work with: never High from it.
+  let cap = sig.kind === "gap" || (isInvestorKind(sig.kind) && !followed) ? UNKNOWN_CAP : Infinity;
   // A seat that ended, or a leader gone from the website, while a full-time leader of the function is in place there now:
   // the seat looks filled, so never more than Low (the panel says why; a direct open role keeps its score).
   if ((sig.kind === "departure" || sig.kind === "seat") && ftLed) (score = Math.min(score * FT_PENALTY, FT_CAP)), (cap = FT_CAP);
@@ -468,14 +537,15 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
   const band = bandOf(score);
   const horizon = ahead;
   const held = cap === FT_CAP ? ({ held: true } as const) : {};
-  if (openedMs !== null) return { ...sig, at: new Date(openedMs).toISOString(), atMs: openedMs, why, score, band, whyNow, horizon, ...held };
-  return { ...sig, why, score, band, whyNow, horizon, ...held };
+  const fol = followed ? { follows: followed } : {};
+  if (openedMs !== null) return { ...sig, at: new Date(openedMs).toISOString(), atMs: openedMs, why, score, band, whyNow, horizon, ...held, ...fol };
+  return { ...sig, why, score, band, whyNow, horizon, ...held, ...fol };
 }
 
 /** The months-ago words, for lines that are not a hire's ("this month", "2 months ago"). */
 export const sinceWords = (atMs: number, nowMs: number) => agoWords(sinceMonths(atMs, nowMs));
 
-const KIND_RANK: Record<RawSignal["kind"], number> = { role: 0, seat: 1, departure: 2, adjacent: 3, arrival: 4, "sales-build": 5, "team-build": 6, funding: 7, rehire: 8, tenure: 9, headcount: 10, gap: 11 };
+const KIND_RANK: Record<RawSignal["kind"], number> = { "investor-new-company": -2, "investor-add-on": -1, role: 0, seat: 1, departure: 2, adjacent: 3, arrival: 4, "sales-build": 5, "team-build": 6, funding: 7, rehire: 8, tenure: 9, headcount: 10, gap: 11 };
 
 /** The signals for this member, ranked by score (most likely first); ties by kind (roles first), then newest. */
 export function signalsFor(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Scored[] {
@@ -609,6 +679,7 @@ export function profileOf(seed: Seed, s: State, memberId: string, fn: string | n
     before: own.length ? own : fn && fn !== "Other" ? beforeSuggested(seed, s, fn) : [],
     beforeFromMember: own.length > 0,
     clients: T.memberOwnCompanyIds(seed, s, memberId),
+    ...((xs) => (xs.length ? { investors: new Map(xs.map((x) => [x.firmId, x.rel] as const)) } : {}))(memberInvestors(prof.investors)),
     ...((t) => (Object.keys(t).length ? { tune: t } : {}))(cleanTune((prof as { radarTune?: unknown }).radarTune)),
   };
 }

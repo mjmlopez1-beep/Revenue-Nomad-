@@ -42,6 +42,10 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
     case "gap":
       // Never "no leader" unless the read checked and found nobody (lib/read/leaderStatus.ts gapWords).
       return gapWords(lead ?? null, fn).chip;
+    case "investor-new-company":
+      return "New owner";
+    case "investor-add-on":
+      return "Added a company";
   }
 }
 
@@ -65,6 +69,8 @@ export const SOURCE_OF: Record<RadarKind, string> = {
   "sales-build": "their careers page",
   "team-build": "their careers page",
   headcount: "company facts on file",
+  "investor-new-company": "the investor's portfolio page",
+  "investor-add-on": "the investor's portfolio page",
 };
 
 /** "From seats on file and the job posting." */

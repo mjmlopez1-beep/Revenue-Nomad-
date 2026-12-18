@@ -1,0 +1,26 @@
+/* Investors you work with (app/post/InvestorsCard.tsx): one short card, phone first. */
+.inv-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-panel); }
+.inv-tab { align-self: flex-start; padding: 3px 10px; border-radius: 999px; background: var(--m-forest-wash); color: var(--m-forest-ink); font-size: var(--m-fs-12); font-weight: 700; letter-spacing: 0.02em; }
+.inv-head { margin: 0; font-size: var(--m-fs-20); line-height: 1.25; color: var(--m-ink); text-wrap: balance; }
+.inv-line { margin: 0; font-size: var(--m-fs-14); color: var(--m-muted); }
+.inv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.inv-firm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--m-line); border-radius: 12px; background: var(--m-panel-2); }
+.inv-firm-name { flex: 1 1 100%; font-size: var(--m-fs-16); font-weight: 700; color: var(--m-ink); }
+.inv-rels { display: flex; flex-wrap: wrap; gap: 8px; }
+.inv-rel { min-height: 44px; padding: 0 14px; border: 1px solid var(--m-line-2); border-radius: 999px; background: var(--m-panel); color: var(--m-ink-2); font-size: var(--m-fs-14); cursor: pointer; }
+.inv-rel-on { border-color: var(--m-forest-3); background: var(--m-forest-wash); color: var(--m-forest-ink); font-weight: 700; }
+.inv-remove { min-height: 44px; margin-left: auto; font-size: var(--m-fs-14); }
+.inv-add { display: flex; flex-direction: column; gap: 10px; }
+.inv-field { display: flex; flex-direction: column; gap: 6px; }
+.inv-field-l { font-size: var(--m-fs-14); font-weight: 700; color: var(--m-ink); }
+.inv-field .input { min-height: 48px; font-size: var(--m-fs-16); }
+.inv-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.inv-hit { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--m-line); border-radius: 10px; background: var(--m-panel); color: var(--m-ink); font-size: var(--m-fs-14); text-align: left; cursor: pointer; }
+.inv-hit span { color: var(--m-muted); font-size: var(--m-fs-12); }
+.inv-go { align-self: flex-start; min-height: 48px; font-size: var(--m-fs-16); }
+.inv-note, .inv-say { margin: 0; font-size: var(--m-fs-14); color: var(--m-ink-2); }
+.inv-say-err { color: var(--m-gold-ink); }
+@media (max-width: 480px) {
+  .inv-card { padding: 16px; }
+  .inv-go, .inv-remove { width: 100%; margin-left: 0; }
+}

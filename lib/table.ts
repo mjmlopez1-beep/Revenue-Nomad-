@@ -129,6 +129,10 @@ import { applyOut, outMessage, type OutOp, type OutReason } from "./radar/out";
 import { cleanTune, tunedCount, type RadarTune } from "./radar/tune";
 import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS, RETRY_DAYS, ABOUT_DAILY_LIMIT, SITE_SELL_FIELDS, aboutEnabled, aboutProgress, sellsEnabled, type AboutOutcome, type AboutRunSummary, type AboutState, type AboutStatus, type AboutTarget, type SellFacts } from "./about/types";
 import { WEBSITE_FOUND_BY, WEBSITE_FOUND_SOURCE, type WebsitesState } from "./websites/types";
+// Investors you work with (lib/investors): the firms a member follows and the companies their portfolios hold.
+import { INVESTOR_BY, INVESTOR_SOURCE, type InvestorsState, type MemberInvestor } from "./investors/types";
+import { FirmError, firmAction, firmMatchesOf, followedFirms, investorAdminOf, investorViewsOf, savePortfolioRead, type CoResolve } from "./investors/store";
+import type { PortfolioRead } from "./investors/read";
 // Own sites: emails fractionals publish on their own firm's website (lib/ownsites), shown only with RN_OWNSITES=1.
 import { OWNSITE_RELATIONSHIP, OWNSITE_SOURCE, ownInvitesOnly, ownSitesEnabled, type OwnEmail, type OwnProspect, type OwnSiteLink, type OwnSitesState } from "./ownsites/types";
 import { STARTER_BY, STARTER_PERSON_SOURCE, STARTER_RELATIONSHIP, STARTER_SAY, STARTER_SOURCE, starterPersonId, type StarterState } from "./starter/types";
@@ -512,6 +516,8 @@ interface Profile {
   ui3Hidden?: string[];
   /** Crystal Ball's "What counts most" (lib/radar/tune.ts): only the groups set off Normal. Absent: every score as it was. */
   radarTune?: RadarTune;
+  /** Investors you work with (lib/investors): the firms they work with and how. Theirs alone: never shown to anyone else. */
+  investors?: MemberInvestor[];
   /** Home's one-time moments for their firsts (lib/milestones.ts): when each was shown (ISO). */
   milestones?: Partial<Record<MilestoneKind, string>>;
   /**
@@ -850,6 +856,8 @@ export interface State extends MessagingState {
   headcount?: Record<string, { band: string; at: string }[]>;
   /** Funding events from SEC Form D filings, matched to companies on file, and each run's counts (lib/funding). No person's name. */
   funding?: FundingState;
+  /** Investors you work with (lib/investors): each firm once, its portfolio page and the companies it holds. Who follows a firm is in each member's own profile. */
+  investors?: InvestorsState;
   /** [google network] Each member's own network (lib/google/types.ts): private to them, never exported or counted for others. */
   network?: NetworkState;
   /**
@@ -4224,7 +4232,7 @@ const siteCheckedAt = (s: State, companyId: string, v: FieldValue) => {
   return st?.sellsOk && st.sellsAt && st.sellsAt > v.at ? st.sellsAt : v.at;
 };
 /** Values from our own records (the seed) or the weekly scan: nobody earned a credit for them. */
-const isSystem = (by: string) => by === "seed" || by === "scan" || by === ABOUT_BY || by === WEBSITE_FOUND_BY;
+const isSystem = (by: string) => by === "seed" || by === "scan" || by === ABOUT_BY || by === WEBSITE_FOUND_BY || by === INVESTOR_BY;
 const live = (node: Node | undefined, s: State, field: string) => {
   const v = valueOf(node, s, field);
   return v && v.status === "live" ? v.value : null;
@@ -4981,6 +4989,63 @@ export async function existingCompany(domain: string | null, name: string | null
     if (!r || r.id !== pubId(c.id)) return null;
   }
   return { id: pubId(c.id), name: c.name, website: live(c, s, "website"), industry: live(c, s, "industry") };
+}
+
+/* ---------- Investors you work with (lib/investors) ---------- */
+
+/** The firm field's suggestions (GET /api/table/lookup?firm=): firms on file, by name or website. Signed-in members only. */
+export async function firmMatches(token: string | null, text: unknown): Promise<{ id: string; name: string; website: string | null }[]> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  if (!token || !memberByToken(seed, token, s)) return [];
+  return firmMatchesOf(s, text);
+}
+
+/**
+ * lib/table.ts's own company resolution, for a portfolio company: the company with this website, else this name
+ * (legal suffixes, case and accents aside, keyOfCompany), else a new company with its website, added by the portfolio
+ * reader (INVESTOR_BY). A placeholder name or a fractional firm is never added.
+ */
+function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
+  const g = viewGraph(seed, s);
+  return {
+    find: (name, site) => {
+      const host = siteKey(site);
+      const key = keyOfCompany(name);
+      const c = (host && [...g.companies.values()].find((c) => siteKey(live(c, s, "website")) === host)) || (key && [...g.companies.values()].find((c) => keyOfCompany(c.name) === key)) || null;
+      return c ? c.id : null;
+    },
+    create: (raw, site) => {
+      const name = tidy(raw, COMPANY_NAME_MAX);
+      if (name.length < 2 || !keyOfCompany(name) || placeholderName(name) || companyFirm(name)) return null;
+      const id = newId("c", name);
+      s.companies.push({ id, name, by: INVESTOR_BY, at: nowIso });
+      g.companies.set(id, { id, seedFields: { name }, name } as CompanyNode);
+      const host = siteKey(site);
+      if (host) s.values[fkey(id, "website")] = { value: host, by: INVESTOR_BY, at: nowIso, status: "live" };
+      return id;
+    },
+  };
+}
+
+/** Keep one read of a firm's portfolio (lib/investors/run.ts). */
+export function saveInvestorRead(firmId: string, read: PortfolioRead, nowIso: string): Promise<{ added: number; gone: number }> {
+  return mutate((s, seed) => savePortfolioRead(s, firmId, read, nowIso, portfolioResolver(seed, s, nowIso)));
+}
+
+/** The firms the portfolio reader may read, each with whether any member follows it. Read only. */
+export async function investorTargets(): Promise<{ id: string; website: string | null; portfolioUrl: string | null; followed: boolean; lastRead?: { at: string } }[]> {
+  const s = await loadState();
+  const followed = followedFirms(s);
+  return Object.values(s.investors?.firms ?? {}).map((f) => ({ id: f.id, website: f.website, portfolioUrl: f.portfolioUrl ?? null, followed: followed.has(f.id), ...(f.lastRead ? { lastRead: { at: f.lastRead.at } } : {}) }));
+}
+
+/** The reader's run, noted (its counts) and when it started: the schedule's due check reads lastRunAt. */
+export function noteInvestorRun(at: string, last?: NonNullable<InvestorsState["last"]>): Promise<void> {
+  return mutate((s) => {
+    const st = (s.investors ??= { firms: {} });
+    st.lastRunAt = at;
+    if (last) st.last = last;
+  });
 }
 
 /** The least a company field's partial name must be before it is matched to companies on file. */
@@ -7430,7 +7495,7 @@ async function fullView(
         label: f.label,
         value: v.value,
         companyId: pubId(companyIdOf(id)),
-        addedBy: v.by === "seed" ? "Revenue Nomad records" : v.by === "scan" ? "Weekly scan" : v.by === ABOUT_BY ? ABOUT_SOURCE : v.by === WEBSITE_FOUND_BY ? WEBSITE_FOUND_SOURCE : v.by === STARTER_BY ? STARTER_SAY : memberName(v.by),
+        addedBy: v.by === "seed" ? "Revenue Nomad records" : v.by === "scan" ? "Weekly scan" : v.by === ABOUT_BY ? ABOUT_SOURCE : v.by === WEBSITE_FOUND_BY ? WEBSITE_FOUND_SOURCE : v.by === INVESTOR_BY ? INVESTOR_SOURCE : v.by === STARTER_BY ? STARTER_SAY : memberName(v.by),
         reporters: (v.reporters ?? (v.reportedBy ? [v.reportedBy] : [])).map(memberName),
         reportedAt: lastReport.get(k) ?? null,
         hidden: v.status === "reported",
@@ -7635,6 +7700,8 @@ async function fullView(
       // Their card in Fractionals: one line about them, where they are based, and Open to leads.
       ...(prof.headline ? { headline: prof.headline } : {}),
       ...(prof.city ? { city: prof.city } : {}),
+      // Investors you work with (lib/investors): their own list, always sent so a change clears it.
+      investors: investorViewsOf(s, me.id),
       // Their shelf (lib/keepsakes, RN_KEEPSAKES): read from what the tick stored, nothing worked out here.
       ...(keepsakesOn() ? { keepsakes: ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }) } : {}),
       leads: !prof.leadsOff,
@@ -7847,6 +7914,7 @@ async function adminBlock(
     ...(stats.about ? { about: { ...stats.about, running: aboutProgress.running, run: aboutProgress.run ?? s.about?.lastRun ?? null } } : {}),
     ...(stats.leaders ? { leaders: { ...stats.leaders, running: leadersProgress.running, run: leadersProgress.run ?? s.leadersRun ?? null } } : {}),
     funding: fundingAdminStats(s.funding, nowMs, fundingProgress.backfill),
+    investors: investorAdminOf(s, nowMs),
     // Request beta access on the Coming soon pages: counts per product, live.
     beta: betaCounts(metricsState(s, seed.members)),
     betaWho: betaRequesters(metricsState(s, seed.members), (id) => midx.byId.get(id)),
@@ -8177,6 +8245,7 @@ async function adminStats(seed: Seed, s: State, g: Graph, idx: MemberIndex, nowM
     about,
     leaders,
     funding: fundingAdminStats(s.funding, nowMs, fundingProgress.backfill),
+    investors: investorAdminOf(s, nowMs),
     // Health (lib/health.ts): the funnel, retention, facts, credits, invites and plans, counts only.
     health: {
       ...health,
@@ -10304,6 +10373,15 @@ export async function perform(
             }`,
             capped,
           };
+        }
+        case "investor": {
+          // Investors you work with (lib/investors/store.ts): the member's own list. Any reasonable firm is taken.
+          try {
+            return firmAction(s, me.id, a, now);
+          } catch (e) {
+            if (e instanceof FirmError) throw new ActionError(e.message);
+            throw e;
+          }
         }
         case "follow": {
           const c = g.companies.get(fromPub.get(String(a.companyId)) ?? "");

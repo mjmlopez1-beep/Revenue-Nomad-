@@ -17,6 +17,7 @@
  * ?p=integrations is Connections, Google's return (?p=network&google=…) is Connections at Google.
  * On a phone the page opens on its list, and a section has a way back to it.
  */
+import { InvestorsCard } from "../InvestorsCard";
 import { trialEnd } from "@/lib/trialEnd";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Icp, IcpKey, IdealView } from "@/lib/tableTypes";
@@ -571,6 +572,7 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
           </div>
         </div>
         <SaveBar text="Save profile" dirty={dirty} busy={busy} onSave={() => void save()} note={dirty ? "You have changes that are not saved yet." : me.headline ? "Nothing to save." : "Add one line about you, then save."} />
+        <InvestorsCard investors={me.investors} act={c.act} />
         {me.keepsakes && (me.keepsakes.items.length > 0 || me.keepsakes.link) && <KeepsakesSec shelf={me.keepsakes} say={say} />}
       </div>
       <Side kicker="YOUR CARD IN FRACTIONALS" label="Your card" foot="Other members see this card. Clients never do. Choose who sees it in Privacy.">

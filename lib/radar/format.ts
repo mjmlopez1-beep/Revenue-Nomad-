@@ -279,6 +279,8 @@ const KIND: Record<RadarKind, { label: string; icon: IconArt }> = {
   "sales-build": { label: "Team hiring", icon: "team" },
   "team-build": { label: "Team hiring", icon: "team" },
   headcount: { label: "Growing", icon: "growing" },
+  "investor-new-company": { label: "New owner", icon: "funding" },
+  "investor-add-on": { label: "Added a company", icon: "growing" },
 };
 /** "Team hiring", "Seat at 15 months": the card's label. */
 export function kindLabel(c: Pick<RadarCard, "kind" | "signal" | "headline">): string {

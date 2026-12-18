@@ -17,7 +17,7 @@ import type { RadarKind } from "../radar/types";
 import type { FitBand } from "../idealClient";
 
 /** The signal kinds in the order the settings list them: the ones members ask for most first. */
-export const SIGNAL_KINDS: RadarKind[] = ["seat", "funding", "arrival", "departure", "role", "sales-build", "adjacent", "team-build", "rehire", "tenure", "headcount", "gap"];
+export const SIGNAL_KINDS: RadarKind[] = ["seat", "funding", "arrival", "departure", "role", "sales-build", "adjacent", "team-build", "rehire", "tenure", "headcount", "gap", "investor-new-company", "investor-add-on"];
 
 /** Each kind in plain words: its name in the settings and one line on what it is. */
 export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
@@ -33,6 +33,8 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   tenure: { name: "A fractional seat is a year in", sub: "A fractional seat like yours reached the months seats usually last." },
   headcount: { name: "Grew into a bigger size", sub: "Its headcount moved up a size band." },
   gap: { name: "No leader in my function", sub: "Its own team page lists nobody leading your function." },
+  "investor-new-company": { name: "An investor bought it", sub: "A private equity or venture firm added it to its portfolio." },
+  "investor-add-on": { name: "Added a company", sub: "Its owner added another company to it, as its portfolio page says." },
 };
 
 /**
@@ -54,6 +56,8 @@ export const FRESH_DEFAULT: Record<RadarKind, number> = {
   tenure: 30,
   headcount: 30,
   gap: 30,
+  "investor-new-company": 30,
+  "investor-add-on": 30,
 };
 export const FRESH_MIN = 1;
 export const FRESH_MAX = 365;
@@ -287,6 +291,10 @@ export function chipWords(x: { kind: RadarKind; fn?: string | null; at: string; 
       return `Grew to ${x.sizeTo ?? "a bigger size"} people ${w}`;
     case "gap":
       return `No ${fnW(x.fn)}leader on their team page, seen ${w}`;
+    case "investor-new-company":
+      return `Joined an investor's portfolio ${w}`;
+    case "investor-add-on":
+      return `Added a company under its owner ${w}`;
   }
 }
 const lowerFirst = (v: string) => (/^[A-Z](?![A-Z])/.test(v) ? v.charAt(0).toLowerCase() + v.slice(1) : v);
