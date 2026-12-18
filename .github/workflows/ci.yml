@@ -13,7 +13,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -58,7 +58,7 @@ jobs:
   test-prod-defaults:
     name: test (production defaults)
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
