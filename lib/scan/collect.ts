@@ -18,8 +18,9 @@
  *    Director and above only: a title outside GTM below Director ("School Staffing Coordinator")
  *    is left out even when its posting mentions sales
  *  - posted in the last 60 days (postings with no date are kept)
- *  - a real, named company, so no "Confidential", no "A Series B startup", no job boards and no
- *    recruiters posting for a client they do not name
+ *  - a real, named poster, so no "Confidential", no "A Series B startup" and no job boards. A
+ *    recruiter, staffing firm, marketplace or talent network is kept under its own name with its
+ *    kind (lib/oppKind.ts): demand only when it names a client engagement, never a company hiring
  * One role per company and title, at most MAX_ROLES, newest first. A source that fails or
  * hangs is reported with its error and never fails the scan.
  */
@@ -34,8 +35,9 @@ import * as greenhouse from "../crawler/sources/greenhouse";
 import * as fractionaljobs from "./sources/fractionaljobs";
 import * as findfractionaljobs from "./sources/findfractionaljobs";
 import * as freehire from "./sources/freehire";
-import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, isRealCompany, plain, roleKey, sameRoleTitle } from "./clean";
+import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
 import { isDirectorPlus, isGtmFunction, keepsNonGtm } from "../seniority";
+import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 
 /** A raw posting, plus facts a board gives as fields of their own instead of in the text. */
 export interface ScanRawJob extends RawJob {
@@ -312,24 +314,32 @@ export function screenJob(
 
   const company = cleanCompany(raw.company);
   const title = cleanTitle(raw.title, company);
-  if (!isRealCompany(company, { text: body, source: raw.source, title })) return { skip: "company" };
+  // No company at all (a nameless stand-in, a job board, a handle) is dropped. A recruiter, staffing firm, marketplace or
+  // talent network is kept under its own name with its kind (lib/oppKind.ts), never counted unless it names a client engagement.
+  const poster = posterKindOf(company, { text: body, source: raw.source, title });
+  if (!poster) return { skip: "company" };
   const key = roleKey(company, title);
   if (title.length < 3 || key.endsWith("::")) return { skip: "title" };
 
+  const domain = companyDomain(company, { companyUrl: raw.companyUrl, url: raw.url, text: String(raw.description ?? "") });
+  // From the raw title, since cleaning drops notes like "(Contract)".
+  const type = work.where === "board" ? roleType(rawTitle, body) : work.type;
+  // Who posted it and what it is (lib/oppKind.ts): a talent network's evergreen call is kept, with its kind, never counted as a client hiring.
+  const opp = classifyListing({ company, domain, title: rawTitle, text: body, type, employment: raw.employment ?? null, intermediary: poster === "intermediary" });
   return {
     role: {
       key,
       company,
-      domain: companyDomain(company, { companyUrl: raw.companyUrl, url: raw.url, text: String(raw.description ?? "") }),
+      domain,
       title,
       function: roleFunction(title, tags, raw.functionHint),
-      // From the raw title, since cleaning drops notes like "(Contract)".
-      type: work.where === "board" ? roleType(rawTitle, body) : work.type,
+      type,
       url: raw.url,
       source: raw.source,
       postedAt,
       rate,
       hoursPerWeek: hours,
+      ...(opp.kind !== "direct" ? { kind: opp.kind, poster: opp.poster, kindWhy: opp.why } : {}),
     },
   };
 }
@@ -414,6 +424,8 @@ export function dedupeRoles(roles: ScanRole[]): ScanRole[] {
       merged.hoursPerWeek ??= other.hoursPerWeek;
       merged.postedAt ??= other.postedAt;
       merged.function ??= other.function;
+      // One listing's words can say what the others don't (an evergreen call, a named client): the role takes its kind.
+      if (!merged.kind && other.kind) Object.assign(merged, { kind: other.kind, poster: other.poster, kindWhy: other.kindWhy });
     }
     const links = linksOf(group);
     if (links.length > 1) {
@@ -436,10 +448,24 @@ function screenSafely(raw: ScanRawJob, now: number): ScanRole | null {
   }
 }
 
+/**
+ * The same posting listed by one poster under REPOST_FUNCTIONS functions or more ("Fractional CFO",
+ * "Fractional CMO", "Fractional CTO" from one advisor network) is a call for talent: each listing a
+ * direct client's would be reads as a talent network's (lib/oppKind.ts). Kept, never dropped.
+ */
+export function markReposts(roles: ScanRole[]): ScanRole[] {
+  const n = repostCounts(roles);
+  return roles.map((r) => {
+    const fns = n.get(r) ?? 0;
+    if (fns < REPOST_FUNCTIONS || (r.kind && r.kind !== "direct")) return r;
+    return { ...r, kind: "network", poster: r.poster && r.poster !== "client" ? r.poster : "network", kindWhy: `the same posting is listed for ${fns} functions` };
+  });
+}
+
 /** Screen raw postings from any number of boards: filter, dedupe, sort newest first and cap. */
 export function rolesFromRaw(raws: ScanRawJob[], now = Date.now(), max = MAX_ROLES): ScanRole[] {
   const kept = raws.map((raw) => screenSafely(raw, now)).filter((r): r is ScanRole => r !== null);
-  return newestFirst(dedupeRoles(kept)).slice(0, max);
+  return newestFirst(markReposts(dedupeRoles(kept))).slice(0, max);
 }
 
 /* ---------- the scan ---------- */
@@ -499,6 +525,6 @@ export async function collectOpenRoles(
     return { source, fetched: raws.length, matched };
   });
 
-  const all = newestFirst(dedupeRoles(kept));
+  const all = newestFirst(markReposts(dedupeRoles(kept)));
   return { roles: all.slice(0, opts.max ?? MAX_ROLES), all, sources: results, seenKeys: all.map((r) => r.key), screenedOut };
 }

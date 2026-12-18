@@ -3,6 +3,7 @@
  * Shared by server (lib/table.ts) and client (no Node imports).
  */
 import type { Pic } from "./avatar";
+import type { OppKind } from "./oppKind";
 export type { Pic } from "./avatar";
 import type { Entity } from "./tableFields";
 import type { RadarStats } from "./radar/types";
@@ -210,6 +211,16 @@ export interface EngagementRec {
   posted?: string | null;
   /** ISO time a scan last saw the posting listed. */
   lastSeen?: string | null;
+  /**
+   * What kind of opportunity a listing is (lib/oppKind.ts), only when it is not a direct client's: a confirmed engagement
+   * through an intermediary ("via", still active demand, labeled), a talent network's or firm's call, a marketplace, a
+   * staffing firm with no client named, an evergreen application, a full-time opening or a contract project. Only
+   * direct and via count as hiring now (app/post/model.ts isDemandRole). `kindWhy`: the rule that decided, in plain words.
+   * `through`: the intermediary's name on a via listing, left out while the company is locked.
+   */
+  kind?: OppKind;
+  kindWhy?: string;
+  through?: string;
   /**
    * Still open on file, but a clean scan of its board has run since it was last seen and did
    * not list it ("Not seen in the last scan"). Left out of ScanSummary.openNow.

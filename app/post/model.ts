@@ -20,6 +20,7 @@ import { isFractionalLead, isFullTimeLead, ledFullTimeWords, onTheTeamWords, typ
 import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
 import { raisedWithin } from "@/lib/funding/types";
 import { isFullTimeRole, onePerKey, roleKey, wantsFullTime } from "@/lib/matchRules";
+import { companyHiring, countsAsDemand, groupOf } from "@/lib/oppKind";
 import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
 
@@ -256,6 +257,15 @@ export const ADD_AFTER_NAME = "Unlock their name and title first. Then you can a
  * open until it closes.
  */
 export const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
+/**
+ * Active demand (lib/oppKind.ts): an open role at a direct end client, or a confirmed engagement through an intermediary
+ * (labeled "Through {intermediary}"). Hiring now, its counts and the connector's lists count only these.
+ */
+export const isDemandRole = (e: EngagementRec) => isOpenRole(e) && countsAsDemand(e.kind);
+/** The company the role is filed under is hiring: a direct client's open role. A listing through an intermediary never counts for the poster. */
+export const isHiringRole = (e: EngagementRec) => isOpenRole(e) && companyHiring(e.kind);
+/** An open listing from a talent network, a fractional firm, a marketplace or a staffing firm with no client named: its own group, never hiring now. */
+export const isNetworkListing = (e: EngagementRec) => isOpenRole(e) && groupOf(e.kind) === "network";
 /** A full-time job (lib/matchRules.ts isFullTimeRole): its type or its title says so. Never a fractional match. */
 export const isFullTimeJob = (e: Pick<EngagementRec, "cells">) => isFullTimeRole({ type: shown(e.cells.type), title: shown(e.cells.role) });
 /** One open role as a match (lib/matchRules.ts roleKey): the company, and the role's title, else its function. */
@@ -1095,8 +1105,8 @@ export function tabTest(tab: Tab, r: Row): boolean {
     case "repeat":
       return repeatHirer(i);
     case "hiring":
-      // A seat row (and a person tied to a seat) is in Hiring now when that seat is an open role.
-      if (r.e) return isOpenRole(r.e);
+      // A seat row (and a person tied to a seat) is in Hiring now when that seat is an open role at a company hiring (isDemandRole).
+      if (r.e) return isDemandRole(r.e);
       return i.c.friendly.open > 0;
     case "following":
       return i.c.following;

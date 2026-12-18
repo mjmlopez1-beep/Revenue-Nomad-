@@ -70,6 +70,7 @@ import { readOf, readWire } from "../read/theRead";
 import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
+import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { draftNote, noteFacts } from "../moveNote";
 import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../voice";
@@ -864,6 +865,8 @@ export function openRoles(mv: MemberView, a: RoleArgs) {
   const since = days ? new Date(Date.now() - days * 86_400_000).toISOString() : null;
   const alert: SavedSearch = { id: "", name: "", createdAt: "", ...criteria };
   const out: { i: CoInfo; e: EngagementRec; at: string }[] = [];
+  /** Listings from talent networks, fractional firms, marketplaces and staffing firms with no client named (lib/oppKind.ts): their own group, never hiring now. */
+  const network: { i: CoInfo; e: EngagementRec; at: string }[] = [];
   // One per company and role (the same role listed twice is one), and never a full-time job: this tool has no Full-time
   // filter, so every list it gives is fractional work (lib/matchRules.ts).
   const seen = new Set<string>();
@@ -871,16 +874,21 @@ export function openRoles(mv: MemberView, a: RoleArgs) {
     for (const e of i.engs) {
       if (!isOpenRole(e)) continue;
       if (isFullTimeRole({ type: shown(e.cells.type), title: shown(e.cells.role) })) continue;
+      // Active demand is a direct client or a confirmed engagement through an intermediary. A full-time opening or a
+      // contract project is no fractional role here either.
+      const demand = countsAsDemand(e.kind);
+      if (!demand && groupOf(e.kind) !== "network") continue;
       const key = roleKey(i.c.id, shown(e.cells.role), shown(e.cells.function));
       if (seen.has(key)) continue;
       const at = e.openedAt ?? e.opened ?? "";
       if (since && (!at || at < since)) continue;
       if (!alertMatches(alert, roleFacts(i, e))) continue;
       seen.add(key);
-      out.push({ i, e, at });
+      (demand ? out : network).push({ i, e, at });
     }
   out.sort((x, y) => y.at.localeCompare(x.at));
-  return { roles: out, criteria, days };
+  network.sort((x, y) => y.at.localeCompare(x.at));
+  return { roles: out, network, criteria, days };
 }
 
 export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
@@ -900,6 +908,9 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
     company: i.c.name,
     ...(i.c.hidden ? { company_hidden: true, about_the_company: i.teaser || undefined, ...(missing ? { not_on_file: missing } : {}) } : {}),
     ...facts,
+    // What kind of opportunity it is when not a direct client's (lib/oppKind.ts): "Through {intermediary}" on a confirmed
+    // engagement, else the network, firm, marketplace or staffing firm that posted it. Added fields only.
+    ...(e.kind ? { kind: e.kind, kind_label: kindLabel(e.kind, i.c.hidden ? null : e.through), counts_as_hiring: countsAsDemand(e.kind), ...(e.kindWhy ? { kind_reason: e.kindWhy } : {}) } : {}),
     ...(e.opened ? { listed_since: dayOfIso(e.openedAt ?? e.opened) } : {}),
     ...(e.posted ? { posted: e.posted } : {}),
     ...(e.unseen ? { note: "Not seen in the last scan of its job board, so it may have closed." } : {}),
@@ -923,8 +934,9 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
 
 export async function listOpenRoles(ctx: Ctx, a: RoleArgs): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
-  const { roles, days, criteria } = openRoles(mv, a);
+  const { roles, network, days, criteria } = openRoles(mv, a);
   const limit = clampLimit(a.limit, 15, 40);
+  const fn = a.function ? listValue("function", FUNCTIONS, a.function) : null;
   // How many only once something narrows the list: with nothing asked it is every open role on Merlin (owner decision 2026-12-13).
   const narrowed = !!days || Object.values(criteria).some((v) => (Array.isArray(v) ? v.length > 0 : !!v));
   return {
@@ -932,6 +944,17 @@ export async function listOpenRoles(ctx: Ctx, a: RoleArgs): Promise<ToolOut> {
     showing: Math.min(limit, roles.length),
     ...(days ? { opened_in_the_last_days: days } : {}),
     roles: roles.slice(0, limit).map(({ i, e }) => roleOut(i, e, mv)),
+    // Talent networks, fractional firms and marketplaces calling for fractionals: a separate group, never a company hiring now.
+    ...(network.length
+      ? {
+          network_listings: {
+            title: networkGroupTitle(fn),
+            note: "Posted by talent networks, firms or staffing firms with no client named. Not counted as companies hiring.",
+            ...(narrowed ? { total: network.length } : {}),
+            roles: network.slice(0, Math.min(limit, 10)).map(({ i, e }) => roleOut(i, e, mv)),
+          },
+        }
+      : {}),
     ...(mv.view.scan?.lastOkAt ? { last_scan: dayOfIso(mv.view.scan.lastOkAt) } : {}),
   };
 }

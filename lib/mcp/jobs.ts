@@ -25,7 +25,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, COMPANY_PRICE_SAY } from "../tableFields";
 import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
-import { shown, isOpenRole, type CoInfo } from "@/app/post/model";
+import { companyHiring } from "../oppKind";
+import { shown, isDemandRole, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
 import { draftNote, gmailLink, noteFacts, type NoteFacts } from "../moveNote";
 import { companyStory, pickRecipient } from "../outreachStory";
@@ -175,6 +176,8 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   if (fn) {
     const { roles } = T.openRoles(mv, { function: fn, since_days: 60, ...narrow, hq: a.hq });
     for (const { i, e } of roles) {
+      // A listing through an intermediary is filed under the poster, never the client: no company hiring (lib/oppKind.ts companyHiring).
+      if (!companyHiring(e.kind)) continue;
       if (own.has(i.c.id) || picked.has(i.c.id) || (a.query && !read && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase()))) continue;
       const title = shown(e.cells.role) ?? `${fn} role`;
       picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `Open ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });
@@ -215,7 +218,7 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
       ...(x.i.c.hidden ? { locked: true, about: x.i.teaser || factsLine(x.i) || "Few facts on file yet" } : { about: factsLine(x.i) }),
       why: x.bucket,
       reason: x.reason,
-      ...(x.role ? { open_role: { title: x.role.role ?? x.role.function, listed_since: x.role.listed_since, posted_rate: x.role.posted_rate } } : {}),
+      ...(x.role ? { open_role: { title: x.role.role ?? x.role.function, listed_since: x.role.listed_since, posted_rate: x.role.posted_rate, ...(x.role.kind_label ? { kind_label: x.role.kind_label } : {}) } } : {}),
       ...T.readOut(x.i, mv, null, fn),
       ...(way ? { best_way_in: way } : x.i.c.hidden ? { best_way_in: "Opens with the company: its ways in stay closed until the member opens it." } : {}),
     });
@@ -385,7 +388,8 @@ export async function weeklyChanges(ctx: T.Ctx): Promise<T.ToolOut> {
   for (const i of mv.infos)
     for (const e of i.engs) {
       if (!e.openedAt && !e.opened && !e.closedAt && !e.closed) continue;
-      const opened = (e.openedAt ?? e.opened ?? "") >= since && isOpenRole(e);
+      // A talent network's listing is no new role at a company hiring (lib/oppKind.ts).
+      const opened = (e.openedAt ?? e.opened ?? "") >= since && isDemandRole(e);
       const closed = !!(e.closedAt ?? e.closed) && (e.closedAt ?? e.closed ?? "") >= since;
       if (!opened && !closed) continue;
       const followed = i.c.following;

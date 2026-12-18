@@ -22,6 +22,7 @@ import { RoleDate } from "./RoleDate";
 import { freeCompanyNow, proOpensUsed, unlockFreeWords } from "./display";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import { useFitWhy } from "./Hunt";
+import { kindLabel } from "@/lib/oppKind";
 
 /**
  * The card's title is a heading with a button in it, so a keyboard (a desktop at 200% zoom gets
@@ -334,6 +335,8 @@ const EngCard = memo(function EngCard({ r, me, onOpen, top }: { r: Row; me: Me; 
         {fn ? <span className={`chip tp-fn${fn === me.function ? " tp-fn-me" : ""}`}>{fn}</span> : <RowFact t={t("function")} at={at} cell={e.cells.function} addLabel="Function" />}
         {type ? <span className="chip tp-fn">{type}</span> : null}
         {openRole && !e.opened && <span className="chip tp-fn">Open role</span>}
+        {/* Who is behind the listing when it is not a direct client (lib/oppKind.ts): "Through Acme Staffing", "Talent network". */}
+        {openRole && e.kind && <span className="chip tp-fn">{kindLabel(e.kind, hidden ? null : e.through)}</span>}
         {when && <span className="num tp-pcard-when">{when}</span>}
         <RoleDate e={e} />
       </div>

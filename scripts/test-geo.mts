@@ -387,7 +387,18 @@ const scan = await T.applyScan({
   sources: [{ source: "board", fetched: 2, matched: 2 }],
 });
 const s3 = await T.loadState();
-check("the scan never adds a fractional firm", scan.firms === 1 && !s3.companies.some((c) => c.name === "Chief Outsiders") && s3.companies.some((c) => c.name === "Brand New Client"), scan);
+// Until December 2026 the scan left a firm's listing out ("the scan never adds a fractional firm"). It now keeps the listing
+// under the firm with its kind (lib/oppKind.ts), never counted as a company hiring.
+{
+  const TI = T.tableInternals;
+  const seed3 = await T.loadSeed();
+  const tr3 = TI.tracksOf(seed3, s3);
+  const g3 = TI.graph(seed3, s3);
+  const firmCo = s3.companies.find((c) => c.name === "Chief Outsiders");
+  const firmEng = firmCo ? [...g3.engagements.values()].find((e) => e.companyId === firmCo.id) : undefined;
+  check("the scan keeps a fractional firm's listing, counted as a firm", scan.firms === 1 && !!firmCo && s3.companies.some((c) => c.name === "Brand New Client"), scan);
+  check("  its kind is Fractional firm, never a company hiring", !!firmEng && TI.oppOf(g3, firmEng, s3, tr3).kind === "firm" && !TI.hiringRole(g3, firmEng, s3, tr3) && !TI.demandRole(g3, firmEng, s3, tr3), firmEng && TI.oppOf(g3, firmEng, s3, tr3));
+}
 
 /* ---------- the connector's place filters ---------- */
 

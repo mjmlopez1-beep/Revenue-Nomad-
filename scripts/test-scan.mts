@@ -299,15 +299,17 @@ eq("a date in the future is treated as no date", screenJob(job({ postedAt: daysA
 for (const name of ["Unknown", "Confidential", "Stealth", "Stealth Startup", "Confidential Company", "N/A", "See listing", "A Series B Fintech Startup", "Early-stage B2B SaaS company"]) {
   eq(`drops a nameless company: ${name}`, screenJob(job({ company: name }), NOW).skip, "company");
 }
-eq(
-  "drops a recruiter posting for an unnamed client",
-  screenJob(job({ company: "Hartwell Partners", description: "Our client is a Series B SaaS company seeking a fractional VP of Sales to own pipeline." }), NOW).skip,
-  "company"
-);
-eq("drops a recruiter by name", screenJob(job({ company: "Apex Executive Search" }), NOW).skip, "company");
-for (const name of ["Remotive", "We Work Remotely", "Fractional Jobs", "Toptal", "Dynamite Jobs"]) {
+// A recruiter or staffing firm is kept under its own name with its kind (lib/oppKind.ts), never dropped. Until December
+// 2026 the screen dropped all three (skip "company").
+const unnamed = screenJob(job({ company: "Hartwell Partners", description: "Our client is a Series B SaaS company seeking a fractional VP of Sales to own pipeline." }), NOW).role;
+eq("keeps a recruiter posting for an unnamed client, through an intermediary", unnamed && [unnamed.company, unnamed.kind, unnamed.poster], ["Hartwell Partners", "via", "staffing"]);
+const recruiter = screenJob(job({ company: "Apex Executive Search" }), NOW).role;
+eq("keeps a recruiter by name, as a staffing agency", recruiter && [recruiter.kind, recruiter.poster], ["staffing", "staffing"]);
+for (const name of ["Remotive", "We Work Remotely", "Fractional Jobs", "Dynamite Jobs"]) {
   eq(`drops a job board as the company: ${name}`, screenJob(job({ company: name }), NOW).skip, "company");
 }
+const toptal = screenJob(job({ company: "Toptal" }), NOW).role;
+eq("keeps a talent network's listing, as a talent network", toptal && [toptal.kind, toptal.poster], ["network", "network"]);
 check("keeps an agency that talks about its clients in general", !!screenJob(job({ company: "Brightline", description: "Fractional VP of Sales. You will help our clients grow pipeline." }), NOW).role);
 
 /* ---------- collector: dedupe, order, cap ---------- */

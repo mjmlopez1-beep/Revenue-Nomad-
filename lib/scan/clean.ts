@@ -192,25 +192,54 @@ export function companyNameFlag(name: unknown): CompanyNameFlag | null {
 }
 
 /**
- * Whether a cleaned name is a real company the role can be filed under. Nameless stand-ins,
- * descriptions ("A B2B SaaS startup"), job boards, recruiters and thread handles are not.
+ * Staffing firms, talent marketplaces and talent networks that BOARDS also names. A posting under one of these is kept
+ * (owner review 2026-12-18): it is an intermediary's listing, filed under the intermediary with its kind (lib/oppKind.ts),
+ * and never counted as a company hiring unless it names a client engagement. The rest of BOARDS are job boards: dropped.
+ */
+const INTERMEDIARY_NAMES = new Set(
+  [
+    "upwork", "fiverr", "toptal", "braintrust", "catalant", "marketerhire", "growtal", "go fractional", "gofractional", "mayple", "crossover",
+    "robert half", "randstad", "adecco", "kforce", "insight global", "aquent", "creative circle", "korn ferry", "michael page", "hays",
+    "manpower", "manpowergroup", "teksystems",
+  ].map(squeeze)
+);
+
+/**
+ * What a cleaned name is as a poster:
+ *   "client"        a real company the role can be filed under
+ *   "intermediary"  a recruiter or staffing firm (by name, or a posting for a client it does not name), or a staffing firm,
+ *                   marketplace or talent network BOARDS names: kept under the poster, with its kind (lib/oppKind.ts)
+ *   null            no company at all: a nameless stand-in, a description ("A B2B SaaS startup"), a job board, a thread
+ *                   handle, a placeholder. Dropped, as before.
  * `context` is the posting's text and source, used to spot a recruiter posting for an unnamed client.
  */
-export function isRealCompany(name: string, context: { text?: string; source?: string; title?: string } = {}): boolean {
+export function posterKindOf(name: string, context: { text?: string; source?: string; title?: string } = {}): "client" | "intermediary" | null {
   const sq = squeeze(name);
-  if (sq.length < 2 || name.length > 60) return false;
-  if (!/\p{L}/u.test(name)) return false;
-  if (NO_NAME.has(sq) || NO_NAME_WORD.test(name) || isPlaceholderCompany(name)) return false;
-  if (/^u\/|\br\/\w+|@|https?:/i.test(name)) return false; // a thread handle, an email or a link
-  if (BOARDS.has(sq) || BOARD_WORD.test(name)) return false;
-  if (context.source && sq === squeeze(context.source)) return false;
-  if (context.title && sq === squeeze(context.title)) return false;
-  if (RECRUITER_NAME.test(name)) return false;
-  if (/^an?\s+\S/i.test(name) && GENERIC_NOUN.test(name)) return false;
-  if (STAGE_LED.test(name) && GENERIC_NOUN.test(name)) return false;
-  if (context.text && UNNAMED_CLIENT.test(context.text)) return false;
-  return true;
+  if (sq.length < 2 || name.length > 60) return null;
+  if (!/\p{L}/u.test(name)) return null;
+  if (NO_NAME.has(sq) || NO_NAME_WORD.test(name) || isPlaceholderCompany(name)) return null;
+  if (/^u\/|\br\/\w+|@|https?:/i.test(name)) return null; // a thread handle, an email or a link
+  if (INTERMEDIARY_NAMES.has(sq)) return "intermediary";
+  if (BOARDS.has(sq) || BOARD_WORD.test(name)) return null;
+  if (context.source && sq === squeeze(context.source)) return null;
+  if (context.title && sq === squeeze(context.title)) return null;
+  if (/^an?\s+\S/i.test(name) && GENERIC_NOUN.test(name)) return null;
+  if (STAGE_LED.test(name) && GENERIC_NOUN.test(name)) return null;
+  if (RECRUITER_NAME.test(name)) return "intermediary";
+  if (context.text && UNNAMED_CLIENT.test(context.text)) return "intermediary";
+  return "client";
 }
+
+/**
+ * Whether a cleaned name is a real company the role can be filed under as a client. Nameless stand-ins,
+ * descriptions ("A B2B SaaS startup"), job boards, recruiters and thread handles are not (posterKindOf).
+ */
+export function isRealCompany(name: string, context: { text?: string; source?: string; title?: string } = {}): boolean {
+  return posterKindOf(name, context) === "client";
+}
+
+/** A posting made on behalf of one client the poster does not name (UNNAMED_CLIENT). */
+export const forUnnamedClient = (text: unknown) => UNNAMED_CLIENT.test(String(text ?? ""));
 
 /* ---------- role titles ---------- */
 
