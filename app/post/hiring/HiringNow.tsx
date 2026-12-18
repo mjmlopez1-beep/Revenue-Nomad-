@@ -49,7 +49,7 @@ import { fmtStamp } from "../RoleDate";
 import { filtersFromAsk } from "../find/findModel";
 import { firstOf, ownOf } from "../firstVisit";
 import { store } from "../hooks";
-import { activeCount, applyFilters, bundleLead, hireCounts, icpEmpty, icpLabel, isDemandRole, isNetworkListing, isOpenRole, namedFn, newThisWeek, openSince, rowsFor, shown, type Row } from "../model";
+import { activeCount, applyFilters, bundleLead, hireCounts, icpEmpty, icpLabel, isHiringRole, isNetworkListing, isOpenRole, namedFn, newThisWeek, openSince, rowsFor, shown, type Row } from "../model";
 import { kindLabel, networkGroupTitle } from "@/lib/oppKind";
 import { openWay, useGetIn } from "../network/useWays";
 import { useWarmShared } from "../ui3/data";
@@ -346,7 +346,7 @@ export function HiringNow() {
         return fn ? <span className={`chip tp-fn${fn === myFn ? " tp-fn-me" : ""}`}>{fn}</span> : <span className="hn-muted">Not on file</span>;
       }
       case "company": {
-        const more = i.engs.filter(isDemandRole).length - 1;
+        const more = i.engs.filter(isHiringRole).length - 1;
         return (
           <span className="hn-two">
             <CompanyName i={i} following={i.c.following} tagged={false} />

@@ -72,7 +72,7 @@ export interface ScanApplyResult {
   closed: number;
   reopened: number;
   companiesAdded: number;
-  /** Roles left out because the company posting them is a fractional firm, agency or marketplace (lib/firms.ts), not a client. */
+  /** Roles a fractional firm, agency or marketplace posted (lib/firms.ts): stored under the poster with their kind (lib/oppKind.ts), never counted as a company hiring. */
   firms?: number;
   /** New roles left for a later run because this one had already opened its limit. */
   overCap?: number;

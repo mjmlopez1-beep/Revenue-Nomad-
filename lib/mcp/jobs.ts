@@ -25,6 +25,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, COMPANY_PRICE_SAY } from "../tableFields";
 import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
+import { companyHiring } from "../oppKind";
 import { shown, isDemandRole, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
 import { draftNote, gmailLink, noteFacts, type NoteFacts } from "../moveNote";
@@ -175,6 +176,8 @@ export async function findClients(ctx: T.Ctx, a: FindArgs): Promise<T.ToolOut> {
   if (fn) {
     const { roles } = T.openRoles(mv, { function: fn, since_days: 60, ...narrow, hq: a.hq });
     for (const { i, e } of roles) {
+      // A listing through an intermediary is filed under the poster, never the client: no company hiring (lib/oppKind.ts companyHiring).
+      if (!companyHiring(e.kind)) continue;
       if (own.has(i.c.id) || picked.has(i.c.id) || (a.query && !read && !`${i.c.name} ${factsLine(i)}`.toLowerCase().includes(String(a.query).toLowerCase()))) continue;
       const title = shown(e.cells.role) ?? `${fn} role`;
       picked.set(i.c.id, { i, bucket: "Hiring now in your function", role: T.roleOut(i, e, mv), reason: `Open ${title}${e.openedAt || e.opened ? ` listed ${day(e.openedAt ?? e.opened)}` : ""}. ${T.fitWhy(i)}` });

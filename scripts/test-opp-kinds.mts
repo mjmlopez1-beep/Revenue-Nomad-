@@ -7,11 +7,13 @@
  *    labeled "Through {intermediary}", and counts; a full-time posting is a buying signal; a contract below the
  *    leadership seats is a project; a direct client's "join our talent community" footer stays direct; the same
  *    posting listed for many functions is a network's; the hand list, the firm rules and the About;
- *  - the scan: screenJob stores the kind and why on the role, dedupe keeps it, markReposts marks a repost;
+ *  - the scan: screenJob stores the kind and why on the role, dedupe keeps it, markReposts marks a repost; a recruiter,
+ *    staffing firm or marketplace is kept with its kind, and a recruiter posting for an unnamed client is via under it;
  *  - a scratch table (applyScan in process, a made-up seed): the kind and why kept on the track, nothing dropped, the
  *    view's kind and its "Through" name (never at a locked company), friendly.open, the scan's open count, Hiring now
  *    (isDemandRole), the connector's list_open_roles (roles, network_listings with its title, added fields only),
- *    find_clients, and the audit's counts (oppKindReport);
+ *    find_clients, and the audit's counts (oppKindReport). A via listing is demand in the role lists but never makes
+ *    its poster a company hiring (friendly.open, find_clients, hiringRole, the audit's companies);
  *  - the copy: no em dash, and every label names its subject.
  *
  *   npx tsx scripts/test-opp-kinds.mts
@@ -150,7 +152,21 @@ eq("a direct client's role carries no kind (direct)", [!!sDirect.role, sDirect.r
 const LINDEN_TEXT = STAFFING_TEXT.replace("Robert Half", "Lindenbrook Partners");
 const sVia = screenJob(raw({ company: "Lindenbrook Partners", title: "Interim CFO", url: "https://fractionaljobs.io/jobs/lb-interim-cfo", description: LINDEN_TEXT }), NOW);
 eq("a staffing firm's posting for one of its clients is kept as via", [!!sVia.role, sVia.role?.kind, sVia.role?.poster], [true, "via", "staffing"]);
-eq("a known staffing firm's name is still left out at the screen, as before (lib/scan/clean.ts)", screenJob(raw({ company: "Robert Half", title: "Interim CFO", url: "https://fractionaljobs.io/jobs/rh", description: STAFFING_TEXT }), NOW).skip, "company");
+// Until December 2026 the screen dropped a known staffing firm's name (skip "company"). It now keeps the posting, labeled.
+const sRh = screenJob(raw({ company: "Robert Half", title: "Interim CFO", url: "https://fractionaljobs.io/jobs/rh", description: STAFFING_TEXT }), NOW);
+eq("a known staffing firm's posting for one of its clients is kept as via (lib/scan/clean.ts)", [sRh.skip ?? null, sRh.role?.kind, sRh.role?.poster], [null, "via", "staffing"]);
+const sRhOwn = screenJob(raw({ company: "Robert Half", title: "Fractional Controller", url: "https://fractionaljobs.io/jobs/rh-own", description: "Fractional controller, 20 hours a week, remote." }), NOW);
+eq("  with no client named it is kept as a staffing agency's listing", [sRhOwn.role?.kind, sRhOwn.role?.poster], ["staffing", "staffing"]);
+// The unnamed client: a recruiter by name ("Talent Partners") posting for a client it does not name.
+const UNNAMED_TEXT = "Our client, a Series B SaaS company in Denver, needs a fractional CFO for 20 hours a week to build its first board reporting.";
+const sUn = screenJob(raw({ company: "Hartwell Talent Partners", title: "Fractional CFO", url: "https://fractionaljobs.io/jobs/hartwell-cfo", description: UNNAMED_TEXT }), NOW);
+eq("a recruiter's posting for an unnamed client is kept under the recruiter, as via", [sUn.role?.company, sUn.role?.kind, sUn.role?.poster], ["Hartwell Talent Partners", "via", "staffing"]);
+eq("  labeled with the recruiter", kindLabel("via", "Hartwell Talent Partners"), "Through Hartwell Talent Partners");
+const sUnOwn = screenJob(raw({ company: "Hartwell Talent Partners", title: "Fractional CFO", url: "https://fractionaljobs.io/jobs/hartwell-own", description: "Fractional CFO, 20 hours a week." }), NOW);
+eq("  the same recruiter with no client cue is a staffing agency's listing", [sUnOwn.role?.kind, sUnOwn.role?.poster], ["staffing", "staffing"]);
+const sUp = screenJob(raw({ company: "Upwork", title: "Fractional VP of Sales", url: "https://fractionaljobs.io/jobs/upwork-vps", description: "Fractional VP of Sales, 15 hours a week." }), NOW);
+eq("a marketplace's listing is kept as a marketplace's", [sUp.role?.kind, sUp.role?.poster], ["marketplace", "marketplace"]);
+for (const name of ["Confidential", "Remotive"]) eq(`  a nameless poster or a job board is still dropped: ${name}`, screenJob(raw({ company: name }), NOW).skip, "company");
 const sFt = screenJob(raw({ title: "CFO", description: FULLTIME_TEXT, fractionalBoard: false }), NOW);
 eq("a full-time posting never becomes an open fractional role (the screen's own rule)", sFt.skip, "full-time");
 
@@ -214,14 +230,18 @@ try {
       fresh({ company: "Arootah", title: "Fractional CMO", url: "https://fractionaljobs.io/jobs/arootah-cmo", description: AROOTAH_TEXT.replace(/CFOs|finance/g, "CMOs"), companyUrl: "https://arootah.com" }),
       fresh({ company: "Northwind Logistics", title: "Fractional CFO", url: "https://fractionaljobs.io/jobs/northwind-cfo", description: DIRECT_TEXT, companyUrl: "https://northwind.example" }),
       fresh({ company: "Lindenbrook Partners", title: "Interim CFO", url: "https://fractionaljobs.io/jobs/lb-interim-cfo", description: LINDEN_TEXT }),
+      fresh({ company: "Hartwell Talent Partners", title: "Fractional CFO", url: "https://fractionaljobs.io/jobs/hartwell-cfo", description: UNNAMED_TEXT }),
+      fresh({ company: "Chief Outsiders", title: "Fractional CMO", url: "https://fractionaljobs.io/jobs/co-cmo", description: "Fractional CMO, 20 hours a week.", companyUrl: "https://chiefoutsiders.com" }),
+      fresh({ company: "Upwork", title: "Fractional VP of Sales", url: "https://fractionaljobs.io/jobs/upwork-vps", description: "Fractional VP of Sales, 15 hours a week.", companyUrl: "https://upwork.com" }),
     ],
     REAL_NOW,
   );
-  eq("the four postings pass the screen", roles.length, 4);
+  eq("the seven postings pass the screen", roles.length, 7);
   // A full-time opening a board filed as fractional, stored as the scan hands it over: a buying signal, never a role hiring now.
   roles.push({ key: "northwind::cfo-ft", company: "Northwind Logistics", domain: "northwind.example", title: "Chief Financial Officer", function: "Finance", type: null, url: "https://northwind.example/jobs/cfo", source: "fractionaljobs", postedAt: postedIso, rate: null, hoursPerWeek: null, kind: "fulltime", poster: "client", kindWhy: "a full-time opening" });
   const res = await t.applyScan({ roles, sources: [{ source: "fractionaljobs", fetched: 5, matched: 5 }] }, nowIso);
-  eq("every listing is stored, none dropped", res.opened, 5);
+  eq("every listing is stored, none dropped", res.opened, 8);
+  eq("  the firm and the marketplace are stored with a kind, counted as firms", res.firms, 2);
 
   const admin = await t.buildView("tok-ada");
   const co = (name: string) => admin.companies.find((c) => c.name === name)!;
@@ -239,10 +259,12 @@ try {
   eq("  the network listing is in its own group", [aCfo, nCfo].map((e) => !!e && model.isNetworkListing(e)), [true, false]);
   eq("the talent network is not fractional friendly from its call (friendly.open)", co("Arootah").friendly.open, 0);
   eq("  the direct client is, from its open role and not its full-time opening", co("Northwind Logistics").friendly.open, 1);
-  eq("  the intermediary's confirmed engagement counts", co("Lindenbrook Partners").friendly.open, 1);
-  eq("the scan's open count is active demand only", admin.scan?.openNow, 2);
+  // Before December 2026 Lindenbrook's via listing counted (1). The client is unnamed, so it never counts for the poster.
+  eq("  a listing through an intermediary never counts as the poster hiring", [co("Lindenbrook Partners").friendly.open, co("Hartwell Talent Partners").friendly.open], [0, 0]);
+  eq("  nor does a firm's or a marketplace's", [co("Chief Outsiders")?.friendly.open, co("Upwork")?.friendly.open], [0, 0]);
+  eq("the scan's open count is active demand only: the direct role and the two through an intermediary", admin.scan?.openNow, 3);
   const rows = model.rowsFor("engagements", model.deriveAll(admin.companies, admin.me));
-  eq("Hiring now's tab lists the two hiring now", rows.filter((r) => r.e && model.tabTest("hiring", r)).map((r) => r.i.c.name).sort(), ["Lindenbrook Partners", "Northwind Logistics"]);
+  eq("Hiring now's tab lists the direct role and the two through an intermediary", rows.filter((r) => r.e && model.tabTest("hiring", r)).map((r) => r.i.c.name).sort(), ["Hartwell Talent Partners", "Lindenbrook Partners", "Northwind Logistics"]);
 
   // The track keeps the kind and why the scan read from the words.
   const T = t.tableInternals;
@@ -251,9 +273,13 @@ try {
   const tracks = T.tracksOf(seed, s);
   const g = T.graph(seed, s);
   const kinds = [...tracks.values()].filter((x) => x.source !== "seed").map((x) => x.kind ?? "direct").sort();
-  eq("the tracks keep each kind", kinds, ["direct", "evergreen", "evergreen", "fulltime", "via"]);
+  eq("the tracks keep each kind", kinds, ["direct", "evergreen", "evergreen", "firm", "fulltime", "marketplace", "via", "via"]);
+  const opps = [...g.engagements.values()].filter((e) => T.isOpenRole(e, s, tracks)).map((e) => T.oppOf(g, e, s, tracks).kind).sort();
+  eq("  the open roles read the same", opps, ["direct", "evergreen", "evergreen", "firm", "fulltime", "marketplace", "via", "via"]);
   const demand = [...g.engagements.values()].filter((e) => T.demandRole(g, e, s, tracks)).length;
-  eq("demandRole agrees (Crystal Ball, alerts and the weekly email read it)", demand, 2);
+  eq("demandRole agrees (alerts and the weekly email read it)", demand, 3);
+  const hiring = [...g.engagements.values()].filter((e) => T.hiringRole(g, e, s, tracks)).length;
+  eq("hiringRole, a company hiring (Crystal Ball reads it), is the direct client only", hiring, 1);
 
   // The connector, as the member (the companies are locked for them).
   const member = (await t.memberForToken("tok-fran"))!;
@@ -263,27 +289,29 @@ try {
     network_listings?: { title: string; note: string; roles: { kind?: string; counts_as_hiring?: boolean; kind_reason?: string }[] };
     total?: number;
   };
-  eq("list_open_roles lists two Finance roles hiring now", out.roles.length, 2);
-  eq("  the via one is labeled, its intermediary unnamed while locked", out.roles.map((r) => r.kind_label ?? null).sort(), [null, "Through a staffing firm"].sort());
+  eq("list_open_roles lists three Finance roles: the direct one and the two through an intermediary", out.roles.length, 3);
+  eq("  the via ones are labeled, their intermediary unnamed while locked", out.roles.map((r) => r.kind_label ?? "").sort(), ["", "Through a staffing firm", "Through a staffing firm"]);
   eq("  the fields it always had are still there", out.roles.every((r) => "company_id" in r && "listed_since" in r && "function" in r), true);
-  eq("  total counts hiring now only", out.total, 2);
+  eq("  total counts active demand only", out.total, 3);
   eq("  the talent network's listing is in network_listings", out.network_listings?.roles.length, 1);
   eq("  titled for the function", out.network_listings?.title, "Talent networks hiring fractional CFOs");
   eq("  with its kind, never counted", [out.network_listings?.roles[0]?.kind, out.network_listings?.roles[0]?.counts_as_hiring], ["evergreen", false]);
   const every = (await tools.listOpenRoles(ctx, { limit: 20 })) as { roles: unknown[]; network_listings?: { title: string; roles: unknown[] } };
-  eq("every function: two hiring now, two network listings (the full-time opening in neither)", [every.roles.length, every.network_listings?.roles.length, every.network_listings?.title], [2, 2, "Talent networks hiring fractionals"]);
+  eq("every function: three active demand, four network listings (Arootah's two, the firm's, the marketplace's; the full-time opening in neither)", [every.roles.length, every.network_listings?.roles.length, every.network_listings?.title], [3, 4, "Talent networks hiring fractionals"]);
   const found = (await jobs.findClients(ctx, { function: "Finance" } as never)) as { clients?: { company_id: string; why?: string }[] };
   const hiringNow = (found.clients ?? []).filter((c) => c.why === "Hiring now in your function");
-  check("find_clients' Hiring now in your function leaves the talent network out", hiringNow.length === 2 && !hiringNow.some((c) => c.company_id === aCfo?.id), found);
+  // Before December 2026 Lindenbrook's via listing made it a company hiring here too (2). The poster is no client.
+  check("find_clients' Hiring now in your function is the direct client only: no talent network, no intermediary", hiringNow.length === 1 && hiringNow[0]?.company_id === co("Northwind Logistics").id, found);
 
   // The audit (scripts/audit-opp-kinds.mts) reads the same.
   const rep = await t.oppKindReport(REAL_NOW);
   const d7 = rep.days["7"];
   const sorted = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
-  eq("the audit counts by kind", sorted(d7.byKind), { direct: 1, evergreen: 2, fulltime: 1, via: 1 });
-  eq("  open, active demand and its companies", [d7.listings, d7.open, d7.demand, d7.demandPosters], [5, 5, 2, 2]);
-  eq("  the hand-listed posters by name", d7.handListed, { Arootah: 2 });
-  eq("  by function", Object.fromEntries(Object.entries(d7.byFunction).map(([k, v]) => [k, v.demand])), { Finance: 2, Marketing: 0 });
+  eq("the audit counts by kind", sorted(d7.byKind), { direct: 1, evergreen: 2, firm: 1, fulltime: 1, marketplace: 1, via: 2 });
+  // Before December 2026: [5, 5, 2, 2], the via listing's poster counted as a company. Now it never adds one.
+  eq("  open, active demand, its companies and the through-intermediary tally", [d7.listings, d7.open, d7.demand, d7.demandPosters, d7.throughIntermediary], [8, 8, 3, 1, 2]);
+  eq("  the hand-listed posters by name", sorted(d7.handListed), { Arootah: 2, Upwork: 1 });
+  eq("  by function", sorted(Object.fromEntries(Object.entries(d7.byFunction).map(([k, v]) => [k, v.demand]))), { Finance: 3, Marketing: 0, Sales: 0 });
   eq("  the busiest poster's open listings", d7.topPosterOpen, 2);
 } finally {
   rmSync(dir, { recursive: true, force: true });

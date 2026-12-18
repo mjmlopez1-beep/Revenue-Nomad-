@@ -20,7 +20,7 @@ import { isFractionalLead, isFullTimeLead, ledFullTimeWords, onTheTeamWords, typ
 import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
 import { raisedWithin } from "@/lib/funding/types";
 import { isFullTimeRole, onePerKey, roleKey, wantsFullTime } from "@/lib/matchRules";
-import { countsAsDemand, groupOf } from "@/lib/oppKind";
+import { companyHiring, countsAsDemand, groupOf } from "@/lib/oppKind";
 import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
 
@@ -262,6 +262,8 @@ export const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSe
  * (labeled "Through {intermediary}"). Hiring now, its counts and the connector's lists count only these.
  */
 export const isDemandRole = (e: EngagementRec) => isOpenRole(e) && countsAsDemand(e.kind);
+/** The company the role is filed under is hiring: a direct client's open role. A listing through an intermediary never counts for the poster. */
+export const isHiringRole = (e: EngagementRec) => isOpenRole(e) && companyHiring(e.kind);
 /** An open listing from a talent network, a fractional firm, a marketplace or a staffing firm with no client named: its own group, never hiring now. */
 export const isNetworkListing = (e: EngagementRec) => isOpenRole(e) && groupOf(e.kind) === "network";
 /** A full-time job (lib/matchRules.ts isFullTimeRole): its type or its title says so. Never a fractional match. */

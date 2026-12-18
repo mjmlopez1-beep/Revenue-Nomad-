@@ -73,7 +73,7 @@ try {
     console.log(`Opportunity kinds, as of ${r.at.slice(0, 10)}`);
     for (const d of ["7", "30"] as const) {
       const w = r.days[d];
-      console.log(`\nFirst seen in the last ${d} days: ${w.listings} listings, ${w.open} still open, ${w.demand} active demand from ${w.demandPosters} companies`);
+      console.log(`\nFirst seen in the last ${d} days: ${w.listings} listings, ${w.open} still open, ${w.demand} active demand: ${w.demand - w.throughIntermediary} from ${w.demandPosters} companies, ${w.throughIntermediary} through an intermediary for an unnamed client`);
       console.log(`  Most open listings from one poster: ${w.topPosterOpen}`);
       for (const k of KINDS) if (w.byKind[k as keyof typeof w.byKind]) console.log(`  ${KIND_WORDS[k].padEnd(24)} ${w.byKind[k as keyof typeof w.byKind]}`);
       const hand = Object.entries(w.handListed);

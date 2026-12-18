@@ -80,6 +80,8 @@ export const KNOWN_STAFFING: { name: string; site?: string }[] = [
   { name: "Atrium Staffing" },
   { name: "Lucas Group" },
   { name: "Hollister Staffing" },
+  { name: "Aquent", site: "aquent.com" },
+  { name: "Creative Circle", site: "creativecircle.com" },
 ];
 export const KNOWN_MARKETPLACES: { name: string; site?: string }[] = [
   { name: "Upwork", site: "upwork.com" },
@@ -91,6 +93,9 @@ export const KNOWN_MARKETPLACES: { name: string; site?: string }[] = [
   { name: "Malt", site: "malt.com" },
   { name: "Comatch" },
   { name: "Gun.io", site: "gun.io" },
+  { name: "Growtal", site: "growtal.com" },
+  { name: "Mayple", site: "mayple.com" },
+  { name: "Crossover", site: "crossover.com" },
 ];
 
 const listOf = (xs: { name: string; site?: string }[]) => ({ names: new Set(xs.map((x) => firmKey(x.name))), sites: new Set(xs.flatMap((x) => (x.site ? [firmSite(x.site)] : []))) });
@@ -140,6 +145,9 @@ export const CLIENT_CUES: [RegExp, string][] = [
   [/\b(?:a|an) client of ours\b/, "posting names a client engagement"],
   [/\bour client is (?:seeking|looking|hiring|searching)\b/, "posting names a client engagement"],
   [/\bthe client is (?:a|an)\b/, "posting names a client engagement"],
+  // The intake's own unnamed-client words (lib/scan/clean.ts UNNAMED_CLIENT).
+  [/\b(?:our|my) client(?:'s| has| seeks| needs| requires| wants| was)\b/, "posting names a client engagement"],
+  [/\bfor (?:a|an|our|my) (?:confidential |stealth |[a-z]+[- ]stage )?client\b/, "posting is for a client"],
 ];
 
 /** The poster places talent with clients, with no one engagement named. */
@@ -204,6 +212,8 @@ export interface ListingInput extends PosterInput {
   employment?: string | null;
   /** How many functions the same poster listed this same posting under in one scan (markReposts). */
   functionsListed?: number;
+  /** The intake read the poster as a recruiter or staffing firm (lib/scan/clean.ts posterKindOf): never a client. */
+  intermediary?: boolean;
 }
 
 /** The same posting listed under this many functions or more is a network's call for talent, not a seat. */
@@ -211,7 +221,9 @@ export const REPOST_FUNCTIONS = 3;
 
 export function classifyListing(x: ListingInput): OppClass {
   const text = cueText(`${x.title} ${x.text ?? ""}`);
-  const p = posterOf(x);
+  const found = posterOf(x);
+  // A poster the intake read as a recruiter or staffing firm is one, whatever the hand list knows.
+  const p = x.intermediary && found.poster === "client" ? { poster: "staffing" as PosterKind, why: "a recruiter or staffing firm by name" } : found;
   const match = (cues: [RegExp, string][]) => cues.find(([re]) => re.test(text))?.[1] ?? null;
   // A listing the same poster put up under many functions: a call for talent, whoever posted it.
   const reposted = (x.functionsListed ?? 0) >= REPOST_FUNCTIONS;
@@ -245,6 +257,12 @@ export function kindNow(stored: Partial<OppClass> | null | undefined, x: Listing
 
 /** Counts as active demand: a direct client, or a confirmed engagement through an intermediary. A listing with no kind is direct. */
 export const countsAsDemand = (kind: OppKind | null | undefined) => !kind || kind === "direct" || kind === "via";
+/**
+ * Counts toward the company it is filed under as hiring: a direct client only. A confirmed engagement through an
+ * intermediary is filed under the poster, a recruiter or staffing firm, while the client goes unnamed: it is demand in
+ * the role lists, labeled "Through {poster}", and never adds to any company's hiring count or a count of companies.
+ */
+export const companyHiring = (kind: OppKind | null | undefined) => !kind || kind === "direct";
 
 export function groupOf(kind: OppKind | null | undefined): OppGroup {
   if (countsAsDemand(kind)) return "demand";

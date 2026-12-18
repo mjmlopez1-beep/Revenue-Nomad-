@@ -96,7 +96,7 @@ import type {
 } from "./tableTypes";
 import { BEFORE_MAX, CLIENT_COUNTS, SIZE_NOT_ON_FILE, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
-import { countsAsDemand, handName, kindNow, OPP_KINDS, type OppClass, type OppKind, type PosterKind } from "./oppKind";
+import { companyHiring, countsAsDemand, handName, kindNow, OPP_KINDS, type OppClass, type OppKind, type PosterKind } from "./oppKind";
 import { followsHires, hireMonth, startMs } from "./hired";
 import { messageStats, reportedMessages, unreadCount, type MessagingState, type StoredConversation } from "./messageState";
 import { emptyConnector, type ConnectorState } from "./mcp/types";
@@ -5205,6 +5205,14 @@ function demandRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: T
   return isOpenRole(e, s, tracks) && countsAsDemand(oppOf(g, e, s, tracks).kind);
 }
 /**
+ * The company the role is filed under is hiring: an open role at a direct client only (lib/oppKind.ts companyHiring).
+ * A listing through an intermediary is filed under the poster with the client unnamed, so it never makes the poster a
+ * company hiring, in Crystal Ball, a company's counts or any count of companies.
+ */
+function hiringRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): boolean {
+  return isOpenRole(e, s, tracks) && companyHiring(oppOf(g, e, s, tracks).kind);
+}
+/**
  * An open role the scan added that fails the seniority bar (lib/seniority.ts): outside GTM and
  * below Director. The next scan takes it off the table (lib/scan/remove.ts, the same test); until
  * then the view leaves it out. Roles from our records and a seat a member took stay.
@@ -5570,9 +5578,9 @@ function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, eng
     const type = live(e, s, "type");
     const fn = live(e, s, "function") ?? functionOf(live(e, s, "role"));
     if (isOpenRole(e, s, tracks)) {
-      // A talent network's, a firm's or a staffing firm's listing with no client named is no hiring signal at the poster
-      // (lib/oppKind.ts): on file, never counted here.
-      if (!countsAsDemand(oppOf(g, e, s, tracks).kind)) continue;
+      // A talent network's, a firm's or a staffing firm's listing is no hiring signal at the poster, and neither is a
+      // listing through an intermediary for a client it does not name (lib/oppKind.ts companyHiring): on file, never counted here.
+      if (!companyHiring(oppOf(g, e, s, tracks).kind)) continue;
       open++;
       if (fn) hiring.add(fn);
       continue;
@@ -12723,7 +12731,7 @@ export const tableInternals = {
   // Alerts (lib/notify/events.ts) match new open roles the way the weekly email does.
   fnOf, hqRegion, isOpenRole, friendliness,
   // Active demand (lib/oppKind.ts): only a direct client or a confirmed engagement through an intermediary counts as hiring now.
-  demandRole, oppOf,
+  demandRole, hiringRole, oppOf,
   // A role's country and region (lib/geo.ts), and the firms kept for review, as digestList reads them.
   geoOf, firmsInReview,
   // Plans (lib/billing): the value moment that extends a trial, the saved views Free alerts on, Free's limits, the member's opaque billing ref.
@@ -14103,11 +14111,10 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
       // A board's link to a host many companies share (a LinkedIn page) names no company by its host.
       const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
       let co = (domain ? byHost.get(domain) : undefined) ?? byName.get(coKey);
-      // A fractional firm, agency or marketplace posting a role is not a client (lib/firms.ts): the scan leaves it out.
-      if (companyFirm(company)) {
-        res.firms = (res.firms ?? 0) + 1;
-        continue;
-      }
+      // A fractional firm, agency or marketplace posting a role is not a client (lib/firms.ts). The scan keeps the listing
+      // under the poster with its kind (lib/oppKind.ts posterOf reads the same lists): it is never counted as a company
+      // hiring, and counts as demand only when the posting names a client engagement.
+      if (companyFirm(company)) res.firms = (res.firms ?? 0) + 1;
       // The link to show: the company's own site or ATS before a board that copied it.
       const site = domain ?? (co ? hostOf(live(co, s, "website")) : null);
       url = bestPosting(links, site) ?? url;
@@ -14339,9 +14346,14 @@ export interface OppWindow {
   demand: number;
   byKind: Partial<Record<OppKind, number>>;
   byFunction: Record<string, { listings: number; open: number; demand: number; byKind: Partial<Record<OppKind, number>> }>;
-  /** Open listings from the one poster with the most, and how many distinct posters the open demand listings come from. Never a name. */
+  /**
+   * Open listings from the one poster with the most, and how many distinct companies the open direct-client listings come
+   * from. A listing through an intermediary names no client, so it never adds a company here. Never a name.
+   */
   topPosterOpen: number;
   demandPosters: number;
+  /** Of `demand`, the open listings through an intermediary (lib/oppKind.ts via): counted here only, never as companies. */
+  throughIntermediary: number;
   /** Open listings by poster on the hand list (lib/oppKind.ts KNOWN_*): well-known firm names only. */
   handListed: Record<string, number>;
 }
@@ -14354,7 +14366,7 @@ export async function oppKindReport(nowMs = Date.now()): Promise<{ at: string; d
   const g = graph(seed, s);
   const tracks = buildTracks(seed, s);
   const win = (days: number): OppWindow => {
-    const w: OppWindow = { listings: 0, open: 0, demand: 0, byKind: {}, byFunction: {}, topPosterOpen: 0, demandPosters: 0, handListed: {} };
+    const w: OppWindow = { listings: 0, open: 0, demand: 0, byKind: {}, byFunction: {}, topPosterOpen: 0, demandPosters: 0, throughIntermediary: 0, handListed: {} };
     const perPoster = new Map<string, number>();
     const demandCos = new Set<string>();
     for (const t of tracks.values()) {
@@ -14381,7 +14393,8 @@ export async function oppKindReport(nowMs = Date.now()): Promise<{ at: string; d
       if (demand) {
         w.demand++;
         f.demand++;
-        demandCos.add(e.companyId);
+        if (companyHiring(o.kind)) demandCos.add(e.companyId);
+        else w.throughIntermediary++;
       }
     }
     w.topPosterOpen = Math.max(0, ...perPoster.values());

@@ -18,8 +18,9 @@
  *    Director and above only: a title outside GTM below Director ("School Staffing Coordinator")
  *    is left out even when its posting mentions sales
  *  - posted in the last 60 days (postings with no date are kept)
- *  - a real, named company, so no "Confidential", no "A Series B startup", no job boards and no
- *    recruiters posting for a client they do not name
+ *  - a real, named poster, so no "Confidential", no "A Series B startup" and no job boards. A
+ *    recruiter, staffing firm, marketplace or talent network is kept under its own name with its
+ *    kind (lib/oppKind.ts): demand only when it names a client engagement, never a company hiring
  * One role per company and title, at most MAX_ROLES, newest first. A source that fails or
  * hangs is reported with its error and never fails the scan.
  */
@@ -34,7 +35,7 @@ import * as greenhouse from "../crawler/sources/greenhouse";
 import * as fractionaljobs from "./sources/fractionaljobs";
 import * as findfractionaljobs from "./sources/findfractionaljobs";
 import * as freehire from "./sources/freehire";
-import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, isRealCompany, plain, roleKey, sameRoleTitle } from "./clean";
+import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
 import { isDirectorPlus, isGtmFunction, keepsNonGtm } from "../seniority";
 import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 
@@ -313,7 +314,10 @@ export function screenJob(
 
   const company = cleanCompany(raw.company);
   const title = cleanTitle(raw.title, company);
-  if (!isRealCompany(company, { text: body, source: raw.source, title })) return { skip: "company" };
+  // No company at all (a nameless stand-in, a job board, a handle) is dropped. A recruiter, staffing firm, marketplace or
+  // talent network is kept under its own name with its kind (lib/oppKind.ts), never counted unless it names a client engagement.
+  const poster = posterKindOf(company, { text: body, source: raw.source, title });
+  if (!poster) return { skip: "company" };
   const key = roleKey(company, title);
   if (title.length < 3 || key.endsWith("::")) return { skip: "title" };
 
@@ -321,7 +325,7 @@ export function screenJob(
   // From the raw title, since cleaning drops notes like "(Contract)".
   const type = work.where === "board" ? roleType(rawTitle, body) : work.type;
   // Who posted it and what it is (lib/oppKind.ts): a talent network's evergreen call is kept, with its kind, never counted as a client hiring.
-  const opp = classifyListing({ company, domain, title: rawTitle, text: body, type, employment: raw.employment ?? null });
+  const opp = classifyListing({ company, domain, title: rawTitle, text: body, type, employment: raw.employment ?? null, intermediary: poster === "intermediary" });
   return {
     role: {
       key,

@@ -14,7 +14,8 @@
  *    what the seed knew about them (kept in `seed.removedFirms`), so the member's seat and claim
  *    still have a home.
  *
- * The weekly scan never adds a firm and a member's Add of one is refused (lib/table.ts).
+ * A member's Add of a firm is refused (lib/table.ts). The demand scan keeps a firm's, network's, marketplace's or staffing
+ * firm's listing under the poster with its kind (lib/oppKind.ts): that poster stays while it holds only scan listings.
  */
 import { firmReason, isNotFirm } from "./firms";
 import { normalizeHq } from "./geo";
@@ -229,6 +230,7 @@ export function purgeFirms(seed: Seed, s: State, now: string): PurgeStats {
   for (const e of seed.engagements) seedEngsAt.set(e.companyId, [...(seedEngsAt.get(e.companyId) ?? []), e.id]);
   const stateEngsAt = new Map<string, string[]>();
   for (const e of s.engagements) stateEngsAt.set(e.companyId, [...(stateEngsAt.get(e.companyId) ?? []), e.id]);
+  const scanListing = new Set(s.engagements.filter((e) => e.by === "scan" && e.source === "Demand scan").map((e) => e.id));
   const live = (id: string, f: string) => {
     const v = s.values[`${id}.${f}`];
     return v && v.status === "live" ? v.value : null;
@@ -243,6 +245,9 @@ export function purgeFirms(seed: Seed, s: State, now: string): PurgeStats {
   for (const c of s.companies) {
     if (cands.has(c.id) || c.by === "review") continue;
     const engs = stateEngsAt.get(c.id) ?? [];
+    // A poster the demand scan added only for its listings stays: the listing is kept with its kind (lib/oppKind.ts) and
+    // never counted as a company hiring.
+    if (c.by === "scan" && engs.length && engs.every((id) => scanListing.has(id))) continue;
     const why = isNotFirm(c.name)
       ? null
       : firmReason({

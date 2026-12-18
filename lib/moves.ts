@@ -33,7 +33,7 @@ import { shortName } from "./fractionalsCore";
 import { sourceLine, type WarmTie } from "./warmNote";
 import type { PathSource } from "./paths/types";
 import { companyStory, titleFit, type MemberProof, type StoryCompany } from "./outreachStory";
-import { countsAsDemand } from "./oppKind";
+import { companyHiring } from "./oppKind";
 
 /* ---------- what the server sends ---------- */
 
@@ -371,8 +371,8 @@ function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
 /** An open role in the member's function (any open role when Crystal Ball's signal is one and none names the function). */
 function openRole(c: CompanyRec, row: RadarRow, me: MoveMe): EngagementRec | null {
   // A recruiter's posting is not a fractional seat (owner audit 2026-12-03): the same rule as Companies (app/post/ui3/model.ts).
-  // A talent network's listing is no company hiring (lib/oppKind.ts countsAsDemand).
-  const open = c.engagements.filter((e) => openRoleSeat(e) && countsAsDemand(e.kind) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
+  // A talent network's listing is no company hiring (lib/oppKind.ts companyHiring).
+  const open = c.engagements.filter((e) => openRoleSeat(e) && companyHiring(e.kind) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
   const mine = me.function ? open.filter((e) => cellV(e.cells.function) === me.function) : [];
   return mine[0] ?? (row.kinds.includes("role") ? open[0] ?? null : null);
 }
