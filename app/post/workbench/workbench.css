@@ -567,6 +567,7 @@
 
 /* ----- Tools ----- */
 .wb-tools {
+  container-type: inline-size;
   flex: 0 0 340px;
   max-width: 360px;
   min-width: 0;
@@ -590,6 +591,7 @@
 }
 .wb-tools-search {
   flex: 1;
+  min-width: 0;
   height: 40px;
   display: flex;
   align-items: center;
@@ -627,17 +629,20 @@
 }
 .wb-tabs {
   display: flex;
-  gap: 2px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
+  scrollbar-width: none;
 }
 .wb-tab {
+  /* Every tab shares the row evenly, so five fit at the panel's narrowest without crowding. */
+  flex: 1 1 auto;
   height: 38px;
-  padding: 0 7px;
+  padding: 0 4px;
   border: 0;
   border-bottom: 3px solid transparent;
   background: transparent;
   font-size: var(--m-fs-14);
+  font-weight: 600;
   color: var(--body-ink);
   white-space: nowrap;
   cursor: pointer;
@@ -652,47 +657,87 @@
   flex-direction: column;
   gap: 8px;
 }
+@container (max-width: 320px) {
+  .wb-tab {
+    padding: 0 2px;
+    font-size: var(--m-fs-12);
+  }
+  /* Narrow: every pill sits under its title, the same on every card. */
+  .wb-tools .wb-item-h strong {
+    flex-basis: 100%;
+  }
+}
+/* The balance, said once above the list (never in each pill). */
+.wb-balance {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: var(--m-fs-14);
+  font-weight: 700;
+  color: var(--ink);
+}
+.wb-balance span + span {
+  color: var(--muted);
+  font-weight: 600;
+}
+/* One card: the title and its price pill on one row, then one short line under both. */
 .wb-item {
   text-align: left;
-  min-height: 56px;
-  padding: 8px 10px;
+  width: 100%;
+  padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   background: #fff;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   cursor: pointer;
 }
 .wb-item:hover {
   border-color: var(--line-strong);
-  background: #ffffff;
 }
-.wb-item-t {
+.wb-item-h {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
+  /* A narrow panel puts the pill under the title, never squeezes the title to one word a line. */
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   min-width: 0;
 }
-.wb-item-t strong {
+.wb-item-h strong {
+  flex: 1 1 140px;
+  min-width: 0;
   font-size: var(--m-fs-14);
+  line-height: 1.3;
+  text-wrap: balance;
   color: var(--ink);
 }
-.wb-item-t span {
+.wb-item-s {
+  text-wrap: pretty;
   font-size: var(--m-fs-12);
+  line-height: 1.4;
   color: var(--muted);
 }
 .wb-cost {
+  /* One pill on every card: one line, the same height, padding and size, the words centered. */
+  flex: none;
+  box-sizing: border-box;
+  height: 24px;
+  min-width: 52px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 999px;
   font-size: var(--m-fs-12);
   font-weight: 700;
-  /* The price and the balance it spends from ("1 credit a row · 24 left") wrap at the dot, never cut. */
-  white-space: normal;
-  text-align: right;
-  max-width: 140px;
-  flex: none;
-  border-radius: 999px;
-  padding: 2px 8px;
+  line-height: 1;
+  white-space: nowrap;
+  text-align: center;
 }
 .wb-cost.free {
   background: #e7ede8;
