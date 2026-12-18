@@ -14,6 +14,7 @@ import { siteKey } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type State } from "../table";
 import { ascii } from "./candidates";
 import { FAILED_RETRY_DAYS, RETRY_DAYS, WEBSITE_FOUND_BY, websitesProgress, type WebsiteOutcome, type WebsiteStatus, type WebsiteTarget, type WebsitesRunSummary } from "./types";
+import { viaWeb } from "../worker/remote";
 
 const DAY = 24 * 60 * 60 * 1000;
 const fkey = (id: string, field: string) => `${id}.${field}`;
@@ -125,7 +126,8 @@ export type WebsiteSaved = "high" | "medium" | "kept" | "none" | "failed";
  * company has it; its LinkedIn page only where the company has none and no other company has it.
  * Every company gets its status, so a restart carries on where this stopped. `run` is the run so far.
  */
-export function saveWebsites(outcomes: WebsiteOutcome[], run: WebsitesRunSummary | null, nowIso?: string): Promise<WebsiteSaved[]> {
+export const saveWebsites = viaWeb("saveWebsites", saveWebsitesHere);
+function saveWebsitesHere(outcomes: WebsiteOutcome[], run: WebsitesRunSummary | null, nowIso?: string): Promise<WebsiteSaved[]> {
   return T.mutate((s, seed) => {
     const now = nowIso ?? new Date().toISOString();
     const w = (s.websites ??= { companies: {}, lastRun: null });

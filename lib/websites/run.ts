@@ -21,6 +21,7 @@ import { loadState } from "../table";
 import { findWebsite, type FindOpts } from "./find";
 import { saveWebsites, takenSites, websiteTargets, type WebsiteSaved } from "./store";
 import { RUN_LIMIT, runWords, websitesEnabled, websitesProgress, type DryFind, type WebsiteOutcome, type WebsitesRunSummary } from "./types";
+import { recordedRun } from "../worker/runs";
 
 export const CONCURRENCY = 4;
 /** Pause between one worker's companies. */
@@ -53,7 +54,8 @@ const count = (run: WebsitesRunSummary, x: WebsiteSaved) => {
 
 /** One run. A second call while one runs gets the same run (whichever kind it is). */
 export function runWebsites(o: RunOpts = {}): Promise<WebsitesRunSummary> {
-  flight.__merlinWebsitesFlight ??= (async () => {
+  // Recorded for Data operations (lib/worker/runs.ts): start, end, items, failures, pages fetched.
+  flight.__merlinWebsitesFlight ??= recordedRun("websites", async () => {
     const now = o.now ?? (() => new Date().toISOString());
     const dry = !!o.dry;
     const t0 = Date.now();
@@ -119,7 +121,7 @@ export function runWebsites(o: RunOpts = {}): Promise<WebsitesRunSummary> {
       websitesProgress.running = false;
       flight.__merlinWebsitesFlight = null;
     }
-  })();
+  }, (r) => ({ done: r.done, failed: r.failed }), () => ({ done: websitesProgress.run?.done ?? 0, failed: websitesProgress.run?.failed ?? 0 }), { keep: !o.dry });
   return flight.__merlinWebsitesFlight;
 }
 

@@ -63,7 +63,7 @@ import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { publicBase } from "./links";
-import { closeSync, fsyncSync, openSync, promises as fs, renameSync, writeFileSync } from "fs";
+import { closeSync, fsyncSync, openSync, promises as fs, renameSync, statSync, writeFileSync } from "fs";
 import path from "path";
 import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "crypto";
@@ -129,7 +129,7 @@ import { CRYSTAL_USED_LINE, FEATURE_NAME, YOUR_FEATURE, radarPrefs, radarStats, 
 import { countTransitions, isStage, type SeatPoint } from "./radar/predict";
 import { applyOut, outMessage, type OutOp, type OutReason } from "./radar/out";
 import { cleanTune, tunedCount, type RadarTune } from "./radar/tune";
-import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS, RETRY_DAYS, ABOUT_DAILY_LIMIT, SITE_SELL_FIELDS, aboutEnabled, aboutProgress, sellsEnabled, type AboutOutcome, type AboutRunSummary, type AboutState, type AboutStatus, type AboutTarget, type SellFacts } from "./about/types";
+import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS as ABOUT_REFRESH_DAYS, RETRY_DAYS as ABOUT_RETRY_DAYS, ABOUT_DAILY_LIMIT, SITE_SELL_FIELDS, aboutEnabled, aboutProgress, sellsEnabled, type AboutOutcome, type AboutRunSummary, type AboutState, type AboutStatus, type AboutTarget, type SellFacts } from "./about/types";
 import { WEBSITE_FOUND_BY, WEBSITE_FOUND_SOURCE, type WebsitesState } from "./websites/types";
 // Investors you work with (lib/investors): the firms a member follows and the companies their portfolios hold.
 import { INVESTOR_BY, INVESTOR_SOURCE, type InvestorsState, type MemberInvestor } from "./investors/types";
@@ -139,6 +139,10 @@ import type { PortfolioRead } from "./investors/read";
 import { OWNSITE_RELATIONSHIP, OWNSITE_SOURCE, ownInvitesOnly, ownSitesEnabled, type OwnEmail, type OwnProspect, type OwnSiteLink, type OwnSitesState } from "./ownsites/types";
 import { STARTER_BY, STARTER_PERSON_SOURCE, STARTER_RELATIONSHIP, STARTER_SAY, STARTER_SOURCE, starterPersonId, type StarterState } from "./starter/types";
 import { neverWhy } from "./clay/rules";
+import type { JobRunRecord, SpendState } from "./worker/runTypes";
+import { viaWeb } from "./worker/remote";
+import { inWorker } from "./worker/role";
+import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } from "./worker/tiers";
 import {
   REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, READER_VERSION as LEADERS_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
@@ -162,7 +166,7 @@ import type { ClaimPilotState } from "./claimMail";
 // Your three moves today, and the voice its notes are written in: each member's own (lib/moves.ts, lib/voice.ts).
 import { SNOOZE_DAYS, emptyMoveLog, logMove, movesHidden, movesThisMonth, type MoveLog } from "./moves";
 // Your pipeline (lib/pipeline.ts): each member's own deals, moved by what Merlin sees. A move's note used opens its entry.
-import { addIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, type PipelineLog } from "./pipeline";
+import { OPEN_STAGES, addIntro, cleanTo, emptyPipeline, entryAt, isChannel, migrateLeadsToReach, openEntry, pipelineHidden, type PipelineLog } from "./pipeline";
 import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 // Your private notes on a company (the company page): each member's own (lib/companyNotes.ts).
 import { forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord } from "./companyMerge";
@@ -985,6 +989,10 @@ export interface State extends MessagingState {
   grow?: GrowState;
   /** Pods (lib/pods): small groups of members around one ideal client, and each member's What you share. RN_PODS only. */
   pods?: PodStore;
+  /** Background job runs (lib/worker/runs.ts, Data operations): start, end, items, failures, pages and paid calls. Counts only. */
+  jobRuns?: JobRunRecord[];
+  /** Paid calls by month, for the spend brakes (lib/worker/spend.ts). */
+  spend?: SpendState;
   /**
    * "Sent with Merlin" (lib/sentWith.ts): visits to Merlin through the line on what members send clients, and the
    * sign-ups that came from them, by where the line was. Counts only, for Admin Health.
@@ -1445,6 +1453,8 @@ async function takeRestoreFile(): Promise<Partial<State> | null> {
  * erase what members added.
  */
 async function readStateOrRecover(): Promise<Partial<State>> {
+  // The worker (lib/worker/role.ts) only reads: no restore file taken, no backup put in place, nothing renamed.
+  if (inWorker()) return readForWorker();
   const placed = await takeRestoreFile();
   if (placed) return placed;
   let r = await readState(STATE_PATH);
@@ -1494,6 +1504,46 @@ async function readStateOrRecover(): Promise<Partial<State>> {
   );
 }
 
+/**
+ * The worker's copy of the state (RN_WORKER, lib/worker/role.ts): the file as the web process last wrote it, read
+ * again once it changed and WORKER_RELOAD_MS have gone by since the last look. The web process always replaces the
+ * file whole (a temporary file renamed over it), so a read never meets half of one. A file that can't be read is the
+ * web process's to deal with: the worker waits (Unavailable) and looks again.
+ */
+let workerFile: { mtimeMs: number; size: number } | null = null;
+let workerLookedAt = 0;
+const WORKER_RELOAD_MS = () => {
+  const n = Number(process.env.RN_WORKER_RELOAD_MS);
+  return Number.isFinite(n) && n >= 0 ? n : 15_000;
+};
+async function readForWorker(): Promise<Partial<State>> {
+  const st = await fs.stat(STATE_PATH).catch(() => null);
+  workerLookedAt = Date.now();
+  const r = await readState(STATE_PATH);
+  if (r.kind === "ok") {
+    stateFrom = { origin: "file" };
+    workerFile = st ? { mtimeMs: st.mtimeMs, size: st.size } : null;
+    return r.state;
+  }
+  if (r.kind === "missing") {
+    stateFrom = { origin: "new" };
+    workerFile = null;
+    return {};
+  }
+  throw new Unavailable("state", `the worker could not read the state file (${r.why}); it waits for the web process`);
+}
+/** Whether the worker's copy is older than the file (looked at most every WORKER_RELOAD_MS). */
+function workerStale(): boolean {
+  if (Date.now() - workerLookedAt < WORKER_RELOAD_MS()) return false;
+  workerLookedAt = Date.now();
+  try {
+    const st = statSync(STATE_PATH);
+    return !workerFile || st.mtimeMs !== workerFile.mtimeMs || st.size !== workerFile.size;
+  } catch {
+    return false;
+  }
+}
+
 /** A failed load stands for a short while, then the files are read again: someone may have put a good one back. */
 function stateFailed(e: unknown): never {
   stateLoading = null;
@@ -1504,7 +1554,12 @@ function stateFailed(e: unknown): never {
 }
 
 export async function loadState(): Promise<State> {
-  if (stateCache) return stateCache;
+  if (stateCache) {
+    if (!inWorker() || !workerStale()) return stateCache;
+    // The worker's copy is older than the file: read it again (the web process wrote since).
+    stateCache = null;
+    stateLoading = null;
+  }
   if (stateDown && Date.now() < stateDown.until) throw stateDown.error;
   stateLoading ??= (async () => {
     const s: State = { ...EMPTY_STATE(), ...(await readStateOrRecover()) };
@@ -1621,7 +1676,7 @@ export async function loadState(): Promise<State> {
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
     // Something to remove: it goes through a save of its own right after this load, a backup first.
     let cleanupDue = false;
-    if (seedNow && !s.flags.testCleanup && !cleanupOff() && process.env.NEXT_PHASE !== "phase-production-build") {
+    if (seedNow && !inWorker() && !s.flags.testCleanup && !cleanupOff() && process.env.NEXT_PHASE !== "phase-production-build") {
       const plan = planCleanup(seedNow, s, cleanupTargets(), { pubId, isAdmin });
       if (planEmpty(plan) && !s.flags.testCleanupPart) {
         s.flags.testCleanup = { at: new Date().toISOString(), counts: { ...noCounts(), skipped: plan.skipped } };
@@ -1637,6 +1692,16 @@ export async function loadState(): Promise<State> {
     return s;
   })().catch(stateFailed);
   return stateLoading;
+}
+
+/**
+ * The state as it is on the disk now, for work that must not start from an old copy (a funding run writes its raises
+ * whole). In the web process the state in memory is the newest there is; the worker reads the file again when it
+ * changed (workerStale without its wait).
+ */
+export async function loadStateFresh(): Promise<State> {
+  if (inWorker()) workerLookedAt = 0;
+  return loadState();
 }
 
 let diskProbe: { ok: boolean; at: number } | null = null;
@@ -1742,6 +1807,8 @@ function refundOngoingEnds(s: State, seed: Seed, now = new Date().toISOString())
 }
 
 function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean } = {}): Promise<T> {
+  // The worker never writes the state: its changes go to the web process, the one writer (lib/worker/remote.ts viaWeb).
+  if (inWorker()) return Promise.reject(new Error("The worker never writes the state. Send the change to the web process (lib/worker/remote.ts viaWeb)."));
   const p = new Promise<T>((resolve, reject) => {
     queue.push({ fn, resolve: resolve as (v: unknown) => void, reject });
     if (!flushing) void flush();
@@ -1983,7 +2050,7 @@ let jsonKept = new WeakMap<object, string>();
 
 /** Write the state served now, after whatever write is under way (the latest state wins: no state is written twice). */
 function persist(): void {
-  if (persisting) return;
+  if (persisting || inWorker()) return;
   persisting = (async () => {
     let wait = PERSIST_RETRY_MS;
     while (stateCache && stateCache !== persisted) {
@@ -2174,6 +2241,7 @@ export function* chunksOf(pieces: string[], size: number): Generator<string> {
  * usual one). A change that throws is left out, as in any save. With nothing waiting, nothing is written.
  */
 function flushAtExit(): void {
+  if (inWorker()) return;
   let jobs = [...(taken ?? []), ...queue];
   taken = null;
   queue.length = 0;
@@ -9012,7 +9080,9 @@ export async function perform(
     if (!aboutEnabled()) throw new ActionError("Filling About texts is off. Set RN_ABOUT=1 on the server to turn it on.");
     const run = aboutProgress.run;
     if (aboutProgress.running && run) return { message: `Already running: ${run.done} of ${run.total} companies done.` };
-    void import("./about/run").then((m) => m.runAbout()).catch((e) => console.error("about run failed", e));
+    // Where the job runs (lib/worker/dispatch.ts): here, or the worker with RN_WORKER on.
+    const started = await import("./worker/dispatch").then((m) => m.startJob("about"));
+    if (!started.ok) throw new ActionError(started.error);
     return { message: "Started. It reads each company's website, four at a time, so it takes a while." };
   }
   if (a?.type === "leadersNow") {
@@ -9022,7 +9092,8 @@ export async function perform(
     const run = leadersProgress.run;
     if (leadersProgress.running && run) return { message: `Already running: ${run.done} of ${run.total} companies done.` };
     const scope = a.scope === "all" ? "all" : "next";
-    void import("./leaders/run").then((m) => m.runLeaders({ scope })).catch((e) => console.error("leaders run failed", e));
+    const started = await import("./worker/dispatch").then((m) => m.startJob("leaders", { scope }));
+    if (!started.ok) throw new ActionError(started.error);
     return { message: `Started on ${scope === "all" ? "every company due" : "the next 200 companies"}. It reads each company's site, four at a time, so it takes a while.` };
   }
   if (a?.type === "companyOpened") {
@@ -15086,7 +15157,8 @@ export function runScan(
       if (posting?.refunded) result.refunded = (result.refunded ?? 0) + posting.refunded;
       const digests = await sendDigests(result.at, origin).catch((e) => (console.error("digest failed", e), 0));
       // About texts for the companies without one, from their own websites (RN_ABOUT=1), in the background.
-      if (aboutEnabled() && settingOf((await loadState().catch(() => null))?.schedule, "about").every !== "off") void import("./about/run").then((m) => m.runAbout({ limit: m.DAILY_LIMIT })).catch((e) => console.error("about run failed", e));
+      if (aboutEnabled() && settingOf((await loadState().catch(() => null))?.schedule, "about").every !== "off")
+        void import("./worker/dispatch").then((m) => m.startJob("about", { limit: ABOUT_DAILY_LIMIT })).catch((e) => console.error("about run failed", e));
       const failed = found.sources.filter((x) => x.error).length;
       console.log(
         `scan: ${found.all.length} roles from ${found.sources.length} sources (${failed} failed), opened ${result.opened}, still open ${result.stillOpen}, ` +
@@ -15433,7 +15505,10 @@ function siteMayWrite(s: State, node: CompanyNode, field: string): boolean {
  * Whether a company is due a read of its website: for an About text (`about`), for how it sells
  * (`sells`, only with sellsEnabled), or both. Null when neither.
  */
-function aboutDue(s: State, node: CompanyNode, nowMs: number): { domain: string; prev: AboutStatus | null; about: boolean; sells: boolean } | null {
+function aboutDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { domain: string; prev: AboutStatus | null; about: boolean; sells: boolean } | null {
+  // With RN_TIERS on, the company's tier sets the clock (lib/worker/tiers.ts FIELD_DAYS.about); off, the fixed 90 and 30 days.
+  const REFRESH_DAYS = tier ? refreshDays("about", tier, true) : ABOUT_REFRESH_DAYS;
+  const RETRY_DAYS = tier ? refreshDays("about", tier, false) : ABOUT_RETRY_DAYS;
   const domain = siteKey(live(node, s, "website"));
   // No website, or one on a shared host (a LinkedIn or job board page): nothing of the company's own to read.
   if (!domain || domain.includes("/")) return null;
@@ -15470,8 +15545,11 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
   const out: AboutTarget[] = [];
-  for (const node of graph(seed, s).companies.values()) {
-    const due = aboutDue(s, node, nowMs);
+  const g = graph(seed, s);
+  const tiers = tiersOn() ? companyTiers(seed, s, g, nowMs) : null;
+  for (const node of g.companies.values()) {
+    const tier = tiers?.get(node.id) ?? (tiers ? 5 : undefined);
+    const due = aboutDue(s, node, nowMs, tier);
     if (!due) continue;
     // The website the company's LinkedIn page lists, when our records hold one on another domain; and a marketing site found before.
     const li = siteKey(node.seedFields.linkedinWebsite ?? "");
@@ -15484,9 +15562,12 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
       ...(due.sells ? { sells: true } : {}),
       ...(li && !li.includes("/") && li !== due.domain ? { linkedinSite: li } : {}),
       ...(found ? { site: found } : {}),
+      ...(tier ? { tier } : {}),
     });
   }
-  return out.sort((a, b) => Number(!!a.prev) - Number(!!b.prev) || (a.prev?.at ?? "").localeCompare(b.prev?.at ?? ""));
+  out.sort((a, b) => Number(!!a.prev) - Number(!!b.prev) || (a.prev?.at ?? "").localeCompare(b.prev?.at ?? ""));
+  // With tiers, tier 1 first, then each tier never read first and longest ago next.
+  return tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
 }
 
 /**
@@ -15522,7 +15603,8 @@ export type AboutSaved = "filled" | "unchanged" | "kept" | "skipped" | "failed";
  * when the site's text changed. Every company gets its status (filled, skipped or failed, with the
  * reason and time) so a restart carries on where this stopped. `run` is the run so far.
  */
-export function saveAbout(outcomes: AboutOutcome[], run: AboutRunSummary | null, nowIso?: string): Promise<AboutSaved[]> {
+export const saveAbout = viaWeb("saveAbout", saveAboutHere);
+function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | null, nowIso?: string): Promise<AboutSaved[]> {
   return mutate((s, seed) => {
     const now = nowIso ?? new Date().toISOString();
     const about = (s.about ??= { companies: {}, lastRun: null });
@@ -16157,8 +16239,63 @@ function leaderPeople(seed: Seed, s: State, g: Graph) {
   }
 }
 
+/**
+ * Each company's tier (lib/worker/tiers.ts): the best any member gives it, worked out once for everybody, so one read
+ * of a company serves every member. Kept per served state (a draft's is its own).
+ */
+const tiersKept = new WeakMap<State, { at: number; tiers: Map<string, Tier> }>();
+export function companyTiers(seed: Seed, s: State, g: Graph, nowMs = Date.now()): Map<string, Tier> {
+  const hit = tiersKept.get(s);
+  // The same state within the hour reads the same (who is active moves by days).
+  if (hit && Math.abs(nowMs - hit.at) < 60 * 60_000) return hit.tiers;
+  const out = new Map<string, Tier>();
+  const give = (id: string | undefined, t: Tier) => {
+    if (!id || !g.companies.has(id)) return;
+    const was = out.get(id);
+    if (!was || t < was) out.set(id, t);
+  };
+  // Tier 1: followed, in a member's pipeline (an open deal), on a pod's board.
+  for (const list of Object.values(s.follows ?? {})) for (const id of list) give(id, 1);
+  for (const log of Object.values(s.pipeline ?? {})) for (const e of log?.entries ?? []) if (OPEN_STAGES.includes(e.stage)) give(e.companyId, 1);
+  for (const pod of s.pods?.list ?? []) for (const c of pod.board?.cards ?? []) if (!c.archived) give(c.companyId, 1);
+  // Tier 2: strong ideal-client matches for members active in ACTIVE_DAYS: their Crystal Ball in the last CRYSTAL_DAYS,
+  // and companies their ideal client fits as Crystal Ball reads it (lib/idealClient.ts crystalFits).
+  const active = new Set(Object.entries(s.seen ?? {}).filter(([, at]) => nowMs - Date.parse(at) <= ACTIVE_DAYS * DAY).map(([id]) => id));
+  const sinceDay = new Date(nowMs - CRYSTAL_DAYS * DAY).toISOString().slice(0, 10);
+  for (const [id, m] of Object.entries(s.radar?.members ?? {})) {
+    if (!active.has(id)) continue;
+    for (const [day, rows] of Object.entries(m.days ?? {})) if (day >= sinceDay) for (const x of rows) give(x.c, 2);
+  }
+  const icps = [...active].map((id) => s.profiles[id]?.icp).filter((x): x is Icp => !!x && !icpIsBlank(x));
+  // Tier 3: known fractional buyers (a fractional seat on file). Tier 4: an open role, or something a member did there.
+  const tracks = tracksOf(seed, s);
+  const seats = new Set<string>();
+  const open = new Set<string>();
+  for (const e of g.engagements.values()) {
+    if (isOpenRole(e, s, tracks)) open.add(e.companyId);
+    else seats.add(e.companyId);
+  }
+  const companyOf = (id: string) => (g.companies.has(id) ? id : g.engagements.get(id)?.companyId ?? g.contacts.get(id)?.companyId);
+  const touched = new Set<string>();
+  for (const e of s.engagements) if (!isSystem(e.by)) touched.add(e.companyId);
+  for (const [k, who] of Object.entries(s.unlocks)) if (who.length) touched.add(companyOf(k.slice(0, k.lastIndexOf("."))) ?? "");
+  for (const [k, v] of Object.entries(s.values)) if (!isSystem(v.by)) touched.add(companyOf(k.slice(0, k.lastIndexOf("."))) ?? "");
+  for (const node of g.companies.values()) {
+    if (out.get(node.id) === 1) continue;
+    if (icps.length) {
+      const facts = fitFactsOf(node, s);
+      if (icps.some((icp) => crystalFits(icp, facts))) give(node.id, 2);
+    }
+    if (seats.has(node.id)) give(node.id, 3);
+    if (open.has(node.id) || touched.has(node.id)) give(node.id, 4);
+    give(node.id, 5);
+  }
+  tiersKept.set(s, { at: nowMs, tiers: out });
+  return out;
+}
+
 /** Whether a company is due a read of its leadership pages, and its record if any. */
-function leadersDue(s: State, node: CompanyNode, nowMs: number): { domain: string; prev: LeadersRecord | null } | null {
+function leadersDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { domain: string; prev: LeadersRecord | null } | null {
   const domain = siteKey(live(node, s, "website"));
   // No website, or one on a shared host (a profile or job board page): no site of the company's own to read.
   if (!domain || domain.includes("/")) return null;
@@ -16168,7 +16305,9 @@ function leadersDue(s: State, node: CompanyNode, nowMs: number): { domain: strin
   if ((prev.v ?? 1) < LEADERS_READER_VERSION) return { domain, prev };
   const age = nowMs - Date.parse(prev.checkedAt);
   if (!Number.isFinite(age)) return { domain, prev };
-  return age >= (prev.status === "found" ? LEADERS_REFRESH_DAYS : LEADERS_RETRY_DAYS) * DAY ? { domain, prev } : null;
+  // With RN_TIERS on, the company's tier sets the clock (lib/worker/tiers.ts FIELD_DAYS.leaders); off, the fixed 75 and 30 days.
+  const days = tier ? refreshDays("leaders", tier, prev.status === "found") : prev.status === "found" ? LEADERS_REFRESH_DAYS : LEADERS_RETRY_DAYS;
+  return age >= days * DAY ? { domain, prev } : null;
 }
 
 /** Per company: an open role there now (2), and what members did there (1 each: a follow, an unlock, a fact a member added, a seat a member added). */
@@ -16222,10 +16361,12 @@ export async function leadersTargets(nowIso?: string): Promise<LeadersTarget[]> 
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
   const g = graph(seed, s);
   const w = leadersWeights(seed, s, g);
+  const tiers = tiersOn() ? companyTiers(seed, s, g, nowMs) : null;
   const out: (LeadersTarget & { w: number })[] = [];
   for (const node of g.companies.values()) {
-    const due = leadersDue(s, node, nowMs);
-    if (due && !isFirmNode(node, s)) out.push({ companyId: node.id, name: node.name, domain: due.domain, prev: due.prev, w: w.get(node.id) ?? 0 });
+    const tier = tiers?.get(node.id) ?? (tiers ? 5 : undefined);
+    const due = leadersDue(s, node, nowMs, tier);
+    if (due && !isFirmNode(node, s)) out.push({ companyId: node.id, name: node.name, domain: due.domain, prev: due.prev, w: w.get(node.id) ?? 0, ...(tier ? { tier } : {}) });
   }
   const oldRead = (t: LeadersTarget) => !!t.prev && (t.prev.v ?? 1) < LEADERS_READER_VERSION;
   out.sort(
@@ -16238,11 +16379,14 @@ export async function leadersTargets(nowIso?: string): Promise<LeadersTarget[]> 
       (a.prev?.checkedAt ?? "").localeCompare(b.prev?.checkedAt ?? "") ||
       a.companyId.localeCompare(b.companyId),
   );
-  return out.map(({ w: _w, ...t }) => t);
+  // With tiers, tier 1 first, then each tier in the order above.
+  const ordered = tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
+  return ordered.map(({ w: _w, ...t }) => t);
 }
 
 /** The daily leadership read claims its UTC day (State.leadersDaily): true once a day, false when today's has started. */
-export function claimLeadersDay(nowIso: string): Promise<boolean> {
+export const claimLeadersDay = viaWeb("claimLeadersDay", claimLeadersDayHere);
+function claimLeadersDayHere(nowIso: string): Promise<boolean> {
   return mutate((s) => {
     const day = nowIso.slice(0, 10);
     if (s.leadersDaily?.day === day) return false;
@@ -16277,7 +16421,8 @@ const leadersHash = (fns: LeadersRecord["functions"]) =>
  * United States company, nobody who asked to be removed, a member's own choice), and each outcome
  * says how many people stayed named (LeadersOutcome.named). `run` is the run so far. Returns how many were stored.
  */
-export function saveLeaders(outcomes: LeadersOutcome[], run: LeadersRunSummary | null, nowIso?: string): Promise<number> {
+export const saveLeaders = viaWeb("saveLeaders", saveLeadersHere);
+function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | null, nowIso?: string): Promise<number> {
   return mutate((s, seed) => {
     const now = nowIso ?? new Date().toISOString();
     const all = (s.leaders ??= {});

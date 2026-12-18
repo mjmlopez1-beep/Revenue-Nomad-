@@ -13,6 +13,7 @@
  * directors, promoters) and a signature: those parts are never read.
  */
 import { fetchWithTimeout } from "../crawler/fetch";
+import { notePage } from "../worker/meter";
 
 /** SEC asks automated clients to say who they are. A generic company contact, never a person's. */
 export const SEC_UA = "Merlin data bot admin@revenuenomad.com";
@@ -93,6 +94,7 @@ export function secBytesFetcher(opts: { raw?: (url: string) => Promise<{ status:
 }
 
 async function rawBytes(url: string): Promise<{ status: number; body: Buffer; retryAfter?: string | null }> {
+  notePage();
   try {
     const res = await fetchWithTimeout(url, { headers: { "User-Agent": SEC_UA, Accept: "application/zip, */*", "Accept-Encoding": "gzip, deflate" } }, 120_000);
     const len = Number(res.headers.get("content-length") ?? 0);
@@ -105,6 +107,7 @@ async function rawBytes(url: string): Promise<{ status: number; body: Buffer; re
 }
 
 async function rawGet(url: string): Promise<{ status: number; text: string; retryAfter?: string | null }> {
+  notePage();
   try {
     const res = await fetchWithTimeout(url, { headers: { "User-Agent": SEC_UA, Accept: "application/json, text/xml, text/plain, */*", "Accept-Encoding": "gzip, deflate" } }, TIMEOUT_MS);
     const text = (await res.text()).slice(0, MAX_BYTES);

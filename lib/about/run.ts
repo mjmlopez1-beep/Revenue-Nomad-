@@ -29,6 +29,9 @@ import type { AboutSiteFrom, SellFacts } from "./types";
 import { ABOUT_DAILY_LIMIT, aboutEnabled, aboutProgress, type AboutOutcome, type AboutRunSummary, type AboutTarget } from "./types";
 import { isDue, settingOf } from "../schedule";
 import { withCommas } from "../withCommas";
+import { doneToday, recordedRun } from "../worker/runs";
+import { noteTiers } from "../worker/meter";
+import { tierCounts, tiersOn, type Tier } from "../worker/tiers";
 
 export const CONCURRENCY = 4;
 /** Pause between one worker's companies. */
@@ -288,7 +291,8 @@ const flight = globalThis as { __merlinAboutFlight?: Promise<AboutRunSummary> | 
 
 /** Run once over every company that is due. A second call while one runs gets the same run. */
 export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
-  flight.__merlinAboutFlight ??= (async () => {
+  // Recorded for Data operations (lib/worker/runs.ts): start, end, items, failures, pages fetched.
+  flight.__merlinAboutFlight ??= recordedRun("about", async () => {
     const now = o.now ?? (() => new Date().toISOString());
     const t0 = Date.now();
     const run: AboutRunSummary = { startedAt: now(), endedAt: null, total: 0, done: 0, filled: 0, unchanged: 0, skipped: 0, failed: 0 };
@@ -302,6 +306,7 @@ export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
       }
       if (o.limit !== undefined) targets = targets.slice(0, Math.max(0, o.limit));
       run.total = targets.length;
+      if (tiersOn()) noteTiers(tierCounts(targets, (t) => (t.tier ?? 5) as Tier));
       const gate = hostGates();
       const fetchOpts: FetchOpts = { ...o.fetch, hostGate: o.fetch?.hostGate ?? gate };
       const delay = o.delayMs ?? DELAY_MS;
@@ -353,7 +358,7 @@ export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
       aboutProgress.running = false;
       flight.__merlinAboutFlight = null;
     }
-  })();
+  }, (r) => ({ done: r.done, failed: r.failed }), () => ({ done: aboutProgress.run?.done ?? 0, failed: aboutProgress.run?.failed ?? 0 }));
   return flight.__merlinAboutFlight;
 }
 
@@ -381,7 +386,10 @@ export async function maybeAbout(o: { nowMs?: number; run?: RunOpts } = {}): Pro
   const s = await loadState();
   if (!isDue(settingOf(s.schedule, "about"), Date.parse(s.about?.lastRun?.startedAt ?? ""), nowMs)) return false;
   dailyTriedAt = nowMs;
-  void runAbout({ limit: DAILY_LIMIT, ...o.run }).catch((e) => console.error("about scheduled run failed", e));
+  // With tiers on, DAILY_LIMIT is the day's cap across every run that day (Run now included).
+  const limit = tiersOn() ? Math.max(0, DAILY_LIMIT - doneToday(s, "about", nowMs)) : DAILY_LIMIT;
+  if (!limit) return false;
+  void runAbout({ limit, ...o.run }).catch((e) => console.error("about scheduled run failed", e));
   return true;
 }
 

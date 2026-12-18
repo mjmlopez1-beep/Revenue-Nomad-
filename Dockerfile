@@ -21,6 +21,9 @@ RUN addgroup -S nomad && adduser -S nomad -G nomad
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
+# The start command with the background worker (RN_WORKER=1): the web process and the worker, two processes in this one
+# container (scripts/start.mjs, docs/WORKER.md). Without RN_WORKER it is not used.
+COPY --from=builder /app/scripts/start.mjs ./start.mjs
 # Encrypted member seed (opened at runtime with RN_INTEL_SEED_KEY)
 COPY --from=builder /app/data/intel-seed.enc ./data/intel-seed.enc
 COPY --from=builder /app/data/fit-tags.enc ./data/fit-tags.enc
@@ -49,4 +52,5 @@ ENV PORT=3000 HOSTNAME=0.0.0.0
 # Health check: GET /api/health answers 200 only when the seed opened, the state loaded and
 # /data takes writes (railway.json sets it with 15 s to drain; set it in the service settings too).
 # The volume at /data must be writable by the nomad user.
-CMD ["node", "server.js"]
+# RN_WORKER=1 runs the web process and the background worker (scripts/start.mjs); unset, exactly `node server.js` as before.
+CMD ["sh", "-c", "case \"$RN_WORKER\" in 1|on|true|yes) exec node start.mjs ;; *) exec node server.js ;; esac"]

@@ -25,6 +25,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import zlib from "node:zlib";
 import type { LookupFunction } from "node:net";
 import { pageJunk } from "./extract";
+import { notePage } from "../worker/meter";
 
 export const ABOUT_UA = "Merlin-About/1.0 (+https://revenuenomad.com)";
 /** The agent name robots.txt groups are matched against. */
@@ -220,6 +221,8 @@ function getOnce(url: URL, o: Required<Pick<FetchOpts, "timeoutMs">> & FetchOpts
       if (err) fail(err);
       else done(raw!);
     };
+    // Counted for the run this read belongs to (lib/worker/meter.ts): Data operations' pages fetched.
+    notePage();
     const req = lib.request(
       url,
       {

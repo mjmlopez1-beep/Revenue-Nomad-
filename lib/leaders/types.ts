@@ -164,6 +164,8 @@ export interface LeadersTarget {
   name: string;
   domain: string;
   prev: LeadersRecord | null;
+  /** The company's tier (lib/worker/tiers.ts), with RN_TIERS on. */
+  tier?: number;
 }
 
 /** What one company's read came to. */

@@ -446,8 +446,9 @@ eq("first run counts: total, found, none, skipped", [run1.total, run1.found, run
 eq("  robots, pages, team pages, press", [run1.robots, run1.read, run1.team > 0, run1.press > 0], [1, 10, true, true]);
 eq("  functions found, fractional or interim, full-time", [run1.functions, run1.fractional, run1.fullTime], [13, 2, 9]);
 const st = stateOnDisk();
-const strip = (x: Record<string, unknown>) => JSON.stringify({ ...x, leaders: undefined, leadersRun: undefined });
-check("the run changed the state's leaders and nothing else", strip(st) === strip(before));
+// The run's own record (lib/worker/runs.ts) is written too.
+const strip = (x: Record<string, unknown>) => JSON.stringify({ ...x, leaders: undefined, leadersRun: undefined, jobRuns: undefined });
+check("the run changed the state's leaders (and its run record) and nothing else", strip(st) === strip(before));
 eq("TrueDialog on file", { status: st.leaders.c_true.status, fns: summary(st.leaders.c_true.functions) }, { status: "found", fns: sorted({ Marketing: "C-level/full-time/2024-03/press release", Sales: "C-level/full-time/2024-03/press release", "Customer Success": "VP/full-time/-/team page" }) });
 check("  with when it was read, a hash, and the source page on its own site", st.leaders.c_true.checkedAt === at(0)() && !!st.leaders.c_true.hash && Object.values(st.leaders.c_true.functions as Record<string, { url: string }>).every((l) => l.url.startsWith(`http://truedialog.test:${P}/`)));
 // No company in this seed has an HQ on file, so its country is unknown: no name is kept (scripts/test-leaders-names.mts has the US companies).
