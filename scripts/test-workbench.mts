@@ -177,9 +177,23 @@ async function main() {
   const ctxTrial = { me: { proOpens: { left: 15, of: 15 }, plan: { name: "trial", tier: "close" } as never, credits: 25 }, network: false, close: true };
   const ctxFree = { me: { plan: { name: "free", tier: "free" } as never, credits: 25 }, network: false, close: false };
   const it = (ctx: typeof ctxTrial | typeof ctxFree, id: string) => TL.toolItems("companies", ctx as never).find((x) => x.id === id);
-  check("Company name and website: free in the trial, with the day's opens left", it(ctxTrial, "en-company")?.cost === "Free in your trial · 15 left today" && it(ctxTrial, "en-company")?.tone === "free");
-  check("…3 credits a row on Free, with the balance", it(ctxFree, "en-company")?.cost === "3 credits a row · 25 left");
-  check("Who held the seat is free, Decision maker, Work email and Rate paid 1 credit a row with the balance", it(ctxFree, "en-held")?.cost === "Free" && ["en-dm", "en-email", "en-rate"].every((id) => it(ctxFree, id)?.cost === "1 credit a row · 25 left"));
+  check("Company name and website: Free in the trial", it(ctxTrial, "en-company")?.cost === "Free" && it(ctxTrial, "en-company")?.tone === "free");
+  check("…3 credits a row on Free", it(ctxFree, "en-company")?.cost === "3 credits a row");
+  check("Who held the seat is free, Decision maker, Work email and Rate paid 1 credit a row", it(ctxFree, "en-held")?.cost === "Free" && ["en-dm", "en-email", "en-rate"].every((id) => it(ctxFree, id)?.cost === "1 credit a row"));
+  {
+    const D = await import("../app/post/display.ts");
+    check("the balance is said once above the list: the trial's free companies, then the credits", JSON.stringify(D.toolsBalanceWords(ctxTrial.me)) === JSON.stringify(["15 free companies left today", "25 credits left"]) && JSON.stringify(D.toolsBalanceWords(ctxFree.me)) === JSON.stringify(["25 credits left"]));
+    // Short cards (owner, Dec 18, 2026): one pill on one line with no balance in it, one line of 12 words or fewer.
+    const ctxPeople = { ...ctxFree, sources: { google: false, googleOn: true, linkedin: null, csv: null }, icp: true };
+    const every = [
+      ...TL.toolItems("companies", ctxTrial as never),
+      ...TL.toolItems("companies", { ...ctxFree, network: true } as never),
+      ...TL.toolItems("engagements", ctxFree as never),
+      ...TL.toolItems("people", ctxPeople as never),
+    ];
+    const long = every.filter((x) => x.sub.split(/\s+/).filter(Boolean).length > 12 || / · |left/.test(x.cost) || x.cost.length > 20).map((x) => `${x.id}: ${x.cost} | ${x.sub}`);
+    check("every Tools card: a pill of a few words with no balance, and one line of 12 words or fewer", long.length === 0, long);
+  }
   check("New executive and funding are Pro on Free and say where they come from", it(ctxFree, "sig-leader")?.cost === "Pro" && /company websites Merlin reads/.test(it(ctxFree, "sig-leader")!.sub) && /SEC/.test(it(ctxFree, "sig-funding")!.label));
   const words = JSON.stringify(TL.toolItems("companies", ctxTrial as never));
   check("left out: the research column, Import a CSV, Export, Send to Slack, any AI allowance", !/researches|Import a CSV|Export|Slack|AI allowance|download/i.test(words));

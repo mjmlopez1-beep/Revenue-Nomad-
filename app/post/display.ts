@@ -154,6 +154,22 @@ export function companyPriceWords(me: Pick<Me, "credits"> & Partial<Pick<Me, "pr
   if (me.proOpens) return { cost: CAPPED_SHORT, free: false };
   return { cost: rowPriceWords(me, COMPANY_PRICE), free: false };
 }
+/**
+ * The Tools panel's pill (owner, Dec 18, 2026: short cards): the price alone, one line, "1 credit a row", "3 credits a row",
+ * "Free". The balance is said once above the list (toolsBalanceWords), never repeated in every pill.
+ */
+export const rowPriceShort = (n = 1) => `${creditN(n)} a row`;
+export function companyPriceShort(me: Pick<Me, "credits"> & Partial<Pick<Me, "proOpens">>): { cost: string; free: boolean } {
+  if (me.proOpens && me.proOpens.left > 0) return { cost: "Free", free: true };
+  if (me.proOpens) return { cost: CAPPED_SHORT, free: false };
+  return { cost: rowPriceShort(COMPANY_PRICE), free: false };
+}
+/** Above the Tools list, once: "113 credits left", and in the trial "39 free companies left today" with it. */
+export function toolsBalanceWords(me: Pick<Me, "credits"> & Partial<Pick<Me, "proOpens">>): string[] {
+  const bal = `${creditN(Math.max(0, me.credits))} left`;
+  if (!me.proOpens) return [bal];
+  return [me.proOpens.left > 0 ? `${me.proOpens.left} free ${me.proOpens.left === 1 ? "company" : "companies"} left today` : CAPPED_SHORT, bal];
+}
 /** Near the balance and on Get started: the trial's "39 of 40 companies left today", else the free company of the day. */
 export const freeTodayWords = (me: Partial<Pick<Me, "proOpens">>) =>
   me.proOpens ? `${me.proOpens.left} of ${withCommas(me.proOpens.of)} companies left today` : FREE_COMPANY_TODAY;
