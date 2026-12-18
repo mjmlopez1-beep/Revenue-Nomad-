@@ -4,12 +4,12 @@
  * Data accuracy, in Pilot metrics (owner, Dec 16, 2026: "How confident do we feel in our broader data?"). The owner's
  * accuracy report (GET /api/admin/accuracy, lib/table.ts accuracyReport) as plain counts: how many companies, which
  * still read as a generic tech industry before and after their own words are read again, websites that disagree with
- * the company's LinkedIn page, logos, and each key fact on file. Counts only: never a name, a website or an About.
+ * the company's LinkedIn page, and logos. Each key fact's coverage is the portal's "How complete is each fact". Counts
+ * only: never a name, a website or an About.
  */
 import { useEffect, useState } from "react";
 import type { AccuracyReport } from "@/lib/tableTypes";
 import { Num } from "../ui/shared";
-import { HCard } from "./AdminHealth";
 
 const n0 = (n: number) => n.toLocaleString("en-US");
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "0%");
@@ -33,10 +33,9 @@ export function DataAccuracy() {
   }, []);
   if (err)
     return (
-      <div className="tp-pm-grid" data-accuracy>
-        <HCard title="Data accuracy" span={6}>
-          <p className="tp-small muted">{err}</p>
-        </HCard>
+      <div className="tp-card tp-pm-card tp-pm-span3" data-accuracy>
+        <h2 className="tp-card-h">Data accuracy</h2>
+        <p className="tp-small muted">{err}</p>
       </div>
     );
   if (!r) return null;
@@ -52,44 +51,22 @@ export function DataAccuracy() {
     ["No logo on their site", r.logo.none, pct(r.logo.none, all)],
     ["Logo not looked up yet", r.logo.notYet, pct(r.logo.notYet, all)],
   ];
-  const facts: [string, number][] = [
-    ["Industry", r.onFile.industry],
-    ["Revenue", r.onFile.revenue],
-    ["Employees", r.onFile.employees],
-    ["HQ", r.onFile.hq],
-    ["Website", r.onFile.website],
-    ["LinkedIn", r.onFile.linkedin],
-    ["About", r.onFile.about],
-    ["Sells to", r.onFile.sellsTo],
-  ];
   return (
-    <div className="tp-pm-grid" data-accuracy>
-      <HCard title="Data accuracy" span={3}>
-        <dl className="tp-pm-rows">
-          {rows.map(([l, v, p]) => (
-            <div key={l}>
-              <dt>{l}</dt>
-              <dd>
-                <Num>{n0(v)}</Num>
-                {p && <span className="muted"> · {p}</span>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </HCard>
-      <HCard title="Key facts on file" span={3}>
-        <dl className="tp-pm-rows">
-          {facts.map(([l, v]) => (
-            <div key={l}>
-              <dt>{l}</dt>
-              <dd>
-                <Num>{n0(v)}</Num>
-                <span className="muted"> · {pct(v, all)}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </HCard>
-    </div>
+    <section className="tp-card tp-pm-card tp-pm-span3" data-accuracy>
+      <div className="tp-pm-card-top">
+        <h2 className="tp-card-h">Data accuracy</h2>
+      </div>
+      <dl className="tp-pm-rows">
+        {rows.map(([l, v, p]) => (
+          <div key={l}>
+            <dt>{l}</dt>
+            <dd>
+              <Num>{n0(v)}</Num>
+              {p && <span className="muted"> · {p}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

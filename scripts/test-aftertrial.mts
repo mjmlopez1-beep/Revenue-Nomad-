@@ -179,7 +179,7 @@ async function main() {
   const hs = H.healthStats({ s: live!, nowMs, starter: 25, entityOf: () => "company", isMember: () => true, billing: true });
   check("members by lane, counts only", JSON.stringify(hs.plans.lanes) === JSON.stringify({ aha: 0, halfway: 1, gave: 0, quiet: 0 }), hs.plans.lanes);
   check("the lanes carry no name or id", !/mem_|Dana/.test(JSON.stringify(hs.plans.lanes)));
-  check("Admin Health shows the four counts in Plans", /After the trial: found warm paths and drafted/.test(src("app/post/AdminHealth.tsx")) && /h\.plans\.lanes\?\.quiet/.test(src("app/post/AdminHealth.tsx")));
+  check("Admin Health shows the four counts in Plans", /title="After the trial"/.test(src("app/post/admin2/Portal.tsx")) && /"Found warm paths and drafted"/.test(src("app/post/admin2/Portal.tsx")) && /h\.plans\.lanes\?\.quiet/.test(src("app/post/admin2/Portal.tsx")));
 
   /* ---------- the confirm queue ---------- */
   console.log("\nThe confirm queue");

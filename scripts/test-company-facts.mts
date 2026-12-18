@@ -244,7 +244,7 @@ const text = JSON.stringify(ok.j);
 const leaks = companies.flatMap((c) => [c.fields.name, (c.fields as Record<string, string>).website, (c.fields as Record<string, string>).about].filter(Boolean) as string[]).filter((w) => text.includes(w));
 check("counts only: no company name, website or About in the answer", leaks.length === 0, leaks);
 const panel = src("app/post/AdminAccuracy.tsx");
-check("Pilot metrics has a Data accuracy panel with plain labels", /title="Data accuracy"/.test(panel) && /Website disagrees with LinkedIn/.test(panel) && /<DataAccuracy \/>/.test(src("app/post/Admin.tsx")));
+check("Pilot metrics has a Data accuracy panel with plain labels", />Data accuracy<\/h2>/.test(panel) && /Website disagrees with LinkedIn/.test(panel) && /"data\.accuracy": <DataAccuracy \/>/.test(src("app/post/Admin.tsx")));
 
 console.log("\nThe words");
 const words = [panel, src("lib/siteCheck.ts"), keyFacts, factTap, company.slice(company.indexOf("data-head-site") - 400, company.indexOf("data-head-linkedin") + 300)].join("\n");

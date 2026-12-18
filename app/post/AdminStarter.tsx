@@ -44,13 +44,16 @@ async function call<T>(body?: Record<string, unknown>): Promise<{ ok: true; data
 
 export function StarterEmails() {
   const [st, setSt] = useState<CardStatus | null>(null);
-  const [cap, setCap] = useState("10000");
+  // The credit caps start empty (owner, Dec 18, 2026): the admin types the most a run may spend, never a number left in.
+  const [cap, setCap] = useState("");
   const [companies, setCompanies] = useState("1000");
   const [fractionals, setFractionals] = useState("1000");
   const [profiles, setProfiles] = useState("1000");
   const [searches, setSearches] = useState("1000");
   const [target, setTarget] = useState(String(FRACTIONAL_TARGET));
-  const [frCap, setFrCap] = useState("5000");
+  const [frCap, setFrCap] = useState("");
+  /** The run waiting for the admin's Yes, with exactly what it will do. Nothing starts without it. */
+  const [ask, setAsk] = useState<{ body: Record<string, unknown>; words: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [imported, setImported] = useState<string | null>(null);
@@ -110,7 +113,19 @@ export function StarterEmails() {
         </p>
       )}
       <div className="tp-tm-form">
-        <button type="button" className="btn btn-sm btn-pine" disabled={busy || !!off || live} aria-busy={busy} onClick={() => void start({ mode: "pilot" })} data-starter-pilot>
+        <button
+          type="button"
+          className="btn btn-sm btn-pine"
+          disabled={busy || !!off || live}
+          aria-busy={busy}
+          onClick={() =>
+            setAsk({
+              body: { mode: "pilot" },
+              words: `Start the pilot? It looks up work emails for ${n0(PILOT.companies)} companies and ${n0(PILOT.fractionals + PILOT.profiles + PILOT.searches)} fractionals and spends up to ${n0(PILOT.maxCredits)} provider credits. Nobody is emailed.`,
+            })
+          }
+          data-starter-pilot
+        >
           Start pilot ({n0(PILOT.companies)} companies, {n0(PILOT.fractionals + PILOT.profiles + PILOT.searches)} fractionals, {n0(PILOT.maxCredits)} credits at most)
         </button>
       </div>
@@ -118,12 +133,15 @@ export function StarterEmails() {
         className="tp-tm-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void start({ mode: "full", maxCredits: Number(cap), companies: Number(companies), fractionals: Number(fractionals), profiles: Number(profiles), searches: Number(searches) });
+          setAsk({
+            body: { mode: "full", maxCredits: Number(cap), companies: Number(companies), fractionals: Number(fractionals), profiles: Number(profiles), searches: Number(searches) },
+            words: `Start a full run? It looks up work emails for up to ${n0(Number(companies))} companies and ${n0(Number(fractionals) + Number(profiles) + Number(searches))} fractionals and spends up to ${n0(Number(cap))} provider credits. Nobody is emailed.`,
+          });
         }}
       >
         <label className="tp-tm-field">
           <span className="tp-small">Credit cap</span>
-          <input className="input" inputMode="numeric" value={cap} onChange={(e) => setCap(e.target.value.replace(/\D/g, ""))} />
+          <input className="input" inputMode="numeric" value={cap} placeholder="For example, 10000" onChange={(e) => setCap(e.target.value.replace(/\D/g, ""))} data-starter-cap />
         </label>
         <label className="tp-tm-field">
           <span className="tp-small">Companies</span>
@@ -149,7 +167,10 @@ export function StarterEmails() {
         className="tp-tm-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void start({ mode: "fractionals", maxCredits: Number(frCap), target: Number(target) });
+          setAsk({
+            body: { mode: "fractionals", maxCredits: Number(frCap), target: Number(target) },
+            words: `Find fractional emails? It looks for up to ${n0(Number(target))} emails and spends up to ${n0(Number(frCap))} provider credits. Nobody is emailed.`,
+          });
         }}
         data-starter-fractionals
       >
@@ -159,12 +180,37 @@ export function StarterEmails() {
         </label>
         <label className="tp-tm-field">
           <span className="tp-small">Credit cap</span>
-          <input className="input" inputMode="numeric" value={frCap} onChange={(e) => setFrCap(e.target.value.replace(/\D/g, ""))} />
+          <input className="input" inputMode="numeric" value={frCap} placeholder="For example, 5000" onChange={(e) => setFrCap(e.target.value.replace(/\D/g, ""))} data-starter-frcap />
         </label>
         <button type="submit" className="btn btn-sm" disabled={busy || !!off || live || !Number(frCap) || !Number(target)}>
           Find fractionals only
         </button>
       </form>
+      {ask && (
+        <div className="tp-ca-confirm" role="group" aria-label="Start this run?" data-starter-confirm>
+          <p className="tp-small">
+            <strong>{ask.words}</strong>
+          </p>
+          <div className="tp-tm-form">
+            <button
+              type="button"
+              className="btn btn-sm btn-pine"
+              disabled={busy}
+              onClick={() => {
+                const body = ask.body;
+                setAsk(null);
+                void start(body);
+              }}
+              data-starter-yes
+            >
+              Yes, start it
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => setAsk(null)}>
+              Not now
+            </button>
+          </div>
+        </div>
+      )}
       <div className="tp-tm-form">
         <label className="tp-tm-field">
           <span className="tp-small">Import a results file (JSON, up to 5 MB)</span>
@@ -232,6 +278,8 @@ const skipWords = (o: Partial<Record<string, number>>) =>
 function ClaimPilot({ claim, onStatus }: { claim: ClaimPilotStatus | null; onStatus: (s: CardStatus) => void }) {
   const [n, setN] = useState(String(CLAIM_DEFAULT_N));
   const [preview, setPreview] = useState<ClaimPreview | null>(null);
+  /** Send asks first, in the page: how many emails go out, now, and that they can't be called back. */
+  const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const room = claim?.room ?? CLAIM_DAILY_MAX;
@@ -242,6 +290,7 @@ function ClaimPilot({ claim, onStatus }: { claim: ClaimPilotStatus | null; onSta
     setBusy(false);
     if (!r.ok) return setNote(r.error);
     setPreview(r.data.preview);
+    setSure(false);
     if (!r.data.preview.items.length) setNote(r.data.preview.room ? "Nobody to email right now." : `Today's ${CLAIM_DAILY_MAX} are sent. More tomorrow.`);
   };
   const send = async () => {
@@ -254,6 +303,7 @@ function ClaimPilot({ claim, onStatus }: { claim: ClaimPilotStatus | null; onSta
     const sk = skipWords(r.data.result.skipped);
     setNote(`Sent ${n0(r.data.result.sent)}.${r.data.result.failed ? ` ${n0(r.data.result.failed)} didn't go out.` : ""}${sk ? ` Skipped: ${sk}.` : ""}`);
     setPreview(null);
+    setSure(false);
     onStatus(r.data.status);
   };
   const count = preview?.items.length ?? 0;
@@ -290,9 +340,27 @@ function ClaimPilot({ claim, onStatus }: { claim: ClaimPilotStatus | null; onSta
               </li>
             ))}
           </ol>
-          <button type="button" className="btn btn-pine" disabled={busy} aria-busy={busy} onClick={() => void send()} data-claim-send>
-            Send to {n0(count)}
-          </button>
+          {sure ? (
+            <div className="tp-ca-confirm" role="group" aria-label="Send these emails?" data-claim-confirm>
+              <p className="tp-small">
+                <strong>
+                  Send {n0(count)} Claim your seat {count === 1 ? "email" : "emails"} now? Each goes to the person in its preview, exactly as shown, and can&apos;t be called back.
+                </strong>
+              </p>
+              <div className="tp-tm-form">
+                <button type="button" className="btn btn-pine" disabled={busy} aria-busy={busy} onClick={() => void send()} data-claim-yes>
+                  Yes, send {n0(count)}
+                </button>
+                <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setSure(false)}>
+                  Not now
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="btn btn-pine" disabled={busy} onClick={() => setSure(true)} data-claim-send>
+              Send to {n0(count)}
+            </button>
+          )}
         </>
       )}
       {note && (

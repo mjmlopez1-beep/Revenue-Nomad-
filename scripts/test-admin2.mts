@@ -338,21 +338,17 @@ async function main() {
   const S = UI.PORTAL_SECTIONS;
   const el = React.createElement;
   const html = [
-    el(S.Overview, { r: empty, a: a0, up: true, go: noop, win: "all", setWin: noop }),
-    el(S.Trends, { r: empty }),
-    el(S.Activation, { r: empty, go: noop }),
-    el(S.Retention, { r: empty, go: noop }),
-    el(S.Revenue, { r: empty, a: a0 }),
-    el(S.Network, { r: empty }),
-    el(S.Members, { r: empty, open: noop, focus: null, legacy: null, go: noop, view: "members", setView: noop }),
-    el(S.Members, { r: empty, open: noop, focus: null, legacy: null, go: noop, view: "test", setView: noop }),
-    el(S.DataQuality, { r: empty, a: a0 }),
+    el(S.Story, { r: empty, a: a0, up: true, go: noop, win: "all", setWin: noop }),
+    el(S.Growth, { r: empty, a: a0, slots: {} }),
+    el(S.Members, { r: empty, open: noop, focus: null, slots: {}, go: noop, view: "members", setView: noop }),
+    el(S.Members, { r: empty, open: noop, focus: null, slots: {}, go: noop, view: "test", setView: noop }),
+    el(S.DataQuality, { r: empty, a: a0, slots: {} }),
     el(S.SystemHealth, { a: a0, up: true }),
-    el(S.Tools, { go: noop }),
+    el(S.Tools, { slots: {} }),
   ].map((x) => renderToStaticMarkup(x as never));
   const text = html.join("\n").replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
   // Fixed words that hold a digit (a window, a goal, a step, the habit bands); every other figure must be 0 on an empty state.
-  const FIXED = /7 days|30 days|4 weeks|12 weeks|8 weeks|All time|Week 0|Wk [1-4]|10 minutes|8 in 10|7 to 14 days|14 days|0 credits|1 to 2 days|3 to 4 days|5\+ days|Last 5 minutes|last 5 minutes|10 days|Last 7 days|week one|1 credit/g;
+  const FIXED = /7 days|30 days|4 weeks|12 weeks|8 weeks|All time|Week 0|Wk [1-4]|10 minutes|8 in 10|7 to 14 days|14 days|0 credits|1 to 2 days|3 to 4 days|5\+ days|Last 5 minutes|last 5 minutes|10 days|Last 7 days|week one|1 credit|1 to 3|20 members/g;
   // The journey's step numbers, 1 to 7, each right before its step's name.
   const stepNames = empty.activation.steps.map((x) => x.label);
   const unstepped = stepNames.reduce((x, l, i) => x.replace(`${i + 1} ${l}`, l), text);
@@ -360,8 +356,30 @@ async function main() {
   const left = [...unstepped.replace(FIXED, " ").matchAll(/\$?\d[\d,.]*%?/g)].map((m) => m[0]).filter((x) => !/^\$?0%?$/.test(x));
   check("an empty state shows no figure but 0", left.length === 0, { left, text: text.slice(0, 600) });
   check("every funnel over an empty first step says No data yet, with no shape", (text.match(/No data yet/g) ?? []).length >= 3 && !html.join("").includes("data-funnel-svg"), (text.match(/No data yet/g) ?? []).length);
-  check("metrics with no source say Not tracked yet", (text.match(/Not tracked yet/g) ?? []).length >= 6 && text.includes("Where people stop") && text.includes("Release markers") && text.includes("Reach together"), (text.match(/Not tracked yet/g) ?? []).length);
-  check("empty states say so plainly", ["No invitations sent yet", "Billing is not live yet.", "No member has reached week two yet", "No new member has opened a company yet.", "No test accounts yet."].every((x) => text.includes(x)), text.slice(0, 1200));
+  const nm = html.join("").match(/data-not-measured="/g) ?? [];
+  check("what has no source sits in one closed Not measured yet list per tab, never a card", nm.length >= 7 && (html.join("").match(/data-ap-card="not-measured"/g) ?? []).length === 2 && !html.join("").includes('data-ap-card="not-tracked"') && ["Where people stop", "Release markers", "Reach together", "Slow pages", "Ultra interest"].every((x) => text.includes(x)), nm.length);
+  check("empty states say so plainly", ["No invitations sent yet", "Billing is not live yet.", "No member has reached week two yet", "No new member has opened a company yet", "No test accounts yet.", "Nobody has opened a company yet"].every((x) => text.includes(x)), text.slice(0, 1200));
+  check("no vacuous win: nobody opened a company, so the headline never says every member who opened one added one", !text.includes("Every member who opened a company added one"));
+  check("Site signups is Joined on their own, with the first list beside it", text.includes("Joined on their own") && !/Site signups/.test(text) && /on the first list/.test(text));
+  check("every card that explains a count does it behind How this works", (html.join("").match(/class="how-this-b"/g) ?? []).length >= 6);
+  // Every number has one home: the six tabs drawn on the hand-made report, every card once, and the numbers that used to
+  // show in two or three places (credits earned and spent, the waitlists, the invite loop) in exactly one.
+  const full = [
+    el(S.Story, { r, a: a0, up: true, go: noop, win: "all", setWin: noop }),
+    el(S.Growth, { r, a: a0, slots: {} }),
+    el(S.Members, { r, open: noop, focus: null, slots: {}, go: noop, view: "members", setView: noop }),
+    el(S.DataQuality, { r, a: a0, slots: {} }),
+    el(S.SystemHealth, { a: a0, up: true }),
+    el(S.Tools, { slots: {} }),
+  ]
+    .map((x) => renderToStaticMarkup(x as never))
+    .join("\n");
+  const cards = [...full.matchAll(/data-ap-card="([^"]+)"/g)].map((m) => m[1]);
+  const dup = cards.filter((x, i) => cards.indexOf(x) !== i && x !== "not-measured");
+  check("every card is on one tab, once", dup.length === 0, dup);
+  const once = (re: RegExp) => (full.match(re) ?? []).length === 1;
+  check("credits earned and spent, the Pro and beta waitlists and the invite loop: one home each", once(/>Credits earned and spent</g) && once(/>Pro waitlist</g) && once(/>Beta waitlist</g) && once(/invitations? (was|were) accepted/g) && once(/data-ap-card="spend"/g), { credits: (full.match(/>Credits earned and spent</g) ?? []).length });
+  check("with members who opened a company: the gap says how many never added one, once, with who hit a wall", once(/1 of 4 who opened a company never added one/g) && full.includes("1 of them hit 0 credits at an unlock."));
   const mock = src("app/post/admin2/Portal.tsx");
   check("none of the mockups' example figures is in the portal's code", !/\b(278|284|1,000|Avery|Morgan|Jordan|Riley|\$59)\b/.test(mock));
 
@@ -381,24 +399,39 @@ async function main() {
   /* ---------- 8. the shell and the old tools ---------- */
   console.log("\n8. The shell, and every earlier tool still there");
   const admin = src("app/post/Admin.tsx");
-  check("ten sections in the mockups' order", UI.SECTIONS.map((x) => x.label).join() === "Overview,Trends,Activation,Retention,Revenue,Network & Pods,Members,Data quality,System health,Admin tools");
+  check("six tabs: Story, Growth, Members, Data, Health, Tools", UI.SECTIONS.map((x) => x.label).join() === "Story,Growth,Members,Data,Health,Tools");
+  check("every old tab key lands on its new tab (a remembered tab, an old link)", ["overview", "trends", "activation", "retention", "revenue", "network", "members", "data", "health", "tools"].map((k) => UI.sectionOf(k)).join() === "story,growth,growth,growth,growth,growth,members,data,health,tools" && UI.sectionOf("nope") === null && UI.sectionOf("growth") === "growth");
+  check("the remembered tab is read through the old keys too", /sectionOf\(sessionStorage\.getItem\(TAB_KEY\)\)/.test(mock));
+  check("no earlier block under the tabs: every number is in the grid", !/ap-legacy|Every count from before|More counts|legacySlots/.test(mock + admin));
   check("the test accounts chip opens Members, Test accounts", /data-test-chip/.test(mock) && /go\("members", undefined, true\)\} data-test-chip/.test(mock));
   for (const [what, re] of [
     ["Claim your seat and starter emails (their Send gate is in AdminStarter)", /<StarterEmails \/>/],
     ["test members", /<TestMembers \/>/],
     ["close an account", /<CloseAccounts \/>/],
-    ["closed accounts to restore", /<ClosedAccounts \/>/],
     ["data accuracy", /<DataAccuracy \/>/],
     ["the jobs", /<AutoJobs refresh=\{refresh\} \/>/],
-    ["health", /<Health h=\{a\.health\} \/>/],
-    ["the requests: claims, names, pending seats", /<RoleClaims [\s\S]*<PublicNames [\s\S]*<PendingSeats /],
-    ["the backup", /\/api\/table\?export=1/],
+    ["the requests: pending seats, names, claims", /<PendingSeats [\s\S]*<PublicNames [\s\S]*<RoleClaims /],
+    ["each data job's card", /<Scan [\s\S]*<AboutFill [\s\S]*<LeadersRead [\s\S]*<FundingFilings [\s\S]*<InvestorPortfolios /],
+    ["who added the most, with Remove", /<RecentAdds rows=/],
     ["the members list, opening a member's page", /<MembersListCard onOpen=\{open\}/],
   ] as const)
     check(`still reachable: ${what}`, re.test(admin));
   check("one members list, not two", (admin.match(/<MembersListCard\b/g) ?? []).length === 1);
-  check("the Send gate is untouched: claim-send only from the preview's Send", /op: "claim-send", keys: preview\.items/.test(src("app/post/AdminStarter.tsx")));
+  check("still reachable: the backup (Tools)", /\/api\/table\?export=1/.test(mock));
+  check("still reachable: closed accounts to restore (Close an account lists them with Restore)", /Restore/.test(src("app/post/AdminCloseAccount.tsx")));
+  check("still reachable: retention signals, top of Growth", /function Growth[\s\S]{0,3000}<div className="ap-grid">\s*\{h\?\.retention \? <RetentionSignalsCard/.test(mock));
+  check("each slot is placed in a tab", ["growth.network", "members.list", "members.adds", "data.accuracy", "data.requests", "data.jobs", "tools.starter", "tools.tests", "tools.close", "tools.jobs"].every((k) => mock.includes(`slots["${k}"]`) && admin.includes(`"${k}"`)));
+  const starter = src("app/post/AdminStarter.tsx");
+  const jobs = src("app/post/AdminJobs.tsx");
+  check("Tools: starting a run asks in the page, saying what it spends, before anything starts", /data-starter-confirm/.test(starter) && /provider credits\. Nobody is emailed\./.test(starter) && !/onClick=\{\(\) => void start\(/.test(starter) && /void start\(body\)/.test(starter));
+  check("Tools: Send asks again in the page, saying how many go out", /data-claim-confirm/.test(starter) && /Yes, send \{n0\(count\)\}/.test(starter) && /onClick=\{\(\) => setSure\(true\)\} data-claim-send/.test(starter));
+  check("Tools: Run now asks first for a job that sends email (the scan, Crystal Ball)", /data-job-confirm/.test(jobs) && /scan: "Run the open roles scan now\?/.test(jobs) && /radar: "Send Crystal Ball now\?/.test(jobs));
+  check("Tools: the credit caps start empty, with a placeholder", /const \[cap, setCap\] = useState\(""\)/.test(starter) && /const \[frCap, setFrCap\] = useState\(""\)/.test(starter) && (starter.match(/placeholder="For example, /g) ?? []).length === 2);
+  check("no window.confirm anywhere in the admin pages", !/window\.confirm|\bconfirm\(/.test(["app/post/Admin.tsx", "app/post/AdminStarter.tsx", "app/post/AdminJobs.tsx", "app/post/AdminTestMembers.tsx", "app/post/AdminCloseAccount.tsx", "app/post/admin2/Portal.tsx"].map(src).join("\n").replace(/const confirm = async|void confirm\(/g, "")));
   const css = src("app/post/admin2/admin2.css");
+  check("the Send gate is untouched: claim-send only from the preview's Send", /op: "claim-send", keys: preview\.items/.test(src("app/post/AdminStarter.tsx")));
+  check("one content width and a grid: 1 card a row on a phone, 2 then 3 wider", /max-width: 1152px/.test(css) && /\.ap-grid \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\)/.test(css) && /repeat\(3, minmax\(0, 1fr\)\)/.test(css));
+  check("the members table: name and email one line each, cut short with the full text on hover", /\.ap \.tp-mb-table \.tp-mb-line \{[\s\S]{0,200}text-overflow: ellipsis/.test(css) && /title=\{r\.email \?\? undefined\}/.test(src("app/post/AdminMembers.tsx")));
   check("type sizes are the six tokens only", [...css.matchAll(/font-size:\s*([^;]+);/g)].every((m) => /^var\(--m-fs-(12|14|16|20|28|40)\)$/.test(m[1].trim())));
   check("no em dash in the portal's words", !/—/.test(mock) && !/—/.test(src("app/post/admin2/Funnel.tsx")));
   check("the new routes never log", !/console\./.test(src("app/api/admin/portal/route.ts")) && !/console\./.test(src("app/api/admin/test-accounts/route.ts")) && !/console\./.test(src("lib/adminPortal.ts")));

@@ -70,8 +70,16 @@ function nextText(r: JobRow, timerOn: boolean, nowMs: number): string {
   return when(r.nextAt, nowMs);
 }
 
+/** Jobs whose Run now sends email, and what it sends: the button asks in the page first (owner, Dec 18, 2026). */
+const SENDS: Partial<Record<JobId, string>> = {
+  scan: "Run the open roles scan now? When it ends, the weekly email goes to every member who gets it.",
+  radar: "Send Crystal Ball now? Every member with it on gets their email today.",
+};
+
 function Row({ r, timerOn, onChange, onRun, busy }: { r: JobRow; timerOn: boolean; onChange: (every: Cadence, hourUtc: number) => void; onRun: (dry?: boolean) => void; busy: boolean }) {
   const nowMs = Date.now();
+  const [ask, setAsk] = useState(false);
+  const sends = SENDS[r.id];
   const hours = Array.from({ length: 24 }, (_, h) => h).sort((a, b) => localHour(a) - localHour(b));
   const id = `job-${r.id}`;
   return (
@@ -129,10 +137,33 @@ function Row({ r, timerOn, onChange, onRun, busy }: { r: JobRow; timerOn: boolea
             Dry run
           </button>
         )}
-        <button type="button" className="btn btn-sm btn-pine" disabled={busy || !r.canRun} aria-busy={busy} aria-describedby={`${id}-name`} title={r.cantRun} onClick={() => onRun()}>
+        <button type="button" className="btn btn-sm btn-pine" disabled={busy || !r.canRun || ask} aria-busy={busy} aria-describedby={`${id}-name`} title={r.cantRun} onClick={() => (sends ? setAsk(true) : onRun())}>
           {r.running ? "Running" : "Run now"}
         </button>
       </div>
+      {ask && sends ? (
+        <div className="tp-ca-confirm tp-jobs-ask" role="group" aria-label={`Run ${r.name} now?`} data-job-confirm={r.id}>
+          <p className="tp-small">
+            <strong>{sends}</strong>
+          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-pine"
+              disabled={busy}
+              onClick={() => {
+                setAsk(false);
+                onRun();
+              }}
+            >
+              Yes, run it
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAsk(false)}>
+              Not now
+            </button>
+          </div>
+        </div>
+      ) : null}
     </li>
   );
 }

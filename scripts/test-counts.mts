@@ -296,8 +296,9 @@ async function main() {
   }
   {
     check("Seats: a scoped tab says its own count, never \"N of M\"", /data-seats-list=\{listN\}/.test(rd("app/post/seatsPage/SeatsPage.tsx")) && R.seatsLine(18) === "18 seats" && R.scopedCount(18, false) === null && R.scopedCount(18, true) === 18);
-    const adm = rd("app/post/Admin.tsx");
-    check("Pilot metrics: the member counts add up in words", /"Members in all"/.test(adm) && /a\.members\.total - a\.members\.joined/.test(adm) && !/"Joined since launch"/.test(adm));
+    const adm = rd("app/post/admin2/Portal.tsx");
+    // The admin portal (owner, Dec 18, 2026): "Joined on their own" with the first list beside it, and everyone in all, said once.
+    check("Pilot metrics: the member counts add up in words", /label="Joined on their own"/.test(adm) && /r\.members\.firstList\)\} on the first list/.test(adm) && /r\.members\.total\)\} in all/.test(adm) && !/"Joined since launch"|"Site signups"/.test(adm));
   }
 }
 

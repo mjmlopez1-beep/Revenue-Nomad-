@@ -476,9 +476,9 @@ const CHILDREN: Record<string, () => Promise<void>> = {
     const backupSrc = readFileSync(path.join(path.dirname(THIS), "..", "lib", "backup.ts"), "utf8");
     check("the day's first snapshot runs the disk check", /snappedDay = day;\s*\/\/[^\n]*\n\s*void checkDisk\(dataDir\);/.test(backupSrc));
     const ui = readFileSync(path.join(path.dirname(THIS), "..", "app", "post", "AdminHealth.tsx"), "utf8");
-    const adminUi = readFileSync(path.join(path.dirname(THIS), "..", "app", "post", "Admin.tsx"), "utf8");
-    // The admin portal (app/post/admin2): Health is in Trends, and the Storage card opens System health.
-    check("Pilot metrics shows the Storage card first in System health", /\{a\.health && <Health h=\{a\.health\} \/>\}/.test(adminUi) && /health: \(\s*<>[\s\S]{0,200}\{a\.storage && <Storage s=\{a\.storage\} \/>\}/.test(adminUi) && /export function Storage/.test(ui));
+    const adminUi = readFileSync(path.join(path.dirname(THIS), "..", "app", "post", "admin2", "Portal.tsx"), "utf8");
+    // The admin portal (app/post/admin2): the Storage card comes right after the status on the Health tab.
+    check("Pilot metrics shows the Storage card first in System health", /function SystemHealth[\s\S]{0,800}data="status" \/>\s*\{a\.storage \? <Storage s=\{a\.storage\} \/> : null\}/.test(adminUi) && /export function Storage/.test(ui));
     const card = ui.slice(ui.indexOf("export function Storage"));
     check("the card's words have no em dash and no 'AI'", !card.includes("\u2014") && !/\bAI\b/.test(card));
   },

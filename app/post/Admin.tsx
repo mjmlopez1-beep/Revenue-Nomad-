@@ -1,63 +1,35 @@
 "use client";
 
 /**
- * Pilot metrics, for admins: the admin portal (app/post/admin2/Portal.tsx, the owner's approved mockups of Dec 17, 2026)
- * with these earlier cards in the section each belongs to (legacySlots). Everything here comes from View.admin
- * (AdminStats), with every test account left out (lib/table.ts testAccountsOf). Without the admin block (not an
- * admin) the page renders nothing.
+ * Pilot metrics, for admins: the admin portal (app/post/admin2/Portal.tsx, the owner's approved mockups of Dec 17, 2026,
+ * cleaned up Dec 18) with the admin tools that keep their own state, each in its tab (toolSlots). Everything here comes
+ * from View.admin (AdminStats), with every test account left out (lib/table.ts testAccountsOf). Without the admin block
+ * (not an admin) the page renders nothing.
  *
  * Two lists let an admin act: who added the most this week (with "Remove everything this
  * member added", behind a confirm), and the open roles members said they took.
  */
-import { SOON_KEYS, SOON_PAGE } from "@/lib/soon";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AdminStats, View } from "@/lib/tableTypes";
 import { IconChevron, Num } from "../ui/shared";
 import { useUi } from "./ui";
-import { FEATURE_NAME } from "@/lib/radar/types";
 import { FUNDING_RULE_WORDS, FUNDING_SKIP_WORDS, type FundingRule, type FundingSkip } from "@/lib/funding/types";
 import "./pages.css";
 import "./verify.css";
 import { NetworkMetrics } from "./network/Network"; // [google network]
 import { AutoJobs } from "./AdminJobs";
-import { Freshness, Health, ServerErrors, Storage, Usage } from "./AdminHealth";
 import { DataAccuracy } from "./AdminAccuracy";
 import { TestMembers } from "./AdminTestMembers";
 import { CloseAccounts } from "./AdminCloseAccount";
 import { MembersListCard } from "./AdminMembers";
 import { StarterEmails } from "./AdminStarter";
-import { AdminPortal, type SectionKey } from "./admin2/Portal";
-import { Stat } from "../ui/system";
+import { AdminPortal, type Slots } from "./admin2/Portal";
 import { SortHeader, useSort, type SortCol } from "../ui/sortable";
 
 const n0 = (n: number) => n.toLocaleString("en-US");
-/** Facts added for each fact unlocked, to two places. No unlocks yet reads as a dash. */
-const ratio = (adds: number, unlocks: number) => (unlocks > 0 ? (adds / unlocks).toFixed(2) : "–");
-const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "–");
 const stamp = (iso: string | null, none: string) =>
   iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : none;
-/** Where the Pro offer sits. Keys the app sends get a plain name; anything else shows as words. */
-const PLACES: Record<string, string> = {
-  zero_credits: "Out of credits, at a lock",
-  hidden_company: "A locked company's record",
-  my_credits: "Your credits",
-  hiring_tab: "The Hiring now tab",
-};
-const placeName = (k: string) => {
-  if (PLACES[k]) return PLACES[k];
-  const s = k.replace(/[_-]+/g, " ").trim();
-  return s ? s[0].toUpperCase() + s.slice(1) : "Unknown";
-};
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-function Tile({ value, label, sub }: { value: string; label: string; sub?: string }) {
-  return (
-    <div className="tp-pm-stat">
-      <Stat n={<Num>{value}</Num>} label={label} />
-      {sub && <div className="tp-pm-sub">{sub}</div>}
-    </div>
-  );
-}
 
 function Card({ title, span = 2, children, action }: { title: string; span?: 2 | 3 | 6; children: ReactNode; action?: ReactNode }) {
   return (
@@ -82,27 +54,6 @@ function Rows({ items }: { items: [label: string, value: ReactNode][] }) {
         </div>
       ))}
     </dl>
-  );
-}
-
-/** A ranked list as thin bars from one baseline, each with its label and count. */
-function Bars({ items, tone, unit, empty }: { items: { field: string; n: number }[]; tone: "pine" | "volt"; unit: string; empty: string }) {
-  if (!items.length) return <p className="tp-small muted">{empty}</p>;
-  const max = Math.max(...items.map((x) => x.n), 1);
-  return (
-    <ol className="tp-pm-bars">
-      {items.map((x) => (
-        <li key={x.field} title={`${x.field}, ${n0(x.n)} ${unit}`}>
-          <span className="tp-pm-bar-l">{x.field}</span>
-          <span className="tp-pm-bar-track" aria-hidden>
-            <span className={`tp-pm-bar ${tone}`} style={{ width: `${Math.max(2, (x.n / max) * 100)}%` }} />
-          </span>
-          <span className="tp-pm-bar-n">
-            <Num>{n0(x.n)}</Num>
-          </span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -134,26 +85,6 @@ function boardRows(a: AdminStats): BoardRow[] {
       error: !!run?.error,
     };
   });
-}
-
-/** The radar (lib/radar, FEATURE_NAME): who has it on, what went out, opens and clicks. Run now is in Automatic jobs. */
-function Radar({ r }: { r: NonNullable<AdminStats["radar"]> }) {
-  return (
-    <Card title={FEATURE_NAME}>
-      <Rows
-        items={[
-          [`Members with ${FEATURE_NAME} on`, n0(r.on)],
-          ["Members who turned it off", n0(r.off)],
-          ["Sent today", n0(r.sentToday)],
-          ["Sent in the last 7 days", n0(r.sent7)],
-          ["Opened in the last 7 days", n0(r.opens7)],
-          ["Clicks in the last 7 days", n0(r.clicks7)],
-          ["Clicks in all", n0(r.clicks)],
-          ["Last run", stamp(r.lastRunAt, "Not yet")],
-        ]}
-      />
-    </Card>
-  );
 }
 
 /** The open-roles scan: the last run, the open roles, each job board. Run now is in Automatic jobs. */
@@ -917,454 +848,55 @@ function PublicNames({ n, refresh }: { n: NonNullable<AdminStats["names"]>; refr
   );
 }
 
-/** Dollars from cents, whole when they are whole ("$1,239", "$49.17"). */
-const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
-
-/** Billing, while it is live (lib/billing): plans, trial-to-paid, recurring revenue, churn, top-ups. Counts and money only. */
-interface ClosedRow {
-  memberId: string;
-  name: string;
-  at: string;
-  purgeAt: string;
-  by: "member" | "admin";
-  purged: boolean;
-}
-
-/** Closed accounts (lib/account.ts): when each closed, the day its personal data goes, and Restore until then. */
-function ClosedAccounts() {
-  const [rows, setRows] = useState<ClosedRow[] | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const load = async () => {
-    const r = await fetch("/api/account?closed=1", { headers: { accept: "application/json" } }).catch(() => null);
-    const j = r?.ok ? ((await r.json()) as { closed: ClosedRow[] }) : null;
-    setRows(j?.closed ?? []);
-  };
-  useEffect(() => {
-    void load();
-  }, []);
-  if (!rows?.length) return null;
-  const day = (iso: string) => iso.slice(0, 10);
-  const restore = async (x: ClosedRow) => {
-    setBusy(x.memberId);
-    const r = await fetch("/api/account", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "restore", memberId: x.memberId }) }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { message?: string; error?: string } | undefined;
-    setBusy(null);
-    setNote(j?.message ?? j?.error ?? "That didn't go through.");
-    await load();
-  };
-  return (
-    <Card title="Closed accounts" span={3}>
-      <ul className="tp-pm-list" data-closed-accounts>
-        {rows.map((x) => (
-          <li key={x.memberId}>
-            {x.purged ? (
-              <span>Closed {day(x.at)}, personal data deleted</span>
-            ) : (
-              <>
-                <span>
-                  {x.name || "A member"}, closed {day(x.at)}
-                  {x.by === "admin" ? " by an admin" : ""}. Personal data goes {day(x.purgeAt)}.
-                </span>{" "}
-                <button type="button" className="btn btn-sm" disabled={busy === x.memberId} onClick={() => void restore(x)}>
-                  {busy === x.memberId ? "Restoring" : "Restore"}
-                </button>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-      {note && <p className="tp-small muted">{note}</p>}
-    </Card>
-  );
-}
-
-function BillingCard({ b }: { b: NonNullable<NonNullable<View["admin"]>["billing"]> }) {
-  return (
-    <Card title="Billing" span={6}>
-      <div className="tp-stats tp-pm-bill">
-        <Tile value={usd(b.mrrCents)} label="Monthly recurring revenue" sub="A yearly plan counts a twelfth. Plans set to end are left out." />
-        <Tile value={n0(b.pro)} label={b.pro === 1 ? "Member on Pro" : "Members on Pro"} sub={`${n0(b.trial)} on the trial, ${n0(b.free)} on Free${b.paused ? `, ${n0(b.paused)} paused` : ""}`} />
-        <Tile value={pct(b.trialsPaid, b.trialsEnded)} label="Trial to paid" sub={`${n0(b.trialsPaid)} of ${n0(b.trialsEnded)} trials that ended`} />
-        <Tile value={n0(b.churnMonth)} label="Ended this month" sub="Paid plans that stopped" />
-      </div>
-      <Rows
-        items={[
-          ["Paid this month", usd(b.paidMonthCents)],
-          ["Top-ups this month", n0(b.topupsMonth)],
-          ["Top-ups in all", `${n0(b.topups)} (${usd(b.topupCents)})`],
-        ]}
-      />
-    </Card>
-  );
-}
-
 /**
- * Every earlier Pilot metrics card, in the admin portal's section it belongs to (app/post/admin2/Portal.tsx). Nothing
- * was dropped: health, the jobs, data accuracy, the requests, Claim your seat and starter emails (each Send only after
- * the admin's tap), test members, close an account and the backup are all here. Test accounts are left out of every
- * count (lib/table.ts testAccountsOf, metricsState).
+ * The admin tools that keep their own state, each in the portal tab it belongs to (app/post/admin2/Portal.tsx places
+ * them in its grid). Every number lives once in the portal itself; these are the lists you act on and the controls:
+ * the members list, who added the most (with Remove), the requests (claims, names, pending seats), each data job's card,
+ * the starter and Claim your seat emails (each Send only after the admin's tap), test members, close an account and the
+ * jobs. Test accounts are left out of every count (lib/table.ts testAccountsOf, metricsState).
  */
-function legacySlots(view: View, refresh: () => Promise<void>, open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>): Partial<Record<SectionKey, ReactNode>> {
+function toolSlots(view: View, refresh: () => Promise<void>, open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>): Slots {
   const a = view.admin!;
-  const act = a.activity;
-  const places = Object.entries(a.pro.byWhere).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
   return {
-    trends: (
+    // [google network] counts only: no names, no emails (nothing with RN_GOOGLE off).
+    "growth.network": <NetworkMetrics Card={Card} Rows={Rows} />,
+    // Every member: status, plan, joined, last seen (lib/adminMembers.ts).
+    "members.list": <MembersListCard onOpen={open} flags={flags} />,
+    "members.adds": a.recentAdds ? <RecentAdds rows={a.recentAdds} /> : null,
+    // Data accuracy (GET /api/admin/accuracy): counts only.
+    "data.accuracy": <DataAccuracy />,
+    "data.requests":
+      a.roleClaims || a.seatClaims || a.names || a.pendingSeats ? (
+        <>
+          {a.pendingSeats && <PendingSeats rows={a.pendingSeats} refresh={refresh} />}
+          {a.names && <PublicNames n={a.names} refresh={refresh} />}
+          {a.roleClaims && <RoleClaims rows={a.roleClaims} />}
+          {a.seatClaims && <RoleClaims rows={a.seatClaims.map((c) => ({ ...c, closed: false }))} seats />}
+        </>
+      ) : null,
+    "data.jobs": (
       <>
-        <h2 className="ap-legacy-h">Every count from before</h2>
-        {/* Health first: what's working, what isn't, and the numbers behind it (lib/health.ts). */}
-        {a.health && <Health h={a.health} />}
-      </>
-    ),
-    activation: (
-      <>
-        <h2 className="ap-legacy-h">More counts</h2>
-        {/* Usage and data freshness (lib/funnel.ts): counts and dates only. */}
-        {a.usageFunnel && <Usage f={a.usageFunnel} />}
-        <div className="tp-pm-grid">
-        <Card title="Added and unlocked" span={3}>
-          <table className="tp-pm-table">
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span className="sr-only">Measure</span>
-                </th>
-                <th scope="col" className="num">
-                  All time
-                </th>
-                <th scope="col" className="num">
-                  Last 7 days
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Facts added</th>
-                <td className="num">
-                  <Num>{n0(act.adds)}</Num>
-                </td>
-                <td className="num">
-                  <Num>{n0(act.adds7)}</Num>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Facts unlocked</th>
-                <td className="num">
-                  <Num>{n0(act.unlocks)}</Num>
-                </td>
-                <td className="num">
-                  <Num>{n0(act.unlocks7)}</Num>
-                </td>
-              </tr>
-              <tr>
-                <th scope="row">Added per unlock</th>
-                <td className="num">
-                  <Num>{ratio(act.adds, act.unlocks)}</Num>
-                </td>
-                <td className="num">
-                  <Num>{ratio(act.adds7, act.unlocks7)}</Num>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </Card>
-        <Card title="What members unlock most" span={3}>
-          <Bars items={a.topUnlocked} tone="pine" unit="unlocks" empty="Nothing has been unlocked yet." />
-        </Card>
-        <Card title="What members add most" span={3}>
-          <Bars items={a.topAdded} tone="volt" unit="added" empty="Nothing has been added yet." />
-        </Card>
-
-        <Card title="Your seats">
-          <Rows
-            items={[
-              ["Members matched to a seat", n0(a.seats.linkedMembers)],
-              ["Facts still missing on those seats", n0(a.seats.factsMissing)],
-            ]}
-          />
-        </Card>
-        <Card title="Rates in the benchmarks">
-          <Rows
-            items={[
-              ["On seats", n0(a.benchmarks.memberRates)],
-              ["Shared privately", n0(a.benchmarks.privateRates)],
-              ["From the Rate Index", n0(a.benchmarks.indexRates)],
-            ]}
-          />
-        </Card>
-        {a.finds && (
-          <Card title="Found by exact name (24 hours)">
-            <Rows
-              items={[
-                ["Companies looked up", n0(a.finds.today)],
-                ["Members who looked one up", n0(a.finds.members)],
-                ["Members at their daily limit", n0(a.finds.atCap)],
-                ["Lookups with no match", n0(a.finds.misses)],
-                ["Members at the no-match limit", n0(a.finds.missCap)],
-              ]}
-            />
-          </Card>
-        )}
-        </div>
-      </>
-    ),
-    revenue: (
-      <>
-        <h2 className="ap-legacy-h">More counts</h2>
-      <div className="tp-stats">
-        <Tile value={n0(a.members.active7)} label="Members active this week" sub={`${n0(a.members.active30)} in the last 30 days`} />
-        <Tile value={ratio(act.adds, act.unlocks)} label="Facts added per unlock" sub={`${n0(act.adds)} added, ${n0(act.unlocks)} unlocked`} />
-        <Tile value={n0(a.credits.atZero)} label={a.credits.atZero === 1 ? "Member out of credits" : "Members out of credits"} sub={`${n0(a.credits.low)} more with 1 to 3 left`} />
-        {a.billing ? (
-          <Tile value={n0(a.billing.pro)} label={a.billing.pro === 1 ? "Member on Pro" : "Members on Pro"} sub={`${n0(a.billing.trial)} on the trial`} />
-        ) : (
-          <Tile value={n0(a.pro.interested)} label="On the Pro waitlist" sub={`${n0(a.pro.views)} saw the offer`} />
-        )}
-      </div>
-
-      <div className="tp-pm-grid">
-        {a.billing && <BillingCard b={a.billing} />}
-        <Card title="Credit balances">
-          <Rows
-            items={[
-              ["Out of credits", n0(a.credits.atZero)],
-              ["1 to 3 left", n0(a.credits.low)],
-              ["Median balance", n0(a.credits.median)],
-            ]}
-          />
-          <p className="tp-small muted tp-pm-foot">Only members who have signed in or joined are counted.</p>
-        </Card>
-        <Card title="Tried to unlock with 0 credits">
-          <Rows
-            items={[
-              ["Members it happened to", n0(a.walls.members)],
-              ["Times it happened", n0(a.walls.hits)],
-            ]}
-          />
-          <p className="tp-small muted tp-pm-foot">A member with no credits tapped a lock. This is demand the credits did not cover.</p>
-        </Card>
-        {a.lockedViews && (
-          <Card title="Locked companies opened" span={3}>
-            <table className="tp-pm-table">
-              <thead>
-                <tr>
-                  <th scope="col">
-                    <span className="sr-only">Measure</span>
-                  </th>
-                  <th scope="col" className="num">
-                    Last 7 days
-                  </th>
-                  <th scope="col" className="num">
-                    Last 30 days
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {(
-                  [
-                    ["Views", n0(a.lockedViews.views7), n0(a.lockedViews.views30)],
-                    ["Members who looked", n0(a.lockedViews.members7), n0(a.lockedViews.members30)],
-                    ["Unlocked after a view", n0(a.lockedViews.unlocked7), n0(a.lockedViews.unlocked30)],
-                    ["View to unlock", pct(a.lockedViews.unlocked7, a.lockedViews.views7), pct(a.lockedViews.unlocked30, a.lockedViews.views30)],
-                  ] as const
-                ).map(([label, w, m]) => (
-                  <tr key={label}>
-                    <th scope="row">{label}</th>
-                    <td className="num">
-                      <Num>{w}</Num>
-                    </td>
-                    <td className="num">
-                      <Num>{m}</Num>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="tp-small muted tp-pm-foot">A view is one member opening one locked company&apos;s record on one day. Counts only: never which company.</p>
-          </Card>
-        )}
-
-        {/* The waitlist from before billing: gone once billing is on. */}
-        {!a.billing && (
-          <Card title="Pro waitlist" span={3}>
-            <Rows
-              items={[
-                ["Asked to hear about Pro", n0(a.pro.interested)],
-                ["Saw the offer", n0(a.pro.views)],
-                ["Asked, out of those who saw it", pct(a.pro.interested, a.pro.views)],
-              ]}
-            />
-            <h3 className="tp-pm-h3">Where they asked</h3>
-            {places.length ? (
-              <Rows items={places.map(([k, n]) => [placeName(k), n0(n)])} />
-            ) : (
-              <p className="tp-small muted">Nobody has asked yet.</p>
-            )}
-          </Card>
-        )}
-
-        {/* Request beta access on the Coming soon pages (lib/soon.ts): members on each product's waitlist, counts only. */}
-        {a.beta && (
-          <Card title="Beta waitlist">
-            <Rows items={SOON_KEYS.map((k) => [SOON_PAGE[k].name, n0(a.beta?.[k] ?? 0)] as [string, ReactNode])} />
-            {SOON_KEYS.filter((k) => (a.betaWho?.[k]?.length ?? 0) > 0).map((k) => (
-              <details key={k} className="tp-pm-who" data-beta-who={k}>
-                <summary>Who asked for {SOON_PAGE[k].name}</summary>
-                <ul>
-                  {a.betaWho![k].map((w) => (
-                    <li key={`${w.email}-${w.at}`}>
-                      <b>{w.name}</b> {w.email ? <span className="muted">{w.email}</span> : null} <span className="muted" style={{ whiteSpace: "nowrap" }}>{w.at.slice(0, 10)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))}
-            <p className="tp-small muted tp-pm-foot">Members who tapped Request beta access on a Coming soon page.</p>
-          </Card>
-        )}
-        </div>
-      </>
-    ),
-    network: (
-      <div className="tp-pm-grid">
-        {a.radar && <Radar r={a.radar} />}
-        {a.radarModel && (
-          <Card title={`${FEATURE_NAME}: what our data says`}>
-            <Rows
-              items={[
-                ["Seat-to-seat transitions on file", n0(a.radarModel.transitions)],
-                ["Companies they come from", n0(a.radarModel.companies)],
-                ...a.radarModel.byStage.map((x): [string, string] => [`At ${x.stage}`, n0(x.n)]),
-                ...a.radarModel.top.map((x): [string, string] => [`${x.from} then ${x.to}`, n0(x.n)]),
-                ["Companies with ownership on file", n0(a.radarModel.facts.ownership)],
-                ["Seats with why now", n0(a.radarModel.facts.whyNow)],
-                ["Seats with why it ended", n0(a.radarModel.facts.endReason)],
-                ["Seats with revenue then", n0(a.radarModel.facts.revenueThen)],
-                ["Seats with employees then", n0(a.radarModel.facts.employeesThen)],
-                ["Seats with who introduced them (never shown)", n0(a.radarModel.facts.introducedBy)],
-                ["Companies whose sales hires are counted", n0(a.radarModel.salesBuild.companies)],
-                ["Sales builds seen", n0(a.radarModel.salesBuild.rises)],
-                ["Leaders gone from a website (180 days)", n0(a.radarModel.departures)],
-              ]}
-            />
-            <p className="tp-small muted tp-pm-foot">Each next seat moves the research&apos;s priors a little. About 30 in a cell before it can be trusted on its own.</p>
-          </Card>
-        )}
-        {a.integrations && (
-          <Card title="Alerts in Slack">
-            <Rows
-              items={[
-                ["Members connected to Slack", n0(a.integrations.slackConnected)],
-                ["Members with a webhook", n0(a.integrations.webhookConnected)],
-                ["Role alerts sent", n0(a.integrations.sent.roles)],
-                ["Message alerts sent", n0(a.integrations.sent.message)],
-                ["Seat alerts sent", n0(a.integrations.sent.seat)],
-                [`${FEATURE_NAME} posts sent`, n0(a.integrations.sent.radar ?? 0)],
-                ["Tests sent", n0(a.integrations.sent.test)],
-                ["Posts that failed", n0(a.integrations.failed)],
-                ["Connections that stopped", n0(a.integrations.broken)],
-              ]}
-            />
-          </Card>
-        )}
-        {/* [google network] counts only: no names, no emails (nothing with RN_GOOGLE off). */}
-        <NetworkMetrics Card={Card} Rows={Rows} />
-      </div>
-    ),
-    members: (
-      <div className="tp-pm-grid">
-        <Card title="Members">
-          <Rows
-            items={[
-              // The two parts add up to the first line (QA audit DATA-6: "2 joined" sat beside 280 with nothing saying how they relate).
-              ["Members in all", n0(a.members.total)],
-              ["On the first member list", n0(a.members.total - a.members.joined)],
-              ["Signed up since, not on that list", n0(a.members.joined)],
-              ["Finished onboarding", n0(a.members.onboarded)],
-              ["Active in the last 7 days", n0(a.members.active7)],
-              ["Active in the last 30 days", n0(a.members.active30)],
-            ]}
-          />
-        </Card>
-        {/* Every member, below the counts: status, plan, joined, last seen (lib/adminMembers.ts). */}
-        <MembersListCard onOpen={open} flags={flags} />
-        {a.recentAdds && <RecentAdds rows={a.recentAdds} />}
-      </div>
-    ),
-    data: (
-      <>
-        {a.freshness && <Freshness x={a.freshness} />}
-        {/* Data accuracy (GET /api/admin/accuracy): counts only. */}
-        <DataAccuracy />
-        <div className="tp-pm-grid">
-        {a.roleClaims && <RoleClaims rows={a.roleClaims} />}
-        {a.seatClaims && <RoleClaims rows={a.seatClaims.map((c) => ({ ...c, closed: false }))} seats />}
-        {a.names && <PublicNames n={a.names} refresh={refresh} />}
-        {a.pendingSeats && <PendingSeats rows={a.pendingSeats} refresh={refresh} />}
-
         <Scan a={a} lastOkAt={view.scan ? view.scan.lastOkAt ?? (a.boards ? null : undefined) : undefined} />
         {a.about && <AboutFill a={a} />}
         {a.leaders && <LeadersRead a={a} refresh={refresh} />}
         {a.funding && <FundingFilings a={a} refresh={refresh} />}
         {a.investors && <InvestorPortfolios a={a} />}
-
-        </div>
       </>
     ),
-    health: (
-      <>
-        {/* The data volume: the state, the backups, uploaded files, free space (lib/storage.ts). */}
-        {a.storage && <Storage s={a.storage} />}
-        {/* Server errors: the last 5 minutes and the last alert (lib/errorRate.ts). */}
-        {a.errors && <ServerErrors e={a.errors} />}
-        {/* Then the background jobs: what runs on its own, how often, and Run now. */}
-        <div className="tp-pm-grid tp-pm-jobs-top">
-          <AutoJobs refresh={refresh} />
-        </div>
-        <div className="tp-pm-grid">
-        <Card title="Weekly email">
-          <Rows
-            items={[
-              ["Sending", <span key="s" className={`tp-pm-flag${a.digest.enabled ? " on" : ""}`}>{a.digest.enabled ? "On" : "Off"}</span>],
-              ["Last sent", stamp(a.digest.lastSentAt, "Not yet")],
-              ["Emails sent", n0(a.digest.sent)],
-              ["Members who turned it off", n0(a.digest.optedOut)],
-            ]}
-          />
-          {!a.digest.enabled && <p className="tp-small muted tp-pm-foot">It starts going out once email sending is set up.</p>}
-        </Card>
-        </div>
-      </>
-    ),
-    tools: (
-      <>
-        {/* Starter emails: a pilot or a full run with a credit cap, counts only (lib/starter). Claim your seat is in it: nothing sends before Send. */}
-        <div className="tp-pm-grid tp-pm-jobs-top">
-          <StarterEmails />
-        </div>
-        {/* Test members: try Merlin as a brand-new member, with a one-time sign-in link (lib/testMembers.ts). */}
-        <div className="tp-pm-grid tp-pm-jobs-top">
-          <TestMembers />
-        </div>
-        {/* Close an account: find a member, confirm in the page, restore within 30 days (lib/adminClose.ts). */}
-        <div className="tp-pm-grid tp-pm-jobs-top">
-          <CloseAccounts />
-        </div>
-        <div className="tp-pm-grid">
-        <ClosedAccounts />
-        </div>
-        <a className="btn btn-sm" href="/api/table?export=1" download>
-          Download backup
-        </a>
-      </>
-    ),
+    // Starter emails: a pilot or a full run with a credit cap, counts only (lib/starter). Claim your seat is in it: nothing sends before Send.
+    "tools.starter": <StarterEmails />,
+    // Test members: try Merlin as a brand-new member, with a one-time sign-in link (lib/testMembers.ts).
+    "tools.tests": <TestMembers />,
+    // Close an account: find a member, confirm in the page, restore within 30 days (lib/adminClose.ts).
+    "tools.close": <CloseAccounts />,
+    // The background jobs: what runs on its own, how often, and Run now (asks first when a run sends email).
+    "tools.jobs": <AutoJobs refresh={refresh} />,
   };
 }
 
-/** The admin portal (app/post/admin2/Portal.tsx), with the earlier cards in their sections. Admins only (View.admin). */
+/** The admin portal (app/post/admin2/Portal.tsx), with the admin tools in their tabs. Admins only (View.admin). */
 export function Admin({ view, refresh }: { view: View; refresh: () => Promise<void> }) {
-  const legacy = useCallback((open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>) => legacySlots(view, refresh, open, flags), [view, refresh]);
+  const slots = useCallback((open: (memberId: string) => void, flags?: Record<string, { opened: boolean }>) => toolSlots(view, refresh, open, flags), [view, refresh]);
   if (!view.admin) return null;
-  return <AdminPortal view={view} legacy={legacy} />;
+  return <AdminPortal view={view} slots={slots} />;
 }
