@@ -17,6 +17,7 @@ import { fnWord, leadFnOf, leaderStatus, leaderWords, type LeaderIn } from "@/li
 import { roleAgoWords } from "@/lib/roleDates";
 import { initials } from "@/lib/initials";
 import { routeLabel } from "@/lib/paths/rank";
+import { countsAsDemand } from "@/lib/oppKind";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
 import { ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountFull, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
 import type { Warmth } from "@/lib/google/types";
@@ -294,7 +295,8 @@ const roleKept = new WeakMap<CoInfo, { fn: string | null; minute: number; role: 
 function openRoleNow(i: CoInfo, myFn: string | null): OpenRole | null {
   const fn = namedFn(myFn);
   // A full-time job is no fractional match (lib/matchRules.ts): never the role a company is "hiring" for here.
-  const open = i.engs.filter((e) => isOpen(e) && !isRecruiterPosting(e) && !isFullTimeJob(e));
+  // A talent network's listing is no company hiring (lib/oppKind.ts countsAsDemand).
+  const open = i.engs.filter((e) => isOpen(e) && countsAsDemand(e.kind) && !isRecruiterPosting(e) && !isFullTimeJob(e));
   if (!open.length) return null;
   const mineFirst = [...open].sort((a, b) => Number(shown(b.cells.function) === fn) - Number(shown(a.cells.function) === fn) || String(openSince(b) ?? "").localeCompare(String(openSince(a) ?? "")));
   const e = mineFirst[0];

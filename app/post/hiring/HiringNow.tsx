@@ -49,7 +49,8 @@ import { fmtStamp } from "../RoleDate";
 import { filtersFromAsk } from "../find/findModel";
 import { firstOf, ownOf } from "../firstVisit";
 import { store } from "../hooks";
-import { activeCount, applyFilters, bundleLead, hireCounts, icpEmpty, icpLabel, isOpenRole, namedFn, newThisWeek, rowsFor, shown, type Row } from "../model";
+import { activeCount, applyFilters, bundleLead, hireCounts, icpEmpty, icpLabel, isDemandRole, isNetworkListing, isOpenRole, namedFn, newThisWeek, openSince, rowsFor, shown, type Row } from "../model";
+import { kindLabel, networkGroupTitle } from "@/lib/oppKind";
 import { openWay, useGetIn } from "../network/useWays";
 import { useWarmShared } from "../ui3/data";
 import { pipelineAct, usePipeline } from "../pipelineStore";
@@ -222,6 +223,26 @@ export function HiringNow() {
       </p>
     </div>
   ) : null;
+  // Talent networks, fractional firms and marketplaces calling for fractionals (lib/oppKind.ts): their own group under the
+  // list, never in Hiring now's rows or its counts, and never a hiring signal at the company that posted them.
+  const netRows = useMemo(
+    () =>
+      view === "closed" || view === "pitched"
+        ? []
+        : all
+            .filter((r) => r.e && isNetworkListing(r.e) && (view !== "mine" || !myFn || shown(r.e.cells.function) === myFn))
+            .sort((a, b) => String(openSince(b.e!) ?? "").localeCompare(String(openSince(a.e!) ?? ""))),
+    [all, view, myFn],
+  );
+  const netGroup = netRows.length ? (
+    <section className="hn-close hn-network" aria-labelledby="hn-net-h" data-network-group={netRows.length}>
+      <div className="hn-close-h" id="hn-net-h">
+        <h2 className="m-h3">{networkGroupTitle(view === "mine" ? myFn : null)}</h2>
+        <p className="m-sub">Networks and firms, not companies hiring. Not counted above.</p>
+      </div>
+      <CardList type="engagements" rows={netRows.slice(0, PAGE)} me={me} onOpen={(r) => c.openCompany(r.i.c.id, r.key)} tab="all" />
+    </section>
+  ) : null;
   useEffect(() => setSelected(new Set()), [t.filters, view]);
 
   /* ----- the drawer ----- */
@@ -315,7 +336,8 @@ export function HiringNow() {
         return (
           <span className="hn-two">
             <span className={`hn-role${st.k === "new" ? " hn-b" : ""}`}>{e.cells.role?.s === "locked" ? engCell(i, e, "role") : roleTitle(r)}</span>
-            <span className="hn-sub">{shown(e.cells.type) ?? "Type not listed"}</span>
+            {/* A confirmed engagement through an intermediary says so ("Through Acme Staffing", lib/oppKind.ts). */}
+            <span className="hn-sub">{[shown(e.cells.type) ?? "Type not listed", e.kind ? kindLabel(e.kind, i.c.hidden ? null : e.through) : null].filter(Boolean).join(" · ")}</span>
           </span>
         );
       }
@@ -324,7 +346,7 @@ export function HiringNow() {
         return fn ? <span className={`chip tp-fn${fn === myFn ? " tp-fn-me" : ""}`}>{fn}</span> : <span className="hn-muted">Not on file</span>;
       }
       case "company": {
-        const more = i.engs.filter(isOpenRole).length - 1;
+        const more = i.engs.filter(isDemandRole).length - 1;
         return (
           <span className="hn-two">
             <CompanyName i={i} following={i.c.following} tagged={false} />
@@ -609,6 +631,7 @@ export function HiringNow() {
               <CardList type="engagements" rows={closeRows.slice(0, PAGE)} me={me} onOpen={(r) => c.openCompany(r.i.c.id, r.key)} tab="hiring" />
             </section>
           )}
+          {netGroup}
           {canAlert && (
             <button type="button" className="btn hn-phone-alert" onClick={() => openAlert()}>
               {alertOn ? "Alert on for this view" : "Save as alert"}
@@ -940,6 +963,7 @@ export function HiringNow() {
                 />
               </section>
             )}
+            {netGroup}
             <div className="hn-foot" hidden={!foot.text && !foot.go}>
               <span>{foot.text}</span>
               {foot.go && (

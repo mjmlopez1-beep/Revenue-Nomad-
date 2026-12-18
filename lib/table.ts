@@ -96,6 +96,7 @@ import type {
 } from "./tableTypes";
 import { BEFORE_MAX, CLIENT_COUNTS, SIZE_NOT_ON_FILE, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
+import { countsAsDemand, handName, kindNow, OPP_KINDS, type OppClass, type OppKind, type PosterKind } from "./oppKind";
 import { followsHires, hireMonth, startMs } from "./hired";
 import { messageStats, reportedMessages, unreadCount, type MessagingState, type StoredConversation } from "./messageState";
 import { emptyConnector, type ConnectorState } from "./mcp/types";
@@ -555,6 +556,14 @@ interface RoleTrack {
   missAt?: string;
   /** Its board answered with listings since it was last seen and did not list it (clean run or not). It is not counted as open while this stands. */
   absentAt?: string;
+  /**
+   * What kind of opportunity the listing is, who posted it, and why (lib/oppKind.ts), from the posting's own words when
+   * the scan stored it. Absent: direct as far as the words go, and oppOf reads the poster again. Only direct and via
+   * count as active demand; the rest stay on file.
+   */
+  kind?: OppKind;
+  poster?: PosterKind;
+  kindWhy?: string;
 }
 /** One job board, as the scan has known it. */
 interface BoardHealth {
@@ -5143,6 +5152,58 @@ function isOpenRole(e: EngNode, s: State, tracks: Tracks): boolean {
   const status = live(e, s, "status");
   return status ? status === "Open role" : e.source === "Demand scan";
 }
+
+/** A listing's kind as the view carries it: nothing for a direct client's, the kind, its why and the intermediary's name for the rest. */
+function oppView(o: OppClass, posterName: string): Pick<EngagementRec, "kind" | "kindWhy" | "through"> {
+  if (o.kind === "direct") return {};
+  return { kind: o.kind, ...(o.why ? { kindWhy: o.why } : {}), ...(o.kind === "via" && posterName ? { through: posterName } : {}) };
+}
+
+/** The kind the scan read from a listing's words (lib/oppKind.ts), kept on its track. A listing that reads direct now clears an older kind. */
+function keepKind(r: RoleTrack, raw: { kind?: unknown; poster?: unknown; kindWhy?: unknown }): void {
+  const kind = typeof raw.kind === "string" && (OPP_KINDS as readonly string[]).includes(raw.kind) ? (raw.kind as OppKind) : null;
+  if (!kind || kind === "direct") {
+    delete r.kind;
+    delete r.poster;
+    delete r.kindWhy;
+    return;
+  }
+  r.kind = kind;
+  r.poster = (["client", "firm", "network", "staffing", "marketplace"] as const).find((x) => x === raw.poster) ?? "client";
+  r.kindWhy = tidy(raw.kindWhy, 120) || undefined;
+  if (!r.kindWhy) delete r.kindWhy;
+}
+
+const oppCache = new Map<string, OppClass>();
+/**
+ * What kind of opportunity an open role is (lib/oppKind.ts kindNow): the kind its track stored from the posting's words,
+ * else what its poster (the hand list, lib/firms.ts, the company's About) and its title say now. Worked out for every
+ * role, open or not. Rules only, kept by what it read.
+ */
+function oppOf(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): OppClass {
+  const t = tracks.get(e.id);
+  const c = g.companies.get(e.companyId);
+  const name = c?.name ?? "";
+  const site = live(c, s, "website") ?? null;
+  const about = live(c, s, "about") ?? null;
+  const title = live(e, s, "role") ?? "";
+  const type = live(e, s, "type") ?? null;
+  const k = `${t?.kind ?? ""}\u0001${t?.poster ?? ""}\u0001${t?.kindWhy ?? ""}\u0001${name}\u0001${site ?? ""}\u0001${title}\u0001${type ?? ""}\u0001${about ?? ""}`;
+  const hit = oppCache.get(k);
+  if (hit) return hit;
+  const out = kindNow(t?.kind ? { kind: t.kind, poster: t.poster, why: t.kindWhy } : null, { company: name, domain: site, about, title, type });
+  if (oppCache.size > 20_000) oppCache.clear();
+  oppCache.set(k, out);
+  return out;
+}
+/**
+ * Active demand: an open role at a direct end client, or a confirmed engagement through an intermediary (lib/oppKind.ts
+ * countsAsDemand). A talent network's call, a firm's, a marketplace's, an unnamed staffing listing, a full-time opening
+ * and an individual contributor contract are open on file but never a company hiring now.
+ */
+function demandRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): boolean {
+  return isOpenRole(e, s, tracks) && countsAsDemand(oppOf(g, e, s, tracks).kind);
+}
 /**
  * An open role the scan added that fails the seniority bar (lib/seniority.ts): outside GTM and
  * below Director. The next scan takes it off the table (lib/scan/remove.ts, the same test); until
@@ -5509,6 +5570,9 @@ function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, eng
     const type = live(e, s, "type");
     const fn = live(e, s, "function") ?? functionOf(live(e, s, "role"));
     if (isOpenRole(e, s, tracks)) {
+      // A talent network's, a firm's or a staffing firm's listing with no client named is no hiring signal at the poster
+      // (lib/oppKind.ts): on file, never counted here.
+      if (!countsAsDemand(oppOf(g, e, s, tracks).kind)) continue;
       open++;
       if (fn) hiring.add(fn);
       continue;
@@ -7013,7 +7077,7 @@ export async function todayCounts(token: string | null, sinceIso: string, fn: st
   let roles = 0;
   for (const e of g.engagements.values()) {
     const t = tracks.get(e.id);
-    if (!t || t.closedAt || isUnseen(t) || t.firstSeen <= sinceIso || !isOpenRole(e, s, tracks)) continue;
+    if (!t || t.closedAt || isUnseen(t) || t.firstSeen <= sinceIso || !demandRole(g, e, s, tracks)) continue;
     if (offBarRole(e, s, tracks, madeBy.get(e.id) === "scan") || (fn && fnOf(e, s) !== fn)) continue;
     roles++;
   }
@@ -7246,6 +7310,8 @@ async function fullView(
         // A fractional service a firm named (not a leader's seat): fractional friendly, never a hire (isHire).
         ...(e.service ? { service: true } : {}),
         ...(track ? { opened: track.firstSeen.slice(0, 10), closed: track.closedAt ? track.closedAt.slice(0, 10) : null, ...roleTimes(track) } : {}),
+        // What kind of opportunity a listing is (lib/oppKind.ts), only when it is not a direct client's: the group it shows in.
+        ...(track || isOpenRole(e, s, tracks) ? oppView(oppOf(g, e, s, tracks), c.name) : {}),
       };
     });
     const coPeopleNodes = people.filter((p) => !p.engagementId || !g.engagements.has(p.engagementId));
@@ -7278,6 +7344,8 @@ async function fullView(
     });
     if (hidden) {
       hiddenIds.add(c.id);
+      // "Through {intermediary}" names the poster: a locked company's listing says "Through a staffing firm".
+      for (const er of engRecs) delete er.through;
       // A leader's page on the company's own site would name the company.
       for (const p of coPeople) if (p.site) delete p.site.url;
       // An open role's free title never names the locked company.
@@ -7911,7 +7979,8 @@ function scanSummary(g: Graph, s: State, tracks: Tracks, nowMs: number, myFuncti
   for (const e of g.engagements.values()) {
     const t = tracks.get(e.id);
     // A role a clean scan no longer saw is not counted as open, or as new.
-    const open = isOpenRole(e, s, tracks) && !(t && isUnseen(t));
+    // Active demand only (lib/oppKind.ts): a talent network's listing is on file but no company hiring.
+    const open = demandRole(g, e, s, tracks) && !(t && isUnseen(t));
     if (open) openNow++;
     if (!t) continue;
     if (t.closedAt) {
@@ -12653,6 +12722,8 @@ export const tableInternals = {
   conversationShown,
   // Alerts (lib/notify/events.ts) match new open roles the way the weekly email does.
   fnOf, hqRegion, isOpenRole, friendliness,
+  // Active demand (lib/oppKind.ts): only a direct client or a confirmed engagement through an intermediary counts as hiring now.
+  demandRole, oppOf,
   // A role's country and region (lib/geo.ts), and the firms kept for review, as digestList reads them.
   geoOf, firmsInReview,
   // Plans (lib/billing): the value moment that extends a trial, the saved views Free alerts on, Free's limits, the member's opaque billing ref.
@@ -14077,6 +14148,7 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
         delete r.misses;
         delete r.missAt;
         delete r.absentAt;
+        keepKind(r, raw);
         if (!r.postedAt && raw.postedAt) r.postedAt = iso(raw.postedAt, "") || null;
         if (!r.closedAt) {
           res.stillOpen++;
@@ -14149,6 +14221,7 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
       const hours = Math.round(Number(raw.hoursPerWeek));
       if (hours >= 1 && hours <= 80) fill("hours", String(hours));
       roles[key] = { engagementId: eng.id, companyId: co.id, firstSeen: now, lastSeen: now, closedAt: null, url, source, postedAt: raw.postedAt ? iso(raw.postedAt, "") || null : null };
+      keepKind(roles[key], raw);
       if (links.length > 1) roles[key].urls = keepLinks([url, ...links]);
       keyOfEng.set(eng.id, key);
       for (const u of [url, ...links]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), key);
@@ -14255,6 +14328,67 @@ function storeScan(found: ScanCollectResult, nowIso: string | undefined, maxNew:
     s.scan.sources = sources;
     return { ...res, overCap, refunded, removed: removed.size, removedBelowBar: belowBar, ...(merge.merged ? { merged: merge.merged, mergeRefunds: merge.refunded } : {}) };
   });
+}
+
+/** One window of the opportunity audit: listings first seen in it, by kind and by function. Counts only. */
+export interface OppWindow {
+  listings: number;
+  /** Still open now (open listings first seen in the window). */
+  open: number;
+  /** Of `open`, active demand: a direct client or a confirmed engagement through an intermediary. */
+  demand: number;
+  byKind: Partial<Record<OppKind, number>>;
+  byFunction: Record<string, { listings: number; open: number; demand: number; byKind: Partial<Record<OppKind, number>> }>;
+  /** Open listings from the one poster with the most, and how many distinct posters the open demand listings come from. Never a name. */
+  topPosterOpen: number;
+  demandPosters: number;
+  /** Open listings by poster on the hand list (lib/oppKind.ts KNOWN_*): well-known firm names only. */
+  handListed: Record<string, number>;
+}
+/**
+ * The opportunity audit (scripts/audit-opp-kinds.mts): every listing the scan follows (seed roles too), first seen in the
+ * last 7 and 30 days, by kind (lib/oppKind.ts) and by function. Read only; counts only, never a company, a title or a link.
+ */
+export async function oppKindReport(nowMs = Date.now()): Promise<{ at: string; days: Record<"7" | "30", OppWindow> }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = graph(seed, s);
+  const tracks = buildTracks(seed, s);
+  const win = (days: number): OppWindow => {
+    const w: OppWindow = { listings: 0, open: 0, demand: 0, byKind: {}, byFunction: {}, topPosterOpen: 0, demandPosters: 0, handListed: {} };
+    const perPoster = new Map<string, number>();
+    const demandCos = new Set<string>();
+    for (const t of tracks.values()) {
+      const at = Date.parse(t.firstSeen);
+      if (!Number.isFinite(at) || at > nowMs || nowMs - at > days * DAY) continue;
+      const e = g.engagements.get(t.engagementId);
+      if (!e) continue;
+      const o = oppOf(g, e, s, tracks);
+      const fn = fnOf(e, s) ?? "Other";
+      const open = !t.closedAt;
+      const demand = open && countsAsDemand(o.kind);
+      const f = (w.byFunction[fn] ??= { listings: 0, open: 0, demand: 0, byKind: {} });
+      w.listings++;
+      f.listings++;
+      w.byKind[o.kind] = (w.byKind[o.kind] ?? 0) + 1;
+      f.byKind[o.kind] = (f.byKind[o.kind] ?? 0) + 1;
+      if (!open) continue;
+      w.open++;
+      f.open++;
+      perPoster.set(e.companyId, (perPoster.get(e.companyId) ?? 0) + 1);
+      const c = g.companies.get(e.companyId);
+      const hand = handName(c?.name ?? "", live(c, s, "website"));
+      if (hand) w.handListed[hand] = (w.handListed[hand] ?? 0) + 1;
+      if (demand) {
+        w.demand++;
+        f.demand++;
+        demandCos.add(e.companyId);
+      }
+    }
+    w.topPosterOpen = Math.max(0, ...perPoster.values());
+    w.demandPosters = demandCos.size;
+    return w;
+  };
+  return { at: new Date(nowMs).toISOString(), days: { "7": win(7), "30": win(30) } };
 }
 
 /** Posting links, each once (by urlKey), at most 6, in the order given. */
@@ -14827,7 +14961,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
     if (!t) continue;
     if (t.closedAt) {
       if (nowMs - Date.parse(t.closedAt) < WEEK) closedRoles++;
-    } else if (newThisWeek(t, nowMs) && isOpenRole(e, s, tracks) && !isUnseen(t)) fresh.push(e);
+    } else if (newThisWeek(t, nowMs) && demandRole(g, e, s, tracks) && !isUnseen(t)) fresh.push(e);
   }
   // Saved views that follow hires ("Recently hired"): their new matches go in the email too, in a week with no new roles as well.
   const alertsOf = s.connector?.alerts ?? {};

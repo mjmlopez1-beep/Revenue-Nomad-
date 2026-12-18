@@ -29,6 +29,7 @@ import { closestCase, proofFitLine } from "./evidence/closest";
 import { rolesInFn } from "./read/leaderStatus";
 import type { CompanyCareers } from "./read/careers";
 import { RECRUITER_ROLE, openRoleSeat, type Move } from "./moves";
+import { countsAsDemand } from "./oppKind";
 
 export type OppLevel = "Strong" | "Some" | "None";
 export type OppPartKey = "fit" | "need" | "timing" | "way" | "why";
@@ -176,7 +177,8 @@ export function seatState(x: Pick<OppIn, "c" | "me" | "now">): SeatState {
   const fn = oppFn(x.me.function);
   const engs = x.c.engagements ?? [];
   const inFn = (e: EngagementRec) => !fn || cellV(e.cells.function) === fn;
-  const roles = engs.filter((e) => openRoleSeat(e) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
+  // Need from an open role at a company hiring now: never a talent network's call (lib/oppKind.ts).
+  const roles = engs.filter((e) => openRoleSeat(e) && countsAsDemand(e.kind) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
   const open = (fn ? roles.find(inFn) : roles[0]) ?? null;
   const seats = engs.filter((e) => !openRoleSeat(e) && !e.yours && !!fn && inFn(e));
   const held = seats.find((e) => !isEnded(e, x.now) && (cellV(e.cells.status) === "Active" || cellV(e.cells.end) === "Ongoing") && hasHolder(e)) ?? null;

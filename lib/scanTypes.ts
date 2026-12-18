@@ -3,6 +3,7 @@
  * Shared shapes for lib/scan/collect.ts (find the roles), lib/table.ts (store them, open and
  * close them with dates) and lib/digest.ts (write the email). No Node imports.
  */
+import type { OppKind, PosterKind } from "./oppKind";
 
 /** One open fractional GTM role found on a job board. */
 export interface ScanRole {
@@ -28,6 +29,14 @@ export interface ScanRole {
   /** Rate as posted ("$150/hr", "$8k/mo"), when stated. */
   rate: string | null;
   hoursPerWeek: number | null;
+  /**
+   * What kind of opportunity the posting is and who posted it (lib/oppKind.ts), from its own words
+   * and the poster, with why. Absent on a result from before kinds: it reads as direct, and the
+   * poster's kind is worked out again when the role is read.
+   */
+  kind?: OppKind;
+  poster?: PosterKind;
+  kindWhy?: string;
 }
 
 export interface ScanSourceResult {

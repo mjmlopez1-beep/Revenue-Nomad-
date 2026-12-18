@@ -562,7 +562,8 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     const posted = Date.parse(t.postedAt ?? "");
     if (Number.isFinite(posted) && nowMs - posted > POSTED_WITHIN_MS) continue;
     const e = g.engagements.get(t.engagementId);
-    if (!e || !T.isOpenRole(e, s, tracks) || T.offBarRole(e, s, tracks, true)) continue;
+    // Active demand only (lib/oppKind.ts): a talent network's call is no company hiring now.
+    if (!e || !T.demandRole(g, e, s, tracks) || T.offBarRole(e, s, tracks, true)) continue;
     const fn = named(T.fnOf(e, s));
     if (!fn) continue;
     const c = g.companies.get(e.companyId);
@@ -702,7 +703,8 @@ function openRoles(r: TableRead, s: State, nowMs: number): { e: EngNode; fn: str
   const { g, tracks, addedOf } = r;
   const out: { e: EngNode; fn: string; title: string; day: string }[] = [];
   for (const e of g.engagements.values()) {
-    if (!T.isOpenRole(e, s, tracks)) continue;
+    // Active demand only (lib/oppKind.ts): a talent network's, firm's or staffing firm's listing with no client named is no opening there.
+    if (!T.demandRole(g, e, s, tracks)) continue;
     const t = tracks.get(e.id);
     if (t && (t.closedAt || T.isUnseen(t))) continue;
     if (T.offBarRole(e, s, tracks, !!t && t.source !== "seed")) continue;

@@ -90,7 +90,8 @@ async function scanAlerts(at: string): Promise<void> {
   const tracks = T.tracksOf(seed, s);
   const fresh = [...g.engagements.values()].filter((e) => {
     const t = tracks.get(e.id);
-    return !!t && t.firstSeen === at && !t.closedAt && T.isOpenRole(e, s, tracks);
+    // Active demand only (lib/oppKind.ts): a talent network's listing never alerts as a company hiring.
+    return !!t && t.firstSeen === at && !t.closedAt && T.demandRole(g, e, s, tracks);
   });
   // Members with a saved view that follows hires: its new matches go in the same post, so a scan that opened nothing still can.
   const viewsOf = (id: string) => {

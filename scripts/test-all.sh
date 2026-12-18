@@ -219,6 +219,12 @@ run fitnumbers npx tsx scripts/test-fitnumbers.mts
 # opened company kept in place and shown again, and the first note, reply and win marked once. In process, made-up seed.
 run phase3a npx tsx scripts/test-phase3a.mts
 run scan npx tsx scripts/test-scan.mts
+# Opportunity kinds (scripts/test-opp-kinds.mts, lib/oppKind.ts, owner review 2026-12-18): a talent network's evergreen "join our advisor
+# network" posting is kept with its kind and why and never counted as a company hiring; a direct client's counts; a staffing firm's posting for
+# one of its clients counts, labeled "Through {intermediary}"; a full-time opening is a buying signal; the separate "Talent networks hiring
+# fractional CFOs" group; the view, friendly.open, the scan's count, Hiring now, list_open_roles, find_clients and the audit's counts.
+# In process, fixture postings on a scratch table.
+run opp-kinds npx tsx scripts/test-opp-kinds.mts
 # Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), each matching rule with what it refuses, SEC's quarterly data sets (a zip read without its people tables, one raise per offering with its amendments), the daily run and the resumable 3-year backfill on a made-up seed (never a person, never twice, never a new company, counts by reason and rule), the record's Funding facts (band and month at a locked company), get_company, Raised in the last 12 months / 3 years and the Latest raise sort, Crystal Ball dated by the raise with the 90-day and history caps, and the card. No network.
 run funding npx tsx scripts/test-funding.mts
 run seniority npx tsx scripts/test-seniority.mts

@@ -27,7 +27,7 @@
  * Pure and client safe: no state, no environment. lib/counts.ts is the server's side.
  */
 import { isRecruiterPosting, openRole } from "@/app/post/ui3/model";
-import { coFitFacts, isFirm, isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
+import { coFitFacts, isDemandRole, isFirm, isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
 import { crystalFits, icpIsBlank, nearIcp } from "./idealClient";
 import { ownCompanyIds } from "./matchRules";
 import type { Icp } from "./tableTypes";
@@ -145,7 +145,7 @@ export function hiringOf(infos: readonly CoInfo[], me: HiringMe): HiringCount {
       continue;
     }
     companies++;
-    roles += i.engs.filter((e) => isOpenRole(e) && !isRecruiterPosting(e) && (!fn || shown(e.cells.function) === fn)).length;
+    roles += i.engs.filter((e) => isDemandRole(e) && !isRecruiterPosting(e) && (!fn || shown(e.cells.function) === fn)).length;
   }
   return { companies, roles, fn, outside, close, icp: !icpIsBlank(me.icp) };
 }
