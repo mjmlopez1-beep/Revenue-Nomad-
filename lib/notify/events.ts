@@ -117,6 +117,7 @@ async function scanAlerts(at: string): Promise<void> {
       f: {
         function: T.fnOf(e, s),
         industry: T.live(c, s, "industry"),
+        sellsTo: T.live(c, s, "sellsTo"),
         employees: T.live(c, s, "employees"),
         revenue: T.live(c, s, "revenue"),
         hq: T.live(c, s, "hq"),

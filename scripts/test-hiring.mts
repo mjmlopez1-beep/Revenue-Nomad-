@@ -223,6 +223,8 @@ async function main() {
   check("savedViewAction stores it as a list of roles with its alert on", saved.list.length === 1 && s0.kind === "roles" && !!s0.alert?.on && s0.email === true, s0);
   const facts = (fn: string) => ({ function: fn, industry: "Health Care", employees: "51-200", revenue: "$5M-$20M", hq: "Ohio", pastHires: 0 });
   check("the weekly email's matcher: a Sales role matches, a Marketing role does not", A.alertMatches(s0, facts("Sales")) && !A.alertMatches(s0, facts("Marketing")));
+  const sv = HU.savedViewAction([], { op: "save", name: "Sells to health", place: body.place, criteria: { sellsTo: ["Health Care"] }, email: true, list: body.list }, () => "al_test2", new Date(NOW).toISOString()).list[0] as never as Parameters<typeof A.alertMatches>[0];
+  check("Sells to: a saved view keeps it, and the matcher takes only companies selling to it", JSON.stringify((sv as { sellsTo?: string[] }).sellsTo ?? (sv as unknown as { criteria?: { sellsTo?: string[] } }).criteria?.sellsTo) === JSON.stringify(["Health Care"]) && A.alertMatches(sv, { ...facts("Sales"), sellsTo: "Aerospace; Health Care" }) && !A.alertMatches(sv, { ...facts("Sales"), sellsTo: "Aerospace" }) && !A.alertMatches(sv, facts("Sales")), sv);
   const off = HU.savedViewAction(saved.list, { op: "alert", id: s0.id, list: { alert: { on: false } } }, () => "x", new Date(NOW).toISOString());
   check("turning the alert off keeps the list and stops the weekly email", off.list.length === 1 && !off.list[0].alert?.on && off.list[0].email === false);
   const views: SavedViewRec[] = [

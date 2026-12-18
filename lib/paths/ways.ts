@@ -971,7 +971,7 @@ function viewOf(cx: Cx, L: Lists, id: string): string | null {
   if (!c) return null;
   const engs = (cx.engsAt.get(id) ?? []).map((x) => cx.g.engagements.get(x)!).filter(Boolean);
   const s = cx.s;
-  const facts = { industry: T.live(c, s, "industry"), employees: T.live(c, s, "employees"), revenue: T.live(c, s, "revenue"), hq: T.live(c, s, "hq"), ...T.geoOf(c, s) };
+  const facts = { industry: T.live(c, s, "industry"), sellsTo: T.live(c, s, "sellsTo"), employees: T.live(c, s, "employees"), revenue: T.live(c, s, "revenue"), hq: T.live(c, s, "hq"), ...T.geoOf(c, s) };
   const past = engs.filter((e) => !!T.live(e, s, "operator")).length;
   for (const v of L.views) {
     const { hiredFn, hiredWithin: _w, ...rest } = v; // eslint-disable-line @typescript-eslint/no-unused-vars

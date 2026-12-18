@@ -2672,6 +2672,7 @@ export function criteriaOf(f: Filters, hireFn: string | null) {
   return {
     ...(fns.length === 1 ? { function: fns[0] } : fns.length ? { functions: fns } : {}),
     ...(f.industry.length ? { industry: f.industry } : {}),
+    ...(f.sellsTo.length ? { sellsTo: f.sellsTo } : {}),
     ...(f.employees.length ? { employees: f.employees } : {}),
     ...(f.revenue.length ? { revenue: f.revenue } : {}),
     ...(f.country.length ? { country: f.country } : {}),

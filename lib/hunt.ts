@@ -156,6 +156,7 @@ export function criteriaKey(c: SavedViewCriteria): string {
   return JSON.stringify([
     list(c.function ? [c.function] : c.functions),
     list(c.industry),
+    list(c.sellsTo),
     list(c.employees),
     list(c.revenue),
     String(c.hq ?? "").trim().toLowerCase().replace(/\s+/g, " "),
@@ -196,6 +197,7 @@ function viewCriteria(c: SavedViewCriteria = {}) {
     function: c.function,
     functions: c.functions,
     industry: c.industry,
+    sells_to: c.sellsTo,
     employees: c.employees,
     revenue: c.revenue,
     hq: c.hq,

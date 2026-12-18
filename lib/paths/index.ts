@@ -619,7 +619,7 @@ export function viewsMatching(seed: Seed, s: State, views: SavedSearch[], compan
   const c = g.companies.get(companyId);
   if (!c) return null;
   const engs = [...g.engagements.values()].filter((e) => e.companyId === companyId);
-  const facts = { industry: T.live(c, s, "industry"), employees: T.live(c, s, "employees"), revenue: T.live(c, s, "revenue"), hq: T.live(c, s, "hq"), ...T.geoOf(c, s) };
+  const facts = { industry: T.live(c, s, "industry"), sellsTo: T.live(c, s, "sellsTo"), employees: T.live(c, s, "employees"), revenue: T.live(c, s, "revenue"), hq: T.live(c, s, "hq"), ...T.geoOf(c, s) };
   const past = engs.filter((e) => !!T.live(e, s, "operator")).length;
   for (const v of views) {
     const { hiredFn, hiredWithin: _w, ...rest } = v; // eslint-disable-line @typescript-eslint/no-unused-vars

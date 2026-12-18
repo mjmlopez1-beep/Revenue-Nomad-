@@ -15274,6 +15274,7 @@ export async function digestList(nowIso: string | undefined, base: string): Prom
       facts: {
         function: fnOf(e, s),
         industry: live(c, s, "industry"),
+        sellsTo: live(c, s, "sellsTo"),
         employees: live(c, s, "employees"),
         revenue: live(c, s, "revenue"),
         hq: live(c, s, "hq"),

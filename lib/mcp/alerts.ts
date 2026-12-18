@@ -18,6 +18,8 @@ export interface SavedSearch {
   name: string;
   function?: string;
   industry?: string[];
+  /** Who the company sells to: any of these (the full table's Sells to). */
+  sellsTo?: string[];
   employees?: string[];
   revenue?: string[];
   /** A place: every word must be in the company's HQ ("Texas", "Austin, TX"). */
@@ -195,6 +197,8 @@ export function cleanListFields(raw: { kind?: unknown; cols?: unknown; starter?:
 export interface RoleFacts {
   function: string | null;
   industry: string | null;
+  /** Who the company sells to, as stored ("Health Care; Banking"). Absent: not known to this check. */
+  sellsTo?: string | null;
   employees: string | null;
   revenue: string | null;
   /** The HQ as the member sees it (a hidden company shows its region only). */
@@ -252,6 +256,10 @@ export function alertMatches(a: SavedSearch, r: RoleFacts): boolean {
   if (a.functions?.length && !(r.function && a.functions.includes(r.function))) return false;
   if (a.country?.length && r.country && !a.country.some((c) => sameCountry(c, r.country!))) return false;
   if (a.industry?.length && !(r.industry && a.industry.includes(r.industry))) return false;
+  if (a.sellsTo?.length) {
+    const sells = (r.sellsTo ?? "").split(";").map((x) => x.trim()).filter(Boolean);
+    if (!a.sellsTo.some((x) => sells.includes(x))) return false;
+  }
   if (a.employees?.length && !(r.employees && a.employees.includes(r.employees))) return false;
   if (a.revenue?.length && !(r.revenue && a.revenue.includes(r.revenue))) return false;
   if (a.fractionalFriendly && r.pastHires < 1) return false;
@@ -297,6 +305,7 @@ export function describeAlert(a: Omit<SavedSearch, "id" | "name" | "createdAt">)
 export function cleanCriteria(raw: {
   function?: unknown;
   industry?: unknown;
+  sells_to?: unknown;
   employees?: unknown;
   revenue?: unknown;
   hq?: unknown;
@@ -327,6 +336,7 @@ export function cleanCriteria(raw: {
   // "Software" (the old label) reads as every Software industry, as an ideal client does.
   const rawInd = Array.isArray(raw.industry) ? raw.industry : raw.industry === undefined || raw.industry === null || raw.industry === "" ? [] : [raw.industry];
   const industry = list("industry", rawInd.flatMap((v) => (/^\s*software(\s*\(all\))?\s*$/i.test(String(v ?? "")) ? standardIndustries([v]) : [v])), RN_INDUSTRIES);
+  const sellsTo = list("sells to", Array.isArray(raw.sells_to) ? raw.sells_to : raw.sells_to ? [raw.sells_to] : undefined, RN_INDUSTRIES);
   const employees = list("employees", raw.employees, RN_EMPLOYEES);
   const revenue = list("revenue", raw.revenue, RN_REVENUE);
   const functions = list("function", raw.functions, FUNCTIONS);
@@ -341,6 +351,7 @@ export function cleanCriteria(raw: {
     criteria: {
       ...(fn ? { function: fn } : {}),
       ...(industry ? { industry } : {}),
+      ...(sellsTo ? { sellsTo } : {}),
       ...(employees ? { employees } : {}),
       ...(revenue ? { revenue } : {}),
       ...(hq ? { hq } : {}),

@@ -889,6 +889,8 @@ export interface SavedViewCriteria {
   function?: string;
   functions?: string[];
   industry?: string[];
+  /** Who the company sells to (the full table's Sells to filter): any of these. */
+  sellsTo?: string[];
   employees?: string[];
   revenue?: string[];
   hq?: string;
