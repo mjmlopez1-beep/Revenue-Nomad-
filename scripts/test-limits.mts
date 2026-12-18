@@ -311,6 +311,11 @@ const REGISTERED: [string, string, string][] = [
   ["SAVED_MAX", "lib/documents/templates.ts", "Saved document templates (refused in words)."],
   ["DOC_LIMITS", "lib/documents/store.ts", "Documents and their parts kept."],
   ["PAGE_CAP", "lib/leaders/run.ts", "Team pages read a company."],
+  ["PAGE_CAP", "lib/investors/read.ts", "Pages read per followed firm besides its homepage."],
+  ["ITEMS_MAX", "lib/investors/read.ts", "Companies kept from one portfolio page."],
+  ["INVESTORS_MAX", "lib/investors/types.ts", "Firms a member follows (said in words, test-investor-follow)."],
+  ["FIRM_NAME_MAX", "lib/investors/types.ts", "Characters in a firm's name."],
+  ["MOVED_MAX", "lib/radar/wave1.ts", "Connection moves kept per member."],
 ];
 
 /** The limit-named constants: *_MAX, *_CAP, *_LIMIT(S), *_DAILY, *_PER_DAY, *_PER_WINDOW, MAX_*, and LIMIT(S). */
