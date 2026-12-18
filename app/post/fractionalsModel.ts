@@ -743,21 +743,25 @@ export function onePerPerson<R extends FractionalRec>(records: readonly R[]): R[
       out.push(r);
       continue;
     }
-    const a = out[at];
+    // The card is the record Connect sends for (owner, Dec 18): Connect names a card by its id ("r:<id>"), and only the
+    // record that carries the invite resolves on the send path. A card that kept one record's id with another's invite
+    // offered a Connect that failed ("That fractional can't be invited from here").
+    const [a, b] = !out[at].invite && r.invite ? [r, out[at]] : [out[at], r];
     // A seat at a locked company carries no id: each is its own seat.
     const seen = new Set(a.seats.map((x) => x.id).filter(Boolean));
-    const seats = [...a.seats, ...r.seats.filter((x) => !x.id || !seen.has(x.id))];
+    const seats = [...a.seats, ...b.seats.filter((x) => !x.id || !seen.has(x.id))];
     out[at] = {
       ...a,
       seats,
       // Counted from the merged seats, each once: the same seat on two records is one seat.
       ...seatCounts(seats),
-      fns: [...new Set([...(a.fns ?? []), ...(r.fns ?? [])])],
-      fits: a.fits || r.fits,
-      unlocked: a.unlocked || r.unlocked || undefined,
-      common: a.common ?? r.common,
-      ball: a.ball ?? r.ball,
-      invite: a.invite ?? r.invite,
+      fns: [...new Set([...(a.fns ?? []), ...(b.fns ?? [])])],
+      fits: a.fits || b.fits,
+      unlocked: a.unlocked || b.unlocked || undefined,
+      common: a.common ?? b.common,
+      ball: a.ball ?? b.ball,
+      // Only the invite of the record whose id the card keeps.
+      invite: a.invite,
     };
   }
   return out;

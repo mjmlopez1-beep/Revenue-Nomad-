@@ -74,6 +74,15 @@ console.log("The search box's rules");
   check("one word still matches anywhere a word starts (names, titles)", find("ezra") === "p1,p2" && find("albright") === "p2", [find("ezra"), find("albright")]);
   check("two words with no name match fall back to every field, each word still required", find("ezra consumer") === "p2", find("ezra consumer"));
   check("a locked name is never searched", !FM.fxNameOk(locked, ["c"]));
+  // One card a person, and Connect on it names the record whose invite it shows (the 404s on Dec 18: a merged card kept
+  // the first record's id and took another record's invite). Made-up names.
+  {
+    const inv = { path: "/?ref=x" };
+    const merged = FM.onePerPerson([rec({ id: "m1", name: "Odile Farrowby" }), rec({ id: "m2", name: "Odile Farrowby", invite: inv }), rec({ id: "m3", name: "Odile Farrowby" })]);
+    check("two records, one person: the card keeps the id of the record with the invite, so its Connect resolves", merged.length === 1 && merged[0].id === "m2" && merged[0].invite === inv, merged.map((r) => [r.id, !!r.invite]));
+    const none = FM.onePerPerson([rec({ id: "n1", name: "Odile Farrowby", invite: inv }), rec({ id: "n2", name: "Odile Farrowby", invite: { path: "/?ref=y" } })]);
+    check("both with an invite: the first record's id and its own invite, never another's", none.length === 1 && none[0].id === "n1" && none[0].invite === inv);
+  }
   const page = src("app/post/ui3/work/community/CommunityPage.tsx");
   check("cards and Directory both read the found set, and the views' counts follow it", /const textRecs = useMemo\(\(\) => fxFind\(records, s\.words\)/.test(page) && /fxViewCounts\(textRecs, ctx\)/.test(page) && /fxChipCounts\(textRecs/.test(page));
   const m = FM.fxMerge(FM.fxFlip(FM.fxNone(), "on"), { ...FM.fxNone(), chips: ["off"], fn: "Sales" });
@@ -152,7 +161,8 @@ async function reachEveryCard() {
   for (const [plan, at] of PLANS) {
     const h = { cookie: `rn_table=${seed.members[at].token}` };
     const v = (await (await fetch(`${BASE}/api/table?fractionals=1`, { headers: h })).json()) as { records: FractionalRec[] };
-    const cards = v.records.filter((r) => !r.memberId && !r.you && !r.locked && r.invite && r.name && !r.invite.at && !r.invite.connected);
+    // The cards as the page draws them: one a person (fractionalsModel.ts onePerPerson merges records by name).
+    const cards = FM.onePerPerson(v.records).filter((r) => !r.memberId && !r.you && !r.locked && r.invite && r.name && !r.invite.at && !r.invite.connected);
     const lost: string[] = [];
     const wrong: unknown[] = [];
     for (const r of cards) {
