@@ -1207,6 +1207,12 @@ body:has(.tp-drawer) .pro-foot {
 .tp-flist {
   display: grid;
 }
+/* Sells to lists every industry on the platform: the list scrolls in place so the panel stays short. */
+.tp-flist-all {
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .tp-fnote {
   font-size: var(--m-fs-14);
   line-height: 20px;

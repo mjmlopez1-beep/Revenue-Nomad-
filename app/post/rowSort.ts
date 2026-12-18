@@ -95,6 +95,7 @@ export function rowSortSpec(id: string, ctx: RowSortCtx = {}): { kind: SortKind;
     case "history":
       return { kind: "number", get: (r) => (r.i.c.engagements.length ? r.i.c.friendly.score : null) };
     case "industry":
+    case "sellsTo":
     case "hq":
     case "motion":
     case "ownership":

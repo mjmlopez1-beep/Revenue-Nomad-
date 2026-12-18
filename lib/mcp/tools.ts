@@ -626,6 +626,8 @@ export interface SearchArgs {
   repeat_hirer?: boolean;
   hiring_now?: boolean;
   industry?: string[];
+  /** The industries its customers are in (the record's Sells to), apart from its own industry. */
+  sells_to?: string[];
   employees?: string[];
   revenue?: string[];
   hq?: string;
@@ -680,6 +682,7 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
   const me = mv.view.me!;
   const f: Filters = structuredClone(EMPTY_FILTERS);
   f.industry = listValues("industry", RN_INDUSTRIES, a.industry);
+  f.sellsTo = listValues("sells_to", RN_INDUSTRIES, a.sells_to);
   f.employees = listValues("employees", RN_EMPLOYEES, a.employees);
   f.revenue = listValues("revenue", RN_REVENUE, a.revenue);
   if (a.business_model) f.businessModel = [listValue("business_model", BUSINESS_MODELS, a.business_model)];

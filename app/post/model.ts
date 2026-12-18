@@ -689,6 +689,8 @@ export interface Filters {
   contactKnown: boolean;
   notMine: boolean;
   industry: string[];
+  /** The industries a company's customers are in (its "Sells to"), apart from its own industry. Any one picked matches. */
+  sellsTo: string[];
   employees: string[];
   revenue: string[];
   hq: string[];
@@ -771,6 +773,7 @@ export const EMPTY_FILTERS: Filters = {
   contactKnown: false,
   notMine: false,
   industry: [],
+  sellsTo: [],
   employees: [],
   revenue: [],
   hq: [],
@@ -816,7 +819,19 @@ export type LikeTrait = "industry" | "sellsTo" | "employees" | "revenue" | "regi
 export const LIKE_TRAITS: LikeTrait[] = ["industry", "sellsTo", "revenue", "employees", "region", "fns", "repeat"];
 const LIKE_PREFIX: Record<string, LikeTrait> = { i: "industry", s: "sellsTo", e: "employees", r: "revenue", g: "region", f: "fns" };
 /** Who a company sells to, as the values on file (Sells to holds up to three industries). */
-export const sellsToOf = (c: CompanyRec): string[] => picksOf(fieldDef("company", "sellsTo") ?? { sep: "; " }, shown(c.cells.sellsTo));
+export function sellsToOf(c: Pick<CompanyRec, "cells">): string[] {
+  const v = shown(c.cells.sellsTo);
+  if (!v) return [];
+  // Read once per value: the Sells to filter and its counts ask it of every company on every change.
+  let out = sellsCache.get(v);
+  if (!out) {
+    out = picksOf(fieldDef("company", "sellsTo") ?? { sep: "; " }, v);
+    if (sellsCache.size > 5000) sellsCache.clear();
+    sellsCache.set(v, out);
+  }
+  return out;
+}
+const sellsCache = new Map<string, string[]>();
 /** A profile's tokens read back: the values of each trait, the seeds, and the traits a company must share. */
 export function likeParts(tokens: readonly string[]) {
   const vals: Record<LikeTrait, Set<string>> = { industry: new Set(), sellsTo: new Set(), employees: new Set(), revenue: new Set(), region: new Set(), fns: new Set(), repeat: new Set() };
@@ -965,6 +980,7 @@ export function endedTest(months: number, fns: readonly string[], now = Date.now
 export type ToggleKey = "rateKnown" | "contactKnown" | "notMine" | "statusKnown" | "fractionalNamed" | "emailKnown";
 export type ListKey =
   | "industry"
+  | "sellsTo"
   | "employees"
   | "revenue"
   | "hq"
@@ -1000,6 +1016,7 @@ export const TOGGLE_LABEL: Record<ToggleKey, string> = {
 };
 export const LIST_LABEL: Record<ListKey, string> = {
   industry: "Industry",
+  sellsTo: "Sells to",
   employees: "Employees",
   revenue: "Revenue",
   hq: "HQ",
@@ -1032,6 +1049,8 @@ export const daysListed = (opened: string, closed: string) => Math.max(1, Math.r
 
 export const LIST_OPTIONS: Record<Exclude<ListKey, OpenList>, string[]> = {
   industry: RN_INDUSTRIES,
+  // Who a company sells to is said in the same industries (lib/tableFields.ts: the sellsTo field's options).
+  sellsTo: RN_INDUSTRIES,
   employees: RN_EMPLOYEES,
   revenue: RN_REVENUE,
   businessModel: BUSINESS_MODELS,
@@ -1349,6 +1368,8 @@ export function optionTest(key: ListKey, opt: string): Test {
   switch (key) {
     case "hq":
       return hqTest(opt);
+    case "sellsTo":
+      return (r) => sellsToOf(r.i.c).includes(opt);
     case "industry":
     case "employees":
     case "revenue":
@@ -1395,7 +1416,7 @@ export function optionTest(key: ListKey, opt: string): Test {
  * against), so the facet counts read each row once instead of once per option. Null for the
  * lists optionTest matches another way (HQ by place, role state, source by label).
  */
-const BY_VALUE = new Set<ListKey>(["industry", "employees", "revenue", "businessModel", "motion", "dealSize", "salesCycle", "ownership", "reason", "pricing", "type", "fn", "relationship"]);
+const BY_VALUE = new Set<ListKey>(["industry", "sellsTo", "employees", "revenue", "businessModel", "motion", "dealSize", "salesCycle", "ownership", "reason", "pricing", "type", "fn", "relationship"]);
 function valuesOf(key: ListKey, r: Row): (string | null)[] | null {
   switch (key) {
     case "industry":
@@ -1407,6 +1428,8 @@ function valuesOf(key: ListKey, r: Row): (string | null)[] | null {
     case "salesCycle":
     case "ownership":
       return [shown(r.i.c.cells[key])];
+    case "sellsTo":
+      return sellsToOf(r.i.c);
     case "reason":
     case "pricing":
       return (r.p ? r.i.engs : engsOf(r)).map((e) => shown(e.cells[key]));
@@ -1447,7 +1470,7 @@ export function toggleTest(key: ToggleKey, me: Me): Test {
 }
 
 const TOGGLES: ToggleKey[] = ["rateKnown", "contactKnown", "notMine", "statusKnown", "fractionalNamed", "emailKnown"];
-const LISTS: ListKey[] = ["industry", "employees", "revenue", "hq", "country", "region", "businessModel", "motion", "dealSize", "salesCycle", "ownership", "fn", "type", "reason", "pricing", "roleState", "source", "relationship"];
+const LISTS: ListKey[] = ["industry", "sellsTo", "employees", "revenue", "hq", "country", "region", "businessModel", "motion", "dealSize", "salesCycle", "ownership", "fn", "type", "reason", "pricing", "roleState", "source", "relationship"];
 
 /** The member's own lists (what they follow, what they paid for): the Ideal Fractional Profile never narrows them. */
 export const ICP_FREE_TABS: Tab[] = ["following", "unlocked"];
@@ -1746,15 +1769,17 @@ export function activeChips(f: Filters): { id: string; label: string; clear: (f:
   if (hiredOn(f)) out.push({ id: "hired", label: hiredLabel(f), clear: (x) => ({ ...x, hiredFn: [], hiredWithin: 0 }) });
   for (const k of TOGGLES) if (f[k]) out.push({ id: k, label: TOGGLE_LABEL[k], clear: (x) => ({ ...x, [k]: false }) });
   // A whole industry group picked reads as one chip ("Industry Software (all)") that clears all of it.
-  const grouped = new Set<string>();
-  for (const g of INDUSTRY_GROUPS)
-    if (g.values.every((v) => f.industry.includes(v))) {
-      g.values.forEach((v) => grouped.add(v));
-      out.push({ id: `industry:${g.label}`, label: `${LIST_LABEL.industry} ${g.label}`, clear: (x) => ({ ...x, industry: x.industry.filter((y) => !g.values.includes(y)) }) });
-    }
+  // Sells to too: it is said in the same industries.
+  const grouped = { industry: new Set<string>(), sellsTo: new Set<string>() };
+  for (const k of ["industry", "sellsTo"] as const)
+    for (const g of INDUSTRY_GROUPS)
+      if (g.values.every((v) => f[k].includes(v))) {
+        g.values.forEach((v) => grouped[k].add(v));
+        out.push({ id: `${k}:${g.label}`, label: `${LIST_LABEL[k]} ${g.label}`, clear: (x) => ({ ...x, [k]: x[k].filter((y) => !g.values.includes(y)) }) });
+      }
   for (const k of LISTS)
     for (const v of f[k])
-      if (!(k === "industry" && grouped.has(v)))
+      if (!((k === "industry" || k === "sellsTo") && grouped[k].has(v)))
         out.push({
           id: `${k}:${v}`,
           label: k === "roleState" ? (v === "Closed" ? "Role closed" : "Role open now") : `${LIST_LABEL[k]} ${k === "source" ? SOURCE_LABEL[v] ?? v : v}`,
@@ -1780,6 +1805,8 @@ export function filterChips(f: Filters): { id: string; label: string; title?: st
   const dash = (v: string) => v.replace(/\u2013/g, " to ");
   const join = (vs: string[]) => vs.map(dash).join(" or ");
   if (f.industry.length) out.push({ id: "industry", label: `Industry: ${industryWords(f.industry).join(", ")}`, clear: (x) => ({ ...x, industry: [] }) });
+  // Its own chip: what a company is and who it sells to are two facts ("SaaS" and "Sells to: Health Care").
+  if (f.sellsTo.length) out.push({ id: "sellsTo", label: `Sells to: ${industryWords(f.sellsTo).join(", ")}`, clear: (x) => ({ ...x, sellsTo: [] }) });
   if (f.revenue.length) {
     const asked = revenueAsked(f);
     const of = (fit: "match" | "possible") => RN_REVENUE.filter((v) => f.revenue.includes(v) && revenueFit(v, f.revenueMin, f.revenueMax) === fit).map(dash).join(", ") || "none";
@@ -2587,6 +2614,7 @@ export function decodeFilters(s: string): Filters {
   return {
     ...x,
     industry: standardIndustries(x.industry),
+    sellsTo: standardIndustries(x.sellsTo),
     employees: standardList("employees", x.employees),
     revenue: standardList("revenue", x.revenue),
     // Recently hired reads functions on the list only, and a whole number of months (0: any time).
@@ -2682,7 +2710,9 @@ export function viewName(f: Filters, tab: Tab, type: RecordType, hireFn: string 
   const subject = fns.length ? `${fns.join(" or ")} ${tab === "hiring" ? "roles" : "seats"}` : tab === "hiring" ? "Open roles" : type === "people" ? "Decision makers" : roles ? "Seats" : "Companies";
   const inds = industryWords(f.industry).map((x) => x.replace(" (all)", ""));
   const ind = inds.length ? `${inds.join(" or ")} companies` : "";
-  const head = ind ? (subject === "Companies" ? ind : `${subject} at ${ind}`) : subject;
+  const sells = industryWords(f.sellsTo).map((x) => x.replace(" (all)", ""));
+  const head0 = ind ? (subject === "Companies" ? ind : `${subject} at ${ind}`) : subject;
+  const head = sells.length ? `${head0} selling to ${sells.join(" or ")}` : head0;
   const tabWord = tab === "repeat" ? "repeat hirers" : tab === "following" ? "companies you follow" : "";
   const parts = [
     tabWord && !ind && subject === "Companies" ? tabWord.charAt(0).toUpperCase() + tabWord.slice(1) : tabWord ? `${head} among ${tabWord}` : head,

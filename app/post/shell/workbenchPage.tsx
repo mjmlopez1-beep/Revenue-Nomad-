@@ -37,7 +37,8 @@ export function WorkbenchPage() {
         stripOff={(k) => stripGone(c, k)}
         onStripOff={(k) => c.start.dismissStrip(k)}
         bind={{ tab: t.tab, setTab: t.setTab, filters: t.filters, setFilters: t.setFilters, sort: t.sortPicked, setSort: t.setSort, listName: list?.name ?? null, listCols: list?.cols ?? null }}
-        askBar={(apply) => <CompaniesAsk apply={(plan) => apply({ filters: filtersFromAsk(plan.filters, !!plan.filters.icp), ...(plan.sort ? { sort: plan.sort as typeof t.sort } : {}), cols: askColumns(plan.cols) })} />}
+        // Sells to set from Ask shows its column too, so each row says who it sells to.
+        askBar={(apply) => <CompaniesAsk apply={(plan) => apply({ filters: filtersFromAsk(plan.filters, !!plan.filters.icp), ...(plan.sort ? { sort: plan.sort as typeof t.sort } : {}), cols: [...askColumns(plan.cols), ...(plan.filters.sellsTo?.length ? ["sellsTo"] : [])] })} />}
       />
     </PageShell>
   );

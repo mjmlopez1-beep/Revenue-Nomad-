@@ -8,7 +8,10 @@
  *   npx tsx scripts/test-model.mts      exits 1 on any failure
  */
 import type { Cell, CompanyRec, EngagementRec, Me, PersonRec } from "../lib/tableTypes";
-import { ALL_FIELDS, GROUPS, HIDDEN_COMPANY, RN_EMPLOYEES, RN_REVENUE } from "../lib/tableFields";
+import { ALL_FIELDS, GROUPS, HIDDEN_COMPANY, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE } from "../lib/tableFields";
+import { readFileSync } from "node:fs";
+import { filterChips, sellsToOf, decodeFilters, encodeFilters } from "../app/post/model";
+import { COMPANY_COLUMNS } from "../app/post/workbench/columns";
 import { ledgerLine, owedLine, unlockLimitLine } from "../app/post/ledger";
 import { atTime, fieldText } from "../app/post/hooks";
 import {
@@ -953,6 +956,38 @@ check("today reads at a time, tomorrow says tomorrow", /^at \d/.test(atTime(late
       sinceWords(new Date("2026-11-02T10:00:00").toISOString(), now) === "Since Nov 2",
     [sinceWords(new Date("2026-11-17T10:00:00").toISOString(), now), sinceWords(new Date("2026-11-02T10:00:00").toISOString(), now)],
   );
+}
+
+/* ---------- Sells to: who a company sells to, its own filter apart from its industry ---------- */
+{
+  const mk = (name: string, industry: string, sellsTo: string | null) => {
+    const c = co(name, []);
+    c.cells = { ...c.cells, industry: val(industry), sellsTo: sellsTo ? val(sellsTo) : EMPTY };
+    return c;
+  };
+  const sw = ["SaaS", "Enterprise Software", "SMB Software", "Developer Tools"];
+  const cs = deriveAll([mk("Medi SaaS", "SaaS", "Health Care"), mk("Aero SaaS", "Enterprise Software", "Aerospace & Defense; Federal Government"), mk("Bank SaaS", "SaaS", "Banking & Credit Unions"), mk("A Hospital", "Health Care", null)]);
+  const rows = rowsFor("companies", cs);
+  const names = (f: Partial<typeof EMPTY_FILTERS>) => applyFilters(rows, { ...EMPTY_FILTERS, ...f }, "all", "", me).rows.map((r) => r.i.c.name).sort().join(",");
+  check("Sells to reads each industry on file", sellsToOf(cs[1].c).join("|") === "Aerospace & Defense|Federal Government", sellsToOf(cs[1].c));
+  check("Sells to narrows the rows to the companies that sell there", names({ sellsTo: ["Health Care"] }) === "Medi SaaS", names({ sellsTo: ["Health Care"] }));
+  check("Sells to matches any industry picked", names({ sellsTo: ["Health Care", "Aerospace & Defense"] }) === "Aero SaaS,Medi SaaS", names({ sellsTo: ["Health Care", "Aerospace & Defense"] }));
+  check("Industry and Sells to are two filters: SaaS selling to health care leaves out the hospital", names({ industry: sw, sellsTo: ["Health Care"] }) === "Medi SaaS" && names({ industry: ["Health Care"] }) === "A Hospital", names({ industry: sw, sellsTo: ["Health Care"] }));
+  const res = applyFilters(rows, { ...EMPTY_FILTERS, sellsTo: ["Health Care"] }, "all", "", me);
+  check("the row count respects Sells to", res.rows.length === 1, res.rows.length);
+  const counts = res.facets!.lists.sellsTo;
+  check("the panel lists every industry on the platform for Sells to", LIST_OPTIONS.sellsTo === RN_INDUSTRIES && RN_INDUSTRIES.every((o) => o in counts), Object.keys(counts).length);
+  check("Sells to counts each option with its own group lifted", counts["Health Care"] === 1 && counts["Banking & Credit Unions"] === 1 && counts["Federal Government"] === 1, counts);
+  const panel = readFileSync(new URL("../app/post/Filters.tsx", import.meta.url), "utf8");
+  check("the Filter panel draws Sells to with every option", /<Industry k="sellsTo" title="Sells to" every /.test(panel));
+  const chips = filterChips({ ...EMPTY_FILTERS, industry: sw, sellsTo: ["Health Care", "Aerospace & Defense"] }).map((c) => c.label);
+  check("two chips: Industry and Sells to", chips.join(" | ") === "Industry: Software (all) | Sells to: Health Care, Aerospace & Defense", chips);
+  const off = filterChips({ ...EMPTY_FILTERS, industry: sw, sellsTo: ["Health Care"] }).find((c) => c.id === "sellsTo")!.clear({ ...EMPTY_FILTERS, industry: sw, sellsTo: ["Health Care"] });
+  check("the Sells to chip clears Sells to only", off.sellsTo.length === 0 && off.industry.length === 4);
+  check("each Sells to value is its own small chip", activeChips({ ...EMPTY_FILTERS, sellsTo: ["Health Care"] }).map((c) => c.label).join() === "Sells to Health Care");
+  check("Sells to survives the address", decodeFilters(encodeFilters({ ...EMPTY_FILTERS, sellsTo: ["Health Care", "Aerospace & Defense"] })).sellsTo.join("|") === "Health Care|Aerospace & Defense");
+  check("a view of SaaS selling to health care is named so", viewName({ ...EMPTY_FILTERS, industry: sw, sellsTo: ["Health Care"] }, "all", "companies") === "Software companies selling to Health Care", viewName({ ...EMPTY_FILTERS, industry: sw, sellsTo: ["Health Care"] }, "all", "companies"));
+  check("Sells to is a column in the full table", COMPANY_COLUMNS.some((c) => c.id === "sellsTo" && c.label === "Sells to"));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

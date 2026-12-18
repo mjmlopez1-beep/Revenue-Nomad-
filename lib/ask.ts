@@ -19,7 +19,11 @@
  *   3. Phrases: intents (what should I charge, how do credits work, draft a proposal from a call,
  *      who needs a follow-up, Crystal Ball) and signals (hiring now, a seat ended, repeat hirer,
  *      no fractional Sales yet, a new leader, you follow it, you opened it, in your pipeline, a way in).
- *   4. Words from the lists: industries and functions read together, longest phrase first, so
+ *   4. Who the company sells to: an industry after "selling into", "sells to", "who sell to",
+ *      "serving", "customers in" (or "for", right after the company's own industry: "software for
+ *      hospitals") is Sells to, never its own industry. "SaaS companies who sell to healthcare, who
+ *      sell to aerospace" is Industry Software (all) and Sells to Health Care, Aerospace & Defense.
+ *      Then words from the lists: industries and functions read together, longest phrase first, so
  *      "digital marketing agencies" is the Advertising & Media Agencies industry (the subject), never
  *      the Marketing function; places (states, countries, metros like the Bay Area), ownership,
  *      sales motions, what to list (people, seats, open roles, fractionals), a sort, a column.
@@ -29,7 +33,7 @@
  * allowance) returns the same raw shape and goes through the same cleaner (cleanAskPlan), so its
  * chips, words and limits are the rules' own.
  */
-import { BUSINESS_MODELS, FUNCTIONS, INDUSTRY_GROUPS, OWNERSHIP_TYPES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RELATIONSHIPS } from "./tableFields";
+import { BUSINESS_MODELS, FUNCTIONS, INDUSTRY_GROUPS, OWNERSHIP_TYPES, industryWords, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RELATIONSHIPS } from "./tableFields";
 import { COUNTRIES_FIRST, REGIONS } from "./geo";
 import { FIND_SAY } from "./priceWords";
 
@@ -52,6 +56,11 @@ export type AskCol = (typeof ASK_COLS)[number];
 export interface AskFilters {
   fn?: string[];
   industry?: string[];
+  /**
+   * The industries its customers are in (the company record's "Sells to"), apart from its own
+   * industry: "SaaS selling into healthcare" is Industry Software (all) and Sells to Health Care.
+   */
+  sellsTo?: string[];
   employees?: string[];
   revenue?: string[];
   country?: string[];
@@ -220,7 +229,7 @@ const INDUSTRY_WORDS: [string, string[]][] = ([
   ["saas", SOFTWARE], ["software", SOFTWARE], ["b2b software", SOFTWARE], ["b2b saas", SOFTWARE], ["tech", SOFTWARE],
   ["enterprise software", ["Enterprise Software"]], ["smb software", ["SMB Software"]], ["developer tools", ["Developer Tools"]], ["devtools", ["Developer Tools"]], ["dev tools", ["Developer Tools"]],
   ["fintech", ["Fintech"]], ["payments", ["Payments & Fintech Infrastructure"]], ["edtech", ["EdTech"]], ["education", ["Education"]],
-  ["health care", ["Health Care"]], ["healthcare", ["Health Care"]], ["health tech", ["Health Care"]], ["healthtech", ["Health Care"]], ["clinics", ["Healthcare Providers & Health Systems"]],
+  ["health care", ["Health Care"]], ["healthcare", ["Health Care"]], ["health tech", ["Health Care"]], ["healthtech", ["Health Care"]], ["clinics", ["Healthcare Providers & Health Systems"]], ["hospitals", ["Healthcare Providers & Health Systems"]], ["hospital", ["Healthcare Providers & Health Systems"]], ["health systems", ["Healthcare Providers & Health Systems"]],
   ["biotech", ["Pharma & Biotech"]], ["pharma", ["Pharma & Biotech"]], ["life sciences", ["Pharma & Biotech"]], ["medtech", ["Medical Devices & Diagnostics"]], ["medical devices", ["Medical Devices & Diagnostics"]],
   ["insurance", ["Insurance & Health Plans"]], ["insurtech", ["Insurance & Health Plans"]], ["ecommerce", ["E-Commerce"]], ["e commerce", ["E-Commerce"]],
   ["d2c", ["E-Commerce & D2C"]], ["dtc", ["E-Commerce & D2C"]], ["direct to consumer", ["E-Commerce & D2C"]], ["marketplace", ["Marketplace"]], ["marketplaces", ["Marketplace"]],
@@ -726,6 +735,8 @@ function readRules(text: string, vocab: AskVocab): AskRaw {
   // Motions before functions: "product led" is a motion, not Product. "Sales led" and "founder led" have no filter yet.
   take(toks, MOTION_WORDS.map(([w]) => P(w)), (k) => add("motion", [MOTION_WORDS[k][1]]));
   take(toks, ["sales led", "founder led"].map(P), (k) => unknown.push(k === 0 ? "sales led" : "founder led"));
+  // Who it sells to, before its own industry: the industry after "selling into" is its customers', never its own.
+  readSellsTo(toks, (xs) => add("sellsTo", xs));
   // Industries and functions together, longest phrase first: "digital marketing agencies" is an industry (what the
   // company is), so its "marketing" is never read as a function; "ai gtm" is a function, not the AI industry.
   const fns: string[] = [];
@@ -778,6 +789,56 @@ function readRules(text: string, vocab: AskVocab): AskRaw {
   if (page === "rates" && !f.fn && vocab.myFn && FUNCTIONS.includes(vocab.myFn)) f.fn = [vocab.myFn];
   if (company && page !== "warm" && page !== "lookup") page = "lookup";
   return { page, kind: kind ?? "companies", filters: f, sort, cols, company, unknown };
+}
+
+/** The words that say who a company sells to: the industry right after them is its customers'. */
+const SELLS_LEADS = PH([
+  "selling into", "selling to", "sells into", "sells to", "sell into", "sell to", "sold to", "selling in", "selling for",
+  "serving", "serves", "serve", "customers in", "customers are", "clients in", "with customers in", "with clients in",
+  "whose customers are", "whose clients are", "customers in the",
+]);
+/** Between two industries a company sells to ("healthcare and aerospace", "health care or to insurance"). */
+const SELLS_JOIN = new Set(["and", "or", "to", "into", "also", "plus", "the", "as", "well", "both"]);
+/** Nouns after an industry it sells to that say nothing more ("healthcare companies", "the banking sector"). */
+const SELLS_NOUN = new Set(["companies", "company", "customers", "customer", "clients", "client", "organizations", "organisations", "orgs", "businesses", "teams", "buyers", "space", "sector", "sectors", "industry", "industries", "market", "markets", "vertical", "verticals"]);
+/** Industry phrases, longest first (for reading after a lead word). */
+const INDUSTRY_BY_LEN = [...INDUSTRY_WORDS].map(([w, xs]) => [w.split(" "), xs] as const).sort((a, b) => b[0].length - a[0].length);
+const industryAt = (toks: Tok[], i: number) => INDUSTRY_BY_LEN.find(([ws]) => at(toks, i, ws)) ?? null;
+/** An industry phrase that ends right before i (the company's own, before "for"): "software for hospitals". */
+const industryEndsBefore = (toks: Tok[], i: number) => INDUSTRY_BY_LEN.some(([ws]) => i - ws.length >= 0 && at(toks, i - ws.length, ws));
+
+/**
+ * Step 4's first read: who the company sells to. After a lead ("selling into", "who sell to",
+ * "serving", "customers in"), every industry in a run joined by "and", "or" and commas is Sells to,
+ * and its words are used so they never read as the company's own industry. "for" leads only right
+ * after an industry ("SaaS for healthcare"), so "looking for healthcare companies" stays Industry.
+ * A lead with no industry after it ("sells to businesses") is left for the other rules.
+ */
+function readSellsTo(toks: Tok[], put: (xs: string[]) => void) {
+  for (let i = 0; i < toks.length; i++) {
+    let lead = SELLS_LEADS.find((p) => at(toks, i, p))?.length ?? 0;
+    if (!lead && at(toks, i, ["for"]) && industryEndsBefore(toks, i)) lead = 1;
+    if (!lead) continue;
+    let j = i + lead;
+    let hit = industryAt(toks, j);
+    if (!hit) continue;
+    for (let k = i; k < j; k++) toks[k].used = true;
+    while (hit) {
+      for (let k = 0; k < hit[0].length; k++) toks[j + k].used = true;
+      put(hit[1]);
+      j += hit[0].length;
+      while (toks[j] && !toks[j].used && SELLS_NOUN.has(toks[j].t)) toks[j++].used = true;
+      // Joined by "and", "or" ("health care and to aerospace"), or another lead ("who sell to aerospace").
+      let k = j;
+      while (toks[k] && !toks[k].used && (SELLS_JOIN.has(toks[k].t) || toks[k].t === "who" || toks[k].t === "that")) k++;
+      const again = SELLS_LEADS.find((p) => at(toks, k, p))?.length ?? 0;
+      hit = industryAt(toks, k + again);
+      if (!hit) break;
+      for (let x = j; x < k + again; x++) toks[x].used = true;
+      j = k + again;
+    }
+    i = j - 1;
+  }
 }
 
 /** Any filter set beyond these keys. */
@@ -842,6 +903,7 @@ function chipsOf(p: Omit<AskPlan, "chips" | "explain" | "where" | "cost">, vocab
     const rest = f.industry.filter((x) => !(soft && SOFTWARE.includes(x)));
     out.push({ id: "industry", label: `Industry: ${[...(soft ? ["Software (all)"] : []), ...rest].join(", ")}` });
   }
+  if (f.sellsTo?.length) out.push({ id: "sellsTo", label: `Sells to: ${industryWords(f.sellsTo).join(", ")}` });
   if (f.revenue?.length) out.push({ id: "revenue", label: `Revenue: ${revenueAsked(f) ?? bandWords(RN_REVENUE, f.revenue).replace(/–/g, " to ")}` });
   if (f.employees?.length) out.push({ id: "employees", label: `Size: ${employeesAsked(f) ?? bandWords(RN_EMPLOYEES, f.employees, " people").replace(/–/g, " to ")}` });
   if (f.hq?.length) out.push({ id: "hq", label: `In: ${hqWords(f.hq)}` });
@@ -903,7 +965,7 @@ export function cleanAskPlan(raw: AskRaw | null | undefined, vocab: AskVocab = {
   const rf = (r.filters && typeof r.filters === "object" ? r.filters : {}) as Record<string, unknown>;
   const f: AskFilters = {};
   const lists: [keyof AskFilters, readonly string[]][] = [
-    ["fn", FUNCTIONS], ["industry", RN_INDUSTRIES], ["employees", RN_EMPLOYEES], ["revenue", RN_REVENUE], ["country", COUNTRIES_FIRST], ["region", US_REGIONS],
+    ["fn", FUNCTIONS], ["industry", RN_INDUSTRIES], ["sellsTo", RN_INDUSTRIES], ["employees", RN_EMPLOYEES], ["revenue", RN_REVENUE], ["country", COUNTRIES_FIRST], ["region", US_REGIONS],
     ["motion", RN_MOTIONS], ["relationship", RELATIONSHIPS], ["hiredFn", FUNCTIONS], ["hq", [...METRO_CITIES]], ["businessModel", BUSINESS_MODELS], ["ownership", OWNERSHIP_TYPES],
   ];
   for (const [k, list] of lists) {

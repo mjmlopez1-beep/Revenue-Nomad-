@@ -27,6 +27,29 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const SOFTWARE = ["SaaS", "Enterprise Software", "SMB Software", "Developer Tools"];
 const show = (p: AskPlan) => ({ page: p.page, kind: p.kind, f: p.filters, unknown: p.unknown, company: p.company, sort: p.sort, cols: p.cols });
 
+
+/* ---------- Sells to: what a company is, and who it sells to, are two chips ---------- */
+{
+  const p = ask("SaaS company selling into healthcare", V);
+  check("SaaS selling into healthcare: Industry Software (all) and Sells to Health Care, two chips", same(p.explain, ["Industry: Software (all)", "Sells to: Health Care"]) && same(p.filters.industry, SOFTWARE) && same(p.filters.sellsTo, ["Health Care"]) && !p.unknown.length, show(p));
+  const two = ask("SaaS companies who sell to healthcare, who sell to aerospace", V);
+  check("who sell to healthcare, who sell to aerospace: both are Sells to", same(two.explain, ["Industry: Software (all)", "Sells to: Health Care, Aerospace & Defense"]) && !two.unknown.length, show(two));
+  const own = ask("healthcare companies", V);
+  check("healthcare companies alone stays Industry", same(own.explain, ["Industry: Health Care"]) && !own.filters.sellsTo, show(own));
+  const look = ask("looking for healthcare companies", V);
+  check("looking for healthcare companies stays Industry", same(look.explain, ["Industry: Health Care"]), show(look));
+  const forH = ask("software for hospitals", V);
+  check("software for hospitals: hospitals are who it sells to", same(forH.filters.industry, SOFTWARE) && same(forH.filters.sellsTo, ["Healthcare Providers & Health Systems"]), show(forH));
+  const and = ask("fintech serving banks and insurance", V);
+  check("serving banks and insurance: both are Sells to", same(and.filters.industry, ["Fintech"]) && same(and.filters.sellsTo, ["Banking & Credit Unions", "Insurance & Health Plans"]), show(and));
+  const biz = ask("SaaS that sells to businesses", V);
+  check("sells to businesses is still the business model, not an industry", same(biz.filters.businessModel, ["B2B"]) && !biz.filters.sellsTo, show(biz));
+  const off = withoutChip(p, "sellsTo", V);
+  check("the Sells to chip comes off on its own", same(off.explain, ["Industry: Software (all)"]), off.explain);
+  const clean = cleanAskPlan({ filters: { sellsTo: ["health care", "Not an industry"] } }, V);
+  check("the cleaner keeps Sells to values from the industry list only", same(clean.filters.sellsTo, ["Health Care"]), clean.filters);
+}
+
 /* ---------- 1. phrases to filters ---------- */
 
 {

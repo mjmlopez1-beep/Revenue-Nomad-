@@ -141,6 +141,8 @@ export const COMPANY_COLUMNS: ColumnDef[] = [
     width: "minmax(170px, 1.1fr)",
   },
   co("industry", "Industry", "minmax(120px, 0.8fr)", { def: true }),
+  // Who it sells to: the industries of its customers, apart from its own (the Sells to filter reads the same field).
+  co("sellsTo", "Sells to", "minmax(140px, 0.9fr)"),
   co("employees", "Employees", "minmax(96px, 0.6fr)", { def: true, sort: "employees", num: true }),
   co("revenue", "Revenue", "minmax(96px, 0.6fr)", { sort: "revenue", num: true }),
   co("hq", "HQ", "minmax(110px, 0.7fr)", { def: true, sort: "hq" }),

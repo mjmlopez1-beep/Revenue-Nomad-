@@ -192,6 +192,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
         repeat_hirer: z.boolean().optional().describe("Only repeat hirers: 2 or more fractional hires on file, or hires in 2 or more functions. Open roles don't count as hires."),
         hiring_now: z.boolean().optional().describe("Only companies with an open fractional role now."),
         industry: many("Industries", RN_INDUSTRIES).optional(),
+        sells_to: many("Who it sells to: the industries of its customers, apart from its own industry (SaaS that sells to health care is industry SaaS, sells_to Health Care)", RN_INDUSTRIES).optional(),
         employees: many("Employee counts", RN_EMPLOYEES).optional(),
         revenue: many("Yearly revenue bands", RN_REVENUE).optional(),
         hq: z.string().optional().describe('A place: "Texas", "Austin, TX", "United Kingdom". A country or a state alone matches every HQ in it, however it was typed.'),

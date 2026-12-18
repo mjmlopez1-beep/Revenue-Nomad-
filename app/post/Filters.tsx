@@ -98,27 +98,50 @@ function ChipSet({
   );
 }
 
-function Industry({ f, setF, counts, hasIndustry }: { f: Filters; setF: (f: Filters) => void; counts: Record<string, number>; hasIndustry: boolean }) {
+/**
+ * Industry, and Sells to (the industries a company's customers are in, said in the same list). Industry
+ * lists the ones with companies on file, most first; Sells to lists every industry on the platform
+ * (`every`), the ones with nothing behind them faded, so a member can see every choice there is.
+ */
+function Industry({
+  f,
+  setF,
+  counts,
+  hasIndustry,
+  k = "industry",
+  title = "Industry",
+  every = false,
+}: {
+  f: Filters;
+  setF: (f: Filters) => void;
+  counts: Record<string, number>;
+  hasIndustry: boolean;
+  k?: "industry" | "sellsTo";
+  title?: string;
+  every?: boolean;
+}) {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
-  const opts = LIST_OPTIONS.industry
+  const sel = f[k];
+  const opts = LIST_OPTIONS[k]
     .filter((o) => o.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0) || a.localeCompare(b));
-  const withData = opts.filter((o) => (counts[o] ?? 0) > 0 || f.industry.includes(o));
-  // Only industries with companies on file here (the standard list is long), most first.
-  const list = all || q ? withData : withData.slice(0, 8);
+  const withData = every ? opts : opts.filter((o) => (counts[o] ?? 0) > 0 || sel.includes(o));
+  // Only industries with companies on file here (the standard list is long), most first. Sells to shows every one.
+  const list = all || q || every ? withData : withData.slice(0, 8);
   // "Software (all)" picks SaaS, Enterprise Software, SMB Software and Developer Tools in one tap (stored as the four).
-  const groups = INDUSTRY_GROUPS.map((g) => ({ ...g, n: g.values.reduce((t, v) => t + (counts[v] ?? 0), 0), on: g.values.every((v) => f.industry.includes(v)) })).filter(
-    (g) => (g.n > 0 || g.on) && (!q || g.label.toLowerCase().includes(q.toLowerCase()) || g.values.some((v) => v.toLowerCase().includes(q.toLowerCase()))),
+  const groups = INDUSTRY_GROUPS.map((g) => ({ ...g, n: g.values.reduce((t, v) => t + (counts[v] ?? 0), 0), on: g.values.every((v) => sel.includes(v)) })).filter(
+    (g) => (every || g.n > 0 || g.on) && (!q || g.label.toLowerCase().includes(q.toLowerCase()) || g.values.some((v) => v.toLowerCase().includes(q.toLowerCase()))),
   );
+  const noun = k === "sellsTo" ? "Search who they sell to" : "Search industries";
   return (
-    <div className="tp-fblock">
-      <div className="tp-flabel">Industry</div>
+    <div className="tp-fblock" data-filter={k}>
+      <div className="tp-flabel">{title}</div>
       <label className="tp-fsearch">
         <IconSearch size={13} />
-        <input className="tp-bare" placeholder="Search industries" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search industries" />
+        <input className="tp-bare" placeholder={noun} value={q} onChange={(e) => setQ(e.target.value)} aria-label={noun} />
       </label>
-      <div className="tp-flist">
+      <div className={`tp-flist${every ? " tp-flist-all" : ""}`}>
         {groups.map((g) => (
           <button
             key={g.label}
@@ -127,7 +150,7 @@ function Industry({ f, setF, counts, hasIndustry }: { f: Filters; setF: (f: Filt
             aria-checked={g.on}
             className={`tp-ftoggle tp-ftoggle-sm tp-fgroupopt${g.on ? " on" : ""}`}
             title={g.values.join(", ")}
-            onClick={() => setF({ ...f, industry: g.on ? f.industry.filter((x) => !g.values.includes(x)) : [...new Set([...f.industry, ...g.values])] })}
+            onClick={() => setF({ ...f, [k]: g.on ? sel.filter((x) => !g.values.includes(x)) : [...new Set([...sel, ...g.values])] })}
           >
             <span className="tp-check" aria-hidden>
               {g.on && <IconCheck size={11} />}
@@ -137,7 +160,7 @@ function Industry({ f, setF, counts, hasIndustry }: { f: Filters; setF: (f: Filt
           </button>
         ))}
         {list.map((o) => {
-          const on = f.industry.includes(o);
+          const on = sel.includes(o);
           const n = counts[o] ?? 0;
           return (
             <button
@@ -146,7 +169,7 @@ function Industry({ f, setF, counts, hasIndustry }: { f: Filters; setF: (f: Filt
               role="checkbox"
               aria-checked={on}
               className={`tp-ftoggle tp-ftoggle-sm${on ? " on" : ""}${!n && !on ? " zero" : ""}`}
-              onClick={() => setF({ ...f, industry: on ? f.industry.filter((x) => x !== o) : [...f.industry, o] })}
+              onClick={() => setF({ ...f, [k]: on ? sel.filter((x) => x !== o) : [...sel, o] })}
             >
               <span className="tp-check" aria-hidden>
                 {on && <IconCheck size={11} />}
@@ -157,11 +180,11 @@ function Industry({ f, setF, counts, hasIndustry }: { f: Filters; setF: (f: Filt
           );
         })}
         {!list.length && !!q && <p className="tp-fnote">No industry on the list matches {q}.</p>}
-        {!list.length && !q && (
+        {!list.length && !q && !every && (
           <p className="tp-fnote">{hasIndustry ? "None of these companies has an industry on file." : "No company has an industry on file yet. Add one and you can filter by it."}</p>
         )}
       </div>
-      {!q && withData.length > 8 && (
+      {!q && !every && withData.length > 8 && (
         <button type="button" className="tp-flink" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${withData.length} industries`}
         </button>
@@ -435,6 +458,7 @@ export function FilterPanel({
       )}
       <Group title="Company">
         <Industry f={f} setF={setF} counts={l.industry} hasIndustry={hasIndustry} />
+        <Industry k="sellsTo" title="Sells to" every f={f} setF={setF} counts={l.sellsTo} hasIndustry={hasIndustry} />
         <ListBlock k="employees" title="Employees" f={f} setF={setF} counts={l.employees} />
         <ListBlock k="revenue" title="Revenue" f={f} setF={setF} counts={l.revenue} />
         <Country f={f} setF={setF} counts={l.country} regions={l.region} />
