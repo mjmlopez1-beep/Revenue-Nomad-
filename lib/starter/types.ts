@@ -96,7 +96,7 @@ export const emptyCounts = (): StarterCounts => ({ companies: 0, sent: 0, found:
 
 /** pilot, full, or fractionals: fractionals only (profile link first, then firm site) until `target` emails are found or the cap is hit. */
 export type StarterMode = "pilot" | "full" | "fractionals";
-export type StarterStop = "done" | "cap" | "error" | "terms" | "key" | "off" | "target";
+export type StarterStop = "done" | "cap" | "error" | "terms" | "key" | "off" | "target" | "budget";
 /** Fractionals only: the default number of emails to find (owner, Dec 15, 2026). */
 export const FRACTIONAL_TARGET = 1000;
 
@@ -664,6 +664,7 @@ export const STOP_WORDS: Record<StarterStop, string> = {
   key: "Stopped: the provider key is missing or was refused",
   off: "Stopped: RN_STARTER is off",
   target: "Reached the target",
+  budget: "Stopped: this month's infrastructure budget is close to used (spend brakes)",
 };
 
 export interface StarterProgress {

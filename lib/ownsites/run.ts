@@ -20,6 +20,7 @@ import { loadState } from "../table";
 import { readOwnSite, type ReadOpts, type ReadOutcome } from "./read";
 import { claimDry, clientSites, ownTargets, saveOwn } from "./store";
 import { DAILY_BATCH, dryRunCount, emptyRun, ownSitesEnabled, ownSitesProgress, rejectWords, runWords, type OwnRunSummary } from "./types";
+import { recordedRun } from "../worker/runs";
 
 export const CONCURRENCY = 4;
 export const DELAY_MS = 500;
@@ -75,7 +76,8 @@ function tally(run: OwnRunSummary, x: ReadOutcome) {
 
 /** One run. A second call while one runs gets the same run. */
 export function runOwnSites(o: RunOpts = {}): Promise<OwnRunSummary> {
-  flight.__merlinOwnSitesFlight ??= (async () => {
+  // Recorded for Data operations (lib/worker/runs.ts): start, end, items, failures, pages fetched.
+  flight.__merlinOwnSitesFlight ??= recordedRun(o.dry ? "ownsites-dry" : "ownsites", async () => {
     const now = o.now ?? (() => new Date().toISOString());
     const dry = !!o.dry;
     const log = o.log ?? ((l: string) => console.log(l));
@@ -127,7 +129,7 @@ export function runOwnSites(o: RunOpts = {}): Promise<OwnRunSummary> {
       ownSitesProgress.running = false;
       flight.__merlinOwnSitesFlight = null;
     }
-  })();
+  }, (r) => ({ done: r.tried, failed: r.unreachable }), () => ({ done: ownSitesProgress.run?.tried ?? 0, failed: ownSitesProgress.run?.unreachable ?? 0 }));
   return flight.__merlinOwnSitesFlight;
 }
 

@@ -26,6 +26,9 @@
  *  - Logs carry counts only: never a name, an email or a domain.
  */
 import { neverWhy } from "../clay/rules";
+import { notePaid } from "../worker/meter";
+import { paidOk, recordedRun } from "../worker/runs";
+import { usdOfCredits } from "../worker/spend";
 import { loadState } from "../table";
 import { findEmailByProfile, findWorkEmail, webSearch, type LookupOutcome, type SearchOutcome } from "./provider";
 import { claimRun, dmTargets, fpTargets, frTargets, fsTargets, newRun, saveOutcomes, type StartParams, type Outcome, type Target } from "./store";
@@ -109,6 +112,8 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
   /** Ask for one person. False when the run must stop (the cap, the key, the terms, the switch, errors). */
   const ask = async (t: Target): Promise<boolean> => {
     if (!starterEnabled(env) || !apiKey) return stop(starterEnabled(env) ? "key" : "off"), false;
+    // The spend brakes (lib/worker/spend.ts): starter emails are discretionary paid work, skipped from 95% of the month's budget.
+    if (!(await paidOk("discretionary"))) return stop("budget"), false;
     if (spent(run) + priceOf(t.g) > run.maxCredits) return stop("cap"), false;
     const c = run.by[t.g];
     let out: LookupOutcome = { s: "error", code: "rate", credits: 0 };
@@ -120,6 +125,7 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
     }
     c.sent++;
     c.credits += out.credits;
+    notePaid(out.credits, usdOfCredits(out.credits));
     if (out.s === "error") {
       c.errors++;
       pending.push({ t, s: "error", credits: out.credits });
@@ -164,6 +170,7 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
    */
   const askBySearch = async (t: Target): Promise<boolean> => {
     if (!starterEnabled(env) || !apiKey) return stop(starterEnabled(env) ? "key" : "off"), false;
+    if (!(await paidOk("discretionary"))) return stop("budget"), false;
     const c = run.by.fs;
     for (const k of ["profiles", "firms", "domains", "profileOwn", "profileClient", "firmHits", "guessed", "placeSkipped"] as const) c[k] ??= 0;
     const lo = (step: string) => ({ apiKey, fetch: o.fetch, url: o.url, searchUrl: o.searchUrl, requestId: `starter-${t.key}-${step}` });
@@ -173,6 +180,7 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
     const paid = (x: { credits: number }) => {
       credits += x.credits;
       c.credits += x.credits;
+      notePaid(x.credits, usdOfCredits(x.credits));
     };
     /** The person's entry, then the run's checks. */
     const done = async (out: Omit<Outcome, "t" | "credits">, going = true): Promise<boolean> => {
@@ -375,15 +383,20 @@ async function drive(run: StarterRun, o: RunOpts): Promise<StarterRun> {
 
 /** Run one in this process (a second call while one runs gets the same run). */
 function fly(run: StarterRun, o: RunOpts): Promise<StarterRun> {
-  flight.__merlinStarterFlight ??= (async () => {
-    starterProgress.running = true;
-    try {
-      return await drive(run, o);
-    } finally {
-      starterProgress.running = false;
-      flight.__merlinStarterFlight = null;
-    }
-  })();
+  // Recorded for Data operations (lib/worker/runs.ts), with its paid calls: the spend brakes count them.
+  flight.__merlinStarterFlight ??= recordedRun(
+    "starter",
+    async () => {
+      starterProgress.running = true;
+      try {
+        return await drive(run, o);
+      } finally {
+        starterProgress.running = false;
+        flight.__merlinStarterFlight = null;
+      }
+    },
+    (r) => ({ done: Object.values(r.by).reduce((n, c) => n + (c?.sent ?? 0), 0), failed: Object.values(r.by).reduce((n, c) => n + (c?.errors ?? 0), 0), ...(r.stopped && r.stopped !== "done" ? { stopped: r.stopped } : {}) }),
+  );
   return flight.__merlinStarterFlight;
 }
 

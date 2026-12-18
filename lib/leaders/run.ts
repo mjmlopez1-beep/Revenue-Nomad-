@@ -35,6 +35,9 @@ import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, ty
 import { pickFunctions, pickTop } from "./pick";
 import { DAILY_BATCH, LEADERS_MAX_BYTES, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
 import { withCommas } from "../withCommas";
+import { doneToday, recordedRun } from "../worker/runs";
+import { noteTiers } from "../worker/meter";
+import { tierCounts, tiersOn, type Tier } from "../worker/tiers";
 
 export const CONCURRENCY = 4;
 /** Pause between requests on one company, and between a worker's companies. */
@@ -304,14 +307,18 @@ export async function maybeLeaders(nowMs = Date.now()): Promise<boolean> {
   const s = await loadState();
   if (!isDue(settingOf(s.schedule, "leaders"), Date.parse(s.leadersDaily?.at ?? ""), nowMs)) return false;
   dailyTriedAt = nowMs;
+  // With tiers on, DAILY_BATCH is the day's cap across every run that day (Run now included).
+  const limit = tiersOn() ? Math.max(0, DAILY_BATCH - doneToday(s, "leaders", nowMs)) : DAILY_BATCH;
+  if (!limit) return false;
   if (!(await claimLeadersDay(now.toISOString()))) return false;
-  void runLeaders({ scope: "next", limit: DAILY_BATCH }).catch((e) => console.error("leaders daily run failed", e));
+  void runLeaders({ scope: "next", limit }).catch((e) => console.error("leaders daily run failed", e));
   return true;
 }
 
 /** Run once over the companies that are due. A second call while one runs gets the same run. */
 export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
-  flight.__merlinLeadersFlight ??= (async () => {
+  // Recorded for Data operations (lib/worker/runs.ts): start, end, items, failures, pages fetched.
+  flight.__merlinLeadersFlight ??= recordedRun("leaders", async () => {
     const now = o.now ?? (() => new Date().toISOString());
     const t0 = Date.now();
     const scope = o.scope ?? "next";
@@ -323,6 +330,7 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       const cap = o.limit ?? (scope === "next" ? NEXT_BATCH : undefined);
       if (cap !== undefined) targets = targets.slice(0, Math.max(0, cap));
       run.total = targets.length;
+      if (tiersOn()) noteTiers(tierCounts(targets, (t) => (t.tier ?? 5) as Tier));
       const gate = hostGates();
       const fetchOpts: FetchOpts = { ...o.fetch, hostGate: o.fetch?.hostGate ?? gate };
       const delay = o.delayMs ?? DELAY_MS;
@@ -385,6 +393,6 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       leadersProgress.running = false;
       flight.__merlinLeadersFlight = null;
     }
-  })();
+  }, (r) => ({ done: r.done, failed: r.failed }), () => ({ done: leadersProgress.run?.done ?? 0, failed: leadersProgress.run?.failed ?? 0 }));
   return flight.__merlinLeadersFlight;
 }

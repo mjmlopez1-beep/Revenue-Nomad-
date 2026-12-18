@@ -15,6 +15,8 @@ import { aboutEnabled, aboutProgress } from "./about/types";
 import { leadersEnabled, leadersProgress } from "./leaders/types";
 import { runWords, websitesEnabled, websitesProgress } from "./websites/types";
 import { ownSitesEnabled, ownSitesProgress, dryRunCount, runWords as ownWords } from "./ownsites/types";
+import { inWorker, jobHere } from "./worker/role";
+import { mirror, workerRunning } from "./worker/status";
 import { JOBS, JOB_WORDS, TICK_MS, envOff, jobsRuntime, nextRunAt, settingOf, type JobId, type JobRow, type JobSetting, type JobsPanel } from "./schedule";
 
 const HOUR = 60 * 60 * 1000;
@@ -27,6 +29,12 @@ const plural = (n: number, one: string, many: string) => `${n0(n)} ${n === 1 ? o
  * scheduler passes the one saved from members' visits). Never throws.
  */
 export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<Record<JobId, boolean>> {
+  // The worker (RN_WORKER=1, lib/worker/role.ts) runs its own jobs' checks and nothing else.
+  if (inWorker()) {
+    const { workerDue } = await import("./worker/beat");
+    const w = await workerDue(nowMs);
+    return Object.fromEntries(JOBS.map((job) => [job, !!w[job]])) as Record<JobId, boolean>;
+  }
   const checks: Record<JobId, () => Promise<boolean> | boolean> = {
     scan: () => maybeScan(origin, nowMs),
     radar: () => maybeRadar(origin, nowMs),
@@ -58,7 +66,7 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
   // but sent records older than 90 days are deleted either way (expireSent).
   await import("./send").then((m) => m.sendTick(nowMs)).catch((e) => console.error("send check failed", e instanceof Error ? e.message : "error"));
   // Not a job of its own either: RN_OWNSITES_DRYRUN=N runs the own-sites reader once, in the background, after the server starts.
-  if (dryRunCount()) await import("./ownsites/run").then((m) => m.maybeOwnSitesDry()).catch((e) => console.error("ownsites dry run check failed", e instanceof Error ? e.message : "error"));
+  if (dryRunCount() && jobHere("ownsites")) await import("./ownsites/run").then((m) => m.maybeOwnSitesDry()).catch((e) => console.error("ownsites dry run check failed", e instanceof Error ? e.message : "error"));
   // Nor this: a starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record. Nothing while off.
   if (process.env.RN_STARTER === "1") await import("./starter/run").then((m) => m.maybeStarter()).catch((e) => console.error("starter emails check failed", e instanceof Error ? e.name : "error"));
   // Nor this: keepsakes (lib/keepsakes, RN_KEEPSAKES): the Reputation Index read from linked Revenue Nomad profiles (RN_REPUTATION_SYNC, each at most
@@ -74,7 +82,8 @@ export async function runDueJobs(origin?: string, nowMs = Date.now()): Promise<R
   await Promise.all(
     JOBS.map(async (job) => {
       try {
-        out[job] = await checks[job]();
+        // A job the worker runs (RN_WORKER on) is never started here.
+        out[job] = jobHere(job) ? await checks[job]() : false;
       } catch (e) {
         console.error(`${job} check failed`, e);
         out[job] = false;
@@ -194,7 +203,8 @@ const runningNow: Record<JobId, () => boolean> = {
   scan: scanRunning,
   radar: radarRunning,
   leaders: () => leadersProgress.running,
-  funding: fundingRunning,
+  // With the worker on, the worker's (its progress is copied here on each beat, lib/worker/status.ts).
+  funding: () => fundingRunning() || workerRunning("funding"),
   about: () => aboutProgress.running,
   websites: () => websitesProgress.running,
   ownsites: () => ownSitesProgress.running,
@@ -264,6 +274,8 @@ export function jobRow(s: State, job: JobId, nowMs: number): JobRow {
 
 /** The Automatic jobs card. */
 export async function jobsPanel(nowMs = Date.now()): Promise<JobsPanel> {
+  // The worker's runs as its last beat said (nothing running once its beat is lost).
+  mirror(nowMs);
   const s = await loadState();
   return {
     jobs: JOBS.map((job) => jobRow(s, job, nowMs)),

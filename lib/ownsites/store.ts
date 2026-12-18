@@ -17,6 +17,7 @@ import { siteKey } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
 import type { ReadOutcome, ReadTarget } from "./read";
 import { emptyOwnSites, ownInvitesOnly, OWN_MISSES, RETRY_DAYS, type OwnAttempt, type OwnEmail, type OwnRunSummary, type OwnSiteLink, type OwnSitesState } from "./types";
+import { viaWeb } from "../worker/remote";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -106,7 +107,8 @@ export async function clientSites(): Promise<Set<string>> {
  * pending, never over a usable one, and its tries never hold a person back from the next real run.
  * A person taken off or undone since the read started stays off.
  */
-export function saveOwn(outcomes: ReadOutcome[], dry: boolean, nowIso?: string, run?: OwnRunSummary | null): Promise<void> {
+export const saveOwn = viaWeb("saveOwn", saveOwnHere);
+function saveOwnHere(outcomes: ReadOutcome[], dry: boolean, nowIso?: string, run?: OwnRunSummary | null): Promise<void> {
   return T.mutate((s, seed) => {
     const prospects = seed.ownSiteProspects ?? {};
     const now = nowIso ?? new Date().toISOString();
@@ -139,7 +141,8 @@ export function saveOwn(outcomes: ReadOutcome[], dry: boolean, nowIso?: string, 
 }
 
 /** A dry run of this size has started: a restart doesn't run it again. False when it already had. */
-export function claimDry(n: number): Promise<boolean> {
+export const claimDry = viaWeb("claimDry", claimDryHere);
+function claimDryHere(n: number): Promise<boolean> {
   return T.mutate((s) => {
     const job = (s.ownSitesJob ??= emptyOwnSites());
     if (job.dryDone.includes(n)) return false;

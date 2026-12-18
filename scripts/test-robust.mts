@@ -720,6 +720,8 @@ console.log("\nThe API's routes");
     "api/admin/accuracy",
     // Close an account (lib/adminClose.ts): an admin's cookie only, never as "See it as a member"; never the admin's own or another admin's.
     "api/admin/close-account",
+    // Data operations (lib/worker/runs.ts): an admin's cookie only, never as "See it as a member"; run counts and the month's spend only.
+    "api/admin/data-ops",
     // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/members",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
@@ -766,6 +768,8 @@ console.log("\nThe API's routes");
     // Granola (lib/granola): the member's cookie for their own key and calls; off (404) unless RN_GRANOLA=1.
     "api/integrations/granola/[op]",
     "api/integrations/slack/callback", "api/integrations/slack/start",
+    // The background worker (lib/worker, RN_WORKER=1): calls between the web process and the worker in one container, signed with the key start.mjs makes at each start; 404 unless the worker is on.
+    "api/internal/worker",
     // A company's logo by its public id, as image bytes (lib/logo.ts): public on purpose, it names nothing.
     "api/logo/[id]",
     // A service's icon by its fixed key, read from that service's own site (lib/serviceIcon.ts): public on purpose, an allowlist of services only.

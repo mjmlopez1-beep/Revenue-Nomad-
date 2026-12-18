@@ -32,12 +32,14 @@
  *      person is read or kept, and a company is never created from a filing.
  * Tests (RN_SCAN_TEST=1) never reach EDGAR: they pass a fetch of their own.
  */
-import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
+import { loadSeed, loadState, loadStateFresh, tableInternals as T, type Seed, type State } from "../table";
+import { viaWeb } from "../worker/remote";
+import { recordedRun } from "../worker/runs";
 import { isPlaceholderCompany } from "../scan/clean";
 import { siteKey } from "../tableFields";
 import {
   FUNDING_KEEP_MS, FUNDING_LOOKBACK_DAYS, FUNDING_NEW_DAYS, emptyBackfill, emptyFunding, fundingEnabled, fundingNote, fundingProgress, raiseDay,
-  type FundingQuarterCounts, type FundingRaise, type FundingRunCounts, type FundingSkip, type FundingState,
+  type FundingBackfill, type FundingQuarterCounts, type FundingRaise, type FundingRunCounts, type FundingSkip, type FundingState,
 } from "./types";
 import { aboutAmount, dayIndexUrl, eftsUrl, parseEfts, parseFormD, parseFormIndex, primaryDocUrl, roundOf, secBytesFetcher, secFetcher, SecRefused, type FormDListing, type SecFetch, type SecFetchBytes } from "./sec";
 import { candidateRule, confirmFor, fundingIndex, type FundingIndex, type FundingTarget } from "./match";
@@ -249,8 +251,39 @@ const emptyCounts = (nowIso: string): FundingRunCounts => ({ at: nowIso, days: [
  * keeps nothing (it returns what it would keep).
  */
 export function runFunding(opts: { fetch?: SecFetch; now?: string; dryRun?: boolean; lookback?: number } = {}): Promise<FundingRun> {
-  return exclusive("daily", () => run(opts)) ?? Promise.resolve({ ran: false, counts: null, events: [] });
+  // Recorded for Data operations (lib/worker/runs.ts), but never a dry run (it keeps nothing).
+  const go = () => (opts.dryRun ? run(opts) : recordedRun("funding", () => run(opts), (r) => ({ done: r.counts?.read ?? 0, failed: r.counts?.failed ?? 0, ...(r.counts?.error ? { stopped: r.counts.error } : {}) })));
+  return exclusive("daily", go) ?? Promise.resolve({ ran: false, counts: null, events: [] });
 }
+
+/** The daily run's result, stored (in the web process: lib/worker/remote.ts viaWeb). */
+export const saveFundingRun = viaWeb("saveFundingRun", (x: { nowIso: string; nowMs: number; doneDays: string[]; raises: FundingRaise[]; counts: FundingRunCounts }): Promise<void> =>
+  T.mutate((d) => {
+    const { nowIso, nowMs, doneDays, raises, counts } = x;
+    const f = (d.funding ??= emptyFunding());
+    f.lastRunAt = nowIso;
+    f.lastRunDay = dayOf(nowMs);
+    for (const day of doneDays) f.days[day] = nowIso;
+    for (const k of Object.keys(f.days)) if (nowMs - noon(k) > 30 * DAY) delete f.days[k];
+    f.raises = raises;
+    f.events = [];
+    f.last = counts;
+    f.totals.filings += counts.filings;
+    f.totals.read += counts.read;
+    f.totals.matched += counts.matched;
+    for (const [k, n] of Object.entries(counts.unmatched)) f.totals.unmatched[k as FundingSkip] = (f.totals.unmatched[k as FundingSkip] ?? 0) + (n ?? 0);
+  }),
+);
+
+/** A backfill step, stored (in the web process). */
+export const saveFundingBackfill = viaWeb("saveFundingBackfill", (x: { raises: FundingRaise[]; backfill: FundingBackfill }): Promise<void> =>
+  T.mutate((d) => {
+    const f = (d.funding ??= emptyFunding());
+    f.raises = x.raises;
+    f.events = [];
+    f.backfill = structuredClone(x.backfill);
+  }),
+);
 
 async function run(opts: { fetch?: SecFetch; now?: string; dryRun?: boolean; lookback?: number }): Promise<FundingRun> {
   const nowMs = Date.parse(opts.now ?? "") || Date.now();
@@ -258,7 +291,8 @@ async function run(opts: { fetch?: SecFetch; now?: string; dryRun?: boolean; loo
   // Tests never reach EDGAR.
   if (!opts.fetch && process.env.RN_SCAN_TEST === "1") return { ran: false, counts: null, events: [] };
   const fetch = opts.fetch ?? secFetcher();
-  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  // The state as the web process last wrote it (the worker's copy is read again here, lib/table.ts loadStateFresh).
+  const [seed, s] = await Promise.all([loadSeed(), loadStateFresh()]);
   const f0 = s.funding ?? emptyFunding();
   const raises = raisesInState(f0);
   const counts = emptyCounts(nowIso);
@@ -271,22 +305,7 @@ async function run(opts: { fetch?: SecFetch; now?: string; dryRun?: boolean; loo
   }
   if (!counts.error && counts.failed && !doneDays.length && !counts.filings) counts.error = "no filing listing could be read";
 
-  if (!opts.dryRun) {
-    await T.mutate((d) => {
-      const f = (d.funding ??= emptyFunding());
-      f.lastRunAt = nowIso;
-      f.lastRunDay = dayOf(nowMs);
-      for (const day of doneDays) f.days[day] = nowIso;
-      for (const k of Object.keys(f.days)) if (nowMs - noon(k) > 30 * DAY) delete f.days[k];
-      f.raises = keptRaises(raises, nowMs, FUNDING_KEEP_MS);
-      f.events = [];
-      f.last = counts;
-      f.totals.filings += counts.filings;
-      f.totals.read += counts.read;
-      f.totals.matched += counts.matched;
-      for (const [k, n] of Object.entries(counts.unmatched)) f.totals.unmatched[k as FundingSkip] = (f.totals.unmatched[k as FundingSkip] ?? 0) + (n ?? 0);
-    });
-  }
+  if (!opts.dryRun) await saveFundingRun({ nowIso, nowMs, doneDays, raises: keptRaises(raises, nowMs, FUNDING_KEEP_MS), counts });
   console.log(
     `funding: ${counts.days.length} filing days, ${counts.filings} Form D filings, ${counts.read} read, ${counts.matched} matched, ${counts.updated ?? 0} amendments of raises on file, ` +
       `unmatched ${Object.entries(counts.unmatched).map(([k, n]) => `${k} ${n}`).join(", ") || "none"}, ${counts.failed} failed${counts.error ? `, ${counts.error}` : ""}`,
@@ -317,7 +336,11 @@ export interface BackfillRun {
  * `dryRun` keeps nothing; `gap: false` leaves the days since the last quarter for later.
  */
 export function runBackfill(opts: { fetch?: SecFetch; bytes?: SecFetchBytes; now?: string; dryRun?: boolean; maxQuarters?: number; gap?: boolean } = {}): Promise<BackfillRun> {
-  return exclusive("backfill", () => backfill(opts)) ?? Promise.resolve({ ran: false, quarters: {}, gap: null, wanted: [], left: [], done: false, raises: [] });
+  const go = () =>
+    opts.dryRun
+      ? backfill(opts)
+      : recordedRun("funding-backfill", () => backfill(opts), (r) => ({ done: Object.values(r.quarters).reduce((n, q) => n + (q.filings ?? 0), 0) + (r.gap?.read ?? 0), failed: r.gap?.failed ?? 0, ...(r.error ? { stopped: r.error } : {}) }));
+  return exclusive("backfill", go) ?? Promise.resolve({ ran: false, quarters: {}, gap: null, wanted: [], left: [], done: false, raises: [] });
 }
 
 async function backfill(opts: { fetch?: SecFetch; bytes?: SecFetchBytes; now?: string; dryRun?: boolean; maxQuarters?: number; gap?: boolean }): Promise<BackfillRun> {
@@ -327,7 +350,7 @@ async function backfill(opts: { fetch?: SecFetch; bytes?: SecFetchBytes; now?: s
   if ((!opts.fetch || !opts.bytes) && process.env.RN_SCAN_TEST === "1") return none;
   const fetch = opts.fetch ?? secFetcher();
   const bytes = opts.bytes ?? secBytesFetcher();
-  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const [seed, s] = await Promise.all([loadSeed(), loadStateFresh()]);
   const f0 = s.funding ?? emptyFunding();
   const b = structuredClone(f0.backfill ?? emptyBackfill());
   b.startedAt ??= nowIso;
@@ -337,12 +360,7 @@ async function backfill(opts: { fetch?: SecFetch; bytes?: SecFetchBytes; now?: s
   const save = async () => {
     if (opts.dryRun) return;
     b.lastStepAt = nowIso;
-    await T.mutate((d) => {
-      const f = (d.funding ??= emptyFunding());
-      f.raises = keptRaises(raises, nowMs, FUNDING_KEEP_MS);
-      f.events = [];
-      f.backfill = structuredClone(b);
-    });
+    await saveFundingBackfill({ raises: keptRaises(raises, nowMs, FUNDING_KEEP_MS), backfill: b });
   };
   try {
     // 1. The quarters SEC lists, inside the three years (the quarter we are in is never posted yet).

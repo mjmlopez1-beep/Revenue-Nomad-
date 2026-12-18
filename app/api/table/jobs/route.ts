@@ -31,6 +31,8 @@ import { jobsRuntime, parseSetting } from "@/lib/schedule";
 import { fundingEnabled } from "@/lib/funding/types";
 import { websitesEnabled, websitesProgress } from "@/lib/websites/types";
 import { DAILY_BATCH as OWN_BATCH, ownSitesEnabled, ownSitesProgress } from "@/lib/ownsites/types";
+import { startJob } from "@/lib/worker/dispatch";
+import { workerRunning } from "@/lib/worker/status";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -90,22 +92,23 @@ export const POST = guarded(async (req: NextRequest) => {
   }
   if (body?.op === "run" && body.job === "funding") {
     if (!fundingEnabled()) return fail("Reading funding filings is off. Set RN_FUNDING=1 in Railway to turn it on.");
-    const { fundingRunning, runFunding } = await import("@/lib/funding/run");
-    if (fundingRunning()) return NextResponse.json({ message: "Already running." }, { headers: noStore });
+    const { fundingRunning } = await import("@/lib/funding/run");
+    if (fundingRunning() || workerRunning("funding")) return NextResponse.json({ message: "Already running." }, { headers: noStore });
     if (body.backfill === true) {
-      const { runBackfill } = await import("@/lib/funding/run");
-      void runBackfill().catch((e) => console.error("funding backfill failed", e));
+      const started = await startJob("funding", { backfill: true });
+      if (!started.ok) return fail(started.error, 503);
       return NextResponse.json({ message: "Started. It reads SEC's quarterly Form D data sets for the last 3 years, one quarter at a time, then the days since. A few minutes." }, { headers: noStore });
     }
-    void runFunding().catch((e) => console.error("funding run failed", e));
+    const started = await startJob("funding");
+    if (!started.ok) return fail(started.error, 503);
     return NextResponse.json({ message: "Started. It reads the day's filings from EDGAR, so give it a few minutes." }, { headers: noStore });
   }
   if (body?.op === "run" && body.job === "websites") {
     const dry = body.dry === true;
     if (!dry && !websitesEnabled()) return fail("Finding websites is off. Set RN_WEBSITES=1 in Railway to turn it on, or press Dry run to see what it would find.");
     if (websitesProgress.running) return NextResponse.json({ message: "Already running." }, { headers: noStore });
-    const { runWebsites } = await import("@/lib/websites/run");
-    void runWebsites({ dry }).catch((e) => console.error("websites run failed", e));
+    const started = await startJob("websites", { dry });
+    if (!started.ok) return fail(started.error, 503);
     return NextResponse.json(
       { message: dry ? "Dry run started. It reads and checks up to 300 companies and saves nothing. The counts show here when it ends." : "Started. It reads up to 300 companies, so give it a while." },
       { headers: noStore },
@@ -115,8 +118,8 @@ export const POST = guarded(async (req: NextRequest) => {
     const dry = body.dry === true;
     if (!dry && !ownSitesEnabled()) return fail("Own sites is off. Set RN_OWNSITES=1 in Railway to turn it on, or press Dry run: what it finds stays unusable.");
     if (ownSitesProgress.running) return NextResponse.json({ message: "Already running." }, { headers: noStore });
-    const { runOwnSites } = await import("@/lib/ownsites/run");
-    void runOwnSites({ dry, limit: OWN_BATCH }).catch((e) => console.error("ownsites run failed", e instanceof Error ? e.message : "error"));
+    const started = await startJob("ownsites", { dry, limit: OWN_BATCH });
+    if (!started.ok) return fail(started.error, 503);
     return NextResponse.json(
       { message: dry ? `Dry run started. It reads up to ${OWN_BATCH} sites and makes nothing usable. The counts show here when it ends.` : `Started. It reads up to ${OWN_BATCH} sites, so give it a while.` },
       { headers: noStore },

@@ -87,6 +87,8 @@ export interface AboutTarget {
   linkedinSite?: string;
   /** The marketing site found before, read in place of a website that is a login page. */
   site?: { domain: string; from: AboutSiteFrom };
+  /** The company's tier (lib/worker/tiers.ts), with RN_TIERS on. */
+  tier?: number;
 }
 
 /** What one company's try came to. `text` only when filled. */

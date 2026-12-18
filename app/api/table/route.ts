@@ -1003,7 +1003,7 @@ export const POST = guarded(async (req: NextRequest) => {
     // A seat claimed ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts).
     if (action.type === "claimSeat" || action.type === "foundSeats") await practiceAtSignIn(me.id, false);
     // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.
-    if (action.type === "profile") void memberClientIds(token).then((ids) => import("@/lib/about/run").then((m) => m.readClientsNow(ids))).catch(() => {});
+    if (action.type === "profile") void memberClientIds(token).then((ids) => (ids.length ? import("@/lib/worker/dispatch").then((m) => m.startJob("about", { companyIds: [...ids] })) : null)).catch(() => {});
     if (patchless(action)) return sendJson(req, { ...out, version: viewVersion() });
     // What changed, as the member now sees it (viewPatch). Without it the answer still stands, and the page loads the table again.
     const patch = await viewPatch(token, touchedIds(action, out), { asMember, since, benchmarks: BENCH_ACTIONS.has(action.type), found: action.type === "find" }).catch((e) => {
