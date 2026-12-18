@@ -34,7 +34,8 @@ check("Yes adds how the client sells to the ideal client", /SUGGEST_SELL_KEYS\] 
 
 const route = readFileSync("app/api/table/route.ts", "utf8");
 const run = readFileSync("lib/about/run.ts", "utf8");
-check("set-up's end reads the member's clients' websites", /action\.type === "profile"\) void memberClientIds/.test(route) && /readClientsNow/.test(route));
+// The read goes through lib/worker/dispatch.ts (in the worker when RN_WORKER=1, here otherwise), which calls readClientsNow.
+check("set-up's end reads the member's clients' websites", /action\.type === "profile"\) void memberClientIds/.test(route) && /startJob\("about", \{ companyIds/.test(route) && /readClientsNow/.test(readFileSync("lib/worker/dispatch.ts", "utf8")));
 check("only with RN_ABOUT=1, only those companies, at most 10", /if \(!aboutEnabled\(\) \|\| !companyIds\.length\) return;/.test(run) && /companyIds: companyIds\.slice\(0, 10\)/.test(run) && /want\.has\(t\.companyId\)/.test(run));
 
 console.log(failures ? `\n${failures} failed` : "\nok");
