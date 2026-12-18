@@ -979,6 +979,35 @@ async function main() {
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW) });
   const empty = fill({ s: "empty" });
   check("connected, an empty email: '+ Add' then Enrich with Clay right beside it, in one line (cy-fill-a), with a clear label", /<span class="cy-fill-a"><span class="add-it">\+ Add<\/span><button[^>]*class="cy-btn"/.test(empty) && /aria-label="Enrich with Clay: find Owen&#x27;s work email"/.test(empty) && /title="Find their work email with your Clay \(uses your Clay credits\)"/.test(empty) && />Enrich with Clay</.test(empty), empty);
+  {
+    // The company page's people (owner, Dec 18, 2026): the button says what it finds, "Enrich email", with Clay's mark after
+    // the words (they know it's Clay), never "Enrich with Clay". It sits in the decision maker's email card, beside "Unlock
+    // email · 1 credit", as the other way to their email while it is locked; never on a phone; and the past fractionals'
+    // rows carry none (Connect goes through Merlin, so no email is needed there).
+    const PM = await import("../app/post/ui3/personModel.ts");
+    check("the words: Enrich email (ENRICH_EMAIL)", CL.ENRICH_EMAIL === "Enrich email");
+    const f = { on: true, value: null, line: null, finding: false, code: null, run: () => {} };
+    const labelled = renderToStaticMarkup(React.createElement(CL.ClayButton, { f, kind: "p", id: OWEN, field: "email", who: "Owen", label: CL.ENRICH_EMAIL } as never));
+    check("connected: the button reads Enrich email, then Clay's mark, and never Enrich with Clay", /<button[^>]*class="cy-btn cy-btn-l"[^>]*>\s*<span>Enrich email<\/span><img class="cy-icon"/.test(labelled) && !/Enrich with Clay/.test(labelled) && /aria-label="Enrich email: find Owen&#x27;s work email with your Clay"/.test(labelled), labelled);
+    const co = { id: "c1", words: "Kestrel Labs", locked: false, country: "United States", region: "Texas" };
+    const cardAs = (o: Record<string, unknown> = {}) => ({ named: true, label: "Owen Hart", rec: OWEN, co, email: { k: "locked", price: 1 }, phone: { k: "locked", price: 1 }, ...o }) as never;
+    const ready = { clay: { on: true, connected: true }, site: true };
+    const st = (card: never, field: "email" | "phone", x: Record<string, unknown>) => PM.contactState(card, field, x as never) as { k: string; clay?: { kind: string; id: string } };
+    check("their email locked, Clay connected: Unlock email with Enrich email beside it (the record's person)", JSON.stringify(st(cardAs(), "email", ready)) === JSON.stringify({ k: "unlock", field: "email", via: "self", price: 1, clay: { kind: "p", id: OWEN } }), st(cardAs(), "email", ready));
+    check("Clay not connected, broken, or off: Unlock email alone", !st(cardAs(), "email", { clay: { on: true, connected: false } }).clay && !st(cardAs(), "email", { clay: { on: true, connected: true, broken: true } }).clay && !st(cardAs(), "email", { clay: { on: false, connected: true } }).clay && !st(cardAs(), "email", {}).clay);
+    check("a phone never: Clay finds work emails only", !st(cardAs(), "phone", ready).clay);
+    check("never someone Clay may not be asked about (California, outside the US, no HQ), and never without the company's website", !st(cardAs({ co: { ...co, region: "California" } }), "email", ready).clay && !st(cardAs({ co: { ...co, country: "Canada" } }), "email", ready).clay && !st(cardAs({ co: { ...co, country: null } }), "email", ready).clay && !st(cardAs(), "email", { ...ready, site: false }).clay);
+    check("never with their name hidden, a locked company, or no record", !st(cardAs({ named: false }), "email", ready).clay && !st(cardAs({ co: { ...co, locked: true } }), "email", ready).clay && !st(cardAs({ rec: null }), "email", ready).clay);
+    check("once their email shows (on file, or found with the member's Clay), no Enrich email", st(cardAs({ email: { k: "value", v: "owen@kestrel.example" } }), "email", ready).k === "have" && st(cardAs(), "email", { ...ready, clayValue: "found@kestrel.example" }).k === "have");
+    const pcard = readFileSync(new URL("../app/post/ui3/PersonCard.tsx", import.meta.url), "utf8");
+    const unlockBranch = pcard.split('else if (s.k === "unlock" && s.via === "self" && fact)')[1]?.split("else if (")[0] ?? "";
+    check("it lives in the email card: the unlock state's actions, after Unlock email, as the find-email button (ClayEnrich, Enrich email)", /Unlock \{s\.field === "email" \? "email" : "phone"\}[\s\S]*\{s\.clay \? <ClayEnrich kind=\{s\.clay\.kind\} id=\{s\.clay\.id\}/.test(unlockBranch) && /<ClayButton f=\{f\} kind=\{kind\} id=\{id\} field="email" who=\{first\} never=\{never\} label=\{ENRICH_EMAIL\} \/>/.test(pcard));
+    const cp = readFileSync(new URL("../app/post/ui3/CompanyPeople.tsx", import.meta.url), "utf8");
+    const seatRow = cp.split("function SeatRow(")[1]?.split("\n}\n")[0] ?? "";
+    check("Fractionals who held seats here: no Clay button and no email tools in a row; Connect (HolderAct) on the right", seatRow.length > 0 && !/Clay|HolderReach|cy-btn/.test(seatRow) && /<span className="cvp-acts">\s*<HolderAct i=\{i\} w=\{w\} onRecord=\{onRecord\} \/>/.test(seatRow), seatRow.slice(0, 300));
+    check("the rows never say Fellow fractional under a section that already says it", !/Fellow fractional/.test(seatRow));
+    check("no page of the company's people shows the words Enrich with Clay", !/>\s*Enrich with Clay\s*</.test(pcard + cp) && !/W\.tip\b/.test(pcard + cp));
+  }
   const phoneSlot = renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "p", id: OWEN, field: "phone", label: "Phone", who: "Owen", cell: { s: "empty" } } as never, add));
   check("an empty phone: the slot as it is, no Clay button (email only)", phoneSlot === renderToStaticMarkup(add), phoneSlot);
   check("a value on file, or one to open for a credit: no Clay (Clay fills only what is missing)", !/cy-btn/.test(fill({ s: "value", v: "x@y.example", ver: 0 })) && !/cy-btn/.test(fill({ s: "locked" })));

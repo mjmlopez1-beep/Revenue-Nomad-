@@ -164,7 +164,7 @@ export function useClayFind(kind: ClayKind, id: string, field: ClayField, who?: 
  * way back). `never`: a person Merlin never sends to Clay (California, outside the US, no HQ on file, opted out): the
  * button shows switched off, with the reason beside it. Nothing is sent to Clay until the member taps it.
  */
-export function ClayButton({ f, kind, id, field, who, never }: { f: ClayFind; kind: ClayKind; id: string; field: ClayField; who?: string | null; never?: ClayNever | null }) {
+export function ClayButton({ f, kind, id, field, who, never, label }: { f: ClayFind; kind: ClayKind; id: string; field: ClayField; who?: string | null; never?: ClayNever | null; /** Connected, the words with Clay's mark after them ("Enrich email", ENRICH_EMAIL): the mark says it is Clay. */ label?: string }) {
   const { status } = useClay();
   const [asking, setAsking] = useState(false);
   // Email only: never a Clay button beside a phone.
@@ -184,10 +184,18 @@ export function ClayButton({ f, kind, id, field, who, never }: { f: ClayFind; ki
   const connected = !!status?.on && !!status.connected && !status.broken;
   if (connected)
     return (
-      <button type="button" className="cy-btn" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `Enrich with Clay: find ${whose} work ${what}`} title={W.tipLong} onClick={f.run} data-clay={field}>
-        {f.finding ? <span className="cy-spin" aria-hidden /> : <ClayIcon size={14} />}
-        <span>{f.finding ? "Finding" : W.tip}</span>
-      </button>
+      label ? (
+        <button type="button" className="cy-btn cy-btn-l" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `${label}: find ${whose} work ${what} with your Clay`} title={W.tipLong} onClick={f.run} data-clay={field} data-clay-label={label}>
+          {f.finding && <span className="cy-spin" aria-hidden />}
+          <span>{f.finding ? "Finding" : label}</span>
+          {!f.finding && <ClayIcon size={14} />}
+        </button>
+      ) : (
+        <button type="button" className="cy-btn" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `Enrich with Clay: find ${whose} work ${what}`} title={W.tipLong} onClick={f.run} data-clay={field}>
+          {f.finding ? <span className="cy-spin" aria-hidden /> : <ClayIcon size={14} />}
+          <span>{f.finding ? "Finding" : W.tip}</span>
+        </button>
+      )
     );
   // Not connected, Clay off for Merlin, or Clay stopped answering: the button still shows, and says what connecting does.
   return (
@@ -237,6 +245,9 @@ export function ClayConnectBody({ kind, id, field, broken, off, onClose }: { kin
     </div>
   );
 }
+/** A person's email on the company page's people (PersonCard ContactBlock): the find-email button's words, Clay's mark after them. */
+export const ENRICH_EMAIL = "Enrich email";
+
 /** What connecting Clay does, in one line. */
 export const CLAY_CONNECT_LINE = "Connect your own Clay and Merlin finds a person's work email with it, on your Clay credits. Private to you until you add it.";
 

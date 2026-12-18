@@ -47,7 +47,7 @@ import { useKnown } from "../network/usePaths";
 import { addTargets, loadPipeline, markAsSent, pipelineAct, useAddingTargets, usePipeline } from "../pipelineStore";
 import { pipeAddedToast } from "./data";
 import { clayValueOf, useClay } from "../clayClient";
-import { ClayAdd, ClayButton, ClayFill, ClaySource, useClayFind } from "../clay/Clay";
+import { ClayAdd, ClayButton, ClayFill, ClaySource, ENRICH_EMAIL, useClayFind } from "../clay/Clay";
 import { clayContactId, type ClayKind } from "@/lib/clay/types";
 import { copyText } from "../hooks";
 import { usePersonDraft } from "../personDraftStore";
@@ -738,6 +738,8 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
           <Ic n="lock" />
           Unlock {s.field === "email" ? "email" : "phone"} · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
         </button>
+        {/* The other way to their email, with the member's own Clay connected (owner, Dec 18, 2026): on their Clay credits, private to them until they add it. */}
+        {s.clay ? <ClayEnrich kind={s.clay.kind} id={s.clay.id} first={first} never={null} onSite={coEdit("website")} /> : null}
       </>
     );
   else if (s.k === "unlock" && s.via === "name" && !card.nameLock)
@@ -859,7 +861,7 @@ function ClayEnrich({ kind, id, first, never, onSite }: { kind: ClayKind; id: st
   const f = useClayFind(kind, id, "email", first ?? undefined);
   return (
     <span className="pc-clay" data-clay-find>
-      <ClayButton f={f} kind={kind} id={id} field="email" who={first} never={never} />
+      <ClayButton f={f} kind={kind} id={id} field="email" who={first} never={never} label={ENRICH_EMAIL} />
       {f.line}
       {f.code === "no_site" && (
         <button type="button" className="m-give" onClick={(e) => onSite(e.currentTarget)}>

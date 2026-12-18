@@ -38,7 +38,7 @@ import { shown, type CoInfo } from "../model";
 import type { PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { clayValueOf, useClay } from "../clayClient";
-import { ClayAdd, ClayButton, ClayValue, useClayFind } from "../clay/Clay";
+import { ClayAdd, ClayButton, ClayValue, ENRICH_EMAIL, useClayFind } from "../clay/Clay";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { noEmailWords } from "../NoEmail";
@@ -128,22 +128,25 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
   const how = x.name ? x.k?.why ?? null : null;
   return (
     <li data-person={x.key} className="cvp-row">
-      <PersonBtn r={r} className="m-person" title={`${x.name ?? "This person"}: who they are, why they matter, and how to reach them`}>
-        <Av name={x.name ?? ""} s={40} hid={!x.name} />
-        <span>
-          <b>{r.label}</b>
-          {sub && <small>{sub}</small>}
-          {how && <small className="cvp-how">{how}</small>}
+      {/* Who they are, with why ("Decides") right beside the name, never floating at the far edge (owner, Dec 18, 2026). */}
+      <div className="cvp-who">
+        <PersonBtn r={r} className="m-person" title={`${x.name ?? "This person"}: who they are, why they matter, and how to reach them`}>
+          <Av name={x.name ?? ""} s={40} hid={!x.name} />
+          <span>
+            <b>{r.label}</b>
+            {sub && <small>{sub}</small>}
+            {how && <small className="cvp-how">{how}</small>}
+          </span>
+        </PersonBtn>
+        <span className="cvp-tags">
+          {tags.map((t) => (
+            <Chip key={t} kind={TAG_KIND[t]} sm>
+              {t === "reports" && !fn ? "Decision maker" : TAG_WORDS[t]}
+            </Chip>
+          ))}
+          {!x.p && <Chip sm>Not on Merlin</Chip>}
         </span>
-      </PersonBtn>
-      <span className="cvp-tags">
-        {tags.map((t) => (
-          <Chip key={t} kind={TAG_KIND[t]} sm>
-            {t === "reports" && !fn ? "Decision maker" : TAG_WORDS[t]}
-          </Chip>
-        ))}
-        {!x.p && <Chip sm>Not on Merlin</Chip>}
-      </span>
+      </div>
       {x.p ? <PersonContacts r={r} profile compact /> : x.k?.email || (x.name && !i.c.hidden) ? <PersonContacts r={r} compact /> : <span className="m-small cvp-yours">{x.k?.why ?? "In your own contacts"}</span>}
       <span className="cvp-acts">
         {x.p ? (
@@ -172,25 +175,31 @@ function PersonRow({ i, x, tags, line, fn }: { i: CoInfo; x: CoPerson; tags: Pat
   );
 }
 
-/** A fellow fractional who held a seat there: their name opens their person view (HolderCard). */
+/**
+ * A fellow fractional who held a seat there, on one line: who they are and when on the left (their name opens their
+ * person view, HolderCard), the one way in on the right. No email tools here (owner, Dec 18, 2026): Connect sends
+ * through Merlin on the member's behalf, so the row needs no email; the person view still has them. The section's own
+ * title says they are fellow fractionals, so the row doesn't say it again.
+ */
 function SeatRow({ i, w, onRecord }: { i: CoInfo; w: SeatWay; onRecord: () => void }) {
+  // Nobody to connect with yet (not named, or a locked company): what opens them, beside the name.
+  const why = w.s.name && !w.s.member ? null : w.s.member ? "On Merlin" : w.s.holder === "company" ? "Opens with the company" : "Who it is: 1 credit";
   return (
-    <li data-seatway={w.s.id} className="cvp-row">
-      <HolderBtn i={i} w={w} onRecord={onRecord} className="m-person">
-        <Av name={w.s.name ?? ""} s={40} hid={!w.s.name} pic={w.s.name ? w.s.e.holderPic : null} />
-        <span>
-          <b>{w.s.name ?? (w.s.active ? `Their current ${w.s.what}` : `Their former ${w.s.what}`)}</b>
-          <small>{[w.s.name ? (w.s.role || w.s.fn ? w.s.what : "A fractional seat") : null, seatDates(w.s)].filter(Boolean).join(" · ")}</small>
-        </span>
-      </HolderBtn>
-      <span className="cvp-tags">
-        <Chip kind="cobalt" sm>
-          Fellow fractional
-        </Chip>
-        {/* Not on Merlin: the row's button is Connect (HolderAct), or nothing where nobody can connect with them. Never a label. */}
-        {!(w.s.name && !w.s.member) && <Chip sm>{w.s.member ? "On Merlin" : w.s.holder === "company" ? "Opens with the company" : "Who it is: 1 credit"}</Chip>}
-      </span>
-      <HolderReach i={i} s={w.s} compact />
+    <li data-seatway={w.s.id} className="cvp-row cvp-seat">
+      <div className="cvp-who">
+        <HolderBtn i={i} w={w} onRecord={onRecord} className="m-person">
+          <Av name={w.s.name ?? ""} s={40} hid={!w.s.name} pic={w.s.name ? w.s.e.holderPic : null} />
+          <span>
+            <b>{w.s.name ?? (w.s.active ? `Their current ${w.s.what}` : `Their former ${w.s.what}`)}</b>
+            <small>{[w.s.name ? (w.s.role || w.s.fn ? w.s.what : "A fractional seat") : null, seatDates(w.s)].filter(Boolean).join(" · ")}</small>
+          </span>
+        </HolderBtn>
+        {why && (
+          <span className="cvp-tags">
+            <Chip sm>{why}</Chip>
+          </span>
+        )}
+      </div>
       <span className="cvp-acts">
         <HolderAct i={i} w={w} onRecord={onRecord} />
       </span>
@@ -262,7 +271,7 @@ export function HolderReach({ i, s, compact = false, gmail = null }: { i: CoInfo
         <ClayValue value={f.value} label="Email" add={canAdd && fact ? <ClayAdd fact={{ entity: "contact", id: fact.id, field: "email" }} value={f.value} at={{ companyId: i.c.id, own: cardCo(i).own }} who={firstName} /> : null} />
       ) : (
         <span className="gk-a">
-          <ClayButton f={f} kind="s" id={s.id} field="email" who={firstName} never={clayNeverOf(cardCo(i))} />
+          <ClayButton f={f} kind="s" id={s.id} field="email" who={firstName} never={clayNeverOf(cardCo(i))} label={ENRICH_EMAIL} />
           {canAdd && fact && (
             <button type="button" className="m-give" data-add-email {...earnMark(earnAmt(earn), "Add their email")} onClick={(e) => ui.edit(e.currentTarget, fact)}>
               <Ic n="plus" />
