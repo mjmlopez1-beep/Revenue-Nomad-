@@ -45,7 +45,7 @@ import { SKIN_ATTR } from "@/lib/skin";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { NAME_HIDDEN, TRIAL_RULE, REFERRAL_BONUS, trialWords } from "@/lib/tableFields";
-import { TRIAL_DAYS } from "@/lib/billing/rules";
+import { FOUNDING_TRIAL_DAYS, TRIAL_DAYS } from "@/lib/billing/rules";
 import { invitedParts } from "@/lib/notify/inviteWords";
 import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
@@ -1083,7 +1083,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               <div className="as-fineprint">
                 {trialAhead ? (
                   <p className="m-small">
-                    {trialWords(TRIAL_DAYS)} starts when you confirm, no card. {TRIAL_RULE}
+                    {trialWords(plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS)} starts when you confirm, no card. {TRIAL_RULE}
                   </p>
                 ) : null}
                 <p className="m-small">Next: Home. You can change any of this later in Settings.</p>

@@ -324,7 +324,7 @@ export function Ui3Home() {
         <Firsts me={me} pipe={pipe} />
 
         <TrialSummaryCard plan={me.plan} />
-        {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted m days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={newN} held={heldN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
+        {hp.trialStarted && me.plan?.name === "trial" ? <TrialStarted m founding={!!me.plan.founding} days={me.plan.trialDaysLeft} ends={endLine(me.plan)} opens={me.proOpens} crystal={newN} held={heldN} radar={hp.radar} onSeen={hp.onTrialStartSeen} /> : null}
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         {hp.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={hp.onProSeen} /> : null}
 

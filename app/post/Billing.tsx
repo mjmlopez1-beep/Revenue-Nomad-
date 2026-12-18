@@ -30,6 +30,7 @@ import type { LeavingReason } from "@/lib/leaving";
 import { Sheet, useUi } from "./ui";
 import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
+import { FOUNDING_CARD_NOTE, FOUNDING_PRICE, FOUNDING_PRICE_LINE, FOUNDING_TAG, FOUNDING_TRIAL_DAYS } from "@/lib/billing/founding";
 import { PLAN_ROWS, PRO_NO, featureRows, landingMoreRows, planCards, proLeavesOut, rowsSoon, type FeatureCell } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT, RATES_PRO } from "@/lib/tableFields";
@@ -328,6 +329,9 @@ function leadFor(plan: PlanView, a: Ask): string {
  * leads. In the trial (which is Close) the Pro card lists what Pro leaves out (PRO_LEAVES_OUT), so
  * choosing Pro says what stops when the trial ends.
  */
+/** The trial's full length for this member: the founding trial for a founding account (lib/billing/founding.ts). */
+const trialDaysOf = (plan: PlanView) => (plan.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS);
+
 export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; from: PlansFrom; onDone?: () => void; /** The plan status card above already says when the first charge is: the trial's note is not repeated. */ chargeSaid?: boolean }) {
   const { busy, run } = useBilling();
   // Monthly first, for everyone (owner decision 2026-11-30): never a remembered yearly default. Checkout takes what is selected.
@@ -347,6 +351,8 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
   // In the trial the lead plan (its tag, the highlight and the primary button) is the one the trial nudges toward: Pro, or Close for an active Close user.
   const lead: "pro" | "close" = closeHidden() ? "pro" : from === "proposals" ? "close" : plan.name === "trial" ? keepOf(plan) : plan.tier === "pro" ? "close" : "pro";
   const yearly = interval === "year";
+  // The founding price shows on Pro monthly only, and only for a founding account (PlanView.founding).
+  const founding = (key: string) => !!plan.founding && key === "pro" && !yearly;
   // Free, Pro and Ultra, always three (lib/billing/compare.ts planCards): Ultra "Coming soon" with no price or button while it isn't on sale.
   const plans = planCards();
   // The trial reads as Pro while Ultra isn't on sale (it carries what Pro has); a plan paid for as Close before is Ultra, and theirs.
@@ -382,14 +388,20 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
           const isLead = paid && p.key === lead && !p.soon;
           return (
             <div key={p.key} role="listitem" className={`bl-plan bl-plan-${p.key}${isLead ? " bl-plan-lead" : ""}${mine ? " mine" : ""} pc-card${p.soon ? " pc-soon" : ""}`} data-plan-card={p.key} {...(p.soon ? { "data-soon": "" } : {})}>
-              {isLead && !mine ? <span className="bl-plan-tag">{p.key === "close" && plan.name !== "trial" ? "Wins the client" : "Most chosen"}</span> : null}
+              {isLead && !mine ? <span className="bl-plan-tag">{founding(p.key) ? FOUNDING_TAG : p.key === "close" && plan.name !== "trial" ? "Wins the client" : "Most chosen"}</span> : null}
               <p className="bl-plan-h pc-name">{p.name}</p>
               {p.soon ? (
                 <p className="pc-price pc-price-soon">Coming soon</p>
               ) : (
                 <p className="bl-plan-price pc-price num">
-                  {usd(yearly ? p.year : p.month)}
+                  {usd(yearly ? p.year : founding(p.key) ? FOUNDING_PRICE : p.month)}
                   {paid && <span> {yearly ? "a year" : "a month"}</span>}
+                </p>
+              )}
+              {/* A founding account (lib/billing/founding.ts): Pro monthly at $29 for 12 months, then $59. Nobody else sees it. */}
+              {founding(p.key) && (
+                <p className="bl-plan-note" data-founding-price>
+                  {FOUNDING_CARD_NOTE}
                 </p>
               )}
               {!p.soon && paid && yearly && (
@@ -481,7 +493,7 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
         <p className="bl-charge" role="note">
           <IconCheck size={14} />
           {plan.firstChargeAt
-            ? `${closeHidden() ? "" : "Your trial is Ultra. "}You won't be charged until it ends on ${day(plan.firstChargeAt)}, and you keep every day of it.${checkoutDaysLine(plan.firstChargeAt, TRIAL_DAYS) ? ` ${checkoutDaysLine(plan.firstChargeAt, TRIAL_DAYS)}` : ""}`
+            ? `${closeHidden() ? "" : "Your trial is Ultra. "}You won't be charged until it ends on ${day(plan.firstChargeAt)}, and you keep every day of it.${checkoutDaysLine(plan.firstChargeAt, trialDaysOf(plan)) ? ` ${checkoutDaysLine(plan.firstChargeAt, trialDaysOf(plan))}` : ""}`
             : `${endLine(plan)} A plan you choose now is charged today, and carries on without a break.`}
         </p>
       )}
@@ -1068,13 +1080,18 @@ export function Status({ plan }: { plan: PlanView }) {
         <p className="bl-status-h">
           {TRIAL_NAME} <span className="bl-days num">{trialEnd(plan)?.left}</span>
         </p>
+        {plan.founding && (
+          <p className="bl-status-p" data-founding-status>
+            Founding member: Pro is {FOUNDING_PRICE_LINE}.
+          </p>
+        )}
         <p className="bl-status-p">
           {endLine(plan)} {planShow().soon.includes("contracts") && planShow().soon.includes("proposals") ? "Everything is open." : closeHidden() ? "Contracts included." : planShow().soon.includes("proposals") ? "Contracts included." : "Proposals included."}
         </p>
         <HowThis label="When it ends">
           Nothing to do: when it ends you&apos;re on Free, and no card is asked.
           {plan.trialExtended ? " Merlin added a week because you were in the middle of something." : ""}
-          {plan.firstChargeAt && !plan.notLooking ? ` ${keepCta(plan)} now and nothing is charged until ${day(plan.firstChargeAt)}.${checkoutDaysLine(plan.firstChargeAt, TRIAL_DAYS) ? ` ${checkoutDaysLine(plan.firstChargeAt, TRIAL_DAYS)}` : ""}` : ""}
+          {plan.firstChargeAt && !plan.notLooking ? ` ${keepCta(plan)} now and nothing is charged until ${day(plan.firstChargeAt)}.${checkoutDaysLine(plan.firstChargeAt, trialDaysOf(plan)) ? ` ${checkoutDaysLine(plan.firstChargeAt, trialDaysOf(plan))}` : ""}` : ""}
         </HowThis>
         {/* The value receipt before the decision (the trial's last 3 days): what it gave them so far. */}
         {!!plan.receipt?.length && (
@@ -1130,6 +1147,11 @@ export function Status({ plan }: { plan: PlanView }) {
               ? `Paused from ${day(plan.pausedFrom)} to ${day(plan.pausedUntil)}: Free with no charge, then ${name} comes back.`
               : `Renews on ${day(plan.proUntil)}. ${plan.prices.proCredits} credits come with each paid month.`}
         </p>
+        {plan.founding && plan.interval !== "year" && plan.paidTier !== "close" && (
+          <p className="bl-status-p" data-founding-status>
+            Founding member: {FOUNDING_PRICE_LINE}.
+          </p>
+        )}
       </>
     );
   }

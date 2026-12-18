@@ -6,7 +6,8 @@
  *  1. The 14-day trial (lib/billing/rules.ts TRIAL_DAYS), and a trial already running keeps its end date.
  *  2. No beta discount (owner decision 2026-12-12): the rules have no beta price, coupon or offer line, and the
  *     beta link's line (betaJoin) is the normal trial with no price.
- *  3. Stripe: no coupon helper, nothing about a coupon or a survey code in lib/billing/stripe.ts.
+ *  3. Stripe: no coupon helper, nothing about a coupon or a survey code in lib/billing/stripe.ts, except the founding
+ *     offer's one coupon (owner, 2026-12-18, lib/billing/founding.ts) in its marked block, for founding accounts on Pro monthly.
  *  4. "Coming soon" (lib/soon.ts, RN_SOON) and Close hidden (RN_CLOSE_HIDDEN) in the plan rows and cards,
  *     the workflow holds (steps, triggers, nodes) and the Pro story.
  *  5. In process, billing live, RN_SOON=proposals,evidence and RN_CLOSE_HIDDEN=1: joining through the beta
@@ -156,7 +157,17 @@ async function main() {
   check("no coupon helper is left", !("betaCoupon" in S) && !("resetBetaCoupon" in S) && !("surveyCode" in S));
   {
     const src = (await import("node:fs")).readFileSync(path.join(process.cwd(), "lib/billing/stripe.ts"), "utf8");
-    check("lib/billing/stripe.ts never sends a discount or makes a coupon", !/discounts\[|"coupons|coupons\/|STRIPE_COUPON|STRIPE_PROMO_SURVEY|RN_SURVEY_CODE/.test(src));
+    // The one exception (owner, 2026-12-18, lib/billing/founding.ts): the founding coupon, inside its marked block, by its
+    // fixed id, applied only when foundingCheckout says so (a founding account on Pro monthly). Nothing else sends a discount.
+    const start = src.indexOf("/* founding: start");
+    const end = src.indexOf("/* founding: end */");
+    const block = start >= 0 && end > start ? src.slice(start, end) : "";
+    const rest = start >= 0 && end > start ? src.slice(0, start) + src.slice(end) : src;
+    const F = await import("../lib/billing/founding.ts");
+    check("lib/billing/stripe.ts sends no discount and makes no coupon outside the founding block", !!block && !/discounts\[|"coupons|coupons\/|STRIPE_COUPON|STRIPE_PROMO_SURVEY|RN_SURVEY_CODE/.test(rest));
+    check("the founding block names one coupon, by its fixed id merlin-founding-29", F.FOUNDING_COUPON === "merlin-founding-29" && (block.match(/discounts\[/g) ?? []).length === 1 && /coupon\]": FOUNDING_COUPON/.test(block) && /coupons\/\$\{encodeURIComponent\(FOUNDING_COUPON\)\}/.test(block) && !/coupon\]": (?!FOUNDING_COUPON)/.test(block));
+    check("its discount is used once, only where foundingCheckout allows it", (rest.match(/foundingDiscount\(\)/g) ?? []).length === 1 && /const off = foundingCheckout\(founding, tier, interval\)/.test(rest) && /off \? foundingDiscount\(\) : \{ allow_promotion_codes: true \}/.test(rest));
+    check("foundingCheckout: only a founding account on Pro monthly", F.foundingCheckout(true, "pro", "month") && !F.foundingCheckout(true, "pro", "year") && !F.foundingCheckout(true, "close", "month") && !F.foundingCheckout(false, "pro", "month"));
     check("every Checkout session in it has the promotion code box", (src.match(/"checkout\/sessions"/g) ?? []).length === (src.match(/allow_promotion_codes: true/g) ?? []).length && (src.match(/allow_promotion_codes: true/g) ?? []).length >= 3);
   }
 

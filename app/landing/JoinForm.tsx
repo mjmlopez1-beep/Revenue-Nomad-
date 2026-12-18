@@ -15,6 +15,7 @@ import { PERSON_NAME_RE } from "@/lib/tableFields";
 import type { Me } from "@/lib/tableTypes";
 import { betaNow, dropBeta } from "./beta";
 import { dropSent, sentNow } from "./sent";
+import { dropFounding, foundingNow } from "./founding";
 import { useLinkWait } from "./linkWait";
 
 /** Under the code box: what the first screen in Merlin will be (owner audit 2026-12-03). */
@@ -104,8 +105,11 @@ export default function JoinForm({ emailOn, starter, onSignedIn, onMember, place
     const beta = betaNow();
     // Through "Sent with Merlin" (lib/sentWith.ts): where the line was goes with the join, a count for Admin Health only.
     const sentFrom = sentNow();
-    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), ...(beta ? { beta } : {}), ...(sentFrom ? { sent: sentFrom } : {}) } });
+    // Through /founding (lib/billing/founding.ts): the server makes it a founding account while the offer is on.
+    const founding = foundingNow();
+    const r = await post<{ ok?: boolean; sent?: boolean; me?: Me }>({ join: { name: n, email, ref: readRef(), ...(beta ? { beta } : {}), ...(sentFrom ? { sent: sentFrom } : {}), ...(founding ? { founding: true } : {}) } });
     if (!r.error && beta) dropBeta();
+    if (!r.error && founding) dropFounding();
     if (!r.error && sentFrom) dropSent();
     if (r.error) {
       setBusy(false);

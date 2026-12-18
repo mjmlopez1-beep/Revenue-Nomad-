@@ -618,6 +618,7 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
       <div className="ap-tiles wide">
         {v.billing ? <Tile label="Recurring revenue" value={usd(v.mrrCents)} sub={`Monthly. ${n0(v.pro)} on Pro.`} how="A yearly plan counts a twelfth. Plans set to end are left out." /> : <Tile label="Recurring revenue" value="Off" sub="Billing is not live yet." empty />}
         {v.billing ? <Tile label="Trials running" value={n0(v.trial)} sub={`${n0(v.trialsEnding10)} end in the next 10 days.`} /> : <Tile label="Trials running" value="Off" sub="Trials start once billing is live." empty />}
+        {v.founding?.signups ? <Tile label="Founding members" value={n0(v.founding.signups)} sub={`${n0(v.founding.paid)} paying now.`} how="Joined through /founding, or tapped its button, while the offer was on." /> : null}
         <Tile label="Out of credits" value={n0(a.credits.atZero)} sub={`${n0(a.credits.low)} more with 1 to 3 left, ${n0(a.credits.median)} typical`} how="Only members who have signed in or joined are counted." />
         <Tile label="Facts added per unlock" value={a.activity.unlocks ? (a.activity.adds / a.activity.unlocks).toFixed(2) : "–"} sub={`${n0(a.activity.adds)} added, ${n0(a.activity.unlocks)} unlocked. Last 7 days: ${n0(a.activity.adds7)} added, ${n0(a.activity.unlocks7)} unlocked.`} how="The exchange stays healthy while members add at least as much as they unlock." />
       </div>

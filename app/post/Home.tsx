@@ -47,7 +47,7 @@ import { NavIcon } from "./Sidebar";
 import { navMatches, type NavIcon as NavIconName, type NavItem } from "./navModel";
 import { Bleed, NomadArt, Prop, Scene, Spot, Strip } from "../ui/fractions/lazy";
 import { PageHead } from "../ui/system";
-import { TRIAL_DAYS } from "@/lib/billing/rules";
+import { FOUNDING_TRIAL_DAYS, TRIAL_DAYS } from "@/lib/billing/rules";
 import "./home.css";
 import { withCommas } from "@/lib/withCommas";
 
@@ -327,7 +327,7 @@ export function HomePage(p: HomeProps) {
       />
       {/* The trial's last 4 days: what they used, and what locks when it ends (PlanView.summary). */}
       <TrialSummaryCard plan={me.plan} />
-      {p.trialStarted && me.plan?.name === "trial" ? <TrialStarted days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={crystalFresh(data).fresh} held={crystalFresh(data).held} radar={p.radar} onSeen={p.onTrialStartSeen} /> : null}
+      {p.trialStarted && me.plan?.name === "trial" ? <TrialStarted founding={!!me.plan.founding} days={me.plan.trialDaysLeft} opens={me.proOpens} crystal={crystalFresh(data).fresh} held={crystalFresh(data).held} radar={p.radar} onSeen={p.onTrialStartSeen} /> : null}
       {p.trialEnded ? <TrialEnded onSeePro={p.onSeePro} onSeen={p.onTrialSeen} art={<Scene kind="trialEnding" square pro on="mint" className="td-trial-art" />} /> : null}
       {p.proWelcome && me.plan ? <ProWelcome plan={me.plan} onSeen={p.onProSeen} find={p.find} /> : null}
 
@@ -472,11 +472,11 @@ export function HomePage(p: HomeProps) {
  * Once, when the trial starts: how many target companies it identifies a day, what Crystal Ball has
  * found for them, and the way there. `m`: the new design's buttons (ui3 Home), the app's one button system there.
  */
-export function TrialStarted({ days, opens, crystal, held = 0, radar, onSeen, m = false, ends }: { days: number | null; opens?: { left: number; of: number }; crystal: number; held?: number; radar: Go; onSeen: () => void; m?: boolean; ends?: string | null }) {
+export function TrialStarted({ days, opens, crystal, held = 0, radar, onSeen, m = false, ends, founding = false }: { days: number | null; opens?: { left: number; of: number }; crystal: number; held?: number; radar: Go; onSeen: () => void; m?: boolean; ends?: string | null; /** A founding account's trial (lib/billing/founding.ts). */ founding?: boolean }) {
   return (
     <section className="td-trial hm-trialcard" aria-labelledby="hm-trialcard-h">
       <p className="td-trial-h" id="hm-trialcard-h">
-        Your {TRIAL_DAYS}-day trial is on.
+        Your {founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}-day trial is on.
       </p>
       <p>{trialCardLine(days, opens, crystal, ends, held)}</p>
       <div className="td-acts">

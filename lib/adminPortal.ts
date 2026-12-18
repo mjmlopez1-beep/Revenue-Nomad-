@@ -141,6 +141,8 @@ export interface PortalReport {
     trialsPaid: number;
     /** Members whose payment failed this calendar month (PlanRecord.payFailedAt). */
     billingProblems: number;
+    /** Founding members (lib/billing/founding.ts, PlanRecord.founding), counted members only: stamped, and of those on a paid plan now. */
+    founding: { signups: number; paid: number };
     spend: { companyUnlocks: number; contactUnlocks: number; walls: number };
   };
   network: {
@@ -447,6 +449,9 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     if (live && planOf(r, nowMs) === "trial" && Number.isFinite(end) && end > nowMs && end - nowMs <= 10 * DAY) trialsEnding10++;
     if ((r as { payFailedAt?: string }).payFailedAt?.startsWith(month)) billingProblems++;
   }
+  // The founding offer: every counted member stamped founding, and of those, who pays now.
+  const foundingIds = [...counted].filter((id) => !!recs[id]?.founding);
+  const founding = { signups: foundingIds.length, paid: foundingIds.filter((id) => !!recs[id]?.paidSince && planOf(recs[id], nowMs) === "pro").length };
   const revFunnel = {
     members: site.length,
     trial: site.filter(startedTrial).length,
@@ -575,6 +580,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
       trialsEnded,
       trialsPaid,
       billingProblems,
+      founding,
       spend: { companyUnlocks, contactUnlocks, walls: s.signals.filter((x) => x.name === "wall" && counted.has(x.memberId)).length },
     },
     network,

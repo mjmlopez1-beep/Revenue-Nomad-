@@ -51,7 +51,7 @@ import { ICP_SKIPPED } from "@/app/post/getStarted";
 import { contactOf, mailto } from "../landing/contact";
 import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { invitedParts } from "@/lib/notify/inviteWords";
-import { TRIAL_DAYS, TRIAL_LABEL, TRIAL_NAME } from "@/lib/billing/rules";
+import { FOUNDING_TRIAL_DAYS, TRIAL_DAYS, TRIAL_LABEL, TRIAL_NAME } from "@/lib/billing/rules";
 import { moveWhy } from "@/lib/moves";
 import { FEATURE_NAME, type RadarRow } from "@/lib/radar/types";
 import { OnboardGoogle, startGoogle } from "@/app/post/network/Network"; // [google network]
@@ -550,6 +550,7 @@ export default function Onboarding({ view, act, onDone, onSkip, viewReady = true
 
           {shown === 1 ? (
             <StepYou
+              trialDays={plan?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS}
               first={first}
               seats={mySeats}
               published={published}
@@ -667,8 +668,10 @@ function HideNameToggle({ on, onChange }: { on: boolean; onChange: (on: boolean)
 }
 
 function StepYou({
-  first, seats, published, scanned, credits, nameHidden, onNameHidden, trial, invited, fn, setFn, title, setTitle, onNext,
+  first, seats, published, scanned, credits, nameHidden, onNameHidden, trial, trialDays = TRIAL_DAYS, invited, fn, setFn, title, setTitle, onNext,
 }: {
+  /** The trial's length: the founding trial for a founding account (lib/billing/founding.ts). */
+  trialDays?: number;
   /** "Hide my name on my seats", and its switch. */
   nameHidden: boolean;
   onNameHidden: (on: boolean) => void;
@@ -723,7 +726,7 @@ function StepYou({
           </strong>
           {trial
             ? // The price once, for this member's plan: the trial's free opens (the 2-credit price is for after them, and for Free).
-              `. ${trialWords(TRIAL_DAYS)} starts when you finish here, no card. ${TRIAL_RULE}`
+              `. ${trialWords(trialDays)} starts when you finish here, no card. ${TRIAL_RULE}`
             : `. A company is ${COMPANY_SAY}, and on the Free plan your first move each day opens free. ${seatNameWho()}`}
         </span>
       </p>

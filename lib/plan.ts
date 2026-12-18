@@ -22,6 +22,12 @@ export type PlanName = "free" | "trial" | "pro";
 
 /** What billing stores for one member. Every field optional: a member with no record is on Free. */
 export interface PlanRecord {
+  /**
+   * A founding member (lib/billing/founding.ts, RN_FOUNDING): stamped when they joined through /founding, or tapped its
+   * button, while the offer was on. Their trial is FOUNDING_TRIAL_DAYS and Pro monthly is $29 for 12 months, then $59.
+   * Kept after the offer ends, so the price promised stays.
+   */
+  founding?: { at: string };
   /** The reverse trial: when it started and when it ends (ISO). Started when onboarding is done. */
   trialStartedAt?: string;
   trialEndsAt?: string;

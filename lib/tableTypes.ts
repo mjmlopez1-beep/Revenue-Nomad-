@@ -682,6 +682,8 @@ export interface PlanView {
   /** The annual plan framed by their own rate ("Less than an hour of your time a month."), when they have a rate. */
   annualLine: string | null;
   prices: { month: number; year: number; closeMonth: number; closeYear: number; topup: number; topupCredits: number; proCredits: number };
+  /** A founding account (lib/billing/founding.ts): Pro monthly reads FOUNDING_PRICE_LINE wherever its price shows, and its trial is 21 days. Absent for everyone else. */
+  founding?: true;
   /** The tier now: Free, Pro, or Close ("close"; the trial is Close). */
   tier: "free" | "pro" | "close";
   /** The tier the subscription is for, paused or not ("pro" or "close"); null with no subscription. The words for cancel, keep, pause and resume name it. */

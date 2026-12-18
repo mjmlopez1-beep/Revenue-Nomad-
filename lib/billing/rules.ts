@@ -86,6 +86,8 @@ export const TOPUP_CREDITS = 50;
 export const PRO_CREDITS = 100;
 /** The trial's length (owner decision 2026-11-30: 14 days, was 21). Only new trials: trialEndsAt is stored, so a running one keeps its end date. */
 export const TRIAL_DAYS = 14;
+/** A founding member's trial (owner, 2026-12-18: "21 days free, then $29 a month for your first year"). lib/billing/founding.ts. */
+export const FOUNDING_TRIAL_DAYS = 21;
 /** The trial's name: the Close trial, or named after Pro while Close is hidden (lib/soon.ts closeHiddenOn). */
 const trialNameOf = (closeHidden: boolean) => `${closeHidden ? TIER_NAME.pro : TIER_NAME.close} trial`;
 /**
@@ -216,7 +218,8 @@ export function monthsBetween(fromIso: string, toMs: number): number {
  */
 export function startTrial(rec: PlanRecord | undefined, nowMs: number): PlanRecord | null {
   if (rec?.trialStartedAt || rec?.proUntil || rec?.paidSince) return null;
-  return { ...(rec ?? {}), trialStartedAt: isoOf(nowMs), trialEndsAt: isoOf(nowMs + TRIAL_DAYS * DAY) };
+  // A founding member (PlanRecord.founding) gets FOUNDING_TRIAL_DAYS; everyone else TRIAL_DAYS.
+  return { ...(rec ?? {}), trialStartedAt: isoOf(nowMs), trialEndsAt: isoOf(nowMs + (rec?.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS) * DAY) };
 }
 
 /**

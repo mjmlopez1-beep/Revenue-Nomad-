@@ -8,6 +8,7 @@
  */
 import { MAIL, escHtml, footerNote, mailButton, mailH, mailList, mailP, mailShell, oneLine } from "../email";
 import { closeHidden, CLOSE_STOPS, PRICES, PRO_STORY, PRO_STORY_BARE, PRO_STORY_PRO, PRO_STORY_SOON, TOPUP_CREDITS, TRIAL_NAME, keepVerb, keepWords, paidName, type Tier } from "./rules";
+import { FOUNDING_PRICE_LINE } from "./founding";
 import { COMPANY_PRICE_SAY, functionOf } from "../tableFields";
 import { FEATURE_NAME } from "../radar/types";
 
@@ -123,6 +124,8 @@ export interface PlanWords {
   soon?: boolean;
   /** Contracts "Coming soon" for them too (lib/soon.ts, owner 2026-12-15): no plan is sold with contracts or e-signature. */
   contractsSoon?: boolean;
+  /** A founding account (lib/billing/founding.ts): Pro monthly is said at its founding price. Never for anyone else. */
+  founding?: boolean;
 }
 /** Proposals and Contracts both coming soon: nothing about either is sold. */
 const bothSoon = (w: PlanWords = {}) => !!w.soon && !!w.contractsSoon;
@@ -133,7 +136,7 @@ const storyOf = (w: PlanWords = {}) => (bothSoon(w) ? PRO_STORY_BARE : closeHidd
 
 /** Monthly first (owner decision 2026-11-30), then yearly. `rateLine`: "Less than an hour of your time a month." when their rate says so. */
 const priceWords = (rateLine: string | null, w: PlanWords = {}) =>
-  `Pro is $${PRICES.month} a month, or $${PRICES.year} a year, which is 2 months free.${closeHidden() ? "" : ` Ultra, ${closeWhat(w)}, is $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year.`}${rateLine ? ` ${rateLine}` : ""}`;
+  `${w.founding ? `As a founding member, Pro is ${FOUNDING_PRICE_LINE}, or $${PRICES.year} a year.` : `Pro is $${PRICES.month} a month, or $${PRICES.year} a year, which is 2 months free.`}${closeHidden() ? "" : ` Ultra, ${closeWhat(w)}, is $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year.`}${rateLine ? ` ${rateLine}` : ""}`;
 
 /** What to keep, in the trial-ending emails: Pro by default, Close for an active Close user (lib/billing/rules.ts keepTier). */
 const keepLine = (keep: Tier | undefined, w: PlanWords = {}) =>

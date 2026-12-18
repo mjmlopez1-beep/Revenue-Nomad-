@@ -399,7 +399,7 @@ async function main() {
   check("a trial started this morning: checkout's remaining 13 full days, not a new 14", TE.fullDaysLeft(end, t0) === 13 && TE.checkoutDaysLine(end, 14, t0) === "Checkout shows your trial's remaining 13 days free, not a new 14.", TE.checkoutDaysLine(end, 14, t0));
   check("one full day left reads 1 day, and none left reads nothing", TE.checkoutDaysLine(new Date(t0 + 30 * 3_600_000).toISOString(), 14, t0) === "Checkout shows your trial's remaining 1 day free, not a new 14." && TE.checkoutDaysLine(new Date(t0 + 3_600_000).toISOString(), 14, t0) === null);
   const bl = rdl("app/post/Billing.tsx");
-  check("the plans and the trial card say checkout's remaining days beside the first charge", (bl.match(/checkoutDaysLine\(plan\.firstChargeAt, TRIAL_DAYS\)/g) ?? []).length >= 4);
+  check("the plans and the trial card say checkout's remaining days beside the first charge", (bl.match(/checkoutDaysLine\(plan\.firstChargeAt, (?:TRIAL_DAYS|trialDaysOf\(plan\))\)/g) ?? []).length >= 4 && /const trialDaysOf = \(plan: PlanView\) => \(plan\.founding \? FOUNDING_TRIAL_DAYS : TRIAL_DAYS\)/.test(bl));
   check("the yearly plan card says it is billed once a year, about so much a month", /Billed once a year, \{aboutMonthly\(p\.year\)\}\./.test(bl));
   check("the landing says the yearly price the same way", /or \{yearSay\(p\.year\)\}\./.test(rdl("app/landing/Pricing.tsx")));
   const CM = await import("../lib/billing/compare.ts");

@@ -12,14 +12,20 @@
  *   STRIPE_PRICE_TOPUP      the price id of the one-time top-up ($19 for 50 credits). Without it there is no top-up.
  *   (The one-time proposal pack has no price id: its Checkout charges PRICES.aiPack inline, so the button and the charge
  *    never disagree. STRIPE_PRICE_AIPACK is no longer read.)
- *   (Discounts: checkout never applies one on its own. Every Checkout session has allow_promotion_codes, so a
- *    promotion code made in the Stripe dashboard and handed to someone is typed in Stripe's box there.)
+ *   (Discounts: checkout never applies one on its own, with one exception: a founding account (lib/billing/founding.ts)
+ *    buying Pro monthly gets coupon FOUNDING_COUPON, which this file makes at Stripe the first time it is needed
+ *    (ensureFoundingCoupon). Every other Checkout session has allow_promotion_codes, so a promotion code made in the
+ *    Stripe dashboard and handed to someone is typed in Stripe's box there. Stripe refuses both on one session.)
  *   STRIPE_API_URL          tests only: where requests go instead of https://api.stripe.com
  */
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { PACK_PROPOSALS, PRICES } from "./rules";
+import { FOUNDING_COUPON, FOUNDING_MONTHS, FOUNDING_OFF_CENTS, foundingCheckout } from "./founding";
 
-export class StripeError extends Error {}
+/** A refused or failed call. `status`: Stripe's HTTP status when it answered (404 for something that isn't there). */
+export class StripeError extends Error {
+  status?: number;
+}
 
 const apiBase = () => (process.env.STRIPE_API_URL?.trim() || "https://api.stripe.com").replace(/\/$/, "");
 const key = () => process.env.STRIPE_SECRET_KEY?.trim() ?? "";
@@ -54,7 +60,9 @@ async function call(method: "GET" | "POST", path: string, params: Record<string,
   if (!r.ok) {
     const msg = (data.error as { message?: string } | undefined)?.message;
     console.error(`stripe ${method} ${path.split("/")[0]} failed: ${r.status}${msg ? ` ${String(msg).slice(0, 200)}` : ""}`);
-    throw new StripeError(path.startsWith("billing_portal") ? STRIPE_PORTAL_REFUSED : STRIPE_REFUSED);
+    const e = new StripeError(path.startsWith("billing_portal") ? STRIPE_PORTAL_REFUSED : STRIPE_REFUSED);
+    e.status = r.status;
+    throw e;
   }
   return data;
 }
@@ -108,15 +116,60 @@ interface Who {
   customerId?: string;
 }
 
+/* founding: start. The one discount Merlin applies (lib/billing/founding.ts). Nothing else in this file sends one. */
+
+/** The founding coupon is known to be at Stripe (this process). */
+let foundingCouponReady = false;
+/** Tests only: forget that the coupon was seen. */
+export const resetFoundingCoupon = () => {
+  foundingCouponReady = false;
+};
+
 /**
- * Checkout for Pro, monthly or yearly. No discount is ever applied on its own: every session has Stripe's
- * promotion code box (allow_promotion_codes), so a code handed out is typed there. `trialEnd` (unix
+ * Make sure the founding coupon is at Stripe: GET coupons/FOUNDING_COUPON; on 404, POST it with that fixed id ($30 off,
+ * repeating, 12 months, usd), under an idempotency key so two servers asking at once make one. Nobody needs the
+ * Stripe dashboard. Asked once per process; a refusal is thrown (checkout then doesn't open, nothing is charged).
+ */
+export async function ensureFoundingCoupon(): Promise<void> {
+  if (foundingCouponReady) return;
+  try {
+    await call("GET", `coupons/${encodeURIComponent(FOUNDING_COUPON)}`);
+  } catch (e) {
+    if (!(e instanceof StripeError) || e.status !== 404) throw e;
+    try {
+      await call(
+        "POST",
+        "coupons",
+        { id: FOUNDING_COUPON, amount_off: FOUNDING_OFF_CENTS, currency: "usd", duration: "repeating", duration_in_months: FOUNDING_MONTHS, name: "Founding member" },
+        `rn-coupon-${FOUNDING_COUPON}`,
+      );
+    } catch (e2) {
+      // Made a moment ago by another server: it is there now.
+      await call("GET", `coupons/${encodeURIComponent(FOUNDING_COUPON)}`).catch(() => {
+        throw e2;
+      });
+    }
+  }
+  foundingCouponReady = true;
+}
+
+/** The founding price on a Checkout session: the coupon, and no promotion code box (Stripe refuses both together). */
+const foundingDiscount = () => ({ "discounts[0][coupon]": FOUNDING_COUPON });
+
+/* founding: end */
+
+/**
+ * Checkout for Pro, monthly or yearly. No discount is applied on its own: the session has Stripe's promotion code box
+ * (allow_promotion_codes), so a code handed out is typed there. The one exception: `founding` (a founding account,
+ * lib/billing/founding.ts) buying Pro monthly gets the founding coupon instead of the box. `trialEnd` (unix
  * seconds, lib/billing/rules keepTrialEnd): bought during the trial, the subscription starts trialing to
  * then, so the days left are kept and the first charge lands when the trial ends. It goes in the
  * metadata too, so the webhook reads it on every event.
  */
-export async function checkoutPro(who: Who, interval: "month" | "year", base: string, trialEnd?: number | null, tier: "pro" | "close" = "pro"): Promise<string> {
+export async function checkoutPro(who: Who, interval: "month" | "year", base: string, trialEnd?: number | null, tier: "pro" | "close" = "pro", founding = false): Promise<string> {
   const trial = trialEnd && Number.isFinite(trialEnd) ? Math.floor(trialEnd) : null;
+  const off = foundingCheckout(founding, tier, interval);
+  if (off) await ensureFoundingCoupon();
   const s = await call("POST", "checkout/sessions", {
     mode: "subscription",
     "line_items[0][price]": priceFor(tier, interval),
@@ -132,8 +185,8 @@ export async function checkoutPro(who: Who, interval: "month" | "year", base: st
     "subscription_data[metadata][tier]": tier,
     ...(trial ? { "subscription_data[trial_end]": trial, "subscription_data[metadata][trial_end]": trial, "metadata[trial_end]": trial } : {}),
     ...(who.customerId ? { customer: who.customerId } : { customer_email: who.email }),
-    // The box to type a promotion code at Stripe. Never a discount applied for them.
-    allow_promotion_codes: true,
+    // The box to type a promotion code at Stripe. Never a discount applied for them, except the founding price.
+    ...(off ? foundingDiscount() : { allow_promotion_codes: true }),
   });
   if (typeof s.url !== "string") throw new StripeError("The payment page didn't open. Try again in a moment.");
   return s.url;

@@ -17,6 +17,7 @@ import { publicBase } from "../links";
 import { addSignIn } from "../signin";
 import { closeHiddenFor, soonFor } from "../soon";
 import { peek } from "../cow";
+import { FOUNDING_ENDED, foundingOn, isFounding } from "./founding";
 
 const DAY = 86_400_000;
 /** "November 18", with the year when it isn't this one. */
@@ -78,7 +79,9 @@ function rateLineOf(s: State, memberId: string): string | null {
 
 /* ---------- the member's actions ---------- */
 
-export type BillingOp = "checkout" | "topup" | "portal" | "cancel" | "keep" | "pause" | "resume" | "tier" | "tierPreview" | "aipack";
+export type BillingOp = "checkout" | "topup" | "portal" | "cancel" | "keep" | "pause" | "resume" | "tier" | "tierPreview" | "aipack" | "founding";
+/** /founding for a member already paying for Pro or Ultra: nothing to buy. */
+export const FOUNDING_PAID = "You're already on Pro. Your plan stays as it is.";
 /** Said (with the portal opening) when a new checkout would make a second subscription. */
 export const LIVE_SUB_PORTAL = "You still have a plan at Stripe. Update your card or end that plan in billing first, so nothing is charged twice.";
 
@@ -112,9 +115,26 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) throw new ActionError(SIGNED_OUT);
-  const rec = s.billing?.members[me.id];
+  let rec = s.billing?.members[me.id];
   const base = baseOf(origin);
   const nowMs = Date.now();
+  // /founding's button for a member on Free or in the trial (lib/billing/founding.ts): the account is stamped founding
+  // (a Free member who never had a trial gets the founding trial, once onboarded), then checkout for Pro monthly.
+  if (op === "founding") {
+    if (!foundingOn()) throw new ActionError(FOUNDING_ENDED);
+    if (planOf(rec, nowMs) === "pro" || (rec?.subscriptionId && liveSubStatus(rec.subStatus))) throw new ActionError(FOUNDING_PAID);
+    if (!isFounding(rec))
+      await T.mutate((d) => {
+        d.billing ??= emptyBilling();
+        const r = (d.billing.members[me.id] ??= {});
+        if (planOf(r, Date.now()) === "pro" || r.founding) return;
+        r.founding = { at: new Date().toISOString() };
+        T.startTrialIn(d, me.id, Date.now());
+      });
+    rec = (await loadState()).billing?.members[me.id];
+    op = "checkout";
+    body = { interval: "month", tier: "pro" };
+  }
   const who = { ref: T.billingRef(me.id), email: me.email, ...(rec?.customerId ? { customerId: rec.customerId } : {}) };
   try {
     switch (op) {
@@ -133,9 +153,10 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           throw new ActionError(LIVE_SUB_PORTAL);
         }
         // During the trial with more than 48 hours left, the first charge waits for its end (keepTrialEnd).
-        // No discount applied on its own, beta members included: a code is typed in Stripe's box at checkout.
+        // No discount applied on its own, beta members included: a code is typed in Stripe's box at checkout. The one
+        // exception is a founding account buying Pro monthly (lib/billing/founding.ts): the founding coupon.
         const interval = body.interval === "year" ? "year" : "month";
-        return { url: await stripe.checkoutPro(who, interval, base, keepTrialEnd(rec, nowMs), tier) };
+        return { url: await stripe.checkoutPro(who, interval, base, keepTrialEnd(rec, nowMs), tier, isFounding(rec)) };
       }
       case "tier": {
         // Upgrade from Pro to Close, or back, on the subscription they have: Stripe prorates.
@@ -346,7 +367,7 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
     const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
     const base = baseOf(origin);
     const mailOn = emailEnabled() && !!base;
-    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; soon: boolean; contractsSoon: boolean };
+    type Due = { memberId: string; kind: "trial3" | "trialLast" | "trialEnd" | "close3" | "closeLast"; to: string; first: string; link: string; notLooking: boolean; rateLine: string | null; from: string; till: string; days: number; keep: "pro" | "close"; soon: boolean; contractsSoon: boolean; founding: boolean };
     const { due, granted } = await T.mutate((s, seed) => {
       const idx = T.memberIndex(seed, s);
       const list: Due[] = [];
@@ -394,6 +415,8 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
           // Proposals "Coming soon" for them: Close is their own contracts.
           soon: soonFor("proposals", m.email),
           contractsSoon: soonFor("contracts", m.email),
+          // A founding account: Pro monthly is said at its founding price (lib/billing/founding.ts).
+          founding: isFounding(rec),
         });
       }
       return { due: list, granted: n };
@@ -406,10 +429,10 @@ export async function sweep(nowIso?: string, origin?: string): Promise<{ sent: n
           d.kind === "close3" || d.kind === "closeLast"
             ? closeEndingEmail({ first: d.first, days: d.kind === "closeLast" ? 1 : d.days, endsOn: dayWords(d.till), link: d.link.replace("&plans=1", "&plans=1&from=proposals") })
             : d.kind === "trialEnd"
-            ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, soon: d.soon, contractsSoon: d.contractsSoon })
+            ? trialEndedEmail({ first: d.first, counts: await countsFor(d.memberId, d.from, d.till), notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, soon: d.soon, contractsSoon: d.contractsSoon, founding: d.founding })
             : d.kind === "trial3"
-              ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon, contractsSoon: d.contractsSoon })
-              : trialEndingEmail({ first: d.first, days: 1, notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon, contractsSoon: d.contractsSoon });
+              ? trialReceiptEmail({ first: d.first, days: d.days, counts: await countsFor(d.memberId, d.from, new Date(nowMs).toISOString()), rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon, contractsSoon: d.contractsSoon, founding: d.founding })
+              : trialEndingEmail({ first: d.first, days: 1, notLooking: d.notLooking, rateLine: d.rateLine, link: d.link, keep: d.keep, soon: d.soon, contractsSoon: d.contractsSoon, founding: d.founding });
         if (await sendEmail(d.to, e.subject, e.text, e.html)) sent++;
       } catch (e) {
         console.error("billing notice failed for one member", e);

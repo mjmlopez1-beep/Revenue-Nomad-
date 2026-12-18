@@ -7,6 +7,7 @@
  * POST { op: "tierPreview", tier: "pro" | "close" }          { message, todayCents? }: what that move charges today, for the confirm step
  * POST { op: "topup" }                                        { url } of Stripe Checkout for 50 credits
  * POST { op: "aipack" }                                       { url } of Stripe Checkout for the proposal pack (also POST /api/billing/ai-pack)
+ * POST { op: "founding" }                                    /founding's button (RN_FOUNDING=1): stamp the account founding, then { url } of checkout for Pro monthly at the founding price
  * POST { op: "portal" }                                       { url } of the Stripe Customer Portal
  * POST { op: "cancel" | "keep" }                              cancel at the period's end, or take it back
  * POST { op: "pause" | "resume" }                             pause Pro for a month, or end the pause
@@ -22,7 +23,7 @@ import { SIGNED_OUT, billingAction, type BillingOp } from "@/lib/billing/server"
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
 const noStore = { "cache-control": "no-store" };
-const OPS = new Set<BillingOp>(["checkout", "topup", "portal", "cancel", "keep", "pause", "resume", "tier", "tierPreview", "aipack"]);
+const OPS = new Set<BillingOp>(["checkout", "topup", "portal", "cancel", "keep", "pause", "resume", "tier", "tierPreview", "aipack", "founding"]);
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: noStore });
 
 export const POST = guarded(async (req: NextRequest) => {

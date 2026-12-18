@@ -122,6 +122,7 @@ import {
   ENDING_DAYS, SUMMARY_DAYS, canClose, closeTierName, closeEndingDays, closeTrialLeft, usedClose, keepTier, paidName, planName, TRIAL_NAME, type CloseUse, grandfatherClose, tierNow, tierPrice, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TOPUP_CREDITS, annualLine, dueGrantRef, emptyBilling, extendTrial, hourlyOf, keepTrialEnd, pauseState, proStartsLater, startTrial, trialEnding,
   type BillingState,
 } from "./billing/rules";
+import { foundingOn, isFounding } from "./billing/founding";
 import { aiPackReady, closeReady } from "./billing/stripe";
 import { trialSummary, valueCounts, valueLines } from "./billing/emails";
 import { afterTrialLane, trialNumbers } from "./afterTrial";
@@ -4892,7 +4893,7 @@ const JOIN_NAME_RE = /^\p{L}[\p{L}'’.-]*(?: \p{L}[\p{L}'’.-]*)+$/u;
  * it is most likely the same person with a second email.
  */
 export async function joinMember(
-  nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, betaRaw?: unknown, sentRaw?: unknown,
+  nameRaw: unknown, emailRaw: unknown, ref?: unknown, ip = "local", operatorSecret?: string | null, betaRaw?: unknown, sentRaw?: unknown, foundingRaw?: unknown,
 ): Promise<Member & { existing?: boolean }> {
   const ipHash = createHash("sha256").update("rn-ip:" + ip).digest("hex").slice(0, 16);
   return mutate((s, seed) => {
@@ -4933,6 +4934,12 @@ export async function joinMember(
     };
     s.members.push(m);
     keepIp(s, m.id, ipHash);
+    // Joined through /founding while the offer is on (RN_FOUNDING=1, lib/billing/founding.ts): a founding account, so its
+    // trial is the founding one and Pro monthly gets the founding price. With the offer off it is a normal join.
+    if (foundingRaw === true && foundingOn()) {
+      s.billing ??= emptyBilling();
+      s.billing.members[m.id] = { ...(s.billing.members[m.id] ?? {}), founding: { at: m.at } };
+    }
     // A sign-up through "Sent with Merlin": counted for Admin Health (State.sentLinks), a count only.
     if (m.sentFrom) {
       const sl = (s.sentLinks ??= { visits: {}, joins: {} });
@@ -13010,6 +13017,8 @@ export const tableInternals = {
   geoOf, firmsInReview,
   // Plans (lib/billing): the value moment that extends a trial, the saved views Free alerts on, Free's limits, the member's opaque billing ref.
   valueMoment, alertViewsOf, freeNow, closeNow, freeCompaniesLeft, closeUseOf, keepOf, billingRef, balance, grantPlanCredits,
+  // The founding offer (lib/billing/founding.ts): a member stamped from /founding gets the founding trial when one is due.
+  startTrialIn,
   // The next-client radar (lib/radar) reads hires and open roles the way the table does, and records its product signals.
   belowLead, offBarRole, isUnseen, addSignal,
   // How a Crystal Ball company opens for the member today (its email's buttons say the same).
@@ -13943,6 +13952,8 @@ function planView(s: State, memberId: string, nowMs: number, roles?: { tracks: T
     notLooking: prof.looking === false,
     annualLine: annualLine(hourlyOf(ownRate(s, memberId))),
     prices: { month: PRICES.month, year: PRICES.year, closeMonth: PRICES.closeMonth, closeYear: PRICES.closeYear, topup: PRICES.topup, topupCredits: TOPUP_CREDITS, proCredits: PRO_CREDITS },
+    // A founding account (lib/billing/founding.ts): Pro monthly shows at its founding price. Never set for anyone else.
+    ...(isFounding(rec) ? { founding: true as const } : {}),
     // Pro or Close (the trial is Close), whether Close features are open now, and whether Close can be bought.
     tier: tierNow(rec, nowMs),
     paidTier: rec?.subscriptionId ? (rec.tier === "close" ? "close" : "pro") : null,
