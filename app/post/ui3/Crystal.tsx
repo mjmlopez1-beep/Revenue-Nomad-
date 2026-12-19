@@ -52,6 +52,7 @@ import { PassButton } from "../PeerSheets";
 import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 import { useKnown } from "../network/usePaths";
 import { GROUP_HELP, GROUP_TONE, GROUP_WORD, STRENGTHS, STRENGTH_HELP, strengthHelp, type Strength as StrengthWord } from "./signalWords";
+import { HistoryCards } from "../history/History";
 import "./crystal.css";
 
 const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait line="Loading lookalikes" shape="cards" /> });
@@ -361,6 +362,8 @@ export function Ui3Crystal() {
                 </button>
               </div>
             )}
+            {/* Warm paths from your history (app/post/history): beside the daily signals, never in their count. Nothing with both switches off. */}
+            {kind !== "actnow" && <HistoryCards />}
             {kind !== "actnow" && !pend && list.length < 6 && <Watching rows={rows} fn={fn} any={anyCo} onProfile={c.openProfile} onKind={(k) => setKind(k)} />}
           </div>
         )}

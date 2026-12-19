@@ -36,6 +36,7 @@ import { Ic } from "./icons";
 import { Av, Chip, CoLogo, FitRing, RelChip, RowMenu, Traits, Wait, type MenuItem } from "./parts";
 import { ENRICH_TIP, FITS_IDEAL, RECONNECT_SAY, NOT_IN_FIT, FIT_FOOT, NOT_ON_FILE, agoWords, coLine, coName, fitCount, fitCountWhy, fitSentence, initialsOf, numWord, oneRoutePerTarget, plural, relOfWarmth } from "./model";
 import { WayInCard } from "./WayIn";
+import { HistoryBackers, HistoryWayRows } from "../history/History";
 import { fundingOf } from "../company/sections/Funding";
 import { oppTitle } from "./Home";
 import { PassButton } from "../PeerSheets";
@@ -841,6 +842,9 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
             readPath={tileLocked ? null : rpath}
             readTitle={read?.approach.title ?? null}
           />
+          {/* Warm paths from your history (app/post/history): a backer shared with a seat, someone you worked with here, and every backer. Nothing with the switches off. */}
+          {!i.c.hidden && <HistoryWayRows coId={id} />}
+          {!i.c.hidden && <HistoryBackers coId={id} name={coName(i)} />}
         </div>
         {/* With a peer (Refer it to a fractional, Team up), right after the way in: the Full record tab's own section, never both on one screen (the tabs show one at a time). */}
         <PeerSection i={i} card />

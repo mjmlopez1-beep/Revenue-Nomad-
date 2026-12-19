@@ -1,5 +1,6 @@
 "use client";
 
+import { HistoryFilter } from "../history/History";
 import { PageShell } from "./frames";
 import { CoLink } from "../CoLink";
 
@@ -379,19 +380,22 @@ export function WarmHome({ onEvery, every, locked, past, lede, empty }: WarmHome
           onConnect={(x) => (x === "google" && net?.configured && (!goo || goo.status === "reconnect") ? startGoogle() : setImporting(x))}
         />
 
-        {emptyNode ? (
-          // No warm path yet: the real ways in Merlin already knows first (the payoff), the invitation to connect below.
-          <>
-            {past}
-            {emptyNode}
-          </>
-        ) : (
-          <>
-            <GrowMap read={map} who={whoAt} onDraft={draftAt} onConnect={() => setImporting(true)} onEvery={onEvery} every={every} />
-            {locked?.(!rowLime)}
-            {noPaths && past}
-          </>
-        )}
+        {/* Warm paths from your history (app/post/history): a "From your history" chip beside All, only when there is one. */}
+        <HistoryFilter>
+          {emptyNode ? (
+            // No warm path yet: the real ways in Merlin already knows first (the payoff), the invitation to connect below.
+            <>
+              {past}
+              {emptyNode}
+            </>
+          ) : (
+            <>
+              <GrowMap read={map} who={whoAt} onDraft={draftAt} onConnect={() => setImporting(true)} onEvery={onEvery} every={every} />
+              {locked?.(!rowLime)}
+              {noPaths && past}
+            </>
+          )}
+        </HistoryFilter>
 
         {people.length > 0 && (
           <section className="nw-fold" id="nw-fold" data-nw-fold={folded ? "closed" : "open"}>
