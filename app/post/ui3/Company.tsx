@@ -298,7 +298,8 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
 
   const addPipe = async () => {
     const res = await acts.addPipe(id);
-    pipeAddedToast(toast, res, { id, openCompany: c.openCompany, draft: () => openDraft() });
+    // While Day 1's card shows the step (day1On), the card says it: no toast over it.
+    if (!day1On || !res.ok) pipeAddedToast(toast, res, { id, openCompany: c.openCompany, draft: () => openDraft() });
   };
   const ask = () => (setWarmFocus(id, true), c.openPage("warm"));
   // The page's one Draft a note (owner beta notes 2026-12-04: the top button and the one lower down must do the same, and
@@ -344,6 +345,9 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, !!warm, i.c.hidden]);
   const day1Here = !i.c.hidden && !(!!i.c.found && !i.c.unlocked) && (me.day1?.company === id || (!me.day1?.company && !!warm && isDay1Step(journeyNext)));
+  // Day 1's steps 4 to 7 showing here: the card's button is the page's one lime, the header's main button goes grey.
+  const day1On = day1Here && isDay1Step(journeyNext);
+  const leadBtn = day1On ? "m-btn m-btn-secondary" : "m-btn m-btn-primary";
   useEffect(() => {
     if (!fit) return;
     const k = takeCompanyIntent(id);
@@ -490,7 +494,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
               <UnlockCoButton i={i} crystal={crystal} />
             ) : !row?.inPipe ? (
               // Step 1: the company goes into the member's targets (the pipeline's first stage, Target).
-              <button type="button" className="m-btn m-btn-primary" data-co-act="pipeline" onClick={() => void addPipe()}>
+              <button type="button" className={leadBtn} data-co-act="pipeline" onClick={() => void addPipe()}>
                 <Ic n="target" />
                 {CO_ACT_WORDS.pipeline}
               </button>
@@ -501,20 +505,20 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                   {IN_PIPELINE}
                 </span>
                 {next.kind === "intro" ? (
-                  <button type="button" className="m-btn m-btn-primary" onClick={ask}>
+                  <button type="button" className={leadBtn} onClick={ask}>
                     <Ic n="send" />
                     Request an intro
                   </button>
                 ) : next.kind === "talk" ? (
                   // The person the member knows decides: talk to them, never an intro to themself.
-                  <button type="button" className="m-btn m-btn-primary" onClick={ask}>
+                  <button type="button" className={leadBtn} onClick={ask}>
                     <Ic n={role ? "cal" : "send"} />
                     {/* The old one-word label said nothing of what the button does (fix3 #10): it opens the drafted catch-up note. */}
                     {next.label}
                   </button>
                 ) : (
                   // A cold note, nobody in between, or no path yet: the note opens here, at once (never a trip to Warm Paths).
-                  <button type="button" className="m-btn m-btn-primary" onClick={openDraft} data-draft-note>
+                  <button type="button" className={leadBtn} onClick={openDraft} data-draft-note>
                     <Ic n="mail" />
                     {next.label}
                   </button>

@@ -1189,7 +1189,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   };
   /** The unlock opens a company: at the trial's daily cap the server refuses it, so nothing is asked or quoted (price.ts). */
   const opensCompany = (t: FactRef) => t.field === "identity" || buysCompany(ownerOf.get(t.id), t);
-  const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean }): Promise<boolean> => {
+  const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean }): Promise<boolean> => {
     const k = cellKey(t.id, t.field);
     if (opensCompany(t) && !companyOpensNow(me)) return (await tellCapped(), false);
     if (!opts?.asked && !(await confirmSpend(costOf(t, opts?.from), whatOf(t)))) return false;
@@ -1207,8 +1207,10 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     const plain = /^Unlocked [^,]+ for 1 credit\.$/.test(r.message) && !/ and /.test(r.message);
     // A member's first unlock is a moment: its toast carries the open lock (Fractions, quiet on a dark surface).
     const first = firstUnlock ? { art: <Spot name="unlocked" size={44} on="pine" ember /> } : undefined;
-    // Credits spent: the toast always comes, with Undo.
-    if (r.undo) spent(firstUnlock ? `${r.message} It stays unlocked for you.` : r.message, r.undo);
+    // Credits spent: the toast always comes, with Undo. Day 1's card (quiet) says it in place: "1 credit used · 35 → 34".
+    if (opts?.quiet) {
+      /* the caller shows it */
+    } else if (r.undo) spent(firstUnlock ? `${r.message} It stays unlocked for you.` : r.message, r.undo);
     else if (t.field === "identity" || (/^Unlocked/.test(r.message) && !plain)) toast(r.message, false, first);
     else if (firstUnlock) toast("Unlocked, and it stays unlocked for you. Add a fact you know and you earn the credit back.", false, first);
     cellFlags.set((f) => (f.pulse === k ? { pulse: null } : {}));

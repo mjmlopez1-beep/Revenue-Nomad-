@@ -227,6 +227,15 @@ async function main() {
     check("someone who knows the team: never says they worked together", /Sam Lee, who I am connected with, knows your team\./.test(n2.body) && !/worked|held a/.test(n2.body));
     const nf = D.day1Note({ to: "Ari Patel", company: "Northwind Health", hiring: null, tie: null, me: "Alex Rivera", fn: "Marketing" });
     check("a function reads as a role: fractional marketing leader, never \"a fractional Marketing\"", nf.subject === "Fractional marketing leader for Northwind Health" && nf.body.includes("I work as a fractional marketing leader") && D.fnSeat("RevOps") === "RevOps leader" && D.fnSeat("CMO") === "CMO", nf);
+    check("an invite row never says the title twice: Title says Interim CMO is dropped, another reason stays", D.personLine("Interim CMO", "Title says Interim CMO") === "Interim CMO" && D.personLine("Fractional CFO", "Knows 3 of your targets") === "Fractional CFO · Knows 3 of your targets" && D.personLine(null, "Title says CMO") === "Title says CMO");
+    {
+      const ik = code("app/post/ui3/InviteKnown.tsx");
+      check("the invite rows use personLine, and the consent footer is gone (minimal text)", (ik.match(/personLine\(p\.title, p\.why\[0\]\)/g) ?? []).length === 2 && !/INVITE_CONSENT|data-consent/.test(ik));
+      const co = code("app/post/ui3/Company.tsx");
+      check("during Day 1 steps 4 to 7 the header's main button is grey and adding to the pipeline makes no toast", /const day1On = day1Here && isDay1Step\(journeyNext\)/.test(co) && /day1On \? "m-btn m-btn-secondary" : "m-btn m-btn-primary"/.test(co) && /if \(!day1On \|\| !res\.ok\) pipeAddedToast/.test(co));
+      check("Day 1's unlock is quiet: the card shows the credit used", /\{ asked: true, quiet: true \}/.test(code("app/post/ui3/Day1.tsx")) && /if \(opts\?\.quiet\)/.test(code("app/post/TradingPost.tsx")));
+      check("the avatars on the Day 1 cards keep their round size", /\.d1-who \.m-av \{ flex: none; \}/.test(code("app/post/ui3/day1.css")) && !/\.d1-who > span \{/.test(code("app/post/ui3/day1.css")));
+    }
     check("the sheet drafts from day1Note and the tie Merlin sees", /day1Note\(\{/.test(code("app/post/ui3/Day1.tsx")) && /tieOf\(warm\)/.test(code("app/post/ui3/Day1.tsx")));
 
     // Step 7: I sent it.

@@ -189,7 +189,7 @@ export function Day1Company({ i, warm, role, onPipe, open }: { i: CoInfo; warm: 
     if (!dm?.p) return;
     setBusy(true);
     const from = me.credits;
-    const ok = await ui.unlock({ entity: "contact", id: dm.p.id, field: "email" }, { asked: true });
+    const ok = await ui.unlock({ entity: "contact", id: dm.p.id, field: "email" }, { asked: true, quiet: true });
     setBusy(false);
     if (ok) setSpent({ from, to: Math.max(0, from - 1) });
   };
@@ -221,7 +221,7 @@ export function Day1Company({ i, warm, role, onPipe, open }: { i: CoInfo; warm: 
               <p className="m-eyebrow tab forest">Warm way in</p>
               <div className="d1-who">
                 <Av name={warm.person.name} s={40} />
-                <span>
+                <span className="d1-who-t">
                   <b>{warm.person.name}</b>
                   {warm.person.sub && <small>{warm.person.sub}</small>}
                 </span>
@@ -233,7 +233,7 @@ export function Day1Company({ i, warm, role, onPipe, open }: { i: CoInfo; warm: 
               <p className="m-eyebrow tab">Decision maker</p>
               <div className="d1-who">
                 <Av name={dm.name!} s={40} />
-                <span>
+                <span className="d1-who-t">
                   <b>{dm.name}</b>
                   {dm.title && <small>{dm.title}</small>}
                 </span>

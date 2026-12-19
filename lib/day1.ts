@@ -216,6 +216,19 @@ export function podHead(p: PodNudge): string {
 
 /* ---------- the invite screen's words ---------- */
 
+/**
+ * A person's line on the invite rows: "Interim CMO · Knows 3 of your targets". A reason that only repeats the title
+ * ("Title says Interim CMO") is left out, so the row reads "Interim CMO" once.
+ */
+export function personLine(title: string | null | undefined, why: string | null | undefined): string {
+  const t = (title ?? "").trim();
+  const w = (why ?? "").trim();
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (!w) return t;
+  if (!t) return w;
+  const nw = norm(w).replace(/^title says /, "");
+  return nw === norm(t) || norm(t).includes(nw) ? t : `${t} · ${w}`;
+}
 /** The invite screen's headline: "23 fractionals in your network". */
 export const networkHead = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "fractional" : "fractionals"} in your network`;
 /** Its green tag: the credit rule, once, until it is paid. */

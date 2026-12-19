@@ -484,7 +484,7 @@ async function main() {
   console.log("\n6. The screens and the policy");
   {
     const ik = read("app/post/ui3/InviteKnown.tsx");
-    check("the invite screen: one plain consent line, Invite N fractionals (Day 1), Skip for now, the room line", /\{INVITE_CONSENT\}/.test(ik) && C.INVITE_CONSENT === "Merlin emails only the people you pick, once, with one reminder." && /inviteManyButton\(picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /roomWords/.test(ik));
+    check("the invite screen: no consent footer (minimal text), Invite N fractionals (Day 1), Skip for now, the room line", !/INVITE_CONSENT|data-consent/.test(ik) && /inviteManyButton\(picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /roomWords/.test(ik));
     // Nothing is picked unless the member asked: Home's "Build your network" opens it with the strongest ticked (owner, Dec 16, 2026).
     check("Day 1 (owner 2026-12-19): the best 20 of the member's own list ticked, or what Build your network ticked", /if \(!ticked\?\.length\) setPicked\(new Set\(preTicked\(r\.people\)\)\)/.test(ik) && /useState<ReadonlySet<string>>\(new Set\(ticked \?\? \[\]\)\)/.test(ik) && /setOpen\(\(o\) => o \?\? \{ how: "offer", ticked: \[\] \}\)/.test(ik) && /openInviteKnown\(faces\.map/.test(read("app/post/ui3/GrowTile.tsx")));
     check("then N invites sent, with See your map", /sentWords/.test(ik) && /See your map/.test(ik));

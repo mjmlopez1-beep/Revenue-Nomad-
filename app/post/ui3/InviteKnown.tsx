@@ -17,8 +17,8 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { KnownInvite } from "@/lib/grow";
-import { INVITE_CONSENT, roomWords, sentWords, type FindSource } from "@/lib/growCore";
-import { INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, networkHead, preTicked, tickedWords } from "@/lib/day1";
+import { roomWords, sentWords, type FindSource } from "@/lib/growCore";
+import { INVITE_BONUS_TAG, INVITE_SHOWN, creditsNowWords, inviteManyButton, networkHead, personLine, preTicked, tickedWords } from "@/lib/day1";
 import { matchesQuery } from "@/lib/growCandidates";
 import { standingWords } from "@/lib/peersCore";
 import { GROW_CHECK_EVENT, INVITE_KNOWN_EVENT, loadGrowOffer, loadGrowNote, loadKnownInvite, offerSeen, sendInvite, sendInvites } from "../growStore";
@@ -233,7 +233,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                       <Av name={p.name} s={40} />
                       <span className="gw-person-t">
                         <b>{p.name}</b>
-                        <span>{[p.title, p.why[0]].filter(Boolean).join(" · ")}</span>
+                        <span>{personLine(p.title, p.why[0])}</span>
                       </span>
                     </label>
                   ) : (
@@ -241,7 +241,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                       <Av name={p.name} s={40} />
                       <span className="gw-person-t">
                         <b>{p.name}</b>
-                        <span>{[p.title, p.why[0]].filter(Boolean).join(" · ")}</span>
+                        <span>{personLine(p.title, p.why[0])}</span>
                       </span>
                       {p.reach === "linkedin" && (
                         <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void viaLinkedIn(p.id, p.linkedin)} data-invite-linkedin>
@@ -294,9 +294,6 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                     {err}
                   </p>
                 )}
-                <p className="gw-consent" data-consent>
-                  {INVITE_CONSENT}
-                </p>
                 <div className="gw-acts">
                   <button type="button" className="m-btn m-btn-primary gw-wide" disabled={busy || !data.canSend || !picked.size} onClick={() => void send()} data-invite-many>
                     {busy ? "Sending…" : inviteManyButton(picked.size)}
