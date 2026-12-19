@@ -7,7 +7,7 @@
  * (maybeInvestors) follows the same shape as the others (lib/jobs.ts), so it moves to a worker process with them.
  * Off unless RN_INVESTORS=1 (lib/investors/types.ts investorsEnabled). Counts only in its notes: never a firm or a company.
  */
-import { investorTargets, loadState, noteInvestorRun, saveInvestorRead } from "../table";
+import { importInvestorFirmsFromEnv, investorTargets, loadState, noteInvestorRun, saveInvestorRead } from "../table";
 import { isDue, settingOf } from "../schedule";
 import { readPortfolio, type ReadOpts } from "./read";
 import { RUN_BATCH, firmDue, investorsEnabled, investorsProgress } from "./types";
@@ -64,6 +64,7 @@ export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs
 /** The job's due check (lib/jobs.ts runDueJobs): off, running or not due returns at once. */
 export async function maybeInvestors(nowMs = Date.now()): Promise<boolean> {
   if (!investorsEnabled() || investorsProgress.running) return false;
+  await importInvestorFirmsFromEnv().catch(() => null);
   const s = await loadState();
   if (!Object.keys(s.investors?.firms ?? {}).length) return false;
   if (!isDue(settingOf(s.schedule, "investors"), Date.parse(s.investors?.lastRunAt ?? ""), nowMs)) return false;

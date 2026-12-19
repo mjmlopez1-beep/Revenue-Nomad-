@@ -5209,6 +5209,29 @@ export async function importInvestorFirms(token: string | null, text: unknown): 
   return { ok: true, ...r, skipped: parsed.skipped };
 }
 
+/**
+ * The owner's starter list from RN_INVESTOR_IMPORT (the same CSV as the admin import), with the investor graph on. Each list
+ * goes in once: its hash is kept, so a restart or the next run does nothing until the list changes. Counts only in the log.
+ */
+export async function importInvestorFirmsFromEnv(nowIso = new Date().toISOString()): Promise<{ added: number; known: number } | null> {
+  const text = (process.env.RN_INVESTOR_IMPORT ?? "").replace(/\\n/g, "\n");
+  if (!investorGraphEnabled() || !text.trim()) return null;
+  const hash = createHash("sha256").update(text).digest("hex").slice(0, 32);
+  if ((await loadState()).investors?.envImport === hash) return null;
+  const parsed = parseFirmCsv(text);
+  if (!parsed.ok) {
+    console.log("investor env import: not a firm list");
+    return null;
+  }
+  const r = await mutate((d) => {
+    const out = importFirmRows(d, parsed.rows, nowIso);
+    (d.investors ??= { firms: {} }).envImport = hash;
+    return out;
+  });
+  console.log(`investor env import: ${parsed.rows.length} rows, ${r.added} added, ${r.known} known, ${parsed.skipped} skipped`);
+  return r;
+}
+
 /** The firms the portfolio reader may read, each with whether any member follows it. Read only. */
 export async function investorTargets(): Promise<{ id: string; website: string | null; portfolioUrl: string | null; followed: boolean; history?: true; lastRead?: { at: string } }[]> {
   const s = await loadState();

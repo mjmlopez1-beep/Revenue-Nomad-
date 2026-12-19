@@ -211,6 +211,14 @@ await t.importInvestorFirms("tok-admin", Array.from({ length: 70 }, (_, i) => `B
 let readsAsked = 0;
 const r2 = await run.runInvestors({ nowMs: NOW, delayMs: 0, read: { fetchHome: async () => (readsAsked++, { ok: false, kind: "failed", reason: "offline" }) as never, fetchPage: async () => ({ ok: false, kind: "failed", reason: "offline" }) as never } });
 check(`one run reads at most ${types.RUN_BATCH} firms`, r2.firms === types.RUN_BATCH && readsAsked <= types.RUN_BATCH, [r2, readsAsked]);
+// The owner's starter list from RN_INVESTOR_IMPORT: in once, again only when the list changes.
+process.env.RN_INVESTOR_IMPORT = "name,website\\nEnvlist Capital,envlistcap.example\\nNorthfield Capital,northfieldcap.example";
+const env1 = await t.importInvestorFirmsFromEnv(iso(NOW));
+eq("the env list adds new firms and matches known ones", env1, { added: 1, known: 1 });
+eq("  the same list again does nothing", await t.importInvestorFirmsFromEnv(iso(NOW)), null);
+process.env.RN_INVESTOR_IMPORT = "Envlist Capital,envlistcap.example\nSecond Envlist Partners,secondenvlist.example";
+eq("  a changed list goes in once more", await t.importInvestorFirmsFromEnv(iso(NOW)), { added: 1, known: 1 });
+delete process.env.RN_INVESTOR_IMPORT;
 eq("a discovered firm is due every 30 days, not daily", [types.firmDue({ lastRead: { at: iso(NOW - 2 * 86_400_000) } }, false, NOW), types.firmDue({ lastRead: { at: iso(NOW - 31 * 86_400_000) } }, false, NOW)], [false, true]);
 
 /* ---------- 9. the reverse lookup ---------- */

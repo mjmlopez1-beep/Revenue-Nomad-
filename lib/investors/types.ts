@@ -141,6 +141,8 @@ export interface InvestorsState {
   last?: { firms: number; read: number; found: number; failed: number; discovered?: number; noSite?: number };
   /** Backers named outside a firm's own portfolio page, by internal company id (RN_INVESTOR_GRAPH=1). */
   mentions?: Record<string, BackerMention[]>;
+  /** The hash of the last starter list imported from RN_INVESTOR_IMPORT, so each list goes in once. */
+  envImport?: string;
 }
 
 /** One firm on a member's list (Profile.investors). */
