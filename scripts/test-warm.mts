@@ -292,7 +292,7 @@ async function main() {
   check("no false precision: no success percentage, no week-range or time to a meeting, the axis in words", !/\d\s?%/.test(text(html)) && !/\d+\s?(?:–|-|to)\s?\d+\s?weeks/i.test(text(html)) && !/Est\. success|estimate of success|to a meeting/i.test(text(html)) && text(html).includes(R.WAY_AXIS), text(html).match(/[^.]*\d\s?%[^.]*/)?.[0]);
   check("a Map or Table switch, the ranked list, the path aside", /aria-pressed="true"[^>]*>Map</.test(html) && />Table</.test(html) && /aria-label="Ranked list, best first"/.test(html) && /aria-label="The path into the company you picked"/.test(html));
   // Changed 2026-12-04 (owner): the network step is named "Connect your network" and numbered by the activation journey (journey.ts), the one step count.
-  check("the first visit: Connect your network is the journey's step 2, inline, with the five sources", /Step 2 of \d\. Connect your network/.test(text(html)) && ["Google contacts", "LinkedIn connections file", "CSV", "Merlin messages", "Fellow fractionals"].every((s) => text(html).includes(s)));
+  check("the first visit: Connect your network is the journey's step 1 (owner 2026-12-19), inline, with the five sources", /Step 1 of \d\. Connect your network/.test(text(html)) && ["Google contacts", "LinkedIn connections file", "CSV", "Merlin messages", "Fellow fractionals"].every((s) => text(html).includes(s)));
   check("...and the example map is offered, labelled", /Example: after you connect/.test(text(html)));
   check("a locked mark says its facts, never its name", marks.some((m) => /aria-label="Locked company, /.test(m)) && !html.includes(NAMES[3]));
   check("no export anywhere", !/Export|Download/.test(text(html)));

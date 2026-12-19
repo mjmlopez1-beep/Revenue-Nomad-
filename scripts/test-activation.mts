@@ -1,6 +1,6 @@
 /**
  * The activation journey (app/post/journey.ts, app/post/ui3/Journey.tsx, CLAUDE.md "Activation is designed"). In process.
- *  - the seven core actions in CLAUDE.md's order: target, network, invite, a fact shared, a credit spent, a note drafted, the email found
+ *  - the seven core actions in CLAUDE.md's order: network, invite, target, a credit spent, a note drafted, the email found, a fact shared
  *  - each is ticked only from what the member did, never from a click on the step or opening a sheet
  *  - a target added anywhere ticks the first step at once (the page's pipeline, a company on its way there)
  *  - a step whose tool is off for Merlin is left out (Google and files off, email finding off)
@@ -10,6 +10,9 @@
  *  - one step count: every "Step N of M" and "Step N done" on screen comes from the journey (stepOf, stepWords, stepDoneWord)
  * Changed 2026-12-04 (owner): the order is CLAUDE.md's seven actions again (the beta rework's ideal client step and its
  * Define/Find/Get in stages are gone; the ideal client lives in set-up and Crystal Ball), and the credit step is back.
+ * Changed 2026-12-19 (owner): Connect your network is first, then invite fractionals from it, move a company with a warm way
+ * in to the pipeline, unlock its decision maker's email with a Merlin credit, draft the note, send it, and share a seat last:
+ * network, invite, pipeline, unlock, draft, email, enrich.
  */
 import { readFileSync } from "node:fs";
 import { JOURNEY_LINE, JOURNEY_ORDER, journeySteps, stepDoneWord, stepOf, stepWords } from "../app/post/journey";
@@ -24,8 +27,10 @@ const base = { started: { note: false, network: false, filesOn: true, emailOn: t
 const j0 = journeySteps(base);
 const step = (j: ReturnType<typeof journeySteps>, k: string) => j.steps.find((s) => s.key === k)!;
 const did = (o: Record<string, unknown>, st: Record<string, unknown> = {}, live = {}) => journeySteps({ ...(base as object), ...o, started: { ...(base as { started: object }).started, ...st } } as never, new Set(), live);
-check("seven steps in CLAUDE.md's order: target, network, invite, enrich, a credit spent, draft, email", j0.steps.map((s) => s.key).join(",") === "pipeline,network,invite,enrich,unlock,draft,email" && JOURNEY_ORDER.join(",") === j0.steps.map((s) => s.key).join(","), j0.steps.map((s) => s.key));
-check("a new member starts at their first target, nothing done", j0.next?.key === "pipeline" && j0.done === 0 && j0.of === 7);
+check("seven steps in CLAUDE.md's order: network, invite, target, a credit spent, draft, email, enrich", j0.steps.map((s) => s.key).join(",") === "network,invite,pipeline,unlock,draft,email,enrich" && JOURNEY_ORDER.join(",") === j0.steps.map((s) => s.key).join(","), j0.steps.map((s) => s.key));
+check("a new member starts at Connect your network, nothing done", j0.next?.key === "network" && stepOf(j0, "network")?.n === 1 && j0.done === 0 && j0.of === 7);
+check("the network step's payoff: the easiest warm ways into companies that fit, with their signals", /easiest warm ways into companies that fit you, with their signals/.test(step(j0, "network").gets));
+check("Pick your first target moves a company with a warm way in; the credit step unlocks its decision maker's email with a Merlin credit", /warm way into and move it to your pipeline/.test(step(j0, "pipeline").why) && /decision maker's email with a Merlin credit/.test(step(did({ plan: { tier: "pro" } }), "unlock").label));
 check("no ideal client step and no stage eyebrows (set-up and Crystal Ball ask for the ideal client)", !j0.steps.some((s) => (s.key as string) === "icp" || "stage" in s));
 const paidJ = did({ plan: { tier: "pro" } });
 const freeJ = did({ plan: { tier: "free" } });
@@ -34,10 +39,10 @@ check("on Pro and the trial only an email or phone bought ticks the credit step,
 check("a credit spent ticks the credit step; on Free a company or seat holder opened does too", step(did({ unlocked: 1 }), "unlock").done && step(did({ companiesUnlocked: 1 }), "unlock").done && !step(did({ plan: { tier: "pro" }, companiesUnlocked: 1 }), "unlock").done);
 
 /* ---------- one step count ---------- */
-check("stepOf and stepWords read the journey's own numbers", stepOf(j0, "network")?.n === 2 && stepOf(j0, "network")?.of === 7 && stepWords(j0, "network") === "Step 2 of 7");
+check("stepOf and stepWords read the journey's own numbers", stepOf(j0, "pipeline")?.n === 3 && stepOf(j0, "pipeline")?.of === 7 && stepWords(j0, "pipeline") === "Step 3 of 7" && stepWords(j0, "network") === "Step 1 of 7");
 const offJ = journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true } } as never);
-check("a step left out has no number, and the rest close up", stepOf(offJ, "network") === null && stepWords(offJ, "network") === "" && stepWords(offJ, "invite") === "Step 2 of 5");
-check("Step N done only once it is", stepDoneWord(j0, "network") === "" && stepDoneWord(did({}, { google: true }), "network") === "Step 2 done. ");
+check("a step left out has no number, and the rest close up", stepOf(offJ, "network") === null && stepWords(offJ, "network") === "" && stepWords(offJ, "invite") === "Step 1 of 5");
+check("Step N done only once it is", stepDoneWord(j0, "network") === "" && stepDoneWord(did({}, { google: true }), "network") === "Step 1 done. ");
 {
   const src = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
   const files = ["app/post/people/People.tsx", "app/post/network/WarmPaths.tsx", "app/post/seatsPage/YourSeats.tsx", "app/post/crystal/CrystalBall.tsx", "app/post/company/CompanyPage.tsx", "app/post/workbench/CompaniesWorkbench.tsx", "app/post/alerts/Alerts.tsx", "app/post/hiring/HiringNow.tsx", "app/post/settings/model.ts", "app/post/Home2.tsx", "app/post/ui3/Home.tsx", "app/post/ui3/Journey.tsx"];
@@ -48,7 +53,7 @@ check("Step N done only once it is", stepDoneWord(j0, "network") === "" && stepD
 }
 
 /* ---------- done only when the member did it ---------- */
-check("a company on the target list (as the last full view read it) ticks the first step", step(did({}, { pipeline: true }), "pipeline").done);
+check("a company on the target list (as the last full view read it) ticks Pick your first target", step(did({}, { pipeline: true }), "pipeline").done);
 check("a target added since (the page's pipeline holds one) ticks it at once, before Me is read again", step(did({}, { pipeline: false }, { targets: 1 }), "pipeline").done);
 check("the page's pipeline wins over an older Me: no target there, not done", !step(did({}, { pipeline: true }, { targets: 0 }), "pipeline").done);
 check("pipeline not read yet: Me decides", step(did({}, { pipeline: true }, { targets: null }), "pipeline").done && !step(did({}, {}, { targets: null }), "pipeline").done);
@@ -74,7 +79,7 @@ check("steps are numbered from 1 after any are left out", off.steps.map((s) => s
 const words = [JOURNEY_LINE, ...j0.steps.map((s) => `${s.label} ${s.why} ${s.go}`)].join("\n");
 check("no em dashes, no colons in a step's title", !/—/.test(words) && !j0.steps.some((s) => s.label.includes(":")));
 check("finding emails never names the tool, and no AI words", !/\bclay\b|claude|anthropic|\bAI\b|\bagent\b|\bLLM\b/i.test(words));
-check("step 1 says pick your first target, never \"Pick a company\"", step(j0, "pipeline").label === "Pick your first target" && !/Pick a company/.test(words));
+check("the target step says pick your first target, never \"Pick a company\"", step(j0, "pipeline").label === "Pick your first target" && !/Pick a company/.test(words));
 check("the owner's words for the network step: Connect your network, never Connect Google, contacts or warm paths", step(j0, "network").label === "Connect your network" && step(j0, "network").go === "Connect your network" && !/Connect Google|Connect your contacts|warm path/i.test(words));
 check("the community step builds it by inviting a fractional, never \"you trust\"", step(j0, "invite").label === "Build your fractional community" && /Invite a fractional/.test(step(j0, "invite").go) && !/trust/.test(words));
 check("the sharing step says which company and why", /seat you held/.test(step(j0, "enrich").label) && /help each other/.test(step(j0, "enrich").why) && !/Add one thing/.test(words));

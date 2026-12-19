@@ -249,10 +249,17 @@ export function Ui3Home() {
   /** The journey's next step is Pick your first target: Home's first move goes inside it, and today's other moves wait. */
   // Only a company to start with (or one on its way): with none, the step keeps its own button and the card stays apart.
   const firstInStep = !me.plan?.afterTrial && c.start.journey.next?.key === "pipeline" && (!!lead || leadLoading);
+  /**
+   * The first steps of the path (owner 2026-12-19: connect your network, then invite fractionals from it) lead Home above the
+   * best move, so a new member starts at step 1. Pick your first target comes next, with the first move inside it.
+   */
+  const journeyFirst = !me.plan?.afterTrial && !firstInStep && ["network", "invite"].includes(c.start.journey.next?.key ?? "");
 
   /** A best move to show (or one on its way) leads the page; an empty one waits under the journey. */
   const bestTop = !!lead || leadLoading;
-  const journey = me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : <JourneyPanel first={firstInStep ? <FirstMove {...firstMoveProps} /> : null} />;
+  const journeyEl = me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : <JourneyPanel first={firstInStep ? <FirstMove {...firstMoveProps} /> : null} />;
+  /** Drawn once: above the best move while journeyFirst, else where it always was. */
+  const journey = journeyFirst ? null : journeyEl;
 
   const goRadar = () => c.openPage("radar");
   const radarHref = c.hrefOf("radar");
@@ -277,7 +284,9 @@ export function Ui3Home() {
         <CaseOpens />
 
         {/* Home leads with the single best company for this member, its note drafted, one clear next tap (owner audit
-            2026-12-11: the best move at the top, its button the page's one lime). While step 1 is next, the journey holds it. */}
+            2026-12-11: the best move at the top, its button the page's one lime). While Pick your first target is next, the journey holds it. */}
+        {/* The path's first steps lead Home, the best move right under them (journeyFirst). */}
+        {journeyFirst ? journeyEl : null}
         {firstInStep ? journey : bestTop ? <FirstMove {...firstMoveProps} /> : null}
         {/* A company from today's list that is not open after all (a full-time leader, a seat still held): one line why, and Watch instead. */}
         {!freePlan && skipped?.opp.skip ? <SkipCard skip={skipped.opp.skip} watching={!!skipped.i.c.following} busy={coActs.busy === skipped.i.c.id} onWatch={() => void coActs.follow(skipped.i.c.id, true)} onOpen={() => seeEvidence(skipped.i.c.id)} /> : null}
@@ -464,7 +473,7 @@ export function Ui3Home() {
               </div>
               {firstInStep && !due.length ? (
                 <div className="m-panel-b" data-today-wait>
-                  <p className="m-sub">Start with step 1 above.</p>
+                  <p className="m-sub">Start with step {c.start.journey.next?.n ?? 1} above.</p>
                 </div>
               ) : (firstInStep ? 0 : moves.length) || due.length ? (
                 <ul className="moves">

@@ -402,7 +402,7 @@ const TOP_N = 8;
 /**
  * Add to targets from a row (the one verb, on every surface, coActs.ts): a company the member can see goes in; a locked one
  * that opens free for the member (the trial below its cap, Free's first move today) opens, then goes in, in one tap (Getting
- * started's step 1, journey.ts: "Crystal Ball lists them. Add one to your pipeline").
+ * started's Pick your first target step, journey.ts: "Explore a company you have a warm way into and move it to your pipeline").
  */
 function usePipeAdd(i: CoInfo) {
   const c = useApp();

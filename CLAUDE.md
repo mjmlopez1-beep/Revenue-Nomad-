@@ -32,13 +32,13 @@ Getting a member to the moment Merlin becomes part of their workflow will not ha
 The journey walks each new member, in order, through the actions that make the product indispensable. It keeps coming back until they have done them. Each step shows the payoff before it asks for the work. The target is the aha moment, then the upgrade, because the member is hooked and can't go back to the old way.
 
 The core actions, in the order the journey asks for them:
-1. Pick companies that fit and move them into the first stage of the pipeline. The member sees how the pipeline works.
-2. Open warm paths. Connect Google and upload LinkedIn connections, and see how many more warm paths appear.
-3. Invite another fractional to Merlin.
-4. Enrich a record. Add a fact, earn a credit, and understand the exchange.
-5. Spend credits to unlock a data point they want.
-6. Draft outreach to a target. That can be a fractional staffed at a client they want to get into, or a direct contact.
-7. Enrich and email a contact through the connected tools.
+1. Open warm paths. Connect Google and upload LinkedIn connections, and see how many more warm paths appear into companies that fit, with their signals.
+2. Invite another fractional to Merlin, from the network they just connected.
+3. Pick companies that fit and move them into the first stage of the pipeline. The member explores a company they have a warm path into, moves it in and sees how the pipeline works.
+4. Spend a Merlin credit to unlock a data point they want: the decision maker's email.
+5. Draft outreach to a target. That can be a fractional staffed at a client they want to get into, or a direct contact.
+6. Enrich and email a contact through the connected tools: the note goes to the decision maker.
+7. Enrich a record. Add a fact, earn a credit, and understand the exchange. Last for now.
 
 The home page is not the end of onboarding. It is where the journey continues.
 

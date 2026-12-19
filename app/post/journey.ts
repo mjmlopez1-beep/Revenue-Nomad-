@@ -1,12 +1,18 @@
 /**
  * The activation journey (CLAUDE.md "Activation is designed", owner decisions 2026-12-03): the core
- * actions that make Merlin part of a member's week, in the order CLAUDE.md lists them. Pick
- * targets, connect your network, invite a fractional, share what you know (earn a credit), spend a
- * credit on something you want, draft a note, find the email. Home leads with it and every page
+ * actions that make Merlin part of a member's week, in the order CLAUDE.md lists them. Connect
+ * your network, invite a fractional from it, move a company you have a warm way into to your
+ * pipeline, unlock its decision maker's email with a credit, draft a note, find the email, and
+ * share what you know (earn a credit). Home leads with it and every page
  * carries its next step until each is done. It never hides on its own: a member who skips a step
  * sees it again.
  *
- * This is the one source of every step number on screen: "Step 2 of 7" on Warm Paths, People's
+ * Changed 2026-12-19 (owner): "Connect your network should be first. This helps you understand your easiest ways into
+ * target ICP accounts with signals and strengthen your signals." Then invite fractionals from that network, explore a
+ * company you have a warm way into and move it to the target pipeline, unlock its decision maker's email with a Merlin
+ * credit, draft a note and send it. Sharing a seat is last for now: network, invite, pipeline, unlock, draft, email, enrich.
+ *
+ * This is the one source of every step number on screen: "Step 1 of 7" on Warm Paths, People's
  * side panel, Settings and the banners that say a step is done all come from `stepOf` and
  * `stepDoneWord` below, so no two places can disagree.
  *
@@ -32,7 +38,7 @@ import { googleAddedWords, type KnownCounts } from "./network/googleAdded";
 export type JourneyKey = "pipeline" | "network" | "invite" | "enrich" | "unlock" | "draft" | "email";
 
 /** The order CLAUDE.md asks for them in. A step whose tool is off is left out; the rest keep this order. */
-export const JOURNEY_ORDER: readonly JourneyKey[] = ["pipeline", "network", "invite", "enrich", "unlock", "draft", "email"];
+export const JOURNEY_ORDER: readonly JourneyKey[] = ["network", "invite", "pipeline", "unlock", "draft", "email", "enrich"];
 
 /**
  * The line that frames the whole path, above the steps: what finishing it gets the member, before step 1 asks
@@ -124,7 +130,7 @@ function netResult(st: NonNullable<Me["started"]>, live: JourneyLive): string {
   if (n.google) return [googleAddedWords(n.google), fileLine].filter(Boolean).join(" ");
   // Google is in but its counts aren't read yet: no other count stands in for them.
   const warm = !st.google && (n.warm ?? 0) > 0 ? many(n.warm!, "warm path", "warm paths") : null;
-  if (!files.length) return warm ? `${warm[0].toUpperCase()}${warm.slice(1)} into your target companies.` : "Merlin now shows who you know at each target, and who can introduce you.";
+  if (!files.length) return warm ? `${warm[0].toUpperCase()}${warm.slice(1)} into companies that fit you.` : "Merlin now shows who you know at companies that fit you, and who can introduce you.";
   const line = andList(warm ? [...files, warm] : files);
   return `${line[0].toUpperCase()}${line.slice(1)}.`;
 }
@@ -142,19 +148,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const opened = (me.holdersUnlocked ?? 0) + (me.companiesUnlocked ?? 0);
   const all: (Omit<JourneyStep, "n"> & { on: boolean })[] = [
     {
-      key: "pipeline",
-      on: true,
-      gets: "A pipeline of companies likely to hire you now",
-      label: "Pick your first target",
-      why: `${FEATURE_NAME} lists them. Add one to your pipeline. Its first stage is Targets.`,
-      go: "Find a target",
-      done: targetsOn,
-      result: live.targets ? `${many(live.targets, "company", "companies")} in your pipeline. Merlin watches each one for you.` : "Your pipeline has started. Merlin watches each company in it for you.",
-    },
-    {
       key: "network",
       on: !st.networkOff || !!st.filesOn,
-      gets: "Who you know at each target, and who can introduce you",
+      gets: "Your easiest warm ways into companies that fit you, with their signals",
       label: "Connect your network",
       why:
         wait === "waiting"
@@ -172,29 +168,28 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       on: true,
       gets: `${REFERRAL_BONUS} credits for you and each fractional who joins, and more warm intros`,
       label: "Build your fractional community",
-      why: `Invite a fractional you know. You both get ${REFERRAL_BONUS} credits when they add their first fact.`,
+      why: `Invite a fractional from your network. You both get ${REFERRAL_BONUS} credits when they add their first fact.`,
       go: "Invite a fractional",
       done: !!st.invite || (me.invited ?? 0) > 0 || local.has("invite"),
       result: (me.invited ?? 0) > 0 ? `${many(me.invited!, "fractional", "fractionals")} joined from your invites.` : `Your invite is out. You both get ${REFERRAL_BONUS} credits when they add their first fact.`,
     },
     {
-      key: "enrich",
+      key: "pipeline",
       on: true,
-      gets: "A credit for each fact Merlin doesn't have",
-      label: "Share a seat you held",
-      why: "Share what you know about a past client. Members share what they know to help each other get in.",
-      go: "Add a seat you held",
-      // A fact they added (a seat they share is its facts). A seat merely linked to their name, with nothing added, is not done.
-      done: (me.added ?? 0) > 0,
-      result: (me.added ?? 0) > 0 ? `You added ${many(me.added, "fact", "facts")}, your set-up included. Each new fact earns you a credit.` : null,
+      gets: "Merlin watches each company in your target pipeline for you",
+      label: "Pick your first target",
+      why: "Explore a company you have a warm way into and move it to your pipeline.",
+      go: "Find a target",
+      done: targetsOn,
+      result: live.targets ? `${many(live.targets, "company", "companies")} in your pipeline. Merlin watches each one for you.` : "Your pipeline has started. Merlin watches each company in it for you.",
     },
     paid
       ? {
           key: "unlock",
           on: true,
-          gets: "The email of the person who decides",
-          label: "Use a credit to get a decision maker's email",
-          why: "A credit opens an email or phone number from a fellow fractional or Merlin's starter set. Companies open without credits on your plan.",
+          gets: "The decision maker's email at a company in your pipeline",
+          label: "Unlock the decision maker's email with a Merlin credit",
+          why: "Find who decides there. A Merlin credit opens their email.",
           go: "Find a decision maker",
           // Only an email or phone this member spent a credit on: a company opened free on the plan is not this step.
           done: (me.contactsUnlocked ?? 0) > 0,
@@ -203,11 +198,11 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       : {
           key: "unlock",
           on: true,
-          gets: "A company's name, website and who held each seat",
+          gets: "Who held each seat at a company in your pipeline",
           // Any open ticks it, the free company of the day as much as one paid for in credits: the step never says credits
           // were spent when none were (owner release gate 2026-12-04).
           label: "Open a company",
-          why: "It stays open for you.",
+          why: "Explore one. It stays open for you.",
           go: "Open a company",
           done: (me.unlocked ?? 0) > 0 || opened > 0,
           result: opened > 0 ? `${andList([(me.companiesUnlocked ?? 0) > 0 ? many(me.companiesUnlocked!, "company", "companies") : "", (me.holdersUnlocked ?? 0) > 0 ? many(me.holdersUnlocked!, "seat holder", "seat holders") : ""].filter(Boolean))} open for you, for good.` : "It stays open for you, for good.",
@@ -231,6 +226,17 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       go: "Find their email",
       done: !!st.emailFound,
       result: (st.emailsFound ?? 0) > 0 ? `${many(st.emailsFound!, "email", "emails")} found. Each is on the person's card, for you only.` : "Their email is on their card, for you only.",
+    },
+    {
+      key: "enrich",
+      on: true,
+      gets: "A credit for each fact Merlin doesn't have",
+      label: "Share a seat you held",
+      why: "Share what you know about a past client. Members share what they know to help each other get in.",
+      go: "Add a seat you held",
+      // A fact they added (a seat they share is its facts). A seat merely linked to their name, with nothing added, is not done.
+      done: (me.added ?? 0) > 0,
+      result: (me.added ?? 0) > 0 ? `You added ${many(me.added, "fact", "facts")}, your set-up included. Each new fact earns you a credit.` : null,
     },
   ];
   const steps = all.filter((s) => s.on).map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
@@ -264,7 +270,7 @@ export function stepDoneWord(j: Pick<Journey, "steps" | "of">, k: JourneyKey): s
 /* ---------- the one Getting started list (Home, the rail card, More, Settings, set-up's last screen) ---------- */
 
 /** About how many minutes each step takes, for "about 12 minutes left". */
-export const JOURNEY_MIN: Record<JourneyKey, number> = { pipeline: 2, network: 3, invite: 1, enrich: 5, unlock: 1, draft: 3, email: 2 };
+export const JOURNEY_MIN: Record<JourneyKey, number> = { network: 3, invite: 1, pipeline: 2, unlock: 1, draft: 3, email: 2, enrich: 5 };
 
 /** A step as the Getting started list draws it: what it takes, what it gets, the time and the button. */
 export interface StartStep {

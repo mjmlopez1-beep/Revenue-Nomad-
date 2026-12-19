@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Getting started in the new look: the rail's card ("2 of 6 done", a tick per step, "Next: Pick
- * your first target"), and the list Home shows (each step with what it takes, what it gives, the
+ * Getting started in the new look: the rail's card ("2 of 6 done", a tick per step, "Next: Connect
+ * your network"), and the list Home shows (each step with what it takes, what it gives, the
  * time, and its button). One list for the whole app: the activation journey (journey.ts
  * journeyCard), in CLAUDE.md's order, with the count every page's "Step 2 of 6" reads.
  */
