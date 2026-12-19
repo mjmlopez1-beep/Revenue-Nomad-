@@ -46,7 +46,7 @@ export const loadGrowOffer = () => get<{ offer: boolean; n: number }>({ grow: "o
 
 export const sendInvite = (a: { who?: string; email?: string; name?: string; cand?: string; kc?: string; how: "send" | "copy" | "linkedin" | "gmail"; note?: string }) =>
   post<{ message: string; id?: string }>({ action: { type: "grow.invite", ...a } });
-export const sendInvites = (ids: string[] | "all") => post<{ message: string; sent?: number; waiting?: number; noAddress?: number }>({ action: { type: "grow.inviteMany", ids } });
+export const sendInvites = (ids: string[] | "all") => post<{ message: string; sent?: number; waiting?: number; noAddress?: number; bonus?: number }>({ action: { type: "grow.inviteMany", ids } });
 export const offerSeen = () => post<{ message: string }>({ action: { type: "grow.offerSeen" } });
 
 /** Open Invite the fractionals you know from anywhere on the page (InviteKnownHost listens), with these people ticked (Home's "Build your network"). */

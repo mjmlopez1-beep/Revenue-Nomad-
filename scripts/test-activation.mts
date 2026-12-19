@@ -13,6 +13,9 @@
  * Changed 2026-12-19 (owner): Connect your network is first, then invite fractionals from it, move a company with a warm way
  * in to the pipeline, unlock its decision maker's email with a Merlin credit, draft the note, send it, and share a seat last:
  * network, invite, pipeline, unlock, draft, email, enrich.
+ * Changed 2026-12-19 (owner, Day 1 from the Figma mockups, lib/day1.ts): network, invite, explore, pipeline, unlock, draft, sent.
+ * Sharing a seat sits beside the path (Journey.extras); the email-finding step left it (step 7 is the email sent). Day 1's own
+ * rules are in scripts/test-day1.mts.
  */
 import { readFileSync } from "node:fs";
 import { JOURNEY_LINE, JOURNEY_ORDER, journeySteps, stepDoneWord, stepOf, stepWords } from "../app/post/journey";
@@ -25,23 +28,24 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 
 const base = { started: { note: false, network: false, filesOn: true, emailOn: true }, added: 0, unlocked: 0, invited: 0, holdersUnlocked: 0, companiesUnlocked: 0 } as never;
 const j0 = journeySteps(base);
-const step = (j: ReturnType<typeof journeySteps>, k: string) => j.steps.find((s) => s.key === k)!;
+const step = (j: ReturnType<typeof journeySteps>, k: string) => [...j.steps, ...(j.extras ?? [])].find((s) => s.key === k)!;
 const did = (o: Record<string, unknown>, st: Record<string, unknown> = {}, live = {}) => journeySteps({ ...(base as object), ...o, started: { ...(base as { started: object }).started, ...st } } as never, new Set(), live);
-check("seven steps in CLAUDE.md's order: network, invite, target, a credit spent, draft, email, enrich", j0.steps.map((s) => s.key).join(",") === "network,invite,pipeline,unlock,draft,email,enrich" && JOURNEY_ORDER.join(",") === j0.steps.map((s) => s.key).join(","), j0.steps.map((s) => s.key));
+check("seven steps in CLAUDE.md's order: network, invite, explore, pipeline, unlock, draft, sent", j0.steps.map((s) => s.key).join(",") === "network,invite,explore,pipeline,unlock,draft,sent" && JOURNEY_ORDER.join(",") === j0.steps.map((s) => s.key).join(","), j0.steps.map((s) => s.key));
+check("sharing a seat sits beside the seven", (j0.extras ?? []).map((s) => s.key).join() === "enrich");
 check("a new member starts at Connect your network, nothing done", j0.next?.key === "network" && stepOf(j0, "network")?.n === 1 && j0.done === 0 && j0.of === 7);
 check("the network step's payoff: the easiest warm ways into companies that fit, with their signals", /easiest warm ways into companies that fit you, with their signals/.test(step(j0, "network").gets));
-check("Pick your first target moves a company with a warm way in; the credit step unlocks its decision maker's email with a Merlin credit", /warm way into and move it to your pipeline/.test(step(j0, "pipeline").why) && /decision maker's email with a Merlin credit/.test(step(did({ plan: { tier: "pro" } }), "unlock").label));
+check("explore a company with a warm way in, move it to the pipeline, unlock its decision maker's email", /warm way into/.test(step(j0, "explore").label) && /target pipeline/.test(step(j0, "pipeline").label) && /decision maker's email/.test(step(did({ plan: { tier: "pro" } }), "unlock").label));
 check("no ideal client step and no stage eyebrows (set-up and Crystal Ball ask for the ideal client)", !j0.steps.some((s) => (s.key as string) === "icp" || "stage" in s));
 const paidJ = did({ plan: { tier: "pro" } });
 const freeJ = did({ plan: { tier: "free" } });
-check("Free spends credits to open a company; Pro and the trial spend them on a decision maker's email (the plan rules)", /open a company/i.test(step(freeJ, "unlock").label) && /email/.test(step(paidJ, "unlock").label) && step(did({ crystal: "all" }), "unlock").label === step(paidJ, "unlock").label && step(did({ openAll: true }), "unlock").label === step(paidJ, "unlock").label);
+check("every plan spends the credit on the decision maker's email (the owner's step 5)", step(freeJ, "unlock").label === step(paidJ, "unlock").label && /email/.test(step(freeJ, "unlock").label));
 check("on Pro and the trial only an email or phone bought ticks the credit step, never companies that opened free", !step(did({ plan: { tier: "pro" }, unlocked: 5, companiesUnlocked: 5 }), "unlock").done && step(did({ plan: { tier: "pro" }, contactsUnlocked: 1 }), "unlock").done);
-check("a credit spent ticks the credit step; on Free a company or seat holder opened does too", step(did({ unlocked: 1 }), "unlock").done && step(did({ companiesUnlocked: 1 }), "unlock").done && !step(did({ plan: { tier: "pro" }, companiesUnlocked: 1 }), "unlock").done);
+check("only an email or phone bought ticks it, on Free too: a company opened is not this step", step(did({ contactsUnlocked: 1 }), "unlock").done && !step(did({ unlocked: 1, companiesUnlocked: 1 }), "unlock").done);
 
 /* ---------- one step count ---------- */
-check("stepOf and stepWords read the journey's own numbers", stepOf(j0, "pipeline")?.n === 3 && stepOf(j0, "pipeline")?.of === 7 && stepWords(j0, "pipeline") === "Step 3 of 7" && stepWords(j0, "network") === "Step 1 of 7");
+check("stepOf and stepWords read the journey's own numbers", stepOf(j0, "pipeline")?.n === 4 && stepOf(j0, "pipeline")?.of === 7 && stepWords(j0, "pipeline") === "Step 4 of 7" && stepWords(j0, "network") === "Step 1 of 7");
 const offJ = journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true } } as never);
-check("a step left out has no number, and the rest close up", stepOf(offJ, "network") === null && stepWords(offJ, "network") === "" && stepWords(offJ, "invite") === "Step 1 of 5");
+check("a step left out has no number, and the rest close up", stepOf(offJ, "network") === null && stepWords(offJ, "network") === "" && stepWords(offJ, "invite") === "Step 1 of 6");
 check("Step N done only once it is", stepDoneWord(j0, "network") === "" && stepDoneWord(did({}, { google: true }), "network") === "Step 1 done. ");
 {
   const src = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
@@ -61,31 +65,31 @@ check("Google connected ticks Connect your network", step(did({}, { google: true
 check("LinkedIn connections or a contacts file uploaded ticks it too", step(did({}, { linkedin: true }), "network").done && step(did({}, { network: true }), "network").done);
 check("nothing connected: not done", !step(did({}), "network").done);
 check("a drafted note ticks draft, and so does a note sent", step(did({}, { drafted: true }), "draft").done && step(did({}, { note: true }), "draft").done);
-check("an email found ticks email", step(did({}, { emailFound: true }), "email").done);
+check("a note sent ticks the last step; a found email never does", step(did({}, { sent: true }), "sent").done && !step(did({}, { emailFound: true }), "sent").done);
 // Changed 2026-12-04: done only when it truly is (owner's quality bar 5): a seat linked to the member's name with nothing added is not shared.
 check("a fact added ticks the seat step; a seat merely linked to their name does not", step(did({ added: 1 }), "enrich").done && !step(did({}, {}, { seatsHeld: 1 }), "enrich").done);
 check("nothing shared: the seat step is not done", !step(did({}), "enrich").done);
 check("an invitee joining ticks invite", step(did({ invited: 1 }), "invite").done);
 check("the invite message sent from the sheet ticks invite on this device", step(journeySteps(base, new Set(["invite"])), "invite").done);
-check("the next step skips what is done", did({}, { pipeline: true, google: true }).next?.key === "invite" && did({ invited: 1, added: 1 }, { pipeline: true, google: true }).next?.key === "unlock");
-const all = did({ invited: 1, added: 1, unlocked: 1 }, { pipeline: true, google: true, linkedin: true, drafted: true, emailFound: true });
+check("the next step skips what is done", did({}, { pipeline: true, google: true }).next?.key === "invite" && did({ invited: 1, added: 1 }, { pipeline: true, google: true, explored: true }).next?.key === "unlock");
+const all = did({ invited: 1, contactsUnlocked: 1 }, { pipeline: true, google: true, linkedin: true, drafted: true, explored: true, sent: true });
 check("every step done: nothing next", all.next === null && all.done === all.of);
 const off = journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true } } as never);
-check("Google off, files off, email finding off: those steps are left out", !off.steps.some((s) => ["network", "email"].includes(s.key)) && off.of === 5, off.steps.map((s) => s.key));
+check("Google off and files off: the network step is left out", !off.steps.some((s) => s.key === "network") && off.of === 6, off.steps.map((s) => s.key));
 check("Google off with files on: Connect your network stays", journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true, filesOn: true } } as never).steps.some((s) => s.key === "network"));
-check("steps are numbered from 1 after any are left out", off.steps.map((s) => s.n).join(",") === "1,2,3,4,5");
+check("steps are numbered from 1 after any are left out", off.steps.map((s) => s.n).join(",") === "1,2,3,4,5,6");
 
 /* ---------- the owner's words ---------- */
 const words = [JOURNEY_LINE, ...j0.steps.map((s) => `${s.label} ${s.why} ${s.go}`)].join("\n");
 check("no em dashes, no colons in a step's title", !/—/.test(words) && !j0.steps.some((s) => s.label.includes(":")));
 check("finding emails never names the tool, and no AI words", !/\bclay\b|claude|anthropic|\bAI\b|\bagent\b|\bLLM\b/i.test(words));
-check("the target step says pick your first target, never \"Pick a company\"", step(j0, "pipeline").label === "Pick your first target" && !/Pick a company/.test(words));
+check("the target step moves it to the target pipeline, never \"Pick a company\"", step(j0, "pipeline").label === "Move it to your target pipeline" && !/Pick a company/.test(words));
 check("the owner's words for the network step: Connect your network, never Connect Google, contacts or warm paths", step(j0, "network").label === "Connect your network" && step(j0, "network").go === "Connect your network" && !/Connect Google|Connect your contacts|warm path/i.test(words));
-check("the community step builds it by inviting a fractional, never \"you trust\"", step(j0, "invite").label === "Build your fractional community" && /Invite a fractional/.test(step(j0, "invite").go) && !/trust/.test(words));
-check("the sharing step says which company and why", /seat you held/.test(step(j0, "enrich").label) && /help each other/.test(step(j0, "enrich").why) && !/Add one thing/.test(words));
+check("the invite step invites fractionals from the network, never \"you trust\"", step(j0, "invite").label === "Invite fractionals from your network" && /Invite fractionals/.test(step(j0, "invite").go) && !/trust/.test(words));
+check("the sharing step (beside the path) says which company", /seat you held/.test(j0.extras![0].label) && /past client/.test(j0.extras![0].why) && !/Add one thing/.test(words));
 check("no \"Open something you want to know\"", !/Open something/.test(words));
-check("the note is to a company you want as a client, and the email step says whose", /company you want as a client/.test(step(j0, "draft").label) && /person you are writing to/.test(step(j0, "email").label));
-check("every step has a one-line why and a button", j0.steps.every((s) => s.why.length > 20 && s.go.length > 2));
+check("the note is to the decision maker, and step 7 is the email sent to them", step(j0, "draft").label === "Draft a note to the decision maker" && step(j0, "sent").label === "Email sent to the decision maker");
+check("every step has a short why and a button", j0.steps.every((s) => s.why.length > 10 && s.why.split(/\s+/).length <= 12 && s.go.length > 2));
 
 /* ---------- on screen ---------- */
 const home = readFileSync("app/post/ui3/Home.tsx", "utf8");
@@ -103,7 +107,7 @@ check("the panel says the framing line, one goal line for the whole path", /jour
 check("every step not done has the same button, one size and width; only the next step's is the lime primary (one primary per panel)", /className=\{`m-btn \$\{now \? "m-btn-primary" : "m-btn-secondary"\} m-btn-sm jr-go`\}/.test(ui) && /\.jr \.jr-go \{[^}]*width: 100%/.test(css) && /grid-template-columns: 36px minmax\(0, 1fr\) 232px/.test(css));
 check("a done step says Done with a check, a step to do shows its number in a ring (never a solid block)", /jr-done/.test(ui) && /Done/.test(ui) && /\.jr-step\.now \.jr-mark \{[^}]*border-color/.test(css) && !/\.jr-step\.now \.jr-mark \{[^}]*background: var\(--m-forest\)/.test(css));
 check("the panel keeps its distance from the card under it", /\.ui3 \.jr \{[^}]*margin-bottom: 16px/.test(css));
-check("the target step opens Crystal Ball, where Add to pipeline is", /if \(k === "pipeline"\) return openShellPage\("radar"/.test(tp));
+check("steps 4 to 7 open Day 1's company, where each step's one button is", /const day1 = me\.day1\?\.company/.test(tp) && /setCompanyIntent\(target, "day1"\)/.test(tp));
 const picker = readFileSync("app/post/ui3/ImportPicker.tsx", "utf8");
 check("the network step opens the picker of where it is, titled and worded as the owner said", /if \(k === "network"\) return ui3 \? setNetworkOpen\(true\)/.test(tp) && /<JourneyImportPicker onClose=/.test(tp) && /"Connect your network"/.test(picker) && picker.includes('{lede ?? "Merlin shows how to use your network to get connected to companies."}</p>'));
 check("the next step scrolls with the page: placed inside the page's own <main>, never pinned above it", /createPortal\(<JourneyStrip \/>, host\)/.test(frame) && /main\.prepend\(el\)/.test(frame) && !/<div className="jr-strip-wrap">\s*<JourneyStrip/.test(frame));

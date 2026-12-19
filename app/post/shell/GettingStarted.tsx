@@ -78,6 +78,24 @@ export function GettingStartedList({ six, onRun, onHide }: { six: SixSteps; onRu
           </li>
         ))}
       </ol>
+      {/* Beside the path (journey.ts JOURNEY_EXTRAS): share a seat you held, which earns credits, never counted in the seven. */}
+      {six.extras?.length ? (
+        <ul className="ws-steps-ol ws-steps-extra" aria-label="More ways to earn credits" data-journey-extras>
+          {six.extras.map((s) => (
+            <li key={s.key} className={s.done ? "done" : ""}>
+              <span className="ws-step-t">
+                <strong>{s.label}</strong>
+              </span>
+              <span className="ws-step-side">
+                {s.pill && <span className="ws-pill ws-pill-new">{s.pill}</span>}
+                <button type="button" className="btn btn-sm" onClick={() => onRun(s.key)}>
+                  {s.go}
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }

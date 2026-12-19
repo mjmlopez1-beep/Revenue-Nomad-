@@ -22,7 +22,8 @@
  */
 import { createHash, randomBytes } from "crypto";
 import { fitOrder, practiceFit } from "./idealClient";
-import { ActionError, inviteCode, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { INVITE_BONUS, inviteBonusDue, inviteBonusRef, podHead } from "./day1";
+import { ActionError, inviteCode, loadSeed, loadState, memberByToken, normName, podFor, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { emailEnabled, sendEmail, type SendOpts } from "./email";
 import { publicBase } from "./links";
 import { ownTitle } from "./memberName";
@@ -32,7 +33,7 @@ import { looksLikeTestAccount, threadOfConv } from "./peersCore";
 import type { StoredConversation } from "./messageState";
 import type { FractionalRecFull } from "./tableTypes";
 import { networkOn, type MemberNetwork } from "./google/types";
-import { connectEmail, inviteEmail, knownEmail, remindEmail } from "./growMail";
+import { connectEmail, inviteEmail, knownEmail, podEmail, remindEmail } from "./growMail";
 import { connectAskWords, connectDraft, connectLimit, connectStage, connectSubject, connectWhy, type ConnectFrom, type ConnectStage } from "./connectCore";
 import { hiddenMember, isTest, linksOf, madeUp, pairOk } from "./paths/links";
 import { warmLayersOf } from "./paths/layers";
@@ -90,7 +91,7 @@ const baseUrl = (origin?: string) => (publicBase() || origin || "").replace(/\/+
 /** The member's own switch for this email. Alerts, Crystal Ball and signals check their own switches before they get here. */
 const offFor = (s: State, id: string, kind: CapKind) => {
   const p = s.profiles[id] ?? {};
-  return kind === "digest" ? !!p.digestOff : kind === "joined" ? !!p.messageEmailOff : kind === "known" ? !!p.peerEmailOff : false;
+  return kind === "digest" ? !!p.digestOff : kind === "joined" ? !!p.messageEmailOff : kind === "known" || kind === "pod" ? !!p.peerEmailOff : false;
 };
 /** Why this member gets no capped email of this kind now, or null. Reads only. */
 export function gateOf(seed: Seed, s: State, memberId: string, kind: CapKind, nowMs: number): GateStop | "cap" | null {
@@ -522,7 +523,7 @@ function inviteMailOf(seed: Seed, s: State, me: Member, inv: MailInvite, base: s
   return { mail: inviteEmail({ ...fav, link, stopUrl }), stop: stopUrl };
 }
 
-export async function performGrow(token: string | null, raw: { type: string } & Record<string, unknown>, origin?: string): Promise<{ message: string; sent?: number; waiting?: number; id?: string; noAddress?: number }> {
+export async function performGrow(token: string | null, raw: { type: string } & Record<string, unknown>, origin?: string): Promise<{ message: string; sent?: number; waiting?: number; id?: string; noAddress?: number; bonus?: number }> {
   const a = raw as unknown as GrowAction;
   const base = baseUrl(origin);
   const nowMs = Date.now();
@@ -647,7 +648,7 @@ export async function performGrow(token: string | null, raw: { type: string } & 
     if (!go.length) throw new ActionError(want.length === 1 ? `Merlin has no email for ${firstOfName(want[0].name)}. Invite them on LinkedIn.` : "Merlin has no email for them. Invite them on LinkedIn.");
     // Their words, worked out once per person (their function from their title).
     const favs = new Map(go.map(({ c }) => [c.id, favorFor(seed0, s0, me0, { first: c.name, fn: functionOf(c.title) === "Other" ? null : functionOf(c.title), seatCos: [] })]));
-    const out = await T.mutate((s, seed): { sends: Outgoing[]; waiting: number } => {
+    const out = await T.mutate((s, seed): { sends: Outgoing[]; waiting: number; bonus: number } => {
       const me = memberByToken(seed, token, s);
       if (!me) throw new ActionError(SIGNED_OUT);
       const g = growOf(s);
@@ -674,11 +675,19 @@ export async function performGrow(token: string | null, raw: { type: string } & 
         g.invites.push(inv);
       }
       growOf(s).offer[me.id] = stampOf(s, me.id);
-      return { sends, waiting };
+      // Day 1's invite bonus (lib/day1.ts, owner call a): INVITE_BONUS credits once, when INVITE_BONUS_MIN or more distinct
+      // addresses from the member's own network list were sent or queued on their tap. Typed addresses never count.
+      const paidBefore = s.ledger.some((l) => l.memberId === me.id && l.ref === inviteBonusRef(me.id));
+      let bonus = 0;
+      if (inviteBonusDue(g.invites, me.id, paidBefore)) {
+        s.ledger.push({ memberId: me.id, delta: INVITE_BONUS, reason: "referral", ref: inviteBonusRef(me.id), at });
+        bonus = INVITE_BONUS;
+      }
+      return { sends, waiting, bonus };
     });
     let sent = 0;
     for (const x of out.sends) if (await deliver(x)) sent++;
-    return { message: "", sent, waiting: out.waiting, ...(noAddress ? { noAddress } : {}) };
+    return { message: "", sent, waiting: out.waiting, ...(noAddress ? { noAddress } : {}), ...(out.bonus ? { bonus: out.bonus } : {}) };
   }
   throw new ActionError("That isn't something Merlin can do yet. Reload the page and try again.");
 }
@@ -1082,6 +1091,35 @@ export async function growTile(token: string | null, nowMs = Date.now()) {
 let ticking = false;
 let lastSweep = 0;
 let lastMapLook = 0;
+let lastPodLook = 0;
+/**
+ * Day 3: "Build your first pod" to each member whose nudge is due (lib/table.ts podFor), once ever (Profile.journey.podMailed),
+ * through the capped sender: their own switch (the fractionals-you-know emails), hidden and test members, then 3 a week. A
+ * member over the cap is asked again next hour; one whose switch is off is never asked again.
+ */
+export async function podMails(base: string, nowMs = Date.now()): Promise<number> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  let n = 0;
+  for (const [id, prof] of Object.entries(s.profiles)) {
+    const j = prof?.journey;
+    if (!j?.start || j.podMailed || j.podNo) continue;
+    const m = T.memberIndex(seed, s).byId.get(id);
+    if (!m) continue;
+    const pod = podFor(seed, s, m, nowMs);
+    if (!pod?.joined.length) continue;
+    const { emailLinker, NOTIFICATIONS_PATH } = await import("./emailIn");
+    const link = emailLinker(seed, s, m.id, base, nowMs);
+    const mail = podEmail({ head: podHead(pod), joined: pod.joined, shared: pod.shared.length, url: link("/?p=pods"), settingsUrl: link(NOTIFICATIONS_PATH) });
+    const r = await sendCapped(m.id, "pod", mail, {}, nowMs);
+    if (r === "cap" || r === "failed") continue;
+    await T.mutate((s2) => {
+      const jj = s2.profiles[m.id]?.journey;
+      if (jj) jj.podMailed = new Date(nowMs).toISOString();
+    });
+    if (r === "sent") n++;
+  }
+  return n;
+}
 
 /**
  * Every few minutes: invites whose person joined (by their address), the day-5 reminders, the day-8
@@ -1211,6 +1249,11 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
         const tell = !!g?.swept[id] || (!!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY) || nowMs - newest < 2 * DAY;
         out.told += await sweepMember(id, tell, base, nowMs);
       }
+    }
+    // Day 3's "Build your first pod" email (lib/day1.ts podNudge), once per member, hourly at most.
+    if (nowMs - lastPodLook >= 60 * 60_000) {
+      lastPodLook = nowMs;
+      out.sent += await podMails(base, nowMs);
     }
     // The map's bell: someone the member knows joined or added a seat, and new warm paths opened. Hourly, and at once after a join.
     if (joinedNow.length || nowMs - lastMapLook >= 60 * 60_000) {

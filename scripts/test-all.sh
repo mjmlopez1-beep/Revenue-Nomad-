@@ -199,6 +199,8 @@ run setup-connect env SETUP_CONNECT_PORT="$PORT" npx tsx scripts/test-setup-conn
 run beta-fixes npx tsx scripts/test-beta-fixes.mts
 # The activation journey (scripts/test-activation.mts, app/post/journey.ts, ui3/Journey.tsx): the owner's order, each step ticked from what the member did, steps whose tool is off left out, Home leads with it and every other page carries the next step, with nothing to hide it. In process.
 run activation npx tsx scripts/test-activation.mts
+# Day 1 (scripts/test-day1.mts, lib/day1.ts, ui3/Day1.tsx, ui3/InviteKnown.tsx): the seven steps in order, each ticked from a real action, 20 ticked from the member's own network list, 10 credits once for 5 or more list invites (typed ones never), the first warm company opens and has an email on file, the unlock spends 1 credit, the note names only the real tie, I sent it ticks step 7, Day 1 done's real counts, the reply line's fallback, Day 3's pod card and capped email, the copy. In process.
+run day1 npx tsx scripts/test-day1.mts
 # Home and its getting-started checklist at the quality bar (scripts/test-home-bar.mts): the current step and Next pill readable, the strip never pinned or painted over, one step count read from the journey, steps ticked at once and only when done, "Connect your network" and the picker's line, no Evidence Bank request while it is Coming soon. In process.
 run home-bar npx tsx scripts/test-home-bar.mts
 # Home's path to your next client after the owner's beta notes (scripts/test-journey-fb2.mts): each step ticks only from this member's own action, the invite sheet, LinkedIn's file waiting a day, the draft step from the live pipeline, the goal line and what changed, Draft a note opening at once, the strip at the page's width. In process.

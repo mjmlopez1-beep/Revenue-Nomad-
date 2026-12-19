@@ -37,7 +37,7 @@ export function FindMore({ find }: { find: { k: FindSource; on: boolean; ask?: b
         {find.map((x) => (
           <li key={x.k} data-src={x.k} data-on={x.on ? "1" : "0"}>
             {x.ask ? (
-              <button type="button" className="gt-src" aria-expanded={asking} onClick={() => setAsking((a) => !a)}>
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm gt-src" aria-expanded={asking} onClick={() => setAsking((a) => !a)}>
                 <ServiceIcon service={ICON[x.k]} size={16} />
                 {FIND_WORDS[x.k].ask}
               </button>
@@ -48,7 +48,7 @@ export function FindMore({ find }: { find: { k: FindSource; on: boolean; ask?: b
                 <Ic n="check" />
               </span>
             ) : (
-              <button type="button" className="gt-src" onClick={() => go(x.k)}>
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm gt-src" onClick={() => go(x.k)}>
                 <ServiceIcon service={ICON[x.k]} size={16} />
                 {FIND_WORDS[x.k].add}
               </button>

@@ -189,6 +189,7 @@ import { ACTIVATE_INVITERS_PAID, groupSeats, type SeatLink } from "./fractionals
 // Peers: leads passed, teams and circles (lib/peersCore.ts, lib/peers.ts).
 import { looksLikeTestAccount, type PeersState } from "./peersCore";
 import { connectSends, purgeGrow, type GrowState } from "./growCore";
+import { inviteBonusRef, listInvites, podNudge, type PodNudge, type PodPerson } from "./day1";
 import { podReachOn as podReachOnMe, podsForget, podsOn, type PodStore } from "./pods/core";
 import { cleanSentSrc, type SentLinks, type SentSrc } from "./sentWith";
 
@@ -534,7 +535,20 @@ interface Profile {
    * The activation journey's mark (app/post/journey.ts, the journeyMark action): when they copied or sent an
    * invite from Home's invite sheet (ISO), and for whom (record ids). Theirs alone.
    */
-  journey?: { invite?: string; invited?: string[] };
+  journey?: {
+    invite?: string;
+    invited?: string[];
+    /** Day 1 (lib/day1.ts): when they first opened a warm-path company, and which (internal id). */
+    explore?: string;
+    exploreCo?: string;
+    /** Day 1's step 6: the note drafted. */
+    draft?: string;
+    /** Day 1's snapshot, once, when it started: the Day 1 done card's "before". */
+    start?: import("./day1").Day1Snap & { at: string };
+    /** Day 3's pod card: Not now, and when its email went (once). */
+    podNo?: string;
+    podMailed?: string;
+  };
   /**
    * First win (PMF F1, lib/firstWin.ts): the reveal's sources when last seen (so it reruns on a new one), when the member
    * opened their three best, and the companies that open gave them (internal ids: once, on any plan where they were locked).
@@ -4021,18 +4035,67 @@ function startedOf(s: State, memberId: string, email?: string | null): NonNullab
   const pipeline = (s.pipeline?.[memberId]?.entries ?? []).length > 0;
   const google = !!net?.google || !!net?.gmail;
   const linkedin = !!files?.linkedin || !!files?.csv;
-  const drafted = Object.keys(s.personDrafts?.[memberId] ?? {}).length > 0 || note;
+  const drafted = Object.keys(s.personDrafts?.[memberId] ?? {}).length > 0 || note || !!s.profiles[memberId]?.journey?.draft;
   const cs = s as State & { clayFound?: Record<string, Record<string, unknown>> };
   const emailsFound = Object.keys(cs.clayFound?.[memberId] ?? {}).length;
   const emailFound = emailsFound > 0;
   // Each from this member's own record: an invite to connect on a seat, one from a team-up or referral (lib/peers.ts), or one
   // they copied or sent from Home's invite sheet (Profile.journey.invite).
   const marks = s.profiles[memberId]?.journey;
-  const invite = (s.seatInvites ?? []).some((x) => x.by === memberId) || (s.peers?.invites ?? []).some((x) => x.by === memberId) || !!marks?.invite;
+  const invite =
+    (s.seatInvites ?? []).some((x) => x.by === memberId) || (s.peers?.invites ?? []).some((x) => x.by === memberId) || (s.grow?.invites ?? []).some((x) => x.by === memberId) || !!marks?.invite;
+  // Day 1 (lib/day1.ts): step 3, a warm-path company opened; step 7, a note out to a company in their pipeline.
+  const explored = !!marks?.explore;
+  const sent = (s.pipeline?.[memberId]?.entries ?? []).some((e) => !!e.dates?.sent);
   return {
-    note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}),
+    note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}), ...(explored ? { explored } : {}), ...(sent ? { sent } : {}),
     ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
   };
+}
+/**
+ * Day 1 on Me (lib/day1.ts): the company the member explored first, their start snapshot, whether Merlin can see a reply
+ * (owner call b: Gmail connected and read, headers only, as lib/pipelineActions.ts gmailSees reads it), the invite bonus,
+ * their network-list invites and Day 3's pod nudge (who joined from their invites, and which of them share their targets).
+ */
+/**
+ * Day 3's pod nudge for a member (lib/day1.ts podNudge): fractionals who joined from their invites, and which of them target
+ * the same companies (only those: never anyone else's pipeline). The Home card and the one email (lib/grow.ts growTick) read it.
+ */
+export function podFor(seed: Seed, s: State, me: Member & { at?: string }, nowMs: number): PodNudge | null {
+  if (!podsOn()) return null;
+  const marks = s.profiles[me.id]?.journey;
+  const mine = new Set((s.pipeline?.[me.id]?.entries ?? []).map((e) => e.companyId));
+  const byId = memberIndex(seed, s).byId;
+  const joined: PodPerson[] = [];
+  const shared: PodPerson[] = [];
+  for (const jn of s.inviteJoins ?? []) {
+    if (jn.by !== me.id || jn.skip || s.closures?.[jn.invitee]) continue;
+    const m = byId.get(jn.invitee);
+    if (!m || joined.some((x) => x.name === m.name)) continue;
+    const title = ownTitle(s.profiles[m.id] ?? {}) || null;
+    const both = (s.pipeline?.[m.id]?.entries ?? []).filter((e) => mine.has(e.companyId)).length;
+    joined.push({ name: m.name, title, shared: both });
+    if (both) shared.push({ name: m.name, title, shared: both });
+  }
+  const inPod = (s.pods?.list ?? []).some((p) => p.members.some((x) => x.id === me.id));
+  return podNudge({ startedAt: marks?.start?.at ?? me.at ?? null, nowMs, inPod, dismissed: !!marks?.podNo, joined, shared });
+}
+function day1Of(seed: Seed, s: State, me: Member & { at?: string }, nowMs: number): Me["day1"] {
+  const marks = s.profiles[me.id]?.journey;
+  const n = s.network?.[me.id];
+  const replyWatch = networkOn() && !!n?.gmail && n.gmail.status !== "reconnect" && !!n.gm;
+  const bonus = peek(s.ledger).some((l) => l.memberId === me.id && l.ref === inviteBonusRef(me.id) && !l.undone);
+  const invites = listInvites(s.grow?.invites ?? [], me.id);
+  const pod = podFor(seed, s, me, nowMs);
+  const out: NonNullable<Me["day1"]> = {
+    ...(marks?.exploreCo ? { company: pubId(marks.exploreCo) } : {}),
+    ...(marks?.start ? { start: marks.start } : {}),
+    ...(replyWatch ? { replyWatch } : {}),
+    ...(bonus ? { bonus } : {}),
+    ...(invites ? { invites } : {}),
+    ...(pod ? { pod } : {}),
+  };
+  return Object.keys(out).length ? out : undefined;
 }
 /** A person's email or phone opened with a credit spent (the journey's credit step on the paid plans): a free open is not one. */
 /**
@@ -7910,6 +7973,7 @@ async function fullView(
       ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)),
       ...planCounts(s, g, idx, me.id, nowMs),
       started: startedOf(s, me.id, me.email),
+      ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
       ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
@@ -12126,9 +12190,40 @@ export async function perform(
         }
         case "journeyMark": {
           // The activation journey's marks, on the member's own profile: nothing anyone else sees.
-          if (a.what !== "invite") throw new ActionError(UNKNOWN_ACTION);
           const prof = (s.profiles[me.id] ??= {});
           const j = (prof.journey ??= {});
+          // Day 1's step 3 (lib/day1.ts): a company the member has a warm way into, opened. The first one is Day 1's company.
+          if (a.what === "explore") {
+            const id = fromPub.get(String((a as { companyId?: unknown }).companyId ?? "")) ?? "";
+            if (!g.companies.has(id)) return { message: "" };
+            if (!j.explore) (j.explore = now), (j.exploreCo = id);
+            return { message: "" };
+          }
+          // Day 1's snapshot, once: the Day 1 done card's "before", from the member's own counts (the warm count is the page's).
+          if (a.what === "start") {
+            if (j.start) return { message: "" };
+            const w = Number((a as { warm?: unknown }).warm);
+            const pipe = s.pipeline?.[me.id]?.entries ?? [];
+            j.start = {
+              at: now,
+              ...(Number.isFinite(w) && w >= 0 ? { warm: Math.min(100_000, Math.round(w)) } : {}),
+              invited: listInvites(s.grow?.invites ?? [], me.id),
+              credits: Math.max(0, balance(s, me.id)),
+              pipeline: pipe.length,
+              sent: pipe.filter((e) => !!e.dates?.sent).length,
+            };
+            return { message: "" };
+          }
+          if (a.what === "draft") {
+            j.draft ??= now;
+            return { message: "" };
+          }
+          // Day 3's pod card: Not now. It doesn't come back.
+          if (a.what === "podNo") {
+            j.podNo ??= now;
+            return { message: "" };
+          }
+          if (a.what !== "invite") throw new ActionError(UNKNOWN_ACTION);
           j.invite ??= now;
           // Who it was for, when it was for someone the search found (their record id): their row reads Invited.
           const who = typeof a.who === "string" && /^r:[\w-]{1,80}$/.test(a.who) ? a.who.slice(2) : null;
@@ -12396,7 +12491,7 @@ export async function perform(
       ...(opts.workflow ? { spent: balBefore - balance(s, me.id) } : {}),
       me: {
         ...shownBalance(balance(s, me.id)), meter: meterFor(s, me.id, nowMs), earned24h: earned, earnResetsAt: resetsAt, held: heldFor(s, me.id), pending: pendingFor(s, me.id), ...((w) => (w.length ? { waitCos: w } : {}))(waitCosFor(s, me.id)), added, unlocked, holdersUnlocked, companiesUnlocked, contactsUnlocked,
-        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
+        unlocksLeft: unlockRoom(s, me.id, nowMs).left, freeCompany: freeCompanyLeft(s, me.id, nowMs), ...((c) => (c ? { crystal: c } : {}))(crystalOf(s, me.id, nowMs)), ...((f) => (f ? { freeMove: f } : {}))(freeMoveOf(s, me.id, nowMs)), ...planCounts(s, g, memberIndex(seed, s), me.id, nowMs), started: startedOf(s, me.id, me.email), ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)), ...(podsOn() ? { pods: { reach: podReachOnMe() } } : {}), milestone: milestoneOf(s, me.id, nowMs), sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, exemptPick).earned),
       },
     };
   }).catch((e) => {

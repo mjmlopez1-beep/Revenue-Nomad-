@@ -62,8 +62,9 @@ import { alertView } from "../onboard/suggest"; // [ux ws3]
 import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBuy, sixSteps, startSteps, stepOneKind, type SixKey, type StepTarget } from "./getStarted";
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
-import { isJourneyKey, journeyCard, journeyLocal, journeyPaid, journeySteps, tickJourney, type JourneyKey } from "./journey";
+import { isJourneyKey, journeyCard, journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { setCompanyIntent } from "./ui3/companyIntent";
+import { openInviteKnown } from "./growStore";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
 import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, holdSpend, tellCapped, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
 import { companyOpensNow } from "./price";
@@ -3462,35 +3463,33 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     }
     openPage(p as AppPage);
   });
-  /** Each journey step's button: the page where the member does it, opened at the right place. */
+  /**
+   * Each journey step's button: the page where the member does it, opened at the right place. Day 1 (lib/day1.ts) carries
+   * on across pages: Home lists the warm ways in (step 3), and the company the member explored first holds steps 4 to 7.
+   */
   const runJourney = useStable((k: JourneyKey) => {
-    // Pick your first target: Crystal Ball, the companies likely to hire them now, each with Add to pipeline.
-    if (k === "pipeline") return openShellPage("radar" as ShellPage);
     // Connect your network: the picker of where it is (Google, the LinkedIn file, a contacts file), started in place. The old look: Settings, Connections.
     if (k === "network") return ui3 ? setNetworkOpen(true) : openSettings(openShellPage, "conn", me.started?.networkOff ? "linkedin" : "google");
-    // Ticked only once the message goes out from the sheet (InvitePanel onSent), never on opening it.
-    if (k === "invite") return invite();
+    // Invite fractionals from your network: the list Merlin found in it, the best ticked. No network yet: the one-person invite.
+    if (k === "invite") return ui3 && me.started?.network ? openInviteKnown() : invite();
     // Share a seat you held: Your seats, at its search for a seat when they have none yet.
     if (k === "enrich") return seatStats.n > 0 ? openSeats() : openSeatSearch();
-    // Free: open a company with credits (Today's first move free first, as Get started does). Paid plans: credits are for a
-    // decision maker's email or phone, on an open target's record (People), below.
-    if (k === "unlock" && !journeyPaid(me)) return stepOne();
-    // Draft a note: an open target's page with the note drafted and open at once (owner beta notes: the page alone left the
-    // member hunting for the button). Find their email: the target they wrote to first, at who decides there, where each
-    // person's email and the way to find it are. No target yet: Warm Paths.
+    // Explore a company you have a warm way into: Home's Day 1 list of them.
+    if (k === "explore") return ui3 ? openShellPage("today") : openShellPage("warm" as ShellPage);
+    // Steps 4 to 7 happen on Day 1's company (the warm way in the member explored first), else an open target, else Warm Paths.
     const open = (journeyPipe?.entries ?? []).filter((e) => ["reach", "sent", "replied", "meeting", "proposal"].includes(e.stage) && byId.has(e.company));
-    const target = (k === "email" ? open.find((e) => !!e.dates.sent) : null) ?? open[0];
+    const day1 = me.day1?.company && byId.has(me.day1.company) ? me.day1.company : null;
+    const target = day1 ?? open[0]?.company ?? null;
     if (target) {
-      // A decision maker's email for a credit (the paid plans) is in the same place as finding one: who decides there.
-      if (ui3) setCompanyIntent(target.company, k === "draft" ? "draft" : "email");
-      return openCompany(target.company);
+      if (ui3) setCompanyIntent(target, "day1");
+      return openCompany(target);
     }
-    // A decision maker's email with no target yet: People, where each one's email opens for a credit, or is found from their card.
-    if (k === "unlock" || k === "email") {
+    // No company yet: the decision maker's email is on People, where each one opens for a credit.
+    if (k === "unlock") {
       setRecordType("people");
       return openShellPage("table");
     }
-    return openShellPage("warm" as ShellPage);
+    return ui3 && k === "pipeline" ? openShellPage("today") : openShellPage("warm" as ShellPage);
   });
   // A page's link is its own address, whatever list the table is on; the table's own link keeps the table's place.
   const hrefOf = (p: ShellPage) => (p === "table" ? placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: "", c: null, p, all: allFns }) : pageOnlyHref(p as Page));

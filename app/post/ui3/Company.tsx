@@ -44,6 +44,7 @@ import { CO_ACT_WORDS, IN_PIPELINE } from "./coActs";
 import { clayTapWaiting } from "../clayClient";
 import { PersonBtn, PersonDraftSheet, cardCo, useClayBack, type PersonRef } from "./PersonCard";
 import { takeCompanyIntent } from "./companyIntent";
+import { Day1Company, isDay1Step } from "./Day1";
 import { Evidence } from "./Opp";
 import { oppOfCompany, wayForCompany, wayOfRoute } from "./oppView";
 import { usePipeline } from "../pipelineStore";
@@ -333,9 +334,24 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [i, radar, best, sways.length, role, me, !!fit, fit?.client, wayWait, move],
   );
+  // Day 1 (lib/day1.ts): opening a company the member has a warm way into is step 3; the first one holds steps 4 to 7.
+  const [day1Open, setDay1Open] = useState(false);
+  const day1Ref = useRef<HTMLDivElement>(null);
+  const journeyNext = c.start.journey.next?.key ?? null;
+  useEffect(() => {
+    if (!warm || i.c.hidden || me.started?.explored) return;
+    void c.act({ type: "journeyMark", what: "explore", companyId: id }, { quiet: true, silentError: true }).then((r) => (r.ok ? c.refresh() : undefined));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, !!warm, i.c.hidden]);
+  const day1Here = !i.c.hidden && !(!!i.c.found && !i.c.unlocked) && (me.day1?.company === id || (!me.day1?.company && !!warm && isDay1Step(journeyNext)));
   useEffect(() => {
     if (!fit) return;
     const k = takeCompanyIntent(id);
+    if (k === "day1") {
+      setDay1Open(true);
+      requestAnimationFrame(() => requestAnimationFrame(() => day1Ref.current?.scrollIntoView({ block: "start", behavior: "smooth" })));
+      return;
+    }
     if (k === "evidence") {
       requestAnimationFrame(() => requestAnimationFrame(() => evRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })));
       return;
@@ -509,7 +525,9 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
           </div>
         </header>
         {referOpen && <PassButton company={id} from="record" open onClose={() => setReferOpen(false)} />}
-        {/* The short facts from Everything on file, right under the header (owner, Dec 15, 2026). */}
+        {/* Day 1's steps 4 to 7 (Day1.tsx). */}
+        {day1Here && <div ref={day1Ref}><Day1Company i={i} warm={warm} role={role?.title ?? null} onPipe={addPipe} open={day1Open} /></div>}
+        {/* The short facts, right under the header (owner, Dec 15, 2026). */}
         {!tileLocked && <KeyFacts i={i} onAll={toRecord} />}
         {/* The read (lib/read/theRead.ts), right under the short facts: who leads, the likely need, who to approach, your angle. */}
         {read ? <TheRead read={read} draftTo={draftFirst} onDraft={tileLocked ? null : openDraft} onWhoLeads={tileLocked ? null : () => ui.openAdd({ companyId: id, mode: "person" })} /> : null}

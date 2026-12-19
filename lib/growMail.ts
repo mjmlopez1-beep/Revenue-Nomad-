@@ -113,3 +113,19 @@ export function knownEmail(o: { name: string; title: string | null; justJoined: 
   const html = mailShell({ title: w.subject, preheader: w.reason.slice(0, 120), body, link: o.hiUrl, art: "letter", footer: f.html });
   return { subject: w.subject, text, html };
 }
+
+/**
+ * Day 3 (lib/day1.ts podNudge): "Build your first pod", once, to a member whose invites brought fractionals in. Through the
+ * capped sender (lib/grow.ts sendCapped "pod"): their switch, then 3 a week. Names only fractionals who joined from their invites.
+ */
+export function podEmail(o: { head: string; joined: { name: string; title?: string | null }[]; shared: number; url: string; settingsUrl: string }) {
+  const subject = "Build your first pod";
+  const lead = `${o.head}.${o.shared ? ` ${o.shared} ${o.shared === 1 ? "shares" : "share"} your targets.` : ""}`;
+  const people = o.joined.slice(0, 5).map((p) => `${p.name}${p.title ? `, ${p.title}` : ""}`);
+  const link = oneLine(o.url);
+  const f = foot(["You get this because fractionals joined from your invites."], o.settingsUrl);
+  const text = [subject, "", lead, "", ...people, "", `Build your pod: ${link}`, "", ...f.text].join("\n");
+  const body = [mailH(escHtml(subject)), mailP(escHtml(lead)), people.length ? mailP(people.map(escHtml).join("<br>")) : "", mailButton(link, "Build your pod", "margin:8px 0 20px")].join("\n");
+  const html = mailShell({ title: subject, preheader: lead.slice(0, 120), body, link, art: "letter", footer: f.html });
+  return { subject, text, html };
+}

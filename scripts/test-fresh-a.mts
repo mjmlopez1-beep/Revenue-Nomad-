@@ -206,7 +206,7 @@ const fnFrom = (file: string, name: string) => {
 
   const J = await import("../app/post/journey");
   const me = { started: { note: false, network: false }, added: 3 } as unknown as Parameters<typeof J.journeySteps>[0];
-  const r = J.journeySteps(me).steps.find((x) => x.key === "enrich")?.result ?? "";
+  const r = (J.journeySteps(me).extras ?? []).find((x) => x.key === "enrich")?.result ?? "";
   check("the facts step names the set-up's facts", /^You added 3 facts, your set-up included\./.test(r), r);
 
   const JF = await import("../app/landing/JoinForm");

@@ -484,9 +484,9 @@ async function main() {
   console.log("\n6. The screens and the policy");
   {
     const ik = read("app/post/ui3/InviteKnown.tsx");
-    check("the invite screen: one plain consent line, Invite all N or Invite K, Skip for now, the room line", /\{INVITE_CONSENT\}/.test(ik) && C.INVITE_CONSENT === "Merlin emails only the people you pick, once, with one reminder." && /inviteButton\(mailable\.length, picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /roomWords/.test(ik));
+    check("the invite screen: one plain consent line, Invite N fractionals (Day 1), Skip for now, the room line", /\{INVITE_CONSENT\}/.test(ik) && C.INVITE_CONSENT === "Merlin emails only the people you pick, once, with one reminder." && /inviteManyButton\(picked\.size\)/.test(ik) && /Skip for now/.test(ik) && /roomWords/.test(ik));
     // Nothing is picked unless the member asked: Home's "Build your network" opens it with the strongest ticked (owner, Dec 16, 2026).
-    check("nothing pre-picked on the screen, but what Build your network ticked", /useState<ReadonlySet<string>>\(new Set\(ticked \?\? \[\]\)\)/.test(ik) && /setOpen\(\(o\) => o \?\? \{ how: "offer", ticked: \[\] \}\)/.test(ik) && /openInviteKnown\(faces\.map/.test(read("app/post/ui3/GrowTile.tsx")));
+    check("Day 1 (owner 2026-12-19): the best 20 of the member's own list ticked, or what Build your network ticked", /if \(!ticked\?\.length\) setPicked\(new Set\(preTicked\(r\.people\)\)\)/.test(ik) && /useState<ReadonlySet<string>>\(new Set\(ticked \?\? \[\]\)\)/.test(ik) && /setOpen\(\(o\) => o \?\? \{ how: "offer", ticked: \[\] \}\)/.test(ik) && /openInviteKnown\(faces\.map/.test(read("app/post/ui3/GrowTile.tsx")));
     check("then N invites sent, with See your map", /sentWords/.test(ik) && /See your map/.test(ik));
     check("it opens after Google or the LinkedIn file, and later from Warm Paths' network strip and Home", /growCheck\(\)/.test(read("app/post/ui3/ImportPicker.tsx")) && /openInviteKnown/.test(read("app/post/ui3/Network.tsx")) && /openInviteKnown/.test(read("app/post/ui3/GrowTile.tsx")) && /<InviteKnownHost \/>/.test(read("app/post/TradingPost.tsx")));
     const nw = read("app/post/ui3/Network.tsx");
@@ -560,7 +560,7 @@ async function main() {
       );
       check("no two of the labels are the same words, and none is a bare You know", new Set(groups.map((g) => g.replace(/[\d,]+/g, "").trim())).size === 3 && !groups.some((g) => /^you know\b/i.test(g)));
       check("the directory's view reads In your contacts, never You know", FM.FX_VIEWS.find((v) => v.key === "know")?.label === "In your contacts" && !FM.FX_VIEWS.some((v) => v.label === "You know"));
-      check("Warm Paths' strip names the connected count, and the invite dialog the not-on-Merlin count", /connectedWords\(fractionals\)/.test(read("app/post/ui3/Network.tsx")) && !/you know on Merlin/.test(read("app/post/ui3/Network.tsx")) && /notOnMerlinWords\(data\.total\)/.test(read("app/post/ui3/InviteKnown.tsx")) && /contactsViewLine\(counts\.know\)/.test(read("app/post/fractionals/FractionalsPage.tsx")));
+      check("Warm Paths' strip names the connected count, and the invite dialog the not-on-Merlin count", /connectedWords\(fractionals\)/.test(read("app/post/ui3/Network.tsx")) && !/you know on Merlin/.test(read("app/post/ui3/Network.tsx")) && /networkHead\(data\.total\)/.test(read("app/post/ui3/InviteKnown.tsx")) && /contactsViewLine\(counts\.know\)/.test(read("app/post/fractionals/FractionalsPage.tsx")));
     }
     check("nothing new this week: no map line", C.mapWeekWords({ fractionals: 9, paths: 40, newWeek: 0, newFr: 0 }) === null && C.mapWeekWords(null) === null);
     check("never an invented number: new can't exceed the total, and anything that isn't a count is nothing", C.mapWeekWords({ fractionals: 2, paths: 3, newWeek: 99, newFr: 99 })?.line.includes("+2 fractionals, +3 warm paths") === true && C.mapWeekWords({ fractionals: NaN, paths: -4, newWeek: "7" as never, newFr: Infinity }) === null);

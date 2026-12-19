@@ -415,6 +415,24 @@ export interface Me {
     invite?: boolean;
     /** People whose email the member's connected email tool found for them. A count only. */
     emailsFound?: number;
+    /** Day 1's step 3 (lib/day1.ts): they opened a company they have a warm way into (journeyMark "explore"). */
+    explored?: boolean;
+    /** Day 1's step 7: a note out to a company in their pipeline (a deal at Sent: Send from Gmail, or I sent it). */
+    sent?: boolean;
+  };
+  /**
+   * Day 1 (lib/day1.ts), the member's own: the company they explored first (public id), their snapshot from when Day 1
+   * started (the Day 1 done card's "before"), whether Merlin can see a reply (Gmail read, headers only: owner call b), the
+   * invite bonus paid, and Day 3's pod nudge. Left out when there is nothing to say.
+   */
+  day1?: {
+    company?: string;
+    start?: import("./day1").Day1Snap & { at: string };
+    replyWatch?: boolean;
+    bonus?: boolean;
+    pod?: import("./day1").PodNudge | null;
+    /** Invites they made from their network list (distinct addresses, sent or queued). */
+    invites?: number;
   };
   /**
    * How a company in their Crystal Ball opens from Crystal Ball and the Today card, while billing
@@ -1664,6 +1682,12 @@ export type Action =
    * Home's invite sheet (`who`: the fractional's search id, "r:…", when it was for one).
    */
   | { type: "journeyMark"; what: "invite"; who?: string }
+  /** Day 1 (lib/day1.ts): step 3, a warm-path company opened; Day 1's start snapshot (the page's warm count); Day 3's pod card closed. */
+  | { type: "journeyMark"; what: "explore"; companyId: string }
+  | { type: "journeyMark"; what: "start"; warm?: number | null }
+  | { type: "journeyMark"; what: "podNo" }
+  /** Day 1's step 6: the note to the decision maker drafted (the sheet opened with it). */
+  | { type: "journeyMark"; what: "draft" }
   /**
    * Your three moves today (lib/moves.ts): the member did the move at this company (it leaves the
    * list for DONE_DAYS and counts for the month), snoozed it (hidden for SNOOZE_DAYS), or took

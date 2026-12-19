@@ -18,7 +18,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 3 | Explain a limit when it applies ("Pick up to 3") | CLAUDE.md principles | `scripts/test-company-field.mts` | `the limit on who is hired before you is said where it applies` |
 | Dec 3 | A limit never silently stops a control: the server says it plainly | CLAUDE.md principles | `scripts/test-onboard.mts` | `more than 3 before is refused with a plain message` |
 | Dec 3 | Every limit is tested below, at and above it, with its words and reset | CLAUDE.md principles | `scripts/test-limits.mts` | `the guard catches a new limit (a made-up NEW_THING_MAX in a made-up file is not known)` |
-| Dec 3 | Activation is designed: the journey asks for the core actions in the owner's order | CLAUDE.md activation | `scripts/test-activation.mts` | `seven steps in CLAUDE.md's order: network, invite, target, a credit spent, draft, email, enrich` |
+| Dec 3 | Activation is designed: the journey asks for the core actions in the owner's order | CLAUDE.md activation | `scripts/test-activation.mts` | `seven steps in CLAUDE.md's order: network, invite, explore, pipeline, unlock, draft, sent` |
 | Dec 3 | Build your ideal client names Claude or ChatGPT, never a model's maker | CLAUDE.md copy | `scripts/test-onboard-audit.mts` | `the member reads Merlin and the apps they connect, never a model's maker` |
 | Dec 3 | The ideal client draft is a draft only: the member checks every part | CLAUDE.md copy | `scripts/test-onboard-audit.mts` | `an AI draft keeps values on Merlin's lists (any case, any dash), says what it left out, and names a bare website` |
 | Dec 3 | The new design's shell carries its own mark, never the old lockup | Owner audit | `scripts/test-studio.mts` | `owner audit 2026-12-03: the new design's shell is its dark sidebar with its own mark, never the old lockup` |
@@ -42,7 +42,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | An email bought ticks the credit step and says what changed | fb2-jr | `scripts/test-journey-fb2.mts` | `Pro: an email bought ticks it, and says what changed` |
 | Dec 4 | Draft a note opens the draft at once | fb2-jr | `scripts/test-journey-fb2.mts` | `the top Draft a note opens the draft here, never another page` |
 | Dec 4 | Draft a note under no warm path opens the same draft | fb2-jr | `scripts/test-journey-fb2.mts` | `the Draft a note under no warm path opens the same draft` |
-| Dec 4 | Mark as sent ticks the draft step from the live pipeline, no reload | fb2-jr | `scripts/test-journey-fb2.mts` | `Mark as sent ticks the draft step at once (the live pipeline, no reload)` |
+| Dec 4 | Mark as sent ticks the draft step from the live pipeline, no reload | fb2-jr | `scripts/test-journey-fb2.mts` | `Mark as sent ticks the draft and sent steps at once (the live pipeline, no reload)` |
 | Dec 4 | Find their email lands on the company's people, where the finder is | fb2-jr | `scripts/test-journey-fb2.mts` | `Home's draft and email steps land on the company with what to do` |
 | Dec 4 | Invite step: search by name, members and fractionals not on Merlin | fb2-jr | `scripts/test-journey-fb2.mts` | `search by name, the same people Team up finds` |
 | Dec 4 | Invite step: Copy invite, Find on LinkedIn, Open in Gmail only with an address | fb2-jr | `scripts/test-journey-fb2.mts` | `per person: Copy invite, Find on LinkedIn, and Open in Gmail only with an address` |

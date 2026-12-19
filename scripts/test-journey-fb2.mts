@@ -66,7 +66,7 @@ Object.assign(process.env, {
 for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_GOOGLE", "RN_AI_DRAFTS"]) delete process.env[k];
 
 const J = await import("../app/post/journey");
-const step = (j: ReturnType<typeof J.journeySteps>, k: string) => j.steps.find((s) => s.key === k)!;
+const step = (j: ReturnType<typeof J.journeySteps>, k: string) => [...j.steps, ...(j.extras ?? [])].find((s) => s.key === k)!;
 const base = { started: { note: false, network: false, filesOn: true, emailOn: true }, added: 0, unlocked: 0, invited: 0, holdersUnlocked: 0, companiesUnlocked: 0, plan: { tier: "pro" } } as never;
 const me = (o: Record<string, unknown> = {}, st: Record<string, unknown> = {}) => ({ ...(base as object), ...o, started: { ...(base as { started: object }).started, ...st } }) as never;
 
@@ -120,7 +120,7 @@ check("Pro: an email bought ticks it, and says what changed", step(J.journeyStep
 {
   const before = J.journeySteps(me());
   const after = J.journeySteps(me(), new Set(), { sent: 1 });
-  check("Mark as sent ticks the draft step at once (the live pipeline, no reload)", !step(before, "draft").done && step(after, "draft").done && /1 note sent/.test(step(after, "draft").result ?? ""));
+  check("Mark as sent ticks the draft and sent steps at once (the live pipeline, no reload)", !step(before, "draft").done && step(after, "draft").done && step(after, "sent").done && /1 note sent/.test(step(after, "sent").result ?? ""));
   const tp = read("app/post/TradingPost.tsx");
   check("the app feeds the journey the pipeline's notes sent", /sent: journeySent/.test(tp));
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { post } from "../../ui/shared";
 import { PageShell } from "./frames";
 
 /**
@@ -11,7 +12,7 @@ import { PageShell } from "./frames";
  */
 import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, memberToday } from "../pipeline/model";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { hiringLine, hiringOf, hiringScoped } from "@/lib/countRules";
 import { MORE_MOVES_LINE, buildMove, type MovesWire } from "@/lib/moves";
 import { oppRank } from "@/lib/opportunity";
@@ -41,6 +42,7 @@ import { askOf, goTargets, knownCount, useCoActs, useTargets, useWarmShared, set
 import { Art } from "./illustrations";
 import { Ic } from "./icons";
 import { JourneyPanel } from "./Journey";
+import { Day1Warm, PodCard } from "./Day1";
 import { AfterTrialCard } from "./AfterTrial";
 import { ConfirmQueueCard } from "./ConfirmQueue";
 import { Chip, CoLogo, FitRing, SummaryBand, ownClick } from "./parts";
@@ -253,7 +255,19 @@ export function Ui3Home() {
    * The first steps of the path (owner 2026-12-19: connect your network, then invite fractionals from it) lead Home above the
    * best move, so a new member starts at step 1. Pick your first target comes next, with the first move inside it.
    */
-  const journeyFirst = !me.plan?.afterTrial && !firstInStep && ["network", "invite"].includes(c.start.journey.next?.key ?? "");
+  const journeyFirst = !me.plan?.afterTrial && !firstInStep && ["network", "invite", "explore"].includes(c.start.journey.next?.key ?? "");
+  // Day 1's step 3 (lib/day1.ts): the warm ways in lead Home, in place of the list of steps.
+  const day1Warm = journeyFirst && c.start.journey.next?.key === "explore";
+  // Day 1's "before" (the Day 1 done card), once, as the path starts: the warm count is this page's.
+  const startSent = useRef(false);
+  useEffect(() => {
+    // After the whole table is in: a write while it is on its way makes the page ask for it again (app/ui/netGuard.ts).
+    if (startSent.current || c.waiting || me.day1?.start || me.plan?.afterTrial || !c.start.journey.next || !warm) return;
+    startSent.current = true;
+    // Straight to the server, never through act: a mark nobody sees on this page must not load the table again (PERF-2).
+    void post({ action: { type: "journeyMark", what: "start", warm: warmTotal(warm) } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!warm, !!me.day1?.start, c.waiting]);
 
   /** A best move to show (or one on its way) leads the page; an empty one waits under the journey. */
   const bestTop = !!lead || leadLoading;
@@ -286,7 +300,9 @@ export function Ui3Home() {
         {/* Home leads with the single best company for this member, its note drafted, one clear next tap (owner audit
             2026-12-11: the best move at the top, its button the page's one lime). While Pick your first target is next, the journey holds it. */}
         {/* The path's first steps lead Home, the best move right under them (journeyFirst). */}
-        {journeyFirst ? journeyEl : null}
+        {journeyFirst ? (day1Warm ? <Day1Warm /> : journeyEl) : null}
+        {/* Day 3: the fractionals who joined from the member's invites, Build your pod (Day1.tsx PodCard). */}
+        <PodCard />
         {firstInStep ? journey : bestTop ? <FirstMove {...firstMoveProps} /> : null}
         {/* A company from today's list that is not open after all (a full-time leader, a seat still held): one line why, and Watch instead. */}
         {!freePlan && skipped?.opp.skip ? <SkipCard skip={skipped.opp.skip} watching={!!skipped.i.c.following} busy={coActs.busy === skipped.i.c.id} onWatch={() => void coActs.follow(skipped.i.c.id, true)} onOpen={() => seeEvidence(skipped.i.c.id)} /> : null}

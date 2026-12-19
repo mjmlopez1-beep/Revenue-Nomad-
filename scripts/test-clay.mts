@@ -1055,7 +1055,7 @@ async function main() {
   await statusAs({ on: true, connected: false, ready: true });
   const rowOff = renderToStaticMarkup(React.createElement(CR.ClayConnRow));
   // Owner beta (2026-12-04): Clay has the same on/off switch as every other source, never a Connect button of its own.
-  check("not connected: a card like the others (logo, one line on what it does, status, the same switch, off)", /class="st-ccard" data-conn="clay"/.test(rowOff) && /cy-icon/.test(rowOff) && /<strong class="st-ccard-name">Clay<\/strong>/.test(rowOff) && />Not connected</.test(rowOff) && /role="switch" aria-checked="false" aria-label="Clay"/.test(rowOff) && !/>Connect</.test(rowOff) && !/cy-card|cy-section/.test(rowOff), rowOff);
+  check("not connected: a card like the others (logo, one line on what it does, status, the same switch, off)", /class="st-ccard" data-conn="clay"/.test(rowOff) && /brand-clay|cy-icon/.test(rowOff) && /<strong class="st-ccard-name">Clay<\/strong>/.test(rowOff) && />Not connected</.test(rowOff) && /role="switch" aria-checked="false" aria-label="Clay"/.test(rowOff) && !/>Connect</.test(rowOff) && !/cy-card|cy-section/.test(rowOff), rowOff);
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW), account: "H••••• RevOps" });
   const rowOn = renderToStaticMarkup(React.createElement(CR.ClayConnRow));
   check("connected: Connected, the masked workspace, and the switch on (off asks first, then disconnects)", />Connected</.test(rowOn) && rowOn.includes("H••••• RevOps") && /role="switch" aria-checked="true" aria-label="Clay"/.test(rowOn) && /disconnectClay\(\)/.test(src("app/post/settings/ClayConnRow.tsx")) && /setAsking\(!asking\)/.test(src("app/post/settings/ClayConnRow.tsx")), rowOn);

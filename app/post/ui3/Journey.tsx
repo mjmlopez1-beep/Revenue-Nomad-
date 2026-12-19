@@ -100,6 +100,14 @@ export function JourneyPanel({ first }: { first?: ReactNode } = {}) {
           <StepRow key={s.key} s={s} now={s === j.next} just={just.has(s.key)} first={s === j.next && s.key === "pipeline" ? first : null} />
         ))}
       </ol>
+      {/* Beside the path (journey.ts JOURNEY_EXTRAS): share a seat you held earns credits, never counted in the seven. */}
+      {(j.extras ?? []).filter((x) => !x.done).map((x) => (
+        <div key={x.key} className="jr-extra" data-journey-extra={x.key}>
+          <button type="button" className="m-btn m-btn-secondary m-btn-sm jr-go" aria-label={x.label} onClick={() => c.start.runJourney(x.key)}>
+            Share a seat
+          </button>
+        </div>
+      ))}
     </section>
   );
 }

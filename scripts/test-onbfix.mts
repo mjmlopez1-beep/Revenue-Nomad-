@@ -228,10 +228,10 @@ async function main() {
   const card = J.journeyCard(j);
   check("5. one list: the card is the journey, same steps, same count", card.of === j.of && card.steps.map((x) => x.key).join() === j.steps.map((x) => x.key).join() && J.journeyCount(card) === `0 of ${j.of} done`);
   check("5. a page's step number reads the same total", J.stepWords(j, "network") === `Step 1 of ${j.of}`);
-  check("5. CLAUDE.md's order (owner 2026-12-19): network, invite, pipeline, unlock, draft, then the seat", j.steps.map((x) => x.key).join() === "network,invite,pipeline,unlock,draft,enrich");
+  check("5. CLAUDE.md's order (owner 2026-12-19, Day 1): network, invite, explore, pipeline, unlock, draft, sent; the seat beside it", j.steps.map((x) => x.key).join() === "network,invite,explore,pipeline,unlock,draft,sent" && (j.extras ?? []).map((x) => x.key).join() === "enrich");
   for (const f of ["app/post/settings/SettingsPage.tsx", "app/post/shell/GettingStarted.tsx", "app/post/Home2.tsx", "app/onboard/Setup.tsx", "app/post/network/WarmPaths.tsx", "app/post/seatsPage/YourSeats.tsx"])
     check(`5. ${f} counts from the journey, never a number of its own`, !/\b(five|six|seven) steps\b/i.test(code(f)) && !/Step \d of \d/.test(code(f)));
-  check("5. Pick your first target sends the member to Crystal Ball", /if \(k === "pipeline"\) return openShellPage\("radar"/.test(code("app/post/TradingPost.tsx")) && /Explore a company you have a warm way into and move it to your pipeline/.test(src("app/post/journey.ts")));
+  check("5. Explore opens Home's warm ways in, and Move to pipeline happens on Day 1's company", /if \(k === "explore"\) return ui3 \? openShellPage\("today"\)/.test(code("app/post/TradingPost.tsx")) && /Explore a company you have a warm way into/.test(src("app/post/journey.ts")) && /setCompanyIntent\(target, "day1"\)/.test(code("app/post/TradingPost.tsx")));
   const crystal = code("app/post/ui3/Crystal.tsx");
   check("5. every Crystal Ball row the member can add has Add to pipeline: open ones, and locked ones that open free", (crystal.match(/Add to pipeline\n|\{CO_ACT_WORDS\.pipeline\}\n|label: CO_ACT_WORDS\.pipeline,/g) ?? []).length >= 2 && /lockedAdd\s*\?/.test(crystal) && /openAndAdd/.test(crystal));
   const TM = await import("../app/post/todayModel");

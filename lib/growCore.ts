@@ -64,8 +64,8 @@ const DAY = 86_400_000;
 /* ---------- what is kept (State.grow) ---------- */
 
 /** Which of Merlin's own emails a send is. Every one of them counts toward the cap. */
-export type CapKind = "digest" | "alert" | "radar" | "signals" | "joined" | "known" | "invite" | "remind";
-export const CAP_KINDS: readonly CapKind[] = ["digest", "alert", "radar", "signals", "joined", "known", "invite", "remind"];
+export type CapKind = "digest" | "alert" | "radar" | "signals" | "joined" | "known" | "invite" | "remind" | "pod";
+export const CAP_KINDS: readonly CapKind[] = ["digest", "alert", "radar", "signals", "joined", "known", "invite", "remind", "pod"];
 /** Emails that never count and are never stopped by the cap. Said here so nobody routes one through it. */
 export const CAP_EXEMPT = ["sign-in", "receipts and billing", "proposals and documents to sign", "messages members write to each other"] as const;
 

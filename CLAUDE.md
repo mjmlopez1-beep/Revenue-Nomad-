@@ -25,6 +25,7 @@ Before shipping any screen, ask four questions. Is it easy? Is it simple? Is it 
   - Never say the same sentence twice on one screen.
   - No "What this page is for" banners.
   - Same padding and headline sizes on every card, buttons aligned, headlines balanced, phone first.
+  - Assume members trust Merlin. Never explain where data comes from or how it works on a card. Minimal text wins.
 - Name a tool, show its real logo (owner, Dec 19, 2026). Every Claude, ChatGPT, Google, LinkedIn, Slack or other tool Merlin names shows that company's real logo or favicon, from its own site (public/brands, app/ui/BrandLogo.tsx).
 
 ### Activation is designed, not left to chance
@@ -32,14 +33,16 @@ Getting a member to the moment Merlin becomes part of their workflow will not ha
 
 The journey walks each new member, in order, through the actions that make the product indispensable. It keeps coming back until they have done them. Each step shows the payoff before it asks for the work. The target is the aha moment, then the upgrade, because the member is hooked and can't go back to the old way.
 
-The core actions, in the order the journey asks for them:
-1. Open warm paths. Connect Google and upload LinkedIn connections, and see how many more warm paths appear into companies that fit, with their signals.
-2. Invite another fractional to Merlin, from the network they just connected.
-3. Pick companies that fit and move them into the first stage of the pipeline. The member explores a company they have a warm path into, moves it in and sees how the pipeline works.
-4. Spend a Merlin credit to unlock a data point they want: the decision maker's email.
-5. Draft outreach to a target. That can be a fractional staffed at a client they want to get into, or a direct contact.
-6. Enrich and email a contact through the connected tools: the note goes to the decision maker.
-7. Enrich a record. Add a fact, earn a credit, and understand the exchange. Last for now.
+The core actions, in the order the journey asks for them (Day 1, owner, Dec 19, 2026; `lib/day1.ts`):
+1. Connect your network. Connect Google or upload your LinkedIn connections file.
+2. Invite fractionals from your network. Inviting 5 or more from the list earns 10 credits, once.
+3. Explore a company you have a warm way into.
+4. Move it to your target pipeline.
+5. Unlock the decision maker's email with a Merlin credit.
+6. Draft a note to the decision maker. It names the real warm way in, never a made-up tie.
+7. Email sent to the decision maker, from Gmail or marked "I sent it".
+
+Sharing a seat you held still earns credits. It sits beside the path, under Getting started, not in the seven.
 
 The home page is not the end of onboarding. It is where the journey continues.
 

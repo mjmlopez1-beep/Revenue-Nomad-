@@ -275,3 +275,17 @@
 .ui3 .gp-every { max-width: 100%; white-space: normal; height: auto; text-align: left; }
 .ui3 .gt-co-lock { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 99px; background: var(--m-line); color: var(--m-ink-2, var(--m-ink)); font: 700 var(--m-fs-14)/1 var(--m-f-text); }
 .ui3 .gt-co-more { padding: 6px 14px; font-variant-numeric: tabular-nums; }
+
+/* ---------- Day 1's step 2 (lib/day1.ts): the credit tag, Select all, the bonus after the send ---------- */
+.ui3 .gw-tag { display: flex; }
+.ui3 .gw-tag .m-chip { white-space: normal; text-align: left; }
+.ui3 .gw-selall { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-size: var(--m-fs-16); color: var(--m-ink); }
+.ui3 .gw-selall label { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+.ui3 .gw-selall input { width: 24px; height: 24px; margin: 0; accent-color: var(--m-forest); }
+.ui3 .gw-selall [data-ticked] { color: var(--m-muted); font-size: var(--m-fs-14); font-variant-numeric: tabular-nums; }
+.ui3 .gw-bonus { margin: 0; font: 700 var(--m-fs-28)/1.1 var(--m-f-display, inherit); color: var(--m-forest-ink); }
+@media (min-width: 1100px) {
+  /* Desktop: the list in two columns (the mock's 1280 view), the sheet wide enough for them. */
+  .ui3 .gw-sheet:has(.gw-selall) { width: min(880px, 100%); }
+  .ui3 .gw-sheet:has(.gw-selall) .gw-people { grid-template-columns: 1fr 1fr; }
+}

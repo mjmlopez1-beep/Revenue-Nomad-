@@ -214,7 +214,7 @@ async function browser() {
 
     /* 3. the invite sheet */
     await go("");
-    const invBtn = pg.getByRole("button", { name: /Invite a fractional/ }).first();
+    const invBtn = pg.getByRole("button", { name: /Invite (a fractional|fractionals)/ }).first();
     await invBtn.scrollIntoViewIfNeeded().catch(() => null);
     await invBtn.click();
     await pg.waitForTimeout(800);
