@@ -478,6 +478,14 @@ export interface RnLinkWire {
   kept?: { rate: string | null; availability: string | null } | null;
 }
 
+/**
+ * Set-up's "Use your Revenue Nomad profile" tile (owner, 2026-12-19): found, not linked yet, with something to review. The
+ * tile then opens the review sheet directly, with nothing to paste, and says RN_FOUND_LINE. Otherwise it asks for the link.
+ */
+export const rnFound = (w: RnLinkWire | null | undefined): w is RnLinkWire & { review: Review } => !!w?.on && w.status === "found" && !w.linked && !!w.review;
+/** The tile's line while rnFound. */
+export const RN_FOUND_LINE = "Merlin found your profile. Review and add.";
+
 /** Every word the cards and the review show (CLAUDE.md: short cards, no em dashes, name the subject). */
 export const RN_WORDS = {
   tab: "Revenue Nomad",

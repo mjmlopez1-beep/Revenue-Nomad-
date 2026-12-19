@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * The Revenue Nomad link's card and review (lib/rnlink), on set-up's first screen (app/onboard/AutoSetup.tsx) and in
- * Settings, Your profile (app/post/settings/SettingsPage.tsx). Nothing shows while the link is off (Me.rnLink absent: no
+ * The Revenue Nomad link's card and review (lib/rnlink). The card is in Settings, Your profile
+ * (app/post/settings/SettingsPage.tsx). Set-up's first screen (app/onboard/AutoSetup.tsx) has no card of its own: its
+ * "Use your Revenue Nomad profile" tile opens the review sheet directly once the link found the member (rnFound, RnSheet). Nothing shows while the link is off (Me.rnLink absent: no
  * request at all), for a member Revenue Nomad doesn't know, or while Revenue Nomad didn't answer.
  *
  *   found     a color tab, "Bring in your Revenue Nomad profile", one line ("4 past engagements are ready to add."
@@ -18,8 +19,10 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { HowThis } from "../HowThis";
 import {
+  RN_FOUND_LINE,
   RN_WORDS,
   readyLine,
+  rnFound,
   type RnLinkWire,
   type RowKey,
 } from "@/lib/rnlink/model";
@@ -52,6 +55,26 @@ export async function call(init?: {
   } catch {
     return null;
   }
+}
+
+export { RN_FOUND_LINE, rnFound };
+
+/** The review sheet on its own (set-up's tile): what the card opens, with the same Add to Merlin. */
+export function RnSheet({ wire, onClose, onDone }: { wire: Wire; onClose: () => void; onDone: (next: Wire, message: string) => void | Promise<void> }) {
+  return (
+    <Suspense fallback={null}>
+      <RnReview
+        wire={wire}
+        onClose={onClose}
+        onDone={async (next, message) => {
+          try {
+            window.dispatchEvent(new Event("merlin:table-owed"));
+          } catch {}
+          await onDone(next, message);
+        }}
+      />
+    </Suspense>
+  );
 }
 
 /** The member's own link, asked once when it is on. */

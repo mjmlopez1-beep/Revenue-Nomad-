@@ -100,6 +100,17 @@ check("review: the same company at months that don't overlap is not a dupe", !M.
 check("card line: names the count, never the badge", M.readyLine(plan) === "2 past engagements are ready to add." && M.readyLine({ ...plan, seats: [...plan.seats, plan.seats[1], plan.seats[2]] }) === "4 past engagements are ready to add." && !/badge|Elite/.test(M.readyLine(plan)));
 check("card words: 12 words or fewer, buttons 2 to 4 words, no em dash", [M.RN_WORDS.headline, M.RN_WORDS.linked, M.readyLine(plan), M.RN_WORDS.checked, M.RN_WORDS.nothing].every((w) => w.split(/\s+/).length <= 12 && !w.includes("\u2014")) && [M.RN_WORDS.add, M.RN_WORDS.later, M.RN_WORDS.check, M.RN_WORDS.save].every((b) => { const n = b.split(/\s+/).length; return n >= 2 && n <= 4; }));
 check("card words: never open with a bare It or This, no AI words", Object.values(M.RN_WORDS).every((w) => !/^(It|This)\b/.test(w) && !/\bAI\b/.test(w)));
+// Owner, 2026-12-19: set-up has no separate card. Its "Use your Revenue Nomad profile" tile opens the review once found.
+{
+  const found = { on: true, status: "found" as const, review: plan };
+  check("set-up tile: found with something to review opens the sheet (rnFound)", M.rnFound(found) && !M.rnFound({ ...found, linked: true }) && !M.rnFound({ ...found, review: null }) && !M.rnFound({ ...found, on: false }) && !M.rnFound({ on: true, status: "none" }) && !M.rnFound(null));
+  check("set-up tile: its line names the subject, 12 words or fewer, no em dash", M.RN_FOUND_LINE === "Merlin found your profile. Review and add." && M.RN_FOUND_LINE.split(/\s+/).length <= 12 && !M.RN_FOUND_LINE.includes("\u2014"));
+  const as = src("app/onboard/AutoSetup.tsx").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+  check("set-up: no separate Revenue Nomad card above the tiles", !/<RnLinkCard\b/.test(as) && !/RnLinkCard/.test(as));
+  check("set-up: the Revenue Nomad tile opens the review sheet when found, and otherwise asks for the link as before", /w === "rn" && rnHere \? \(setWay\(null\), setRnSaid\(null\), setRnOpen\(true\)\)/.test(as) && /rnHere \? RN_FOUND_LINE : "Paste your Revenue Nomad profile link\. Merlin matches your seats\."/.test(as) && /<RnSheet\b/.test(as) && /useRnLink\(!!me\.rnLink\)/.test(as));
+  check("set-up: the four tiles stay one size (the found tile is the same button, no panel under it)", (as.match(/className=\{`as-way\$\{way === w \? " on" : ""\}`\}/g) ?? []).length === 1 && !/as-way-rn-found/.test(as));
+  check("Settings, Your profile keeps its card", /<RnLinkCard[^>]*where="settings"/.test(src("app/post/settings/SettingsPage.tsx")));
+}
 check("base: the API by default; a local mock or another revenuenomad.com host only", C.rnBase({}) === "https://api.revenuenomad.com" && C.rnBase({ RN_PLATFORM_BASE: "http://127.0.0.1:9" }) === "http://127.0.0.1:9" && C.rnBase({ RN_PLATFORM_BASE: "https://evil.example" }) === "https://api.revenuenomad.com" && C.rnBase({ RN_PLATFORM_BASE: "http://10.0.0.1" }) === "https://api.revenuenomad.com");
 check("on: the flag and the key, both", !C.rnLinkOn({}) && !C.rnLinkOn({ RN_PLATFORM: "1" }) && !C.rnLinkOn({ REVENUE_NOMAD_API_KEY: KEY }) && C.rnLinkOn({ RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: KEY }));
 // The limiter, by the clock.

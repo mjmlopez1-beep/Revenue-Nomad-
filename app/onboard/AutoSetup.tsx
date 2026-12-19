@@ -9,7 +9,8 @@
  *   start    four ways: "Add your best fractional clients" (up to three companies, by name or
  *            website, each registered to its website), "Use your LinkedIn profile" and "Use your
  *            Revenue Nomad profile" (a link; Merlin reads the name in it and matches the seats and
- *            engagements already on file), and "Build your ideal client by hand" (the manual path:
+ *            engagements already on file; once the Revenue Nomad link found the member, lib/rnlink, that
+ *            tile opens the review sheet itself, with nothing to paste), and "Build your ideal client by hand" (the manual path:
  *            Setup.tsx or Classic.tsx, as before).
  *   quick    only when nothing is on file for them and their file named no role: three questions
  *            (the function, one to three past clients by name or website, the country).
@@ -50,7 +51,7 @@ import { invitedParts } from "@/lib/notify/inviteWords";
 import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
 import { AccountMenu } from "./setupParts";
-import { RnLinkCard } from "@/app/post/rnlink/RnLink";
+import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
   NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
   type AuditPicks, type ClientPick, type RoleRow,
@@ -178,6 +179,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const [link, setLink] = useState(init?.link ?? "");
   /** The profile way the member opened on the start screen (owner, 2026-12-03: four ways in, no file). */
   const [way, setWay] = useState<"linkedin" | "rn" | null>(null);
+  // The Revenue Nomad link (lib/rnlink, owner 2026-12-19): once it found the member, the "Use your Revenue Nomad profile"
+  // tile opens the review sheet directly. No request at all while the link is off (Me.rnLink absent).
+  const [rnw, setRnw] = useRnLink(!!me.rnLink);
+  const [rnOpen, setRnOpen] = useState(false);
+  const [rnSaid, setRnSaid] = useState<string | null>(null);
+  const rnHere = rnFound(rnw);
   /** The link field was left (or Set it up was asked) with a link that isn't a web address: said under it. */
   const [linkChecked, setLinkChecked] = useState(false);
   const linkBad = !linkShaped(link);
@@ -569,9 +576,6 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             </div>
             <Art name="trailhead" className="as-art" />
           </div>
-          {/* The Revenue Nomad link (lib/rnlink): only for a member whose own email is a Revenue Nomad operator, above the four
-              ways, so bringing the profile in is one tap and every way still works after it. Nothing shows while it is off. */}
-          <RnLinkCard on={!!me.rnLink} where="setup" />
           {/* Four ways in (owner, 2026-12-03): the clients, a profile link Merlin reads the name from, or by hand. No file.
               Four tiles of one size (owner, 2026-12-18): same padding, the icon in one place, a one-line title, one short line. A profile
               way opens its link box in a panel under its own row (a phone: right under the tile), so the tiles never change size. */}
@@ -593,9 +597,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 <button
                   type="button"
                   className={`as-way${way === w ? " on" : ""}`}
-                  aria-expanded={way === w}
+                  aria-expanded={w === "rn" && rnHere ? undefined : way === w}
+                  aria-haspopup={w === "rn" && rnHere ? "dialog" : undefined}
+                  data-rn-found={w === "rn" && rnHere ? "" : undefined}
                   aria-controls={way === w ? "as-way-panel" : undefined}
-                  onClick={() => (setWay(way === w ? null : w), setLink(""), setLinkChecked(false))}
+                  // The Revenue Nomad link found them: the tile opens the review sheet, no link to paste (rnFound).
+                  onClick={() => (w === "rn" && rnHere ? (setWay(null), setRnSaid(null), setRnOpen(true)) : (setWay(way === w ? null : w), setLink(""), setLinkChecked(false)))}
                   disabled={!!busy}
                 >
                   <span className="as-way-ic" aria-hidden>
@@ -603,7 +610,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   </span>
                   <span className="as-way-t">
                     <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
-                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your seats on file." : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
+                    <span>{w === "linkedin" ? "Paste your LinkedIn profile link. Merlin finds your seats on file." : rnHere ? RN_FOUND_LINE : "Paste your Revenue Nomad profile link. Merlin matches your seats."}</span>
                   </span>
                 </button>
                 {way === w ? (
@@ -657,7 +664,23 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               </span>
             </button>
           </section>
+          {rnSaid ? (
+            <p className="m-small as-fine" role="status" data-rn-said>
+              {rnSaid}
+            </p>
+          ) : null}
           <p className="m-small as-fine">Nothing is saved until you say it looks right.</p>
+          {rnOpen && rnHere ? (
+            <RnSheet
+              wire={rnw}
+              onClose={() => setRnOpen(false)}
+              onDone={(next, message) => {
+                setRnw(next);
+                setRnOpen(false);
+                setRnSaid(message || null);
+              }}
+            />
+          ) : null}
         </main>
       ) : phase === "ai" ? (
         /* Fix 3 (owner, 2026-12-04): answering by hand is the main path; Claude or ChatGPT is the second choice. */
