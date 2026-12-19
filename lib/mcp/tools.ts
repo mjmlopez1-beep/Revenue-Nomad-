@@ -54,6 +54,7 @@ import { ALERT_MAX, alertMatches, alertOf, cleanCriteria, cleanListFields, descr
 import { HuntError, alertPlanProblem, sameView, savedViewAction } from "../hunt";
 import { COUNTRIES_FIRST, inPlace, placeFilter } from "../geo";
 import { forgetView, memberView, type MemberView } from "./view";
+import { rnAccountOf } from "../rnlink";
 import { spendGate } from "./log";
 import { publicBase, webLink } from "../links";
 import { firstOf, inviteNote, seatOpener } from "../partners";
@@ -1030,8 +1031,11 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
   const me = mv.view.me!;
   const seats = mySeats(mv.infos, me);
   const alerts = (await connectorState()).alerts[ctx.member.id] ?? [];
+  // The Revenue Nomad link (lib/rnlink): linked or not and the badge, the caller's own only. Absent while the link is off.
+  const revenueNomad = rnAccountOf(await loadState(), ctx.member.id);
   return {
     name: me.name,
+    ...(revenueNomad ? { revenueNomad } : {}),
     ...(me.function ? { function: me.function } : {}),
     // The companies they want as clients. Empty parts mean any.
     ideal_fractional_profile: icpEmpty(me.icp)

@@ -537,6 +537,8 @@ export interface Me {
   investors?: import("./investors/types").InvestorView[];
   /** Their own shelf of keepsakes, only what they earned, and the ones the first-earn overlay still shows (lib/keepsakes, RN_KEEPSAKES). Absent while keepsakes are off. */
   keepsakes?: import("./keepsakes/catalog").OwnShelf;
+  /** The Revenue Nomad link is on (lib/rnlink): set-up and Settings ask GET /api/rnlink for the member's own profile. Absent while off. */
+  rnLink?: true;
   /** Their card in Fractionals: one line about them and where they are based (Profile.headline, city). */
   headline?: string;
   city?: string;

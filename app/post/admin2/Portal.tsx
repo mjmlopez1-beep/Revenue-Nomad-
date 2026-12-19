@@ -777,6 +777,19 @@ function Growth({ r, a, slots }: { r: PortalReport; a: Admin; slots: Slots }) {
           ]}
         />
       </Card>
+      {r.rnLink ? (
+        <Card tag="Revenue Nomad" title="Revenue Nomad link" line={r.rnLink.on ? undefined : "The link is off."} data="rn-link">
+          <Rows
+            items={[
+              ["Checked", n0(r.rnLink.checked)],
+              ["Found", n0(r.rnLink.found)],
+              ["Imported", n0(r.rnLink.imported)],
+              ["Seats added", n0(r.rnLink.seats)],
+            ]}
+          />
+          <HowThis>Counted members only. Checked: Merlin looked up their own email. Found: an operator on Revenue Nomad. Imported: they tapped Add to Merlin. No names or emails here.</HowThis>
+        </Card>
+      ) : null}
       {slots["growth.network"]}
       <Card wide title="Every invitation, newest first" line={log.length ? undefined : "No invitations yet."} data="invite-log">
         {invShown.map((x, i) => (

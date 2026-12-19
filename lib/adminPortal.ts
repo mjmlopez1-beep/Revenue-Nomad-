@@ -24,6 +24,8 @@ import { openedMembers } from "./funnel";
 import { activityTimes } from "./health";
 import { billingLive, planOf } from "./plan";
 import type { PipelineEntry } from "./pipeline";
+import { rnLinkOn } from "./rnlink/client";
+import { rnLinkCounts } from "./rnlink";
 
 export const NOT_ADMIN_PORTAL = "Only admins can see the admin portal.";
 export const NOT_ADMIN_MARK = "Only admins can mark test accounts.";
@@ -158,6 +160,8 @@ export interface PortalReport {
   /** Companies, revenue on file and how much of it is one figure, each fact's coverage, and wrong or outdated reports in the last 30 days. */
   data: { companies: number; revenueOnFile: number; revenueExact: number; fields: { key: string; label: string; n: number }[]; reports30: number };
   attention: AttentionRow[];
+  /** The Revenue Nomad link (lib/rnlink): counted members looked up, found, who added their profile, and seats it added. Counts only. */
+  rnLink: { on: boolean; checked: number; found: number; imported: number; seats: number };
   /** Counted members' public ids with what the Members list filters by. */
   flags: Record<string, { opened: boolean }>;
   testAccounts: { rows: TestAccountRow[]; funnel: Funnel3 };
@@ -586,6 +590,7 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     network,
     data,
     attention,
+    rnLink: { on: rnLinkOn(), ...rnLinkCounts(state, counted) },
     flags,
     testAccounts: { rows: testRows, funnel: testFunnel },
   };

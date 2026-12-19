@@ -216,6 +216,7 @@ import { heavyLoad, useStateVersion } from "./readShare";
 import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
+import { rnLinkOn } from "./rnlink/client";
 setPipelineHook(proposalToPipeline);
 export type { Action, ActionResult, View } from "./tableTypes";
 
@@ -1037,6 +1038,12 @@ export interface State extends MessagingState {
   reputation?: Record<string, RepRec>;
   /** The reputation sync's last read of each member's profile (ISO), success or not: at most once a day. */
   repSync?: { tried: Record<string, string> };
+  /**
+   * The Revenue Nomad link (lib/rnlink, RN_PLATFORM): each member's own lookup (kept 7 days, not found too) and what they
+   * added from it. Private to them: never in another member's view, the shared table, the export or an admin's panel
+   * (the portal counts it only).
+   */
+  rnlink?: Record<string, import("./rnlink/model").RnLinkRec>;
 }
 
 /** State.closures[memberId]. */
@@ -3014,7 +3021,7 @@ const FRESH_QUIET = new Set([
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
-  "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync",
+  "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
 const FRESH_APPEND = new Set(["companies", "engagements", "contacts", "benchRates"]);
@@ -6005,6 +6012,8 @@ const NOBODY_BLIND = new Set([
   "fathom",
   // A member's moves and writing voice are theirs alone: Nobody has neither, and no record reads them.
   "moves", "voice",
+  // A member's Revenue Nomad link (lib/rnlink) is theirs alone: no record reads it.
+  "rnlink",
   // Each member's pipeline is theirs alone too, and so are their notes on companies.
   "pipeline", "companyNotes", "personDrafts",
   // The bell's inbox, the alert log, the alerts' own switches and the watch pass (lib/inbox.ts): each member's alone.
@@ -7891,6 +7900,8 @@ async function fullView(
       investors: investorViewsOf(s, me.id),
       // Their shelf (lib/keepsakes, RN_KEEPSAKES): read from what the tick stored, nothing worked out here.
       ...(keepsakesOn() ? { keepsakes: ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }) } : {}),
+      // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
+      ...(rnLinkOn() ? { rnLink: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),
@@ -12508,6 +12519,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.keepsakes?.m);
   del(s.reputation);
   del(s.repSync?.tried);
+  // Their Revenue Nomad lookup and what they kept from it (lib/rnlink).
+  del(s.rnlink);
   // Their workflows, runs, reminders and drafted notes (lib/workflows).
   forgetWorkflows(s, id);
   // My signals and their Act now marks (lib/signals).

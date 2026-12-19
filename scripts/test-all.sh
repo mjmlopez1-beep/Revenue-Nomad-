@@ -526,6 +526,12 @@ run referrals npx tsx scripts/test-referrals.mts
 # the tick stores every shelf with its version and rings the bell once a keepsake, the card and your own shelf with the faint ones, the
 # toggle, no credits or plan, the admin route, the reputation sync against a local fixture page, and the copy rules. In process.
 run keepsakes npx tsx scripts/test-keepsakes.mts
+# The Revenue Nomad link (scripts/test-rnlink.mts, lib/rnlink, app/api/rnlink, app/post/rnlink; owner, Dec 18, 2026): a local mock of
+# the Operator Lookup API with made-up operators: found, the same email in uppercase, 404, 401, 429 with Retry-After, 503, an anonymous
+# engagement, a null reputation; off makes no request; the 7-day cache and Check again once a day; the limiter; Add to Merlin only on the
+# member's tap, by the same Add as every seat, never a seat twice; the badge only to its owner; the portal's counts; the logs; the key never
+# in the browser's code. In process.
+run rnlink npx tsx scripts/test-rnlink.mts
 # Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
 run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts

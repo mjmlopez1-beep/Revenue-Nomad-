@@ -835,7 +835,12 @@ function App({ start: drawn = null, beta = false, landing = null, look = null, w
       if (loaded.current) sync();
     };
     window.addEventListener("merlin:paths-changed", owed);
-    return () => window.removeEventListener("merlin:paths-changed", owed);
+    // The Revenue Nomad link added seats and details (app/post/rnlink): the table is read again, in set-up too.
+    window.addEventListener("merlin:table-owed", owed);
+    return () => {
+      window.removeEventListener("merlin:paths-changed", owed);
+      window.removeEventListener("merlin:table-owed", owed);
+    };
   }, [sync]);
 
   // A tab that comes back after a minute away reloads, so it never shows credits or locks another tab already changed.

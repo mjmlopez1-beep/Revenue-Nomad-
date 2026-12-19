@@ -802,6 +802,8 @@ console.log("\nThe API's routes");
     "api/proposals3",
     // The radar: Send now (an admin's cookie), and the email's open pixel and tracked links (the radar's signature; a click only ever goes to a path in the app).
     "api/radar", "api/radar/go", "api/radar/open",
+    // The Revenue Nomad link (lib/rnlink, RN_PLATFORM): the member's cookie, their own verified addresses only (never an email in the request); { on: false } and no lookup while off.
+    "api/rnlink",
     // Approve, then send (lib/send, RN_SEND): the member's cookie and a tap in the app only (never a bearer token or an agent);
     // api/send/connect asks Google for gmail.send the first time, with a one-time state, and comes back to the note.
     "api/send", "api/send/connect",

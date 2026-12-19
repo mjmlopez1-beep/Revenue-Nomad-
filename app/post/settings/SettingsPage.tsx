@@ -67,6 +67,7 @@ import { Avatar } from "../../ui/Avatar";
 import { withCommas } from "@/lib/withCommas";
 import { SIGHT_SETTING } from "@/lib/paths/types";
 import { Shelf } from "../keepsakes/Shelf";
+import { RnLinkCard } from "../rnlink/RnLink";
 
 type Flash = { t: string; err?: boolean } | null;
 const SLACK_WORDS = {
@@ -573,6 +574,7 @@ function ProfileSec({ draft, setDraft, say, onPrivacy }: { draft?: ProfileDraft;
         </div>
         <SaveBar text="Save profile" dirty={dirty} busy={busy} onSave={() => void save()} note={dirty ? "You have changes that are not saved yet." : me.headline ? "Nothing to save." : "Add one line about you, then save."} />
         <InvestorsCard investors={me.investors} act={c.act} />
+        <RnLinkCard on={!!me.rnLink} where="settings" />
         {me.keepsakes && (me.keepsakes.items.length > 0 || me.keepsakes.link) && <KeepsakesSec shelf={me.keepsakes} say={say} />}
       </div>
       <Side kicker="YOUR CARD IN FRACTIONALS" label="Your card" foot="Other members see this card. Clients never do. Choose who sees it in Privacy.">

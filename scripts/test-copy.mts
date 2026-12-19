@@ -89,7 +89,9 @@ const MAIL = [
 const STEPS = ["lib/externalSteps.ts"];
 // Keepsakes' names, tooltips and the bell's line (lib/keepsakes/catalog.ts), read by the shelves and the tick.
 const KEEP = ["lib/keepsakes/catalog.ts"];
-const MEMBER = [...APP, ...LANDING, ...MAIL, ...STEPS, ...KEEP];
+// The Revenue Nomad link's card and review words (lib/rnlink/model.ts RN_WORDS and its lines).
+const RNLINK = ["lib/rnlink/model.ts"];
+const MEMBER = [...APP, ...LANDING, ...MAIL, ...STEPS, ...KEEP, ...RNLINK];
 
 console.log("\n1. No em dash where a member reads");
 const dash = scan([...MEMBER, ...PUBLIC], /—/, () => false, (l) => REGEXY.test(l));
@@ -172,8 +174,11 @@ console.log('\n4. "Merlin" speaks in the app, not "Revenue Nomad" or "we"');
 // "Merlin's own research", and set-up names "your fractional directory profile" (fresh-eyes cross-brand): one brand inside the app.
 // Set-up's "Use your Revenue Nomad profile" names the network a member published on (messaging audit 2026-12-06, M29:
 // a new member did not know "fractional directory profile"; 4 of 5 said "my Revenue Nomad profile").
-const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile/;
-const rn = scan(APP, /Revenue Nomad/, (w) => RN_OK.test(w));
+// The Revenue Nomad link (lib/rnlink, owner 2026-12-18) names the network as the source of what a member brings in: its card's
+// tab, "Linked to Revenue Nomad", the member's own badge ("Revenue Nomad Elite"), what came "from Revenue Nomad", and the
+// admin tile "Revenue Nomad link". Merlin still speaks.
+const RN_OK = /Merlin from Revenue Nomad|Revenue Nomad member|Revenue Nomad profile|^Revenue Nomad$|Linked to Revenue Nomad|^Revenue Nomad \$\{|(?:from|on) Revenue Nomad\b|Revenue Nomad link/;
+const rn = scan([...APP, ...RNLINK], /Revenue Nomad/, (w) => RN_OK.test(w));
 check('"Revenue Nomad" in the app only as a source or the network members published on', rn.length === 0, rn);
 // Merlin's own system lines never say "we": "We couldn't reach Merlin", "We'll email you", "Tell us".
 const we = scan([...APP, ...MAIL], WE);

@@ -50,6 +50,7 @@ import { invitedParts } from "@/lib/notify/inviteWords";
 import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, tapBefore } from "./firstView";
 import { localCountry, type OnboardingProps } from "./Classic";
 import { AccountMenu } from "./setupParts";
+import { RnLinkCard } from "@/app/post/rnlink/RnLink";
 import {
   NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords,
   type AuditPicks, type ClientPick, type RoleRow,
@@ -568,6 +569,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             </div>
             <Art name="trailhead" className="as-art" />
           </div>
+          {/* The Revenue Nomad link (lib/rnlink): only for a member whose own email is a Revenue Nomad operator, above the four
+              ways, so bringing the profile in is one tap and every way still works after it. Nothing shows while it is off. */}
+          <RnLinkCard on={!!me.rnLink} where="setup" />
           {/* Four ways in (owner, 2026-12-03): the clients, a profile link Merlin reads the name from, or by hand. No file.
               Four tiles of one size (owner, 2026-12-18): same padding, the icon in one place, a one-line title, one short line. A profile
               way opens its link box in a panel under its own row (a phone: right under the tile), so the tiles never change size. */}
