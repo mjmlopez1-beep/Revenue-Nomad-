@@ -320,6 +320,11 @@ const REGISTERED: [string, string, string][] = [
   ["SIGNALS_PER_READ_MAX", "lib/investors/types.ts", "New-company signals one read of one firm may produce (test-investor-follow)."],
   ["MOVED_MAX", "lib/radar/wave1.ts", "Connection moves kept per member."],
   ["INVITE_LOG_MAX", "lib/adminPortal.ts", "Invitations listed in Admin's Network section."],
+  ["SITE_BACKERS_MAX", "lib/investors/graph.ts", "Backers kept from one company's own site (test-invgraph)."],
+  ["IMPORT_MAX", "lib/investors/graph.ts", "Rows one admin firm import reads (admin only, test-invgraph)."],
+  ["CO_INVESTORS_MAX", "lib/investors/graph.ts", "Co-investors kept from one portfolio card (test-invgraph)."],
+  ["MENTIONS_PER_COMPANY_MAX", "lib/investors/graph.ts", "Backer mentions kept per company."],
+  ["SEEN_MAX", "lib/people/moves.ts", "Team page leavers kept in all (State.peopleSeen)."],
 ];
 
 /** The limit-named constants: *_MAX, *_CAP, *_LIMIT(S), *_DAILY, *_PER_DAY, *_PER_WINDOW, MAX_*, and LIMIT(S). */

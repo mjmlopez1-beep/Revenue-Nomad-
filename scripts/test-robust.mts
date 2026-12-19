@@ -722,6 +722,8 @@ console.log("\nThe API's routes");
     "api/admin/close-account",
     // Data operations (lib/worker/runs.ts): an admin's cookie only, never as "See it as a member"; run counts and the month's spend only.
     "api/admin/data-ops",
+    // The investor graph (lib/investors/graph.ts): an admin's cookie only; counts back, a firm CSV import with RN_INVESTOR_GRAPH=1, never a name logged.
+    "api/admin/investors",
     // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/members",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
@@ -758,7 +760,10 @@ console.log("\nThe API's routes");
     "api/go",
     // "Don't email me again" in an invite or its reminder (lib/grow.ts stopMail): the invite id is the only key; the address goes on the never-email list as a one-way hash.
     "api/grow/stop",
-    "api/health", "api/integrations",
+    "api/health",
+    // Warm paths from your history (lib/history/view.ts): the member's cookie for their own history only; empty with both switches off.
+    "api/history",
+    "api/integrations",
     // Enrich with Clay (lib/clay): the member's cookie and their own Clay sign-in (OAuth with PKCE, a one-time state); off (404) unless RN_CLAY=1.
     "api/integrations/clay/[op]",
     // Fathom (lib/calls/fathom.ts): the member's cookie for their own key; off (404) unless RN_FATHOM=1.
