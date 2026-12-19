@@ -13,7 +13,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { ActionError, perform } from "../table";
 import { peerPicks, peersView } from "../peers";
-import { PASS_CREDIT, type LeadRec, type PeerRec } from "../peersCore";
+import { PASS_CREDIT, REFER_STATUS_WORDS, type LeadRec, type PeerRec } from "../peersCore";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
@@ -67,32 +67,50 @@ export async function listPeers(ctx: Ctx): Promise<ToolOut> {
   };
 }
 
-export async function passLead(ctx: Ctx, a: { company_id: string; peer_id?: string; note?: string; role_id?: string; confirm?: boolean }): Promise<ToolOut> {
+export async function passLead(
+  ctx: Ctx,
+  a: { company_id: string; peer_id?: string; note?: string; role_id?: string; to_name?: string; to_email?: string; share_way_in?: boolean; confirm?: boolean },
+): Promise<ToolOut> {
   const picks = await peerPicks(ctx.member.token, String(a.company_id ?? ""), a.role_id ?? null, false);
   if (!picks) throw new ToolProblem("That company isn't on Merlin. Pass company_id from search_companies or get_company.");
-  if (!picks.name) throw new ToolProblem("The member hasn't opened this company, so they can't refer it to a peer. Unlock it first (unlock, field identity).");
-  if (!a.peer_id)
+  // A company locked to the member can be referred too (PMF F4): it stays described for them, never named.
+  const label = picks.name ?? "a locked company";
+  const byEmail = !a.peer_id && !!a.to_email;
+  if (!a.peer_id && !byEmail)
     return {
       confirmed: false,
-      company: picks.name,
+      company: label,
       ...(picks.needs ? { needs: picks.needs } : {}),
-      best_peers: picks.picks.map((p) => ({ peer_id: p.id, name: p.name, ...(p.fn ? { function: p.fn } : {}), why: p.why, ...(p.best ? { best_fit: true } : {}) })),
-      next: "Ask the member who to refer it to, then call pass_lead with peer_id (and a note in their words). It still asks first.",
+      best_peers: picks.picks.map((p) => ({ peer_id: p.id, name: p.name, ...(p.fn ? { function: p.fn } : {}), why: p.why, ...(p.best ? { best_fit: true } : {}), ...(p.pod ? { in_your_pod: true } : {}) })),
+      ...(picks.way ? { your_way_in: picks.way } : {}),
+      next: "Ask the member who to refer it to: a peer (peer_id, with a one-line reason in note), or someone not on Merlin (to_name and to_email; Merlin emails them once). It still asks first.",
     };
-  const pick = picks.picks.find((p) => p.id === a.peer_id);
-  if (!pick) throw new ToolProblem("That peer can't take referrals here. Call pass_lead without peer_id for the peers who can.");
+  const pick = a.peer_id ? picks.picks.find((p) => p.id === a.peer_id) : null;
+  if (a.peer_id && !pick) throw new ToolProblem("That peer can't take referrals here. Call pass_lead without peer_id for the peers who can.");
+  const toFirst = pick ? pick.first : String(a.to_name ?? "").trim().split(/\s+/)[0] || "them";
   if (!a.confirm)
     return {
       confirmed: false,
-      would_pass: picks.name,
-      to: pick.name,
+      would_refer: label,
+      to: pick ? pick.name : toFirst,
       ...(picks.role ? { about_open_role: picks.role.fn ?? picks.role.title } : {}),
-      what_happens: `${picks.name} opens free for ${pick.first} alone (no credits), lands in their Messages and on their Home, and they can take it into their pipeline. The member earns ${PASS_CREDIT} credits when they do.`,
+      ...(a.share_way_in && picks.way ? { shares_your_way_in: picks.way } : {}),
+      what_happens: pick
+        ? picks.name
+          ? `${picks.name} opens free for ${pick.first} alone (no credits), lands in their Messages, and they can take it into their pipeline. The member earns ${PASS_CREDIT} credits when they do.`
+          : `${pick.first} gets it in Merlin and sees the company by their own plan. It stays described for the member.`
+        : `Merlin emails ${toFirst} once: a private page with the company and the member's reason, open for 14 days, no reminder. Their email is never shown. If they accept, they join, are connected with the member, and the lead waits in their pipeline.`,
       passes_left_today: picks.passesLeft,
       next: "Tell the member exactly this. Only if they say yes, call pass_lead again with the same arguments and confirm: true.",
     };
   try {
-    const r = await perform(ctx.member.token, { type: "peer.pass", companyId: picks.company, memberId: pick.id, note: a.note ?? "", roleId: a.role_id ?? null, from: "connector" }, ctx.origin);
+    const r = await perform(
+      ctx.member.token,
+      pick
+        ? { type: "peer.pass", companyId: picks.company, memberId: pick.id, note: a.note ?? "", roleId: a.role_id ?? null, way: !!a.share_way_in, from: "connector" }
+        : { type: "peer.refer", companyId: picks.company, name: String(a.to_name ?? ""), email: String(a.to_email ?? ""), why: a.note ?? "", roleId: a.role_id ?? null, way: !!a.share_way_in, from: "connector" },
+      ctx.origin,
+    );
     return { confirmed: true, message: r.message, passes_left_today: r.peers?.passesLeft };
   } catch (e) {
     if (e instanceof ActionError) throw new ToolProblem(e.message);
@@ -106,6 +124,8 @@ export async function leadsPassedToMe(ctx: Ctx): Promise<ToolOut> {
   return {
     passed_to_you: v.inbox.map(leadOut),
     you_passed: v.sent.map(leadOut),
+    // Leads you referred (PMF F4): to members and by email. Never an address, never "opened".
+    you_referred: (v.referred ?? []).map((r) => ({ to: r.first, company: r.name ?? r.label, by_email: r.kind === "link", status: REFER_STATUS_WORDS[r.status], referred: r.at.slice(0, 10) })),
     how_to_use:
       "A company a peer referred opens free for the member: no credits. The member takes it into their pipeline, or not, in Peers on Merlin. A referral they took waits at Target (pipeline_stage) until their note goes out, then Merlin moves it to Sent by itself.",
   };
@@ -130,12 +150,15 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
     {
       title: "Refer it to a fractional",
       description:
-        "Not the member's fit? Refer a company to a peer. Without peer_id: the best peers for the function the company needs. With peer_id and without confirm: nothing is referred, it says what would happen. Only after the member says yes, call it again with confirm: true. The company opens free for that peer alone, and the member earns 5 credits when they take it. 10 a day.",
+        "Not the member's fit? Refer a company to a peer, or to someone not on Merlin by email. Without peer_id or to_email: the best peers (pod mates first). Without confirm: nothing is referred, it says what would happen. Only after the member says yes, call it again with confirm: true. To a peer: the company opens free for them when the member can see it, and the member earns 5 credits when they take it. By email: Merlin sends one email with a private page, open 14 days, no reminder. 10 a day in all.",
       inputSchema: {
-        company_id: z.string().describe("The company's id, from search_companies or get_company. The member must have opened it."),
+        company_id: z.string().describe("The company's id, from search_companies or get_company. A company locked to the member can be referred too; it stays described for them."),
         peer_id: z.string().optional().describe("The peer's id, from list_peers or this tool's best_peers."),
+        to_name: z.string().optional().describe("Someone not on Merlin: their name."),
+        to_email: z.string().optional().describe("Someone not on Merlin: their email. Never shown to anyone."),
+        share_way_in: z.boolean().optional().describe("Share the member's own way in there (only when they say so)."),
         role_id: z.string().optional().describe("An open role's id there, when the referral is about one."),
-        note: z.string().optional().describe("A short note in the member's own words. Up to 600 characters."),
+        note: z.string().optional().describe("Why them, in one line in the member's own words."),
         confirm: z.boolean().optional().describe("true only after the member said yes."),
       },
       annotations: { title: "Refer it to a fractional", readOnlyHint: false, destructiveHint: true, openWorldHint: false },

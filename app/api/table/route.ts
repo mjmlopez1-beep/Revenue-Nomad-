@@ -51,7 +51,7 @@ import { yourFeature } from "@/lib/radar/types";
 import { runDueJobs } from "@/lib/jobs";
 import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
 import { pipelineViewFor } from "@/lib/pipelineActions";
-import { joinFind, joinInviteTo, peerFind, peerInviteTo, peerPicks, peersHome, peersView } from "@/lib/peers";
+import { joinFind, joinInviteTo, peerFind, peerInviteTo, peerPicks, peersHome, peersView, settleLeadLinks } from "@/lib/peers";
 import { quoteUnlock } from "@/lib/unlockQuote";
 
 export const dynamic = "force-dynamic";
@@ -799,6 +799,8 @@ function sound<T>(x: T, depth = 0): T {
 /** The member's practice email on their own record (lib/practiceEmail.ts). Never stops a sign-in: a failure is logged. */
 async function practiceAtSignIn(memberId: string, proven: boolean): Promise<void> {
   await practiceEmailAtSignIn(memberId, { proven }).catch((e) => console.error("practice email not checked", e));
+  // A lead a member referred to this person by email (PMF F4): connected, and waiting in their pipeline.
+  await settleLeadLinks(memberId).catch((e) => console.error("referred leads not settled", e));
 }
 
 /**

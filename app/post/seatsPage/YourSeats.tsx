@@ -40,6 +40,7 @@ import { FoundSeats } from "../FoundSeats";
 import { SortHeader, useSort, type SortCol } from "../../ui/sortable";
 import { CoLink } from "../CoLink";
 import { SeatEditor } from "./SeatEditor";
+import { ServedWith } from "./ServedWith";
 import { takeSeatEdit } from "./seatEdit";
 
 /** A guess as a row: from the member's calendar, or a seat on file under their name. */
@@ -467,6 +468,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
           Hide my name on my seats
         </button>
       </div>
+      <ServedWith />
       {c.shell.seatBack && me.credits > 0 && (
         <div className="sp-note sp-note-back" role="status">
           <span>

@@ -138,6 +138,7 @@ const REGISTERED: [string, string, string][] = [
   ["LATE_MOVES_MAX", "lib/dealMoves.ts", "Late deals Home's late card names; the rest read and N more, all on Pipeline."],
   ["PERSON_DRAFT_LIMITS", "lib/personDrafts.ts", "Drafts kept, characters in a subject and a note."],
   ["PASS_DAILY", "lib/peersCore.ts", "Leads passed a day (refused in words, test-peers)."],
+  ["WHY_MAX", "lib/peersCore.ts", "Characters in a referred lead's one-line reason (cut, test-f4)."],
   ["SHARE_DAILY", "lib/table.ts", "New share links a member makes a day (refused in words, test-grow)."],
   ["NOTE_MAX", "lib/peersCore.ts", "Characters in a peer note."],
   ["DRAFT_MAX", "lib/peersCore.ts", "Characters in a peer draft."],

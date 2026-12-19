@@ -19,7 +19,7 @@
  * Everything here is the member's own view: the server decides who can be picked and what is named.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { FIND_MIN, FIND_PLACEHOLDER, MORE_WORDS, PASS_CREDIT, inviteText, passNote, type InviteIntent, type InviteTo, type PassFrom, type PeerFind, type PeerFindResult, type PeerPick, type PeerPicks, type TeamRec } from "@/lib/peersCore";
+import { FIND_MIN, FIND_PLACEHOLDER, MORE_WORDS, PASS_DAILY, WHY_MAX, inviteText, referWhy, type InviteIntent, type InviteTo, type PassFrom, type PeerFind, type PeerFindResult, type PeerPick, type PeerPicks, type TeamRec } from "@/lib/peersCore";
 import { gmailLink } from "@/lib/moveNote";
 import { FindOnLinkedIn, noEmailWords } from "./NoEmail";
 import { copyText } from "./hooks";
@@ -93,6 +93,7 @@ function PickList({ picks, value, onPick, label }: { picks: PeerPick[]; value: s
               Best fit
             </Chip>
           )}
+          {p.pod && !p.best && <Chip className="pe-chip">In your pod</Chip>}
           {p.passed && <Chip className="pe-chip">Referred before</Chip>}
           {p.teamed && <Chip className="pe-chip">On a team here</Chip>}
         </button>
@@ -299,8 +300,11 @@ function InviteStep({ company, who, intent, role, onBack, onDone }: { company: s
 }
 
 /**
- * "Refer it to a fractional." `company` (a public id) when it comes from a record, a deal,
- * a role or a Crystal Ball card; without it, the member picks one first (from a person's card, `to`).
+ * Refer a lead (PMF F4, the approved 3-step form): 1. who gets it (pod mates first, then members, or someone not on
+ * Merlin by name and email: Merlin emails them once), 2. why them, one line, 3. what to share (the company and the reason
+ * always, the member's way in only if ticked). Nothing goes out until the tap. `company` (a public id) when it comes from
+ * a record, a deal, a role or a Crystal Ball card; without it, the member picks one first (from a person's card, `to`).
+ * A company locked to the member is referred too, described, never named.
  */
 export function PassSheet({ company: company0, role: role0, from, to, infos, onClose }: { company?: string | null; role?: string | null; from: PassFrom; to?: { id: string; first: string } | null; infos?: CoInfo[]; onClose: () => void }) {
   const toast = useToast();
@@ -309,10 +313,17 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
   const [data, setData] = useState<PeerPicks | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [peer, setPeer] = useState<string | null>(to?.id ?? null);
-  const [note, setNote] = useState("");
+  /** "Someone not on Merlin": their name and email. */
+  const [out, setOut] = useState(false);
+  const [outName, setOutName] = useState("");
+  const [outEmail, setOutEmail] = useState("");
+  const [why, setWhy] = useState("");
   const [typed, setTyped] = useState(false);
+  const [way, setWay] = useState(false);
   const [busy, setBusy] = useState(false);
-  const noteId = useId();
+  const whyId = useId();
+  const nameId = useId();
+  const mailId = useId();
   useEffect(() => {
     if (!company) return;
     let live = true;
@@ -329,15 +340,19 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
   const [found, setFound] = useState<{ id: string; first: string } | null>(null);
   const [inviting, setInviting] = useState<PeerFind | null>(null);
   const picked = data?.picks.find((p) => p.id === peer) ?? (found && found.id === peer ? found : null);
-  const toName = picked?.first ?? to?.first ?? "";
+  const toName = out ? outName.trim().split(/\s+/)[0] ?? "" : picked?.first ?? to?.first ?? "";
+  const label = data?.label ?? data?.name ?? "This company";
   useEffect(() => {
     if (typed || !data) return;
-    setNote(toName ? passNote({ peer: toName, company: data.name ?? "This company", fn: data.needs }) : "");
-  }, [toName, data, typed]);
+    setWhy(referWhy({ fn: data.needs }));
+  }, [data, typed]);
+  const ready = !!company && !busy && !!data?.passesLeft && !!why.trim() && (out ? outName.trim().length >= 2 && /@/.test(outEmail) : !!peer);
   const send = async () => {
-    if (!company || !peer || busy) return;
+    if (!company || !ready) return;
     setBusy(true);
-    const r = await peersAct({ type: "peer.pass", companyId: company, memberId: peer, note: note.trim(), roleId: role, from });
+    const r = out
+      ? await peersAct({ type: "peer.refer", companyId: company, name: outName.trim(), email: outEmail.trim(), why: why.trim(), way, roleId: role, from })
+      : await peersAct({ type: "peer.pass", companyId: company, memberId: peer!, note: why.trim(), way, roleId: role, from });
     setBusy(false);
     if (!r.ok) return setErr(r.message);
     toast(r.message);
@@ -346,16 +361,16 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
   const list = data ? (to ? data.picks.filter((p) => p.id === to.id).concat(data.picks.filter((p) => p.id !== to.id)) : data.picks) : [];
   return (
     <Sheet
-      title={<span className="pe-sheet-t">Refer it to a fractional</span>}
+      title={<span className="pe-sheet-t">{data && !data.locked && data.name ? `Refer ${data.name}` : "Refer this lead"}</span>}
       onClose={onClose}
       dialog
       className="pe-sheet"
       footer={
         company && !inviting ? (
           <div className="pe-sheet-foot">
-            <span className="pe-muted num">{data ? `${data.passesLeft} of 10 referrals left today` : ""}</span>
-            <button type="button" className="btn btn-pine" onClick={() => void send()} disabled={!peer || busy || !data?.passesLeft} aria-busy={busy}>
-              {toName ? `Refer it to ${toName}` : "Refer it"}
+            <span className="pe-muted num">{data && data.passesLeft <= 3 ? (data.passesLeft ? `${data.passesLeft} of ${PASS_DAILY} left today` : "No referrals left today") : "Nothing goes out until you tap."}</span>
+            <button type="button" className="btn btn-pine" onClick={() => void send()} disabled={!ready} aria-busy={busy} data-refer-send>
+              {toName ? `Refer ${toName}` : "Refer it"}
             </button>
           </div>
         ) : null
@@ -365,16 +380,60 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
         <CompanyPick infos={infos ?? []} onPick={setCompany} />
       ) : !data ? (
         <p className="pe-muted" role="status">
-          {err ?? "Finding the best peers for it…"}
+          {err ?? "Finding who fits…"}
         </p>
       ) : inviting ? (
         <InviteStep company={company} who={inviting} intent="refer" role={role} onBack={() => setInviting(null)} onDone={onClose} />
       ) : (
         <>
-          <p className="pe-lead">
-            <b>{data.name ?? "This company"}</b>
-            {data.needs ? ` needs a ${data.needs} leader.` : "."} It opens free for the peer you pick, a gift from you. You earn {PASS_CREDIT} credits when they take it.
-          </p>
+          <h3 className="pe-step" data-step="who">
+            1. Who gets it
+          </h3>
+          <FindBox company={company} intent="refer" role={role} value={out ? null : peer} onPick={(p) => (setOut(false), setFound({ id: p.id, first: p.first }), setPeer(p.id))} onInvite={setInviting}>
+            {list.length ? <PickList picks={list} value={out ? null : peer} onPick={(p) => (setOut(false), setPeer(p.id))} label="Refer it to" /> : null}
+          </FindBox>
+          <button type="button" role="radio" aria-checked={out} className={`pe-pick pe-out${out ? " on" : ""}`} onClick={() => setOut(true)} data-refer-out>
+            <span className="pe-av pe-av-sm" aria-hidden>
+              +
+            </span>
+            <span className="pe-pick-t">
+              <b>Someone not on Merlin</b>
+            </span>
+          </button>
+          {out && (
+            <div className="pe-outform">
+              <label className="pe-label" htmlFor={nameId}>
+                Their name
+              </label>
+              <input id={nameId} className="input" value={outName} maxLength={80} autoComplete="off" onChange={(e) => setOutName(e.target.value)} placeholder="Pat Lee" />
+              <label className="pe-label" htmlFor={mailId}>
+                Their email
+              </label>
+              <input id={mailId} className="input" type="email" inputMode="email" value={outEmail} maxLength={120} autoComplete="off" onChange={(e) => setOutEmail(e.target.value)} placeholder="pat@company.com" />
+            </div>
+          )}
+          <h3 className="pe-step" data-step="why">
+            <label htmlFor={whyId}>2. Why them</label>
+          </h3>
+          <input id={whyId} className="input" value={why} maxLength={WHY_MAX} onChange={(e) => (setWhy(e.target.value), setTyped(true))} placeholder="You ran finance for two companies like this." />
+          <h3 className="pe-step" data-step="share">
+            3. What to share
+          </h3>
+          <label className="pe-share pe-share-on">
+            <input type="checkbox" checked disabled />
+            <span>
+              <b>{data.locked ? "The company and your reason" : `${label} and your reason`}</b>
+            </span>
+          </label>
+          {data.way && (
+            <label className={`pe-share${way ? " pe-share-on" : ""}`}>
+              <input type="checkbox" checked={way} onChange={(e) => setWay(e.target.checked)} data-refer-way />
+              <span>
+                <b>Your way in</b>
+                <small>{data.way}</small>
+              </span>
+            </label>
+          )}
           {data.roles.length > 0 && (
             <label className="pe-label">
               About
@@ -388,17 +447,6 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
               </select>
             </label>
           )}
-          <FindBox company={company} intent="refer" role={role} value={peer} onPick={(p) => (setFound({ id: p.id, first: p.first }), setPeer(p.id))} onInvite={setInviting}>
-            {list.length ? (
-              <PickList picks={list} value={peer} onPick={(p) => setPeer(p.id)} label="Refer it to" />
-            ) : (
-              <p className="pe-muted">No peer in that function yet. Search for one by name above.</p>
-            )}
-          </FindBox>
-          <label className="pe-label" htmlFor={noteId}>
-            A note from you
-          </label>
-          <textarea id={noteId} className="input pe-note" rows={4} value={note} maxLength={600} onChange={(e) => (setNote(e.target.value), setTyped(true))} placeholder="What you know, and why you thought of them." />
           {err && (
             <p className="pe-err" role="alert">
               {err}

@@ -1175,3 +1175,7 @@ html:has(.tp-app.ui3):has(.pc.u3) .tp-sheet-wrap { z-index: 80; }
 /* Home's read alerts for shared case studies (work/evidence/share/CaseOpens.tsx). */
 .u3p .h-deals .cs3-move-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .u3p .h-deals .cs3-move-acts .m-btn { min-height: 44px; }
+
+/* Not a fit (PMF F4): the row folds to one line, "Know someone it fits?" */
+.u3p .an-fold { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 12px; }
+.u3p .an-fold-t { flex: 1 1 auto; font-weight: 600; min-width: 0; }

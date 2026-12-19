@@ -158,6 +158,108 @@ export interface PeerInvite {
   seen?: string;
 }
 export type InviteVia = "copy" | "linkedin" | "gmail";
+
+/* ---------- PMF F4: referring a lead to someone not on Merlin, and the offer ---------- */
+
+/** Days a referred lead's private link stays open. */
+export const LINK_DAYS = 14;
+/** "Why them": one line. */
+export const WHY_MAX = 140;
+/** Not now on the offer twice, and it rests this long on every company page. */
+export const OFFER_REST_DAYS = 30;
+
+/**
+ * A lead the member referred to someone not on Merlin (PMF F4). Merlin emails them once, on the
+ * member's tap, through the capped sender (lib/grow.ts sendToAddress): a private page (/l/<key>) for
+ * LINK_DAYS days, which the member can turn off. Their address is kept only to send that one email
+ * and match their join; it is never shown to anyone. When they join, the lead waits at Target in their
+ * pipeline and the two are connected (their pair thread, the reason its first message).
+ */
+export interface LeadLink {
+  id: string;
+  /** The page's secret (/l/<key>). */
+  key: string;
+  by: string;
+  companyId: string;
+  roleId?: string;
+  /** Their name as the member typed it. */
+  name: string;
+  /** Lowercased. Never shown. */
+  email: string;
+  /** Why them, in the member's words. */
+  why: string;
+  /** The member's way in, only when they ticked it: someone they know there, or a fractional they know who worked there. */
+  way?: "know" | "fellow";
+  at: string;
+  exp: string;
+  /** The member turned it off. */
+  off?: string;
+  /** The email went out. */
+  sent?: string;
+  /** Accept was tapped on the page (a join through the member's code after it matches). */
+  tapped?: string;
+  joined?: string;
+  joinedAt?: string;
+  passId?: string;
+}
+
+export interface ReferOfferState {
+  /** Companies (internal ids) the member said Not now to. */
+  cos: string[];
+  /** Not now taps, counted toward the rest. */
+  n: number;
+  /** Resting until (no offer on any company page). */
+  until?: string;
+}
+
+export type ReferStatus = "sent" | "accepted" | "pipeline" | "expired" | "off" | "declined";
+/** The member's own list, Leads you referred. Never "Opened" (owner, Dec 18, 2026). */
+export const REFER_STATUS_WORDS: Record<ReferStatus, string> = {
+  sent: "Sent",
+  accepted: "Accepted",
+  pipeline: "In their pipeline",
+  expired: "Expired",
+  off: "Turned off",
+  declined: "Not for them",
+};
+
+/** A link's status, as its sender sees it. */
+export function linkStatus(l: Pick<LeadLink, "off" | "joined" | "exp">, nowMs: number): ReferStatus {
+  if (l.joined) return "accepted";
+  if (l.off) return "off";
+  return Date.parse(l.exp) <= nowMs ? "expired" : "sent";
+}
+/** A member's referral, as its sender sees it. */
+export const passStatus = (status: PassStatus): ReferStatus => (status === "taken" ? "pipeline" : status === "declined" ? "declined" : "sent");
+
+/** One row of Leads you referred: to a member or by email. Never an email address. */
+export interface ReferredRec {
+  id: string;
+  kind: "member" | "link";
+  /** Their first name. */
+  first: string;
+  /** The company, as the sender sees it: named when they can see it, else described. */
+  company: string | null;
+  name: string | null;
+  label: string;
+  status: ReferStatus;
+  at: string;
+  conversationId?: string;
+}
+
+/** The open link page's words, as the sender's reason reads there. */
+export const acceptWords = (first: string) => `Accept ${firstOf(first)}'s invite`;
+export const connectedWords = (first: string) => `You'll be connected with ${firstOf(first)} on Merlin.`;
+/** A valid-looking email, lowercased, or null. */
+export function cleanAddress(raw: unknown): string | null {
+  const e = String(raw ?? "").trim().toLowerCase().slice(0, 120);
+  return /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(e) ? e : null;
+}
+/** A person's name as typed: one line, letters and the usual marks, 2 to 80 characters, or null. */
+export function cleanPersonName(raw: unknown): string | null {
+  const n = String(raw ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+  return n.length >= 2 ? n : null;
+}
 export const INVITE_VIA: readonly InviteVia[] = ["copy", "linkedin", "gmail"];
 
 export interface PeersState {
@@ -165,6 +267,10 @@ export interface PeersState {
   teams: TeamUp[];
   /** Fractionals invited to Merlin from the sheets (older states have none). */
   invites?: PeerInvite[];
+  /** Leads referred to someone not on Merlin, by email (PMF F4). Older states have none. */
+  links?: LeadLink[];
+  /** The company page's Refer offer: companies the member said Not now to, and when it rests (PMF F4). */
+  offers?: Record<string, ReferOfferState>;
   circles: Circle[];
   /** Member id -> members they muted: no leads, team-up invites or circle posts from them reach them. */
   mutes: Record<string, string[]>;
@@ -301,6 +407,11 @@ export function passMessage(o: { from: string; company: string; role?: string | 
 export function passNote(o: { peer: string; company: string; fn?: string | null }): string {
   const fit = o.fn ? `They need ${/^[aeiou]/i.test(o.fn) ? "an" : "a"} ${o.fn} leader, and I think you'd do great work there.` : "I think you'd do great work there.";
   return `Hi ${firstOf(o.peer)}, ${flat(o.company)} isn't my fit right now. ${fit} Happy to share what I know.`;
+}
+
+/** "Why them" in the Refer sheet, one line the member changes before it goes (PMF F4). */
+export function referWhy(o: { fn?: string | null }): string {
+  return o.fn ? `You'd be great as their ${o.fn} leader.` : "You'd do great work here.";
 }
 
 /** The first message of a team's shared thread. `company` as the invitee may see it. */
@@ -546,6 +657,10 @@ export interface PeersView {
   circle: CircleRec | null;
   offer: CircleOffer | null;
   passesLeft: number;
+  /** Leads you referred (PMF F4): to members and by email, newest first. */
+  referred?: ReferredRec[];
+  /** The company page's Refer offer (PMF F4): companies the member said Not now to (public ids), and resting until. */
+  referOffer?: { cos: string[]; until: string | null };
   /** Fractionals the directory lists (app/post/fractionalsModel.ts directoryCount, the page's own count), for "See all N fractionals". */
   everyone: number;
   /** The viewer's own sources: whether they connected Google or imported LinkedIn (so the empty state can say what to do). */
@@ -750,6 +865,8 @@ export interface PeerPick {
   passed?: boolean;
   /** Already on a team with them here. */
   teamed?: boolean;
+  /** In one of the member's pods (PMF F4: pod mates come first). */
+  pod?: boolean;
 }
 
 export interface PeerPicks {
@@ -761,6 +878,12 @@ export interface PeerPicks {
   roles: { id: string; fn: string | null; title: string | null }[];
   picks: PeerPick[];
   passesLeft: number;
+  /** The company is locked to the member (Free): the sheet describes it, never names it. */
+  locked?: boolean;
+  /** How the sheet names it: its name, or "This company" while locked. */
+  label?: string;
+  /** The member's own way in there, in one line, when Merlin has one (shared only if they tick it). */
+  way?: string | null;
 }
 
 /* ---------- test accounts ---------- */

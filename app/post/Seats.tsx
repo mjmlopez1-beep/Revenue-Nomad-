@@ -14,6 +14,7 @@
  * report it (the seat holder's report hides it for everyone until an admin looks).
  * A seat the member named themselves on, which nobody has confirmed yet, waits in its own list.
  */
+import { ServedWith } from "./seatsPage/ServedWith";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Cell, EngagementRec } from "@/lib/tableTypes";
 import { cleanValue, fieldDef, type FieldDef } from "@/lib/tableFields";
@@ -1118,6 +1119,7 @@ export function Seats({
           </>
         )}
         {find}
+        <ServedWith />
         {empty && (
           <button type="button" className="tp-flink ys-empty-add" onClick={addSeat}>
             <IconPlus size={13} /> Add a seat with all its details

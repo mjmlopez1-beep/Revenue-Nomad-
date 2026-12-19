@@ -406,7 +406,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
     ...(!tileLocked && !(inLime && next.kind === "draft") ? [{ icon: "mail" as const, label: CO_ACT_WORDS.draft, act: "draft", onClick: openDraft }] : []),
     ...(!tileLocked && next.kind === "intro" && !inLime ? [{ icon: "route" as const, label: "Request an intro", sub: "Who can introduce you, on Warm Paths", onClick: ask }] : []),
     ...(!tileLocked && next.kind === "talk" && !inLime ? [{ icon: "send" as const, label: next.label, onClick: ask }] : []),
-    ...(!i.c.hidden ? [{ icon: "send" as const, label: "Refer it to a fractional", sub: "Not your fit? Free for them", act: "refer", onClick: () => setReferOpen(true) }] : []),
+    { icon: "send" as const, label: "Refer it to a fractional", sub: "Not your fit?", act: "refer", onClick: () => setReferOpen(true) },
     { icon: i.c.following ? "check" : "bell", label: i.c.following ? "Stop watching" : "Watch it", sub: i.c.following ? "You are watching it" : "Merlin tells you when it moves", onClick: () => void acts.follow(id, !i.c.following) },
     { icon: "link", label: "Copy link", sub: "Whoever opens it sees the company described, never named", disabled: shareLink.busy, onClick: () => void shareLink.share() },
   ];
@@ -869,7 +869,17 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
           {!i.c.hidden && <HistoryBackers coId={id} name={coName(i)} />}
         </div>
         {/* With a peer (Refer it to a fractional, Team up), right after the way in: the Full record tab's own section, never both on one screen (the tabs show one at a time). */}
-        <PeerSection i={i} card />
+        <PeerSection
+          i={i}
+          card
+          offer={{
+            wayIn: !!best || !!warm,
+            wayWait,
+            holder: ((h) => (h ? h.split(" ")[0] : null))(seats.find((x) => x.member && !x.you && !x.rival && x.name)?.name ?? null),
+            onAsk: () => document.querySelector<HTMLElement>("[data-seats-panel]")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+            quiet: day1On,
+          }}
+        />
         <SeatsPanel i={i} seats={seats} ways={sways} onRecord={onRecord} />
       </div>
       {children}

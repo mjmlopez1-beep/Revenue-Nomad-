@@ -567,3 +567,4 @@ a.sp-co {
   width: min(760px, max(320px, calc(100vw - 360px)));
   background: var(--surface, #fff);
 }
+

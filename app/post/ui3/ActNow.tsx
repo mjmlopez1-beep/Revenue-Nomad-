@@ -162,6 +162,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
   const [added, setAdded] = useState(false);
   const [draft, setDraft] = useState<{ subject: string; body: string; company: string } | null>(null);
   const [refer, setRefer] = useState(false);
+  const [folded, setFolded] = useState<ActNowView | null>(null);
   const parts = r.about.split(" · ");
   const title = r.name ?? parts[0];
   const sub = r.name ? (i ? coLine(i) : r.about) : parts.slice(1).join(" · ") || "Details open with the company";
@@ -172,6 +173,8 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
     const x = await post<{ message: string; view: ActNowView }>({ op: "hide", id: r.id, r: how });
     setBusy(null);
     if (x.error) return toast(x.error, true);
+    // Not a fit (PMF F4): the row folds to one line in place, "Know someone it fits?", until it is closed or referred.
+    if (how === "nofit") return setFolded(x.view);
     setView(x.view);
     toast(x.message);
   };
@@ -196,6 +199,19 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
     if (x.error) return toast(x.error, true);
     setDraft({ subject: x.subject, body: x.body, company: x.company });
   };
+  if (folded)
+    return (
+      <div className="op an-row an-fold" data-refer-fold>
+        <span className="an-fold-t">Off your list. Know someone it fits?</span>
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setRefer(true)} data-refer-fold-go>
+          Refer it
+        </button>
+        <button type="button" className="m-btn m-btn-ghost m-btn-sm" aria-label="Close" onClick={() => setView(folded)}>
+          <Ic n="x" />
+        </button>
+        <PassButton company={r.id} from="crystal" open={refer} onClose={() => (setRefer(false), setView(folded))} />
+      </div>
+    );
   return (
     <div className="op an-row">
       <div className="op-main an-main">
@@ -257,16 +273,14 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
           )}
           {/* One main button per row: Draft a note and Refer it open from the three-dot menu. */}
           <span data-co-act="draft">{draft && <DraftSheet d={draft} onClose={() => setDraft(null)} />}</span>
-          {!r.locked && (
-            <span data-co-act="refer">
-              <PassButton company={r.id} from="crystal" open={refer} onClose={() => setRefer(false)} />
-            </span>
-          )}
+          <span data-co-act="refer">
+            <PassButton company={r.id} from="crystal" open={refer} onClose={() => setRefer(false)} />
+          </span>
           <RowMenu
             label={`More for ${title}`}
             items={[
               { icon: "send", label: busy === "draft" ? "Drafting your note" : CO_ACT_WORDS.draft, sub: r.locked ? "Open the company first" : "In your voice, sent only by you", disabled: !!busy, onClick: () => void write() },
-              ...(!r.locked ? [{ icon: "team" as const, label: "Refer it to a fractional", sub: "Free for them", onClick: () => setRefer(true) }] : []),
+              { icon: "team" as const, label: "Refer it to a fractional", sub: "Not your fit?", onClick: () => setRefer(true) },
               { icon: "building", label: "Open the company", onClick: open },
               { icon: "cal", label: "Not now", sub: "Back when something new happens there, or once its signals go stale", disabled: !!busy, onClick: () => void hide("notnow") },
               { icon: "x", label: "Not a fit", sub: "Off your Act now list until you bring it back", disabled: !!busy, onClick: () => void hide("nofit") },

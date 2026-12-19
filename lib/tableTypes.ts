@@ -1798,7 +1798,7 @@ export type Action =
   | { type: "grow.invite"; who?: string; email?: string; name?: string; how?: "send" | "copy" | "linkedin" | "gmail"; note?: string }
   | { type: "grow.inviteMany"; ids: string[] | "all" }
   | { type: "grow.offerSeen" }
-  | { type: "peer.pass"; companyId: string; memberId: string; note?: string; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
+  | { type: "peer.pass"; companyId: string; memberId: string; note?: string; /** PMF F4: share the member's way in. */ way?: boolean; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
   | { type: "peer.answer"; id: string; take: boolean; /** "Not for me": the reason picked (lib/peersCore.ts DECLINE_WHYS). */ why?: string }
   | { type: "peer.mute"; memberId: string; on: boolean }
   | { type: "peer.team"; companyId: string; memberId: string; note?: string }
@@ -1812,6 +1812,13 @@ export type Action =
   | { type: "peer.seen" }
   | { type: "peer.invite"; companyId: string; who: string; intent: "team" | "refer"; note?: string; via?: "copy" | "linkedin" | "gmail"; roleId?: string | null }
   | { type: "peer.inviteSeen"; id: string }
+  /** PMF F4: refer a lead to someone not on Merlin by email (Merlin emails them once, on this tap). */
+  | { type: "peer.refer"; companyId: string; name: string; email: string; why?: string; way?: boolean; roleId?: string | null; from?: "crystal" | "role" | "record" | "deal" | "connector" }
+  /** PMF F4: turn a referred lead's link off, or send a new one once it expired. */
+  | { type: "peer.linkOff"; id: string }
+  | { type: "peer.linkAgain"; id: string }
+  /** PMF F4: Not now on the company page's Refer offer. */
+  | { type: "peer.offerNo"; companyId: string }
   /**
    * Admins, seat-holder names from public profiles (Pilot metrics). show: the switch "Show names
    * from public profiles until we reach N seats" (`on`). approve or decline: a member's claim

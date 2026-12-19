@@ -29,7 +29,9 @@ import { randomBytes } from "crypto";
 import { initials } from "./initials";
 import { ownTitle } from "./memberName";
 import { publicBase } from "./links";
-import { ActionError, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { referRefusal, sendToAddress, takeAddress } from "./grow";
+import { withJoinEmail } from "./growCore";
+import { ActionError, inviteCode, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
 import { fractionalRecords } from "./fractionals";
 import { directoryCount } from "@/app/post/fractionalsModel";
@@ -49,6 +51,8 @@ import { isTestRecordName } from "./scan/clean";
 import { starterPersonId } from "./starter/types";
 import type { Action, ActionResult, FractionalRecFull as FractionalRec } from "./tableTypes";
 import {
+  LINK_DAYS, OFFER_REST_DAYS, WHY_MAX, REFER_STATUS_WORDS, acceptWords, cleanAddress, cleanPersonName, connectedWords, linkStatus, passStatus,
+  type LeadLink, type ReferredRec,
   CIRCLE_MAX, DECLINE_WHYS, DECLINE_WORDS, CIRCLE_POSTS_DAILY, DRAFT_MAX, KNOWN_WORDS, NOTE_MAX, PASS_CREDIT, PASS_DAILY, PASS_FROM, POST_MAX, SECTION_MAX, TEAMS_OPEN, TEAM_DAILY,
   FIND_MAX, FIND_MIN, INVITE_DAILY, INVITE_VIA,
   agoWords, circleFit, circleName, cleanText, complements, emptyPeers, firstOf, inviteNote, joinNote, joinedWords, leadLine, looksLikeTestAccount, monthOf, nameTokensScore, overlapOf, passMessage, promptFor, teamDraft, teamMessage, threadOfConv,
@@ -515,7 +519,9 @@ function viewOf(seed: Seed, s: State, me: Member, nowMs: number): PeersView {
     teams,
     circle: circle ? circleRec(x, circle, recs) : null,
     offer: circle ? null : offerFor(x),
-    passesLeft: Math.max(0, PASS_DAILY - x.p.passes.filter((q) => q.by === me.id && nowMs - Date.parse(q.at) < DAY).length),
+    passesLeft: Math.max(0, PASS_DAILY - referredToday(x)),
+    referred: referredOf(x),
+    referOffer: ((o) => ({ cos: (o?.cos ?? []).map((id) => T.pubId(id)), until: o?.until && Date.parse(o.until) > nowMs ? o.until : null }))(x.p.offers?.[me.id]),
     // The page's own count (Find fractionals), by the page's own function: one card a person, and the members with no seat on file.
     everyone: directoryCount(recs, { know: knowShown, serve, inbox, sent, teams, unlisted }),
     sources: { linkedin: !!(s as State & { paths?: Record<string, { linkedin?: unknown }> }).paths?.[me.id]?.linkedin, google: networkOn() && !!n?.google },
@@ -585,6 +591,8 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
   const recs = recsOf(seed, s, me, nowMs);
   const byMember = new Map(recs.filter((r) => r.memberId).map((r) => [r.memberId!, r] as const));
   const picks: (PeerPick & { score: number })[] = [];
+  // Pod mates come first, whatever their function (PMF F4).
+  const mates = podMatesOf(s, me.id);
   for (const m of x.idx.all) {
     if (!x.peerOk(m.id) || x.mutedBy(m.id, me.id)) continue;
     // Open to leads off: never offered for a lead (a team-up is still theirs to answer).
@@ -594,8 +602,9 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
     const fits = (!!industry && !!icp?.industries.includes(industry)) || (!!employees && !!icp?.employees.includes(employees));
     const best = forTeam ? complements(myFn, fn) : !!needs && fn === needs;
     const rec = byMember.get(T.pubId(m.id));
-    const score = (best ? 10 : 0) + (fits ? 3 : 0) + (x.related(m.id) ? 2 : 0) + (rec?.now ? 1 : 0);
-    if (!best && !fits && !x.related(m.id)) continue;
+    const pod = mates.has(m.id);
+    const score = (pod ? 100 : 0) + (best ? 10 : 0) + (fits ? 3 : 0) + (x.related(m.id) ? 2 : 0) + (rec?.now ? 1 : 0);
+    if (!pod && !best && !fits && !x.related(m.id)) continue;
     const name = x.nameOf(m.id);
     const passed = x.p.passes.some((q) => q.by === me.id && q.to === m.id && q.companyId === companyId);
     const teamed = x.p.teams.some((t) => t.companyId === companyId && (t.status === "active" || t.status === "invited") && ((t.by === me.id && t.with === m.id) || (t.with === me.id && t.by === m.id)));
@@ -606,17 +615,19 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
       initials: initialsOf(name),
       title: x.titleOf(m.id),
       fn,
-      why: best ? (forTeam ? `A ${fn} fractional to pitch with` : `A ${fn} fractional`) + (fits ? ", serves clients like this one" : "") : fits ? "Serves clients like this one" : x.workedWith(m.id) ? "You already work together" : "You've messaged",
+      why: pod ? "In your pod" : best ? (forTeam ? `A ${fn} fractional to pitch with` : `A ${fn} fractional`) + (fits ? ", serves clients like this one" : "") : fits ? "Serves clients like this one" : x.workedWith(m.id) ? "You already work together" : "You've messaged",
       best,
       ...(passed ? { passed: true } : {}),
       ...(teamed ? { teamed: true } : {}),
+      ...(pod ? { pod: true } : {}),
       score,
     });
   }
   picks.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const name = x.companyName(companyId);
   return {
     company: companyPub,
-    name: x.companyName(companyId),
+    name,
     needs,
     role: role && roleId ? { id: T.pubId(roleId), fn: role.fn, title: role.title, rate: role.rate } : null,
     roles: roles.map((e) => {
@@ -624,7 +635,10 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
       return { id: T.pubId(e.id), fn: r?.fn ?? null, title: r?.title ?? null };
     }),
     picks: picks.slice(0, 12).map(({ score: _score, ...p }) => p), // eslint-disable-line @typescript-eslint/no-unused-vars
-    passesLeft: Math.max(0, PASS_DAILY - x.p.passes.filter((q) => q.by === me.id && nowMs - Date.parse(q.at) < DAY).length),
+    passesLeft: Math.max(0, PASS_DAILY - referredToday(x)),
+    locked: !name,
+    label: name ?? "This company",
+    way: ((w) => (w ? WAY_MINE[w] : null))(wayOf(x, companyId)),
   };
 }
 
@@ -1213,6 +1227,221 @@ function joinsOf(x: Ctx): JoinRec[] {
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
+
+/* ---------- PMF F4: referring leads, by email too ---------- */
+
+/** Leads the member referred in the last 24 hours: to members and by email, one limit (PASS_DAILY). */
+function referredToday(x: Ctx): number {
+  return x.p.passes.filter((q) => q.by === x.me.id && x.nowMs - Date.parse(q.at) < DAY).length + (x.p.links ?? []).filter((l) => l.by === x.me.id && x.nowMs - Date.parse(l.at) < DAY).length;
+}
+/** Members in one of the viewer's pods. */
+function podMatesOf(s: State, meId: string): Set<string> {
+  const out = new Set<string>();
+  for (const pod of s.pods?.list ?? []) if (pod.members.some((m) => m.id === meId)) for (const m of pod.members) if (m.id !== meId) out.add(m.id);
+  return out;
+}
+/** The company as the viewer names it: its name, or "This company" while locked to them. */
+const labelOf = (x: Ctx, coId: string) => x.companyName(coId) ?? "This company";
+/** The company as someone who can't see its name reads it: "A SaaS company of 51–200 people". */
+function describedOf(x: Ctx, coId: string): string {
+  const k = x.companyKind(coId);
+  return k ? `A ${k}` : "A company";
+}
+/** The member's way in at a company, in their own words ("You know someone there."), or null. */
+function wayOf(x: Ctx, coId: string): "know" | "fellow" | null {
+  return T.wayInFor(x.g, x.s, x.me, coId);
+}
+const WAY_MINE: Record<"know" | "fellow", string> = { know: "You know someone there.", fellow: "You know a fractional who worked there." };
+/** The way in, as the person it is shared with reads it. Never names the person. */
+const wayTheirs = (w: "know" | "fellow", first: string) => (w === "know" ? `${first} knows someone there.` : `${first} knows a fractional who worked there.`);
+
+/** The facts a referred lead shows (the page and its email): only the free facts, as anyone may see them. */
+function leadFactsOf(x: Ctx, coId: string, roleId: string | undefined): { facts: string[]; seat: string | null } {
+  const c = x.g.companies.get(coId);
+  if (!c) return { facts: [], seat: null };
+  const ind = T.live(c, x.s, "industry");
+  const emp = T.live(c, x.s, "employees");
+  const hq = T.live(c, x.s, "hq");
+  const facts = [ind, emp ? `${emp} people` : null, hq ? String(hq).split(",").slice(-1)[0]?.trim() || null : null].filter((v): v is string => !!v);
+  const role = roleOf(x, roleId);
+  const firstRole = openRolesAt(x, coId).map((e) => roleOf(x, e.id)).find((r) => r?.fn);
+  const fn = role?.fn ?? firstRole?.fn ?? null;
+  return { facts, seat: fn ? `Hiring a fractional ${fn} leader now` : null };
+}
+
+/**
+ * Leads you referred (PMF F4): the member's referrals to members and by email, newest first. A member's: Sent, In their
+ * pipeline, Not for them. By email: Sent, Expired, Turned off, Accepted. Never Opened, never an address.
+ */
+function referredOf(x: Ctx): ReferredRec[] {
+  const out: ReferredRec[] = [];
+  const viaLink = new Set((x.p.links ?? []).map((l) => l.passId).filter(Boolean));
+  for (const q of x.p.passes) {
+    if (q.by !== x.me.id || viaLink.has(q.id)) continue;
+    const first = firstOf(x.nameOf(q.to));
+    const name = x.companyName(q.companyId);
+    out.push({ id: q.id, kind: "member", first, company: T.pubId(q.companyId), name, label: name ?? describedOf(x, q.companyId), status: passStatus(q.status), at: q.at, ...(q.conversationId ? { conversationId: q.conversationId } : {}) });
+  }
+  for (const l of x.p.links ?? []) {
+    if (l.by !== x.me.id) continue;
+    const name = x.companyName(l.companyId);
+    const pass = l.passId ? x.p.passes.find((q) => q.id === l.passId) : undefined;
+    out.push({ id: l.id, kind: "link", first: firstOf(l.name), company: T.pubId(l.companyId), name, label: name ?? describedOf(x, l.companyId), status: linkStatus(l, x.nowMs), at: l.at, ...(pass?.conversationId ? { conversationId: pass.conversationId } : {}) });
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+
+interface LinkOut {
+  id: string;
+  to: string;
+  at: string;
+  stop: string;
+  mail: { subject: string; text: string; html: string; fromName?: string };
+}
+/** The one email of a referred lead, as it goes out (sent after the write, through the capped sender). */
+function linkOut(x: Ctx, l: LeadLink, base: string): LinkOut {
+  const first = firstOf(x.me.name);
+  const label = x.companyName(l.companyId) ?? describedOf(x, l.companyId).replace(/^A /, "a ");
+  const f = leadFactsOf(x, l.companyId, l.roleId);
+  const facts = [f.facts.length ? `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${f.facts.join(", ")}.` : "", f.seat ? `${f.seat}.` : ""].filter(Boolean).join(" ");
+  const stop = `${base}/api/grow/stop?${new URLSearchParams({ i: l.id })}`;
+  const mail = referEmail({ from: x.me.name, head: `${first} thinks ${label} fits you`, facts, why: l.why, link: `${base}/l/${l.key}`, stopUrl: stop });
+  return { id: l.id, to: l.email, at: l.sent!, stop, mail };
+}
+
+/** The email a person not on Merlin gets (page 3 mock, "A lead passed to you"). One email, no reminder. Never an address. */
+export function referEmail(o: { from: string; head: string; facts: string; why: string; link: string; stopUrl: string }) {
+  const first = firstOf(o.from);
+  const head = oneLine(o.head).slice(0, 160);
+  const facts = oneLine(o.facts).slice(0, 300);
+  const why = oneLine(o.why).slice(0, WHY_MAX);
+  const link = oneLine(o.link);
+  const stop = oneLine(o.stopUrl);
+  const small = `A private page, no account needed. Open for ${LINK_DAYS} days.`;
+  const foot1 = `${first} asked Merlin to send you this. No reminder follows.`;
+  const foot2 = "Merlin is where fractionals refer work to each other and collaborate, from Revenue Nomad.";
+  const foot = footerNote();
+  const text = [head, "", ...(facts ? [facts, ""] : []), ...(why ? [`"${why}" ${first}`, ""] : []), "See the lead:", link, "", small, "", "--", foot1, "Don't email me again:", stop, foot2, ...(foot ? [foot] : [])].join("\n");
+  const body = [
+    mailH(escHtml(head)),
+    ...(facts ? [mailP(escHtml(facts), "margin-bottom:24px;")] : []),
+    ...(why ? [`<p style="margin:0 0 24px;padding:12px 16px;border-left:3px solid ${MAIL.ember};background:${MAIL.page};font-family:${MAIL.font};font-size:16px;line-height:24px;color:${MAIL.ink}">&ldquo;${escHtml(why)}&rdquo; ${escHtml(first)}</p>`] : []),
+    mailButton(link, "See the lead", "margin:0 0 16px"),
+    mailP(escHtml(small)),
+  ].join("\n");
+  const html = mailShell({ title: head, preheader: facts || head, body, link, footer: [escHtml(foot1), `<a href="${escHtml(stop)}">Don't email me again</a>`, escHtml(foot2), foot ? escHtml(foot) : ""] });
+  return { subject: head, text, html, fromName: `${oneLine(o.from).slice(0, 60)} via Merlin` };
+}
+
+/** The open link page (/l/<key>), as a person not on Merlin sees it. Only what the sender could see; never contact details, rates or other members. */
+export interface LeadPage {
+  state: "open" | "expired" | "off" | "joined";
+  from: string;
+  head: string;
+  facts: string[];
+  seat: string | null;
+  why: string;
+  way: string | null;
+  accept: string;
+  connected: string;
+  exp: string;
+}
+export async function leadLinkPage(key: string, nowMs = Date.now()): Promise<LeadPage | null> {
+  const k = String(key ?? "").slice(0, 64);
+  if (!k) return null;
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const l = (s.peers?.links ?? []).find((y) => y.key === k);
+  if (!l) return null;
+  const sender = T.memberIndex(seed, s).byId.get(l.by);
+  if (!sender || s.closures?.[sender.id]) return null;
+  const x = ctxOf(seed, s, sender, nowMs);
+  if (!x.g.companies.has(l.companyId)) return null;
+  const first = firstOf(sender.name);
+  const label = x.companyName(l.companyId) ?? describedOf(x, l.companyId).replace(/^A /, "a ");
+  const st = linkStatus(l, nowMs);
+  const f = leadFactsOf(x, l.companyId, l.roleId);
+  return {
+    state: st === "accepted" ? "joined" : st === "off" ? "off" : st === "expired" ? "expired" : "open",
+    from: first,
+    head: `${first} thinks ${label} fits you.`,
+    facts: f.facts,
+    seat: f.seat,
+    why: l.why,
+    way: l.way ? wayTheirs(l.way, first) : null,
+    accept: acceptWords(first),
+    connected: connectedWords(first),
+    exp: l.exp,
+  };
+}
+
+/** Accept on the page: marked tapped (a join through the sender's code then matches), and where the join starts. Null when it can't be accepted. */
+export async function acceptLeadLink(key: string, nowMs = Date.now()): Promise<string | null> {
+  const k = String(key ?? "").slice(0, 64);
+  return T.mutate((s): string | null => {
+    const l = (s.peers?.links ?? []).find((y) => y.key === k);
+    if (!l || linkStatus(l, nowMs) !== "sent") return null;
+    l.tapped ??= new Date(nowMs).toISOString();
+    return withJoinEmail(`/?ref=${inviteCode(l.by)}`, l.email);
+  });
+}
+
+/** The links a member's join settles: their address, else Accept tapped and a join through that sender's code after it. */
+function linkMatches(seed: Seed, s: State, memberId: string): LeadLink[] {
+  const idx = T.memberIndex(seed, s);
+  const m = idx.byId.get(memberId);
+  const joined = s.members.find((y) => y.id === memberId);
+  if (!m || idx.test.has(m.id)) return [];
+  const mail = (m.email ?? "").toLowerCase();
+  return (s.peers?.links ?? []).filter((l) => {
+    if (l.joined || l.off || l.by === memberId) return false;
+    const live = Date.parse(l.exp) > Date.now() || (!!l.tapped && l.tapped < l.exp);
+    if (!live) return false;
+    if (mail && l.email === mail) return true;
+    return !!l.tapped && !!joined && joined.referredBy === l.by && joined.at >= l.tapped;
+  });
+}
+
+/**
+ * A person a member referred joined (PMF F4): connected with the sender (their pair thread, the reason its first
+ * message) and the lead waiting at Target in their pipeline. Run at sign-in. True when something changed.
+ */
+export async function settleLeadLinks(memberId: string): Promise<boolean> {
+  const [seed0, s0] = await Promise.all([loadSeed(), loadState()]);
+  if (!linkMatches(seed0, s0, memberId).length) return false;
+  await T.mutate((s, seed) => {
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const idx = T.memberIndex(seed, s);
+    const them = idx.byId.get(memberId);
+    if (!them) return;
+    for (const l of linkMatches(seed, s, memberId)) {
+      l.joined = memberId;
+      l.joinedAt = now;
+      const sender = idx.byId.get(l.by);
+      if (!sender) continue;
+      const x = ctxOf(seed, s, sender, nowMs);
+      if (!x.g.companies.has(l.companyId) || x.blocked(memberId, sender.id) || x.blocked(sender.id, memberId)) continue;
+      const roleOk = l.roleId && openRolesAt(x, l.companyId).some((e) => e.id === l.roleId) ? l.roleId : undefined;
+      const note = [l.why, l.way ? wayTheirs(l.way, firstOf(sender.name)) : ""].filter(Boolean).join(" ");
+      const { q } = startPass(x, them, l.companyId, roleOk, roleOk ? "role" : "record", note, now, !x.hiddenCo(l.companyId));
+      l.passId = q.id;
+      // Waiting in their pipeline when they finish (spec): taken at once, at Target. No credits change hands here.
+      q.status = "taken";
+      q.answeredAt = now;
+      const log = ((s.pipeline ??= {})[memberId] ??= emptyPipeline());
+      const had = entryAt(log, l.companyId);
+      if (had && (isOpen(had.stage) || had.stage === "quiet")) q.entryId = had.id;
+      else {
+        const { entry } = openLead(log, { id: newId("pl"), companyId: l.companyId, nowMs, lead: { passId: q.id, by: l.by }, conversationId: q.conversationId });
+        entry.log.push({ at: now, text: `${firstOf(sender.name)} referred this to you` });
+        q.entryId = entry.id;
+      }
+    }
+  });
+  return true;
+}
+
 /* ---------- the emails ---------- */
 
 const why = "You get these when a peer refers a company to you or asks you to team up. Turn them off in Notifications on Merlin.";
@@ -1292,13 +1521,15 @@ function writeIn(c: StoredConversation, by: string, text: string, nowIso: string
  * limits, with its open roles' postings (the gift), the line and note go into the pair's conversation,
  * and the pass is kept. The checks (who may pass what to whom) are the caller's.
  */
-function startPass(x: Ctx, them: Member, coId: string, roleId: string | undefined, fromWhere: PassFrom, note: string, now: string) {
+function startPass(x: Ctx, them: Member, coId: string, roleId: string | undefined, fromWhere: PassFrom, note: string, now: string, gift = true) {
   const s = x.s;
-  const opened = T.identityHidden(x.g, s, x.idx, x.tracks, them, coId);
+  const theyCantSee = T.identityHidden(x.g, s, x.idx, x.tracks, them, coId);
+  // A company locked to the passer (Free, PMF F4) is theirs to refer, never theirs to open for someone: the peer sees it by their own plan.
+  const opened = gift && theyCantSee;
   if (opened) T.giftCompany(x.g, s, x.tracks, them.id, coId);
   // Written as the passer sees the role (they chose to share it): the name is theirs to give, and it opens for the peer.
   const role = roleOf(x, roleId);
-  const name = x.g.companies.get(coId)!.name;
+  const name = gift || !theyCantSee ? x.g.companies.get(coId)!.name : describedOf(x, coId).replace(/^A /, "a ");
   const c = pairThread(s, x.me.id, them.id, now);
   writeIn(c, x.me.id, passMessage({ from: x.me.name, company: name, role: role?.fn, rate: role?.rate, note }), now);
   const q: LeadPass = { id: newId("lp"), by: x.me.id, to: them.id, companyId: coId, ...(roleId ? { roleId } : {}), from: fromWhere, note, at: now, status: "new", ...(opened ? { opened: true } : {}), conversationId: c.id };
@@ -1325,7 +1556,7 @@ function startTeam(x: Ctx, them: Member, coId: string, note: string, now: string
 export async function performPeer(token: string | null, raw: Action, origin?: string): Promise<ActionResult> {
   const a = raw as PeerAction;
   const base = (publicBase() || origin || "").replace(/\/$/, "");
-  const out = await T.mutate((s, seed): { message: string; mail?: Mail; convId?: string; me: string } => {
+  const out = await T.mutate((s, seed): { message: string; mail?: Mail; convId?: string; me: string; out?: LinkOut } => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
     const nowMs = Date.now();
@@ -1349,21 +1580,85 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const them = peer(a.memberId);
         const coId = company(a.companyId);
         const first = firstOf(them.name);
-        if (x.hiddenCo(coId)) throw new ActionError("Open the company first. Then you can refer it to a peer.");
+        // A company locked to the member (Free) can be referred too (owner, Dec 18, 2026): it stays described for them, and the peer sees it by their own plan.
+        const locked = x.hiddenCo(coId);
         if (!x.peerOk(them.id)) throw new ActionError(`${first} isn't in Peers right now.`);
         if (x.mutedBy(them.id, me.id) || x.leadsOff(them.id)) throw new ActionError(NOT_TAKING);
         if (p.passes.some((q) => q.by === me.id && q.to === them.id && q.companyId === coId && q.status === "new")) throw new ActionError(`You referred this one to ${first} already.`);
-        if (p.passes.filter((q) => q.by === me.id && nowMs - Date.parse(q.at) < DAY).length >= PASS_DAILY) throw new ActionError(`You can refer ${PASS_DAILY} companies a day. Refer more tomorrow.`);
+        if (referredToday(x) >= PASS_DAILY) throw new ActionError(`You can refer ${PASS_DAILY} leads a day. Refer more tomorrow.`);
         const roleId = a.roleId ? x.pubSeat.get(String(a.roleId)) : undefined;
         if (a.roleId && (!roleId || !openRolesAt(x, coId).some((e) => e.id === roleId))) throw new ActionError("That role isn't open anymore.");
-        const note = cleanText(a.note, NOTE_MAX);
+        const way = a.way ? wayOf(x, coId) : null;
+        const note = [cleanText(a.note, NOTE_MAX), way ? wayTheirs(way, firstOf(me.name)) : ""].filter(Boolean).join(" ");
         const fromWhere: PassFrom = PASS_FROM.includes(a.from as PassFrom) ? (a.from as PassFrom) : roleId ? "role" : "record";
-        const { q, c, name, role } = startPass(x, them, coId, roleId, fromWhere, note, now);
+        const { q, c, name, role } = startPass(x, them, coId, roleId, fromWhere, note, now, !locked);
         const line = leadLine({ from: me.name, company: name, role: role?.fn, rate: role?.rate });
         const mail = emailOk(them.id)
           ? { to: them.email, ...leadEmail({ line, first: firstOf(me.name), note, link: link(them.id, `/?p=peers&lead=${q.id}`), settingsUrl: link(them.id, NOTIFICATIONS_PATH) }) }
           : undefined;
-        return { message: `Referred to ${first}. It opens free for them, and you earn ${PASS_CREDIT} credits if they take it.`, mail, convId: c.id, me: me.id };
+        return { message: locked ? `Referred to ${first}.` : `Referred to ${first}. It opens free for them, and you earn ${PASS_CREDIT} credits if they take it.`, mail, convId: c.id, me: me.id };
+      }
+      case "peer.refer": {
+        // PMF F4: a lead to someone not on Merlin. Merlin emails them once, now, on this tap (the capped sender), a private page for LINK_DAYS days.
+        const coId = company(a.companyId);
+        const name = cleanPersonName(a.name);
+        if (!name) throw new ActionError("Add their name.");
+        const email = cleanAddress(a.email);
+        if (!email) throw new ActionError("That doesn't look like an email yet, like pat@company.com.");
+        if (referredToday(x) >= PASS_DAILY) throw new ActionError(`You can refer ${PASS_DAILY} leads a day. Refer more tomorrow.`);
+        const no = referRefusal(seed, s, me, email, nowMs);
+        if (no === "member") throw new ActionError("They're on Merlin already. Pick them from the list above.");
+        if (no) throw new ActionError(no);
+        if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Try again later.");
+        const list = (p.links ??= []);
+        if (list.some((l) => l.by === me.id && l.companyId === coId && l.email === email && linkStatus(l, nowMs) === "sent")) throw new ActionError(`You referred this one to ${firstOf(name)} already.`);
+        const roleId = a.roleId ? x.pubSeat.get(String(a.roleId)) : undefined;
+        if (a.roleId && (!roleId || !openRolesAt(x, coId).some((e) => e.id === roleId))) throw new ActionError("That role isn't open anymore.");
+        const why = cleanText(a.why, WHY_MAX);
+        const way = a.way ? wayOf(x, coId) : null;
+        const at = takeAddress(s, email, nowMs);
+        if (!at) throw new ActionError("Merlin has emailed them enough this week.");
+        const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
+        list.push(l);
+        return { message: `Sent. Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base) };
+      }
+      case "peer.linkOff": {
+        const l = (p.links ?? []).find((y) => y.id === String(a.id ?? "") && y.by === me.id);
+        if (!l) throw new ActionError("That lead isn't there anymore.");
+        if (l.joined) return { message: `${firstOf(l.name)} accepted it already.`, me: me.id };
+        l.off ??= now;
+        return { message: "Turned off. The link no longer opens.", me: me.id };
+      }
+      case "peer.linkAgain": {
+        const l = (p.links ?? []).find((y) => y.id === String(a.id ?? "") && y.by === me.id);
+        if (!l) throw new ActionError("That lead isn't there anymore.");
+        if (linkStatus(l, nowMs) !== "expired") throw new ActionError(l.joined ? `${firstOf(l.name)} accepted it already.` : "That link still opens.");
+        if (referredToday(x) >= PASS_DAILY) throw new ActionError(`You can refer ${PASS_DAILY} leads a day. Refer more tomorrow.`);
+        const no = referRefusal(seed, s, me, l.email, nowMs);
+        if (no === "member") throw new ActionError("They're on Merlin already. Refer it to them from the list.");
+        if (no) throw new ActionError(no);
+        if (!emailEnabled()) throw new ActionError("Merlin can't send email right now. Try again later.");
+        const at = takeAddress(s, l.email, nowMs);
+        if (!at) throw new ActionError("Merlin has emailed them enough this week.");
+        const fresh: LeadLink = { ...l, id: newId("ll"), key: randomBytes(18).toString("base64url"), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
+        delete fresh.off;
+        delete fresh.tapped;
+        (p.links ??= []).push(fresh);
+        // The old one is replaced by the new: it leaves the list.
+        p.links = p.links.filter((y) => y.id !== l.id);
+        return { message: `Sent. Merlin emailed ${firstOf(l.name)} a new link.`, me: me.id, out: linkOut(x, fresh, base) };
+      }
+      case "peer.offerNo": {
+        const coId = company(a.companyId);
+        const o = ((p.offers ??= {})[me.id] ??= { cos: [], n: 0 });
+        if (!o.cos.includes(coId)) o.cos.push(coId);
+        o.n += 1;
+        // Twice, and it rests on every company page for OFFER_REST_DAYS (spec).
+        if (o.n >= 2) {
+          o.until = new Date(nowMs + OFFER_REST_DAYS * DAY).toISOString();
+          o.n = 0;
+        }
+        return { message: "", me: me.id };
       }
       case "peer.answer": {
         const q = p.passes.find((y) => y.id === String(a.id ?? "") && y.to === me.id);
@@ -1555,6 +1850,16 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
   if (out.mail) {
     const m = out.mail;
     void sendEmail(m.to, m.subject, m.text, m.html).catch((e) => console.error("peer email failed", e));
+  }
+  // A lead referred by email (PMF F4): sent now, on the member's tap. When it doesn't go out, the lead is taken back and the member is told.
+  if (out.out) {
+    const o = out.out;
+    if (!(await sendToAddress(o.to, o.at, o.mail, o.stop))) {
+      await T.mutate((s) => {
+        if (s.peers?.links) s.peers.links = s.peers.links.filter((l) => l.id !== o.id);
+      });
+      throw new ActionError("That didn't go out. Try again in a few minutes.");
+    }
   }
   // Slack or a webhook for the peer, as a message alert (lib/notify).
   if (out.convId) {

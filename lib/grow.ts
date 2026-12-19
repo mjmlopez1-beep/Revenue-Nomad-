@@ -731,6 +731,40 @@ async function deliver(x: Outgoing): Promise<boolean> {
   return ok;
 }
 
+/* ---------- PMF F4: a lead referred to someone not on Merlin ---------- */
+
+/**
+ * Why Merlin can't email this address a referred lead now, or null (lib/peers.ts peer.refer): the same address rules as
+ * an invite (not their own, not a member, not on the never-email list, not a test address, under the address cap).
+ * "member" when the address belongs to a member: the lead goes to them in Merlin instead.
+ */
+export function referRefusal(seed: Seed, s: State, me: Member, email: string, nowMs: number): string | "member" | null {
+  const e = cleanEmail(email);
+  if (!e) return "That doesn't look like an email yet, like pat@company.com.";
+  if (e === me.email.toLowerCase()) return OWN_EMAIL;
+  if (memberEmails(seed, s).has(e)) return "member";
+  const g = s.grow;
+  if (g?.noMail.includes(mailKey(e))) return "They asked Merlin not to email them.";
+  if (looksLikeTestAccount({ email: e }, madeUp(seed))) return "That address can't get email.";
+  if (g && capRoom(g, addrKey(e), nowMs) <= 0) return "Merlin has emailed them enough this week.";
+  return null;
+}
+
+/** Take a place under the address cap for one referred-lead email, inside a write. False when there is none. */
+export function takeAddress(s: State, email: string, nowMs: number): string | null {
+  const g = growOf(s);
+  if (!capTake(g, addrKey(email), nowMs)) return null;
+  const list = g.cap[addrKey(email)];
+  return list[list.length - 1] ?? null;
+}
+
+/** Send one referred-lead email, its place under the cap already taken (takeAddress). On a failure the place is given back. */
+export async function sendToAddress(email: string, at: string, mail: { subject: string; text: string; html: string; fromName?: string }, stopUrl: string): Promise<boolean> {
+  const ok = emailEnabled() ? await sendEmail(email, mail.subject, mail.text, mail.html, { fromName: mail.fromName, unsubscribeUrl: stopUrl }).catch(() => false) : false;
+  if (!ok) await T.mutate((s) => void capGive(growOf(s), addrKey(email), at));
+  return ok;
+}
+
 /* ---------- the invite's link, and "Don't email me again" ---------- */
 
 /** /i/<id>: where an open invite leads (marked opened), or why it doesn't. An invite Merlin emailed carries that address on (join=), so the join form opens with it filled in. */
@@ -754,6 +788,8 @@ export async function openInvite(id: string, nowMs = Date.now()): Promise<{ to: 
 /** The invite a "Don't email me again" link names is on file. Nothing changes: the link's page asks first. */
 export async function stopMailKnown(id: string): Promise<false | "mail" | "collab"> {
   const s = await loadState();
+  // A referred lead's email (PMF F4): the same one tap.
+  if ((s.peers?.links ?? []).some((l) => l.id === String(id ?? ""))) return "mail";
   const inv = s.grow?.invites.find((x) => x.id === String(id ?? ""));
   return !inv ? false : inv.collab || inv.rec ? "collab" : "mail";
 }
@@ -762,6 +798,12 @@ export async function stopMailKnown(id: string): Promise<false | "mail" | "colla
 export async function stopMail(id: string): Promise<boolean> {
   return T.mutate((s) => {
     const g = growOf(s);
+    const link = (s.peers?.links ?? []).find((l) => l.id === String(id ?? ""));
+    if (link) {
+      const k = mailKey(link.email);
+      if (!g.noMail.includes(k)) g.noMail.push(k);
+      return true;
+    }
     const inv = g.invites.find((x) => x.id === String(id ?? ""));
     if (!inv) return false;
     if (!g.noMail.includes(inv.to)) g.noMail.push(inv.to);

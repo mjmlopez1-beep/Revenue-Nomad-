@@ -5743,6 +5743,17 @@ function warmOpenFor(g: Graph, s: State, idx: MemberIndex, me: Member | null, co
   return warmWhyKept.get(s)?.get(me.id)?.get(companyId) ?? null;
 }
 /**
+ * The member's own way in at a company, whatever their plan (PMF F4, "Your way in" in the Refer sheet): "know" when
+ * someone they know is there, "fellow" when a fractional they are connected with held a seat there, else null.
+ */
+function wayInFor(g: Graph, s: State, me: Member, companyId: string): WarmOpenWhy | null {
+  if (networkKnown(s, me.id).has(companyId)) return "know";
+  const seedOf = graphSeeds.get(g);
+  if (!seedOf) return null;
+  const o = warmOpensOf(seedOf, s, me);
+  return o.files.has(companyId) ? "know" : o.links.has(companyId) ? "fellow" : null;
+}
+/**
  * The companies a member already knows, so their identity is never locked for them:
  *  - one they added to Merlin, or a seat, a person or a fact they added at it;
  *  - a seat there whose holder name is theirs, or one they claimed and an admin approved (a claim
@@ -13180,6 +13191,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 }
 
 export const tableInternals = {
+  wayInFor,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   mutate, graph: viewGraph, memberIndex, seatHolder,
   // The investor graph (lib/investors/graph.ts): the firms behind a member's own seat companies, and the companies they share a backer with.

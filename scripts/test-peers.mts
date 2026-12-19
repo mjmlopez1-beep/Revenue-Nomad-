@@ -357,11 +357,10 @@ async function main() {
     const stats = P.outcomeStats(await t.loadState());
     check("outcomeStats: leads passed, taken, won", stats.leads.taken === 1 && stats.leads.won === 1 && stats.leads.passed === 9, stats.leads);
     check("Ana sees the win", (await view("mem_ana")).sent.find((l) => l.id === lead.id)?.won === true);
-    // Ana can't pass what she can't see; and the day's limit.
-    check("a company the passer can't see is refused", /Open the company first/.test((await refused("mem_ana", { type: "peer.pass", companyId: pub("c_cedar"), memberId: pub("mem_kai") })) ?? ""));
-    const second = await act("mem_ana", { type: "peer.pass", companyId: ACME, memberId: pub("mem_kai") });
-    check("the tenth referral of the day goes", /^Referred to Kai/.test(second.message) && second.peers?.passesLeft === 0, second.peers?.passesLeft);
-    check("the eleventh is refused", /10 companies a day/.test((await refused("mem_ana", { type: "peer.pass", companyId: ACME, memberId: pub("mem_gus") })) ?? ""));
+    // A company locked to Ana goes too (PMF F4, owner): described to her, never named, and the tenth of the day.
+    const lockedGo = await act("mem_ana", { type: "peer.pass", companyId: pub("c_cedar"), memberId: pub("mem_kai") });
+    check("a company the passer can't see goes, described to her", /^Referred to Kai\.$/.test(lockedGo.message) && lockedGo.peers?.passesLeft === 0 && !/Cedar/.test(JSON.stringify(lockedGo.peers?.referred ?? [])), lockedGo.message);
+    check("the eleventh is refused", /You can refer 10 leads a day/.test((await refused("mem_ana", { type: "peer.pass", companyId: ACME, memberId: pub("mem_gus") })) ?? ""));
     // Mute.
     await act("mem_kai", { type: "peer.mute", memberId: pub("mem_ana"), on: true });
     const kaiPicks = (await peers.peerPicks(tok("mem_ana"), ACME, null))!;
@@ -494,13 +493,9 @@ async function main() {
     check("with confirm it passes", done.confirmed === true && (await view("mem_hal")).inbox[0]?.from === "connector", done);
     const mine = await mcp.leadsPassedToMe({ ...ctx, member: (await t.memberForToken(tok("mem_hal")))! });
     check("leads_passed_to_me", (mine.passed_to_you as { from: string; company: string }[])[0]?.from === "Cara" && (mine.passed_to_you as { company: string }[])[0]?.company === "Birchway Health", mine);
-    let refusedLocked = false;
-    try {
-      await mcp.passLead(ctx, { company_id: pub("c_cedar"), peer_id: pub("mem_hal") });
-    } catch {
-      refusedLocked = true;
-    }
-    check("a company the member can't see can't be passed through the connector", refusedLocked);
+    // A company locked to the member can be referred through the connector too (PMF F4): it asks first.
+    const lockedAsk = (await mcp.passLead(ctx, { company_id: pub("c_cedar"), peer_id: pub("mem_hal") }).catch((e) => ({ error: String(e) }))) as Record<string, unknown>;
+    check("a company the member can't see is described through the connector, never named", !/Cedar/.test(JSON.stringify(lockedAsk)), lockedAsk);
   }
 
   /* ---------- the export ---------- */
@@ -578,7 +573,7 @@ async function main() {
     const left = files.flatMap((f) => said(f).split("\n").map((l, k) => [f, k + 1, l] as const).filter(([, , l]) => OLD.test(l) && !/passedFrom|passed_to_you|you_passed|leads_passed_to_me|pass_lead|take\(\//.test(l)));
     check("no member-facing \"Pass it to\", \"Pass a lead\", \"Passed to you\" or \"Leads passed\" left (tool names pass_lead and leads_passed_to_me stay)", files.length > 300 && left.length === 0, left.slice(0, 8).map(([f, k, l]) => `${f}:${k} ${l.trim().slice(0, 120)}`));
     const sheets = said("app/post/PeerSheets.tsx");
-    check("the button and the sheet: Refer it to a fractional, Refer it to <name>, Referred before, referrals left today", /Refer it to a fractional/.test(sheets) && /`Refer it to \$\{toName\}`/.test(sheets) && /Referred before/.test(sheets) && /referrals left today/.test(sheets));
+    check("the button and the sheet: Refer it to a fractional, Refer <name>, Referred before, No referrals left today", /Refer it to a fractional/.test(sheets) && /`Refer \$\{toName\}`/.test(sheets) && /Referred before/.test(sheets) && /No referrals left today/.test(sheets));
     check("the lists: Referrals for you and Referrals sent", /"Referrals for you"/.test(said("app/post/fractionals/FractionalsPage.tsx")) && /"Referrals sent"/.test(said("app/post/fractionals/FractionalsPage.tsx")) && /Referrals for you/.test(said("app/post/Peers.tsx")) && /leads: "Referrals sent"/.test(said("app/post/credits/creditsModel.ts")));
     check("past tense: Referred to <name> and Referred to you by <name>", /`Referred to \$\{first\}\./.test(said("lib/peers.ts")) && /Referred to you by/.test(said("app/post/Pipeline.tsx")) && /Referred to you by/.test(said("app/post/WonSheet.tsx")));
     check("the email, the bell and the ledger say it too", /referred \$\{flat\(o\.company\)/.test(said("lib/peersCore.ts")) && /"See the referral"/.test(said("lib/peers.ts")) && /referral or team-up/.test(said("app/post/shell/Bell.tsx")) && /"A peer took the company you referred"/.test(said("lib/table.ts")));
@@ -588,16 +583,18 @@ async function main() {
 
     // With a peer on the new design's company view (owner 2026-12-04): Team up without drilling into the Full record.
     const co3 = said("app/post/ui3/Company.tsx");
-    const peerAt = co3.indexOf("<PeerSection i={i} card />");
+    // PMF F4 (owner approved the placement): the card is the Refer offer, one at most, in the same slot, on a locked company too.
+    const peerAt = co3.indexOf("<PeerSection\n          i={i}\n          card\n          offer={{");
+    const rec = said("app/post/company/sections/Record.tsx");
     check(
-      "With a peer sits on the company page's Intelligence view: the Full record's own PeerSection, once, after How you get in, only at a company the member can see",
+      "The Refer offer sits on the company page's Intelligence view: the Full record's own PeerSection, once, after How you get in, before the seats",
       /import \{ PeerSection \} from "\.\.\/company\/sections\/Record";/.test(co3) &&
         co3.split("<PeerSection").length === 2 &&
         peerAt > co3.indexOf("How you get in</p>", co3.indexOf('className="cv-grid"')) &&
         peerAt < co3.indexOf("<SeatsPanel ") &&
-        /export function PeerSection\([^)]*\)[^{]*\{\s*if \(i\.c\.hidden\) return null;/.test(said("app/post/company/sections/Record.tsx")) &&
-        /className="m-panel m-tabbed cv-peer"[^>]*data-peer-card/.test(said("app/post/company/sections/Record.tsx")) &&
-        /With a peer/.test(said("app/post/company/sections/Record.tsx")) &&
+        /if \(card\) return <ReferOfferCard i=\{i\} o=\{offer \?\? null\} \/>;\s*if \(i\.c\.hidden\) return null;/.test(rec) &&
+        /className="m-panel m-tabbed cv-peer"[^>]*data-peer-card/.test(rec) &&
+        /With a peer/.test(rec) &&
         /Refer it to a fractional/.test(sheets) &&
         /Team up/.test(sheets),
     );

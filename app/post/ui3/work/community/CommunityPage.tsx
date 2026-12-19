@@ -29,7 +29,7 @@ import { NotForMe } from "../../../NotForMe";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLayer } from "../../../ui";
 import type { FractionalRec } from "@/lib/tableTypes";
-import { KNOWN_WORDS, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
+import { KNOWN_WORDS, REFER_STATUS_WORDS, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
 import { INVITE_EARN_RULE } from "@/lib/tableFields";
 import { PASS_CREDIT, PASS_DAILY } from "@/lib/peersCore";
 import { useToast, timeAgo } from "../../../../ui/shared";
@@ -608,7 +608,15 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
   if (!peers) return <Skel rows={2} />;
   const lead = [...peers.inbox].filter((l) => l.status === "new").sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
   const ask = peers.teams.filter((t) => !t.invited && t.status === "invited")[0] ?? null;
-  const sent = allSent ? peers.sent : peers.sent.slice(0, 2);
+  // Leads you referred (PMF F4): members and people not on Merlin, with the one status the sender sees.
+  const referred = peers.referred ?? [];
+  const sent = allSent ? referred : referred.slice(0, 2);
+  const linkAct = async (id: string, type: "peer.linkOff" | "peer.linkAgain") => {
+    setBusy(id);
+    const r = await peersAct({ type, id });
+    setBusy(null);
+    toast(r.message, !r.ok);
+  };
   const answer = async (l: LeadRec, take: boolean, why?: string) => {
     setBusy(l.id);
     const r = await peersAct({ type: "peer.answer", id: l.id, take, ...(why ? { why } : {}) });
@@ -689,27 +697,39 @@ function Referrals({ peers, openTeam }: { peers: ReturnType<typeof usePeers>["vi
           <p>None yet. Open a card and choose Team up to pitch a client together, each in your own function.</p>
         </div>
       )}
-      <div className="cm-ref">
+      <div className="cm-ref" data-referred>
         <span className="w-kicker cm3-k forest">
-          <WIc n="check" /> Referrals you sent
+          <WIc n="check" /> Leads you referred
         </span>
         {sent.length ? (
           sent.map((l) => (
-            <p key={l.id}>
-              <b>
-                {l.name ?? "A company"} to {l.who.first}:
-              </b>{" "}
-              {l.won ? "they won it." : l.status === "taken" ? "they took it." : l.status === "declined" ? (l.why ? `not a fit: ${l.why.toLowerCase()}.` : "not a fit.") : "waiting."}
-            </p>
+            <div key={l.id} className="cm-refd">
+              <p>
+                <b>
+                  {l.label} to {l.first}:
+                </b>{" "}
+                {REFER_STATUS_WORDS[l.status]}
+              </p>
+              {l.kind === "link" && l.status === "sent" && (
+                <button type="button" className="w-link" disabled={busy === l.id} onClick={() => void linkAct(l.id, "peer.linkOff")}>
+                  Turn off
+                </button>
+              )}
+              {l.kind === "link" && l.status === "expired" && (
+                <button type="button" className="w-link" disabled={busy === l.id} onClick={() => void linkAct(l.id, "peer.linkAgain")}>
+                  Send a new link
+                </button>
+              )}
+            </div>
           ))
         ) : (
-          <p>None yet. Refer a company that isn&apos;t your fit from a fractional&apos;s card.</p>
+          <p>None yet. Refer a company that isn&apos;t your fit.</p>
         )}
-        {/* The daily limit at the moment it applies, never as a standing rule (the rule is in How credits work). */}
+        {/* The daily limit at the moment it applies, never as a standing rule. */}
         {peers.passesLeft <= 3 && <span className="m-small">{peers.passesLeft === 0 ? "No referrals left today. More tomorrow." : `${peers.passesLeft} of ${PASS_DAILY} referrals left today`}</span>}
-        {peers.sent.length > 2 && (
+        {referred.length > 2 && (
           <button type="button" className="w-link" aria-expanded={allSent} onClick={() => setAllSent((x) => !x)}>
-            {allSent ? "Show fewer" : `See all ${peers.sent.length}`} <WIc n="arrow" />
+            {allSent ? "Show fewer" : `See all ${referred.length}`} <WIc n="arrow" />
           </button>
         )}
       </div>

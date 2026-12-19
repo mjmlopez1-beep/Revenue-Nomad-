@@ -24,7 +24,9 @@ import { isFractionalLead, ledFullTimeWords, monthYear } from "@/lib/leaders/typ
 import { LeaderReport } from "../../LeaderReport";
 import { CrystalOpen } from "../../CrystalOpen";
 import { AboutText } from "../../About";
-import { PeerActions } from "../../PeerSheets";
+import { PassSheet, PeerActions, TeamSheet } from "../../PeerSheets";
+import { peersAct, usePeers } from "../../peersStore";
+import { referOfferFor, type ReferOffer } from "../referOffer";
 import { SOURCE_LABEL } from "@/lib/tableFields";
 import { buyersOf } from "@/lib/moves";
 import { IconExternal, IconPlus, IconStar, timeAgo } from "../../../ui/shared";
@@ -140,25 +142,15 @@ export function AboutSection({ i, title = "About" }: { i: CoInfo; title?: string
   );
 }
 
-/** Not my fit? Refer it to a fractional, or team up on it (PeerSheets.tsx). Only at a company the member can see by name. */
-export function PeerSection({ i, crystal, card }: { i: CoInfo; crystal?: boolean; /** The new design's card: its tab, one headline, one line (short cards). */ card?: boolean }) {
+/**
+ * Not my fit? Refer it to a fractional, or team up on it (PeerSheets.tsx). The old record and drawer show it at a company
+ * the member can see by name. The new design's card (`card`) is the company page's one Refer offer (PMF F4,
+ * company/referOffer.ts): the first that applies, or no card at all, never a pop-up. A locked company is described.
+ */
+export function PeerSection({ i, crystal, card, offer }: { i: CoInfo; crystal?: boolean; /** The new design's card: its tab, one headline, one line (short cards). */ card?: boolean; offer?: OfferCtx }) {
+  if (card) return <ReferOfferCard i={i} o={offer ?? null} />;
   if (i.c.hidden) return null;
   const acts = <PeerActions company={i.c.id} role={i.engs.find(openRole)?.id ?? null} from={i.engs.some(openRole) ? "role" : crystal ? "crystal" : "record"} />;
-  if (card)
-    return (
-      <section className="m-panel m-tabbed cv-peer" aria-labelledby="pe-card-h" data-peer-card>
-        <div className="m-panel-h">
-          <div>
-            <p className="m-eyebrow tab">With a peer</p>
-            <h2 className="m-h3" id="pe-card-h" style={{ marginTop: 8 }}>
-              Not your fit?
-            </h2>
-            <p className="m-sub">Refer it to a fractional or team up.</p>
-          </div>
-        </div>
-        <div className="m-panel-b">{acts}</div>
-      </section>
-    );
   return (
     <section className="tp-dsec pe-sec-peer" aria-labelledby="pe-dsec-h">
       <h3 className="tp-dsec-h" id="pe-dsec-h">
@@ -167,6 +159,72 @@ export function PeerSection({ i, crystal, card }: { i: CoInfo; crystal?: boolean
       <p className="tp-dsec-note">Not your fit? Refer it to a fractional or team up.</p>
       {acts}
     </section>
+  );
+}
+
+/** What the company page knows for its offer: the way in, a member who held a seat there, where its seats are. */
+export interface OfferCtx {
+  wayIn: boolean;
+  wayWait: boolean;
+  holder: string | null;
+  onAsk: () => void;
+  /** Another ask holds the page (Day 1's card): no offer, so a screen never shows two. */
+  quiet?: boolean;
+}
+
+const OFFER_TAB: Record<ReferOffer["kind"], string> = { outside: "Refer a lead", partner: "Team up", ask: "No way in yet" };
+
+function ReferOfferCard({ i, o }: { i: CoInfo; o: OfferCtx | null }) {
+  const ui = useUi();
+  const { view } = usePeers();
+  const [sheet, setSheet] = useState<"refer" | "team" | null>(null);
+  const [gone, setGone] = useState(false);
+  const role = i.engs.find(openRole) ?? null;
+  const rest = view?.referOffer;
+  const off = gone || !view || !!o?.quiet || !!rest?.until || !!rest?.cos.includes(i.c.id);
+  const offer = referOfferFor({
+    label: i.c.hidden ? "This company" : i.c.name,
+    myFn: ui.me.function && ui.me.function !== "Other" ? ui.me.function : null,
+    hiring: i.engs.filter(openRole).map((e) => shown(e.cells.function)).filter((f): f is string => !!f),
+    wayIn: o?.wayIn ?? true,
+    wayWait: o?.wayWait ?? true,
+    holder: o?.holder ?? null,
+    off,
+    locked: !!i.c.hidden,
+  });
+  if (!offer && !sheet) return null;
+  const notNow = () => {
+    setGone(true);
+    void peersAct({ type: "peer.offerNo", companyId: i.c.id });
+  };
+  const main = offer?.kind === "partner" ? "Bring in a partner" : offer?.kind === "ask" ? "Ask a fractional" : "Refer it";
+  const go = () => (offer?.kind === "ask" ? o?.onAsk() : setSheet(offer?.kind === "partner" ? "team" : "refer"));
+  return (
+    <>
+      {offer && (
+        <section className="m-panel m-tabbed cv-peer" aria-labelledby="pe-card-h" data-peer-card data-offer={offer.kind}>
+          <div className="m-panel-h">
+            <div>
+              <p className="m-eyebrow tab">{OFFER_TAB[offer.kind]}</p>
+              <h2 className="m-h3" id="pe-card-h" style={{ marginTop: 8 }}>
+                {offer.head}
+              </h2>
+              <p className="m-sub">{offer.line}</p>
+            </div>
+          </div>
+          <div className="m-panel-b pe-acts">
+            <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={go} data-offer-go>
+              {main}
+            </button>
+            <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={notNow} data-offer-no>
+              Not now
+            </button>
+          </div>
+        </section>
+      )}
+      {sheet === "refer" && <PassSheet company={i.c.id} role={role?.id ?? null} from={role ? "role" : "record"} onClose={() => setSheet(null)} />}
+      {sheet === "team" && <TeamSheet company={i.c.id} onClose={() => setSheet(null)} />}
+    </>
   );
 }
 

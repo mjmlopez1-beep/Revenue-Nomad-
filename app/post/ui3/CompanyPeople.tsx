@@ -646,7 +646,7 @@ export function SeatsPanel({ i, seats, ways, onRecord }: { i: CoInfo; seats: Sea
   if (!seats.length) return null;
   const actOf = new Map(ways.map((w) => [w.s.id, w]));
   return (
-    <section className="m-panel m-tabbed cvs" aria-labelledby="cvs-h">
+    <section className="m-panel m-tabbed cvs" aria-labelledby="cvs-h" data-seats-panel>
       <div className="m-panel-h">
         <div>
           <p className="m-eyebrow tab gold">Fractional seats here</p>
