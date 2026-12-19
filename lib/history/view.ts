@@ -81,6 +81,8 @@ export const shortCo = (name: string) => {
   const w = name.trim().split(/\s+/);
   return w.length > 1 && w[0].length >= 3 ? w[0] : name.trim();
 };
+/** The map row's short words for a deal: "Summit Growth bought Acme.", "Harbor Capital invested in Quarry.", "Pine Ridge added Tidewater." */
+const mapDeal = (firm: string, co: string, inv: Parameters<typeof dealHeadline>[2]) => dealHeadline(firm, co, inv).replace(" just ", " ").replace(" to its portfolio", "");
 const andList = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** The words for each part (kept here so the checks read them). */
@@ -194,7 +196,7 @@ export function historyViewOf(seed: Seed, s: State, me: Member, nowMs = Date.now
       if (outside) out.cards.push({ key: `iv:${g.key}`, kind: "investor", co, outside, head, line: historyWords(shortFirm(g.inv!.firm), seatName), person: null, seat: x.co(via[0]), note: null, at: g.at });
       const w = way(g.companyId, g.at);
       if (!w.kinds.includes("investor")) w.kinds.push("investor");
-      addLine(g.companyId, dealHeadline(g.inv!.firm, co.name ? shortCo(co.name) : "this company", g.inv!).replace(" to its portfolio", ""));
+      addLine(g.companyId, mapDeal(g.inv!.firm, co.name ? shortCo(co.name) : "this company", g.inv!));
     }
     const firms = s.investors?.firms ?? {};
     const sisters = T.sisterCompaniesOf(seed, s, me.id).filter((c) => !own.has(c.companyId) && x.g.companies.has(c.companyId));
@@ -223,9 +225,14 @@ export function historyViewOf(seed: Seed, s: State, me: Member, nowMs = Date.now
     }
   }
   const byNew = <X extends { at: string }>(a: X, b: X) => b.at.localeCompare(a.at);
-  const each = (k: HistoryCard["kind"]) => out.cards.filter((c) => c.kind === k).sort(byNew).slice(0, HISTORY_CARDS_EACH);
+  // One card a company: a person first, then a deal (a stated one before "added"), then a shared backer.
+  const seen = new Set<string>();
+  const rank = (c: HistoryCard) => (c.kind === "people-move" ? 0 : c.kind === "investor" ? (/ to its portfolio\.$/.test(c.head) ? 2 : 1) : 3);
+  const one = [...out.cards].sort((a, b) => rank(a) - rank(b) || byNew(a, b)).filter((c) => !seen.has(c.co.id) && (seen.add(c.co.id), true));
+  const each = (k: HistoryCard["kind"]) => one.filter((c) => c.kind === k).sort(byNew).slice(0, HISTORY_CARDS_EACH);
   out.cards = [...each("people-move"), ...each("investor"), ...each("backer")];
-  out.ways = [...ways.entries()].map(([id, w]) => ({ ...w, line: (lines.get(id) ?? []).join(" ") })).sort((a, b) => b.kinds.length - a.kinds.length || byNew(a, b));
+  // The map's line: its two strongest facts, short.
+  out.ways = [...ways.entries()].map(([id, w]) => ({ ...w, line: (lines.get(id) ?? []).slice(0, 2).join(" ") })).sort((a, b) => b.kinds.length - a.kinds.length || byNew(a, b));
   return out;
 }
 
