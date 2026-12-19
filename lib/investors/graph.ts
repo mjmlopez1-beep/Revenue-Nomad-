@@ -226,6 +226,18 @@ export function backersOnSite(html: string, base: string, ownSite: string, compa
 /* ---------- a portfolio card's co-investors ---------- */
 
 /** "Co-invested with X and Y", "Co-investors: X, Y", "Investment partners: X": only when the label says so. Pure. */
+/**
+ * A card's own short text says the deal was a buyout or control deal ("Buyout", "Majority recapitalization", "Acquired
+ * by", "Control investment") or a minority or growth stake ("Minority investment", "Growth equity"). Both or neither:
+ * nothing (owner call 5, Dec 19, 2026: the headline says which only when the source does). Pure.
+ */
+export function statedStake(text: string): "control" | "minority" | undefined {
+  const t = String(text ?? "");
+  const control = /\b(?:buy-?outs?|leveraged buyout|lbo|majority(?:\s+(?:stake|investment|recapitali[sz]ation|interest|owner(?:ship)?))?|control(?:\s+(?:investment|stake|deal))|recapitali[sz]ation|acquired by|take-private)\b/i.test(t);
+  const minority = /\b(?:minority(?:\s+(?:stake|investment|interest|growth))?|growth (?:equity|investment|capital)|non-control)\b/i.test(t);
+  return control === minority ? undefined : control ? "control" : "minority";
+}
+
 export function statedCoInvestors(label: string): string[] {
   const m = /^\s*(?:co-?invest(?:ed|ment|ing)?(?:\s+(?:with|alongside|partners?))?|co-?investors?|investment partners?|syndicate partners?|in partnership with|partnered with)\s*:?\s+(.{2,200})$/i.exec(cleanText(label));
   if (!m) return [];
@@ -512,3 +524,14 @@ export function graphAdminStats(st: InvestorsState | undefined): GraphAdminStats
 export const historyWords = (firmShort: string, seatCompany: string) => `${firmShort} backed ${seatCompany}, where you held a seat.`;
 /** The warm path's label. */
 export const SHARES_BACKER = "Shares a backer";
+
+/**
+ * A history firm's new company, as a headline (owner call 5, Dec 19, 2026): "just bought" for a buyout, platform, add-on
+ * or control deal, "just invested in" for a minority or growth stake, only when the source says which; otherwise
+ * "just added {company} to its portfolio".
+ */
+export function dealHeadline(firm: string, company: string, inv: { deal?: "platform" | "add-on"; stake?: "control" | "minority" }): string {
+  if (inv.stake === "minority") return `${firm} just invested in ${company}.`;
+  if (inv.deal || inv.stake === "control") return `${firm} just bought ${company}.`;
+  return `${firm} just added ${company} to its portfolio.`;
+}

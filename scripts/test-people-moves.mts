@@ -255,6 +255,24 @@ eq("Rita's warm paths: 'Someone you worked with works here now' at both, outside
 eq("  fitsOnly counts the one inside", ways.fitsOnly(gw).map((w) => w.companyId), ["c_birch"]);
 eq("Nate has none", waysState.graphWaysIn(sd, s, "m2", NOW), []);
 
+out("\n7b. The member's view (lib/history/view.ts): cards beside the daily signals, the map, the note");
+const hv = await import("../lib/history/view");
+const rita = t.memberByToken(sd, "tok-rita", s)!;
+const lockedView = hv.historyViewOf(sd, s, rita, NOW);
+check("locked companies: never named", lockedView.cards.every((c) => !c.co.name && !/Larkspur|Birchmoor/.test(JSON.stringify(c.co) + c.head)), lockedView.cards.map((c) => c.head));
+process.env.RN_ADMIN_EMAILS = "rita@example.com";
+const hview = hv.historyViewOf(sd, s, rita, NOW);
+eq("a card only for the move outside her ideal client (the one inside is a daily signal)", hview.cards.map((c) => [c.kind, c.co.name, c.outside]), [["people-move", "Larkspur Freight", true]]);
+const pc = hview.cards[0];
+eq("  the headline and its line", [pc?.head, pc?.line], ["Priya Lantern joined Larkspur Freight as Senior Account Executive.", "You worked together at Quillfeather Analytics."]);
+check("  the note: to Priya, in plain words, sent only on her tap (a draft here, nothing sent)", !!pc?.note && pc.note.toName === "Priya Lantern" && pc.note.subject === "Congrats on Larkspur Freight" && /^Hi Priya,/.test(pc.note.body) && !/\u2014/.test(pc.note.body), pc?.note);
+eq("the map: both companies, the outside one tagged", hview.ways.map((w) => [w.co.name, w.kinds, w.outside]).sort(), [["Birchmoor Health", ["worked-with"], false], ["Larkspur Freight", ["worked-with"], true]]);
+const birch = hv.companyHistoryOf(sd, s, rita, "c_birch", NOW);
+eq("the company page row", birch?.way?.rows.map((r) => [r.kind, r.head, r.line]), [["worked-with", "Dana Kestrel works here now", "You worked together at Quillfeather Analytics."]]);
+eq("  no backers part while RN_INVESTOR_HISTORY is off", birch?.backers ?? null, null);
+eq("Nate sees none of it", hv.historyViewOf(sd, s, t.memberByToken(sd, "tok-nate", s)!, NOW).ways, []);
+delete process.env.RN_ADMIN_EMAILS;
+
 /* ---------- 8. team pages read with the switch on ---------- */
 
 out("\n8. A team page read: who left is remembered only with the switch on");

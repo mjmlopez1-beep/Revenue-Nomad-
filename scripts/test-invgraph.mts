@@ -245,9 +245,12 @@ const sisters = t.sisterCompaniesOf(sd, s, "m1");
 eq("companies sharing Northfield with Quillfeather are sisters; Quillfeather itself never", sisters.map((x) => x.companyId).sort(), ["c_fern", "c_marrow"]);
 check("  each names the shared firm and the seat it comes through", sisters.every((x) => x.firmIds.includes(nf.id) && x.via.includes("c_quill")));
 const targetsOn = await t.investorTargets();
-check("with the graph on, a firm behind a member's seat is read daily (followed)", targetsOn.find((f) => f.id === nf.id)?.followed === true, targetsOn.find((f) => f.id === nf.id));
+const nfT = targetsOn.find((f) => f.id === nf.id)!;
+check("with the graph on, a firm behind a member's seat is a history firm (read every 2 days)", nfT?.history === true && !nfT.followed, nfT);
+const readAt = { lastRead: { at: iso(NOW - 47 * 3_600_000) } };
+check("  due at 2 days, not at 1; any other firm at 30 days", types.firmDue(readAt, false, NOW, true) && !types.firmDue({ lastRead: { at: iso(NOW - 20 * 3_600_000) } }, false, NOW, true) && !types.firmDue(readAt, false, NOW, false) && types.READ_HISTORY_DAYS === 2);
 const histIds = new Set(hist.map((h) => h.firmId));
-check("  a firm behind no seat and followed by no one stays on the 30-day read", targetsOn.some((f) => !histIds.has(f.id) && !f.followed), targetsOn.map((f) => [f.id, f.followed]));
+check("  a firm behind no seat and followed by no one stays on the 30-day read", targetsOn.some((f) => !histIds.has(f.id) && !f.followed && !f.history), targetsOn.map((f) => [f.id, f.followed]));
 
 /* ---------- 11. the history signal ---------- */
 
@@ -275,6 +278,41 @@ eq("  counts of fits leave it out", match.fitsOnly([scored]).length, 0);
 check("  the copy: no em dash, the subject named", !/\u2014/.test(why ?? "") && !/^(It|This)\b/.test(why ?? ""));
 const pNate = { ...match.profileOf(await t.loadSeed(), s, "m2", "RevOps"), icp };
 check("Nate (no seat there) never sees her history", !pNate.history && match.matchWhy(pine, pNate) === null);
+eq("  beside the daily signals, never in them (owner call 1)", [match.signalsFor([pine], pOn, { nowMs: NOW }).length, match.besideFor([pine], pOn, { nowMs: NOW }).length], [0, 1]);
+
+out("\n11b. The headline: what the source says, and nothing more (owner call 5)");
+eq("a buyout, a minority stake, both or neither", ["Buyout", "Majority recapitalization", "Minority investment", "Growth equity", "Minority and majority", "Healthcare services"].map(graph.statedStake), ["control", "control", "minority", "minority", undefined, undefined]);
+eq("just bought, just invested in, just added", [
+  graph.dealHeadline("Northfield Capital", "Pinecrest Optics", { deal: "platform" }),
+  graph.dealHeadline("Northfield Capital", "Pinecrest Optics", { stake: "control" }),
+  graph.dealHeadline("Northfield Capital", "Pinecrest Optics", { stake: "minority" }),
+  graph.dealHeadline("Northfield Capital", "Pinecrest Optics", {}),
+], ["Northfield Capital just bought Pinecrest Optics.", "Northfield Capital just bought Pinecrest Optics.", "Northfield Capital just invested in Pinecrest Optics.", "Northfield Capital just added Pinecrest Optics to its portfolio."]);
+eq("  a card's stake is read with the graph on", read.portfolioOf(`<html><body><main><ul class="portfolio">${["Pinecrest Optics|Buyout", "Ashgrove Tools|Minority investment", "Bellmere Foods|Consumer"].map((x) => `<li class="portfolio-item"><a href="https://${x.split("|")[0].split(" ")[0].toLowerCase()}.example/"><h3>${x.split("|")[0]}</h3></a><span class="tag">${x.split("|")[1]}</span></li>`).join("")}</ul></main></body></html>`, "https://northfieldcap.example/portfolio", ["northfieldcap.example"], { graph: true }).items.map((x) => [x.name, x.stake ?? null]), [["Pinecrest Optics", "control"], ["Ashgrove Tools", "minority"], ["Bellmere Foods", null]]);
+
+out("\n11c. The member's history view (lib/history/view.ts)");
+const hv = await import("../lib/history/view");
+const sdv = await t.loadSeed();
+const rita = t.memberByToken(sdv, "tok-rita", s)!;
+const locked = hv.historyViewOf(sdv, s, rita, NOW);
+check("companies locked for Rita: 'this company', never a name, a site or a logo", locked.cards.length > 0 && locked.cards.every((c) => !c.co.name && !c.co.domain && !/Pinecrest|Fernhollow|Marrowgate/.test(JSON.stringify(c))), locked.cards.map((c) => c.head));
+check("  'This company' heads a sentence only as itself", locked.cards.every((c) => !/^(It|This)\b/.test(c.head) || /^This company\b/.test(c.head)));
+eq("  a locked company's page part: nothing", hv.companyHistoryOf(sdv, s, rita, "c_fern", NOW), null);
+// Rita sees every company (as an admin does), to read the named words.
+process.env.RN_ADMIN_EMAILS = "ada@example.com,rita@example.com";
+const view = hv.historyViewOf(sdv, s, rita, NOW);
+const ivCard = view.cards.find((c) => c.kind === "investor");
+check("Rita's investor card: the headline says what the source said, the line names her seat", !!ivCard && /^Northfield Capital just (?:added Pinecrest Optics to its portfolio|bought Pinecrest Optics|invested in Pinecrest Optics)\.$/.test(ivCard.head) && ivCard.line === "Northfield backed Quillfeather Analytics, where you held a seat." && ivCard.outside, ivCard);
+check("  'shares a backer' cards: the company and her seat, the firms that back both", view.cards.some((c) => c.kind === "backer" && /^(?:Fernhollow Supply|Marrowgate Labs) and Quillfeather Analytics share a backer\.$/.test(c.head) && /backs? both\.$/.test(c.line ?? "")), view.cards.filter((c) => c.kind === "backer"));
+check("  never her own seat company", !view.cards.some((c) => c.co.name === "Quillfeather Analytics") && !view.ways.some((w) => w.co.name === "Quillfeather Analytics"));
+check("  each card: one headline, at most one line of 12 words or fewer, no em dash, the subject named", view.cards.every((c) => (c.line ?? "").split(/\s+/).length <= 12 && !/\u2014/.test(c.head + (c.line ?? "")) && !/^(It|This)\b/.test(c.head)), view.cards.map((c) => [c.head, c.line]));
+check("  the map's rows: each company once", new Set(view.ways.map((w) => w.co.id)).size === view.ways.length && view.ways.length >= 2);
+const nate = t.memberByToken(sdv, "tok-nate", s)!;
+eq("Nate: nothing of Rita's", hv.historyViewOf(sdv, s, nate, NOW).cards, []);
+const coFern = hv.companyHistoryOf(sdv, s, rita, "c_fern", NOW);
+check("a company's backers: every backer, her history firms marked with her seat", !!coFern?.backers && coFern.backers.total >= 1 && coFern.backers.rows.some((r) => r.name === "Northfield Capital" && r.seat === "Quillfeather Analytics") && coFern.backers.seat?.name === "Quillfeather Analytics", coFern);
+check("  and its ways in from her history: 'Shares a backer with Quillfeather'", !!coFern?.way?.rows.some((r) => r.kind === "backer" && r.head === "Shares a backer with Quillfeather"), coFern?.way);
+process.env.RN_ADMIN_EMAILS = "ada@example.com";
 
 /* ---------- 12. the warm path ---------- */
 
@@ -285,6 +323,7 @@ check("  never her own seat company", !gw.some((w) => w.companyId === "c_quill")
 eq("  the label", ways.GRAPH_WAY_WORDS.backer, "Shares a backer");
 eq("  fitsOnly leaves out the ways outside her ideal client", ways.fitsOnly([{ outside: true }, { outside: false }]).length, 1);
 off("RN_INVESTOR_HISTORY");
+eq("history off: no view", (await import("../lib/history/view")).historyViewOf(await t.loadSeed(), s, t.memberByToken(await t.loadSeed(), "tok-rita", s)!, NOW), { on: { investors: false, moves: false }, cards: [], ways: [] });
 eq("history off: no ways", waysState.graphWaysIn(await t.loadSeed(), s, "m1", NOW), []);
 
 /* ---------- 13. admin counts ---------- */

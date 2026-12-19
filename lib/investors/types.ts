@@ -49,6 +49,8 @@ export const SIGNALS_PER_READ_MAX = 5;
 /** A firm any member follows is read each day; any other firm every this many days. */
 export const READ_FOLLOWED_DAYS = 1;
 export const READ_OTHER_DAYS = 30;
+/** A firm behind any member's own seat company (the investor graph, RN_INVESTOR_GRAPH=1) is read every this many days (owner, Dec 19, 2026). */
+export const READ_HISTORY_DAYS = 2;
 /** At most this many firms are read in one run. */
 export const RUN_BATCH = 60;
 
@@ -79,6 +81,8 @@ export interface PortfolioCo {
   acquired?: string;
   /** Platform or add-on, only when stated. */
   deal?: "platform" | "add-on";
+  /** A control deal or a minority stake, only when stated (RN_INVESTOR_GRAPH=1 only). */
+  stake?: "control" | "minority";
   /** An add-on: the platform it joined (internal company id), only when stated and that platform is in the same portfolio. */
   platformOf?: string;
   /** Current or realized, only when the page says so. A realized company is never news. */
@@ -250,6 +254,8 @@ export interface PortfolioItem {
   status?: "current" | "realized";
   /** Co-investors the card names explicitly ("Co-invested with Harbor Pine Partners"), RN_INVESTOR_GRAPH=1 only. */
   coInvestors?: string[];
+  /** A buyout or control deal, or a minority or growth stake, only when the card says which (RN_INVESTOR_GRAPH=1 only). */
+  stake?: "control" | "minority";
 }
 
 /** What one read of a firm changed: the companies new to its portfolio, the ones gone, and the list as it is now. */
@@ -300,11 +306,14 @@ export function isNewHolding(x: Pick<PortfolioCo, "acquired" | "firstSeen" | "ba
   return Number.isFinite(d) && d <= nowMs + 86_400_000 && nowMs - d <= INVESTOR_NEW_DAYS * 86_400_000;
 }
 
-/** Which firms are due a read at `nowMs`: followed ones daily, the rest every READ_OTHER_DAYS. Never read yet: due. */
-export function firmDue(f: { lastRead?: { at: string } }, followed: boolean, nowMs: number): boolean {
+/**
+ * Which firms are due a read at `nowMs`: followed ones daily, a firm in any member's history (`history`, the investor
+ * graph only) every READ_HISTORY_DAYS, the rest every READ_OTHER_DAYS. Never read yet: due.
+ */
+export function firmDue(f: { lastRead?: { at: string } }, followed: boolean, nowMs: number, history = false): boolean {
   const at = Date.parse(f.lastRead?.at ?? "");
   if (!Number.isFinite(at)) return true;
-  const days = followed ? READ_FOLLOWED_DAYS : READ_OTHER_DAYS;
+  const days = followed ? READ_FOLLOWED_DAYS : history ? READ_HISTORY_DAYS : READ_OTHER_DAYS;
   // A little under a day, so the daily run at the same hour always finds it due.
   return nowMs - at >= days * 86_400_000 - 2 * 3_600_000;
 }

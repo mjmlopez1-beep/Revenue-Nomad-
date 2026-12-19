@@ -635,8 +635,19 @@ const KIND_RANK: Record<RawSignal["kind"], number> = {
   "gtm-ai": 22, "first-managers": 23, trust: 24, "partner-program": 25, plg: 26, regulated: 27, "people-move": 13,
 };
 
-/** The signals for this member, ranked by score (most likely first); ties by kind (roles first), then newest. */
+/**
+ * The signals for this member, ranked by score (most likely first); ties by kind (roles first), then newest. Never one
+ * tagged outside the ideal client (owner call 1, Dec 19, 2026): those sit beside the daily signals (besideFor), never
+ * in them, their emails or their counts.
+ */
 export function signalsFor(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Scored[] {
+  return ranked(all, p, ctx).filter((x) => !x.outside);
+}
+/** The member's history signals outside their ideal client (a history firm's new company, someone they worked with moving), ranked the same. */
+export function besideFor(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx = {}): Scored[] {
+  return ranked(all, p, ctx).filter((x) => !!x.outside);
+}
+function ranked(all: RawSignal[], p: RadarProfile, ctx: ScoreCtx): Scored[] {
   const w = (x: Scored) => x.score * warmthMultiplier(ctx.warmth?.(x.companyId)); // [google network]
   return all
     .map((x) => scoreFor(x, p, ctx))

@@ -170,7 +170,7 @@ export interface RawSignal {
    * add-on when stated, the add-on company (at its platform's signal), and the state of a Sales leader search there now
    * (an open Sales leadership role, or a Sales leader gone from its website or a Sales seat ended in the last 12 months).
    */
-  inv?: { firmId: string; firm: string; day: string; deal?: "platform" | "add-on"; addOn?: { companyId: string; name: string }; sales?: "open" | "left" };
+  inv?: { firmId: string; firm: string; day: string; deal?: "platform" | "add-on"; stake?: "control" | "minority"; addOn?: { companyId: string; name: string }; sales?: "open" | "left" };
   /** Functions with an active fractional seat there now (not ended), or a fractional or interim leader on its website. */
   activeFns?: string[];
   /**
@@ -730,7 +730,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
       if (!inWindow(at) || !isNewHolding(c, nowMs) || !g.companies.has(c.companyId)) continue;
       const day = newsDay(c);
       const sales = salesNow(c.companyId);
-      const base = { firmId: f.id, firm: f.name, day, ...(c.deal ? { deal: c.deal } : {}) };
+      const base = { firmId: f.id, firm: f.name, day, ...(c.deal ? { deal: c.deal } : {}), ...(c.stake ? { stake: c.stake } : {}) };
       push({ key: `inv:${f.id}:${T.pubId(c.companyId)}`, kind: "investor-new-company", at: new Date(at).toISOString(), atMs: at, happened: day, companyId: c.companyId, engagementId: null, fn: null, title: null, inv: { ...base, ...(sales ? { sales } : {}) } });
       // An add-on the page states, to a platform in the same portfolio: news at the platform too (two brands to bring together).
       if (c.deal === "add-on" && c.platformOf && g.companies.has(c.platformOf)) {

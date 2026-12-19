@@ -39,9 +39,9 @@ export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs
     const targets = await investorTargets();
     if (graph) res.noSite = targets.filter((f) => !f.website).length;
     const due = targets
-      .filter((f) => !!f.website && firmDue(f, f.followed, nowMs))
+      .filter((f) => !!f.website && firmDue(f, f.followed, nowMs, !!f.history))
       // Followed firms first: they are the ones a member waits on.
-      .sort((a, b) => Number(b.followed) - Number(a.followed))
+      .sort((a, b) => Number(b.followed) - Number(a.followed) || Number(!!b.history) - Number(!!a.history))
       .slice(0, o.limit ?? RUN_BATCH);
     res.firms = due.length;
     for (const [i, f] of due.entries()) {

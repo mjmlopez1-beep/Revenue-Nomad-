@@ -147,6 +147,7 @@ export function savePortfolioRead(s: Pick<State, "investors">, firmId: string, r
       source: { kind: "portfolio", url: read.url ?? (f.website ? `https://${f.website}/` : "") },
       ...(it.acquired ? { acquired: it.acquired } : {}),
       ...(it.deal ? { deal: it.deal } : {}),
+      ...(it.stake ? { stake: it.stake } : {}),
       ...(it.status ? { status: it.status } : {}),
       ...(first ? { base: true as const } : {}),
     };
@@ -172,6 +173,7 @@ export function savePortfolioRead(s: Pick<State, "investors">, firmId: string, r
     if (rec.goneAt) delete rec.goneAt;
     if (it.acquired && !rec.acquired) rec.acquired = it.acquired;
     if (it.deal && !rec.deal) rec.deal = it.deal;
+    if (it.stake && !rec.stake) rec.stake = it.stake;
     // A status the page states now replaces the old one (a current company exits); one it no longer states is kept.
     if (it.status) rec.status = it.status;
   }

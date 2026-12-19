@@ -27,7 +27,7 @@ import { fetchHomepage, fetchPageAt, fetchRobotsTxt, registrable, robotsAllowsPa
 import { cleanText } from "../about/extract";
 import { byId, descendants, elKids, ownTextOf, parseHtml, textOf, tokensOf, type El } from "./dom";
 import { firmNameFromHost, foldFirm, type PortfolioItem } from "./types";
-import { statedCoInvestors } from "./graph";
+import { statedCoInvestors, statedStake } from "./graph";
 
 /** A portfolio page can be long (a grid of logos): read up to this much of it. */
 export const PORTFOLIO_MAX_BYTES = 2 * 1024 * 1024;
@@ -191,6 +191,7 @@ interface Card {
   deal?: PortfolioItem["deal"];
   addOnTo?: string;
   coInvestors?: string[];
+  stake?: PortfolioItem["stake"];
 }
 type CardRead = { card: Card } | { junk: string } | null;
 
@@ -331,6 +332,8 @@ function readCard(e: El, cx: Ctx): CardRead {
   const deal = labels.map((l) => labelDeal(l.replace(name, " ").trim())).find((d) => d.deal) ?? {};
   // The investor graph only: a co-investor the card names in so many words ("Co-invested with Harbor Pine Partners").
   const coInvestors = cx.graph ? [...new Set([e, ...all].map(ownTextOf).filter((t) => t && t.length <= 240).flatMap(statedCoInvestors))].filter((n) => foldFirm(n) !== foldFirm(name)) : [];
+  // The investor graph only: a buyout or a minority stake, when the card's own short text says which.
+  const stake = cx.graph ? [e, ...all].map(ownTextOf).filter((t) => t && t.length <= 240).map(statedStake).find(Boolean) : undefined;
   return {
     card: {
       name,
@@ -341,6 +344,7 @@ function readCard(e: El, cx: Ctx): CardRead {
       ...(acquired ? { acquired } : {}),
       ...deal,
       ...(coInvestors.length ? { coInvestors } : {}),
+      ...(stake ? { stake } : {}),
     },
   };
 }
@@ -416,6 +420,7 @@ const toItem = (c: Card): PortfolioItem => ({
   ...(c.addOnTo ? { addOnTo: c.addOnTo } : {}),
   ...(c.status ? { status: c.status } : {}),
   ...(c.coInvestors?.length ? { coInvestors: c.coInvestors } : {}),
+  ...(c.stake ? { stake: c.stake } : {}),
 });
 
 /** Cards to items: each company once (by website, else name), a status or fact stated anywhere kept. */
@@ -432,6 +437,7 @@ function merge(cards: Card[]): Card[] {
       had.acquired ??= c.acquired;
       if (!had.deal && c.deal) Object.assign(had, { deal: c.deal, ...(c.addOnTo ? { addOnTo: c.addOnTo } : {}) });
       if (had.from !== "card" && c.from === "card") Object.assign(had, { name: c.name, from: "card" });
+      had.stake ??= c.stake;
       if (c.coInvestors?.length) had.coInvestors = [...new Set([...(had.coInvestors ?? []), ...c.coInvestors])];
       for (const k of keys) byKey.set(k, had);
       continue;

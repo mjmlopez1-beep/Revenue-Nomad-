@@ -5210,12 +5210,12 @@ export async function importInvestorFirms(token: string | null, text: unknown): 
 }
 
 /** The firms the portfolio reader may read, each with whether any member follows it. Read only. */
-export async function investorTargets(): Promise<{ id: string; website: string | null; portfolioUrl: string | null; followed: boolean; lastRead?: { at: string } }[]> {
+export async function investorTargets(): Promise<{ id: string; website: string | null; portfolioUrl: string | null; followed: boolean; history?: true; lastRead?: { at: string } }[]> {
   const s = await loadState();
   const followed = followedFirms(s);
-  // The investor graph: a firm behind a member's own seat company is read daily too.
-  if (investorGraphEnabled()) for (const id of historyFirmIds(await loadSeed(), s)) followed.add(id);
-  return Object.values(s.investors?.firms ?? {}).map((f) => ({ id: f.id, website: f.website, portfolioUrl: f.portfolioUrl ?? null, followed: followed.has(f.id), ...(f.lastRead ? { lastRead: { at: f.lastRead.at } } : {}) }));
+  // The investor graph: a firm behind any member's own seat company is read every 2 days (READ_HISTORY_DAYS).
+  const history = investorGraphEnabled() ? historyFirmIds(await loadSeed(), s) : new Set<string>();
+  return Object.values(s.investors?.firms ?? {}).map((f) => ({ id: f.id, website: f.website, portfolioUrl: f.portfolioUrl ?? null, followed: followed.has(f.id), ...(history.has(f.id) ? { history: true as const } : {}), ...(f.lastRead ? { lastRead: { at: f.lastRead.at } } : {}) }));
 }
 
 /** The reader's run, noted (its counts) and when it started: the schedule's due check reads lastRunAt. */
