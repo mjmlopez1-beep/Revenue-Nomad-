@@ -118,6 +118,9 @@ export interface AboutOutcome {
   /** The homepage's tools and marks (lib/about/stack.ts), when the page was reached. */
   stack?: import("./stack").StackTool[];
   marks?: import("./stack").SiteMarks;
+  /** The investor graph (RN_INVESTOR_GRAPH=1) only: the backers the page names (lib/investors/graph.ts backersOnSite), and the page. */
+  backers?: import("../investors/graph").SiteBacker[];
+  backersUrl?: string;
 }
 
 /** The run under way in this process (one at a time), for Pilot metrics. */

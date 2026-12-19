@@ -220,6 +220,20 @@ function InvestorPortfolios({ a }: { a: AdminStats }) {
         items={[
           ["Firms members work with", n0(x.followed)],
           ["Portfolio companies found, last 7 days", n0(x.newCompanies7)],
+          // The investor graph (RN_INVESTOR_GRAPH=1): counts only, never a firm or a company.
+          ...(x.graph
+            ? ([
+                ["Firms on file", n0(x.graph.firms)],
+                ["Found on company sites", n0(x.graph.bySource.site)],
+                ["Found on portfolio pages", n0(x.graph.bySource.portfolio)],
+                ["Imported", n0(x.graph.bySource.import)],
+                ["Typed by members", n0(x.graph.bySource.member)],
+                ["Portfolio page found", n0(x.graph.withPortfolio)],
+                ["Companies with a backer", n0(x.graph.backed)],
+                ["Companies with 2+ backers", n0(x.graph.backedMulti)],
+                ["Last run", x.graph.lastRunAt ? x.graph.lastRunAt.slice(0, 10) : "Not yet"],
+              ] as [string, string][])
+            : []),
         ]}
       />
     </Card>

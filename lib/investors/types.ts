@@ -106,6 +106,27 @@ export interface InvestorRec {
   /** `rebased`: the read was kept as a new baseline instead of news, and why (a redesign, a page suddenly much longer). */
   lastRead?: { at: string; ok: boolean; why?: string; n?: number; rebased?: string };
   companies: PortfolioCo[];
+  /**
+   * How Merlin found the firm (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1): a company's own website, another firm's
+   * portfolio page, or the admin's import. Absent: a member typed it (or it predates the graph).
+   */
+  source?: FirmSource;
+  /** When the graph added it (ISO). */
+  addedAt?: string;
+}
+
+/** Where a firm came from: a member's own list, a company's own site, a portfolio page's co-investor line, the admin's import. */
+export type FirmSource = "member" | "site" | "portfolio" | "import";
+
+/** A firm named as a company's backer outside the firm's own portfolio page (State.investors.mentions). */
+export interface BackerMention {
+  firmId: string;
+  /** When Merlin first saw it (ISO). */
+  at: string;
+  /** The company's own site (a backers section), a funding line there, or another firm's portfolio page naming a co-investor. */
+  source: "site" | "press" | "co-investor";
+  /** The page it was read on. */
+  url?: string;
 }
 
 /** State.investors. */
@@ -113,7 +134,9 @@ export interface InvestorsState {
   firms: Record<string, InvestorRec>;
   /** The last run of the portfolio reader (ISO) and its counts. */
   lastRunAt?: string;
-  last?: { firms: number; read: number; found: number; failed: number };
+  last?: { firms: number; read: number; found: number; failed: number; discovered?: number; noSite?: number };
+  /** Backers named outside a firm's own portfolio page, by internal company id (RN_INVESTOR_GRAPH=1). */
+  mentions?: Record<string, BackerMention[]>;
 }
 
 /** One firm on a member's list (Profile.investors). */
@@ -225,6 +248,8 @@ export interface PortfolioItem {
   addOnTo?: string;
   /** Current or realized (exited, former, prior), only when the card, its data or its tab says so. */
   status?: "current" | "realized";
+  /** Co-investors the card names explicitly ("Co-invested with Harbor Pine Partners"), RN_INVESTOR_GRAPH=1 only. */
+  coInvestors?: string[];
 }
 
 /** What one read of a firm changed: the companies new to its portfolio, the ones gone, and the list as it is now. */

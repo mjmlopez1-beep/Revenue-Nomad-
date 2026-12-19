@@ -28,6 +28,8 @@ import { RN_INDUSTRIES, SELLS_TO_MAX } from "../tableFields";
 import type { AboutSiteFrom, SellFacts } from "./types";
 import { ABOUT_DAILY_LIMIT, aboutEnabled, aboutProgress, type AboutOutcome, type AboutRunSummary, type AboutTarget } from "./types";
 import { isDue, settingOf } from "../schedule";
+import { backersOnSite, investorGraphEnabled } from "../investors/graph";
+import { descendants, parseHtml, textOf } from "../investors/dom";
 import { withCommas } from "../withCommas";
 import { doneToday, recordedRun } from "../worker/runs";
 import { noteTiers } from "../worker/meter";
@@ -239,7 +241,7 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
       sells = { ...sells, sellsTo: RN_INDUSTRIES.filter((i) => all.has(i)).slice(0, SELLS_TO_MAX) };
     }
   }
-  const more = { ...tried, ...(sells ? { sells } : {}), ...where, stack: stackOf(page.html), marks: marksOf(page.html, new Date().toISOString()) };
+  const more = { ...tried, ...(sells ? { sells } : {}), ...where, stack: stackOf(page.html), marks: marksOf(page.html, new Date().toISOString()), ...(investorGraphEnabled() ? await backersRead(read, page, opts, fetchPage === fetchHomepage ? undefined : fetchPage) : {}) };
   if (!got.ok) return { companyId: t.companyId, s: "skipped", why: got.reason, host: page.host, ...more };
   return { companyId: t.companyId, s: "filled", text: got.text, hash: hashText(got.text), host: page.host, ...more };
 
@@ -250,6 +252,42 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
     } catch {
       return null;
     }
+  }
+}
+
+/** Link words for a company's own investors page ("Investors", "Our backers"): read once, after the homepage, only for the investor graph. */
+const INVESTORS_LINK = /^(?:our\s+)?(?:investors|backers)$|^backed by$/i;
+/**
+ * The investor graph (RN_INVESTOR_GRAPH=1): the backers the company's own homepage names (lib/investors/graph.ts
+ * backersOnSite), and its own investors page when the homepage links one by name (one more request at most, the same
+ * site only, robots.txt checked). Never throws; nothing when the page names none.
+ */
+export async function backersRead(t: Pick<AboutTarget, "domain" | "name">, home: Extract<Page, { ok: true }>, opts: FetchOpts = {}, fetchPage?: (domain: string, o: FetchOpts) => Promise<Page>): Promise<Pick<AboutOutcome, "backers" | "backersUrl">> {
+  try {
+    const site = registrable(home.host);
+    let backers = backersOnSite(home.html, home.url, site, t.name);
+    let url = home.url;
+    if (!backers.length) {
+      const root = parseHtml(home.html.slice(0, 600_000));
+      const link = descendants(root).find((a) => a.tag === "a" && INVESTORS_LINK.test(textOf(a, 40)));
+      if (link) {
+        const u = new URL(link.attrs.href ?? "", home.url);
+        if (registrable(u.hostname) === site && (u.protocol === "https:" || u.protocol === "http:")) {
+          const o: FetchOpts = { ...opts, allow: opts.allow ?? testAllowance() };
+          const robots = await fetchRobotsTxt(new URL(`${u.protocol}//${u.host}`), o).catch(() => null);
+          if (!robots || robotsAllowsPath(robots, `${u.pathname}${u.search}`)) {
+            const p = fetchPage ? await fetchPage(u.href, o) : await fetchPageAt(u.href, o);
+            if (p.ok && registrable(p.host) === site) {
+              backers = backersOnSite(p.html, p.url, site, t.name);
+              url = p.url;
+            }
+          }
+        }
+      }
+    }
+    return backers.length ? { backers, backersUrl: url } : {};
+  } catch {
+    return {};
   }
 }
 

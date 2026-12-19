@@ -7,9 +7,10 @@
 import { randomBytes } from "node:crypto";
 import type { State } from "../table";
 import type { PortfolioRead } from "./read";
+import { graphAdminStats, investorGraphEnabled, keepFirm, keepMention, type FirmRow, type GraphAdminStats, type SiteBacker } from "./graph";
 import {
   INVESTOR_RELS, INVESTOR_REL_WORDS, INVESTORS_MAX, INVESTORS_MAX_SAY, cleanFirmInput, diffPortfolio, REBASE_NEW_MAX, REBASE_SHARE, SIGNALS_PER_READ_MAX, firmFor, foldFirm, investorAdminStats, itemKey, memberInvestors, suggestFirms,
-  type InvestorAdminStats, type InvestorRec, type InvestorRel, type InvestorView, type InvestorsState, type MemberInvestor, type PortfolioCo,
+  type InvestorAdminStats, type InvestorRec, type InvestorRel, type InvestorView, type InvestorsState, type MemberInvestor, type PortfolioCo, type PortfolioItem,
 } from "./types";
 
 /** lib/table.ts's company resolution, for one change: the company with this website, else this name (internal id), or a new one. */
@@ -95,8 +96,10 @@ export function firmMatchesOf(s: Pick<State, "investors">, text: unknown): { id:
 }
 
 /** Admin: counts only. */
-export function investorAdminOf(s: Pick<State, "investors" | "profiles">, nowMs: number): InvestorAdminStats {
-  return investorAdminStats(s.investors, Object.values(s.profiles).map((p) => p?.investors), nowMs);
+export function investorAdminOf(s: Pick<State, "investors" | "profiles">, nowMs: number): InvestorAdminStats & { graph?: GraphAdminStats } {
+  const base = investorAdminStats(s.investors, Object.values(s.profiles).map((p) => p?.investors), nowMs);
+  // The investor graph's counts (RN_INVESTOR_GRAPH=1): firms by source, portfolios found, companies backed. Never a name.
+  return investorGraphEnabled() ? { ...base, graph: graphAdminStats(s.investors) } : base;
 }
 
 /** The firms any member follows (internal ids). */
@@ -196,4 +199,64 @@ export function savePressHolding(s: Pick<State, "investors">, firmId: string, x:
     ...(plat ? { platformOf: plat.companyId } : {}),
   });
   return true;
+}
+
+/* ---------- the investor graph (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1) ---------- */
+
+/** What one batch of graph discovery added: counts only. */
+export interface GraphNoted {
+  firms: number;
+  mentions: number;
+}
+
+/** The backers a company's own site named (lib/investors/graph.ts backersOnSite), kept: each firm once, each mention once. */
+export function noteSiteBackers(s: Pick<State, "investors">, companyId: string, backers: readonly SiteBacker[], url: string | undefined, nowIso: string): GraphNoted {
+  const st = firmsOf(s);
+  const res: GraphNoted = { firms: 0, mentions: 0 };
+  for (const b of backers) {
+    const kept = keepFirm(st, { name: b.name, website: b.site ?? null }, "site", nowIso, newFirmId);
+    if (!kept) continue;
+    if (kept.added) res.firms++;
+    // A firm's own holding of this company is already on file: a mention adds nothing new, but is kept for the union.
+    if (keepMention(st, companyId, { firmId: kept.id, at: nowIso, source: b.how === "press" ? "press" : "site", ...(url ? { url } : {}) })) res.mentions++;
+  }
+  return res;
+}
+
+/**
+ * The co-investors a firm's portfolio page names on a company's card ("Co-invested with Harbor Pine Partners"), kept
+ * after the read (savePortfolioRead links each card to its Merlin company): each co-investor a firm (source
+ * "portfolio"), and a backer of that company.
+ */
+export function noteCoInvestors(s: Pick<State, "investors">, firmId: string, items: readonly PortfolioItem[], url: string | undefined, nowIso: string): GraphNoted {
+  const st = firmsOf(s);
+  const f = st.firms[firmId];
+  const res: GraphNoted = { firms: 0, mentions: 0 };
+  if (!f) return res;
+  for (const it of items) {
+    if (!it.coInvestors?.length) continue;
+    const rec = f.companies.find((c) => itemKey(c) === itemKey(it) || foldFirm(c.name) === foldFirm(it.name));
+    if (!rec) continue;
+    for (const name of it.coInvestors) {
+      const kept = keepFirm(st, { name, website: null }, "portfolio", nowIso, newFirmId);
+      if (!kept || kept.id === firmId) continue;
+      if (kept.added) res.firms++;
+      if (keepMention(st, rec.companyId, { firmId: kept.id, at: nowIso, source: "co-investor", ...(url ? { url } : {}) })) res.mentions++;
+    }
+  }
+  return res;
+}
+
+/** The admin's starter list (lib/investors/graph.ts parseFirmCsv), kept: new firms added (source "import"), known ones filled. Counts only. */
+export function importFirmRows(s: Pick<State, "investors">, rows: readonly FirmRow[], nowIso: string): { added: number; known: number } {
+  const st = firmsOf(s);
+  let added = 0;
+  let known = 0;
+  for (const r of rows) {
+    const kept = keepFirm(st, r, "import", nowIso, newFirmId);
+    if (!kept) continue;
+    if (kept.added) added++;
+    else known++;
+  }
+  return { added, known };
 }

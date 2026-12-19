@@ -1400,7 +1400,7 @@ export interface AdminStats {
   /** Funding events from SEC Form D filings (lib/funding), counts only: the last run, all runs, events in the last 30 days. `enabled`: RN_FUNDING=1. */
   funding?: FundingAdminStats;
   /** Investors you work with (lib/investors): firms members follow, and portfolio companies first seen in the last 7 days. Counts only. */
-  investors?: import("./investors/types").InvestorAdminStats;
+  investors?: import("./investors/types").InvestorAdminStats & { graph?: import("./investors/graph").GraphAdminStats };
   /** Health (lib/health.ts): activation, retention, facts, credits, invites, plans, outcomes, and what's working. Counts only. */
   health?: HealthStats;
   /** The data volume (lib/storage.ts): the state file, the backups, uploaded files by folder, and free space. Sizes only. */

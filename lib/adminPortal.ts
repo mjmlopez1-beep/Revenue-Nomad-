@@ -26,6 +26,7 @@ import { billingLive, planOf } from "./plan";
 import type { PipelineEntry } from "./pipeline";
 import { rnLinkOn } from "./rnlink/client";
 import { rnLinkCounts } from "./rnlink";
+import { graphAdminStats, investorGraphEnabled, type GraphAdminStats } from "./investors/graph";
 
 export const NOT_ADMIN_PORTAL = "Only admins can see the admin portal.";
 export const NOT_ADMIN_MARK = "Only admins can mark test accounts.";
@@ -165,6 +166,8 @@ export interface PortalReport {
   /** Counted members' public ids with what the Members list filters by. */
   flags: Record<string, { opened: boolean }>;
   testAccounts: { rows: TestAccountRow[]; funnel: Funnel3 };
+  /** The investor graph (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1 only): firms by source, portfolios found, companies backed. Counts only. */
+  investorGraph?: GraphAdminStats;
 }
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -593,6 +596,8 @@ export function portalReport(seed: Pick<Seed, "members">, state: State, nowMs = 
     rnLink: { on: rnLinkOn(), ...rnLinkCounts(state, counted) },
     flags,
     testAccounts: { rows: testRows, funnel: testFunnel },
+    // The investor graph (RN_INVESTOR_GRAPH=1): counts only, never a firm or a company.
+    ...(investorGraphEnabled() ? { investorGraph: graphAdminStats(state.investors) } : {}),
   };
 }
 

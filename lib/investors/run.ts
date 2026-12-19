@@ -11,6 +11,7 @@ import { investorTargets, loadState, noteInvestorRun, saveInvestorRead } from ".
 import { isDue, settingOf } from "../schedule";
 import { readPortfolio, type ReadOpts } from "./read";
 import { RUN_BATCH, firmDue, investorsEnabled, investorsProgress } from "./types";
+import { investorGraphEnabled } from "./graph";
 
 /** Pause between firms. */
 export const DELAY_MS = 500;
@@ -20,18 +21,24 @@ export interface InvestorsRun {
   read: number;
   found: number;
   failed: number;
+  /** The investor graph (RN_INVESTOR_GRAPH=1) only: firms its reads found (co-investor lines), and firms waiting with no website. */
+  discovered?: number;
+  noSite?: number;
 }
 
 /** Read every due firm now. `read` replaces the reader (tests). Never throws. */
 export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs?: number; limit?: number } = {}): Promise<InvestorsRun> {
   const nowMs = o.nowMs ?? Date.now();
-  const res: InvestorsRun = { firms: 0, read: 0, found: 0, failed: 0 };
+  const graph = investorGraphEnabled();
+  const res: InvestorsRun = { firms: 0, read: 0, found: 0, failed: 0, ...(graph ? { discovered: 0, noSite: 0 } : {}) };
   if (investorsProgress.running) return res;
   investorsProgress.running = true;
   const startedAt = new Date(nowMs).toISOString();
   try {
     await noteInvestorRun(startedAt);
-    const due = (await investorTargets())
+    const targets = await investorTargets();
+    if (graph) res.noSite = targets.filter((f) => !f.website).length;
+    const due = targets
       .filter((f) => !!f.website && firmDue(f, f.followed, nowMs))
       // Followed firms first: they are the ones a member waits on.
       .sort((a, b) => Number(b.followed) - Number(a.followed))
@@ -39,8 +46,9 @@ export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs
     res.firms = due.length;
     for (const [i, f] of due.entries()) {
       if (i && (o.delayMs ?? DELAY_MS) > 0) await new Promise((r) => setTimeout(r, o.delayMs ?? DELAY_MS));
-      const r = await readPortfolio(f.website!, { ...o.read, known: f.portfolioUrl });
+      const r = await readPortfolio(f.website!, { ...o.read, known: f.portfolioUrl, ...(graph ? { graph: true } : {}) });
       const kept = await saveInvestorRead(f.id, r, new Date(o.nowMs ?? Date.now()).toISOString());
+      if (graph) res.discovered! += kept.discovered ?? 0;
       if (r.ok) (res.read++, (res.found += kept.added));
       else res.failed++;
     }

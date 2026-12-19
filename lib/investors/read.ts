@@ -27,6 +27,7 @@ import { fetchHomepage, fetchPageAt, fetchRobotsTxt, registrable, robotsAllowsPa
 import { cleanText } from "../about/extract";
 import { byId, descendants, elKids, ownTextOf, parseHtml, textOf, tokensOf, type El } from "./dom";
 import { firmNameFromHost, foldFirm, type PortfolioItem } from "./types";
+import { statedCoInvestors } from "./graph";
 
 /** A portfolio page can be long (a grid of logos): read up to this much of it. */
 export const PORTFOLIO_MAX_BYTES = 2 * 1024 * 1024;
@@ -189,6 +190,7 @@ interface Card {
   acquired?: string;
   deal?: PortfolioItem["deal"];
   addOnTo?: string;
+  coInvestors?: string[];
 }
 type CardRead = { card: Card } | { junk: string } | null;
 
@@ -234,6 +236,8 @@ interface Ctx {
   firmSites: readonly string[];
   firmCores: string[];
   root: El;
+  /** The investor graph (RN_INVESTOR_GRAPH=1): co-investors a card names are read too. */
+  graph?: boolean;
 }
 
 /** One card: its company, or why it is no company (a door, news, a person), or nothing at all. */
@@ -325,6 +329,8 @@ function readCard(e: El, cx: Ctx): CardRead {
   const dataDay = data ? dayOf(str(data.investment_date ?? data.investmentDate ?? data.acquired ?? data.date)) : undefined;
   const acquired = labels.map(statedDate).find(Boolean) ?? dataDay;
   const deal = labels.map((l) => labelDeal(l.replace(name, " ").trim())).find((d) => d.deal) ?? {};
+  // The investor graph only: a co-investor the card names in so many words ("Co-invested with Harbor Pine Partners").
+  const coInvestors = cx.graph ? [...new Set([e, ...all].map(ownTextOf).filter((t) => t && t.length <= 240).flatMap(statedCoInvestors))].filter((n) => foldFirm(n) !== foldFirm(name)) : [];
   return {
     card: {
       name,
@@ -334,6 +340,7 @@ function readCard(e: El, cx: Ctx): CardRead {
       ...(stated ? { status: stated } : {}),
       ...(acquired ? { acquired } : {}),
       ...deal,
+      ...(coInvestors.length ? { coInvestors } : {}),
     },
   };
 }
@@ -408,6 +415,7 @@ const toItem = (c: Card): PortfolioItem => ({
   ...(c.deal ? { deal: c.deal } : {}),
   ...(c.addOnTo ? { addOnTo: c.addOnTo } : {}),
   ...(c.status ? { status: c.status } : {}),
+  ...(c.coInvestors?.length ? { coInvestors: c.coInvestors } : {}),
 });
 
 /** Cards to items: each company once (by website, else name), a status or fact stated anywhere kept. */
@@ -424,6 +432,7 @@ function merge(cards: Card[]): Card[] {
       had.acquired ??= c.acquired;
       if (!had.deal && c.deal) Object.assign(had, { deal: c.deal, ...(c.addOnTo ? { addOnTo: c.addOnTo } : {}) });
       if (had.from !== "card" && c.from === "card") Object.assign(had, { name: c.name, from: "card" });
+      if (c.coInvestors?.length) had.coInvestors = [...new Set([...(had.coInvestors ?? []), ...c.coInvestors])];
       for (const k of keys) byKey.set(k, had);
       continue;
     }
@@ -485,7 +494,7 @@ function jsonCards(root: El, cx: Ctx): Card[] {
  * The companies a portfolio page lists, and whether the page reads as a portfolio at all. `base` is the page's own
  * address; `firmSites` the firm's registrable domain (and a sister site's). Pure.
  */
-export function portfolioOf(html: string, base: string, firmSites: string | readonly string[]): PortfolioPage {
+export function portfolioOf(html: string, base: string, firmSites: string | readonly string[], o: { graph?: boolean } = {}): PortfolioPage {
   const stats: PortfolioPage["stats"] = { cards: 0, junk: 0, named: 0, fromSlug: 0, fromHost: 0, dropped: 0, status: 0, source: "none" };
   const no = (why: string): PortfolioPage => ({ ok: false, why, items: [], stats });
   let page: URL;
@@ -496,7 +505,7 @@ export function portfolioOf(html: string, base: string, firmSites: string | read
   }
   const sites = (typeof firmSites === "string" ? [firmSites] : [...firmSites]).filter(Boolean);
   const root = parseHtml(html);
-  const cx: Ctx = { page, isOwn: ownCheck(sites), firmSites: sites, firmCores: [...new Set(sites.map(firmCore))].filter((c) => c.length >= 3), root };
+  const cx: Ctx = { page, isOwn: ownCheck(sites), firmSites: sites, firmCores: [...new Set(sites.map(firmCore))].filter((c) => c.length >= 3), root, ...(o.graph ? { graph: true } : {}) };
 
   // The portfolio grid: the run of look-alike cards with the most companies in it, and its twins (the same cards under another tab).
   const scored = groupsOf(root).map((g) => {
@@ -568,6 +577,9 @@ export function extractPortfolio(html: string, base: string, firmSite: string | 
   return portfolioOf(html, base, firmSite).items;
 }
 
+/** The investor graph's portfolio finder for a new firm: the first portfolio page its homepage links (portfolioLinks), else null. Pure. */
+export const portfolioUrlOf = (html: string, base: string, firmSite: string): string | null => portfolioLinks(html, base, firmSite)[0] ?? null;
+
 /**
  * The portfolio page a homepage links to: the link's words or address say portfolio, companies or investments, on the
  * firm's own site or a sister site whose name carries the firm's own (the link's words must say so then). The menu's
@@ -624,6 +636,8 @@ export interface ReadOpts {
   fetchHome?: (domain: string, o: FetchOpts) => Promise<Page>;
   /** Replaces a page read (tests). */
   fetchPage?: (url: string, o: FetchOpts) => Promise<Page>;
+  /** The investor graph (RN_INVESTOR_GRAPH=1): read the co-investors cards name. */
+  graph?: boolean;
 }
 
 /** One firm's portfolio, from its own website. Never throws. */
@@ -645,7 +659,7 @@ export async function readPortfolio(domain: string, o: ReadOpts = {}): Promise<P
     const tryPage = async (url: string, home: string): Promise<PortfolioRead | null> => {
       const p = await getPage(url, pageOpts);
       if (!p.ok) return null;
-      const r = portfolioOf(p.html, p.url, [...new Set([registrable(p.host), home, firmSite])]);
+      const r = portfolioOf(p.html, p.url, [...new Set([registrable(p.host), home, firmSite])], o.graph ? { graph: true } : {});
       if (!r.ok) lastWhy = r.why ?? lastWhy;
       return r.ok ? { ok: true, url: p.url, items: r.items } : null;
     };
