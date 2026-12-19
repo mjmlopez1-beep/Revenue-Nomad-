@@ -97,8 +97,8 @@ check("review: function, industries (mapped, an unknown dropped), rate, availabi
 const amb = M.planReview(read, [], { fn: "Sales", industries: ["SaaS"], headline: "My own line" }, NM);
 check("review: ambiguous rows start off (a function or line that would replace theirs)", amb.facts.find((f) => f.key === "fn")?.on === false && amb.facts.find((f) => f.key === "headline")?.on === false && !amb.facts.some((f) => f.key === "industries"));
 check("review: the same company at months that don't overlap is not a dupe", !M.planReview(read, [{ company: "Northwind Pilot Made Up", start: "2019-01", end: "2020-01" }], { fn: null, industries: [], headline: null }, NM).seats[2].dupe);
-check("card line: names the count and the badge", M.readyLine(plan, plan.badge) === "2 engagements and your Elite badge are ready." && M.readyLine({ ...plan, seats: [...plan.seats, plan.seats[1], plan.seats[2]] }, "Elite") === "4 engagements and your Elite badge are ready.");
-check("card words: 12 words or fewer, buttons 2 to 4 words, no em dash", [M.RN_WORDS.headline, M.RN_WORDS.linked, M.readyLine(plan, "Elite"), M.RN_WORDS.checked, M.RN_WORDS.nothing].every((w) => w.split(/\s+/).length <= 12 && !w.includes("\u2014")) && [M.RN_WORDS.add, M.RN_WORDS.later, M.RN_WORDS.check, M.RN_WORDS.save].every((b) => { const n = b.split(/\s+/).length; return n >= 2 && n <= 4; }));
+check("card line: names the count, never the badge", M.readyLine(plan) === "2 past engagements are ready to add." && M.readyLine({ ...plan, seats: [...plan.seats, plan.seats[1], plan.seats[2]] }) === "4 past engagements are ready to add." && !/badge|Elite/.test(M.readyLine(plan)));
+check("card words: 12 words or fewer, buttons 2 to 4 words, no em dash", [M.RN_WORDS.headline, M.RN_WORDS.linked, M.readyLine(plan), M.RN_WORDS.checked, M.RN_WORDS.nothing].every((w) => w.split(/\s+/).length <= 12 && !w.includes("\u2014")) && [M.RN_WORDS.add, M.RN_WORDS.later, M.RN_WORDS.check, M.RN_WORDS.save].every((b) => { const n = b.split(/\s+/).length; return n >= 2 && n <= 4; }));
 check("card words: never open with a bare It or This, no AI words", Object.values(M.RN_WORDS).every((w) => !/^(It|This)\b/.test(w) && !/\bAI\b/.test(w)));
 check("base: the API by default; a local mock or another revenuenomad.com host only", C.rnBase({}) === "https://api.revenuenomad.com" && C.rnBase({ RN_PLATFORM_BASE: "http://127.0.0.1:9" }) === "http://127.0.0.1:9" && C.rnBase({ RN_PLATFORM_BASE: "https://evil.example" }) === "https://api.revenuenomad.com" && C.rnBase({ RN_PLATFORM_BASE: "http://10.0.0.1" }) === "https://api.revenuenomad.com");
 check("on: the flag and the key, both", !C.rnLinkOn({}) && !C.rnLinkOn({ RN_PLATFORM: "1" }) && !C.rnLinkOn({ REVENUE_NOMAD_API_KEY: KEY }) && C.rnLinkOn({ RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: KEY }));
@@ -247,7 +247,7 @@ check("cache: asked again after 7 days", hits.length === 2);
 
 const up = await route("mem_up", "GET");
 check("uppercase: the same email in any case is looked up and found", hits.at(-1)?.email === "upper.case@example.com" && up.j.rnlink?.status === "found", hits.at(-1));
-check("null reputation: no badge row, no badge in the line", !up.j.rnlink?.review?.facts.some((f) => f.key === "badge") && up.j.rnlink?.review?.badge === null && M.readyLine(up.j.rnlink!.review!, null) === "1 engagement is ready.");
+check("null reputation: no badge row, no badge in the line", !up.j.rnlink?.review?.facts.some((f) => f.key === "badge") && up.j.rnlink?.review?.badge === null && M.readyLine(up.j.rnlink!.review!) === "1 past engagement is ready to add.");
 
 const n0 = hits.length;
 const none = await route("mem_none", "GET");

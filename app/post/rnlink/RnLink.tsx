@@ -5,8 +5,8 @@
  * Settings, Your profile (app/post/settings/SettingsPage.tsx). Nothing shows while the link is off (Me.rnLink absent: no
  * request at all), for a member Revenue Nomad doesn't know, or while Revenue Nomad didn't answer.
  *
- *   found     a color tab, "Bring in your Revenue Nomad profile", one line ("4 engagements and your Elite badge are
- *             ready."), then Review and add, and Not now on set-up.
+ *   found     a color tab, "Bring in your Revenue Nomad profile", one line ("4 past engagements are ready to add."
+ *             ), then Review and add, and Not now on set-up.
  *   review    the existing sheet (app/post/ui.tsx Sheet): every engagement as a seat of the member's own with a box, on
  *             unless ambiguous; one they already have is shown and never added; hidden companies skipped and counted;
  *             then the details about them. Add to Merlin saves only what is ticked.
@@ -106,7 +106,7 @@ export function RnLinkCard({
     (linked
       ? null
       : review
-        ? readyLine(review, review.badge)
+        ? readyLine(review)
         : RN_WORDS.nothing);
 
   return (

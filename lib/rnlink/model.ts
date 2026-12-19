@@ -497,15 +497,11 @@ export const RN_WORDS = {
   how: "Merlin looks up your sign-in email on Revenue Nomad. Nothing is saved until you tap Add to Merlin. Your rate, availability and badge show only to you.",
 } as const;
 
-/** "4 engagements and your Elite badge are ready." The card's one line, 12 words or fewer. */
-export function readyLine(r: Review, badge: string | null): string {
+/** "4 past engagements are ready to add." The card's one line, 12 words or fewer. The badge is never named here. */
+export function readyLine(r: Review): string {
   const n = r.seats.filter((s) => !s.dupe).length;
-  const seats = n ? `${n} ${n === 1 ? "engagement" : "engagements"}` : null;
-  const b = badge ? `your ${badge} badge` : null;
-  if (seats && b) return `${seats} and ${b} are ready.`;
-  if (seats) return `${seats} ${n === 1 ? "is" : "are"} ready.`;
-  if (b) return `Your ${badge} badge is ready.`;
-  return "Your profile details are ready.";
+  if (n) return `${n} past ${n === 1 ? "engagement is" : "engagements are"} ready to add.`;
+  return "Your profile details are ready to add.";
 }
 /** "Skipped 1 engagement with a hidden company." */
 export const skippedLine = (n: number) =>
