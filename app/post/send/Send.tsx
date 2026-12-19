@@ -17,7 +17,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { UNDO_MS, WORDS, cleanAddress, firstOf, whenWords, workMorning, type ApproveInput, type SendEffect, type SendItemView, type SendKind } from "@/lib/send/types";
-import { IconExternal, useToast } from "../../ui/shared";
+import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { Sheet } from "../ui";
 import { approveDraft, cancelSend, dismissSend, loadSend, sendSnap, setToaster, stopSending, useSend, watchSent, whenSent } from "./sendStore";
@@ -26,6 +26,7 @@ import { NoEmail } from "../NoEmail";
 import { useRecipientEmail } from "../recipient";
 import "../movenote.css";
 import "./send.css";
+import { BrandLogo } from "../../ui/BrandLogo";
 
 type Toast = ReturnType<typeof useToast>;
 
@@ -318,7 +319,7 @@ export function SendSheet({
                 </button>
                 {gmailLink(cleanAddress(to), subject, body) ? (
                   <a className="btn mn-go" href={gmailLink(cleanAddress(to), subject, body)!} target="_blank" rel="noreferrer">
-                    <IconExternal size={14} /> Open in Gmail
+                    <BrandLogo brand="gmail" size={16} named /> Open in Gmail
                   </a>
                 ) : (
                   <NoEmail first={d.toName ? first : null} />

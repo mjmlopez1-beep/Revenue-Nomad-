@@ -1044,3 +1044,10 @@
     left: 12px;
   }
 }
+/* Two tools named on one tile (Claude or ChatGPT): both real logos, side by side in the icon's place. */
+.as-way-ic.as-way-pair {
+  gap: 3px;
+}
+.as-way-ic .brand-logo {
+  flex: 0 0 auto;
+}

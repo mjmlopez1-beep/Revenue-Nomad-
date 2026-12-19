@@ -16,6 +16,14 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import "./serviceIcon.css";
+import { BrandLogo, type Brand } from "./BrandLogo";
+
+/**
+ * Brand services with a real logo kept in public/brands (owner, 2026-12-19: "Always use real favicons or logos"): drawn
+ * from the static file, at once, with no request to a service's site and no glyph first. Only a service with no file
+ * there yet (Cursor) still asks /api/logo/svc.
+ */
+const STATIC: Partial<Record<BrandService, Brand>> = { google: "google", slack: "slack", claude: "claude", "claude-code": "claude", chatgpt: "chatgpt", granola: "granola", linkedin: "linkedin", stripe: "stripe" };
 
 /** The services with a brand icon: the keys lib/serviceIcon.ts SERVICE_SITES serves (scripts/test-service-icons.mts keeps them equal). */
 export const BRAND_SERVICES = ["google", "slack", "claude", "claude-code", "chatgpt", "cursor", "granola", "linkedin", "stripe"] as const;
@@ -82,7 +90,18 @@ function Glyph({ service, size }: { service: Service; size: number }) {
   );
 }
 
-export function ServiceIcon({ service, size = 16, fallback, className }: { service: Service; size?: number; /** Drawn in place of the built-in glyph while there is no icon. */ fallback?: ReactNode; className?: string }) {
+export function ServiceIcon(p: { service: Service; size?: number; /** Drawn in place of the built-in glyph while there is no icon. */ fallback?: ReactNode; className?: string }) {
+  const brand = isBrand(p.service) ? STATIC[p.service] : undefined;
+  if (brand)
+    return (
+      <span className={`svc-i svc-${p.service} svc-ok${p.className ? ` ${p.className}` : ""}`} style={{ width: p.size ?? 16, height: p.size ?? 16 }} aria-hidden>
+        <BrandLogo brand={brand} size={p.size ?? 16} named />
+      </span>
+    );
+  return <FetchedIcon {...p} />;
+}
+
+function FetchedIcon({ service, size = 16, fallback, className }: { service: Service; size?: number; fallback?: ReactNode; className?: string }) {
   const drawn = isBrand(service) && DRAWN.has(service);
   const src = isBrand(service) && !drawn ? `/api/logo/svc/${service}` : null;
   const [state, setState] = useState<"wait" | "ok" | "none">(() => (!src || NONE.has(src) ? "none" : LOADED.has(src) ? "ok" : "wait"));

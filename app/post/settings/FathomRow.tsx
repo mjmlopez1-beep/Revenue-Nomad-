@@ -6,6 +6,7 @@
  * Connections table's rows: a pasted Fathom API key, checked with one call to Fathom, kept sealed
  * (only its last four characters come back), and Remove. GET/POST /api/integrations/fathom/<op>.
  */
+import { BrandLogo } from "../../ui/BrandLogo";
 import { FATHOM } from "@/lib/externalSteps";
 import { useEffect, useState } from "react";
 import type { FathomStatus } from "@/lib/calls/fathom";
@@ -63,7 +64,7 @@ export function FathomRow({ flash }: { flash: (t: string, err?: boolean) => void
     <ConnCard
       id="fathom"
       tile="fathom"
-      icon="Fa"
+      icon={<BrandLogo brand="fathom" size={24} named />}
       name="Fathom"
       gives="Your call recordings, for the workflows that run when a call ends"
       status={on ? (st.broken ? "Key stopped working" : "Connected") : open ? "Connecting" : "Not connected"}

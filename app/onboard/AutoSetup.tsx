@@ -35,6 +35,7 @@ import type { CompanyRec } from "@/lib/tableTypes";
 import { ICP_KEYS, ICP_WORDS } from "@/lib/idealClient";
 import { deriveAll, namedFn } from "@/app/post/model";
 import { Ic } from "@/app/post/ui3/icons";
+import { BrandLogo } from "@/app/ui/BrandLogo";
 import { Art } from "@/app/post/ui3/illustrations";
 import { findCompany } from "../ui/find";
 import { BrandMark } from "../ui/BrandMark";
@@ -606,7 +607,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   disabled={!!busy}
                 >
                   <span className="as-way-ic" aria-hidden>
-                    <Ic n={w === "linkedin" ? "link" : "user"} />
+                    <BrandLogo brand={w === "linkedin" ? "linkedin" : "revenue-nomad"} size={24} named />
                   </span>
                   <span className="as-way-t">
                     <strong>{w === "linkedin" ? "Use your LinkedIn profile" : "Use your Revenue Nomad profile"}</strong>
@@ -643,7 +644,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                           onBlur={() => setLinkChecked(true)}
                         />
                         <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
-                          {linkChecked && linkBad ? LINK_SHAPE : "Merlin reads only the name in the link. It never opens the page or keeps the link."}
+                          {linkChecked && linkBad ? LINK_SHAPE : ""}
                         </span>
                       </label>
                       <button type="submit" className="m-btn m-btn-primary as-go" disabled={!link.trim() || !!busy || waiting} aria-busy={!!busy || waiting}>
@@ -655,8 +656,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
               </Fragment>
             ))}
             <button type="button" className="as-way" onClick={() => (setWay(null), setPhase("ai"))} disabled={!!busy}>
-              <span className="as-way-ic" aria-hidden>
-                <Ic n="sparkle" />
+              <span className="as-way-ic as-way-pair" aria-hidden>
+                <BrandLogo brand="claude" size={20} named />
+                <BrandLogo brand="chatgpt" size={20} named />
               </span>
               <span className="as-way-t">
                 <strong>Build your ideal client</strong>
@@ -695,8 +697,9 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
             Answer the questions myself
           </button>
           <button type="button" className="as-way as-ai-alt" onClick={() => setPhase("connect")} disabled={!!busy}>
-            <span className="as-way-ic" aria-hidden>
-              <Ic n="sparkle" />
+            <span className="as-way-ic as-way-pair" aria-hidden>
+              <BrandLogo brand="claude" size={20} named />
+              <BrandLogo brand="chatgpt" size={20} named />
             </span>
             <span className="as-way-t">
               <strong>Let Claude or ChatGPT draft it</strong>

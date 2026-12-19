@@ -199,20 +199,21 @@ async function main() {
   check("its brand services are exactly the route's allowlist", JSON.stringify([...SI.BRAND_SERVICES].sort()) === JSON.stringify([...S.SERVICE_KEYS].sort()), { ui: SI.BRAND_SERVICES, route: S.SERVICE_KEYS });
   const draw = (el: unknown) => renderToStaticMarkup(el as never);
   const sl = draw(React.createElement(SI.ServiceIcon, { service: "slack", size: 18 }));
-  check("slack: Slack's own four-color mark drawn here, crisp every time: no request, never a broken image", !/<img/.test(sl) && /#E01E5A/.test(sl) && /#36C5F0/.test(sl) && /#2EB67D/.test(sl) && /#ECB22E/.test(sl) && /aria-hidden="true"/.test(sl), sl);
+  // Changed 2026-12-19 (owner: "Always use real favicons or logos"): a brand with a file in public/brands is that file, at once, no request.
+  check("slack: Slack's real logo from public/brands, at once: no request to a site, never a broken image", /src="\/brands\/slack\.png"/.test(sl) && !/\/api\/logo\/svc/.test(sl) && /aria-hidden="true"/.test(sl), sl);
   const slOnHome = draw(React.createElement(SI.ServiceIcon, { service: "slack", size: 18, fallback: React.createElement("i", { className: "chat-bubble" }) }));
-  check("slack: a caller's stand-in glyph never replaces the mark (the homepage's Works with)", !/chat-bubble/.test(slOnHome) && /#E01E5A/.test(slOnHome), slOnHome);
+  check("slack: a caller's stand-in glyph never replaces the real logo (the homepage's Works with)", !/chat-bubble/.test(slOnHome) && /\/brands\/slack\.png/.test(slOnHome), slOnHome);
   const plain = ["webhook", "csv", "email", "bell"].map((k) => draw(React.createElement(SI.ServiceIcon, { service: k as never })));
   check("a webhook, a contacts file, email and the bell: their plain glyph, and no request", plain.every((h) => !/<img/.test(h) && /<svg/.test(h)), plain);
-  const fb = draw(React.createElement(SI.ServiceIcon, { service: "granola", fallback: React.createElement("i", { className: "mine" }) }));
-  check("a page's own glyph can stand in while it loads", /class="mine"/.test(fb) && /\/api\/logo\/svc\/granola/.test(fb));
+  const fb = draw(React.createElement(SI.ServiceIcon, { service: "cursor", fallback: React.createElement("i", { className: "mine" }) }));
+  check("a service with no file in public/brands yet (Cursor): a page's own glyph stands in while its icon loads", /class="mine"/.test(fb) && /\/api\/logo\/svc\/cursor/.test(fb));
   const css = src("app/ui/serviceIcon.css");
   check("the image sits over the glyph and stays invisible until it has loaded", /\.svc-i\.svc-wait > img\s*\{\s*opacity: 0;/.test(css) && /position: absolute/.test(css));
   const WW = await import("../app/landing/WorksWith.tsx");
   const ww = draw(React.createElement(WW.default, { live: { google: true, granola: true } }));
   check(
-    "the landing page's Works with: Google, Claude and Granola from our origin, Slack's own mark drawn in, and never LinkedIn",
-    ["google", "claude", "granola"].every((k) => ww.includes(`/api/logo/svc/${k}`)) && !ww.includes("/api/logo/svc/slack") && /svc-slack[^>]*>(?:(?!<\/span>).)*#E01E5A/.test(ww) && !/linkedin/i.test(ww) && !/—/.test(ww),
+    "the landing page's Works with: Google, Claude, Granola and Slack, each its real logo from public/brands, and never LinkedIn",
+    ["google", "claude", "granola", "slack"].every((k) => ww.includes(`/brands/${k}.png`)) && !ww.includes("/api/logo/svc/") && !/linkedin/i.test(ww) && !/—/.test(ww),
     ww.slice(0, 400),
   );
   // Public pages never name LinkedIn, and so never draw its icon.
@@ -299,7 +300,25 @@ async function main() {
   const html = draw(React.createElement(AppCtxProvider, { value: app as never }, React.createElement(C.Connections, { rows: on, open: null, setOpen: noop, data: data as never, onNotif: noop, flash: noop })));
   const sws = html.match(/role="switch"/g) ?? [];
   check("Connections draws one switch a card (on for every connected card), a Details link each, and no Connect or Remove button", sws.length === 9 && (html.match(/aria-checked="true"/g) ?? []).length === 9 && (html.match(/>Details</g) ?? []).length === 9 && !/>Remove</.test(html) && !/>Connect</.test(html), { switches: sws.length });
-  check("each row's icon is the service's own: from our origin, Slack's drawn in", ["google", "granola", "claude", "linkedin"].every((k) => html.includes(`/api/logo/svc/${k}`)) && /#E01E5A/.test(html) && !html.includes("/api/logo/svc/slack") && !html.includes("/api/logo/svc/webhook"));
+  check("each row's icon is the service's real logo from public/brands, a plain glyph for the webhook", ["google", "granola", "claude", "slack", "chatgpt"].every((k) => html.includes(`/brands/${k}.png`)) && html.includes("/brands/linkedin.svg") && !html.includes("/api/logo/svc/"));
+
+  /* ---------- 4. real logos (owner 2026-12-19: "Always use real favicons or logos when referencing companies") ---------- */
+  console.log("\nReal logos (public/brands, app/ui/BrandLogo.tsx)");
+  const BL = await import("../app/ui/BrandLogo.tsx");
+  const readme = src("public/brands/README.md");
+  const files = BL.BRAND_KEYS.map((b) => ({ b, f: `public/brands/${BL.BRANDS[b].file}` }));
+  const missing = files.filter((x) => { try { return statSync(path.join(root, x.f)).size < 200; } catch { return true; } });
+  check("every brand has its file in public/brands", missing.length === 0, missing);
+  check("every brand file is small (under 10 KB)", files.every((x) => { try { return statSync(path.join(root, x.f)).size < 10_240; } catch { return false; } }));
+  check("the README names the source of every file", files.every((x) => readme.includes(BL.BRANDS[x.b].file)));
+  const lg = draw(React.createElement(BL.BrandLogo, { brand: "google", size: 20 }));
+  const lgNamed = draw(React.createElement(BL.BrandLogo, { brand: "gmail", size: 16, named: true }));
+  check("a logo alone carries the brand's name; one beside its name is decorative", /alt="Google"/.test(lg) && /alt=""/.test(lgNamed) && /\/brands\/gmail\.png/.test(lgNamed));
+  check("dark pages put every logo on a light tile", /\[data-theme="dark"\] \.brand-logo \{[^}]*background/.test(src("app/ui/brandLogo.css")));
+  const setup = code("app/onboard/AutoSetup.tsx");
+  check("set-up's tiles show LinkedIn's, Revenue Nomad's, Claude's and ChatGPT's real logos, not a generic glyph", /<BrandLogo brand=\{w === "linkedin" \? "linkedin" : "revenue-nomad"\}/.test(setup) && (setup.match(/<BrandLogo brand="claude"/g) ?? []).length >= 2 && (setup.match(/<BrandLogo brand="chatgpt"/g) ?? []).length >= 2 && !/<Ic n=\{w === "linkedin" \? "link" : "user"\}/.test(setup));
+  check("Settings' Fathom and Clay rows show their real logos, never initials", /icon=\{<BrandLogo brand="fathom"/.test(code("app/post/settings/FathomRow.tsx")) && /icon=\{<BrandLogo brand="clay"/.test(code("app/post/settings/ClayConnRow.tsx")) && !/icon="Fa"/.test(code("app/post/settings/FathomRow.tsx")));
+  check("every Open in Gmail button shows Gmail's logo", ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/network/WarmPaths.tsx"].every((f) => /<BrandLogo brand="gmail"[^>]*\/>\s*Open in Gmail/.test(code(f))));
 }
 
 try {

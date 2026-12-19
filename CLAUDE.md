@@ -25,6 +25,7 @@ Before shipping any screen, ask four questions. Is it easy? Is it simple? Is it 
   - Never say the same sentence twice on one screen.
   - No "What this page is for" banners.
   - Same padding and headline sizes on every card, buttons aligned, headlines balanced, phone first.
+- Name a tool, show its real logo (owner, Dec 19, 2026). Every Claude, ChatGPT, Google, LinkedIn, Slack or other tool Merlin names shows that company's real logo or favicon, from its own site (public/brands, app/ui/BrandLogo.tsx).
 
 ### Activation is designed, not left to chance
 Getting a member to the moment Merlin becomes part of their workflow will not happen organically. It is a deliberate psychological, behavioral and emotional journey that we curate on purpose.

@@ -50,6 +50,7 @@ import { useKnown } from "./network/usePaths";
 import { useAppMaybe } from "./shell/pages";
 import { Avatar } from "../ui/Avatar";
 import "./movenote.css";
+import { BrandLogo } from "../ui/BrandLogo";
 
 const MAX = 2000;
 
@@ -323,7 +324,7 @@ export function NoteSheet({
             )}
             {gmail ? (
               <a className={`btn${onMerlin || posting || sendable ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={record}>
-                <IconExternal size={14} /> Open in Gmail
+                <BrandLogo brand="gmail" size={16} named /> Open in Gmail
               </a>
             ) : (
               // No address on file for them: say so, with the next steps (unlock it; or find them on LinkedIn with the note

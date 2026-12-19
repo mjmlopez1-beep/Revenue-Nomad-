@@ -12,7 +12,7 @@ import { CLAY_WORDS as W } from "@/lib/clay/types";
 import { useToast } from "../../ui/shared";
 import { ConnToggle } from "../../ui/ConnToggle";
 import { CLAY_NOTICE_WORDS, disconnectClay, loadClay, startClay, takeClayNotice, takeClayOpen, useClay } from "../clayClient";
-import { ClayIcon } from "../clay/Clay";
+import { BrandLogo } from "../../ui/BrandLogo";
 import { ConnCard } from "./ConnCard";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -72,7 +72,7 @@ export function ClayConnRow() {
         <ConnCard
           id="clay"
           tile="clay"
-          icon={<ClayIcon size={24} />}
+          icon={<BrandLogo brand="clay" size={24} named />}
           name="Clay"
           gives="Find a missing email or phone with your own Clay"
           status={pill}

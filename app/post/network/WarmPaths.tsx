@@ -62,6 +62,7 @@ import { SendLaunch, SendPromise, draftKey, useSendOn } from "../send/Send";
 import "../workbench/workbench.css";
 import "./warm.css";
 import { withCommas } from "@/lib/withCommas";
+import { BrandLogo } from "../../ui/BrandLogo";
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(" ");
 const n = (x: number) => x.toLocaleString("en-US");
@@ -1052,7 +1053,11 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
                     )}
                     {ask.act?.kind === "message" || gmailLink(ask.note.email, ask.note.subject, text) ? (
                       <button type="button" className={`btn${ask.act?.kind !== "message" && sendOn ? "" : " btn-pine"}`} disabled={busy} aria-busy={busy} onClick={() => void sendIt()}>
-                        {ask.act?.kind === "message" ? `Send to ${ask.act.first} on Merlin` : "Open in Gmail"}
+                        {ask.act?.kind === "message" ? `Send to ${ask.act.first} on Merlin` : (
+                          <>
+                            <BrandLogo brand="gmail" size={16} named /> Open in Gmail
+                          </>
+                        )}
                       </button>
                     ) : (
                       <NoEmail first={ask.note.to.split(" ")[0]} clayAt={clayAt} />

@@ -18,7 +18,7 @@ import type { FollowUpRec, PipelineRec } from "@/lib/pipeline";
 import { draftFollowUp } from "@/lib/pipelineNote";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
 import { firstOf } from "@/lib/partners";
-import { IconExternal, useToast } from "../ui/shared";
+import { useToast } from "../ui/shared";
 import { copyText } from "./hooks";
 import { Sheet } from "./ui";
 import { loadPipeline, pipelineAct } from "./pipelineStore";
@@ -32,6 +32,7 @@ import { GatePanel } from "./MoveNote";
 import { planKind } from "./display";
 import { openPlans } from "./Billing";
 import "./movenote.css";
+import { BrandLogo } from "../ui/BrandLogo";
 
 /** Free: drafted follow-ups are Pro's (owner, Dec 16, 2026). Said in the sheet, where the draft would be. */
 export const FOLLOW_UP_PRO = "Pro drafts your follow-ups. Write yours below.";
@@ -142,7 +143,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper }: { f: FollowUpRec |
             )}
             {gmail ? (
               <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => void used(false)}>
-                <IconExternal size={14} /> Open in Gmail
+                <BrandLogo brand="gmail" size={16} named /> Open in Gmail
               </a>
             ) : (
               <NoEmail first={rec.to.name ? firstOf(rec.to.name) : null} />
