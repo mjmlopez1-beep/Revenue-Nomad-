@@ -1,0 +1,379 @@
+/*
+ * The radar's day (rd-, app/post/Radar.tsx): one day's companies, with the filter pill and the
+ * day switcher over them. Desktop and tablet: the companies table with its own columns (what
+ * happened, and the one button). Phones: one card a company, the button full width, 44px taps.
+ */
+.rd-note {
+  margin: 0;
+  font-size: var(--m-fs-16);
+  line-height: 22px;
+  color: var(--muted);
+}
+.rd-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--pine);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rd-empty {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.rd-btn {
+  min-height: 44px;
+}
+.rd-expired {
+  margin-bottom: 12px;
+}
+
+/* ---- the filter pill and the days ---- */
+.rd-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 16px;
+}
+.rd-pill {
+  height: 32px;
+  gap: 6px;
+  padding: 0 4px 0 12px;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
+}
+.rd-pill-x {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.rd-pill-x:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.rd-pill-x:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.rd-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rd-day {
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--m-fs-14);
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t);
+}
+.rd-day:hover {
+  border-color: var(--pine);
+}
+.rd-day-n {
+  margin-left: 2px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.rd-day.chip-on .rd-day-n {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* ---- what happened, in a row and on a card ---- */
+.rd-lines {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.rd-line {
+  font-size: var(--m-fs-14);
+  line-height: 18px;
+  color: var(--body-ink);
+  white-space: normal;
+}
+/* Crystal Ball: each line's likelihood (a word) and why now, under it. */
+.rd-line-wrap {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.rd-line-wrap + .rd-line-wrap {
+  margin-top: 6px;
+}
+.rd-note-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: var(--m-fs-12);
+  line-height: 17px;
+  color: var(--muted);
+  white-space: normal;
+}
+/* Crystal Ball's likelihood in a dense line: the system's chip (High pine, Medium mint, Low outline), smaller. */
+.rd-band.chip {
+  height: 20px;
+  padding: 0 6px;
+  font-size: var(--m-fs-12);
+  font-weight: 700;
+}
+.rd-legend {
+  margin: -8px 0 16px;
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+  color: var(--muted);
+}
+.rd-legend .rd-band {
+  margin-right: 2px;
+}
+
+/* ---- the table (desktop, tablet) ---- */
+.rd-frame {
+  flex: none;
+  margin-bottom: 24px;
+}
+/*
+ * Fitted to the page at every width: the table is never wider than its frame. "What happened" takes
+ * what the other columns leave, and its lines wrap. The action column is as wide as its widest
+ * button (nothing in it is ever cut), and "They have a full-time Sales leader" wraps under Open.
+ * (Two classes on each rule: post.css loads after this file and sets the shared table's widths.)
+ */
+.tp-table.rd-table {
+  width: 100%;
+}
+.rd-page .rd-table th.w-co {
+  width: 240px;
+}
+.rd-page .rd-table .rd-w-what {
+  min-width: 200px;
+  width: auto;
+}
+.rd-page .rd-table th.w-hq {
+  width: 100px;
+  min-width: 100px;
+}
+.rd-page .rd-table .rd-w-act {
+  width: 1%;
+  min-width: 176px;
+}
+.rd-table td.rd-td-act {
+  text-align: right;
+  white-space: normal;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.rd-table td.rd-td-what {
+  white-space: normal;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.rd-table td.rd-td-act {
+  cursor: default;
+}
+.rd-table td.rd-td-act .btn {
+  min-height: 36px;
+  white-space: nowrap;
+}
+.rd-page .rd-table td.rd-td-act .rd-acts {
+  justify-items: end;
+}
+.rd-page .rd-table td.rd-td-act .lr-open {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: right;
+  line-height: 20px;
+}
+.rd-open {
+  min-width: 88px;
+}
+/* A tablet (768 to 1023 wide): the button's words wrap too, so the five columns fit the frame. */
+@media (max-width: 1023px) {
+  .rd-page .rd-table .rd-w-what {
+    min-width: 160px;
+  }
+  .rd-page .rd-table .rd-w-act {
+    min-width: 128px;
+  }
+  .rd-page .rd-table td.rd-td-act .btn {
+    max-width: 168px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    white-space: normal;
+  }
+}
+
+/* ---- the cards (phones) ---- */
+.rd-cards {
+  margin: 0 -16px 24px;
+}
+.tp-pcard.rd-pcard {
+  padding-bottom: 16px;
+}
+.rd-pcard .rd-lines {
+  margin-top: 8px;
+}
+.rd-pcard .rd-line {
+  font-size: var(--m-fs-14);
+  line-height: 20px;
+}
+.rd-pcard-act {
+  margin-top: 12px;
+}
+.rd-pcard-act .btn {
+  width: 100%;
+  min-height: 44px;
+}
+
+/* ---- delivery ---- */
+.tp-card.rd-deliver {
+  margin-top: 8px;
+  display: grid;
+  gap: 8px;
+}
+.rd-deliver .tp-card-h {
+  margin: 0;
+}
+.rd-switch {
+  justify-self: start;
+  min-height: 44px;
+}
+@media (max-width: 560px) {
+  .rd-btn {
+    width: 100%;
+  }
+  .rd-bar {
+    gap: 10px;
+  }
+  .rd-days {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: calc(100% + 32px);
+    margin: 0 -16px;
+    padding: 0 16px 2px;
+    scrollbar-width: none;
+  }
+  .rd-day {
+    flex: none;
+    height: 36px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-day {
+    transition: none;
+  }
+}
+
+/* Open, and "They have a full-time Sales leader" under it (app/post/LeaderReport.tsx). */
+.rd-acts {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+/* ---- [ux ws3] one line, then "How it ranks"; any company for now; the two questions inline ---- */
+/* How it ranks sits close under the page head. */
+.page-head + .rd-how {
+  margin-top: -16px;
+}
+/* How it ranks, opened: the compass (fit: which way to go next) beside the words. */
+.rd-how-art {
+  float: left;
+  margin: 2px 14px 4px 0;
+}
+.rd-how[open] {
+  padding-bottom: 10px;
+}
+/* Nothing today: the ball is there, with nothing in it. */
+.rd-empty-pic {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 20px;
+}
+.tp-phone .rd-empty-pic {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rd-how {
+  margin: 0 0 16px;
+  max-width: 70ch;
+  font-size: var(--m-fs-14);
+  line-height: 21px;
+  color: var(--muted);
+}
+.rd-how summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--pine);
+  cursor: pointer;
+}
+.rd-how p {
+  margin: 0 0 8px;
+}
+.rd-how .rd-legend {
+  margin: 0;
+}
+.rd-any {
+  margin: 0 0 16px;
+  font-size: var(--m-fs-14);
+  line-height: 21px;
+  color: var(--body-ink);
+}
+.rd-start {
+  gap: 16px;
+}
+.rd-start-q {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.rd-start .tp-fchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rd-start .tp-fchip {
+  min-height: 40px;
+}
+/* [ux ws3] The pill fits a 320px phone: its words give way before the page widens. */
+.rd-pill {
+  max-width: 100%;
+  min-width: 0;
+}
+.rd-pill > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A range's words are longer ("… · Last 30 days · 21 companies"): on a phone they wrap rather than lose the count. */
+@media (max-width: 560px) {
+  .rd-pill {
+    height: auto;
+    min-height: 32px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .rd-pill > span:first-child {
+    white-space: normal;
+    line-height: 1.3;
+  }
+}
+/* Free, after today's free company: one quiet line under the heading. */
+.rd-used {
+  margin: 0 0 16px;
+}

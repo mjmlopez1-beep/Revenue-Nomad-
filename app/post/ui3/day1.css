@@ -1,0 +1,54 @@
+/* Day 1 (Day1.tsx, lib/day1.ts): the step head, the warm ways in, the company page's step card, the note and Day 1 done. Phone first. */
+.ui3 .d1 { display: flex; flex-direction: column; gap: 14px; padding: 20px; margin-bottom: 16px; border: 1px solid var(--m-line-2); }
+.ui3 .d1-head { display: flex; flex-direction: column; gap: 8px; }
+.ui3 .d1-head-t { font-size: var(--m-fs-12); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--m-forest-ink); }
+.ui3 .d1-bar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.ui3 .d1-bar i { display: block; height: 6px; border-radius: 3px; background: var(--m-line); }
+.ui3 .d1-bar i.on { background: var(--m-forest); }
+.ui3 .d1-h { margin: 0; font-size: var(--m-fs-28); line-height: 1.2; color: var(--m-ink); text-wrap: balance; }
+.ui3 .d1-line { margin: 0; font-size: var(--m-fs-16); line-height: 1.5; color: var(--m-ink-2); }
+.ui3 .d1-wide { width: 100%; min-height: 48px; justify-content: center; font-size: var(--m-fs-16); }
+.ui3 .d1-cos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ui3 .d1-co { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--m-line); border-radius: 16px; background: var(--m-panel); }
+.ui3 .d1-co.lead { border-color: var(--m-forest-3); background: var(--m-forest-wash); }
+.ui3 .d1-co-h { margin: 0; font-size: var(--m-fs-20); line-height: 1.3; color: var(--m-ink); text-wrap: balance; }
+.ui3 .d1-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui3 .d1-go { align-self: flex-start; min-height: 44px; }
+.ui3 .d1-co-wrap { display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
+.ui3 .d1-facts { display: grid; gap: 12px; }
+.ui3 .d1-fact { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; border: 1px solid var(--m-line-2); }
+.ui3 .d1-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ui3 .d1-who .m-av { flex: none; }
+.ui3 .d1-who > .d1-who-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ui3 .d1-who b { font-size: var(--m-fs-16); color: var(--m-ink); overflow-wrap: anywhere; }
+.ui3 .d1-who small { font-size: var(--m-fs-14); color: var(--m-muted); }
+.ui3 .d1-mail { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--m-panel-2); font-size: var(--m-fs-16); font-weight: 600; color: var(--m-ink); }
+.ui3 .d1-mail span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* The step's one dark card: its number, one headline, at most one line, one button. */
+.ui3 .d1-step { display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 20px; background: var(--m-pine, #14302a); color: #f4f5f2; }
+.ui3 .d1-step-n { font-size: var(--m-fs-12); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--m-lime, #c9f26b); }
+.ui3 .d1-step-h { margin: 0; font-size: var(--m-fs-20); line-height: 1.25; color: #fff; text-wrap: balance; }
+.ui3 .d1-step-l { margin: 0; font-size: var(--m-fs-16); line-height: 1.5; color: rgba(244, 245, 242, 0.82); }
+.ui3 .d1-sent { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 20px; }
+.ui3 .d1-check { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--m-forest-wash); color: var(--m-forest-ink); }
+.ui3 .d1-check svg { width: 24px; height: 24px; }
+.ui3 .d1-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ui3 .d1-rows li { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(244, 245, 242, 0.14); font-size: var(--m-fs-16); }
+.ui3 .d1-rows b { font-variant-numeric: tabular-nums; color: #fff; }
+.ui3 .d1-tomorrow { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--m-fs-16); }
+.ui3 .d1-tomorrow span { font-size: var(--m-fs-12); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--m-lime, #c9f26b); }
+.ui3 .d1-faces { display: flex; }
+.ui3 .d1-faces > * + * { margin-left: -8px; }
+.ui3 .d1-acts { display: grid; gap: 8px; }
+.ui3 .d1-acts.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui3 .d1-acts.row .m-btn { min-height: 44px; }
+.ui3 .d1-sheet { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.ui3 .d1-sheet-h { display: flex; align-items: center; gap: 12px; }
+.ui3 .d1-sheet-h h2 { margin: 0; flex: 1; min-width: 0; }
+.ui3 .d1-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--m-fs-14); color: var(--m-muted); }
+.ui3 .d1-field input, .ui3 .d1-field textarea { min-height: 48px; padding: 10px 14px; border: 1px solid var(--m-line-2); border-radius: 12px; background: var(--m-panel); font: inherit; font-size: var(--m-fs-16); color: var(--m-ink); }
+.ui3 .d1-field textarea { line-height: 1.5; resize: vertical; }
+.ui3 .d1-wide .brand-logo { margin-right: 6px; }
+@media (min-width: 760px) {
+  .ui3 .d1-facts { grid-template-columns: 1fr 1fr; }
+}

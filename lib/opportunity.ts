@@ -1,0 +1,493 @@
+/**
+ * Opportunity evidence (F2): why a recommended company is worth the member's time, in five parts, and what is known.
+ *
+ *   Fit       the member's ideal client against the company's facts (lib/idealClient.ts practiceFit)
+ *   Need      an open role, an ended seat nobody holds, no leader in the function, a leader who left
+ *   Timing    how old the newest dated signal is: 30 days or newer, 90 days or newer, older
+ *   Way in    how the member reaches who decides (lib/wayIn.ts: the one decision every page shares)
+ *   Why you   the member's own past seats and cases, by function, industry and size
+ *
+ * Each part is Strong, Some or None, with one reason. No number is ever shown for a part. Cards say "Strong on 4 of 5"
+ * and name the weaker parts. A list orders hiring now first (an open role in the member's function), then by the count of
+ * Strong parts, then Timing, then Way in (oppRank). A skip always sinks.
+ *
+ * Three kinds of fact: Confirmed (the company's own site, a posting, a seat on file: with its source and day), Likely
+ * (what Merlin reads into it, always worded as likely) and Not known yet (each with the one step that finds out).
+ *
+ * Skip advice (never shown as open): a full-time leader holds the member's function, a fractional still holds the seat,
+ * the company is over the ideal client's revenue ceiling, or the member works there or did in the last 12 months.
+ *
+ * Pure: no I/O, relative imports only. Reads only what the member can already see (a locked cell is locked here too).
+ */
+import { ICP_KEYS, ICP_WORDS, fitCountWords, practiceFit, type FitFacts } from "./idealClient";
+import { RN_EMPLOYEES, RN_REVENUE } from "./tableFields";
+import type { ClientMark, CompanyRec, EngagementRec, Icp, IcpKey } from "./tableTypes";
+import type { RadarKind, RadarRow } from "./radar/types";
+import { KNOWN_DAYS, checkedWords, isFullTimeLead, leadsReadAt, websiteSourceWords, type LeadLine } from "./leaders/types";
+import type { MemberProof } from "./outreachStory";
+import { closestCase, proofFitLine } from "./evidence/closest";
+import { rolesInFn } from "./read/leaderStatus";
+import type { CompanyCareers } from "./read/careers";
+import { RECRUITER_ROLE, openRoleSeat, type Move } from "./moves";
+import { companyHiring } from "./oppKind";
+
+export type OppLevel = "Strong" | "Some" | "None";
+export type OppPartKey = "fit" | "need" | "timing" | "way" | "why";
+export const OPP_PARTS: readonly OppPartKey[] = ["fit", "need", "timing", "way", "why"];
+export const OPP_LABEL: Record<OppPartKey, string> = { fit: "Fit", need: "Need", timing: "Timing", way: "Way in", why: "Why you" };
+/** What each part asks, for the evidence screen's row. */
+export const OPP_ASKS: Record<OppPartKey, string> = {
+  fit: "Inside your ideal client limits",
+  need: "A seat in your function is open",
+  timing: "A signal in the last 30 days",
+  way: "A warm tie to who decides",
+  why: "A past seat like this one",
+};
+export const OPP_HOW =
+  "Merlin checks five things: fit, need, timing, your way in and why you. Each is Strong, Some or None, from facts on file. Confirmed facts come from the company's own site, a job posting or a seat on file. Likely is Merlin's reading of them. Not known yet lists what would change the call.";
+
+export interface OppPart {
+  key: OppPartKey;
+  label: string;
+  level: OppLevel;
+  reason: string;
+}
+export interface OppFact {
+  text: string;
+  /** Confirmed: where it comes from, with its day when there is one ("From the job posting, Nov 24"). */
+  source?: string;
+  /** Not known yet: the one step that finds out. */
+  step?: string;
+}
+export type OppSkipWhy = "filled" | "held" | "limit" | "yours";
+export interface OppSkip {
+  why: OppSkipWhy;
+  head: string;
+  line: string;
+}
+export type OppNextKind = "follow" | "write" | "intro" | "holder" | "buyer" | "role" | "founder";
+export interface OppNext {
+  kind: OppNextKind;
+  head: string;
+  line: string | null;
+  label: string;
+}
+
+/** The way in as every page can say it (a move's Way, the company page's best route, a Companies row). */
+export type OppWay =
+  | { kind: "know"; name: string; title?: string | null; decides: boolean; warm: boolean; met: boolean; history?: string | null }
+  | { kind: "intro"; name: string; target?: string | null; warm: boolean; history?: string | null }
+  /** `connected`: the fractional is a member on Merlin now, so a message reaches them. */
+  | { kind: "holder"; name: string | null; connected: boolean }
+  | { kind: "buyer"; name: string | null; title?: string | null }
+  | { kind: "role"; title?: string | null }
+  | { kind: "none" };
+
+export interface OppIn {
+  c: Pick<CompanyRec, "id" | "cells" | "engagements"> & Partial<Pick<CompanyRec, "leads" | "funding" | "hidden">> & { careers?: CompanyCareers | null };
+  /** The company's facts as the fit reads them (app/post/model.ts coFitFacts). */
+  facts: FitFacts;
+  /** The company's Crystal Ball row for the member, when it has one. */
+  row: Pick<RadarRow, "kinds" | "sigs" | "band"> | null;
+  way: OppWay;
+  me: { function: string | null; icp?: Icp | null; proof?: MemberProof | null; clients?: ClientMark[] | null };
+  /** The name the member may see, else null: a locked company reads "This company". */
+  name: string | null;
+  now: number;
+}
+
+export interface Opportunity {
+  parts: OppPart[];
+  strong: number;
+  /** "Strong on 4 of 5". */
+  summary: string;
+  /** "weaker: timing, why you", or null with five Strong. */
+  weaker: string | null;
+  skip: OppSkip | null;
+  confirmed: OppFact[];
+  likely: OppFact[];
+  unknown: OppFact[];
+  next: OppNext;
+  /** Hiring now: an open role posted in the member's function (a seat on file, or Crystal Ball's open role signal). */
+  hiring: boolean;
+  /** For ordering only, never shown: more is better. */
+  order: number;
+}
+
+const DAY = 86_400_000;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LEVEL_RANK: Record<OppLevel, number> = { Strong: 2, Some: 1, None: 0 };
+const cellV = (c: { s: string; v?: string } | undefined): string | null => (c && c.s === "value" && typeof c.v === "string" && c.v ? c.v : null);
+const first = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+const nameKey = (v: string) => v.normalize("NFKD").toLowerCase().replace(/[^a-z]+/g, " ").trim();
+/** A day or month on file ("2026-11", "2026-11-24") as a time, the month's first day for a bare month. Null when it is neither. */
+function dayMs(v: string | null | undefined): number | null {
+  if (!v || !/^\d{4}(-\d{2}){0,2}/.test(v)) return null;
+  const iso = v.length === 4 ? `${v}-01-01` : v.length === 7 ? `${v}-01` : v.slice(0, 10);
+  const ms = Date.parse(`${iso}T12:00:00Z`);
+  return Number.isFinite(ms) ? ms : null;
+}
+/** "Nov 2026" for a month, "Nov 24" for a day (with the year when it is not this one). */
+function dayWords(v: string, now: number): string {
+  if (v.length === 4) return v;
+  const mo = MONTHS[Number(v.slice(5, 7)) - 1] ?? "";
+  if (v.length === 7) return `${mo} ${v.slice(0, 4)}`;
+  return checkedWords(`${v.slice(0, 10)}T12:00:00Z`, new Date(now));
+}
+function agoWords(ms: number, now: number): string {
+  const d = Math.max(0, Math.round((now - ms) / DAY));
+  if (d === 0) return "today";
+  if (d === 1) return "1 day ago";
+  if (d < 14) return `${d} days ago`;
+  if (d < 60) return `${Math.round(d / 7)} weeks ago`;
+  return `${Math.round(d / 30)} months ago`;
+}
+/** The member's function when it names one (never the catch-alls). */
+export const oppFn = (fn: string | null | undefined): string | null => (fn && fn !== "Other" && fn !== "Executive" ? fn : null);
+
+/* ---------- the seat's state: what is open, held or filled ---------- */
+
+export interface SeatState {
+  /** An open role in the member's function (any open role with no function set). */
+  open: EngagementRec | null;
+  /** A full-time leader in the member's function, on file and still current. */
+  lead: LeadLine | null;
+  /** The lead is from a read older than KNOWN_DAYS: not known to be current. */
+  leadStale: boolean;
+  /** A fractional seat in the member's function that someone still holds (not the member's own). */
+  held: EngagementRec | null;
+  /** A seat in the member's function that ended, newest first. */
+  ended: EngagementRec | null;
+  /** The member's own seat here: still going, or ended in the last 12 months. */
+  mine: "current" | "recent" | null;
+  /** A team or leadership page was read in the last KNOWN_DAYS. */
+  teamRead: boolean;
+}
+const isEnded = (e: EngagementRec, now: number) => {
+  const status = cellV(e.cells.status);
+  if (status === "Ended" || status === "Closed") return true;
+  const end = dayMs(cellV(e.cells.end));
+  return end !== null && end < now - 31 * DAY;
+};
+const hasHolder = (e: EngagementRec) => {
+  const op = e.cells.operator as { s: string } | undefined;
+  return !!op && (op.s === "value" || op.s === "locked");
+};
+export function seatState(x: Pick<OppIn, "c" | "me" | "now">): SeatState {
+  const fn = oppFn(x.me.function);
+  const engs = x.c.engagements ?? [];
+  const inFn = (e: EngagementRec) => !fn || cellV(e.cells.function) === fn;
+  // Need from an open role at a company hiring now: never a talent network's call (lib/oppKind.ts).
+  const roles = engs.filter((e) => openRoleSeat(e) && companyHiring(e.kind) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
+  const open = (fn ? roles.find(inFn) : roles[0]) ?? null;
+  const seats = engs.filter((e) => !openRoleSeat(e) && !e.yours && !!fn && inFn(e));
+  const held = seats.find((e) => !isEnded(e, x.now) && (cellV(e.cells.status) === "Active" || cellV(e.cells.end) === "Ongoing") && hasHolder(e)) ?? null;
+  const ended = seats.filter((e) => isEnded(e, x.now)).sort((a, b) => (cellV(b.cells.end) ?? "").localeCompare(cellV(a.cells.end) ?? ""))[0] ?? null;
+  const leads = x.c.leads ?? null;
+  const line = fn && leads ? leads.fns.find((l) => l.fn === fn && isFullTimeLead(l)) ?? null : null;
+  const readMs = leads ? Date.parse(leadsReadAt(leads)) : NaN;
+  const fresh = !!line && (line.how === "members" || (Number.isFinite(readMs) && x.now - readMs <= KNOWN_DAYS * DAY));
+  let mine: SeatState["mine"] = null;
+  for (const e of engs) {
+    if (!e.yours || openRoleSeat(e)) continue;
+    if (!isEnded(e, x.now)) mine = "current";
+    else if (mine !== "current") {
+      const end = dayMs(cellV(e.cells.end));
+      if (end !== null && x.now - end <= 365 * DAY) mine = "recent";
+    }
+  }
+  if (!mine && (x.me.clients ?? []).some((m) => m.id === x.c.id && m.current)) mine = "current";
+  const teamMs = leads?.teamAt ? Date.parse(leads.teamAt) : NaN;
+  return { open, lead: fresh ? line : null, leadStale: !!line && !fresh, held, ended, mine, teamRead: Number.isFinite(teamMs) && x.now - teamMs <= KNOWN_DAYS * DAY };
+}
+
+/** The company's revenue is more than one band over the highest the ideal client names: a hard limit, never a near miss. */
+export function overCeiling(icp: Icp | null | undefined, facts: FitFacts): boolean {
+  const want = (icp?.revenue ?? []).map((v) => RN_REVENUE.indexOf(v)).filter((k) => k >= 0);
+  const have = (facts.revenue ?? []).map((v) => RN_REVENUE.indexOf(v)).filter((k) => k >= 0);
+  if (!want.length || !have.length) return false;
+  return Math.min(...have) > Math.max(...want) + 1;
+}
+
+/* ---------- skip advice ---------- */
+
+export const SKIP_TAB = "Merlin says skip";
+export const SKIP_WATCH = "Watch instead";
+export function skipOf(x: OppIn, s: SeatState = seatState(x)): OppSkip | null {
+  const fn = oppFn(x.me.function);
+  const who = x.name ?? "This company";
+  const whose = x.name ? `${x.name}'s` : "This company's";
+  if (s.mine === "current") return { why: "yours", head: `${who} is already your client. Skip for now.`, line: "Merlin will tell you when something new happens there." };
+  if (s.mine === "recent") return { why: "yours", head: `You worked with ${x.name ?? "this company"} in the last 12 months. Skip for now.`, line: "Merlin will tell you when something new happens there." };
+  if (overCeiling(x.me.icp, x.facts)) return { why: "limit", head: `${who} is over your revenue limit. Skip for now.`, line: "Merlin will tell you if the revenue on file changes." };
+  // A posted role in the member's function is a confirmed need, whoever leads the function.
+  if (s.open) return null;
+  // So is a leader building the team: full-time roles posted under them (lib/read/theRead.ts, matrix rows leader-*).
+  if (fn && teamRoles(x, fn).length) return null;
+  if (s.lead && fn) {
+    const since = dayMs(s.lead.since);
+    const just = since !== null && x.now - since <= 120 * DAY && (s.lead.since ?? "").length >= 7;
+    const what = s.lead.how === "members" && s.lead.role ? `a full-time ${s.lead.role}` : `a full-time ${fn} leader`;
+    return { why: "filled", head: `${who} ${just ? "just hired" : "has"} ${what}. Skip for now.`, line: "Merlin will tell you if the seat opens again." };
+  }
+  if (s.held && fn) return { why: "held", head: `${whose} fractional ${fn} seat is still held. Skip for now.`, line: "Merlin will tell you if the seat opens again." };
+  return null;
+}
+
+/* ---------- the five parts ---------- */
+
+const NEED_STRONG: readonly RadarKind[] = ["role", "seat", "gap", "departure"];
+
+function fitPart(x: OppIn): OppPart {
+  const p = practiceFit(x.me.icp, x.facts);
+  const say = (k: IcpKey) => ICP_WORDS[k].say;
+  const asked = ICP_KEYS.filter((k) => p.parts[k] !== undefined);
+  const missed = asked.filter((k) => p.parts[k] === false);
+  const ind = x.facts.industries?.[0] ?? null;
+  const size = x.facts.employees?.[0] ?? null;
+  const what = [ind, size ? `${size} people` : null].filter(Boolean).join(", ");
+  // One story (owner, Dec 16, 2026): the Fit part opens with the very count the fit ring shows ("6 of 9 parts match"),
+  // from the same practiceFit, so the two never read as two explanations.
+  const count = fitCountWords({ matched: p.matched, known: p.known ? 1 : 0, asked: p.asked });
+  const part = (level: OppLevel, reason: string): OppPart => ({ key: "fit", label: OPP_LABEL.fit, level, reason: p.asked && p.known ? `${count}. ${reason}` : reason });
+  if (!p.asked) return part("None", "Your ideal client is not set yet.");
+  if (!p.known) return part("None", "Nothing your ideal client asks is on file here.");
+  if (!missed.length && !p.unknown.length) return part("Strong", `${what ? `${what}. ` : ""}Inside every limit you set.`);
+  if (!missed.length) return part("Some", `Not on file: ${p.unknown.map(say).join(", ")}.`);
+  // One band off on size or revenue is a near miss, never a plain miss.
+  const near = (k: IcpKey, list: readonly string[]) => {
+    const want = ((x.me.icp as unknown as Record<string, string[] | undefined>)?.[k] ?? []).map((v) => list.indexOf(v)).filter((n) => n >= 0);
+    const have = (x.facts[k] ?? []).map((v) => list.indexOf(v)).filter((n) => n >= 0);
+    return want.length > 0 && have.length > 0 && have.some((h) => want.some((w) => Math.abs(h - w) === 1));
+  };
+  if (missed.length === 1 && ((missed[0] === "revenue" && near("revenue", RN_REVENUE)) || (missed[0] === "employees" && near("employees", RN_EMPLOYEES))))
+    return part("Some", `One band outside your limit on ${say(missed[0])}.`);
+  return part("None", `Outside your limit on ${missed.map(say).join(" and ")}.`);
+}
+
+function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
+  const fn = oppFn(x.me.function);
+  const part = (level: OppLevel, reason: string): OppPart => ({ key: "need", label: OPP_LABEL.need, level, reason });
+  const kinds = x.row?.kinds ?? [];
+  if (skip?.why === "filled") return part("None", `A full-time ${fn} leader holds the seat.`);
+  if (skip?.why === "held") return part("None", `A fractional still holds the ${fn} seat.`);
+  if (s.open) {
+    const role = cellV(s.open.cells.role);
+    return part("Strong", role ? `An open ${role} role is posted.` : `An open ${fn ? `${fn} ` : ""}role is posted.`);
+  }
+  const team = fn ? teamRoles(x, fn) : [];
+  if (team.length) return part("Strong", team.length === 1 ? `Hiring ${/^[aeiou]/i.test(team[0].title) ? "an" : "a"} ${team[0].title} on their careers page.` : `Hiring ${team.length} full-time ${fn} roles on their careers page.`);
+  const filled = !!s.lead || !!s.held;
+  if (!filled && s.ended && fn) {
+    const end = cellV(s.ended.cells.end);
+    const when = end && dayMs(end) !== null ? ` in ${dayWords(end, x.now)}` : "";
+    return part("Strong", `A fractional ${fn} seat ended${when}. No replacement is on file.`);
+  }
+  if (!filled && kinds.includes("gap")) return part("Strong", `No ${fn ? `${fn} ` : ""}leader is on the team page.`);
+  if (!filled && kinds.includes("departure")) return part("Strong", `The ${fn ? `${fn} ` : ""}leader left. No replacement is on file.`);
+  const soft = (x.row?.sigs ?? []).find((g) => !NEED_STRONG.includes(g.kind)) ?? (x.row?.sigs ?? [])[0];
+  if (soft) return part("Some", `${upper(soft.line.split(" · ")[0].replace(/\.$/, ""))}.`);
+  const other = [...new Set((x.c.engagements ?? []).filter((e) => !openRoleSeat(e) && !e.yours).map((e) => cellV(e.cells.function)).filter((f): f is string => !!f && f !== fn))];
+  if (other.length) return part("None", `Only a past fractional ${other[0]} hire is on file.`);
+  return part("None", "No sign of a need is on file yet.");
+}
+/** Full-time roles in the function on the company's own careers page, not the leader's seat. */
+const teamRoles = (x: OppIn, fn: string) => rolesInFn(x.c.careers, fn).filter((r) => !r.lead);
+const upper = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
+
+/** The newest dated signal: an open role's posting day, a seat's end, a Crystal Ball signal's day (or the day Merlin first saw it). */
+function newest(x: OppIn, s: SeatState): { ms: number; what: string; month: string | null } | null {
+  let best: { ms: number; what: string; month: string | null } | null = null;
+  const take = (v: string | null | undefined, what: string) => {
+    const ms = dayMs(v);
+    // A month on file is said as the month ("in Nov 2026"), never as a count of days it cannot know.
+    if (ms !== null && ms <= x.now + DAY && (!best || ms > best.ms)) best = { ms, what, month: v!.length <= 7 ? v! : null };
+  };
+  if (s.open) take(s.open.posted ?? s.open.opened, "The role was posted");
+  if (s.ended && !s.lead && !s.held) take(cellV(s.ended.cells.end), "The seat ended");
+  for (const g of x.row?.sigs ?? []) take(g.at ?? g.seen, g.at ? "The newest signal is from" : "Merlin first saw the signal");
+  return best;
+}
+function timingPart(x: OppIn, s: SeatState): OppPart {
+  const part = (level: OppLevel, reason: string): OppPart => ({ key: "timing", label: OPP_LABEL.timing, level, reason });
+  const n = newest(x, s);
+  if (!n) {
+    const still = (x.row?.sigs ?? []).find((g) => g.ongoing && g.checked);
+    if (still) return part("Some", `Still true as of ${dayWords(still.checked!, x.now)}. No dated event.`);
+    return part("None", "No dated signal is on file.");
+  }
+  const age = (x.now - n.ms) / DAY;
+  const words = n.month ? `${n.what}${/ from$/.test(n.what) ? "" : " in"} ${dayWords(n.month, x.now)}.` : `${n.what} ${agoWords(n.ms, x.now)}.`;
+  if (age <= 30) return part("Strong", words);
+  if (age <= 90) return part("Some", words);
+  return part("None", "Nothing new in the last 90 days.");
+}
+
+function wayPart(x: OppIn): OppPart {
+  const part = (level: OppLevel, reason: string): OppPart => ({ key: "way", label: OPP_LABEL.way, level, reason });
+  const w = x.way;
+  const title = (t: string | null | undefined) => (t ? `, ${t}` : "");
+  switch (w.kind) {
+    case "know":
+      if (w.decides && w.warm && w.met) return part("Strong", `You know ${w.name}${title(w.title)}, who decides.`);
+      if (w.decides) return part("Some", w.met ? `You know ${w.name}${title(w.title)}, not closely.` : `${w.name}${title(w.title)} is in your contacts, not met.`);
+      return part("Some", `You know ${w.name}${title(w.title)}. Who decides is one step on.`);
+    case "intro":
+      return part("Some", `${w.name} can introduce you${w.target ? ` to ${w.target}` : ""}.`);
+    case "holder":
+      return part("Some", w.name ? `${w.name} held a seat there.` : "A fractional who held a seat there is on file.");
+    case "buyer":
+      return part("Some", w.name ? `${w.name}${title(w.title)} decides. No tie to them yet.` : "Who decides is on file. No tie to them yet.");
+    case "role":
+      return part("Some", "A posting to reply to. No person yet.");
+    default:
+      return part("None", "No path yet. A first note with no introduction.");
+  }
+}
+
+function whyPart(x: OppIn): OppPart {
+  const part = (level: OppLevel, reason: string): OppPart => ({ key: "why", label: OPP_LABEL.why, level, reason });
+  const fn = oppFn(x.me.function);
+  const ind = x.facts.industries?.[0] ?? null;
+  const size = x.facts.employees?.[0] ?? null;
+  const past = [...(x.me.proof?.seats ?? []), ...(x.me.proof?.cases ?? [])];
+  if (!past.length) return part("None", "No past seat is on file for you.");
+  // The member's closest proof (lib/evidence/closest.ts): a ready case with its result that reads Same or Close here.
+  // Same counts as Strong, Close as Some, and the line says the result in the member's own numbers.
+  const top = closestCase(x.me.proof?.cases, { industry: ind, size, revenue: x.facts.revenue?.[0] ?? null, motion: x.facts.motion?.[0] ?? null });
+  if (top?.label === "Same") return part("Strong", `${proofFitLine(top)}.`);
+  let best = 0;
+  let bi = false;
+  let bs = false;
+  for (const p of past) {
+    const i = !!ind && p.industry === ind;
+    const z = !!size && p.size === size;
+    const f = !!fn && p.fn === fn;
+    const n = Number(i) * 2 + Number(z) + Number(f);
+    if (i && z && f) return part("Strong", `You held a ${fn} seat in ${ind} at this size.`);
+    if ((i || z) && n > best) (best = n), (bi = i), (bs = z);
+  }
+  if (top) return part("Some", `${proofFitLine(top)}.`);
+  if (bi && bs) return part("Some", `You worked in ${ind} at this size, in another function.`);
+  if (bi) return part("Some", `You worked in ${ind}, at a different size.`);
+  if (bs) return part("Some", `You worked at this size${ind ? `, not in ${ind}` : ""}.`);
+  return part("None", ind ? `No ${ind} seat is on file for you.` : "No seat like this one is on file for you.");
+}
+
+/* ---------- the three kinds of fact ---------- */
+
+function factsOf(x: OppIn, s: SeatState, parts: OppPart[]): { confirmed: OppFact[]; likely: OppFact[]; unknown: OppFact[] } {
+  const fn = oppFn(x.me.function);
+  const who = x.name ?? "This company";
+  const whoMid = x.name ?? "this company";
+  const confirmed: OppFact[] = [];
+  const likely: OppFact[] = [];
+  const unknown: OppFact[] = [];
+  const dated = (src: string, day: string | null | undefined) => (day && dayMs(day) !== null ? `${src}, ${dayWords(day, x.now)}` : src);
+  if (s.open) {
+    const role = cellV(s.open.cells.role);
+    const day = s.open.posted ?? s.open.opened ?? null;
+    const scan = s.open.source === "Demand scan" || !!s.open.posted;
+    confirmed.push({ text: role ? `An open ${role} role is posted.` : `An open ${fn ? `${fn} ` : ""}role is posted.`, source: dated(scan ? "From the job posting" : "From a member's report", day) });
+  }
+  const leads = x.c.leads ?? null;
+  if (s.lead && fn) confirmed.push({ text: `A full-time ${fn} leader is on the team.`, source: s.lead.how === "members" ? "From members who know the company" : websiteSourceWords(leads ? leadsReadAt(leads) : null, new Date(x.now)) });
+  else if (fn && (x.row?.kinds ?? []).includes("gap") && s.teamRead) confirmed.push({ text: `No ${fn} leader is on the team page.`, source: websiteSourceWords(leads?.teamAt, new Date(x.now)) });
+  if (s.held && fn) confirmed.push({ text: `A fractional holds the ${fn} seat now.`, source: "From seats on file" });
+  else if (s.ended && fn) {
+    const end = cellV(s.ended.cells.end);
+    confirmed.push({ text: `A fractional ${fn} seat ended${end && dayMs(end) !== null ? ` in ${dayWords(end, x.now)}` : ""}.`, source: "From seats on file" });
+  }
+  const raise = (x.c.funding as { raises?: { on: string; amount: string; source: string }[] } | undefined)?.raises?.[0];
+  if (raise && dayMs(raise.on) !== null && x.now - dayMs(raise.on)! <= 365 * DAY) confirmed.push({ text: `${who} raised ${raise.amount}.`, source: dated(`From an ${raise.source}`, raise.on) });
+  if (x.way.kind === "know") confirmed.push({ text: `${x.way.name}${x.way.title ? `, ${x.way.title},` : ""} is in your own contacts.`, source: "From your own files" });
+
+  const need = parts.find((p) => p.key === "need")!;
+  const band = x.row?.band ?? null;
+  if (!s.open && need.level !== "None" && x.row) {
+    likely.push({ text: band === "High" ? `${who} is likely to bring in ${fn ? `${fn} ` : ""}help soon.` : `${who} likely needs ${fn ? `${fn} ` : ""}help in the coming months.` });
+  }
+  if (s.open && !s.lead && fn) likely.push({ text: `${who} likely has no full-time ${fn} leader.` });
+  if (s.leadStale && fn) likely.push({ text: `${who} likely still has a full-time ${fn} leader.` });
+
+  if (x.way.kind === "none" || x.way.kind === "role" || x.way.kind === "holder") unknown.push({ text: `Who decides at ${whoMid}.`, step: fn ? `Search LinkedIn for their ${fn} leader` : "Search LinkedIn for who decides" });
+  if (x.way.kind === "know" && !x.way.decides) unknown.push({ text: `Whether ${first(x.way.name)} knows who decides.`, step: `Ask ${first(x.way.name)}` });
+  if (fn && !s.lead && !s.teamRead) unknown.push({ text: `Whether ${whoMid} has a full-time ${fn} leader.`, step: "Check their team page" });
+  const p = practiceFit(x.me.icp, x.facts);
+  if (p.asked && p.unknown.length) unknown.push({ text: `${upper(p.unknown.map((k) => ICP_WORDS[k].say).join(", "))}: not on file.`, step: "Add it if you know it" });
+  if (!(x.me.proof?.seats ?? []).length && !(x.me.proof?.cases ?? []).length) unknown.push({ text: "Your own past seats.", step: "Add a seat you held" });
+  return { confirmed: confirmed.slice(0, 4), likely: likely.slice(0, 2), unknown: unknown.slice(0, 3) };
+}
+
+/* ---------- the next step, by way in ---------- */
+
+export function nextOf(x: Pick<OppIn, "way" | "name" | "c">): OppNext {
+  const who = x.name ?? "this company";
+  const w = x.way;
+  switch (w.kind) {
+    case "know": {
+      const f = first(w.name);
+      // Knows who decides: a word with them. Never "ask Sam for an intro to Sam".
+      if (w.decides) return { kind: w.met ? "follow" : "write", head: `${w.name} decides at ${who}.`, line: w.history ?? null, label: w.met ? `Follow up with ${f}` : `Write to ${f}` };
+      return { kind: "intro", head: `${w.name} can open the door at ${who}.`, line: w.history ?? null, label: `Ask ${f} for an intro` };
+    }
+    case "intro": {
+      const f = first(w.name);
+      if (w.target && nameKey(w.target) === nameKey(w.name)) return { kind: "follow", head: `${w.name} decides at ${who}.`, line: w.history ?? null, label: `Follow up with ${f}` };
+      return { kind: "intro", head: `${w.name} can open the door at ${who}.`, line: w.history ?? null, label: `Ask ${f} for an intro` };
+    }
+    case "holder":
+      return w.name
+        ? { kind: "holder", head: `${w.name} held a seat at ${who}.`, line: w.connected ? `${first(w.name)} is on Merlin now.` : null, label: `Ask ${first(w.name)} about ${x.name ?? "the company"}` }
+        : { kind: "holder", head: `A fractional held a seat at ${who}.`, line: null, label: "Ask who held it" };
+    case "buyer":
+      return { kind: "buyer", head: w.name ? `${w.name} decides at ${who}.` : `Who decides at ${who} is on file.`, line: "A first note, from confirmed facts only.", label: w.name ? `Write to ${first(w.name)}` : "Write to who decides" };
+    case "role":
+      return { kind: "role", head: `${x.name ?? "This company"} posted ${w.title ? `an open ${w.title} role` : "an open role"}.`, line: null, label: "Reply to the posting" };
+    default:
+      return { kind: "founder", head: `No warm path into ${who} yet.`, line: "A first note, from confirmed facts only.", label: "Write to the founder" };
+  }
+}
+
+/* ---------- all of it ---------- */
+
+export function opportunity(x: OppIn): Opportunity {
+  const s = seatState(x);
+  const skip = skipOf(x, s);
+  const parts = [fitPart(x), needPart(x, s, skip), timingPart(x, s), wayPart(x), whyPart(x)];
+  const strong = parts.filter((p) => p.level === "Strong").length;
+  const hiring = !!s.open || !!x.row?.kinds.includes("role");
+  const weak = parts.filter((p) => p.level !== "Strong").map((p) => p.label.toLowerCase());
+  const lv = (k: OppPartKey) => LEVEL_RANK[parts.find((p) => p.key === k)!.level];
+  return {
+    parts,
+    strong,
+    summary: `Strong on ${strong} of ${parts.length}`,
+    weaker: weak.length ? `weaker: ${weak.join(", ")}` : null,
+    skip,
+    ...factsOf(x, s, parts),
+    next: nextOf(x),
+    hiring,
+    // Hiring now highest (owner, Dec 16, 2026): an open role in the member's function leads every company but a skip.
+    order: (skip ? -100_000 : hiring ? 10_000 : 0) + strong * 100 + lv("timing") * 10 + lv("way"),
+  };
+}
+
+/** Best first: hiring now (an open role in the member's function), then the count of Strong parts, then Timing, then Way in. A skipped company sinks. Stable. */
+export function oppRank<T>(list: readonly T[], of: (t: T) => Pick<Opportunity, "order">): T[] {
+  return list.map((t, k) => ({ t, k, o: of(t).order })).sort((a, b) => b.o - a.o || a.k - b.k).map((e) => e.t);
+}
+
+/** A move's way in (lib/moves.ts Way: the record the drafted note reads) as the evidence says it: one source for both. */
+export function wayOfMove(m: Pick<Move, "way">): OppWay {
+  const w = m.way;
+  if (w.kind === "know") {
+    const p = w.person;
+    const met = !p.notMet && (p.meetings > 0 || p.emails > 0 || !!p.last);
+    return { kind: "know", name: p.name, title: p.title, decides: p.dm, warm: p.warmth === "Hot" || p.warmth === "Warm", met };
+  }
+  if (w.kind === "holder") return { kind: "holder", name: w.name, connected: !!w.member };
+  if (w.kind === "buyer") return { kind: "buyer", name: w.name, title: w.title };
+  if (w.kind === "role") return { kind: "role", title: w.title };
+  return { kind: "none" };
+}

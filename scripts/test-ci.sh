@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# The checks as CI runs them (.github/workflows/ci.yml): every suite of scripts/test-all.sh, with
+# no private seed, no seed key and no secrets. The serve suites run on a made-up seed made here
+# (scripts/make-test-seed.mjs), so their seed-member checks run too.
+#
+#   npm run build && bash scripts/test-ci.sh
+#
+# It refuses to run where the real seed is (data/intel-seed.json or data/intel-seed.key): in a
+# worktree those are links to real member data. Run it from a clean checkout (CI's, or a copy
+# made with `git archive`).
+#
+# Writes to CI_OUT (default: a new temporary folder): test-seed.json, logs/ (every suite's
+# output), test-all.log, summary.json and summary.md. With GITHUB_STEP_SUMMARY set, summary.md is
+# added to the job summary. Exits with test-all's code: the number of suites that failed.
+#
+#   TYPES_CHECKED=1   the workflow ran npx tsc --noEmit in its own step: the types suite is listed as skipped
+#   SUITE_TIMEOUT     seconds before one suite is stopped (default 900)
+#   PROD_DEFAULTS=1   run with production's feature flags: RN_ULTRA and RN_PROPOSALS unset (off), as the Dockerfile
+#                     and the deployed service leave them, instead of both on as scripts/test-all.sh sets them for CI.
+#                     The flag-sensitive suites check what each value means (scripts/test-plan-matrix.mts and others).
+#   ONLY_SUITES       run only these suites (scripts/test-all.sh); the rest are listed as skipped
+#                     ONLY_SUITES=flag-sensitive runs FLAG_SUITES below (CI's "test (production defaults)" job)
+set -u
+cd "$(dirname "$0")/.."
+
+for f in data/intel-seed.json data/intel-seed.key; do
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    echo "test-ci: $f is here. CI runs without the real seed: run this from a clean checkout (git archive), never next to member data." >&2
+    exit 2
+  fi
+done
+
+# Nothing that could open the sealed seed or reach a real service.
+for v in $(env | sed -n 's/^\(RN_INTEL_SEED[A-Z0-9_]*\)=.*/\1/p') RN_REQUIRE_SEED RN_ID_SECRET RN_SEAL_KEY \
+  ANTHROPIC_API_KEY ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN RESEND_API_KEY STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET \
+  GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_GMAIL_CLIENT_ID GOOGLE_GMAIL_CLIENT_SECRET SLACK_CLIENT_ID SLACK_CLIENT_SECRET \
+  RN_BACKUP_S3_ENDPOINT RN_BACKUP_S3_BUCKET RN_BACKUP_S3_KEY_ID RN_BACKUP_S3_SECRET RN_FREEHIRE_KEY RN_GREENHOUSE_BOARDS; do
+  unset "$v"
+done
+
+OUT="${CI_OUT:-$(mktemp -d)}"
+mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+rm -rf "$OUT/logs"
+
+node scripts/make-test-seed.mjs "$OUT/test-seed.json" || exit 2
+
+# The flags production runs with: neither is set there, so both are off (lib/soon.ts ultraOn, proposalsOn).
+# Set to empty, not unset: scripts/test-all.sh turns an unset one on for the CI pass.
+if [ "${PROD_DEFAULTS:-}" = "1" ]; then
+  export RN_ULTRA="" RN_PROPOSALS="" RN_CONTRACTS_OPEN=""
+  echo "test-ci: production's defaults: RN_ULTRA, RN_PROPOSALS and RN_CONTRACTS_OPEN off"
+else
+  echo "test-ci: CI's flags: RN_ULTRA=${RN_ULTRA-on} RN_PROPOSALS=${RN_PROPOSALS-on} RN_CONTRACTS_OPEN=${RN_CONTRACTS_OPEN-on}"
+fi
+# The flag-sensitive suites: those whose checks change with RN_ULTRA and RN_PROPOSALS (plans, prices, the trial's
+# name, Coming soon, Proposals, the Deal desk, the workflows that watch proposals, the pages that show them). Found by
+# running every suite both ways and comparing (2026-12-13), with each suite that reads either flag. The rest give the
+# same result either way. ONLY_SUITES=flag-sensitive runs these.
+FLAG_SUITES="plan-matrix agentplg beta billing call-triggers close-merge company-page contracts copy dealdesk documents
+  evidence evidence-page evidence-plus case-share func journey legal mcp nav overlays personas plg prices proposals proposals3 skin stale-select
+  stripe-e2e today trustfix wf3 workflows workflows2 yours-bar soon"
+if [ "${ONLY_SUITES:-}" = "flag-sensitive" ]; then
+  ONLY_SUITES="$(printf '%s' "$FLAG_SUITES" | tr -s ' \n' ' ')"
+fi
+if [ -n "${ONLY_SUITES:-}" ]; then
+  export ONLY_SUITES ONLY_WHY="${ONLY_WHY:-not flag-sensitive: it runs in the CI flags pass}"
+fi
+
+SKIPS=""
+if [ "${TYPES_CHECKED:-}" = "1" ]; then
+  SKIPS="types|checked in the workflow's own Type check step (npx tsc --noEmit), before the build"
+fi
+
+SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-900}" \
+  LOG_DIR="$OUT/logs" SUMMARY_JSON="$OUT/summary.json" \
+  bash scripts/test-all.sh 2>&1 | tee "$OUT/test-all.log"
+rc=${PIPESTATUS[0]}
+
+if [ -s "$OUT/summary.json" ] && node scripts/test-summary.mjs --markdown "$OUT/summary.json" > "$OUT/summary.md"; then
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
+else
+  echo "test-ci: no summary was written" >&2
+  [ "$rc" -eq 0 ] && rc=1
+fi
+echo "test-ci: logs and summary in $OUT"
+exit "$rc"

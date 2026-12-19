@@ -1,0 +1,21 @@
+{
+  "name": "revenue-nomad",
+  "owner": {
+    "name": "Revenue Nomad",
+    "email": "hello@revenuenomad.com"
+  },
+  "metadata": {
+    "description": "Merlin, by Revenue Nomad: find, prep and win fractional clients from Claude.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "merlin",
+      "source": "./plugin/merlin",
+      "description": "Find your next fractional client with Merlin: who is hiring fractionals now, your way in, call prep, outreach in your voice and proposals from your calls.",
+      "version": "1.0.0",
+      "category": "productivity",
+      "homepage": "https://merlin.revenuenomad.com"
+    }
+  ]
+}

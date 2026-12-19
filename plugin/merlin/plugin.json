@@ -1,0 +1,38 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "merlin",
+  "version": "1.0.0",
+  "description": "Find your next fractional client with Merlin: who is hiring fractionals now, who held each seat and what it paid, your way in, call prep, outreach in your voice and proposals from your calls.",
+  "author": {
+    "name": "Revenue Nomad",
+    "email": "hello@revenuenomad.com",
+    "url": "https://merlin.revenuenomad.com"
+  },
+  "homepage": "https://merlin.revenuenomad.com",
+  "repository": "https://github.com/mjmlopez1-beep/Revenue-Nomad-",
+  "license": "UNLICENSED",
+  "keywords": ["fractional", "sales", "prospecting", "proposals", "rates", "mcp"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Merlin",
+        "shortDescription": "Find, prep and win fractional clients",
+        "longDescription": "Merlin is a data exchange for fractional operators. Ask it which companies are hiring fractionals in your function right now, who held each seat and what it paid, your best way in, what to charge, and what changed this week. It preps your calls, drafts outreach in your own voice and turns a call into a proposal draft. It asks before it spends a credit and never sends anything without your tap.",
+        "developerName": "Revenue Nomad",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://merlin.revenuenomad.com",
+        "privacyPolicyURL": "https://merlin.revenuenomad.com/privacy",
+        "termsOfServiceURL": "https://merlin.revenuenomad.com/terms",
+        "defaultPrompt": [
+          "Run my Merlin morning brief",
+          "Find my next clients with Merlin",
+          "Prep me for my call with a company using Merlin"
+        ],
+        "brandColor": "#073F2F",
+        "composerIcon": "./assets/merlin-icon-512.png",
+        "logo": "./assets/merlin-icon-512.png"
+      }
+    }
+  }
+}

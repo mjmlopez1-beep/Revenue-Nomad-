@@ -1,0 +1,359 @@
+/* Keepsakes (Shelf.tsx): the dark shelf, phone first. Every rule is scoped to .ks-*. */
+.ks-panel {
+  --ks-wood: #d7b57d;
+  --ks-wood-d: #a9814c;
+  --ks-tip: #0c1f1a;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 8px 8px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #14392f 0%, #0d2620 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.ks-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ks-rail {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 74px;
+  height: 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--ks-wood) 0%, var(--ks-wood-d) 100%);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
+}
+.ks-cell {
+  position: relative;
+  min-width: 0;
+}
+.ks-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 2px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.ks-btn:focus-visible {
+  outline: 2px solid var(--volt, #2ee59d);
+  outline-offset: 2px;
+}
+.ks-art {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.ks-art .fx {
+  position: relative;
+  z-index: 1;
+}
+.ks-label {
+  margin-top: 16px;
+  min-height: 32px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  text-align: center;
+  color: #eef5f1;
+  overflow-wrap: anywhere;
+}
+.ks-score {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+  line-height: 1;
+}
+.ks-score-dark {
+  color: #0b2a21;
+}
+/* The shelf's own colours, so the trinkets keep their brand colours on the dark panel whatever the skin. */
+.fxc-k-lime { fill: #c9f24d; stroke: #c9f24d; }
+.fxc-k-mint { fill: #2ee59d; stroke: #2ee59d; }
+.fxc-k-mintd { fill: #1a9e6c; stroke: #1a9e6c; }
+.fxc-k-gold { fill: #f2b63a; stroke: #f2b63a; }
+.fxc-k-goldhi { fill: #ffd76a; stroke: #ffd76a; }
+.fxc-k-amber { fill: #ff8a3d; stroke: #ff8a3d; }
+.fxc-k-bone { fill: #e2d6bd; stroke: #e2d6bd; }
+.fxc-k-paper { fill: #f7f1e3; stroke: #f7f1e3; }
+.fxc-k-ink { fill: #0b2a21; stroke: #0b2a21; }
+.fxc-k-pine { fill: #14392f; stroke: #14392f; }
+.ks-tip {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% - 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 230px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ks-tip);
+  color: #f4f8f6;
+  font-size: 14px;
+  line-height: 19px;
+  text-align: left;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+.ks-tip strong {
+  color: var(--volt, #2ee59d);
+  font-size: 14px;
+}
+.ks-tip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -7px;
+  border: 7px solid transparent;
+  border-top-color: var(--ks-tip);
+}
+.ks-first .ks-tip {
+  left: 0;
+  transform: none;
+}
+.ks-first .ks-tip::after {
+  left: 36px;
+}
+.ks-last .ks-tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.ks-last .ks-tip::after {
+  left: auto;
+  right: 29px;
+}
+/* On a card and in Settings. */
+.ks-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ks-refs {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.ks-h {
+  margin: 6px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.ks-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ks-sec-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ks-sec-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.ks-sec-head p {
+  margin: 0;
+}
+/* The profile link and Save link stay clear of the phone's tab bar (60px and the safe area) when scrolled to or focused. */
+.ks-sec .st-field,
+.ks-sec .st-field .input,
+.ks-sec .st-field .btn {
+  scroll-margin-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+/* The first-earn overlay (Overlay.tsx): the art pops in with a glow and sparkles, then the words. */
+.ks-pop-back {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 20, 16, 0.72);
+  animation: ks-fade 0.25s ease-out both;
+}
+.ks-pop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 380px);
+  padding: 24px 24px 24px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #14392f 0%, #0d2620 100%);
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+.ks-pop-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 220px;
+  height: 180px;
+}
+.ks-pop-glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 170px;
+  height: 170px;
+  margin: -85px 0 0 -85px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(201, 242, 77, 0.55) 0%, rgba(46, 229, 157, 0.22) 45%, rgba(46, 229, 157, 0) 70%);
+  animation: ks-glow 1.4s ease-out 0.15s both;
+}
+.ks-pop-art {
+  position: relative;
+  z-index: 1;
+  display: block;
+  animation: ks-pop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) 0.1s both;
+}
+.ks-pop-score {
+  font-size: 28px;
+}
+.ks-pop-spark {
+  position: absolute;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  background: #c9f24d;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: ks-spark 1.1s ease-out both;
+}
+.ks-pop-spark:nth-child(odd) {
+  background: #ffd76a;
+}
+.ks-pop-h {
+  margin: 8px 0 0;
+  color: #fff;
+  font-size: 20px;
+  line-height: 1.25;
+  text-wrap: balance;
+  animation: ks-rise 0.4s ease-out 0.45s both;
+}
+.ks-pop-line {
+  margin: 0;
+  color: #cfe3da;
+  font-size: 16px;
+  line-height: 1.4;
+  text-wrap: balance;
+  animation: ks-rise 0.4s ease-out 0.55s both;
+}
+/* The overlay's one button: lime on the dark card, the shelf's own accent (not a credit, so never btn-volt). */
+.ks-pop-btn {
+  border: 0;
+  background: #c9f24d;
+  color: #0b2a21;
+  font-weight: 700;
+  min-width: 160px;
+  min-height: 44px;
+  margin-top: 12px;
+  animation: ks-rise 0.4s ease-out 0.65s both;
+}
+.ks-pop-btn:hover,
+.ks-pop-btn:active {
+  background: #d8f77a;
+}
+.ks-pop-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+@keyframes ks-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ks-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes ks-glow {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+}
+@keyframes ks-spark {
+  0% {
+    opacity: 0;
+    scale: 0.2;
+  }
+  45% {
+    opacity: 1;
+    scale: 1.2;
+  }
+  100% {
+    opacity: 0.9;
+    scale: 1;
+  }
+}
+@keyframes ks-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Reduced motion: no pop, no glow pulse, no sparkle twinkle. The overlay and its art fade in, nothing more. */
+@media (prefers-reduced-motion: reduce) {
+  .ks-pop-art,
+  .ks-pop-glow,
+  .ks-pop-spark,
+  .ks-pop-h,
+  .ks-pop-line,
+  .ks-pop-btn {
+    animation: ks-fade 0.3s ease-out both;
+  }
+}

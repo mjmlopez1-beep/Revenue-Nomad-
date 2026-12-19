@@ -1,0 +1,138 @@
+import { NextRequest, NextResponse } from "next/server";
+import { guarded } from "@/lib/apiGuard";
+import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
+import { clientIp, limited } from "@/lib/rateLimit";
+import { memberForToken } from "@/lib/table";
+import { ProposalProblem } from "@/lib/proposals/store";
+import { p3For } from "@/lib/proposals/p3/flag";
+import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3 } from "@/lib/proposals/p3/server";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const COOKIE = "rn_table";
+const MAX_BODY = 900 * 1024;
+const MAX_FILE = 12 * 1024 * 1024;
+const NO_STORE = { "cache-control": "no-store" };
+const origin = (req: NextRequest) =>
+  process.env.RN_PUBLIC_URL?.replace(/\/$/, "") ||
+  `${req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")}://${req.headers.get("x-forwarded-host") ?? req.headers.get("host")}`;
+const err = (message: string, status = 400, upgrade?: string) => NextResponse.json({ error: message, ...(upgrade ? { upgrade } : {}) }, { status, headers: NO_STORE });
+
+async function answer(work: () => Promise<unknown>) {
+  try {
+    return NextResponse.json(await work(), { headers: NO_STORE });
+  } catch (e) {
+    if (e instanceof ProposalProblem) return err(e.message, e.status, e.upgrade);
+    throw e;
+  }
+}
+
+/**
+ * Proposals, rebuilt (RN_PROPOSALS3, lib/proposals/p3/server.ts). The member's cookie, and only
+ * their own proposals. 404 for everyone while the switch is off (or, under optin, for a member who
+ * isn't an admin). Intake and building the page stream through /api/proposals/live (start3, build3).
+ *
+ * GET ?id=ID                                      View3: the outline or page, the ready check, the state, the link.
+ * POST { op: "deals", text? }                      The member's pipeline deals to pick from, and the best match for the pasted call.
+ * POST { op: "peek", text }                       Who a pasted call seems to be with (rules only; nothing saved).
+ * POST { op: "edit", id, instruction, rev?, agree? }   A correction in the chat box; the outline and its change log.
+ * POST { op: "patch", id, rev?, ...Patch3 }       The member's own edits (fee rows, signer, dates, sections, blocks, cases, the client's site).
+ * POST { op: "ask", id, block, instruction, rev?, agree? }   "Ask Merlin" on one block.
+ * POST { op: "publish", id, linkDays?, rev? }     The ready check, then the live link. Nothing is emailed.
+ * POST { op: "mark", id, state, note? }           accepted | declined | deposit_paid | deposit_unpaid | started | not_started | draft | case_later
+ * POST { op: "amend", id }                        A new draft that amends an accepted proposal.
+ * POST { op: "list" }                              The member's rebuilt proposals as rows (value by code, views, last viewed), and their library.
+ * POST { op: "blank", companyId? | companyName, site?, template? }   A page started without a call: blank, or from a saved template's structure.
+ * POST { op: "duplicate" | "delete", id }          A copy to work on (no acceptance, link or audit trail carried); deleted for good (never a signed or live one).
+ * POST { op: "archive", id, on? }                  Set aside from the list, or put back.
+ * POST { op: "library" }                           Saved blocks and saved templates.
+ * POST { op: "saveBlock", id, block, name? }       One block's words and look into the library.
+ * POST { op: "saveTemplate", id, name }            The page's structure as a template (no client words, fees or dates).
+ * POST { op: "insertSaved", id, saved, after?, rev? }   A saved block put into the page.
+ * POST { op: "dropSaved", saved }                  Remove a saved block or template.
+ * POST { op: "activity", id }                      Deal desk: what the client did on the shared page (the member's alone; facts in words).
+ * POST (a file, any type but JSON) ?name=FILE     A dropped .txt, .vtt, .srt, .docx or .pdf as text: { text, label }. Not kept.
+ */
+export const GET = guarded(async (req: NextRequest) => {
+  const token = req.cookies.get(COOKIE)?.value ?? null;
+  const me = await memberForToken(token);
+  if (!me) return err("You're signed out. Sign in again.", 401);
+  // Proposals "Coming soon" for this member (RN_SOON, lib/soon.ts): the rebuilt Proposals answer nothing. Their proposals are kept.
+  if (soonFor("proposals", me.email)) return err(soonRefusal("proposals"), SOON_STATUS);
+  if (!p3For(me.email)) return err(P3_OFF, 404);
+  return answer(() => get3(token, req.nextUrl.searchParams.get("id") ?? "", origin(req)));
+});
+
+export const POST = guarded(async (req: NextRequest) => {
+  const token = req.cookies.get(COOKIE)?.value ?? null;
+  const me = await memberForToken(token);
+  if (!me) return err("You're signed out. Sign in again.", 401);
+  // Proposals "Coming soon" for this member (RN_SOON, lib/soon.ts): the rebuilt Proposals answer nothing. Their proposals are kept.
+  if (soonFor("proposals", me.email)) return err(soonRefusal("proposals"), SOON_STATUS);
+  if (!p3For(me.email)) return err(P3_OFF, 404);
+  if (limited(`p3:${me.id}`, 240, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
+  const o = origin(req);
+  const type = req.headers.get("content-type") ?? "";
+  if (!/json/i.test(type)) {
+    if (Number(req.headers.get("content-length") ?? 0) > MAX_FILE) return err("That file is over 12 MB. Paste the text, or drop a smaller copy.", 413);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    if (bytes.length > MAX_FILE) return err("That file is over 12 MB. Paste the text, or drop a smaller copy.", 413);
+    return answer(() => readFile3(token, req.nextUrl.searchParams.get("name"), bytes));
+  }
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err("That's too much to send at once.", 413);
+  const text = await req.text();
+  if (text.length > MAX_BODY) return err("That's too much to send at once.", 413);
+  let b: Record<string, unknown>;
+  try {
+    b = JSON.parse(text);
+  } catch {
+    return err("That didn't go through. Refresh the page and try again.");
+  }
+  if (!b || typeof b !== "object" || Array.isArray(b)) return err("That didn't go through. Refresh the page and try again.");
+  const id = typeof b.id === "string" ? b.id.slice(0, 60) : "";
+  switch (b.op) {
+    case "deals":
+      return answer(() => deals3(token, b.text));
+    case "peek":
+      return answer(() => peek3(token, b.text));
+    case "edit":
+      if (limited(`p3-ai:${me.id}`, 60, 60 * 60_000)) return err("That's a lot of changes at once. Give it a few minutes.", 429);
+      return answer(() => edit3(token, id, { instruction: b.instruction, rev: b.rev, agree: b.agree }, o));
+    case "patch":
+      return answer(() => patch3(token, id, b, o));
+    case "ask":
+      if (limited(`p3-ai:${me.id}`, 60, 60 * 60_000)) return err("That's a lot of changes at once. Give it a few minutes.", 429);
+      return answer(() => ask3(token, id, { block: b.block, instruction: b.instruction, rev: b.rev, agree: b.agree }, o));
+    case "publish":
+      return answer(() => publish3(token, id, { linkDays: b.linkDays, rev: b.rev, who: { ip: clientIp(req), ua: (req.headers.get("user-agent") ?? "").slice(0, 300) } }, o));
+    case "mark":
+      return answer(() => mark3(token, id, { state: b.state, note: b.note }, o));
+    case "amend":
+      return answer(() => amend3(token, id, o));
+    case "list":
+      return answer(() => list3(token));
+    case "blank":
+      return answer(() => blank3(token, { companyId: b.companyId, companyName: b.companyName, site: b.site, template: b.template }, o));
+    case "duplicate":
+      return answer(() => duplicate3(token, id, o));
+    case "archive":
+      return answer(() => archive3(token, id, b.on, o));
+    case "delete":
+      return answer(() => delete3(token, id));
+    case "library":
+      return answer(() => library3(token));
+    case "saveBlock":
+      return answer(() => saveBlock3(token, id, { block: b.block, name: b.name }));
+    case "saveTemplate":
+      return answer(() => saveTemplate3(token, id, { name: b.name }));
+    case "insertSaved":
+      return answer(() => insertSaved3(token, id, { saved: b.saved, after: b.after, rev: b.rev }, o));
+    case "dropSaved":
+      return answer(() => dropSaved3(token, { saved: b.saved }));
+    case "activity":
+      return answer(() => activity3(token, id));
+    default:
+      return err("That didn't go through. Refresh the page and try again.");
+  }
+});
