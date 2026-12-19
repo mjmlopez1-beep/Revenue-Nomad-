@@ -13,6 +13,7 @@
  * whole of it switches off with RN_PATHS=off: then every answer is { on: false } and nothing shows.
  */
 import { movedBetween } from "../radar/wave1";
+import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
 import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { companiesOf, selfTest } from "../google";
@@ -106,7 +107,7 @@ export async function importConnections(token: string | null, text: unknown, now
     const rows = r.namesOnly && p.linkedin?.rows.length ? carryOver(r.rows, p.linkedin.rows) : r.rows;
     const keptNames = !!r.namesOnly && rows.every((x) => !x.c && !x.e);
     fresh = newCount(r.rows, p.linkedin?.rows, connectionKey);
-    const moved = movedBetween(p.linkedin?.rows, rows, at, p.linkedin?.moved);
+    const moved = movedBetween(p.linkedin?.rows, rows, at, p.linkedin?.moved, peopleMovesEnabled() ? { was: true } : {});
     p.linkedin = { at, rows, skipped: r.skipped, ...(keptNames ? { namesOnly: true as const } : {}), ...(moved.length ? { moved } : {}) };
   });
   const answer = (await pathsView(token, nowMs))!;

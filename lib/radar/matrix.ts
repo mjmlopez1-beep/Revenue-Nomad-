@@ -378,6 +378,17 @@ export const SIGNALS: readonly MatrixSignal[] = [
     fns: each(ALL, "have"),
   },
   {
+    id: "people-move",
+    name: "Someone the member worked with at a seat moved to another company (any title, any function)",
+    sources: ["member-connections", "leadership-pages"],
+    needs: "peer",
+    kind: "people-move",
+    detector: "Rules (RN_PEOPLE_MOVES=1): a person at a company where the member held a seat shows at a new company, by the member's own connections file, a team page or their own Google contacts; theirs alone",
+    threshold: "Moved in the last 90 days: High for that member only, inside or outside their ideal client",
+    reqPerDay: 0,
+    fns: each(ALL, "have"),
+  },
+  {
     id: "investor-new-company",
     name: "A firm the member follows lists a new company on its portfolio page",
     sources: ["investor-portfolio"],

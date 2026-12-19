@@ -49,6 +49,7 @@ export const SIGNAL_NAMES: Record<RadarKind, { name: string; sub: string }> = {
   "member-need": { name: "A member heard of a need", sub: "A fellow member reported a need there." },
   "seat-need": { name: "A leader seat taking shape", sub: "Several signs together, with no leader in your function listed." },
   "stale-seat": { name: "A sales leader search still open", sub: "A sales leader role open 60 days or reposted." },
+  "people-move": { name: "Someone I worked with moved there", sub: "From people at your own past seats, seen only by you." },
   "investor-new-company": { name: "An investor bought it", sub: "A private equity or venture firm added it to its portfolio." },
   "investor-add-on": { name: "Added a company", sub: "Its owner added another company to it, as its portfolio page says." },
 };
@@ -88,6 +89,7 @@ export const FRESH_DEFAULT: Record<RadarKind, number> = {
   "member-need": 30,
   "seat-need": 30,
   "stale-seat": 30,
+  "people-move": 90,
   "investor-new-company": 30,
   "investor-add-on": 30,
 };

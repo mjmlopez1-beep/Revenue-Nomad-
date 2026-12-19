@@ -1,0 +1,331 @@
+/**
+ * People moves (owner, Dec 19, 2026): someone the member worked with at one of their seats moved to another company.
+ * That company is on the member's radar as a warm way in, even outside their ideal client. Off unless RN_PEOPLE_MOVES=1.
+ *
+ *  - workedWith(member): people at companies where the member held a seat, with whether their time there overlapped the
+ *    seat when Merlin knows both. From what Merlin already keeps: the leaders a company's own team page listed (and the
+ *    ones it listed before, State.peopleSeen), the people on file at the company, and the member's own connections file,
+ *    contacts CSV and Google contacts whose company is the seat's company. The member's own: never anyone else's.
+ *  - Moves, three ways: (i) the member's own connections file, upload to upload (lib/radar/wave1.ts movedBetween, with
+ *    the old company kept while this is on), for any title in any function; (ii) a team page shows a known person at a
+ *    new company (matched by name and prior company); (iii) a Google contact whose saved company is the seat's company
+ *    now writes from another company's domain.
+ *  - Never a LinkedIn message's words, never a Sales Navigator id. A person a page marks as in California is never named
+ *    (lib/california.ts): "Someone you worked with at Northwind Health". Counts only in logs.
+ *
+ * Pure: no I/O, nothing from lib/table.ts, so the signals, the warm paths and the checks all read it.
+ */
+import { californian } from "../california";
+
+/** The switch. Off by default; with it off nothing here runs and nothing it would keep is kept. */
+export const peopleMovesEnabled = (env: Record<string, string | undefined> = process.env) => env.RN_PEOPLE_MOVES === "1";
+
+/** A move counts as news for this many days. */
+export const MOVE_DAYS = 90;
+/** A person a team page listed before and no longer does is remembered this long (State.peopleSeen). */
+export const SEEN_KEEP_DAYS = 730;
+/** At most this many people left-the-page rows are kept in all. */
+export const SEEN_MAX = 20_000;
+const DAY = 86_400_000;
+
+/** A person's name folded for matching: two words at least ("Dana Kim"), case, accents and punctuation aside. "" for one word. */
+export function personKey(name: string | null | undefined): string {
+  const words = String(name ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[^a-z' -]+/g, " ")
+    .replace(/['-]/g, "")
+    .split(/\s+/)
+    .filter((w) => w && !/^(?:mr|mrs|ms|dr|jr|sr|ii|iii|iv|phd|mba|cpa)$/.test(w));
+  return words.length >= 2 ? `${words[0]} ${words[words.length - 1]}` : "";
+}
+const flat = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+
+/* ---------- what comes in ---------- */
+
+/** One of the member's own seats: the company, and its months when on file (YYYY-MM, or a year). */
+export interface SeatSpan {
+  companyId: string;
+  from?: string | null;
+  to?: string | null;
+}
+/** A leader a company's own team page lists now (State.leaders). */
+export interface LeaderNow {
+  companyId: string;
+  name: string;
+  title?: string;
+  since?: string;
+  seenAt: string;
+  california?: boolean;
+}
+/** State.peopleSeen: a named leader a team page listed before and no longer does. Public names only, kept where names may be. */
+export interface PeopleSeenRow {
+  /** personKey of the name. */
+  k: string;
+  /** The name as the page gave it. */
+  n: string;
+  companyId: string;
+  title?: string;
+  /** First and last seen on that page (ISO). */
+  seenAt: string;
+  goneAt: string;
+  /** The page marked them in California: never named. */
+  ca?: true;
+}
+/** Someone on file at a company (Merlin's people records). */
+export interface PersonOnFile {
+  companyId: string;
+  name: string;
+  title?: string;
+  location?: string;
+  california?: boolean;
+}
+/** A row of the member's own connections file, as kept (lib/paths/types.ts LinkedInRow). */
+export interface ConnectionRow {
+  f: string;
+  l: string;
+  c?: string;
+  p?: string;
+  u?: string;
+}
+/** A connection whose company changed between two of the member's files (MovedRow), with the old company (`w`) when kept. */
+export interface MovedConnection {
+  k: string;
+  c: string;
+  p: string;
+  at: string;
+  w?: string;
+}
+/** A person in the member's own Google network, at the company their address matched (internal id). */
+export interface NetworkPersonAt {
+  companyId: string;
+  name?: string;
+  title?: string;
+  /** The company on their saved contact (the member's own words). */
+  org?: string;
+  /** When the source was read (ISO). */
+  at: string;
+}
+
+export interface MovesInput {
+  seats: SeatSpan[];
+  leaders: LeaderNow[];
+  seen: PeopleSeenRow[];
+  people: PersonOnFile[];
+  connections: ConnectionRow[];
+  moved: MovedConnection[];
+  /** The one-way key a moved row carries for a profile link (lib/radar/wave1.ts). */
+  movedKey: (profile: string) => string;
+  csv: { n: string; c?: string; t?: string }[];
+  google: NetworkPersonAt[];
+  /** A company on Merlin by the name a file gives (one company of that name only), else null. */
+  companyByName: (name: string) => string | null;
+  /** A company's name. */
+  nameOf: (companyId: string) => string;
+  nowMs: number;
+}
+
+/* ---------- worked with ---------- */
+
+/** Someone the member worked with: at one of their seat companies. Theirs alone. */
+export interface WorkedWith {
+  key: string;
+  name: string;
+  companyId: string;
+  title?: string;
+  /** Where Merlin knows them from. */
+  src: "team-page" | "people" | "connections" | "csv" | "google";
+  /** Their time there overlapped the seat: true, false, or null when Merlin doesn't know both. */
+  overlap: boolean | null;
+  /** Never named (California). */
+  hidden: boolean;
+}
+
+/** "2024-03" or "2024" as a month number, the end of the year for a year alone when it closes a span. */
+function monthNo(v: string | null | undefined, end: boolean): number | null {
+  const m = /^(\d{4})(?:-(\d{2}))?/.exec(flat(v));
+  if (!m) return null;
+  return Number(m[1]) * 12 + (m[2] ? Number(m[2]) - 1 : end ? 11 : 0);
+}
+const isoMonth = (iso: string) => monthNo(iso.slice(0, 7), false);
+/** Two spans overlap, when both are known (an open end is now). */
+function overlaps(seat: SeatSpan, from: number | null, to: number | null, nowMs: number): boolean | null {
+  const a = monthNo(seat.from, false);
+  const b = /ongoing|present|active/i.test(flat(seat.to)) || !seat.to ? isoMonth(new Date(nowMs).toISOString()) : monthNo(seat.to, true);
+  if (a === null || b === null || (from === null && to === null)) return null;
+  return (from ?? -Infinity) <= b && (to ?? Infinity) >= a;
+}
+
+/**
+ * The people the member worked with: everyone Merlin knows at one of their seat companies, each person once per
+ * company (the source that knows most first). Pure.
+ */
+export function workedWith(x: MovesInput): WorkedWith[] {
+  const seats = new Map<string, SeatSpan[]>();
+  for (const s of x.seats) seats.set(s.companyId, [...(seats.get(s.companyId) ?? []), s]);
+  const out = new Map<string, WorkedWith>();
+  const put = (w: WorkedWith) => {
+    if (!w.key) return;
+    const k = `${w.companyId}|${w.key}`;
+    const had = out.get(k);
+    if (!had) return void out.set(k, w);
+    if (had.overlap === null && w.overlap !== null) had.overlap = w.overlap;
+    had.title ??= w.title;
+    if (w.hidden) had.hidden = true;
+  };
+  const over = (companyId: string, from: number | null, to: number | null) => {
+    const vals = (seats.get(companyId) ?? []).map((s) => overlaps(s, from, to, x.nowMs));
+    return vals.includes(true) ? true : vals.includes(false) && !vals.includes(null) ? false : null;
+  };
+  for (const l of x.leaders) {
+    if (!seats.has(l.companyId)) continue;
+    put({ key: personKey(l.name), name: flat(l.name), companyId: l.companyId, ...(l.title ? { title: flat(l.title) } : {}), src: "team-page", overlap: over(l.companyId, monthNo(l.since, false), null), hidden: !!l.california });
+  }
+  for (const r of x.seen) {
+    if (!seats.has(r.companyId)) continue;
+    put({ key: r.k, name: r.n, companyId: r.companyId, ...(r.title ? { title: r.title } : {}), src: "team-page", overlap: over(r.companyId, isoMonth(r.seenAt), isoMonth(r.goneAt)), hidden: !!r.ca });
+  }
+  for (const p of x.people) {
+    if (!seats.has(p.companyId)) continue;
+    put({ key: personKey(p.name), name: flat(p.name), companyId: p.companyId, ...(p.title ? { title: flat(p.title) } : {}), src: "people", overlap: null, hidden: californian(p) });
+  }
+  for (const r of x.connections) {
+    const companyId = r.c ? x.companyByName(r.c) : null;
+    if (!companyId || !seats.has(companyId)) continue;
+    const name = flat(`${r.f} ${r.l}`);
+    put({ key: personKey(name), name, companyId, ...(r.p ? { title: flat(r.p) } : {}), src: "connections", overlap: null, hidden: false });
+  }
+  for (const r of x.csv) {
+    const companyId = r.c ? x.companyByName(r.c) : null;
+    if (!companyId || !seats.has(companyId)) continue;
+    put({ key: personKey(r.n), name: flat(r.n), companyId, ...(r.t ? { title: flat(r.t) } : {}), src: "csv", overlap: null, hidden: false });
+  }
+  for (const p of x.google) {
+    // At the seat company by their address now, or by the company on their saved contact.
+    const at = seats.has(p.companyId) ? p.companyId : p.org ? x.companyByName(p.org) : null;
+    if (!at || !seats.has(at) || !p.name) continue;
+    put({ key: personKey(p.name), name: flat(p.name), companyId: at, ...(p.title ? { title: flat(p.title) } : {}), src: "google", overlap: null, hidden: false });
+  }
+  return [...out.values()];
+}
+
+/* ---------- moves ---------- */
+
+/** Someone the member worked with at a seat company, now at another company on Merlin. */
+export interface PersonMove {
+  key: string;
+  /** Null when they may not be named (California). */
+  name: string | null;
+  fromCompanyId: string;
+  toCompanyId: string;
+  title?: string;
+  /** When Merlin saw the move (ISO). */
+  at: string;
+  how: "connections" | "team-page" | "contacts";
+}
+
+/**
+ * The moves of people the member worked with, in the last MOVE_DAYS: each person once (their latest move), never to
+ * one of the member's own seat companies. Pure.
+ */
+export function detectMoves(x: MovesInput): PersonMove[] {
+  const seatIds = new Set(x.seats.map((s) => s.companyId));
+  const known = workedWith(x);
+  const byKey = new Map<string, WorkedWith[]>();
+  for (const w of known) byKey.set(w.key, [...(byKey.get(w.key) ?? []), w]);
+  const fresh = (iso: string) => {
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) && ms <= x.nowMs && x.nowMs - ms <= MOVE_DAYS * DAY;
+  };
+  const out = new Map<string, PersonMove>();
+  const put = (m: PersonMove) => {
+    if (seatIds.has(m.toCompanyId) || m.toCompanyId === m.fromCompanyId) return;
+    const had = out.get(m.key);
+    if (!had || had.at < m.at) out.set(m.key, m);
+  };
+
+  // (i) The member's own connections file, upload to upload: the old company is a seat company, the new one is on Merlin.
+  const nameOfMoved = new Map<string, ConnectionRow>();
+  for (const r of x.connections) if (r.u) nameOfMoved.set(x.movedKey(r.u), r);
+  for (const m of x.moved) {
+    if (!m.w || !fresh(m.at)) continue;
+    const from = x.companyByName(m.w);
+    const to = x.companyByName(m.c);
+    if (!from || !to || !seatIds.has(from)) continue;
+    const row = nameOfMoved.get(m.k);
+    const name = row ? flat(`${row.f} ${row.l}`) : "";
+    put({ key: personKey(name) || `k:${m.k}`, name: name || null, fromCompanyId: from, toCompanyId: to, ...(m.p ? { title: flat(m.p) } : {}), at: m.at, how: "connections" });
+  }
+
+  // (ii) A team page lists a known person at another company, and they are no longer listed at the seat company.
+  const nowAt = new Map<string, Set<string>>();
+  for (const l of x.leaders) {
+    const k = personKey(l.name);
+    if (k) nowAt.set(k, (nowAt.get(k) ?? new Set()).add(l.companyId));
+  }
+  for (const l of x.leaders) {
+    const k = personKey(l.name);
+    const was = k ? byKey.get(k) : undefined;
+    if (!was || seatIds.has(l.companyId) || !fresh(l.seenAt)) continue;
+    // A new leader there (not one who has been there over a year by the page's own words).
+    const since = monthNo(l.since, false);
+    if (since !== null && (isoMonth(new Date(x.nowMs).toISOString()) ?? 0) - since > 12) continue;
+    for (const w of was) {
+      if (w.src !== "team-page" && w.src !== "people") continue;
+      // Still listed at the seat company: the same name at two companies is no move.
+      if (nowAt.get(k)?.has(w.companyId)) continue;
+      const left = x.seen.find((r) => r.k === k && r.companyId === w.companyId);
+      if (left && left.goneAt > l.seenAt) continue;
+      put({ key: k, name: w.hidden || l.california ? null : flat(l.name), fromCompanyId: w.companyId, toCompanyId: l.companyId, ...(l.title ? { title: flat(l.title) } : {}), at: l.seenAt, how: "team-page" });
+    }
+  }
+
+  // (iii) A Google contact saved at a seat company now writes from another company's address.
+  for (const p of x.google) {
+    if (!p.org || !p.name || !fresh(p.at)) continue;
+    const from = x.companyByName(p.org);
+    if (!from || !seatIds.has(from) || p.companyId === from) continue;
+    const k = personKey(p.name);
+    if (!k) continue;
+    put({ key: k, name: flat(p.name), fromCompanyId: from, toCompanyId: p.companyId, ...(p.title ? { title: flat(p.title) } : {}), at: p.at, how: "contacts" });
+  }
+  return [...out.values()].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
+}
+
+/* ---------- what changes on a team page ---------- */
+
+/**
+ * The named leaders a team page listed before and no longer does: kept as State.peopleSeen rows (an earlier row for
+ * the same person and company is replaced), oldest let go after SEEN_KEEP_DAYS. Only names the page gave, kept where
+ * names may be (the caller passes the names it keeps). Pure: returns the new list.
+ */
+export function noteLeftPage(
+  seen: readonly PeopleSeenRow[],
+  companyId: string,
+  before: readonly { name?: string; title?: string; seenAt?: string; california?: boolean }[],
+  after: readonly { name?: string }[],
+  nowIso: string,
+): PeopleSeenRow[] {
+  const nowMs = Date.parse(nowIso);
+  const still = new Set(after.map((a) => personKey(a.name)).filter(Boolean));
+  let out = seen.filter((r) => nowMs - Date.parse(r.goneAt) <= SEEN_KEEP_DAYS * DAY);
+  for (const b of before) {
+    const k = personKey(b.name);
+    if (!k || still.has(k)) continue;
+    out = out.filter((r) => !(r.k === k && r.companyId === companyId));
+    out.push({ k, n: flat(b.name), companyId, ...(b.title ? { title: flat(b.title).slice(0, 120) } : {}), seenAt: b.seenAt ?? nowIso, goneAt: nowIso, ...(b.california ? { ca: true as const } : {}) });
+  }
+  return out.slice(-SEEN_MAX);
+}
+
+/* ---------- words (the signal now, the cards later) ---------- */
+
+/** "Dana Kim, who you worked with at Northwind Health, joined Acme Logistics as VP Sales." Unnamed: "Someone you worked with at ...". */
+export function moveWords(m: Pick<PersonMove, "name" | "title">, from: string, to: string): string {
+  const who = m.name ? `${m.name}, who you worked with at ${from},` : `Someone you worked with at ${from}`;
+  return `${who} joined ${to}${m.title ? ` as ${m.title}` : ""}.`;
+}
+/** The warm path's label. */
+export const WORKED_WITH_HERE = "Someone you worked with works here now";

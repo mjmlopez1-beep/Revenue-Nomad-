@@ -73,9 +73,9 @@ export type RadarKind = "adjacent" | "role" | "seat" | "funding" | "sales-build"
  * feeds, team pages, About text, SEC filings, members' own connections and reports), no new crawling.
  */
 export type WaveKind =
-  | "leader-seat" | "first-seats" | "rapid-hiring" | "first-managers" | "gtm-ai" | "migration" | "leader-change" | "second-raise" | "regulated" | "trust" | "plg" | "partner-program" | "connection-moved" | "member-need" | "seat-need" | "stale-seat";
+  | "leader-seat" | "first-seats" | "rapid-hiring" | "first-managers" | "gtm-ai" | "migration" | "leader-change" | "second-raise" | "regulated" | "trust" | "plg" | "partner-program" | "connection-moved" | "member-need" | "seat-need" | "stale-seat" | "people-move";
 export const WAVE_KINDS: readonly WaveKind[] = [
-  "leader-seat", "first-seats", "rapid-hiring", "first-managers", "gtm-ai", "migration", "leader-change", "second-raise", "regulated", "trust", "plg", "partner-program", "connection-moved", "member-need", "seat-need", "stale-seat",
+  "leader-seat", "first-seats", "rapid-hiring", "first-managers", "gtm-ai", "migration", "leader-change", "second-raise", "regulated", "trust", "plg", "partner-program", "connection-moved", "member-need", "seat-need", "stale-seat", "people-move",
 ];
 /**
  * State.pe[companyId]: private equity facts a reader of investor portfolio pages and press releases records (the matrix's

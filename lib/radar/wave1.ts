@@ -143,6 +143,8 @@ const flat = (v: string | null | undefined) => String(v ?? "").replace(/\s+/g, "
 const dayEnd = (d: string) => Date.parse(`${d.slice(0, 10)}T23:59:59Z`);
 const noon = (d: string) => Date.parse(`${d.length === 7 ? `${d}-01` : d.slice(0, 10)}T12:00:00Z`);
 const hashOf = (v: string) => stableHash(v).toString(36);
+/** The one-way key a moved connection carries for a profile link (MovedRow.k). */
+export const movedKeyOf = (profile: string) => hashOf(`moved:${profile}`);
 const daysAgo = (d: string, nowMs: number) => (nowMs - noon(d)) / DAY;
 
 /** What Merlin knows of who leads `fn` there, from the signal's leads: a full-time leader, a team page that names nobody, or nothing. */
@@ -962,6 +964,8 @@ export interface MovedRow {
   p: string;
   /** When Merlin noticed (the upload). */
   at: string;
+  /** The old company, as the earlier file said it: kept only with RN_PEOPLE_MOVES=1 (lib/people/moves.ts). */
+  w?: string;
 }
 /** At most this many moves are kept per member. */
 export const MOVED_MAX = 200;
@@ -971,19 +975,20 @@ export const MOVED_MAX = 200;
  * alone (lib/paths, OWN_ONLY), under their connections, so deleting the file deletes these too. Earlier moves stay for
  * MOVED_DAYS. Pure.
  */
-export function movedBetween(old: readonly { u?: string; c?: string; p?: string }[] | undefined, next: readonly { u?: string; c?: string; p?: string }[], at: string, kept: readonly MovedRow[] = []): MovedRow[] {
+export function movedBetween(old: readonly { u?: string; c?: string; p?: string }[] | undefined, next: readonly { u?: string; c?: string; p?: string }[], at: string, kept: readonly MovedRow[] = [], o: { was?: boolean } = {}): MovedRow[] {
   const atMs = Date.parse(at);
   const out = kept.filter((x) => atMs - Date.parse(x.at) <= MOVED_DAYS * DAY);
   if (!old?.length) return out;
   const was = new Map<string, string>();
-  for (const o of old) if (o.u && o.c) was.set(o.u, coKey(o.c));
+  const wasName = new Map<string, string>();
+  for (const r of old) if (r.u && r.c) (was.set(r.u, coKey(r.c)), o.was && wasName.set(r.u, r.c));
   for (const x of next) {
     if (!x.u || !x.c || !x.p) continue;
     const before = was.get(x.u);
     if (before === undefined || before === coKey(x.c)) continue;
     const k = hashOf(`moved:${x.u}`);
     if (out.some((y) => y.k === k && coKey(y.c) === coKey(x.c))) continue;
-    out.push({ k, c: flat(x.c).slice(0, 120), p: flat(x.p).slice(0, 120), at });
+    out.push({ k, c: flat(x.c).slice(0, 120), p: flat(x.p).slice(0, 120), at, ...(o.was && wasName.get(x.u) ? { w: flat(wasName.get(x.u)).slice(0, 120) } : {}) });
   }
   return out.slice(-MOVED_MAX);
 }

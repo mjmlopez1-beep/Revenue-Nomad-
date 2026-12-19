@@ -74,6 +74,8 @@ export function kindLabel(kind: RadarKind, fn: string | null, lead?: LeaderStatu
       return f ? `${fn} seat forming` : "Leader seat forming";
     case "stale-seat":
       return "Search still open";
+    case "people-move":
+      return "Someone you worked with";
     case "investor-new-company":
       return "New owner";
     case "investor-add-on":
@@ -115,6 +117,7 @@ export const SOURCE_OF: Record<RadarKind, string> = {
   plg: "their website",
   "partner-program": "their website",
   "connection-moved": "your own connections file",
+  "people-move": "people at your own past seats",
   "member-need": "a fellow member",
   "seat-need": "their careers, team and home pages",
   "investor-new-company": "the investor's portfolio page",

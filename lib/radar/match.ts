@@ -60,7 +60,8 @@ import type { Warmth } from "../google/types"; // [google network]
 import { cleanTune, tuneMultiplier, type RadarTune } from "./tune";
 import { isOut, wantsAnyway, type RadarOutEntry } from "./out";
 import { withCommas } from "../withCommas";
-import { dayWords, memberInvestors, warmWords, whoBuysWords, type InvestorRel } from "../investors/types";
+import { dayWords, memberInvestors, shortFirm, warmWords, whoBuysWords, type InvestorRel } from "../investors/types";
+import { historyWords, investorHistoryEnabled } from "../investors/graph";
 import { isInvestorKind } from "./types";
 
 export interface RadarProfile {
@@ -91,6 +92,11 @@ export interface RadarProfile {
    * firm here is High for them, above ordinary signals. Theirs alone.
    */
   investors?: ReadonlyMap<string, InvestorRel>;
+  /**
+   * The investor graph's history (RN_INVESTOR_HISTORY=1, lib/investors/graph.ts historyFirms): firm id -> the member's own
+   * seat company it backed (internal id and name). Derived for this member alone, never their typed list.
+   */
+  history?: ReadonlyMap<string, { companyId: string; name: string }>;
 }
 
 /** [ux ws3] The profile reads as any company: asked for (`any`) and nothing in it. */
@@ -207,6 +213,11 @@ export const UNKNOWN_CAP = HIGH_AT * 0.99;
 
 /** The firm behind an investor signal is one the member works with: how they know it, else null. */
 export const followsOf = (sig: Pick<RawSignal, "inv">, p: Pick<RadarProfile, "investors">): InvestorRel | null => (sig.inv ? p.investors?.get(sig.inv.firmId) ?? null : null);
+/** The firm behind an investor signal backed one of the member's own seat companies (and the member doesn't follow it): which one, else null. */
+export const historyOf = (sig: Pick<RawSignal, "kind" | "inv">, p: Pick<RadarProfile, "investors" | "history">) =>
+  isInvestorKind(sig.kind) && sig.inv && !p.investors?.get(sig.inv.firmId) ? p.history?.get(sig.inv.firmId) ?? null : null;
+/** A signal that reaches the member even outside their ideal client (tagged `outside`): a history firm's new company, someone they worked with moving. */
+export const outsideOk = (sig: Pick<RawSignal, "kind" | "inv">, p: Pick<RadarProfile, "investors" | "history">) => sig.kind === "people-move" || !!historyOf(sig, p);
 /** No fact on file says no to the ideal client (an unknown fact never does): how a followed firm's new company is read. */
 const noConflict = (icp: Icp | null | undefined, co: CompanyFacts) => !icp || icpParts(icp, co).every((x) => x !== false);
 
@@ -215,7 +226,10 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
   const any = anyCompany(p);
   // A firm the member works with bought it: a company Merlin just met has few facts yet, so only a fact that says no rules it out.
   const follows = isInvestorKind(sig.kind) ? followsOf(sig, p) : null;
-  if (!p.fn || p.fn === "Other" || (!any && !(follows ? noConflict(p.icp, sig.co) : inIcp(p.icp, sig.co)))) return null;
+  // A history firm's new company, or someone the member worked with moving: theirs even outside the ideal client (tagged there).
+  const hist = historyOf(sig, p);
+  const outsideOk_ = outsideOk(sig, p);
+  if (!p.fn || p.fn === "Other" || (!any && !outsideOk_ && !(follows ? noConflict(p.icp, sig.co) : inIcp(p.icp, sig.co)))) return null;
   // A member is never sent their own seat.
   if (sig.holderId && sig.holderId === p.memberId) return null;
   // Shown to one member alone (their own connections), and never to the members who reported it.
@@ -231,7 +245,7 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
   const activeHere = (sig.activeFns ?? sig.hiredFns).includes(p.fn);
   // Any company (no profile yet): the reason says what happened, never "in your profile".
   // The facts of how it sells that matched are named (owner beta, 2026-12-03): "... fits your ideal client (B2B, PLG and sales)".
-  const where = any ? "" : `, at a company that fits your ideal client${sellsFitNote(p.icp, factsOf(sig.co))}`;
+  const where = any || (outsideOk_ && !inIcp(p.icp, sig.co)) ? "" : `, at a company that fits your ideal client${sellsFitNote(p.icp, factsOf(sig.co))}`;
   switch (sig.kind) {
     case "role":
       return sig.fn === p.fn ? `An open ${p.fn} role${where}` : null;
@@ -266,8 +280,13 @@ export function matchWhy(sig: RawSignal, p: RadarProfile): string | null {
       if (!sig.inv) return null;
       // The warm path is the member's own relationship with the firm, and who buys is its operating team.
       if (follows) return `${warmWords(follows, sig.inv.firm)} ${whoBuysWords(sig.inv.firm)}`;
+      // A firm behind one of the member's own seat companies: the history, named (theirs alone).
+      if (hist) return `${historyWords(shortFirm(sig.inv.firm), hist.name)} ${whoBuysWords(sig.inv.firm)}`;
       // Anyone else: the firm is not named.
       return sig.kind === "investor-add-on" ? `Two companies coming together under one owner${where}` : `New owners usually bring in operators${where}`;
+    case "people-move":
+      // Someone the member worked with at a seat is there now: a warm way in for any function, the member's alone.
+      return sig.w ? `${WAVE_WHY["people-move"]}${where}` : null;
     default: {
       // The first wave (lib/radar/wave1.ts): only for a function it names, never where a fractional in it is active now.
       if (!sig.w || !(sig.w.per[p.fn] ?? sig.w.per["*"]) || activeHere) return null;
@@ -294,10 +313,13 @@ const WAVE_WHY: Record<WaveKind, string> = {
   "member-need": "A member heard of a need",
   "seat-need": "A leader seat taking shape",
   "stale-seat": "A sales leader search still open",
+  "people-move": "Someone you worked with is there now",
 };
 
 /** A followed firm's new company outranks every ordinary signal: an open role scores at most ROLE_P x 1 (x 1.6 for a Hot path). */
 export const INVESTOR_FOLLOW_P = 3;
+/** A firm behind one of the member's own seat companies (RN_INVESTOR_HISTORY=1): above every ordinary signal, under a firm they follow. */
+export const INVESTOR_HISTORY_P = 2;
 /** Anyone else: a light prior by function (the matrix's pe-portfolio-add), never High (capped under it). */
 export const INVESTOR_PRIORS: Record<string, number> = { Finance: 0.2, Operations: 0.15, RevOps: 0.15, Sales: 0.12, Marketing: 0.1, People: 0.1 };
 
@@ -337,7 +359,17 @@ export interface Scored extends RawSignal {
   held?: true;
   /** An investor signal at a firm the member works with: how they know it (the card names the firm then). */
   follows?: InvestorRel;
+  /** An investor signal at a firm behind one of the member's own seat companies (RN_INVESTOR_HISTORY=1): the firm and that seat company. Theirs alone. */
+  seatBacker?: { firmId: string; via: string };
+  /**
+   * Outside the member's ideal client, shown anyway (a history firm's new company, someone they worked with moving). The
+   * page can tag it; counts that promise ideal-client fits leave it out (fitsOnly).
+   */
+  outside?: true;
 }
+
+/** The signals that fit the member's ideal client: what a count of fits may count (the ones tagged outside left out). */
+export const fitsOnly = <X extends { outside?: true }>(xs: readonly X[]): X[] => xs.filter((x) => !x.outside);
 
 /** A rule's window [a, b] months after the event, `t` months after it: months from now. Past the window: soon, if at all. */
 export const aheadOf = (gap: readonly [number, number], t: number): [number, number] =>
@@ -370,7 +402,10 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
   const why = matchWhy(sig, p);
   if (!why || !p.fn) return null;
   const nowMs = ctx.nowMs ?? Date.now();
-  const fit = anyCompany(p) ? FIT_BASE : fitOf(p.icp!, sig.co);
+  // Outside the ideal client but shown anyway (a history firm, someone they worked with): read at the base fit, and tagged.
+  const outside = !anyCompany(p) && outsideOk(sig, p) && !inIcp(p.icp, sig.co);
+  const fit = anyCompany(p) || outside ? FIT_BASE : fitOf(p.icp!, sig.co);
+  const hist = historyOf(sig, p);
   const stage = isStage(sig.stage) ? sig.stage : null;
   const owner = ownerOf(sig.owner);
   const know = knowOf(sig, p.fn);
@@ -517,12 +552,15 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
       if (follows) {
         score = INVESTOR_FOLLOW_P * fit;
         ahead = [0, 3];
+      } else if (hist) {
+        score = INVESTOR_HISTORY_P * fit;
+        ahead = [0, 3];
       } else {
         const pr = INVESTOR_PRIORS[p.fn] ?? 0.06;
         score = Math.min(pr * timing(sinceMonths(sig.atMs, nowMs), [0, 6]) * fit, UNKNOWN_CAP);
         ahead = aheadOf([0, 6], sinceMonths(sig.atMs, nowMs));
       }
-      whyNow = investorWhyNow(sig, p.fn, !!follows);
+      whyNow = investorWhyNow(sig, p.fn, !!follows || !!hist);
       break;
     }
     case "gap": {
@@ -553,7 +591,7 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
   /** The ceiling the caps put on this signal, which tuning keeps (lib/radar/tune.ts). */
   const followed = isInvestorKind(sig.kind) ? followsOf(sig, p) : null;
   // A firm the member doesn't work with: never High from it.
-  let cap = sig.kind === "gap" || (isInvestorKind(sig.kind) && !followed) ? UNKNOWN_CAP : Infinity;
+  let cap = sig.kind === "gap" || (isInvestorKind(sig.kind) && !followed && !hist) ? UNKNOWN_CAP : Infinity;
   // A seat that ended, or a leader gone from the website, while a full-time leader of the function is in place there now:
   // the seat looks filled, so never more than Low (the panel says why; a direct open role keeps its score).
   if ((sig.kind === "departure" || sig.kind === "seat") && ftLed) (score = Math.min(score * FT_PENALTY, FT_CAP)), (cap = FT_CAP);
@@ -582,7 +620,7 @@ export function scoreFor(sig: RawSignal, p: RadarProfile, ctx: ScoreCtx = {}): S
   const band = bandOf(score);
   const horizon = ahead;
   const held = cap === FT_CAP ? ({ held: true } as const) : {};
-  const fol = followed ? { follows: followed } : {};
+  const fol = { ...(followed ? { follows: followed } : {}), ...(hist && sig.inv ? { seatBacker: { firmId: sig.inv.firmId, via: hist.companyId } } : {}), ...(outside ? { outside: true as const } : {}) };
   if (openedMs !== null) return { ...sig, at: new Date(openedMs).toISOString(), atMs: openedMs, why, score, band, whyNow, horizon, ...held, ...fol };
   return { ...sig, why, score, band, whyNow, horizon, ...held, ...fol };
 }
@@ -594,7 +632,7 @@ const KIND_RANK: Record<RawSignal["kind"], number> = {
   "investor-new-company": -2, "investor-add-on": -1,
   role: 0, seat: 1, departure: 2, adjacent: 3, arrival: 4, "sales-build": 5, "team-build": 6, funding: 7, rehire: 8, tenure: 9, headcount: 10, gap: 11,
   "member-need": 12, "connection-moved": 13, "seat-need": 14, "leader-seat": 15, "first-seats": 16, "leader-change": 17, "stale-seat": 18, "rapid-hiring": 19, "second-raise": 20, migration: 21,
-  "gtm-ai": 22, "first-managers": 23, trust: 24, "partner-program": 25, plg: 26, regulated: 27,
+  "gtm-ai": 22, "first-managers": 23, trust: 24, "partner-program": 25, plg: 26, regulated: 27, "people-move": 13,
 };
 
 /** The signals for this member, ranked by score (most likely first); ties by kind (roles first), then newest. */
@@ -730,6 +768,21 @@ export function profileOf(seed: Seed, s: State, memberId: string, fn: string | n
     beforeFromMember: own.length > 0,
     clients: T.memberOwnCompanyIds(seed, s, memberId),
     ...((xs) => (xs.length ? { investors: new Map(xs.map((x) => [x.firmId, x.rel] as const)) } : {}))(memberInvestors(prof.investors)),
+    // The investor graph's history (RN_INVESTOR_HISTORY=1): the firms behind the member's own seat companies, derived for them alone.
+    ...(investorHistoryEnabled() ? historyProfile(seed, s, memberId) : {}),
     ...((t) => (Object.keys(t).length ? { tune: t } : {}))(cleanTune((prof as { radarTune?: unknown }).radarTune)),
   };
+}
+
+/** The member's history firms as Crystal Ball reads them: firm id -> the seat company it backed (the earliest one on file). */
+function historyProfile(seed: Seed, s: State, memberId: string): Pick<RadarProfile, "history"> {
+  const xs = T.historyFirmsOf(seed, s, memberId);
+  if (!xs.length) return {};
+  const g = T.graph(seed, s);
+  const m = new Map<string, { companyId: string; name: string }>();
+  for (const h of xs) {
+    const co = h.via.map((id) => g.companies.get(id)).find(Boolean);
+    if (co) m.set(h.firmId, { companyId: co.id, name: co.name });
+  }
+  return m.size ? { history: m } : {};
 }

@@ -61,6 +61,8 @@ import {
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
 import { waveFindings, type WaveFinding, type WaveInfo } from "./wave1";
 import { isNewHolding, newsDay } from "../investors/types";
+import { peopleMovesEnabled } from "../people/moves";
+import { peopleMoveFindings } from "../people/fromState";
 
 /** An adjacent hire is news while its start is at most this many months ago (the longest timing window, lib/radar/predict.ts). */
 export const HIRE_FRESH_MONTHS = 18;
@@ -753,6 +755,13 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     if (f.stateOnly || !inWindow(f.atMs)) continue;
     push({ key: f.key, kind: f.kind, at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });
   }
+
+  // 14. People moves (RN_PEOPLE_MOVES=1, lib/people/moves.ts): someone the member worked with at a seat is at a new company. Theirs alone.
+  if (peopleMovesEnabled())
+    for (const f of peopleMoveFindings(seed, s, nowMs, r.firms)) {
+      if (!inWindow(f.atMs)) continue;
+      push({ key: f.key, kind: "people-move", at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: null, title: f.title, w: f.w, onlyFor: f.onlyFor });
+    }
 
   return out.sort((a, b) => b.atMs - a.atMs);
 }

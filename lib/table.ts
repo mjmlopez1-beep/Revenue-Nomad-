@@ -134,7 +134,9 @@ import { ABOUT_BY, ABOUT_SOURCE, REFRESH_DAYS as ABOUT_REFRESH_DAYS, RETRY_DAYS 
 import { WEBSITE_FOUND_BY, WEBSITE_FOUND_SOURCE, type WebsitesState } from "./websites/types";
 // Investors you work with (lib/investors): the firms a member follows and the companies their portfolios hold.
 import { INVESTOR_BY, INVESTOR_SOURCE, type InvestorsState, type MemberInvestor } from "./investors/types";
-import { FirmError, firmAction, firmMatchesOf, followedFirms, investorAdminOf, investorViewsOf, savePortfolioRead, type CoResolve } from "./investors/store";
+import { FirmError, firmAction, firmMatchesOf, followedFirms, importFirmRows, investorAdminOf, investorViewsOf, noteCoInvestors, noteSiteBackers, savePortfolioRead, type CoResolve } from "./investors/store";
+import { historyFirms, investorGraphEnabled, parseFirmCsv, sisterCompanies, type HistoryFirm, type SisterCompany } from "./investors/graph";
+import { noteLeftPage, peopleMovesEnabled } from "./people/moves";
 import type { PortfolioRead } from "./investors/read";
 // Own sites: emails fractionals publish on their own firm's website (lib/ownsites), shown only with RN_OWNSITES=1.
 import { OWNSITE_RELATIONSHIP, OWNSITE_SOURCE, ownInvitesOnly, ownSitesEnabled, type OwnEmail, type OwnProspect, type OwnSiteLink, type OwnSitesState } from "./ownsites/types";
@@ -891,6 +893,11 @@ export interface State extends MessagingState {
   funding?: FundingState;
   /** Investors you work with (lib/investors): each firm once, its portfolio page and the companies it holds. Who follows a firm is in each member's own profile. */
   investors?: InvestorsState;
+  /**
+   * People moves (lib/people/moves.ts, RN_PEOPLE_MOVES=1): named leaders a company's own team page listed before and no
+   * longer does (names kept only where they already were), so a move to another company can be matched. Never a member's.
+   */
+  peopleSeen?: import("./people/moves").PeopleSeenRow[];
   /** [google network] Each member's own network (lib/google/types.ts): private to them, never exported or counted for others. */
   network?: NetworkState;
   /**
@@ -3021,7 +3028,7 @@ const FRESH_QUIET = new Set([
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
-  "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink",
+  "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink", "peopleSeen",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
 const FRESH_APPEND = new Set(["companies", "engagements", "contacts", "benchRates"]);
@@ -5154,15 +5161,60 @@ function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
   };
 }
 
-/** Keep one read of a firm's portfolio (lib/investors/run.ts). */
-export function saveInvestorRead(firmId: string, read: PortfolioRead, nowIso: string): Promise<{ added: number; gone: number }> {
-  return mutate((s, seed) => savePortfolioRead(s, firmId, read, nowIso, portfolioResolver(seed, s, nowIso)));
+/** Keep one read of a firm's portfolio (lib/investors/run.ts). With the investor graph on, the co-investors its cards name too (`discovered`: new firms). */
+export function saveInvestorRead(firmId: string, read: PortfolioRead, nowIso: string): Promise<{ added: number; gone: number; discovered?: number }> {
+  return mutate((s, seed) => {
+    const kept = savePortfolioRead(s, firmId, read, nowIso, portfolioResolver(seed, s, nowIso));
+    if (!investorGraphEnabled() || !read.ok) return kept;
+    return { ...kept, discovered: noteCoInvestors(s, firmId, read.items, read.url, nowIso).firms };
+  });
+}
+
+/**
+ * The investor graph (lib/investors/graph.ts historyFirms): the firms backing a company where the member held a seat
+ * (their own seats, memberSeatCompanyIds). Derived for them alone, never their typed list, never shown to anyone else.
+ */
+export function historyFirmsOf(seed: Seed, s: State, memberId: string): HistoryFirm[] {
+  if (!s.investors) return [];
+  return historyFirms(s.investors, memberSeatCompanyIds(seed, s, memberId));
+}
+/** Companies sharing a backer with one of the member's seat companies (lib/investors/graph.ts sisterCompanies). Theirs alone. */
+export function sisterCompaniesOf(seed: Seed, s: State, memberId: string): SisterCompany[] {
+  if (!s.investors) return [];
+  return sisterCompanies(s.investors, memberSeatCompanyIds(seed, s, memberId));
+}
+
+/** The firms behind any member's own seat companies (the investor graph): read each day, like a followed firm. */
+function historyFirmIds(seed: Seed, s: State): Set<string> {
+  const out = new Set<string>();
+  if (!s.investors) return out;
+  for (const m of memberIndex(seed, s).byId.values()) for (const h of historyFirmsOf(seed, s, m.id)) out.add(h.firmId);
+  return out;
+}
+
+/**
+ * The admin's starter list of firms (POST /api/admin/investors?op=import, a CSV of firm name and website): each firm
+ * once, by domain else name, added as "import". Admins only. Counts back, never a name. The list itself is never kept
+ * anywhere but the firms it adds.
+ */
+export async function importInvestorFirms(token: string | null, text: unknown): Promise<{ ok: true; added: number; known: number; skipped: number } | { ok: false; error: string }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = token ? memberByToken(seed, token, s) : null;
+  if (!me || !isAdmin(me)) return { ok: false, error: "Only admins can import firms." };
+  const parsed = parseFirmCsv(typeof text === "string" ? text : "");
+  if (!parsed.ok) return parsed;
+  const nowIso = new Date().toISOString();
+  const r = await mutate((d) => importFirmRows(d, parsed.rows, nowIso));
+  console.log(`investor import: ${parsed.rows.length} rows, ${r.added} added, ${r.known} known, ${parsed.skipped} skipped`);
+  return { ok: true, ...r, skipped: parsed.skipped };
 }
 
 /** The firms the portfolio reader may read, each with whether any member follows it. Read only. */
 export async function investorTargets(): Promise<{ id: string; website: string | null; portfolioUrl: string | null; followed: boolean; lastRead?: { at: string } }[]> {
   const s = await loadState();
   const followed = followedFirms(s);
+  // The investor graph: a firm behind a member's own seat company is read daily too.
+  if (investorGraphEnabled()) for (const id of historyFirmIds(await loadSeed(), s)) followed.add(id);
   return Object.values(s.investors?.firms ?? {}).map((f) => ({ id: f.id, website: f.website, portfolioUrl: f.portfolioUrl ?? null, followed: followed.has(f.id), ...(f.lastRead ? { lastRead: { at: f.lastRead.at } } : {}) }));
 }
 
@@ -13012,6 +13064,8 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 export const tableInternals = {
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   mutate, graph: viewGraph, memberIndex, seatHolder,
+  // The investor graph (lib/investors/graph.ts): the firms behind a member's own seat companies, and the companies they share a backer with.
+  historyFirmsOf, sisterCompaniesOf,
   // The same graph, built with the thread given back between its steps (a committed state's; a draft's is built whole), and that pause.
   graphSliced: (seed: Seed, s: State): Graph | Promise<Graph> => {
     const pause = pauseFor(s);
@@ -15676,6 +15730,8 @@ function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | null, no
         else delete st.sellsOk;
       }
       if (!st.motionWas && prev?.motionWas) st.motionWas = prev.motionWas;
+      // The investor graph (RN_INVESTOR_GRAPH=1): the backers the company's own site names, each a firm on file and a backer of it.
+      if (o.backers?.length && investorGraphEnabled()) noteSiteBackers(s, o.companyId, o.backers, o.backersUrl, now);
       // The homepage's tools and marks (lib/about/stack.ts), and what changed since the last read: kept through a read that did not reach it.
       if (o.marks) {
         const d = siteDiff(prev, { marks: o.marks, host: o.host }, now);
@@ -16478,6 +16534,13 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           for (const [fn, l] of Object.entries(prev.functions))
             if (!functions[fn] && FUNCTIONS.includes(fn) && fn !== "Other" && l.how === "team page" && l.seenAt && l.seenAt < now && samePage(l))
               s.leaderDepartures.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, at: now, seenAt: l.seenAt });
+        // People moves (RN_PEOPLE_MOVES=1, lib/people/moves.ts): a named leader the team page listed before and no longer
+        // does, remembered so a move to another company can be matched by name and prior company. Names already on file only.
+        if (prev && leadersReadOk(prev) && o.team && peopleMovesEnabled()) {
+          const before = [...Object.values(prev.functions).filter((l) => l.how === "team page" && samePage(l)), ...(prev.top ? [prev.top] : [])];
+          const after = [...Object.values(functions), ...(o.top ? [o.top] : [])];
+          if (before.some((l) => l.name)) s.peopleSeen = noteLeftPage(s.peopleSeen ?? [], o.companyId, before, after, now);
+        }
         // A leader on file now that wasn't before: only when both reads reached the site and a team page both times (a
         // team page read for the first time lists everyone as new), and not one the page says has been there for over a year.
         // An older reader's team flag with nobody read from the page (teamEvidence) is no first read to compare with.
