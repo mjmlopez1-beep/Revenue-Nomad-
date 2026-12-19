@@ -46,7 +46,7 @@ import { matchesQuery, mergePeople, rankCandidates, type Candidate, type Merged,
 import { minePeople, type KnownMember, type SourcesHave } from "./growMine";
 import {
   CAP_KINDS, MANY_DAILY, ONE_DAILY, REINVITE_DAYS, INVITE_OPEN_DAYS,
-  MAP_FACES, buildMap, capGive, mapCardWords, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, remindDue, sentToday, tileWords,
+  MAP_FACES, MAP_FACE_POOL, MAP_FRESH_DAYS, MAP_TARGET_CHIPS, buildMap, mapRotate, mapWindow, capGive, mapCardWords, capRoom, capTake, cleanEmail, closeDue, expOf, favorWords, fnWords, growOf, initialsOf, inviteReason, inviteStage, knownReason, knownWords, lockedAbout, madeToday, mapBellLine, memberGate, remindDue, sentToday, tileWords,
   type CapKind, type FindSource, type GateStop, type GrowMap, type GrowState, type InviteReason, type KnownSide, type MailInvite, type MapCoIn, type MapFrIn, type MapNudge,
   withJoinEmail, connectSends,
 } from "./growCore";
@@ -1005,10 +1005,43 @@ export interface MapCard {
   invite: string | null;
   /** The strongest fractionals the member knows who aren't on Merlin (at most MAP_FACES): initials and one reason. */
   faces: { id: string; name: string; initials: string; why: string }[];
-  /** Targets with a warm path the member can see by name (at most 3), for their logos. */
-  targets: { id: string; name: string }[];
+  /**
+   * Targets with a warm path (at most MAP_TARGET_CHIPS), fresh signals first, then rotated every 2 days (mapRotate): a logo
+   * for one the member can see, a "This company" chip (name null) for one still locked.
+   */
+  targets: { id: string; name: string | null }[];
+  /** The rest of the headline's targets, for the "+N" chip: targets.length + more is always the headline's count. */
+  more: number;
   /** The sources that find more fractionals, each connected or not. Google, Granola and Claude only while on for Merlin. */
   find: { k: FindSource; on: boolean; ask?: boolean }[];
+}
+
+/**
+ * Companies (public and internal ids) with something new in the last MAP_FRESH_DAYS, for Home's map card: a new posting
+ * (hiring now), a leader who arrived or left, or a row the member's Crystal Ball kept on one of those days (radar movement).
+ */
+export function freshCompanies(seed: Seed, s: State, me: Member, nowMs: number): Set<string> {
+  const out = new Set<string>();
+  const since = nowMs - MAP_FRESH_DAYS * DAY;
+  const recent = (iso: string | null | undefined) => {
+    const t = iso ? Date.parse(iso) : NaN;
+    return Number.isFinite(t) && t >= since && t <= nowMs + DAY;
+  };
+  const add = (id: string | null | undefined) => {
+    if (!id) return;
+    out.add(id);
+    out.add(T.pubId(id));
+  };
+  try {
+    const g = T.graph(seed, s);
+    for (const t of T.tracksOf(seed, s).values()) if (!t.closedBy && (recent(t.postedAt) || recent(t.firstSeen))) add(g.engagements.get(t.engagementId)?.companyId);
+    for (const x of s.leaderArrivals ?? []) if (recent(x.at)) add(x.companyId);
+    for (const x of s.leaderDepartures ?? []) if (recent(x.at)) add(x.companyId);
+    for (const [day, rows] of Object.entries(s.radar?.members?.[me.id]?.days ?? {})) if (recent(`${day}T23:59:59Z`)) for (const r of rows) add(r.c);
+  } catch {
+    /* Nothing fresh: the rotation alone. */
+  }
+  return out;
 }
 
 /** Home's tile: the counts and the words, and the card. */
@@ -1022,13 +1055,16 @@ export async function growTile(token: string | null, nowMs = Date.now()) {
   const onMerlin = new Set([...c.members.map((x) => x.id), ...m.frs.map((f) => f.id)]).size;
   const targetCos = m.cos.filter((x) => x.target);
   const h = c.have;
+  // Owner, Dec 19, 2026: the card changes at least every 2 days. Fresh signals first, then a 2-day rotation (lib/growCore.ts mapRotate).
+  const win = mapWindow(nowMs);
+  const fresh = freshCompanies(seed, s, me, nowMs);
+  const shownCos = mapRotate(targetCos, MAP_TARGET_CHIPS, `${me.id}:cos`, win, (x) => fresh.has(x.id));
+  const faces = mapRotate(c.list.slice(0, MAP_FACE_POOL), MAP_FACES, `${me.id}:faces`, win);
   const card: MapCard = {
-    ...mapCardWords({ known: c.found - c.members.length + onMerlin, onMerlin, targets: targetCos.length, offered: c.list.length, sources: !!(h.linkedin || h.csv || h.google || h.granola || h.claude) }),
-    faces: c.list.slice(0, MAP_FACES).map((x) => ({ id: x.id, name: x.name, initials: x.initials, why: x.line })),
-    targets: targetCos
-      .filter((x) => !x.locked && x.name)
-      .slice(0, 3)
-      .map((x) => ({ id: x.id, name: x.name! })),
+    ...mapCardWords({ known: c.found - c.members.length + onMerlin, onMerlin, targets: targetCos.length, offered: c.list.length, faces: faces.length, sources: !!(h.linkedin || h.csv || h.google || h.granola || h.claude) }),
+    faces: faces.map((x) => ({ id: x.id, name: x.name, initials: x.initials, why: x.line })),
+    targets: shownCos.map((x) => ({ id: x.id, name: x.locked || !x.name ? null : x.name })),
+    more: targetCos.length - shownCos.length,
     find: [
       { k: "linkedin" as const, on: h.linkedin },
       ...(h.google === null ? [] : [{ k: "google" as const, on: h.google }]),

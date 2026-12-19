@@ -17,7 +17,8 @@
  *  6. The heavily connected member: hundreds of fractionals, quickly, from the December 2026 file and the classic one.
  *  7. The sheet and the invites: Name or email, no address on the page, an invite through the record's held address,
  *     no address counted, the member's own LinkedIn send remembered.
- *  8. Home's Your map card: the words with real numbers, Build your network, the faces, Find more.
+ *  8. Home's Your map card: the words with real numbers, Build your network, the faces, Find more; the 2-day rotation of its
+ *     targets and faces (a fresh signal first), up to 3 chips and +N matching the headline, the invite ticking the faces shown.
  */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -282,14 +283,62 @@ async function main() {
     check("the headline states the fact with real numbers", a.head === "You know 340 fractionals. 28 are on Merlin." && a.tab === "Your map", a);
     check("the button reads Build your network, never a count", a.invite === "Build your network" && C.MAP_INVITE === "Build your network");
     const b = w({ known: 340, onMerlin: 28, offered: 300, targets: 4 });
-    check("targets first: You know someone at 4 of your targets.", b.head === "You know someone at 4 of your targets." && b.line === "You know 340 fractionals. 28 are on Merlin.", b);
+    check("targets first: You know someone at 4 of your targets.", b.head === "You know someone at 4 of your targets." && b.line === "340 fractionals you know. Invite these 5 to Merlin.", b);
+    check("the line names the faces as people to invite, with the faces' count", w({ known: 1172, onMerlin: 28, offered: 300, faces: 5 }).line === "Invite these 5 to Merlin. Their clients become your warm paths." && w({ known: 1172, onMerlin: 0, offered: 2, faces: 2, targets: 3 }).line === "1,172 fractionals you know. Invite these 2 to Merlin." && w({ known: 40, onMerlin: 40, offered: 0, targets: 2 }).line === "You know 40 fractionals. 40 are on Merlin." && w({ known: 9, onMerlin: 1, offered: 1, faces: 1 }).line === "Invite this one to Merlin. Their clients become your warm paths.");
+    check("the on-Merlin count stays in the headline", a.head.includes("28 are on Merlin.") && w({ known: 9, onMerlin: 0, offered: 1 }).head.includes("None are on Merlin yet."));
     check("no sources: names what to add, no button", w({ sources: false }).head === "Merlin hasn't seen your network yet." && w({ sources: false }).invite === null);
     check("nobody to offer: no button", w({ known: 3, onMerlin: 3 }).invite === null);
-    const lines = [a, b, w({ sources: false }), w({}), w({ known: 1, onMerlin: 1, offered: 0 })];
+    const lines = [a, b, w({ sources: false }), w({}), w({ known: 1, onMerlin: 1, offered: 0 }), w({ known: 1234567, onMerlin: 0, offered: 9, targets: 3 }), w({ known: 1234567, onMerlin: 999999, offered: 9, targets: 3 })];
+    check("no line opens with a bare It or This", lines.every((x) => !/^(It|This)\b/.test(x.line ?? "") && !/^(It|This)\b/.test(x.head)));
     check("one line at most, 12 words or fewer, no em dash", lines.every((x) => !x.line || x.line.split(/\s+/).length <= 12) && lines.every((x) => !/—/.test(`${x.head} ${x.line ?? ""}`)), lines);
     check("one of each: singular words", w({ known: 1, onMerlin: 1, offered: 0 }).head === "You know 1 fractional. 1 is on Merlin.");
     check("the Find more buttons: 2 to 4 words", Object.values(C.FIND_WORDS).every((x) => x.add.split(" ").length >= 2 && x.add.split(" ").length <= 4));
+    /* The card changes at least every 2 days (owner, Dec 19, 2026), a fresh signal first, and never a count the chips contradict. */
+    const cos = Array.from({ length: 9 }, (_, i) => `co${i}`);
+    const win = C.mapWindow(now);
+    const pick = (w0: number, fresh?: (x: string) => boolean) => C.mapRotate(cos, C.MAP_TARGET_CHIPS, "mem_x:cos", w0, fresh);
+    check("a window is 2 UTC days: the same pick all window, a new one 2 days on", C.mapWindow(now) === C.mapWindow(Math.floor(now / (2 * DAY)) * 2 * DAY) && C.mapWindow(now + 2 * DAY) === win + 1 && JSON.stringify(pick(win)) === JSON.stringify(pick(C.mapWindow(Math.floor(now / (2 * DAY)) * 2 * DAY + 2 * DAY - 1))));
+    const runs = Array.from({ length: 12 }, (_, i) => pick(win + i).slice().sort().join(","));
+    check("with more than 3 targets, no two windows running show the same set", runs.every((r, i) => i === 0 || r !== runs[i - 1]) && runs.every((r) => r.split(",").length === 3), runs);
+    check("and every target comes round", new Set(runs.flatMap((r) => r.split(","))).size === cos.length);
+    check("4 targets still change each window", Array.from({ length: 6 }, (_, i) => C.mapRotate(cos.slice(0, 4), 3, "m", win + i).sort().join(",")).every((r, i, xs) => i === 0 || r !== xs[i - 1]));
+    check("3 or fewer: all of them, in order", JSON.stringify(C.mapRotate(cos.slice(0, 3), 3, "m", win)) === JSON.stringify(cos.slice(0, 3)) && C.mapRotate([], 3, "m", win).length === 0);
+    const hot = (x: string) => x === "co7";
+    check("a company with a new signal comes first, in every window", Array.from({ length: 6 }, (_, i) => pick(win + i, hot)[0]).every((x) => x === "co7"));
+    const allHot = Array.from({ length: 6 }, (_, i) => pick(win + i, () => true).slice().sort().join(","));
+    check("even when every one is fresh, one slot rotates (the set changes)", allHot.every((r, i) => i === 0 || r !== allHot[i - 1]), allHot);
+    check("the faces rotate among the strongest 15, 5 at a time, a new set each window", (() => {
+      const pool = Array.from({ length: 15 }, (_, i) => `f${i}`);
+      const f = Array.from({ length: 6 }, (_, i) => C.mapRotate(pool, C.MAP_FACES, "mem_x:faces", win + i).sort().join(","));
+      return C.MAP_FACE_POOL === 15 && f.every((r, i) => (i === 0 || r !== f[i - 1]) && r.split(",").length === 5);
+    })());
+    const gsrc = read("lib/grow.ts");
+    check("growTile: targets by mapRotate with freshCompanies first, faces by mapRotate over the top 15, the line told the faces' count", /mapRotate\(targetCos, MAP_TARGET_CHIPS, `\$\{me\.id\}:cos`, win, \(x\) => fresh\.has\(x\.id\)\)/.test(gsrc) && /mapRotate\(c\.list\.slice\(0, MAP_FACE_POOL\), MAP_FACES, `\$\{me\.id\}:faces`, win\)/.test(gsrc) && /faces: faces\.length/.test(gsrc));
+    check("the chips and +N add up to the headline's count", /more: targetCos\.length - shownCos\.length/.test(gsrc) && /targets: targetCos\.length/.test(gsrc));
+    const gtx = read("app/post/ui3/GrowTile.tsx");
+    check("the card draws a locked target as This company and +N opens your map", /<span>This company<\/span>/.test(gtx) && /data-map-more=\{k\.more\}/.test(gtx) && /\+\{k\.more\}/.test(gtx) && (gtx.match(/onClick=\{\(\) => c\.openPage\("warm"\)\}/g) ?? []).length >= 3);
+    {
+      // A fresh signal, end to end: a leader who arrived yesterday at a company makes it fresh; one 5 days ago doesn't.
+      const seed = await t.loadSeed();
+      const hubMe = t.memberByToken(seed, "tok-hub", await t.loadState())!;
+      const [c1, c2] = seed.companies;
+      await mutate((s) => {
+        s.leaderArrivals = [...(s.leaderArrivals ?? []), { companyId: c1.id, fn: "Sales", kind: "arrive", level: "VP", at: new Date(now - DAY).toISOString() }, { companyId: c2.id, fn: "Sales", kind: "arrive", level: "VP", at: new Date(now - 5 * DAY).toISOString() }];
+      });
+      const fr = G.freshCompanies(seed, await t.loadState(), hubMe, now);
+      check("freshCompanies: a leader who arrived in the last 2 days is fresh, by either id; 5 days ago is not", fr.has(c1.id) && fr.has(T.pubId(c1.id)) && !fr.has(c2.id), [...fr].slice(0, 6));
+      await mutate((s) => {
+        s.leaderArrivals = (s.leaderArrivals ?? []).filter((x: { companyId: string }) => x.companyId !== c1.id && x.companyId !== c2.id);
+      });
+    }
     const tile = (await G.growTile("tok-hub", now))!;
+    const tileLater = (await G.growTile("tok-hub", now + 2 * DAY))!;
+    check("the faces change 2 days on, and the invite ticks exactly the faces shown", tile.card.faces.map((f) => f.id).sort().join() !== tileLater.card.faces.map((f) => f.id).sort().join() && /openInviteKnown\(faces\.map\(\(f\) => f\.id\)\)/.test(gtx) && /const faces = k\.faces;/.test(gtx));
+    check("the tile's chips never contradict its headline", (() => {
+      const m = tile.card.head.match(/^You know someone at ([\d,]+) of your targets\.$/);
+      const n = tile.card.targets.length + tile.card.more;
+      return m ? Number(m[1].replace(/,/g, "")) === n && tile.card.targets.length <= 3 : n === 0;
+    })(), { head: tile.card.head, targets: tile.card.targets.length, more: tile.card.more });
     check("the card: up to 5 faces, initials and one reason each, Build your network", tile.card.faces.length === 5 && tile.card.faces.every((f) => /^[A-Z]{1,2}$/.test(f.initials) && !!f.why) && tile.card.invite === "Build your network", tile.card);
     check("the card counts what the member knows, never the whole dataset", /^You know [\d,]+ fractionals?\./.test(tile.card.head + " " + (tile.card.line ?? "")) || /^You know someone at/.test(tile.card.head), tile.card.head);
     check("Find more: LinkedIn connected, Google connected", tile.card.find.find((x) => x.k === "linkedin")?.on === true && tile.card.find.find((x) => x.k === "google")?.on === true, tile.card.find);

@@ -746,23 +746,67 @@ export interface MapCardIn {
   offered: number;
   /** The member has any source at all (LinkedIn file, Google, a contacts file, Granola, Claude or ChatGPT). */
   sources: boolean;
+  /** The faces the card shows (at most MAP_FACES): the line names them as the people to invite. Absent: offered, capped. */
+  faces?: number;
 }
 export const MAP_FACES = 5;
 export const MAP_INVITE = "Build your network";
+/** The target chips the card shows before "+N" (owner, Dec 19, 2026: never a count the chips contradict). */
+export const MAP_TARGET_CHIPS = 3;
+/** The strongest fractionals the faces rotate among. */
+export const MAP_FACE_POOL = 15;
+/**
+ * The card changes at least every MAP_WINDOW_DAYS (owner, Dec 19, 2026: "These companies have not changed in a week and I
+ * log on every day. At min this should update every 2 days"). A company with a signal in the last MAP_FRESH_DAYS comes first.
+ */
+export const MAP_WINDOW_DAYS = 2;
+export const MAP_FRESH_DAYS = 2;
+/** The window a moment is in: floor(UTC day / 2). The same all window long, the next one 2 days on. */
+export const mapWindow = (nowMs: number) => Math.floor(Math.floor(nowMs / DAY) / MAP_WINDOW_DAYS);
+const hash32 = (x: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < x.length; i++) h = Math.imul(h ^ x.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+};
+/**
+ * Up to `n` of `items` for one member in one window. Fresh ones first (their order kept), then the rest rotated: a page of
+ * the rest that starts at an offset set by the member and moves on by its own length each window, so with more than `n` to
+ * choose from no two windows running show the same set. Fresh ones take at most n - 1 slots, so one slot always rotates.
+ * Deterministic: the same member, window and items give the same pick.
+ */
+export function mapRotate<T>(items: readonly T[], n: number, who: string, win: number, fresh: (x: T) => boolean = () => false): T[] {
+  const k = Math.max(0, Math.floor(n) || 0);
+  if (!k) return [];
+  if (items.length <= k) return [...items];
+  const hot = items.filter(fresh);
+  const hotN = Math.min(hot.length, k - 1);
+  const pool = [...hot.slice(hotN), ...items.filter((x) => !fresh(x))];
+  const slots = k - hotN;
+  const L = pool.length;
+  const start = (hash32(who) + (win % L) * slots) % L;
+  return [...hot.slice(0, hotN), ...Array.from({ length: slots }, (_, i) => pool[(start + i) % L])];
+}
 export function mapCardWords(c: MapCardIn): { tab: string; head: string; line: string | null; invite: string | null } {
   const n = (x: number) => Math.max(0, Math.floor(x) || 0);
   const known = n(c.known);
   const onM = Math.min(n(c.onMerlin), known);
   const t = n(c.targets);
   const offered = n(c.offered);
+  const fc = Math.min(c.faces === undefined ? offered : n(c.faces), offered, MAP_FACES);
+  // The faces are people to invite (owner, Dec 19, 2026): the line names them as that, with the real counts.
+  const inviteThese = fc === 1 ? "Invite this one to Merlin." : `Invite these ${num(fc)} to Merlin.`;
   // Owner, Dec 16, 2026: the button reads "Build your network", never a count. It opens the sheet with the top ones ticked.
   const invite = offered ? MAP_INVITE : null;
   const onLine = onM ? `${num(onM)} ${onM === 1 ? "is" : "are"} on Merlin.` : "None are on Merlin yet.";
   if (!c.sources) return { tab: "Your map", head: "Merlin hasn't seen your network yet.", line: "Add LinkedIn or Google to find the fractionals you know.", invite: null };
   if (!known) return { tab: "Your map", head: "No fractionals in your sources yet.", line: "Add another source below to find more.", invite: null };
   const knowHead = `You know ${num(known)} ${known === 1 ? "fractional" : "fractionals"}.`;
-  if (t) return { tab: "Your map", head: `You know someone at ${num(t)} of your targets.`, line: `${knowHead} ${onLine}`, invite };
-  return { tab: "Your map", head: `${knowHead} ${onLine}`, line: offered ? "Invite them and their clients become your warm paths." : null, invite };
+  if (t) {
+    // The on-Merlin count stays in the other headline; here the line names the faces as the people to invite.
+    const line = fc ? `${num(known)} ${known === 1 ? "fractional" : "fractionals"} you know. ${inviteThese}` : `${knowHead} ${onLine}`;
+    return { tab: "Your map", head: `You know someone at ${num(t)} of your targets.`, line, invite };
+  }
+  return { tab: "Your map", head: `${knowHead} ${onLine}`, line: fc ? `${inviteThese} Their clients become your warm paths.` : null, invite };
 }
 /** The "Find more" row: each source, connected or the button that connects it (2 to 4 words). */
 export type FindSource = "linkedin" | "google" | "granola" | "claude";

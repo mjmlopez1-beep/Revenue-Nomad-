@@ -273,3 +273,5 @@
 }
 /* Every way in's link wraps on a phone, never cut off at the edge. */
 .ui3 .gp-every { max-width: 100%; white-space: normal; height: auto; text-align: left; }
+.ui3 .gt-co-lock { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 99px; background: var(--m-line); color: var(--m-ink-2, var(--m-ink)); font: 700 var(--m-fs-14)/1 var(--m-f-text); }
+.ui3 .gt-co-more { padding: 6px 14px; font-variant-numeric: tabular-nums; }

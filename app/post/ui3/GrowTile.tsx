@@ -3,9 +3,11 @@
 /**
  * Home's "Your map" card (lib/grow.ts growTile, lib/growCore.ts mapCardWords; owner, Dec 16, 2026: show the payoff and
  * the next move, not stats). A short card: the color tab, one headline that states a fact with the member's own numbers
- * ("You know 340 fractionals. 28 are on Merlin.", or "You know someone at 4 of your targets." with their logos), at most
- * one line, the faces of the strongest fractionals they know who aren't on Merlin, "Build your network" (the invite sheet with
- * those five ticked) and "See your map", then "Find more": each source that finds more, connected or one tap away.
+ * ("You know 340 fractionals. 28 are on Merlin.", or "You know someone at 4 of your targets." with up to 3 chips and "+N",
+ * a locked one as "This company"), at most one line naming the faces as people to invite, the faces of strong fractionals
+ * they know who aren't on Merlin, "Build your network" (the invite sheet with exactly those faces ticked) and "See your map",
+ * then "Find more": each source that finds more, connected or one tap away. The chips and faces change every 2 days
+ * (lib/growCore.ts mapRotate), a company with a new signal first.
  * How Merlin finds them sits behind "How this works". Real counts only; never a whole-dataset total.
  */
 import { useEffect, useState, type CSSProperties } from "react";
@@ -63,24 +65,44 @@ export function GrowTile({ preload }: { preload?: Tile }) {
         {k.head}
       </h2>
       {k.targets.length > 0 && (
-        <ul className="gt-cos" aria-label="Your targets with a warm path">
+        // Up to 3 chips, then "+N" (it opens your map): the chips and N always add up to the headline's count.
+        <ul className="gt-cos" aria-label="Your targets with a warm path" data-map-targets={k.targets.length + (k.more ?? 0)}>
           {k.targets.map((co) => {
+            if (!co.name)
+              return (
+                <li key={co.id}>
+                  <button type="button" className="gt-co gt-co-locked" onClick={() => c.openPage("warm")} aria-label="This company, locked. See your map" data-map-target data-locked>
+                    <span className="m-logo gt-co-lock" style={{ "--s": "28px" } as CSSProperties} aria-hidden="true">
+                      ?
+                    </span>
+                    <span>This company</span>
+                  </button>
+                </li>
+              );
+            const name = co.name;
             const i = c.byId.get(co.id);
             return (
               <li key={co.id}>
-                <button type="button" className="gt-co" onClick={() => c.openCompany(co.id)} aria-label={`Open ${co.name}`} data-map-target>
+                <button type="button" className="gt-co" onClick={() => c.openCompany(co.id)} aria-label={`Open ${name}`} data-map-target>
                   {i ? (
-                    <CoLogo i={i} s={28} name={co.name} />
+                    <CoLogo i={i} s={28} name={name} />
                   ) : (
                     <span className="m-logo" style={{ "--s": "28px" } as CSSProperties} aria-hidden="true">
-                      <CompanyLogo name={co.name} domain={null} seed={co.id} />
+                      <CompanyLogo name={name} domain={null} seed={co.id} />
                     </span>
                   )}
-                  <span>{co.name}</span>
+                  <span>{name}</span>
                 </button>
               </li>
             );
           })}
+          {(k.more ?? 0) > 0 && (
+            <li>
+              <button type="button" className="gt-co gt-co-more" onClick={() => c.openPage("warm")} aria-label={`${k.more} more targets. See your map`} data-map-more={k.more}>
+                <span>+{k.more}</span>
+              </button>
+            </li>
+          )}
         </ul>
       )}
       {k.line && <p className="gt-line">{k.line}</p>}
