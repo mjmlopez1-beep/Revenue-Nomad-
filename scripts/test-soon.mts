@@ -291,11 +291,13 @@ async function main() {
   const selling = rows.filter((r) => SELLS.test(r.what) && !r.soon && !/coming soon/i.test(`${r.pro} ${r.close}`));
   check("the plan table: a row about proposals or contracts only says Coming soon", selling.length === 0, selling);
   const cards = C.planCards();
-  check("the plan cards sell neither", !SELLS.test(JSON.stringify(cards)), cards);
+  // Owner, 2026-12-19: Ultra's Coming soon card SHOWS proposals and contracts (no price, no button); a card on sale sells neither.
+  check("the plan cards on sale sell neither", !SELLS.test(JSON.stringify(cards.filter((x) => !x.soon))), cards);
+  check("Ultra, Coming soon, shows proposals and contracts as Ultra's", cards.find((x) => x.key === "close")?.soon === true && /proposals and contracts/.test(cards.find((x) => x.key === "close")!.allowance), cards.find((x) => x.key === "close"));
   const shown = C.plansShown();
   check("the plans' lines sell neither", !SELLS.test(JSON.stringify(shown)), shown);
   const feats = C.featureRows();
-  check("the feature rows leave Contracts out", !feats.some((r) => /contract/i.test(String(r[0]))), feats.map((r) => r[0]));
+  check("the feature rows sell no contract: on no plan, Coming soon on Ultra", feats.filter((r) => /contract/i.test(String(r[0]))).every((r) => r[1] === false && r[2] === false && r[3] === So.SOON_TAG), feats.filter((r) => /contract/i.test(String(r[0]))));
   check("Pro's story sells neither", !SELLS.test(R.proStory()), R.proStory());
   check("what Pro leaves out names neither", !SELLS.test(JSON.stringify(C.proLeavesOut())), C.proLeavesOut());
   const pw = { soon: true, contractsSoon: true };

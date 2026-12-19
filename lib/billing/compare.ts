@@ -149,8 +149,9 @@ export function plansShown(show: PlanShow = planShow()): ShownPlan[] {
   const props = show.soon.includes("proposals");
   const ev = show.soon.includes("evidence");
   const cts = show.soon.includes("contracts");
-  // Proposals held back (RN_PROPOSALS off) is never teased (owner, rel40): only Evidence Bank, when RN_SOON names it, is said as coming.
-  const soonSay = ev ? " Evidence Bank is coming soon." : "";
+  // Proposals held back (RN_PROPOSALS off) is never teased on a card that is on sale (owner, rel40). While Ultra is coming soon,
+  // what is coming is said on Ultra's own Coming soon card (ultraLineSoon, planLadder), never on Pro's line (owner, 2026-12-19).
+  const soonSay = ev && !show.closeHidden ? " Evidence Bank is coming soon." : "";
   const out = PLANS.map((p) => ({ ...p }) as ShownPlan);
   if (show.closeHidden) {
     const pro = out.find((p) => p.key === "pro")!;
@@ -169,9 +170,17 @@ export function plansShown(show: PlanShow = planShow()): ShownPlan[] {
   return out;
 }
 
-/** Ultra's line while Contracts is coming soon (owner, 2026-12-15): it sells neither a proposal nor a contract. */
+/**
+ * Ultra's line while Contracts is coming soon. Ultra coming soon (no price, no button): it names proposals and contracts, as
+ * coming (owner, 2026-12-19: "Proposal and contract are coming soon so we should show those as ultra features"). Ultra on
+ * sale with Contracts held back (owner, 2026-12-15): a card that can be bought sells neither a proposal nor a contract.
+ */
 export function ultraLineSoon(show: PlanShow = planShow()): string {
   const ev = show.soon.includes("evidence");
+  if (show.closeHidden) {
+    const coming = [show.soon.includes("proposals") ? "proposals" : null, show.soon.includes("contracts") ? "contracts" : null].filter(Boolean);
+    if (coming.length) return `Everything in Pro, plus ${coming.join(" and ")}, sent and signed.`;
+  }
   return `Everything in Pro, plus ${ev ? `up to ${WORKFLOW_PLAN.close.flows} workflows` : "your Evidence Bank"}.${ev ? " Evidence Bank is coming soon." : ""}`;
 }
 
@@ -209,9 +218,10 @@ export function proLeavesOut(show: PlanShow = planShow()): string[] {
 
 /** A cell that is not something the plan has: only in the trial, not included, Close's, or not built yet. */
 const NOT_HAD = new Set(["In your trial only", FREE_NO, PRO_NO, SOON_TAG, "You move it"]);
-/** What each "Coming soon" row will be on Close, for the Close card while it is coming soon. */
-const SOON_SAY: Record<string, string> = {
-  Proposals: "Every template, sent and signed, unlimited",
+/** What each "Coming soon" row will be on Close, for the Close card while it is coming soon (each item marked Coming soon there). */
+export const SOON_SAY: Record<string, string> = {
+  Proposals: "Drafted from your call, every template",
+  "Contracts and e-signature": "Sent and signed",
   "Merlin drafting from your call": `${CLOSE_PROPOSALS} new proposals a month drafted from your calls`,
   "Evidence Bank": "Your past results, matched to a proposal",
 };
@@ -230,8 +240,9 @@ export function planLadder(plans: ShownPlan[], rows: ShownRow[], soonClose: bool
   }));
   if (soonClose && plans.length) {
     const last = plans.length;
-    // Contracts coming soon too (owner, 2026-12-15): the Ultra card never sells a proposal or a contract.
-    const quiet = planShow().soon.includes("contracts") ? new Set(["Proposals", "Merlin drafting from your call"]) : new Set<string>();
+    // Ultra coming soon (owner, 2026-12-19): its card SHOWS proposals, contracts and Evidence Bank, each marked Coming soon, and
+    // is never sold (no price, no button). With Contracts held back too, drafting is said once, on Proposals.
+    const quiet = planShow().soon.includes("contracts") ? new Set(["Merlin drafting from your call"]) : new Set<string>();
     const items = rows
       .filter((r) => r[last] === SOON_TAG && SOON_SAY[r[0]] && !quiet.has(r[0]))
       .map((r) => [r[0], SOON_SAY[r[0]]] as [string, string]);
@@ -288,9 +299,12 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
       month: PRICES.closeMonth,
       year: PRICES.closeYear,
       soon: ultraSoon,
-      // Proposals and Contracts both coming soon (owner, 2026-12-15): Ultra's card sells neither.
-      allowance: !props && !cts ? "Everything in Pro, and more" : ultraSoon || props ? "Everything in Pro, and proposals" : "Everything in Pro, and your contracts",
-      items: !props && !cts
+      // Ultra coming soon with Proposals and Contracts held back (owner, 2026-12-19): the card shows them as Ultra's, with no
+      // price or button, so it is never sold. Ultra on sale with both held back (owner, 2026-12-15): it sells neither.
+      allowance: ultraSoon && (!props || !cts) ? `Everything in Pro, plus ${[!props ? "proposals" : null, !cts ? "contracts" : null].filter(Boolean).join(" and ")}` : !props && !cts ? "Everything in Pro, and more" : ultraSoon || props ? "Everything in Pro, and proposals" : "Everything in Pro, and your contracts",
+      items: ultraSoon && (!props || !cts)
+        ? [...(!props ? ["Proposals drafted from your call"] : []), ...(!cts ? ["Contracts sent and signed"] : []), ...(!ev ? ["Evidence Bank"] : [])]
+        : !props && !cts
         ? [`Up to ${WORKFLOW_PLAN.close.flows} workflows`, ...(ev ? ["Evidence Bank"] : [])]
         : ultraSoon
         ? ["Proposals drafted from your call", "Sent, signed and tracked", "Your pipeline moves to Won when they sign"]
@@ -324,8 +338,8 @@ export function featureRows(show: PlanShow = planShow()): [string, FeatureCell, 
     ["Rate benchmarks", false, "Ranges", "Ranges"],
     ["Claude or ChatGPT, no daily cap", false, true, true],
     ["Workflows (Beta)", String(f.flows), String(proHas ? c.flows : p.flows), String(c.flows)],
-    // Contracts coming soon (owner, 2026-12-15): no plan sells it, so its row is left out.
-    ...(show.soon.includes("contracts") ? [] : [["Contracts and e-signature", false, proHas, true] as [string, FeatureCell, FeatureCell, FeatureCell]]),
+    // Contracts coming soon: no plan sells it (owner, 2026-12-15); Ultra shows it as Coming soon (owner, 2026-12-19).
+    ["Contracts and e-signature", false, show.soon.includes("contracts") ? false : proHas, show.soon.includes("contracts") ? SOON_TAG : true],
     ["Evidence Bank", false, ev === SOON_TAG ? SOON_TAG : proHas, ev],
     ["Proposals from your call", false, false, props],
     ["Messages and fellow fractionals", true, true, true],

@@ -316,8 +316,9 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   // While Close is hidden, the homepage still shows Close as a third card, "Coming soon", with no price or button.
   // Each card lists only what its plan has, never the trial's: Free's own, then "Everything in <the one before>, plus" (planLadder).
   const soonClose0 = show.closeHidden ? PLANS.find((p) => p.key === "close") ?? null : null;
-  // Proposals and Contracts coming soon (owner, 2026-12-15): Ultra's card sells neither.
-  const soonClose = soonClose0 && show.soon.includes("contracts") ? { ...soonClose0, line: ultraLineSoon(show) } : soonClose0;
+  // Proposals and Contracts coming soon (owner, 2026-12-19): Ultra's Coming soon card shows them as Ultra's, each marked Coming
+  // soon, and sells neither (no price, no button).
+  const soonClose = soonClose0 && (show.soon.includes("contracts") || show.soon.includes("proposals")) ? { ...soonClose0, line: ultraLineSoon(show) } : soonClose0;
   const ladder = planLadder(plans, rows, !!soonClose);
   // One title for the public page, the site's own (app/layout.tsx): a member who signs out leaves the app's "Home · Merlin" behind.
   useEffect(() => {
@@ -515,7 +516,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                     <b>Coming soon</b>
                   </p>
                   <p className="mk-sum num">{soonClose.line}</p>
-                  <PlanItems step={ladder[ladder.length - 1]} />
+                  <PlanItems step={ladder[ladder.length - 1]} soon />
                 </article>
               ) : null}
             </div>
@@ -589,7 +590,8 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
 }
 
 /** One card's list: "Everything in <the plan before>, plus" first, then only what this plan adds. */
-function PlanItems({ step }: { step: { plus: string | null; items: [string, string][] } | undefined }) {
+/** A plan's items. `soon`: Ultra's Coming soon card, where each item is marked Coming soon. */
+function PlanItems({ step, soon = false }: { step: { plus: string | null; items: [string, string][] } | undefined; soon?: boolean }) {
   if (!step) return null;
   return (
     <>
@@ -597,7 +599,10 @@ function PlanItems({ step }: { step: { plus: string | null; items: [string, stri
       <ul>
         {step.items.map(([what, cell]) => (
           <li key={what}>
-            <strong>{what}</strong>
+            <strong>
+              {what}
+              {soon ? <span className="mk-plan-soon-tag">{SOON_TAG}</span> : null}
+            </strong>
             {cell}
           </li>
         ))}

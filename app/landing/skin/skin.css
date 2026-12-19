@@ -188,6 +188,7 @@
 .mk-price { margin-top: 16px; font-size: 15px; color: var(--moss); }
 .mk-price b { font: 800 52px/1 var(--sans); letter-spacing: -.03em; color: var(--evergreen); margin-right: 8px; }
 .mk-plan-soon .mk-price b { font-size: 36px; color: var(--moss); }
+.mk-plan-soon-tag { display: inline-block; margin-left: 8px; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--moss) 14%, transparent); color: var(--moss); font: 700 11px/1.2 var(--sans); letter-spacing: .04em; text-transform: uppercase; vertical-align: 2px; white-space: nowrap; }
 .mk-sum { margin-top: 14px; font-size: 16px; line-height: 1.5; min-height: 4.5em; }
 .mk-plan ul { margin: 18px 0 26px; flex: 1; }
 .mk-plan li { padding: 12px 0; border-top: 1px solid var(--line-light); font-size: 15px; line-height: 1.4; }

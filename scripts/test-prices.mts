@@ -404,7 +404,19 @@ async function main() {
   check("the landing says the yearly price the same way", /or \{yearSay\(p\.year\)\}\./.test(rdl("app/landing/Pricing.tsx")));
   const CM = await import("../lib/billing/compare.ts");
   const ultra = CM.planCards({ closeHidden: true, soon: ["proposals"] }).find((x) => x.key === "close")!;
-  check("the coming-soon Ultra card still says what Ultra is in one line", ultra.soon && ultra.allowance === "Everything in Pro, and proposals" && ultra.items.length > 0, ultra);
+  check("the coming-soon Ultra card still says what Ultra is in one line", ultra.soon && ultra.allowance === "Everything in Pro, plus proposals" && ultra.items.length > 0, ultra);
+  // Owner, 2026-12-19: "Proposal and contract are coming soon so we should show those as ultra features". Shown on Ultra's
+  // Coming soon card, never on Pro, and never sold (no price, no button: the card is soon).
+  const prod = { closeHidden: true, soon: ["proposals", "contracts", "evidence"] as ("proposals" | "contracts" | "evidence")[] };
+  const u2 = CM.planCards(prod).find((x) => x.key === "close")!;
+  const p2 = CM.planCards(prod).find((x) => x.key === "pro")!;
+  check("production: the Ultra card is Coming soon and names proposals, contracts and Evidence Bank", u2.soon && u2.allowance === "Everything in Pro, plus proposals and contracts" && u2.items.join() === "Proposals drafted from your call,Contracts sent and signed,Evidence Bank", u2);
+  check("production: the Pro card names no proposal, contract or e-signature", !/proposal|contract|e-?signature|signed/i.test(JSON.stringify(p2)), p2);
+  check("production: Ultra's homepage line names proposals and contracts, sent and signed", CM.ultraLineSoon(prod) === "Everything in Pro, plus proposals and contracts, sent and signed.");
+  const proLine = CM.plansShown(prod).find((x) => x.key === "pro")!.line;
+  check("production: Pro's line says nothing is coming soon and sells no proposal or contract", !/coming soon|Evidence Bank|proposal|contract|e-?signature/i.test(proLine), proLine);
+  check("Ultra on sale with Contracts held back: its line sells neither", !/proposal|contract/i.test(CM.ultraLineSoon({ closeHidden: false, soon: ["proposals", "contracts", "evidence"] })));
+  check("the Ultra card's items say what each will be (SOON_SAY)", CM.SOON_SAY.Proposals === "Drafted from your call, every template" && CM.SOON_SAY["Contracts and e-signature"] === "Sent and signed" && CM.SOON_SAY["Evidence Bank"] === "Your past results, matched to a proposal");
 }
 
 main()
