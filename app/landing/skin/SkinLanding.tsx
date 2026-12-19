@@ -16,6 +16,11 @@
  * starts joining says the same words (JOIN_CTA). The hero fills the first screen with Works with at its foot.
  * The story (StoryStage) is the owner's 3D story as built. Nothing sits under the join button (owner, 2026-12-02: less is more);
  * Sign in stays in the header at every width and in the footer.
+ *
+ * Founding mode (`founding`, /founding while the offer is on, app/founding/page.tsx; owner, 2026-12-19: "Just make it a clone
+ * of the homepage today and if they scroll down to pricing it shows $59/mo to $29/mo for Founding members"): this same page,
+ * with the Pro card's $59 struck through beside $29 a month, FOUNDING_HOME_LINE and a Founding member tag, the trial named as
+ * 21 days, and the founding mark kept in this browser (founding.ts keepFounding) so every join on the page is a founding join.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
@@ -30,6 +35,8 @@ import { TRIAL_LABEL, betaJoin, proStory } from "@/lib/billing/rules";
 import { SOON_TAG, planShow } from "@/lib/soon";
 import { PUBLIC_TITLE } from "../title";
 import { betaNow } from "../beta";
+import { keepFounding } from "../founding";
+import { FOUNDING_HOME_LINE, FOUNDING_PRICE, FOUNDING_TAG, FOUNDING_TITLE, FOUNDING_TRIAL_DAYS, FOUNDING_WAS } from "@/lib/billing/founding";
 import JoinForm from "../JoinForm";
 import SignIn from "../SignIn";
 import { Questions } from "../Questions";
@@ -286,7 +293,7 @@ type SignInState = { open: boolean; note: string | null; tone: "info" | "error" 
 /** Came through the beta link: kept in this browser (beta.ts), or on /beta now. */
 const betaHere = () => typeof window !== "undefined" && (!!betaNow() || window.location.pathname.replace(/\/+$/, "") === "/beta");
 
-export default function SkinLanding({ view, onSignedIn, signInError = null, signInNote = null, beta: betaPage = false, hydrate = false }: LandingProps) {
+export default function SkinLanding({ view, onSignedIn, signInError = null, signInNote = null, beta: betaPage = false, founding = false, hydrate = false }: LandingProps) {
   const [signIn, setSignIn] = useState<SignInState>(() =>
     signInError
       ? { open: true, note: signInFailText(signInError, "clicked"), tone: "error" }
@@ -321,9 +328,20 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
   const soonClose = soonClose0 && (show.soon.includes("contracts") || show.soon.includes("proposals")) ? { ...soonClose0, line: ultraLineSoon(show) } : soonClose0;
   const ladder = planLadder(plans, rows, !!soonClose);
   // One title for the public page, the site's own (app/layout.tsx): a member who signs out leaves the app's "Home · Merlin" behind.
+  // Founding mode only (/founding while the offer is on): the offer's own title, the one its page's metadata gives.
   useEffect(() => {
+    if (founding) {
+      document.title = FOUNDING_TITLE;
+      return;
+    }
     document.title = PUBLIC_TITLE;
-  }, []);
+  }, [founding]);
+  // Founding mode: the mark kept in this browser, so the join forms (JoinForm foundingNow) make a founding account.
+  useEffect(() => {
+    if (founding) keepFounding();
+  }, [founding]);
+  // The trial the page names: 21 days in founding mode (lib/billing/rules.ts startTrial gives a founding account that).
+  const trialLabel = founding ? TRIAL_LABEL.replace(/^\d+-day/, `${FOUNDING_TRIAL_DAYS}-day`) : TRIAL_LABEL;
   // The browser tab's icon: the mark alone (brand guideline 27), only while this page is up.
   useEffect(() => {
     const link = document.createElement("link");
@@ -480,7 +498,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
               </div>
               <div>
                 <p className="mk-lead num">
-                  Every new member gets the {TRIAL_LABEL} with no card. It ends into Free on its own.
+                  Every new member gets the {trialLabel} with no card. It ends into Free on its own.
                 </p>
                 <p className="mk-body">{proStory()}</p>
               </div>
@@ -488,18 +506,37 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
             <div className={`mk-plan-grid${plans.length + (soonClose ? 1 : 0) === 2 ? " mk-plan-grid-2" : ""}`}>
               {plans.map((p, i) => {
                 const best = p.key !== "free" && i === plans.length - 1;
+                // Founding mode: Pro monthly's founding price beside the normal one, struck through (lib/billing/founding.ts).
+                const fd = founding && p.key === "pro";
                 return (
-                <article key={p.key} className={`mk-plan${best ? " mk-plan-best" : ""}`} data-plan={p.key}>
+                <article key={p.key} className={`mk-plan${best ? " mk-plan-best" : ""}`} data-plan={p.key} {...(fd ? { "data-founding": "" } : {})}>
                   {best ? <p className="mk-plan-tag">Recommended</p> : null}
-                  <h3>{p.name}</h3>
-                  <p className="mk-price num">
-                    <b>{usd(p.month)}</b>
-                    {p.month ? (
-                      <>
-                        a month, or {usd(p.year)} a year
-                      </>
-                    ) : null}
-                  </p>
+                  <h3>
+                    {p.name}
+                    {fd ? <span className="mk-plan-founding">{FOUNDING_TAG}</span> : null}
+                  </h3>
+                  {fd ? (
+                    <p className="mk-price num" data-founding-price>
+                      <s className="mk-was" aria-label={FOUNDING_WAS}>
+                        {usd(p.month)}
+                      </s>
+                      <b>{usd(FOUNDING_PRICE)}</b>a month
+                    </p>
+                  ) : (
+                    <p className="mk-price num">
+                      <b>{usd(p.month)}</b>
+                      {p.month ? (
+                        <>
+                          a month, or {usd(p.year)} a year
+                        </>
+                      ) : null}
+                    </p>
+                  )}
+                  {fd ? (
+                    <p className="mk-sum mk-founding-line num" data-founding-line>
+                      {FOUNDING_HOME_LINE}
+                    </p>
+                  ) : null}
                   <p className="mk-sum num">{p.key === "free" ? `${starter} credits to start, and 1 for each fact you add.` : p.line}</p>
                   <PlanItems step={ladder[i]} />
                   {/* Dark text on the light cards, light text only on the dark (best) card. Every account starts on the same trial, so the paid cards say only that. */}
@@ -534,7 +571,7 @@ export default function SkinLanding({ view, onSignedIn, signInError = null, sign
                 What members ask first.
               </h2>
             </div>
-            <Questions starter={starter} support={support} intro={!!intro} first={FAQ_FIRST} live={live} />
+            <Questions starter={starter} support={support} intro={!!intro} first={FAQ_FIRST} live={{ ...live, founding }} />
           </div>
         </section>
 

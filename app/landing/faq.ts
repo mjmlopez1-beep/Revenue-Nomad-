@@ -6,7 +6,8 @@
 import { CONFIRM_RULE } from "@/lib/confirmWords";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE_SAY, EARN_CAP, NAME_HIDDEN_SAY, OPEN_SHORT, TRIAL_OPENS_DAILY, REFERRAL_BONUS, seatNameWho } from "@/lib/tableFields";
-import { FREE_SAVED_VIEWS, PRICES, TOPUP_CREDITS, TRIAL_LABEL, WORKFLOW_PLAN } from "@/lib/billing/rules";
+import { FREE_SAVED_VIEWS, FOUNDING_TRIAL_DAYS, PRICES, TOPUP_CREDITS, TRIAL_LABEL, WORKFLOW_PLAN } from "@/lib/billing/rules";
+import { FOUNDING_PRICE } from "@/lib/billing/founding";
 import { SCAN_ROLE_FREE } from "./prices";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { RATE_FLOOR, RATE_INDEX_FLOOR } from "@/lib/rates";
@@ -39,6 +40,8 @@ export interface FaqLive {
   google?: boolean;
   /** Approve and send (lib/send, RN_SEND): Merlin sends what the member approves, from their own Gmail. */
   send?: boolean;
+  /** /founding with the offer on (lib/billing/founding.ts): the 21-day trial and the founding price, said where the plans are. */
+  founding?: boolean;
 }
 
 /** The questions and answers, with the starter balance the server actually gives. `scanRoleFree`: lib/tableFields SEAT_SCAN_ROLE_FREE. */
@@ -166,7 +169,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "What does it cost?",
-      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add, and your first move each day opens free, with all but rates, emails and phones. Other companies are ${COMPANY_PRICE_SAY}. ${OPEN_SHORT} Pro is $${PRICES.month} a month or $${PRICES.year} a year${hidden && !cts ? ", and it sends your own contracts for e-signature" : ""}. ${hidden ? "" : cts ? `Ultra adds more workflows${ev ? "" : " and the Evidence Bank"}: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : props || ev ? `Ultra adds your own contracts sent for e-signature and signed: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : `Ultra adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. `}${(props && !cts) || ev ? `${[props && !cts ? "Proposals" : "", ev ? "Evidence Bank" : ""].filter(Boolean).join(" and ")} ${props && !cts && ev ? "are" : "is"} coming soon. ` : ""}Every new member starts with a ${TRIAL_LABEL}, no card needed. It opens up to ${TRIAL_OPENS_DAILY} companies a day and ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
+      `There's a Free plan: you start with ${starter} credits, earn 1 for each fact you add, and your first move each day opens free, with all but rates, emails and phones. Other companies are ${COMPANY_PRICE_SAY}. ${OPEN_SHORT} Pro is $${PRICES.month} a month or $${PRICES.year} a year${hidden && !cts ? ", and it sends your own contracts for e-signature" : ""}. ${hidden ? "" : cts ? `Ultra adds more workflows${ev ? "" : " and the Evidence Bank"}: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : props || ev ? `Ultra adds your own contracts sent for e-signature and signed: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. ` : `Ultra adds proposals drafted from your call, sent and signed, and the Evidence Bank: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year. `}${(props && !cts) || ev ? `${[props && !cts ? "Proposals" : "", ev ? "Evidence Bank" : ""].filter(Boolean).join(" and ")} ${props && !cts && ev ? "are" : "is"} coming soon. ` : ""}${live.founding ? `Founding members pay $${FOUNDING_PRICE} a month for their first year. ` : ""}Every new member starts with a ${live.founding ? TRIAL_LABEL.replace(/^\d+-day/, `${FOUNDING_TRIAL_DAYS}-day`) : TRIAL_LABEL}, no card needed. It opens up to ${TRIAL_OPENS_DAILY} companies a day and ends into Free on its own. A top-up is $${PRICES.topup} for ${TOPUP_CREDITS} credits, on any plan.`,
     ],
   ];
   return items.filter((x): x is [string, string] => x !== null);

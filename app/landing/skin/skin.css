@@ -311,3 +311,8 @@
 /* Tap and click targets at every width (messaging audit 2026-12-06, item 13): the header Sign in and footer links 44px. */
 .mk-nav-signin { display: inline-flex; align-items: center; min-height: 44px; }
 .mk-foot a, .mk-foot .mk-linkbtn { display: inline-flex; align-items: center; min-height: 44px; }
+/* /founding (founding mode, SkinLanding `founding`): the Pro card's founding tag, the normal price struck through, the founding line. */
+.mk-plan-founding { display: inline-block; margin-left: 10px; padding: 5px 10px; border-radius: 999px; background: var(--lime); color: var(--evergreen); font: 700 12px/1 var(--sans); letter-spacing: .04em; text-transform: uppercase; vertical-align: 6px; white-space: nowrap; }
+.mk-price .mk-was { font: 700 28px/1 var(--sans); color: var(--sage); text-decoration-thickness: 2px; margin-right: 10px; }
+.mk-sum.mk-founding-line { min-height: 0; font-weight: 700; color: var(--lime); }
+.mk-plan:not(.mk-plan-best) .mk-founding-line { color: var(--evergreen); }

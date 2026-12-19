@@ -25,7 +25,7 @@
  * No private data and no network: a made-up seed and state in a temporary folder, removed at the end. Every person in
  * them is made up. Nothing reaches Stripe: fetch is replaced, and the keys are made-up test strings.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import Module, { register } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -174,7 +174,17 @@ async function main() {
   await server.billingAction("tok-fay-0001", "founding", {}, BASE).catch((e) => (refusal = (e as Error).message));
   check("the button's op is refused with plain words, and nobody is stamped", refusal === F.FOUNDING_ENDED && !(await t.loadState()).billing?.members.mem_fay?.founding, refusal);
   const pageSrc = readFileSync(path.join(process.cwd(), "app/founding/page.tsx"), "utf8");
-  check("/founding draws the normal landing page while the offer is off (never a broken page)", /if \(!foundingOn\(\)\) return <Home searchParams=\{searchParams\} \/>;/.test(pageSrc));
+  {
+    // /founding is the root's own page (owner, 2026-12-19: "Just make it a clone of the homepage today"): the same Root and
+    // ServerLanding as app/page.tsx, with one prop, founding, that is false while the offer is off (the plain homepage).
+    const homeSrc = readFileSync(path.join(process.cwd(), "app/page.tsx"), "utf8");
+    const sameBits = [/import Root from "\.\.?\/Root";/, /import ServerLanding from "\.\.?\/landing\/skin\/ServerLanding";/, /const start = rootStart\(sp, \(n\) => jar\.get\(n\)\?\.value\);/, /landing=\{start === "landing" \? <ServerLanding plans=\{\{ closeHidden: closeHiddenOn\(\), soon: soonList\(\) \}\} \/> : undefined\}/];
+    check("/founding draws the homepage itself: the same Root, rootStart and ServerLanding as app/page.tsx", sameBits.every((r) => r.test(pageSrc) && r.test(homeSrc)));
+    check("its only difference is founding={founding}, from foundingOn() (off: the plain homepage, never a broken page)", /const founding = foundingOn\(\);/.test(pageSrc) && /founding=\{founding\}/.test(pageSrc) && !/founding/.test(homeSrc));
+    check("no separate founding page UI is left (FoundingPage.tsx and founding.css are gone)", !existsSync(path.join(process.cwd(), "app/founding/FoundingPage.tsx")) && !existsSync(path.join(process.cwd(), "app/founding/founding.css")));
+    const rootSrc = readFileSync(path.join(process.cwd(), "app/Root.tsx"), "utf8");
+    check("Root passes founding to the landing page on both paths", (rootSrc.match(/<Land [^>]*founding=\{founding\}/g) ?? []).length === 2);
+  }
 
   /* ---------- 2. the flag on: joining ---------- */
   console.log("\nRN_FOUNDING=1: joining");
@@ -304,23 +314,45 @@ async function main() {
     check("the sweep passes the founding stamp to every trial email", (sv.match(/founding: d\.founding/g) ?? []).length === 3 && /founding: isFounding\(rec\)/.test(sv));
 
     /* ---------- 8. the page ---------- */
-    console.log("\n/founding: its three states and its words");
-    const P = (await import("../app/founding/FoundingPage.tsx")).default;
-    const view = (state: "visitor" | "member" | "pro") => renderToStaticMarkup(React.createElement(P, { state, emailOn: true, starter: 25 }));
-    const vis = view("visitor");
-    const mem = view("member");
-    const pro = view("pro");
-    check("signed out: the headline, the offer, the normal price and the join form with the owner's button", text(vis).includes(F.FOUNDING_HEAD) && text(vis).includes("21 days free, then $29 a month for your first year.") && text(vis).includes("Pro is normally $59.") && /type="email"/.test(vis) && text(vis).includes("Join as a founding member"), text(vis).slice(0, 400));
-    check("signed in on Free or the trial: the same offer, a button to checkout and no join form", text(mem).includes(F.FOUNDING_OFFER) && /data-founding-checkout/.test(mem) && text(mem).includes("Join as a founding member") && !/type="email"/.test(mem));
-    check("already on Pro: \"You're already on Pro\", a link home, and no offer", text(pro).includes("You're already on Pro") && /href="\/"/.test(pro) && !text(pro).includes("$29") && !/data-founding-checkout|type="email"/.test(pro), text(pro));
-    const words = [F.FOUNDING_HEAD, F.FOUNDING_OFFER, F.FOUNDING_NORMAL, F.FOUNDING_BUTTON, F.FOUNDING_TAG, F.FOUNDING_ALREADY, F.FOUNDING_PRICE_LINE, F.FOUNDING_CARD_NOTE, F.FOUNDING_ENDED, server.FOUNDING_PAID, text(vis), text(mem), text(pro)].join(" ");
-    check("no em dash anywhere", !/\u2014/.test(words));
+    console.log("\n/founding: the homepage in founding mode");
+    const { showPlans } = await import("../lib/billing/rules");
+    const SL = (await import("../app/landing/skin/SkinLanding")).default;
+    const lview = (live: Record<string, unknown>) =>
+      ({ me: null, companies: [], stats: { companies: 1234, engagements: 567, people: 89, fractionalFriendly: 0, openRoles: 42, openedWeek: 0, members: 10, facts: 0, starter: 25 }, ledger: [], reported: [], email: true, contact: { support: null, intro: null }, live }) as never;
+    const land = (founding: boolean) => {
+      (globalThis as Record<string, unknown>).window = { location: { pathname: founding ? "/founding" : "/", search: "" } };
+      (globalThis as Record<string, unknown>).localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+      // Production's plans: Ultra closed and shown as Coming soon (lib/soon.ts).
+      showPlans({ closeHidden: true, soon: ["proposals", "contracts", "evidence"] as never });
+      const html = renderToStaticMarkup(React.createElement(SL, { view: lview({ workflows: false, google: false, closeHidden: true, soon: ["proposals", "contracts", "evidence"], skin: true }), onSignedIn: () => {}, founding }));
+      delete (globalThis as Record<string, unknown>).window;
+      delete (globalThis as Record<string, unknown>).localStorage;
+      return html;
+    };
+    const fh = land(true);
+    const hh = land(false);
+    const sections = (h: string) => [...h.matchAll(/<section[^>]*?(?:id="([^"]+)"|class="([^"]+)")/g)].map((m) => m[1] ?? m[2]);
+    check("the same sections as the homepage, in the same order", sections(fh).length >= 4 && JSON.stringify(sections(fh)) === JSON.stringify(sections(hh)), { f: sections(fh), h: sections(hh) });
+    const card = (h: string, key: string) => {
+      const i = h.indexOf(`data-plan="${key}"`);
+      return i < 0 ? "" : h.slice(i, h.indexOf("</article>", i));
+    };
+    const fpro = card(fh, "pro");
+    check("the Pro card strikes through $59, labelled was $59, beside $29 a month", /<s class="mk-was" aria-label="was \$59">\$59<\/s>/.test(fpro) && /<b>\$29<\/b>a month/.test(fpro), fpro.slice(0, 600));
+    check("the Pro card says the founding line and wears the Founding member tag", text(fpro).includes(F.FOUNDING_HOME_LINE) && text(fpro).includes(F.FOUNDING_TAG) && /data-founding=""/.test(fpro));
+    check("Free and Ultra are the homepage's own cards", card(fh, "free") === card(hh, "free") && card(fh, "ultra") === card(hh, "ultra") && card(fh, "free").length > 0);
+    check("the trial the page names is 21 days", text(fh).includes(`${R.FOUNDING_TRIAL_DAYS}-day`) && !/\b14-day\b/.test(text(fh)), text(fh).match(/.{30}\d+-day.{30}/g));
+    check("the FAQ's price answer says the founding price and the 21 days", text(fh).includes("Founding members pay $29 a month for their first year."));
+    check("every join is a founding join: the page keeps the founding mark (founding.ts keepFounding, which JoinForm sends)", /if \(founding\) keepFounding\(\);/.test(readFileSync(path.join(process.cwd(), "app/landing/skin/SkinLanding.tsx"), "utf8")) && /founding \? \{ founding: true \}/.test(readFileSync(path.join(process.cwd(), "app/landing/JoinForm.tsx"), "utf8")));
+    check("the buttons keep the homepage's words", (fh.match(/Find your way in/g) ?? []).length === (hh.match(/Find your way in/g) ?? []).length && /Find your way in/.test(fh));
+    check("the plain homepage says nothing founding and no $29", !/founding|\$29|mk-was/i.test(text(hh)) && !/data-founding/.test(hh));
+    check("the title is Merlin · Founding member", F.FOUNDING_TITLE === "Merlin · Founding member" && /FOUNDING_TITLE/.test(pageSrc));
+    const words = [F.FOUNDING_HOME_LINE, F.FOUNDING_WAS, F.FOUNDING_TAG, F.FOUNDING_TITLE, F.FOUNDING_PRICE_LINE, F.FOUNDING_CARD_NOTE, F.FOUNDING_ENDED, server.FOUNDING_PAID, text(fpro)].join(" ");
+    check("no em dash anywhere", !/\u2014/.test(words) && !/\u2014/.test(text(fh)));
     check("Merlin never says \"we\" or \"our\"", !/\b(we|we're|we'll|our|us)\b/i.test(words), words.match(/\b(we|we're|we'll|our|us)\b/gi));
-    check("no AI or tool words", !/\bAI\b|ChatGPT|Claude/.test(words));
-    check("the offer line is short: 12 words or fewer, and the card note too", F.FOUNDING_OFFER.split(/\s+/).length <= 12 && F.FOUNDING_CARD_NOTE.split(/\s+/).length <= 12);
-    check("the button keeps the owner's wording (2 to 4 words is the card rule; the owner's 5 are kept as given)", F.FOUNDING_BUTTON === "Join as a founding member");
-    check("no headline opens with a bare It or This", ![F.FOUNDING_HEAD, F.FOUNDING_ALREADY, F.FOUNDING_OFFER].some((x) => /^(It|This)\b/.test(x)));
-    check("the page is phone first: 16px gutters under 720px", /@media \(max-width: 720px\)[\s\S]*padding: 0 16px/.test(readFileSync(path.join(process.cwd(), "app/founding/founding.css"), "utf8")));
+    check("no AI or tool words in the founding words (the Pro card's own Claude and ChatGPT line is the homepage's)", !/\bAI\b|ChatGPT|Claude/.test(words.replace(text(fpro), "")));
+    check("the founding line is short: 12 words or fewer, and the card note too", F.FOUNDING_HOME_LINE.split(/\s+/).length <= 12 && F.FOUNDING_CARD_NOTE.split(/\s+/).length <= 12);
+    check("no line opens with a bare It or This", ![F.FOUNDING_HOME_LINE, F.FOUNDING_PRICE_LINE, F.FOUNDING_CARD_NOTE].some((x) => /^(It|This)\b/.test(x)));
   }
 
   /* ---------- 9. admin ---------- */

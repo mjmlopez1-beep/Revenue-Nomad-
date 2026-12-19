@@ -169,6 +169,7 @@ async function main() {
   check("the header's button is solid lime, at every scroll", /class="mk-btn mk-btn-sm mk-btn-primary"/.test(head) && !/mk-btn-ghost/.test(src("app/landing/skin/SkinLanding.tsx")));
   const { PUBLIC_TITLE } = await import("../app/landing/title");
   check("one public title: the layout's is the landing page's", PUBLIC_TITLE === "Merlin · The data exchange for fractional operators" && /const TITLE = PUBLIC_TITLE;/.test(src("app/layout.tsx")) && /document\.title = PUBLIC_TITLE;/.test(src("app/landing/skin/SkinLanding.tsx")));
+  check("the only other title is the founding page's, in founding mode only", (src("app/landing/skin/SkinLanding.tsx").match(/document\.title = /g) ?? []).length === 2 && /if \(founding\) \{\s*document\.title = FOUNDING_TITLE;\s*return;\s*\}/.test(src("app/landing/skin/SkinLanding.tsx")));
 
   /* ---------- 5. the emails ---------- */
   console.log("\n5. The sign-in emails");

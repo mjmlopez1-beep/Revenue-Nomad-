@@ -22,6 +22,11 @@ export interface LandingProps {
   signInNote?: string | null;
   /** The page is the beta link (/beta), as the server saw the address (app/beta/page.tsx). */
   beta?: boolean;
+  /**
+   * /founding with the offer on (app/founding/page.tsx, lib/billing/founding.ts): the homepage in founding mode. The Pro card
+   * strikes through $59 beside $29, the trial it names is 21 days, and every join on it is a founding join.
+   */
+  founding?: boolean;
   /** The server drew this page (lib/rootStart.ts): the first render matches its HTML, and what only this browser knows comes after. */
   hydrate?: boolean;
 }

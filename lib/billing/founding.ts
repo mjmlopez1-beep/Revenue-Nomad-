@@ -38,13 +38,19 @@ export const foundingCheckout = (founding: boolean, tier: "pro" | "close", inter
 
 /* ---------- the words ---------- */
 
-export const FOUNDING_HEAD = "Find the companies about to hire someone like you.";
-export const FOUNDING_OFFER = `${FOUNDING_TRIAL_DAYS} days free, then $${FOUNDING_PRICE} a month for your first year.`;
-export const FOUNDING_NORMAL = `Pro is normally $${PRICES.month}.`;
-/** The owner's wording for the button, kept as it is. */
-export const FOUNDING_BUTTON = "Join as a founding member";
+/**
+ * /founding is the homepage itself in founding mode (owner, 2026-12-19: "Just make it a clone of the homepage today and if
+ * they scroll down to pricing it shows $59/mo to $29/mo for Founding members"): app/founding/page.tsx draws the same page as
+ * the root (SkinLanding with `founding`). Its Pro card strikes through $59 beside $29, says FOUNDING_HOME_LINE and wears
+ * FOUNDING_TAG; the trial it names is FOUNDING_TRIAL_DAYS days; every join on it is a founding join, with "Find your way in".
+ */
 export const FOUNDING_TAG = "Founding member";
-export const FOUNDING_ALREADY = "You're already on Pro";
+/** The founding Pro card's line on /founding. */
+export const FOUNDING_HOME_LINE = `Founding members: $${FOUNDING_PRICE} a month for your first year.`;
+/** The struck-through price's words for a screen reader. */
+export const FOUNDING_WAS = `was $${PRICES.month}`;
+/** /founding's title while the offer is on. */
+export const FOUNDING_TITLE = "Merlin · Founding member";
 /** Wherever Pro monthly's price shows to a founding account. Never shown to anyone else. */
 export const FOUNDING_PRICE_LINE = `$${FOUNDING_PRICE} a month for your first ${FOUNDING_MONTHS} months, then $${PRICES.month}`;
 /** Under the $29 on the Pro card. */

@@ -482,7 +482,7 @@ function reuse(prev: View | null, next: View): View {
   return { ...next, me, companies: same ? prev.companies : companies };
 }
 
-function App({ start: drawn = null, beta = false, landing = null, look = null, where = "" }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode; look?: RootLook; where?: string }) {
+function App({ start: drawn = null, beta = false, founding = false, landing = null, look = null, where = "" }: { start?: RootStart; beta?: boolean; founding?: boolean; landing?: React.ReactNode; look?: RootLook; where?: string }) {
   const [view, setView] = useState<View | null>(null);
   /** Why the first load failed (nothing on screen yet). */
   const [failed, setFailed] = useState<{ text: string; status: number } | null>(null);
@@ -1020,16 +1020,16 @@ function App({ start: drawn = null, beta = false, landing = null, look = null, w
   const hydrate = drawn === "landing";
   // The landing page the server drew: the same node (from app/page.tsx) before and after the view lands, never mounted twice.
   if (hydrate && landing && guest && (!view || !view.me) && !failed)
-    return <LandingCtx.Provider value={{ view: view ?? null, onSignedIn: joined, signInError: view ? signInError : null, signInNote: linkNote, beta, hydrate }}>{landing}</LandingCtx.Provider>;
+    return <LandingCtx.Provider value={{ view: view ?? null, onSignedIn: joined, signInError: view ? signInError : null, signInNote: linkNote, beta, founding, hydrate }}>{landing}</LandingCtx.Provider>;
   if (!view)
     return failed ? (
       <Skeleton member={member} look={look} where={where} problem={loadProblem(failed, load)} />
     ) : guest ? (
-      <Land view={null} onSignedIn={joined} signInNote={linkNote} beta={beta} hydrate={hydrate} />
+      <Land view={null} onSignedIn={joined} signInNote={linkNote} beta={beta} founding={founding} hydrate={hydrate} />
     ) : (
       <Skeleton member={member} look={look} where={where} />
     );
-  if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} beta={beta} hydrate={hydrate} />;
+  if (!view.me) return <Land view={view} onSignedIn={joined} signInError={signInError} signInNote={linkNote} beta={beta} founding={founding} hydrate={hydrate} />;
   if (onboarding) {
     const Ob = onboardingNow ?? Onboarding;
     return <Ob view={view} act={act} onDone={onboarded} onSkip={onSkip} viewReady={viewReady} onHold={holdOnboarding} signOut={signOut} />;
@@ -1050,14 +1050,15 @@ function App({ start: drawn = null, beta = false, landing = null, look = null, w
   return <Post view={view} act={act} refresh={refresh} signOut={signOut} start={start} partial={partial} onDrawn={partial ? onDrawn : undefined} fullFailed={partial && fullFailed ? retryFull : null} />;
 }
 
-export default function Root({ start = null, beta = false, landing = null, look = null, where = "" }: { start?: RootStart; beta?: boolean; landing?: React.ReactNode; look?: RootLook; where?: string }) {
+/** `founding`: /founding while the offer is on (app/founding/page.tsx): the same page, in founding mode. */
+export default function Root({ start = null, beta = false, founding = false, landing = null, look = null, where = "" }: { start?: RootStart; beta?: boolean; founding?: boolean; landing?: React.ReactNode; look?: RootLook; where?: string }) {
   // A first visit in this browser: the server's switches say the new design is on (rootLook), so its page starts now too.
   useEffect(() => {
     if (look && likelyMember() && readLook() == null) prefetchUi3Page();
   }, [look]);
   return (
     <ToastProvider>
-      <App start={start} beta={beta} landing={landing} look={look} where={where} />
+      <App start={start} beta={beta} founding={founding} landing={landing} look={look} where={where} />
     </ToastProvider>
   );
 }
