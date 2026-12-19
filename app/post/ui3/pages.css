@@ -370,7 +370,7 @@
   .u3p .cv-h .m-logo { --s: 52px !important; }
   .u3p .cv-t h1 { font-size: var(--m-fs-28); }
   .u3p .cv-acts { grid-column: 1 / -1; flex-wrap: wrap; justify-content: stretch; }
-  .u3p .cv-acts .m-btn-primary { flex: 1 1 0; min-width: 0; }
+  .u3p .cv-acts .m-btn-primary, .u3p .cv-acts .m-btn-secondary { flex: 1 1 0; min-width: 0; }
   .u3p .cv-acts .m-btn-done { flex: 1 1 100%; }
   .u3p .cv-sec { justify-content: center; }
   .u3p .cv-sum { grid-template-columns: minmax(0, 1fr); }
