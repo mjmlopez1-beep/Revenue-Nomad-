@@ -19,7 +19,7 @@
  * Everything here is the member's own view: the server decides who can be picked and what is named.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { FIND_MIN, FIND_PLACEHOLDER, MORE_WORDS, PASS_DAILY, WHY_MAX, inviteText, referWhy, type InviteIntent, type InviteTo, type PassFrom, type PeerFind, type PeerFindResult, type PeerPick, type PeerPicks, type TeamRec } from "@/lib/peersCore";
+import { FIND_MIN, FIND_PLACEHOLDER, MORE_WORDS, PASS_DAILY, WHY_MAX, inviteText, pickLine, referWhy, type InviteIntent, type InviteTo, type PassFrom, type PeerFind, type PeerFindResult, type PeerPick, type PeerPicks, type TeamRec } from "@/lib/peersCore";
 import { gmailLink } from "@/lib/moveNote";
 import { FindOnLinkedIn, noEmailWords } from "./NoEmail";
 import { copyText } from "./hooks";
@@ -86,7 +86,7 @@ function PickList({ picks, value, onPick, label }: { picks: PeerPick[]; value: s
           <Avatar name={p.name} initials={p.initials} small />
           <span className="pe-pick-t">
             <b>{p.name}</b>
-            <span>{[p.title || (p.fn ? `Fractional ${p.fn}` : ""), p.why].filter(Boolean).join(" · ")}</span>
+            <span>{pickLine(p)}</span>
           </span>
           {p.best && (
             <Chip tone="pine" className="pe-chip">
@@ -131,10 +131,8 @@ function FindBox({ company, intent, role, value, onPick, onInvite, children }: {
   }, [t, company, intent, role]);
   return (
     <div className="pe-find">
-      <label className="pe-label pe-find-l" htmlFor={id}>
-        {FIND_PLACEHOLDER}
-      </label>
-      <input id={id} className="input pe-find-in" type="search" placeholder="A name, or a function like CFO" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+      {/* The placeholder says what to type: the field's name is for screen readers only. */}
+      <input id={id} className="input pe-find-in" type="search" aria-label={FIND_PLACEHOLDER} placeholder="A name, or a function like CFO" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
       {!t ? (
         children
       ) : t.length < FIND_MIN ? (
@@ -161,7 +159,7 @@ function FindBox({ company, intent, role, value, onPick, onInvite, children }: {
                     <Avatar name={p.name} initials={p.initials} small />
                     <span className="pe-pick-t">
                       <b>{p.name}</b>
-                      <span>{[p.title || (p.fn ? `Fractional ${p.fn}` : ""), p.why].filter(Boolean).join(" · ")}</span>
+                      <span>{pickLine(p)}</span>
                     </span>
                     {p.best && (
                       <Chip tone="pine" className="pe-chip">
@@ -435,13 +433,13 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
             </label>
           )}
           {data.roles.length > 0 && (
-            <label className="pe-label">
-              About
+            <label className="pe-label pe-role" data-refer-role>
+              About its open role
               <select className="input" value={role ?? ""} onChange={(e) => setRole(e.target.value || null)}>
-                <option value="">The company</option>
+                <option value="">Leave it out</option>
                 {data.roles.map((r) => (
                   <option key={r.id} value={r.id}>
-                    Its open {r.fn ?? ""} role{r.title ? `: ${r.title}` : ""}
+                    {[r.fn ? `${r.fn} role` : "Open role", r.title].filter(Boolean).join(": ")}
                   </option>
                 ))}
               </select>

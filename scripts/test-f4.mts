@@ -87,8 +87,9 @@ Object.assign(process.env, {
   RESEND_API_KEY: "re_test_f4",
   RN_EMAIL_FROM: "Merlin <merlin@example.com>",
   RN_EMAIL_API_URL: "https://mail.example.test/emails",
+  RN_PODS: "1",
 });
-for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_FREE_COMPANY", "RN_GOOGLE", "RN_BILLING"]) delete process.env[k];
+for (const k of ["RN_POD_REACH", "RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_FREE_COMPANY", "RN_GOOGLE", "RN_BILLING"]) delete process.env[k];
 globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
   if (String(url) === "https://mail.example.test/emails") {
     const b = JSON.parse(String(init?.body ?? "{}"));
@@ -171,6 +172,20 @@ async function main() {
     const picks = (await peers.peerPicks(tok("mem_ana"), ACME, null))!;
     check("Ivy, Ana's pod mate, comes first, tagged In your pod", picks.picks[0]?.first === "Ivy" && picks.picks[0]?.pod === true && picks.picks[0]?.why === "In your pod", picks.picks.map((p) => [p.first, p.pod, p.why]));
     check("nobody else is tagged", picks.picks.slice(1).every((p) => !p.pod));
+    delete process.env.RN_PODS;
+    const podsOff = (await peers.peerPicks(tok("mem_ana"), ACME, null))!;
+    check("with pods off (RN_PODS unset), nobody is tagged In your pod", podsOff.picks.every((p) => !p.pod));
+    process.env.RN_PODS = "1";
+    // The prefilled reason names the function the lead needs (its open role's), never the sender's own.
+    check("the default reason names the needed function: Acme needs Finance, Ana is Sales", picks.needs === "Finance" && core.referWhy({ fn: picks.needs }) === "You'd be great as their Finance leader.", picks.needs);
+    const withRole = (await peers.peerPicks(tok("mem_ana"), ACME, pub("e_acme_role")))!;
+    check("  with the open role picked too", withRole.needs === "Finance");
+    const sheet = readFileSync(path.join(process.cwd(), "app/post/PeerSheets.tsx"), "utf8");
+    check("  the sheet prefills from that need, never the member's function", /setWhy\(referWhy\(\{ fn: data\.needs \}\)\)/.test(sheet) && !/referWhy\(\{ fn: (ui\.me|me)\./.test(sheet));
+    check("a row says the title alone when the reason only restates the function", core.pickLine({ title: "Fractional CMO", fn: "Marketing", why: "A Marketing fractional" }) === "Fractional CMO" && core.pickLine({ title: null, fn: "Finance", why: "A Finance fractional" }) === "Fractional Finance");
+    check("  and keeps a reason that adds something", core.pickLine({ title: "Fractional CMO", fn: "Marketing", why: "In your pod" }) === "Fractional CMO · In your pod");
+    check("  the sheet's rows use it", (sheet.match(/pickLine\(p\)/g) ?? []).length >= 2 && !/p\.title \|\| \(p\.fn \? `Fractional/.test(sheet));
+    check("no search line above the field: the placeholder says it", !/<label className="pe-label pe-find-l"/.test(sheet) && /aria-label=\{FIND_PLACEHOLDER\}/.test(sheet));
     check("no email address in the picks", !JSON.stringify(picks).includes("@"));
     const lockedPicks = (await peers.peerPicks(tok("mem_ana"), CEDAR, null))!;
     check("a company locked to Ana: the sheet opens, the company described, never named", !!lockedPicks && lockedPicks.locked === true && !JSON.stringify(lockedPicks).includes("Cedarline"), lockedPicks && { locked: lockedPicks.locked, label: lockedPicks.label, name: lockedPicks.name });
@@ -231,6 +246,7 @@ async function main() {
     check("open, from Ana, Acme named (Ana sees it)", pg.state === "open" && pg.from === "Ana" && pg.head === "Ana thinks Acme Robotics fits you.", pg);
     check("Accept Ana's invite, You'll be connected with Ana on Merlin.", pg.accept === "Accept Ana's invite" && pg.connected === "You'll be connected with Ana on Merlin.");
     check("her reason, the seat, the facts", pg.why === "You'd be great as their Finance leader." && /Finance/.test(pg.seat ?? "") && pg.facts.length > 0, pg);
+    check("the page's seat and the default reason name the same function", (pg.seat ?? "").includes("Finance") && core.referWhy({ fn: "Finance" }) === pg.why);
     check("never a rate, an address or another member", !/\$9k|@|Cara|Finn|Kai|Ivy/.test(JSON.stringify(pg)), pg);
     check("an unknown key opens nothing", (await peers.leadLinkPage("nope")) === null);
     // A company locked to the sender: described on the page and in the email.

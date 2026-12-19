@@ -24,6 +24,8 @@
 /* ---------- limits ---------- */
 
 /** Leads a member can pass in any 24 hours. */
+import { personLine } from "./day1";
+
 export const PASS_DAILY = 10;
 /** Credits the passer earns when the peer takes the lead (once per peer and company). */
 export const PASS_CREDIT = 5;
@@ -410,6 +412,21 @@ export function passNote(o: { peer: string; company: string; fn?: string | null 
 }
 
 /** "Why them" in the Refer sheet, one line the member changes before it goes (PMF F4). */
+/**
+ * A fractional's row in the Refer and Team up sheets: their title (or "Fractional {fn}"), then the reason only when it
+ * says something new. A reason that only restates the function ("A Marketing fractional" under "Fractional CMO") or the
+ * title is dropped, by lib/day1.ts personLine's rule.
+ */
+export function pickLine(p: { title?: string | null; fn?: string | null; why?: string | null }): string {
+  const title = (p.title ?? "").trim() || (p.fn ? `Fractional ${p.fn}` : "");
+  const why = (p.why ?? "").trim();
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const f = p.fn ? norm(p.fn) : "";
+  const w = norm(why).replace(/^an? /, "").replace(/ (fractional|leader)$/, "");
+  if (title && f && w === f) return title;
+  return personLine(title, why);
+}
+
 export function referWhy(o: { fn?: string | null }): string {
   return o.fn ? `You'd be great as their ${o.fn} leader.` : "You'd do great work here.";
 }

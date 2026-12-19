@@ -25,6 +25,7 @@
  * are never read for anyone else. The one thing a peer can open for another is the lead they pass:
  * that company (and its open roles' postings) opens for the member it went to, free (giftCompany).
  */
+import { podsOn } from "./pods/core";
 import { randomBytes } from "crypto";
 import { initials } from "./initials";
 import { ownTitle } from "./memberName";
@@ -1237,6 +1238,8 @@ function referredToday(x: Ctx): number {
 /** Members in one of the viewer's pods. */
 function podMatesOf(s: State, meId: string): Set<string> {
   const out = new Set<string>();
+  // Pods only while RN_PODS is on. Tagging a pod mate never needs RN_POD_REACH: they share the pod already.
+  if (!podsOn()) return out;
   for (const pod of s.pods?.list ?? []) if (pod.members.some((m) => m.id === meId)) for (const m of pod.members) if (m.id !== meId) out.add(m.id);
   return out;
 }
