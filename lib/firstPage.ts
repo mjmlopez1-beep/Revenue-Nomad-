@@ -13,8 +13,9 @@
  * `off`: the onboarding presets the member took off in this browser (TradingPost presetsOff).
  * Server side only.
  */
+import { hiringInputs } from "./hiringIndex";
 import { hasHiringData } from "./hiringData";
-import { buildView, sealStats } from "./table";
+import { buildView, hiringCountSource, sealStats } from "./table";
 import { todayView } from "./today";
 import { radarView } from "./radar";
 import { radarRangeOf } from "./radar/types";
@@ -24,7 +25,7 @@ import { rolePage } from "./rolePage";
 import { roleQuery } from "@/app/post/hiring/roleQuery";
 import { hireSortOf } from "@/app/post/hiring/hiringModel";
 import { PRESET_KEYS, placeDefaults } from "@/app/post/place";
-import { deriveAll, namedFn } from "@/app/post/model";
+import { deriveAll, encodeFilters, namedFn } from "@/app/post/model";
 import { FIRST_ROWS, isHome, listAt, parsePlace, type FirstList } from "@/app/post/place";
 
 /** A later page of the list (?from=N): where it starts, where the next starts (null at the end), and its rows' keys in order. */
@@ -49,9 +50,9 @@ export async function firstPage(
   if (!view.me) return null;
   opts.built?.(view);
   const from = Math.max(0, Math.floor(Number(opts.from) || 0));
-  const list = listFor(view, place, opts.off ?? "");
   const q = new URLSearchParams(place);
   const hiring = opts.hiring && !from && q.get("v") === "hiring" && !q.has("c");
+  const list = listFor(view, place, opts.off ?? "", hiring);
   const roles = hiring ? hiringCompanies(view, list.ids) : null;
   const first: FirstList = { ...list.first };
   let extra = roles;
@@ -63,7 +64,7 @@ export async function firstPage(
     const defaults = placeDefaults(view.me, off).f;
     if (!place0.q.trim() || filters.roleState.includes("Open now"))
       for (const k of PRESET_KEYS) if (defaults[k]) filters[k] = false;
-    const slice = rolePage(view, roleQuery(filters, place0.all || !namedFn(view.me.function), hireSortOf(place0.s)));
+    const slice = rolePage(view, roleQuery(filters, place0.all || !namedFn(view.me.function), hireSortOf(place0.s)), "", list.prepared?.openings);
     first.rolePage = slice.page;
     extra = slice.ids;
   }
@@ -112,15 +113,19 @@ async function radarIds(token: string | null, place: string): Promise<Set<string
 const offSet = (off: string) => new Set(off.split(",").map((x) => x.trim()).filter(Boolean));
 
 /** The first page's counts and the ids of the companies it carries, from the member's whole view. */
-function listOf(view: View, place: string, off: string) {
+function listOf(view: View, place: string, off: string, hiring: boolean) {
   const me = view.me!;
   const p = parsePlace(me, place, offSet(off));
-  const { rows, first } = listAt(deriveAll(view.companies), me, p, offSet(off));
+  const indexed = hiring && process.env.RN_HIRING_INDEX !== "off" && p.v === "hiring" && p.t === "engagements"
+    && !p.q && (!p.s || p.s === "newest") && ["", "icp"].includes(encodeFilters(p.f));
+  const infos = deriveAll(indexed ? view.companies.map(hiringCountSource) : view.companies);
+  const prepared = indexed ? hiringInputs(infos, me, p.f) : undefined;
+  const { rows, first } = listAt(infos, me, p, offSet(off), prepared);
   const ids = new Set<string>();
   for (const r of rows.slice(0, FIRST_ROWS)) ids.add(r.i.c.id);
   // A link to a company (?c=) opens its record at once.
   if (p.c) ids.add(p.c);
-  return { first, ids, rows, c: p.c };
+  return { first, ids, rows, c: p.c, prepared };
 }
 
 /** The ids of the companies of rows [from, from + FIRST_ROWS). */
@@ -136,12 +141,12 @@ function pageOf(view: View, place: string, off: string, from: number): ListPage 
   return { from: start, next: start + page.length < rows.length ? start + page.length : null, keys: page.map((r) => r.key) };
 }
 const memo = new WeakMap<View, Map<string, ReturnType<typeof listOf>>>();
-const listFor = (view: View, place: string, off: string) => {
+const listFor = (view: View, place: string, off: string, hiring = false) => {
   let m = memo.get(view);
   if (!m) memo.set(view, (m = new Map()));
   const k = `${place}\u0000${off}`;
   let x = m.get(k);
-  if (!x) m.set(k, (x = listOf(view, place, off)));
+  if (!x) m.set(k, (x = listOf(view, place, off, hiring)));
   return x;
 };
 

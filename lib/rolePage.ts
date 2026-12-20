@@ -1,4 +1,4 @@
-import { decodeFilters, deriveAll, hireCounts, isDemandRole, namedFn, rowsFor } from "@/app/post/model";
+import { decodeFilters, deriveAll, hireCounts, isDemandRole, namedFn, rowsFor, splitByFn, type Row } from "@/app/post/model";
 import { chipRows, HIRE_SORTS, sortRoles, type HireChip } from "@/app/post/hiring/hiringModel";
 import { ROLE_PAGE_SIZE, type RolePage } from "@/app/post/hiring/roleQuery";
 import type { View } from "./tableTypes";
@@ -12,7 +12,7 @@ const orders = new Map<string, { at: number; order: Order }>();
 const KEEP_MS = 15_000;
 const MAX_ORDERS = 16;
 
-function ranked(view: View, query: string): Order {
+function ranked(view: View, query: string, prepared?: Row[]): Order {
   const me = view.me!;
   const q = new URLSearchParams(query);
   const filters = decodeFilters(q.get("f") ?? "");
@@ -31,9 +31,13 @@ function ranked(view: View, query: string): Order {
   }
   // The hiring tab accepts only demand roles. Skip unrelated company
   // histories before deriving seat rows, keeping their order intact.
-  const candidates = view.companies.filter(c => c.engagements.some(isDemandRole));
-  const hc = hireCounts(rowsFor("engagements", deriveAll(candidates)), filters, me);
-  const scope = all ? hc.all : hc.mine;
+  let scope: Row[];
+  if (prepared) scope = all ? prepared : splitByFn(prepared, namedFn(me.function)).mine;
+  else {
+    const candidates = view.companies.filter(c => c.engagements.some(isDemandRole));
+    const hc = hireCounts(rowsFor("engagements", deriveAll(candidates)), filters, me);
+    scope = all ? hc.all : hc.mine;
+  }
   const rows = sortRoles(chipRows(scope, chips, { ways: null, me }), sort, me)
     .map(r => ({ key: r.key, company: r.i.c.id }));
   const order = { rows, positions: new Map(rows.map((r, i) => [r.key, i])) };
@@ -45,8 +49,8 @@ function ranked(view: View, query: string): Order {
   return order;
 }
 
-export function rolePage(view: View, query: string, after = "") {
-  const { rows, positions } = ranked(view, query);
+export function rolePage(view: View, query: string, after = "", prepared?: Row[]) {
+  const { rows, positions } = ranked(view, query, prepared);
   const from = after ? (positions.get(after) ?? -1) + 1 : 0;
   const slice = rows.slice(from, from + ROLE_PAGE_SIZE);
   const ids = new Set(slice.map(r => r.company));

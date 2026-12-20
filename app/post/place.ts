@@ -251,8 +251,10 @@ export interface FirstList {
 export const weekN = (rows: Row[], fn: string | null) =>
   rows.filter((r) => (r.e ? [r.e] : r.i.engs).some((e) => newThisWeek(e) && (!fn || shown(e.cells.function) === fn))).length;
 
+type HiringInputs = { rows: Record<RecordType, Row[]>; tabs: Facets["tabs"] };
+
 /** What listAt and placeRows share: the filters in play and the rows they keep. */
-function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>, rowsOnly = false) {
+function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>, rowsOnly = false, prepared?: HiringInputs) {
   const recordType = place.t;
   const filters = place.f;
   const q = place.q;
@@ -265,7 +267,7 @@ function listCore(infos: CoInfo[], me: Me, place: Place, off: Set<string>, rowsO
   const presetHere = tab === "all" && !filters.roleState.includes("Open now");
   const eff = presetHere ? filters : unpreset;
   const hireFn = tab === "hiring" ? namedFn(me.function) : null;
-  const allRows = rowsFor(recordType, infos);
+  const allRows = prepared?.rows[recordType] ?? rowsFor(recordType, infos);
   // `rowsOnly` (placeRows: a count in the sidebar): the rows without the count of every filter option, which nothing reads there.
   const { rows: filtered, facets: facets0 } = rowsOnly ? { rows: applyFilters(allRows, eff, tab, q, me, true).rows, facets: null as unknown as Facets } : applyFilters(allRows, eff, tab, q, me);
   const fnSplit = hireFn ? splitByFn(filtered, hireFn) : null;
@@ -291,18 +293,18 @@ export function placeRows(infos: CoInfo[], me: Me, place: Place, off: Set<string
  * mounts there (no search widened, "Only my profile" off, no record frozen in place): its rows in
  * order and the counts the first screen shows.
  */
-export function listAt(infos: CoInfo[], me: Me, place: Place, off: Set<string>): { rows: Row[]; first: FirstList } {
-  const { recordType, filters, q, searching, tab, allFns, presetOn, unpreset, eff, hireFn, allRows, filtered, facets0, fnSplit, liftRows, lifted, hireList } = listCore(infos, me, place, off);
+export function listAt(infos: CoInfo[], me: Me, place: Place, off: Set<string>, prepared?: HiringInputs): { rows: Row[]; first: FirstList } {
+  const { recordType, filters, q, searching, tab, allFns, presetOn, unpreset, eff, hireFn, allRows, filtered, facets0, fnSplit, liftRows, lifted, hireList } = listCore(infos, me, place, off, false, prepared);
   const sort = sortFor(recordType, place.s ?? placeSortDefault(me, tab, filters, off));
   const hireCtx: HireCtx | null = hiredOn(eff) ? { fns: eff.hiredFn, within: eff.hiredWithin } : null;
   const other = presetOn.length ? applyFilters(allRows, tab === "all" ? unpreset : filters, tab, q, me).facets : null;
-  const facets = presetFacets(facets0, other, tab);
+  const facets = prepared ? { ...facets0, tabs: prepared.tabs } : presetFacets(facets0, other, tab);
   const typeCounts = {} as Record<RecordType, number>;
   const f2 = lifted ? { ...eff, icp: false } : eff;
   for (const t of RECORD_TYPES) {
     if (t.key === recordType) typeCounts[t.key] = (hireList ?? filtered).length;
     else {
-      const rows = applyFilters(rowsFor(t.key, infos), f2, tab, q, me, true).rows;
+      const rows = prepared?.rows[t.key] ?? applyFilters(rowsFor(t.key, infos), f2, tab, q, me, true).rows;
       typeCounts[t.key] = hireList && hireFn ? (hireList.length || lifted ? splitByFn(rows, hireFn).mine.length : 0) : rows.length;
     }
   }

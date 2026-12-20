@@ -6153,9 +6153,9 @@ function warmShared() {
     const version = stateVersion();
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     if (version !== stateVersion() || !idle()) return;
-    if (recent(sharedAskedAt)) await inSlot(() => sharedPart(seed, s));
+    if (recent(sharedAskedAt)) await inSlot(() => warmPart(seed, s));
     if (version === stateVersion() && idle() && recent(openAskedAt) && openPartsOn())
-      await inSlot(() => sharedPart(seed, s, false, OPEN_PARTS));
+      await inSlot(() => warmPart(seed, s, OPEN_PARTS));
   };
   const schedule = () => {
     warmTimer = setTimeout(() => void run().catch(() => {}), WARM_AFTER_MS);
@@ -6477,10 +6477,17 @@ function refreshShared(nowMs: number, st: PartStore) {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     // Built whole meanwhile (a table found the old one run out): nothing to do.
     if (st.whole && Date.now() - st.whole.at < SHARED_REFRESH_MS) return;
-    await sharedPart(seed, s, true, st);
+    await warmPart(seed, s, st, true);
   })
     .catch(() => {})
     .finally(() => (st.refreshing = false));
+}
+async function warmPart(seed: Seed, s: State, st = NOBODY_PARTS, whole = false) {
+  const part = await sharedPart(seed, s, whole, st);
+  if (process.env.RN_HIRING_INDEX !== "off") {
+    const { warmHiring } = await import("./hiringIndex");
+    await warmHiring(part.recs.values(), pauseFor(s));
+  }
 }
 /**
  * Build the shared part once the server is up (the first good GET /api/health, which the host's health check and the
@@ -6496,13 +6503,13 @@ export function warmTables(): Promise<void> {
   return inSlot(async () => {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     sharedAskedAt = Date.now();
-    await sharedPart(seed, s);
+    await warmPart(seed, s);
   })
     .then(() =>
       openPartsOn()
         ? inSlot(async () => {
             const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-            await sharedPart(seed, s, false, OPEN_PARTS);
+            await warmPart(seed, s, OPEN_PARTS);
           })
         : undefined,
     )
@@ -6768,11 +6775,18 @@ function ownMarked(g: Graph, s: State, idx: MemberIndex, me: Member, marks?: Mar
 /** Nobody's record of a locked company with its name for the trial's lists, the name where fullView writes it (after `hidden`), so the JSON is the same text. */
 /** withShownName's answer by shared record: the same for every member in the trial, so its bytes are written once (lib/viewBytes.ts). */
 const shownKept = new WeakMap<CompanyRec, { name: string; rec: CompanyRec }>();
+// Display-only wrappers change a trial name or an invitation URL. For
+// non-search Hiring counts and IDs only, their source has the same inputs.
+// Never use the source to pack a record for a member.
+const hiringSources = new WeakMap<CompanyRec, CompanyRec>();
+export const hiringCountSource = (rec: CompanyRec) => hiringSources.get(rec) ?? rec;
+
 function withShownName(rec: CompanyRec, name: string | undefined): CompanyRec {
   if (name === undefined) return rec;
   const hit = shownKept.get(rec);
   if (hit && hit.name === name) return hit.rec;
   const made = shownNameOf(rec, name);
+  hiringSources.set(made, rec);
   shownKept.set(rec, { name, rec: made });
   return made;
 }
@@ -7130,6 +7144,7 @@ function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
   const fromQ = `?ref=${encodeURIComponent(from)}`;
   const toQ = `?ref=${encodeURIComponent(to)}`;
   const d: CompanyRec = { ...rec, engagements: rec.engagements.map((e) => (e.invite ? { ...e, invite: { ...e.invite, path: e.invite.path.split(fromQ).join(toQ) } } : e)) };
+  hiringSources.set(d, rec);
   deriveRec(d, rec, `${fromQ}"`, `${toQ}"`, n);
   if (m.size >= CODES_KEPT) m.delete(m.keys().next().value!);
   m.set(to, d);

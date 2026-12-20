@@ -100,6 +100,23 @@ try {
     theirs,
     right.find((c) => c.id === locked.id),
   );
+  // Warm both views before a second unlock. A write must invalidate the
+  // buyer's projected counts without changing the other member's locks.
+  const address = "?v=hiring&t=seats&af=1&f=-";
+  const next = left.find(c => c.id !== locked.id && c.hidden && right.some(r => r.id === c.id && r.hidden));
+  assert(next);
+  for (const m of [a, b]) await firstPage(m.token, address, { hiring: true });
+  await perform(a.token, { type: "unlock", entity: "company", id: next.id, field: "identity" }, "http://127.0.0.1:6186");
+  for (const m of [a, b]) {
+    const indexed = await firstPage(m.token, address, { hiring: true });
+    assert(indexed && "view" in indexed);
+    const record = indexed.view.companies.find(c => c.id === next.id);
+    assert(record && !!record.hidden === (m === b));
+    process.env.RN_HIRING_INDEX = "off";
+    const reference = await firstPage(m.token, address, { hiring: true });
+    delete process.env.RN_HIRING_INDEX;
+    assert(JSON.stringify(indexed) === JSON.stringify(reference), "stale projected view after a write");
+  }
   await saved();
   console.log("Next page read reflects the unlock for its owner only");
 } finally {
