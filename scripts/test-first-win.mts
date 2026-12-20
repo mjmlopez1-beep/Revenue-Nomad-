@@ -600,6 +600,20 @@ async function http() {
         });
       const show = page.locator("[data-fw-show]");
       if ((await show.count()) && vp === 390) {
+        // Hold an error response until the pending state is visible, then retry against the real sandbox server.
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        const endpoint = "**/api/firstwin";
+        await page.route(endpoint, async (route: { fulfill(opts: { status: number }): Promise<void> }) => {
+          await held;
+          await route.fulfill({ status: 503 });
+        }, { times: 1 });
+        await show.click();
+        check(`browser ${who} ${vp}: click gives immediate feedback`, (await show.isDisabled()) && (await show.innerText()).includes("Opening"));
+        release();
+        await card.locator('[role="alert"]').waitFor({ timeout: 5000 });
+        check(`browser ${who} ${vp}: failed reveal offers retry without false success`,
+          (await show.isEnabled()) && (await show.innerText()).includes("Try again") && !(await card.locator("[data-fw-best]").count()));
         await show.click();
         const best = await page
           .locator("[data-fw-best]")

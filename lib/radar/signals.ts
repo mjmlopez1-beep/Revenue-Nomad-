@@ -59,7 +59,7 @@ import {
   type SeatPoint, type TransitionCounts,
 } from "./predict";
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
-import { waveFindings, type WaveFinding, type WaveInfo } from "./wave1";
+import { leadershipByCompany, waveFindings, type WaveFinding, type WaveInfo } from "./wave1";
 import { isNewHolding, newsDay } from "../investors/types";
 import { peopleMovesEnabled } from "../people/moves";
 import { peopleMoveFindings } from "../people/fromState";
@@ -466,9 +466,10 @@ function readTable(seed: Seed, s: State, nowMs: number) {
   const builtMs = Date.parse(seed.builtAt ?? "");
   const addedOf = (e: EngNode): number | undefined => added.get(T.pubId(e.id)) ?? (seedIds.has(e.id) && Number.isFinite(builtMs) ? builtMs : undefined);
   // The first wave's findings (lib/radar/wave1.ts), read once for the events and the standing states.
+  const history = leadershipByCompany(s);
   let wave: WaveFinding[] | null = null;
-  const waveOf = () => (wave ??= waveFindings({ s, nowMs, g, leadsOf, hiredFns, firms }));
-  return { g, tracks, firms, out, push, addedOf, hiredFns, activeFns, leadsOf, filledOf, waveOf, byCompanyOf: (companyId: string) => byCompany.get(companyId) };
+  const waveOf = () => (wave ??= waveFindings({ s, nowMs, g, leadsOf, hiredFns, firms }, history));
+  return { g, tracks, firms, history, out, push, addedOf, hiredFns, activeFns, leadsOf, filledOf, waveOf, byCompanyOf: (companyId: string) => byCompany.get(companyId) };
 }
 type TableRead = ReturnType<typeof readTable>;
 
@@ -532,15 +533,16 @@ const monthIdxDay = (m: number, nowMs: number) => monthDay(`${Math.floor(m / 12)
 /** "2026-09" (or "2026-09-14") as the month's first day; a year alone, or nothing, is no date. */
 const sinceDay = (since: string | null | undefined, nowMs: number) => (since && /^\d{4}-\d{2}/.test(since) ? monthDay(since.slice(0, 7), nowMs) : undefined);
 /** When a leader of this function was last seen gone from the company's website, by nowMs (the day a gap there began, as far as Merlin knows). */
-const leftDay = (s: State, companyId: string, fn: string, nowMs: number) =>
-  (s.leaderDepartures ?? [])
-    .filter((x) => x.companyId === companyId && x.fn === fn && Date.parse(x.at) <= nowMs && leaderDepartureOk(x))
+type Leadership = ReturnType<typeof leadershipByCompany>;
+const leftDay = (history: Leadership, companyId: string, fn: string, nowMs: number) =>
+  (history.departures.get(companyId) ?? [])
+    .filter((x) => x.fn === fn && Date.parse(x.at) <= nowMs && leaderDepartureOk(x))
     .map((x) => x.at.slice(0, 10))
     .sort()
     .pop();
 /** A gap's date: the day its leader left, where Merlin saw one leave; else none (a state: "Ongoing"). */
-const gapDate = (s: State, companyId: string, fn: string, nowMs: number): Pick<RawSignal, "happened" | "ongoing"> => {
-  const d = leftDay(s, companyId, fn, nowMs);
+const gapDate = (history: Leadership, companyId: string, fn: string, nowMs: number): Pick<RawSignal, "happened" | "ongoing"> => {
+  const d = leftDay(history, companyId, fn, nowMs);
   return d ? { happened: d } : { ongoing: true };
 };
 
@@ -717,7 +719,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     const seats = (r.byCompanyOf(companyId) ?? []).filter((e) => T.fnOf(e, s) === "Sales");
     if (seats.some((e) => T.isOpenRole(e, s, tracks) && !T.belowLead(T.live(e, s, "role")))) return "open";
     const year = nowMs - 365 * 86_400_000;
-    if ((s.leaderDepartures ?? []).some((x) => x.companyId === companyId && x.fn === "Sales" && leaderDepartureOk(x) && Date.parse(x.at) >= year && Date.parse(x.at) <= nowMs)) return "left";
+    if ((r.history.departures.get(companyId) ?? []).some((x) => x.fn === "Sales" && leaderDepartureOk(x) && Date.parse(x.at) >= year && Date.parse(x.at) <= nowMs)) return "left";
     if (seats.some((e) => {
       const x = endedSeat(e, s, tracks, nowMs);
       return !!x && x.span.to >= monthOfMs(year);
@@ -746,7 +748,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
       const at = Date.parse(x.at);
       if (!inWindow(at)) continue;
       // A gap is a state: dated by the day its leader left where Merlin saw that, else "Ongoing" (never the day the page was read).
-      push({ key: x.key, kind: "gap", at: new Date(at).toISOString(), atMs: at, ...gapDate(s, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
+      push({ key: x.key, kind: "gap", at: new Date(at).toISOString(), atMs: at, ...gapDate(r.history, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
     }
   }
 
@@ -863,7 +865,7 @@ function standingSignalsOf(seed: Seed, s: State, nowMs: number): RawSignal[] {
   for (const x of openRoles(r, s, nowMs))
     push({ key: `still:role:${T.pubId(x.e.id)}`, of: `role:${T.pubId(x.e.id)}`, sameAs: [`role:${T.pubId(x.e.id)}`], standing: true, kind: "role", at, atMs: nowMs, happened: x.day, companyId: x.e.companyId, engagementId: x.e.id, fn: x.fn, title: x.title });
   for (const companyId of Object.keys(s.leaders ?? {}))
-    for (const x of gapsAt(r, s, companyId, nowMs)) push({ key: `still:${x.key}`, sameAs: [x.key], standing: true, kind: "gap", at, atMs: nowMs, ...gapDate(s, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
+    for (const x of gapsAt(r, s, companyId, nowMs)) push({ key: `still:${x.key}`, sameAs: [x.key], standing: true, kind: "gap", at, atMs: nowMs, ...gapDate(r.history, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
   // The first wave's states still true today: a finding inside its threshold window (listed: it still meets the doc's
   // High threshold, so Crystal Ball may count it as high intent), or a state read from the company's own website.
   for (const f of r.waveOf()) {
@@ -920,6 +922,7 @@ function signalDatesOf(seed: Seed, s: State, nowMs: number): (key: string) => { 
   const tracks = T.tracksOf(seed, s);
   const seats = new Map<string, EngNode>();
   for (const e of g.engagements.values()) seats.set(T.pubId(e.id), e);
+  const history = leadershipByCompany(s);
   const cos = new Map<string, string>();
   for (const c of g.companies.values()) cos.set(T.pubId(c.id), c.id);
   const posted = new Map<string, string>();
@@ -954,14 +957,14 @@ function signalDatesOf(seed: Seed, s: State, nowMs: number): (key: string) => { 
       }
       case "arrive": {
         const co = cos.get(p[1] ?? "");
-        const x = co ? (s.leaderArrivals ?? []).find((y) => y.companyId === co && y.fn === p[2] && y.at.slice(0, 10) === p[3]) : undefined;
+        const x = co ? history.arrivals.get(co)?.find((y) => y.fn === p[2] && y.at.slice(0, 10) === p[3]) : undefined;
         const d = sinceDay(x?.since, nowMs);
         return d ? { a: d } : null;
       }
       case "gap": {
         const co = cos.get(p[1] ?? "");
         if (!co || !p[2]) return { o: 1 };
-        const d = leftDay(s, co, p[2], nowMs);
+        const d = leftDay(history, co, p[2], nowMs);
         return d ? { a: d } : { o: 1 };
       }
       default:

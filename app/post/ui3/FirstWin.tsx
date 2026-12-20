@@ -56,11 +56,19 @@ export function FirstWinCard() {
   const [landed, setLanded] = useState(0);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
+  const request = useRef<AbortController | null>(null);
   const [ev, setEv] = useState<string | null>(null);
   const bestRef = useRef<HTMLOListElement | null>(null);
 
   useEffect(() => {
     let gone = false;
+    setFailed(false);
+    setBusy(false);
+    setOpenFailed(false);
+    setOpen(false);
+    setFw(null);
+    setEv(null);
     void call()
       .then((x) => {
         if (gone) return;
@@ -70,6 +78,8 @@ export function FirstWinCard() {
       .catch(() => !gone && setFailed(true));
     return () => {
       gone = true;
+      request.current?.abort();
+      request.current = null;
     };
   }, [sig]);
 
@@ -88,28 +98,37 @@ export function FirstWinCard() {
   if (fw && !fw.show && !open) return null;
 
   const showBest = () => {
-    if (!fw) return;
+    if (!fw || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setOpenFailed(false);
     setBusy(true);
+    const timeout = setTimeout(() => controller.abort(), 15000);
     void call({
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ op: "open" }),
+      signal: controller.signal,
     })
       .then((x) => {
-        if (x) setFw(x);
+        if (request.current !== controller) return;
+        if (!x?.best?.length) return setOpenFailed(true);
+        setFw(x);
         setOpen(true);
-        // The three opened free are named now: the page's own lists read again.
-        if (x && x.best.some((b) => b.open)) void Promise.resolve(c.refresh?.()).catch(() => {});
-        setTimeout(
-          () =>
-            bestRef.current?.scrollIntoView({
-              behavior: "smooth",
-              block: "start",
-            }),
-          60,
-        );
+        // Refresh balances and unlocked names only after the server confirms the reveal.
+        if (x.best.some((b) => b.open)) void Promise.resolve().then(() => c.refresh?.()).catch(() => {});
+        setTimeout(() => bestRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
       })
-      .finally(() => setBusy(false));
+      .catch(() => {
+        if (request.current === controller) setOpenFailed(true);
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        if (request.current === controller) {
+          request.current = null;
+          setBusy(false);
+        }
+      });
   };
   const runStep = () => {
     const k = fw?.step?.key;
@@ -161,7 +180,7 @@ export function FirstWinCard() {
         aria-busy={busy || undefined}
         data-fw-show
       >
-        {showLabel(k)}
+        {busy ? "Opening matches…" : openFailed ? "Try again" : showLabel(k)}
         <Ic n="arrow" />
       </button>
     ) : null;
@@ -206,6 +225,8 @@ export function FirstWinCard() {
           )}
         </div>
       ) : null}
+      <span role="status" className="sr-only">{busy ? "Opening your matches" : ""}</span>
+      {openFailed && <p role="alert">We couldn’t load your matches. Try again.</p>}
       <HowThis>
         {FW_HOW}
         {fw.freeOnce === "left" ? " On Free, your three best open in full once, with no credit." : ""}
