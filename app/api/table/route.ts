@@ -794,7 +794,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     if (!home && f) timing.push(`state;dur=${ms1(stateReady - started)}`, `records;dur=${ms1(assembled - stateReady)}`, `list;dur=${ms1(performance.now() - assembled)}`);
     const queue: Record<string, string> = { "server-timing": timing.join(", ") };
     if (process.env.RN_LOOP_PROBE === "1") {
-      queue["x-hiring-test"] = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START"].map(k => process.env[k] === "off" ? "0" : "1").join("");
+      queue["x-hiring-test"] = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL"].map(k => process.env[k] === "off" ? "0" : "1").join("");
     }
     return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "", ...queue } : queue, started) : err("You're signed out. Sign in again to see your table.", 401);
   }

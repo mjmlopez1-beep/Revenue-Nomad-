@@ -45,9 +45,8 @@ import { Problem } from "../ui/Problem";
 import { PageHead } from "../ui/system";
 import { looksLikeFullName, useExactFind } from "../ui/find";
 import { GlobalSearch } from "./search/GlobalSearch";
-import { AddedCompany, type AddedCo } from "./search/AddedCompany";
+import type { AddedCo } from "./search/AddedCompany";
 import { addTarget as searchAddTarget } from "./search/searchModel";
-import { SearchResults } from "./search/SearchResults";
 import type { CompanyRec } from "@/lib/tableTypes";
 import {
   COMPANY_FILL, EMPTY_FILTERS, RECORD_TYPES, SORTS, TABS, tabOf, sortFor, sortsFor, activeChips, activeCount, applyFilters, cardSeat, cellKey, deriveAll, hasRoleDates, isOpenSeat, mySeats, newRolesFor,
@@ -68,7 +67,6 @@ import { openInviteKnown } from "./growStore";
 import { atTime, useLayout, useMedia, useStable, useStoredFlag, store, plural } from "./hooks";
 import { UiCtx, CellUiCtx, FactEditor, Anchored, Pro, Sheet, askSpend, holdSpend, tellCapped, cellFlags, markSpent, needsSpendConfirm, showUndo, spendWhat, useAllFlags, useLayer, type AddOpts, type AppPage, type Ui } from "./ui";
 import { companyOpensNow } from "./price";
-import { Seats } from "./Seats";
 import { earnRoom, pickMove, useMoveDismissals } from "./NextMove";
 import { KeepsakeOverlay } from "./keepsakes/Overlay";
 import { AvatarMenu, CreditsPill, CreditsPopover, TopBar, TopHosts, useRadarNew } from "./TopBar";
@@ -82,7 +80,6 @@ import { FilterPanel } from "./Filters";
 import { DataTable, tableSortCols } from "./Tables";
 import { useSort } from "../ui/sortable";
 import { CardList } from "./Cards";
-import { Drawer } from "./Drawer";
 import { MyCredits, useCopy } from "./Credits";
 import { FitWhyCtx, IcpPill, IcpSheet, SaveViewSheet, SavedViewList, SavedViewsSheet, type ProfileEdit } from "./Hunt";
 import { HiredButton, HiredSentence } from "./Hired";
@@ -92,7 +89,7 @@ import type { TodayView } from "@/lib/viewWire";
 import { fmtStamp } from "./RoleDate";
 import { Strip, sinceText } from "./Guide";
 import { rolesSince, useTodayData } from "./Today";
-import { HomePage, type HomeProps, type HomeView } from "./Home";
+import type { HomeProps, HomeView } from "./Home";
 import { MoreSheet, Sidebar, TabBar } from "./Sidebar";
 import { PageBoundary } from "./PageBoundary";
 import { currentKey2, navItems, navItems2, type AppPageKey, type NavItem, type NavItem2 } from "./navModel";
@@ -108,10 +105,8 @@ import { unlockLimitLine } from "./ledger";
 import { BillingPage, CloseEndingBanner, PaymentBanner, PlansHost, ProTag, TrialBanner, TrialSummaryCard, buyTopup, openPlans, paidThanks } from "./Billing";
 import { FREE_SAVED_VIEWS, planName } from "@/lib/billing/rules";
 import { freeCompanyNow } from "./display";
-import { NetworkPage } from "./network/Network"; // [google network]
 import { GetInPage, WayInPage } from "./network/Ways";
 import { WAY_EVENT } from "./network/useWays";
-import { PipelinePage } from "./Pipeline";
 import { usePeersNew } from "./peersStore";
 import { useAddingTargets, usePipeline } from "./pipelineStore";
 import { useNetwork } from "./network/useNetwork"; // [google network]
@@ -123,6 +118,10 @@ import "./post.css";
  * The Add form loads on its own, and so do the pages a member opens now and then (shell/pages.tsx):
  * Home and the table paint without them, and they are fetched once the whole table is here (preloadLater below).
  */
+const HomePage = dynamic(() => import("./Home").then(m => m.HomePage), { ssr: false, loading: () => <span role="status">Loading…</span> });
+const Drawer = dynamic(() => import("./Drawer").then(m => m.Drawer), { ssr: false, loading: () => <span role="status">Loading…</span> });
+const AddedCompany = dynamic(() => import("./search/AddedCompany").then(m => m.AddedCompany), { ssr: false, loading: () => <span role="status">Loading…</span> });
+const SearchResults = dynamic(() => import("./search/SearchResults").then(m => m.SearchResults), { ssr: false, loading: () => <span role="status">Loading…</span> });
 const loadAdd = () => import("./AddModal");
 const AddModal = dynamic(() => loadAdd().then((m) => m.AddModal), { ssr: false });
 const AddConfirm = dynamic(() => import("./ui3/AddConfirm").then((m) => m.AddConfirm), { ssr: false });

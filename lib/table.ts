@@ -6473,12 +6473,16 @@ const NOBODY_PATCH_MAX = 400;
  */
 export const SHARED_REFRESH_MS = 4 * 60_000;
 /** Built in the background meanwhile: refreshShared builds the part whole again before it runs out. */
+// Let first screens overtake speculative refreshes already waiting for a slot.
+function warmSlot(work: () => Promise<void>) {
+  return inSlot(work, undefined, process.env.RN_HIRING_SHELL === "off" ? "normal" : "snapshot");
+}
 function refreshShared(nowMs: number, st: PartStore) {
   // Run out already: the table asking builds it whole itself.
   if (st.refreshing || !st.cur || nowMs - st.cur.at < SHARED_REFRESH_MS || nowMs - st.cur.at >= SHARED_KEEP_MS) return;
   if (st.whole && st.whole !== st.cur && nowMs - st.whole.at < SHARED_REFRESH_MS) return;
   st.refreshing = true;
-  void inSlot(async () => {
+  void warmSlot(async () => {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     // Built whole meanwhile (a table found the old one run out): nothing to do.
     if (st.whole && Date.now() - st.whole.at < SHARED_REFRESH_MS) return;
@@ -6505,14 +6509,14 @@ let tablesWarmed = false;
 export function warmTables(): Promise<void> {
   if (tablesWarmed || process.env.RN_WARM_TABLE === "off") return Promise.resolve();
   tablesWarmed = true;
-  return inSlot(async () => {
+  return warmSlot(async () => {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     sharedAskedAt = Date.now();
     await warmPart(seed, s);
   })
     .then(() =>
       openPartsOn()
-        ? inSlot(async () => {
+        ? warmSlot(async () => {
             const [seed, s] = await Promise.all([loadSeed(), loadState()]);
             await warmPart(seed, s, OPEN_PARTS);
           })
@@ -14097,6 +14101,25 @@ export function partnerTitle(role: string, holder: string, company: string, site
 /* ---------- last seen ---------- */
 
 const SEEN_EVERY = 6 * 60 * 60 * 1000;
+// Parallel reads can arrive before the writer commits a first visit. Share
+// only the same operation on the same immutable state. Failed work expires
+// immediately. Webhooks and other durable writes never use this path.
+const visiting = new WeakMap<State, Map<string, Promise<void>>>();
+async function visitOnce(s: State, key: string, work: () => Promise<void>): Promise<void> {
+  if (process.env.RN_HIRING_SHELL === "off") return work();
+  let pending = visiting.get(s);
+  if (!pending) visiting.set(s, pending = new Map());
+  const current = pending.get(key);
+  if (current) return current;
+  const next = work();
+  pending.set(key, next);
+  try {
+    await next;
+  } finally {
+    pending.delete(key);
+  }
+}
+
 const seenAt = new Map<string, number>();
 
 /** Networks being written right now (member id and hash), so a burst of requests queues one write. */
@@ -14128,14 +14151,14 @@ export async function touch(token: string | null | undefined, ip?: string): Prom
   if (due) seenAt.set(me.id, now);
   if (newIp) ipWriting.add(key);
   try {
-    await mutate((d) => {
+    await visitOnce(s, `touch:${today}:${key}`, () => mutate((d) => {
       if (due) d.seen[me.id] = new Date(now).toISOString();
       const vd = (d.visitDays ??= {});
       if (vd[me.id]?.last !== today) vd[me.id] = { n: (vd[me.id]?.n ?? 0) + 1, last: today };
       if (hash) keepIp(d, me.id, hash);
       const j = firstIn ? d.inviteJoins?.find((x) => x.invitee === me.id && !x.in) : undefined;
       if (j) j.in = new Date(now).toISOString();
-    });
+    }));
   } finally {
     if (newIp) ipWriting.delete(key);
   }
@@ -14431,10 +14454,10 @@ export async function billingVisit(token: string | null | undefined, origin?: st
       else grant = true;
     }
     if (trial || grant)
-      await mutate((d) => {
+      await visitOnce(s, JSON.stringify(["plan", me.id, trial, ref]), () => mutate((d) => {
         startTrialIn(d, me.id, Date.now());
         grantPlanCredits(d, me.id, Date.now());
-      });
+      }));
   }
   if (Date.now() - sweepAt > 60 * 60_000) {
     sweepAt = Date.now();

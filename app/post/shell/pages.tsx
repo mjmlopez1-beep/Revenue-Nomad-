@@ -57,10 +57,6 @@ import { MyCredits } from "../Credits";
 import { MessagesPage } from "../Messages";
 import { RadarPage } from "../Radar";
 import { BillingPage } from "../Billing";
-import { Seats } from "../Seats";
-import { PipelinePage } from "../Pipeline";
-import { GetInPage, WayInPage } from "../network/Ways";
-import { NetworkPage } from "../network/Network"; // [google network]
 import { useNetwork } from "../network/useNetwork";
 import { useEffect, useState } from "react";
 import type { AskPlan } from "@/lib/ask";
@@ -320,6 +316,11 @@ const pageWaitOf = (shape: BoneShape, head: string | boolean = true, pills = fal
 };
 /** A page whose code is on its way: its name where it is known, and its shape in bones (bones.tsx). */
 const pageWait = pageWaitOf("list");
+const Seats = dynamic(() => import("../Seats").then(m => m.Seats), { ssr: false, loading: pageWait });
+const PipelinePage = dynamic(() => import("../Pipeline").then(m => m.PipelinePage), { ssr: false, loading: pageWait });
+const GetInPage = dynamic(() => import("../network/Ways").then(m => m.GetInPage), { ssr: false, loading: pageWait });
+const WayInPage = dynamic(() => import("../network/Ways").then(m => m.WayInPage), { ssr: false, loading: pageWait });
+const NetworkPage = dynamic(() => import("../network/Network").then(m => m.NetworkPage), { ssr: false, loading: pageWait });
 const loadIntegrations = () => import("../Integrations");
 const loadNotifications = () => import("../Notifications");
 const loadBenchmarks = () => import("../Benchmarks");

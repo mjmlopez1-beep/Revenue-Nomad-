@@ -1,9 +1,10 @@
 // A record is immutable once assembled. A write replaces just the affected
 // records. Personal overrides therefore never reuse another viewer's facts.
 import {
-  deriveAll, hasRoleDates, mySeats, seatsHeld, seatsMissing, icpApplies, icpTest, isFirm, isFullTimeJob, onePerRole, oneRolePerOpening,
+  repeatHirer, seatUnlocked, deriveAll, hasRoleDates, mySeats, seatsHeld, seatsMissing, icpApplies, icpTest, isFirm, isFullTimeJob, onePerRole, oneRolePerOpening,
   rowsFor, tabTest, type CoInfo, type Facets, type Filters, type Row,
 } from "@/app/post/model";
+import { hasHiringData } from "./hiringData";
 import { holderSeen, personSeen, stepOneKind } from "@/app/post/getStarted";
 import type { FirstList } from "@/app/post/place";
 import type { CompanyRec, Me } from "./tableTypes";
@@ -34,11 +35,35 @@ function entry(i: CoInfo) {
   return value;
 }
 
+// A company without a posting affects counts and onboarding, but contributes
+// no result rows. Avoid retaining its full search, logo and sorting indexes.
+// Closed roles and inconsistent open counts still use the full projection.
+const noRows: Row[] = [];
+function entryFor(c: CompanyRec): ReturnType<typeof project> {
+  const cached = records.get(c);
+  if (cached) return cached;
+  if (process.env.RN_HIRING_SHELL === "off" || c.friendly.open > 0 || hasHiringData(c))
+    return entry(deriveAll([c])[0]);
+  const engs = c.engagements;
+  const people = [...c.people.map(p => ({ p, e: null })), ...engs.flatMap(e => e.people.map(p => ({ p, e })))];
+  const progress = [{ c, engs, people }];
+  const seats = isFirm(c) ? [] : engs;
+  const value = {
+    demand: noRows, openings: noRows, companies: noRows, people: noRows,
+    kind: stepOneKind(progress), holder: holderSeen(progress), person: personSeen(progress),
+    industry: c.cells.industry?.s === "value", roles: false, own: engs.some(e => e.yours),
+    all: seats.length, repeat: repeatHirer({ c }) ? seats.length : 0,
+    following: seats.length && c.following ? 1 : 0, unlocked: seats.filter(seatUnlocked).length,
+  };
+  records.set(c, value);
+  return value;
+}
+
 export async function warmHiring(companies: ReadonlyMap<string, CompanyRec>, pause: (() => Promise<void> | void) | null) {
   let n = 0;
   for (const c of companies.values()) {
     if (records.has(c)) continue;
-    entry(deriveAll([c])[0]);
+    entryFor(c);
     if (pause && ++n % 32 === 0) await pause();
   }
   workspace(companies);
@@ -93,7 +118,7 @@ function summarize(base: Base) {
   const byId = new Map<string, CompanyRec>();
   const personal = new Set<CompanyRec>();
   for (const c of base.values()) {
-    const x = records.get(c) ?? entry(deriveAll([c])[0]);
+    const x = entryFor(c);
     byId.set(c.id, c);
     count(counts, x, 1);
     if (x.own || c.following) personal.add(c);
@@ -118,7 +143,7 @@ export function hiringContext(base: Base, overrides: CompanyRec[], me: Me, f: Fi
     if (!prev) return undefined;
     count(n, records.get(prev)!, -1);
     personal.delete(prev);
-    const x = entry(deriveAll([c])[0]);
+    const x = entryFor(c);
     count(n, x, 1);
     if (x.own || c.following) personal.add(c);
     changed.set(c.id, c);

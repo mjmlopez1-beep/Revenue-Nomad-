@@ -19,9 +19,9 @@ import { EARN_CAP_SAY } from "@/lib/priceWords";
 export const CRYSTAL_ALL_FREE = `Free in ${yourFeature}`;
 
 /** A seat holder the member can pay to see: a locked holder, on a seat that isn't theirs, at a company they can see. */
-export const lockedHolder = (i: CoInfo, e: EngagementRec) => !i.c.hidden && !e.yours && e.cells.operator?.s === "locked";
+export const lockedHolder = (i: Pick<CoInfo, "c">, e: EngagementRec) => !i.c.hidden && !e.yours && e.cells.operator?.s === "locked";
 /** A person whose name and title the member can pay to see, at a company they can see (a locked company's people open after it). */
-export const lockedPerson = (i: CoInfo, p: PersonRec) => !i.c.hidden && PERSON_BUNDLE.some((f) => p.cells[f]?.s === "locked");
+export const lockedPerson = (i: Pick<CoInfo, "c">, p: PersonRec) => !i.c.hidden && PERSON_BUNDLE.some((f) => p.cells[f]?.s === "locked");
 
 /** What step 1 can point at in the member's whole table. */
 export type StepOne = "holder" | "person" | "company" | "none";
@@ -31,7 +31,8 @@ export type StepOne = "holder" | "person" | "company" | "none";
  * there, else a locked company (every company is locked until the member unlocks it, and its seat
  * holders open after it), else nothing (the step is left out).
  */
-export function stepOneKind(infos: CoInfo[]): StepOne {
+type ProgressInfo = Pick<CoInfo, "c" | "engs" | "people">;
+export function stepOneKind(infos: ProgressInfo[]): StepOne {
   let person = false;
   let company = false;
   for (const i of infos) {
@@ -50,7 +51,7 @@ export function stepOneKind(infos: CoInfo[]): StepOne {
  * paid for). Ticks step 1 whichever lock bought it: a seat holder and the seat's role are one
  * purchase, so the credit may have gone through the role's lock.
  */
-export function holderSeen(infos: CoInfo[]): boolean {
+export function holderSeen(infos: ProgressInfo[]): boolean {
   for (const i of infos)
     for (const e of i.engs) {
       const c = e.cells.operator;
@@ -59,7 +60,7 @@ export function holderSeen(infos: CoInfo[]): boolean {
   return false;
 }
 /** The member paid to see a person's name and title somewhere. */
-export function personSeen(infos: CoInfo[]): boolean {
+export function personSeen(infos: ProgressInfo[]): boolean {
   for (const i of infos)
     for (const { p } of i.people)
       if (PERSON_BUNDLE.some((f) => {

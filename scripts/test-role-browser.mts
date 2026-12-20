@@ -206,6 +206,21 @@ try {
         assert.equal(firstRequests.length, 2);
         assert(firstRequests[1].searchParams.get("off")?.includes("notMine"));
         console.log("503 on role snapshot restored full workspace");
+        // Exercise deferred chunks after measuring the first role screen.
+        for (const [query, selector] of [
+          ["p=pipeline", ".pl-page, .pl-head, .pl-metrics"],
+          ["p=messages", ".ms2-list, .ms-page"],
+          ["p=network", ".nw-page, [data-warm], .wp-bar, main :is(h1,h2):has-text('Warm Paths')"],
+          ["q=" + encodeURIComponent(outside.name), ".sr-row"],
+        ]) {
+          await p.goto(url + "/?" + query, { waitUntil: "domcontentloaded" });
+          await p.locator(selector).first().waitFor();
+          console.log("loaded", selector);
+        }
+        await p.locator(".sr-row").filter({ hasText: outside.name }).first().click();
+        await p.waitForURL(u => u.searchParams.get("c") === outside.id);
+        await p.locator(".cv-name h1, .co-name-h, .tp-drawer").filter({ hasText: outside.name }).first().waitFor();
+        console.log("opened a company from search");
       }
       assert.deepEqual(errors, []);
       await ctx.close();

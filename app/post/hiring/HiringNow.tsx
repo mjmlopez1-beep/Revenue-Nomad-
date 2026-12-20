@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+const AlertPanel = dynamic(() => import("./AlertPanel").then(m => m.AlertPanel), { ssr: false, loading: () => <span role="status">Loading…</span> });
 import { RATES_PRO } from "@/lib/tableFields";
 import { Loading } from "../states";
 import { PageShell } from "../ui3/frames";
@@ -64,7 +66,6 @@ import { closestOf, labelWords } from "../workbench/closest";
 import { useClosest } from "../useClosest";
 import { RoleResults } from "./RoleResults";
 import { roleQuery, ROLE_PAGE_SIZE } from "./roleQuery";
-import { AlertPanel } from "./AlertPanel";
 import { RoleDrawer, roleTitle } from "./RoleDrawer";
 import {
   CHIP_LABEL, HIRE_SORTS, HIRING_DEFAULT_COLS, alertKeeps, alertName, alertSaveBody, alertTitle, alertWhat, chipTest, closedLately, fitOf, fnOf, footWords, hireSortOf, hirePlace,

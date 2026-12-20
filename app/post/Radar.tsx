@@ -31,6 +31,8 @@
  *
  * Signals: radar_opened once per tab when the page shows, radar_clicked when a row is opened.
  */
+import dynamic from "next/dynamic";
+const KnowChip = dynamic(() => import("./network/Network").then(m => m.KnowChip), { ssr: false, loading: () => null });
 import { untilTrialEnds } from "@/lib/trialEnd";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Me } from "@/lib/tableTypes";
@@ -41,7 +43,7 @@ import { isOpenRole, type CoInfo, type Row } from "./model";
 import { useUi, SecondaryCtx } from "./ui";
 import { DataTable, type SignalRows } from "./Tables";
 import { CardList } from "./Cards";
-import { UnlockCompany } from "./Drawer";
+import { UnlockCompany } from "./company/sections/Unlock";
 import { CrystalOpen, useCrystalClick } from "./CrystalOpen";
 import { CRYSTAL_PRO_LINK, rangesWorthShowing } from "./todayModel";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
@@ -49,7 +51,6 @@ import { LeaderReport } from "./LeaderReport";
 import { plural } from "./hooks";
 import { ProRow, openPlans } from "./Billing";
 import { radarDelivery } from "./PartnersSwitch";
-import { KnowChip } from "./network/Network"; // [google network]
 import { useNetwork } from "./network/useNetwork"; // [google network]
 import { PathsChip, usePathIds } from "./network/SmartPaths"; // [smart ways in]
 import { PassButton } from "./PeerSheets";

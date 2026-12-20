@@ -1107,7 +1107,7 @@ export const tabOf = (v: string | null): Tab | null => (v === "friendly" ? "repe
  * functions. Only hires count (Friendly.fractional and .functions leave out open roles and
  * postings), so an open role alone never makes one.
  */
-export function repeatHirer(i: CoInfo) {
+export function repeatHirer(i: Pick<CoInfo, "c">) {
   const f = i.c.friendly;
   return f.fractional >= 2 || f.functions.length >= 2;
 }
@@ -1118,6 +1118,8 @@ export function friendlyCo(i: CoInfo) {
 }
 
 const personUnlocked = (p: PersonRec) => ["name", "email", "phone", "linkedin"].some((f) => isUnlocked(p.cells[f]));
+
+export const seatUnlocked = (e: EngagementRec) => engUnlocked(e) || e.people.some(personUnlocked);
 
 export function tabTest(tab: Tab, r: Row): boolean {
   const i = r.i;
@@ -1132,7 +1134,7 @@ export function tabTest(tab: Tab, r: Row): boolean {
       return i.c.following;
     case "unlocked":
       if (r.p) return personUnlocked(r.p);
-      if (r.e) return engUnlocked(r.e) || r.e.people.some(personUnlocked);
+      if (r.e) return seatUnlocked(r.e);
       return i.unlockedByMe;
     case "needs":
       return COMPANY_FILL.some((f) => i.c.cells[f]?.s === "empty");

@@ -10,9 +10,10 @@
  *    signature, else drawn or typed there.
  *  - CountersignDue: on Home, anything the client signed over a day ago that still waits for them.
  */
+import dynamic from "next/dynamic";
+const DrawPad = dynamic(() => import("../sign/DocSign").then(m => m.DrawPad), { ssr: false, loading: () => <span role="status">Loading…</span> });
 import { useEffect, useState } from "react";
 import { MEMBER_CONSENT, MEMBER_SIGN_SAY, type MemberSignMode, type ProposalRec, type SignatureView } from "@/lib/proposals/types";
-import { DrawPad } from "../sign/DocSign";
 import { api } from "./ProposalParts";
 import { dayOf } from "../sign/doc";
 import "../ui/pdf.css";

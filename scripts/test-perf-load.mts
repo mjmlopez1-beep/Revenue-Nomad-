@@ -85,7 +85,7 @@ Object.assign(env, {
   ].join(" ").trim(),
 });
 // Pass only these explicit experiment flags across the fixture boundary.
-const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START"];
+const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL"];
 for (const k of flags) env[k] = process.env[k] === "off" ? "off" : "on";
 const expectedFlags = flags.map(k => env[k] === "off" ? "0" : "1").join("");
 let serverLog = "";
@@ -258,7 +258,7 @@ if (hiring === "scope" || hiring === "full") {
   await churner;
   check("every member got their own first page and complete follow-up", visits.every(v => v.ok), visits.filter(v => !v.ok));
   check("the member saving during the burst saw no failures", writes > 0 && !writeFails, { writes, writeFails });
-  check("Server confirmed index, screen and startup switches " + expectedFlags, visits.every(v => v.flags === expectedFlags), visits.map(v => v.flags));
+  check("Server confirmed index, screen, startup and shell switches " + expectedFlags, visits.every(v => v.flags === expectedFlags), visits.map(v => v.flags));
   console.log(hiring, "first page company count", summary(visits.map(v => v.companies)).replaceAll(" ms", ""), "median first bytes", pct(visits.map(v => v.firstBytes), 50));
   const pauses = await loop();
   console.log(hiring, "memory MB before/after", beforeBurst, treeRssMb(server.pid!), "loop max ms", pauses?.maxMs, "heap MB at RSS peak", memPeaks.at(-1)?.mem.heapUsed);

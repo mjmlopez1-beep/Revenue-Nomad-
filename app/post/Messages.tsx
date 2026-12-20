@@ -10,6 +10,8 @@
  * ever on screen. On a phone a conversation fills the screen and the reply box sits at the
  * bottom, above the keyboard.
  */
+import dynamic from "next/dynamic";
+const Messages2 = dynamic(() => import("./messages/Messages2").then(m => m.Messages2), { ssr: false, loading: () => <span role="status">Loading…</span> });
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ConversationRec, MessageRec, ReportedMessage } from "@/lib/tableTypes";
 import { IconChevron, LockedName, initials, useToast } from "../ui/shared";
@@ -24,7 +26,6 @@ import { IntroLine } from "./IntroLine";
 import { Prop } from "../ui/fractions/lazy";
 import { EmptyState, PageHead } from "../ui/system";
 import { useAppMaybe } from "./shell/pages";
-import { Messages2 } from "./messages/Messages2";
 import { SEAT_LOCKED_FIRST, openConversation, readM, rememberOne, send, tellUnread, unlockSendCost, unlockSendPrice, useConversationAbout, useConversations, when, type Act, type ActAnswer } from "./messages/data";
 
 export { useUnread, openConversation, startSeatMessage } from "./messages/data";

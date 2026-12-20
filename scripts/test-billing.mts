@@ -372,7 +372,11 @@ async function main() {
   Object.assign(process.env, STRIPE_ENV);
   check("live with the Stripe settings", plan.billingLive());
   // Al finished onboarding while billing was off: their trial starts on their next visit, like Bo's.
-  await t.billingVisit(BO);
+  await Promise.all(Array.from({ length: 16 }, (_, i) =>
+    Promise.all([t.billingVisit(BO), t.touch(BO, i % 2 ? "192.0.2.1" : "192.0.2.2")])));
+  const visits = await state();
+  check("parallel first visits count one day", visits.visitDays?.mem_bo?.n === 1);
+  check("parallel visits preserve both distinct network hashes", new Set(visits.ips?.mem_bo).size === 2);
   const bo = await meOf(BO);
   check("a member onboarded before billing starts the trial on their next visit", bo.plan?.name === "trial" && bo.plan.trialDaysLeft === 14 && bo.plan.firstChargeAt === bo.plan.trialEndsAt, bo.plan);
   const ref0 = (await state()).billing!.members.mem_bo.trialEndsAt;

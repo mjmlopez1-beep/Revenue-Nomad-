@@ -28,7 +28,7 @@ import { useUi } from "../ui";
 import { useCopy } from "../Credits";
 import { copyText } from "../hooks";
 import { InviteConnect } from "../Invite";
-import { UnlockCompany } from "../Drawer";
+import { UnlockCompany } from "../company/sections/Unlock";
 import { CompanyLogo, useToast } from "../../ui/shared";
 import { Chip, EmptyState, PageHead } from "../../ui/system";
 import { Prop } from "../../ui/fractions/lazy";
