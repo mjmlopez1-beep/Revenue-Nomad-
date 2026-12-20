@@ -211,6 +211,15 @@ async function main() {
   const typed = T2.warmCounts([{ zone: "go", ball: false, list: null, hiringNow: false, src: null, way: "Warm intro", wayType: "Direct connection" }, { zone: "go", ball: false, list: null, hiringNow: false, src: null, way: "Warm intro", wayType: "Warm intro" }], 2);
   check("Warm intros counts only routes with an introducer: a direct connection as warm is not one", typed.warmIntro === 1, typed);
   check("the band filter: Warm intros counts companies whose best way in is a Warm intro, never a percentage threshold", banded.warmIntro === 1 && /\{ k: "warm", label: "Warm intros", n: wc\.warmIntro \}/.test(wsrc) && /!f\.warm \|\| \(r\.wayType \?\? r\.way\) === "Warm intro"/.test(wsrc) && !/35% or more/.test(wsrc), banded);
+  // Ranking defers cold-note details. Its score and label must agree with
+  // the route the same member opens, and a cold note never implies an intro.
+  const coldRows = v.rows.filter((r) => r.src === "direct" && !r.locked);
+  const details = await Promise.all(coldRows.map(async (r) => {
+    const way = await W.wayIn(JO, r.id) as import("../lib/paths/types.ts").WayInView;
+    const route = way.routes.find((x) => x.src === "direct");
+    return !!route && route.est === r.best && route.type === r.wayType && route.way === r.way && !r.person;
+  }));
+  check("cold-note summaries match the member's full routes", details.length > 0 && details.every(Boolean), details);
   check("a cold note to who decides is the weakest way in, and says so", v.rows.filter((r) => r.src === "direct").every((r) => !r.locked ? /^A cold note to /.test(r.via ?? "") : true) && v.rows.some((r) => r.src === "direct"), v.rows.filter((r) => r.src === "direct").map((r) => r.via));
   check("fit is the one ideal-client fit: matched of the criteria asked, and says which", v.rows.every((r) => r.fit >= 0 && r.fit <= r.fitOf && r.fitOf === 3 && r.fit === r.fitWords.length && r.fitWords.every((x) => ["industry", "size", "sales motion"].includes(x))) && v.rows.some((r) => r.fit === 3) && v.rows.some((r) => r.fit === 2), v.rows.map((r) => [r.fit, r.fitOf, r.fitWords]));
   const all = JSON.stringify(v);
