@@ -90,6 +90,7 @@ Object.assign(env, {
 // Pass only these explicit experiment flags across the fixture boundary.
 const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE", "RN_ROLE_WINDOWS", "RN_HIRING_PREPARED"];
 for (const k of flags) env[k] = process.env[k] === "off" ? "off" : "on";
+env.RN_COMPACT_WORKER = feed && process.env.PERF_LEGACY_WORKER !== "1" ? "1" : "0";
 env.RN_HIRING_FEED = feed ? "1" : "0";
 env.RN_HIRING_DB = process.env.RN_HIRING_DB === "1" ? "1" : "0";
 env.RN_HIRING_PAGED = process.env.PERF_HIRING === "paged" ? "1" : "0";

@@ -58,7 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
-import { hasHiringData } from "./hiringData";
+import { hasHiringData, openingTitleKey } from "./hiringData";
 import { stateWriter } from "./stateWrite";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
@@ -6111,63 +6111,92 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
 // Cursor reads can rehydrate just the indicated records. No client IDs are
 // accepted here: the caller supplies a server-ranked window for this member.
 // Resolve membership again against the same immutable state as the records.
-// The durable index identifies candidates, never what a member can see.
-// Reuse a generation only across known member-local or bookkeeping writes.
+// The feed reads only the materialized listing and live, member-specific grants.
+// Never persist the result of a permission check or a member's masked response.
 let feedStore: FeedStore | undefined;
 let feedGeneration = -1;
+let feedSeed: Seed | undefined;
+type Listing = { c:CompanyNode; e:EngNode; owner:string|null; date:string|null };
 function currentFeed(seed:Seed,s:State) {
   if (stateCache !== s) return null;
   const store = feedStore ??= new FeedStore(DATA_DIR);
-  if (feedGeneration !== hiringGeneration) {
+  if (feedGeneration !== hiringGeneration || seed !== feedSeed) {
     const g = viewGraph(seed,s), tracks = tracksOf(seed,s);
+    const made = new Map(s.engagements.map(e=>[e.id,e.by]));
+    const idx = memberIndex(seed,s), trusted = trustOf(seed,s);
     const seats: FeedSeat[] = [];
+    const records = new Map<string,string>();
     for (const e of g.engagements.values()) {
-      if (!g.companies.has(e.companyId)) continue;
-      const track = tracks.get(e.id);
-      const open = track ? !track.closedAt : e.source === "Demand scan" || live(e,s,"status") === "Open role";
-      seats.push({ id:pubId(e.id),company:pubId(e.companyId),open:open && countsAsDemand(oppOf(g,e,s,tracks).kind),
-        day:track ? (track.postedAt || track.firstSeen).slice(0,10) : "" });
+      const c = g.companies.get(e.companyId);
+      if (!c || !isOpenRole(e,s,tracks) || offBarRole(e,s,tracks,made.get(e.id)==="scan") ||
+          !countsAsDemand(oppOf(g,e,s,tracks).kind)) continue;
+      const t = tracks.get(e.id);
+      const date = t ? (t.postedAt || t.firstSeen).slice(0,10) : null;
+      const id = pubId(e.id);
+      seats.push({id,company:pubId(c.id),day:date ?? "",open:true});
+      const fields = (node:Node,keys:string[]) => Object.fromEntries(keys.filter(k=>node.seedFields[k]).map(k=>[k,node.seedFields[k]]));
+      const listing:Listing = {
+        c:{id:c.id,name:c.name,seedFields:fields(c,["industry","hq","website"])},
+        e:{id:e.id,companyId:e.companyId,source:e.source,verified:e.verified,holderFrom:e.holderFrom,
+          seedFields:fields(e,["role","function","rate","operator","status"])},
+        owner:seatOwner(s,idx,trusted,tracks,e.id,valueOf(e,s,"operator"),made.get(e.id),e.source===SEAT_SCAN)?.id ?? null,
+        date
+      };
+      records.set(id,JSON.stringify(listing));
     }
-    store.migrate(Array.from(g.companies.keys(),pubId),seats);
+    store.migrate([...new Set(seats.map(r=>r.company))],seats,records);
     feedGeneration = hiringGeneration;
+    feedSeed = seed;
   }
   return store;
 }
 
 export async function readHiringFeed(token:string, after:string) {
-  // If a write crossed the read, discard that result and reauthorize from
-  // the new snapshot. Bound retries so churn cannot pin a request forever.
-  for (let attempt=0; attempt<3; attempt++) {
-    const result = await feedSnapshot(token,after);
-    if (result !== undefined) return result;
-  }
-  return null;
-}
-async function feedSnapshot(token:string, after:string) {
   if (process.env.RN_HIRING_FEED !== "1" || inWorker()) return null;
   const [seed,s] = await Promise.all([loadSeed(),loadState()]);
+  if (s !== stateCache) return null;
   const me = memberByToken(seed,token,s);
   if (!me || isAdmin(me) || !s.profiles[me.id]?.onboarded) return null;
   const prof = s.profiles[me.id];
   if (!ui3Me(prof,{admin:false,ui2:!!ui2Me(prof).ui2}).ui3) return null;
   const stamp = hiringStamp(s,me.id);
   if (!stamp) return null;
-  await prepare(seed,s);
-  const liveState = stateCache;
-  if (!liveState || stamp !== hiringStamp(liveState,me.id)) return undefined;
-  const page = currentFeed(seed,liveState)?.page(after);
+  // Synchronous from here through authorization. No write can interleave.
+  const page = currentFeed(seed,s)?.page(after);
   if (!page) return null;
-  const g = viewGraph(seed,liveState), index = companyIndex(g);
-  const only = new Set<string>();
+  const now = Date.now(), idx = memberIndex(seed,s);
+  const snapshot = {access:accessFor(s,me.id,now),freePlan:freeNow(s,me.id,now)};
+  const trialNames = snapshot.access==="trial" && trialOpensLeft(s,me.id,now)>0;
+  const grants = snapshot.access==="open" ? null : viewGraph(seed,s);
+  const known = grants ? seenCompanies(grants,s,idx,me) : null;
+  const value = (x:Cell) => x.s==="value" ? x.v : null;
+  const items = [];
+  const openings = new Set<string>();
   for (const row of page.rows) {
-    const id = index.get(row.company);
-    if (!id || index.get(row.id) !== id || pubId(id) !== row.company) return null;
-    only.add(id);
+    if (!row.record) return null;
+    const {c,e,owner,date} = JSON.parse(row.record) as Listing;
+    if (pubId(c.id)!==row.company || pubId(e.id)!==row.id || e.companyId!==c.id) return null;
+    // planSees uses this nonserialized reference for trial and free unlocks.
+    if (grants) {
+      (c as GraphOf)[GRAPH_OF] = grants;
+      (e as GraphOf)[GRAPH_OF] = grants;
+    }
+    const locked = !!known && !known.has(c.id);
+    const company = (key:string) => cellOf(s,me,c,"company",key,idx,false,!locked,snapshot);
+    const seat = (key:string) => cellOf(s,me,e,"engagement",key,idx,owner===me.id || key==="role",!locked,snapshot);
+    const raw = seat("role"), f = seat("function"), rate = seat("rate"), hq = company("hq");
+    const fn = f.s==="empty" ? functionOf(live(e,s,"role")) ?? null : value(f);
+    const title = raw.s!=="value" ? "Fractional role" : locked && !raw.system
+      ? titleWithout(raw.v,c.name,live(c,s,"website") ?? null,fn ? `Fractional ${fn} role` : "Fractional role") : raw.v;
+    const key = openingTitleKey(row.company,raw.s==="value" ? title : "");
+    if (key && openings.has(key)) return null;
+    if (key) openings.add(key);
+    items.push({id:row.id,company:row.company,locked,title,fn,date,
+      label:locked && !trialNames ? value(company("industry")) || "Company details" : c.name,
+      location:value(locked ? hideIdentity("hq",hq) : hq),rate:rate.s==="locked" ? "Rate posted" : value(rate)});
   }
-  const records = await fullView(seed,liveState,me,false,only,false,false,null,"records");
-  const current = stateCache;
-  if (!current || stamp !== hiringStamp(current,me.id) || memberByToken(seed,token,current)?.id !== me.id) return undefined;
-  return { member:me.id, records, page };
+  if (stamp!==hiringStamp(s,me.id)) return null;
+  return {member:me.id,items,more:page.more};
 }
 
 export async function readRoleCompanies(token: string, member: string, version: string, ids: Set<string>) {
@@ -6679,7 +6708,6 @@ export function warmTables(): Promise<void> {
     if (inWorker()) return Promise.resolve();
     return warmSlot(async () => {
       const [seed,s] = await Promise.all([loadSeed(),loadState()]);
-      await prepare(seed,s);
       currentFeed(seed,s);
     }).catch(() => { /* The workspace remains available if the index is offline. */ });
   }

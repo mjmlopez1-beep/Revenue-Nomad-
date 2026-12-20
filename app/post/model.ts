@@ -5,7 +5,7 @@
  * Locked fields are never filtered by value, only by availability: "known" means the cell is
  * locked (someone added it) or visible.
  */
-import { isOpenSeat } from "@/lib/hiringData";
+import { isOpenSeat, openingTitleKey } from "@/lib/hiringData";
 import type { Cell, CompanyRec, EngagementRec, Friendly, Icp, Me, PersonRec } from "@/lib/tableTypes";
 import { fitParts, icpIsBlank, nearIcp, type FitFacts } from "@/lib/idealClient";
 import {
@@ -2245,13 +2245,7 @@ export interface HireCounts {
  */
 const openingKey = (r: Row): string | null => {
   const t = r.e?.cells.role?.s === "value" ? String(r.e.cells.role.v) : "";
-  const k = t
-    .toLowerCase()
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
-    .replace(/\b(fractional|part[- ]time|interim|contract|remote|hybrid)\b/g, " ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-  return k ? `${r.i.c.id}\u0000${k}` : null;
+  return openingTitleKey(r.i.c.id,t);
 };
 export function oneRolePerOpening(rows: Row[]): Row[] {
   const best = new Map<string, Row>();

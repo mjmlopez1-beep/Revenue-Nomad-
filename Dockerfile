@@ -8,7 +8,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV DOCKER_BUILD=1
-RUN npm run build
+RUN npm run build && node scripts/build-worker.mjs
 
 FROM node:22-alpine AS runner
 WORKDIR /app
@@ -23,6 +23,7 @@ COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
 # The start command with the background worker (RN_WORKER=1): the web process and the worker, two processes in this one
 # container (scripts/start.mjs, docs/WORKER.md). Without RN_WORKER it is not used.
+COPY --from=builder /app/.next/compact-worker.cjs ./.next/compact-worker.cjs
 COPY --from=builder /app/scripts/start.mjs ./start.mjs
 COPY --from=builder /app/scripts/hiring-read.mjs ./scripts/hiring-read.mjs
 # Encrypted member seed (opened at runtime with RN_INTEL_SEED_KEY)

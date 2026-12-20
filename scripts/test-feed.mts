@@ -19,7 +19,18 @@ try {
   assert.deepEqual(next.page(""),page);
   assert.throws(()=>next.migrate(["a"],[...seats,seats[0]]));
   assert.deepEqual(next.page(""),page);
+  const payloads = new Map([[page.rows[0].id,"example business"]]);
+  assert(next.migrate(["a"],seats,payloads));
   next.close();
+  const restart = new FeedStore(w.dataDir);
+  assert(!restart.migrate(["a"],seats,payloads));
+  assert.equal(restart.page("")!.rows[0].record,"example business");
+  payloads.set(page.rows[0].id,"new business");
+  assert(restart.migrate(["a"],seats,payloads));
+  assert.equal(restart.page("")!.rows[0].record,"new business");
+  assert.throws(()=>restart.migrate(["a"],[...seats,seats[0]],payloads));
+  assert.equal(restart.page("")!.rows[0].record,"new business");
+  restart.close();
   console.log("PASS persistent restart, index query plan and transaction rollback");
   const {feedAnswer} = await import("../lib/feedAnswer");
   const table = await import("../lib/table");
@@ -46,6 +57,13 @@ try {
         const c = ref.companies.find(c=>c.id===item.company)!;
         const e = c.engagements.find(e=>e.id===item.id)!;
         assert.equal(item.locked,c.hidden);
+        const value = (x:{s:string;v?:string}|undefined) => x?.s==="value" ? x.v : null;
+        assert.deepEqual(item,{
+          id:e.id,company:c.id,title:value(e.cells.role) || "Fractional role",
+          label:c.hidden ? c.shownName || value(c.cells.industry) || "Company details" : c.name,
+          locked:c.hidden, fn:value(e.cells.function), date:e.posted || e.opened || null,
+          location:value(c.cells.hq), rate:e.cells.rate?.s==="locked" ? "Rate posted" : value(e.cells.rate)
+        });
         if (!c.hidden) assert.equal(item.label,c.name);
         else if (!c.shownName) assert(!item.label.includes("Perfco "));
         if(e.cells.role?.s==="value") assert.equal(item.title,e.cells.role.v);

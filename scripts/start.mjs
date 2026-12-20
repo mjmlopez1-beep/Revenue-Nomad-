@@ -45,7 +45,8 @@ const web = spawn(cmd, args, { stdio: "inherit", env: { ...env, ...shared, RN_RO
 function startWorker() {
   if (stopping) return;
   const startedAt = Date.now();
-  worker = spawn(cmd, args, {
+  const compact = env.RN_COMPACT_WORKER === "1";
+  worker = spawn(compact ? process.execPath : cmd, compact ? [".next/compact-worker.cjs"] : args, {
     stdio: "inherit",
     env: {
       ...env,

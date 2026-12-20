@@ -267,7 +267,7 @@ async function http() {
       RN_CRON_SECRET: "qa-cron",
       PORT: String(PORT),
       ...(withWorker
-        ? { RN_WORKER: "1", RN_WORKER_SECRET: SECRET, RN_WORKER_PORT: String(WPORT), RN_SERVER_CMD: `${process.execPath} node_modules/next/dist/bin/next start -H 127.0.0.1`, RN_WORKER_FIRST_MS: "1500", RN_WORKER_TICK_MS: "4000", RN_WORKER_RELOAD_MS: "500", RN_WORKER_NODE_OPTIONS: "--max-old-space-size=512" }
+        ? { RN_COMPACT_WORKER: process.env.TEST_COMPACT_WORKER === "1" ? "1" : "0", RN_WORKER: "1", RN_WORKER_SECRET: SECRET, RN_WORKER_PORT: String(WPORT), RN_SERVER_CMD: `${process.execPath} node_modules/next/dist/bin/next start -H 127.0.0.1`, RN_WORKER_FIRST_MS: "1500", RN_WORKER_TICK_MS: "4000", RN_WORKER_RELOAD_MS: "500", RN_WORKER_NODE_OPTIONS: "--max-old-space-size=512" }
         : {}),
       ...extra,
     });
