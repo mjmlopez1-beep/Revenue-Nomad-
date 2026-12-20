@@ -6297,7 +6297,7 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
     if (NOBODY_BLIND.has(key) || alsoBlind?.has(key)) continue;
     const x = (a as unknown as Record<string, unknown>)[key];
     const y = (b as unknown as Record<string, unknown>)[key];
-    if (BY_WHO.has(key)) continue;
+    if (x === y || BY_WHO.has(key)) continue;
     if (key === "members") {
       // Members who joined (appended, nothing else about the list changed): the seats their name or id reaches, below.
       const xs = (x ?? []) as Member[];
