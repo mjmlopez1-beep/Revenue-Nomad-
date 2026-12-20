@@ -156,7 +156,7 @@ import { mergeFunctions, mergeTop } from "./leaders/pick";
 import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
-import { inSlot, viewLoad } from "./viewQueue";
+import { MAX_ACTIVE, inSlot, viewLoad } from "./viewQueue";
 import { sized, timed, took } from "./slow";
 import { forceFresh, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
@@ -6145,11 +6145,18 @@ const WARM_WHILE_MS = 10 * 60_000;
 let warmTimer: ReturnType<typeof setTimeout> | null = null;
 /** A change was committed: build the shared part for it in the background (in the view queue), so the next member's table is ready sooner. */
 function warmShared() {
-  if (warmTimer) clearTimeout(warmTimer);
-  warmTimer = null;
+  // At low priority, never put off for good: a commit while a warm is already due leaves it due (each commit used to
+  // push it back, so under steady writes the shared part was never warmed and the next member's table paid for it), and
+  // a warm that comes due while every view slot is taken or members wait waits for a free one instead of queueing.
+  if (warmTimer) return;
   if (!sharedAskedAt || Date.now() - sharedAskedAt > WARM_WHILE_MS) return;
-  warmTimer = setTimeout(() => {
+  const run = () => {
     warmTimer = null;
+    if (viewLoad() >= MAX_ACTIVE) {
+      warmTimer = setTimeout(run, WARM_AFTER_MS);
+      warmTimer.unref?.();
+      return;
+    }
     void inSlot(async () => {
       const [seed, s] = await Promise.all([loadSeed(), loadState()]);
       await sharedPart(seed, s);
@@ -6159,7 +6166,8 @@ function warmShared() {
         const [seed, s] = await Promise.all([loadSeed(), loadState()]);
         await sharedPart(seed, s, false, OPEN_PARTS);
       }).catch(() => {});
-  }, WARM_AFTER_MS);
+  };
+  warmTimer = setTimeout(run, WARM_AFTER_MS);
   warmTimer.unref?.();
 }
 
