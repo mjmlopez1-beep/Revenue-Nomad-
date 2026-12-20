@@ -267,11 +267,11 @@ async function http() {
       RN_CRON_SECRET: "qa-cron",
       PORT: String(PORT),
       ...(withWorker
-        ? { RN_WORKER: "1", RN_WORKER_SECRET: SECRET, RN_WORKER_PORT: String(WPORT), RN_SERVER_CMD: `${process.execPath} node_modules/next/dist/bin/next start`, RN_WORKER_FIRST_MS: "1500", RN_WORKER_TICK_MS: "4000", RN_WORKER_RELOAD_MS: "500", RN_WORKER_NODE_OPTIONS: "--max-old-space-size=512" }
+        ? { RN_WORKER: "1", RN_WORKER_SECRET: SECRET, RN_WORKER_PORT: String(WPORT), RN_SERVER_CMD: `${process.execPath} node_modules/next/dist/bin/next start -H 127.0.0.1`, RN_WORKER_FIRST_MS: "1500", RN_WORKER_TICK_MS: "4000", RN_WORKER_RELOAD_MS: "500", RN_WORKER_NODE_OPTIONS: "--max-old-space-size=512" }
         : {}),
       ...extra,
     });
-    const argv = withWorker ? [path.join(ROOT, "scripts", "start.mjs")] : [path.join(ROOT, "node_modules", "next", "dist", "bin", "next"), "start", "-p", String(PORT)];
+    const argv = withWorker ? [path.join(ROOT, "scripts", "start.mjs")] : [path.join(ROOT, "node_modules", "next", "dist", "bin", "next"), "start", "-H", "127.0.0.1", "-p", String(PORT)];
     proc = spawn(process.execPath, argv, { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
     proc.stdout?.on("data", (b) => (log += b));
     proc.stderr?.on("data", (b) => (log += b));
@@ -315,7 +315,7 @@ async function http() {
   // A call the worker left in its outbox last time: sent at this start.
   mkdirSync(path.join(dirOn, "worker-outbox"), { recursive: true });
   writeFileSync(path.join(dirOn, "worker-outbox", "0000-left.json"), JSON.stringify({ kind: "op", id: "left-over-1", name: "saveJobRun", args: [runRec("left-over-run")] }));
-  const up = await start(dirOn, true);
+  const up = await start(dirOn, true, { RN_INVESTORS: "1" });
   check("both start", up, log.slice(-1500));
   if (up) {
     // The worker's heartbeat reaches the web process.
@@ -326,6 +326,16 @@ async function http() {
     }
     check("the web process hears the worker's heartbeat", alive, log.slice(-1500));
     eq("Data operations is for admins only", (await fetch(`${BASE}/api/admin/data-ops`, { headers: { cookie: "rn_table=tok-sal", "x-forwarded-for": ip() } })).status, 403);
+
+    // Empty fixture: no outbound portfolio fetch. Dispatch from the web
+    // process and wait for the worker to report completion to the sole writer.
+    const investor = await fetch(BASE + "/api/table/jobs", {
+      method: "POST", headers: { cookie: "rn_table=tok-ada", origin: BASE, "content-type": "application/json", "x-forwarded-for": ip() },
+      body: JSON.stringify({ op: "run", job: "investors" }),
+    });
+    check("admin can dispatch investor reads", investor.ok, investor.status);
+    for (let i = 0; i < 60 && !onDisk(dirOn).investors?.last; i++) await sleep(250);
+    eq("worker returned portfolio counts through the web writer", onDisk(dirOn).investors?.last?.firms, 0);
 
     // The worker route: refused without the key, refused with the wrong one.
     eq("the worker route refuses a call without the key", (await op("x1", "saveJobRun", [runRec("nokey")], "")).status, 404);

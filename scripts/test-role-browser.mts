@@ -13,7 +13,7 @@ const port = Number(process.env.ROLE_TEST_PORT ?? 6187);
 const url = "http://127.0.0.1:" + port;
 const w = makeWorld({ companies: 7400 });
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], {
-  env: { ...process.env, ...w.env(url), RN_HIRING_LANE: process.env.RN_HIRING_LANE === "off" ? "off" : "on" },
+  env: { ...process.env, ...w.env(url), RN_ROLE_WINDOWS: process.env.RN_ROLE_WINDOWS === "off" ? "off" : "on", RN_HIRING_LANE: process.env.RN_HIRING_LANE === "off" ? "off" : "on" },
   stdio: "ignore",
 });
 try {
@@ -124,10 +124,12 @@ try {
       await p.getByRole("button", { name: "Show more roles" }).click();
       await p.locator(".hn-results [role=alert]").waitFor();
       assert.deepEqual(await keys(), first);
+      const response = p.waitForResponse(r => r.url().includes("rolePage=") && r.ok());
+      const retryStart = Date.now();
       await p.locator(".hn-results").getByRole("button", { name: "Try again" }).click();
       await rows.nth(99).waitFor();
       assert.equal(new Set(await keys()).size, 100);
-      console.log("retry and 100 passed");
+      console.log("retry and 100 passed", width, Date.now() - retryStart, "ms", (await response).headers()["server-timing"]);
       const sort = p.locator(".hn-controls select");
       lag = true;
       await sort.selectOption("employees");

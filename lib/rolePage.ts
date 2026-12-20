@@ -10,7 +10,25 @@ type Rank = { key: string; company: string };
 type Order = { rows: Rank[]; positions: Map<string, number> };
 const orders = new Map<string, { at: number; order: Order }>();
 const KEEP_MS = 15_000;
-const MAX_ORDERS = 16;
+const MAX_ORDERS = 32;
+const windows = new Map<string, { version: string; key: string }>();
+const windowKey = (member: string, query: string) => JSON.stringify([member, query]);
+
+// Reuse only server-ranked IDs for the unfiltered newest list. Every
+// record is read again for the authenticated viewer, never from this map.
+export function roleWindow(member: string, query: string, after: string) {
+  if (!after || process.env.RN_ROLE_WINDOWS === "off") return null;
+  const window = windows.get(windowKey(member, query));
+  const hit = window && orders.get(window.key);
+  const now = Date.now();
+  if (!window || !hit || now < hit.at || now - hit.at >= KEEP_MS ||
+      Math.floor(now / 86400000) !== Math.floor(hit.at / 86400000)) return null;
+  const pos = hit.order.positions.get(after);
+  if (pos === undefined) return null;
+  const slice = hit.order.rows.slice(pos + 1, pos + 1 + ROLE_PAGE_SIZE);
+  const page = { query, keys: slice.map(r => r.key), more: pos + 1 + slice.length < hit.order.rows.length };
+  return { version: window.version, ids: new Set(slice.map(r => r.company)), page };
+}
 
 function ranked(view: View, query: string, prepared?: Row[]): Order {
   const me = view.me!;
@@ -42,6 +60,12 @@ function ranked(view: View, query: string, prepared?: Row[]): Order {
     .map(r => ({ key: r.key, company: r.i.c.id }));
   const order = { rows, positions: new Map(rows.map((r, i) => [r.key, i])) };
   if (key && rows.length <= 10000 && key.length <= 8192) {
+    if (sort === "newest" && !me.admin && view.version && query.length < 1024 && process.env.RN_ROLE_WINDOWS !== "off") {
+      const address = windowKey(me.id, query);
+      windows.delete(address);
+      windows.set(address, { version: view.version, key });
+      if (windows.size > MAX_ORDERS) windows.delete(windows.keys().next().value!);
+    }
     orders.delete(key);
     orders.set(key, { at: now, order });
     if (orders.size > MAX_ORDERS) orders.delete(orders.keys().next().value!);
@@ -56,6 +80,19 @@ export function rolePage(view: View, query: string, after = "", prepared?: Row[]
   const ids = new Set(slice.map(r => r.company));
   const page: RolePage = { query, keys: slice.map(r => r.key), more: from + slice.length < rows.length };
   return { page, ids, reset: !!after && !from };
+}
+
+export async function readRoleWindow(token: string, query: string, after: string) {
+  if (!after || !windows.size || process.env.RN_ROLE_WINDOWS === "off") return null;
+  const { memberForToken, readRoleCompanies } = await import("./table");
+  const me = await memberForToken(token);
+  const window = me && roleWindow(me.id, query, after);
+  if (!me || !window) return null;
+  const companies = await readRoleCompanies(token, me.id, window.version, window.ids);
+  if (!companies) return null;
+  const keys = new Set(companies.flatMap(c => c.engagements.filter(isDemandRole).map(e => e.id)));
+  if (!window.page.keys.every(k => keys.has(k))) return null;
+  return { member: me.id, page: window.page, reset: false, companies: companies.map(packCompany) };
 }
 
 export function roleAnswer(view: View, query: string, after: string) {

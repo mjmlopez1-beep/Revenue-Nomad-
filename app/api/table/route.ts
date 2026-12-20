@@ -29,7 +29,7 @@ import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { movesFor } from "@/lib/movesView";
-import { roleAnswer } from "@/lib/rolePage";
+import { roleAnswer, readRoleWindow } from "@/lib/rolePage";
 import { afterScreens, firstRead, laneEnabled } from "@/lib/hiringStart";
 import { hiringView } from "@/lib/firstPage";
 import { readFirstScreen } from "@/lib/firstScreen";
@@ -515,6 +515,18 @@ function readLimits(req: NextRequest, reader: string | undefined): Response | nu
 
 /** When each GET reached this route: the full table's Server-Timing says the time before its build was asked for (`pre`). */
 const entered = new WeakMap<NextRequest, number>();
+// The scheduler still runs independently. A burst of GETs only needs one
+// backup check for the same site. Do not combine individual visit writes.
+let lastCheck: { site: string; at: number } | undefined;
+function checkJobs(site: string) {
+  const now = performance.now();
+  if (process.env.RN_ROLE_WINDOWS !== "off" && lastCheck?.site === site && now - lastCheck.at < 10_000) return;
+  const current = lastCheck = { site, at: now };
+  void runDueJobs(site).catch(e => {
+    if (lastCheck === current) lastCheck = undefined;
+    console.error("job checks failed", e);
+  });
+}
 async function tableGet(req: NextRequest, counted = false, firstRoles = false): Promise<Response> {
   const ip = clientIp(req);
   const token = req.cookies.get(COOKIE)?.value ?? null;
@@ -721,7 +733,7 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
   const site = origin(req);
   const noteVisit = () => {
     if (token) void touch(token, ip).catch((e) => console.error("last seen not saved", e));
-    void runDueJobs(site).catch((e) => console.error("job checks failed", e));
+    checkJobs(site);
   };
   const snapshot = laneEnabled() && req.nextUrl.searchParams.get("roleSnapshot") === "1";
   if (firstRoles || snapshot) void afterScreens().then(noteVisit);
@@ -762,11 +774,17 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
     const after = q.get("after") ?? "";
     if (query.length > 6000 || after.length > 512) return err("Clear a filter and try again.", 400);
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
+    let windowHit = false;
     const result = await inSlot(async () => {
+      const page = !asMember && await readRoleWindow(token, query, after);
+      if (page) {
+        windowHit = true;
+        return page;
+      }
       const view = await buildView(token, { asMember, hiring: "only" });
       return view.me ? roleAnswer(view, query, after) : null;
     }, undefined, "screen");
-    return result ? sendJson(req, result, { "cache-control": "private, no-store" }) : err("Sign in to see open roles.", 401);
+    return result ? sendJson(req, result, { "cache-control": "private, no-store", "server-timing": windowHit ? "roleWindow" : "roleBuild" }) : err("Sign in to see open roles.", 401);
   }
   // Companies, 50 rows at a time (lib/targetsPage.ts): sorted, filtered, searched and counted here on every
   // company, the rows' companies packed as the full view packs them. It builds the member's table, so it waits in the view queue.
@@ -800,7 +818,7 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
       queue["cache-control"] = "private, no-store";
     }
     if (process.env.RN_LOOP_PROBE === "1") {
-      queue["x-hiring-test"] = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE"].map(k => process.env[k] === "off" ? "0" : "1").join("");
+      queue["x-hiring-test"] = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE", "RN_ROLE_WINDOWS"].map(k => process.env[k] === "off" ? "0" : "1").join("");
     }
     return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "", ...queue } : queue, started) : err("You're signed out. Sign in again to see your table.", 401);
   }

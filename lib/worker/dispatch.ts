@@ -29,6 +29,9 @@ export function startHere(job: WorkerJob, o: StartOpts = {}): void {
     case "leaders":
       void import("../leaders/run").then((m) => m.runLeaders({ scope: o.scope === "all" ? "all" : "next", ...(o.limit !== undefined ? { limit: o.limit } : {}) })).catch(fail);
       return;
+    case "investors":
+      void import("../investors/run").then(m => m.runInvestors()).catch(fail);
+      return;
     case "funding":
       void import("../funding/run").then((m): Promise<unknown> => (o.backfill ? m.runBackfill() : m.runFunding())).catch(fail);
       return;

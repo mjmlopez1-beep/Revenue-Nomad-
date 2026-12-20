@@ -220,7 +220,7 @@ const runningNow: Record<JobId, () => boolean> = {
   about: () => aboutProgress.running,
   websites: () => websitesProgress.running,
   ownsites: () => ownSitesProgress.running,
-  investors: () => investorsProgress.running,
+  investors: () => investorsProgress.running || workerRunning("investors"),
 };
 
 /** Whether "Run now" can start the job on this server (the scan and Crystal Ball always can; the rest need their switch). */

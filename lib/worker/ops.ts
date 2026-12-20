@@ -7,6 +7,9 @@ import type { OpAnswer } from "./remote";
 
 type Op = (...args: never[]) => Promise<unknown>;
 const OPS: Record<string, () => Promise<Op>> = {
+  saveInvestorRead: async () => (await import("../table")).saveInvestorRead as Op,
+  noteInvestorRun: async () => (await import("../table")).noteInvestorRun as Op,
+  importInvestorFirmsFromEnv: async () => (await import("../table")).importInvestorFirmsFromEnv as Op,
   saveAbout: async () => (await import("../table")).saveAbout as Op,
   saveLeaders: async () => (await import("../table")).saveLeaders as Op,
   claimLeadersDay: async () => (await import("../table")).claimLeadersDay as Op,

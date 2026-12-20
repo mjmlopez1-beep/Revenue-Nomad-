@@ -129,9 +129,9 @@ export const POST = guarded(async (req: NextRequest) => {
   if (body?.op === "run" && body.job === "investors") {
     const { investorsEnabled, investorsProgress } = await import("@/lib/investors/types");
     if (!investorsEnabled()) return fail("Investor portfolios is off. Set RN_INVESTORS=1 in Railway to turn it on.");
-    if (investorsProgress.running) return NextResponse.json({ message: "Already running." }, { headers: noStore });
-    const { runInvestors } = await import("@/lib/investors/run");
-    void runInvestors().catch((e) => console.error("investors run failed", e instanceof Error ? e.message : "error"));
+    if (investorsProgress.running || workerRunning("investors")) return NextResponse.json({ message: "Already running." }, { headers: noStore });
+    const started = await startJob("investors");
+    if (!started.ok) return fail(started.error, 503);
     return NextResponse.json({ message: "Started. It reads each due firm's portfolio page, one at a time." }, { headers: noStore });
   }
   if (body?.op === "undoOwnSites") {

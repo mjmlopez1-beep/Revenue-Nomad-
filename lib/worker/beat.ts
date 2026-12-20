@@ -8,6 +8,7 @@ import { leadersProgress } from "../leaders/types";
 import { websitesProgress } from "../websites/types";
 import { ownSitesProgress } from "../ownsites/types";
 import { fundingProgress } from "../funding/types";
+import { investorsEnabled, investorsProgress } from "../investors/types";
 import { meterTotals } from "./meter";
 import { callWeb, outboxDir, replayOutbox } from "./remote";
 import { WORKER_JOBS, isWorkerJob, type WorkerJob } from "./role";
@@ -30,6 +31,7 @@ export async function beatNow(): Promise<WorkerBeat> {
     websites: websitesProgress.running,
     ownsites: ownSitesProgress.running,
     funding: await fundingRunning(),
+    investors: investorsProgress.running,
   };
   const outbox = (await fs.readdir(outboxDir()).catch(() => [] as string[])).filter((f) => f.endsWith(".json")).length;
   return {
@@ -102,6 +104,7 @@ export async function workerDue(nowMs: number): Promise<Record<string, boolean>>
       if (t.dryRunCount()) await run.maybeOwnSitesDry().catch((e) => console.error("ownsites dry run check failed", e instanceof Error ? e.message : "error"));
       return t.ownSitesEnabled() ? run.maybeOwnSites({ nowMs }) : false;
     },
+    investors: async () => investorsEnabled() && (await import("../investors/run")).maybeInvestors(nowMs),
     funding: async () => (await import("../funding/run")).maybeFunding(nowMs),
   };
   const out: Record<string, boolean> = {};

@@ -5245,8 +5245,13 @@ function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
 }
 
 /** Keep one read of a firm's portfolio (lib/investors/run.ts). With the investor graph on, the co-investors its cards name too (`discovered`: new firms). */
-export function saveInvestorRead(firmId: string, read: PortfolioRead, nowIso: string): Promise<{ added: number; gone: number; discovered?: number }> {
+export const saveInvestorRead = viaWeb("saveInvestorRead", saveInvestorReadHere);
+function saveInvestorReadHere(firmId: string, read: PortfolioRead, nowIso: string): Promise<{ added: number; gone: number; discovered?: number }> {
   return mutate((s, seed) => {
+    // Outbox replay must never overwrite a newer read or count a missing
+    // holding twice after a process restart.
+    const prior = s.investors?.firms[firmId]?.lastRead?.at;
+    if (prior && prior >= nowIso) return { added: 0, gone: 0 };
     const kept = savePortfolioRead(s, firmId, read, nowIso, portfolioResolver(seed, s, nowIso));
     if (!investorGraphEnabled() || !read.ok) return kept;
     return { ...kept, discovered: noteCoInvestors(s, firmId, read.items, read.url, nowIso).firms };
@@ -5296,7 +5301,8 @@ export async function importInvestorFirms(token: string | null, text: unknown): 
  * The owner's starter list from RN_INVESTOR_IMPORT (the same CSV as the admin import), with the investor graph on. Each list
  * goes in once: its hash is kept, so a restart or the next run does nothing until the list changes. Counts only in the log.
  */
-export async function importInvestorFirmsFromEnv(nowIso = new Date().toISOString()): Promise<{ added: number; known: number } | null> {
+export const importInvestorFirmsFromEnv = viaWeb("importInvestorFirmsFromEnv", importInvestorFirmsFromEnvHere);
+async function importInvestorFirmsFromEnvHere(nowIso = new Date().toISOString()): Promise<{ added: number; known: number } | null> {
   const text = (process.env.RN_INVESTOR_IMPORT ?? "").replace(/\\n/g, "\n");
   if (!investorGraphEnabled() || !text.trim()) return null;
   const hash = createHash("sha256").update(text).digest("hex").slice(0, 32);
@@ -5325,9 +5331,11 @@ export async function investorTargets(): Promise<{ id: string; website: string |
 }
 
 /** The reader's run, noted (its counts) and when it started: the schedule's due check reads lastRunAt. */
-export function noteInvestorRun(at: string, last?: NonNullable<InvestorsState["last"]>): Promise<void> {
+export const noteInvestorRun = viaWeb("noteInvestorRun", noteInvestorRunHere);
+function noteInvestorRunHere(at: string, last?: NonNullable<InvestorsState["last"]>): Promise<void> {
   return mutate((s) => {
     const st = (s.investors ??= { firms: {} });
+    if (st.lastRunAt && st.lastRunAt > at) return;
     st.lastRunAt = at;
     if (last) st.last = last;
   });
@@ -6046,6 +6054,31 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
 
 // Return true only when the first page can use role records alone.
 // The caller computes workspace metadata before the projection.
+// Cursor reads can rehydrate just the indicated records. No client IDs are
+// accepted here: the caller supplies a server-ranked window for this member.
+// Resolve membership again against the same immutable state as the records.
+export async function readRoleCompanies(token: string, member: string, version: string, ids: Set<string>) {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me || me.id !== member || isAdmin(me) || s !== stateCache || ids.size > 50) return null;
+  if (version !== viewVersion(s)) {
+    const n = Number(version.slice(version.lastIndexOf(":") + 1));
+    if (!Number.isSafeInteger(n) || n < 0 || n >= commits || version !== BOOT + ":" + n) return null;
+    const changes = touchedSince(n);
+    if (!changes || [...changes].some(k => k !== "seen" && k !== "visitDays" && k !== "ips")) return null;
+  }
+  if (!ids.size) return [];
+  await prepare(seed, s);
+  const only = new Set<string>();
+  for (const id of viewGraph(seed, s).companies.keys()) {
+    if (ids.has(pubId(id))) only.add(id);
+    if (only.size === ids.size) break;
+  }
+  if (only.size !== ids.size) return null;
+  const companies = await fullView(seed, s, me, false, only, false, false, null, "records");
+  return s === stateCache && companies.length === ids.size ? companies : null;
+}
+
 type HiringScreen = (me: Me, base: ReadonlyMap<string, CompanyRec>, overrides: CompanyRec[]) => boolean;
 
 /**
@@ -7611,6 +7644,10 @@ const companyOrder = (a: CompanyRec, b: CompanyRec) =>
  * `found`: companies the member looked up by exact name, built named for this answer only
  * (CompanyRec.found): the answer to a lookup, and the About of a record opened from it.
  */
+function fullView(seed: Seed, s: State, me: Member, asMember: false, only: Set<string>, bench: false,
+  withAbout: false, found: null, top: "records"): Promise<CompanyRec[]>;
+function fullView(seed: Seed, s: State, me: Member | null, asMember?: boolean, only?: Set<string> | null,
+  bench?: boolean, withAbout?: boolean, found?: Set<string> | null, top?: "whole" | "none"): Promise<View>;
 async function fullView(
   seed: Seed,
   s: State,
@@ -7625,8 +7662,8 @@ async function fullView(
    * (a table put together from kept records, viewerView), "none" leaves them out of a whole build (the records are all
    * that is wanted, viewerPart). Unset: with a whole build only, as ever.
    */
-  top?: "whole" | "none",
-): Promise<View> {
+  top?: "whole" | "none" | "records",
+): Promise<View | CompanyRec[]> {
   const g = viewGraph(seed, s);
   /** The viewer is an admin and sees the admin's view (not "See it as a member"). */
   const admin = isAdmin(me) && !asMember;
@@ -7931,6 +7968,9 @@ async function fullView(
   await pause?.();
   stretch = performance.now();
   companies.sort(companyOrder);
+  // A role cursor needs the same permission-checked records, without
+  // assembling profile, ledger, benchmarks or scan totals again.
+  if (top === "records") return companies;
 
   const nameOf = new Map<string, string>();
   for (const m of seed.members) nameOf.set(m.id, m.name);

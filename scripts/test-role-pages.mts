@@ -6,7 +6,7 @@ const world = makeWorld();
 try {
   Object.assign(process.env, world.env("http://127.0.0.1:6186"));
   const { firstPage } = await import("../lib/firstPage");
-  const { roleAnswer } = await import("../lib/rolePage");
+  const { roleAnswer, readRoleWindow } = await import("../lib/rolePage");
   const { roleQuery } = await import("../app/post/hiring/roleQuery");
   const { sortRoles, chipRows, HIRE_SORTS } = await import("../app/post/hiring/hiringModel");
   const { deriveAll, rowsFor, hireCounts, EMPTY_FILTERS, isOpenRole } = await import("../app/post/model");
@@ -62,6 +62,17 @@ try {
     let pages = 0;
     do {
       const part = roleAnswer(snapshot, query, actual.at(-1) ?? "");
+      if (pages === 1 || pages === 5 || !part.page.more) {
+        const cursor = actual.at(-1)!;
+        const then = performance.now();
+        const fast = await readRoleWindow(member.token, query, cursor);
+        const ms = performance.now() - then;
+        assert(fast, "expected a ranked cursor hit");
+        assert.deepEqual(fast, part);
+        console.log("verified page", pages + 1, "records", fast.companies.length, "ms", Math.round(ms));
+        assert.equal(await readRoleWindow(member.token, query + "&chips=rate", cursor), null);
+        assert.equal(await readRoleWindow("unknown", query, cursor), null);
+      }
       assert.equal(part.member, me.id);
       assert(!part.reset && part.page.keys.length <= 50 && part.page.keys.length > 0);
       for (const c of part.companies) assert.deepEqual(c, packCompany(source.get(c.id)!));
@@ -71,6 +82,22 @@ try {
       if (!part.page.more) break;
     } while (true);
     assert.deepEqual(actual, expected);
+    if (process.env.PERF_WINDOWS === "1") {
+      // Alternate order and compare the complete packed payload every time.
+      const timing = { direct: [] as number[], rebuild: [] as number[] };
+      for (let i = 0; i < 12; i++) {
+        const after = expected[49 + 50 * i];
+        const reference = roleAnswer(snapshot, query, after);
+        for (const direct of [i % 2 === 0, i % 2 !== 0]) {
+          const start = performance.now();
+          const result = direct ? await readRoleWindow(member.token, query, after)
+            : roleAnswer(await buildView(member.token, { hiring: "only" }), query, after);
+          timing[direct ? "direct" : "rebuild"].push(performance.now() - start);
+          assert.deepEqual(result, reference);
+        }
+      }
+      console.log("cursor timings", me.id, JSON.stringify(timing));
+    }
     const reset = roleAnswer(snapshot, query, "not-a-role");
     assert(reset.reset);
     assert.deepEqual(reset.page.keys, expected.slice(0, 50));
@@ -94,9 +121,13 @@ try {
   const read = async (token: string) => roleAnswer(await buildView(token, { hiring: "only" }), query, "").companies;
   const left = await read(a.token);
   const right = await read(b.token);
+  const beforeWrite = roleAnswer(await buildView(a.token, { hiring: "only" }), query, "").page.keys.at(-1)!;
+  assert(await readRoleWindow(a.token, query, beforeWrite));
+  assert.equal(await readRoleWindow(world.ACTIVE[5].token, query, beforeWrite), null);
   const locked = left.find((c) => c.hidden && right.some((r) => r.id === c.id && r.hidden));
   assert(locked, "fixture needs one shared lock");
   await perform(a.token, { type: "unlock", entity: "company", id: locked.id, field: "identity" }, "http://127.0.0.1:6186");
+  assert.equal(await readRoleWindow(a.token, query, beforeWrite), null, "unlock invalidates rank");
   const mine = (await read(a.token)).find((c) => c.id === locked.id);
   const theirs = (await read(b.token)).find((c) => c.id === locked.id);
   assert(mine && !mine.hidden && mine.name);

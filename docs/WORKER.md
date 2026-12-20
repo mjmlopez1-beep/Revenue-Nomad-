@@ -1,8 +1,13 @@
 # Background worker
 
-The crawl and enrichment jobs (About, leadership pages, website finder, own sites, funding) can run in a second
-process so the web process only answers requests. Off by default: without `RN_WORKER=1` the container runs
-`node server.js` exactly as before.
+Set `RN_WORKER=1` to run About, leadership pages, website finder, own sites, funding and investor
+portfolio reads in a second process. The web process handles interactive requests, writes, the scan,
+Crystal Ball and light timers. The worker is off by default. Investor reads still require `RN_INVESTORS=1`.
+
+Run `PERF_WORKER=1 PERF_HIRING=scope node --import tsx scripts/test-perf-load.mts` after building
+to measure the total resident memory of both processes under synthetic traffic. The worker runs in
+the same container, so include its memory in the service budget. The fixture uses synthetic records
+and leaves live portfolio reads disabled.
 
 ## Shape
 

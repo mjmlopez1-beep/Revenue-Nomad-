@@ -12,7 +12,7 @@
  */
 
 /** The jobs the worker runs when it is on. The scan and Crystal Ball stay in the web process for now. */
-export const WORKER_JOBS = ["leaders", "about", "websites", "ownsites", "funding"] as const;
+export const WORKER_JOBS = ["leaders", "about", "websites", "ownsites", "funding", "investors"] as const;
 export type WorkerJob = (typeof WORKER_JOBS)[number];
 export const isWorkerJob = (x: unknown): x is WorkerJob => typeof x === "string" && (WORKER_JOBS as readonly string[]).includes(x);
 

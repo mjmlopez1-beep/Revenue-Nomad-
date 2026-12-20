@@ -85,11 +85,18 @@ Object.assign(env, {
   ].join(" ").trim(),
 });
 // Pass only these explicit experiment flags across the fixture boundary.
-const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE"];
+const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE", "RN_ROLE_WINDOWS"];
 for (const k of flags) env[k] = process.env[k] === "off" ? "off" : "on";
 const expectedFlags = flags.map(k => env[k] === "off" ? "0" : "1").join("");
 let serverLog = "";
-const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+const separate = process.env.PERF_WORKER === "1";
+const command = ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1"];
+if (separate) Object.assign(env, {
+  PORT: String(PORT), RN_WORKER_PORT: String(PORT + 1), RN_WORKER_FIRST_MS: "500",
+  RN_SERVER_CMD: [process.execPath, ...command].join(" "),
+});
+const server: ChildProcess = spawn(process.execPath, separate ? ["scripts/start.mjs"] : [...command, "-p", String(PORT)],
+  { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: separate });
 server.stdout?.on("data", (d) => (serverLog += d));
 server.stderr?.on("data", (d) => (serverLog += d));
 let exited: number | null = null;
@@ -97,17 +104,18 @@ server.on("exit", (code) => (exited = code ?? -1));
 // A request that fails outright (the server gone, or a socket cut): say what the server said last, and stop it.
 process.on("unhandledRejection", (e) => {
   console.log(`FAIL a request failed: ${String((e as Error)?.cause ?? e).slice(0, 300)}\nserver (exit ${exited}):\n${serverLog.slice(-3000)}`);
-  server.kill("SIGKILL");
+  stop();
   process.exit(1);
 });
 const stop = () => {
   try {
-    server.kill("SIGKILL");
+    if (separate && server.pid && exited === null) process.kill(-server.pid, "SIGKILL");
+    else server.kill("SIGKILL");
   } catch {}
 };
 /** With a profile asked for, the server is stopped gently so it writes the profile. */
 const stopGently = async () => {
-  if ((!process.env.PERF_CPU_PROF && !process.env.PERF_HEAP_PROF) || exited !== null) return stop();
+  if ((!separate && !process.env.PERF_CPU_PROF && !process.env.PERF_HEAP_PROF) || exited !== null) return stop();
   server.kill("SIGTERM");
   for (let i = 0; i < 100 && exited === null; i++) await sleep(100);
   stop();
@@ -239,6 +247,7 @@ const churner = (async () => {
 const hiring = process.env.PERF_HIRING;
 if (hiring === "scope" || hiring === "full") {
   const path = "/api/table?first=1&place=" + encodeURIComponent("?v=hiring&t=seats&f=-&af=1") + "&roles=";
+  if (separate) check("separate worker started", serverLog.includes("worker: running the crawl and enrichment jobs"));
   const beforeBurst = treeRssMb(server.pid!);
   await loop();
   phase = "hiring";
@@ -258,7 +267,7 @@ if (hiring === "scope" || hiring === "full") {
   await churner;
   check("every member got their own first page and complete follow-up", visits.every(v => v.ok), visits.filter(v => !v.ok));
   check("the member saving during the burst saw no failures", writes > 0 && !writeFails, { writes, writeFails });
-  check("Server confirmed index, screen, startup, shell and lane switches " + expectedFlags, visits.every(v => v.flags === expectedFlags), visits.map(v => v.flags));
+  check("Server confirmed index, screen, startup, shell, lane and role window switches " + expectedFlags, visits.every(v => v.flags === expectedFlags), visits.map(v => v.flags));
   console.log(hiring, "first page company count", summary(visits.map(v => v.companies)).replaceAll(" ms", ""), "median first bytes", pct(visits.map(v => v.firstBytes), 50));
   const pauses = await loop();
   console.log(hiring, "memory MB before/after", beforeBurst, treeRssMb(server.pid!), "loop max ms", pauses?.maxMs, "heap MB at RSS peak", memPeaks.at(-1)?.mem.heapUsed);
