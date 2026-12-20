@@ -58,6 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import { stateWriter } from "./stateWrite";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
@@ -2078,6 +2079,7 @@ let persistFailedAt = 0;
 let jsonKept = new WeakMap<object, string>();
 
 /** Write the state served now, after whatever write is under way (the latest state wins: no state is written twice). */
+const writeState = stateWriter();
 function persist(): void {
   if (persisting || inWorker()) return;
   persisting = (async () => {
@@ -2102,10 +2104,7 @@ function persist(): void {
         await timed("state.disk", async () => {
           const fh = await fs.open(tmp, "w");
           try {
-            for (const chunk of chunksOf(pieces, WRITE_CHUNK)) {
-              await fh.write(Buffer.from(chunk, "utf8"));
-              await breathe();
-            }
+            await writeState(fh, pieces);
             await fh.sync();
           } finally {
             await fh.close();
@@ -2223,8 +2222,6 @@ async function persistJson(s: State, slice: number): Promise<string[]> {
   return out;
 }
 
-/** The size of each write of the state file, in characters (about a megabyte). */
-const WRITE_CHUNK = 1 << 20;
 /**
  * Pieces of text regrouped into strings of about `size` characters (a long piece is cut, never inside a surrogate
  * pair, so each one turns into bytes on its own), in order.
@@ -8382,11 +8379,25 @@ const WEEK = 7 * DAY;
 /** The function an engagement counts under. */
 const fnOf = (e: Node, s: State) => live(e, s, "function") ?? functionOf(live(e, s, "role"));
 
+// Share only aggregate counts from immutable, committed snapshots. The
+// earliest rolling-window boundary invalidates every function together.
+const scanCounts = new WeakMap<State, {
+  g: Graph; tracks: Tracks; at: number; until: number; byFn: Map<string, number>;
+  openNow: number; opened7: number; closed30: number;
+}>();
 function scanSummary(g: Graph, s: State, tracks: Tracks, nowMs: number, myFunction: string | null): ScanSummary {
+  const reuse = served(s) && process.env.RN_HIRING_SCREEN !== "off";
+  const cached = reuse ? scanCounts.get(s) : undefined;
+  const common = { lastRunAt: s.scan.lastRunAt, lastOkAt: lastOkOf(s.scan) };
+  if (cached && cached.g === g && cached.tracks === tracks && cached.at <= nowMs && nowMs < cached.until) {
+    const { openNow, opened7, closed30, byFn } = cached;
+    return { ...common, openNow, opened7, closed30, mine7: myFunction ? byFn.get(myFunction) ?? 0 : 0, digest: digestOn() };
+  }
+  let until = Infinity;
+  const byFn = new Map<string, number>();
   let openNow = 0;
   let opened7 = 0;
   let closed30 = 0;
-  let mine7 = 0;
   for (const e of g.engagements.values()) {
     const t = tracks.get(e.id);
     // A role a clean scan no longer saw is not counted as open, or as new.
@@ -8395,13 +8406,24 @@ function scanSummary(g: Graph, s: State, tracks: Tracks, nowMs: number, myFuncti
     if (open) openNow++;
     if (!t) continue;
     if (t.closedAt) {
-      if (nowMs - Date.parse(t.closedAt) < 30 * DAY) closed30++;
+      const end = Date.parse(t.closedAt) + 30 * DAY;
+      if (nowMs < end) {
+        closed30++;
+        until = Math.min(until, end);
+      }
     } else if (open && newThisWeek(t, nowMs)) {
       opened7++;
-      if (myFunction && fnOf(e, s) === myFunction) mine7++;
+      const fn = fnOf(e, s);
+      if (fn) byFn.set(fn, (byFn.get(fn) ?? 0) + 1);
+      const first = Date.parse(t.firstSeen);
+      const posted = Date.parse(t.postedAt ?? "");
+      if (Number.isFinite(first)) until = Math.min(until, first + WEEK);
+      // newThisWeek includes the exact posting cutoff.
+      if (Number.isFinite(posted)) until = Math.min(until, posted + NEW_POSTED_WITHIN + 1);
     }
   }
-  return { lastRunAt: s.scan.lastRunAt, lastOkAt: lastOkOf(s.scan), openNow, opened7, closed30, mine7, digest: digestOn() };
+  if (reuse) scanCounts.set(s, { g, tracks, at: nowMs, until, byFn, openNow, opened7, closed30 });
+  return { ...common, openNow, opened7, closed30, mine7: myFunction ? byFn.get(myFunction) ?? 0 : 0, digest: digestOn() };
 }
 
 /** A board read cleanly on a run when it answered with listings and some of them matched (the rule before baselines were kept). */
