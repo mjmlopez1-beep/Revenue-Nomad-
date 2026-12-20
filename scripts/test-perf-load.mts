@@ -262,6 +262,7 @@ await loop();
 phase = "2 table25";
 console.log("\n2. The full table, 25 members at once, while another writes");
 const t25: number[] = [];
+const wire25: number[] = [];
 /** How the server answered each (Server-Timing's desc: built, joined, kept, kept-stale). */
 const hows: Record<string, number> = {};
 let slowest25: Got | null = null;
@@ -272,11 +273,13 @@ for (let r = 0; r < ROUNDS; r++) {
     const how = /desc="([^"]+)"/.exec(String(g.headers["server-timing"] ?? ""))?.[1] ?? String(g.status);
     hows[how] = (hows[how] ?? 0) + 1;
     t25.push(g.ms);
+    wire25.push(g.wire);
     if (!slowest25 || g.ms > slowest25.ms) slowest25 = g;
   }
   if (!all.every((g) => g.status === 200)) check("every table answers 200", false, all.map((g) => g.status));
 }
 console.log(`  ${summary(t25)}`);
+console.log(`  table response bytes on the wire: p50 ${pct(wire25, 50)}, p95 ${pct(wire25, 95)}`);
 console.log(`  how each was answered: ${JSON.stringify(hows)}`);
 if (slowest25?.headers["server-timing"]) console.log(`  the slowest, by the server: ${slowest25.headers["server-timing"]}`);
 check(`the full table, 25 members at once: P95 under ${T.table} ms`, pct(t25, 95) < T.table, pct(t25, 95));

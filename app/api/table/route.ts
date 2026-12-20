@@ -304,10 +304,11 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
       // Compressed off the server's thread, after the view queue's slot is handed on (the next member's table is put
       // together meanwhile), but only once one of COMPRESS_AT_ONCE compressions is free: until then this build keeps its
       // slot, so no more than that many tables wait in memory to be compressed. The build is joined until it is compressed.
+      const queued = viewLoad() > MAX_ACTIVE || compressing >= COMPRESS_AT_ONCE;
       const done = await compressSlot();
       release();
       const t3 = performance.now();
-      const p = compress(body, enc).finally(done);
+      const p = compress(body, enc, queued).finally(done);
       built.packed.set(enc, p);
       await p;
       built.timing.compress = performance.now() - t3;

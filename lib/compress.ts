@@ -28,17 +28,18 @@ export const MIN_COMPRESS = 2048;
 
 /**
  * Brotli quality 5: the member's table comes to about a fifth less than gzip level 6 in about the same time.
- * Higher qualities save a few more KB for several times the CPU.
+ * A queued multi-megabyte table uses quality 3 to reduce thread-pool
+ * contention. Keep normal compression for small or uncontended responses.
  */
 /**
  * The text, or its UTF-8 bytes (the table's answer is put together as bytes, lib/viewBytes.ts: handing zlib a string
  * makes it copy the whole text into bytes first, on the server's one thread). The work itself runs off that thread.
  */
-export const compressText = async (body: string | Uint8Array, enc: Enc): Promise<Uint8Array<ArrayBuffer>> =>
+export const compressText = async (body: string | Uint8Array, enc: Enc, queuedTable = false): Promise<Uint8Array<ArrayBuffer>> =>
   new Uint8Array(
     enc === "br"
       ? await br(body, {
-          params: { [zc.BROTLI_PARAM_QUALITY]: 5, [zc.BROTLI_PARAM_MODE]: zc.BROTLI_MODE_TEXT, [zc.BROTLI_PARAM_SIZE_HINT]: typeof body === "string" ? Buffer.byteLength(body) : body.byteLength },
+          params: { [zc.BROTLI_PARAM_QUALITY]: queuedTable && body.length >= 1024 * 1024 ? 3 : 5, [zc.BROTLI_PARAM_MODE]: zc.BROTLI_MODE_TEXT, [zc.BROTLI_PARAM_SIZE_HINT]: typeof body === "string" ? Buffer.byteLength(body) : body.byteLength },
         })
       : await gz(body, { level: 6 }),
   );

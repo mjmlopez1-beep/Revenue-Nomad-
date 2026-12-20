@@ -5728,6 +5728,26 @@ function identityHidden(g: Graph, s: State, idx: MemberIndex, _tracks: Tracks, m
   return !knowsCompany(g, s, idx, me, companyId);
 }
 
+// Exact seat holders only. heldOf also includes inferred identities, which
+// must never grant access here. Drafts continue to read the live rows.
+const exactSeats = new WeakMap<State, { graph: Graph; index: MemberIndex; byHolder: Map<string, Set<string>> }>();
+function exactSeatCompanies(g: Graph, s: State, idx: MemberIndex, id: string) {
+  let entry = exactSeats.get(s);
+  if (entry?.graph !== g || entry.index !== idx) {
+    const byHolder = new Map<string, Set<string>>();
+    for (const e of g.engagements.values()) {
+      const holder = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
+      if (!holder) continue;
+      let companies = byHolder.get(holder.id);
+      if (!companies) byHolder.set(holder.id, (companies = new Set()));
+      companies.add(e.companyId);
+    }
+    entry = { graph: g, index: idx, byHolder };
+    exactSeats.set(s, entry);
+  }
+  return entry.byHolder.get(id);
+}
+
 /** knownCompanies for the committed state, by member (a new state starts a new map). */
 const knownKept = new WeakMap<State, Map<string, Set<string>>>();
 /** The companies only a warm path opens for a member (lib/paths/opens.ts), and why, kept with knownCompanies' answer. */
@@ -5803,7 +5823,11 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   for (const k in s.unlocks) if (s.unlocks[k].includes(me.id) && !k.endsWith(".person")) add(nodeOfKey(k));
   for (const b of s.benchRates) if (b.by === me.id) own(b.engagementId);
   for (const c of s.names?.claims ?? []) if (c.memberId === me.id && c.status === "approved") add(c.engagementId);
-  for (const e of g.engagements.values()) if (!out.has(e.companyId) && !blind.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
+  if (served(s)) {
+    for (const company of exactSeatCompanies(g, s, idx, me.id) ?? []) if (!blind.has(company)) out.add(company);
+  } else {
+    for (const e of g.engagements.values()) if (!out.has(e.companyId) && !blind.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
+  }
   // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
   for (const id of wonCompanyIds(s, me.id)) if (g.companies.has(id)) out.add(id);
   // A warm path opens the company (lib/paths/opens.ts says what counts), with no credit, for as long as the path is there:
