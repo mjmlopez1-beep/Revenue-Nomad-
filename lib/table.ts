@@ -3945,10 +3945,11 @@ const planOpenAt = (s: State, memberId: string, at: string) => billingLive() && 
  * privacy choice holds on every plan. People in California and names the US-only rule leaves out
  * are never on the record at all, so no plan opens them.
  */
-function planSees(s: State, me: Member | null, node: Node | undefined, entity: Entity, key: string): boolean {
+type ViewAccess = { access: Access; freePlan: boolean };
+function planSees(s: State, me: Member | null, node: Node | undefined, entity: Entity, key: string, snapshot?: ViewAccess): boolean {
   if (!me || !node) return false;
   if (entity === "contact" && (PAID_DETAILS as readonly string[]).includes(key)) return false;
-  const acc = accessFor(s, me.id);
+  const acc = snapshot?.access ?? accessFor(s, me.id);
   if (entity === "engagement" && (key === "operator" || key === "role") && seatBundled(node, s) && peerPrivate(s, node)) return false;
   if (acc === "open") return true;
   const companyId = entity === "company" ? node.id : (node as EngNode | PersonNode).companyId;
@@ -3956,7 +3957,7 @@ function planSees(s: State, me: Member | null, node: Node | undefined, entity: E
   // Free (owner decision, Dec 16, 2026): a company open to the member (unlocked for COMPANY_PRICE, the Crystal Ball company,
   // a warm path, one they added to, held a seat at or paid for anything at) opens everything on it, as the trial does.
   // The Free plan only (billing live): with billing off the free pilot keeps its prices, a fact at a time.
-  if (acc !== "trial" && !freeNow(s, me.id)) return false;
+  if (acc !== "trial" && !(snapshot?.freePlan ?? freeNow(s, me.id))) return false;
   // An admin sees every company named (identityHidden), so on Free that test can't say which ones they opened: their
   // "as a member" view keeps the fact-by-fact locks it had.
   if (acc !== "trial" && isAdmin(me)) return false;
@@ -4671,16 +4672,20 @@ export async function searchMembers(token: string | null, q: string): Promise<{ 
  * seat and the role they held are free to a signed-in member at a company they can see (peerFree):
  * `peer` says whether they see it, else it is read from the state.
  */
-function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Entity, key: string, idx?: MemberIndex, free = false, peer?: boolean): Cell {
+function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Entity, key: string, idx?: MemberIndex, free = false, peer?: boolean, snapshot?: ViewAccess): Cell {
   // A seat holder's record from their own website (ownSitePeople): their name is who held the seat and their title its role,
   // shown and sold with the seat (SEAT_BUNDLE), never apart.
   const own = entity === "contact" ? (node as PersonNode | undefined)?.own : undefined;
   if (own && (key === "name" || key === "title")) {
-    const c = cellOf(s, me, own.seat, "engagement", key === "name" ? "operator" : "role", idx, false, peer);
+    const c = cellOf(s, me, own.seat, "engagement", key === "name" ? "operator" : "role", idx, false, peer, snapshot);
     if (c.s === "value") return { s: "value", v: c.v, ver: c.ver, from: "research" };
     if (c.s === "locked") return { s: "locked", ver: c.ver, from: "research" };
     return c.s === "reported" ? { s: "locked", ver: 0, from: "research" } : c;
   }
+  // Own-site contacts above may inherit a value even when this field is empty.
+  const f = fieldDef(entity, key)!;
+  const v = valueOf(node, s, f.key);
+  if (!v) return { s: "empty" };
   if (entity === "engagement" && ((key === "end" && endFree(node, s)) || (key === "role" && scanRoleFree(node, s)))) free = true;
   // A holder who hides their name on their seats: the seat says NAME_HIDDEN to everyone else (nothing to sell), and its role
   // opens with the company as a fellow fractional's does. Their own view keeps their name.
@@ -4693,16 +4698,13 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
   // Fellow fractionals: who held a seat, with the role, free once the member sees the company.
   if (!free && peerFree(s, me, node, entity, key, peer)) free = true;
   // Pro and Close open everything but email and phone; the trial does at the companies it opened (planSees).
-  if (!free && planSees(s, me, node, entity, key)) free = true;
-  const f = fieldDef(entity, key)!;
-  const v = valueOf(node, s, f.key);
-  if (!v) return { s: "empty" };
+  if (!free && (f.gated || key === "rate") && planSees(s, me, node, entity, key, snapshot)) free = true;
   // No rates on Free (owner decision, Dec 16, 2026): what a seat paid and an open role's posted rate show on the trial, Pro
   // and Ultra. A member's own rate (one they added, or on a seat they hold) shows to them on every plan.
   // A rate the member paid for under the old rules stays theirs (owner: existing purchases are kept).
   // Only where the rate would otherwise show (`free`: the company is open to them): at a locked company it is locked as any
   // fact, the same record Nobody's shared part has (NOBODY), and the app's price says "Rates are on Pro" there.
-  if (free && entity === "engagement" && key === "rate" && me && me.id !== NOBODY.id && !isAdmin(me) && v.status === "live" && v.by !== me.id && !(s.unlocks[fkey(node!.id, "rate")] ?? []).includes(me.id) && freeNow(s, me.id)) {
+  if (free && entity === "engagement" && key === "rate" && me && me.id !== NOBODY.id && !isAdmin(me) && v.status === "live" && v.by !== me.id && !(s.unlocks[fkey(node!.id, "rate")] ?? []).includes(me.id) && (snapshot?.freePlan ?? freeNow(s, me.id))) {
     const ix = idx ?? idxOfNode(s, node);
     const holder = ix ? seatHolder(s, ix, node!.id, valueOf(node, s, "operator")) : null;
     if (holder?.id !== me.id) return { s: "locked", ver: 0, pro: true };
@@ -5728,6 +5730,26 @@ function identityHidden(g: Graph, s: State, idx: MemberIndex, _tracks: Tracks, m
   return !knowsCompany(g, s, idx, me, companyId);
 }
 
+// Exact seat holders only. heldOf also includes inferred identities, which
+// must never grant access here. Drafts continue to read the live rows.
+const exactSeats = new WeakMap<State, { graph: Graph; index: MemberIndex; byHolder: Map<string, Set<string>> }>();
+function exactSeatCompanies(g: Graph, s: State, idx: MemberIndex, id: string) {
+  let entry = exactSeats.get(s);
+  if (entry?.graph !== g || entry.index !== idx) {
+    const byHolder = new Map<string, Set<string>>();
+    for (const e of g.engagements.values()) {
+      const holder = seatHolder(s, idx, e.id, valueOf(e, s, "operator"));
+      if (!holder) continue;
+      let companies = byHolder.get(holder.id);
+      if (!companies) byHolder.set(holder.id, (companies = new Set()));
+      companies.add(e.companyId);
+    }
+    entry = { graph: g, index: idx, byHolder };
+    exactSeats.set(s, entry);
+  }
+  return entry.byHolder.get(id);
+}
+
 /** knownCompanies for the committed state, by member (a new state starts a new map). */
 const knownKept = new WeakMap<State, Map<string, Set<string>>>();
 /** The companies only a warm path opens for a member (lib/paths/opens.ts), and why, kept with knownCompanies' answer. */
@@ -5814,7 +5836,11 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   for (const k in s.unlocks) if (s.unlocks[k].includes(me.id) && !k.endsWith(".person")) add(nodeOfKey(k));
   for (const b of s.benchRates) if (b.by === me.id) own(b.engagementId);
   for (const c of s.names?.claims ?? []) if (c.memberId === me.id && c.status === "approved") add(c.engagementId);
-  for (const e of g.engagements.values()) if (!out.has(e.companyId) && !blind.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
+  if (served(s)) {
+    for (const company of exactSeatCompanies(g, s, idx, me.id) ?? []) if (!blind.has(company)) out.add(company);
+  } else {
+    for (const e of g.engagements.values()) if (!out.has(e.companyId) && !blind.has(e.companyId) && seatHolder(s, idx, e.id, valueOf(e, s, "operator"))?.id === me.id) out.add(e.companyId);
+  }
   // A client they won (pipeline Won, a signed proposal or contract) stays open after a paid plan ends.
   for (const id of wonCompanyIds(s, me.id)) if (g.companies.has(id)) out.add(id);
   // A warm path opens the company (lib/paths/opens.ts says what counts), with no credit, for as long as the path is there:
@@ -7544,8 +7570,11 @@ async function fullView(
   const tracks = tracksOf(seed, s);
   /** The company being built is open to the viewer (known, or named in this answer): its seat holders show free (peerFree). */
   let peerVis = false;
+  // One plan decision per view, never shared across requests. Per-field
+  // privacy, company access and purchased details still run for each value.
+  const snapshot = me ? { access: accessFor(s, me.id, nowMs), freePlan: freeNow(s, me.id, nowMs) } : undefined;
   const cell = (node: Node | undefined, entity: Entity, key: string, free = false): Cell => {
-    const c = cellOf(s, me, node, entity, key, idx, free, peerVis);
+    const c = cellOf(s, me, node, entity, key, idx, free, peerVis, snapshot);
     if (c.s === "reported" && !c.mine && me && valueOf(node, s, key)?.status === "live") hiddenForMe++;
     return c;
   };
