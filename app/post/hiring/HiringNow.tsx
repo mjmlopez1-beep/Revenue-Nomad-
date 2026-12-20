@@ -578,10 +578,10 @@ export function HiringNow() {
 
   /*
    * ----- the whole table on its way, or failed (trust audit, 2026-12-04) -----
-   * The first screen holds only a few companies, so every count here would read low: "0" first, then "18 Sales roles".
-   * Until the whole table is here, the views and the list say Loading, never a number and never "No open roles".
+   * Only a complete role snapshot can replace the table here. Ordinary first pages
+   * omit companies, so their counts (including zero) cannot be shown.
    */
-  if (c.waiting)
+  if (c.waiting && !c.hiringComplete)
     return (
       <PageShell template="list" legacy className="wb-host hn-host">
         {header}
@@ -883,7 +883,7 @@ export function HiringNow() {
         )}
         <div className="wb-body">
           <section aria-label="Open roles" className="wb-main">
-            {t.listWaits ? (
+            {t.listWaits && !c.hiringComplete ? (
               <Loading line="Loading every open role" mark="list" shape="table" />
             ) : rows.length ? (
               <Workbench

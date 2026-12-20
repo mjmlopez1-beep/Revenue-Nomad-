@@ -114,9 +114,9 @@ const sortKeys = (x: unknown): unknown =>
 
 async function main() {
   const t = await import("../lib/table");
-  const { firstPage } = await import("../lib/firstPage");
+  const { firstPage, hiringCompanies } = await import("../lib/firstPage");
   const { packCompany, unpackView } = await import("../lib/viewWire");
-  const { deriveAll } = await import("../app/post/model");
+  const { deriveAll, rowsFor, hireCounts, isOpenRole } = await import("../app/post/model");
   const { FIRST_ROWS, listAt, parsePlace } = await import("../app/post/place");
   const BASE = "https://post.example.com";
   type View = Awaited<ReturnType<typeof t.buildView>>;
@@ -150,6 +150,23 @@ async function main() {
     const full = await t.buildView(tok);
     const byId = new Map(full.companies.map((c) => [c.id, c]));
     const me = full.me!;
+    const address = "?v=hiring&t=seats";
+    const roles = await firstPage(tok, address, { hiring: true });
+    if (!roles || !("view" in roles)) throw Error("Missing Hiring now snapshot");
+    const early = unpackView(JSON.parse(JSON.stringify(roles.view)));
+    const filters = parsePlace(me, address, new Set()).f;
+    const counts = (v: View) => {
+      const h = hireCounts(rowsFor("engagements", deriveAll(v.companies)), filters, me);
+      return [h.all, h.mine, h.everyone.all, h.everyone.mine].map((rows) => rows.map((r) => r.key));
+    };
+    check(who + ": Hiring now has the same role keys in every scope", !!roles.first.hiringComplete && same(counts(early), counts(full)));
+    check(who + ": all role records preserve locks", early.companies.every((c) => same(c, byId.get(c.id))));
+    const roleCo = full.companies.find(c => c.engagements.some(isOpenRole))!;
+    if (!roleCo) throw Error("Missing fixture role");
+    const many = Array.from({length: 301}, (_, i) => ({ ...roleCo, id: "role-" + i }));
+    check(who + ": oversized role sets fall back without a truncated count", hiringCompanies({...full, companies: many}, new Set()) === null);
+    const later = await firstPage(tok, address, { hiring: true, from: FIRST_ROWS });
+    check(who + ": later pages cannot claim all roles", !!later && "view" in later && !later.first.hiringComplete);
     let carried = 0;
     for (const place of PLACES) {
       const ans = await firstPage(tok, place);

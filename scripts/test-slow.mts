@@ -109,6 +109,24 @@ const quiet = () => {
   delete process.env.RN_SLOW;
 }
 
+// Hold every slot, then check priority, fairness, and the shared capacity limit.
+{
+  const Q = await import("../lib/viewQueue");
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const busy = Array.from({length: Q.MAX_ACTIVE}, () => Q.inSlot(() => gate));
+  const order: string[] = [];
+  const add = (name: string, screen = false) => Q.inSlot(async () => { order.push(name); }, undefined, screen ? "screen" : "normal");
+  const jobs = [add("full1"), add("full2"), add("first", true), add("filter", true), add("more", true)];
+  while (jobs.length < Q.MAX_WAITING) jobs.push(add("full"));
+  check("Both queues count toward capacity", Q.viewLoad() === Q.MAX_ACTIVE + Q.MAX_WAITING);
+  check("Priority cannot bypass the limit", await add("extra", true).then(() => false, e => e instanceof Q.Busy));
+  resume();
+  await Promise.all([...busy, ...jobs]);
+  check("Two screens then a table, FIFO within each queue", order.slice(0,5).join(",") === "first,filter,full1,more,full2", order.slice(0,5));
+  check("Every slot released", Q.viewLoad() === 0);
+}
+
 /* ---------- 2. a build under way, joined across a change ---------- */
 {
   const Q = await import("../lib/viewQueue");

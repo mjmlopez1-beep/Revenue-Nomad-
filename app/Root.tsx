@@ -332,12 +332,13 @@ function prefetchUi3Page() {
   ui3PageAsked = true;
   const q = new URLSearchParams(window.location.search);
   const p = q.get("p");
-  const page = q.has("c") ? null : p === "table" ? () => import("./post/ui3/Targets") : p === "radar" ? () => import("./post/ui3/Crystal") : !p ? () => import("./post/ui3/Home") : null;
+  const hiring = q.get("v") === "hiring" && (!p || p === "table");
+  const page = q.has("c") ? null : hiring ? () => import("./post/hiring/HiringNow") : p === "table" ? () => import("./post/ui3/Targets") : p === "radar" ? () => import("./post/ui3/Crystal") : !p ? () => import("./post/ui3/Home") : null;
   if (page) void page().catch(() => null);
   // Companies' first 50 rows, asked for beside the app's code (rel19, lib/targetsPage.ts): its first screen draws
   // from them, never waiting for the whole table. The list it opens on: Opportunities, or Watching for ?v=following.
   // The page takes the answer (ui3/targetsPages.ts takeEarly) when it asks for that same list.
-  if (p === "table" && !q.has("c")) {
+  if (p === "table" && !hiring && !q.has("c")) {
     const tab = q.get("v") === "following" ? "watching" : "opps";
     const text = (q.get("q") ?? "").trim().toLowerCase().slice(0, 200);
     const u = new URLSearchParams({ targets: "1", tab, tile: "all", from: "0" });
@@ -355,11 +356,9 @@ if (typeof window !== "undefined") {
   const member = likelyMember();
   if (!q.has("k")) {
     if (member) earlyFirst = fetchFirst(window.location.search);
-    // Hiring now waits for the whole table before it lists a role (its counts are never the first screen's few).
-    // Opened at its address, the whole table downloads beside the first screen instead of after it has drawn; it is
-    // still read and worked through only once the first screen is on screen (refresh takes `early` then).
-    const hiringNow = member && q.get("v") === "hiring" && !q.has("c");
-    if (!member || hiringNow) early = fetchView();
+    // Let the first page seed the server's full-view cache. Starting both
+    // together on Hiring now built the same member's table twice.
+    if (!member) early = fetchView();
   }
   // The new design's page for this address starts downloading now, beside the app, not after the app has drawn its
   // frame (features audit #19: at 2 s a request, each hop of that waterfall cost seconds). Only where this browser last drew it.
@@ -580,7 +579,10 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         setPartial(onboarded ? { first: f.first, today: f.today } : null);
         // The full view once the first screen is on screen (TradingPost's onDrawn), so reading it never holds up that paint.
         // Onboarding asks for it at once, as after joining.
-        if (onboarded) {
+        const needsRoles = f.first && !f.first.hiringComplete && new URLSearchParams(window.location.search).get("v") === "hiring";
+        // A large role set cannot draw from the first page alone. Reuse the
+        // table just assembled on the server without waiting for a paint.
+        if (onboarded && !needsRoles) {
           drawnThen.current = () => afterPaint(() => syncRef.current());
           // Should it never draw (a chunk that failed to load), the full view comes all the same.
           setTimeout(onDrawn, 3000);

@@ -719,7 +719,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const ask = targetsAsk({ tab: q.get("tab"), tile: q.get("tile"), q: q.get("q"), qf: q.get("qf") });
     const t0 = performance.now();
     let started = t0;
-    const t = await inSlot(() => ((started = performance.now()), targetsPage(token, ask, Number(q.get("from") ?? 0), Number(q.get("n") ?? TARGETS_PAGE))));
+    const t = await inSlot(() => ((started = performance.now()), targetsPage(token, ask, Number(q.get("from") ?? 0), Number(q.get("n") ?? TARGETS_PAGE))), undefined, "screen");
     return t ? sendJson(req, t, { "server-timing": `queue;dur=${ms1(started - t0)}, targets;dur=${Math.round(performance.now() - t0)}` }, started) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // The first screen before the full view (lib/firstPage.ts): Today's answer for Today's address, else the list's first page.
@@ -728,10 +728,10 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const q = req.nextUrl.searchParams;
     const place = q.get("place") ?? "";
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
-    const opts = { off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0), asMember, built: (v: View) => keepFirst(viewKey(token, asMember), v) };
+    const opts = { hiring: q.get("roles") === "1", off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0), asMember, built: (v: View) => keepFirst(viewKey(token, asMember), v) };
     const asked = performance.now();
     let started = asked;
-    const f = isHome(place) ? await firstPage(token, place, opts) : await inSlot(() => ((started = performance.now()), firstPage(token, place, opts)));
+    const f = isHome(place) ? await firstPage(token, place, opts) : await inSlot(() => ((started = performance.now()), firstPage(token, place, opts)), undefined, "screen");
     const queue = { "server-timing": `queue;dur=${ms1(started - asked)}` };
     return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "", ...queue } : queue, started) : err("You're signed out. Sign in again to see your table.", 401);
   }

@@ -225,6 +225,7 @@ export interface AppCtx {
   byId: Map<string, CoInfo>;
   /** Only the first screen's companies are here; the whole table is on its way. */
   waiting: boolean;
+  hiringComplete?: boolean;
   /** The whole table failed after its retries: a page that waits for it says so, and this tries again. */
   fullFailed: (() => void) | null;
   layout: Layout;

@@ -19,7 +19,7 @@ import { radarView } from "./radar";
 import { radarRangeOf } from "./radar/types";
 import { packCompany, type TodayView } from "./viewWire";
 import type { View } from "./tableTypes";
-import { deriveAll } from "@/app/post/model";
+import { deriveAll, isOpenRole } from "@/app/post/model";
 import { FIRST_ROWS, isHome, listAt, parsePlace, type FirstList } from "@/app/post/place";
 
 /** A later page of the list (?from=N): where it starts, where the next starts (null at the end), and its rows' keys in order. */
@@ -33,7 +33,7 @@ export type FirstAnswer = { today: TodayView } | { view: View & { packed: true }
 export async function firstPage(
   token: string | null,
   search: string,
-  opts: { off?: string | null; since?: string | null; from?: number; asMember?: boolean; built?: (v: View) => void } = {},
+  opts: { hiring?: boolean; off?: string | null; since?: string | null; from?: number; asMember?: boolean; built?: (v: View) => void } = {},
 ): Promise<FirstAnswer | null> {
   const place = String(search ?? "").slice(0, 2000);
   if (isHome(place)) {
@@ -44,7 +44,11 @@ export async function firstPage(
   if (!view.me) return null;
   opts.built?.(view);
   const from = Math.max(0, Math.floor(Number(opts.from) || 0));
-  const first = listFor(view, place, opts.off ?? "").first;
+  const list = listFor(view, place, opts.off ?? "");
+  const q = new URLSearchParams(place);
+  const roles = opts.hiring && !from && q.get("v") === "hiring" && !q.has("c")
+    ? hiringCompanies(view, list.ids) : null;
+  const first: FirstList = roles ? { ...list.first, hiringComplete: true } : list.first;
   // "Since your last visit": the companies they follow that changed, counted as the page counts them (on the previous visit's own text).
   const since = opts.since ? String(opts.since).slice(0, 40) : "";
   const follows = since ? view.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > since).length : undefined;
@@ -52,8 +56,20 @@ export async function firstPage(
   // instead of waiting for the whole table (owner audit 2026-12-10, PERF-1). The page still asks for the list itself
   // (?radar=1); this only carries the records its rows are matched to.
   const more = from ? null : await radarIds(token, place);
-  const v = firstView(view, place, opts.off ?? "", from, more);
+  const v = firstView(view, place, opts.off ?? "", from, roles && more ? new Set([...roles, ...more]) : roles ?? more);
   return { view: v, first: follows === undefined ? first : { ...first, follows }, ...(from ? { page: pageOf(view, place, opts.off ?? "", from) } : {}) };
+}
+
+// Include unfiltered open roles, network listings, and tracked closed roles.
+// Keep the original first page if this would turn it into a large download.
+// A truncated set must never be presented as complete.
+export function hiringCompanies(view: View, initial: Set<string>): Set<string> | null {
+  const ids = new Set(initial);
+  for (const c of view.companies) {
+    if (c.engagements.some((e) => e.opened || isOpenRole(e))) ids.add(c.id);
+    if (ids.size > 300) return null;
+  }
+  return ids;
 }
 
 /** How many of Crystal Ball's companies the first screen carries at most: past it the page waits for the whole table as before. */

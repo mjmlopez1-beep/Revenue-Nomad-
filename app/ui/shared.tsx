@@ -242,6 +242,8 @@ export type FirstResult = { view: View; first?: FirstList; today?: TodayView };
 export async function fetchFirst(search: string): Promise<FirstResult | null> {
   try {
     const q = new URLSearchParams({ first: "1", place: search });
+    const addr = new URLSearchParams(search);
+    if (addr.get("v") === "hiring" && !addr.has("c")) q.set("roles", "1");
     try {
       // The onboarding presets taken off in this browser (TradingPost presetsOff), and the previous visit ("since your last visit").
       const off = new Set<string>();

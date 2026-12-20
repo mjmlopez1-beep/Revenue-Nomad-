@@ -224,6 +224,8 @@ export const FIRST_ROWS = 50;
  * `key` names. The page uses them while it has only the first rows' companies.
  */
 export interface FirstList {
+  /** This snapshot includes every company with a role, across functions and filters. */
+  hiringComplete?: true;
   key: string;
   /** How many rows the whole list has. */
   n: number;

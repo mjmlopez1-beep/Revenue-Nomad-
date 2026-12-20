@@ -3543,6 +3543,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     infos,
     byId,
     waiting,
+    hiringComplete: pf?.hiringComplete,
     fullFailed,
     layout,
     phone,

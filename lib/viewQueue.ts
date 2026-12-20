@@ -18,6 +18,18 @@ export class Busy extends Error {
 
 let active = 0;
 const waiting: (() => void)[] = [];
+const screens: (() => void)[] = [];
+// Give visible first pages and filter clicks the next slot, but never let
+// continuous scrolling starve an already queued full table.
+let screenRun = 0;
+function nextJob() {
+  if (screens.length && (!waiting.length || screenRun < 2)) {
+    screenRun = waiting.length ? screenRun + 1 : 0;
+    return screens.shift();
+  }
+  screenRun = 0;
+  return waiting.shift();
+}
 
 /**
  * Run `work` in one of the slots. `onStart` fires when it leaves the line. Throws Busy when the line is full. `work`
@@ -25,20 +37,20 @@ const waiting: (() => void)[] = [];
  * thread (the table's compression); the slot is handed on once either way.
  */
 /** Table builds under way or waiting for a slot now (lib/table.ts spaces its commits while there are any). */
-export const viewLoad = (): number => active + waiting.length;
+export const viewLoad = (): number => active + waiting.length + screens.length;
 
-export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void): Promise<T> {
+export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void, priority: "normal" | "screen" = "normal"): Promise<T> {
   if (active < MAX_ACTIVE) active++;
   else {
-    if (waiting.length >= MAX_WAITING) throw new Busy();
+    if (waiting.length + screens.length >= MAX_WAITING) throw new Busy();
     // The slot of whoever finishes is handed straight to the head of the line, so `active` stays as it is.
-    await new Promise<void>((go) => waiting.push(go));
+    await new Promise<void>((go) => (priority === "screen" ? screens : waiting).push(go));
   }
   let held = true;
   const release = () => {
     if (!held) return;
     held = false;
-    const next = waiting.shift();
+    const next = nextJob();
     if (next) next();
     else active--;
   };

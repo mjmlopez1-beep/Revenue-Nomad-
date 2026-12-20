@@ -59,7 +59,7 @@ check("1. a count on its way reads Loading, never 0", LS.countText(null) === "Lo
   check("1. People: loading and failed come before any empty message", /listLoading && tableFailed \? \(\s*<ListFailed what="People"/.test(ppl) && /\) : listLoading \? \(\s*<ListLoading/.test(ppl) && ppl.indexOf("<ListLoading line={tableLoading") < ppl.lastIndexOf("emptyList") && /listLoading \? <ListLoading line="Loading people" rows=\{3\} shape="list" \/> : !listed\.length \? \(/.test(ppl));
   check("1. People: clear-the-filters advice only with a filter on", /filterNames\.length\s*\?\s*`Clear the filters, or /.test(ppl));
   const hn = src("app/post/hiring/HiringNow.tsx");
-  check("1. Hiring now waits for the whole table: Loading, never a count", /if \(c\.waiting\)\s*return \(/.test(hn) && /<ListLoading line="Loading open roles" \/>/.test(hn) && /<ListFailed what="Open roles" retry=\{c\.fullFailed\} \/>/.test(hn));
+  check("1. Hiring now waits unless all roles are present", /if \(c\.waiting && !c\.hiringComplete\)\s*return \(/.test(hn) && /<ListLoading line="Loading open roles" \/>/.test(hn) && /<ListFailed what="Open roles" retry=\{c\.fullFailed\} \/>/.test(hn));
   const sp = src("app/post/seatsPage/SeatsPage.tsx");
   check("1. Seats: its counts and list wait for the whole table", /<Count n=\{c\.waiting && k !== "mine" \? null : counts\[k\]\}/.test(sp) && /<ListLoading line="Loading every seat" \/>/.test(sp));
   check("1. Crystal Ball waits for the whole table before it counts", /const early = c\.waiting && feed\.length > 0 && all\.length === feed\.length;\s*if \(!view \|\| \(c\.waiting && !early\)\)/.test(src("app/post/ui3/Crystal.tsx"))); // PERF-1: drawn before the whole table only when the first screen carries every company it lists
@@ -313,7 +313,21 @@ async function browser() {
         if (ZERO_OR_EMPTY.test(txt) || /· 0\b|\b0 of 0\b/.test(txt)) sawZero = txt.slice(0, 300);
       }
       check(`1. [${dev}] Hiring now while the table is slow: never 0, never "No open roles"`, !sawZero, sawZero);
+      // The journey fixture fits the role snapshot. A spinner alone isn't a pass.
+      const list = pg.locator(".hn-host [data-row]");
+      const keys = () => list.evaluateAll((els: Element[]) => els.map(el => el.getAttribute("data-row")));
+      await list.first().waitFor({ timeout: 10000 });
+      const before = await keys();
+      check(`1. [${dev}] Hiring now shows real roles before the full table`, before.length > 0);
+      await pg.locator(".hn-host .hn-vtab").nth(1).click();
+      await pg.locator('.hn-host .hn-vtab[aria-selected="true"]').filter({ hasText: /^All/ }).waitFor();
+      const all = await keys();
+      check(`1. [${dev}] All functions works while the table is held`, all.length >= before.length);
+      const full = pg.waitForResponse((r: any) => r.url().includes("/api/table?compact=1"));
       release();
+      await (await full).finished();
+      await pg.waitForTimeout(1000);
+      check(`1. [${dev}] Full table keeps the role list and order`, JSON.stringify(all) === JSON.stringify(await keys()));
       await ctx.close();
     }
 
