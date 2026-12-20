@@ -22,7 +22,7 @@
  */
 import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
-import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
+import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchHiring, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
 import type { TradingPostProps } from "./post/TradingPost";
 import type { OnboardingProps } from "./onboard/Onboarding";
 import type { Me } from "@/lib/tableTypes";
@@ -556,7 +556,20 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     f?.();
   }, []);
 
+  // A direct visit to Hiring Now can stay scoped until the member needs
+  // another screen. A full refresh or mutation always supersedes this read.
+  const roleScope = useRef<AbortController | null>(null);
+  const needTable = useCallback(() => {
+    if (!roleScope.current) return;
+    roleScope.current.abort();
+    roleScope.current = null;
+    syncRef.current();
+  }, []);
+  useEffect(() => () => roleScope.current?.abort(), []);
+
   const refresh = useCallback(async () => {
+    roleScope.current?.abort();
+    roleScope.current = null;
     const g = ++gen.current;
     const firstScreen = earlyFirst;
     earlyFirst = null;
@@ -582,6 +595,40 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         const needsRoles = f.first && !f.first.rolePage && !f.first.hiringComplete && new URLSearchParams(window.location.search).get("v") === "hiring";
         // A large role set cannot draw from the first page alone. Reuse the
         // table just assembled on the server without waiting for a paint.
+        if (onboarded && f.view.me.ui2 && !f.view.me.admin && (f.first?.hiringComplete || f.first?.rolePage)) {
+          const scope = new AbortController();
+          roleScope.current = scope;
+          lastLoad.current = Date.now();
+          const search = window.location.search;
+          const first = f.first;
+          if (first.rolePage) {
+            drawnThen.current = () => afterPaint(async () => {
+              if (scope.signal.aborted) return;
+              const timer = setTimeout(() => needTable(), 15000);
+              try {
+                const next = await fetchHiring(search, scope.signal);
+                if (scope.signal.aborted) return;
+                if (g !== gen.current || !next?.me || next.me.id !== f.view.me?.id || !!next.me.admin) return needTable();
+                const model = await import("./post/model");
+                await model.deriveInSlices(next.companies, undefined, next.me);
+                if (scope.signal.aborted) return;
+                if (g !== gen.current) return needTable();
+                version.current = next.version ?? null;
+                lastLoad.current = Date.now();
+                startTransition(() => {
+                  setView(next);
+                  setPartial({ first: { ...first, rolePage: undefined, hiringComplete: true } });
+                });
+              } catch {
+                if (!scope.signal.aborted) needTable();
+              } finally {
+                clearTimeout(timer);
+              }
+            });
+            setTimeout(onDrawn, 3000);
+          }
+          return;
+        }
         if (onboarded && !needsRoles) {
           drawnThen.current = () => afterPaint(() => syncRef.current());
           // Should it never draw (a chunk that failed to load), the full view comes all the same.
@@ -691,7 +738,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     // Any other download is drawn at once, as before: what asked for it may read the new table in its next breath.
     if (behindFirst) startTransition(land);
     else land();
-  }, [toast, onDrawn]);
+  }, [toast, onDrawn, needTable]);
   refreshRef.current = refresh;
 
   /**
@@ -895,10 +942,11 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         const undone = a.type === "undoUnlock" ? a.at : null;
         if (undone) setView((v) => (v ? { ...v, ledger: v.ledger.filter((l) => l.at !== undone) } : v));
         settle(r);
+        needTable();
       }
       return { ok: true, message: r.message, id: r.id, capped: r.capped, ...(r.moves ? { moves: r.moves } : {}), ...(r.undo ? { undo: r.undo } : {}) };
     },
-    [refresh, settle, sync, toast],
+    [refresh, settle, sync, toast, needTable],
   );
 
   const signOut = useCallback(async () => {
@@ -1049,7 +1097,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     setFullFailed(false);
     sync();
   };
-  return <Post view={view} act={act} refresh={refresh} signOut={signOut} start={start} partial={partial} onDrawn={partial ? onDrawn : undefined} fullFailed={partial && fullFailed ? retryFull : null} />;
+  return <Post view={view} act={act} refresh={refresh} signOut={signOut} start={start} partial={partial} onNeedTable={needTable} onDrawn={partial ? onDrawn : undefined} fullFailed={partial && fullFailed ? retryFull : null} />;
 }
 
 /** `founding`: /founding while the offer is on (app/founding/page.tsx): the same page, in founding mode. */

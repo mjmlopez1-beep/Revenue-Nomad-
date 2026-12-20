@@ -9,7 +9,7 @@ try {
   const { roleAnswer } = await import("../lib/rolePage");
   const { roleQuery } = await import("../app/post/hiring/roleQuery");
   const { sortRoles, chipRows, HIRE_SORTS } = await import("../app/post/hiring/hiringModel");
-  const { deriveAll, rowsFor, hireCounts, EMPTY_FILTERS } = await import("../app/post/model");
+  const { deriveAll, rowsFor, hireCounts, EMPTY_FILTERS, isOpenRole } = await import("../app/post/model");
   const { packCompany } = await import("../lib/viewWire");
   for (const member of world.ACTIVE.slice(0, 3)) {
     let full!: import("../lib/tableTypes").View;
@@ -26,6 +26,25 @@ try {
     assert(h.all.length > 300);
     const expected = sortRoles(h.all, "newest", me).map((r) => r.key);
     assert.deepEqual(answer.first.rolePage.keys, expected.slice(0, 50));
+    const { hiringView } = await import("../lib/firstPage");
+    const snapshot = hiringView(full);
+    assert(snapshot.companies.length < full.companies.length);
+    const { packedViewBytes } = await import("../lib/viewBytes");
+    const { unpackView } = await import("../lib/viewWire");
+    const packed = await packedViewBytes(snapshot, () => {});
+    const decoded = unpackView(JSON.parse(packed.body.toString()));
+    assert.equal(decoded.me?.id, me.id);
+    assert.deepEqual(decoded.companies.map(packCompany), snapshot.companies.map(packCompany));
+    const eligible = new Set(full.companies.filter(c => c.engagements.some(e => e.opened || isOpenRole(e))).map(c => c.id));
+    for (const c of snapshot.companies) {
+      eligible.delete(c.id);
+      assert.deepEqual(packCompany(c), packCompany(source.get(c.id)!));
+    }
+    assert.equal(eligible.size, 0);
+    const scoped = hireCounts(rowsFor("engagements", deriveAll(snapshot.companies)), EMPTY_FILTERS, me);
+    assert.deepEqual(scoped.all.map(r => r.key), h.all.map(r => r.key));
+    assert.deepEqual(scoped.mine.map(r => r.key), h.mine.map(r => r.key));
+    console.log(me.id, snapshot.companies.length, "hiring companies out of", full.companies.length);
     const query = roleQuery(EMPTY_FILTERS, true, "newest");
     const actual: string[] = [];
     let pages = 0;

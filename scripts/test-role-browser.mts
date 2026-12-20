@@ -33,7 +33,7 @@ try {
     assert.equal((await fetch(url + "/api/table?rolePage=1")).status, 401);
     for (const width of [390, 1440]) {
       const ctx = await br.newContext({ viewport: { width, height: 900 }, isMobile: width === 390, hasTouch: width === 390 });
-      await ctx.addCookies([{ name: "rn_table", value: w.ME.token, url }]);
+      await ctx.addCookies([{ name: "rn_table", value: width === 390 ? w.ME.token : w.ACTIVE[2].token, url }]);
       const p = await ctx.newPage();
       p.setDefaultTimeout(18000);
       let release!: () => void;
@@ -47,6 +47,16 @@ try {
       });
       p.on("response", (r) => {
         if (r.url().includes("rolePage=")) console.log("api", r.status());
+      });
+      let full = 0, snapshots = 0;
+      const roleScope = (u: URL) => u.pathname === "/api/table" && u.searchParams.get("roleSnapshot") === "1";
+      p.on("request", r => {
+        if (r.url().includes("/api/table?compact=1")) full++;
+        if (roleScope(new URL(r.url()))) snapshots++;
+      });
+      await p.route(roleScope, async r => {
+        await hold;
+        await r.continue().catch(() => {});
       });
       await p.route("**/api/table?compact=1", async (r) => {
         await hold;
@@ -101,11 +111,15 @@ try {
       await p.locator(".hn-results .wb-more").click();
       await rows.nth(99).waitFor();
       const before = await keys();
+      assert.equal(full, 0, "paging, sorting and filtering must not fetch the entire workspace");
+      assert.equal(snapshots, 1);
       if (width === 390) {
         await rows.nth(60).locator(".tp-scard-role").click();
         await p.waitForURL(/(\?|&)c=/);
         console.log("record", p.url().includes("c="), (await p.locator("main").first().innerText()).slice(0, 110));
         assert(p.url().includes("c="));
+        for (let k = 0; k < 30 && !full; k++) await sleep(100);
+        assert.equal(full, 1, "company detail requests the full workspace once");
         await p.goBack();
         await ready();
         await rows.first().waitFor();
@@ -118,12 +132,40 @@ try {
         assert(box && box.y < 900 && box.y + box.height > 0);
         release();
       } else {
+        const loaded = p.waitForResponse(r => roleScope(new URL(r.url())));
         release();
+        const scope = await loaded;
+        assert.equal(scope.status(), 200);
+        const snapshot = await scope.json();
+        assert.equal(scope.headers()["x-hiring-complete"], "1");
         await p.locator(".hn-paged").waitFor({ state: "detached", timeout: 30000 });
         await rows.nth(99).waitFor();
         const after = await keys();
         console.log("handoff", before.length, after.length, JSON.stringify(before) === JSON.stringify(after.slice(0, 100)));
         assert.deepEqual(after.slice(0, 100), before);
+        assert.equal(full, 0);
+        const reference = await ctx.request.get(url + "/api/table?compact=1");
+        const workspace = await reference.json();
+        const ids = new Set(snapshot.companies.map((c: { id: string }) => c.id));
+        const outside = workspace.companies.find((c: { id: string; name: string }) => !ids.has(c.id) && /^Perfco /.test(c.name));
+        assert(outside);
+        console.log("companies", ids.size, workspace.companies.length, "uncompressed bytes", (await scope.body()).length, (await reference.body()).length);
+        const input = p.locator('.gs input[type="search"]:visible').first();
+        await input.fill(outside.name);
+        await p.locator(".gs-opt").filter({ hasText: outside.name }).first().waitFor();
+        assert.equal(full, 1);
+        console.log("global search found a company outside Hiring Now");
+        // A failed or unsupported scoped read falls back to the old workspace
+        // without leaving the first page stuck in its temporary card layout.
+        await p.unroute(roleScope);
+        await p.route(roleScope, r => r.fulfill({ status: 503 }));
+        const fallback = p.waitForResponse(r => r.url().includes("/api/table?compact=1"));
+        await p.goto(url + "/?v=hiring&t=seats&f=-&af=1", { waitUntil: "domcontentloaded" });
+        assert((await fallback).ok());
+        await p.locator(".hn-paged").waitFor({ state: "detached" });
+        await rows.nth(49).waitFor();
+        assert.equal(full, 2);
+        console.log("503 on role snapshot restored full workspace");
       }
       assert.deepEqual(errors, []);
       await ctx.close();

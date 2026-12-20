@@ -21,6 +21,7 @@
  *   PERF_ROUNDS=3       rounds of each burst
  *   PERF_SUSTAIN_S=30   seconds of the sustained mixed load (memory stability)
  *   PERF_LOG=1          print the server's slow sections and pauses at the end
+ *   PERF_HIRING=scope or full   compare the two direct Hiring Now downloads on separate server starts
  *   PERF_SOFT=1         print the numbers, exit 0 whatever they are (for measuring an old build)
  *   PERF_NODE_OPTIONS   the server's Node options (default --max-old-space-size=1024, as the Dockerfile sets)
  *
@@ -229,6 +230,34 @@ const churner = (async () => {
     await sleep(150);
   }
 })();
+// A fresh process per mode, the same signed-in members, first page and
+// concurrent writer. Send the follow-up after each member gets their own page.
+const hiring = process.env.PERF_HIRING;
+if (hiring === "scope" || hiring === "full") {
+  const path = "/api/table?first=1&place=" + encodeURIComponent("?v=hiring&t=seats&f=-&af=1") + "&roles=";
+  const visits = await Promise.all(ACTIVE.map(async m => {
+    const start = performance.now();
+    const first = await get(path + "1", m);
+    const head = JSON.parse(first.body || "{}");
+    const valid = first.status === 200 && head.view?.me?.id === m.id && head.first?.rolePage?.keys?.length === 50;
+    const next = await get(hiring === "scope" ? "/api/table?roleSnapshot=1" : "/api/table?compact=1", m);
+    const elapsed = performance.now() - start;
+    const body = JSON.parse(next.body || "{}");
+    const view = body;
+    const ok = valid && next.status === 200 && view?.me?.id === m.id && view?.companies?.length > 0 && (hiring === "full" || next.headers["x-hiring-complete"] === "1");
+    return { ok, first: first.ms, elapsed, next: next.ms, wire: first.wire + next.wire, status: [first.status, next.status] };
+  }));
+  churn = false;
+  await churner;
+  check("every member got their own first page and complete follow-up", visits.every(v => v.ok), visits.filter(v => !v.ok));
+  check("the member saving during the burst saw no failures", writes > 0 && !writeFails, { writes, writeFails });
+  console.log(hiring, "first page", summary(visits.map(v => v.first)), "follow-up", summary(visits.map(v => v.next)));
+  console.log(hiring, "both downloads", summary(visits.map(v => v.elapsed)), "median wire bytes", pct(visits.map(v => v.wire), 50), "writes", writes, "peak MB", peakRss);
+  await stopGently();
+  rmSync(dir, { recursive: true, force: true });
+  process.exit(failed ? 1 : 0);
+}
+
 // Warmed as a server up a minute would be: each member has loaded once.
 await Promise.all(ACTIVE.map((m) => get("/api/table?compact=1", m)));
 await sleep(1500);

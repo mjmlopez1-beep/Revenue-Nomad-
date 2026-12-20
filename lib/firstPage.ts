@@ -77,13 +77,22 @@ export async function firstPage(
   return { view: v, first: follows === undefined ? first : { ...first, follows }, ...(from ? { page: pageOf(view, place, opts.off ?? "", from) } : {}) };
 }
 
+// The follow-up uses the existing packed record cache. Do not repeat the
+// whole-workspace sort and facets already computed for the first 50 rows.
+const hasHiringData = (c: View["companies"][number]) => c.engagements.some(e => e.opened || isOpenRole(e));
+export function hiringView(view: View): View {
+  const { benchmarks: _b, ...rest } = view;
+  void _b;
+  return sealStats({ ...rest, companies: view.companies.filter(hasHiringData) });
+}
+
 // Include unfiltered open roles, network listings, and tracked closed roles.
 // Keep the original first page if this would turn it into a large download.
 // A truncated set must never be presented as complete.
 export function hiringCompanies(view: View, initial: Set<string>): Set<string> | null {
   const ids = new Set(initial);
   for (const c of view.companies) {
-    if (c.engagements.some((e) => e.opened || isOpenRole(e))) ids.add(c.id);
+    if (hasHiringData(c)) ids.add(c.id);
     if (ids.size > 300) return null;
   }
   return ids;

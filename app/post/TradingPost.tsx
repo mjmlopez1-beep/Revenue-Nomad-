@@ -172,6 +172,7 @@ export interface TradingPostProps {
   fullFailed?: (() => void) | null;
   /** Called once the first screen is drawn (Root asks for the full view then). */
   onDrawn?: () => void;
+  onNeedTable?: () => void;
 }
 
 const PAGE = 50;
@@ -419,7 +420,7 @@ const pageOf = (search: string) => {
 };
 
 
-export default function TradingPost({ view, act, refresh, signOut, start, partial = null, onDrawn, fullFailed = null }: TradingPostProps) {
+export default function TradingPost({ view, act, refresh, signOut, start, partial = null, onDrawn, onNeedTable, fullFailed = null }: TradingPostProps) {
   const me = view.me!;
   /** The whole table is still on its way: what needs it waits ("Loading all companies"), the first screen draws from what is here. */
   const waiting = !!partial;
@@ -3683,6 +3684,13 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const Home2 = ui2 ? pageDef("home2")?.component ?? null : null;
   // The page in the table's place for this list (shell/slots.ts tableSlotOf): the Companies workbench, People or Seats.
   const tableSlot = ui2 && onScreen === "table" ? tableSlotOf(recordType, tab) : null;
+  // The scoped snapshot is complete only for Hiring Now. Search, record
+  // details, other tabs and editors must be able to see unrelated companies.
+  const needWorkspace = tableSlot !== "hiring2" || searching || !!gq.trim() || !!drawer ||
+    !!addOpts || !!editor || inviteOpen || networkOpen || viewsOpen || icpOpen;
+  useEffect(() => {
+    if (waiting && needWorkspace) onNeedTable?.();
+  }, [waiting, needWorkspace, onNeedTable]);
   const Companies2 = tableSlot ? pageDef(tableSlot)?.component ?? null : null;
   /** The entry on screen (the record's, Home's, the list page's or the page's): whether it draws its own header and strip. */
   const defShown = resultsShown ? null : RecordPage ? pageDef("company2") : onScreen === "today" ? (Home2 ? pageDef("home2") : null) : onScreen === "table" ? (Companies2 && tableSlot ? pageDef(tableSlot) : null) : defNow;

@@ -30,7 +30,7 @@ import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { movesFor } from "@/lib/movesView";
 import { roleAnswer } from "@/lib/rolePage";
-import { firstPage } from "@/lib/firstPage";
+import { firstPage, hiringView } from "@/lib/firstPage";
 import { isHome } from "@/app/post/place";
 import { inSlot } from "@/lib/viewQueue";
 import type { View } from "@/lib/tableTypes";
@@ -256,7 +256,7 @@ function keepFirst(key: string, view: View) {
 function takeFirst(key: string): View | null {
   const k = firstBuilt.get(key);
   firstBuilt.delete(key);
-  return k && k.version === stateVersion() && Date.now() - k.at < FIRST_KEEP_MS && utcDayOf(k.at) === utcDayOf(Date.now()) ? k.view : null;
+  return k && k.version === stateVersion() && k.view.version === viewVersion() && Date.now() - k.at < FIRST_KEEP_MS && utcDayOf(k.at) === utcDayOf(Date.now()) ? k.view : null;
 }
 const utcDayOf = (ms: number) => Math.floor(ms / 86_400_000);
 /**
@@ -279,15 +279,18 @@ async function compressSlot(): Promise<() => void> {
     else compressing--;
   };
 }
-async function builtView(token: string | null, enc: Enc | null, asMember = false, packed = false, member?: string): Promise<{ built: Built; joined: boolean }> {
+async function builtView(token: string | null, enc: Enc | null, asMember = false, packed = false, member?: string, hiring = false): Promise<{ built: Built; joined: boolean }> {
   const asked = performance.now();
   let joined = true;
-  const built = await shared(viewFlights, viewKey(token, asMember, packed), stateVersion, async (release): Promise<Built> => {
+  // A partial answer must never join or populate a whole-workspace entry.
+  const flightKey = viewKey(token, asMember, packed) + (hiring ? "|roles" : "");
+  const built = await shared(viewFlights, flightKey, stateVersion, async (release): Promise<Built> => {
     joined = false;
     const t0 = performance.now();
     const startedAt = Date.now();
     // Never the sizes of the whole of Merlin to a member (sealStats, owner decision 2026-12-13).
-    const view = sealStats(takeFirst(viewKey(token, asMember)) ?? (await buildView(token, { asMember })));
+    const source = takeFirst(viewKey(token, asMember)) ?? await buildView(token, { asMember });
+    const view = hiring ? hiringView(source) : sealStats(source);
     const t1 = performance.now();
     // Packed: each company's bytes are kept with its record, and most records are shared between members (lib/viewBytes.ts):
     // the answer is those bytes end to end and its tag a hash of their hashes, the text packedViewJson writes.
@@ -705,7 +708,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // (expired, or from another server), the signed-out view itself, so the landing page draws without a second request
     // (app/ui/shared.tsx fetchFirst, scripts/test-firstvisit.mts).
     if (req.nextUrl.searchParams.get("first") !== null && !token) return err("You're signed out. Sign in again to see your table.", 401);
-    if (req.nextUrl.searchParams.has("rolePage")) return err("Sign in to see open roles.", 401);
+    if (req.nextUrl.searchParams.has("rolePage") || req.nextUrl.searchParams.has("roleSnapshot")) return err("Sign in to see open roles.", 401);
     // Companies' pages are a member's alone (lib/targetsPage.ts).
     if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
     // Signed out: no count of every company, seat or open role either (sealStats).
@@ -714,6 +717,16 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
   await billingVisit(token, origin(req)).catch((e) => console.error("plan visit failed", e));
+  if (req.nextUrl.searchParams.get("roleSnapshot") === "1") {
+    const enc = encodingFor(req);
+    const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || req.nextUrl.searchParams.get("as") === "member";
+    const asked = performance.now();
+    const built = await builtView(token, enc, asMember, true, undefined, true);
+    const response = await viewAnswer(built, enc, undefined, null, asked);
+    response.headers.set("cache-control", "private, no-store");
+    response.headers.set("x-hiring-complete", "1");
+    return response;
+  }
   if (req.nextUrl.searchParams.has("rolePage")) {
     const q = req.nextUrl.searchParams;
     const query = q.get("rolePage") ?? "";

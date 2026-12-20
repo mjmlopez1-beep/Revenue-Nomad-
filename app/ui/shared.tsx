@@ -229,6 +229,16 @@ export async function fetchToday(since?: string | null): Promise<TodayView | nul
   }
 }
 
+/** All role-bearing companies, including network listings and closed roles. */
+export async function fetchHiring(search: string, signal: AbortSignal): Promise<View | null> {
+  const mode = new URLSearchParams(search).get("as") === "member" ? "&as=member" : "";
+  const r = await fetch("/api/table?roleSnapshot=1" + mode, { cache: "no-store", signal });
+  if (!r.ok || r.headers.get("x-hiring-complete") !== "1") return null;
+  const view = await r.json() as View;
+  if (!view?.me || !Array.isArray(view.companies)) return null;
+  return unpackViewInSlices(view);
+}
+
 /**
  * GET /api/table?first=1 (lib/firstPage.ts): the first screen before the full view. `search` is
  * the address's query: Today's address gets Today's answer, any other the list's first rows' companies
@@ -244,6 +254,7 @@ export async function fetchFirst(search: string): Promise<FirstResult | null> {
     const q = new URLSearchParams({ first: "1", place: search });
     const addr = new URLSearchParams(search);
     if (addr.get("v") === "hiring" && !addr.has("c")) q.set("roles", "1");
+    if (addr.get("as") === "member") q.set("as", "member");
     try {
       // The onboarding presets taken off in this browser (TradingPost presetsOff), and the previous visit ("since your last visit").
       const off = new Set<string>();
