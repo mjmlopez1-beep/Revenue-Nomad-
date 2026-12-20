@@ -245,12 +245,16 @@ if (hiring === "scope" || hiring === "full") {
     const body = JSON.parse(next.body || "{}");
     const view = body;
     const ok = valid && next.status === 200 && view?.me?.id === m.id && view?.companies?.length > 0 && (hiring === "full" || next.headers["x-hiring-complete"] === "1");
-    return { ok, first: first.ms, elapsed, next: next.ms, wire: first.wire + next.wire, status: [first.status, next.status] };
+    return { ok, timing: String(first.headers["server-timing"] ?? ""), first: first.ms, elapsed, next: next.ms, wire: first.wire + next.wire, status: [first.status, next.status] };
   }));
   churn = false;
   await churner;
   check("every member got their own first page and complete follow-up", visits.every(v => v.ok), visits.filter(v => !v.ok));
   check("the member saving during the burst saw no failures", writes > 0 && !writeFails, { writes, writeFails });
+  for (const metric of ["queue", "assembly", "serialize", "compress"]) {
+    const samples = visits.map(v => Number(new RegExp(metric + ";dur=([0-9.]+)").exec(v.timing)?.[1])).filter(Number.isFinite);
+    if (samples.length) console.log(hiring, metric, summary(samples));
+  }
   console.log(hiring, "first page", summary(visits.map(v => v.first)), "follow-up", summary(visits.map(v => v.next)));
   console.log(hiring, "both downloads", summary(visits.map(v => v.elapsed)), "median wire bytes", pct(visits.map(v => v.wire), 50), "writes", writes, "peak MB", peakRss);
   await stopGently();

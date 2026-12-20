@@ -12,14 +12,17 @@ try {
   const { deriveAll, rowsFor, hireCounts, EMPTY_FILTERS, isOpenRole } = await import("../app/post/model");
   const { packCompany } = await import("../lib/viewWire");
   for (const member of world.ACTIVE.slice(0, 3)) {
-    let full!: import("../lib/tableTypes").View;
+    let initialView!: import("../lib/tableTypes").View;
     const answer = await firstPage(member.token, "?v=hiring&t=seats&af=1&f=-", {
       hiring: true,
       built: (v) => {
-        full = v;
+        initialView = v;
       },
     });
     assert(answer && "view" in answer && answer.first.rolePage && !answer.first.hiringComplete);
+    const { buildView } = await import("../lib/table");
+    const full = await buildView(member.token);
+    assert(initialView.companies.length < full.companies.length, "first screen assembled unrelated companies");
     const me = full.me!;
     const source = new Map(full.companies.map((c) => [c.id, c]));
     const h = hireCounts(rowsFor("engagements", deriveAll(full.companies)), EMPTY_FILTERS, me);
@@ -27,10 +30,8 @@ try {
     const expected = sortRoles(h.all, "newest", me).map((r) => r.key);
     assert.deepEqual(answer.first.rolePage.keys, expected.slice(0, 50));
     const { hiringView } = await import("../lib/firstPage");
-    const { buildView } = await import("../lib/table");
-    const reference = await buildView(member.token);
-    assert(!full.benchmarks);
-    assert(JSON.stringify(hiringView(reference)) === JSON.stringify(hiringView(full)), "skipping rates changed the initial hiring view");
+    assert(!initialView.benchmarks);
+    assert(JSON.stringify(hiringView(initialView)) === JSON.stringify(hiringView(full)), "skipping rates changed the initial hiring view");
     const snapshot = hiringView(await buildView(member.token, { hiring: "only" }));
     assert(JSON.stringify(snapshot) === JSON.stringify(hiringView(full)), "indexed snapshot must match the complete view");
     assert(snapshot.companies.length < full.companies.length);

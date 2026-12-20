@@ -13,7 +13,7 @@
  * `off`: the onboarding presets the member took off in this browser (TradingPost presetsOff).
  * Server side only.
  */
-import { hiringInputs } from "./hiringIndex";
+import { hiringContext, hiringInputs, type HiringContext } from "./hiringIndex";
 import { hasHiringData } from "./hiringData";
 import { buildView, hiringCountSource, sealStats } from "./table";
 import { todayView } from "./today";
@@ -46,12 +46,24 @@ export async function firstPage(
     const today = await todayView(token, opts.since ?? null);
     return today ? { today } : null;
   }
-  const view = await buildView(token, { asMember: opts.asMember, hiring: opts.hiring ? "first" : undefined });
-  if (!view.me) return null;
-  opts.built?.(view);
   const from = Math.max(0, Math.floor(Number(opts.from) || 0));
   const q = new URLSearchParams(place);
   const hiring = opts.hiring && !from && q.get("v") === "hiring" && !q.has("c");
+  const since = opts.since ? String(opts.since).slice(0, 40) : "";
+  let context: HiringContext | undefined;
+  const project = hiring && process.env.RN_HIRING_INDEX !== "off" && process.env.RN_HIRING_SCREEN !== "off"
+    && !q.has("p") && !q.has("sig") && !q.has("upgrade");
+  const view = await buildView(token, {
+    asMember: opts.asMember,
+    hiring: project ? (me, base, overrides) => {
+      const p = parsePlace(me, place, offSet(opts.off ?? ""));
+      if (!indexedPlace(p)) return false;
+      context = hiringContext(base, overrides, me, p.f, since);
+      return !!context;
+    } : opts.hiring ? "first" : undefined,
+  });
+  if (!view.me) return null;
+  opts.built?.(view);
   const list = listFor(view, place, opts.off ?? "", hiring);
   const roles = hiring ? hiringCompanies(view, list.ids) : null;
   const first: FirstList = { ...list.first };
@@ -69,8 +81,12 @@ export async function firstPage(
     extra = slice.ids;
   }
   // "Since your last visit": the companies they follow that changed, counted as the page counts them (on the previous visit's own text).
-  const since = opts.since ? String(opts.since).slice(0, 40) : "";
-  const follows = since ? view.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > since).length : undefined;
+  if (context) {
+    first.steps = context.steps;
+    first.has = context.has;
+    first.facets = { ...first.facets, tabs: context.tabs };
+  }
+  const follows = context ? context.follows : since ? view.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > since).length : undefined;
   // Crystal Ball's address: the companies its list names come with the first screen, so the page draws from this read
   // instead of waiting for the whole table (owner audit 2026-12-10, PERF-1). The page still asks for the list itself
   // (?radar=1); this only carries the records its rows are matched to.
@@ -113,11 +129,13 @@ async function radarIds(token: string | null, place: string): Promise<Set<string
 const offSet = (off: string) => new Set(off.split(",").map((x) => x.trim()).filter(Boolean));
 
 /** The first page's counts and the ids of the companies it carries, from the member's whole view. */
+const indexedPlace = (p: ReturnType<typeof parsePlace>) => p.v === "hiring" && p.t === "engagements"
+  && !p.q && (!p.s || p.s === "newest") && ["", "icp"].includes(encodeFilters(p.f));
+
 function listOf(view: View, place: string, off: string, hiring: boolean) {
   const me = view.me!;
   const p = parsePlace(me, place, offSet(off));
-  const indexed = hiring && process.env.RN_HIRING_INDEX !== "off" && p.v === "hiring" && p.t === "engagements"
-    && !p.q && (!p.s || p.s === "newest") && ["", "icp"].includes(encodeFilters(p.f));
+  const indexed = hiring && process.env.RN_HIRING_INDEX !== "off" && indexedPlace(p);
   const infos = deriveAll(indexed ? view.companies.map(hiringCountSource) : view.companies);
   const prepared = indexed ? hiringInputs(infos, me, p.f) : undefined;
   const { rows, first } = listAt(infos, me, p, offSet(off), prepared);

@@ -319,7 +319,8 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
       built.timing.compress = performance.now() - t3;
     }
     return built;
-  }, (startedAt, ver) => !!member && Date.now() - startedAt < JOIN_BUILD_MS && mayServe(member, ver, startedAt, lastWrite(member)).ok);
+  }, (startedAt, ver) => !!member && Date.now() - startedAt < JOIN_BUILD_MS && mayServe(member, ver, startedAt, lastWrite(member)).ok,
+    hiring && process.env.RN_HIRING_SCREEN !== "off" ? "snapshot" : "normal");
   return { built, joined };
 }
 

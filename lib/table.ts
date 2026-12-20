@@ -6024,6 +6024,10 @@ const addressIn = (raw: string | undefined) => {
 /** View.contact: read at run time, so a build never drops the addresses and a change needs only a restart. */
 export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addressIn(process.env.RN_SUPPORT_EMAIL), intro: addressIn(process.env.RN_INTRO_EMAIL) });
 
+// Return true only when the first page can use role records alone.
+// The caller computes workspace metadata before the projection.
+type HiringScreen = (me: Me, base: ReadonlyMap<string, CompanyRec>, overrides: CompanyRec[]) => boolean;
+
 /**
  * The table as `token`'s member sees it. `asMember`: an admin asked to see it the way members do
  * ("See it as a member"): hidden companies stay hidden, and there is no review list or pilot
@@ -6032,7 +6036,7 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
  * Other paths can still return full data, so callers must apply hiringView or roleAnswer.
  * Company About texts are left out (ABOUT_LATER): aboutCells reads them, a few companies at a time.
  */
-export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; hiring?: "first" | "only" } = {}): Promise<View> {
+export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; hiring?: "first" | "only" | HiringScreen } = {}): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
@@ -6486,7 +6490,7 @@ async function warmPart(seed: Seed, s: State, st = NOBODY_PARTS, whole = false) 
   const part = await sharedPart(seed, s, whole, st);
   if (process.env.RN_HIRING_INDEX !== "off") {
     const { warmHiring } = await import("./hiringIndex");
-    await warmHiring(part.recs.values(), pauseFor(s));
+    await warmHiring(part.recs, pauseFor(s));
   }
 }
 /**
@@ -6859,8 +6863,7 @@ function orderForMember(part: SharedPart, rows: CompanyRec[]): CompanyRec[] {
   return sorted;
 }
 
-async function memberView(seed: Seed, s: State, me: Member, asMember = false, hiring?: "first" | "only"): Promise<View> {
-  const hiringOnly = hiring === "only";
+async function memberView(seed: Seed, s: State, me: Member, asMember = false, hiring?: "first" | "only" | HiringScreen): Promise<View> {
   sharedAskedAt = Date.now();
   const base = await sharedPart(seed, s);
   const g = viewGraph(seed, s);
@@ -6869,6 +6872,7 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false, hi
   const own = timed("table.own", () => ownCompanies(g, s, memberIndex(seed, s), me, undefined, marks));
   const v = await fullView(seed, s, me, asMember, own, !hiring);
   await pauseFor(s)?.();
+  const hiringOnly = hiring === "only" || (typeof hiring === "function" && !!v.me && hiring(v.me, base.recs, v.companies));
   const part = hiringOnly ? hiringPart(base, v.companies) : base;
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
@@ -7156,8 +7160,7 @@ function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
  * history, benchmarks and scan summary, in the table's order. The same view fullView builds whole:
  * scripts/test-viewparts.mts compares the two.
  */
-async function openView(seed: Seed, s: State, me: Member, hiring?: "first" | "only"): Promise<View> {
-  const hiringOnly = hiring === "only";
+async function openView(seed: Seed, s: State, me: Member, hiring?: "first" | "only" | HiringScreen): Promise<View> {
   openAskedAt = Date.now();
   const base = await sharedPart(seed, s, false, OPEN_PARTS);
   const g = viewGraph(seed, s);
@@ -7166,6 +7169,7 @@ async function openView(seed: Seed, s: State, me: Member, hiring?: "first" | "on
   const own = timed("table.own", () => openOwn(g, s, memberIndex(seed, s), me, marks, held));
   const v = await fullView(seed, s, me, false, own, !hiring, false, null, "whole");
   await pauseFor(s)?.();
+  const hiringOnly = hiring === "only" || (typeof hiring === "function" && !!v.me && hiring(v.me, base.recs, v.companies));
   const part = hiringOnly ? hiringPart(base, v.companies) : base;
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const from = inviteCode(OPEN_VIEWER.id);
@@ -8429,11 +8433,25 @@ const WEEK = 7 * DAY;
 /** The function an engagement counts under. */
 const fnOf = (e: Node, s: State) => live(e, s, "function") ?? functionOf(live(e, s, "role"));
 
+// Share only aggregate counts from immutable, committed snapshots. The
+// earliest rolling-window boundary invalidates every function together.
+const scanCounts = new WeakMap<State, {
+  g: Graph; tracks: Tracks; at: number; until: number; byFn: Map<string, number>;
+  openNow: number; opened7: number; closed30: number;
+}>();
 function scanSummary(g: Graph, s: State, tracks: Tracks, nowMs: number, myFunction: string | null): ScanSummary {
+  const reuse = served(s) && process.env.RN_HIRING_SCREEN !== "off";
+  const cached = reuse ? scanCounts.get(s) : undefined;
+  const common = { lastRunAt: s.scan.lastRunAt, lastOkAt: lastOkOf(s.scan) };
+  if (cached && cached.g === g && cached.tracks === tracks && cached.at <= nowMs && nowMs < cached.until) {
+    const { openNow, opened7, closed30, byFn } = cached;
+    return { ...common, openNow, opened7, closed30, mine7: myFunction ? byFn.get(myFunction) ?? 0 : 0, digest: digestOn() };
+  }
+  let until = Infinity;
+  const byFn = new Map<string, number>();
   let openNow = 0;
   let opened7 = 0;
   let closed30 = 0;
-  let mine7 = 0;
   for (const e of g.engagements.values()) {
     const t = tracks.get(e.id);
     // A role a clean scan no longer saw is not counted as open, or as new.
@@ -8442,13 +8460,24 @@ function scanSummary(g: Graph, s: State, tracks: Tracks, nowMs: number, myFuncti
     if (open) openNow++;
     if (!t) continue;
     if (t.closedAt) {
-      if (nowMs - Date.parse(t.closedAt) < 30 * DAY) closed30++;
+      const end = Date.parse(t.closedAt) + 30 * DAY;
+      if (nowMs < end) {
+        closed30++;
+        until = Math.min(until, end);
+      }
     } else if (open && newThisWeek(t, nowMs)) {
       opened7++;
-      if (myFunction && fnOf(e, s) === myFunction) mine7++;
+      const fn = fnOf(e, s);
+      if (fn) byFn.set(fn, (byFn.get(fn) ?? 0) + 1);
+      const first = Date.parse(t.firstSeen);
+      const posted = Date.parse(t.postedAt ?? "");
+      if (Number.isFinite(first)) until = Math.min(until, first + WEEK);
+      // newThisWeek includes the exact posting cutoff.
+      if (Number.isFinite(posted)) until = Math.min(until, posted + NEW_POSTED_WITHIN + 1);
     }
   }
-  return { lastRunAt: s.scan.lastRunAt, lastOkAt: lastOkOf(s.scan), openNow, opened7, closed30, mine7, digest: digestOn() };
+  if (reuse) scanCounts.set(s, { g, tracks, at: nowMs, until, byFn, openNow, opened7, closed30 });
+  return { ...common, openNow, opened7, closed30, mine7: myFunction ? byFn.get(myFunction) ?? 0 : 0, digest: digestOn() };
 }
 
 /** A board read cleanly on a run when it answered with listings and some of them matched (the rule before baselines were kept). */

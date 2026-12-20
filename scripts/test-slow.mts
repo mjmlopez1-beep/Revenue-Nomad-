@@ -127,6 +127,21 @@ const quiet = () => {
   check("Every slot released", Q.viewLoad() === 0);
 }
 
+{
+  const Q = await import("../lib/viewQueue");
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const held = Array.from({ length: Q.MAX_ACTIVE }, () => Q.inSlot(() => gate));
+  const order: string[] = [];
+  const snapshot = Q.shared(new Map(), "roles", () => 1, async () => { order.push("snapshot"); }, undefined, "snapshot");
+  const screens = Array.from({length: Q.MAX_WAITING - 1}, (_, i) => Q.inSlot(async () => { order.push(String(i)); }, undefined, "screen"));
+  check("Snapshot shares the waiting limit", await Q.inSlot(async () => {}, undefined, "snapshot").then(() => false, e => e instanceof Q.Busy));
+  release();
+  await Promise.all([...held, snapshot, ...screens]);
+  check("Visible screens lead but automatic downloads make progress", order.indexOf("snapshot") === 8, order);
+  check("No snapshot slots leaked", Q.viewLoad() === 0);
+}
+
 /* ---------- 2. a build under way, joined across a change ---------- */
 {
   const Q = await import("../lib/viewQueue");

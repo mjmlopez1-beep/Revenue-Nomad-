@@ -19,10 +19,21 @@ export class Busy extends Error {
 let active = 0;
 const waiting: (() => void)[] = [];
 const screens: (() => void)[] = [];
+const snapshots: (() => void)[] = [];
+type Priority = "normal" | "screen" | "snapshot";
+// The automatic download begins after a successful first screen. Defer it
+// while screens are waiting, but serve one every eight foreground starts.
+const SNAPSHOT_INTERVAL = 8;
+let foreground = 0;
 // Give visible first pages and filter clicks the next slot, but never let
 // continuous scrolling starve an already queued full table.
 let screenRun = 0;
 function nextJob() {
+  if (snapshots.length && ((!screens.length && !waiting.length) || foreground >= SNAPSHOT_INTERVAL)) {
+    foreground = 0;
+    return snapshots.shift();
+  }
+  foreground = snapshots.length ? foreground + 1 : 0;
   if (screens.length && (!waiting.length || screenRun < 2)) {
     screenRun = waiting.length ? screenRun + 1 : 0;
     return screens.shift();
@@ -37,14 +48,14 @@ function nextJob() {
  * thread (the table's compression); the slot is handed on once either way.
  */
 /** Table builds under way or waiting for a slot now (lib/table.ts spaces its commits while there are any). */
-export const viewLoad = (): number => active + waiting.length + screens.length;
+export const viewLoad = (): number => active + waiting.length + screens.length + snapshots.length;
 
-export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void, priority: "normal" | "screen" = "normal"): Promise<T> {
+export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void, priority: Priority = "normal"): Promise<T> {
   if (active < MAX_ACTIVE) active++;
   else {
-    if (waiting.length + screens.length >= MAX_WAITING) throw new Busy();
+    if (waiting.length + screens.length + snapshots.length >= MAX_WAITING) throw new Busy();
     // The slot of whoever finishes is handed straight to the head of the line, so `active` stays as it is.
-    await new Promise<void>((go) => (priority === "screen" ? screens : waiting).push(go));
+    await new Promise<void>((go) => (priority === "screen" ? screens : priority === "snapshot" ? snapshots : waiting).push(go));
   }
   let held = true;
   const release = () => {
@@ -72,7 +83,7 @@ export async function inSlot<T>(work: (release: () => void) => Promise<T>, onSta
  * every few seconds, each one used to start the same member's build again and none of them was ever sent (2026-12-09).
  */
 export type Flight<T> = { p: Promise<T>; started: number | null; at?: number };
-export function shared<T>(flights: Map<string, Flight<T>>, key: string, version: () => number, work: (release: () => void) => Promise<T>, serves?: (startedAt: number, startedVersion: number) => boolean): Promise<T> {
+export function shared<T>(flights: Map<string, Flight<T>>, key: string, version: () => number, work: (release: () => void) => Promise<T>, serves?: (startedAt: number, startedVersion: number) => boolean, priority: Priority = "normal"): Promise<T> {
   const cur = flights.get(key);
   // Still in line (it will read the state when it starts), or started on the state as it is now.
   if (cur && (cur.started === null || cur.started === version() || (cur.at !== undefined && !!serves?.(cur.at, cur.started)))) return cur.p;
@@ -80,7 +91,7 @@ export function shared<T>(flights: Map<string, Flight<T>>, key: string, version:
   flight.p = inSlot(work, () => {
     flight.started = version();
     flight.at = Date.now();
-  }).finally(() => {
+  }, priority).finally(() => {
     if (flights.get(key) === flight) flights.delete(key);
   });
   flights.set(key, flight);
