@@ -363,12 +363,21 @@ export function posterior(p0: number, counts: TransitionCounts | null | undefine
   return beta(p1, own.k, own.n);
 }
 
+// Only cache the research prior. Observed transitions are state-specific and
+// the posterior is always recomputed with the caller's own counts.
+const priorCache = new Map<string, Prior>();
+
 /** The model's answer for one pair: the probability after Merlin's data, and the window and rule behind it. */
 export interface Likelihood extends Prior {
   prior: number;
 }
 export function likelihood(from: string | null, to: string, stage: Stage | null, owner: Owner | null, co: CompanyFacts = {}, counts?: TransitionCounts | null): Likelihood {
-  const pr = prior(from, to, stage, owner, co);
+  const key = JSON.stringify([from, to, stage, owner, co.employees, co.businessModel]);
+  let pr = priorCache.get(key);
+  if (!pr) {
+    if (priorCache.size >= 8192) priorCache.clear();
+    priorCache.set(key, (pr = prior(from, to, stage, owner, co)));
+  }
   return { ...pr, prior: pr.p, p: posterior(pr.p, counts, from, to, stage) };
 }
 

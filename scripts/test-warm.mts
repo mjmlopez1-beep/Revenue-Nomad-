@@ -327,8 +327,14 @@ async function main() {
     }) as never;
     const got = CI.pastFractionalRoutes([mk("a", false, "Ana Ruiz", "2026-03"), mk("b", true, "Hidden Name", "2025-01"), mk("c", false, null, "2025-01")], "Sales");
     check("P2.8 before any import: a past fractional at an open company is a way in, by name; a locked company or a seat with nobody named is not", got.length === 1 && got[0].way.line === "Ana was their Fractional CFO", got.map((x) => x.way.line));
-    const ways = readFileSync(new URL("../lib/paths/ways.ts", import.meta.url), "utf8");
-    check("P2.8 the step plan: Send the note today, Follow up in 3 business days, No reply? Ask their past fractional", /"Send the note today", "Follow up in 3 business days", "No reply\? Ask their past fractional"/.test(ways) && /how: howOf\(d, /.test(ways));
+    // Exercise the real drawer after ranking the list. The list itself needs no outreach copy.
+    const direct = cedar.routes.find((r) => r.src === "direct");
+    check("P2.8 the step plan survives opening the ranked company",
+      JSON.stringify(direct?.how) === JSON.stringify(["Send the note today", "Follow up in 3 business days", "No reply? Ask their past fractional"]),
+      direct?.how);
+    check("P2.8 the direct route still has a note and an explanation", !!direct?.steps[0]?.note?.body && !!direct.why && !!direct.because);
+    check("the ranked list never carries a drawer's outreach copy",
+      v.rows.every((row) => !("steps" in row) && !("how" in row) && !("note" in row)));
   }
 }
 

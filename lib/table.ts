@@ -13034,8 +13034,11 @@ export function storyCompanyFor(
     return { id: p.id, engagementId: p.engagementId, source: p.source, cells: { name: cell(v.name), title: cell(v.title), relationship: cell(live(p, s, "relationship")) }, ...(p.site ? { site: { at: p.site.at } } : {}) };
   };
   const contacts = withRead ? contactsAt(g, companyId) : [];
-  const engagements = [...g.engagements.values()]
-    .filter((e) => e.companyId === companyId)
+  // Reuse the table's seat index when available. Only the source rows are
+  // shared, never a member's permissions, proof or outreach copy.
+  const basics = served(s) ? basicsKept.get(s) : undefined;
+  const seatsHere = basics?.g === g ? basics.b.engsByCompany.get(companyId) ?? [] : [...g.engagements.values()].filter((e) => e.companyId === companyId);
+  const engagements = seatsHere
     .map((e) => {
       const open = isOpenRole(e, s, tracks);
       const t = tracks.get(e.id);

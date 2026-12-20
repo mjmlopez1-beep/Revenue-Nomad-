@@ -16,8 +16,8 @@
  * adjacent hire alone stays under High (UNKNOWN_CAP: nobody here has read who leads the function),
  * so a company reads the same band here as on Crystal Ball's page.
  */
-import { tableInternals as T, type Member, type Seed, type State } from "../table";
-import { sameName } from "../personName";
+import { isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { nameKey } from "../personName";
 import { hireMonth, monthsAgo } from "../hired";
 import { HIRE_FRESH_MONTHS, END_FRESH_MONTHS, companyFacts, isLeaderRaw, observedTransitions, ownershipOf, stageOf } from "../radar/signals";
 import { bandOf, hireWhyNow, isStage, likelihood, ownerOf, timing, windowGone, agoWords } from "../radar/predict";
@@ -48,6 +48,11 @@ function seatsByCompany(g: G, s: State): Map<string, EngNode[]> {
   return m;
 }
 
+// Resolve each seat once on an immutable snapshot. Index identity also
+// distinguishes different seeds. Never keep a member-specific verdict here.
+type OwnerFacts = { memberId?: string | null; holder?: string; key: string };
+const ownerFacts = new WeakMap<ReturnType<typeof T.memberIndex>, WeakMap<EngNode, OwnerFacts | null>>();
+
 /**
  * A seat the member holds or held: linked to them, held by them as the table reads its holder, or
  * carrying their own name. Never a sign that a company is hiring them: their own ended seat is not
@@ -56,11 +61,22 @@ function seatsByCompany(g: G, s: State): Map<string, EngNode[]> {
 export function ownSeatTest(seed: Seed, s: State, m: Pick<Member, "id" | "name"> | null | undefined): (e: EngNode) => boolean {
   if (!m) return () => false;
   const idx = T.memberIndex(seed, s);
+  const key = nameKey(m.name);
+  let cached: WeakMap<EngNode, OwnerFacts | null> | undefined;
+  if (isCommittedState(s)) {
+    cached = ownerFacts.get(idx);
+    if (!cached) ownerFacts.set(idx, (cached = new WeakMap()));
+  }
   return (e) => {
-    const v = T.valueOf(e, s, "operator");
-    if (!v || v.status !== "live") return false;
-    if (v.memberId === m.id || T.seatHolder(s, idx, e.id, v)?.id === m.id) return true;
-    return !!v.value && sameName(v.value, m.name);
+    let facts = cached?.get(e);
+    if (facts === undefined) {
+      const v = T.valueOf(e, s, "operator");
+      facts = v?.status === "live"
+        ? { memberId: v.memberId, holder: T.seatHolder(s, idx, e.id, v)?.id, key: nameKey(v.value) }
+        : null;
+      cached?.set(e, facts);
+    }
+    return !!facts && (facts.memberId === m.id || facts.holder === m.id || (!!key && facts.key === key));
   };
 }
 

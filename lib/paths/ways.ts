@@ -117,6 +117,34 @@ function cxOf(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   }
   return cx;
 }
+// These reverse lookups depend only on the shared company graph and World.
+// Visibility, relationship evidence and conversations remain member-specific.
+type SharedLookups = Pick<Cx, "seatLeaders" | "directory" | "engsAt">;
+const lookupMemo = new WeakMap<World, { graph: G; lookups: SharedLookups }>();
+function lookupsFor(w: World, g: G): SharedLookups {
+  const found = lookupMemo.get(w);
+  if (found?.graph === g) return found.lookups;
+  const seatLeaders = new Map<string, WLeader[]>();
+  for (const list of w.leadersAt.values())
+    for (const l of list)
+      if (l.seat && l.rel && HIRE_RELS.has(l.rel)) {
+        const a = seatLeaders.get(l.seat) ?? [];
+        a.push(l);
+        seatLeaders.set(l.seat, a);
+      }
+  const directory = new Set<string>();
+  for (const p of w.persons.values()) if (p.member && p.shown) directory.add(p.member);
+  const engsAt = new Map<string, string[]>();
+  for (const e of g.engagements.values()) {
+    const l = engsAt.get(e.companyId);
+    if (l) l.push(e.id);
+    else engsAt.set(e.companyId, [e.id]);
+  }
+  const lookups = { seatLeaders, directory, engsAt };
+  lookupMemo.set(w, { graph: g, lookups });
+  return lookups;
+}
+
 function cxBuild(seed: Seed, s: State, m: Member, nowMs: number): Cx {
   const f = foundFor(seed, s, m, nowMs);
   const w = worldOf(seed, s, nowMs);
@@ -128,28 +156,13 @@ function cxBuild(seed: Seed, s: State, m: Member, nowMs: number): Cx {
     const was = myCompanies.get(x.companyId);
     if (!was || (x.to ?? 0) > (was.to ?? 0) || x.active) myCompanies.set(x.companyId, x);
   }
-  const seatLeaders = new Map<string, WLeader[]>();
-  for (const list of w.leadersAt.values())
-    for (const l of list)
-      if (l.seat && l.rel && HIRE_RELS.has(l.rel)) {
-        const a = seatLeaders.get(l.seat) ?? [];
-        a.push(l);
-        seatLeaders.set(l.seat, a);
-      }
+  const { seatLeaders, directory, engsAt } = lookupsFor(w, g);
   const convWith = new Map<string, string>();
   for (const cv of s.conversations ?? []) {
     if (cv.a !== m.id && cv.b !== m.id) continue;
     if (cv.blockedBy) continue;
     const other = cv.a === m.id ? cv.b : cv.a;
     if (!convWith.has(other)) convWith.set(other, cv.id);
-  }
-  const directory = new Set<string>();
-  for (const p of w.persons.values()) if (p.member && p.shown) directory.add(p.member);
-  const engsAt = new Map<string, string[]>();
-  for (const e of g.engagements.values()) {
-    const l = engsAt.get(e.companyId);
-    if (l) l.push(e.id);
-    else engsAt.set(e.companyId, [e.id]);
   }
   return { seed, s, m, f, w, g, idx, tracks: T.tracksOf(seed, s), nowMs, fn: f.me.words.fn, mySeats, seatLeaders, myCompanies, convWith, directory, engsAt };
 }
@@ -224,9 +237,9 @@ function deciderOfSeat(cx: Cx, seatId: string | null | undefined): Decider | nul
  * asked about, once per company that fits, the slowest part of Warm paths on the real seed.
  */
 type HiredIndex = { leader: Map<string, WLeader>; byId: Map<string, Set<string>>; byName: Map<string, Set<string>> };
-const hiredIdx = new WeakMap<Cx, HiredIndex>();
+const hiredIdx = new WeakMap<World, HiredIndex>();
 function hiredIndex(cx: Cx): HiredIndex {
-  let x = hiredIdx.get(cx);
+  let x = hiredIdx.get(cx.w);
   if (x) return x;
   const leader = new Map<string, WLeader>();
   for (const list of cx.w.leadersAt.values()) for (const l of list) if (!leader.has(l.id)) leader.set(l.id, l);
@@ -242,7 +255,7 @@ function hiredIndex(cx: Cx): HiredIndex {
       add(byId, l.id, seat);
       if (l.nameKey) add(byName, `${l.companyId}\u0000${l.nameKey}`, seat);
     }
-  hiredIdx.set(cx, (x = { leader, byId, byName }));
+  hiredIdx.set(cx.w, (x = { leader, byId, byName }));
   return x;
 }
 const hiredBy = (cx: Cx, leaderId: string) => {
@@ -636,6 +649,7 @@ function fellowDrafts(cx: Cx, companyId: string, taken: Set<string>): Draft[] {
     const was = bestOf.get(p.key);
     if (!was || (x.active && !was.active) || (x.active === was.active && (x.to ?? 0) > (was.to ?? 0))) bestOf.set(p.key, x);
   }
+  if (!bestOf.size) return out;
   const visible = cx.f.me.visible(companyId);
   const coName = companyLabel(cx, companyId);
   const sign = firstOf(cx.m.name);
@@ -847,11 +861,11 @@ function linkFrom(e: Evidence | null): string {
   return WAY_SOURCE_WORDS.direct;
 }
 
-function build(cx: Cx, companyId: string, d: Draft, sig: Signals): Built {
+function build(cx: Cx, companyId: string, d: Draft, sig: Signals, summary: boolean): Built {
   const between = d.nodes.length - 2;
   const raw = estRaw({ links: d.links.map((l) => l.strength), handoffs: between, decides: d.decides, openRole: !!sig.openRole, recentHire: sig.recentHire, fit: sig.fit });
   const est = roundEst(raw);
-  const name = companyLabel(cx, companyId);
+  const name = summary ? null : companyLabel(cx, companyId);
   const tNode = d.nodes[d.nodes.length - 1];
   const hops = d.keys.map((k) => `h${hash(`${cx.m.id}|${k}`)}`);
   const id = `r${hash(`${cx.m.id}|${companyId}|${hops.join(",")}`)}`;
@@ -872,10 +886,10 @@ function build(cx: Cx, companyId: string, d: Draft, sig: Signals): Built {
     way: wayBandOf(est),
     // One route type for every surface: nobody in between is never a Warm intro.
     type: routeTypeOf({ est, between, knows: !(d.src === "direct" || d.links[0]?.words === "You have never met") }),
-    why: whyOf(d, sig, cx.nowMs),
+    why: summary ? "" : whyOf(d, sig, cx.nowMs),
     // A past fractional there (a seat that ended, held by someone other than the member): the third step names them.
-    how: howOf(d, (cx.engsAt.get(companyId) ?? []).some((id) => ((x) => !!x && !x.active && !cx.mySeats.some((m) => m.id === x.id))(cx.w.seats.get(id)))),
-    steps: stepsOfDraft(cx, d, name, sig, companyId),
+    how: summary ? [] : howOf(d, (cx.engsAt.get(companyId) ?? []).some((id) => ((x) => !!x && !x.active && !cx.mySeats.some((m) => m.id === x.id))(cx.w.seats.get(id)))),
+    steps: summary ? [] : stepsOfDraft(cx, d, name, sig, companyId),
     because: "",
     fresh: freshOf(d.tops.map((t) => t.e), cx.nowMs),
     src: d.src,
@@ -916,6 +930,12 @@ function becauseOf(list: Built[]): void {
 
 /** Every route into a company, best first (the highest score), the member's own plan's route kept even when it falls out of the top. */
 export function routesAt(cx: Cx, companyId: string, fit: number): { all: Built[]; sig: Signals } {
+  return rankedRoutes(cx, companyId, fit, false);
+}
+
+// Maps and lists only consume ranking, nodes and link evidence. Keep the summary
+// private so a drawer or a saved plan always receives the full outreach steps.
+function rankedRoutes(cx: Cx, companyId: string, fit: number, summary: boolean): { all: Built[]; sig: Signals } {
   const sig = signalsAt(cx, companyId, fit);
   const x = cx.f.byCompany.get(companyId);
   const drafts: Draft[] = [];
@@ -932,7 +952,7 @@ export function routesAt(cx: Cx, companyId: string, fit: number): { all: Built[]
   const seen = new Set<string>();
   const all: Built[] = [];
   for (const d of drafts) {
-    const b = build(cx, companyId, d, sig);
+    const b = build(cx, companyId, d, sig, summary);
     if (seen.has(b.view.id)) continue;
     // A note straight to who decides, when a route already ends there with nobody in between, is the same route.
     if (d === direct && all.some((o) => o.view.between === 0 && o.shape.hops[o.shape.hops.length - 1] === b.shape.hops[0])) continue;
@@ -941,7 +961,7 @@ export function routesAt(cx: Cx, companyId: string, fit: number): { all: Built[]
   }
   // FUNC-4: the strongest level first (warm, then known, then cold), then the ranking inside a level.
   all.sort((a, b) => compareLevels(routeLevel(a.view), routeLevel(b.view)) || compareRoutes({ raw: a.raw, handoffs: a.view.between, decides: a.view.decides, tie: a.tie }, { raw: b.raw, handoffs: b.view.between, decides: b.view.decides, tie: b.tie }));
-  becauseOf(all);
+  if (!summary) becauseOf(all);
   return { all, sig };
 }
 
@@ -1207,7 +1227,7 @@ function coresOf(cx: Cx, L: Lists, warm: Iterable<string> = []): Core[] {
   const odds = oddsOf(cx, L, [...fits.keys()]);
   const out: Core[] = [];
   for (const [id, fit] of fits) {
-    const { all: routes, sig } = routesAt(cx, id, fitNum(fit));
+    const { all: routes, sig } = rankedRoutes(cx, id, fitNum(fit), true);
     out.push({ id, name: companyLabel(cx, id), fit, lvl: fitLevel({ ball: fit.ball, view: !!fit.view, profile: fit.profile }), odds: odds.get(id)!, sig, routes, top: routes[0] });
   }
   return out;
@@ -1418,22 +1438,21 @@ export function warmOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): War
     per.set(k, was.view);
     return was.view;
   }
-  const view = warmBuild(seed, s, m, nowMs);
+  const { view, partial } = warmBuild(seed, s, m, nowMs);
   // While a connection's line of sight is still being worked out the layered number is not whole yet: not kept, so the next read has it.
-  if (view) {
+  if (!partial) {
     if (per.size > 500) per.clear();
-    per.set(k, view.view);
+    per.set(k, view);
     const ver = committedVersion(s);
     if (ver !== null) {
       warmCarry.delete(k);
-      warmCarry.set(k, { seed, ver, view: view.view });
+      warmCarry.set(k, { seed, ver, view });
       while (warmCarry.size > 500) warmCarry.delete(warmCarry.keys().next().value!);
     }
-    return view.view;
   }
-  return warmBuild(seed, s, m, nowMs, true)!.view;
+  return view;
 }
-function warmBuild(seed: Seed, s: State, m: Member, nowMs: number, any = false): { view: WarmView } | null {
+function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: WarmView; partial: boolean } {
   const cx = cxOf(seed, s, m, nowMs);
   const L = listsOf(cx);
   // The one layered number, and its companies: each is a row here, so what is counted can be listed.
@@ -1554,6 +1573,7 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number, any = false):
       r.y = at.get(r.id)!.y;
     }
   const ways = tops.map((t) => t?.view.est ?? null).filter((x): x is number => x !== null);
+  const warmest = ways.length ? Math.max(...ways) : null;
   const paths = (s as State & { paths?: Record<string, { linkedin?: unknown; csv?: unknown }> }).paths?.[m.id];
   const view: WarmView = {
     on: true,
@@ -1563,10 +1583,10 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number, any = false):
     countsAll,
     total: cores.length,
     lines: { fit: fitLineWords(spFit), way: wayLineWords(spWay) },
-    warmest: ways.length ? Math.max(...ways) : null,
-    warmestWay: ways.length ? wayBandOf(Math.max(...ways)) : null,
+    warmest,
+    warmestWay: warmest !== null ? wayBandOf(warmest) : null,
     // The type of that warmest route (the first with the top score): a direct one is never called a warm intro.
-    warmestType: ways.length ? tops.find((t) => t?.view.est === Math.max(...ways))?.view.type ?? null : null,
+    warmestType: warmest !== null ? tops.find((t) => t?.view.est === warmest)?.view.type ?? null : null,
     bySource,
     own: { google: networkOn() && !!s.network?.[m.id]?.google, linkedin: !!paths?.linkedin, csv: !!paths?.csv },
     conversations: cx.convWith.size,
@@ -1579,7 +1599,7 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number, any = false):
     ball,
     lists: [...listN].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)),
   };
-  return !layers.partial || any ? { view } : null;
+  return { view, partial: layers.partial };
 }
 
 /** The member's plans, for Home's move and the pipeline's route line: the ones still going first, the nudge due first of all. */
