@@ -222,6 +222,7 @@ export interface AppCtx {
   /** Only the first screen's companies are here; the whole table is on its way. */
   waiting: boolean;
   hiringComplete?: boolean;
+  onNeedRoles?: () => void;
   rolePage?: import("../hiring/roleQuery").RolePage;
   roleReturn?: import("../hiring/roleQuery").RoleReturn;
   clearRoleReturn?: () => void;

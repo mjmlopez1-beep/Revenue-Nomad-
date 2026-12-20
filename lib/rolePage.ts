@@ -1,4 +1,5 @@
-import { decodeFilters, deriveAll, hireCounts, isDemandRole, namedFn, rowsFor, splitByFn, type Row } from "@/app/post/model";
+import { hiringOrder } from "./hiringOrder";
+import { openSince, decodeFilters, deriveAll, hireCounts, isDemandRole, namedFn, rowsFor, splitByFn, type Row } from "@/app/post/model";
 import { chipRows, HIRE_SORTS, sortRoles, type HireChip } from "@/app/post/hiring/hiringModel";
 import { ROLE_PAGE_SIZE, type RolePage } from "@/app/post/hiring/roleQuery";
 import type { View } from "./tableTypes";
@@ -56,7 +57,11 @@ function ranked(view: View, query: string, prepared?: Row[]): Order {
     const hc = hireCounts(rowsFor("engagements", deriveAll(candidates)), filters, me);
     scope = all ? hc.all : hc.mine;
   }
-  const rows = sortRoles(chipRows(scope, chips, { ways: null, me }), sort, me)
+  const candidates = chipRows(scope, chips, { ways: null, me });
+  const projected = process.env.RN_HIRING_PAGED === "1" && !me.admin && sort === "newest" && all && !chips.length && !q.get("f")
+    ? hiringOrder.project(candidates, r => r.e?.closed ? r.e.closedAt ?? r.e.closed : openSince(r.e!) ?? "")
+    : null;
+  const rows = (projected?.rows ?? sortRoles(candidates, sort, me))
     .map(r => ({ key: r.key, company: r.i.c.id }));
   const order = { rows, positions: new Map(rows.map((r, i) => [r.key, i])) };
   if (key && rows.length <= 10000 && key.length <= 8192) {

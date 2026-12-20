@@ -87,6 +87,7 @@ Object.assign(env, {
 // Pass only these explicit experiment flags across the fixture boundary.
 const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE", "RN_ROLE_WINDOWS", "RN_HIRING_PREPARED"];
 for (const k of flags) env[k] = process.env[k] === "off" ? "off" : "on";
+env.RN_HIRING_PAGED = process.env.PERF_HIRING === "paged" ? "1" : "0";
 const expectedFlags = flags.map(k => env[k] === "off" ? "0" : "1").join("");
 let serverLog = "";
 const separate = process.env.PERF_WORKER === "1";
@@ -250,17 +251,22 @@ const churner = (async () => {
 // A fresh process per mode, the same signed-in members, first page and
 // concurrent writer. Send the follow-up after each member gets their own page.
 const hiring = process.env.PERF_HIRING;
-if (hiring === "scope" || hiring === "full") {
-  const path = "/api/table?first=1&place=" + encodeURIComponent("?v=hiring&t=seats&f=-&af=1") + "&roles=";
+if (hiring === "scope" || hiring === "full" || hiring === "paged") {
+  const firstPath = "/api/table?first=1&place=" + encodeURIComponent("?v=hiring&t=seats&f=-&af=1") + "&roles=";
   if (separate) check("separate worker started", serverLog.includes("worker: running the crawl and enrichment jobs"));
   const beforeBurst = treeRssMb(server.pid!);
   await loop();
   phase = "hiring";
   const visits = await Promise.all(ACTIVE.map(async m => {
     const start = performance.now();
-    const first = await get(path + "1", m);
+    const first = await get(firstPath + "1", m);
     const head = JSON.parse(first.body || "{}");
     const valid = first.status === 200 && head.view?.me?.id === m.id && head.first?.rolePage?.keys?.length === 50;
+    if (hiring === "paged") {
+      const ok = valid && head.first.pagedHiring && head.view.companies.length <= 50;
+      return { ok, companies: head.view?.companies?.length ?? 0, firstBytes: first.wire, flags: first.headers["x-hiring-test"], ttfb:first.ttfb,
+        timing: String(first.headers["server-timing"] ?? ""), first:first.ms, elapsed:first.ms, next:0, wire:first.wire, status:[first.status] };
+    }
     const next = await get(hiring === "scope" ? "/api/table?roleSnapshot=1" : "/api/table?compact=1", m);
     const elapsed = performance.now() - start;
     const body = JSON.parse(next.body || "{}");
@@ -270,7 +276,7 @@ if (hiring === "scope" || hiring === "full") {
   }));
   churn = false;
   await churner;
-  check("every member got their own first page and complete follow-up", visits.every(v => v.ok), visits.filter(v => !v.ok));
+  check(hiring === "paged" ? "every member got their own bounded page" : "every member got their own first page and complete follow-up", visits.every(v => v.ok), visits.filter(v => !v.ok));
   check("the member saving during the burst saw no failures", writes > 0 && !writeFails, { writes, writeFails });
   console.log("Prepared screens", visits.filter(v => v.timing.includes("prepared")).length);
   check("Server confirmed index, screen, startup, shell, lane and role window switches " + expectedFlags, visits.every(v => v.flags === expectedFlags), visits.map(v => v.flags));
@@ -282,8 +288,20 @@ if (hiring === "scope" || hiring === "full") {
     const samples = visits.map(v => Number(new RegExp(metric + ";dur=([0-9.]+)").exec(v.timing)?.[1])).filter(Number.isFinite);
     if (samples.length) console.log(hiring, metric, summary(samples));
   }
-  console.log(hiring, "first page", summary(visits.map(v => v.first)), "follow-up", summary(visits.map(v => v.next)));
-  console.log(hiring, "both downloads", summary(visits.map(v => v.elapsed)), "median wire bytes", pct(visits.map(v => v.wire), 50), "writes", writes, "peak MB", peakRss);
+  if (hiring === "paged") {
+    const index = path.join(dir,"data","hiring-order-v1.json");
+    for (let i = 0; i < 40 && !existsSync(index); i++) await sleep(100);
+    const persisted = existsSync(index) ? JSON.parse(readFileSync(index,"utf8")).length : 0;
+    check("persisted more than one page of ranked roles", persisted > 50, persisted);
+    console.log("paged first page", summary(visits.map(v => v.first)), "writes", writes, "peak MB", peakRss);
+    if (process.env.PERF_GATE === "1") {
+      check("first page P95 below 1500ms", pct(visits.map(v => v.first),95) < T.warm);
+      check("peak RSS below 900 MB", peakRss > 0 && peakRss < T.rss);
+    }
+  } else {
+    console.log(hiring, "first page", summary(visits.map(v => v.first)), "follow-up", summary(visits.map(v => v.next)));
+    console.log(hiring, "both downloads", summary(visits.map(v => v.elapsed)), "median wire bytes", pct(visits.map(v => v.wire), 50), "writes", writes, "peak MB", peakRss);
+  }
   await stopGently();
   rmSync(dir, { recursive: true, force: true });
   process.exit(failed ? 1 : 0);

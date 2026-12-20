@@ -128,6 +128,7 @@ export function HiringNow() {
   const [extras, setExtras] = useState<string[]>(() => readList(colsKey(me.id)));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sel, setSel] = useState<string | null>(null);
+  const [loadingTools, setLoadingTools] = useState(false);
   const [aside, setAside] = useState<"role" | "alert" | null>(null);
   const [seen, setSeen] = useState<Set<string>>(() => new Set(readList(seenKey(me.id))));
   const [limit, setLimit] = useState(back?.limit ?? PAGE);
@@ -616,6 +617,10 @@ export function HiringNow() {
             {HIRE_SORTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
           {quickFilters}
+          {c.onNeedRoles && <button type="button" className="btn wb-askchip" disabled={loadingTools}
+            onClick={() => { setLoadingTools(true); c.onNeedRoles?.(); }}>
+            {loadingTools ? "Loading table…" : "Full table & alerts"}
+          </button>}
         </div>
         <RoleResults key={query} query={query} onLimit={setLimit}
           restored={back && c.roleReturn === back ? back.data : undefined}

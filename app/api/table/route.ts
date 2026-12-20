@@ -801,6 +801,7 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
   if (req.nextUrl.searchParams.get("first") !== null) {
     const q = req.nextUrl.searchParams;
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
+    const paged = process.env.RN_HIRING_PAGED === "1" && firstRoles && !asMember;
     const { answer: f, prepared, home, asked, started, stateReady, assembled } = await readFirstScreen(
       token, q, asMember, (view, hiring) => keepFirst(viewKey(token, asMember) + (hiring ? "|roles" : ""), view),
     );
@@ -811,6 +812,7 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
       `queue;dur=${ms1(started - asked)}`,
     ];
     // state, records and list break down assembly. Do not add them twice.
+    if (paged && f && "view" in f && f.first.rolePage && f.view.me?.ui3 && !f.view.me.admin) f.first = { ...f.first, pagedHiring: true };
     if (prepared) timing.push("prepared");
     if (!home && f) timing.push(`state;dur=${ms1(stateReady - started)}`, `records;dur=${ms1(assembled - stateReady)}`, `list;dur=${ms1(performance.now() - assembled)}`);
     const queue: Record<string, string> = { "server-timing": timing.join(", ") };

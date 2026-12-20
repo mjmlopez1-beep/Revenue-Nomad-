@@ -1,8 +1,9 @@
+import { hiringOrder } from "./hiringOrder";
 import { isHome } from "@/app/post/place";
 import { firstPage, hiringView, packFirst, type FirstAnswer } from "./firstPage";
 import { hiringIdentity, readPreparedHiring } from "./table";
 import type { View } from "./tableTypes";
-import { inSlot } from "./viewQueue";
+import { inSlot, viewLoad } from "./viewQueue";
 
 type Identity = NonNullable<Awaited<ReturnType<typeof hiringIdentity>>>;
 type Entry = {
@@ -46,6 +47,7 @@ export async function readFirstScreen(
   const opts = { hiring, visibleOnly: process.env.RN_HIRING_START !== "off", asMember,
     off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0) };
   const read = async (): Promise<FirstAnswer | null> => {
+    if (hiring && process.env.RN_HIRING_PAGED === "1") void hiringOrder.load();
     const who = !home && hiring && !asMember && !q.has("from") && eligible(place) ? await hiringIdentity(token) : null;
     const key = who ? JSON.stringify([who.id, place, opts.off]) : "";
     const at = Date.now();
@@ -59,6 +61,11 @@ export async function readFirstScreen(
         if (at - entry.at >= 8000 && !refreshing) {
           refreshing = true;
           setImmediate(() => {
+            // Refresh is optional. Never join a queue ahead of a member.
+            if (process.env.RN_HIRING_PAGED === "1" && viewLoad()) {
+              refreshing = false;
+              return;
+            }
             void inSlot(async () => {
               if (screens.get(key) !== entry) return;
               const then = Date.now();
@@ -82,7 +89,7 @@ export async function readFirstScreen(
     const answer = await firstPage(token, place, {
       ...opts, followDates: who ? d => { dates = d; } : undefined, stateReady: () => { stateReady = performance.now(); },
       built: v => {
-        retain(hiring ? hiringView(v) : v, hiring);
+        if (!hiring || process.env.RN_HIRING_PAGED !== "1") retain(hiring ? hiringView(v) : v, hiring);
         assembled = performance.now();
       },
     });

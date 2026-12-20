@@ -171,6 +171,7 @@ export interface TradingPostProps {
   fullFailed?: (() => void) | null;
   /** Called once the first screen is drawn (Root asks for the full view then). */
   onDrawn?: () => void;
+  onNeedRoles?: () => void;
   onNeedTable?: () => void;
 }
 
@@ -419,7 +420,7 @@ const pageOf = (search: string) => {
 };
 
 
-export default function TradingPost({ view, act, refresh, signOut, start, partial = null, onDrawn, onNeedTable, fullFailed = null }: TradingPostProps) {
+export default function TradingPost({ view, act, refresh, signOut, start, partial = null, onDrawn, onNeedRoles, onNeedTable, fullFailed = null }: TradingPostProps) {
   const me = view.me!;
   /** The whole table is still on its way: what needs it waits ("Loading all companies"), the first screen draws from what is here. */
   const waiting = !!partial;
@@ -3555,6 +3556,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     waiting,
     hiringComplete: pf?.hiringComplete,
     rolePage: pf?.rolePage,
+    onNeedRoles,
     roleReturn: roleRecord?.member === me.id
       ? roleRecord.view === view ? roleRecord.back : { ...roleRecord.back, data: undefined }
       : undefined,

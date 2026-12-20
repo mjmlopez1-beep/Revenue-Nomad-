@@ -566,6 +566,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
 
   // A direct visit to Hiring Now can stay scoped until the member needs
   // another screen. A full refresh or mutation always supersedes this read.
+  const requestedRoles = useRef<(() => void) | null>(null);
   const roleScope = useRef<AbortController | null>(null);
   const needTable = useCallback(() => {
     if (!roleScope.current) return;
@@ -576,6 +577,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   useEffect(() => () => roleScope.current?.abort(), []);
 
   const refresh = useCallback(async () => {
+    requestedRoles.current = null;
     roleScope.current?.abort();
     roleScope.current = null;
     const g = ++gen.current;
@@ -625,7 +627,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
           const search = window.location.search;
           const first = f.first;
           if (first.rolePage) {
-            drawnThen.current = () => afterPaint(async () => {
+            const loadRoles = () => afterPaint(async () => {
               if (scope.signal.aborted) return;
               const timer = setTimeout(() => needTable(), 15000);
               try {
@@ -648,7 +650,11 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
                 clearTimeout(timer);
               }
             });
-            setTimeout(onDrawn, 3000);
+            if (first.pagedHiring) requestedRoles.current = loadRoles;
+            else {
+              drawnThen.current = loadRoles;
+              setTimeout(onDrawn, 3000);
+            }
           }
           return;
         }
@@ -1121,7 +1127,11 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     setFullFailed(false);
     sync();
   };
-  return <Post view={view} act={act} refresh={refresh} signOut={signOut} start={start} partial={partial} onNeedTable={needTable} onDrawn={partial ? onDrawn : undefined} fullFailed={partial && fullFailed ? retryFull : null} />;
+  return <Post view={view} act={act} refresh={refresh} signOut={signOut} start={start} partial={partial} onNeedRoles={partial?.first?.pagedHiring && partial.first.rolePage ? () => {
+    const load = requestedRoles.current;
+    requestedRoles.current = null;
+    load?.();
+  } : undefined} onNeedTable={needTable} onDrawn={partial ? onDrawn : undefined} fullFailed={partial && fullFailed ? retryFull : null} />;
 }
 
 /** `founding`: /founding while the offer is on (app/founding/page.tsx): the same page, in founding mode. */

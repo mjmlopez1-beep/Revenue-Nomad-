@@ -7,6 +7,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { makeWorld } from "./perf-world.mts";
 import { findPlaywright } from "./perf-pages.mts";
 
+const paged = process.env.RN_HIRING_PAGED === "1";
+const gates: string[] = [];
+function gate(width: number, ms: number, kind: string) {
+  if (process.env.PERF_GATE === "1" && ms >= (width === 390 ? 800 : 500)) gates.push(kind + " " + width + "px " + ms + "ms");
+}
 const pw = findPlaywright();
 assert(pw, "Install Playwright to run the role browser test");
 const port = Number(process.env.ROLE_TEST_PORT ?? 6187);
@@ -97,6 +102,7 @@ try {
         keys = () => rows.evaluateAll((els) => els.map((e) => e.dataset.row));
       const ready = () => p.locator(".hn-results[aria-busy=false]").waitFor();
       await rows.nth(49).waitFor({ timeout: 35000 });
+      gate(width, Date.now() - start, "initial");
       console.log("first", width, Date.now() - start, await rows.count());
       await p.waitForFunction(() => performance.getEntriesByName("roles-ready").length);
       console.log("startup", width, await p.evaluate(() => {
@@ -151,7 +157,7 @@ try {
       await rows.nth(99).waitFor();
       const before = await keys();
       assert.equal(full, 0, "paging, sorting and filtering must not fetch the entire workspace");
-      assert.equal(snapshots, 1);
+      assert.equal(snapshots, paged ? 0 : 1);
       if (width === 390) {
         await rows.nth(60).locator(".tp-scard-role").click();
         await p.waitForURL(/(\?|&)c=/);
@@ -173,6 +179,7 @@ try {
       } else {
         const loaded = p.waitForResponse(r => roleScope(new URL(r.url())));
         release();
+        if (paged) await p.getByRole("button", {name:"Full table & alerts"}).click();
         const scope = await loaded;
         assert.equal(scope.status(), 200);
         const snapshot = await scope.json();
@@ -201,6 +208,7 @@ try {
         await p.evaluate(() => localStorage.setItem("tp_preset_off_test", "notMine"));
         const fallback = p.waitForResponse(r => r.url().includes("/api/table?compact=1"));
         await p.goto(url + "/?v=hiring&t=seats&f=-&af=1", { waitUntil: "domcontentloaded" });
+        if (paged) await p.getByRole("button", {name:"Full table & alerts"}).click();
         assert((await fallback).ok());
         await p.locator(".hn-paged").waitFor({ state: "detached" });
         await rows.nth(49).waitFor();
@@ -238,24 +246,36 @@ try {
         const rows = p.locator(".hn-host [data-row]");
         const keys = () => rows.evaluateAll(els => els.map(e => e.getAttribute("data-row")));
         const snapshot = () => p.waitForResponse(r => r.url().includes("roleSnapshot=1"));
-        const initial = snapshot();
+        let downloads = 0;
+        p.on("request",r => { if (/roleSnapshot=1|compact=1/.test(r.url())) downloads++; });
+        const initial = paged ? null : snapshot();
         await p.goto(url + "/?v=hiring&t=seats&f=-&af=1", { waitUntil: "domcontentloaded" });
         await rows.nth(49).waitFor();
         const before = await keys();
-        const n = (await (await initial).json()).companies.length;
-        assert(n > 50);
+        const n = initial ? (await (await initial).json()).companies.length : 0;
+        if (paged) assert.equal(downloads, 0);
+        else assert(n > 50);
         const reply = p.waitForResponse(r => r.url().includes("/api/table?first="));
         const next = snapshot();
         const start = Date.now();
         await p.reload({ waitUntil: "commit" });
         await rows.nth(49).waitFor();
         const response = await reply;
+        gate(width, Date.now() - start, "reload");
         console.log("reload", width, Date.now() - start, response.headers()["server-timing"]);
         assert.match(response.headers()["server-timing"], /prepared/);
         assert.deepEqual(await keys(), before);
+        if (paged) {
+          await sleep(3200);
+          assert.equal(downloads, 0);
+          await p.getByRole("button",{name:"Full table & alerts"}).click();
+        }
         const body = await (await next).json();
         assert.equal(body.me.id, m.id);
-        assert.equal(body.companies.length, n);
+        if (paged) {
+          assert(body.companies.length > 50);
+          assert.equal(downloads, 1);
+        } else assert.equal(body.companies.length, n);
         await ctx.close();
       }
     }
@@ -324,3 +344,5 @@ try {
   }
   rmSync(w.dir, { recursive: true, force: true });
 }
+
+assert.deepEqual(gates, [], "Hiring Now release timings exceeded");
