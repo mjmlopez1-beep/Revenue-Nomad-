@@ -13,6 +13,7 @@
  * `off`: the onboarding presets the member took off in this browser (TradingPost presetsOff).
  * Server side only.
  */
+import { hasHiringData } from "./hiringData";
 import { buildView, sealStats } from "./table";
 import { todayView } from "./today";
 import { radarView } from "./radar";
@@ -23,7 +24,7 @@ import { rolePage } from "./rolePage";
 import { roleQuery } from "@/app/post/hiring/roleQuery";
 import { hireSortOf } from "@/app/post/hiring/hiringModel";
 import { PRESET_KEYS, placeDefaults } from "@/app/post/place";
-import { deriveAll, isOpenRole, namedFn } from "@/app/post/model";
+import { deriveAll, namedFn } from "@/app/post/model";
 import { FIRST_ROWS, isHome, listAt, parsePlace, type FirstList } from "@/app/post/place";
 
 /** A later page of the list (?from=N): where it starts, where the next starts (null at the end), and its rows' keys in order. */
@@ -32,7 +33,7 @@ export type FirstAnswer = { today: TodayView } | { view: View & { packed: true }
 
 /**
  * The first screen for `token`'s member, or null when the token is nobody's. `built` hands the
- * whole view it built to the caller (the route keeps it for the full view asked for next).
+ * view it built to the caller. Hiring skips benchmarks and must only seed a hiring snapshot.
  */
 export async function firstPage(
   token: string | null,
@@ -44,7 +45,7 @@ export async function firstPage(
     const today = await todayView(token, opts.since ?? null);
     return today ? { today } : null;
   }
-  const view = await buildView(token, { asMember: opts.asMember });
+  const view = await buildView(token, { asMember: opts.asMember, hiring: opts.hiring ? "first" : undefined });
   if (!view.me) return null;
   opts.built?.(view);
   const from = Math.max(0, Math.floor(Number(opts.from) || 0));
@@ -79,7 +80,6 @@ export async function firstPage(
 
 // The follow-up uses the existing packed record cache. Do not repeat the
 // whole-workspace sort and facets already computed for the first 50 rows.
-const hasHiringData = (c: View["companies"][number]) => c.engagements.some(e => e.opened || isOpenRole(e));
 export function hiringView(view: View): View {
   const { benchmarks: _b, ...rest } = view;
   void _b;

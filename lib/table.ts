@@ -58,6 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import { hasHiringData } from "./hiringData";
 import { stateWriter } from "./stateWrite";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
@@ -6027,9 +6028,11 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
  * The table as `token`'s member sees it. `asMember`: an admin asked to see it the way members do
  * ("See it as a member"): hidden companies stay hidden, and there is no review list or pilot
  * metrics. It changes nothing for anyone who is not an admin. Actions still run as the admin.
+ * Hiring hints for shared member views: "first" skips benchmarks, "only" also scopes companies.
+ * Other paths can still return full data, so callers must apply hiringView or roleAnswer.
  * Company About texts are left out (ABOUT_LATER): aboutCells reads them, a few companies at a time.
  */
-export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean } = {}): Promise<View> {
+export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; hiring?: "first" | "only" } = {}): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
@@ -6038,9 +6041,9 @@ export async function buildView(token: string | null, opts: { asMember?: boolean
   if (me && !opts.fresh) {
     await prepare(seed, s);
     const asMember = !!opts.asMember && isAdmin(me);
-    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me));
+    if (!isAdmin(me) && accessFor(s, me.id) === "open" && openPartsOn()) return timed("table.open:all", () => openView(seed, s, me, opts.hiring));
     if ((isAdmin(me) && !asMember) || accessFor(s, me.id) === "open") return timed("table.viewer:all", () => viewerView(seed, s, me, asMember));
-    return timed("table.member:all", () => memberView(seed, s, me, asMember));
+    return timed("table.member:all", () => memberView(seed, s, me, asMember, isAdmin(me) ? undefined : opts.hiring));
   }
   if (me) return timed("table.full:all", () => fullView(seed, s, me, !!opts.asMember && isAdmin(me)));
   if (statsCache && statsCache.seed === seed && Date.now() - statsCache.at < ANON_FRESH)
@@ -6781,6 +6784,34 @@ function shownNameOf(rec: CompanyRec, name: string): CompanyRec {
   }
   return out as unknown as CompanyRec;
 }
+// Index only immutable shared records. Incrementally rebuilt parts retain
+// unchanged records, so only new records need their seats inspected again.
+const sharedHiring = new WeakMap<CompanyRec, boolean>();
+const hiringParts = new WeakMap<SharedPart, { part: SharedPart; ids: Set<string> }>();
+function hiringPart(base: SharedPart, overrides: CompanyRec[]): SharedPart {
+  let index = hiringParts.get(base);
+  if (!index) {
+    const recs = new Map<string, CompanyRec>();
+    const ids = new Set<string>();
+    for (const [id, rec] of base.recs) {
+      let keep = sharedHiring.get(rec);
+      if (keep === undefined) {
+        keep = hasHiringData(rec);
+        sharedHiring.set(rec, keep);
+      }
+      if (keep) {
+        recs.set(id, rec);
+        ids.add(rec.id);
+      }
+    }
+    index = { part: { ...base, recs }, ids };
+    hiringParts.set(base, index);
+  }
+  // A personal record may expose an otherwise invisible role. Preserve
+  // graph order for ties by falling back to the original merge in that case.
+  return overrides.some(c => hasHiringData(c) && !index.ids.has(c.id)) ? base : index.part;
+}
+
 // Cache only the permutation of a shared snapshot. Members still get their
 // own records. Merge personal exceptions into the shared order, preserving
 // graph order for ties (including companies with identical display names).
@@ -6814,15 +6845,17 @@ function orderForMember(part: SharedPart, rows: CompanyRec[]): CompanyRec[] {
   return sorted;
 }
 
-async function memberView(seed: Seed, s: State, me: Member, asMember = false): Promise<View> {
+async function memberView(seed: Seed, s: State, me: Member, asMember = false, hiring?: "first" | "only"): Promise<View> {
+  const hiringOnly = hiring === "only";
   sharedAskedAt = Date.now();
-  const part = await sharedPart(seed, s);
+  const base = await sharedPart(seed, s);
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const marks = await marksOf(g, s);
   const own = timed("table.own", () => ownCompanies(g, s, memberIndex(seed, s), me, undefined, marks));
-  const v = await fullView(seed, s, me, asMember, own);
+  const v = await fullView(seed, s, me, asMember, own, !hiring);
   await pauseFor(s)?.();
+  const part = hiringOnly ? hiringPart(base, v.companies) : base;
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const companies: CompanyRec[] = [];
   let facts = part.stats.facts ?? 0;
@@ -6838,6 +6871,7 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false): P
     facts += r.facts.known + r.facts.locked - rec.facts.known - rec.facts.locked;
     companies.push(r);
   }
+  if (hiringOnly) return sealStats({ ...v, companies: orderForMember(part, companies).filter(hasHiringData) });
   // fullView's facts for `only` count its companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
   return { ...v, companies: orderForMember(part, companies), stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
@@ -7107,15 +7141,17 @@ function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
  * history, benchmarks and scan summary, in the table's order. The same view fullView builds whole:
  * scripts/test-viewparts.mts compares the two.
  */
-async function openView(seed: Seed, s: State, me: Member): Promise<View> {
+async function openView(seed: Seed, s: State, me: Member, hiring?: "first" | "only"): Promise<View> {
+  const hiringOnly = hiring === "only";
   openAskedAt = Date.now();
-  const part = await sharedPart(seed, s, false, OPEN_PARTS);
+  const base = await sharedPart(seed, s, false, OPEN_PARTS);
   const g = viewGraph(seed, s);
   await pauseFor(s)?.();
   const [marks, held] = await Promise.all([marksOf(g, s), heldOf(seed, g, s)]);
   const own = timed("table.own", () => openOwn(g, s, memberIndex(seed, s), me, marks, held));
-  const v = await fullView(seed, s, me, false, own, true, false, null, "whole");
+  const v = await fullView(seed, s, me, false, own, !hiring, false, null, "whole");
   await pauseFor(s)?.();
+  const part = hiringOnly ? hiringPart(base, v.companies) : base;
   const mine = new Map(v.companies.map((c) => [c.id, c]));
   const from = inviteCode(OPEN_VIEWER.id);
   const to = inviteCode(me.id);
@@ -7130,6 +7166,7 @@ async function openView(seed: Seed, s: State, me: Member): Promise<View> {
     if (r.friendly.tier === "High" || r.friendly.tier === "Medium") friendly++;
     open += r.friendly.open;
   }
+  if (hiringOnly) return sealStats({ ...v, companies: orderForMember(part, companies).filter(hasHiringData) });
   let people = 0;
   for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
   // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.

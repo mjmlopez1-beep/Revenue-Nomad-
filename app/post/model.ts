@@ -5,6 +5,7 @@
  * Locked fields are never filtered by value, only by availability: "known" means the cell is
  * locked (someone added it) or visible.
  */
+import { isOpenSeat } from "@/lib/hiringData";
 import type { Cell, CompanyRec, EngagementRec, Friendly, Icp, Me, PersonRec } from "@/lib/tableTypes";
 import { fitParts, icpIsBlank, nearIcp, type FitFacts } from "@/lib/idealClient";
 import {
@@ -607,7 +608,7 @@ export function deriveAll(companies: CompanyRec[]): CoInfo[] {
 }
 
 /** An open role: nobody holds the seat yet. A followed role whose posting came down is no longer one. */
-export const isOpenSeat = (e: EngagementRec) => !e.closed && (e.source === "Demand scan" || shown(e.cells.status) === "Open role");
+export { isOpenSeat };
 
 /**
  * Fractional seats (open roles included) that started in the last two years and haven't ended. The

@@ -27,7 +27,12 @@ try {
     const expected = sortRoles(h.all, "newest", me).map((r) => r.key);
     assert.deepEqual(answer.first.rolePage.keys, expected.slice(0, 50));
     const { hiringView } = await import("../lib/firstPage");
-    const snapshot = hiringView(full);
+    const { buildView } = await import("../lib/table");
+    const reference = await buildView(member.token);
+    assert(!full.benchmarks);
+    assert(JSON.stringify(hiringView(reference)) === JSON.stringify(hiringView(full)), "skipping rates changed the initial hiring view");
+    const snapshot = hiringView(await buildView(member.token, { hiring: "only" }));
+    assert(JSON.stringify(snapshot) === JSON.stringify(hiringView(full)), "indexed snapshot must match the complete view");
     assert(snapshot.companies.length < full.companies.length);
     const { packedViewBytes } = await import("../lib/viewBytes");
     const { unpackView } = await import("../lib/viewWire");
@@ -49,7 +54,7 @@ try {
     const actual: string[] = [];
     let pages = 0;
     do {
-      const part = roleAnswer(full, query, actual.at(-1) ?? "");
+      const part = roleAnswer(snapshot, query, actual.at(-1) ?? "");
       assert.equal(part.member, me.id);
       assert(!part.reset && part.page.keys.length <= 50 && part.page.keys.length > 0);
       for (const c of part.companies) assert.deepEqual(c, packCompany(source.get(c.id)!));
@@ -59,12 +64,12 @@ try {
       if (!part.page.more) break;
     } while (true);
     assert.deepEqual(actual, expected);
-    const reset = roleAnswer(full, query, "not-a-role");
+    const reset = roleAnswer(snapshot, query, "not-a-role");
     assert(reset.reset);
     assert.deepEqual(reset.page.keys, expected.slice(0, 50));
     for (const sort of HIRE_SORTS) {
       for (const chips of [[], ["fresh"], ["rate"], ["icp"]] as const) {
-        const page = roleAnswer(full, roleQuery(EMPTY_FILTERS, false, sort.key, chips), "");
+        const page = roleAnswer(snapshot, roleQuery(EMPTY_FILTERS, false, sort.key, chips), "");
         const first = sortRoles(chipRows(h.mine, chips, { ways: null, me }), sort.key, me).slice(0, 50);
         assert.deepEqual(
           page.page.keys,
@@ -79,7 +84,7 @@ try {
   const { buildView, perform, saved } = await import("../lib/table");
   const query = roleQuery(EMPTY_FILTERS, true, "newest");
   const [a, b] = [world.ACTIVE[0], world.ACTIVE[3]];
-  const read = async (token: string) => roleAnswer(await buildView(token), query, "").companies;
+  const read = async (token: string) => roleAnswer(await buildView(token, { hiring: "only" }), query, "").companies;
   const left = await read(a.token);
   const right = await read(b.token);
   const locked = left.find((c) => c.hidden && right.some((r) => r.id === c.id && r.hidden));

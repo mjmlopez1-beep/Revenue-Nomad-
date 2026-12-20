@@ -242,7 +242,7 @@ const viewFlights = new Map<string, { p: Promise<Built>; started: number | null;
 const JOIN_BUILD_MS = 30_000;
 const viewKey = (token: string | null, asMember = false, packed = false) => `${token ?? ""}${asMember ? "|member" : ""}${packed ? "|packed" : ""}`;
 /**
- * The member's whole view that GET ?first=1 just built for its first page: the page asks for the
+ * The member's view (separate key for Hiring, which skips benchmarks) that GET ?first=1 just built for its first page: the page asks for the
  * full view right after it, so that answer starts from this one instead of building it again,
  * while the state is the one it was built on and for FIRST_KEEP_MS at most.
  */
@@ -289,7 +289,8 @@ async function builtView(token: string | null, enc: Enc | null, asMember = false
     const t0 = performance.now();
     const startedAt = Date.now();
     // Never the sizes of the whole of Merlin to a member (sealStats, owner decision 2026-12-13).
-    const source = takeFirst(viewKey(token, asMember)) ?? await buildView(token, { asMember });
+    const source = takeFirst(viewKey(token, asMember) + (hiring ? "|roles" : ""))
+      ?? await buildView(token, { asMember, hiring: hiring ? "only" : undefined });
     const view = hiring ? hiringView(source) : sealStats(source);
     const t1 = performance.now();
     // Packed: each company's bytes are kept with its record, and most records are shared between members (lib/viewBytes.ts):
@@ -734,7 +735,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     if (query.length > 6000 || after.length > 512) return err("Clear a filter and try again.", 400);
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
     const result = await inSlot(async () => {
-      const view = await buildView(token, { asMember });
+      const view = await buildView(token, { asMember, hiring: "only" });
       return view.me ? roleAnswer(view, query, after) : null;
     }, undefined, "screen");
     return result ? sendJson(req, result, { "cache-control": "private, no-store" }) : err("Sign in to see open roles.", 401);
@@ -755,7 +756,8 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const q = req.nextUrl.searchParams;
     const place = q.get("place") ?? "";
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
-    const opts = { hiring: q.get("roles") === "1", off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0), asMember, built: (v: View) => keepFirst(viewKey(token, asMember), v) };
+    const hiring = q.get("roles") === "1";
+    const opts = { hiring, off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0), asMember, built: (v: View) => keepFirst(viewKey(token, asMember) + (hiring ? "|roles" : ""), hiring ? hiringView(v) : v) };
     const asked = performance.now();
     let started = asked;
     const f = isHome(place) ? await firstPage(token, place, opts) : await inSlot(() => ((started = performance.now()), firstPage(token, place, opts)), undefined, "screen");

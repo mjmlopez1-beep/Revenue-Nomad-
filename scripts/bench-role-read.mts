@@ -25,7 +25,7 @@ try {
     console.log("first", member.id, Math.round(assembled - start), Math.round(performance.now() - assembled));
     for (let i = 0; i < 5; i++) {
       const t = performance.now();
-      const view = await buildView(member.token);
+      const view = await buildView(member.token, { hiring: "only" });
       const v = performance.now();
       const part = roleAnswer(view, query, cursor);
       cursor = part.page.keys.at(-1)!;
