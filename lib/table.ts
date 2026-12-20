@@ -58,6 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import { stateWriter } from "./stateWrite";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
@@ -2078,6 +2079,7 @@ let persistFailedAt = 0;
 let jsonKept = new WeakMap<object, string>();
 
 /** Write the state served now, after whatever write is under way (the latest state wins: no state is written twice). */
+const writeState = stateWriter();
 function persist(): void {
   if (persisting || inWorker()) return;
   persisting = (async () => {
@@ -2102,10 +2104,7 @@ function persist(): void {
         await timed("state.disk", async () => {
           const fh = await fs.open(tmp, "w");
           try {
-            for (const chunk of chunksOf(pieces, WRITE_CHUNK)) {
-              await fh.write(Buffer.from(chunk, "utf8"));
-              await breathe();
-            }
+            await writeState(fh, pieces);
             await fh.sync();
           } finally {
             await fh.close();
@@ -2223,8 +2222,6 @@ async function persistJson(s: State, slice: number): Promise<string[]> {
   return out;
 }
 
-/** The size of each write of the state file, in characters (about a megabyte). */
-const WRITE_CHUNK = 1 << 20;
 /**
  * Pieces of text regrouped into strings of about `size` characters (a long piece is cut, never inside a surrogate
  * pair, so each one turns into bytes on its own), in order.
@@ -6139,20 +6136,29 @@ let warmTimer: ReturnType<typeof setTimeout> | null = null;
 function warmShared() {
   if (warmTimer) clearTimeout(warmTimer);
   warmTimer = null;
-  if (!sharedAskedAt || Date.now() - sharedAskedAt > WARM_WHILE_MS) return;
-  warmTimer = setTimeout(() => {
+  const recent = (at: number) => at > 0 && Date.now() - at <= WARM_WHILE_MS;
+  if (!recent(sharedAskedAt) && !recent(openAskedAt)) return;
+  const idle = () => viewLoad() === 0 && heavyLoad() === 0 && !flushing && !queue.length;
+  const run = async () => {
     warmTimer = null;
-    void inSlot(async () => {
-      const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-      await sharedPart(seed, s);
-    }).catch(() => {});
-    if (openAskedAt && Date.now() - openAskedAt <= WARM_WHILE_MS && openPartsOn())
-      void inSlot(async () => {
-        const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-        await sharedPart(seed, s, false, OPEN_PARTS);
-      }).catch(() => {});
-  }, WARM_AFTER_MS);
-  warmTimer.unref?.();
+    // A foreground request will build what it needs. Never put speculative
+    // work ahead of it. A later commit replaces any outstanding retry.
+    if (!idle()) {
+      if (recent(sharedAskedAt) || recent(openAskedAt)) schedule();
+      return;
+    }
+    const version = stateVersion();
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    if (version !== stateVersion() || !idle()) return;
+    if (recent(sharedAskedAt)) await inSlot(() => sharedPart(seed, s));
+    if (version === stateVersion() && idle() && recent(openAskedAt) && openPartsOn())
+      await inSlot(() => sharedPart(seed, s, false, OPEN_PARTS));
+  };
+  const schedule = () => {
+    warmTimer = setTimeout(() => void run().catch(() => {}), WARM_AFTER_MS);
+    warmTimer.unref?.();
+  };
+  schedule();
 }
 
 /*

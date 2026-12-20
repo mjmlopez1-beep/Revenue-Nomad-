@@ -22,7 +22,7 @@
  *
  * Kept in memory, one server, bounded by entries and bytes.
  */
-import { Busy } from "./viewQueue";
+import { Busy, viewLoad } from "./viewQueue";
 import { mayServe } from "./fresh";
 import { MIN_COMPRESS, compressText, type Enc } from "./compress";
 
@@ -66,6 +66,9 @@ let active = 0;
 const waiting: (() => void)[] = [];
 /** Heavy reads under way or waiting now (lib/table.ts spaces its commits while there are any). */
 export const heavyLoad = (): number => active + waiting.length;
+// Both queues compete for the same event loop. Reserve capacity for
+// foreground requests even when a burst of stale answers can be served.
+export const idleForRefresh = () => heavyLoad() === 0 && viewLoad() === 0;
 async function heavySlot<T>(work: () => Promise<T>): Promise<T> {
   if (active < HEAVY_AT_ONCE) active++;
   else {
@@ -124,7 +127,7 @@ function shareWork(member: string, what: string, work: () => Promise<Shared>, no
     const may = serves(last);
     if (may.ok) {
       stale++;
-      if (may.refresh && !(f && !f.done) && heavyLoad() < HEAVY_AT_ONCE) void start(member, fk, key, ver, work, nowMs).catch(() => {});
+      if (may.refresh && !(f && !f.done) && idleForRefresh()) void start(member, fk, key, ver, work, nowMs).catch(() => {});
       return shared(last);
     }
   }

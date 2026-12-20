@@ -20,7 +20,7 @@ import { emailEnabled, mailTag, sendEmailResult, type SendOutcome } from "@/lib/
 import { clientIp, limited } from "@/lib/rateLimit";
 import { connectionOf } from "@/lib/mcp/oauth";
 import { OWN_READS, memberRead } from "@/lib/usageGuard";
-import { shareResponse, sharedResponse, lastWrite } from "@/lib/readShare";
+import { shareResponse, sharedResponse, lastWrite, idleForRefresh } from "@/lib/readShare";
 import { mayServe } from "@/lib/fresh";
 import { guarded } from "@/lib/apiGuard";
 import { MAX_ACTIVE, shared, viewLoad } from "@/lib/viewQueue";
@@ -770,7 +770,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // A kept view served while it may be (lib/fresh.ts): the next one is built in the background, one build per member at a time.
   // Only into a free slot: a member asking now never waits behind a refresh nobody is waiting for.
   const refresh = () => {
-    if (viewLoad() >= MAX_ACTIVE) return;
+    if (!idleForRefresh()) return;
     void builtView(token, enc, asMember, packed, member).then((b) => viewAnswer(b, enc, key)).catch(() => {});
   };
   const answer = keptView(key, enc, member, inm, asked, refresh) ?? (await viewAnswer(await builtView(token, enc, asMember, packed, member), enc, key, inm, asked));
