@@ -48,6 +48,42 @@ export async function fetchTargets(a: TargetsAsk, from = 0, n = TARGETS_PAGE): P
   }
 }
 
+/**
+ * A read that fails (busy, offline, a deploy) is asked again before the page says so: after 3, 8 and 12 seconds, so a
+ * slow moment on the server never flashes Try again (perf plan 7: Try again only once reads over 20 seconds failed).
+ */
+const RETRY_WAITS_MS = [3000, 8000, 12000];
+async function fetchTargetsPatient(a: TargetsAsk, from: number, n: number, still: () => boolean): Promise<TargetsPage | null> {
+  let p = await fetchTargets(a, from, n);
+  for (const ms of RETRY_WAITS_MS) {
+    if (p || !still()) break;
+    await new Promise((r) => setTimeout(r, ms));
+    if (!still()) break;
+    p = await fetchTargets(a, from, n);
+  }
+  return p;
+}
+
+/**
+ * The last answer of each list this member opened in this tab (newest LIST_KEEP): coming back to Companies draws it at
+ * once and asks the server again behind it, instead of an empty list while the read runs (Back to Companies took
+ * seconds). Kept by member and list, in memory only, for LIST_KEEP_MS.
+ */
+const LIST_KEEP = 24;
+const LIST_KEEP_MS = 30 * 60_000;
+const listKept = new Map<string, { at: number; s: State }>();
+const keptList = (k: string): State | null => {
+  const hit = listKept.get(k);
+  if (!hit || Date.now() - hit.at > LIST_KEEP_MS) return null;
+  return hit.s;
+};
+const keepList = (k: string, s: State) => {
+  if (!s.key) return;
+  listKept.delete(k);
+  listKept.set(k, { at: Date.now(), s });
+  while (listKept.size > LIST_KEEP) listKept.delete(listKept.keys().next().value!);
+};
+
 /** The answer of GET ?targets=1, read: its rows and counts, its companies with their empty cells put back. */
 const pageOf = (j: TargetsAnswer | null): TargetsPage | null => (j?.targets ? { ...j.targets, companies: (j.companies ?? []).map(unpackCompany) } : null);
 
@@ -71,7 +107,18 @@ const EMPTY: State = { key: "", rows: [], cos: new Map(), counts: null, next: nu
  */
 export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<string, CoInfo>; changed: string | null | undefined; pipe: unknown; inPipe: ReadonlySet<string> }) {
   const key = askKey(ask);
-  const [s, setS] = useState<State>(EMPTY);
+  const keepKey = (k: string) => `${o.me.id}\u0000${k}`;
+  const [s, setS0] = useState<State>(() => keptList(keepKey(key)) ?? EMPTY);
+  const meRef = useRef(o.me.id);
+  meRef.current = o.me.id;
+  /** Every answer on screen is kept for this member and list (listKept). */
+  const setS = useCallback((next: State | ((cur: State) => State)) => {
+    setS0((cur) => {
+      const s2 = typeof next === "function" ? next(cur) : next;
+      if (s2 !== cur) keepList(`${meRef.current}\u0000${s2.key}`, s2);
+      return s2;
+    });
+  }, []);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const askRef = useRef(ask);
@@ -87,7 +134,7 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
     const g = ++gen.current;
     const a = askRef.current;
     setBusy(true);
-    void (early ?? fetchTargets(a, 0, Math.min(Math.max(n, TARGETS_PAGE), AGAIN_MAX))).then((p) => {
+    void (early ?? fetchTargetsPatient(a, 0, Math.min(Math.max(n, TARGETS_PAGE), AGAIN_MAX), () => g === gen.current)).then((p) => {
       if (g !== gen.current) return;
       setBusy(false);
       if (!p || p.key !== askKey(a)) return setFailed(true);
@@ -101,9 +148,13 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
   useEffect(() => {
     if (first.current) {
       first.current = false;
-      return load(TARGETS_PAGE, takeEarly(askRef.current));
+      // Back to Companies: the list kept from the last visit is on screen already (useState above); ask again behind it.
+      return load(Math.max(s.key === key ? s.rows.length : 0, TARGETS_PAGE), takeEarly(askRef.current));
     }
-    const t = setTimeout(() => load(TARGETS_PAGE), ask.q ? TYPE_WAIT_MS : 0);
+    // A list opened before in this tab: drawn at once from what was kept, then asked again behind it.
+    const kept = keptList(keepKey(key));
+    if (kept) setS(kept);
+    const t = setTimeout(() => load(kept ? Math.max(kept.rows.length, TARGETS_PAGE) : TARGETS_PAGE), ask.q ? TYPE_WAIT_MS : 0);
     return () => clearTimeout(t);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -133,7 +184,7 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
     const g = gen.current;
     const a = askRef.current;
     setBusy(true);
-    void fetchTargets(a, s.next).then((p) => {
+    void fetchTargetsPatient(a, s.next, TARGETS_PAGE, () => g === gen.current).then((p) => {
       if (g !== gen.current) return;
       setBusy(false);
       if (!p || p.key !== askKey(a)) return setFailed(true);

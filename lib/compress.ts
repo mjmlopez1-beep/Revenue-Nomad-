@@ -27,9 +27,12 @@ export function encodingOf(acceptEncoding: string | null | undefined): Enc | nul
 export const MIN_COMPRESS = 2048;
 
 /**
- * Brotli quality 5: the member's table comes to about a fifth less than gzip level 6 in about the same time.
- * Higher qualities save a few more KB for several times the CPU.
+ * Brotli quality 6: the member's table comes to about a fifth less than gzip level 6. Measured on a made-up 7,400-company
+ * table (2026-12-20): quality 5 sent 474 to 501 KB for Free and trial members, quality 6 sends 455 to 483 KB (under the
+ * 500 KB goal) for about a fifth more time (85 to 105 ms), which runs in Node's thread pool, never on the server's thread.
+ * Quality 9 doubles that again for 4% less; 11 takes 20 seconds.
  */
+export const BROTLI_QUALITY = 6;
 /**
  * The text, or its UTF-8 bytes (the table's answer is put together as bytes, lib/viewBytes.ts: handing zlib a string
  * makes it copy the whole text into bytes first, on the server's one thread). The work itself runs off that thread.
@@ -38,7 +41,7 @@ export const compressText = async (body: string | Uint8Array, enc: Enc): Promise
   new Uint8Array(
     enc === "br"
       ? await br(body, {
-          params: { [zc.BROTLI_PARAM_QUALITY]: 5, [zc.BROTLI_PARAM_MODE]: zc.BROTLI_MODE_TEXT, [zc.BROTLI_PARAM_SIZE_HINT]: typeof body === "string" ? Buffer.byteLength(body) : body.byteLength },
+          params: { [zc.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY, [zc.BROTLI_PARAM_MODE]: zc.BROTLI_MODE_TEXT, [zc.BROTLI_PARAM_SIZE_HINT]: typeof body === "string" ? Buffer.byteLength(body) : body.byteLength },
         })
       : await gz(body, { level: 6 }),
   );
