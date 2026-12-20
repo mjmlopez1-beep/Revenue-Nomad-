@@ -801,7 +801,7 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
   if (req.nextUrl.searchParams.get("first") !== null) {
     const q = req.nextUrl.searchParams;
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
-    const { answer: f, home, asked, started, stateReady, assembled } = await readFirstScreen(
+    const { answer: f, prepared, home, asked, started, stateReady, assembled } = await readFirstScreen(
       token, q, asMember, (view, hiring) => keepFirst(viewKey(token, asMember) + (hiring ? "|roles" : ""), view),
     );
     const timing = [
@@ -811,6 +811,7 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
       `queue;dur=${ms1(started - asked)}`,
     ];
     // state, records and list break down assembly. Do not add them twice.
+    if (prepared) timing.push("prepared");
     if (!home && f) timing.push(`state;dur=${ms1(stateReady - started)}`, `records;dur=${ms1(assembled - stateReady)}`, `list;dur=${ms1(performance.now() - assembled)}`);
     const queue: Record<string, string> = { "server-timing": timing.join(", ") };
     if (firstRoles) {
@@ -818,7 +819,7 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
       queue["cache-control"] = "private, no-store";
     }
     if (process.env.RN_LOOP_PROBE === "1") {
-      queue["x-hiring-test"] = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE", "RN_ROLE_WINDOWS"].map(k => process.env[k] === "off" ? "0" : "1").join("");
+      queue["x-hiring-test"] = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE", "RN_ROLE_WINDOWS", "RN_HIRING_PREPARED"].map(k => process.env[k] === "off" ? "0" : "1").join("");
     }
     return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "", ...queue } : queue, started) : err("You're signed out. Sign in again to see your table.", 401);
   }

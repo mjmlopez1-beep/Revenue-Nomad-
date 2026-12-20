@@ -227,6 +227,38 @@ try {
       assert.deepEqual(errors, []);
       await ctx.close();
     }
+    // Real reloads carry an updated last-visit timestamp. Verify that the
+    // second response uses the index and still hands off a complete snapshot.
+    if (process.env.RN_HIRING_PREPARED !== "off" && process.env.RN_HIRING_START !== "off" && process.env.RN_HIRING_LANE !== "off") {
+      for (const width of [390, 1440]) {
+        const ctx = await br.newContext({ viewport: { width, height: 900 }, isMobile: width === 390, hasTouch: width === 390 });
+        const m = w.ACTIVE[width === 390 ? 4 : 5];
+        await ctx.addCookies([{ name: "rn_table", value: m.token, url }]);
+        const p = await ctx.newPage();
+        const rows = p.locator(".hn-host [data-row]");
+        const keys = () => rows.evaluateAll(els => els.map(e => e.getAttribute("data-row")));
+        const snapshot = () => p.waitForResponse(r => r.url().includes("roleSnapshot=1"));
+        const initial = snapshot();
+        await p.goto(url + "/?v=hiring&t=seats&f=-&af=1", { waitUntil: "domcontentloaded" });
+        await rows.nth(49).waitFor();
+        const before = await keys();
+        const n = (await (await initial).json()).companies.length;
+        assert(n > 50);
+        const reply = p.waitForResponse(r => r.url().includes("/api/table?first="));
+        const next = snapshot();
+        const start = Date.now();
+        await p.reload({ waitUntil: "commit" });
+        await rows.nth(49).waitFor();
+        const response = await reply;
+        console.log("reload", width, Date.now() - start, response.headers()["server-timing"]);
+        assert.match(response.headers()["server-timing"], /prepared/);
+        assert.deepEqual(await keys(), before);
+        const body = await (await next).json();
+        assert.equal(body.me.id, m.id);
+        assert.equal(body.companies.length, n);
+        await ctx.close();
+      }
+    }
     // Hold the actual workspace bundle. Links must function on the small
     // first response with no dependency on TradingPost or its background read.
     if (process.env.RN_HIRING_LANE !== "off" && process.env.RN_HIRING_START !== "off") {

@@ -159,7 +159,7 @@ import { companyFunding, fundingAdminStats, fundingProgress, type FundingState }
 import { raisesByCompany, raisesInState } from "./funding/raises";
 import { inSlot, viewLoad } from "./viewQueue";
 import { sized, timed, took } from "./slow";
-import { forceFresh, noteCommit } from "./fresh";
+import { forceFresh, forcedVersion, noteCommit } from "./fresh";
 import { breathe, cloneSliced, giveWay, stringifySliced } from "./stateCopy";
 import { draftOf, peek, readOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
@@ -2024,6 +2024,7 @@ async function flush(): Promise<void> {
         touchedBy.set(commits, touched);
         touchedBy.delete(commits - 64);
         noteFresh(committed, next, touched, commits);
+        noteHiringChanges(committed, next, touched);
         unsaved += done.length;
         warmShared();
         persist();
@@ -3069,6 +3070,58 @@ const FRESH_BY_ROW = new Set(["ledger", "held", "reportLog", "roleClaims", "seat
 const FRESH_VALUE_FIELDS = new Set(["hq", "country", "region", "location", "operator"]);
 let freshForced = 0;
 /** The members a commit from `a` to `b` reached in what gates privacy or money; "all" for everyone; none: an empty set. */
+// Only changes known to be private can leave another member's ranking intact.
+// Company writes patch the shared records in sharedPart and invalidate rankings.
+let hiringGeneration = 0;
+const hiringMembers = new Map<string, number>();
+function noteHiringChanges(a: State, b: State, touched: ReadonlySet<string> | null) {
+  const reset = () => { hiringGeneration = commits; hiringMembers.clear(); };
+  if (!touched) return reset();
+  for (const k of touched) {
+    if (["seen", "ips", "visitDays", "n", "at"].includes(k)) continue;
+    if (k === "follows") {
+      const x = a.follows ?? {}, y = b.follows ?? {};
+      for (const id of new Set([...Object.keys(x), ...Object.keys(y)]))
+        if (x[id] !== y[id]) hiringMembers.set(id, commits);
+    } else if (["unlocks", "ledger", "billing", "planOpens"].includes(k)) {
+      const ids = forcedBy(a, b, new Set([k]));
+      if (ids === "all") return reset();
+      for (const id of ids) hiringMembers.set(id, commits);
+    } else return reset();
+    if (hiringMembers.size > 4096) return reset();
+  }
+}
+
+function hiringStamp(s: State, id: string) {
+  const now = Date.now(), access = accessOf(planRec(s, id), now);
+  if (access !== accessFor(s, id, now) || (access === "open" && !openPartsOn())) return null;
+  return JSON.stringify([BOOT, Math.max(hiringGeneration, hiringMembers.get(id) ?? 0, forcedVersion(id)),
+    Math.floor(now / 86400000), access, billingLive()]);
+}
+
+export async function hiringIdentity(token: string) {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me || isAdmin(me) || s !== stateCache) return null;
+  const stamp = hiringStamp(s, me.id);
+  return stamp ? { id: me.id, stamp } : null;
+}
+
+export async function readPreparedHiring(token: string, id: string, stamp: string, visible: ReadonlySet<string>) {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me || me.id !== id || isAdmin(me) || visible.size > 50 || s !== stateCache || stamp !== hiringStamp(s, id)) return null;
+  await prepare(seed, s);
+  const view = accessFor(s, id) === "open" ? await openView(seed, s, me, "only", visible)
+    : await memberView(seed, s, me, false, "only", visible);
+  // The snapshot retains its real read version. A concurrent unrelated write
+  // need not restart it. Recheck the session and viewer against current state.
+  const current = stateCache;
+  if (!current || view.companies.length !== visible.size || stamp !== hiringStamp(current, id)) return null;
+  const active = memberByToken(seed, token, current);
+  return active?.id === id && !isAdmin(active) ? view : null;
+}
+
 export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null): Set<string> | "all" {
   if (!touched) return "all";
   const out = new Set<string>();
@@ -6921,7 +6974,7 @@ function orderForMember(part: SharedPart, rows: CompanyRec[]): CompanyRec[] {
   return sorted;
 }
 
-async function memberView(seed: Seed, s: State, me: Member, asMember = false, hiring?: "first" | "only" | HiringScreen): Promise<View> {
+async function memberView(seed: Seed, s: State, me: Member, asMember = false, hiring?: "first" | "only" | HiringScreen, visible?: ReadonlySet<string>): Promise<View> {
   sharedAskedAt = Date.now();
   const base = await sharedPart(seed, s);
   const g = viewGraph(seed, s);
@@ -6939,6 +6992,7 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false, hi
   const nowMs = Date.now();
   const trialNames = accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
   for (const [id, rec] of part.recs) {
+    if (visible && !visible.has(rec.id)) continue;
     const r = own.has(id) ? mine.get(pubId(id)) : undefined;
     if (!r) {
       companies.push(trialNames && rec.hidden ? withShownName(rec, g.companies.get(id)?.name) : rec);
@@ -7220,7 +7274,7 @@ function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
  * history, benchmarks and scan summary, in the table's order. The same view fullView builds whole:
  * scripts/test-viewparts.mts compares the two.
  */
-async function openView(seed: Seed, s: State, me: Member, hiring?: "first" | "only" | HiringScreen): Promise<View> {
+async function openView(seed: Seed, s: State, me: Member, hiring?: "first" | "only" | HiringScreen, visible?: ReadonlySet<string>): Promise<View> {
   openAskedAt = Date.now();
   const base = await sharedPart(seed, s, false, OPEN_PARTS);
   const g = viewGraph(seed, s);
@@ -7239,6 +7293,7 @@ async function openView(seed: Seed, s: State, me: Member, hiring?: "first" | "on
   let friendly = 0;
   let open = 0;
   for (const [id, rec] of part.recs) {
+    if (visible && !visible.has(rec.id)) continue;
     const r = (own.has(id) ? mine.get(pubId(id)) : undefined) ?? withCode(rec, from, to);
     companies.push(r);
     facts += r.facts.known + r.facts.locked;

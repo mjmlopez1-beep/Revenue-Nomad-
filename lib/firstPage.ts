@@ -39,7 +39,7 @@ export type FirstAnswer = { today: TodayView } | { view: View & { packed: true }
 export async function firstPage(
   token: string | null,
   search: string,
-  opts: { hiring?: boolean; visibleOnly?: boolean; off?: string | null; since?: string | null; from?: number; asMember?: boolean; built?: (v: View) => void; stateReady?: () => void } = {},
+  opts: { followDates?: (values: string[]) => void; hiring?: boolean; visibleOnly?: boolean; off?: string | null; since?: string | null; from?: number; asMember?: boolean; built?: (v: View) => void; stateReady?: () => void } = {},
 ): Promise<FirstAnswer | null> {
   const place = String(search ?? "").slice(0, 2000);
   if (isHome(place)) {
@@ -58,7 +58,7 @@ export async function firstPage(
     hiring: project ? (me, base, overrides) => {
       const p = parsePlace(me, place, offSet(opts.off ?? ""));
       if (!indexedPlace(p)) return false;
-      context = hiringContext(base, overrides, me, p.f, since);
+      context = hiringContext(base, overrides, me, p.f, since, opts.followDates);
       return !!context;
     } : opts.hiring ? "first" : undefined,
   });
@@ -181,7 +181,7 @@ export function firstView(view: View, place: string, off = "", from = 0, more: S
   return packFirst(view, ids);
 }
 
-function packFirst(view: View, ids: Set<string>): View & { packed: true } {
+export function packFirst(view: View, ids: Set<string>): View & { packed: true } {
   // The rates are the Rates page's, which waits for the full view.
   const { benchmarks: _b, ...rest } = view;
   void _b;

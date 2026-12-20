@@ -12,6 +12,7 @@ const w = makeWorld({ companies: 7400, history: true });
 const site = "http://127.0.0.1:6186";
 for (const k of Object.keys(process.env)) if (/^(RN_|STRIPE_|RESEND_|GOOGLE_|ANTHROPIC_)/.test(k)) delete process.env[k];
 Object.assign(process.env, w.env(site));
+process.env.RN_HIRING_PREPARED = "off";
 const db = new RoleIndex(join(w.dir, "ranks.db"));
 const time = () => performance.now();
 const summary = (samples: number[]) => {

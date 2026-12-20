@@ -85,7 +85,7 @@ Object.assign(env, {
   ].join(" ").trim(),
 });
 // Pass only these explicit experiment flags across the fixture boundary.
-const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE", "RN_ROLE_WINDOWS"];
+const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE", "RN_ROLE_WINDOWS", "RN_HIRING_PREPARED"];
 for (const k of flags) env[k] = process.env[k] === "off" ? "off" : "on";
 const expectedFlags = flags.map(k => env[k] === "off" ? "0" : "1").join("");
 let serverLog = "";
@@ -221,6 +221,11 @@ async function post(p: string, body: unknown, who: { token: string } = ME): Prom
 await get("/api/table?compact=1", WRITER);
 const writerTable = await get("/api/table?compact=1", WRITER);
 const pubIds: string[] = ((JSON.parse(writerTable.body || "{}").companies ?? []) as { id: string }[]).slice(0, 200).map((c) => c.id);
+if (process.env.PERF_PREPARED === "1") {
+  const url = "/api/table?first=1&place=" + encodeURIComponent("?v=hiring&t=seats&f=-&af=1") + "&roles=1";
+  const warm = await Promise.all(ACTIVE.map(m => get(url, m)));
+  check("All warmup screens returned", warm.every(r => r.status === 200));
+}
 let churn = true;
 let writes = 0;
 let writeFails = 0;
@@ -267,6 +272,7 @@ if (hiring === "scope" || hiring === "full") {
   await churner;
   check("every member got their own first page and complete follow-up", visits.every(v => v.ok), visits.filter(v => !v.ok));
   check("the member saving during the burst saw no failures", writes > 0 && !writeFails, { writes, writeFails });
+  console.log("Prepared screens", visits.filter(v => v.timing.includes("prepared")).length);
   check("Server confirmed index, screen, startup, shell, lane and role window switches " + expectedFlags, visits.every(v => v.flags === expectedFlags), visits.map(v => v.flags));
   console.log(hiring, "first page company count", summary(visits.map(v => v.companies)).replaceAll(" ms", ""), "median first bytes", pct(visits.map(v => v.firstBytes), 50));
   const pauses = await loop();

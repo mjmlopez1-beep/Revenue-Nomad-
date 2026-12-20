@@ -133,7 +133,7 @@ function workspace(base: Base) {
 }
 
 export type HiringContext = Pick<FirstList, "steps" | "has" | "follows"> & { tabs: Facets["tabs"] };
-export function hiringContext(base: Base, overrides: CompanyRec[], me: Me, f: Filters, since: string): HiringContext | undefined {
+export function hiringContext(base: Base, overrides: CompanyRec[], me: Me, f: Filters, since: string, dates?: (values: string[]) => void): HiringContext | undefined {
   const shared = workspace(base);
   const n = { ...shared.counts };
   const personal = new Set(shared.personal);
@@ -166,6 +166,7 @@ export function hiringContext(base: Base, overrides: CompanyRec[], me: Me, f: Fi
   const kind = n.holder ? "holder" : n.person ? "person" : n.company ? "company" : "none";
   const own = Array.from(personal);
   const seats = mySeats(deriveAll(own), me);
+  dates?.(own.flatMap(c => c.following && c.updatedAt ? [c.updatedAt] : []));
   return {
     tabs: { all: n.all, repeat: n.repeat, hiring: n.hiring, following: n.following, unlocked: n.unlocked } as Facets["tabs"],
     steps: { kind, seen: !!n.seenHolder || (kind === "person" && !!n.seenPerson), seats: { n: seats.length, missing: seatsMissing(seats), held: seatsHeld(seats) } },
