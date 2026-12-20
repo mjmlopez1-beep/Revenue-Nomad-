@@ -273,7 +273,9 @@ const churner = (async () => {
 // A fresh process per mode, the same signed-in members, first page and
 // concurrent writer. Send the follow-up after each member gets their own page.
 const hiring = process.env.PERF_HIRING;
-if (feed) {
+// PERF_HIRING=feed PERF_WORKSPACE=1 exercises the full workspace with
+// the same worker, feed and synthetic imports as the bounded feed run.
+if (feed && process.env.PERF_WORKSPACE !== "1") {
   if (separate) check("independent worker",serverLog.includes("worker: running the crawl and enrichment jobs"));
   const before = treeRssMb(server.pid!);
   const visits = await Promise.all(ACTIVE.map(async (m,i)=>{

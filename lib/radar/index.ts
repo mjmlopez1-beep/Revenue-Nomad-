@@ -477,7 +477,8 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   // What is still true today (signals.ts standingSignals): open roles still open, a window still open, a gap still there.
   // A kept row is judged by these too, and the page lists open roles (and, for a ball with nothing else in it, the rest).
   const standing = standingSignals(seed, s, nowMs);
-  const rawBy = new Map([...standing, ...raw].map((x) => [x.key, x]));
+  // Only a historical delivery predating a profile change needs this index.
+  let rawBy: Map<string, RawSignal> | undefined;
   const facts = new Map<string, ReturnType<typeof companyFacts>>();
   const factsOf = (co: string) => (facts.has(co) ? facts.get(co)! : (facts.set(co, companyFacts(c.g, s, co)), facts.get(co)!));
   // A kept row whose signal Merlin can't read any more: its function, from the seat its key names, still has to be the
@@ -493,6 +494,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
     return true;
   };
   const stillYours = (x: RadarSentRow): boolean => {
+    rawBy ??= new Map([...standing, ...raw].map((x) => [x.key, x]));
     const sig = rawBy.get(x.k) ?? rawBy.get(x.k.replace(/^still:/, "")) ?? rawBy.get(`still:${x.k}`);
     if (sig) return !!matchWhy(sig, p);
     if (!fnFits(x)) return false;
@@ -521,7 +523,10 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
   const today = dayOfMs(nowMs);
   const extra: RadarSentRow[] = [];
   if (opts.standing && wanted.includes(today)) {
-    const sc = signalsFor(standing, p, { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) });
+    // Ranking is pointwise with a stable sort. Only an otherwise empty
+    // day needs non-role standing signals, including the full fallback.
+    const context = { counts: observedTransitions(seed, s), nowMs, warmth: networkWarmth(s, m.id, nowMs) };
+    const sc = signalsFor(standing.filter(x => x.kind === "role"), p, context);
     // Listed already means listed on a day the page's ranges show (the last 30): a role Merlin first saw on the 31st kept
     // day (kept for an email's link) would otherwise be in no range and never standing either, so Crystal Ball read 0 on day
     // one while onboarding counted it (lib/idealClient.ts dayOneCounts, the same rule).
@@ -533,7 +538,7 @@ function dayRowsOf(c: Ctx, m: Member, wanted: string[], opts: { standing?: boole
     const roles = sc.filter((x) => x.kind === "role" && fresh(x));
     extra.push(...roles.map(sentRow));
     const anyElse = keptOnPage.length > 0 || liveOnPage.length > 0 || roles.length > 0;
-    if (!anyElse) extra.push(...firstCompanies(sc.filter(fresh).map(sentRow), RADAR_ROLLUP_MAX.weekly));
+    if (!anyElse) extra.push(...firstCompanies(signalsFor(standing, p, context).filter(fresh).map(sentRow), RADAR_ROLLUP_MAX.weekly));
   }
   for (const d of wanted) {
     const j = judged.get(d);

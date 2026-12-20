@@ -3046,6 +3046,13 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
       a.members===b.members && a.closures===b.closures && a.profiles===b.profiles) {
     // The company-to-seat and contact lists only depend on this graph,
     // engagement creators and values. Keep them across bookkeeping writes.
+    const marks = marksKept.get(a);
+    if (marks?.g === hit.g && a.verifications === b.verifications && a.unlocks === b.unlocks &&
+        a.reportLog === b.reportLog && a.fixes === b.fixes && a.ledger === b.ledger &&
+        a.engagements === b.engagements && a.companies === b.companies && a.benchRates === b.benchRates) {
+      marksKept.set(b, marks);
+      marks.p.catch(() => marksKept.delete(b));
+    }
     const basics=basicsKept.get(a);
     if (basics?.g===hit.g && a.engagements===b.engagements) basicsKept.set(b,basics);
     const indexes = personIdxs.get(hit.g);
@@ -6623,7 +6630,7 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
     if (NOBODY_BLIND.has(key) || alsoBlind?.has(key)) continue;
     const x = (a as unknown as Record<string, unknown>)[key];
     const y = (b as unknown as Record<string, unknown>)[key];
-    if (BY_WHO.has(key)) continue;
+    if (x === y || BY_WHO.has(key)) continue;
     if (key === "members") {
       // Members who joined (appended, nothing else about the list changed): the seats their name or id reaches, below.
       const xs = (x ?? []) as Member[];
@@ -9794,7 +9801,15 @@ export async function perform(
     const ledgerAt = s.ledger.length;
     // An unlock: what the member could open before it (each key's list as it was), so Undo knows exactly what it opened.
     const unlocksBefore = a?.type === "unlock" || a?.type === "unlockMany" ? { ...s.unlocks } : null;
-    const g = graph(seed, s);
+    // Follow only reads the graph. Earlier jobs in this batch may already
+    // have edited the draft, so check every graph input by identity first.
+    const follow = a?.type === "follow" && process.env.RN_HIRING_FEED === "1";
+    const snapshot = follow ? readOf(s) : null;
+    const committed = stateCache;
+    const cached = snapshot && committed && [...GRAPH_READS].every(key =>
+      snapshot[key as keyof State] === committed[key as keyof State])
+      ? viewGraphs.get(committed) : undefined;
+    const g = cached?.seed === seed ? cached.g : graph(seed, s);
     // Followed roles, rebuilt after a change to them (the draft changes in place).
     let tracksNow: Tracks | null = null;
     const tracks = () => (tracksNow ??= buildTracks(seed, s));
@@ -9802,9 +9817,15 @@ export async function perform(
     const refusal: { message: string | null } = { message: null };
     // Public id -> internal id, for every engagement and person.
     const fromPub = new Map<string, string>();
-    for (const id of g.engagements.keys()) fromPub.set(pubId(id), id);
-    for (const id of g.contacts.keys()) fromPub.set(pubId(id), id);
-    for (const id of g.companies.keys()) fromPub.set(pubId(id), id);
+    if (follow) {
+      const key = String(a.companyId);
+      const id = companyIndex(g).get(key);
+      if (id && pubId(id) === key) fromPub.set(key, id);
+    } else {
+      for (const id of g.engagements.keys()) fromPub.set(pubId(id), id);
+      for (const id of g.contacts.keys()) fromPub.set(pubId(id), id);
+      for (const id of g.companies.keys()) fromPub.set(pubId(id), id);
+    }
     /** The internal id for a public id the client sent. */
     const inId = (entity: Entity, raw: unknown): string => {
       const internal = fromPub.get(String(raw ?? ""));
@@ -9816,7 +9837,9 @@ export async function perform(
       entity === "company" ? id : entity === "engagement" ? g.engagements.get(id)?.companyId ?? "" : g.contacts.get(id)?.companyId ?? "";
     // An admin seeing the table as a member (asMember) unlocks by the same rule the page shows them.
     /** Locked in the member's tables: what Unlock company buys. */
-    const lockedFor = (companyId: string) => identityHidden(g, s, idx0, tracks(), me, companyId, !!opts.asMember);
+    const lockedFor = (companyId: string) => identityHidden(g, s, idx0,
+      snapshot && committed && snapshot.scan === committed.scan ? tracksOf(seed, committed) : tracks(),
+      me, companyId, !!opts.asMember);
     /**
      * Locked for this action: a company the member looked up by its exact name (State.found, the
      * last DAY_MS) is not, so the record opened from that search works as a named company's does.
@@ -14550,9 +14573,25 @@ function freeBenchmarks(b: Benchmarks): Benchmarks {
   return { ...b, limited: true, proOnly: true, rows: [] };
 }
 /** The member's own rate for the annual line: their newest rate shared for the benchmarks, else one they put on a record. */
+// Values are immutable on served states. Preserve insertion order and
+// the first valid rate for each contributor. Drafts still scan live data.
+const firstRates = new WeakMap<State["values"], Map<string, NonNullable<ReturnType<typeof readRate>>>>();
 function ownRate(s: State, memberId: string): { kind: "monthly" | "hourly"; amount: number } | null {
   const mine = s.benchRates.filter((b) => b.by === memberId).sort((a, b) => b.at.localeCompare(a.at))[0];
   if (mine) return { kind: mine.kind, amount: mine.amount };
+  if (served(s) && process.env.RN_HIRING_FEED === "1") {
+    let rates = firstRates.get(s.values);
+    if (!rates) {
+      rates = new Map();
+      for (const [k, v] of Object.entries(s.values)) {
+        if (v.status !== "live" || !k.endsWith(".rate") || rates.has(v.by)) continue;
+        const r = readRate(v.value, s.values[k.slice(0, -5) + ".pricing"]?.value ?? null);
+        if (r) rates.set(v.by, r);
+      }
+      firstRates.set(s.values, rates);
+    }
+    return rates.get(memberId) ?? null;
+  }
   for (const [k, v] of Object.entries(s.values)) {
     if (v.by !== memberId || v.status !== "live" || !k.endsWith(".rate")) continue;
     const r = readRate(v.value, s.values[`${k.slice(0, -5)}.pricing`]?.value ?? null);
