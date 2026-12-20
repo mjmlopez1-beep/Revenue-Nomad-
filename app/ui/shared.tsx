@@ -248,7 +248,7 @@ export async function fetchHiring(search: string, signal: AbortSignal): Promise<
  * comes back as `view`, its `me` null, so the page need not ask again. Null on any other answer
  * without one (busy, offline, an older server): the page then waits for the full view.
  */
-export type FirstResult = { view: View; first?: FirstList; today?: TodayView };
+export type FirstResult = { quickRoles?: boolean; view: View; first?: FirstList; today?: TodayView };
 export async function fetchFirst(search: string): Promise<FirstResult | null> {
   try {
     const q = new URLSearchParams({ first: "1", place: search });
@@ -287,7 +287,7 @@ export async function fetchFirst(search: string): Promise<FirstResult | null> {
     if (j.view?.me && Array.isArray(j.view.companies) && j.first) {
       const view = unpackView(j.view);
       if (q.has("roles")) performance.mark("merlin:unpacked");
-      return { view, first: j.first };
+      return { view, first: j.first, quickRoles: r.headers.get("x-hiring-lane") === "1" };
     }
     return null;
   } catch {

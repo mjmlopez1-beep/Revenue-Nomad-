@@ -13,7 +13,7 @@ const port = Number(process.env.ROLE_TEST_PORT ?? 6187);
 const url = "http://127.0.0.1:" + port;
 const w = makeWorld({ companies: 7400 });
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], {
-  env: { ...process.env, ...w.env(url) },
+  env: { ...process.env, ...w.env(url), RN_HIRING_LANE: process.env.RN_HIRING_LANE === "off" ? "off" : "on" },
   stdio: "ignore",
 });
 try {
@@ -224,6 +224,52 @@ try {
       }
       assert.deepEqual(errors, []);
       await ctx.close();
+    }
+    // Hold the actual workspace bundle. Links must function on the small
+    // first response with no dependency on TradingPost or its background read.
+    if (process.env.RN_HIRING_LANE !== "off" && process.env.RN_HIRING_START !== "off") {
+      const ctx = await br.newContext({ viewport: { width: 390, height: 850 }, isMobile: true, hasTouch: true });
+      await ctx.addCookies([{ name: "rn_table", value: w.ME.token, url }]);
+      const p = await ctx.newPage();
+      const bundle = Promise.withResolvers<void>();
+      let held = false;
+      let reads = 0;
+      p.on("request", r => { if (r.url().includes("/api/table?first=")) reads++; });
+      await p.route("**/_next/static/chunks/**/*.js", async r => {
+        const response = await r.fetch();
+        if ((await response.text()).includes("tp-psort-o")) {
+          held = true;
+          await bundle.promise;
+        }
+        await r.fulfill({ response }).catch(() => {});
+      });
+      try {
+        const reply = p.waitForResponse(r => r.url().includes("/api/table?first="));
+        await p.goto(url + "/?v=hiring&t=seats&f=-&af=1", { waitUntil: "commit" });
+        const result = await reply;
+        assert.equal(result.headers()["x-hiring-lane"], "1");
+        const json = await result.json();
+        const links = p.locator(".role-start a");
+        await links.nth(49).waitFor({ timeout: 15000 });
+        assert(held);
+        assert.equal(reads, 1);
+        assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const ids = new Map<string, string>();
+        for (const c of json.view.companies) for (const e of c.engagements) ids.set(e.id, c.id);
+        assert.deepEqual(await links.evaluateAll(as => as.map(a => a.getAttribute("href"))),
+          json.first.rolePage.keys.map((k: string) => "?c=" + encodeURIComponent(ids.get(k)!)));
+        const target = ids.get(json.first.rolePage.keys[0]);
+        const clicked = links.first().click({ noWaitAfter: true });
+        await p.waitForURL(u => u.searchParams.get("c") === target, { waitUntil: "commit" });
+        bundle.resolve();
+        await clicked;
+        await p.locator(".cv-name h1, .co-name-h, .tp-drawer, .tp-rsheet").first().waitFor();
+        console.log("PASS 50 company links and real mobile navigation with the workspace bundle held");
+      } finally {
+        bundle.resolve();
+        await p.unrouteAll({ behavior: "wait" });
+        await ctx.close();
+      }
     }
     for (const [path, member] of [["?v=hiring", false], ["?v=hiring&k=example", true], ["?v=hiring&c=example", true], ["?p=table", true]] as const) {
       const doc = await fetch(url + "/" + path, { headers: member ? { cookie: "rn_table=" + w.ME.token } : {} });

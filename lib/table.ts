@@ -1772,6 +1772,7 @@ export async function health(): Promise<{ ok: boolean; seed: "ok" | "demo" | "mi
  * A failed write rejects the whole batch and keeps the committed state as it was.
  */
 interface Job {
+  firstRead?: boolean;
   fn: (s: State, seed: Seed) => unknown;
   resolve: (v: unknown) => void;
   reject: (e: unknown) => void;
@@ -1837,11 +1838,12 @@ function refundOngoingEnds(s: State, seed: Seed, now = new Date().toISOString())
   return back;
 }
 
-function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean } = {}): Promise<T> {
+function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; firstRead?: boolean } = {}): Promise<T> {
   // The worker never writes the state: its changes go to the web process, the one writer (lib/worker/remote.ts viaWeb).
   if (inWorker()) return Promise.reject(new Error("The worker never writes the state. Send the change to the web process (lib/worker/remote.ts viaWeb)."));
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn, resolve: resolve as (v: unknown) => void, reject });
+    queue.push({ fn, firstRead: opts.firstRead, resolve: resolve as (v: unknown) => void, reject });
+    if (opts.firstRead) wakeCommit?.();
     if (!flushing) void flush();
   });
   // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
@@ -1897,12 +1899,30 @@ const COMMIT_GAP_MS = () => {
   return Number.isFinite(n) && n >= 0 ? n : 750;
 };
 let lastCommitAt = 0;
+let wakeCommit: (() => void) | undefined;
 async function commitGap(): Promise<void> {
   const gap = COMMIT_GAP_MS();
   if (!gap) return;
   const left = lastCommitAt + gap - Date.now();
   if (left <= 0 || viewLoad() + heavyLoad() === 0) return;
-  await new Promise((r) => setTimeout(r, Math.min(left, gap)));
+  // A due trial or grant must commit before returning any role data. Keep
+  // FIFO and batch adjacent arrivals, but stop waiting out a long write gap.
+  await new Promise<void>(resolve => {
+    const finish = () => {
+      wakeCommit = undefined;
+      resolve();
+    };
+    const delay = Math.min(left, gap);
+    let timer = setTimeout(finish, delay);
+    if (delay > 32) {
+      wakeCommit = () => {
+        wakeCommit = undefined;
+        clearTimeout(timer);
+        timer = setTimeout(finish, Math.max(0, Math.min(32, lastCommitAt + gap - Date.now())));
+      };
+      if (queue.some(j => j.firstRead)) wakeCommit();
+    }
+  });
 }
 
 async function flush(): Promise<void> {
@@ -7141,7 +7161,9 @@ function openOwn(g: Graph, s: State, idx: MemberIndex, me: Member, marks: Marks 
  * bytes made from Open's (lib/viewWire.ts deriveRec). A record with no invite is Open's own.
  */
 const codeKept = new WeakMap<CompanyRec, Map<string, CompanyRec>>();
-const CODES_KEPT = 64;
+// Per-company invite variants include copied seats and packed response bytes.
+// Bound the hot set to a single wave of readers, even on long-lived servers.
+const CODES_KEPT = process.env.RN_HIRING_LANE === "off" ? 64 : 4;
 function withCode(rec: CompanyRec, from: string, to: string): CompanyRec {
   let n = 0;
   for (const e of rec.engagements) if (e.invite) n++;
@@ -7652,8 +7674,10 @@ async function fullView(
 
   took("view.before", stretch);
   await pause?.();
+  // Preserve graph order but scan once for a member's sparse overrides.
+  const selected = only ? Array.from(g.companies.values()).filter(c => only.has(c.id)) : null;
   const icons = await iconDomains(
-    [...g.companies.values()].filter((c) => !only || only.has(c.id)).map((c) => ({ id: c.id, name: c.name, website: live(c, s, "website") })),
+    (selected ?? Array.from(g.companies.values())).map(c => ({ id: c.id, name: c.name, website: live(c, s, "website") })),
   );
   stretch = performance.now();
 
@@ -7675,14 +7699,15 @@ async function fullView(
   /** Companies the viewer created (the same test as exemptPick in perform). */
   const addedByMe = new Set(me ? s.companies.filter((x) => x.by === me.id).map((x) => x.id) : []);
   /** Companies whose identity the viewer sees (identityHidden). Null for admins and signed out: nothing is locked. */
-  const known = me && !admin ? seenCompanies(g, s, idx, me) : null;
+  // Open access already includes the entire graph. Reuse its membership
+  // test instead of copying all company keys into a per-reader set.
+  const known = me && !admin ? (snapshot?.access === "open" ? g.companies : seenCompanies(g, s, idx, me)) : null;
   let peopleCount = 0;
   /** Signed out: every company with its name and site, for the landing preview (never sent). */
   const forPreview: PreviewCompany[] | null = me ? null : [];
   /** Raises from SEC filings, by company (lib/funding): free company facts. */
   const raisesBy = raisesByCompany(raisesInState(s.funding));
-  for (const c of g.companies.values()) {
-    if (only && !only.has(c.id)) continue;
+  for (const c of selected ?? g.companies.values()) {
     if (pause && (builtIds.size & 7) === 0) await pause();
     builtIds.add(c.id);
     peerVis = !!me && (admin || !!known?.has(c.id) || !!found?.has(c.id));
@@ -14439,7 +14464,7 @@ let sweepAt = 0;
  * yearly Pro member gets the month's credits. Writes only when one of those is due. Once an hour
  * at most it also sends the trial notices that are due, in the background (lib/billing/server.ts).
  */
-export async function billingVisit(token: string | null | undefined, origin?: string): Promise<void> {
+export async function billingVisit(token: string | null | undefined, origin?: string, firstRead = false): Promise<void> {
   if (!token || !billingLive()) return;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -14457,7 +14482,7 @@ export async function billingVisit(token: string | null | undefined, origin?: st
       await visitOnce(s, JSON.stringify(["plan", me.id, trial, ref]), () => mutate((d) => {
         startTrialIn(d, me.id, Date.now());
         grantPlanCredits(d, me.id, Date.now());
-      }));
+      }, { firstRead }));
   }
   if (Date.now() - sweepAt > 60 * 60_000) {
     sweepAt = Date.now();

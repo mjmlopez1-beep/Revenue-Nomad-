@@ -20,6 +20,7 @@
  *   - Background refreshes that pile up run once more at the end, not once each, and a company
  *     that did not change keeps its object, so its rows don't render again.
  */
+import { HiringStart, startRoles } from "./HiringStart";
 import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { ALREADY_OPEN, SIGNED_IN_LINK_USED, ToastProvider, alreadyOpen, calmRefusal, fetchFirst, fetchHiring, fetchView, patchView, post, useToast, type Act, type ActPatch, type ActResult, type FirstResult, type View, type ViewResult } from "./ui/shared";
@@ -489,6 +490,7 @@ function reuse(prev: View | null, next: View): View {
 
 function App({ start: drawn = null, beta = false, founding = false, landing = null, look = null, where = "" }: { start?: RootStart; beta?: boolean; founding?: boolean; landing?: React.ReactNode; look?: RootLook; where?: string }) {
   const [view, setView] = useState<View | null>(null);
+  const [links, setLinks] = useState<ReturnType<typeof startRoles>>([]);
   /** Why the first load failed (nothing on screen yet). */
   const [failed, setFailed] = useState<{ text: string; status: number } | null>(null);
   /**
@@ -577,12 +579,26 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     roleScope.current?.abort();
     roleScope.current = null;
     const g = ++gen.current;
+    setLinks([]);
     const firstScreen = earlyFirst;
     earlyFirst = null;
     let signedOut: View | null = null;
     if (firstScreen) {
       // With the app's code, so it draws the moment the answer is set (not behind the dynamic wrapper's loading frame).
-      const [f] = await Promise.all([firstScreen.catch(() => null), tradingPostNow ?? loadTradingPost()]);
+      const address = window.location.search;
+      const code = tradingPostNow ?? loadTradingPost();
+      const f = await firstScreen.catch(() => null);
+      // Don't flash a second layout on fast loads. The timer never delays
+      // the real screen, and a refresh or navigation invalidates the links.
+      const slow = f?.quickRoles && f.first?.rolePage && !tradingPostNow &&
+        new URLSearchParams(address).get("v") === "hiring" ? setTimeout(() => {
+          if (tradingPostNow || loaded.current || g !== gen.current || address !== window.location.search) return;
+          const rows = startRoles(f);
+          if (rows.length) setLinks(rows);
+        }, 200) : undefined;
+      await code;
+      clearTimeout(slow);
+      if (g === gen.current) setLinks([]);
       if (f?.view.me && g === gen.current && !loaded.current) {
         loaded.current = true;
         writeHint(true);
@@ -1078,6 +1094,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   // The landing page the server drew: the same node (from app/page.tsx) before and after the view lands, never mounted twice.
   if (hydrate && landing && guest && (!view || !view.me) && !failed)
     return <LandingCtx.Provider value={{ view: view ?? null, onSignedIn: joined, signInError: view ? signInError : null, signInNote: linkNote, beta, founding, hydrate }}>{landing}</LandingCtx.Provider>;
+  if (!view && links.length && !failed && !guest) return <HiringStart rows={links} />;
   if (!view)
     return failed ? (
       <Skeleton member={member} look={look} where={where} problem={loadProblem(failed, load)} />

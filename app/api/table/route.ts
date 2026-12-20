@@ -30,8 +30,9 @@ import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { movesFor } from "@/lib/movesView";
 import { roleAnswer } from "@/lib/rolePage";
-import { firstPage, hiringView } from "@/lib/firstPage";
-import { isHome } from "@/app/post/place";
+import { afterScreens, firstRead, laneEnabled } from "@/lib/hiringStart";
+import { hiringView } from "@/lib/firstPage";
+import { readFirstScreen } from "@/lib/firstScreen";
 import { inSlot } from "@/lib/viewQueue";
 import type { View } from "@/lib/tableTypes";
 import { workflowsOn } from "@/lib/workflows/run";
@@ -487,7 +488,12 @@ export const GET = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const key = token ? shareKeyOf(req) : null;
   const who = key ? (await memberForToken(token))?.id : undefined;
-  if (!key || !who) return tableGet(req);
+  if (!key || !who) {
+    const q = req.nextUrl.searchParams;
+    if (token && laneEnabled() && q.has("first") && q.get("roles") === "1" && !q.has("roleSnapshot"))
+      return firstRead(() => tableGet(req, false, true));
+    return tableGet(req);
+  }
   // Every read counts against the member's limits, a shared one too (the limits come first, then the work is shared).
   const stop = readLimits(req, who);
   if (stop) return stop;
@@ -509,7 +515,7 @@ function readLimits(req: NextRequest, reader: string | undefined): Response | nu
 
 /** When each GET reached this route: the full table's Server-Timing says the time before its build was asked for (`pre`). */
 const entered = new WeakMap<NextRequest, number>();
-async function tableGet(req: NextRequest, counted = false): Promise<Response> {
+async function tableGet(req: NextRequest, counted = false, firstRoles = false): Promise<Response> {
   const ip = clientIp(req);
   const token = req.cookies.get(COOKIE)?.value ?? null;
   // The seat-holder picker searches as you type, so it has its own limit (per member): enough
@@ -712,8 +718,14 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   // background jobs that are due start (lib/jobs.ts runDueJobs: the scan, Crystal Ball, leadership
   // pages, funding filings, About texts, each on its schedule and its env switch). The scheduler's
   // timer (instrumentation.ts) runs the same checks every few minutes; this is the backup.
-  if (token) void touch(token, ip).catch((e) => console.error("last seen not saved", e));
-  void runDueJobs(origin(req)).catch((e) => console.error("job checks failed", e));
+  const site = origin(req);
+  const noteVisit = () => {
+    if (token) void touch(token, ip).catch((e) => console.error("last seen not saved", e));
+    void runDueJobs(site).catch((e) => console.error("job checks failed", e));
+  };
+  const snapshot = laneEnabled() && req.nextUrl.searchParams.get("roleSnapshot") === "1";
+  if (firstRoles || snapshot) void afterScreens().then(noteVisit);
+  else noteVisit();
   // Signed out: the counts only, kept for a few minutes (buildView), so the landing page never waits in line behind members' tables.
   if (!token || !(await memberForToken(token))) {
     // Today's answer is a member's alone: signed out it is 401, as documented (the page asks for it only for a member).
@@ -729,9 +741,10 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
     return sendJson(req, view, { "x-view-version": view.version ?? "" });
   }
+  if (snapshot) await afterScreens();
   const authDone = performance.now();
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
-  await billingVisit(token, origin(req)).catch((e) => console.error("plan visit failed", e));
+  await billingVisit(token, site, firstRoles).catch((e) => console.error("plan visit failed", e));
   const billingDone = performance.now();
   if (req.nextUrl.searchParams.get("roleSnapshot") === "1") {
     const enc = encodingFor(req);
@@ -766,24 +779,13 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     return t ? sendJson(req, t, { "server-timing": `queue;dur=${ms1(started - t0)}, targets;dur=${Math.round(performance.now() - t0)}` }, started) : err("You're signed out. Sign in again to see your companies.", 401);
   }
   // The first screen before the full view (lib/firstPage.ts): Today's answer for Today's address, else the list's first page.
-  // The list's first page builds the member's whole table, so it waits in the view queue like the view.
+  // Pass only the authorized session and request parameters to the first-screen service.
   if (req.nextUrl.searchParams.get("first") !== null) {
     const q = req.nextUrl.searchParams;
-    const place = q.get("place") ?? "";
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
-    const hiring = q.get("roles") === "1";
-    const asked = performance.now();
-    let started = asked, stateReady = asked, assembled = asked;
-    const opts = {
-      hiring, visibleOnly: process.env.RN_HIRING_START !== "off", off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0), asMember,
-      stateReady: () => { stateReady = performance.now(); },
-      built: (v: View) => {
-        keepFirst(viewKey(token, asMember) + (hiring ? "|roles" : ""), hiring ? hiringView(v) : v);
-        assembled = performance.now();
-      },
-    };
-    const home = isHome(place);
-    const f = home ? await firstPage(token, place, opts) : await inSlot(() => ((started = performance.now()), firstPage(token, place, opts)), undefined, "screen");
+    const { answer: f, home, asked, started, stateReady, assembled } = await readFirstScreen(
+      token, q, asMember, (view, hiring) => keepFirst(viewKey(token, asMember) + (hiring ? "|roles" : ""), view),
+    );
     const timing = [
       `limits;dur=${ms1(limitsDone - (entered.get(req) ?? limitsDone))}`,
       `auth;dur=${ms1(authDone - limitsDone)}`,
@@ -793,8 +795,12 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // state, records and list break down assembly. Do not add them twice.
     if (!home && f) timing.push(`state;dur=${ms1(stateReady - started)}`, `records;dur=${ms1(assembled - stateReady)}`, `list;dur=${ms1(performance.now() - assembled)}`);
     const queue: Record<string, string> = { "server-timing": timing.join(", ") };
+    if (firstRoles) {
+      queue["x-hiring-lane"] = "1";
+      queue["cache-control"] = "private, no-store";
+    }
     if (process.env.RN_LOOP_PROBE === "1") {
-      queue["x-hiring-test"] = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL"].map(k => process.env[k] === "off" ? "0" : "1").join("");
+      queue["x-hiring-test"] = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE"].map(k => process.env[k] === "off" ? "0" : "1").join("");
     }
     return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "", ...queue } : queue, started) : err("You're signed out. Sign in again to see your table.", 401);
   }

@@ -373,7 +373,7 @@ async function main() {
   check("live with the Stripe settings", plan.billingLive());
   // Al finished onboarding while billing was off: their trial starts on their next visit, like Bo's.
   await Promise.all(Array.from({ length: 16 }, (_, i) =>
-    Promise.all([t.billingVisit(BO), t.touch(BO, i % 2 ? "192.0.2.1" : "192.0.2.2")])));
+    Promise.all([t.billingVisit(BO, undefined, i % 2 === 0), t.touch(BO, i % 2 ? "192.0.2.1" : "192.0.2.2")])));
   const visits = await state();
   check("parallel first visits count one day", visits.visitDays?.mem_bo?.n === 1);
   check("parallel visits preserve both distinct network hashes", new Set(visits.ips?.mem_bo).size === 2);
@@ -528,7 +528,7 @@ async function main() {
   await t.tableInternals.mutate((s) => {
     s.billing!.members.mem_di.periodStart = iso(Date.now() - 40 * DAY);
   });
-  await Promise.all(Array.from({ length: 8 }, () => t.billingVisit(DI)));
+  await Promise.all(Array.from({ length: 8 }, (_, i) => t.billingVisit(DI, undefined, i % 2 === 0)));
   await t.billingVisit(DI);
   check("a yearly plan's next month: 100 more, once", (await meOf(DI)).credits === credits0 + 250);
   await t.tableInternals.mutate((s) => {
