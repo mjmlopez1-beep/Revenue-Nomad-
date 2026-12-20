@@ -64,8 +64,9 @@
  * Your profile's old switch, or the email's unsubscribe link).
  */
 import { timed } from "../slow";
+import { crystalBucket } from "./bucket";
 import { createHmac, timingSafeEqual } from "crypto";
-import { isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
@@ -402,27 +403,56 @@ const keptDays = (nowMs: number) => Array.from({ length: RADAR_KEEP_VIEW_DAYS + 
  */
 type DayRows = { p: RadarProfile; ready: boolean; byDay: Map<string, RadarSentRow[]>; raw: RawSignal[] };
 /**
- * A member's Crystal Ball days, kept for the served state, the seed and the minute: Home's first screen, Warm paths, a
- * company's way in, the pipeline and the full table each read them on one load, and each used to work them out again
- * over the whole table (seconds on the real seed). A new state (any change) or a new minute works them out again.
- * Read it, never change it.
+ * A member's Crystal Ball days, kept for the served state and the seed: Home's first screen, Warm paths, a company's way
+ * in, the pipeline and the full table each read them on one load, and each used to work them out again over the whole
+ * table (seconds on the real seed). Kept across a commit that touched only parts dayRowsOf never reads (radarBlind,
+ * set by lib/paths/ways.ts; scripts/test-crystal-carry.mts checks it reads none and that a carried answer is the one
+ * worked out anew), and for a member's CRYSTAL_KEEP_MS window (lib/radar/bucket.ts): before, any write by anyone (a
+ * follow, a sign-in) or a new minute worked every member's days out again. Read it, never change it.
  */
-const dayRowsMemo = new WeakMap<State, { seed: Seed; minute: number; by: Map<string, DayRows> }>();
+type DayRowsMemo = { seed: Seed; by: Map<string, { b: number; rows: DayRows }> };
+const dayRowsMemo = new WeakMap<State, DayRowsMemo>();
+let dayRowsLast: { ver: number; memo: DayRowsMemo } | null = null;
+let radarBlind: ReadonlySet<string> | null = null;
+export function useRadarBlind(blind: ReadonlySet<string>): void {
+  radarBlind = blind;
+}
 let dayRowsBuilds = 0;
-/** For the checks (scripts/test-warmfix.mts): how many times a member's Crystal Ball days were worked out, not read from the memo. */
-export const dayRowsStats = () => ({ builds: dayRowsBuilds });
+let dayRowsCarried = 0;
+/** For the checks (scripts/test-warmfix.mts, test-crystal-carry.mts): how many times a member's Crystal Ball days were worked out, not read from the memo, and how many memos were carried across a commit. */
+export const dayRowsStats = () => ({ builds: dayRowsBuilds, carried: dayRowsCarried });
+function dayRowsMemoOf(c: Ctx): DayRowsMemo {
+  let memo = dayRowsMemo.get(c.s);
+  if (memo && memo.seed === c.seed) return memo;
+  const last = dayRowsLast;
+  if (last && last.memo.seed === c.seed && radarBlind && carriedAcross(last.ver, c.s, radarBlind)) {
+    memo = last.memo;
+    dayRowsCarried++;
+  } else memo = { seed: c.seed, by: new Map() };
+  dayRowsMemo.set(c.s, memo);
+  const ver = committedVersion(c.s);
+  if (ver !== null && !(last && last.ver > ver)) dayRowsLast = { ver, memo };
+  return memo;
+}
 function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): DayRows {
   if (!isCommittedState(c.s)) return dayRowsOf(c, m, wanted, opts);
-  const minute = Math.floor(c.nowMs / 60_000);
-  let memo = dayRowsMemo.get(c.s);
-  if (!memo || memo.seed !== c.seed || memo.minute !== minute) dayRowsMemo.set(c.s, (memo = { seed: c.seed, minute, by: new Map() }));
+  const memo = dayRowsMemoOf(c);
+  const b = crystalBucket(m.id, c.nowMs);
   const k = `${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`;
   let hit = memo.by.get(k);
-  if (!hit) {
+  if (!hit || hit.b !== b) {
     if (memo.by.size > 400) memo.by.clear();
-    memo.by.set(k, (hit = timed("crystal", () => dayRowsOf(c, m, wanted, opts))));
+    memo.by.set(k, (hit = { b, rows: timed("crystal", () => dayRowsOf(c, m, wanted, opts)) }));
   }
-  return hit;
+  return hit.rows;
+}
+/** Worked out anew, never from the memo: for the checks (scripts/test-crystal-carry.mts). */
+export function dayRowsFresh(seed: Seed, s: State, m: Member, nowMs: number): DayRows {
+  return dayRowsOf(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
+}
+/** Through the memo, as the app reads it: for the checks. */
+export function dayRowsKept(seed: Seed, s: State, m: Member, nowMs: number): DayRows {
+  return dayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
 }
 /** Each seat by its public id, once per graph (a graph never changes): every member's Crystal Ball read it. */
 const seatsByPubKept = new WeakMap<object, Map<string, ReturnType<typeof T.graph>["engagements"] extends Map<string, infer E> ? E : never>>();

@@ -20,7 +20,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { crystalRowsOf } from "../radar";
+import { crystalRowsOf, useRadarBlind } from "../radar";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts, useFactsBlind } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -40,6 +40,7 @@ import {
   type Evidence, type OddsBand, type PathBand, type Split, type Zone,
 } from "./rank";
 import { networkOn } from "../google/types";
+import { useGoogleBlind } from "../google";
 import * as Plan from "./plan";
 import { lockedMatchesHidden, routeTextOf } from "./types";
 import { pickDecider } from "../decidesTitle";
@@ -1415,6 +1416,9 @@ export const WAY_BLIND: ReadonlySet<string> = new Set([
 export const WARM_BLIND: ReadonlySet<string> = new Set([...WAY_BLIND, "follows"]);
 useFoundBlind(WARM_BLIND);
 useFactsBlind(WARM_BLIND);
+// Crystal Ball days read none of these either (scripts/test-crystal-carry.mts).
+useRadarBlind(WARM_BLIND);
+useGoogleBlind(WARM_BLIND);
 /** Each member's last Warm paths on a served state, with its commit: kept across commits it never reads. */
 const warmCarry = new Map<string, { seed: Seed; ver: number; view: WarmView }>();
 let warmCarried = 0;

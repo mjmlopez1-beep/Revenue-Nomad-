@@ -7,8 +7,9 @@
  * radar's shared model or the weekly email.
  */
 import { timed } from "../slow";
+import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { ActionError, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { functionOf, siteKey } from "../tableFields";
 import {
   CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
@@ -655,22 +656,46 @@ export function selfTest(m: Member, n: MemberNetwork | undefined): (p: { email?:
  */
 export function companiesOf(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs = Date.now(), m?: Member): (NetCompanyView & { internal: string })[] {
   if (!n) return [];
-  // Kept for the served state, the seed, the member and the minute: Your network, Warm paths, a way in and the member's
-  // own app each read the list on one load, and each used to work it out again (seconds on the real table). A new state
-  // (any change) or a new minute works it out again. Read it, never change it.
+  // Kept for the served state and the seed: Your network, Warm paths, a way in and the member's own app each read the
+  // list on one load, and each used to work it out again (seconds on the real table). Carried across a commit that
+  // touched only parts it never reads (googleBlind, set by lib/paths/ways.ts; scripts/test-crystal-carry.mts), and kept
+  // for the member's CRYSTAL_KEEP_MS window (lib/radar/bucket.ts), as their Crystal Ball days are. Read it, never change it.
   if (!isCommittedState(s)) return timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m));
-  const minute = Math.floor(nowMs / 60_000);
-  let memo = companiesMemo.get(s);
-  if (!memo || memo.seed !== seed || memo.minute !== minute) companiesMemo.set(s, (memo = { seed, minute, by: new Map() }));
+  const memo = companiesMemoOf(seed, s);
   let hit = memo.by.get(n);
   if (!hit) memo.by.set(n, (hit = { anon: null, mine: new Map() }));
   if (!m) return (hit.anon ??= timed("google.companies", () => companiesOfNow(seed, s, n, nowMs)));
-  let list = hit.mine.get(m);
-  if (!list) hit.mine.set(m, (list = timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m))));
-  return list;
+  const b = crystalBucket(m.id, nowMs);
+  let kept = hit.mine.get(m);
+  if (!kept || kept.b !== b) hit.mine.set(m, (kept = { b, list: timed("google.companies", () => companiesOfNow(seed, s, n, nowMs, m)) }));
+  return kept.list;
 }
 type CompaniesList = (NetCompanyView & { internal: string })[];
-const companiesMemo = new WeakMap<State, { seed: Seed; minute: number; by: Map<MemberNetwork, { anon: CompaniesList | null; mine: Map<Member, CompaniesList> }> }>();
+type CompaniesMemo = { seed: Seed; by: Map<MemberNetwork, { anon: CompaniesList | null; mine: Map<Member, { b: number; list: CompaniesList }> }> };
+const companiesMemo = new WeakMap<State, CompaniesMemo>();
+let companiesLast: { ver: number; memo: CompaniesMemo } | null = null;
+let googleBlind: ReadonlySet<string> | null = null;
+let companiesCarried = 0;
+export function useGoogleBlind(blind: ReadonlySet<string>): void {
+  googleBlind = blind;
+}
+/** For the checks: Google company lists carried across a commit. */
+export const companiesStats = () => ({ carried: companiesCarried });
+function companiesMemoOf(seed: Seed, s: State): CompaniesMemo {
+  let memo = companiesMemo.get(s);
+  if (memo && memo.seed === seed) return memo;
+  const last = companiesLast;
+  if (last && last.memo.seed === seed && googleBlind && carriedAcross(last.ver, s, googleBlind)) {
+    memo = last.memo;
+    companiesCarried++;
+  } else memo = { seed, by: new Map() };
+  companiesMemo.set(s, memo);
+  const ver = committedVersion(s);
+  if (ver !== null && !(last && last.ver > ver)) companiesLast = { ver, memo };
+  return memo;
+}
+/** Worked out anew, never from the memo: for the checks (scripts/test-crystal-carry.mts). */
+export const companiesFresh = (seed: Seed, s: State, n: MemberNetwork, nowMs: number, m: Member) => companiesOfNow(seed, s, n, nowMs, m);
 function companiesOfNow(seed: Seed, s: State, n: MemberNetwork | undefined, nowMs: number, m?: Member): (NetCompanyView & { internal: string })[] {
   if (!n) return [];
   const g = graphOf(seed, s);

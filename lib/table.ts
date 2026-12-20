@@ -13102,6 +13102,21 @@ function contactsAt(g: Graph, companyId: string): PersonNode[] {
   }
   return m.get(companyId) ?? [];
 }
+/** The seats at each company, in the graph's order, indexed once per graph (storyCompanyFor scanned every seat per route). */
+const seatsIdx = new WeakMap<Graph, Map<string, EngNode[]>>();
+export function seatsAt(g: Graph, companyId: string): EngNode[] {
+  let m = seatsIdx.get(g);
+  if (!m) {
+    m = new Map();
+    for (const e of g.engagements.values()) {
+      const l = m.get(e.companyId);
+      if (l) l.push(e);
+      else m.set(e.companyId, [e]);
+    }
+    seatsIdx.set(g, m);
+  }
+  return m.get(companyId) ?? [];
+}
 export function storyCompanyFor(
   seed: Seed,
   s: State,
@@ -13130,7 +13145,7 @@ export function storyCompanyFor(
   // Reuse the table's seat index when available. Only the source rows are
   // shared, never a member's permissions, proof or outreach copy.
   const basics = served(s) ? basicsKept.get(s) : undefined;
-  const seatsHere = basics?.g === g ? basics.b.engsByCompany.get(companyId) ?? [] : [...g.engagements.values()].filter((e) => e.companyId === companyId);
+  const seatsHere = basics?.g === g ? basics.b.engsByCompany.get(companyId) ?? [] : seatsAt(g, companyId);
   const engagements = seatsHere
     .map((e) => {
       const open = isOpenRole(e, s, tracks);
