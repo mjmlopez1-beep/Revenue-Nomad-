@@ -124,6 +124,21 @@ export interface WaveFinding {
   notFor?: string[];
 }
 
+// Keep source order (RevOps takes the last matching row). A draft can change between
+// passes, so these indexes belong to one evaluation, never to a global cache.
+export function leadershipByCompany(s: State) {
+  return {
+    arrivals: Map.groupBy(s.leaderArrivals ?? [], (row) => row.companyId),
+    departures: Map.groupBy(s.leaderDepartures ?? [], (row) => row.companyId),
+  };
+}
+type Leadership = ReturnType<typeof leadershipByCompany>;
+// Direct, single-company callers can still skip constructing the full index.
+const arrivalsAt = (s: State, id: string, index?: Leadership) =>
+  index ? index.arrivals.get(id) ?? [] : (s.leaderArrivals ?? []).filter((x) => x.companyId === id);
+const departuresAt = (s: State, id: string, index?: Leadership) =>
+  index ? index.departures.get(id) ?? [] : (s.leaderDepartures ?? []).filter((x) => x.companyId === id);
+
 export interface WaveCtx {
   s: State;
   nowMs: number;
@@ -215,7 +230,7 @@ export const BUYER_SALES = "Often bought by the CRO or VP Sales.";
 /* ---------- the findings ---------- */
 
 /** Every wave finding on the table now. Pure: reads `s`, writes nothing. */
-export function waveFindings(c: WaveCtx): WaveFinding[] {
+export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): WaveFinding[] {
   const { s, nowMs, g, firms } = c;
   const out: WaveFinding[] = [];
   const add = (f: WaveFinding) => {
@@ -405,8 +420,9 @@ export function waveFindings(c: WaveCtx): WaveFinding[] {
   }
 
   // 3a. Rapid hiring from the career feeds' counts (State.salesBuild and State.teamBuild): the total across functions.
+  const rapidCompanies = new Set(out.filter((x) => x.kind === "rapid-hiring" && x.key.startsWith("rapid:")).map((x) => x.companyId));
   for (const companyId of new Set([...Object.keys(s.salesBuild ?? {}), ...Object.keys(s.teamBuild ?? {})])) {
-    if (out.some((x) => x.kind === "rapid-hiring" && x.companyId === companyId && x.key.startsWith("rapid:"))) continue;
+    if (rapidCompanies.has(companyId)) continue;
     const hists = [s.salesBuild?.[companyId]?.hist ?? [], ...Object.values(s.teamBuild?.[companyId] ?? {}).map((x) => x.hist ?? [])].filter((h) => h.length);
     if (!hists.length) continue;
     const at = (h: { n: number; at: string }[], ms: number) => h.filter((x) => Date.parse(x.at) <= ms).pop()?.n ?? 0;
@@ -595,7 +611,7 @@ export function waveFindings(c: WaveCtx): WaveFinding[] {
   // 15. The VP RevOps seat, from the parts above together (revopsSeatNeed).
   for (const co of g.companies.values()) {
     if (firms.has(co.id)) continue;
-    const r = revopsSeatNeed(c, co.id, raisesOf);
+    const r = revopsSeatNeed(c, co.id, raisesOf, history);
     if (!r.band) continue;
     add({
       key: `seatneed:${pub(co.id)}:RevOps:${r.paths.join("+")}:${r.day}`, kind: "seat-need", companyId: co.id, fn: "RevOps", title: null, atMs: r.atMs, happened: r.day, until: r.atMs + 60 * DAY,
@@ -608,7 +624,7 @@ export function waveFindings(c: WaveCtx): WaveFinding[] {
   // 17. The fractional sales leader seat, from the parts above together (salesSeatNeed).
   for (const co of g.companies.values()) {
     if (firms.has(co.id)) continue;
-    const r = salesSeatNeed(c, co.id, raisesOf, sellerCount);
+    const r = salesSeatNeed(c, co.id, raisesOf, sellerCount, history);
     if (!r.band) continue;
     const p = r.band === "High" ? (r.stack ? 0.6 : 0.5) : 0.2;
     add({
@@ -634,7 +650,7 @@ export function waveFindings(c: WaveCtx): WaveFinding[] {
   // 19. The fractional marketing seat (marketingSeatNeed), for Marketing and each sub-need's function.
   for (const co of g.companies.values()) {
     if (firms.has(co.id)) continue;
-    const r = marketingSeatNeed(c, co.id, sellerCount);
+    const r = marketingSeatNeed(c, co.id, sellerCount, history);
     if (!r.band) continue;
     const p = (r.band === "High" ? 0.5 : 0.2) + (r.sequence ? 0.05 : 0);
     const why = r.sequence ? "a new sales leader usually brings a marketing need 2 to 6 months later" : "the parts together point to a marketing seat";
@@ -798,7 +814,7 @@ export interface SeatNeed {
  * PE ownership, a deal and a hold's start come only from what is on file (the ownership fact, State.pe): absent, those
  * paths never fire. Pure.
  */
-export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesByCompany(c.s)): SeatNeed {
+export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesByCompany(c.s), history?: Leadership): SeatNeed {
   const { s, nowMs, g } = c;
   const none: SeatNeed = { band: null, paths: [], suppressed: [], what: "", short: "", src: "", buyer: BUYER_SALES, atMs: nowMs, day: new Date(nowMs).toISOString().slice(0, 10) };
   const co = g.companies.get(companyId);
@@ -825,7 +841,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   const parts: { path: SeatPath; high: boolean; say: string; short: string; ms: number; src: string }[] = [];
   const careers = rec ? careersSrc(rec).replace(/^From /, "") : "";
   const team = teamAt ? `their team page, read ${dayWords(teamAt)}` : "";
-  const arrivals = (s.leaderArrivals ?? []).filter((x) => x.companyId === companyId && Date.parse(x.at) <= nowMs);
+  const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= nowMs);
   const own = s.values[`${companyId}.ownership`];
   const pe = s.pe?.[companyId];
   const peBacked = (own?.status === "live" && own.value === "PE-backed") || !!pe?.since || !!pe?.deals?.length;
@@ -900,7 +916,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   // Medium parts.
   const salesMgr = roles.filter((r) => /\bsales manager\b/i.test(r.t) && managerTitle(r.t));
   if (salesMgr.length && salesMgr.every((r) => fresh(r, FIRST_ROLE_DAYS))) parts.push({ path: "first-managers", high: false, say: "posted its first sales manager role", short: "First sales manager role posted", ms: dayEnd(salesMgr[0].s), src: "" });
-  const gone = (s.leaderDepartures ?? []).filter((x) => x.companyId === companyId && x.fn === "RevOps" && Date.parse(x.at) <= nowMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
+  const gone = departuresAt(s, companyId, history).filter((x) => x.fn === "RevOps" && Date.parse(x.at) <= nowMs && nowMs - Date.parse(x.at) <= CHANGE_DAYS * DAY).pop();
   if (gone) parts.push({ path: "revops-departure", high: false, say: `no longer lists its RevOps leader (${dayWords(gone.at)})`, short: `RevOps leader gone from their team page (${dayWords(gone.at)})`, ms: Date.parse(gone.at), src: `their team page, read ${dayWords(gone.at)}` });
   const partner = roles.find((r) => r.f === "Partnerships" && fresh(r, FIRST_ROLE_DAYS));
   const about = s.values[`${companyId}.about`];
@@ -1071,7 +1087,7 @@ const SELLER_ROLE = /\b(?:account executive|ae|sdr|bdr|sales development|busines
  * page read never confirmed by a second stays at Medium. Inputs Merlin does not keep yet (a seller's departure, a new
  * offer page, a price change, a tariff hit, an executive's background) never fire or suppress anything. Pure.
  */
-export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesByCompany(c.s), sellerOf: (s: State, id: string) => { n: number; say: string } | null = () => null): SalesSeatNeed {
+export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesByCompany(c.s), sellerOf: (s: State, id: string) => { n: number; say: string } | null = () => null, history?: Leadership): SalesSeatNeed {
   const { s, nowMs, g } = c;
   const day0 = new Date(nowMs).toISOString().slice(0, 10);
   const none: SalesSeatNeed = { band: null, paths: [], strong: [], suppressed: [], what: "", short: "", src: "", buyer: BUYERS.A, atMs: nowMs, day: day0 };
@@ -1099,10 +1115,10 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
   const teamAt = lead.teamAt;
   const confirmed = !!teamAt && !!lr?.hashAt && lr.hashAt < teamAt && lr.ok !== false;
   const noLeader = !!teamAt && !salesLeader;
-  const arrivals = (s.leaderArrivals ?? []).filter((x) => x.companyId === companyId && Date.parse(x.at) <= nowMs);
+  const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= nowMs);
   const salesArr = arrivals.filter((x) => x.fn === "Sales");
   const bigSalesArr = (days: number) => salesArr.some((x) => (x.level === "C-level" || x.level === "VP") && ago(x.at) <= days);
-  const deps = (s.leaderDepartures ?? []).filter((x) => x.companyId === companyId && x.fn === "Sales" && Date.parse(x.at) <= nowMs).sort((a, b) => a.at.localeCompare(b.at));
+  const deps = departuresAt(s, companyId, history).filter((x) => x.fn === "Sales" && Date.parse(x.at) <= nowMs).sort((a, b) => a.at.localeCompare(b.at));
   const lastDep = deps[deps.length - 1];
   const successor = !!lastDep && (salesArr.some((x) => x.at > lastDep.at) || salesLeader);
   const pe = s.pe?.[companyId];
@@ -1316,7 +1332,7 @@ export interface MarketingSeatNeed {
  * rebrand release, marketing layoffs) never fire anything. "No marketing leader" resting on one unconfirmed read stays
  * at Medium. Pure.
  */
-export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: State, id: string) => { n: number; say: string } | null = () => null): MarketingSeatNeed {
+export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: State, id: string) => { n: number; say: string } | null = () => null, history?: Leadership): MarketingSeatNeed {
   const { s, nowMs, g } = c;
   const none: MarketingSeatNeed = { band: null, paths: [], strong: [], tags: [], suppressed: [], what: "", short: "", src: "", buyer: M_BUYER["M-B"], atMs: nowMs, day: new Date(nowMs).toISOString().slice(0, 10) };
   const co = g.companies.get(companyId);
@@ -1338,8 +1354,8 @@ export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: S
   const confirmed = !!teamAt && !!lr?.hashAt && lr.hashAt < teamAt && lr.ok !== false;
   const mkt = lr?.functions?.Marketing;
   const mktLeader = (!!mkt && MKT_LEADER_LEVELS.includes(mkt.level)) || !!lead.ft.Marketing;
-  const arrivals = (s.leaderArrivals ?? []).filter((x) => x.companyId === companyId && Date.parse(x.at) <= nowMs);
-  const deps = (s.leaderDepartures ?? []).filter((x) => x.companyId === companyId && Date.parse(x.at) <= nowMs);
+  const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= nowMs);
+  const deps = departuresAt(s, companyId, history).filter((x) => Date.parse(x.at) <= nowMs);
   const pe = s.pe?.[companyId];
   const own = s.values[`${companyId}.ownership`];
   const peOwned = (own?.status === "live" && own.value === "PE-backed") || !!pe?.since || !!pe?.deals?.length;
