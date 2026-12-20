@@ -12,7 +12,7 @@
  *     Building / Early with the reason, the top section's one plain sentence, Home's trial card;
  *   - logos: every company avatar goes through the one logo component (CompanyLogo through CoLogo, CoMark or TileLogo,
  *     /api/logo/<public id>, the letter tile only when there is no logo), a company Crystal Ball names shows its logo
- *     though the table keeps it locked, and a busy logo server answers 503 (asked again), never "no logo".
+ *     though the table keeps it locked, and a busy logo server answers 429 (asked again), never "no logo".
  *
  *   npx tsx scripts/test-crystal-icp.mts      exits 1 on any failure
  */
@@ -256,8 +256,8 @@ async function main() {
   const shared = src("app/ui/shared.tsx");
   check("a logo that failed busy is asked again (only a real 204 keeps the letter tile)", /function logoFailed/.test(shared) && /r\.status === 503 \|\| r\.status === 429/.test(shared) && /onError=\{failed\}/.test(shared));
   check(
-    "the logo server answers busy (or still looking) with 503, never as no logo",
-    /if \(img === BUSY \|\| img === PENDING\) return askAgain\(/.test(src("lib/logo.ts")) && /const askAgain = [^\n]*status: 503/.test(src("lib/logo.ts")),
+    "the logo server answers busy (or still looking) with 429 to ask again (never a 5xx), never as no logo",
+    /if \(img === BUSY \|\| img === PENDING\) return askAgain\(/.test(src("lib/logo.ts")) && /const askAgain = [^\n]*status: 429/.test(src("lib/logo.ts")),
   );
   // Every surface that shows a company draws it with the one logo component (CompanyLogo, or CoLogo / CoMark / TileLogo over it).
   const surfaces: [string, string][] = [

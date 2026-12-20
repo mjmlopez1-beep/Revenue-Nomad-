@@ -54,6 +54,15 @@ const SECURITY_HEADERS = [
  */
 const COOP = [{ key: "Cross-Origin-Opener-Policy", value: "same-origin" }];
 
+/**
+ * Merlin's own pictures, fonts and scripts in public/ (no hash in their names): kept by the browser for a day and served
+ * from its cache for a week while it checks again, instead of max-age=0 (every page asked for each one again, and under
+ * load the server's thread answered them behind the tables, 2026-12-20). Next already marks its hashed /_next/static files
+ * immutable for a year. A changed file here reaches everyone within a day.
+ */
+const STATIC_CACHE = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
+const STATIC_DIRS = ["brand", "brands", "integrations", "fonts", "vendor", "email"];
+
 const nextConfig: NextConfig = {
   // DOCKER_BUILD=1 produces the self-contained .next/standalone server used
   // by the Dockerfile; plain `next build` + `next start` works everywhere else.
@@ -63,6 +72,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
       { source: "/((?!oauth/|api/oauth/).*)", headers: COOP },
+      ...STATIC_DIRS.map((d) => ({ source: `/${d}/:path*`, headers: STATIC_CACHE })),
     ];
   },
 };

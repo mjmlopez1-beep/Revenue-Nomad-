@@ -764,8 +764,12 @@ export function iconResponse(img: Img): Response {
   });
 }
 
-/** "Still looking, ask again": a look-up that has not answered within WAIT_MS (it goes on), or a full queue. Never kept. */
-const askAgain = (seconds: number) => new Response(null, { status: 503, headers: { "retry-after": String(seconds), "cache-control": "no-store" } });
+/**
+ * "Still looking, ask again": a look-up that has not answered within WAIT_MS (it goes on), or a full queue. Never kept.
+ * A 429 with Retry-After, not a 503: the page asks again the same way (app/ui/shared.tsx logoFailed reads both), and a
+ * logo still on its way is no server error (production's 5xx were mostly these, 2026-12-20).
+ */
+const askAgain = (seconds: number) => new Response(null, { status: 429, headers: { "retry-after": String(seconds), "cache-control": "no-store" } });
 
 /** `p`, or PENDING when it has not settled within `ms` (it goes on). */
 const PENDING = Symbol("pending");
@@ -776,10 +780,18 @@ function within<T>(p: Promise<T>, ms: number): Promise<T | typeof PENDING> {
 
 /** The answer to GET /api/logo/<id>: the image, no logo (noLogoFor: a blank GIF to a picture, else a 204), or a 429 past the per-address limit. */
 export async function logoResponse(req: Request, publicId: string): Promise<Response> {
+  // Whatever goes wrong finding a logo, the page draws the company's tile: a logo is never a server error.
+  try {
+    return await logoAnswer(req, publicId);
+  } catch {
+    return noLogoFor(req, false);
+  }
+}
+async function logoAnswer(req: Request, publicId: string): Promise<Response> {
   if (limited(`logo:${clientIp(req)}`, LOGO_PER_MINUTE, 60_000)) return new Response(null, { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
   const domain = publicId.startsWith(PREVIEW_LOGO_PREFIX) ? await (await import("./preview")).previewLogoDomain(publicId) : await logoDomain(publicId);
   const img = domain ? await within(logoImage(domain), iconTest.waitMs ?? WAIT_MS) : null;
-  // Busy, or still looking, is not "no logo": a 503 the page asks again shortly (app/ui/shared.tsx logoFailed), never cached.
+  // Busy, or still looking, is not "no logo": a 429 the page asks again shortly (app/ui/shared.tsx logoFailed), never cached.
   if (img === BUSY || img === PENDING) return askAgain(img === BUSY ? 2 : 1);
   // No logo this time for a reason that may pass: the tile, not kept by the browser, asked again on a later visit.
   if (img === RETRY_LATER) return noLogoFor(req, false);
