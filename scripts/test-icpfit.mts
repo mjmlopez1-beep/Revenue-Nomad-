@@ -419,7 +419,8 @@ async function main() {
   }
 
   console.log(`\n${passes} passed, ${failures} failed`);
-  rmSync(dir, { recursive: true, force: true });
+  // Let the table flush queued changes before deleting the fixture.
+  process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
   process.exit(failures ? 1 : 0);
 }
 

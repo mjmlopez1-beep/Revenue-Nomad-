@@ -140,15 +140,26 @@ function icpParts(icp: Icp, co: CompanyFacts): (boolean | null)[] {
 export function inIcp(icp: Icp | null | undefined, co: CompanyFacts): boolean {
   if (!icp) return crystalFits(icp, factsOf(co));
   // The answer depends on the two alone: kept by what they say (a few thousand kinds of company, a few hundred members).
-  const k = `${icpKey(icp)}\u0000${factsKey(co)}`;
-  let v = fitsKept.get(k);
-  if (v === undefined) {
-    if (fitsKept.size > 400_000) fitsKept.clear();
-    fitsKept.set(k, (v = crystalFits(icp, factsOf(co))));
+  // Reuse the two stable keys directly. Joining both JSON strings per signal
+  // allocated and hashed the same long string repeatedly on large lists.
+  const profile = icpKey(icp);
+  const facts = factsKey(co);
+  let bucket = fitsKept.get(profile);
+  const hit = bucket?.get(facts);
+  if (hit !== undefined) return hit;
+  const fits = crystalFits(icp, factsOf(co));
+  if (fitEntries >= 400_000 || (!bucket && fitsKept.size >= 2000)) {
+    fitsKept.clear();
+    fitEntries = 0;
+    bucket = undefined;
   }
-  return v;
+  if (!bucket) fitsKept.set(profile, (bucket = new Map()));
+  bucket.set(facts, fits);
+  fitEntries++;
+  return fits;
 }
-const fitsKept = new Map<string, boolean>();
+let fitEntries = 0;
+const fitsKept = new Map<string, Map<string, boolean>>();
 const icpKeys = new WeakMap<Icp, string>();
 const icpKey = (icp: Icp) => {
   // A draft's (inside a change) may change in place: read every time.
