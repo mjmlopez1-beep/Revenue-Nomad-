@@ -301,7 +301,9 @@ try {
         console.log("PASS 50 company links and real mobile navigation with the workspace bundle held");
       } finally {
         bundle.resolve();
-        await p.unrouteAll({ behavior: "wait" });
+        // Navigation can abandon an intercepted bundle fetch. Close the context
+        // without waiting for cancelled requests after the assertions finish.
+        await p.unrouteAll({ behavior: "ignoreErrors" });
         await ctx.close();
       }
     }
