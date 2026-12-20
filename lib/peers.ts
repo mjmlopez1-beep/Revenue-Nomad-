@@ -568,6 +568,43 @@ export async function peersHome(token: string | null, nowMs = Date.now()): Promi
 
 /* ---------- who to refer a company to, or team up with ---------- */
 
+const PICK_LIMIT = 12;
+
+// The drawer count and full picker must agree even when a peer opts out or is blocked.
+// Directory records affect ordering only, so the count can stop at the display limit.
+function* eligiblePicks(x: Ctx, companyId: string, needs: string | null, forTeam: boolean) {
+  const { me, s } = x;
+  const myFn = x.fnOfMember(me.id);
+  const c = x.g.companies.get(companyId)!;
+  const industry = T.live(c, s, "industry");
+  const employees = T.live(c, s, "employees");
+  for (const m of x.idx.all) {
+    if (!x.peerOk(m.id) || x.mutedBy(m.id, me.id)) continue;
+    // Open to leads off: never offered for a lead (a team-up is still theirs to answer).
+    if (!forTeam && x.leadsOff(m.id)) continue;
+    const fn = x.fnOfMember(m.id);
+    const icp = x.prof(m.id).icp;
+    const fits = (!!industry && !!icp?.industries.includes(industry)) || (!!employees && !!icp?.employees.includes(employees));
+    const best = forTeam ? complements(myFn, fn) : !!needs && fn === needs;
+    if (!best && !fits && !x.related(m.id)) continue;
+    yield { m, fn, fits, best };
+  }
+}
+
+export async function referralPickCount(token: string | null, companyPub: string, nowMs = Date.now()): Promise<number> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return 0;
+  const x = ctxOf(seed, s, me, nowMs);
+  const companyId = x.pubCompany.get(companyPub);
+  if (!companyId) return 0;
+  let count = 0;
+  for (const _pick of eligiblePicks(x, companyId, needsOf(x, companyId, undefined), false)) {
+    if (++count === PICK_LIMIT) break;
+  }
+  return count;
+}
+
 function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: string | null, forTeam: boolean, nowMs: number): PeerPicks | null {
   const x = ctxOf(seed, s, me, nowMs);
   const companyId = x.pubCompany.get(companyPub);
@@ -579,23 +616,12 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
   // The function the company needs: the open role's, else its first open role's, else the viewer's own (Crystal Ball read it as needing the viewer's function).
   const firstRole = roles.map((e) => roleOf(x, e.id)).find((r) => r?.fn);
   const needs = role?.fn ?? firstRole?.fn ?? myFn;
-  const c = x.g.companies.get(companyId)!;
-  const industry = T.live(c, s, "industry");
-  const employees = T.live(c, s, "employees");
   const recs = recsOf(seed, s, me, nowMs);
   const byMember = new Map(recs.filter((r) => r.memberId).map((r) => [r.memberId!, r] as const));
   const picks: (PeerPick & { score: number })[] = [];
-  for (const m of x.idx.all) {
-    if (!x.peerOk(m.id) || x.mutedBy(m.id, me.id)) continue;
-    // Open to leads off: never offered for a lead (a team-up is still theirs to answer).
-    if (!forTeam && x.leadsOff(m.id)) continue;
-    const fn = x.fnOfMember(m.id);
-    const icp = x.prof(m.id).icp;
-    const fits = (!!industry && !!icp?.industries.includes(industry)) || (!!employees && !!icp?.employees.includes(employees));
-    const best = forTeam ? complements(myFn, fn) : !!needs && fn === needs;
+  for (const { m, fn, fits, best } of eligiblePicks(x, companyId, needs, forTeam)) {
     const rec = byMember.get(T.pubId(m.id));
     const score = (best ? 10 : 0) + (fits ? 3 : 0) + (x.related(m.id) ? 2 : 0) + (rec?.now ? 1 : 0);
-    if (!best && !fits && !x.related(m.id)) continue;
     const name = x.nameOf(m.id);
     const passed = x.p.passes.some((q) => q.by === me.id && q.to === m.id && q.companyId === companyId);
     const teamed = x.p.teams.some((t) => t.companyId === companyId && (t.status === "active" || t.status === "invited") && ((t.by === me.id && t.with === m.id) || (t.with === me.id && t.by === m.id)));
@@ -623,7 +649,7 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
       const r = roleOf(x, e.id);
       return { id: T.pubId(e.id), fn: r?.fn ?? null, title: r?.title ?? null };
     }),
-    picks: picks.slice(0, 12).map(({ score: _score, ...p }) => p), // eslint-disable-line @typescript-eslint/no-unused-vars
+    picks: picks.slice(0, PICK_LIMIT).map(({ score: _score, ...p }) => p), // eslint-disable-line @typescript-eslint/no-unused-vars
     passesLeft: Math.max(0, PASS_DAILY - x.p.passes.filter((q) => q.by === me.id && nowMs - Date.parse(q.at) < DAY).length),
   };
 }

@@ -248,6 +248,7 @@ async function main() {
       const h = await view("mem_ana");
       const ctxH = { member: (await t.memberForToken(tok("mem_ana")))!, origin: "https://post.example.com" };
       const picksH = (await peers.peerPicks(tok("mem_ana"), pub("c_acme"), null, false))!;
+      check("hidden peer count agrees with the referral list", await peers.referralPickCount(tok("mem_ana"), pub("c_acme")) === picksH.picks.length);
       check("Hide my name: Cara is out of Peers for Ana, in every part", !h.serve.some((r) => r.name.startsWith("Cara")) && !h.know.some((r) => r.name.startsWith("Cara")) && !picksH.picks.some((p) => p.first === "Cara") && !JSON.stringify(await mcp.listPeers(ctxH)).includes("Cara"), h.serve.map((r) => r.name));
       const fr = await import("../lib/fractionals");
       const dirA = (await fr.fractionalsView(tok("mem_ana")))!;
@@ -365,6 +366,9 @@ async function main() {
     // Mute.
     await act("mem_kai", { type: "peer.mute", memberId: pub("mem_ana"), on: true });
     const kaiPicks = (await peers.peerPicks(tok("mem_ana"), ACME, null))!;
+    check("drawer count agrees with the picker after a mute", await peers.referralPickCount(tok("mem_ana"), ACME) === kaiPicks.picks.length);
+    check("unknown company has no referral picks", await peers.referralPickCount(tok("mem_ana"), "missing") === 0);
+    check("signed out has no referral picks", await peers.referralPickCount(null, ACME) === 0);
     check("a peer who muted you isn't in your picks", !kaiPicks.picks.some((p) => p.first === "Kai"));
     // A second accept by the same peer at the same company never pays twice.
     const kaiLead = (await view("mem_kai")).inbox.find((l) => l.status === "new")!;

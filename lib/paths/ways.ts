@@ -30,7 +30,7 @@ import { alertMatches, type SavedSearch } from "../mcp/alerts";
 import * as P from "../pipeline";
 import { followUpStory, storyNote, storyText } from "../outreachStory";
 import { storyCompanyFor, storyProofOf } from "../table";
-import { peerPicks } from "../peers";
+import { referralPickCount } from "../peers";
 import { PATH_RAW, personOfContact, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { factsOf, foundFor, pathsOn, shownName, useFoundBlind, who, type Found } from "./index";
 import { worldOf } from "./world";
@@ -1801,8 +1801,7 @@ export async function wayIn(token: string | null, pub: unknown, nowMs = Date.now
   // How many peers serve companies like this one (Refer it to a fractional's own picks): a count only.
   if (!v.locked)
     try {
-      const picks = await peerPicks(token, v.id, null);
-      v.peers = picks?.picks.length ?? 0;
+      v.peers = await referralPickCount(token, v.id);
     } catch {
       /* peers off: no count */
     }
