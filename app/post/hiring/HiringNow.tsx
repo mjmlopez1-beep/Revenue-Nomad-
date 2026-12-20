@@ -64,7 +64,7 @@ import { SelectionBar } from "../workbench/SelectionBar";
 import { Workbench } from "../workbench/Workbench";
 import { closestOf, labelWords } from "../workbench/closest";
 import { useClosest } from "../useClosest";
-import { RoleResults } from "./RoleResults";
+import type { ListingState } from "./HiringEntry";
 import { roleQuery, ROLE_PAGE_SIZE } from "./roleQuery";
 import { RoleDrawer, roleTitle } from "./RoleDrawer";
 import {
@@ -104,7 +104,7 @@ const readList = (k: string): string[] => {
 
 const VIEW_TITLE = (v: HireView, fn: string | null) => (v === "mine" && fn ? `${fn} roles for me` : v === "pitched" ? "Roles I pitched" : v === "closed" ? "Closed in the last 30 days" : "All open roles");
 
-export function HiringNow() {
+export function HiringNow({ listing }: { listing?: ListingState }) {
   const c = useApp();
   const t = c.table;
   const ui = useUi();
@@ -120,18 +120,17 @@ export function HiringNow() {
   const view: HireView = mode ?? (t.allFns || !myFn ? "all" : "mine");
   const filterKey = roleQuery(t.filters, view === "all", "newest");
   const [back] = useState(() => c.roleReturn?.filterKey === filterKey ? c.roleReturn : undefined);
-  const [chips, setChips] = useState<Set<HireChip>>(() => new Set(back?.chips));
-  const [sort, setSortRaw] = useState<HireSort>(() => back?.sort ?? hireSortOf(t.sortPicked));
+  const [chips, setChips] = useState<Set<HireChip>>(() => new Set(listing?.chips ?? back?.chips));
+  const [sort, setSortRaw] = useState<HireSort>(() => listing?.sort ?? back?.sort ?? hireSortOf(t.sortPicked));
   /** Clears a header's sort when the Sort panel picks one (set once the rows are sorted, below). */
   const colSortRef = useRef<(() => void) | null>(null);
   const [panel, setPanel] = useState<"cols" | "sort" | "filter" | null>(null);
   const [extras, setExtras] = useState<string[]>(() => readList(colsKey(me.id)));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sel, setSel] = useState<string | null>(null);
-  const [loadingTools, setLoadingTools] = useState(false);
   const [aside, setAside] = useState<"role" | "alert" | null>(null);
   const [seen, setSeen] = useState<Set<string>>(() => new Set(readList(seenKey(me.id))));
-  const [limit, setLimit] = useState(back?.limit ?? PAGE);
+  const [limit, setLimit] = useState(listing?.limit ?? back?.limit ?? PAGE);
   useEffect(() => {
     if (!back) return;
     c.clearRoleReturn?.();
@@ -592,7 +591,6 @@ export function HiringNow() {
     </section>
   );
 
-  // Large workspaces get the first ranked page, never a partial count.
   const quickFilters = (["fresh", "rate", ...(hasIcp ? ["icp"] : [])] as HireChip[]).map(k =>
     <button type="button" key={k} className="wb-askchip" aria-pressed={chips.has(k)}
       onClick={() => {
@@ -601,34 +599,6 @@ export function HiringNow() {
         setChips(next);
         setLimit(PAGE);
       }}>{CHIP_LABEL[k]}</button>);
-  if (c.waiting && c.rolePage && !c.hiringComplete) {
-    const query = roleQuery(t.filters, view === "all", sort, chips);
-    return <PageShell template="list" legacy className="wb-host hn-host">
-      {header}
-      <div className="hn hn-paged">
-        <h1 className="lt-title lt-title-own">Hiring now</h1>
-        <div className="hn-controls">
-          {myFn && <div role="tablist" aria-label="Views" className="hn-views">
-            {(["mine", "all"] as const).map(v =>
-              <button key={v} type="button" role="tab" aria-selected={view === v} className={`hn-vtab${view === v ? " on" : ""}`}
-                onClick={() => setView(v)}>{v === "mine" ? myFn + " for me" : "All functions"}</button>)}
-          </div>}
-          <select aria-label="Sort open roles" value={sort} onChange={e => { setLimit(PAGE); setSort(e.target.value as HireSort); }}>
-            {HIRE_SORTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-          </select>
-          {quickFilters}
-          {c.onNeedRoles && <button type="button" className="btn wb-askchip" disabled={loadingTools}
-            onClick={() => { setLoadingTools(true); c.onNeedRoles?.(); }}>
-            {loadingTools ? "Loading table…" : "Full table & alerts"}
-          </button>}
-        </div>
-        <RoleResults key={query} query={query} onLimit={setLimit}
-          restored={back && c.roleReturn === back ? back.data : undefined}
-          onOpen={(row, data) => c.openRole?.(row, { filterKey, sort, chips: [...chips], key: row.key, limit, data })} />
-      </div>
-    </PageShell>;
-  }
-
   /*
    * ----- the whole table on its way, or failed (trust audit, 2026-12-04) -----
    * Only a complete role snapshot can replace the table here. Ordinary first pages

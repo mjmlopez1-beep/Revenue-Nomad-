@@ -8,16 +8,18 @@ function run(name: string, script: string, extra: Record<string,string> = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !/^(RN_|PERF_|STRIPE_|RESEND_|GOOGLE_|ANTHROPIC_|CLAY_)/.test(key)));
   const result = spawnSync(process.execPath, ["--import","tsx","scripts/"+script+".mts"], {
-    env:{ ...env, RN_HIRING_PAGED:"1", PERF_GATE:"1", ...extra }, stdio:"inherit",
+    env:{ ...env, RN_HIRING_PAGED:"1", RN_HIRING_DB:"1", PERF_GATE:"1", ...extra }, stdio:"inherit",
   });
   if (result.status !== 0) failed.push(name);
 }
+run("SQLite worker","test-hiring-read");
+run("independent job worker","test-worker");
 run("index integrity","test-hiring-order");
 run("member parity","test-prepared-hiring");
 run("cursor parity","test-role-pages");
 run("mobile and desktop","test-role-browser");
-run("cold burst","test-perf-load",{PERF_HIRING:"paged"});
-run("repeat burst","test-perf-load",{PERF_HIRING:"paged",PERF_PREPARED:"1"});
+run("cold burst","test-perf-load",{PERF_HIRING:"paged", PERF_WORKER:"1"});
+run("repeat burst","test-perf-load",{PERF_HIRING:"paged", PERF_WORKER:"1",PERF_PREPARED:"1"});
 if (failed.length) {
   console.error("Do not release. Failed checks",failed);
   process.exitCode = 1;

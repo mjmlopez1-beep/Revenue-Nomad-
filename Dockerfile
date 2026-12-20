@@ -24,6 +24,7 @@ COPY --from=builder /app/public ./public
 # The start command with the background worker (RN_WORKER=1): the web process and the worker, two processes in this one
 # container (scripts/start.mjs, docs/WORKER.md). Without RN_WORKER it is not used.
 COPY --from=builder /app/scripts/start.mjs ./start.mjs
+COPY --from=builder /app/scripts/hiring-read.mjs ./scripts/hiring-read.mjs
 # Encrypted member seed (opened at runtime with RN_INTEL_SEED_KEY)
 COPY --from=builder /app/data/intel-seed.enc ./data/intel-seed.enc
 COPY --from=builder /app/data/fit-tags.enc ./data/fit-tags.enc

@@ -5,17 +5,20 @@ import { setTimeout as delay } from "node:timers/promises";
 import { mock } from "node:test";
 import { makeWorld } from "./perf-world.mts";
 
-mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T12:00:00Z") });
+const db = process.env.RN_HIRING_DB === "1";
+mock.timers.enable({ apis: ["Date"], now: db ? Date.now() : Date.parse("2026-12-20T12:00:00Z") });
 const w = makeWorld({ companies: 7400, history: true });
 const site = "http://127.0.0.1:6186";
 const paged = process.env.RN_HIRING_PAGED === "1";
 for (const k of Object.keys(process.env)) if (/^(RN_|STRIPE_|RESEND_|GOOGLE_|ANTHROPIC_)/.test(k)) delete process.env[k];
 Object.assign(process.env, w.env(site));
+if (db) process.env.RN_HIRING_DB = "1";
 if (paged) process.env.RN_HIRING_PAGED = "1";
 try {
   const table = await import("../lib/table");
   const { readFirstScreen } = await import("../lib/firstScreen");
   await table.warmTables();
+  if (db) mock.timers.setTime(Math.floor(performance.timeOrigin + performance.now()));
   const [a,,,b] = w.ACTIVE;
   const place = "?v=hiring&t=seats&f=-&af=1";
   async function read(m: typeof a, path = place, since = "") {
@@ -23,7 +26,7 @@ try {
     if (since) q.set("since", since);
     const r = await readFirstScreen(m.token, q, false, () => {});
     assert(r.answer && "view" in r.answer && r.answer.first.rolePage);
-    return { hit:r.prepared, data:r.answer };
+    return { indexed:r.indexed, hit:r.prepared, data:r.answer };
   }
   async function parity(m: typeof a, hit = true, since = "") {
     const r = await read(m, place, since);
@@ -52,6 +55,7 @@ try {
   }
   await burst("cold", 0);
   await burst("repeat", w.ACTIVE.length);
+  if (db) assert((await read(w.ACTIVE.at(-1)!)).indexed, "expected SQLite hit");
   const before = await parity(a);
   for (const m of w.ACTIVE.slice(1)) await parity(m);
   await parity(a, true, "2020-01-01T00:00:00Z");

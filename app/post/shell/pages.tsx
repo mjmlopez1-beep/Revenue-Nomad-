@@ -346,7 +346,7 @@ const loadPeople = () => import("../people/People");
 const loadSeatsPage = () => import("../seatsPage/SeatsPage");
 const loadCompany = () => import("../company/CompanyPage");
 const loadCrystal = () => import("../crystal/CrystalBall");
-const loadHiring = () => import("../hiring/HiringNow");
+const loadHiring = () => import("../hiring/HiringEntry");
 const loadWarm = () => import("../network/WarmPaths");
 const loadContracts = () => import("../contracts/ContractsPage");
 const loadEvidence = () => import("../evidence/Evidence");

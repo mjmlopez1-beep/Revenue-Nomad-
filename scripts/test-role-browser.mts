@@ -264,6 +264,7 @@ try {
         gate(width, Date.now() - start, "reload");
         console.log("reload", width, Date.now() - start, response.headers()["server-timing"]);
         assert.match(response.headers()["server-timing"], /prepared/);
+        if (process.env.RN_HIRING_DB === "1") assert.match(response.headers()["server-timing"], /indexed/);
         assert.deepEqual(await keys(), before);
         if (paged) {
           await sleep(3200);

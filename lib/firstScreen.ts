@@ -1,4 +1,6 @@
 import { hiringOrder } from "./hiringOrder";
+import { randomUUID } from "node:crypto";
+import { indexedHiring, readCompanies, stageCompanies } from "./hiringRead";
 import { isHome } from "@/app/post/place";
 import { firstPage, hiringView, packFirst, type FirstAnswer } from "./firstPage";
 import { hiringIdentity, readPreparedHiring } from "./table";
@@ -7,6 +9,7 @@ import { inSlot, viewLoad } from "./viewQueue";
 
 type Identity = NonNullable<Awaited<ReturnType<typeof hiringIdentity>>>;
 type Entry = {
+  handle?: string;
   stamp: string;
   at: number;
   dates: string[];
@@ -31,7 +34,11 @@ async function remember(token: string, key: string, who: Identity, result: First
   if (!current || current.id !== who.id || current.stamp !== who.stamp
     || (previous && screens.get(key) !== previous)) return;
   screens.delete(key);
-  screens.set(key, { dates, first, stamp: who.stamp, ids: new Set(view.companies.map(c => c.id)), at });
+  // Only this exact member, ranking, query and generation can reach this
+  // random handle. A replacement never reuses the previous handle.
+  const handle = indexedHiring() ? randomUUID() : undefined;
+  if (handle) void stageCompanies(handle,view.companies,at+15000);
+  screens.set(key, { handle, dates, first, stamp: who.stamp, ids: new Set(view.companies.map(c => c.id)), at });
   if (screens.size > 48) screens.delete(screens.keys().next().value!);
 }
 
@@ -43,7 +50,7 @@ export async function readFirstScreen(
   const hiring = q.get("roles") === "1";
   const home = isHome(place);
   const asked = performance.now();
-  let started = asked, stateReady = asked, assembled = asked, prepared = false;
+  let started = asked, stateReady = asked, assembled = asked, prepared = false, indexed = false;
   const opts = { hiring, visibleOnly: process.env.RN_HIRING_START !== "off", asMember,
     off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0) };
   const read = async (): Promise<FirstAnswer | null> => {
@@ -54,8 +61,13 @@ export async function readFirstScreen(
     const entry = who && screens.get(key);
     if (who && entry && entry.stamp === who.stamp && at >= entry.at && at - entry.at < 15000) {
       stateReady = performance.now();
-      const view = await readPreparedHiring(token, who.id, who.stamp, entry.ids);
-      if (view) {
+      const rows = entry.handle && indexedHiring() ? await readCompanies(entry.handle) : null;
+      const cached = rows && rows.length === entry.ids.size && rows.every(c => entry.ids.has(c.id)) ? rows : null;
+      // Recheck both membership and permissions after the worker round trip.
+      // Credits, plan and account state are always assembled from live data.
+      const view = await readPreparedHiring(token, who.id, who.stamp, cached ? new Set<string>() : entry.ids);
+      if (view && Date.now() - entry.at < 15000) {
+        indexed = !!cached;
         assembled = performance.now();
         prepared = true;
         if (at - entry.at >= 8000 && !refreshing) {
@@ -82,7 +94,9 @@ export async function readFirstScreen(
         const first = { ...entry.first };
         if (since) first.follows = entry.dates.filter(d => d > since).length;
         else delete first.follows;
-        return { view: packFirst(view, entry.ids), first };
+        const packed = packFirst(view, entry.ids);
+        if (cached) packed.companies = cached;
+        return { view: packed, first };
       }
     }
     let dates: string[] | undefined;
@@ -97,5 +111,5 @@ export async function readFirstScreen(
     return answer;
   };
   const answer = home ? await read() : await inSlot(read, () => { started = performance.now(); }, "screen");
-  return { answer, prepared, home, asked, started, stateReady, assembled };
+  return { answer, prepared, indexed, home, asked, started, stateReady, assembled };
 }
