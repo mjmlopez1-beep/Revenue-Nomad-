@@ -63,7 +63,10 @@ if (!existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
 }
 
 /* ---------- the made-up world (scripts/perf-world.mts) ---------- */
-const W = makeWorld();
+const feed = process.env.PERF_HIRING === "feed";
+const count = Number(process.env.PERF_MEMBERS ?? "25");
+if (![25,50,100].includes(count)) throw Error("Use 25, 50 or 100 members");
+const W = makeWorld({active:count});
 const { dir, members, ACTIVE, ME, WRITER, FIRST, pick, linkedIn } = W;
 
 /* ---------- the server ---------- */
@@ -87,6 +90,7 @@ Object.assign(env, {
 // Pass only these explicit experiment flags across the fixture boundary.
 const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START", "RN_HIRING_SHELL", "RN_HIRING_LANE", "RN_ROLE_WINDOWS", "RN_HIRING_PREPARED"];
 for (const k of flags) env[k] = process.env[k] === "off" ? "off" : "on";
+env.RN_HIRING_FEED = feed ? "1" : "0";
 env.RN_HIRING_DB = process.env.RN_HIRING_DB === "1" ? "1" : "0";
 env.RN_HIRING_PAGED = process.env.PERF_HIRING === "paged" ? "1" : "0";
 const expectedFlags = flags.map(k => env[k] === "off" ? "0" : "1").join("");
@@ -220,13 +224,26 @@ async function post(p: string, body: unknown, who: { token: string } = ME): Prom
 }
 
 /* ---------- the writer: another member changing the state all through ---------- */
-await get("/api/table?compact=1", WRITER);
-const writerTable = await get("/api/table?compact=1", WRITER);
-const pubIds: string[] = ((JSON.parse(writerTable.body || "{}").companies ?? []) as { id: string }[]).slice(0, 200).map((c) => c.id);
-if (process.env.PERF_PREPARED === "1") {
-  const url = "/api/table?first=1&place=" + encodeURIComponent("?v=hiring&t=seats&f=-&af=1") + "&roles=1";
-  const warm = await Promise.all(ACTIVE.map(m => get(url, m)));
-  check("All warmup screens returned", warm.every(r => r.status === 200));
+const pubIds: string[] = [];
+if (feed) {
+  const reply = await get("/api/table?feed=1", WRITER);
+  const rows = JSON.parse(reply.body || "{}").items ?? [];
+  pubIds.push(...rows.map((r:{company:string})=>r.company));
+  if (!pubIds.length) throw Error("writer has no roles " + reply.status);
+  console.log("Writer established shared index. First request for each measured member follows.");
+  if (process.env.PERF_PREPARED === "1") {
+    const warm = await Promise.all(ACTIVE.map(m=>get("/api/table?feed=1",m)));
+    check("repeat warmups succeeded",warm.every(r=>r.status===200));
+  }
+} else {
+  await get("/api/table?compact=1", WRITER);
+  const writerTable = await get("/api/table?compact=1", WRITER);
+  pubIds.push(...((JSON.parse(writerTable.body || "{}").companies ?? []) as { id: string }[]).slice(0, 200).map((c) => c.id));
+  if (process.env.PERF_PREPARED === "1") {
+    const url = "/api/table?first=1&place=" + encodeURIComponent("?v=hiring&t=seats&f=-&af=1") + "&roles=1";
+    const warm = await Promise.all(ACTIVE.map(m => get(url, m)));
+    check("All warmup screens returned", warm.every(r => r.status === 200));
+  }
 }
 let churn = true;
 let writes = 0;
@@ -252,6 +269,33 @@ const churner = (async () => {
 // A fresh process per mode, the same signed-in members, first page and
 // concurrent writer. Send the follow-up after each member gets their own page.
 const hiring = process.env.PERF_HIRING;
+if (feed) {
+  if (separate) check("independent worker",serverLog.includes("worker: running the crawl and enrichment jobs"));
+  const before = treeRssMb(server.pid!);
+  const visits = await Promise.all(ACTIVE.map(async m=>{
+    const reply = await get("/api/table?feed=1",m);
+    const body = JSON.parse(reply.body || "{}");
+    const valid = reply.status===200 && body.member===m.id && body.items?.length===50 &&
+      new Set(body.items.map((i:{id:string})=>i.id)).size===50 && reply.headers["server-timing"]?.includes("feed");
+    return {valid,status:reply.status,ms:reply.ms,bytes:reply.wire};
+  }));
+  churn=false;
+  await churner;
+  const p95 = pct(visits.map(v=>v.ms),95);
+  peakRss = Math.max(peakRss,treeRssMb(server.pid!));
+  const pids = /web pid (\d+) worker pid (\d+)/.exec(serverLog);
+  if (pids) console.log("After burst MB", { web:treeRssMb(Number(pids[1])),worker:treeRssMb(Number(pids[2])) });
+  console.log("FEED", JSON.stringify({count, before, peakRss, writes, writeFails, p95, median:pct(visits.map(v=>v.ms),50),
+    bytes:pct(visits.map(v=>v.bytes),50), successes:visits.filter(v=>v.valid).length,
+    failedStatuses:visits.filter(v=>!v.valid).map(v=>v.status)}));
+  check("all responses isolated and complete",visits.every(v=>v.valid));
+  check("writer healthy",writes>0 && !writeFails,[...refusals]);
+  check("P95 under 1500 ms",p95 < 1500);
+  check("RSS under 900 MB",peakRss > 0 && peakRss < 900);
+  await stopGently();
+  rmSync(dir,{recursive:true,force:true});
+  process.exit(failed ? 1 : 0);
+}
 if (hiring === "scope" || hiring === "full" || hiring === "paged") {
   const firstPath = "/api/table?first=1&place=" + encodeURIComponent("?v=hiring&t=seats&f=-&af=1") + "&roles=";
   if (separate) check("separate worker started", serverLog.includes("worker: running the crawl and enrichment jobs"));

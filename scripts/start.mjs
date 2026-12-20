@@ -56,6 +56,7 @@ function startWorker() {
       NODE_OPTIONS: env.RN_WORKER_NODE_OPTIONS || "--max-old-space-size=768",
     },
   });
+  if (env.RN_LOOP_PROBE === "1") say(`web pid ${web.pid} worker pid ${worker.pid}`);
   worker.on("exit", (code, signal) => {
     worker = null;
     if (stopping) return maybeExit();

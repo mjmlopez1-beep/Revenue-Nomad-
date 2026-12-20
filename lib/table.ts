@@ -99,6 +99,7 @@ import type {
 } from "./tableTypes";
 import { BEFORE_MAX, CLIENT_COUNTS, SIZE_NOT_ON_FILE, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
+import { FeedStore, type FeedSeat } from "./feedStore";
 import { companyHiring, countsAsDemand, handName, kindNow, OPP_KINDS, type OppClass, type OppKind, type PosterKind } from "./oppKind";
 import { followsHires, hireMonth, startMs } from "./hired";
 import { messageStats, reportedMessages, unreadCount, type MessagingState, type StoredConversation } from "./messageState";
@@ -6110,6 +6111,65 @@ export const contactInfo = (): NonNullable<View["contact"]> => ({ support: addre
 // Cursor reads can rehydrate just the indicated records. No client IDs are
 // accepted here: the caller supplies a server-ranked window for this member.
 // Resolve membership again against the same immutable state as the records.
+// The durable index identifies candidates, never what a member can see.
+// Reuse a generation only across known member-local or bookkeeping writes.
+let feedStore: FeedStore | undefined;
+let feedGeneration = -1;
+function currentFeed(seed:Seed,s:State) {
+  if (stateCache !== s) return null;
+  const store = feedStore ??= new FeedStore(DATA_DIR);
+  if (feedGeneration !== hiringGeneration) {
+    const g = viewGraph(seed,s), tracks = tracksOf(seed,s);
+    const seats: FeedSeat[] = [];
+    for (const e of g.engagements.values()) {
+      if (!g.companies.has(e.companyId)) continue;
+      const track = tracks.get(e.id);
+      const open = track ? !track.closedAt : e.source === "Demand scan" || live(e,s,"status") === "Open role";
+      seats.push({ id:pubId(e.id),company:pubId(e.companyId),open:open && countsAsDemand(oppOf(g,e,s,tracks).kind),
+        day:track ? (track.postedAt || track.firstSeen).slice(0,10) : "" });
+    }
+    store.migrate(Array.from(g.companies.keys(),pubId),seats);
+    feedGeneration = hiringGeneration;
+  }
+  return store;
+}
+
+export async function readHiringFeed(token:string, after:string) {
+  // If a write crossed the read, discard that result and reauthorize from
+  // the new snapshot. Bound retries so churn cannot pin a request forever.
+  for (let attempt=0; attempt<3; attempt++) {
+    const result = await feedSnapshot(token,after);
+    if (result !== undefined) return result;
+  }
+  return null;
+}
+async function feedSnapshot(token:string, after:string) {
+  if (process.env.RN_HIRING_FEED !== "1" || inWorker()) return null;
+  const [seed,s] = await Promise.all([loadSeed(),loadState()]);
+  const me = memberByToken(seed,token,s);
+  if (!me || isAdmin(me) || !s.profiles[me.id]?.onboarded) return null;
+  const prof = s.profiles[me.id];
+  if (!ui3Me(prof,{admin:false,ui2:!!ui2Me(prof).ui2}).ui3) return null;
+  const stamp = hiringStamp(s,me.id);
+  if (!stamp) return null;
+  await prepare(seed,s);
+  const liveState = stateCache;
+  if (!liveState || stamp !== hiringStamp(liveState,me.id)) return undefined;
+  const page = currentFeed(seed,liveState)?.page(after);
+  if (!page) return null;
+  const g = viewGraph(seed,liveState), index = companyIndex(g);
+  const only = new Set<string>();
+  for (const row of page.rows) {
+    const id = index.get(row.company);
+    if (!id || index.get(row.id) !== id || pubId(id) !== row.company) return null;
+    only.add(id);
+  }
+  const records = await fullView(seed,liveState,me,false,only,false,false,null,"records");
+  const current = stateCache;
+  if (!current || stamp !== hiringStamp(current,me.id) || memberByToken(seed,token,current)?.id !== me.id) return undefined;
+  return { member:me.id, records, page };
+}
+
 export async function readRoleCompanies(token: string, member: string, version: string, ids: Set<string>) {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -6615,6 +6675,14 @@ let tablesWarmed = false;
 export function warmTables(): Promise<void> {
   if (tablesWarmed || process.env.RN_WARM_TABLE === "off") return Promise.resolve();
   tablesWarmed = true;
+  if (process.env.RN_HIRING_FEED === "1") {
+    if (inWorker()) return Promise.resolve();
+    return warmSlot(async () => {
+      const [seed,s] = await Promise.all([loadSeed(),loadState()]);
+      await prepare(seed,s);
+      currentFeed(seed,s);
+    }).catch(() => { /* The workspace remains available if the index is offline. */ });
+  }
   return warmSlot(async () => {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     sharedAskedAt = Date.now();
@@ -7767,7 +7835,9 @@ async function fullView(
   took("view.before", stretch);
   await pause?.();
   // Preserve graph order but scan once for a member's sparse overrides.
-  const selected = only ? Array.from(g.companies.values()).filter(c => only.has(c.id)) : null;
+  const selected = only && top === "records" && process.env.RN_HIRING_FEED === "1"
+    ? Array.from(only, id => g.companies.get(id)).filter((c): c is CompanyNode => !!c)
+    : only ? Array.from(g.companies.values()).filter(c => only.has(c.id)) : null;
   const icons = await iconDomains(
     (selected ?? Array.from(g.companies.values())).map(c => ({ id: c.id, name: c.name, website: live(c, s, "website") })),
   );

@@ -29,6 +29,7 @@ import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { movesFor } from "@/lib/movesView";
+import { feedAnswer } from "@/lib/feedAnswer";
 import { roleAnswer, readRoleWindow } from "@/lib/rolePage";
 import { afterScreens, firstRead, laneEnabled } from "@/lib/hiringStart";
 import { hiringView } from "@/lib/firstPage";
@@ -490,7 +491,7 @@ export const GET = guarded(async (req: NextRequest) => {
   const who = key ? (await memberForToken(token))?.id : undefined;
   if (!key || !who) {
     const q = req.nextUrl.searchParams;
-    if (token && laneEnabled() && q.has("first") && q.get("roles") === "1" && !q.has("roleSnapshot"))
+    if (token && laneEnabled() && ((q.has("first") && q.get("roles") === "1") || q.has("feed")) && !q.has("roleSnapshot"))
       return firstRead(() => tableGet(req, false, true));
     return tableGet(req);
   }
@@ -746,7 +747,7 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
     // (expired, or from another server), the signed-out view itself, so the landing page draws without a second request
     // (app/ui/shared.tsx fetchFirst, scripts/test-firstvisit.mts).
     if (req.nextUrl.searchParams.get("first") !== null && !token) return err("You're signed out. Sign in again to see your table.", 401);
-    if (req.nextUrl.searchParams.has("rolePage") || req.nextUrl.searchParams.has("roleSnapshot")) return err("Sign in to see open roles.", 401);
+    if (req.nextUrl.searchParams.has("feed") || req.nextUrl.searchParams.has("rolePage") || req.nextUrl.searchParams.has("roleSnapshot")) return err("Sign in to see open roles.", 401);
     // Companies' pages are a member's alone (lib/targetsPage.ts).
     if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
     // Signed out: no count of every company, seat or open role either (sealStats).
@@ -758,6 +759,14 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
   await billingVisit(token, site, firstRoles).catch((e) => console.error("plan visit failed", e));
   const billingDone = performance.now();
+  if (req.nextUrl.searchParams.has("feed")) {
+    const after = req.nextUrl.searchParams.get("after") ?? "";
+    if (after.length > 256 || req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || req.nextUrl.searchParams.has("as"))
+      return err("Open the full table to continue.",409);
+    const data = await inSlot(() => feedAnswer(token,after).catch(() => null),undefined,"screen");
+    if (!data) return err("Open the full table to refresh this list.",409);
+    return sendJson(req,data,{"cache-control":"private, no-store","server-timing":"feed;dur="+ms1(performance.now()-billingDone)});
+  }
   if (req.nextUrl.searchParams.get("roleSnapshot") === "1") {
     const enc = encodingFor(req);
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || req.nextUrl.searchParams.get("as") === "member";
@@ -801,7 +810,8 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
   if (req.nextUrl.searchParams.get("first") !== null) {
     const q = req.nextUrl.searchParams;
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
-    const paged = process.env.RN_HIRING_PAGED === "1" && firstRoles && !asMember;
+    const paged = process.env.RN_HIRING_PAGED === "1" && firstRoles && !asMember &&
+      new URLSearchParams(q.get("place") ?? "").get("advanced") !== "1";
     const { answer: f, prepared, indexed, home, asked, started, stateReady, assembled } = await readFirstScreen(
       token, q, asMember, (view, hiring) => keepFirst(viewKey(token, asMember) + (hiring ? "|roles" : ""), view),
     );

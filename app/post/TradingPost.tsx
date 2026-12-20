@@ -1651,7 +1651,12 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // Opened from a link or a reload with ?c= or ?p=: the entry under it becomes the table, so Back closes the record or page.
   const [linked] = useState(() => (typeof window !== "undefined" && typeof window.history.state?.tpd !== "number" ? place0.c ?? (place0.p ? "page" : null) : null));
   useEffect(() => {
-    if (linked) {
+    // A standalone feed already has a real history entry beneath the record.
+    const fromFeed = linked && place0.c && location.hash === "#hiring-feed" &&
+      history.length > 1 && document.referrer.startsWith(location.origin + "/");
+    if (fromFeed) {
+      window.history.replaceState({ ...window.history.state, tpd: 1 }, "", urlRef.current);
+    } else if (linked) {
       try {
         window.history.replaceState({ ...window.history.state, tpd: 0 }, "", placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: query, c: null, p: "table", all: allFns }));
       } catch {}

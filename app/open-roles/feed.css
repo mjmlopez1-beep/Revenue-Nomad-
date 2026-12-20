@@ -1,0 +1,24 @@
+.open-feed{max-width:1060px;margin:auto;padding:0 clamp(16px,4vw,48px) 60px;color:#073f2f;font:15px/1.5 "Plus Jakarta Sans Variable",system-ui,sans-serif}
+.open-feed nav,.open-feed section{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.open-feed nav{padding:22px 0;border-bottom:1px solid #cedcd4;gap:clamp(10px,3vw,32px);font-weight:650;font-size:14px}
+.open-feed a{color:inherit}
+.open-feed nav a,.open-feed .opening{text-decoration:none}
+.open-feed nav a:hover{text-decoration:underline}
+.open-feed nav a:first-child{font:700 29px Georgia,serif;letter-spacing:-1.2px;margin-right:auto}
+.open-feed header{padding:40px 0 22px}
+.open-feed header div{font-size:11px;letter-spacing:1.6px;font-weight:750}
+.open-feed h1{font:500 clamp(40px,6vw,62px)/1.15 Georgia,serif;margin:9px 0;letter-spacing:-.045em}
+.open-feed p{margin:10px 0;color:#475e55}
+.open-feed input,.open-feed select,.open-feed button{font:inherit;font-size:14px;color:inherit;border:1px solid #b9cec3;border-radius:10px;background:white;min-height:44px;padding:0 14px}
+.open-feed input{min-width:0;flex:1 1 260px}
+.open-feed button,.open-feed select{cursor:pointer}
+.open-feed button[aria-pressed=true],.open-feed button.more{background:#073f2f;color:#fff}
+.open-feed aside{padding:18px 0;font-size:13px;color:#52665c}
+.open-feed .opening{border-top:1px solid #dbe4df;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,20%) 110px 24px;align-items:center;gap:14px;padding:18px 8px;overflow-wrap:anywhere}
+.open-feed .opening:hover,.open-feed .opening:focus-visible{background:#effaf4}
+.open-feed small,.open-feed time{display:block;color:#50695e;font-size:13px}
+.open-feed strong{font-size:17px}
+.open-feed .opening span{font-size:13px;font-weight:650}
+.open-feed b{font-size:21px}
+.open-feed .more{display:block;margin:24px auto}
+@media(max-width:620px){.open-feed nav{font-size:12px}.open-feed nav a:first-child{font-size:23px}.open-feed header{padding:26px 0 16px}.open-feed .opening{grid-template-columns:1fr auto;gap:4px 10px}.open-feed .opening div{grid-column:1/2}.open-feed b{grid-column:2;grid-row:1}.open-feed .opening span,.open-feed time{grid-column:1}.open-feed .opening :empty{display:none}}

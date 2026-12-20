@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { makeWorld } from "./perf-world.mts";
+import { FeedStore } from "../lib/feedStore";
+const site = "http://127.0.0.1:6170";
+const w = makeWorld({companies:7400,history:true});
+for (const k of Object.keys(process.env)) if (/^(RN_|STRIPE_|RESEND_|GOOGLE_|ANTHROPIC_)/.test(k)) delete process.env[k];
+Object.assign(process.env,w.env(site),{ RN_HIRING_FEED:"1" });
+try {
+  const seats = Array.from({length:101},(_,i)=>({id:"r"+i,company:"a",day:"2026-12-20",open:true}));
+  const store = new FeedStore(w.dataDir);
+  assert(store.migrate(["a"],seats));
+  const page = store.page("")!;
+  assert.equal(page.rows.length,50);
+  assert.match(store.plan().join(" "),/SEARCH e USING INDEX/);
+  store.close();
+  const next = new FeedStore(w.dataDir);
+  assert(!next.migrate(["a"],seats));
+  assert.deepEqual(next.page(""),page);
+  assert.throws(()=>next.migrate(["a"],[...seats,seats[0]]));
+  assert.deepEqual(next.page(""),page);
+  next.close();
+  console.log("PASS persistent restart, index query plan and transaction rollback");
+  const {feedAnswer} = await import("../lib/feedAnswer");
+  const table = await import("../lib/table");
+  const { roleAnswer } = await import("../lib/rolePage");
+  const {roleQuery} = await import("../app/post/hiring/roleQuery");
+  const {EMPTY_FILTERS} = await import("../app/post/model");
+  const query = roleQuery(EMPTY_FILTERS,true,"newest");
+  await table.warmTables();
+  assert.equal(await feedAnswer("unknown",""),null);
+  assert.equal(await feedAnswer(w.ME.token,"wrong"),null);
+  for (const m of w.ACTIVE.slice(0,3)) {
+    const first = await feedAnswer(m.token,"");
+    assert(first);
+    const ref = await table.buildView(m.token,{hiring:"only"});
+    let after = "", n = 0;
+    do {
+      const actual = after ? await feedAnswer(m.token,after) : first;
+      assert(actual);
+      const expected = roleAnswer(ref,query,after);
+      assert.equal(actual.member,m.id);
+      assert.deepEqual(actual.items.map(i=>i.id),expected.page.keys);
+      assert.equal(actual.more,expected.page.more);
+      for (const item of actual.items) {
+        const c = ref.companies.find(c=>c.id===item.company)!;
+        const e = c.engagements.find(e=>e.id===item.id)!;
+        assert.equal(item.locked,c.hidden);
+        if (!c.hidden) assert.equal(item.label,c.name);
+        else if (!c.shownName) assert(!item.label.includes("Perfco "));
+        if(e.cells.role?.s==="value") assert.equal(item.title,e.cells.role.v);
+      }
+      n+=actual.items.length;
+      if(!actual.more) break;
+      after=actual.items.at(-1)!.id;
+    } while(n<10000);
+    console.log("PASS member",m.id,n,"roles in exact order");
+  }
+  const a=w.ACTIVE[0],b=w.ACTIVE[3];
+  const target=(await feedAnswer(a.token,""))!.items.find(i=>i.locked)!;
+  assert(target);
+  await table.perform(a.token,{type:"unlock",entity:"company",id:target.company,field:"identity"},site);
+  assert.equal((await feedAnswer(a.token,""))!.items.find(i=>i.id===target.id)?.locked,false);
+  assert.equal((await feedAnswer(b.token,""))!.items.find(i=>i.id===target.id)?.locked,true);
+  console.log("PASS private unlock and session isolation");
+} finally { process.once("exit",()=>rmSync(w.dir,{recursive:true,force:true})); }

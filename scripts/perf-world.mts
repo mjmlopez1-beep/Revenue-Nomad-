@@ -21,7 +21,7 @@ const LAST = ["Ardenpf", "Bexleypf", "Corranpf", "Delmontpf", "Everlypf", "Farro
 
 export type PerfMember = { id: string; name: string; email: string; title: string; token: string };
 
-export function makeWorld(opts: { companies?: number; history?: boolean } = {}) {
+export function makeWorld(opts: { companies?: number; history?: boolean; active?: number } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "rn-perf-"));
   const dataDir = path.join(dir, "data");
   mkdirSync(dataDir);
@@ -54,7 +54,7 @@ export function makeWorld(opts: { companies?: number; history?: boolean } = {}) 
     contacts.push({ id: `p_pf${i}`, engagementId: `e_pf${i}`, fields: { name: `${pick(FIRST)} ${pick(LAST)} c${i}`, title: "CEO", relationship: "Hiring for the seat", linkedin: `https://www.linkedin.com/in/perf-ceo-${i}` } });
   }
   /** The 25 members who sign in: a third on Free, a third on the trial, a third on Pro. */
-  const ACTIVE = members.slice(100, 125);
+  const ACTIVE = members.slice(100, 100 + (opts.active ?? 25));
   const ME = ACTIVE[0];
   const WRITER = members[200];
   const DAY = 86_400_000;
