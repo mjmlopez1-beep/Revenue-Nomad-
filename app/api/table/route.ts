@@ -519,6 +519,17 @@ const entered = new WeakMap<NextRequest, number>();
 // The scheduler still runs independently. A burst of GETs only needs one
 // backup check for the same site. Do not combine individual visit writes.
 let lastCheck: { site: string; at: number } | undefined;
+// The scheduled sweep is independent. Group the backup sweep behind a
+// burst of feed reads, with a fixed deadline even under sustained traffic.
+let feedSweep: ReturnType<typeof setTimeout> | undefined;
+function scheduleFeedSweep(site:string) {
+  if (feedSweep) return;
+  feedSweep = setTimeout(() => {
+    feedSweep = undefined;
+    checkJobs(site);
+  },2000);
+  feedSweep.unref?.();
+}
 function checkJobs(site: string) {
   const now = performance.now();
   if (process.env.RN_ROLE_WINDOWS !== "off" && lastCheck?.site === site && now - lastCheck.at < 10_000) return;
@@ -731,16 +742,21 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
   // background jobs that are due start (lib/jobs.ts runDueJobs: the scan, Crystal Ball, leadership
   // pages, funding filings, About texts, each on its schedule and its env switch). The scheduler's
   // timer (instrumentation.ts) runs the same checks every few minutes; this is the backup.
+  // Reject member-only feed requests before dispatching any backup jobs.
+  const feedRequest = req.nextUrl.searchParams.has("feed");
+  const feedMember = feedRequest && token ? await memberForToken(token) : null;
+  if (feedRequest && !feedMember) return err("Sign in to see open roles.",401);
   const site = origin(req);
   const noteVisit = () => {
     if (token) void touch(token, ip).catch((e) => console.error("last seen not saved", e));
-    checkJobs(site);
+    if (firstRoles && req.nextUrl.searchParams.has("feed") && process.env.RN_HIRING_FEED === "1") scheduleFeedSweep(site);
+    else checkJobs(site);
   };
   const snapshot = laneEnabled() && req.nextUrl.searchParams.get("roleSnapshot") === "1";
   if (firstRoles || snapshot) void afterScreens().then(noteVisit);
   else noteVisit();
   // Signed out: the counts only, kept for a few minutes (buildView), so the landing page never waits in line behind members' tables.
-  if (!token || !(await memberForToken(token))) {
+  if (!token || !(feedMember ?? await memberForToken(token))) {
     // Today's answer is a member's alone: signed out it is 401, as documented (the page asks for it only for a member).
     if (req.nextUrl.searchParams.get("today") !== null) return err("You're signed out. Sign in again to see Today.", 401);
     // The first screen: with no sign-in cookie at all, 401 (the page never asks for it then). With a cookie that is nobody's

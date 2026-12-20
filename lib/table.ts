@@ -2019,6 +2019,15 @@ async function flush(): Promise<void> {
         const touched = run.touched();
         serve(next);
         carryGraph(seed, committed, next, touched);
+        // Only immutable, unchanged collections can share their field lookup.
+        if (process.env.RN_HIRING_FEED === "1") {
+          const old = recordIndexes.get(committed);
+          if (old) recordIndexes.set(next, {
+            values: committed.values === next.values ? old.values : undefined,
+            unlocks: committed.unlocks === next.unlocks ? old.unlocks : undefined,
+            verifications: committed.verifications === next.verifications ? old.verifications : undefined,
+          });
+        }
         commits++;
         lastCommitAt = Date.now();
         stateVersions.set(next, commits);
@@ -3031,6 +3040,14 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
   const hit = viewGraphs.get(a);
   if (!hit || hit.seed !== seed) return;
   viewGraphs.set(b, hit);
+  // Same graph and unchanged seat ownership inputs. Never carry purchases,
+  // contact matches, or viewer-specific permission decisions.
+  if (process.env.RN_HIRING_FEED === "1" && a.notMine===b.notMine && a.values===b.values &&
+      a.members===b.members && a.closures===b.closures && a.profiles===b.profiles) {
+    const indexes = personIdxs.get(hit.g);
+    const existing = indexes?.get(a);
+    if (existing) indexes!.set(b,existing);
+  }
   graphsCarried++;
 }
 /*
@@ -5879,6 +5896,33 @@ export function wonCompanyIds(s: Pick<State, "pipeline" | "proposals" | "documen
   return out;
 }
 
+// Reverse only the raw contribution and purchase keys. Resolve ownership,
+// pending seats, plans and relationship permissions on the current state.
+const authoredNodes = new WeakMap<State["values"],Map<string,string[]>>();
+const purchasedNodes = new WeakMap<State["unlocks"],Map<string,string[]>>();
+function grantNodes(s:State) {
+  function push(m:Map<string,string[]>, member:string, key:string) {
+    const node = key.slice(0,key.lastIndexOf("."));
+    const list = m.get(member);
+    if (list) list.push(node);
+    else m.set(member,[node]);
+  }
+  let authored = authoredNodes.get(s.values);
+  if (!authored) {
+    authored = new Map();
+    for (const k in s.values) push(authored,s.values[k].by,k);
+    authoredNodes.set(s.values,authored);
+  }
+  let paid = purchasedNodes.get(s.unlocks);
+  if (!paid) {
+    paid = new Map();
+    for (const k in s.unlocks) if (!k.endsWith(".person"))
+      for (const member of s.unlocks[k]) push(paid,member,k);
+    purchasedNodes.set(s.unlocks,paid);
+  }
+  return {authored,paid};
+}
+
 function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<string> {
   if (served(s)) {
     const hit = knownKept.get(s)?.get(me.id);
@@ -5900,9 +5944,14 @@ function knownCompanies(g: Graph, s: State, idx: MemberIndex, me: Member): Set<s
   };
   for (const c of s.companies) if (c.by === me.id) out.add(c.id);
   for (const e of s.engagements) if (e.by === me.id) own(e.companyId);
-  for (const k in s.values) if (s.values[k].by === me.id) own(nodeOfKey(k));
-  // A fractional bought on Fractionals (".person") names nobody's company: it opens no company.
-  for (const k in s.unlocks) if (s.unlocks[k].includes(me.id) && !k.endsWith(".person")) add(nodeOfKey(k));
+  if (served(s) && process.env.RN_HIRING_FEED === "1") {
+    const {authored,paid} = grantNodes(s);
+    for (const id of authored.get(me.id) ?? []) own(id);
+    for (const id of paid.get(me.id) ?? []) add(id);
+  } else {
+    for (const k in s.values) if (s.values[k].by === me.id) own(nodeOfKey(k));
+    for (const k in s.unlocks) if (!k.endsWith(".person") && s.unlocks[k].includes(me.id)) add(nodeOfKey(k));
+  }
   for (const b of s.benchRates) if (b.by === me.id) own(b.engagementId);
   for (const c of s.names?.claims ?? []) if (c.memberId === me.id && c.status === "approved") add(c.engagementId);
   if (served(s)) {
@@ -6701,16 +6750,23 @@ async function warmPart(seed: Seed, s: State, st = NOBODY_PARTS, whole = false) 
  * to the first table asked for. Never throws. With billing live, the open part (openView) is built next.
  */
 let tablesWarmed = false;
+let warmingFeed: Promise<void> | undefined;
 export function warmTables(): Promise<void> {
-  if (tablesWarmed || process.env.RN_WARM_TABLE === "off") return Promise.resolve();
-  tablesWarmed = true;
+  if (process.env.RN_WARM_TABLE === "off") return Promise.resolve();
   if (process.env.RN_HIRING_FEED === "1") {
     if (inWorker()) return Promise.resolve();
-    return warmSlot(async () => {
+    return warmingFeed ??= warmSlot(async () => {
       const [seed,s] = await Promise.all([loadSeed(),loadState()]);
-      currentFeed(seed,s);
-    }).catch(() => { /* The workspace remains available if the index is offline. */ });
+      if (!currentFeed(seed,s)) throw Error("Hiring index changed during startup");
+      grantNodes(s);
+      exactSeatCompanies(viewGraph(seed,s),s,memberIndex(seed,s),"");
+    }).catch(err => {
+      warmingFeed = undefined;
+      throw err;
+    });
   }
+  if (tablesWarmed) return Promise.resolve();
+  tablesWarmed = true;
   return warmSlot(async () => {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     sharedAskedAt = Date.now();

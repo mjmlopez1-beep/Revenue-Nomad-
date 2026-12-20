@@ -38,7 +38,16 @@ try {
   const {roleQuery} = await import("../app/post/hiring/roleQuery");
   const {EMPTY_FILTERS} = await import("../app/post/model");
   const query = roleQuery(EMPTY_FILTERS,true,"newest");
-  await table.warmTables();
+  const original = FeedStore.prototype.migrate;
+  try {
+    FeedStore.prototype.migrate = () => { throw Error("synthetic index unavailable"); };
+    await assert.rejects(table.warmTables(),/synthetic index unavailable/);
+  } finally { FeedStore.prototype.migrate = original; }
+  const boot=table.warmTables();
+  assert.equal(boot,table.warmTables(),"concurrent probes share index preparation");
+  await boot;
+  assert.equal(boot,table.warmTables(),"completed preparation is reused");
+  console.log("PASS failed startup retries and concurrent probes share one preparation");
   assert.equal(await feedAnswer("unknown",""),null);
   assert.equal(await feedAnswer(w.ME.token,"wrong"),null);
   for (const m of w.ACTIVE.slice(0,3)) {
@@ -77,8 +86,21 @@ try {
   const a=w.ACTIVE[0],b=w.ACTIVE[3];
   const target=(await feedAnswer(a.token,""))!.items.find(i=>i.locked)!;
   assert(target);
+  const {worldOf,directoryOf}=await import("../lib/paths/world");
+  const seed=await table.loadSeed(), before=await table.loadState();
+  const shared=worldOf(seed,before),directory=directoryOf(seed,before);
   await table.perform(a.token,{type:"unlock",entity:"company",id:target.company,field:"identity"},site);
   assert.equal((await feedAnswer(a.token,""))!.items.find(i=>i.id===target.id)?.locked,false);
   assert.equal((await feedAnswer(b.token,""))!.items.find(i=>i.id===target.id)?.locked,true);
+  const updated=await table.loadState();
+  assert.notEqual(updated,before);
+  assert.equal(directoryOf(seed,updated)===directory,true);
+  assert.equal(worldOf(seed,updated)===shared,true);
+  await table.tableInternals.mutate(s=>{
+    s.profiles[a.id]={...s.profiles[a.id],fractionals:!s.profiles[a.id]?.fractionals};
+  });
+  const changed=await table.loadState();
+  assert.equal(worldOf(seed,changed)===shared,false);
+  console.log("PASS shared directory reuse and profile invalidation");
   console.log("PASS private unlock and session isolation");
 } finally { process.once("exit",()=>rmSync(w.dir,{recursive:true,force:true})); }

@@ -81,7 +81,9 @@ Object.assign(env, {
   // PERF_CPU_PROF=<dir>: a CPU profile of the server, written when it stops (node --cpu-prof).
   // PERF_HEAP_PROF=<dir>: a sampling heap profile of what is still held when it stops (node --heap-prof).
   // The heap's cap production runs with (the Dockerfile's NODE_OPTIONS); PERF_NODE_OPTIONS replaces it.
+  RN_WORKER_NODE_OPTIONS: "--max-old-space-size=768 --require=./scripts/loopback-only.cjs",
   NODE_OPTIONS: [
+    "--require=./scripts/loopback-only.cjs",
     process.env.PERF_NODE_OPTIONS ?? "--max-old-space-size=1024",
     process.env.PERF_CPU_PROF ? `--cpu-prof --cpu-prof-dir=${process.env.PERF_CPU_PROF}` : "",
     process.env.PERF_HEAP_PROF ? `--heap-prof --heap-prof-dir=${process.env.PERF_HEAP_PROF}` : "",
@@ -246,6 +248,7 @@ if (feed) {
     check("All warmup screens returned", warm.every(r => r.status === 200));
   }
 }
+if (feed) await loop(); // Reset after the synthetic imports.
 let churn = true;
 let writes = 0;
 let writeFails = 0;
@@ -284,9 +287,23 @@ if (feed) {
   await churner;
   const p95 = pct(visits.map(v=>v.ms),95);
   peakRss = Math.max(peakRss,treeRssMb(server.pid!));
+  // Include the deferred background sweep and any visit commits in peak RSS.
+  const burstPeak = peakRss;
+  const burst = await loop();
+  const end = Date.now()+5000;
+  const probeTimes:number[]=[];
+  while(Date.now()<end) {
+    await sleep(250);
+    const probe = await get("/api/table?feed=1",WRITER);
+    if (probe.status!==200) check("follow-up read",false,probe.status);
+    probeTimes.push(probe.ms);
+  }
+  console.log("Follow-up",summary(probeTimes));
+  const after = await loop();
+  check("server still responsive after sweep",!!after && exited===null);
   const pids = /web pid (\d+) worker pid (\d+)/.exec(serverLog);
   if (pids) console.log("After burst MB", { web:treeRssMb(Number(pids[1])),worker:treeRssMb(Number(pids[2])) });
-  console.log("FEED", JSON.stringify({count, before, peakRss, writes, writeFails, p95, median:pct(visits.map(v=>v.ms),50),
+  console.log("FEED", JSON.stringify({count, before, burstPeak, peakRss, burstPause:burst?.maxMs,afterPause:after?.maxMs, writes, writeFails, p95, median:pct(visits.map(v=>v.ms),50),
     bytes:pct(visits.map(v=>v.bytes),50), successes:visits.filter(v=>v.valid).length,
     failedStatuses:visits.filter(v=>!v.valid).map(v=>v.status)}));
   check("all responses isolated and complete",visits.every(v=>v.valid));

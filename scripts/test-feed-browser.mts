@@ -9,8 +9,9 @@ assert(pw);
 const url="http://127.0.0.1:6188";
 const w=makeWorld();
 const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(RN_|STRIPE_|GOOGLE_|ANTHROPIC_|RESEND_)/.test(k)));
+const boot=Date.now();
 const server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","6188"],{
-  env:{...env,...w.env(url),RN_HIRING_FEED:"1",RN_HIRING_PAGED:"1"},stdio:"inherit"
+  env:{...env,...w.env(url),NODE_OPTIONS:"--require=./scripts/loopback-only.cjs",RN_HIRING_FEED:"1",RN_HIRING_PAGED:"1"},stdio:"inherit"
 });
 const missed:string[]=[];
 try {
@@ -18,14 +19,17 @@ try {
     if(await fetch(url+"/api/health").then(r=>r.ok,()=>false)) break;
     await sleep(400);
   }
+  assert.equal((await fetch(url+"/api/health")).status,200);
+  console.log("READY ms",Date.now()-boot);
   const browser=await pw.chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try {
     assert.equal((await fetch(url+"/api/table?feed=1")).status,401);
-    for(const width of [390,1440]){
+    for(const width of process.env.DESKTOP_FIRST==="1" ? [1440,390] : [390,1440]){
       const ctx=await browser.newContext({viewport:{width,height:900},isMobile:width===390,hasTouch:width===390});
       try {
       const me=w.ACTIVE[width===390?0:2];
       await ctx.addCookies([{name:"rn_table",value:me.token,url}]);
+      await ctx.route("**/*",route=>route.request().url().startsWith(url+"/") ? route.continue() : route.abort());
       const p=await ctx.newPage();
       const errors:string[]=[];
       p.on("pageerror",e=>errors.push(e.message));

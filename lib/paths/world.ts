@@ -9,7 +9,7 @@
  * Shared facts only: nothing here comes from any member's own contacts, so no member's network
  * ever changes what another member's paths are built from.
  */
-import { fractionalInternals as F, tableInternals as T, type Seed, type State } from "../table";
+import { isCommittedState, fractionalInternals as F, tableInternals as T, type Seed, type State } from "../table";
 import { makeDirectory, type Directory } from "../google/compute";
 import { monthIdx, type WCompany, type WLeader, type WPerson, type WSeat, type World } from "./find";
 import { nameCo, personKey, slugOf } from "./match";
@@ -17,6 +17,12 @@ import { operatorsOf } from "./operators";
 import { californian } from "../california";
 
 const memo = new WeakMap<State, { month: number; w: World }>();
+
+// Only the shared directory is reusable. A new graph, profile set, operator
+// listing or calendar month invalidates it. Private matched paths stay per member.
+const worldsByGraph = new WeakMap<object, { profiles:State["profiles"]; month:number; operators:string; w:World }>();
+const directoriesByGraph = new WeakMap<object, Directory>();
+const reuse = (s:State) => process.env.RN_HIRING_FEED === "1" && isCommittedState(s);
 
 const nowMonth = (nowMs: number) => {
   const d = new Date(nowMs);
@@ -34,8 +40,14 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
   const hit = memo.get(s);
   if (hit && hit.month === month) return hit.w;
   const g = F.viewGraph(seed, s);
-  const idx = F.personIndex(g, s);
   const ops = operatorsOf(seed, s);
+  const signature = reuse(s) ? JSON.stringify(ops) : null;
+  const prior = signature === null ? undefined : worldsByGraph.get(g);
+  if (prior && prior.profiles === s.profiles && prior.month === month && prior.operators === signature) {
+    memo.set(s,{month,w:prior.w});
+    return prior.w;
+  }
+  const idx = F.personIndex(g, s);
   const shownName = new Map(ops.filter((o) => o.memberId && o.directory).map((o) => [o.memberId!, o.name]));
 
   const companies = new Map<string, WCompany>();
@@ -120,6 +132,7 @@ export function worldOf(seed: Seed, s: State, nowMs = Date.now()): World {
   }
 
   const w: World = { nowIdx: month, companies, seats, seatsAt, persons, personByNameCo, personOfMember, memberByEmail, memberBySlug, leadersAt, leadersBySlug, leaderByNameCo, caSlugs };
+  if (signature !== null) worldsByGraph.set(g,{profiles:s.profiles,month,operators:signature,w});
   memo.set(s, { month, w });
   return w;
 }
@@ -136,7 +149,8 @@ export function directoryOf(seed: Seed, s: State): Directory {
   let d = dirs.get(s);
   if (!d) {
     const g = F.viewGraph(seed, s);
-    d = makeDirectory([...g.companies.values()].map((c) => ({ id: c.id, website: T.live(c, s, "website"), name: c.name })));
+    d = (reuse(s) ? directoriesByGraph.get(g) : undefined) ?? makeDirectory([...g.companies.values()].map((c) => ({ id: c.id, website: T.live(c, s, "website"), name: c.name })));
+    if (reuse(s)) directoriesByGraph.set(g,d);
     dirs.set(s, d);
   }
   return d;
