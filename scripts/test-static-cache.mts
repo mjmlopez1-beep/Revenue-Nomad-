@@ -35,7 +35,7 @@ const logo = readFileSync("lib/logo.ts", "utf8");
 check("a logo busy or still looking asks again with 429, never a 5xx", /const askAgain = [^\n]*status: 429/.test(logo) && !/status: 50\d/.test(logo));
 check("any failure finding a logo answers no logo (the tile), never a server error", /return await logoAnswer\(req, publicId\);\s*\} catch \{\s*return noLogoFor\(req, false\);/.test(logo));
 check("the page asks again on 429 as on 503", /r\.status === 503 \|\| r\.status === 429/.test(readFileSync("app/ui/shared.tsx", "utf8")));
-check("a service icon that fails is no logo, never a server error", /serviceIcon\(key\)\.catch\(\(\) => BUSY\)/.test(readFileSync("lib/serviceIcon.ts", "utf8")));
+check("a service icon that fails is no logo, never a server error", /img = await serviceIcon\(key\);\s*\} catch \{\s*return noLogoFor\(req, false\);/.test(readFileSync("lib/serviceIcon.ts", "utf8")));
 
 const { logoResponse } = await import("../lib/logo");
 for (const id of ["not-a-company", "c_made_up_0000", "%00", ""]) {

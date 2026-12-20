@@ -60,7 +60,12 @@ export async function serviceIconResponse(req: Request, key: string): Promise<Re
   if (limited(`svclogo:${clientIp(req)}`, LOGO_PER_MINUTE, 60_000)) return new Response(null, { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
   if (!isServiceKey(key)) return noLogoFor(req, true);
   // Never a server error: whatever goes wrong, the page draws the service's tile.
-  const img = await serviceIcon(key).catch(() => BUSY);
+  let img: Awaited<ReturnType<typeof serviceIcon>>;
+  try {
+    img = await serviceIcon(key);
+  } catch {
+    return noLogoFor(req, false);
+  }
   if (img === BUSY) return noLogoFor(req, false);
   if (!img) return noLogoFor(req, true);
   return iconResponse(img);
