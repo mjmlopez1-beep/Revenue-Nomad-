@@ -637,7 +637,12 @@ console.log("\nThe cap on table views");
     version++; // the member's action landed while that build was running
     const b = build();
     release();
-    eq("a load that follows a change does not get the build that began before it", [await a, await b], [2, 3]);
+    // Latest wins: the load after the change waits for the build under way, then builds once on the new state.
+    const ra = await a;
+    await new Promise((r) => setTimeout(r, 0));
+    eq("one build at a time for a member: the next starts once the one under way is done", builds, 3);
+    release();
+    eq("a load that follows a change does not get the build that began before it", [ra, await b], [2, 3]);
     await new Promise((r) => setTimeout(r, 0));
     eq("nothing is left behind", map.size, 0);
   }
