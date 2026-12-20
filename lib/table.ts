@@ -6760,6 +6760,39 @@ function shownNameOf(rec: CompanyRec, name: string): CompanyRec {
   }
   return out as unknown as CompanyRec;
 }
+// Cache only the permutation of a shared snapshot. Members still get their
+// own records. Merge personal exceptions into the shared order, preserving
+// graph order for ties (including companies with identical display names).
+const sharedOrder = new WeakMap<SharedPart, number[]>();
+function orderForMember(part: SharedPart, rows: CompanyRec[]): CompanyRec[] {
+  if (rows.length !== part.recs.size) return rows.sort(companyOrder);
+  const base = Array.from(part.recs.values());
+  let order = sharedOrder.get(part);
+  if (!order) {
+    order = base.map((_, i) => i).sort((i, j) => companyOrder(base[i], base[j]));
+    sharedOrder.set(part, order);
+  }
+  const changed: number[] = [];
+  const moved = new Uint8Array(rows.length);
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i] !== base[i] && companyOrder(rows[i], base[i]) !== 0) {
+      changed.push(i);
+      moved[i] = 1;
+    }
+  }
+  const compare = (i: number, j: number) => companyOrder(rows[i], rows[j]) || i - j;
+  changed.sort(compare);
+  const sorted: CompanyRec[] = [];
+  let k = 0;
+  for (const i of order) {
+    if (moved[i]) continue;
+    while (k < changed.length && compare(changed[k], i) < 0) sorted.push(rows[changed[k++]]);
+    sorted.push(rows[i]);
+  }
+  while (k < changed.length) sorted.push(rows[changed[k++]]);
+  return sorted;
+}
+
 async function memberView(seed: Seed, s: State, me: Member, asMember = false): Promise<View> {
   sharedAskedAt = Date.now();
   const part = await sharedPart(seed, s);
@@ -6784,10 +6817,9 @@ async function memberView(seed: Seed, s: State, me: Member, asMember = false): P
     facts += r.facts.known + r.facts.locked - rec.facts.known - rec.facts.locked;
     companies.push(r);
   }
-  companies.sort(companyOrder);
   // fullView's facts for `only` count its companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
-  return { ...v, companies, stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
+  return { ...v, companies: orderForMember(part, companies), stats: { ...part.stats, facts: facts + hiddenForMe, openedWeek: v.stats.openedWeek } };
 }
 
 /* ---------- a table for a viewer every company is open to: their own kept records ---------- */
@@ -7077,12 +7109,11 @@ async function openView(seed: Seed, s: State, me: Member): Promise<View> {
     if (r.friendly.tier === "High" || r.friendly.tier === "Medium") friendly++;
     open += r.friendly.open;
   }
-  companies.sort(companyOrder);
   let people = 0;
   for (const c of g.contacts.values()) if (g.companies.has(c.companyId)) people++;
   // fullView's counts for `own` cover those companies and the facts hidden only for this viewer (they reported them): the latter stay.
   const hiddenForMe = (v.stats.facts ?? 0) - v.companies.reduce((n, c) => n + c.facts.known + c.facts.locked, 0);
-  return { ...v, companies, stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
+  return { ...v, companies: orderForMember(part, companies), stats: { ...v.stats, people, fractionalFriendly: friendly, openRoles: open, facts: facts + hiddenForMe } };
 }
 
 /**

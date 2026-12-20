@@ -461,7 +461,7 @@ async function main() {
     // Owner decision 2026-12-10: the companies her warm paths open are named; only Sightline (line of sight alone) waits locked.
     check("Fay (Free, nothing paid for): the companies her warm paths open are named, the one without a real path waits locked", fayWv.warmCount!.locked === 1 && fayWv.warmCount!.open === fayWv.warmCount!.companies - 1 && JSON.stringify(fayWv).includes("Patfield") && !JSON.stringify(fayWv).includes("Sightline"), { n: fayWv.warmCount, list: UM.warmList(fayWv).length });
     const ways = read("lib/paths/ways.ts");
-    check("the count is worked out from the layers, never from the list's own rows", /const warmCount = warmCountOf\(layers, cx\.f\.me\.visible, cores\.length\);/.test(ways) && /coresOf\(cx, L, layers\.cos\.keys\(\)\)/.test(ways));
+    check("the count is worked out from the layers, never from the list's own rows", /const warmCount = warmCountOf\(layers, cx\.f\.me\.visible, cores\.length\);/.test(ways) && /coresOf\(cx, L, layers\.cos\.keys\(\), true\)/.test(ways));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

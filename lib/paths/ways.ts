@@ -274,7 +274,7 @@ const hiredBy = (cx: Cx, leaderId: string) => {
  * Marketing fractional writes to the CMO, never the CTO), the CEO first only at a small company; then who hired the most
  * fractionals there, else a decision maker on file.
  */
-function deciderAt(cx: Cx, companyId: string): Decider | null {
+function pickLeader(cx: Cx, companyId: string) {
   const leaders = cx.w.leadersAt.get(companyId) ?? [];
   const ranked = leaders
     .filter((x) => x.rel === "Decision maker" || (x.rel && HIRE_RELS.has(x.rel)))
@@ -288,6 +288,11 @@ function deciderAt(cx: Cx, companyId: string): Decider | null {
   // Someone on file under a seat in the member's own function (who it reported to, who hired for it) decides for it, whatever their title.
   const ownSeat = (l: WLeader) => !!l.seat && !!l.rel && HIRE_RELS.has(l.rel) && cx.w.seats.get(l.seat)?.fn === cx.fn;
   const top = pickDecider(ranked, (x) => titleOf(x.l.id), cx.fn, co ? (T.live(co, cx.s, "employees") ?? null) : null, (x) => ownSeat(x.l));
+  return top;
+}
+
+function deciderAt(cx: Cx, companyId: string): Decider | null {
+  const top = pickLeader(cx, companyId);
   if (!top) return null;
   return { id: top.l.id, ...personOf(cx, top.l.id), hired: top.n };
 }
@@ -607,6 +612,7 @@ function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
 }
 
 /** Write to who decides yourself: a note out of the blue. Only when someone who decides is on file. */
+const coldLink = (cx: Cx) => linkOf(cx, { ev: [{ kind: "none" }], at: null });
 function directDraft(cx: Cx, companyId: string): Draft | null {
   const d = deciderAt(cx, companyId);
   if (!d) return null;
@@ -615,7 +621,7 @@ function directDraft(cx: Cx, companyId: string): Draft | null {
   return {
     kind: "Write to them yourself",
     nodes: [you, t.node],
-    links: [linkOf(cx, { ev: [{ kind: "none" }], at: null })],
+    links: [coldLink(cx)],
     tops: [{ e: { kind: "none" }, at: null }],
     decides: true,
     firsts: [],
@@ -935,7 +941,8 @@ export function routesAt(cx: Cx, companyId: string, fit: number): { all: Built[]
 
 // Maps and lists only consume ranking, nodes and link evidence. Keep the summary
 // private so a drawer or a saved plan always receives the full outreach steps.
-function rankedRoutes(cx: Cx, companyId: string, fit: number, summary: boolean): { all: Built[]; sig: Signals } {
+type ColdRank = { raw: number; est: number; type: RouteView["type"] };
+function rankedRoutes(cx: Cx, companyId: string, fit: number, summary: boolean, cold?: Map<number, ColdRank>): { all: Built[]; sig: Signals; deferred?: ColdRank } {
   const sig = signalsAt(cx, companyId, fit);
   const x = cx.f.byCompany.get(companyId);
   const drafts: Draft[] = [];
@@ -947,6 +954,21 @@ function rankedRoutes(cx: Cx, companyId: string, fit: number, summary: boolean):
   const taken = new Set<string>(drafts.map((d) => d.member).filter((x): x is string => !!x));
   drafts.push(...fellowDrafts(cx, companyId, taken));
   // The direct note, unless the member already knows who decides (a route straight to them is there).
+  // When the only possible route is a cold note, the score depends
+  // solely on these signals. Resolve the recipient and their permissions
+  // only for displayed rows. Never shortcut a competing warm route.
+  if (cold && !drafts.length) {
+    if (!pickLeader(cx, companyId)) return { all: [], sig };
+    const key = sig.fit * 4 + Number(!!sig.openRole) * 2 + Number(sig.recentHire);
+    let deferred = cold.get(key);
+    if (!deferred) {
+      const raw = estRaw({ links: [coldLink(cx).strength], handoffs: 0, decides: true, openRole: !!sig.openRole, recentHire: sig.recentHire, fit: sig.fit });
+      const est = roundEst(raw);
+      deferred = { raw, est, type: routeTypeOf({ est, between: 0, knows: false }) };
+      cold.set(key, deferred);
+    }
+    return { all: [], sig, deferred };
+  }
   const direct = directDraft(cx, companyId);
   if (direct) drafts.push(direct);
   const seen = new Set<string>();
@@ -1205,6 +1227,7 @@ interface Core {
   sig: Signals;
   routes: Built[];
   top: Built | undefined;
+  deferred?: ColdRank;
 }
 
 /** Every company that fits the member (their Crystal Ball, a saved view, their profile), never their own clients. */
@@ -1214,7 +1237,8 @@ interface Core {
  * warmLayersOf), whether or not it fits. A company where the member knows people was left out when it did not fit, so
  * the count said a warm path the list never showed.
  */
-function coresOf(cx: Cx, L: Lists, warm: Iterable<string> = []): Core[] {
+function coresOf(cx: Cx, L: Lists, warm: Iterable<string> = [], deferCold = false): Core[] {
+  const cold = deferCold ? new Map<number, ColdRank>() : undefined;
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
   const held = new Set([...cx.g.engagements.values()].filter(own).map((e) => e.companyId));
   const fits = new Map<string, { ball: boolean; view: string | null; profile: boolean }>();
@@ -1227,14 +1251,14 @@ function coresOf(cx: Cx, L: Lists, warm: Iterable<string> = []): Core[] {
   const odds = oddsOf(cx, L, [...fits.keys()]);
   const out: Core[] = [];
   for (const [id, fit] of fits) {
-    const { all: routes, sig } = rankedRoutes(cx, id, fitNum(fit), true);
-    out.push({ id, name: companyLabel(cx, id), fit, lvl: fitLevel({ ball: fit.ball, view: !!fit.view, profile: fit.profile }), odds: odds.get(id)!, sig, routes, top: routes[0] });
+    const { all: routes, sig, deferred } = rankedRoutes(cx, id, fitNum(fit), true, cold);
+    out.push({ id, name: companyLabel(cx, id), fit, lvl: fitLevel({ ball: fit.ball, view: !!fit.view, profile: fit.profile }), odds: odds.get(id)!, sig, deferred, routes, top: routes[0] });
   }
   return out;
 }
 
 /** A way in's fine value along the map: its unrounded estimate (5 to 85), or -1 with no route. */
-const wayFine = (b: Built | undefined) => (b ? Math.max(EST.min, Math.min(EST.max, b.raw * 100)) : -1);
+const wayFine = (b: Pick<Built, "raw"> | undefined) => (b ? Math.max(EST.min, Math.min(EST.max, b.raw * 100)) : -1);
 /** The zone of a company from the two lines: fits (or likely hires) above, a warmer way in to the right. */
 const zoneBy = (high: boolean, warm: boolean): Zone => (high ? (warm ? "go" : "find") : warm ? "warm" : "watch");
 /**
@@ -1457,7 +1481,7 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
   const L = listsOf(cx);
   // The one layered number, and its companies: each is a row here, so what is counted can be listed.
   const layers = warmLayersOf(seed, s, m, nowMs);
-  const cores = coresOf(cx, L, layers.cos.keys());
+  const cores = coresOf(cx, L, layers.cos.keys(), true);
   const icp = T.idealIcpOf(cx.seed, cx.s, cx.m.id);
   const traits = cores.map((c) => fitTraits(cx, icp, c.id, !!c.name));
   const fitC = traits.map((t) => t.matched);
@@ -1465,7 +1489,7 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
   // Crystal Ball's odds), never past the next fit up.
   const fitF = cores.map((c, i) => fitC[i] + Math.min(1, c.odds.score / 0.6 * 0.5 + (c.sig.mine ? 0.3 : c.sig.openRole ? 0.15 : 0) + (c.sig.recentHire ? 0.2 : 0)) * 0.9);
   // The best route, as Your way in recommends it. A cold note to who decides (Write to them yourself) is the weakest way in, and says so.
-  const tops = cores.map((c) => c.top);
+  const tops = cores.map((c) => c.top ?? (c.deferred && { raw: c.deferred.raw, view: c.deferred, src: "direct" as const }));
   const wayC = tops.map((t) => wayCoarse(t?.view.est ?? null));
   const wayF = tops.map((t) => wayFine(t));
   const spFit = splitLine(fitC, fitF);
@@ -1478,7 +1502,7 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
   const bySource: WarmView["bySource"] = {};
   const listN = new Map<string, number>();
   let ball = 0;
-  const rows: (WarmRow & { score: number })[] = cores.map((c, i) => {
+  const ranked = cores.map((c, i) => {
     const top = tops[i];
     const high = isHigh(spFit, fitC[i], fitF[i]);
     const warm = isHigh(spWay, wayC[i], wayF[i]);
@@ -1487,6 +1511,12 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
     if (top) bySource[top.src] = (bySource[top.src] ?? 0) + 1;
     if (c.fit.ball) ball++;
     if (c.fit.view) listN.set(c.fit.view, (listN.get(c.fit.view) ?? 0) + 1);
+    return { i, id: T.pubId(c.id), zone, score: (top ? top.raw * 100 : 0) + (high ? 30 : 0) + fitF[i] * 4 + oddsIdx(c.odds.band) * 3 + (c.sig.openRole ? 4 : 0) };
+  });
+  ranked.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  const kept: WarmRow[] = ranked.slice(0, WARM_MAX).map(({ i, id, zone }, rank) => {
+    const c = cores[i];
+    const top = c.deferred ? build(cx, c.id, directDraft(cx, c.id)!, c.sig, true) : c.top;
     const visible = !!c.name;
     const p1 = top?.view.nodes[1];
     const via = !top
@@ -1515,7 +1545,7 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
       : [];
     const fresh = top?.view.fresh ?? null;
     return {
-      id: T.pubId(c.id),
+      id,
       name: c.name,
       facts: factsOf(seed, s, c.id),
       locked: !visible,
@@ -1546,20 +1576,16 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
       y: ys[i],
       onMap: false,
       plan: !!mine[c.id],
-      rank: 0,
+      rank: rank + 1,
       // The best route in words (who, how the member knows them, who decides), for a company the member can see, and only
       // where the way in goes through someone (the warm list, app/post/ui3/model.ts isWarm): the same names the company's
       // way in (wayInOf) shows them, as the member may see them, never a cold note's decider for every company that fits.
       route: visible && top && top.src !== "direct" ? routeTextOf(top.view) : null,
-      score: (top ? top.raw * 100 : 0) + (high ? 30 : 0) + fitF[i] * 4 + oddsIdx(c.odds.band) * 3 + (c.sig.openRole ? 4 : 0),
     };
   });
-  rows.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   // Warm paths, counted once over every company (lib/countRules.ts WarmCount), never only the WARM_MAX rows the list carries.
   const warmCount = warmCountOf(layers, cx.f.me.visible, cores.length);
   const lockedIds = warmLockedIds(layers, cx.f.lockedWays, cx.f.me.visible, T.memberOwnCompanyIds(seed, s, m.id));
-  const kept = rows.slice(0, WARM_MAX);
-  kept.forEach((r, k2) => (r.rank = k2 + 1));
   const on = balanced(kept, WARM_MAP_MAX);
   const counts = zeros();
   const boxOf = (r: WarmRow): [number, number, number, number] => [r.best === null ? 3 : r.x >= 50 ? 55 : 14, r.best === null ? 9 : r.x >= 50 ? 95 : 46, r.y >= 50 ? 55 : 19, r.y >= 50 ? 81 : 45];
@@ -1578,7 +1604,7 @@ function warmBuild(seed: Seed, s: State, m: Member, nowMs: number): { view: Warm
   const view: WarmView = {
     on: true,
     fn: cx.fn,
-    rows: kept.map(({ score: _s, ...r }) => r), // eslint-disable-line @typescript-eslint/no-unused-vars
+    rows: kept,
     counts,
     countsAll,
     total: cores.length,
