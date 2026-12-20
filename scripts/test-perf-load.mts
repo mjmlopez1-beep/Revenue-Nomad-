@@ -84,6 +84,10 @@ Object.assign(env, {
     process.env.PERF_HEAP_PROF ? `--heap-prof --heap-prof-dir=${process.env.PERF_HEAP_PROF}` : "",
   ].join(" ").trim(),
 });
+// Pass only these explicit experiment flags across the fixture boundary.
+const flags = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START"];
+for (const k of flags) env[k] = process.env[k] === "off" ? "off" : "on";
+const expectedFlags = flags.map(k => env[k] === "off" ? "0" : "1").join("");
 let serverLog = "";
 const server: ChildProcess = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT), "-H", "127.0.0.1"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
 server.stdout?.on("data", (d) => (serverLog += d));
@@ -235,6 +239,9 @@ const churner = (async () => {
 const hiring = process.env.PERF_HIRING;
 if (hiring === "scope" || hiring === "full") {
   const path = "/api/table?first=1&place=" + encodeURIComponent("?v=hiring&t=seats&f=-&af=1") + "&roles=";
+  const beforeBurst = treeRssMb(server.pid!);
+  await loop();
+  phase = "hiring";
   const visits = await Promise.all(ACTIVE.map(async m => {
     const start = performance.now();
     const first = await get(path + "1", m);
@@ -245,13 +252,18 @@ if (hiring === "scope" || hiring === "full") {
     const body = JSON.parse(next.body || "{}");
     const view = body;
     const ok = valid && next.status === 200 && view?.me?.id === m.id && view?.companies?.length > 0 && (hiring === "full" || next.headers["x-hiring-complete"] === "1");
-    return { ok, timing: String(first.headers["server-timing"] ?? ""), first: first.ms, elapsed, next: next.ms, wire: first.wire + next.wire, status: [first.status, next.status] };
+    return { ok, companies: head.view?.companies?.length ?? 0, firstBytes: first.wire, flags: first.headers["x-hiring-test"], ttfb: first.ttfb, timing: String(first.headers["server-timing"] ?? ""), first: first.ms, elapsed, next: next.ms, wire: first.wire + next.wire, status: [first.status, next.status] };
   }));
   churn = false;
   await churner;
   check("every member got their own first page and complete follow-up", visits.every(v => v.ok), visits.filter(v => !v.ok));
   check("the member saving during the burst saw no failures", writes > 0 && !writeFails, { writes, writeFails });
-  for (const metric of ["queue", "assembly", "serialize", "compress"]) {
+  check("Server confirmed index, screen and startup switches " + expectedFlags, visits.every(v => v.flags === expectedFlags), visits.map(v => v.flags));
+  console.log(hiring, "first page company count", summary(visits.map(v => v.companies)).replaceAll(" ms", ""), "median first bytes", pct(visits.map(v => v.firstBytes), 50));
+  const pauses = await loop();
+  console.log(hiring, "memory MB before/after", beforeBurst, treeRssMb(server.pid!), "loop max ms", pauses?.maxMs, "heap MB at RSS peak", memPeaks.at(-1)?.mem.heapUsed);
+  console.log(hiring, "ttfb", summary(visits.map(v => v.ttfb)));
+  for (const metric of ["limits", "auth", "billing", "queue", "assembly", "state", "records", "list", "serialize", "compress"]) {
     const samples = visits.map(v => Number(new RegExp(metric + ";dur=([0-9.]+)").exec(v.timing)?.[1])).filter(Number.isFinite);
     if (samples.length) console.log(hiring, metric, summary(samples));
   }

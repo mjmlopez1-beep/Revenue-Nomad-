@@ -524,7 +524,7 @@ async function main() {
   await t.tableInternals.mutate((s) => {
     s.billing!.members.mem_di.periodStart = iso(Date.now() - 40 * DAY);
   });
-  await t.billingVisit(DI);
+  await Promise.all(Array.from({ length: 8 }, () => t.billingVisit(DI)));
   await t.billingVisit(DI);
   check("a yearly plan's next month: 100 more, once", (await meOf(DI)).credits === credits0 + 250);
   await t.tableInternals.mutate((s) => {

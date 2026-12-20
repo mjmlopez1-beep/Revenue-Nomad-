@@ -354,6 +354,12 @@ let earlyFirst: Promise<FirstResult | null> | null = null;
 if (typeof window !== "undefined") {
   const q = new URLSearchParams(window.location.search);
   const member = likelyMember();
+  const earlyHiring = member && "__merlinHiring" in window && q.get("v") === "hiring" && !q.has("k");
+  if (earlyHiring) {
+    performance.mark("merlin:root");
+    void import("./post/ui3/Frame").catch(() => null);
+    prefetchUi3Page();
+  }
   if (!q.has("k")) {
     if (member) earlyFirst = fetchFirst(window.location.search);
     // Let the first page seed the server's full-view cache. Starting both
@@ -366,7 +372,7 @@ if (typeof window !== "undefined") {
   // A browser that has never drawn the app (a member's first open here) learns the look from the first screen's
   // answer: the new design's frame and page start downloading the moment it lands, side by side, instead of one after
   // the other once the app has drawn.
-  else if (member && earlyFirst && readLook() === null)
+  else if (!earlyHiring && member && earlyFirst && readLook() === null)
     void earlyFirst
       .then((f) => {
         if (!f?.view.me?.ui2 || !f.view.me.ui3) return;
@@ -588,6 +594,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         setViewReady(false);
         // Onboarding opens on Me alone, as after joining: its first view waits for the full table.
         const onboarded = !!f.view.me.onboarded;
+        if (f.first?.rolePage) performance.mark("merlin:render");
         setView(onboarded ? f.view : { ...f.view, companies: [] });
         setPartial(onboarded ? { first: f.first, today: f.today } : null);
         // The full view once the first screen is on screen (TradingPost's onDrawn), so reading it never holds up that paint.

@@ -73,6 +73,24 @@ try {
         }
         await r.continue().catch(() => {});
       });
+      await p.addInitScript(`{
+        performance.setResourceTimingBufferSize(1500);
+        const tasks = [];
+        new PerformanceObserver(list => {
+          for (const e of list.getEntries()) tasks.push(Math.round(e.duration));
+        }).observe({ type: "longtask", buffered: true });
+        Object.assign(window, { startupTasks: tasks });
+        const check = () => {
+          if (document.querySelectorAll(".hn-host [data-row]").length >= 50) performance.mark("roles-ready");
+          else requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      }`);
+      const firstRequests: URL[] = [];
+      p.on("request", r => {
+        const u = new URL(r.url());
+        if (u.pathname === "/api/table" && u.searchParams.has("first")) firstRequests.push(u);
+      });
       const start = Date.now();
       await p.goto(url + "/?v=hiring&t=seats&f=-&af=1", { waitUntil: "domcontentloaded" });
       const rows = p.locator(".hn-host [data-row]"),
@@ -80,6 +98,25 @@ try {
       const ready = () => p.locator(".hn-results[aria-busy=false]").waitFor();
       await rows.nth(49).waitFor({ timeout: 35000 });
       console.log("first", width, Date.now() - start, await rows.count());
+      await p.waitForFunction(() => performance.getEntriesByName("roles-ready").length);
+      console.log("startup", width, await p.evaluate(() => {
+        const ready = performance.getEntriesByName("roles-ready")[0].startTime;
+        const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+        const resources = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter(e => e.responseEnd <= ready);
+        const js = resources.filter(r => r.initiatorType === "script");
+        const first = resources.filter(r => r.name.includes("/api/table?first="));
+        const tasks = (window as unknown as { startupTasks: number[] }).startupTasks;
+        return JSON.stringify({
+          html: Math.round(nav.responseStart), dom: Math.round(nav.domContentLoadedEventEnd), ready: Math.round(ready),
+          js: js.length, jsKB: Math.round(js.reduce((n,r) => n+r.decodedBodySize,0)/1024),
+          jsEnd: Math.round(Math.max(0,...js.map(r => r.responseEnd))), taskMs: tasks.reduce((a,b)=>a+b,0), longest: Math.max(0,...tasks),
+          first: first.map(r => ({start: Math.round(r.startTime), end: Math.round(r.responseEnd), bytes: r.decodedBodySize,
+            stages: Object.fromEntries(r.serverTiming.map(t => [t.name,t.duration]))})),
+          marks: performance.getEntriesByType("mark").filter(e => e.name.startsWith("merlin:")).map(e => [e.name,Math.round(e.startTime)]),
+        });
+      }));
+      assert.equal(firstRequests.length, 1);
+      assert.equal(await p.evaluate(() => performance.getEntriesByName("merlin:early").length), process.env.RN_HIRING_START === "off" ? 0 : 1);
       assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const first = await keys();
       assert.equal(first.length, 50);
@@ -159,17 +196,26 @@ try {
         // without leaving the first page stuck in its temporary card layout.
         await p.unroute(roleScope);
         await p.route(roleScope, r => r.fulfill({ status: 503 }));
+        await p.evaluate(() => localStorage.setItem("tp_preset_off_test", "notMine"));
         const fallback = p.waitForResponse(r => r.url().includes("/api/table?compact=1"));
         await p.goto(url + "/?v=hiring&t=seats&f=-&af=1", { waitUntil: "domcontentloaded" });
         assert((await fallback).ok());
         await p.locator(".hn-paged").waitFor({ state: "detached" });
         await rows.nth(49).waitFor();
         assert.equal(full, 2);
+        assert.equal(firstRequests.length, 2);
+        assert(firstRequests[1].searchParams.get("off")?.includes("notMine"));
         console.log("503 on role snapshot restored full workspace");
       }
       assert.deepEqual(errors, []);
       await ctx.close();
     }
+    for (const [path, member] of [["?v=hiring", false], ["?v=hiring&k=example", true], ["?v=hiring&c=example", true], ["?p=table", true]] as const) {
+      const doc = await fetch(url + "/" + path, { headers: member ? { cookie: "rn_table=" + w.ME.token } : {} });
+      assert.equal(doc.status, 200);
+      assert(!(await doc.text()).includes("merlin:early"), "unexpected prefetch " + path);
+    }
+    console.log("No early request on signed-out, sign-in, detail or non-hiring routes");
   } finally {
     await br.close();
   }

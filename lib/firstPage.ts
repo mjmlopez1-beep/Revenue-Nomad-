@@ -39,7 +39,7 @@ export type FirstAnswer = { today: TodayView } | { view: View & { packed: true }
 export async function firstPage(
   token: string | null,
   search: string,
-  opts: { hiring?: boolean; off?: string | null; since?: string | null; from?: number; asMember?: boolean; built?: (v: View) => void } = {},
+  opts: { hiring?: boolean; visibleOnly?: boolean; off?: string | null; since?: string | null; from?: number; asMember?: boolean; built?: (v: View) => void; stateReady?: () => void } = {},
 ): Promise<FirstAnswer | null> {
   const place = String(search ?? "").slice(0, 2000);
   if (isHome(place)) {
@@ -54,7 +54,7 @@ export async function firstPage(
   const project = hiring && process.env.RN_HIRING_INDEX !== "off" && process.env.RN_HIRING_SCREEN !== "off"
     && !q.has("p") && !q.has("sig") && !q.has("upgrade");
   const view = await buildView(token, {
-    asMember: opts.asMember,
+    asMember: opts.asMember, stateReady: opts.stateReady,
     hiring: project ? (me, base, overrides) => {
       const p = parsePlace(me, place, offSet(opts.off ?? ""));
       if (!indexedPlace(p)) return false;
@@ -91,7 +91,13 @@ export async function firstPage(
   // instead of waiting for the whole table (owner audit 2026-12-10, PERF-1). The page still asks for the list itself
   // (?radar=1); this only carries the records its rows are matched to.
   const more = from ? null : await radarIds(token, place);
-  const v = firstView(view, place, opts.off ?? "", from, extra && more ? new Set([...extra, ...more]) : extra ?? more);
+  // The paged UI renders rolePage.keys only. Its background snapshot still
+  // contains all role records. Preserve the union for other pages and links.
+  const visible = opts.visibleOnly && first.rolePage && view.me.ui2 && view.me.ui3 && !view.me.admin
+    && !more && !q.has("p") && !q.has("sig") && !q.has("upgrade") && !q.has("q") && q.get("t") === "seats";
+  const v = visible && extra
+    ? packFirst(view, extra)
+    : firstView(view, place, opts.off ?? "", from, extra && more ? new Set([...extra, ...more]) : extra ?? more);
   return { view: v, first: follows === undefined ? first : { ...first, follows }, ...(from ? { page: pageOf(view, place, opts.off ?? "", from) } : {}) };
 }
 
@@ -172,6 +178,10 @@ const listFor = (view: View, place: string, off: string, hiring = false) => {
 export function firstView(view: View, place: string, off = "", from = 0, more: Set<string> | null = null): View & { packed: true } {
   const list = idsFrom(view, place, off, from);
   const ids = more ? new Set([...list, ...more]) : list;
+  return packFirst(view, ids);
+}
+
+function packFirst(view: View, ids: Set<string>): View & { packed: true } {
   // The rates are the Rates page's, which waits for the full view.
   const { benchmarks: _b, ...rest } = view;
   void _b;

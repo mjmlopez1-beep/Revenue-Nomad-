@@ -6036,8 +6036,9 @@ type HiringScreen = (me: Me, base: ReadonlyMap<string, CompanyRec>, overrides: C
  * Other paths can still return full data, so callers must apply hiringView or roleAnswer.
  * Company About texts are left out (ABOUT_LATER): aboutCells reads them, a few companies at a time.
  */
-export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; hiring?: "first" | "only" | HiringScreen } = {}): Promise<View> {
+export async function buildView(token: string | null, opts: { asMember?: boolean; fresh?: boolean; hiring?: "first" | "only" | HiringScreen; stateReady?: () => void } = {}): Promise<View> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  opts.stateReady?.();
   const me = memberByToken(seed, token, s);
   // A member's table from the shared part and their own companies (memberView). An admin's, and a member's whose plan opens
   // every company, reads differently from Nobody's at every company: theirs is put together from their own kept records
@@ -14398,7 +14399,10 @@ export async function meterNow(memberId: string): Promise<{ meter: CreditsMeter;
 /** Pro credits for a paid month (one grant per month, each ref once). Changes the draft; returns the credits granted. */
 function grantPlanCredits(s: State, memberId: string, nowMs: number): number {
   const ref = dueGrantRef(planRec(s, memberId), nowMs);
-  if (!ref || s.ledger.some((l) => l.reason === "plan" && l.ref === ref)) return 0;
+  // A read-only duplicate check must see pending grants in this batch.
+  // Avoid creating a copy-on-write proxy for every historic ledger row.
+  const ledger = process.env.RN_HIRING_START === "off" ? s.ledger : peek(s.ledger);
+  if (!ref || ledger.some((l) => l.reason === "plan" && l.ref === ref)) return 0;
   s.ledger.push({ memberId, delta: PRO_CREDITS, reason: "plan", ref, at: new Date(nowMs).toISOString() });
   return PRO_CREDITS;
 }

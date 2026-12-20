@@ -248,12 +248,23 @@ const viewKey = (token: string | null, asMember = false, packed = false) => `${t
  */
 const FIRST_KEEP_MS = 30_000;
 const firstBuilt = new Map<string, { view: View; version: number; at: number }>();
+let firstVersion = -1;
+// On a write none of the old first pages can be taken again. Drop the
+// references together instead of retaining old records until LRU eviction.
+function trimFirst() {
+  const version = stateVersion();
+  if (firstVersion !== version && process.env.RN_HIRING_START !== "off") firstBuilt.clear();
+  firstVersion = version;
+}
 function keepFirst(key: string, view: View) {
+  trimFirst();
+  if (view.version !== viewVersion()) return;
   firstBuilt.delete(key);
   firstBuilt.set(key, { view, version: stateVersion(), at: Date.now() });
   while (firstBuilt.size > VIEW_KEEP_MAX) firstBuilt.delete(firstBuilt.keys().next().value!);
 }
 function takeFirst(key: string): View | null {
+  trimFirst();
   const k = firstBuilt.get(key);
   firstBuilt.delete(key);
   return k && k.version === stateVersion() && k.view.version === viewVersion() && Date.now() - k.at < FIRST_KEEP_MS && utcDayOf(k.at) === utcDayOf(Date.now()) ? k.view : null;
@@ -514,6 +525,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const stop = readLimits(req, token ? (await memberForToken(token))?.id : undefined);
     if (stop) return stop;
   }
+  const limitsDone = performance.now();
   // A company's About, loaded when its record opens (the table leaves the text out, lib/table.ts aboutCells).
   const aboutIds = req.nextUrl.searchParams.get("about");
   if (aboutIds !== null) {
@@ -717,8 +729,10 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const view: View = { ...sealStats(await buildView(null)), live: { workflows: workflowsOn(), google: networkOn() && googleConfigured(), granola: granolaOn(), ...(sendOn() ? { send: true } : {}), ...(soonList().length ? { soon: soonList() } : {}), ...(closeHiddenOn() ? { closeHidden: true as const } : {}), ...(await publicBenchLive()) } };
     return sendJson(req, view, { "x-view-version": view.version ?? "" });
   }
+  const authDone = performance.now();
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
   await billingVisit(token, origin(req)).catch((e) => console.error("plan visit failed", e));
+  const billingDone = performance.now();
   if (req.nextUrl.searchParams.get("roleSnapshot") === "1") {
     const enc = encodingFor(req);
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || req.nextUrl.searchParams.get("as") === "member";
@@ -758,11 +772,30 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     const place = q.get("place") ?? "";
     const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
     const hiring = q.get("roles") === "1";
-    const opts = { hiring, off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0), asMember, built: (v: View) => keepFirst(viewKey(token, asMember) + (hiring ? "|roles" : ""), hiring ? hiringView(v) : v) };
     const asked = performance.now();
-    let started = asked;
-    const f = isHome(place) ? await firstPage(token, place, opts) : await inSlot(() => ((started = performance.now()), firstPage(token, place, opts)), undefined, "screen");
-    const queue = { "server-timing": `queue;dur=${ms1(started - asked)}` };
+    let started = asked, stateReady = asked, assembled = asked;
+    const opts = {
+      hiring, visibleOnly: process.env.RN_HIRING_START !== "off", off: q.get("off"), since: q.get("since"), from: Number(q.get("from") ?? 0), asMember,
+      stateReady: () => { stateReady = performance.now(); },
+      built: (v: View) => {
+        keepFirst(viewKey(token, asMember) + (hiring ? "|roles" : ""), hiring ? hiringView(v) : v);
+        assembled = performance.now();
+      },
+    };
+    const home = isHome(place);
+    const f = home ? await firstPage(token, place, opts) : await inSlot(() => ((started = performance.now()), firstPage(token, place, opts)), undefined, "screen");
+    const timing = [
+      `limits;dur=${ms1(limitsDone - (entered.get(req) ?? limitsDone))}`,
+      `auth;dur=${ms1(authDone - limitsDone)}`,
+      `billing;dur=${ms1(billingDone - authDone)}`,
+      `queue;dur=${ms1(started - asked)}`,
+    ];
+    // state, records and list break down assembly. Do not add them twice.
+    if (!home && f) timing.push(`state;dur=${ms1(stateReady - started)}`, `records;dur=${ms1(assembled - stateReady)}`, `list;dur=${ms1(performance.now() - assembled)}`);
+    const queue: Record<string, string> = { "server-timing": timing.join(", ") };
+    if (process.env.RN_LOOP_PROBE === "1") {
+      queue["x-hiring-test"] = ["RN_HIRING_INDEX", "RN_HIRING_SCREEN", "RN_HIRING_START"].map(k => process.env[k] === "off" ? "0" : "1").join("");
+    }
     return f ? sendJson(req, f, "view" in f ? { "x-view-version": f.view.version ?? "", ...queue } : queue, started) : err("You're signed out. Sign in again to see your table.", 401);
   }
   // Today, before the full view (TodayView in lib/viewWire.ts): not in the view queue, a few milliseconds.

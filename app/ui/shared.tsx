@@ -266,7 +266,12 @@ export async function fetchFirst(search: string): Promise<FirstResult | null> {
       const since = localStorage.getItem("tp_last_visit");
       if (since) q.set("since", since);
     } catch {}
-    const r = await fetch(`/api/table?${q}`, { cache: "no-store" });
+    const url = `/api/table?${q}`;
+    const host = globalThis as { __merlinHiring?: { url: string; response: Promise<Response | null> } };
+    const early = host.__merlinHiring;
+    delete host.__merlinHiring;
+    const r = (early?.url === url ? await early.response : null) ?? await fetch(url, { cache: "no-store" });
+    if (q.has("roles")) performance.mark("merlin:headers");
     const j = (await r.json().catch(() => null)) as { today?: TodayView; view?: View; first?: FirstList; stats?: View["stats"]; me?: null } | null;
     if (!r.ok || !j) return null;
     if (j.stats && j.me === null) {
@@ -279,7 +284,11 @@ export async function fetchFirst(search: string): Promise<FirstResult | null> {
       const stats = { companies: 0, engagements: 0, people: 0, fractionalFriendly: 0, openRoles: 0, members: 0, facts: 0, starter: t.starter ?? 0 };
       return { today: { ...t, companies }, view: { demo: false, me: t.me, companies, stats, ledger: [], reported: [], email: !!t.email, contact: t.contact, version: t.version } };
     }
-    if (j.view?.me && Array.isArray(j.view.companies) && j.first) return { view: unpackView(j.view), first: j.first };
+    if (j.view?.me && Array.isArray(j.view.companies) && j.first) {
+      const view = unpackView(j.view);
+      if (q.has("roles")) performance.mark("merlin:unpacked");
+      return { view, first: j.first };
+    }
     return null;
   } catch {
     return null;

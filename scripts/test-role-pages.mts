@@ -52,6 +52,12 @@ try {
     assert.deepEqual(scoped.mine.map(r => r.key), h.mine.map(r => r.key));
     console.log(me.id, snapshot.companies.length, "hiring companies out of", full.companies.length);
     const query = roleQuery(EMPTY_FILTERS, true, "newest");
+    const visible = await firstPage(member.token, "?v=hiring&t=seats&af=1&f=-", { hiring: true, visibleOnly: true });
+    assert(visible && "view" in visible && visible.first.rolePage);
+    assert.deepEqual(visible.first, answer.first);
+    assert.deepEqual(visible.view.companies, roleAnswer(snapshot, query, "").companies);
+    assert(visible.view.companies.length <= 50);
+    console.log("initial company count", member.id, answer.view.companies.length, visible.view.companies.length);
     const actual: string[] = [];
     let pages = 0;
     do {
