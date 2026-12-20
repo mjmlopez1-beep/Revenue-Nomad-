@@ -579,7 +579,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         setPartial(onboarded ? { first: f.first, today: f.today } : null);
         // The full view once the first screen is on screen (TradingPost's onDrawn), so reading it never holds up that paint.
         // Onboarding asks for it at once, as after joining.
-        const needsRoles = f.first && !f.first.hiringComplete && new URLSearchParams(window.location.search).get("v") === "hiring";
+        const needsRoles = f.first && !f.first.rolePage && !f.first.hiringComplete && new URLSearchParams(window.location.search).get("v") === "hiring";
         // A large role set cannot draw from the first page alone. Reuse the
         // table just assembled on the server without waiting for a paint.
         if (onboarded && !needsRoles) {

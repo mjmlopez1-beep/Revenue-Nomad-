@@ -62,6 +62,8 @@ import { SelectionBar } from "../workbench/SelectionBar";
 import { Workbench } from "../workbench/Workbench";
 import { closestOf, labelWords } from "../workbench/closest";
 import { useClosest } from "../useClosest";
+import { RoleResults } from "./RoleResults";
+import { roleQuery, ROLE_PAGE_SIZE } from "./roleQuery";
 import { AlertPanel } from "./AlertPanel";
 import { RoleDrawer, roleTitle } from "./RoleDrawer";
 import {
@@ -82,7 +84,7 @@ import { rowSortSpec } from "../rowSort";
 import "../workbench/workbench.css";
 import "./hiring.css";
 
-const PAGE = 50;
+const PAGE = ROLE_PAGE_SIZE;
 const n = (x: number) => x.toLocaleString("en-US");
 const STRIP =
   "Every open fractional role Merlin finds on job boards, newest first. Pick a role to read its posting and see who is hiring, check your way in, then pitch it or refer it to a peer who fits better.";
@@ -115,8 +117,10 @@ export function HiringNow() {
   const [first] = useState(() => firstOf("hiring", ownOf("hiring", me)).first);
   const [mode, setMode] = useState<"pitched" | "closed" | null>(null);
   const view: HireView = mode ?? (t.allFns || !myFn ? "all" : "mine");
-  const [chips, setChips] = useState<Set<HireChip>>(new Set());
-  const [sort, setSortRaw] = useState<HireSort>(() => hireSortOf(t.sortPicked));
+  const filterKey = roleQuery(t.filters, view === "all", "newest");
+  const [back] = useState(() => c.roleReturn?.filterKey === filterKey ? c.roleReturn : undefined);
+  const [chips, setChips] = useState<Set<HireChip>>(() => new Set(back?.chips));
+  const [sort, setSortRaw] = useState<HireSort>(() => back?.sort ?? hireSortOf(t.sortPicked));
   /** Clears a header's sort when the Sort panel picks one (set once the rows are sorted, below). */
   const colSortRef = useRef<(() => void) | null>(null);
   const [panel, setPanel] = useState<"cols" | "sort" | "filter" | null>(null);
@@ -125,7 +129,17 @@ export function HiringNow() {
   const [sel, setSel] = useState<string | null>(null);
   const [aside, setAside] = useState<"role" | "alert" | null>(null);
   const [seen, setSeen] = useState<Set<string>>(() => new Set(readList(seenKey(me.id))));
-  const [limit, setLimit] = useState(PAGE);
+  const [limit, setLimit] = useState(back?.limit ?? PAGE);
+  useEffect(() => {
+    if (!back) return;
+    c.clearRoleReturn?.();
+    const frame = requestAnimationFrame(() => {
+      document.querySelector(`.hn-host [data-row="${CSS.escape(back.key)}"]`)?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+    // Consume a record return only on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [fitOnly, setFitOnly] = useState(false);
   const [alertDone, setAlertDone] = useState(false);
   const [notes, setNotes] = useState<Row[]>([]);
@@ -576,6 +590,39 @@ export function HiringNow() {
     </section>
   );
 
+  // Large workspaces get the first ranked page, never a partial count.
+  const quickFilters = (["fresh", "rate", ...(hasIcp ? ["icp"] : [])] as HireChip[]).map(k =>
+    <button type="button" key={k} className="wb-askchip" aria-pressed={chips.has(k)}
+      onClick={() => {
+        const next = new Set(chips);
+        if (next.has(k)) next.delete(k); else next.add(k);
+        setChips(next);
+        setLimit(PAGE);
+      }}>{CHIP_LABEL[k]}</button>);
+  if (c.waiting && c.rolePage && !c.hiringComplete) {
+    const query = roleQuery(t.filters, view === "all", sort, chips);
+    return <PageShell template="list" legacy className="wb-host hn-host">
+      {header}
+      <div className="hn hn-paged">
+        <h1 className="lt-title lt-title-own">Hiring now</h1>
+        <div className="hn-controls">
+          {myFn && <div role="tablist" aria-label="Views" className="hn-views">
+            {(["mine", "all"] as const).map(v =>
+              <button key={v} type="button" role="tab" aria-selected={view === v} className={`hn-vtab${view === v ? " on" : ""}`}
+                onClick={() => setView(v)}>{v === "mine" ? myFn + " for me" : "All functions"}</button>)}
+          </div>}
+          <select aria-label="Sort open roles" value={sort} onChange={e => { setLimit(PAGE); setSort(e.target.value as HireSort); }}>
+            {HIRE_SORTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+          </select>
+          {quickFilters}
+        </div>
+        <RoleResults key={query} query={query} onLimit={setLimit}
+          restored={back && c.roleReturn === back ? back.data : undefined}
+          onOpen={(row, data) => c.openRole?.(row, { filterKey, sort, chips: [...chips], key: row.key, limit, data })} />
+      </div>
+    </PageShell>;
+  }
+
   /*
    * ----- the whole table on its way, or failed (trust audit, 2026-12-04) -----
    * Only a complete role snapshot can replace the table here. Ordinary first pages
@@ -618,6 +665,7 @@ export function HiringNow() {
               </button>
             ))}
           </div>
+          {chips.size > 0 && <div className="hn-controls">{quickFilters}</div>}
           <p className="wb-icp-line">{foot.text}</p>
           <CardList type="engagements" rows={shownRows} me={me} onOpen={(r) => c.openCompany(r.i.c.id, r.key)} tab={view === "closed" ? "all" : "hiring"} />
           {rows.length > limit && (
@@ -844,7 +892,7 @@ export function HiringNow() {
         )}
         <div className="wb-ask">
           {ask}
-          {(["fresh", "rate", "path", ...(first && hasIcp ? (["icp"] as HireChip[]) : [])] as HireChip[]).map((k) => (
+          {(["fresh", "rate", "path", ...((first || chips.has("icp")) && hasIcp ? (["icp"] as HireChip[]) : [])] as HireChip[]).map((k) => (
             <button
               key={k}
               type="button"

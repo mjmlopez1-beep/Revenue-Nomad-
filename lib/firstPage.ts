@@ -19,7 +19,11 @@ import { radarView } from "./radar";
 import { radarRangeOf } from "./radar/types";
 import { packCompany, type TodayView } from "./viewWire";
 import type { View } from "./tableTypes";
-import { deriveAll, isOpenRole } from "@/app/post/model";
+import { rolePage } from "./rolePage";
+import { roleQuery } from "@/app/post/hiring/roleQuery";
+import { hireSortOf } from "@/app/post/hiring/hiringModel";
+import { PRESET_KEYS, placeDefaults } from "@/app/post/place";
+import { deriveAll, isOpenRole, namedFn } from "@/app/post/model";
 import { FIRST_ROWS, isHome, listAt, parsePlace, type FirstList } from "@/app/post/place";
 
 /** A later page of the list (?from=N): where it starts, where the next starts (null at the end), and its rows' keys in order. */
@@ -46,9 +50,22 @@ export async function firstPage(
   const from = Math.max(0, Math.floor(Number(opts.from) || 0));
   const list = listFor(view, place, opts.off ?? "");
   const q = new URLSearchParams(place);
-  const roles = opts.hiring && !from && q.get("v") === "hiring" && !q.has("c")
-    ? hiringCompanies(view, list.ids) : null;
-  const first: FirstList = roles ? { ...list.first, hiringComplete: true } : list.first;
+  const hiring = opts.hiring && !from && q.get("v") === "hiring" && !q.has("c");
+  const roles = hiring ? hiringCompanies(view, list.ids) : null;
+  const first: FirstList = { ...list.first };
+  let extra = roles;
+  if (roles) first.hiringComplete = true;
+  else if (hiring) {
+    const off = offSet(opts.off ?? "");
+    const place0 = parsePlace(view.me, place, off, undefined, { ui2: true });
+    const filters = { ...place0.f };
+    const defaults = placeDefaults(view.me, off).f;
+    if (!place0.q.trim() || filters.roleState.includes("Open now"))
+      for (const k of PRESET_KEYS) if (defaults[k]) filters[k] = false;
+    const slice = rolePage(view, roleQuery(filters, place0.all || !namedFn(view.me.function), hireSortOf(place0.s)));
+    first.rolePage = slice.page;
+    extra = slice.ids;
+  }
   // "Since your last visit": the companies they follow that changed, counted as the page counts them (on the previous visit's own text).
   const since = opts.since ? String(opts.since).slice(0, 40) : "";
   const follows = since ? view.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > since).length : undefined;
@@ -56,7 +73,7 @@ export async function firstPage(
   // instead of waiting for the whole table (owner audit 2026-12-10, PERF-1). The page still asks for the list itself
   // (?radar=1); this only carries the records its rows are matched to.
   const more = from ? null : await radarIds(token, place);
-  const v = firstView(view, place, opts.off ?? "", from, roles && more ? new Set([...roles, ...more]) : roles ?? more);
+  const v = firstView(view, place, opts.off ?? "", from, extra && more ? new Set([...extra, ...more]) : extra ?? more);
   return { view: v, first: follows === undefined ? first : { ...first, follows }, ...(from ? { page: pageOf(view, place, opts.off ?? "", from) } : {}) };
 }
 

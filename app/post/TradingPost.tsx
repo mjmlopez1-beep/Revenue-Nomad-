@@ -1981,7 +1981,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const cellUi: Ui = useMemo(() => mkUi(cellMe), [cellMe, act, layout, unlock, unlockMany, edit, fill, openCompany, openAdd, addable, isHidden, holdsSeat, seatStats, openSeats, openPage, contact, hasKnownGap]);
 
-  const drawerInfo = drawer ? foundById.get(drawer.id) ?? byId.get(drawer.id) ?? null : null;
+  // A role from a later server page may be outside the initial company list.
+  // Never carry a preview record across snapshots or into the full view.
+  const [roleRecord, setRoleRecord] = useState<{ view?: View; info?: CoInfo; member: string; back: NonNullable<AppCtx["roleReturn"]> } | null>(null);
+  useEffect(() => {
+    // Full data may arrive while the member is reading the record. Keep
+    // the position only, never reuse the previous snapshot's rows.
+    setRoleRecord(old => !old || old.member !== me.id ? null : old.view === view ? old :
+      { member: old.member, back: { ...old.back, data: undefined } });
+  }, [view, me.id]);
+  const preview = waiting && roleRecord?.view === view && roleRecord.info?.c.id === drawer?.id ? roleRecord.info ?? null : null;
+  const drawerInfo = drawer ? foundById.get(drawer.id) ?? byId.get(drawer.id) ?? preview : null;
   const drawerPos = drawer ? navRows.findIndex((r) => r.key === drawer.rowKey) : -1;
   const capped = !!me.earnResetsAt || me.earned24h >= me.earnCap;
   const noun = recordType === "companies" ? ["company", "companies"] : recordType === "engagements" ? ["seat", "seats"] : ["person", "people"];
@@ -3544,6 +3554,15 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     byId,
     waiting,
     hiringComplete: pf?.hiringComplete,
+    rolePage: pf?.rolePage,
+    roleReturn: roleRecord?.member === me.id
+      ? roleRecord.view === view ? roleRecord.back : { ...roleRecord.back, data: undefined }
+      : undefined,
+    clearRoleReturn: () => setRoleRecord(null),
+    openRole: (row, back) => {
+      setRoleRecord({ view, info: row.i, member: me.id, back });
+      openCompany(row.i.c.id, row.key);
+    },
     fullFailed,
     layout,
     phone,

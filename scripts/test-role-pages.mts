@@ -1,0 +1,60 @@
+// Fixed synthetic member views. Run with node --import tsx scripts/test-role-pages.mts
+import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { makeWorld } from "./perf-world.mts";
+const world = makeWorld();
+try {
+  Object.assign(process.env, world.env("http://127.0.0.1:6186"));
+  const { firstPage } = await import("../lib/firstPage");
+  const { roleAnswer } = await import("../lib/rolePage");
+  const { roleQuery } = await import("../app/post/hiring/roleQuery");
+  const { sortRoles, chipRows, HIRE_SORTS } = await import("../app/post/hiring/hiringModel");
+  const { deriveAll, rowsFor, hireCounts, EMPTY_FILTERS } = await import("../app/post/model");
+  const { packCompany } = await import("../lib/viewWire");
+  for (const member of world.ACTIVE.slice(0, 3)) {
+    let full!: import("../lib/tableTypes").View;
+    const answer = await firstPage(member.token, "?v=hiring&t=seats&af=1&f=-", {
+      hiring: true,
+      built: (v) => {
+        full = v;
+      },
+    });
+    assert(answer && "view" in answer && answer.first.rolePage && !answer.first.hiringComplete);
+    const me = full.me!;
+    const source = new Map(full.companies.map((c) => [c.id, c]));
+    const h = hireCounts(rowsFor("engagements", deriveAll(full.companies)), EMPTY_FILTERS, me);
+    assert(h.all.length > 300);
+    const expected = sortRoles(h.all, "newest", me).map((r) => r.key);
+    assert.deepEqual(answer.first.rolePage.keys, expected.slice(0, 50));
+    const query = roleQuery(EMPTY_FILTERS, true, "newest");
+    const actual: string[] = [];
+    let pages = 0;
+    do {
+      const part = roleAnswer(full, query, actual.at(-1) ?? "");
+      assert.equal(part.member, me.id);
+      assert(!part.reset && part.page.keys.length <= 50 && part.page.keys.length > 0);
+      for (const c of part.companies) assert.deepEqual(c, packCompany(source.get(c.id)!));
+      actual.push(...part.page.keys);
+      assert(actual.length <= expected.length);
+      pages++;
+      if (!part.page.more) break;
+    } while (true);
+    assert.deepEqual(actual, expected);
+    const reset = roleAnswer(full, query, "not-a-role");
+    assert(reset.reset);
+    assert.deepEqual(reset.page.keys, expected.slice(0, 50));
+    for (const sort of HIRE_SORTS) {
+      for (const chips of [[], ["fresh"], ["rate"], ["icp"]] as const) {
+        const page = roleAnswer(full, roleQuery(EMPTY_FILTERS, false, sort.key, chips), "");
+        const first = sortRoles(chipRows(h.mine, chips, { ways: null, me }), sort.key, me).slice(0, 50);
+        assert.deepEqual(
+          page.page.keys,
+          first.map((r) => r.key),
+        );
+      }
+    }
+    console.log(me.id, actual.length, "roles", pages, "pages, 24 sort/filter combinations, exact records and key order");
+  }
+} finally {
+  rmSync(world.dir, { recursive: true, force: true });
+}

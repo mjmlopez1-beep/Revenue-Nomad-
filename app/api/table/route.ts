@@ -29,6 +29,7 @@ import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { movesFor } from "@/lib/movesView";
+import { roleAnswer } from "@/lib/rolePage";
 import { firstPage } from "@/lib/firstPage";
 import { isHome } from "@/app/post/place";
 import { inSlot } from "@/lib/viewQueue";
@@ -704,6 +705,7 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
     // (expired, or from another server), the signed-out view itself, so the landing page draws without a second request
     // (app/ui/shared.tsx fetchFirst, scripts/test-firstvisit.mts).
     if (req.nextUrl.searchParams.get("first") !== null && !token) return err("You're signed out. Sign in again to see your table.", 401);
+    if (req.nextUrl.searchParams.has("rolePage")) return err("Sign in to see open roles.", 401);
     // Companies' pages are a member's alone (lib/targetsPage.ts).
     if (req.nextUrl.searchParams.get("targets") !== null) return err("You're signed out. Sign in again to see your companies.", 401);
     // Signed out: no count of every company, seat or open role either (sealStats).
@@ -712,6 +714,18 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   }
   // Plans (only while billing is live): a trial due to start, or a month's Pro credits, lands before the view is built. Nothing to do costs nothing.
   await billingVisit(token, origin(req)).catch((e) => console.error("plan visit failed", e));
+  if (req.nextUrl.searchParams.has("rolePage")) {
+    const q = req.nextUrl.searchParams;
+    const query = q.get("rolePage") ?? "";
+    const after = q.get("after") ?? "";
+    if (query.length > 6000 || after.length > 512) return err("Clear a filter and try again.", 400);
+    const asMember = req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || q.get("as") === "member";
+    const result = await inSlot(async () => {
+      const view = await buildView(token, { asMember });
+      return view.me ? roleAnswer(view, query, after) : null;
+    }, undefined, "screen");
+    return result ? sendJson(req, result, { "cache-control": "private, no-store" }) : err("Sign in to see open roles.", 401);
+  }
   // Companies, 50 rows at a time (lib/targetsPage.ts): sorted, filtered, searched and counted here on every
   // company, the rows' companies packed as the full view packs them. It builds the member's table, so it waits in the view queue.
   if (req.nextUrl.searchParams.get("targets") !== null) {

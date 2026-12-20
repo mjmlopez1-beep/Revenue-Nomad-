@@ -226,6 +226,10 @@ export interface AppCtx {
   /** Only the first screen's companies are here; the whole table is on its way. */
   waiting: boolean;
   hiringComplete?: boolean;
+  rolePage?: import("../hiring/roleQuery").RolePage;
+  roleReturn?: import("../hiring/roleQuery").RoleReturn;
+  clearRoleReturn?: () => void;
+  openRole?: (row: Row, back: import("../hiring/roleQuery").RoleReturn) => void;
   /** The whole table failed after its retries: a page that waits for it says so, and this tries again. */
   fullFailed: (() => void) | null;
   layout: Layout;

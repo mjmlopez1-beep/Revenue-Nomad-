@@ -226,6 +226,7 @@ export const FIRST_ROWS = 50;
 export interface FirstList {
   /** This snapshot includes every company with a role, across functions and filters. */
   hiringComplete?: true;
+  rolePage?: import("./hiring/roleQuery").RolePage;
   key: string;
   /** How many rows the whole list has. */
   n: number;
