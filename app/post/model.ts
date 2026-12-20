@@ -1624,24 +1624,31 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
   // Hiring now: one row per company and role, never one per person on it (onePerRole).
   const one = (xs: Row[]) => (tab === "hiring" ? onePerRole(xs) : xs);
   if (rowsOnly) return { rows: one(rows.filter((r) => failsOf(r, cs) === null)) };
+  // A row that failed one group can only contribute to that group's
+  // counts. Keep the original order for dynamic option lists.
   const fails = new Map<Row, string | null>();
-  for (const r of rows) fails.set(r, failsOf(r, cs));
-  /** The row passes every clause, leaving out the group `except`. */
-  const pass = (r: Row, _cs: Clause[], except?: string) => {
-    const bad = fails.get(r)!;
-    return bad === null || bad === except;
-  };
-  const result = one(rows.filter((r) => pass(r, cs)));
+  const missed = new Set<string>();
+  const matched: Row[] = [];
+  for (const r of rows) {
+    const bad = failsOf(r, cs);
+    fails.set(r, bad);
+    if (bad === null) matched.push(r);
+    else missed.add(bad);
+  }
+  const baseFor = (group: string) => missed.has(group)
+    ? rows.filter(r => fails.get(r) === null || fails.get(r) === group)
+    : matched;
+  const result = one(matched);
   const toggles = {} as Record<ToggleKey, number>;
   for (const k of TOGGLES) {
     const t = toggleTest(k, me);
     let n = 0;
-    for (const r of rows) if (pass(r, cs, k) && t(r)) n++;
+    for (const r of baseFor(k)) if (t(r)) n++;
     toggles[k] = n;
   }
   const lists = {} as Record<ListKey, Record<string, number>>;
   for (const k of LISTS) {
-    const base = rows.filter((r) => pass(r, cs, k));
+    const base = baseFor(k);
     const counts: Record<string, number> = {};
     if (k === "hq" || k === "country" || k === "region") {
       // Region counts only under the countries picked (a state means something inside its country).
@@ -1669,7 +1676,7 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
     }
     lists[k] = counts;
   }
-  const fitBase = rows.filter((r) => pass(r, cs, "fitMin"));
+  const fitBase = baseFor("fitMin");
   const fit: Record<number, number> = {};
   for (const s of FIT_STEPS) fit[s] = fitBase.filter((r) => r.i.c.friendly.score >= s).length;
   // Each view is counted the way its own list filters: the profile narrows every view but the member's own lists.
@@ -1685,8 +1692,7 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
   }
   const mineFn = namedFn(me.function);
   const hiringMine = mineFn ? tabBase.filter((r) => tabTest("hiring", r) && rowOpenFns(r).includes(mineFn)).length : 0;
-  let everyone = 0;
-  for (const r of rows) if (pass(r, cs, "icp")) everyone++;
+  const everyone = baseFor("icp").length;
   // Recently hired: each function in the window picked, each window for the functions picked, and any function.
   const now = Date.now();
   const pickedFns = f.hiredFn ?? [];
@@ -1694,8 +1700,7 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
   const hiredFn: Record<string, number> = Object.fromEntries(FUNCTIONS.map((o) => [o, 0]));
   const hiredWithin: Record<number, number> = Object.fromEntries(HIRED_WINDOWS.map((w) => [w, 0]));
   let hiredAny = 0;
-  for (const r of rows) {
-    if (!pass(r, cs, "hired")) continue;
+  for (const r of baseFor("hired")) {
     const hs = hiresOfRow(r);
     if (!hs.length) continue;
     const inWin = new Set<string>();
@@ -1717,20 +1722,20 @@ export function applyFilters(rows: Row[], f: Filters, tab: Tab, q: string, me: M
   for (const k of SIGNAL_KEYS) {
     const t = signalTest(k);
     let n = 0;
-    for (const r of rows) if (pass(r, cs, k) && t(r)) n++;
+    for (const r of baseFor(k)) if (t(r)) n++;
     signals[k] = n;
   }
   const ended: Record<number, number> = {};
-  const endBase = rows.filter((r) => pass(r, cs, "endedWithin"));
+  const endBase = baseFor("endedWithin");
   for (const w of ENDED_WINDOWS) {
     const t = endedTest(w, f.fn, now);
     ended[w] = endBase.filter(t).length;
   }
   const raised: Record<number, number> = {};
-  const raiseBase = rows.filter((r) => pass(r, cs, "raisedWithin"));
+  const raiseBase = baseFor("raisedWithin");
   for (const w of RAISED_WINDOWS) raised[w] = raiseBase.filter(raisedTest(w, now)).length;
   let revenueBlank = 0;
-  for (const r of rows) if (pass(r, cs, "revenue") && !shown(r.i.c.cells.revenue)) revenueBlank++;
+  for (const r of baseFor("revenue")) if (!shown(r.i.c.cells.revenue)) revenueBlank++;
   let revenueMatch = 0;
   let revenuePossible = 0;
   if (revenueRangeOf(f))

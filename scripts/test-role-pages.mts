@@ -55,6 +55,30 @@ try {
     }
     console.log(me.id, actual.length, "roles", pages, "pages, 24 sort/filter combinations, exact records and key order");
   }
+  // Two free members ask for the same page. A synthetic unlock changes
+  // the next answer for one member, without opening that company to the other.
+  const { buildView, perform, saved } = await import("../lib/table");
+  const query = roleQuery(EMPTY_FILTERS, true, "newest");
+  const [a, b] = [world.ACTIVE[0], world.ACTIVE[3]];
+  const read = async (token: string) => roleAnswer(await buildView(token), query, "").companies;
+  const left = await read(a.token);
+  const right = await read(b.token);
+  const locked = left.find((c) => c.hidden && right.some((r) => r.id === c.id && r.hidden));
+  assert(locked, "fixture needs one shared lock");
+  await perform(a.token, { type: "unlock", entity: "company", id: locked.id, field: "identity" }, "http://127.0.0.1:6186");
+  const mine = (await read(a.token)).find((c) => c.id === locked.id);
+  const theirs = (await read(b.token)).find((c) => c.id === locked.id);
+  assert(mine && !mine.hidden && mine.name);
+  const { HIDDEN_COMPANY } = await import("../lib/tableFields");
+  assert(theirs && theirs.hidden && theirs.name === HIDDEN_COMPANY);
+  assert.notEqual(mine.name, HIDDEN_COMPANY);
+  assert.deepEqual(
+    theirs,
+    right.find((c) => c.id === locked.id),
+  );
+  await saved();
+  console.log("Next page read reflects the unlock for its owner only");
 } finally {
-  rmSync(world.dir, { recursive: true, force: true });
+  // The backup snapshot can finish after saved() resolves.
+  process.once("exit", () => rmSync(world.dir, { recursive: true, force: true }));
 }
