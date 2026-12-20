@@ -32,7 +32,7 @@ try {
       await ctx.route("**/*",route=>route.request().url().startsWith(url+"/") ? route.continue() : route.abort());
       const p=await ctx.newPage();
       const errors:string[]=[];
-      p.on("pageerror",e=>errors.push(e.message));
+      p.on("pageerror",e=>{console.log("Page error",e.message);errors.push(e.message);});
       p.on("response",r=>{if(r.url().includes("/api/table")) console.log("api",r.status(),r.url().slice(0,70));});
       const rows=p.locator(".open-feed [data-row]");
       for(const kind of ["cold","reload"]){
@@ -63,12 +63,91 @@ try {
       await p.getByRole("button",{name:"Rate posted"}).click();
       await p.getByRole("button",{name:"Rate posted"}).click();
       assert.equal(await rows.count(),100);
-      await rows.nth(60).click();
+      const dialog=p.getByRole("dialog");
+      const card=rows.nth(60);
+      await card.scrollIntoViewIfNeeded();
+      const position=await p.evaluate(()=>scrollY);
+      const opening=await card.getAttribute("data-row");
+      const company=new URL((await card.getAttribute("href"))!,url).searchParams.get("c");
+      // Observe the browser's first render opportunity after the actual pointer,
+      // click and popstate events, excluding Playwright polling and round trips.
+      await p.evaluate(`(() => {
+        const marks={};
+        window.timings=marks;
+        document.addEventListener("pointerdown",()=>{
+          const start=performance.now();
+          function feedback() {
+            const active=document.querySelector(".opening:active");
+            if ((active && getComputedStyle(active).backgroundColor==="rgb(200, 244, 220)") || document.querySelector("dialog[open]")) {
+              marks.feedback=performance.now()-start;
+            } else if(performance.now()-start<1000) requestAnimationFrame(feedback);
+          }
+          requestAnimationFrame(feedback);
+        },{capture:true,once:true});
+        document.addEventListener("click",()=>{
+          const start=performance.now();
+          function frame(){
+            if (document.querySelector("dialog[open]") && !marks.drawer) marks.drawer=performance.now()-start;
+            if (document.querySelector("dialog [data-opening]")) marks.detail=performance.now()-start;
+            else if(performance.now()-start<10000) requestAnimationFrame(frame);
+          }
+          requestAnimationFrame(frame);
+        },{capture:true,once:true});
+        window.addEventListener("popstate",()=>{
+          const start=performance.now();
+          function frame(){
+            if (!document.querySelector("dialog[open]")) marks.back=performance.now()-start;
+            else requestAnimationFrame(frame);
+          }
+          requestAnimationFrame(frame);
+        },{once:true});
+      })()`);
+      await card.click();
+      const record=dialog.locator("[data-company]");
+      await record.waitFor({timeout:10000});
+      assert.equal(await record.getAttribute("data-company"),company);
+      assert.equal(await record.getAttribute("data-opening"),opening);
+      assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+      assert.equal(await p.evaluate(()=>performance.getEntriesByType("resource").some(r=>r.name.includes("/api/table?first="))),false);
+      await p.waitForFunction(()=>!!(window as any).timings.detail);
+      await p.goBack();
+      await dialog.waitFor({state:"hidden",timeout:3000});
+      await p.waitForFunction(()=>!!(window as any).timings.back);
+      const marks=await p.evaluate(()=>(window as any).timings);
+      console.log("CLICK",JSON.stringify({width,...marks}));
+      for(const [key,limit] of Object.entries({feedback:50,drawer:100,detail:400,back:100}))
+        if(!(marks[key]>=0 && marks[key]<limit)) missed.push(width+" "+key);
+      assert.equal(await p.evaluate(()=>scrollY),position);
+      assert.equal(await rows.count(),100);
+      assert.equal(await p.getByRole("combobox").inputValue(),"function");
+      await p.goForward();
+      await record.waitFor({timeout:5000});
+      await p.keyboard.press("Escape");
+      await dialog.waitFor({state:"hidden"});
+      await p.waitForFunction(()=>!location.hash);
+      const pattern="**/api/table?feed=1&companyDetail=*";
+      await p.route(pattern,r=>r.fulfill({status:503,body:"busy"}),{times:1});
+      await card.click();
+      await dialog.getByRole("alert").waitFor({timeout:4000});
+      await dialog.getByText("Try again").click();
+      await record.waitFor({timeout:6000});
+      await dialog.getByRole("button",{name:"Close company"}).click();
+      await p.waitForFunction(()=>!location.hash);
+      // A request for one company must never populate the next opening.
+      await p.route(pattern,async r=>{await sleep(700);await r.abort().catch(()=>{});},{times:1});
+      await card.click();
+      await dialog.getByRole("status").waitFor();
+      await p.goBack();
+      const other=await rows.nth(61).getAttribute("data-row");
+      await rows.nth(61).click();
+      await record.waitFor({timeout:7000});
+      await sleep(740);
+      assert.equal(await record.getAttribute("data-opening"),other);
+      assert.notEqual(await record.getAttribute("data-opening"),opening);
+      await dialog.getByRole("link",{name:/Open full company record/}).click();
       await p.waitForURL(u=>u.searchParams.has("c"));
       await p.locator(".cv-name h1, .co-name-h, .tp-drawer").first().waitFor();
       await p.goBack();
-      console.log("Back",width,p.url());
-      assert.equal(new URL(p.url()).searchParams.get("v"),"hiring");
       await rows.nth(99).waitFor();
       await p.waitForFunction(()=>document.querySelector("select")?.value==="function");
       await p.getByRole("link",{name:/Full table/}).click();

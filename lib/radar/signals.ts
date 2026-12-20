@@ -556,6 +556,13 @@ export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: numb
   return funding.length ? detectSignalsOf(seed, s, sinceMs, nowMs, funding) : passKept(seed, s, nowMs, `detect:${sinceMs}`, () => detectSignalsOf(seed, s, sinceMs, nowMs, funding));
 }
 function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): RawSignal[] {
+  const work=detectSignalsSteps(seed,s,sinceMs, nowMs, funding);
+  let step=work.next();
+  while(!step.done) step=work.next();
+  return step.value;
+}
+function* detectSignalsSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): Generator<void,RawSignal[],void> {
+  let steps=0;
   const r = readTable(seed, s, nowMs);
   const { g, tracks, push, out, addedOf } = r;
   const inWindow = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= nowMs;
@@ -563,6 +570,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
   // 1. Adjacent hires: leadership seats that came into the table in the window.
   const added = seatAddedTimes(seed, s);
   for (const e of g.engagements.values()) {
+    if ((++steps & 255) === 0) yield;
     const at = added.get(T.pubId(e.id));
     if (at === undefined || !inWindow(at)) continue;
     const fn = named(T.fnOf(e, s));
@@ -577,6 +585,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
   // (predict.ts windowOpensMs), scored per member (lib/radar/match.ts keeps it only when their window opens now and
   // it reads Medium or High).
   for (const e of g.engagements.values()) {
+    if ((++steps & 255) === 0) yield;
     const at = addedOf(e);
     if (at === undefined || !Number.isFinite(at) || at > sinceMs) continue;
     const ym = hireMonth(T.live(e, s, "start"));
@@ -592,6 +601,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 2. Open roles the scan first saw in the window.
   for (const t of tracks.values()) {
+    if ((++steps & 255) === 0) yield;
     const at = Date.parse(t.firstSeen);
     if (t.closedAt || !inWindow(at) || T.isUnseen(t)) continue;
     const posted = Date.parse(t.postedAt ?? "");
@@ -613,6 +623,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 3. Seats that just ended: the end (or the status Ended) was recorded in the window.
   for (const e of g.engagements.values()) {
+    if ((++steps & 255) === 0) yield;
     const end = s.values[`${e.id}.end`];
     const status = s.values[`${e.id}.status`];
     const endAt = end && end.status === "live" && hireMonth(end.value) ? Date.parse(end.at) : NaN;
@@ -660,6 +671,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
   // 7. Tenure: an active fractional seat reached the months seats like it usually last (predict.ts TENURE_MARKS), on a
   // day of that month spread by the seat. Only when the seat was on file by then: else it is a standing state.
   for (const e of g.engagements.values()) {
+    if ((++steps & 255) === 0) yield;
     const t = tenureSeat(e, s, tracks, nowMs);
     if (!t) continue;
     const at = addedOf(e);
@@ -674,6 +686,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
   // 8. Rehire: a fractional seat that ended REHIRE_MONTHS[0] months ago (counted from its latest possible end, a
   // year alone read as its December), while still inside REHIRE_MONTHS[1] of its earliest. On a day spread by the seat.
   for (const e of g.engagements.values()) {
+    if ((++steps & 255) === 0) yield;
     const x = endedSeat(e, s, tracks, nowMs);
     if (!x) continue;
     const at = addedOf(e);
@@ -754,6 +767,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 13. The first wave (lib/radar/wave1.ts): each finding once, in the window Merlin first saw it.
   for (const f of r.waveOf()) {
+    if ((++steps & 255) === 0) yield;
     if (f.stateOnly || !inWindow(f.atMs)) continue;
     push({ key: f.key, kind: f.kind, at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });
   }
@@ -836,11 +850,19 @@ export function standingSignals(seed: Seed, s: State, nowMs: number): RawSignal[
   return passKept(seed, s, nowMs, "standing", () => standingSignalsOf(seed, s, nowMs));
 }
 function standingSignalsOf(seed: Seed, s: State, nowMs: number): RawSignal[] {
+  const work=standingSignalsSteps(seed,s,nowMs);
+  let step=work.next();
+  while(!step.done) step=work.next();
+  return step.value;
+}
+function* standingSignalsSteps(seed: Seed, s: State, nowMs: number): Generator<void,RawSignal[],void> {
+  let steps=0;
   const r = readTable(seed, s, nowMs);
   const { g, tracks, push, out, addedOf } = r;
   const at = new Date(nowMs).toISOString();
   const nowM = monthOfMs(nowMs);
   for (const e of g.engagements.values()) {
+    if ((++steps & 255) === 0) yield;
     const on = addedOf(e);
     if (on === undefined || on > nowMs) continue;
     const pub = T.pubId(e.id);
@@ -869,6 +891,7 @@ function standingSignalsOf(seed: Seed, s: State, nowMs: number): RawSignal[] {
   // The first wave's states still true today: a finding inside its threshold window (listed: it still meets the doc's
   // High threshold, so Crystal Ball may count it as high intent), or a state read from the company's own website.
   for (const f of r.waveOf()) {
+    if ((++steps & 255) === 0) yield;
     if (f.atMs > nowMs || nowMs > f.until) continue;
     const listed = !f.stateOnly && Object.values(f.w.per).some((x) => x.high);
     push({ key: `still:${f.key}`, sameAs: [f.key], standing: true, ...(listed ? { listed: true as const } : {}), kind: f.kind, at, atMs: nowMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });
@@ -970,5 +993,28 @@ function signalDatesOf(seed: Seed, s: State, nowMs: number): (key: string) => { 
       default:
         return null;
     }
+  };
+}
+
+// Only background work yields. Read one immutable snapshot and publish complete
+// results to the existing per-minute cache, never a half-built signal set.
+async function backgroundPass(work:Generator<void,RawSignal[],void>) {
+  let start=performance.now();
+  for (;;) {
+    const step=work.next();
+    if (step.done) return step.value;
+    if (performance.now()-start>=8) {
+      await new Promise<void>(resolve=>setImmediate(resolve));
+      start=performance.now();
+    }
+  }
+}
+export async function backgroundSignals(seed:Seed,s:State,since:number,now:number,funding:FundingEvent[]) {
+  const events=await backgroundPass(detectSignalsSteps(seed,s,since,now,funding));
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  const active=await backgroundPass(standingSignalsSteps(seed,s,now));
+  return {
+    all:funding.length ? events : passKept(seed,s,now,`detect:${since}`,()=>events),
+    standing:passKept(seed,s,now,"standing",()=>active)
   };
 }

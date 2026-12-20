@@ -2,7 +2,7 @@
  * A cap on heavy work that runs side by side: building a member's table view, turning it into
  * JSON and compressing it. Each one holds a few megabytes while it runs, so 120 at once can run
  * the server out of memory. At most MAX_ACTIVE run, the rest wait in line holding nothing, and
- * past MAX_WAITING the caller is told to come back (Busy, which the route answers with 503 and
+ * past the waiting limit the caller is told to come back (Busy, which the route answers with 503 and
  * Retry-After).
  */
 export const MAX_ACTIVE = 4;
@@ -20,7 +20,10 @@ let active = 0;
 const waiting: (() => void)[] = [];
 const screens: (() => void)[] = [];
 const snapshots: (() => void)[] = [];
-type Priority = "normal" | "screen" | "snapshot";
+// Single-company requests can wait beyond the full-view cutoff. These
+// extra places hold closures only. The active cap and fairness are unchanged.
+export const MAX_DETAIL_WAITING = 100;
+type Priority = "normal" | "screen" | "snapshot" | "detail";
 // The automatic download begins after a successful first screen. Defer it
 // while screens are waiting, but serve one every eight foreground starts.
 const SNAPSHOT_INTERVAL = 8;
@@ -53,9 +56,10 @@ export const viewLoad = (): number => active + waiting.length + screens.length +
 export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void, priority: Priority = "normal"): Promise<T> {
   if (active < MAX_ACTIVE) active++;
   else {
-    if (waiting.length + screens.length + snapshots.length >= MAX_WAITING) throw new Busy();
+    const cap = priority === "detail" ? MAX_DETAIL_WAITING : MAX_WAITING;
+    if (waiting.length + screens.length + snapshots.length >= cap) throw new Busy();
     // The slot of whoever finishes is handed straight to the head of the line, so `active` stays as it is.
-    await new Promise<void>((go) => (priority === "screen" ? screens : priority === "snapshot" ? snapshots : waiting).push(go));
+    await new Promise<void>((go) => (priority === "screen" || priority === "detail" ? screens : priority === "snapshot" ? snapshots : waiting).push(go));
   }
   let held = true;
   const release = () => {

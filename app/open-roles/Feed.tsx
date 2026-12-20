@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { feedAnswer } from "@/lib/feedAnswer";
 import "./feed.css";
+import {CompanyDrawer} from "./CompanyDrawer";
 type Page = NonNullable<Awaited<ReturnType<typeof feedAnswer>>>;
 const table = "/?v=hiring&t=seats&f=-&af=1&advanced=1";
 export default function Feed() {
@@ -11,6 +12,25 @@ export default function Feed() {
   const [search,setSearch] = useState("");
   const [sort,setSort] = useState("newest");
   const [rate,setRate] = useState(false);
+  const [selected,setSelected]=useState<string|null>(null);
+  const trigger=useRef<HTMLAnchorElement|null>(null);
+  const current=page?.items.find(r=>r.id===selected);
+  useEffect(()=>{
+    function sync() {
+      const id=history.state?.hiringOpening;
+      if (typeof id==="string" && location.hash==="#opening-"+id) setSelected(id);
+      else {
+        setSelected(null);
+        trigger.current?.focus({preventScroll:true});
+      }
+    }
+    window.addEventListener("popstate",sync);
+    return ()=>window.removeEventListener("popstate",sync);
+  },[]);
+  function close() {
+    setSelected(null);
+    if (history.state?.hiringOpening===selected) history.back();
+  }
   const busy = useRef(false);
   const back = useRef<{member:string; sort:string; rate:boolean; search:string; target:string; n:number}|null>(null);
   function remember(target:string) {
@@ -84,7 +104,15 @@ export default function Feed() {
       <button type="button" aria-pressed={rate} onClick={()=>setRate(!rate)}>Rate posted</button>
     </section>
     {page && <aside aria-live="polite">{items.length} of {page.items.length} loaded roles · <a href={table}>Filter all roles</a></aside>}
-    <div aria-busy={loading}>{items.map(r=><a className="opening" onClick={()=>remember(r.id)} data-row={r.id} key={r.id} href={"/?c="+encodeURIComponent(r.company)+"#hiring-feed"}>
+    <div aria-busy={loading}>{items.map(r=><a className="opening" aria-haspopup="dialog" onClick={e=>{
+      if (e.button!==0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      trigger.current=e.currentTarget;
+      // Store the list position on the list entry before pushing the drawer.
+      remember(r.id);
+      history.pushState({hiringOpening:r.id},"","#opening-"+r.id);
+      setSelected(r.id);
+    }} data-row={r.id} key={r.id} href={"/?c="+encodeURIComponent(r.company)+"#hiring-feed"}>
       <div><strong>{r.title}</strong><small>{r.label}{r.locked ? " · Locked" : ""}{r.location ? " · "+r.location : ""}</small></div>
       <span>{r.rate || r.fn}</span><time>{r.date}</time><b aria-hidden>→</b>
     </a>)}</div>
@@ -92,5 +120,6 @@ export default function Feed() {
     {loading ? <p role="status">Loading open roles…</p> : (error || page?.more) ?
       <button className="more" type="button" onClick={()=>void load(page)}>{error?"Try again":"Show more roles"}</button> : null}
     {page && !items.length && <p>No matches in these roles. <a href={table}>Search the full table</a></p>}
+    {current && page && <CompanyDrawer key={current.id} row={current} member={page.member} close={close} remember={()=>remember(current.id)}/>}
   </main>;
 }

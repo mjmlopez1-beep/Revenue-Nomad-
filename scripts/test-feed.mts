@@ -53,7 +53,25 @@ try {
   for (const m of w.ACTIVE.slice(0,3)) {
     const first = await feedAnswer(m.token,"");
     assert(first);
+    const one=first.items[0];
+    assert.equal(await table.hiringCompany("unknown",one.company,one.id),null);
+    assert.equal(await table.hiringCompany(m.token,one.company,"missing"),null);
+    const detail=await table.hiringCompany(m.token,one.company,one.id);
+    assert(detail);
+    assert.equal(detail.member,m.id);
+    assert.equal(detail.title,one.title);
     const ref = await table.buildView(m.token,{hiring:"only"});
+    const company=ref.companies.find(c=>c.id===one.company)!;
+    const opening=company.engagements.find(e=>e.id===one.id)!;
+    assert.equal(detail.name,company.hidden ? company.shownName ?? null : company.name);
+    assert.equal(detail.locked,!!company.hidden);
+    assert.equal(detail.hires,company.friendly.fractional);
+    assert.equal(detail.rate,opening.cells.rate?.s==="value" ? opening.cells.rate.v : null);
+    if (company.hidden) {
+      assert.deepEqual(detail.people,[]);
+      assert(!detail.website && !detail.posting && !detail.about && !detail.warm);
+    } else if(opening.cells.posting.s==="value") assert.equal(detail.posting,opening.cells.posting.v);
+    console.log("PASS scoped company matches standard record",m.id);
     let after = "", n = 0;
     do {
       const actual = after ? await feedAnswer(m.token,after) : first;
@@ -92,6 +110,8 @@ try {
   await table.perform(a.token,{type:"unlock",entity:"company",id:target.company,field:"identity"},site);
   assert.equal((await feedAnswer(a.token,""))!.items.find(i=>i.id===target.id)?.locked,false);
   assert.equal((await feedAnswer(b.token,""))!.items.find(i=>i.id===target.id)?.locked,true);
+  assert.equal((await table.hiringCompany(a.token,target.company,target.id))?.locked,false);
+  assert.equal((await table.hiringCompany(b.token,target.company,target.id))?.locked,true);
   const updated=await table.loadState();
   assert.notEqual(updated,before);
   assert.equal(directoryOf(seed,updated)===directory,true);
@@ -103,4 +123,12 @@ try {
   assert.equal(worldOf(seed,changed)===shared,false);
   console.log("PASS shared directory reuse and profile invalidation");
   console.log("PASS private unlock and session isolation");
+  const signals=await import("../lib/radar/signals");
+  const now=Date.now(),since=now-7*86400000;
+  // Compare with uncached synchronous passes on the same synthetic dataset.
+  const reference=structuredClone(changed);
+  const sliced=await signals.backgroundSignals(seed,changed,since,now,[]);
+  assert.deepEqual(sliced.all,signals.detectSignals(seed,reference,since,now));
+  assert.deepEqual(sliced.standing,signals.standingSignals(seed,reference,now));
+  console.log("PASS background signal parity",sliced.all.length,sliced.standing.length);
 } finally { process.once("exit",()=>rmSync(w.dir,{recursive:true,force:true})); }

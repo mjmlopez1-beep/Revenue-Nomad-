@@ -29,6 +29,7 @@ import { giveWay, stringifySliced } from "@/lib/stateCopy";
 import { etagOfSliced } from "@/lib/viewEtag";
 import { todayView } from "@/lib/today";
 import { movesFor } from "@/lib/movesView";
+import { hiringCompany } from "@/lib/table";
 import { feedAnswer } from "@/lib/feedAnswer";
 import { roleAnswer, readRoleWindow } from "@/lib/rolePage";
 import { afterScreens, firstRead, laneEnabled } from "@/lib/hiringStart";
@@ -507,7 +508,7 @@ function readLimits(req: NextRequest, reader: string | undefined): Response | nu
   if (reader ? limited(`get:m:${reader}`, PAGE_LOADS_MEMBER, 60_000) : limited(`get:${clientIp(req)}`, PAGE_LOADS_IP, 60_000)) return busy(SLOW);
   // Per member too (lib/usageGuard.ts): generous for a person, stops scripted bulk reads of what a plan opens.
   const q = req.nextUrl.searchParams;
-  const kind = q.has("about") || q.has("notes") || q.has("find") ? "company" : q.has("fractionals") || q.has("peers") || q.has("paths") ? "people" : "table";
+  const kind = q.has("companyDetail") || q.has("about") || q.has("notes") || q.has("find") ? "company" : q.has("fractionals") || q.has("peers") || q.has("paths") ? "people" : "table";
   // The member's own bell, pipeline and workflows open nothing of anyone's: they don't count (lib/usageGuard.ts OWN_READS).
   const own = OWN_READS.some((k) => q.get(k) !== null);
   const stop = reader && !own ? memberRead(reader, kind) : null;
@@ -779,6 +780,14 @@ async function tableGet(req: NextRequest, counted = false, firstRoles = false): 
     const after = req.nextUrl.searchParams.get("after") ?? "";
     if (after.length > 256 || req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || req.nextUrl.searchParams.has("as"))
       return err("Open the full table to continue.",409);
+    const company = req.nextUrl.searchParams.get("companyDetail");
+    if (company!==null) {
+      const role = req.nextUrl.searchParams.get("opening") ?? "";
+      if (after || !company || !role || company.length>128 || role.length>128) return err("Choose an open role.",400);
+      const record = await inSlot(()=>hiringCompany(token,company,role),undefined,"detail");
+      if (!record) return err("Refresh the list to check this opening.",409);
+      return sendJson(req,record,{"cache-control":"private, no-store","server-timing":"company;dur="+ms1(performance.now()-billingDone)});
+    }
     const data = await inSlot(() => feedAnswer(token,after).catch(() => null),undefined,"screen");
     if (!data) return err("Open the full table to refresh this list.",409);
     return sendJson(req,data,{"cache-control":"private, no-store","server-timing":"feed;dur="+ms1(performance.now()-billingDone)});

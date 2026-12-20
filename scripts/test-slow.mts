@@ -142,6 +142,20 @@ const quiet = () => {
   check("No snapshot slots leaked", Q.viewLoad() === 0);
 }
 
+{
+  const Q=await import("../lib/viewQueue");
+  let resume!:()=>void;
+  const gate=new Promise<void>(resolve=>{resume=resolve;});
+  let running=0,peak=0;
+  const work=async()=>{peak=Math.max(peak,++running);await gate;running--;};
+  const jobs=Array.from({length:Q.MAX_ACTIVE+Q.MAX_DETAIL_WAITING},()=>Q.inSlot(work,undefined,"detail"));
+  check("Single-company waiting queue has a hard limit",await Q.inSlot(work,undefined,"detail").then(()=>false,e=>e instanceof Q.Busy));
+  check("Full views cannot use additional company slots",await Q.inSlot(work).then(()=>false,e=>e instanceof Q.Busy));
+  resume();
+  await Promise.all(jobs);
+  check("Detail cap is unchanged and all slots released",peak===4 && Q.viewLoad()===0);
+}
+
 /* ---------- 2. a build under way, joined across a change ---------- */
 {
   const Q = await import("../lib/viewQueue");

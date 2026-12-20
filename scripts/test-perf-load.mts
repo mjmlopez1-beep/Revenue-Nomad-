@@ -276,12 +276,12 @@ const hiring = process.env.PERF_HIRING;
 if (feed) {
   if (separate) check("independent worker",serverLog.includes("worker: running the crawl and enrichment jobs"));
   const before = treeRssMb(server.pid!);
-  const visits = await Promise.all(ACTIVE.map(async m=>{
+  const visits = await Promise.all(ACTIVE.map(async (m,i)=>{
     const reply = await get("/api/table?feed=1",m);
     const body = JSON.parse(reply.body || "{}");
     const valid = reply.status===200 && body.member===m.id && body.items?.length===50 &&
       new Set(body.items.map((i:{id:string})=>i.id)).size===50 && reply.headers["server-timing"]?.includes("feed");
-    return {valid,status:reply.status,ms:reply.ms,bytes:reply.wire};
+    return {valid,status:reply.status,ms:reply.ms,bytes:reply.wire,opening:body.items?.[i%50]};
   }));
   churn=false;
   await churner;
@@ -290,6 +290,20 @@ if (feed) {
   // Include the deferred background sweep and any visit commits in peak RSS.
   const burstPeak = peakRss;
   const burst = await loop();
+  // After the first screen, each member opens one of the roles they received.
+  const details=await Promise.all(ACTIVE.map(async (m,i)=>{
+    const row=visits[i].opening;
+    const query=new URLSearchParams({feed:"1",companyDetail:row?.company ?? "",opening:row?.id ?? ""});
+    const reply=await get("/api/table?"+query,m);
+    const result=JSON.parse(reply.body || "{}");
+    return {ms:reply.ms,status:reply.status,ok:reply.status===200 && result.member===m.id &&
+      result.company===row?.company && result.role===row?.id && result.locked===row?.locked};
+  }));
+  const latencies=details.map(x=>x.ms);
+  console.log("DETAIL",JSON.stringify({count,successes:details.filter(x=>x.ok).length,p50:pct(latencies,50),
+    p95:pct(latencies,95),failed:details.filter(x=>!x.ok).map(x=>x.status)}));
+  check("company responses isolated and complete",details.every(x=>x.ok));
+  check("company P95 under 400 ms",pct(latencies,95)<400);
   const end = Date.now()+5000;
   const probeTimes:number[]=[];
   while(Date.now()<end) {
@@ -300,6 +314,7 @@ if (feed) {
   }
   console.log("Follow-up",summary(probeTimes));
   const after = await loop();
+  check("background interruption under 100 ms",!!after && after.maxMs<100);
   check("server still responsive after sweep",!!after && exited===null);
   const pids = /web pid (\d+) worker pid (\d+)/.exec(serverLog);
   if (pids) console.log("After burst MB", { web:treeRssMb(Number(pids[1])),worker:treeRssMb(Number(pids[2])) });

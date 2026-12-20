@@ -1247,6 +1247,8 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
         const joinedAt = s1.members.find((m) => m.id === id)?.at;
         const newest = Math.max(0, ...stamp.split("|").filter(Boolean).map((t) => Date.parse(t)).filter(Number.isFinite));
         const tell = !!g?.swept[id] || (!!joinedAt && nowMs - Date.parse(joinedAt) < 30 * DAY) || nowMs - newest < 2 * DAY;
+        // Let foreground reads run between members of a large mutual sweep.
+        if (process.env.RN_HIRING_FEED==="1") await new Promise<void>(resolve=>setImmediate(resolve));
         out.told += await sweepMember(id, tell, base, nowMs);
       }
     }

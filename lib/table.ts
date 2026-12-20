@@ -58,7 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
-import { hasHiringData, openingTitleKey } from "./hiringData";
+import { hasHiringData, openingTitleKey, isOpenSeat } from "./hiringData";
 import { stateWriter } from "./stateWrite";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
@@ -3044,6 +3044,10 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
   // contact matches, or viewer-specific permission decisions.
   if (process.env.RN_HIRING_FEED === "1" && a.notMine===b.notMine && a.values===b.values &&
       a.members===b.members && a.closures===b.closures && a.profiles===b.profiles) {
+    // The company-to-seat and contact lists only depend on this graph,
+    // engagement creators and values. Keep them across bookkeeping writes.
+    const basics=basicsKept.get(a);
+    if (basics?.g===hit.g && a.engagements===b.engagements) basicsKept.set(b,basics);
     const indexes = personIdxs.get(hit.g);
     const existing = indexes?.get(a);
     if (existing) indexes!.set(b,existing);
@@ -6248,6 +6252,55 @@ export async function readHiringFeed(token:string, after:string) {
   return {member:me.id,items,more:page.more};
 }
 
+// Reuse the standard record builder and all its masking rules. Verify the
+// selected role belongs to this company and is still open before returning it.
+export async function hiringCompany(token:string, company:string, role:string) {
+  if (process.env.RN_HIRING_FEED !== "1" || inWorker() || !company || !role) return null;
+  for (let attempt=0;attempt<2;attempt++) {
+    const [seed,s] = await Promise.all([loadSeed(),loadState()]);
+    const me = memberByToken(seed,token,s);
+    if (!me || isAdmin(me) || !s.profiles[me.id]?.onboarded) return null;
+    const prof = s.profiles[me.id];
+    if (!ui3Me(prof,{admin:false,ui2:!!ui2Me(prof).ui2}).ui3) return null;
+    const stamp = hiringStamp(s,me.id);
+    if (!stamp) return null;
+    const g = viewGraph(seed,s), index=companyIndex(g);
+    const id = index.get(company);
+    if (!id || pubId(id)!==company || index.get(role)!==id) return null;
+    const [rec] = await fullView(seed,s,me,false,new Set([id]),false,true,null,"records");
+    const current = stateCache;
+    if (!current || memberByToken(seed,token,current)?.id!==me.id) return null;
+    if (stamp!==hiringStamp(current,me.id)) continue;
+    const e = rec?.engagements.find(x=>x.id===role);
+    if (!rec || rec.id!==company || !e || !countsAsDemand(e.kind) || !(e.opened ? !e.closed : isOpenSeat(e))) return null;
+    const value = (x?:Cell) => x?.s==="value" ? x.v : null;
+    const publicLink = (raw:string|null) => {
+      if (!raw || rec.hidden) return null;
+      try {
+        const url = new URL(raw);
+        return ["https:","http:"].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+      } catch {return null;}
+    };
+    return {
+      member:me.id,company,role,locked:!!rec.hidden,
+      name:rec.hidden ? rec.shownName || null : rec.name,
+      industry:value(rec.cells.industry),location:value(rec.cells.hq),
+      employees:value(rec.cells.employees), revenue:value(rec.cells.revenue),
+      about:rec.hidden ? null : value(rec.cells.about),
+      website:publicLink(value(rec.cells.website)),posting:publicLink(value(e.cells.posting)),
+      rate:value(e.cells.rate), hours:value(e.cells.hours),date:e.posted||e.opened||null,
+      title:value(e.cells.role)||"Fractional role",
+      hires:rec.friendly.fractional,open:rec.friendly.open,functions:rec.friendly.functions,
+      warm:rec.warm ?? null, following:rec.following,
+      people:rec.hidden ? [] : rec.people.flatMap(p=>{
+        const name=value(p.cells.name);
+        return name ? [{name,title:value(p.cells.title)}] : [];
+      }).slice(0,4),
+    };
+  }
+  return null;
+}
+
 export async function readRoleCompanies(token: string, member: string, version: string, ids: Set<string>) {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -6759,7 +6812,11 @@ export function warmTables(): Promise<void> {
       const [seed,s] = await Promise.all([loadSeed(),loadState()]);
       if (!currentFeed(seed,s)) throw Error("Hiring index changed during startup");
       grantNodes(s);
-      exactSeatCompanies(viewGraph(seed,s),s,memberIndex(seed,s),"");
+      const g=viewGraph(seed,s);
+      exactSeatCompanies(g,s,memberIndex(seed,s),"");
+      companyIndex(g);
+      viewBasics(s,g);
+      personIndex(g,s);
     }).catch(err => {
       warmingFeed = undefined;
       throw err;
@@ -7852,7 +7909,7 @@ const companyOrder = (a: CompanyRec, b: CompanyRec) =>
  * (CompanyRec.found): the answer to a lookup, and the About of a record opened from it.
  */
 function fullView(seed: Seed, s: State, me: Member, asMember: false, only: Set<string>, bench: false,
-  withAbout: false, found: null, top: "records"): Promise<CompanyRec[]>;
+  withAbout: boolean, found: null, top: "records"): Promise<CompanyRec[]>;
 function fullView(seed: Seed, s: State, me: Member | null, asMember?: boolean, only?: Set<string> | null,
   bench?: boolean, withAbout?: boolean, found?: Set<string> | null, top?: "whole" | "none"): Promise<View>;
 async function fullView(

@@ -73,7 +73,7 @@ import { billingLive, gated, hasPro, upgradeUrl, type PlanRecord } from "../plan
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
-import { companyFacts, detectSignals, fundingCompanies, observedTransitions, recentFills, recordHeadcount, signalDates, standingSignals, type RawSignal } from "./signals";
+import { backgroundSignals, companyFacts, detectSignals, fundingCompanies, observedTransitions, recentFills, recordHeadcount, signalDates, standingSignals, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
@@ -894,10 +894,12 @@ async function run(opts: { now?: string; force?: boolean; origin?: string; fundi
   if (rounds.length) await T.mutate((d) => void inferVcBacked(d, rounds, nowIso));
   // The events since the last run, and the ones before it (up to RADAR_CARRY_DAYS) that the day's cap held back:
   // what was sent is left out per member below, so an event goes at most once.
-  const all = detectSignals(seed, s0, Math.min(sinceMs, nowMs - RADAR_CARRY_DAYS * DAY), nowMs, funding);
+  const since = Math.min(sinceMs, nowMs - RADAR_CARRY_DAYS * DAY);
+  const background = process.env.RN_HIRING_FEED==="1" ? await backgroundSignals(seed,s0,since,nowMs,funding) : null;
+  const all = background?.all ?? detectSignals(seed, s0, since, nowMs, funding);
   const fresh = all.filter((x) => x.atMs > sinceMs).length;
   // What is still true today (a window open, a gap still there): only for a member's day with few fresh events.
-  const standing = standingSignals(seed, s0, nowMs);
+  const standing = background?.standing ?? standingSignals(seed, s0, nowMs);
   // The day Merlin first saw each one, so a signal with no day of its own still ages on the page (owner, 2026-12-11).
   await T.mutate((d) => void recordSeen(d, [...all, ...standing], nowMs));
   const out: RadarRun = { ran: true, signals: fresh, members: 0, emails: 0, slack: 0 };
