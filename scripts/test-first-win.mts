@@ -608,8 +608,29 @@ async function http() {
           await held;
           await route.fulfill({ status: 503 });
         }, { times: 1 });
+        // Measure inside Chromium. A Playwright snapshot after click can race
+        // React's commit or hide a long delay in the driver round trip.
+        await page.evaluate(() => {
+          document.addEventListener("click", async (event) => {
+            if (!(event.target instanceof Element && event.target.closest("[data-fw-show]"))) return;
+            while (true) {
+              await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+              const button = document.querySelector<HTMLButtonElement>("[data-fw-show]");
+              const elapsed = performance.now() - event.timeStamp;
+              if (button?.disabled && button.getAttribute("aria-busy") === "true" && button.innerText.includes("Opening")) {
+                document.documentElement.dataset.feedbackMs = String(elapsed);
+                break;
+              }
+              if (elapsed >= 100) {
+                document.documentElement.dataset.feedbackMs = "missing";
+                break;
+              }
+            }
+          }, { once: true, capture: true });
+        });
         await show.click();
-        check(`browser ${who} ${vp}: click gives immediate feedback`, (await show.isDisabled()) && (await show.innerText()).includes("Opening"));
+        const feedback = Number(await page.locator("html[data-feedback-ms]").getAttribute("data-feedback-ms", { timeout: 3000 }));
+        check(`browser ${who} ${vp}: pending feedback within 100 ms (${feedback.toFixed(1)} ms)`, feedback >= 0 && feedback <= 100);
         release();
         await card.locator('[role="alert"]').waitFor({ timeout: 5000 });
         check(`browser ${who} ${vp}: failed reveal offers retry without false success`,
