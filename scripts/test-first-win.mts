@@ -484,7 +484,15 @@ async function http() {
     check(`http ${who}: no rate in the reveal`, !/\$\d+k\/mo|\/hr\b|per hour/i.test(JSON.stringify(w)));
   }
 
-  // Free: the three best open in full once.
+  // Free: the three best open in full once. The first three keep only companies that clear the floor (lib/firstThree.ts:
+  // Strong on 2 of 5, Fit or Need among them), and with no ideal client nothing is Strong on Fit: the made-up member
+  // describes theirs first, as set-up asks, so their best are companies that fit.
+  const icpSaved = await fetch(`${BASE}/api/table`, {
+    method: "POST",
+    headers: { cookie: `rn_table=${tok.free}`, "content-type": "application/json", origin: BASE },
+    body: JSON.stringify({ action: { type: "profile", function: "Sales", icp: { industries: ["SaaS", "Fintech", "IT Services", "Cybersecurity", "Data & Analytics", "Health Care", "Industrial Manufacturing"], employees: ["11\u201350", "51\u2013200", "201\u2013500"], revenue: ["$5M\u2013$20M"], countries: ["United States"] } } }),
+  });
+  check("http free: the member's ideal client is saved", icpSaved.ok, icpSaved.status);
   const f0 = (await get(tok.free)).w!;
   check("http free: three best once is left before the first open", f0.freeOnce === "left" && f0.show && !f0.opened, f0);
   const lockedBefore = f0.best.filter((b) => !b.open).map((b) => b.id);

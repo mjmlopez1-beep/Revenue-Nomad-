@@ -80,7 +80,8 @@ console.log("1. The source, one check per fix");
 
   const d1 = src("app/post/ui3/Day1.tsx");
   check("#17 Day 1: out of credits at the open step shows Get credits", /card\.off && step === "unlock" && \(\s*<button[^\n]*openPage\("credits"\)\} data-day1-credits>\s*Get credits/.test(d1));
-  check("#18 Day 1: Copy says it copied, or says what to do", /"Copied\."/.test(d1) && /That didn't copy\. Select it and copy it yourself\./.test(d1));
+  // The one onboarding (agent-onboard) kept the rule in its own words: the email and the note each say they copied, or what to do.
+  check("#18 Day 1: Copy says it copied, or says what to do", /toast\("Email copied\."\)/.test(d1) && /toast\("Select the email and copy it\.", true\)/.test(d1) && /toast\("Your note is copied\."\)/.test(d1) && /setSaid\("Select the note and copy it\."\)/.test(d1));
 
   const tg = src("app/post/ui3/Targets.tsx");
   check("#20 Quick filters: a filter with none says so at the tap", /None of these companies \$\{QF_WORDS\[x\.k\]\.are\} yet\./.test(tg));
