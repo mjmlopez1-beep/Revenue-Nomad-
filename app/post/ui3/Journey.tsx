@@ -151,7 +151,16 @@ function StepRow({ s, now, just, first, lime = true }: { s: JourneyStep; now: bo
       <div className="jr-tx">
         {now ? <span className="jr-next">{s.wait === "due" ? "Your file should be in" : "Next"}</span> : s.wait === "waiting" ? <span className="jr-next jr-wait">Waiting for LinkedIn</span> : null}
         {!s.done && !quiet && <p className="jr-gets">{s.gets}</p>}
-        <h3 className="jr-l">{s.label}</h3>
+        <h3 className="jr-l">
+          {/* A later step is one line, and still one tap: the member can do a step before its turn. */}
+          {quiet && !s.done && !s.wait ? (
+            <button type="button" className="jr-l-go" onClick={() => c.start.runJourney(s.key)} data-step-go={s.key}>
+              {s.label}
+            </button>
+          ) : (
+            s.label
+          )}
+        </h3>
         {s.done && !quiet ? (
           <p className="jr-result" data-result>
             {just ? <b>Step {s.n} done. </b> : null}

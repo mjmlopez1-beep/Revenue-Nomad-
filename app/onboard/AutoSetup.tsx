@@ -1219,7 +1219,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                 ) : null}
               </section>
               {err ? (
-                <p className="as-warn" role="alert">
+                <p className="as-warn" role="alert" data-finish-error>
                   {err}
                 </p>
               ) : null}

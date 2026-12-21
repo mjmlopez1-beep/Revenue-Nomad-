@@ -335,8 +335,14 @@ export function Ui3Home() {
           {/* A prospect who read a shared case, or a deal that moved: real events show on the first screen too. */}
           <DealMoves moves={deals} pipe={pipe} />
           <CaseOpens />
+          {/* The trial's end is a limit at the moment it applies: said on the first screen too. */}
+          <TrialSummaryCard plan={me.plan} />
+          {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
           {plan.picksOn ? <Picks picks={picks} saved={savedIds} netAsk={plan.netOnPick} free={freePlan} /> : null}
           <JourneyPanel why={pathWhy} mode={plan.pathMode} />
+          {/* Your map opens once the network step is done (it was on the list below until then). */}
+          {plan.mapOn ? <GrowTile /> : null}
+          {plan.shut.length ? (
           <section className="fp-shut" aria-labelledby="fp-shut-h" data-home-shut>
             <h3 id="fp-shut-h">More of Home opens as you go</h3>
             <ul>
@@ -349,6 +355,7 @@ export function Ui3Home() {
               ))}
             </ul>
           </section>
+          ) : null}
         </div>
       </PageShell>
     );

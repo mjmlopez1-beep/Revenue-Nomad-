@@ -32,6 +32,8 @@ export interface HomePlan {
   pathMode: "step" | "list";
   lime: HomeLime;
   funnel: boolean;
+  /** Your map (GrowTile) on the first screen: once the network step is behind the member. */
+  mapOn: boolean;
   /** "More of Home opens as you go": what waits, and the step that opens it. */
   shut: { what: string; after: JourneyKey }[];
 }
@@ -42,13 +44,15 @@ export function homePlan({ next, picks, afterTrial }: HomePlanIn): HomePlan {
   const early = !afterTrial && !!next && at(next) < at("pipeline");
   const picksOn = early && picks > 0 && !isSetupKey(next!) && next !== "slack";
   const netOnPick = picksOn && next === "network";
+  const mapOn = early && at(next) > at("network");
+  // Only what still waits: a thing whose step is behind the member is on the page, not in the list.
   const shut: HomePlan["shut"] = early
-    ? [
+    ? ([
         { what: "Your map", after: "network" },
         { what: "Warm Paths", after: "network" },
         { what: "Your first move", after: "pipeline" },
         { what: "Today's moves", after: "pipeline" },
-      ]
+      ] as HomePlan["shut"]).filter((x) => at(x.after) >= at(next))
     : [];
   return {
     early,
@@ -57,6 +61,7 @@ export function homePlan({ next, picks, afterTrial }: HomePlanIn): HomePlan {
     pathMode: netOnPick ? "list" : "step",
     lime: afterTrial ? "none" : netOnPick ? "pick-net" : next ? "path" : "none",
     funnel: !afterTrial && at(next) >= at("pipeline"),
+    mapOn,
     shut,
   };
 }

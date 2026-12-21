@@ -379,10 +379,12 @@ async function pages() {
       why: (document.querySelector("[data-no-email]") as HTMLElement | null)?.innerText ?? null,
       skip: (document.querySelector("[data-opp-skip]") as HTMLElement | null)?.innerText ?? null,
       first: (document.querySelector(".h-first") as HTMLElement | null)?.innerText ?? null,
+      early: !!document.querySelector("[data-home-early]"),
+      main: (document.querySelector("main") as HTMLElement | null)?.innerText ?? "",
     }));
     // Since the first three's floor (lib/firstThree.ts, Dec 21, 2026): with no company strong on 2 of 5 incl. fit or need,
     // Home says so honestly instead of a best move, which is never a note to nobody either.
-    check("Home's best move never offers a note to nobody: a reachable contact, or the honest next step with why", b.review > 0 || (b.find.length > 0 && /email/i.test(b.find[0]) && !!b.why) || (!!b.skip && !/Review your note|Draft a note/.test(b.first ?? "")) || (/Nothing new at your \d+ compan(y|ies) to talk to today\.|No company fits your ideal client/.test(b.first ?? "") && !/Review your note|Draft a note/.test(b.first ?? "")), b);
+    check("Home's best move never offers a note to nobody: a reachable contact, or the honest next step with why", (b.early && !b.review && !b.find.length && !/Review your note|Draft a note/.test(b.main)) || b.review > 0 || (b.find.length > 0 && /email/i.test(b.find[0]) && !!b.why) || (!!b.skip && !/Review your note|Draft a note/.test(b.first ?? "")) || (/Nothing new at your \d+ compan(y|ies) to talk to today\.|No company fits your ideal client/.test(b.first ?? "") && !/Review your note|Draft a note/.test(b.first ?? "")), b);
     // Opportunity evidence (lib/opportunity.ts): the one company here has a fractional still holding the Sales seat, so
     // Merlin says skip, with the reason and Watch instead, and Home drafts no note to it.
     check("a company whose seat is still held is skip advice on Home, never the best move", !b.skip || (/still held\. Skip for now\./.test(b.skip) && /Watch instead/.test(b.skip)), b.skip);
