@@ -49,7 +49,7 @@ export function LockedPair({ id, onOpened, compact }: { id: string; onOpened?: (
       <p className="lkp-line">{LOCKED_LINE}</p>
       <div className="lkp-two">
         <button ref={ref} type="button" className="btn btn-outline lkp-btn" disabled={busy || later} aria-busy={busy} onClick={() => void spend()}>
-          {busy ? "Opening" : later ? "Unlocks again tomorrow" : free ? unlockFreeWords(ui.me) : OPEN_FOR}
+          {busy ? "Opening" : later ? "Opens again tomorrow" : free ? unlockFreeWords(ui.me) : OPEN_FOR}
         </button>
         <button type="button" className="btn btn-pine lkp-btn" onClick={() => openPlans("locked")}>
           {LOCKED_PRO}

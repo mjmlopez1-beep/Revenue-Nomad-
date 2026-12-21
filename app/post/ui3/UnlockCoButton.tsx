@@ -21,11 +21,12 @@ import { sendSignal } from "../ProOffer";
 import { companyLater, freeCompanyNow, trialOpenWords } from "../display";
 import { crystalButton } from "../todayModel";
 import { Ic } from "./icons";
+import { openSay } from "./head";
 
 /** The button's words at the usual price. */
 export const UNLOCK_BTN = `Unlock · ${COMPANY_PRICE} credits`;
 /** Said when the tap meets today's unlock limit. */
-export const UNLOCK_LIMIT_SAY = "You've reached today's unlock limit. This company unlocks tomorrow.";
+export const UNLOCK_LIMIT_SAY = "You've opened today's limit of companies. This company opens tomorrow.";
 
 export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-primary" }: { i: CoInfo; crystal?: boolean; className?: string }) {
   const ui = useUi();
@@ -58,7 +59,8 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
     <>
       <button ref={ref} type="button" className={className} data-co-unlock aria-busy={busy || undefined} onClick={() => void go()}>
         <Ic n="lock" />
-        {busy ? "Unlocking" : label}
+        {/* The ui3 glossary (head.ts openSay): Open the verb, never Unlock (button audit #14). */}
+        {openSay(busy ? "Unlocking" : label, true)}
       </button>
       {zero && me.credits < COMPANY_PRICE && ref.current && <ZeroCredits anchor={ref.current} id={id} need={COMPANY_PRICE} onClose={() => setZero(false)} />}
     </>

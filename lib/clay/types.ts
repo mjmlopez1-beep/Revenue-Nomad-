@@ -186,7 +186,8 @@ export type NeverWhy = "california" | "abroad" | "opted_out";
 /** The words members read. */
 export const CLAY_WORDS = {
   off: "Clay isn't switched on for Merlin yet.",
-  tip: "Enrich with Clay",
+  // One label for finding an email, on every page (button audit #16): "Find Dana's email", Clay's mark beside it.
+  tip: "Find their email",
   tipLong: "Find their work email with your Clay (uses your Clay credits)",
   tipConnect: "Connect Clay on Integrations first",
   finding: "Finding in your Clay…",
@@ -221,8 +222,8 @@ export const CLAY_WORDS = {
   uses: "Uses your Clay credits",
   sends: "Only their full name and their company's website go to Clay. Never people in California, outside the US, or who opted out.",
   keeps: "What your Clay finds is private to you until you add it: your drafts, workflows and invites. Add it to Merlin with one tap and earn the credit.",
-  tapOnly: "Runs only when you tap Enrich with Clay beside a person's missing email, or in a workflow you made live. One person at a time.",
-  connected: "Clay connected. Look for Enrich with Clay beside any missing email.",
+  tapOnly: "Runs only when you tap Find their email beside a person's missing email, or in a workflow you made live. One person at a time.",
+  connected: "Clay connected. Tap Find their email beside any missing email.",
   denied: "Nothing was connected. You said no at Clay. Connect whenever you like.",
   failed: "Merlin couldn't connect Clay, so nothing was saved. Try again in a moment.",
   unavailable: "Connecting Clay isn't available right now. Try again later.",

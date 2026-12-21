@@ -359,10 +359,10 @@ async function main() {
     await go(tab);
     await look(tab, null);
   }
-  // A quick filter is picked where it has something (a filter with nothing in it can't be tapped), then every tab is
-  // opened with it still on: the way the audit reached "Watching" with "Hiring now" on.
+  // A quick filter is picked where it has something (a filter with nothing in it only says why: aria-disabled, button
+  // audit #20), then every tab is opened with it still on: the way the audit reached "Watching" with "Hiring now" on.
   await go("all");
-  const qfs = await tg.evaluate(() => [...document.querySelectorAll("[data-qf]")].filter((e) => !(e as HTMLButtonElement).disabled).map((e) => (e as HTMLElement).dataset.qf!));
+  const qfs = await tg.evaluate(() => [...document.querySelectorAll("[data-qf]")].filter((e) => !(e as HTMLButtonElement).disabled && e.getAttribute("aria-disabled") !== "true").map((e) => (e as HTMLElement).dataset.qf!));
   for (const qf of qfs) {
     await go("all");
     await tg.locator(`[data-qf="${qf}"]`).click();

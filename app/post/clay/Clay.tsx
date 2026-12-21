@@ -171,12 +171,15 @@ export function ClayButton({ f, kind, id, field, who, never, label }: { f: ClayF
   if (field !== "email") return null;
   const what = field === "email" ? "email" : "phone number";
   const whose = who ? `${who}'s` : "their";
+  // One label in every state (button audit #16): "Find Dana's email", with Clay's mark. Connected, it looks them up; not
+  // connected, the same words open the connect sheet; never sent, the same words switched off with why.
+  const say = findEmailSay(who);
   if (never)
     return (
       <span className="cy-never" data-clay-never={never}>
-        <button type="button" className="cy-btn off" disabled aria-disabled="true" data-clay={field} aria-label={`Find email with Clay: off for ${who ?? "them"}. ${CLAY_NEVER_WORDS[never]}`}>
+        <button type="button" className="cy-btn off" disabled aria-disabled="true" data-clay={field} aria-label={`${say} with Clay: off for ${who ?? "them"}. ${CLAY_NEVER_WORDS[never]}`}>
           <ClayIcon size={14} />
-          <span>Find email with Clay</span>
+          <span>{say}</span>
         </button>
         <span className="cy-line cy-never-why">{CLAY_NEVER_WORDS[never]}</span>
       </span>
@@ -185,24 +188,24 @@ export function ClayButton({ f, kind, id, field, who, never, label }: { f: ClayF
   if (connected)
     return (
       label ? (
-        <button type="button" className="cy-btn cy-btn-l" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `${label}: find ${whose} work ${what} with your Clay`} title={W.tipLong} onClick={f.run} data-clay={field} data-clay-label={label}>
+        <button type="button" className="cy-btn cy-btn-l" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `${say}: find ${whose} work ${what} with your Clay`} title={W.tipLong} onClick={f.run} data-clay={field} data-clay-label={say}>
           {f.finding && <span className="cy-spin" aria-hidden />}
-          <span>{f.finding ? "Finding" : label}</span>
+          <span>{f.finding ? "Finding" : say}</span>
           {!f.finding && <ClayIcon size={14} />}
         </button>
       ) : (
-        <button type="button" className="cy-btn" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `Enrich with Clay: find ${whose} work ${what}`} title={W.tipLong} onClick={f.run} data-clay={field}>
+        <button type="button" className="cy-btn" disabled={f.finding} aria-busy={f.finding} aria-label={f.finding ? W.finding : `${say}: find ${whose} work ${what} with your Clay`} title={W.tipLong} onClick={f.run} data-clay={field}>
           {f.finding ? <span className="cy-spin" aria-hidden /> : <ClayIcon size={14} />}
-          <span>{f.finding ? "Finding" : W.tip}</span>
+          <span>{f.finding ? "Finding" : say}</span>
         </button>
       )
     );
   // Not connected, Clay off for Merlin, or Clay stopped answering: the button still shows, and says what connecting does.
   return (
     <>
-      <button type="button" className="cy-btn off" aria-haspopup="dialog" aria-label={`Find ${whose} email with Clay`} data-clay={field} data-clay-connect onClick={() => setAsking(true)}>
+      <button type="button" className="cy-btn off" aria-haspopup="dialog" aria-label={`${say} with Clay`} data-clay={field} data-clay-connect onClick={() => setAsking(true)}>
         <ClayIcon size={14} />
-        <span>Find email with Clay</span>
+        <span>{say}</span>
       </button>
       {asking && <ClayConnectSheet kind={kind} id={id} field={field} who={who ?? null} onClose={() => setAsking(false)} />}
     </>
@@ -245,8 +248,10 @@ export function ClayConnectBody({ kind, id, field, broken, off, onClose }: { kin
     </div>
   );
 }
-/** A person's email on the company page's people (PersonCard ContactBlock): the find-email button's words, Clay's mark after them. */
-export const ENRICH_EMAIL = "Enrich email";
+/** The one find-email label, on every page (button audit #16): "Find Dana's email", or "Find their email" with no name. */
+export const findEmailSay = (who?: string | null) => `Find ${who?.trim() ? `${who.trim()}'s` : "their"} email`;
+/** A person's email on the company page's people (PersonCard ContactBlock): the find-email button keeps its wide look. */
+export const ENRICH_EMAIL = "Find their email";
 
 /** What connecting Clay does, in one line. */
 export const CLAY_CONNECT_LINE = "Connect your own Clay and Merlin finds a person's work email with it, on your Clay credits. Private to you until you add it.";

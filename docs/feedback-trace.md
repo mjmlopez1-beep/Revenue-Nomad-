@@ -55,7 +55,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 4 | A done step says what changed from real counts | fb2-jr | `scripts/test-journey-fb2.mts` | `results use real counts only` |
 | Dec 4 | The next-step strip sits at the page's own width | fb2-jr | `scripts/test-journey-fb2.mts` | `the strip has no gutter of its own inside the page's` |
 | Dec 4 | The invite step says when no email is known | test fixes | `scripts/test-people.mts` | `${f}: Open in Gmail only with an address, "No email on file" otherwise` |
-| Dec 4 | Find email shows on every person with no email, Clay connected or not | fb2-enrich | `scripts/test-find-email.mts` | `Clay on, not connected: the button shows, says Find email with Clay, and opens a sheet` |
+| Dec 4 | Find email shows on every person with no email, Clay connected or not | fb2-enrich | `scripts/test-find-email.mts` | `Clay on, not connected: the button shows, says Find John's email (one label, button audit #16), and opens a sheet` |
 | Dec 4 | Find email shows even with Clay off for Merlin | fb2-enrich | `scripts/test-find-email.mts` | `RN_CLAY off for Merlin: the button still shows, the same way` |
 | Dec 4 | California people: the button switched off with the reason, never sent | fb2-enrich | `scripts/test-find-email.mts` | `California: the button shows disabled, with the reason beside it, even with Clay connected` |
 | Dec 4 | Outside the US and no HQ: switched off with the reason | fb2-enrich | `scripts/test-find-email.mts` | `outside the US and no HQ on file: the same, each with its reason` |

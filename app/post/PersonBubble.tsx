@@ -268,7 +268,8 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
               <Line k="Public profile">
                 {cell("linkedin", (v) => (
                   <a className="pb-link" href={v} target="_blank" rel="noopener noreferrer">
-                    Their public profile <IconExternal size={11} />
+                    {/* Name the exact thing (CLAUDE.md, button audit #32): where the link goes, never "public profile". */}
+                    Their LinkedIn profile <IconExternal size={11} />
                   </a>
                 ))}
               </Line>
@@ -282,7 +283,7 @@ export function PersonBubble({ anchor, i, p, e = null, known, onClose, stage, on
               {known?.profile && (
                 <Line k="Public profile (yours)">
                   <a className="pb-link" href={known.profile} target="_blank" rel="noopener noreferrer">
-                    Their public profile <IconExternal size={11} />
+                    {/linkedin\.com/i.test(known.profile) ? "Their LinkedIn profile" : "Their profile"} <IconExternal size={11} />
                   </a>
                 </Line>
               )}

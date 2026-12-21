@@ -123,8 +123,9 @@ export function ShareRate({ refresh, inline, onDone, idp: idpGiven, revenue: rev
 
   const submit = async () => {
     if (busy) return;
-    if (!fn) return setErr("Pick the function the rate is for.");
-    if (!rate.trim()) return setErr("Add the rate.");
+    // The note shows under the fields and the field it is about takes focus (button audit #30).
+    if (!fn) return document.getElementById(`${idp}-fn`)?.focus(), setErr("Pick the function the rate is for.");
+    if (!rate.trim()) return document.getElementById(`${idp}-rate`)?.focus(), setErr("Add the rate.");
     const read = benchRead(rate, pricing);
     if (!read.ok) return setErr(read.error);
     setErr(null);

@@ -941,6 +941,15 @@
   margin-left: auto;
   color: var(--muted);
 }
+.wb-phone-bar {
+  flex-wrap: wrap;
+}
+.wb-phone-alert {
+  margin-left: auto;
+}
+.wb-phone-n + .wb-phone-alert {
+  margin-left: 0;
+}
 .wb-icp-line {
   margin: 8px 16px 0;
   font-size: var(--m-fs-14);

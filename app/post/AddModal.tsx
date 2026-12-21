@@ -1287,10 +1287,18 @@ function Steps({ step, go }: { step: 1 | 2 | 3; go: (n: 1 | 2 | 3) => void }) {
         const can = no < step && step !== 3;
         return (
           <li key={n}>
-            <button type="button" className={`am2-step${cur ? " cur" : no < step ? " past" : ""}`} aria-current={cur ? "step" : undefined} disabled={!can && !cur} onClick={() => can && go(no)}>
-              <span className="am2-step-n num">{no}</span>
-              {n}
-            </button>
+            {/* Only a step that can be gone back to is a button; the rest are words (button audit #34: the current one looked tappable). */}
+            {can ? (
+              <button type="button" className={`am2-step${no < step ? " past" : ""}`} onClick={() => go(no)}>
+                <span className="am2-step-n num">{no}</span>
+                {n}
+              </button>
+            ) : (
+              <span className={`am2-step${cur ? " cur" : no < step ? " past" : ""}`} aria-current={cur ? "step" : undefined} data-step-text>
+                <span className="am2-step-n num">{no}</span>
+                {n}
+              </span>
+            )}
           </li>
         );
       })}

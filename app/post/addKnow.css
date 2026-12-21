@@ -56,7 +56,8 @@
   font-size: var(--m-fs-14);
   cursor: pointer;
 }
-.am2-step:disabled {
+.am2-step:disabled,
+span.am2-step {
   cursor: default;
   opacity: 1;
 }

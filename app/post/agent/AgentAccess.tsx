@@ -44,6 +44,19 @@ import { useUi3Header } from "../ui3/head";
 import { APP_POLL_FOR_MS, APP_POLL_MS, APP_STEPS, CLAUDE_ALREADY, DEV_LINE, kindOf, type Kind } from "./kinds";
 import { CHATGPT, CLAUDE_CODE, CURSOR } from "@/lib/externalSteps";
 
+/**
+ * A link down this page. A bare "#ag-…" href drops ?p=agent, and the shell then shows Companies (button audit #8):
+ * scroll to the section and move focus there instead, as PartnersSwitch's "Hide my name on my seats" does.
+ */
+const jumpTo = (id: string) => (e: { preventDefault: () => void }) => {
+  e.preventDefault();
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+  el.focus({ preventScroll: true });
+};
+
 /* ---------- the agents Merlin knows how to connect ---------- */
 
 interface KindDef {
@@ -351,7 +364,7 @@ export function AgentAccess() {
         <section className="ag-card ag-pad ag-credits" aria-label="Your credits">
           <CreditsMeterBar me={c.me} lead="Your agents use the same credits you do. Let them work." from="claude" onEarn={() => c.openPage("credits")}>
             <span className="ag-credits-lim">
-              Daily spend limit: <a href="#ag-limit">{view.limit === null ? "No limit (default)" : `${view.limit} credits a day`}</a>. A limit is optional.
+              Daily spend limit: <a href="#ag-limit" onClick={jumpTo("ag-limit")}>{view.limit === null ? "No limit (default)" : `${view.limit} credits a day`}</a>. A limit is optional.
             </span>
           </CreditsMeterBar>
         </section>
@@ -645,7 +658,7 @@ function Tools({ view, first, grp, setGrp, flip }: { view: AgentView; first: boo
       </div>
       <div className="ag-foot">
         <span>{status}</span>
-        <a href="#ag-log">See what each one did</a>
+        <a href="#ag-log" onClick={jumpTo("ag-log")}>See what each one did</a>
       </div>
     </section>
   );
@@ -787,9 +800,9 @@ function LogRow({ r, limit, hrefOf, openPage }: { r: AgentLogRow; limit: number 
       </span>
       <span role="cell">
         {r.o === "limit" ? (
-          <a href="#ag-limit">Change the limit</a>
+          <a href="#ag-limit" onClick={jumpTo("ag-limit")}>Change the limit</a>
         ) : r.o === "off" ? (
-          <a href="#ag-tools">Turn it on</a>
+          <a href="#ag-tools" onClick={jumpTo("ag-tools")}>Turn it on</a>
         ) : t ? (
           <a
             href={hrefOf(t.page)}

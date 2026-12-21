@@ -94,7 +94,9 @@ export function Ui3Company() {
   // A locked company (owner 2026-12-14): one button in the head, Unlock with its price, that unlocks it there and then. No
   // offer panel and no breakdown of what is on file: a move that needs the company open goes up to that button.
   const locked = !!i.c.hidden || (!!i.c.found && !i.c.unlocked);
-  const onRecord = () => (locked ? toUnlockButton() : toRecord());
+  const lockToast = useToast();
+  // A move that needs the company open says so at that moment, then goes up to its Open button (button audit #13).
+  const onRecord = () => (locked ? (lockToast("Open the company first. Then you can add to it."), toUnlockButton()) : toRecord());
   return (
     <>
       <div className="u3 u3-cvtabs">
@@ -405,7 +407,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
   const moreItems: MenuItem[] = [
     ...(!tileLocked && !(inLime && next.kind === "draft") ? [{ icon: "mail" as const, label: CO_ACT_WORDS.draft, act: "draft", onClick: openDraft }] : []),
     ...(!tileLocked && next.kind === "intro" && !inLime ? [{ icon: "route" as const, label: "Request an intro", sub: "Who can introduce you, on Warm Paths", onClick: ask }] : []),
-    ...(!tileLocked && next.kind === "talk" && !inLime ? [{ icon: "send" as const, label: next.label, onClick: ask }] : []),
+    ...(!tileLocked && next.kind === "talk" && !inLime ? [{ icon: "send" as const, label: next.label, onClick: openDraft }] : []),
     { icon: "send" as const, label: "Refer it to a fractional", sub: "Not your fit?", act: "refer", onClick: () => setReferOpen(true) },
     { icon: i.c.following ? "check" : "bell", label: i.c.following ? "Stop watching" : "Watch it", sub: i.c.following ? "You are watching it" : "Merlin tells you when it moves", onClick: () => void acts.follow(id, !i.c.following) },
     { icon: "link", label: "Copy link", sub: "Whoever opens it sees the company described, never named", disabled: shareLink.busy, onClick: () => void shareLink.share() },
@@ -510,8 +512,9 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                     Request an intro
                   </button>
                 ) : next.kind === "talk" ? (
-                  // The person the member knows decides: talk to them, never an intro to themself.
-                  <button type="button" className={leadBtn} onClick={ask}>
+                  // The person the member knows decides: talk to them, never an intro to themself. The note opens here, the
+                  // same one The read's "Write to" opens (button audit #11: this one once left for Warm Paths).
+                  <button type="button" className={leadBtn} onClick={openDraft} data-draft-note>
                     <Ic n={role ? "cal" : "send"} />
                     {/* The old one-word label said nothing of what the button does (fix3 #10): it opens the drafted catch-up note. */}
                     {next.label}
@@ -609,7 +612,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                     {rpath.head}
                   </b>
                   <span className="m-small cv-cell-act">
-                    <button type="button" className="m-link" data-way-go onClick={rpath.kind === "cold" ? openDraft : ask}>
+                    <button type="button" className="m-link" data-way-go onClick={rpath.kind === "cold" || rpath.kind === "know" ? openDraft : ask}>
                       {rpath.act}
                     </button>
                   </span>
@@ -620,7 +623,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
                   {best && !tileLocked && wayKind !== "holder" ? (
                     // "Write to Dana" read as a button and did nothing: it is one now, the same move as the page's main button.
                     <span className="m-small cv-cell-act">
-                      <button type="button" className="m-link" data-way-go onClick={best.between > 0 || best.src !== "direct" ? ask : openDraft}>
+                      <button type="button" className="m-link" data-way-go onClick={best.between > 0 ? ask : openDraft}>
                         {best.short}
                       </button>
                     </span>

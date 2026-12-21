@@ -377,10 +377,10 @@ async function journeyB() {
   await page.goto(`${BASE}/?c=${co(K).id}`);
   await settle(page);
   // Owner 2026-12-14: the locked company's head has one button, "Unlock · 3 credits", that unlocks it there (no offer panel).
-  const unlockBtn = page.getByRole("button", { name: /^Unlock · 3 credits$/ }).filter({ visible: true }).first();
+  const unlockBtn = page.getByRole("button", { name: /^Open · 3 credits$/ }).filter({ visible: true }).first();
   await unlockBtn.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(1500);
-  check("the locked page has one Unlock button and no Everything on file", (await page.getByRole("button", { name: /^Unlock · 3 credits$/ }).filter({ visible: true }).count()) === 1 && !/Everything on file|See what opens/.test(await page.locator("main").innerText()));
+  check("the locked page has one Unlock button and no Everything on file", (await page.getByRole("button", { name: /^Open · 3 credits$/ }).filter({ visible: true }).count()) === 1 && !/Everything on file|See what opens/.test(await page.locator("main").innerText()));
   check("the record names the price on its button before anything is spent", /3 credits/.test(await unlockBtn.innerText()));
   // One tap unlocks it (the owner: "When they click, unlock it"): no question first; the toast after it carries Undo.
   // A double click on the button: one unlock, 3 credits.
@@ -1404,7 +1404,7 @@ async function journeyK() {
   const fp = await fctx.newPage();
   await fp.goto(`${BASE}/?c=${co(20).id}`);
   await settle(fp);
-  const ub = fp.getByRole("button", { name: /^Unlock · 3 credits$/ }).filter({ visible: true }).first();
+  const ub = fp.getByRole("button", { name: /^Open · 3 credits$/ }).filter({ visible: true }).first();
   await ub.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
   await fp.waitForTimeout(1500);
   if (await ub.count()) {

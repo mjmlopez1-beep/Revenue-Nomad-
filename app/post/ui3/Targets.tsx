@@ -59,7 +59,7 @@ import { shown } from "../model";
 const Workbench = dynamic(() => import("../shell/workbenchPage").then((m) => m.WorkbenchPage), { ssr: false, loading: () => <Wait line="Loading the full table" shape="table" pills /> });
 
 import { countedFn, hiringLine } from "@/lib/countRules";
-import { idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
+import { QF_WORDS, idealTileWords, targetsScoped, targetsWords, type QF, type TabK, type Tile } from "./targetsModel";
 import { SendRetry } from "../send/SendRetry";
 // The labels and icons; the server counts and applies the same tests (targetsModel.ts QF_TESTS, checked to agree).
 const QFS: { k: QF; l: string; ic: IconName; f: (r: TRow) => boolean }[] = [
@@ -334,7 +334,18 @@ function List({ c, onTable, onLike }: { c: ReturnType<typeof useApp>; onTable: (
             const cnt = raw ?? 0;
             const hidden = pg.ready && raw === null;
             return (
-              <button key={x.k} type="button" className="m-fchip" aria-pressed={qf === x.k} disabled={(!pg.ready || (!cnt && !hidden)) && qf !== x.k} onClick={() => setQf(qf === x.k ? null : x.k)} data-qf={x.k} data-count={pg.ready && !hidden ? cnt : undefined}>
+              // A chip with none to show still answers a tap: it says why at that moment (CLAUDE.md, button audit #20).
+              <button
+                key={x.k}
+                type="button"
+                className="m-fchip"
+                aria-pressed={qf === x.k}
+                disabled={!pg.ready && qf !== x.k}
+                aria-disabled={pg.ready && !cnt && !hidden && qf !== x.k ? true : undefined}
+                onClick={() => (pg.ready && !cnt && !hidden && qf !== x.k ? toast(`None of these companies ${QF_WORDS[x.k].are} yet.`) : setQf(qf === x.k ? null : x.k))}
+                data-qf={x.k}
+                data-count={pg.ready && !hidden ? cnt : undefined}
+              >
                 <Ic n={x.ic} />
                 <span>
                   {x.l}

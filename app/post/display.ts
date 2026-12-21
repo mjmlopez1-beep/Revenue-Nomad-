@@ -253,7 +253,7 @@ export type FreeTile = { key: "crystal" | "credits" | "earn"; n: number; label: 
  * line of what credits buy, and one button to the trial (or, after a trial, Pro). Null on every plan but Free: never on
  * the trial, Pro or Close.
  */
-export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" | "crystal">> & Pick<Me, "credits" | "earned24h" | "earnCap">, feature: string): { tiles: FreeTile[]; buys: string; button: string; tip: string } | null {
+export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" | "crystal">> & Pick<Me, "credits" | "earned24h" | "earnCap">, feature: string): { tiles: FreeTile[]; buys: string; button: string; tip: string; plans: "trial" | "locked" } | null {
   if (planKind(me) !== "free") return null;
   const tiles: FreeTile[] = [];
   if (me.crystal === "one") tiles.push({ key: "crystal", n: 1, label: "free move today", tip: "Today's first move opens free, with all but rates, emails and phones." });
@@ -272,6 +272,8 @@ export function freeToday(me: Partial<Pick<Me, "plan" | "openAll" | "proOpens" |
     buys: `A company opens for ${COMPANY_PRICE} credits, an email or phone for 1.`,
     button: trial ? "Start your free trial" : "Open every company with Pro",
     tip: trial ? `The trial opens up to ${TRIAL_OPENS_DAILY} companies a day in full, free.` : "Pro opens every company. Only email and phone cost credits.",
+    // The plans the button names (button audit #23): the trial, or Pro's "Every company open", never the More credits sheet.
+    plans: trial ? "trial" : "locked",
   };
 }
 

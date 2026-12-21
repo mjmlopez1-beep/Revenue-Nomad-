@@ -210,7 +210,8 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       gets: "The decision maker's email",
       label: "Unlock the decision maker's email",
       why: paid ? "1 credit opens it." : "1 credit opens it, once the company is open.",
-      go: "Unlock the email",
+      // The one label for seeing an email (button audit #40): See, never Unlock (ui3 glossary).
+      go: "See the email",
       // Only an email or phone this member spent a credit on, on every plan: a company opened free is not this step.
       done: (me.contactsUnlocked ?? 0) > 0,
       result: (me.contactsUnlocked ?? 0) > 0 ? `You opened ${many(me.contactsUnlocked!, "email or phone number", "emails and phone numbers")}.` : null,

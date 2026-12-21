@@ -318,11 +318,11 @@ async function main() {
   const { UnlockCoButton } = await import("../app/post/ui3/UnlockCoButton");
   const unlockBtn = (me: unknown) => draw(React.createElement(UnlockCoButton, { i: fitInfo }), me);
   const ubFree = unlockBtn(freeMe);
-  check("the company page's Unlock: one lime button, the lock, \"Unlock · 3 credits\", no pair", (ubFree.match(/<button/g) ?? []).length === 1 && /class="m-btn m-btn-primary"/.test(ubFree) && /<svg/.test(ubFree) && /Unlock · 3 credits/.test(ubFree) && !/data-locked-pair/.test(ubFree), ubFree);
+  check("the company page's Open: one lime button, the lock, \"Open · 3 credits\" (the ui3 glossary, button audit #14), no pair", (ubFree.match(/<button/g) ?? []).length === 1 && /class="m-btn m-btn-primary"/.test(ubFree) && /<svg/.test(ubFree) && /Open · 3 credits/.test(ubFree) && !/Unlock/.test(ubFree) && !/data-locked-pair/.test(ubFree), ubFree);
   const ubBroke = unlockBtn(meOf({ name: "free", tier: "free" }, { credits: 0 }));
-  check("at zero credits it keeps its label and stays a button to tap (the tap opens the wall)", /Unlock · 3 credits/.test(ubBroke) && !/disabled/.test(ubBroke), ubBroke);
+  check("at zero credits it keeps its label and stays a button to tap (the tap opens the wall)", /Open · 3 credits/.test(ubBroke) && !/disabled/.test(ubBroke), ubBroke);
   const ubDay = unlockBtn(meOf({ name: "free", tier: "free" }, { freeCompany: true }));
-  check("Free's company of the day: the same button says it is free", /Unlock free · 1 left today/.test(ubDay), ubDay);
+  check("Free's company of the day: the same button says it is free", /Open free · 1 left today/.test(ubDay), ubDay);
   // Stress test (Dec 21, 2026): on the trial the company is named already; the button says what opening adds, never "Unlock".
   const ubTrial = unlockBtn({ ...(freeMe as object), proOpens: { left: 39, of: 40 } });
   check("the trial's button says what opening adds, with today's opens left, and never Unlock", /See (posting|seats) and people · 39 left today/.test(ubTrial) && !/Unlock/.test(ubTrial), ubTrial);
