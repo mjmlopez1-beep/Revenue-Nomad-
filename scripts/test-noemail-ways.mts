@@ -232,7 +232,13 @@ async function browserPass() {
       builtAt: iso(-60 * 86_400_000),
       members: [{ id: "mem_ana", name: "Ana Okafor", email: "ana.okafor@example.com", title: "Fractional Head of Sales", token: TOKEN }],
       companies: [{ id: "c_kes", fields: { name: "Kestrel Works", website: "kestrelworks.example", industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX" } }],
-      engagements: [{ id: "e_kes_hr", companyId: "c_kes", verified: false, fields: { source: "Seat scan", operator: "Melissa Vance", role: "Fractional Head of HR", function: "Finance", type: "Fractional", start: mon(14), status: "Ended", end: mon(3) } }],
+      engagements: [
+        { id: "e_kes_hr", companyId: "c_kes", verified: false, fields: { source: "Seat scan", operator: "Melissa Vance", role: "Fractional Head of HR", function: "Finance", type: "Fractional", start: mon(14), status: "Ended", end: mon(3) } },
+        // A fractional Sales seat that ended with no replacement on file: a Strong need in the member's function, so Kestrel
+        // clears Home's best-move floor (lib/firstThree.ts: Strong on 2 of 5, Fit or Need among them). No holder named, so
+        // Melissa's seat stays the way in.
+        { id: "e_kes_sales", companyId: "c_kes", verified: false, fields: { source: "Seat scan", role: "Fractional Head of Sales", function: "Sales", type: "Fractional", start: mon(12), status: "Ended", end: mon(1) } },
+      ],
       contacts: [],
     }),
   );
@@ -242,15 +248,13 @@ async function browserPass() {
     JSON.stringify({
       ledger: [], values: {}, unlocks: { "c_kes.identity": ["mem_ana"], "e_kes_hr.operator": ["mem_ana"] }, companies: [],
       seen: { mem_ana: iso(-3_600_000) },
-      // Past Home's first screen (one onboarding, Dec 21, 2026): step 4, the invite and the warm way in are behind Ana, so
-      // Home leads with the best move (the pipeline step holds it). With RN_PATHS off and no Google, the network step is off.
-      profiles: { mem_ana: { function: "Sales", onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] }, journey: { slackEmail: iso(-86_400_000), invite: iso(-86_400_000), explore: iso(-86_400_000), exploreCo: "c_kes" } } },
+      profiles: { mem_ana: { function: "Sales", onboarded: true, icp: { industries: ["SaaS"], employees: ["51–200"], revenue: ["$5M–$20M"], countries: ["United States"] } } }, // Fit: Strong (inside every limit)
       radar: { lastRunAt: null, lastRunDay: null, members: { mem_ana: { sent: {}, days: { [today]: [{ k: "t:mem_ana:c_kes", c: "c_kes", kind: "adjacent", l: "Hired a fractional Head of HR last year", b: "High", w: "People first, sales next" }] } } }, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } },
     }),
   );
   const port = Number(process.env.NOEMAIL_PORT || 5730);
   const base = `http://localhost:${port}`;
-  const env: Record<string, string> = { ...(process.env as Record<string, string>), RN_UI3: "on", RN_CLAY: "1", RN_INTEL_SEED: path.join(dir, "seed.json"), RN_DATA_DIR: dir, RN_STARTER_CREDITS: "25", RN_SCAN_TEST: "1", RN_LOGO_LOOKUP: "off", RN_FREE_COMPANY: "off", RN_PATHS: "off" };
+  const env: Record<string, string> = { ...(process.env as Record<string, string>), RN_UI3: "on", RN_CLAY: "1", RN_INTEL_SEED: path.join(dir, "seed.json"), RN_DATA_DIR: dir, RN_STARTER_CREDITS: "25", RN_SCAN_TEST: "1", RN_LOGO_LOOKUP: "off", RN_FREE_COMPANY: "off" };
   for (const k of ["RN_INTEL_SEED_KEY", "RN_BILLING", "RN_REQUIRE_SEED"]) delete env[k];
   const server = spawn(process.execPath, [path.join(ROOT, "node_modules/next/dist/bin/next"), "start", "-p", String(port)], { cwd: ROOT, env, stdio: "ignore" });
   const browser = await pw.chromium.launch();
