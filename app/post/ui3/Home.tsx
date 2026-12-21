@@ -48,8 +48,12 @@ import { ConfirmQueueCard } from "./ConfirmQueue";
 import { Chip, CoLogo, FitRing, SummaryBand, ownClick } from "./parts";
 import { coFacts, coTitle, fit7, numWord, plural, predicted, readyPath } from "./model";
 import { crystalButton, crystalFresh, sinceWords } from "../todayModel";
-import { FinishSetup } from "./FinishSetup";
-import { FirstWinCard } from "./FirstWin";
+import { Picks, type HomePick } from "./Picks";
+import { MarketCard } from "./Market";
+import { homePlan } from "./homePlan";
+import { stepOf } from "../journey";
+import { marketFunnel } from "./marketData";
+import { networkPayoff } from "@/lib/marketFunnel";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
 import { GrowTile } from "./GrowTile";
@@ -235,6 +239,42 @@ export function Ui3Home() {
   const pipeN = stages.reduce((a, s) => a + s.n, 0);
   const knownN = knownCount(known);
 
+  /* Home's first screens (owner, Dec 21, 2026, homePlan.ts): the picks and the path first while the path's next step comes
+     before the pipeline step, the four numbers from that step on, one lime and one network ask at every step. */
+  const jNext = c.start.journey.next?.key ?? null;
+  // Merlin's first three as lib/firstThree.ts ranked them for Today's moves (the wire's order), the ones Merlin would not
+  // skip; Free: its one. Never padded.
+  const picks: HomePick[] = useMemo(() => {
+    const keep = scored.filter((x) => !x.opp.skip && (!freePlan || x.w.id === wire?.free)).slice(0, freePlan ? 1 : 3);
+    return keep.map(({ w, i, m }) => {
+      const row = (data?.rows ?? []).find((r) => r.id === w.id) ?? w.row;
+      const shownName = i.c.hidden ? (m.name ?? null) : i.c.name;
+      const subject = shownName ?? "This company";
+      const title = oppTitle(row, fn, leaderOfRec(i.c, fn));
+      const read = shownName && !i.c.hidden ? readLineOf(i, row, fn, me.proof) : null;
+      const why = (m.why.split(/(?<=\.)\s/)[0] ?? "").trim();
+      return {
+        id: w.id,
+        i,
+        tab: kindLabel(row.kinds[0], fn, leaderOfRec(i.c, fn)),
+        name: shownName ?? coTitle(i),
+        meta: m.facts || coFacts(i),
+        head: read ?? `${subject}: ${title.replace(/^./, (x) => x.toLowerCase())}`,
+        line: why,
+        shown: shownName,
+      };
+    });
+  }, [scored, freePlan, wire, data, fn, me.proof]);
+  const plan = homePlan({ next: jNext, picks: picks.length, afterTrial: !!me.plan?.afterTrial });
+  const savedIds = useMemo(() => new Set((pipe?.entries ?? []).map((e) => e.company)), [pipe]);
+  // The four numbers (lib/marketFunnel.ts), from one set: the page's companies. A move today is a signal by definition.
+  const funnel = useMemo(() => {
+    const moveIds = (wire?.list ?? []).map((w) => w.id);
+    const sig = new Set([...(data?.rows ?? []).map((r) => r.id), ...moveIds]);
+    return marketFunnel(c.infos, me, sig, moveIds);
+  }, [c.infos, me, data, wire]);
+  const pathWhy = { network: networkPayoff(funnel.target.length) };
+
   const lede = [
     earlyN > 0
       ? `${numWord(earlyN)} ${earlyN === 1 ? "company" : "companies"} may need you soon`
@@ -245,7 +285,14 @@ export function Ui3Home() {
           : null,
     ready ? `a warm path to ${ready.name} is ready` : null,
   ].filter(Boolean);
-  const ledeText = lede.length ? `${lede.join(", and ")}.`.replace(/^./, (x) => x.toUpperCase()) : todoN ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.` : "Your lists and your Crystal Ball are below.";
+  // From the pipeline step on, the four numbers hold Home's counts: the lede says only what is ready today.
+  const ledeText = plan.funnel
+    ? ready
+      ? `A warm path to ${ready.name} is ready.`
+      : todoN
+        ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.`.replace(/^./, (x) => x.toUpperCase())
+        : "Your market and your moves are below."
+    : lede.length ? `${lede.join(", and ")}.`.replace(/^./, (x) => x.toUpperCase()) : todoN ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.` : "Your lists and your Crystal Ball are below.";
 
   const firstMoveProps = { lead, loading: leadLoading, failed: movesFailed ? (c.fullFailed ?? (() => window.location.reload())) : null, first: pipeFirst, done: !lead && (wire?.month ?? 0) > 0 && newN > 0, wire, onWire: setAfter, onClaude: hp.onClaude, talkN: opps.length, opp: lead?.opp ?? null, onEvidence: seeEvidence };
   /** The journey's next step is Pick your first target: Home's first move goes inside it, and today's other moves wait. */
@@ -271,12 +318,37 @@ export function Ui3Home() {
 
   /** A best move to show (or one on its way) leads the page; an empty one waits under the journey. */
   const bestTop = !!lead || leadLoading;
-  const journeyEl = me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : <JourneyPanel first={firstInStep ? <FirstMove {...firstMoveProps} /> : null} />;
+  const journeyEl = me.plan?.afterTrial ? <AfterTrialCard after={me.plan.afterTrial} /> : <JourneyPanel first={firstInStep ? <FirstMove {...firstMoveProps} /> : null} why={pathWhy} />;
   /** Drawn once: above the best move while journeyFirst, else where it always was. */
   const journey = journeyFirst ? null : journeyEl;
 
   const goRadar = () => c.openPage("radar");
   const radarHref = c.hrefOf("radar");
+
+  if (plan.early)
+    return (
+      <PageShell template="summary">
+        <div className="u3-wrap" data-home-early={jNext ?? ""}>
+          <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={picks.length && plan.picksOn ? (picks.length === 1 ? "Your top company today is below." : `Your ${numWord(picks.length)} best companies today are below.`) : "Your path to your next client is below."} terrace={{ lit: false, arches: 3 }} />
+          <LateMoves late={late} today={localToday} pipe={pipe} />
+          <InviteJoins />
+          {plan.picksOn ? <Picks picks={picks} saved={savedIds} netAsk={plan.netOnPick} free={freePlan} /> : null}
+          <JourneyPanel why={pathWhy} mode={plan.pathMode} />
+          <section className="fp-shut" aria-labelledby="fp-shut-h" data-home-shut>
+            <h3 id="fp-shut-h">More of Home opens as you go</h3>
+            <ul>
+              {plan.shut.map((x) => (
+                <li key={x.what}>
+                  <Ic n="lock" />
+                  {x.what}
+                  <span>{stepOf(c.start.journey, x.after) ? `After step ${stepOf(c.start.journey, x.after)!.n}` : "Soon"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </PageShell>
+    );
 
   return (
     <PageShell template="summary">
@@ -285,11 +357,6 @@ export function Ui3Home() {
         <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
         {/* Late next moves on deals come first (QA retest Dec 17, 2026): every one, most days late first, the count Pipeline shows. */}
         <LateMoves late={late} today={localToday} pipe={pipe} />
-        {/* Set-up put off (Not now): a quiet way back, where they left it. */}
-        <FinishSetup me={me} />
-        {/* First win (PMF F1): how many openings sit in the network they already have, then their three best. Leads Home
-            until the three best are opened, and again when a new source is connected (FirstWin.tsx). */}
-        <FirstWinCard />
         {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
         <InviteJoins />
         {/* The next moves on open deals: a proposal opened, signed, or stalled (lib/dealMoves.ts). */}
@@ -338,6 +405,10 @@ export function Ui3Home() {
         {/* While the next step is Pick your first target, the first move is that step's one action, drawn inside it: one clear
             next step on the first visit (fresh-eyes new-cmo-warm-intro-9). */}
         {firstInStep ? null : journey}
+
+        {/* Your market (Market.tsx, mockup B1): the four numbers, from the pipeline step on. Its button is the page's lime
+            only once the path has no next step. */}
+        {plan.funnel ? <MarketCard f={funnel} lime={false} more={{ known: knownN, talk: opps.length, warm: warm ? warmN : null }} onMoves={() => document.getElementById("h-today")?.scrollIntoView({ behavior: "smooth", block: "start" })} /> : null}
 
         {/* No company to lead with today: that card says so under the journey, which leads instead. */}
         {firstInStep || bestTop ? null : <FirstMove {...firstMoveProps} />}
@@ -603,8 +674,9 @@ export function Ui3Home() {
                     </li>
                   ))}
                 </ul>
-                {/* Three tiles: a big number (1.2K past 999, lib/compactCount.ts) and a short label; the button says the exact count. */}
-                <div className="findx">
+                {/* Three tiles: a big number (1.2K past 999, lib/compactCount.ts) and a short label; the button says the exact count.
+                    Once Your market shows, these counts live in its drill-down (Market.tsx), never twice on Home. */}
+                {plan.funnel ? null : <div className="findx">
                   <button type="button" onClick={() => c.openPage("warm")} aria-label={knownN == null ? "People you already know" : `${fullCount(knownN)} ${knownN === 1 ? "person you already know" : "people you already know"}`}>
                     {knownN == null ? <span className="m-bignum">·</span> : <Num n={knownN} className="m-bignum" style={{ color: "var(--m-forest-ink)" }} />}
                     <span>{knownN === 1 ? "person you already know" : "people you already know"}</span>
@@ -617,7 +689,7 @@ export function Ui3Home() {
                     {warm ? <Num n={warmN} className="m-bignum" style={{ color: "var(--m-am-ink)" }} /> : <span className="m-bignum">·</span>}
                     <span>{warmN === 1 ? "warm way in" : "warm ways in"}</span>
                   </button>
-                </div>
+                </div>}
               </div>
             </section>
           </div>

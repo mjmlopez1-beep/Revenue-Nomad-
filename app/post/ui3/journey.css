@@ -663,3 +663,9 @@
 }
 /* Beside the path: share a seat you held (journey.ts JOURNEY_EXTRAS), one button. */
 .ui3 .jr-extra { display: flex; justify-content: flex-start; }
+
+/* One counter (PathBar.tsx) and D2's list mode (owner, Dec 21, 2026). */
+.jr .pb { margin: 12px 0 4px; }
+.jr-setup .jr-done { font-weight: 600; }
+.jr-next-tag { font: 600 12px/1 var(--m-f-text); padding: 6px 9px; border-radius: 99px; background: var(--m-action); color: var(--m-ink); }
+.jr-list .jr-step:not(.now) .jr-gets { display: none; }

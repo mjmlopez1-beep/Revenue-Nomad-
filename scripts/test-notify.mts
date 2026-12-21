@@ -681,6 +681,29 @@ async function main() {
   await n.dropSlackWaiting(HANA);
   await n.removeDest(HANA, "slack");
 
+  // Set-up's step 4 (Connect Slack, mockups S1 to S3): a direct message from set-up gets the welcome with today's top pick
+  // (or the short hello when there is none today) as its one first post, at once, to the member's own Slack only.
+  clear();
+  answers.set(EXCHANGE, () => new Response(JSON.stringify({ ...good, incoming_webhook: { ...good.incoming_webhook, channel: "@hana", channel_id: "D0009" } }), { status: 200 }));
+  const sWel = (await app.startSlackApp(HANA, ORIGIN)) as { ok: true; state: string; url: string };
+  const resWel = await n.finishSlackApp(HANA, { state: sWel.state, code: CODE, error: null }, sWel.state, ORIGIN, true);
+  const wel = to(APP_HOOK);
+  const welText = wel.map(textOf).join(" ");
+  check(
+    "from set-up, a direct message connects with one welcome post: today's top pick, or the hello when there is none",
+    resWel === "connected" && wel.length === 1 && (welText.includes("Your first daily pick") || welText.includes("Merlin is connected")) && welText.includes("each morning"),
+    { resWel, n: wel.length, welText: welText.slice(0, 300) },
+  );
+  check("the welcome carries no secret and nothing secret was logged", appLeaks(wel.map((x) => x.body)).length === 0 && appLeaks(logged.join("\n")).length === 0);
+  await n.removeDest(HANA, "slack");
+  // A shared channel from set-up still waits for the yes: no welcome goes to a channel other people read.
+  clear();
+  answers.set(EXCHANGE, () => new Response(JSON.stringify(good), { status: 200 }));
+  const sWel2 = (await app.startSlackApp(HANA, ORIGIN)) as { ok: true; state: string; url: string };
+  const resWel2 = await n.finishSlackApp(HANA, { state: sWel2.state, code: CODE, error: null }, sWel2.state, ORIGIN, true);
+  check("from set-up, a shared channel waits and gets no welcome", resWel2 === "confirm" && to(APP_HOOK).length === 0, resWel2);
+  await n.dropSlackWaiting(HANA);
+
   process.env.RN_SCAN_TEST = "0";
   check("the mock Slack address is read only on a test server", app.slackApiBase() === "https://slack.com");
   process.env.RN_SCAN_TEST = "1";

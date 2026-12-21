@@ -640,7 +640,7 @@ export function quickRoles(clients: string[]): RoleRow[] {
   return cleanRoles(clients.map((c) => ({ company: c.trim(), title: "" })).filter((r) => r.company && !looksLikeSite(r.company))).slice(0, QUICK_CLIENTS);
 }
 
-/* ---------- Not now, then Finish setting up on another device ---------- */
+/* ---------- Not now, then Finish set-up on another device ---------- */
 
 /** What the first screens of set-up hold when the member says Not now: the function, the country, the companies typed. */
 export interface StartAnswers {

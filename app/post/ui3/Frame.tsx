@@ -52,7 +52,7 @@ export interface Ui3FrameProps {
 }
 
 export function Ui3Frame(p: Ui3FrameProps) {
-  // The "Step N of 7" banner is on Home only (owner, production audit 2026-12-07), once the path's list has folded into it (Journey.tsx).
+  // The "Step N of 11" banner is on Home only (owner, production audit 2026-12-07), once the path's list has folded into it (Journey.tsx).
   if (p.part === "page")
     return (
       <>

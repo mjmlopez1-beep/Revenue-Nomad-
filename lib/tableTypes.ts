@@ -629,7 +629,7 @@ export interface Me {
   firstView?: string | null;
   /** Onboarding answers so far, while the member hasn't finished it, so another tab or device picks up there. Null otherwise. */
   draft?: OnboardDraft | null;
-  /** They said Not now to set-up (and haven't finished it since): Home offers Finish setting up, where they left off. */
+  /** They said Not now to set-up (and haven't finished it since): Home offers Finish set-up, where they left off. */
   setupLater?: boolean;
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS), and "Are you looking for a new client?". Null when not answered. */
   clientCount?: string | null;
@@ -1550,7 +1550,7 @@ export type Action =
   | { type: "idealSuggest"; companyId: string; answer: "yes" | "no" }
   /**
    * `setupLater`: true is onboarding's Not now (the app opens, nothing else is answered or assumed, and the answers
-   * so far stay as the draft for Finish setting up); false is set-up finished.
+   * so far stay as the draft for Finish set-up); false is set-up finished.
    */
   | { type: "profile"; function?: string; goal?: string; title?: string; icp?: Icp | null; before?: string[]; firstView?: string | null; clientCount?: string | null; looking?: boolean | null; setupLater?: boolean }
   /** Onboarding's answers so far, after each step (null drops them). Nothing changes once the member is onboarded. */

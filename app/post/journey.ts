@@ -12,7 +12,7 @@
  * company you have a warm way into and move it to the target pipeline, unlock its decision maker's email with a Merlin
  * credit, draft a note and send it. Sharing a seat is last for now: network, invite, pipeline, unlock, draft, email, enrich.
  *
- * This is the one source of every step number on screen: "Step 1 of 7" on Warm Paths, People's
+ * This is the one source of every step number on screen: "Step 5 of 11" on Warm Paths, People's
  * side panel, Settings and the banners that say a step is done all come from `stepOf` and
  * `stepDoneWord` below, so no two places can disagree.
  *
@@ -103,7 +103,7 @@ export interface Journey {
   of: number;
   /** The first step not done (one waiting on LinkedIn's file is passed over while it waits), or null when every one is. */
   next: JourneyStep | null;
-  /** Steps beside the path (share a seat you held): listed under it, never counted in "N of 7". */
+  /** Steps beside the path (share a seat you held): listed under it, never counted in "N of 11". */
   extras?: JourneyStep[];
 }
 
@@ -287,7 +287,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
 }
 
 /**
- * The Getting started list folds into one line ("Step 7 of 7", Home only, dismissible) once all but one step is done
+ * The Getting started list folds into one line ("10 of 11 done", Home only, dismissible) once all but one step is done
  * (owner, production audit 2026-12-07: 6 of 7 done is no longer a list to read).
  */
 export const journeyFolded = (j: Pick<Journey, "done" | "of" | "next">) => !!j.next && j.of > 1 && j.done >= j.of - 1;
@@ -297,7 +297,7 @@ export function stepOf(j: Pick<Journey, "steps" | "of">, k: JourneyKey): { n: nu
   const s = j.steps.find((x) => x.key === k);
   return s ? { n: s.n, of: j.of } : null;
 }
-/** "Step 2 of 7", or "" when the step is left out. */
+/** "Step 2 of 11", or "" when the step is left out. */
 export function stepWords(j: Pick<Journey, "steps" | "of">, k: JourneyKey): string {
   const s = stepOf(j, k);
   return s ? `Step ${s.n} of ${s.of}` : "";

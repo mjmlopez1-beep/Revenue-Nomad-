@@ -8331,7 +8331,7 @@ async function fullView(
       firstView: prof.firstView && (s.connector?.alerts?.[me.id] ?? []).some((x) => x.id === prof.firstView && x.place) ? prof.firstView : null,
       draft: (!prof.onboarded || prof.setupLater) && prof.draft ? { ...prof.draft } : null,
       // Always said, true or false: an action's answer patches Me over the page's copy (app/ui/shared.tsx patchView), so a
-      // key left out would keep Finish setting up on Home after set-up finished (stress test, Dec 21, 2026).
+      // key left out would keep Finish set-up on Home after set-up finished (stress test, Dec 21, 2026).
       setupLater: !!prof.setupLater,
       // Their own writing voice (lib/voice.ts), when they saved one.
       ...(s.voice?.[me.id] ? { voice: { ...s.voice[me.id], phrases: [...(s.voice[me.id].phrases ?? [])] } } : {}),
@@ -11156,7 +11156,7 @@ export async function perform(
             else delete p.looking;
           }
           p.onboarded = true;
-          // Not now (setupLater true): the app opens, the answers so far stay as the draft for Finish setting up.
+          // Not now (setupLater true): the app opens, the answers so far stay as the draft for Finish set-up.
           // Finished (false), or a member who never put it off: the draft goes.
           if (a.setupLater === true) {
             // Only from set-up itself: a member who finished it never gets it back by this.

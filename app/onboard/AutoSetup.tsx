@@ -117,7 +117,7 @@ function slackReturn(): string | null {
 }
 
 const asDepth = () => Math.max(0, Number(window.history.state?.[AS_DEPTH]) || 0);
-// Kept on this device (not just this tab), so Not now keeps where the member was for Finish setting up.
+// Kept on this device (not just this tab), so Not now keeps where the member was for Finish set-up.
 function readKept(id: string): Kept | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || "null");
@@ -312,14 +312,14 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   }, [ready, phase]);
 
   /**
-   * Not now, at any step: the app opens and set-up waits (Home's Finish setting up brings it back where they left it).
+   * Not now, at any step: the app opens and set-up waits (Home's Finish set-up brings it back where they left it).
    * Nothing is answered or assumed for them: what they gave so far stays here, on this device, until they finish.
    */
   const notNow = async () => {
     if (busy) return;
     setBusy("Opening Merlin");
     onSkip?.();
-    // What they gave so far goes to the server too, so Finish setting up shows it in any browser (this one keeps the whole screen).
+    // What they gave so far goes to the server too, so Finish set-up shows it in any browser (this one keeps the whole screen).
     const draft = startDraft({ fn, country, companies: [...quick.map((q, k) => q?.name ?? quickText[k] ?? ""), ...roles.map((r) => r.company)] });
     if (draft) await post({ action: { type: "onboardDraft", draft } });
     const done = await act({ type: "profile", setupLater: true }, { quiet: true });

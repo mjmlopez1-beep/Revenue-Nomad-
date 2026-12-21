@@ -952,7 +952,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
   }, [view]);
   const holdOnboarding = useCallback(() => setObHold(true), []);
   /**
-   * Home's Finish setting up (?setup=1) for a member who said Not now (Me.setupLater): set-up opens again where they
+   * Home's Finish set-up (?setup=1) for a member who said Not now (Me.setupLater): set-up opens again where they
    * left it. The address goes back to what it was.
    */
   const [resumeSetup, setResumeSetup] = useState(false);
