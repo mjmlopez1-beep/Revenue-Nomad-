@@ -182,9 +182,9 @@ try {
     await btn(page, /Answer the questions myself|step by step/i).click({ timeout: 10_000 });
     await page.getByRole("radio", { name: /^Sales$/ }).first().click({ timeout: 10_000 });
     await btn(page, /Next: the seats/i).click({ timeout: 10_000 });
-    await btn(page, /Skip this step/i).click({ timeout: 10_000 });
-    await btn(page, /Finish: open Home/i).click({ timeout: 10_000 });
-    ok('390: step 2 skipped, then "Finish: open Home" opens Home', await onHome(page));
+    // With no seat, "Like your past clients" has nothing to match (stress test, Dec 21, 2026): skipping the seats opens Home.
+    await btn(page, /Skip and open Home/i).click({ timeout: 10_000 });
+    ok('390: step 2 skipped with nothing to match next: "Skip and open Home" opens Home', await onHome(page));
     ok("390: no page error on the skipped path", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }

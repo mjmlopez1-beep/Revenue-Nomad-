@@ -481,7 +481,8 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
       )}
       {(key === "ideal" || key === "seats" || key === "like") && !has[key] ? (
         <button type="button" className="su-skip" onClick={toNext} disabled={!canNext || finishing}>
-          Skip this step
+          {/* The last step left (lookalikes skipped with no seat to match): skipping it opens Home, so it says so. */}
+          {!linkStep && nextManual(screen, { likeEmpty: !!like.empty }) === "end" ? "Skip and open Home" : "Skip this step"}
         </button>
       ) : null}
       {key === "done" ? null : (

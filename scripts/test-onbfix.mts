@@ -284,6 +284,7 @@ async function main() {
     }
     check("5. Crystal Ball's opened strip already offers the journey's network step", /runJourney\("network"\)/.test(src("app/post/crystal/CrystalBall.tsx")) && !/save a list with an alert/i.test(src("app/post/crystal/CrystalBall.tsx")));
   }
+  check("4. skipping the seats with nothing for lookalikes to match says it opens Home", /!linkStep && nextManual\(screen, \{ likeEmpty: !!like\.empty \}\) === "end" \? "Skip and open Home" : "Skip this step"/.test(src("app/onboard/Setup.tsx")));
   /* Speed: once set-up saves the ideal client, Home's first screen is worked out in the background (lib/warmHome.ts). */
   {
     const W = await import("../lib/warmHome");
