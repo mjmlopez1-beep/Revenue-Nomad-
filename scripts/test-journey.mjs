@@ -435,14 +435,16 @@ async function journeyA() {
   const page = await ctx.newPage();
   const saves = [];
   page.on("request", (r) => r.method() === "POST" && /"savedView"/.test(r.postData() ?? "") && saves.push(r.postData()));
-  await page.goto(`${BASE}/?t=seats&v=hiring&f=industry:SaaS`);
+  // Hiring now's redesign (Dec 21, 2026): the list opens on the member's function (Sales), and Save as alert keeps the
+  // functions picked. A role in another function never sets it off.
+  await page.goto(`${BASE}/?t=seats&v=hiring`);
   await settle(page);
-  await evidence(page, "hiring now filtered to SaaS");
+  await evidence(page, "hiring now on Sales");
   await page.getByRole("button", { name: "Save as alert" }).first().click();
   const panel = page.getByRole("complementary", { name: "Saved view and alert" });
   await panel.waitFor({ timeout: 5000 });
   const keeps = (await panel.innerText()).replace(/\s+/g, " ");
-  check("the save panel says what it keeps: the function and the industry filter", /Function: Sales/.test(keeps) && /SaaS/.test(keeps), keeps.slice(0, 300));
+  check("the save panel says what it keeps: the function", /Function: Sales/.test(keeps), keeps.slice(0, 300));
   await evidence(page, "save view with an alert");
   const saveBtn = panel.getByRole("button", { name: /Save as alert/ });
   await saveBtn.dblclick();
@@ -451,7 +453,7 @@ async function journeyA() {
   const saved = me.savedViews ?? [];
   check("a double click on Save keeps one saved view", saved.length === 1, saved.map((v) => v.name));
   const v = saved[0];
-  check("the saved view keeps the industry filter and its alert is on", !!v && /industry%3ASaaS|industry:SaaS/.test(v.place ?? "") && v.alert?.on === true, v);
+  check("the saved view keeps the function and its alert is on", !!v && /fn%3ASales|fn:Sales/.test(v.place ?? "") && v.alert?.on === true, v);
   note("save requests sent by the double click", saves.length);
 
   // Away and back: the filters come back.
@@ -461,12 +463,14 @@ async function journeyA() {
   await page.goto(href);
   await settle(page);
   const body = (await page.locator("main").innerText()).replace(/\s+/g, " ");
-  check("opened again, the view's filters are back (Industry: SaaS) and its alert reads on", /SaaS/.test(body) && /Alert on/.test(body), body.slice(0, 400));
-  check("…and it lists only SaaS roles", (await page.locator("main tbody tr").count()) > 0 && !/Fintech|Health Care/.test(await page.locator("main tbody").innerText().catch(() => "")));
+  const picked = async () => (await page.locator("main .hn2-pill[aria-pressed=true]").allInnerTexts()).map((x) => x.replace(/\s+\d[\d,]*$/, "").trim());
+  check("opened again, the view's function is back (Sales) and its alert reads on", JSON.stringify(await picked()) === JSON.stringify(["Sales"]) && /Alert on/.test(body), [await picked(), body.slice(0, 400)]);
+  const fns = await page.locator("main tbody .hn2-fn").allInnerTexts();
+  check("…and it lists only Sales roles", fns.length > 0 && fns.every((x) => x.trim() === "Sales"), fns.slice(0, 8));
   await evidence(page, "saved view opened again");
   await page.reload();
   await settle(page);
-  check("a reload keeps the same view", /SaaS/.test(await page.locator("main").innerText()) && page.url().includes("industry"));
+  check("a reload keeps the same view", JSON.stringify(await picked()) === JSON.stringify(["Sales"]) && /Alert on/.test(await page.locator("main").innerText()));
 
   // One new matching role sets it off; one that doesn't match, and the same role again, don't.
   const before = (await inboxOf(who))?.items?.length ?? 0;
@@ -486,7 +490,7 @@ async function journeyA() {
   check("the same roles in the next scan don't fire it again", again.length === 1, again);
   await scan([scanRole("a3", 31, "Finance", "Fractional Head of Finance")]);
   await sleep(2000);
-  check("a new role that doesn't match (Finance, not SaaS) doesn't fire it", ((await inboxOf(who))?.items ?? []).filter((x) => x.alert === `list:${v.id}`).length === 1);
+  check("a new role that doesn't match (Finance, not Sales) doesn't fire it", ((await inboxOf(who))?.items ?? []).filter((x) => x.alert === `list:${v.id}`).length === 1);
   await page.goto(`${BASE}/`);
   await settle(page);
   const bell = page.getByRole("button", { name: /notification|alert|bell/i }).first();
@@ -972,7 +976,9 @@ async function journeyP() {
     await page.goto(`${BASE}/?t=seats&v=hiring`);
     await settle(page);
     heads[fn] = (await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 600);
-    check(`${fn} persona: Hiring now opens on ${fn} roles for them`, new RegExp(`${fn} roles for me`).test(heads[fn]), heads[fn].slice(0, 200));
+    // Hiring now's redesign (Dec 21, 2026): it opens with their function picked (the button on a phone, the pill on desktop).
+    const pickedFns = (await page.locator("main .hn2-pill[aria-pressed=true]").allInnerTexts()).map((x) => x.replace(/\s+\d[\d,]*$/, "").trim());
+    check(`${fn} persona: Hiring now opens on ${fn} roles for them`, JSON.stringify(pickedFns) === JSON.stringify([fn]) || new RegExp(`Function: ${fn}\\b`).test(heads[fn]), [pickedFns, heads[fn].slice(0, 200)]);
     await evidence(page, `hiring now ${fn}`);
     await page.goto(`${BASE}/`);
     await settle(page);
@@ -1314,22 +1320,22 @@ async function journeyK() {
   const after = await page.evaluate(() => ({ inMain: !!document.activeElement?.closest("main, #main, [role=main]"), name: (document.activeElement?.innerText || document.activeElement?.getAttribute("aria-label") || "").trim().slice(0, 40) }));
   check("Enter on the skip link takes the next Tab into the page's content", after.inMain, after);
 
-  // A filter: Hiring now's Filter, by keyboard.
+  // A panel: Hiring now's Save as alert, by keyboard (the redesign, Dec 21, 2026, has no Filter panel: its functions are buttons).
   await page.goto(`${BASE}/?t=seats&v=hiring`);
   await settle(page);
   await page.waitForTimeout(800);
-  const filter = page.getByRole("button", { name: /^Filter/ }).first();
+  const filter = page.locator("[data-hire-alert]").first();
   await filter.focus();
-  check("the Filter button shows focus", await ringNow(page), await focusInfo(page));
+  check("the Save as alert button shows focus", await ringNow(page), await focusInfo(page));
   await page.keyboard.press("Enter");
   await page.waitForTimeout(900);
   const inFilter = await focusInfo(page);
-  await evidence(page, "keyboard filter open");
-  check("Enter opens the filters and focus moves into them", inFilter.inDialog || !/^Filter/.test(inFilter.name), inFilter);
+  await evidence(page, "keyboard alert open");
+  check("Enter opens the alert panel and focus moves into it", inFilter.inDialog || !/^Save as alert|^Alert on/.test(inFilter.name), inFilter);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(500);
   const ret = await focusInfo(page);
-  check("Escape closes the filters and focus returns to Filter", /^Filter/.test(ret.name), ret);
+  check("Escape closes the panel and focus returns to Save as alert", /Save as alert|Alert on/.test(ret.name), ret);
 
   // A sheet: Add what you know.
   await page.goto(`${BASE}/?p=pipeline`);

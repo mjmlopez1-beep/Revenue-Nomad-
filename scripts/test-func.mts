@@ -218,7 +218,7 @@ async function rules() {
     const ring = src("app/post/ui3/parts.tsx");
     check("the ring says the same count and lists the parts not on file on hover, focus or a tap (a phone has no hover)", /fitCountWords\(\{ matched: f\.n, known: 1, asked: Math\.max\(f\.asked \?\? of, of\) \}\)/.test(ring) && /Not on file: \$\{none\.join\(", "\)\}\./.test(ring) && /"pin"/.test(ring));
   }
-  check("the list's count, the table's fit line, Warm rows, Hiring now and the connector are that one wording", /fitCountWords\(/.test(src("app/post/ui3/parts.tsx")) && /fitCount\(fit3\)/.test(src("app/post/crystal/CrystalBall.tsx")) && /fitMissingWords\(fitMissing\(fit3\)\)/.test(src("app/post/crystal/CrystalBall.tsx")) && /fitCountWords\(\{ matched: r\.fit, known: 1, asked: r\.fitOf \}\)/.test(src("app/post/network/WarmPaths.tsx")) && /fitMissingWords\(r\.fitMissing/.test(src("app/post/network/WarmPaths.tsx")) && /label: fitCount\(f\)/.test(src("app/post/hiring/hiringModel.ts")) && /matched: fitCount\(f\)/.test(src("lib/mcp/tools.ts")) && !("fitWords" in CM));
+  check("the list's count, the table's fit line, Warm rows, Hiring now and the connector are that one wording", /fitCountWords\(/.test(src("app/post/ui3/parts.tsx")) && /fitCount\(fit3\)/.test(src("app/post/crystal/CrystalBall.tsx")) && /fitMissingWords\(fitMissing\(fit3\)\)/.test(src("app/post/crystal/CrystalBall.tsx")) && /fitCountWords\(\{ matched: r\.fit, known: 1, asked: r\.fitOf \}\)/.test(src("app/post/network/WarmPaths.tsx")) && /fitMissingWords\(r\.fitMissing/.test(src("app/post/network/WarmPaths.tsx")) && /label: fitCount\(f\)/.test(src("app/post/hiring/hireList.ts")) && /matched: fitCount\(f\)/.test(src("lib/mcp/tools.ts")) && !("fitWords" in CM));
 
   console.log("\nDATA-3: Hiring now has no entry-level jobs");
   const S = await import("../lib/seniority");
@@ -419,13 +419,12 @@ async function pages() {
     const p = await open("/?p=hiring");
     const t = await text(p);
     const hit = JO.entry.filter((x) => t.includes(x.replace(/ \(.*$/, "")));
-    // The roles' own page (the Hiring now list): the leadership roles at companies new to Merlin, with no fact on file yet,
-    // show under "Close to your ideal client" (data audit 2026-12-12: hiring respects the ideal client, nothing is lifted).
-    const r = await open("/?v=hiring&t=seats");
-    const rt = await text(r);
+    // The roles' own page (Hiring now, redesign Dec 21, 2026, one page of 50 from the server): read every row it has for
+    // the member from its own read, and none is an entry-level job while the leadership roles are there.
+    const api = (await fetch(`${BASE}/api/hiring?n=400`, { headers: { cookie: `rn_table=${JO.token}` } }).then((x) => x.json(), () => null)) as { rows?: { title?: string }[] } | null;
+    const rt = (api?.rows ?? []).map((x) => x.title ?? "").join("\n");
     const rhit = JO.entry.filter((x) => rt.includes(x.replace(/ \(.*$/, "")));
-    check("Hiring now lists none of the entry-level jobs, and still lists the leadership roles", hit.length === 0 && rhit.length === 0 && JO.leaders.some((x) => rt.includes(x)) && /Close to your ideal client/.test(rt), { hit, rhit, len: rt.length });
-    await r.close();
+    check("Hiring now lists none of the entry-level jobs, and still lists the leadership roles", hit.length === 0 && rhit.length === 0 && JO.leaders.some((x) => rt.includes(x)), { hit, rhit, len: rt.length });
     await p.close();
     // Find was retired (owner, 2026-12-15): its old address lands on Companies, with the Ask Merlin bar at the top.
     const f = await open("/?p=find");

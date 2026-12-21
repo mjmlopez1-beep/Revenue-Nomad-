@@ -389,7 +389,7 @@ async function main() {
     check("and are off when nothing is soon", !So.evidenceSoonNow() && !So.proposalsSoonNow());
     const rd = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
     check("Rates' Use in a proposal hides while Proposals is coming soon", /!proposalsSoonNow\(\) && \(\s*<button[\s\S]{0,200}Use in a proposal/.test(rd("app/post/rates/RatesPage.tsx")));
-    check("a role's closest case hides while Evidence Bank is coming soon", /close && !evidenceSoonNow\(\) && <ClosestCase/.test(rd("app/post/hiring/RoleDrawer.tsx")));
+    check("Hiring now's drawer (redesign, Dec 21, 2026) shows no evidence case at all", !/ClosestCase|EvidenceCard/.test(rd("app/post/hiring/HiringNow.tsx")));
     check("the company page's evidence card hides too", /closeOn && !evidenceSoonNow\(\) && <EvidenceCard/.test(rd("app/post/company/CompanyPage.tsx")));
     check("Fractionals' Choose one in Evidence Bank hides too", /close && !evidenceSoonNow\(\) \?/.test(rd("app/post/fractionals/FractionalsPage.tsx")));
     check("the assistant's log links nowhere Coming soon", /planShow\(\)\.soon\.includes\(to\.page\) \? null : to/.test(rd("app/post/agent/AgentAccess.tsx")));

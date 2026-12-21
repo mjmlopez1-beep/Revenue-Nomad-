@@ -7402,6 +7402,94 @@ export async function logoDomain(publicId: string): Promise<string | null> {
 /** The most companies an action's answer carries (an Unlock all on one record touches one). Past it, the page loads the table again. */
 const PATCH_MAX = 8;
 /**
+ * Hiring now's records (lib/hiringNow.ts), without the member's whole table: the shared part their table is put
+ * together from (Nobody's on Free, the trial and the pilot; Open's on Pro and Close; an admin's own kept records), and
+ * their own companies built for them now (the same `own` and the same fullView buildView's memberView, openView and
+ * viewerView use), with their Me. Every company record is the one buildView would put in their table: `base` for a
+ * company not in `own`, after `shown` (the trial's name for a locked company, as memberView writes it), else `own`'s.
+ * `base` is the same Map for every member on the same part and state, so what is worked out from it can be kept per
+ * part (it never changes in place). Null when the token is nobody's.
+ */
+export interface MemberRecs {
+  member: Member;
+  /** What Hiring now reads of the member's Me (fit, Best fit first): the same values fullView writes there. */
+  me: Pick<Me, "id" | "function" | "icp" | "clients">;
+  base: ReadonlyMap<string, CompanyRec>;
+  own: ReadonlyMap<string, CompanyRec>;
+  /** The trial with opens left today: a locked company carries its name for the lists (withShownName). */
+  named: boolean;
+  /** The record of a company not in `own`, as the member's table carries it. */
+  shown: (id: string, rec: CompanyRec) => CompanyRec;
+  /** The table's order of two records (companyOrder): ties fall to the graph's order (the order of `base`). */
+  order: (a: CompanyRec, b: CompanyRec) => number;
+  /** Public id of an internal id. */
+  pub: (id: string) => string;
+  /** The Free plan with billing live (rates read "Rates are on Pro", locked companies are described). */
+  free: boolean;
+  version: string;
+  seed: Seed;
+  s: State;
+}
+/**
+ * `want`: of the member's own companies, the ones the caller reads (Hiring now: companies with an open role on file).
+ * Only those are built for them; a company left out reads as `base` would, so a caller asks for every company it shows.
+ */
+export async function memberRecs(token: string | null, opts: { asMember?: boolean; want?: (id: string, rec: CompanyRec) => boolean } = {}): Promise<MemberRecs | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = memberByToken(seed, token, s);
+  if (!me) return null;
+  await prepare(seed, s);
+  const asMember = !!opts.asMember && isAdmin(me);
+  const g = viewGraph(seed, s);
+  const marks = await marksOf(g, s);
+  const idx = memberIndex(seed, s);
+  const nowMs = Date.now();
+  let base: Map<string, CompanyRec>;
+  let own: Set<string>;
+  let shown: MemberRecs["shown"] = (_id, rec) => rec;
+  let named = false;
+  if (!isAdmin(me) && accessFor(s, me.id, nowMs) === "open" && openPartsOn()) {
+    base = (await sharedPart(seed, s, false, OPEN_PARTS)).recs;
+    own = openOwn(g, s, idx, me, marks, await heldOf(seed, g, s));
+  } else if ((isAdmin(me) && !asMember) || accessFor(s, me.id, nowMs) === "open") {
+    base = (await viewerPart(seed, s, me, asMember)).recs;
+    own = ownMarked(g, s, idx, me, marks);
+  } else {
+    base = (await sharedPart(seed, s)).recs;
+    own = ownCompanies(g, s, idx, me, undefined, marks);
+    named = accessFor(s, me.id, nowMs) === "trial" && trialOpensLeft(s, me.id, nowMs) > 0;
+    if (named) shown = (id, rec) => (rec.hidden ? withShownName(rec, g.companies.get(id)?.name) : rec);
+  }
+  const want = opts.want;
+  const build = new Set([...own].filter((id) => base.has(id) && (!want || want(id, base.get(id)!))));
+  const mine = new Map<string, CompanyRec>();
+  if (build.size) {
+    const v = await timed("hiring.own", () => fullView(seed, s, me, asMember, build, false, false, null, "none"));
+    const byPub = new Map(v.companies.map((c) => [c.id, c]));
+    for (const id of build) {
+      const rec = byPub.get(pubId(id));
+      if (rec) mine.set(id, rec);
+    }
+  }
+  const prof = s.profiles[me.id] ?? {};
+  const ideal = idealFor(seed, s, me.id);
+  return {
+    member: me,
+    me: { id: me.id, function: prof.function ?? functionOf(me.title), icp: ideal.icp, clients: clientMarks(ideal.clients) },
+    base,
+    own: mine,
+    named,
+    shown,
+    order: companyOrder,
+    pub: pubId,
+    free: freeNow(s, me.id, nowMs),
+    version: viewVersion(s),
+    seed,
+    s,
+  };
+}
+
+/**
  * What an action changed, as `token`'s member now sees it, for the action's answer: the records
  * of the companies `ids` name (public ids of companies, seats or people), built exactly as the
  * full view builds them, the whole Me, the credit history rows written since `since` (an ISO

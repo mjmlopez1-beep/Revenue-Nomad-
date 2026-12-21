@@ -14,7 +14,7 @@
  *   5. Toasts move off the controls of any open drawer, sheet, menu or dialog.
  *   6. Coming soon has its breadcrumb, and the sidebar scrolls to its last page with a fade while more is below.
  *   7. Account: Choose Pro scrolls to the Pro card, one trial charge line, Granola named only while on, pills on one line.
- *   8. One primary per panel: Workflows has one New alert; Hiring now's earn link is a chip, not a filled button.
+ *   8. One primary per panel: Workflows has one New alert; Hiring now has no earn link and no lime or volt fill.
  *   9. Find: an Industry list with 0 matches says so with a way to clear; domains in the UI face, never monospace.
  *  10. Crystal Ball: its empty state has a button; Watch and Why it matters are 44 by 44 on the phone; the signal chip
  *      is a toggle (aria-pressed), not a loose button.
@@ -145,7 +145,8 @@ console.log("\n8. One primary per panel");
   // "earn buttons"): a lime wash with a credit coin, never filled lime or volt, so the panel's one primary stays the only fill.
   const g = read("app/globals.css");
   const earn = g.match(/:is\(\.m-give, \.hn-earn, \.ppl-earn, \.pb-earn\) \{[^}]*\}/)?.[0] ?? "";
-  check("Hiring now: the earn link is the earn chip, a wash never filled lime or volt", /background: var\(--earn-wash\)/.test(earn) && !/#2ee59d|#c9f24d|background: var\(--(volt|earn)\);/i.test(earn) && /\.hn-earn \{\s*align-self: flex-start;\s*\}/.test(h) && !/background|border/.test(h.match(/\.hn-earn \{[^}]*\}/)?.[0] ?? "x"), earn);
+  // Hiring now's redesign (owner, Dec 21, 2026) has no earn link: no fill of lime or volt anywhere on the page.
+  check("Hiring now: no earn chip and never filled lime or volt", /background: var\(--earn-wash\)/.test(earn) && !/hn-earn|btn-volt/.test(read("app/post/hiring/HiringNow.tsx")) && !/#2ee59d|#c9f24d|var\(--(volt|earn)\)/i.test(h), earn);
 }
 
 /* ---------- 9. Find ---------- */

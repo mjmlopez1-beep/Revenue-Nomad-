@@ -145,18 +145,15 @@ async function main() {
   /* ---------- 4. Hiring now ---------- */
   console.log("\n4. Hiring now");
   const M = await import("../app/post/model.ts");
-  const HM = await import("../app/post/hiring/hiringModel.ts");
   const role = (id: string, coId: string, title: string, posted: string) => ({ key: id, i: { c: { id: coId, hidden: false, cells: {} }, engs: [] }, e: { id, cells: { role: { s: "value", v: title, ver: 0 } }, posted, opened: posted } }) as never;
   const rows = [role("e1", "co_sn", "Fractional VP of Sales (Remote)", "2026-12-01"), role("e2", "co_sn", "VP of Sales", "2026-12-08"), role("e3", "co_sn", "Head of Sales Development", "2026-12-02"), role("e4", "co_ot", "VP of Sales", "2026-12-03")];
   const one = M.oneRolePerOpening(rows).map((r: { key: string }) => r.key);
   check("the same opening twice at one company is one row, the newest; another role there and the same title elsewhere stay", one.join() === "e2,e3,e4", one);
   check("hireCounts lists each opening once (the one place every count reads)", /const all = oneRolePerOpening\(/.test(src("app/post/model.ts")));
-  const ways = HM.waysWith([{ id: "co_map", via: "Casey Morganqa, from your LinkedIn", best: 60, locked: false }], ["co_map", "co_warm"]);
-  const rowAt = (coId: string) => ({ key: "r", i: { c: { id: coId, hidden: false, cells: {} }, engs: [] }, e: null }) as never;
-  const w1 = HM.wayOf(rowAt("co_warm"), ways);
-  check("a company Warm Paths counts a warm path at carries the mark, though the map's best companies leave it out", w1.has && w1.text === "Through someone you know", w1);
-  check("the map's own route still names who; a company with neither has no path", HM.wayOf(rowAt("co_map"), ways).text.startsWith("Casey") && !HM.wayOf(rowAt("co_none"), ways).has);
-  check("Hiring now reads Warm Paths' own list for it (warmAt)", /waysWith\(getIn\.data\?\.rows \?\? null, warmData\?\.warmAt\)/.test(src("app/post/hiring/HiringNow.tsx")));
+  // Hiring now's redesign (Dec 21, 2026) counts a company's warm paths on the server from Warm Paths' own layers, and a
+  // company Warm Paths counts only through a locked way still has its one path.
+  const hn = src("lib/hiringNow.ts");
+  check("Hiring now counts warm paths from Warm Paths' own layers (warmLayersOf), a locked way counted once", /warmLayersOf\(/.test(hn) && /lockedWays/.test(hn) && !/waysWith|wayOf/.test(src("app/post/hiring/HiringNow.tsx")));
 
   /* ---------- 5. warm counts through an import and Open all ---------- */
   console.log("\n5. Warm counts through an import and Open all");

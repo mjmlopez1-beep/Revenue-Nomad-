@@ -178,13 +178,15 @@ for (const kind of ["text", "number", "money", "date"] as const) {
   ];
   for (const f of header) check(`${f} draws its headers with SortHeader`, /<SortHeader\b/.test(read(f)));
   // The workbench's pages hand it the sorter, built on the whole list before it is cut to a page.
-  const wb = ["app/post/workbench/CompaniesWorkbench.tsx", "app/post/hiring/HiringNow.tsx", "app/post/crystal/CrystalBall.tsx", "app/post/network/WarmPaths.tsx", "app/post/people/People.tsx", "app/post/pipeline/Board.tsx", "app/post/seatsPage/SeatsData.tsx", "app/post/rates/RatesPage.tsx"];
+  const wb = ["app/post/workbench/CompaniesWorkbench.tsx", "app/post/crystal/CrystalBall.tsx", "app/post/network/WarmPaths.tsx", "app/post/people/People.tsx", "app/post/pipeline/Board.tsx", "app/post/seatsPage/SeatsData.tsx", "app/post/rates/RatesPage.tsx"];
   for (const f of wb) {
     const src = read(f);
     const uses = (src.match(/<Workbench\b/g) ?? []).length;
     const sorters = (src.match(/\bsorter=\{/g) ?? []).length;
     check(`${f}: every workbench table gets a sorter`, uses > 0 && sorters >= uses, { uses, sorters });
   }
+  // Hiring now (redesign, Dec 21, 2026) sorts on the server, the whole list before its page of 50 is cut: its Sort control.
+  check("Hiring now sorts the whole list on the server before the page is cut", /sortRoles\(/.test(read("lib/hiringNow.ts")) && /data-hire-sort/.test(read("app/post/hiring/HiringNow.tsx")) && !/<Workbench\b/.test(read("app/post/hiring/HiringNow.tsx")));
   check("the old tables' list sorts by its headers before the page is cut", /useSort\(sortedLive, headCols/.test(read("app/post/TradingPost.tsx")) && /sorter=\{colSort\}/.test(read("app/post/TradingPost.tsx")));
   // A real button, aria-sort on the header, the arrow, 44px on phones, and the storage kept safe.
   const ui = read("app/ui/sortable.tsx");

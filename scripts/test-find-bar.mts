@@ -118,8 +118,8 @@ console.log("\n5. Seats, Your seats, the role drawer");
   const ys = read("app/post/seatsPage/YourSeats.tsx");
   check("Your seats passes me.soon and hides the column while soon", /seatEvidenceOn\(c\.ui2, me\.plan, me\.soon\)/.test(ys) && /evCol \? 8 : 7/.test(ys));
   check("the phone seat card passes me.soon too", /seatEvidenceOn\(!!me\.ui2, me\.plan, me\.soon\)/.test(read("app/post/Seats.tsx")));
-  const rd = read("app/post/hiring/RoleDrawer.tsx");
-  check("the role drawer: a lock tile and the find way of naming", /IconLock/.test(rd) && /coLine\(i\)\.name/.test(rd) && !/Locked company/.test(rd));
+  const rd = read("app/post/hiring/HiringNow.tsx");
+  check("Hiring now: a lock tile and a locked company described, never 'Locked company'", /<Ic n="lock"/.test(rd) && /lockedName\(/.test(read("lib/hiringNow.ts")) && !/Locked company/.test(rd + read("lib/hiringNow.ts")));
 }
 
 /* ---------- 6. Connect your network ---------- */
@@ -130,13 +130,12 @@ console.log("\n6. Connect your network");
   check("the person card", /Not in your network yet\. Connect your network/.test(read("app/post/PersonBubble.tsx")));
   check("the sources panel's title", /cp-title">Connect your network</.test(read("app/post/network/ConnectPanel.tsx")));
   check("the import picker's lede", /<p className="m-sub">\{lede \?\? "Merlin shows how to use your network to get connected to companies\."\}<\/p>/.test(read("app/post/ui3/ImportPicker.tsx")));
-  check("Hiring now's first-visit way in", /sub: first \? "Connect your network"/.test(read("app/post/hiring/hiringModel.ts")));
 }
 
 /* ---------- copy rules across the files this audit touched ---------- */
 console.log("\n7. Copy: no dashes in the touched files");
 {
-  const files = ["app/post/ui3/Targets.tsx", "app/post/CompaniesAsk.tsx", "app/post/find/findModel.ts", "app/post/people/peopleModel.ts", "app/post/find/lists.ts", "lib/hunt.ts", "app/post/hiring/RoleDrawer.tsx"];
+  const files = ["app/post/ui3/Targets.tsx", "app/post/CompaniesAsk.tsx", "app/post/find/findModel.ts", "app/post/people/peopleModel.ts", "app/post/find/lists.ts", "lib/hunt.ts", "app/post/hiring/HiringNow.tsx", "app/post/hiring/hireList.ts", "lib/hiringNow.ts"];
   const dashy = files.filter((f) => /[–—]/.test(read(f).replace(/"[$0-9KM]+–[$0-9KM+]+"/g, "").replace(/\/\*\*.*\*\//g, "")));
   check("no en or em dashes", !dashy.length, dashy);
 }

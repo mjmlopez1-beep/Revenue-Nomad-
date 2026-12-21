@@ -609,7 +609,8 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
   return { kind: "none" };
 }
 
-function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
+/** An open role as a way in (exported for Hiring now, which drafts to the role the member picked). */
+export function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
   const fn = cellV(e.cells.function);
   const p = e.cells.posting as { s: string; v?: string } | undefined;
   return {

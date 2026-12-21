@@ -1,5 +1,6 @@
 "use client";
 
+import { HiringWait } from "../hiring/HireBones";
 import type { BoneShape } from "../bones";
 import { Loading } from "../states";
 import { PageShell } from "../ui3/frames";
@@ -29,9 +30,9 @@ import { PageShell } from "../ui3/frames";
  *               Hiring now): its tabs All seats and Seats that ended lately. Its third tab, Your
  *               seats, is the page "seats" (today's Seats.tsx inside it), so ?p=seats lands there.
  *
- *   hiring2     Hiring now (hiring/HiringNow.tsx), Signals / Hiring now, in place of the table while it
- *               lists seats on the "hiring" view (every old Hiring now address). Its views (your
- *               function, every function) are the table's (TableCtx allFns), so the address follows.
+ *   hiring2     Hiring now (hiring/HiringNow.tsx), in place of the table while it lists seats on the
+ *               "hiring" view (every old Hiring now address). Its rows come 50 at a time from the
+ *               server (GET /api/hiring); the table's functions on the address are its first pick.
  *
  *   company2    the company record (company/CompanyPage.tsx) while one is open (?c=<id>), in place of
  *               the list or page it was opened over, on wider screens (AppCtx.record). Phones keep
@@ -352,7 +353,7 @@ const SeatsPage = dynamic(() => loadSeatsPage().then((m) => m.SeatsPage), { ssr:
 const PeoplePage = dynamic(() => loadPeople().then((m) => m.PeoplePage), { ssr: false, loading: pageWaitOf("table", "People") });
 // Crystal Ball in the new look (crystal/CrystalBall.tsx); the old look keeps Radar.tsx.
 const CrystalBall = dynamic(() => loadCrystal().then((m) => m.CrystalBallPage), { ssr: false, loading: pageWaitOf("list", "Crystal Ball") });
-const HiringNowPage = dynamic(() => loadHiring().then((m) => m.HiringNow), { ssr: false, loading: pageWaitOf("table", "Hiring now") });
+const HiringNowPage = dynamic(() => loadHiring().then((m) => m.HiringNow), { ssr: false, loading: HiringWait });
 // Warm paths (network/WarmPaths.tsx): the map, the list, the path and the sources.
 const WarmPathsPage = dynamic(() => loadWarm().then((m) => m.WarmPaths), { ssr: false, loading: pageWaitOf("list", "Warm Paths") });
 // Contracts (contracts/ContractsPage.tsx): drop a PDF, the flow, the table and saved contracts.
@@ -658,7 +659,7 @@ function People2P() {
   return <PeoplePage />;
 }
 
-/** Hiring now (hiring/HiringNow.tsx), in place of the table while it lists open roles. It draws its own header (Home / Hiring now / the view) and strip. */
+/** Hiring now (hiring/HiringNow.tsx), in place of the table while it lists open roles: 50 roles at a time from GET /api/hiring. */
 function Hiring2P() {
   return <HiringNowPage />;
 }

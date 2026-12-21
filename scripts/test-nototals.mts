@@ -126,7 +126,7 @@ async function main() {
   const { targetsPage } = await import("../lib/targetsPage");
   const TM = await import("../app/post/ui3/targetsModel");
   const R = await import("../lib/countRules");
-  const HM = await import("../app/post/hiring/hiringModel");
+  const HL = await import("../app/post/hiring/hireList");
   const nm = await import("../app/post/navModel");
   const tools = await import("../lib/mcp/tools");
 
@@ -250,10 +250,11 @@ async function main() {
     check("with a search on, the heading says its count", /\b4\b/.test(headQ), headQ);
     const tile = TM.idealTileWords(6, 2);
     check("the ideal-client tile counts matches, never \"of all N companies\"", /6 companies match/.test(tile) && !/of all/.test(tile), tile);
-    const foot = HM.footWords({ view: "all", shown: 20, total: 412, mine: 31, myFn: null, filtered: false, pitched: 0, wide: true });
-    check("Hiring now's foot on every function, nothing on: no total", !/412/.test(foot.text) && !/in all/.test(foot.text), foot.text);
-    const footF = HM.footWords({ view: "all", shown: 20, total: 37, mine: 9, myFn: "Sales", filtered: true, pitched: 0 });
-    check("with a filter on, it says its count", /37/.test(footF.text), footF.text);
+    // Hiring now's redesign (owner-approved mockups, Dec 21, 2026) is the one exception: its headline and foot say the open
+    // roles the member can act on ("412 open roles", "Showing 50 of 412"), each one a role listed on the page, never the
+    // whole table's size. Flagged for the owner against scopedCount (2026-12-13).
+    check("Hiring now's foot says the page of the list it shows", HL.showingWords(50, 412) === "Showing 50 of 412" && HL.rolesWords(412) === "412 open roles");
+    check("Hiring now's counts come from its own list, never the whole table's stats", !/stats\.(companies|seats|openNow)/.test(rd("lib/hiringNow.ts") + rd("app/post/hiring/HiringNow.tsx")));
 
     // The pages' sources: no "N of TOTAL" on the lists the owner named.
     const seats = rd("app/post/seatsPage/SeatsPage.tsx");

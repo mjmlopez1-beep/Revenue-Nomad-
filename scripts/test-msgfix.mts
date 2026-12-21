@@ -20,7 +20,7 @@ import { TRIAL_OPENS_DAILY, TRIAL_OPENS_USED } from "../lib/tableFields";
 import { crystalButton, rowOpensFree } from "../app/post/todayModel";
 import { journeyCard, journeyCount, journeySteps, type JourneyMe } from "../app/post/journey";
 import { STRENGTH_WORD, likelyWord } from "../lib/radar/types";
-import { emptyWords, footWords, scanLine } from "../app/post/hiring/hiringModel";
+import { emptyWords, showingWords } from "../app/post/hiring/hireList";
 import { isNewRole, roleAgoWords, roleDateWords, NEW_ROLE_DAYS } from "../lib/roleDates";
 import { roleNoun } from "../lib/radar/present";
 import { postedWords } from "../lib/moves";
@@ -108,9 +108,10 @@ console.log("\n4. Crystal Ball's one scale");
 
 console.log("\n6. Empty states that agree with themselves");
 {
-  check("no 'first scan runs this week' while roles are listed", scanLine(null, 7) === null && scanLine(null, 0) === "the first scan runs this week");
-  check("the foot says nothing when filtered to zero (the empty list says it)", footWords({ view: "all" as never, shown: 0, total: 9, mine: 0, myFn: "Sales", filtered: true, pitched: 0 }).text === "");
-  check("the empty list offers to clear filters in words", /\S/.test(emptyWords({ view: "all" as never, myFn: "Sales", filtered: true, all: 9 })));
+  // Hiring now (redesign, Dec 21, 2026): the foot is "Showing 50 of N" only with rows on screen; the empty card says the rest.
+  check("Hiring now never says the first scan runs this week", !/first scan runs this week/.test(src("app/post/hiring/HiringNow.tsx") + src("app/post/hiring/hireList.ts")));
+  check("the foot says nothing when filtered to zero (the empty list says it)", /\{ans && rows\.length > 0 && \(\s*<div className=\{`hn2-foot/.test(src("app/post/hiring/HiringNow.tsx")) && showingWords(50, 412) === "Showing 50 of 412");
+  check("the empty list offers to clear filters in words", /\S/.test(emptyWords({ q: "", fns: ["Sales"], chips: ["fresh"] })) && />\s*Clear filters\s*</.test(src("app/post/hiring/HiringNow.tsx")));
   const base = { name: "Robin Vale", email: "robin@example.com", function: "Sales", newRolesMine: 0, newRolesMineHidden: 0, byFunction: [], closedRoles: 0, seatFactsMissing: 0, credits: 25, appUrl: "https://post.example.com", unsubscribeUrl: "https://post.example.com/u", rolesUrl: "https://post.example.com/?v=hiring", roles: [] };
   const quiet = renderDigest({ ...base, newRoles: 0 } as never);
   check("the weekly email with no new roles never says 'See this week's roles'", !/See this week's roles/.test(quiet.html + quiet.text), quiet.subject);
