@@ -1021,7 +1021,7 @@ async function main() {
   check("after SOFT_MS it is asked again, and the icon it has now is used and kept", !!xH3 && typeof xH3 !== "symbol" && Lg.imageWidth(new Uint8Array(xH3.body)) === 128, String(xH3));
   Lg.iconTest.waitMs = 1;
   const xPend = await ask(pub(CO.elm.id));
-  check("a look-up still running after WAIT_MS: 503, retry-after, never cached (it goes on)", xPend.status === 503 && xPend.headers.get("cache-control") === "no-store" && !!xPend.headers.get("retry-after"), { status: xPend.status, headers: headersOf(xPend) });
+  check("a look-up still running after WAIT_MS: 429 (not a 5xx), retry-after, never cached (it goes on)", xPend.status === 429 && xPend.headers.get("cache-control") === "no-store" && !!xPend.headers.get("retry-after"), { status: xPend.status, headers: headersOf(xPend) });
   await Lg.logoImage(CO.elm.site);
   Lg.iconTest.waitMs = undefined;
   const xDone = await ask(pub(CO.elm.id));
