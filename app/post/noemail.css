@@ -17,6 +17,9 @@
 .ne-sheet .ne-a > .ne-wide, .ne-sheet .ne-a > .ne-line { grid-column: 1 / -1; }
 .ne-sheet .ne-clay { width: 100%; }
 .ne-sheet .ne-clay .cy-btn { min-height: 44px; }
+/* The sheet's Clay button: as big as the others, full width, and the strong one when it is the first way to the email. */
+.ne-sheet [data-ne-opt="clay"] .cy-btn { width: 100%; min-height: 48px; justify-content: center; border-radius: var(--r-btn, 12px); font-size: var(--m-fs-16); font-weight: 700; }
+.ne-sheet .ne-clay-strong .cy-btn:not([disabled]) { background: var(--pine, #0b1d18); border-color: var(--pine, #0b1d18); color: #fff; }
 .ne-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 48px; padding: 0 14px;
   border-radius: var(--r-btn, 12px); border: 1.5px solid var(--m-ink, var(--ink, #0b1d18)); background: var(--m-panel, var(--surface, #fff));

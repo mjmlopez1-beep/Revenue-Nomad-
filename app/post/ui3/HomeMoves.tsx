@@ -41,8 +41,9 @@ import type { CoInfo } from "../model";
 import { Ic } from "./icons";
 import { CoLogo } from "./parts";
 import { coFacts, coTitle } from "./model";
-import { emptyAction, findEmailWords, lateDays, lateHeadline, lateReviewLabel, lateRows, leadMove, noteReach, noteState, trialCapped } from "./homeMovesModel";
-import { useRecipientEmail } from "../recipient";
+import { emptyAction, lateDays, lateHeadline, lateReviewLabel, lateRows, leadMove, noEmailButton, noteReach, noteState, trialCapped } from "./homeMovesModel";
+import { useEmailWays, useRecipientEmail } from "../recipient";
+import { linkedinSearchLink } from "@/lib/moveNote";
 import { firstOf } from "@/lib/partners";
 import { cappedCount } from "@/lib/priceWords";
 import { CoLink } from "../CoLink";
@@ -129,6 +130,9 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
     name: nf?.to && !nf.to.email ? nf.to.name : null,
     personId: lead?.m.way.kind === "buyer" ? lead.m.way.personId : null,
   });
+  // What the note's sheet offers when no email is on file (recipient.ts useEmailWays, the sheet reads the same): the button
+  // says "Find Dana's email" only when the sheet can look for it.
+  const ways = useEmailWays(lead?.m ?? null, nf?.to?.name ?? null);
 
   if (loading)
     return (
@@ -188,8 +192,11 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
   const facts = i.c.hidden ? coFacts(i) : m.facts;
   const drafts = ns.drafted;
   // The note has nowhere to go yet: the button is the honest next step ("Find Karen's email"), never "Review your note".
-  const reach = drafts ? noteReach(nf, m, own?.email ?? null) : null;
-  const noEmail = reach === "locked" || reach === "none" ? findEmailWords(firstOf(nf?.to?.name ?? ""), reach) : null;
+  // Its words follow what the sheet offers: "Find Karen's email" only when the sheet can look for it, else the sheet's lead.
+  const profile = m.way.kind === "know" && !!m.way.person.profile && /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\//i.test(m.way.person.profile);
+  const linkedin = !nf?.to?.name ? null : profile ? "open" : linkedinSearchLink(nf.to.name, m.hidden ? null : m.name) ? "find" : null;
+  const noEmail = drafts ? noEmailButton(firstOf(nf?.to?.name ?? ""), noteReach(nf, m, own?.email ?? null), ways, linkedin) : null;
+  const reach = noEmail?.reach ?? null;
   const opensFree = m.hidden && rowOpensFree(me, m.id);
   // The trial's 40 opens are used today: leadMove put a move that needs no open first where one exists; else this one says the cap.
   const capped = trialCapped(me);
@@ -227,9 +234,10 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
       type="button"
       className="m-btn m-btn-primary"
       data-find-email={reach}
+      data-email-finds={reach === "none" ? (ways.finds ? "1" : "0") : undefined}
       onClick={() => (reach === "locked" && m.way.kind === "buyer" ? void ui.unlock({ entity: "contact", id: m.way.personId, field: "email" }) : ((used.current = false), setNote(true)))}
     >
-      <Ic n="search" />
+      <Ic n={noEmail.label === "Copy your note" ? "copy" : "search"} />
       {noEmail.label}
     </button>
   ) : drafts ? (

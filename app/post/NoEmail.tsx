@@ -19,12 +19,14 @@ import { useState, type ReactNode } from "react";
 import { linkedinSearchLink } from "@/lib/moveNote";
 import { useUiMaybe } from "./ui";
 import { copyText } from "./hooks";
-import { earnAmt, earnMark, earnOf, type ClayNever } from "./ui3/personModel";
+import { CLAY_NEVER_WORDS, earnAmt, earnMark, earnOf, type ClayNever } from "./ui3/personModel";
 import { ClayAdd, ClayButton, ClayValue, useClayFind } from "./clay/Clay";
 import { useClay } from "./clayClient";
 import type { ClayKind } from "@/lib/clay/types";
 import "./noemail.css";
 
+/** The note sheet's Clay button: what it does, Clay's mark after it. */
+export const CLAY_FIND_EMAIL = "Find email with Clay";
 /** "No email yet for Dana." */
 export const noEmailWords = (first: string | null | undefined) => `No email yet for ${first?.trim() || "them"}.`;
 /**
@@ -110,11 +112,14 @@ function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "clas
  * The note sheet's no-email block: why, in one line, then the options as big buttons in a sensible order, never a dead end.
  *
  *   1. find the email   on Merlin and locked: "See Dana's email · 1 credit"; empty, and the email finder can look: "Find email · free"
- *   2. Enrich with Clay only when the member connected Clay (someone Merlin never sends to Clay: switched off, with why)
- *   3. Copy note        always
- *   4. their LinkedIn   "Open Dana's LinkedIn" with their profile from the member's own file, else "Find Dana on LinkedIn"
+ *   2. Enrich with Clay only when the member connected Clay (someone Merlin never sends to Clay: one line saying why, no button)
+ *   3. Add their email  their record's email is empty and the member knows it (+1 credit, the record's own editor)
+ *   4. Copy note        always
+ *   5. their LinkedIn   "Open Dana's LinkedIn" with their profile from the member's own file, else "Find Dana on LinkedIn"
  *
  * The first way to reach them is the strong button: the email when it can be had, else their LinkedIn (it copies the note too).
+ * The button that opens this sheet reads the same answer (recipient.ts useEmailWays), so it says "Find Dana's email" only
+ * when 1 or 2 is here.
  */
 function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, findFree, copy, addAt }: NoEmailProps) {
   const ui = useUiMaybe();
@@ -123,9 +128,10 @@ function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, find
   const clayFor = !locked && connected ? clayAt ?? null : null;
   const canSee = !!locked && !!personId && !!ui;
   const canFind = !locked && !!findFree && !!personId && !!ui;
+  const canAdd = !locked && !!personId && !!addAt && !!ui;
   const [finding, setFinding] = useState(false);
   const who = first?.trim() || "them";
-  const strongFirst = canSee || canFind;
+  const strongFirst = canSee || canFind || (!!clayFor && !clayFor.never);
   return (
     <div className="ne ne-sheet" data-noemail role="status">
       <span className="ne-t" data-noemail-why>
@@ -158,9 +164,20 @@ function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, find
             {finding ? "Finding" : "Find email · free"}
           </button>
         ) : null}
-        {clayFor ? (
-          <span className="ne-wide" data-ne-opt="clay">
-            <NoEmailClay kind={clayFor.kind} id={clayFor.id} first={first ?? null} never={clayFor.never ?? null} addAt={!!addAt && clayFor.kind === "p" && clayFor.id === personId ? addAt : null} />
+        {clayFor?.never ? (
+          // Merlin never sends them to Clay (California, outside the US, no HQ on file): said in one line, nothing offered.
+          <span className="ne-sub ne-line ne-wide" data-ne-opt="clay-never" data-clay-never={clayFor.never}>
+            {CLAY_NEVER_WORDS[clayFor.never]}
+          </span>
+        ) : clayFor ? (
+          // The member's own Clay: the strong button when it is the first way to get the email (the why line says "No email yet").
+          <span className={`ne-wide${canSee || canFind ? "" : " ne-clay-strong"}`} data-ne-opt="clay">
+            <NoEmailClay sheet kind={clayFor.kind} id={clayFor.id} first={first ?? null} never={null} addAt={!!addAt && clayFor.kind === "p" && clayFor.id === personId ? addAt : null} />
+          </span>
+        ) : null}
+        {canAdd ? (
+          <span className="ne-wide" data-ne-opt="add">
+            <AddEmail personId={personId!} companyId={addAt!} first={first ?? null} btn="ne-btn ne-wide" />
           </span>
         ) : null}
         {copy ? (
@@ -168,7 +185,7 @@ function NoEmailSheet({ first, personId, locked, clayAt, find, onUsed, why, find
             Copy note
           </button>
         ) : null}
-        {find ? <FindOnLinkedIn find={find} first={who === "them" ? null : who} btn={`ne-btn${strongFirst || clayFor ? "" : " ne-primary"}`} onUsed={onUsed} /> : null}
+        {find ? <FindOnLinkedIn find={find} first={who === "them" ? null : who} btn={`ne-btn${strongFirst ? "" : " ne-primary"}`} onUsed={onUsed} /> : null}
       </span>
     </div>
   );
@@ -231,13 +248,13 @@ function AddEmail({ personId, companyId, first, btn }: { personId: string; compa
  * Not on Merlin yet: the find-email button, always (Clay connected or not: it then says how to connect Clay; someone
  * never sent to Clay: switched off, with why), and the value as soon as Clay finds it (the page's To follows it).
  */
-function NoEmailClay({ kind, id, first, never, addAt }: { kind: ClayKind; id: string; first: string | null; never: ClayNever | null; /** Their record's company: what Clay found can be added in one tap. */ addAt: string | null }) {
+function NoEmailClay({ kind, id, first, never, addAt, sheet }: { kind: ClayKind; id: string; first: string | null; never: ClayNever | null; /** Their record's company: what Clay found can be added in one tap. */ addAt: string | null; /** The note sheet: its why line already says there is no email, and the button names what it does. */ sheet?: boolean }) {
   const f = useClayFind(kind, id, "email", first ?? undefined);
   if (f.value) return <ClayValue value={f.value} label="Email" add={addAt ? <ClayAdd fact={{ entity: "contact", id, field: "email" }} value={f.value} at={{ companyId: addAt }} who={first} /> : null} />;
   return (
     <span className="ne-clay">
-      <span className="ne-sub">No email yet.</span>
-      <ClayButton f={f} kind={kind} id={id} field="email" who={first} never={never} />
+      {sheet ? null : <span className="ne-sub">No email yet.</span>}
+      <ClayButton f={f} kind={kind} id={id} field="email" who={first} never={never} label={sheet ? CLAY_FIND_EMAIL : undefined} />
       {f.line}
     </span>
   );
