@@ -86,7 +86,7 @@ async function main() {
   const view = async () => (await PA.pipelineViewFor(TOK))!;
   const late = async () => {
     const v = await view();
-    return M.lateDeals(v.entries, today);
+    return M.lateShown(v.entries, today);
   };
   const idOf = async (k: number) => (await view()).entries.find((e) => e.company === pub(`c_${k}`))!.id;
   const backdate = (k: number, days: number) =>
@@ -165,9 +165,9 @@ async function main() {
   check("card: the buttons call the server (pipeline.move replied, pipeline.snooze, pipeline.hideLate, pipeline.done)", /type: "pipeline\.move", id: r\.id, stage: "replied"/.test(card) && /type: "pipeline\.snooze"/.test(card) && /type: "pipeline\.hideLate", ids: \[r\.id\]/.test(card) && /type: "pipeline\.done"/.test(card));
   check("card: a row's company opens that deal's follow-up (the drafted note, else the deal on Pipeline); no Open the deal link", /data-late-open=\{r\.id\}/.test(card) && /onClick=\{\(\) => followUp\(r\)\}/.test(card) && /FollowUpSheet/.test(card) && /setDealFocus\(r\.id\)/.test(card) && !/Open the deal/.test(card));
   check("card: Clear all in the footer hides every late row, with Undo", /hl-foot/.test(card) && /Clear all/.test(card) && /ids: late\.map/.test(card) && /label: "Undo"/.test(card) && /undo: true/.test(card));
-  check("card: Review all opens Pipeline filtered to Late", /setPipelineFilter\("late"\), c\.openPage\("pipeline"\)/.test(card) && /lateReviewLabel\(late\.length\)/.test(card));
-  check("card: the headline counts every late deal", /lateHeadline\(late\.length\)/.test(card) && /data-late-count=\{late\.length\}/.test(card));
-  check("card: Home reads the one test for late, which leaves hidden rows out", /lateDeals\(pipe\.entries, localToday\)/.test(src("app/post/ui3/Home.tsx")) && /!r\.lateOff/.test(src("app/post/pipeline/model.ts").slice(src("app/post/pipeline/model.ts").indexOf("export function isLate"))));
+  check("card: Review all opens Pipeline filtered to Late", /setPipelineFilter\("late"\), c\.openPage\("pipeline"\)/.test(card) && /lateReviewLabel\(all\)/.test(card));
+  check("card: the headline counts every late deal, the hidden ones too (Pipeline's count), and those read and N more", /lateHeadline\(all\)/.test(card) && /data-late-count=\{all\}/.test(card) && /const more = all - shown\.length/.test(card));
+  check("card: Home counts with the one test for late and leaves hidden rows out of its rows only", /lateDeals\(pipe\.entries, localToday\)/.test(src("app/post/ui3/Home.tsx")) && /lateShown\(pipe\.entries, localToday\)/.test(src("app/post/ui3/Home.tsx")) && !/lateOff/.test(src("app/post/pipeline/model.ts").slice(src("app/post/pipeline/model.ts").indexOf("export function isLate"), src("app/post/pipeline/model.ts").indexOf("export function lateDeals"))));
   const css = src("app/post/ui3/pages.css");
   check("card: the standard card's padding and headline (24px, 18px 16px on a phone, 20px headline)", /\.u3p \.h-late \{ padding: 24px; \}/.test(css) && /\.u3p \.h-late \{ padding: 18px 16px; \}/.test(css) && /\.u3p \.h-late h2 \{[^}]*font-size: var\(--m-fs-20\)/.test(css));
   check("card: every button is 1 to 4 words", ["They replied", "Not yet", "Hide this", "Done", "Clear all", HMM.lateReviewLabel(1), HMM.lateReviewLabel(3), HMM.lateReviewLabel(12)].every((w) => w.split(" ").length >= 1 && w.split(" ").length <= 4));
@@ -199,10 +199,11 @@ async function main() {
   check("three late: every one shown, no and N more", rows3.shown.length === 3 && rows3.more === 0);
   const rows8 = HMM.lateRows([...Array(8).keys()], DM.LATE_MOVES_MAX);
   check(`past ${DM.LATE_MOVES_MAX}: the top ones, then and N more`, DM.LATE_MOVES_MAX === 5 && rows8.shown.join(",") === "0,1,2,3,4" && rows8.more === 3 && /and \{more\} more/.test(card));
-  check("three late: a hidden one leaves Home and Pipeline's count alike", await (async () => {
+  check("three late: a hidden one leaves Home's rows only; every late count still equals the cards that say late", await (async () => {
     await act3({ type: "pipeline.hideLate", ids: [home3[2].id] });
     const v = await view3();
-    const ok = M.lateDeals(v.entries, today).length === 2 && M.dueCounts(v.entries, today).late === 2;
+    const cards = v.entries.filter((r) => M.nextOf(r, today).late > 0).length;
+    const ok = M.lateShown(v.entries, today).length === 2 && M.lateDeals(v.entries, today).length === 3 && M.dueCounts(v.entries, today).late === 3 && cards === 3 && v.entries.filter((r) => M.passes("late", r, today)).length === 3;
     await act3({ type: "pipeline.hideLate", ids: [home3[2].id], undo: true });
     return ok && M.lateDeals((await view3()).entries, today).length === 3;
   })());
@@ -213,9 +214,9 @@ async function main() {
   const at = (needle: string) => H.indexOf(needle, H.indexOf("<PageShell"));
   const lateAt = at("<LateMoves late={late}");
   check("Home: the Late card is drawn first, above every other card", lateAt > 0 && ["<DealMoves", "<FirstMove {...firstMoveProps}", "{firstInStep ? journey", "{firstInStep ? null : journey}", 'id="h-today"'].every((n) => at(n) > lateAt) && at("<Picks ") > at("<LateMoves late={late}"), ["<DealMoves", "<FirstMove {...firstMoveProps}", 'id="h-today"'].map((n) => [n, at(n), lateAt]));
-  check('Home: "Nothing is due today." only when nothing is late', /late\.length \? "Only your late follow-ups above need you today\." : "Nothing is due today\."/.test(H));
+  check("Home: with nothing due and nothing late, Needs you today is not drawn (no \"Nothing is due today.\" card)", !/Nothing is due today/.test(H) && /const todayOn = listedN > 0 \|\| dayLoading/.test(H));
   check("Home: a late deal is never dropped for another card (no company filter on late)", !/dealCos\.has\(r\.company\)/.test(H) && /dealsAll\.filter\(\(d\) => !lateIds\.has\(d\.id\)\)/.test(H));
-  check('Home: no "today\'s moves done" anywhere; the prospecting moves say so by name', !/today(?:&apos;|')s moves done/.test(HM) && !/today(?:&apos;|')s moves done/.test(H) && /Your prospecting moves are done\./.test(HM));
+  check('Home: no "today\'s moves done" anywhere; the prospecting moves say so by name', !/today(?:&apos;|')s moves done/.test(HM) && !/today(?:&apos;|')s moves done/.test(H) && !/Your prospecting moves are done/.test(HM) && /if \(!lead\) return null;/.test(HM));
   const PP = src("app/post/ui3/work/pipeline/PipelinePage.tsx");
   check("Pipeline: opens on the Late filter Home asked for", /useState<FilterKey>\(\(\) => peekPipelineFilter\(\) \?\? "all"\)/.test(PP) && M.FILTERS.some((f) => f.key === "late"));
 

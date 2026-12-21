@@ -93,6 +93,12 @@ const sharedLists = keepLast((base: ReturnType<typeof baseRows>, me: Parameters<
   targetLists(targetRows(base, me, { counts: paths?.counts ?? null, warm: warm?.rows ?? null, lockedAt: warm?.lockedAt ?? null, inPipe })),
 );
 
+/** Companies' base rows (fit, own, hiring) for the member's companies: the very rows Companies counts with, shared. */
+export function useTargetBase() {
+  const c = useApp();
+  return useMemo(() => sharedBase(c.infos, c.me), [c.infos, c.me]);
+}
+
 export function useTargets() {
   const c = useApp();
   const { view: paths } = usePaths();

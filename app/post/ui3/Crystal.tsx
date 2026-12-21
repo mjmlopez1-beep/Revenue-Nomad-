@@ -23,6 +23,8 @@ import { HowThis } from "../HowThis";
 import { Count } from "../loadState";
 import { BallArt } from "../ball";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { leadWithMoves } from "@/lib/moves";
+import { useTodayMoves } from "./marketData";
 import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./crystalView";
 import dynamic from "next/dynamic";
 import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
@@ -92,7 +94,11 @@ export function Ui3Crystal() {
   const today = view?.today ?? new Date().toISOString().slice(0, 10);
   // Every company with a signal, open roles included: an open fractional role in the member's function is the strongest
   // signal there is (lib/radar/match.ts ROLE_P), so it counts here and in What Merlin watches, first.
-  const feed = useMemo(() => view?.rows ?? [], [view]);
+  // Today's moves, the one list Home and Your market read (marketData.ts useTodayMoves), on top in their order and
+  // labelled from it; the server's own list only until the day is here (owner retest: four "Today's move" labels while Home had none).
+  const tm = useTodayMoves();
+  const moveIds = useMemo(() => (tm.ready ? tm.ids : (view?.todayMoves ?? [])), [tm.ready, tm.ids, view?.todayMoves]);
+  const feed = useMemo(() => leadWithMoves(view?.rows ?? [], moveIds.filter((id) => (view?.rows ?? []).some((r) => r.id === id))), [view, moveIds]);
   const all: CRow[] = useMemo(
     () =>
       feed
@@ -100,8 +106,8 @@ export function Ui3Crystal() {
         .filter((x): x is { row: RadarRow; i: CoInfo } => !!x.i)
         // New this week: a signal that happened this week (its own day), or, with no day of its own, one Merlin first saw this
         // week (lib/radar/types.ts sigIsNew). One Merlin doesn't know the age of is never new.
-        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]), move: (view?.todayMoves ?? []).indexOf(row.id) + 1 })),
-    [feed, c.byId, today, view?.todayMoves],
+        .map(({ row, i }) => ({ row, i, fresh: (row.sigs ?? []).some((g) => sigIsNew(g, today)), group: row.kinds.includes("role") ? "role" : tuneGroupOf(row.kinds[0]), move: moveIds.indexOf(row.id) + 1 })),
+    [feed, c.byId, today, moveIds],
   );
   // Today means today: only the companies with a signal dated today, or the latest with that said plainly.
   const todayCut = useMemo(() => (view?.range === "today" ? todayOnly(all.map((r) => ({ ...r, sigs: r.row.sigs ?? [] })), today) : null), [all, view?.range, today]);

@@ -96,17 +96,24 @@ export function lateFirst(deals: readonly PipelineRec[], today: string): Pipelin
 }
 
 /**
- * The one test for "late" (QA retest, Dec 17, 2026): an open deal whose next move's card says "N days late", and that the
- * member has not hidden from Home's Late card (pipeline.hideLate, until its next move changes). Home's Late card, its
- * count, Pipeline's summary and Pipeline's Late filter all read this, so Home's count always equals Pipeline's.
+ * The one test for "late" (QA retest, Dec 17, 2026): an open deal whose next move's card says "N days late". Hidden from
+ * Home's Late card (pipeline.hideLate) or not, the card still says late, so it still counts (owner retest, Dec 21, 2026:
+ * Home and Pipeline said 1 late while four cards said late). Home's Late card count, Pipeline's summary and Pipeline's
+ * Late filter all read this, so every late count equals the cards that say late. Home's card leaves a hidden one out of its
+ * rows only (lateOff).
  */
 export function isLate(r: PipelineRec, today: string): boolean {
-  return isOpen(r.stage) && !r.lateOff && nextOf(r, today).late > 0;
+  return isOpen(r.stage) && nextOf(r, today).late > 0;
 }
 
 /** Every late deal (isLate), the most days late first, then the deal worth the most (lateFirst's order). */
 export function lateDeals(deals: readonly PipelineRec[], today: string): PipelineRec[] {
   return lateFirst(deals, today).filter((r) => isLate(r, today));
+}
+
+/** Home's Late card's rows: every late deal (lateDeals) but the ones the member hid there (pipeline.hideLate), until their next move changes. */
+export function lateShown(deals: readonly PipelineRec[], today: string): PipelineRec[] {
+  return lateDeals(deals, today).filter((r) => !r.lateOff);
 }
 
 /**

@@ -11,15 +11,15 @@ import { PageShell } from "./frames";
  * count of real things. The one-time trial and Pro cards and Getting started stay, as on Home today.
  */
 import { greetingAt, localHour } from "@/lib/localDay";
-import { lateDeals, memberToday } from "../pipeline/model";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lateDeals, lateShown, memberToday } from "../pipeline/model";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { hiringLine, hiringOf, hiringScoped } from "@/lib/countRules";
 import { MORE_MOVES_LINE, buildMove, type MovesWire } from "@/lib/moves";
 import { oppRank } from "@/lib/opportunity";
 import { OppStrip, SkipCard } from "./Opp";
 import { oppOfMove } from "./oppView";
 import { setCompanyIntent } from "./companyIntent";
-import { DealMoves, FirstMove, Firsts, FreeToday, LateMoves, leadMove, useDealMoves, useOncePerSession } from "./HomeMoves";
+import { DealMoves, FirstMove, Firsts, FreeToday, LateMoves, useDealMoves, useOncePerSession } from "./HomeMoves";
 import { lockedMoveLine, warmPathsAt } from "./homeMovesModel";
 import { UnlockCoButton } from "./UnlockCoButton";
 import { openPlans } from "../Billing";
@@ -52,7 +52,7 @@ import { Picks, type HomePick } from "./Picks";
 import { MarketCard } from "./Market";
 import { homePlan } from "./homePlan";
 import { stepOf } from "../journey";
-import { marketFunnel } from "./marketData";
+import { setMovesAfter, useMarket } from "./marketData";
 import { networkPayoff } from "@/lib/marketFunnel";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
@@ -129,7 +129,10 @@ export function Ui3Home() {
   const results = useMemo(() => (pipe ? resultsLine(resultsOf(pipe.entries.map(resultsRec))) : null), [pipe]);
   const known = useKnown().known;
   const { opps } = useTargets();
-  const warm = useWarmShared().data;
+  const warmSnap = useWarmShared();
+  const warm = warmSnap.data;
+  // Warm Paths' list is on its way (not read yet, not off, not failed): its card waits, never says there is none.
+  const warmLoading = !warm && !warmSnap.off && !warmSnap.failed;
   const fn = me.function ?? null;
   // Crystal Ball's own open: free on Trial and Pro, today's first move on Free, else the record with its price.
   const crystalClick = useCrystalClick();
@@ -151,7 +154,6 @@ export function Ui3Home() {
   // Hiring now and the connector say the same number in the same words (hiringLine).
   const hiring = useMemo(() => hiringOf(c.infos, me), [c.infos, me]);
   // No function and no ideal client: the count would be every open role on Merlin, so the lede names none (hiringScoped).
-  const hiringAny = hiring.companies > 0;
   const hiringN = hiringScoped(me) ? hiring.companies : 0;
   const nfn = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
   const hiringWords = (n: number) => hiringLine({ ...hiring, companies: n }, numWord);
@@ -166,29 +168,12 @@ export function Ui3Home() {
   // "Is ready" only for the path Warm Paths shows in words the moment it opens (model.ts readyPath: the same row).
   const ready = readyPath(warm);
 
-  /* Today's moves as the server picked them, then as it answered a note sent from Home (the first move's). */
-  const [after, setAfter] = useState<MovesWire | null>(null);
-  const wire = after ?? data?.moves ?? null;
-  const built = useMemo(
-    () =>
-      (wire?.list ?? []).flatMap((w) => {
-        const i = c.byId.get(w.id);
-        return i ? [{ w, i, m: buildMove(i.c, w.row, w.know, me) }] : [];
-      }),
-    [wire, c.byId, me],
-  );
-  /* Each move's evidence (lib/opportunity.ts): the five parts, and whether Merlin says skip. A company with a filled seat
-     never leads and is never listed as a move; the rest go best first (Strong parts, then Timing, then Way in). */
-  // The day's own Crystal Ball row where Home has it (its signals carry their days), so Home and the company page agree.
-  const scored = useMemo(() => built.map((x) => ({ ...x, opp: oppOfMove(x.i, (data?.rows ?? []).find((r) => r.id === x.w.id) ?? x.w.row, x.m, me) })), [built, me, data]);
-  const open = useMemo(() => oppRank(scored.filter((x) => !x.opp.skip), (x) => x.opp), [scored]);
-  const skipped = useMemo(() => scored.find((x) => !!x.opp.skip && !x.i.c.engagements.some((e) => e.yours)) ?? null, [scored]);
+  /* Today's moves, the one list every page reads (marketData.ts useTodayMoves): the server's pick, or its answer to a note
+     sent from Home's first move. Each move's evidence (lib/opportunity.ts): a company Merlin says skip is never a move. */
+  const market = useMarket();
+  const { wire, built, scored, open, skipped, lead, rest, freePlan } = market.moves;
   const coActs = useCoActs();
   const seeEvidence = (id: string) => (setCompanyIntent(id, "evidence"), c.openCompany(id));
-  /* Home leads with one move: the best company for this member with its note drafted (HomeMoves.tsx FirstMove). */
-  // Free: Home shows one move, today's first, the one that opens free (MovesWire.free); Trial and Pro, the best of the three.
-  const freePlan = me.crystal === "one" || me.crystal === "used";
-  const lead = useMemo(() => (freePlan ? scored.find((x) => x.w.id === wire?.free) : null) ?? leadMove(open, me), [freePlan, scored, open, me, wire]);
   const pipeFirst = !!pipe && !pipe.entries.length && !(wire?.month ?? 0);
   // Today's moves failed to load (Today's data, or the whole table after its retries): Home says so with Try again, never
   // "No company fits" (audit b5). Try again loads the table again, else the page.
@@ -203,8 +188,7 @@ export function Ui3Home() {
     const out: { id: string; i: CoInfo; title: string; line: string; find?: string | null; unlock?: boolean; opp: (typeof open)[number]["opp"] }[] = [];
     // Free gets one move (owner, Dec 16, 2026): the lead, open in full, and no previews of the others.
     if (freePlan) return out;
-    for (const { w, i, m, opp } of open) {
-      if (lead && w.id === lead.w.id) continue;
+    for (const { w, i, m, opp } of rest) {
       // A locked move is described by its free facts, never named, with its own unlock (Free's moves 2 and 3).
       if (m.hidden) {
         // "Open the company: a SaaS company" lower-cases the description; a name shown on the trial keeps its own capital.
@@ -214,24 +198,26 @@ export function Ui3Home() {
       }
       out.push({ id: w.id, i, title: m.name ? `${m.title} at ${m.name}`.replace(/ at (.+) at \1$/, " at $1") : m.title, line: m.line, opp, ...(m.do === "find" && m.find ? { find: m.find.linkedin } : {}) });
     }
-    // Today's 3 moves, the lead among them, plus Pro's new moves as signals arrive during the day (MovesWire.live).
-    return out.slice(0, Math.max(0, 2 + (wire?.live ?? 0)));
-  }, [open, lead, warm, wire, freePlan]);
+    return out;
+  }, [rest, warm, freePlan]);
   // Free, with more moves today than its one: "Pro opens all 3 moves every morning", at most once a session (HomeMoves.tsx useOncePerSession).
   const moreMoves = useOncePerSession("moves", freePlan && (wire?.more ?? 0) > 0);
   // Due on the member's own calendar day (pipeline/model.ts memberToday), the day the Pipeline page's cards read too.
   const localToday = memberToday();
   // Every late move on an open deal leads the page (audit d1, QA retest Dec 17, 2026): the most days late first, then the
-  // biggest deal. One test for late (pipeline/model.ts lateDeals), so the count here is Pipeline's late count. Hidden rows
-  // (Hide this, Clear all) stay off both until their next move changes.
-  const late = pipe ? lateDeals(pipe.entries, localToday) : [];
-  const lateIds = new Set(late.map((r) => r.id));
+  // biggest deal. One test for late (pipeline/model.ts lateDeals, the cards' own "N days late"), so the count here is
+  // Pipeline's late count. A row hidden here (Hide this, Clear all) leaves the card's rows until its next move changes, and
+  // still counts: it is still late on Pipeline (owner retest, Dec 21, 2026: Home said 1 late while Pipeline's cards said 4).
+  const lateAll = pipe ? lateDeals(pipe.entries, localToday) : [];
+  const late = pipe ? lateShown(pipe.entries, localToday) : [];
+  const lateIds = new Set(lateAll.map((r) => r.id));
   // A late deal is on the Late card, never also on Next moves on your deals.
   const deals = dealsAll.filter((d) => !lateIds.has(d.id));
   const dealCos = new Set(deals.map((d) => d.company));
   const dueAll = (pipe?.due ?? []).filter((d) => !dealCos.has(d.company) && !lateIds.has(d.id) && (!d.due || d.due <= localToday));
   const due = dueAll.slice(0, Math.max(0, 4 - moves.length));
-  const todoN = moves.length + dueAll.length + late.length;
+  // Today's moves, one count (useTodayMoves): Your market's Moves today, the lede and Crystal Ball's "Today's move N".
+  const todoN = market.moves.ids.length;
 
   /* the practice at a glance */
   // The board's own stage names (lib/pipeline STAGE_WORDS), in its order: never a bucket the board doesn't have.
@@ -267,13 +253,11 @@ export function Ui3Home() {
   }, [scored, freePlan, wire, data, fn, me.proof]);
   const plan = homePlan({ next: jNext, picks: picks.length, afterTrial: !!me.plan?.afterTrial });
   const savedIds = useMemo(() => new Set((pipe?.entries ?? []).map((e) => e.company)), [pipe]);
-  // The four numbers (lib/marketFunnel.ts), from one set: the page's companies. A move today is a signal by definition.
-  const funnel = useMemo(() => {
-    const moveIds = (wire?.list ?? []).map((w) => w.id);
-    const sig = new Set([...(data?.rows ?? []).map((r) => r.id), ...moveIds]);
-    return marketFunnel(c.infos, me, sig, moveIds);
-  }, [c.infos, me, data, wire]);
-  const pathWhy = { network: networkPayoff(funnel.target.length) };
+  // The four numbers (lib/marketFunnel.ts, marketData.ts useMarket): null while the table or the day is on its way.
+  const funnel = market.funnel;
+  const pathWhy = { network: networkPayoff(funnel?.target.length ?? 0) };
+  // Your market is drawn (or on its way): the lede never points at a card Home leaves out.
+  const marketOn = !funnel || funnel.target.length + funnel.likely.length + funnel.active.length + funnel.moves.length > 0;
 
   const lede = [
     earlyN > 0
@@ -291,13 +275,29 @@ export function Ui3Home() {
       ? `A warm path to ${ready.name} is ready.`
       : todoN
         ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.`.replace(/^./, (x) => x.toUpperCase())
-        : "Your market and your moves are below."
+        : marketOn
+          ? "Your market and your moves are below."
+          : "Your path to your next client is below."
     : lede.length ? `${lede.join(", and ")}.`.replace(/^./, (x) => x.toUpperCase()) : todoN ? `${numWord(todoN)} ${todoN === 1 ? "move" : "moves"} for today.` : "Your lists and your Crystal Ball are below.";
 
-  const firstMoveProps = { lead, loading: leadLoading, failed: movesFailed ? (c.fullFailed ?? (() => window.location.reload())) : null, first: pipeFirst, done: !lead && (wire?.month ?? 0) > 0 && newN > 0, wire, onWire: setAfter, onClaude: hp.onClaude, talkN: opps.length, opp: lead?.opp ?? null, onEvidence: seeEvidence };
+  const firstMoveProps = { lead, loading: leadLoading, failed: movesFailed ? (c.fullFailed ?? (() => window.location.reload())) : null, first: pipeFirst, done: !lead && (wire?.month ?? 0) > 0 && newN > 0, wire, onWire: setMovesAfter, onClaude: hp.onClaude, talkN: opps.length, opp: lead?.opp ?? null, onEvidence: seeEvidence };
   /** The journey's next step is Pick your first target: Home's first move goes inside it, and today's other moves wait. */
   // Only a company to start with (or one on its way): with none, the step keeps its own button and the card stays apart.
   const firstInStep = !me.plan?.afterTrial && c.start.journey.next?.key === "pipeline" && (!!lead || leadLoading);
+  // Needs you today's count is the rows it lists (owner retest, Dec 21, 2026: "2 moves" over a card that listed 1).
+  const listedN = (firstInStep ? 0 : moves.length) + due.length;
+  /* Nothing to show is no section at all (owner, Dec 21, 2026): a card with nothing in it is gone, and the grid closes up.
+     Loading is never nothing: a card on its way keeps its loading line. */
+  const dayLoading = !data && !hp.failed;
+  const cbLoading = dayLoading || (earlyN > 0 && !ball.length && c.waiting);
+  const cbOn = ball.length > 0 || cbLoading;
+  const warmOn = !!next || warmLoading;
+  // Free's "Pro opens all 3 moves" is a limit at the moment it applies: it keeps the card when it shows.
+  const todayOn = listedN > 0 || dayLoading || (moreMoves && !firstInStep);
+  const pipeOn = !pipe || pipeN > 0;
+  const tiles = plan.funnel ? [false, false, false] : [knownN == null || knownN > 0, c.waiting || opps.length > 0, warmLoading || warmN > 0];
+  const kpOn = pipeOn || tiles.some(Boolean);
+  const panelsN = [cbOn, warmOn, todayOn, kpOn].filter(Boolean).length;
   /**
    * The first steps of the path (owner 2026-12-19: connect your network, then invite fractionals from it) lead Home above the
    * best move, so a new member starts at step 1. Pick your first target comes next, with the first move inside it.
@@ -330,7 +330,7 @@ export function Ui3Home() {
       <PageShell template="summary">
         <div className="u3-wrap" data-home-early={jNext ?? ""}>
           <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={picks.length && plan.picksOn ? (picks.length === 1 ? "Your top company today is below." : `Your ${numWord(picks.length).toLowerCase()} best companies today are below.`) : "Your path to your next client is below."} terrace={{ lit: false, arches: 3 }} />
-          <LateMoves late={late} today={localToday} pipe={pipe} />
+          <LateMoves late={late} total={lateAll.length} today={localToday} pipe={pipe} />
           <InviteJoins />
           {/* A prospect who read a shared case, or a deal that moved: real events show on the first screen too. */}
           <DealMoves moves={deals} pipe={pipe} />
@@ -366,7 +366,7 @@ export function Ui3Home() {
         {/* The terrace band: a door lit while Crystal Ball shows companies below. */}
         <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={ledeText} terrace={{ lit: ball.length > 0, arches: 3 }} />
         {/* Late next moves on deals come first (QA retest Dec 17, 2026): every one, most days late first, the count Pipeline shows. */}
-        <LateMoves late={late} today={localToday} pipe={pipe} />
+        <LateMoves late={late} total={lateAll.length} today={localToday} pipe={pipe} />
         {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
         <InviteJoins />
         {/* The next moves on open deals: a proposal opened, signed, or stalled (lib/dealMoves.ts). */}
@@ -418,7 +418,7 @@ export function Ui3Home() {
 
         {/* Your market (Market.tsx, mockup B1): the four numbers, from the pipeline step on. Its button is the page's lime
             only once the path has no next step. */}
-        {plan.funnel ? <MarketCard f={funnel} lime={false} more={{ known: knownN, talk: opps.length, warm: warm ? warmN : null }} onMoves={() => document.getElementById("h-today")?.scrollIntoView({ behavior: "smooth", block: "start" })} /> : null}
+        {plan.funnel ? <MarketCard f={funnel} failed={market.failed} lime={false} more={{ known: knownN, talk: opps.length, warm: warm ? warmN : null }} onMoves={() => (document.querySelector(".h-first:not(.empty)") ?? document.getElementById("h-today"))?.scrollIntoView({ behavior: "smooth", block: "start" })} /> : null}
 
         {/* No company to lead with today: that card says so under the journey, which leads instead. */}
         {firstInStep || bestTop ? null : <FirstMove {...firstMoveProps} />}
@@ -440,8 +440,11 @@ export function Ui3Home() {
 
 
         {/* The panels: two rows of two up to a laptop, one row on a wide screen (pages.css, wide screens). */}
-        <div className="h-cols">
+        {panelsN ? (
+        <div className={`h-cols${panelsN < 4 ? " part" : ""}`} data-panels={panelsN} style={{ "--top": [cbOn, warmOn, kpOn].filter(Boolean).length || 1, "--n": panelsN } as CSSProperties}>
+          {cbOn || warmOn ? (
           <div className="h-grid">
+            {cbOn ? (
             <section className="m-panel m-tabbed cbprev" aria-labelledby="h-cb">
               <div className="m-panel-h">
                 <div>
@@ -491,22 +494,8 @@ export function Ui3Home() {
                   })}
                 </ul>
               ) : (
-                <div className="m-panel-b">
-                  <p className="m-sub">
-                    {(!data && !hp.failed) || (earlyN > 0 && !ball.length)
-                      ? "Reading your Crystal Ball."
-                      : hiringAny
-                        ? `No early signals this week.`
-                        : newN === 0 && heldN > 0
-                          ? `Nothing new this week. ${heldWords(heldN).replace(/^./, (x) => x.toUpperCase())}.`
-                          : "Nothing new this week."}
-                  </p>
-                  {hiringAny && !ball.length ? (
-                    <button type="button" className="m-btn m-btn-secondary m-btn-sm" style={{ marginTop: 10 }} onClick={() => hp.roles.go()}>
-                      See Hiring now
-                      <Ic n="arrow" />
-                    </button>
-                  ) : null}
+                <div className="m-panel-b" aria-busy="true" data-cb-loading>
+                  <p className="m-sub">Reading your Crystal Ball.</p>
                 </div>
               )}
               <div className="m-panel-b ph-only">
@@ -516,8 +505,10 @@ export function Ui3Home() {
                 </a>
               </div>
             </section>
+            ) : null}
 
-            <section className="m-panel m-tabbed nextmove" aria-labelledby="h-nm">
+            {warmOn ? (
+            <section className="m-panel m-tabbed nextmove" aria-labelledby="h-nm" aria-busy={next ? undefined : true}>
               <p className="m-eyebrow tab forest">Warm Paths</p>
               <div className="nm-art">
                 <Art name="signpost" />
@@ -543,36 +534,27 @@ export function Ui3Home() {
                     </div>
                   </>
                 ) : (
-                  <>
-                    <h2 className="m-h2" id="h-nm">
-                      Turn your network into opportunity.
-                    </h2>
-                    <p className="m-sub">Find the right mutual connections and get introduced.</p>
-                    <div className="nm-acts">
-                      <button type="button" className="m-btn m-btn-primary" onClick={() => c.openPage("warm")}>
-                        Find your warm intros
-                        <Ic n="arrow" />
-                      </button>
-                    </div>
-                  </>
+                  <p className="m-sub" id="h-nm" data-warm-loading>
+                    Finding your warm paths.
+                  </p>
                 )}
               </div>
             </section>
+            ) : null}
           </div>
+          ) : null}
 
+          {todayOn || kpOn ? (
           <div className="h-grid two">
-            <section className="m-panel" aria-labelledby="h-today">
+            {todayOn ? (
+            <section className="m-panel today" aria-labelledby="h-today" aria-busy={listedN || !dayLoading ? undefined : true}>
               <div className="m-panel-h">
                 <h2 className="m-h3" id="h-today">
                   Needs you today
                 </h2>
-                <span className="m-small">{todoN && !firstInStep ? plural(todoN, "move") : ""}</span>
+                <span className="m-small" data-today-n={listedN}>{listedN ? `${listedN} to do` : ""}</span>
               </div>
-              {firstInStep && !due.length ? (
-                <div className="m-panel-b" data-today-wait>
-                  <p className="m-sub">Start with step {c.start.journey.next?.n ?? 1} above.</p>
-                </div>
-              ) : (firstInStep ? 0 : moves.length) || due.length ? (
+              {listedN ? (
                 <ul className="moves">
                   {(firstInStep ? [] : moves).map((m) => (
                     <li key={m.id}>
@@ -627,22 +609,11 @@ export function Ui3Home() {
                     );
                   })}
                 </ul>
-              ) : (
-                <div className="m-panel-b">
-                  <p className="m-sub">{!data && !hp.failed ? "Finding your moves for today." : late.length ? "Only your late follow-ups above need you today." : "Nothing is due today."}</p>
-                  {data || hp.failed ? (
-                    // What Home suggests comes with the button that does it (owner beta feedback).
-                    <div className="nm-acts" style={{ marginTop: 10 }}>
-                      <a className="m-btn m-btn-secondary m-btn-sm" href={radarHref} onClick={(e) => ownClick(e) && (e.preventDefault(), goRadar())}>
-                        Open Crystal Ball
-                      </a>
-                      <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => goTargets(c)}>
-                        Open Companies
-                      </button>
-                    </div>
-                  ) : null}
+              ) : dayLoading ? (
+                <div className="m-panel-b" data-today-loading>
+                  <p className="m-sub">Finding your moves for today.</p>
                 </div>
-              )}
+              ) : null}
               {moreMoves && !firstInStep ? (
                 <div className="m-panel-b" data-more-moves>
                   <p className="m-sub">{MORE_MOVES_LINE}</p>
@@ -652,7 +623,9 @@ export function Ui3Home() {
                 </div>
               ) : null}
             </section>
+            ) : null}
 
+            {kpOn ? (
             <section className="m-panel kpis" aria-labelledby="h-glance">
               <div className="m-panel-h">
                 <h2 className="m-h3" id="h-glance">
@@ -660,6 +633,8 @@ export function Ui3Home() {
                 </h2>
               </div>
               <div className="m-panel-b">
+                {pipeOn ? (
+                <>
                 <div className="pipe">
                   {pipe ? <Num n={pipeN} className="m-bignum" /> : <span className="m-bignum">·</span>}
                   <span className="m-sub">{pipeN === 1 ? "company" : "companies"} in your pipeline</span>
@@ -684,26 +659,31 @@ export function Ui3Home() {
                     </li>
                   ))}
                 </ul>
+                </>
+                ) : null}
                 {/* Three tiles: a big number (1.2K past 999, lib/compactCount.ts) and a short label; the button says the exact count.
                     Once Your market shows, these counts live in its drill-down (Market.tsx), never twice on Home. */}
-                {plan.funnel ? null : <div className="findx">
-                  <button type="button" onClick={() => c.openPage("warm")} aria-label={knownN == null ? "People you already know" : `${fullCount(knownN)} ${knownN === 1 ? "person you already know" : "people you already know"}`}>
+                {tiles.some(Boolean) ? <div className="findx" data-tiles={tiles.filter(Boolean).length}>
+                  {tiles[0] ? <button type="button" onClick={() => c.openPage("warm")} aria-label={knownN == null ? "People you already know" : `${fullCount(knownN)} ${knownN === 1 ? "person you already know" : "people you already know"}`}>
                     {knownN == null ? <span className="m-bignum">·</span> : <Num n={knownN} className="m-bignum" style={{ color: "var(--m-forest-ink)" }} />}
                     <span>{knownN === 1 ? "person you already know" : "people you already know"}</span>
-                  </button>
-                  <button type="button" onClick={() => goTargets(c)} aria-label={`${fullCount(opps.length)} ${opps.length === 1 ? "company" : "companies"} to talk to`}>
+                  </button> : null}
+                  {tiles[1] ? <button type="button" onClick={() => goTargets(c)} aria-label={`${fullCount(opps.length)} ${opps.length === 1 ? "company" : "companies"} to talk to`}>
                     <Num n={opps.length} className="m-bignum" style={{ color: "var(--m-co-ink)" }} />
                     <span>{opps.length === 1 ? "company to talk to" : "companies to talk to"}</span>
-                  </button>
-                  <button type="button" onClick={() => c.openPage("warm")} aria-label={warm ? `${fullCount(warmN)} ${warmN === 1 ? "company with a warm way in" : "companies with a warm way in"}` : "Companies with a warm way in"}>
+                  </button> : null}
+                  {tiles[2] ? <button type="button" onClick={() => c.openPage("warm")} aria-label={warm ? `${fullCount(warmN)} ${warmN === 1 ? "company with a warm way in" : "companies with a warm way in"}` : "Companies with a warm way in"}>
                     {warm ? <Num n={warmN} className="m-bignum" style={{ color: "var(--m-am-ink)" }} /> : <span className="m-bignum">·</span>}
                     <span>{warmN === 1 ? "warm way in" : "warm ways in"}</span>
-                  </button>
-                </div>}
+                  </button> : null}
+                </div> : null}
               </div>
             </section>
+            ) : null}
           </div>
+          ) : null}
         </div>
+        ) : null}
       </div>
     </PageShell>
   );
