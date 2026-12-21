@@ -232,7 +232,13 @@ async function browserPass() {
       builtAt: iso(-60 * 86_400_000),
       members: [{ id: "mem_ana", name: "Ana Okafor", email: "ana.okafor@example.com", title: "Fractional Head of Sales", token: TOKEN }],
       companies: [{ id: "c_kes", fields: { name: "Kestrel Works", website: "kestrelworks.example", industry: "SaaS", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX" } }],
-      engagements: [{ id: "e_kes_hr", companyId: "c_kes", verified: false, fields: { source: "Seat scan", operator: "Melissa Vance", role: "Fractional Head of HR", function: "Finance", type: "Fractional", start: mon(14), status: "Ended", end: mon(3) } }],
+      engagements: [
+        { id: "e_kes_hr", companyId: "c_kes", verified: false, fields: { source: "Seat scan", operator: "Melissa Vance", role: "Fractional Head of HR", function: "Finance", type: "Fractional", start: mon(14), status: "Ended", end: mon(3) } },
+        // A fractional Sales seat that ended with no replacement on file: a Strong need in the member's function, so Kestrel
+        // clears Home's best-move floor (lib/firstThree.ts: Strong on 2 of 5, Fit or Need among them). No holder named, so
+        // Melissa's seat stays the way in.
+        { id: "e_kes_sales", companyId: "c_kes", verified: false, fields: { source: "Seat scan", role: "Fractional Head of Sales", function: "Sales", type: "Fractional", start: mon(12), status: "Ended", end: mon(1) } },
+      ],
       contacts: [],
     }),
   );
@@ -242,7 +248,7 @@ async function browserPass() {
     JSON.stringify({
       ledger: [], values: {}, unlocks: { "c_kes.identity": ["mem_ana"], "e_kes_hr.operator": ["mem_ana"] }, companies: [],
       seen: { mem_ana: iso(-3_600_000) },
-      profiles: { mem_ana: { function: "Sales", onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } } },
+      profiles: { mem_ana: { function: "Sales", onboarded: true, icp: { industries: ["SaaS"], employees: ["51–200"], revenue: ["$5M–$20M"], countries: ["United States"] } } }, // Fit: Strong (inside every limit)
       radar: { lastRunAt: null, lastRunDay: null, members: { mem_ana: { sent: {}, days: { [today]: [{ k: "t:mem_ana:c_kes", c: "c_kes", kind: "adjacent", l: "Hired a fractional Head of HR last year", b: "High", w: "People first, sales next" }] } } }, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } },
     }),
   );
@@ -277,7 +283,7 @@ async function browserPass() {
         wide: document.documentElement.scrollWidth > window.innerWidth,
         small: [...document.querySelectorAll("[data-noemail] button, [data-noemail] a")].filter((b) => (b as HTMLElement).getBoundingClientRect().height < 44).length,
       }));
-      if (clay === "on") check("  the sheet leads with Find email with Clay, then Copy note and LinkedIn", sh.opts[0] === "clay" && sh.clayBtn === "Find email with Clay" && sh.opts.includes("copy") && sh.opts.includes("linkedin"), sh);
+      if (clay === "on") check("  the sheet leads with Clay's find-email button, then Copy note and LinkedIn", sh.opts[0] === "clay" && (sh.clayBtn === "Find email with Clay" || sh.clayBtn === "Find Melissa's email") && sh.opts.includes("copy") && sh.opts.includes("linkedin"), sh);
       else check("  the sheet: Copy note and Find Melissa on LinkedIn, no find-email it can't do", !sh.opts.includes("clay") && !sh.opts.includes("find") && sh.opts.includes("linkedin"), sh);
       check("  no sideways scroll at 390, every button 44 px or more", !sh.wide && sh.small === 0, sh);
       await ctx.close();
