@@ -215,5 +215,33 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
   check(`the seat index lists each company's seats in the graph's order, as the scan did (${ids.length} companies)`, !bad.length, bad.slice(0, 5));
 }
 
+/* ---------- 7. facts by record: one index per facts object, made again only when the facts changed ---------- */
+{
+  const flat = (ix: Map<string, Map<string, unknown>>) => JSON.stringify([...ix].map(([id, m]) => [id, [...m]]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+  const fresh = (all: Record<string, unknown>) => {
+    const out = new Map<string, Map<string, unknown>>();
+    for (const k in all) {
+      const dot = k.lastIndexOf(".");
+      if (dot < 0) continue;
+      const id = k.slice(0, dot);
+      if (!out.has(id)) out.set(id, new Map());
+      out.get(id)!.set(k.slice(dot + 1), all[k]);
+    }
+    return out;
+  };
+  const s0 = await T.loadState();
+  const i0 = T.tableInternals.byRecord(s0, "values");
+  await mutate((s) => void (s.follows = { ...obj(s, "follows"), [members[3]]: [W.companies[40].id] }));
+  const s1 = await T.loadState();
+  const i1 = T.tableInternals.byRecord(s1, "values");
+  check("a follow keeps the facts object, and its index is the one already made", s1 !== s0 && s1.values === s0.values && i1 === i0);
+  check("which is the index made anew from the facts", flat(i1 as never) === flat(fresh(s1.values as never)));
+  await mutate((s) => void (s.values = { ...obj(s, "values"), [`${W.companies[41].id}.industry`]: { value: "Fintech", status: "live", at: new Date(NOW).toISOString(), by: W.WRITER.id } }));
+  const s2 = await T.loadState();
+  const i2 = T.tableInternals.byRecord(s2, "values");
+  check("a new fact makes a new index, with the fact in it", i2 !== i1 && (i2.get(W.companies[41].id)?.get("industry") as { value?: string } | undefined)?.value === "Fintech");
+  check("equal to the index made anew from the facts", flat(i2 as never) === flat(fresh(s2.values as never)));
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

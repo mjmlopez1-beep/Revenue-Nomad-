@@ -4300,12 +4300,20 @@ function inboxKey(emailRaw: string): string {
 type ByRecord<T> = Map<string, Map<string, T>>;
 type Keyed = "values" | "verifications" | "unlocks";
 const recordIndexes = new WeakMap<State, { values?: ByRecord<FieldValue>; verifications?: ByRecord<string[]>; unlocks?: ByRecord<string[]> }>();
+/**
+ * The same indexes by the object they index: a commit that did not touch `values` (a follow, a credit, a sign-in) hands
+ * the next served state the very same object (lib/cow.ts), which is never changed in place, so its index is the one
+ * already made, not made again over every fact on file (seconds a minute under a writer, 2026-12-21 profile).
+ */
+const indexOfObject = new WeakMap<object, ByRecord<unknown>>();
 function byRecord<K extends Keyed>(s: State, which: K): ByRecord<State[K][string]> {
   let recordIndex = recordIndexes.get(s);
   if (!recordIndex) recordIndexes.set(s, (recordIndex = {}));
   const kept = recordIndex[which] as ByRecord<State[K][string]> | undefined;
   if (kept) return kept;
   const all = s[which] as Record<string, State[K][string]>;
+  const same = all && (indexOfObject.get(all) as ByRecord<State[K][string]> | undefined);
+  if (same) return ((recordIndex as Record<string, unknown>)[which] = same);
   const out: ByRecord<State[K][string]> = new Map();
   for (const k in all) {
     // A field's key has no dot, so the last dot of a key is the one between the record and the field.
@@ -4317,6 +4325,7 @@ function byRecord<K extends Keyed>(s: State, which: K): ByRecord<State[K][string
     m.set(k.slice(dot + 1), all[k]);
   }
   (recordIndex as Record<string, unknown>)[which] = out;
+  if (all) indexOfObject.set(all, out);
   return out;
 }
 /**
@@ -4402,9 +4411,16 @@ async function viewBasicsSliced(s: State, g: Graph, pause: () => Promise<void> |
 async function indexRecords(s: State, pause: () => Promise<void> | void): Promise<void> {
   for (const which of ["values", "verifications", "unlocks"] as const) {
     if (recordIndexes.get(s)?.[which]) continue;
+    const all = s[which] as Record<string, unknown>;
+    const same = all && indexOfObject.get(all);
+    if (same) {
+      let recordIndex = recordIndexes.get(s);
+      if (!recordIndex) recordIndexes.set(s, (recordIndex = {}));
+      (recordIndex as Record<string, unknown>)[which] = same;
+      continue;
+    }
     let stretch = performance.now();
     let n = 0;
-    const all = s[which] as Record<string, unknown>;
     const out = new Map<string, Map<string, unknown>>();
     for (const k in all) {
       const dot = k.lastIndexOf(".");
@@ -4422,7 +4438,10 @@ async function indexRecords(s: State, pause: () => Promise<void> | void): Promis
     took("table.index", stretch);
     let recordIndex = recordIndexes.get(s);
     if (!recordIndex) recordIndexes.set(s, (recordIndex = {}));
-    if (!recordIndex[which]) (recordIndex as Record<string, unknown>)[which] = out;
+    if (!recordIndex[which]) {
+      (recordIndex as Record<string, unknown>)[which] = out;
+      if (all) indexOfObject.set(all, out);
+    }
     await pause();
   }
 }
@@ -13392,6 +13411,8 @@ export const tableInternals = {
   wayInFor,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
   mutate, graph: viewGraph, memberIndex, seatHolder,
+  // Facts by record, then field, on a served state (byRecord): read it, never change it.
+  byRecord: (s: State, which: Keyed) => byRecord(s, which),
   // The investor graph (lib/investors/graph.ts): the firms behind a member's own seat companies, and the companies they share a backer with.
   historyFirmsOf, sisterCompaniesOf,
   // The same graph, built with the thread given back between its steps (a committed state's; a draft's is built whole), and that pause.
