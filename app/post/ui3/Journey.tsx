@@ -96,7 +96,7 @@ export function JourneyPanel({ first, mode = "step", why = {} }: { first?: React
         {finish ? (
           <StepRow key="setup" s={finish} now={setupNow} just={false} lime={mode === "step"} />
         ) : (
-          <li className="jr-step done jr-setup" data-step="setup" data-done="1">
+          <li className="jr-step quiet done jr-setup" data-step="setup" data-done="1">
             <span className="jr-mark" aria-hidden>
               <Ic n="check" />
             </span>
@@ -104,7 +104,7 @@ export function JourneyPanel({ first, mode = "step", why = {} }: { first?: React
               <h3 className="jr-l">Set up</h3>
             </div>
             <div className="jr-act">
-              <span className="jr-done">{setup.length} of {setup.length} done</span>
+              <span className="jr-tag-ok">{setup.length} of {setup.length} done</span>
             </div>
           </li>
         )}
@@ -137,9 +137,12 @@ function StepRow({ s, now, just, first, lime = true }: { s: JourneyStep; now: bo
       .then((r) => (r.ok ? c.refresh() : undefined))
       .finally(() => setBusy(false));
   };
-  const cls = `jr-step${s.done ? " done" : ""}${now ? " now" : ""}${just ? " just" : ""}${s.wait ? ` wait-${s.wait}` : ""}`;
+  // Short cards (mockups A2, D2): only the next step is open, with what it gets, its why and its button. Every other step is
+  // one line, its number and its label; a done step adds what changed only on the moment it was done.
+  const quiet = !now && !just;
+  const cls = `jr-step${quiet ? " quiet" : ""}${s.done ? " done" : ""}${now ? " now" : ""}${just ? " just" : ""}${s.wait ? ` wait-${s.wait}` : ""}`;
   // Network, not connected yet: LinkedIn's file takes about a day, so asking for it is a step of its own that counts.
-  const linkedinAsk = s.key === "network" && !s.done && !s.wait && c.me.started?.filesOn;
+  const linkedinAsk = now && lime && s.key === "network" && !s.done && !s.wait && c.me.started?.filesOn;
   return (
     <li className={cls} data-step={s.key} data-done={s.done ? "1" : "0"} data-wait={s.wait ?? undefined} data-just={just ? "1" : undefined}>
       <span className="jr-mark" aria-hidden>
@@ -147,14 +150,14 @@ function StepRow({ s, now, just, first, lime = true }: { s: JourneyStep; now: bo
       </span>
       <div className="jr-tx">
         {now ? <span className="jr-next">{s.wait === "due" ? "Your file should be in" : "Next"}</span> : s.wait === "waiting" ? <span className="jr-next jr-wait">Waiting for LinkedIn</span> : null}
-        {!s.done && <p className="jr-gets">{s.gets}</p>}
+        {!s.done && !quiet && <p className="jr-gets">{s.gets}</p>}
         <h3 className="jr-l">{s.label}</h3>
-        {s.done ? (
+        {s.done && !quiet ? (
           <p className="jr-result" data-result>
             {just ? <b>Step {s.n} done. </b> : null}
             {s.result}
           </p>
-        ) : now ? (
+        ) : now && lime ? (
           // Short cards: the how of a step shows on the step that is next, never on all of them at once.
           <p className="jr-why">{s.why}</p>
         ) : null}
@@ -171,7 +174,7 @@ function StepRow({ s, now, just, first, lime = true }: { s: JourneyStep; now: bo
       <div className="jr-act">
         {/* D2's list mode (homePlan.ts): the step's action is elsewhere on the page (the network ask on a pick), so the list
             holds no buttons, and nothing asks twice. */}
-        {first || (!lime && !s.done) ? (!lime && now && !first ? <span className="jr-next-tag">Next</span> : null) : s.done ? (
+        {quiet ? null : first || (!lime && !s.done) ? null : s.done ? (
           <span className={`jr-done${just ? " jr-done-just" : ""}`} aria-label={`${s.label}: done`}>
             <Ic n="check" />
             Done

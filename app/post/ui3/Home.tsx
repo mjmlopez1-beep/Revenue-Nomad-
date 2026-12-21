@@ -329,7 +329,7 @@ export function Ui3Home() {
     return (
       <PageShell template="summary">
         <div className="u3-wrap" data-home-early={jNext ?? ""}>
-          <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={picks.length && plan.picksOn ? (picks.length === 1 ? "Your top company today is below." : `Your ${numWord(picks.length)} best companies today are below.`) : "Your path to your next client is below."} terrace={{ lit: false, arches: 3 }} />
+          <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede={picks.length && plan.picksOn ? (picks.length === 1 ? "Your top company today is below." : `Your ${numWord(picks.length).toLowerCase()} best companies today are below.`) : "Your path to your next client is below."} terrace={{ lit: false, arches: 3 }} />
           <LateMoves late={late} today={localToday} pipe={pipe} />
           <InviteJoins />
           {plan.picksOn ? <Picks picks={picks} saved={savedIds} netAsk={plan.netOnPick} free={freePlan} /> : null}

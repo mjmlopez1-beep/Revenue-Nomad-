@@ -667,5 +667,10 @@
 /* One counter (PathBar.tsx) and D2's list mode (owner, Dec 21, 2026). */
 .jr .pb { margin: 12px 0 4px; }
 .jr-setup .jr-done { font-weight: 600; }
-.jr-next-tag { font: 600 12px/1 var(--m-f-text); padding: 6px 9px; border-radius: 99px; background: var(--m-action); color: var(--m-ink); }
 .jr-list .jr-step:not(.now) .jr-gets { display: none; }
+/* A step that is not next: one line (mockups A2, D2). */
+.ui3 .jr .jr-step.quiet { padding-top: 10px; padding-bottom: 10px; min-height: 52px; align-items: center; background: transparent; border-color: transparent; border-bottom: 1px solid var(--m-line); border-radius: 0; }
+.ui3 .jr .jr-step.quiet .jr-l { font-size: 16px; font-weight: 500; color: var(--m-ink-2); margin: 0; }
+.ui3 .jr .jr-step.quiet.done .jr-l { color: var(--m-muted); }
+.ui3 .jr .jr-step.quiet .jr-act:empty { display: none; }
+.jr-tag-ok { font: 600 12px/1 var(--m-f-text); padding: 6px 9px; border-radius: 99px; background: var(--m-forest-wash); color: var(--m-forest-ink, var(--m-forest)); white-space: nowrap; }

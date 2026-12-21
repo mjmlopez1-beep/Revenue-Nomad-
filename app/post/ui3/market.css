@@ -1,38 +1,38 @@
 /* Your market (Market.tsx, mockups B1 and B2) and Home's first screens (Picks.tsx, FirstPath, mockups A2, A3, D2). */
-.mk-h { margin: 8px 0 0; font: 800 22px/1.25 var(--m-f-display); letter-spacing: -0.01em; text-wrap: balance; }
-.mk-fun { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
-.mk-r { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px 8px 0; border: 0; border-radius: 12px; background: var(--m-bg-2); position: relative; overflow: hidden; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.mk-r > * { position: relative; }
-.mk-r .mk-bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 12px; background: var(--m-forest-wash); }
-.mk-num { width: 84px; flex: none; text-align: right; font: 800 26px/1 var(--m-f-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--m-ink); }
-.mk-lab { flex: 1; min-width: 0; font: 600 15px/1.3 var(--m-f-text); color: var(--m-ink-2); }
-.mk-r svg { width: 18px; height: 18px; color: var(--m-muted); flex: none; }
-.mk-r.hot { background: #14302a; }
-.mk-r.hot .mk-num { color: #c9f26b; }
-.mk-r.hot .mk-lab { color: #fff; }
-.mk-r.hot svg { color: #c9f26b; }
-.mk-go { width: 100%; min-height: 48px; margin-top: 16px; justify-content: center; }
-.mk-sheet { max-width: 560px; padding: 20px; }
-.mk-sheet-top { display: flex; justify-content: space-between; align-items: center; }
-.mk-sheet-h { margin: 6px 0 0; font: 800 24px/1.2 var(--m-f-display); }
-.mk-ladder { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; }
-.mk-ladder li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 10px; min-height: 40px; font: 500 15px/1.3 var(--m-f-text); color: var(--m-muted); }
-.mk-ladder .d { width: 10px; height: 10px; margin-left: 7px; border-radius: 99px; background: var(--m-line-2); }
-.mk-ladder li b { font: 700 15px/1 var(--m-f-text); font-variant-numeric: tabular-nums; color: var(--m-ink-2); }
-.mk-ladder li.on { color: var(--m-ink); font-weight: 700; }
-.mk-ladder li.on .d { width: 14px; height: 14px; margin-left: 5px; background: var(--m-action); box-shadow: 0 0 0 2px #14302a; }
-.mk-sec { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 0 10px; font: 700 17px/1.2 var(--m-f-text); }
-.mk-sec span { font: 500 14px/1 var(--m-f-text); color: var(--m-muted); }
-.mk-chip small { margin-left: 6px; color: inherit; opacity: 0.7; font-variant-numeric: tabular-nums; }
-.mk-rows { list-style: none; margin: 0; padding: 0; }
-.mk-rows li { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--m-line); }
-.mk-rows li:first-child { border-top: 0; }
-.mk-co { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.mk-co span { min-width: 0; display: flex; flex-direction: column; }
-.mk-co b { font: 700 16px/1.3 var(--m-f-text); }
-.mk-co small { font: 500 14px/1.4 var(--m-f-text); color: var(--m-ink-2); }
-.mk-saved { display: inline-flex; align-items: center; gap: 5px; font: 600 14px/1 var(--m-f-text); color: var(--m-forest); }
-.mk-saved svg { width: 15px; height: 15px; }
+.mkt-h { margin: 8px 0 0; font: 800 22px/1.25 var(--m-f-display); letter-spacing: -0.01em; text-wrap: balance; }
+.mkt-fun { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.mkt-r { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px 8px 0; border: 0; border-radius: 12px; background: var(--m-bg-2); position: relative; overflow: hidden; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.mkt-r > * { position: relative; }
+.mkt-r .mkt-bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 12px; background: var(--m-forest-wash); }
+.mkt-num { width: 84px; flex: none; text-align: right; font: 800 26px/1 var(--m-f-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--m-ink); }
+.mkt-lab { flex: 1; min-width: 0; font: 600 15px/1.3 var(--m-f-text); color: var(--m-ink-2); }
+.mkt-r svg { width: 18px; height: 18px; color: var(--m-muted); flex: none; }
+.mkt-r.hot { background: #14302a; }
+.mkt-r.hot .mkt-num { color: #c9f26b; }
+.mkt-r.hot .mkt-lab { color: #fff; }
+.mkt-r.hot svg { color: #c9f26b; }
+.mkt-go { width: 100%; min-height: 48px; margin-top: 16px; justify-content: center; }
+.mkt-sheet { max-width: 560px; padding: 20px; }
+.mkt-sheet-top { display: flex; justify-content: space-between; align-items: center; }
+.mkt-sheet-h { margin: 6px 0 0; font: 800 24px/1.2 var(--m-f-display); }
+.mkt-ladder { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; }
+.mkt-ladder li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 10px; min-height: 40px; font: 500 15px/1.3 var(--m-f-text); color: var(--m-muted); }
+.mkt-ladder .d { width: 10px; height: 10px; margin-left: 7px; border-radius: 99px; background: var(--m-line-2); }
+.mkt-ladder li b { font: 700 15px/1 var(--m-f-text); font-variant-numeric: tabular-nums; color: var(--m-ink-2); }
+.mkt-ladder li.on { color: var(--m-ink); font-weight: 700; }
+.mkt-ladder li.on .d { width: 14px; height: 14px; margin-left: 5px; background: var(--m-action); box-shadow: 0 0 0 2px #14302a; }
+.mkt-sec { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 0 10px; font: 700 17px/1.2 var(--m-f-text); }
+.mkt-sec span { font: 500 14px/1 var(--m-f-text); color: var(--m-muted); }
+.mkt-chip small { margin-left: 6px; color: inherit; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.mkt-rows { list-style: none; margin: 0; padding: 0; }
+.mkt-rows li { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--m-line); }
+.mkt-rows li:first-child { border-top: 0; }
+.mkt-co { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.mkt-co span { min-width: 0; display: flex; flex-direction: column; }
+.mkt-co b { font: 700 16px/1.3 var(--m-f-text); }
+.mkt-co small { font: 500 14px/1.4 var(--m-f-text); color: var(--m-ink-2); }
+.mkt-saved { display: inline-flex; align-items: center; gap: 5px; font: 600 14px/1 var(--m-f-text); color: var(--m-forest); }
+.mkt-saved svg { width: 15px; height: 15px; }
 
 /* D2: the picks */
 .pk-kick { margin: 2px 0 0; font: 600 14px/1.3 var(--m-f-text); color: var(--m-muted); }
@@ -77,4 +77,14 @@
 .fp-shut li { display: flex; align-items: center; gap: 10px; min-height: 40px; font: 500 15px/1.3 var(--m-f-text); color: var(--m-ink-2); }
 .fp-shut li svg { width: 16px; height: 16px; color: var(--m-muted); }
 .fp-shut li span { margin-left: auto; font: 500 14px/1 var(--m-f-text); color: var(--m-muted); }
-.mk-link { border: 0; background: none; padding: 0; font: inherit; color: var(--m-forest-ink, var(--m-forest)); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.mkt-link { border: 0; background: none; padding: 0; font: inherit; color: var(--m-forest-ink, var(--m-forest)); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* The card itself, scoped under .ui3 (the landing page owns a bare .mk, hence the mkt prefix). */
+.ui3 .mkt { padding: 24px; margin-bottom: 16px; }
+.ui3 .mkt .mkt-h { color: var(--m-ink); }
+.ui3 .mkt-r { padding-left: 0; }
+.ui3 .mkt-sheet .m-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui3 .mkt-chip { min-height: 44px; padding: 8px 14px; border-radius: 22px; cursor: pointer; font: 600 15px/1.2 var(--m-f-text); color: var(--m-ink-2); background: var(--m-panel); border: 1px solid var(--m-line-2); }
+.ui3 .mkt-chip.on { background: #14302a; border-color: #14302a; color: #fff; }
+.ui3 .mkt-chip small { margin-left: 6px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .ui3 .mkt { padding: 20px 18px; } .ui3 .mkt-num { width: 64px; font-size: 24px; } }

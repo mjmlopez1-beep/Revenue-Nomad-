@@ -44,7 +44,7 @@ export function Picks({ picks, saved, netAsk, free }: { picks: HomePick[]; saved
         return (
           <section key={p.id} className="m-panel m-tabbed pk" data-pick={p.id} aria-label={p.head}>
             <p className="m-eyebrow tab gold">{p.tab}</p>
-            <button type="button" className="pk-top mk-co" onClick={() => c.openCompany(p.id)}>
+            <button type="button" className="pk-top mkt-co" onClick={() => c.openCompany(p.id)}>
               <CoLogo i={p.i} s={36} />
               <span>
                 <b>{p.name}</b>
@@ -55,7 +55,7 @@ export function Picks({ picks, saved, netAsk, free }: { picks: HomePick[]; saved
             {p.line ? <p className="pk-ln">{p.line}</p> : null}
             <div className="pk-acts">
               {on ? (
-                <span className="mk-saved" data-pick-saved>
+                <span className="mkt-saved" data-pick-saved>
                   <Ic n="check" /> Saved to Targets
                 </span>
               ) : (
