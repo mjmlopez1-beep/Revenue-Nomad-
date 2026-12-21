@@ -209,6 +209,8 @@ run journey-fb2 npx tsx scripts/test-journey-fb2.mts
 run aftertrial npx tsx scripts/test-aftertrial.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
 run crystal-day1 npx tsx scripts/test-crystal-day1.mts
+# Merlin's first three (scripts/test-first-three.mts, owner 2026-12-21 after an outside stress test): an open role's level against the member's in every function (a table of titles), a role in another region or not listed lately never an opening, the minimum fit scaled to what is on file, a leadership need only on evidence and in words that state it, Strong on 1 of 5 and a far-off fractional never a best move, fewer shown rather than padded; then on a made-up world, First win's three best, Today's moves and the top of Crystal Ball one list, and set-up's hiring count by the same rules. In process.
+run first-three npx tsx scripts/test-first-three.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
 # day-one open roles from one rule, Home's heading and card from one count with Since your last visit, the trial's Open all
 # estimate, warm paths at locked companies named as the plan describes them with one action, the contributor's seat form,

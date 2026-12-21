@@ -4,7 +4,8 @@
  * First win on screen (PMF F1, lib/firstWin.ts, lib/firstWinView.ts): the payoff at the end of set-up, at the top of Home
  * until the member has opened their three best, and again whenever a new source is connected.
  *
- *   Working     "Merlin is reading your network", the rows filling in as their counts land
+ *   Working     "Merlin is reading your network" (with none connected, "Merlin is finding companies that fit you"),
+ *               the rows filling in as their counts land
  *   Found some  how many openings sit in the network they already have, the rows over zero, Show my 3 best
  *   Fewer       the ones found, and the one step most likely to add more, with its payoff said first
  *   None        no count: "Merlin needs one more thing" and the single best next step
@@ -15,7 +16,7 @@
  * Every number is a count of real companies (the server sends each row's list to an admin: firstWin.trace).
  */
 import { useEffect, useRef, useState } from "react";
-import { FW_HOW, FW_SHOW, FW_TAB, FW_WORKING, type FwRowKey } from "@/lib/firstWin";
+import { FW_HOW, FW_SHOW, FW_TAB, fwWorking, type FwRowKey } from "@/lib/firstWin";
 import type { FirstWinWire, FwBest } from "@/lib/firstWinView";
 import { useApp } from "../shell/pages";
 import { HowThis } from "../HowThis";
@@ -125,7 +126,7 @@ export function FirstWinCard() {
       <section className="m-panel m-tabbed fw" aria-labelledby="fw-h" aria-busy="true" data-first-win="working">
         <p className="m-eyebrow tab forest">{FW_TAB}</p>
         <h2 className="m-h2 fw-h" id="fw-h">
-          {FW_WORKING}
+          {fwWorking(!!(st?.google || st?.linkedin || st?.network))}
           <span className="fw-dots" aria-hidden>
             <i />
             <i />

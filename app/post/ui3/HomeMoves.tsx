@@ -164,7 +164,7 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
           <p className="m-sub">Tomorrow&apos;s arrive with the morning&apos;s {FEATURE_NAME}.</p>
         </section>
       );
-    const a = emptyAction(c.start.six.steps);
+    const a = emptyAction(c.start.hidden ? null : c.start.card.next);
     return (
       <section className="m-panel m-tabbed h-first empty" aria-labelledby="h-first">
         <p className="m-eyebrow tab">{first ? "Your first move" : "Your best move today"}</p>
@@ -172,13 +172,17 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
           {/* Owner audit 2026-12-11: never "no company fits" beside Home's own count of companies to talk to. */}
           {talkN > 0 ? `Nothing new at your ${talkN} ${talkN === 1 ? "company" : "companies"} to talk to today.` : `No company fits your ideal client${fn ? ` and ${fn}` : ""} today.`}
         </h2>
-        <p className="m-sub">{a.line}</p>
-        <div className="nm-acts">
-          <button type="button" className="m-btn m-btn-primary" onClick={() => c.start.run(a.key)}>
-            {a.label}
-            <Ic n="arrow" />
-          </button>
-        </div>
+        {a ? (
+          <>
+            {a.line ? <p className="m-sub">{a.line}</p> : null}
+            <div className="nm-acts">
+              <button type="button" className="m-btn m-btn-primary" onClick={() => c.start.runJourney(a.key)}>
+                {a.label}
+                <Ic n="arrow" />
+              </button>
+            </div>
+          </>
+        ) : null}
       </section>
     );
   }
@@ -326,7 +330,6 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
         ) : opp && onEvidence ? (
           <button type="button" className="m-btn m-btn-ghost" data-see-evidence onClick={() => onEvidence(m.id)}>
             See the evidence
-            <Ic n="arrow" />
           </button>
         ) : drafts || (m.hidden && (opensFree || capped)) ? (
           <button type="button" className="m-btn m-btn-ghost" onClick={() => c.openCompany(m.id)}>

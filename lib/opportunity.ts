@@ -20,13 +20,14 @@
  * Pure: no I/O, relative imports only. Reads only what the member can already see (a locked cell is locked here too).
  */
 import { ICP_KEYS, ICP_WORDS, fitCountWords, practiceFit, type FitFacts } from "./idealClient";
-import { RN_EMPLOYEES, RN_REVENUE } from "./tableFields";
+import { GTM_FUNCTIONS as GTM_FNS, RN_EMPLOYEES, RN_REVENUE } from "./tableFields";
 import type { ClientMark, CompanyRec, EngagementRec, Icp, IcpKey } from "./tableTypes";
 import type { RadarKind, RadarRow } from "./radar/types";
 import { KNOWN_DAYS, checkedWords, isFullTimeLead, leadsReadAt, websiteSourceWords, type LeadLine } from "./leaders/types";
 import type { MemberProof } from "./outreachStory";
 import { closestCase, proofFitLine } from "./evidence/closest";
-import { rolesInFn } from "./read/leaderStatus";
+import { leaderStatus, rolesInFn } from "./read/leaderStatus";
+import { isLeadOpening, roleClass, roleGeoOk } from "./roleLevel";
 import type { CompanyCareers } from "./read/careers";
 import { RECRUITER_ROLE, openRoleSeat, type Move } from "./moves";
 import { companyHiring } from "./oppKind";
@@ -78,7 +79,11 @@ export type OppWay =
   | { kind: "know"; name: string; title?: string | null; decides: boolean; warm: boolean; met: boolean; history?: string | null }
   | { kind: "intro"; name: string; target?: string | null; warm: boolean; history?: string | null }
   /** `connected`: the fractional is a member on Merlin now, so a message reaches them. */
-  | { kind: "holder"; name: string | null; connected: boolean }
+  /**
+   * `fn`: the function of the seat they held. `unrelated`: that function is far from the member's (an HR seat for a Sales
+   * member), so the fractional is a weak way in (owner, Dec 21, 2026): never Some, and ranked as no path.
+   */
+  | { kind: "holder"; name: string | null; connected: boolean; fn?: string | null; unrelated?: true }
   | { kind: "buyer"; name: string | null; title?: string | null }
   | { kind: "role"; title?: string | null }
   | { kind: "none" };
@@ -101,7 +106,7 @@ export interface Opportunity {
   strong: number;
   /** "Strong on 4 of 5". */
   summary: string;
-  /** "weaker: timing, why you", or null with five Strong. */
+  /** "Weaker on timing and why you", or null with five Strong. */
   weaker: string | null;
   skip: OppSkip | null;
   confirmed: OppFact[];
@@ -112,6 +117,8 @@ export interface Opportunity {
   hiring: boolean;
   /** For ordering only, never shown: more is better. */
   order: number;
+  /** A potential leadership need on file (leaderNeedOf), else null. */
+  leaderNeed?: LeaderNeed | null;
 }
 
 const DAY = 86_400_000;
@@ -148,8 +155,15 @@ export const oppFn = (fn: string | null | undefined): string | null => (fn && fn
 /* ---------- the seat's state: what is open, held or filled ---------- */
 
 export interface SeatState {
-  /** An open role in the member's function (any open role with no function set). */
+  /**
+   * A leadership opening in the member's function (lib/roleLevel.ts: a lead-level title, still listed, where they work).
+   * With no function named, any open role. A supporting hire (an AE, an SDR) is never this: it is in `support`.
+   */
   open: EngagementRec | null;
+  /** Supporting hires in the member's function: individual contributor roles still listed, where they work. */
+  support: EngagementRec[];
+  /** Several supporting hires lately with no leader in the function on file (leaderNeedOf), or null. */
+  need: LeaderNeed | null;
   /** A full-time leader in the member's function, on file and still current. */
   lead: LeadLine | null;
   /** The lead is from a read older than KNOWN_DAYS: not known to be current. */
@@ -179,7 +193,10 @@ export function seatState(x: Pick<OppIn, "c" | "me" | "now">): SeatState {
   const inFn = (e: EngagementRec) => !fn || cellV(e.cells.function) === fn;
   // Need from an open role at a company hiring now: never a talent network's call (lib/oppKind.ts).
   const roles = engs.filter((e) => openRoleSeat(e) && companyHiring(e.kind) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
-  const open = (fn ? roles.find(inFn) : roles[0]) ?? null;
+  const countries = x.me.icp?.countries ?? null;
+  // A leader's opening only (owner, Dec 21, 2026): an Account Executive posting is a supporting signal, never the need.
+  const open = (fn ? roles.find((e) => inFn(e) && isLeadOpening(e, x.now, countries)) : roles[0]) ?? null;
+  const support = fn ? roles.filter((e) => inFn(e) && roleClass(e, x.now) !== "lead" && roleClass(e, x.now) !== "expired" && roleGeo(e, countries)) : [];
   const seats = engs.filter((e) => !openRoleSeat(e) && !e.yours && !!fn && inFn(e));
   const held = seats.find((e) => !isEnded(e, x.now) && (cellV(e.cells.status) === "Active" || cellV(e.cells.end) === "Ongoing") && hasHolder(e)) ?? null;
   const ended = seats.filter((e) => isEnded(e, x.now)).sort((a, b) => (cellV(b.cells.end) ?? "").localeCompare(cellV(a.cells.end) ?? ""))[0] ?? null;
@@ -198,7 +215,44 @@ export function seatState(x: Pick<OppIn, "c" | "me" | "now">): SeatState {
   }
   if (!mine && (x.me.clients ?? []).some((m) => m.id === x.c.id && m.current)) mine = "current";
   const teamMs = leads?.teamAt ? Date.parse(leads.teamAt) : NaN;
-  return { open, lead: fresh ? line : null, leadStale: !!line && !fresh, held, ended, mine, teamRead: Number.isFinite(teamMs) && x.now - teamMs <= KNOWN_DAYS * DAY };
+  const base = { open, support, need: null, lead: fresh ? line : null, leadStale: !!line && !fresh, held, ended, mine, teamRead: Number.isFinite(teamMs) && x.now - teamMs <= KNOWN_DAYS * DAY };
+  return { ...base, need: fn && !open ? leaderNeedOf(x, fn, base) : null };
+}
+
+const roleGeo = (e: EngagementRec, countries: readonly string[] | null) => roleGeoOk(cellV(e.cells.role), countries);
+
+/** Supporting hires that make a leadership need: this many in the function, opened in the last LEADER_NEED_DAYS. */
+export const LEADER_NEED_MIN = 3;
+export const LEADER_NEED_DAYS = 60;
+/**
+ * A potential leadership need, only on evidence on file: LEADER_NEED_MIN or more supporting hires in the function opened
+ * in the last LEADER_NEED_DAYS, and no leader in the function on file (no leader on the team page or from members, no
+ * person on file with a leader's title, no fractional still in the seat). Its lines say only those facts:
+ * "3 Sales roles opened since Oct 2", "No Sales leader on file". Never a reason Merlin cannot see (never "founder-led").
+ */
+export interface LeaderNeed {
+  /** The supporting roles counted. */
+  roles: number;
+  /** The earliest of their days (YYYY-MM-DD) and the newest. */
+  since: string;
+  newest: string;
+  /** "3 Sales roles opened since Oct 2" and "No Sales leader on file". */
+  lines: [string, string];
+}
+export function leaderNeedOf(x: Pick<OppIn, "c" | "now">, fn: string, s: Pick<SeatState, "support" | "lead" | "leadStale" | "held">): LeaderNeed | null {
+  if (s.lead || s.leadStale || s.held) return null;
+  const days = s.support
+    .map((e) => (e.posted ?? e.opened ?? e.openedAt ?? "").slice(0, 10))
+    .filter((d) => {
+      const ms = dayMs(d);
+      return ms !== null && ms <= x.now + DAY && x.now - ms <= LEADER_NEED_DAYS * DAY;
+    })
+    .sort();
+  if (days.length < LEADER_NEED_MIN) return null;
+  const st = leaderStatus({ fn, c: { ...x.c, people: (x.c as { people?: CompanyRec["people"] }).people ?? [] }, now: x.now });
+  if (st.state === "has") return null;
+  const since = days[0];
+  return { roles: days.length, since, newest: days[days.length - 1], lines: [`${days.length} ${fn} roles opened since ${dayWords(since, x.now)}`, `No ${fn} leader on file`] };
 }
 
 /** The company's revenue is more than one band over the highest the ideal client names: a hard limit, never a near miss. */
@@ -275,8 +329,15 @@ function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
     const role = cellV(s.open.cells.role);
     return part("Strong", role ? `An open ${role} role is posted.` : `An open ${fn ? `${fn} ` : ""}role is posted.`);
   }
+  // Several supporting hires and no leader on file: a potential leadership need, said only from what is on file.
+  if (s.need) return part("Strong", `${s.need.lines[0]}. ${s.need.lines[1]}.`);
+  // A supporting hire alone (an AE, an SDR) is a sign the function grows, never a leader's opening.
+  if (s.support.length && fn) {
+    const t = cellV(s.support[0].cells.role);
+    return part("Some", s.support.length === 1 && t ? `${upper(t)} role posted. Not a leadership role.` : `${s.support.length} ${fn} roles posted. None at leadership level.`);
+  }
   const team = fn ? teamRoles(x, fn) : [];
-  if (team.length) return part("Strong", team.length === 1 ? `Hiring ${/^[aeiou]/i.test(team[0].title) ? "an" : "a"} ${team[0].title} on their careers page.` : `Hiring ${team.length} full-time ${fn} roles on their careers page.`);
+  if (team.length) return part("Some", team.length === 1 ? `Hiring ${/^[aeiou]/i.test(team[0].title) ? "an" : "a"} ${team[0].title} on their careers page.` : `Hiring ${team.length} full-time ${fn} roles on their careers page.`);
   const filled = !!s.lead || !!s.held;
   if (!filled && s.ended && fn) {
     const end = cellV(s.ended.cells.end);
@@ -304,6 +365,7 @@ function newest(x: OppIn, s: SeatState): { ms: number; what: string; month: stri
     if (ms !== null && ms <= x.now + DAY && (!best || ms > best.ms)) best = { ms, what, month: v!.length <= 7 ? v! : null };
   };
   if (s.open) take(s.open.posted ?? s.open.opened, "The role was posted");
+  if (!s.open && s.need) take(s.need.newest, "The newest role was posted");
   if (s.ended && !s.lead && !s.held) take(cellV(s.ended.cells.end), "The seat ended");
   for (const g of x.row?.sigs ?? []) take(g.at ?? g.seen, g.at ? "The newest signal is from" : "Merlin first saw the signal");
   return best;
@@ -335,6 +397,7 @@ function wayPart(x: OppIn): OppPart {
     case "intro":
       return part("Some", `${w.name} can introduce you${w.target ? ` to ${w.target}` : ""}.`);
     case "holder":
+      if (w.unrelated) return part("None", `${w.name ?? "A fractional"} held a ${w.fn ?? "different"} seat there, far from your function.`);
       return part("Some", w.name ? `${w.name} held a seat there.` : "A fractional who held a seat there is on file.");
     case "buyer":
       return part("Some", w.name ? `${w.name}${title(w.title)} decides. No tie to them yet.` : "Who decides is on file. No tie to them yet.");
@@ -390,6 +453,7 @@ function factsOf(x: OppIn, s: SeatState, parts: OppPart[]): { confirmed: OppFact
     const scan = s.open.source === "Demand scan" || !!s.open.posted;
     confirmed.push({ text: role ? `An open ${role} role is posted.` : `An open ${fn ? `${fn} ` : ""}role is posted.`, source: dated(scan ? "From the job posting" : "From a member's report", day) });
   }
+  if (!s.open && s.need) confirmed.push({ text: `${s.need.lines[0]}.`, source: dated("From the job postings", s.need.newest) });
   const leads = x.c.leads ?? null;
   if (s.lead && fn) confirmed.push({ text: `A full-time ${fn} leader is on the team.`, source: s.lead.how === "members" ? "From members who know the company" : websiteSourceWords(leads ? leadsReadAt(leads) : null, new Date(x.now)) });
   else if (fn && (x.row?.kinds ?? []).includes("gap") && s.teamRead) confirmed.push({ text: `No ${fn} leader is on the team page.`, source: websiteSourceWords(leads?.teamAt, new Date(x.now)) });
@@ -456,18 +520,21 @@ export function opportunity(x: OppIn): Opportunity {
   const skip = skipOf(x, s);
   const parts = [fitPart(x), needPart(x, s, skip), timingPart(x, s), wayPart(x), whyPart(x)];
   const strong = parts.filter((p) => p.level === "Strong").length;
-  const hiring = !!s.open || !!x.row?.kinds.includes("role");
+  // Hiring now is a leader's opening (lib/roleLevel.ts). Crystal Ball's role signal alone counts only with no function named.
+  const hiring = !!s.open || (!oppFn(x.me.function) && !!x.row?.kinds.includes("role"));
   const weak = parts.filter((p) => p.level !== "Strong").map((p) => p.label.toLowerCase());
   const lv = (k: OppPartKey) => LEVEL_RANK[parts.find((p) => p.key === k)!.level];
   return {
     parts,
     strong,
     summary: `Strong on ${strong} of ${parts.length}`,
-    weaker: weak.length ? `weaker: ${weak.join(", ")}` : null,
+    // A sentence, never a lowercase fragment (owner, Dec 21, 2026): "Weaker on fit, need, timing and way in".
+    weaker: weak.length ? `Weaker on ${weak.length === 1 ? weak[0] : `${weak.slice(0, -1).join(", ")} and ${weak[weak.length - 1]}`}` : null,
     skip,
     ...factsOf(x, s, parts),
     next: nextOf(x),
     hiring,
+    leaderNeed: s.need,
     // Hiring now highest (owner, Dec 16, 2026): an open role in the member's function leads every company but a skip.
     order: (skip ? -100_000 : hiring ? 10_000 : 0) + strong * 100 + lv("timing") * 10 + lv("way"),
   };
@@ -479,15 +546,29 @@ export function oppRank<T>(list: readonly T[], of: (t: T) => Pick<Opportunity, "
 }
 
 /** A move's way in (lib/moves.ts Way: the record the drafted note reads) as the evidence says it: one source for both. */
-export function wayOfMove(m: Pick<Move, "way">): OppWay {
+export function wayOfMove(m: Pick<Move, "way">, me?: { function: string | null } | null): OppWay {
   const w = m.way;
   if (w.kind === "know") {
     const p = w.person;
     const met = !p.notMet && (p.meetings > 0 || p.emails > 0 || !!p.last);
     return { kind: "know", name: p.name, title: p.title, decides: p.dm, warm: p.warmth === "Hot" || p.warmth === "Warm", met };
   }
-  if (w.kind === "holder") return { kind: "holder", name: w.name, connected: !!w.member };
+  if (w.kind === "holder") {
+    const unrelated = !!me && holderUnrelated(w.fn, me.function);
+    return { kind: "holder", name: w.name, connected: !!w.member, fn: w.fn, ...(unrelated ? { unrelated: true as const } : {}) };
+  }
   if (w.kind === "buyer") return { kind: "buyer", name: w.name, title: w.title };
   if (w.kind === "role") return { kind: "role", title: w.title };
   return { kind: "none" };
+}
+
+/**
+ * A fractional who held a seat in a function far from the member's: neither is go-to-market, or only one is (an HR,
+ * finance or engineering seat for a Sales member). Two go-to-market functions sit close (Sales and RevOps, Marketing).
+ */
+export function holderUnrelated(seatFn: string | null | undefined, memberFn: string | null | undefined): boolean {
+  const a = oppFn(seatFn ?? null);
+  const b = oppFn(memberFn ?? null);
+  if (!a || !b || a === b) return false;
+  return !(GTM_FNS.includes(a) && GTM_FNS.includes(b));
 }

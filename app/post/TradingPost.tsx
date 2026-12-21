@@ -34,7 +34,6 @@ import { chipCount, hiringScoped } from "@/lib/countRules";
 import { setTargetsMode } from "./ui3/targetsMode";
 import { SKIN_ATTR } from "@/lib/skin";
 import { ArtVariantFlag, SKIN_NEW_ART, SkinArtCtx } from "./ui3/skinArt";
-import { useClosest } from "./useClosest";
 import { okToLeave } from "./leaveGuard";
 import { shortcutKey, typingKey } from "./keys";
 import dynamic from "next/dynamic";
@@ -59,7 +58,7 @@ import {
 import { COLS_PARAM, colsOf, PLACE_KEYS, PLACE_PAGES, PRESET_KEYS, freshCount, listKeyOf, parsePlace, placeDefaults, placeRows, placeSortDefault, presetFacets, savedViewPlace, ui2PageOf, weekN, type FirstList, type Ui2Page } from "./place";
 import { ui2Action } from "@/lib/ui2";
 import { alertView } from "../onboard/suggest"; // [ux ws3]
-import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBuy, sixSteps, startSteps, stepOneKind, type SixKey, type StepTarget } from "./getStarted";
+import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBuy, startSteps, stepOneKind, type SixKey, type StepTarget } from "./getStarted";
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
 import { isJourneyKey, journeyCard, journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
@@ -2963,20 +2962,6 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** Close is the member's (or the Close trial, or billing is off and nothing is gated): Evidence Bank is theirs. */
   const closeOn = !me.plan || me.plan.canClose;
   const [stripsGone, setStripsGone] = useState<string[]>([]);
-  const sixDoneKey = `tp_six_done_${me.id}`;
-  // Step 6 (Evidence Bank, Close): done once one of the member's cases is ready (GET /api/evidence/closest's count).
-  const { summary: evidence } = useClosest([], closeOn && ui2);
-  const evidenceReady = evidence?.ready ?? 0;
-  const six = useMemo(
-    () => sixSteps({ me, seatsHeld: seatStats.n, seen: stepSeen, paid: !!me.plan && me.plan.tier !== "free", close: closeOn, evidenceReady, stuck: new Set((store.get(sixDoneKey) ?? "").split(",").filter(Boolean)) }),
-    [me, seatStats.n, stepSeen, closeOn, evidenceReady, sixDoneKey],
-  );
-  useEffect(() => {
-    if (!ui2) return;
-    const had = new Set((store.get(sixDoneKey) ?? "").split(",").filter(Boolean));
-    const done = six.steps.filter((x) => x.done).map((x) => `six:${x.key}`);
-    if (done.some((k) => !had.has(k))) store.set(sixDoneKey, [...new Set([...had, ...done])].join(","));
-  }, [ui2, six, sixDoneKey]);
   // The activation journey (journey.ts, CLAUDE.md): every step until each is done. `journeyTick` re-reads this device's ticks.
   const [journeyTick, setJourneyTick] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3018,7 +3003,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     failed: today.failed,
     sinceAt: since.at,
     unread,
-    // The new look's Home draws Getting started itself (Home2, from getStarted.ts sixSteps).
+    // The new look's Home draws Getting started itself (Home2, from the journey: journey.ts journeyCard).
     nudge: nudgeFor("today") ? <NudgeSlot nudge={nudgeFor("today")} onAction={runNudge} /> : null,
     events,
     trialStarted: !!me.plan?.trialStarted && !trialStartSeen,
@@ -3431,7 +3416,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    * Every page but Home and the table is an entry there, drawn with this context. The new look's
    * own pages (home2, companies2, find2) take Home's and the table's place once they have a component.
    */
-  /** What a Getting started step's button does (getStarted.ts sixSteps). */
+  /** What an older step key's button does (getStarted.ts SixKey: the first-visit strips and the ideal client). */
   const runSix = useStable((k: SixKey) => {
     if (k === "icp") return setIcpOpen(true);
     if (k === "seat") return seatStats.n > 0 ? openSeats() : openSeatSearch();
@@ -3616,7 +3601,6 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     legacy: { home: homeEl, table: tableEl, homeProps },
     headerActions,
     start: {
-      six,
       card: startCard,
       run: (k) => (isJourneyKey(k) ? runJourney(k) : runSix(k)),
       journey,

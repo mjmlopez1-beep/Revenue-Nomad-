@@ -39,8 +39,10 @@ const member = (id: string, name: string) => ({ id, name, email: `${id.slice(4)}
 const members = [member("mem_fre", "Fay Free"), member("mem_pro", "Pia Pro"), member("mem_tri", "Tia Trial")];
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies: [...companies, GM_CO], engagements, contacts: [] }));
 
-const hired = (m: string, c: string, band: string) => ({ k: `t:${m}:${c}`, c, kind: "adjacent", l: "Hired a fractional CRO 2 months ago · Sales usually comes before RevOps", b: band, w: "Fractional CRO hired 2 months ago · RevOps usually follows in 1–4 months" });
-const role = (m: string) => ({ k: `role:${m}:${HIRING}`, c: HIRING, kind: "role", l: "Posted a fractional Head of RevOps role", b: "Low", w: "Open role in RevOps · posted this week" });
+// Each signal dated today, and the members' ideal client set: the first three's floor (lib/firstThree.ts, owner Dec 21,
+// 2026) keeps a move only when it is Strong on fit or need and one more part.
+const hired = (m: string, c: string, band: string) => ({ k: `t:${m}:${c}`, c, a: today, kind: "adjacent", l: "Hired a fractional CRO 2 months ago · Sales usually comes before RevOps", b: band, w: "Fractional CRO hired 2 months ago · RevOps usually follows in 1–4 months" });
+const role = (m: string) => ({ k: `role:${m}:${HIRING}`, c: HIRING, a: today, kind: "role", l: "Posted a fractional Head of RevOps role", b: "Low", w: "Open role in RevOps · posted this week" });
 const ball = (m: string) => [...companies.map((c, k) => hired(m, c.id, k < 5 ? "High" : k < 10 ? "Medium" : "Low")), role(m)];
 const link = (email: string) => ({ token: "sealed-not-a-real-token", email, scopes: ["openid", "email", "https://www.googleapis.com/auth/gmail.metadata"], connectedAt: iso(-3 * DAY), syncedAt: iso(-HOUR), status: "ok" });
 // Gmail headers at one company: a note out yesterday, a reply today. Pro and the trial move on them; Free does not.
@@ -54,7 +56,7 @@ writeFileSync(
     values: {},
     unlocks: {},
     seen: Object.fromEntries(members.map((m) => [m.id, iso(-HOUR)])),
-    profiles: Object.fromEntries(members.map((m) => [m.id, { function: "RevOps", title: m.title, onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } }])),
+    profiles: Object.fromEntries(members.map((m) => [m.id, { function: "RevOps", title: m.title, onboarded: true, icp: { industries: ["SaaS", "Fintech"], employees: [], revenue: [], countries: [] } }])),
     billing: {
       members: {
         mem_fre: { trialStartedAt: iso(-30 * DAY), trialEndsAt: iso(-9 * DAY) },

@@ -127,9 +127,10 @@ const seed = { builtAt: iso(-60 * DAY), members, companies, engagements, contact
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
 
 /** One kept Crystal Ball row (lib/radar/types.ts RadarSentRow): what the day's view lists. */
-const hired = (m: string, c: string, band: string) => ({ k: `t:${m}:${c}`, c, kind: "adjacent", l: "Hired a fractional CRO 2 months ago · Sales usually comes before RevOps", b: band, w: "Fractional CRO hired 2 months ago · RevOps usually follows in 1–4 months" });
-const raised = (m: string, c: string, band: string) => ({ k: `t:${m}:${c}:f`, c, kind: "funding", l: "Raised a Series A · Sales usually comes next", b: band, w: "Series A raised 3 weeks ago · RevOps usually follows in 2–6 months" });
-const role = (m: string, c: string, title: string) => ({ k: `t:${m}:${c}:r`, c, kind: "role", l: `New open role: ${title} · In your function`, b: "High", w: "Open now · a direct opening in RevOps" });
+// Each dated this week (RadarSentRow.a): the first three need a dated signal and a fit to rank a company (lib/firstThree.ts).
+const hired = (m: string, c: string, band: string) => ({ k: `t:${m}:${c}`, c, a: today, kind: "adjacent", l: "Hired a fractional CRO 2 months ago · Sales usually comes before RevOps", b: band, w: "Fractional CRO hired 2 months ago · RevOps usually follows in 1–4 months" });
+const raised = (m: string, c: string, band: string) => ({ k: `t:${m}:${c}:f`, c, a: today, kind: "funding", l: "Raised a Series A · Sales usually comes next", b: band, w: "Series A raised 3 weeks ago · RevOps usually follows in 2–6 months" });
+const role = (m: string, c: string, title: string) => ({ k: `t:${m}:${c}:r`, c, a: today, kind: "role", l: `New open role: ${title} · In your function`, b: "High", w: "Open now · a direct opening in RevOps" });
 /** The day's companies, in Crystal Ball's own order: the ones with nothing to reach anyone with come first, so the way in has to do the ranking. */
 const ball = (m: string) => [
   hired(m, "c_nort", "High"),
@@ -206,7 +207,7 @@ writeFileSync(
     // Everyone has signed in but the admin (Hana too: a seat holder who is on Merlin).
     seen: Object.fromEntries(members.map((m) => [m.id, iso(-HOUR)])),
     // The title a note uses is the member's own, from their profile (lib/memberName.ts ownTitle), never the member record's.
-    profiles: Object.fromEntries(members.map((m) => [m.id, { function: m.id === "mem_han" ? "Sales" : "RevOps", title: m.title, onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } }])),
+    profiles: Object.fromEntries(members.map((m) => [m.id, { function: m.id === "mem_han" ? "Sales" : "RevOps", title: m.title, onboarded: true, icp: { industries: ["SaaS", "Manufacturing", "Healthcare", "Fintech", "Software", "Industrial Automation & IoT"], employees: [], revenue: [], countries: [] } }])),
     billing: {
       members: {
         mem_mor: trial,
@@ -409,12 +410,14 @@ async function main() {
   check("a locked company's free facts still show", fre.moves[0].facts === "SaaS · 51–200 · TX" || /SaaS · 51–200/.test(fre.moves[0].facts), fre.moves[0].facts);
 
   const few = await homeMoves(FEW);
-  check("fewer than three good ones: what there is", same(few.moves.map((m) => m.id), [P.salt, P.nort]) && few.moves[1].way.kind === "none", few.moves.map((m) => [nameOf(m.id), m.way.kind]));
+  // Changed (first three, owner Dec 21, 2026): the moves read his Crystal Ball's range too, so the two leader openings in his
+  // function lead; Northwind, with no way in and nothing strong but its fit, clears no floor and is left out, never padded in.
+  check("fewer good ones: what clears the floor, never padded", same(few.moves.map((m) => m.id), [P.harb, P.tall, P.salt]) && !few.moves.some((m) => m.id === P.nort), few.moves.map((m) => [nameOf(m.id), m.way.kind]));
   const han = (await todayView("tok-han-moves"))!;
   // Phase 3 (a first move on Home, always): nothing on the latest day, but her Crystal Ball still holds companies in its own
   // range (Home's "holds 2 companies"): those are her moves, each with its record, so Home is never empty while one fits.
   // Changed (owner, 2026-12-16): Home's Crystal Ball leads with those same moves, so the card and the moves agree.
-  check("an empty latest day: the moves come from what Crystal Ball still holds, each with its record", same(han.radar.rows.map((r) => r.id), han.moves!.list.map((w) => w.id)) && (han.radar.total ?? 0) > 0 && han.moves!.list.length === Math.min(3, han.radar.total ?? 0) && han.companies.length === han.moves!.list.length, { list: han.moves!.list.map((w) => [w.id, w.row.kinds]), total: han.radar.total });
+  check("an empty latest day: the moves come from what Crystal Ball still holds, each with its record", same(han.radar.rows.slice(0, han.moves!.list.length).map((r) => r.id), han.moves!.list.map((w) => w.id)) && (han.radar.total ?? 0) > 0 && han.moves!.list.length >= 1 && han.moves!.list.length <= Math.min(3, han.radar.total ?? 0) && han.companies.length === han.moves!.list.length, { list: han.moves!.list.map((w) => [w.id, w.row.kinds]), total: han.radar.total });
 
   /* ================= what a move may show: the member's own table and network, nothing else ================= */
   console.log("\nprivacy");
@@ -482,7 +485,7 @@ async function main() {
   // A company she can see is open in full in her trial (open data on paid plans): its open role's posting shows with it.
   check("an open role at a company she can see: the posting shows in her trial, so the move is to reply", noPerson.way.kind === "role" && noPerson.way.posting !== "locked" && noPerson.do !== "seePosting", noPerson);
   check("with the person she knows there, the note goes to them, the posting open", mHarb.open?.posting !== "locked");
-  const none = (await homeMoves(FEW)).moves[1];
+  const none = (await moveAt(FEW, P.nort)).move;
   check("nothing on file: No way in yet, Open the company", none.way.kind === "none" && none.do === "open" && none.hidden);
 
   /* ================= the buyer, and where to look for them ================= */
@@ -856,11 +859,12 @@ async function main() {
   // Finn's one person came from what his own Claude saved: the connector gives them back as before.
   const tmFew = (await tools.todaysMoves(await ctxOf(FEW))) as { moves: Record<string, unknown>[] };
   const appFew = (await movesFor(FEW))!;
-  const qMove = appFew.moves[0];
-  const q = tmFew.moves[0];
+  const qAt = appFew.moves.findIndex((m) => m.id === P.salt);
+  const qMove = appFew.moves[qAt];
+  const q = tmFew.moves[qAt];
   const qWay = q.way_in as Record<string, unknown>;
   const qNote = q.note as { to: string; facts: Record<string, unknown>; merlin_draft: { subject: string; body: string } };
-  const qDraft = M.draftNote(M.noteFacts(qMove, appFew.wire.list[0].row, appFew.me, BASE)!, null);
+  const qDraft = M.draftNote(M.noteFacts(qMove, appFew.wire.list[qAt].row, appFew.me, BASE)!, null);
   check("someone only the member's Claude saved is not Google-sourced", qMove.id === P.salt && qMove.way.kind === "know" && qMove.way.person.name === "Quentin Vale" && qMove.way.person.google === false, qMove.way);
   check("so todays_moves names them, with their title and the relationship", qWay.name === "Quentin Vale" && qWay.title === "Chief Revenue Officer" && qWay.relationship === M.knowLine((qMove.way as { person: import("../lib/moves").KnowPerson }).person) && /14 emails/.test(String(qWay.relationship)) && q.your_move === "Message Quentin" && q.your_move === qMove.title && q.how === qMove.line, qWay);
   // Finn has no case or seat that fits Saltmarsh yet: the app still drafts, from the plainer facts (the ladder), and the connector says the same.
@@ -882,6 +886,9 @@ async function main() {
   const oldRhea = ((await movesFor(OLD))!.moves.find((m) => m.id === P.embr)!.way as { personId: string }).personId;
   check("her name has nothing to buy on Pro", /Nothing here is locked/.test(String(await act(OLD, { type: "unlock", entity: "contact", id: oldRhea, field: "name" }).catch((e: Error) => e.message))));
   await act(OLD, { type: "unlock", entity: "contact", id: oldRhea, field: "email" });
+  // The two leader openings in her Crystal Ball's range lead her moves (first three, Dec 21, 2026): snoozed here, so Quayside,
+  // where nobody who decides is on file, is one of her three.
+  for (const id of [P.harb, P.tall]) await act(OLD, { type: "move", id, op: "snooze" });
   tmOld = (await tools.todaysMoves(await ctxOf(OLD))) as { moves: Record<string, unknown>[] };
   const embrTm = tmOld.moves.find((m) => m.company_id === P.embr)!;
   const embrNote = embrTm.note as { to: string; situation: string; facts: Record<string, unknown>; merlin_draft: { body: string } };

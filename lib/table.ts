@@ -5466,8 +5466,15 @@ export async function companyMatches(token: string | null, text: unknown): Promi
   const idx = memberIndex(seed, s);
   const tracks = tracksOf(seed, s);
   const hits: { c: CompanyNode; rank: number }[] = [];
+  // A website typed ("www.salesforce.com"): the company on file at that website is the exact match (stress test, Dec 21,
+  // 2026: the field offered to add it as new before the match came back).
+  const site = /\.[a-z]{2,}(\/|$)/i.test(String(text ?? "").trim()) ? hostOf(text) : null;
   for (const c of g.companies.values()) {
     if (!c.name || companyFirm(c.name)) continue;
+    if (site) {
+      if (hostOf(live(c, s, "website")) === site) hits.push({ c, rank: 0 });
+      continue;
+    }
     const whole = foldName(c.name);
     const rank = whole === q ? 0 : whole.startsWith(q) ? 1 : c.name.split(/[^\p{L}\p{N}]+/u).some((w) => foldName(w).startsWith(q)) ? 2 : -1;
     if (rank >= 0) hits.push({ c, rank });
@@ -8277,7 +8284,9 @@ async function fullView(
       ...(Array.isArray(prof.before) ? { before: [...prof.before] } : {}),
       firstView: prof.firstView && (s.connector?.alerts?.[me.id] ?? []).some((x) => x.id === prof.firstView && x.place) ? prof.firstView : null,
       draft: (!prof.onboarded || prof.setupLater) && prof.draft ? { ...prof.draft } : null,
-      ...(prof.setupLater ? { setupLater: true } : {}),
+      // Always said, true or false: an action's answer patches Me over the page's copy (app/ui/shared.tsx patchView), so a
+      // key left out would keep Finish setting up on Home after set-up finished (stress test, Dec 21, 2026).
+      setupLater: !!prof.setupLater,
       // Their own writing voice (lib/voice.ts), when they saved one.
       ...(s.voice?.[me.id] ? { voice: { ...s.voice[me.id], phrases: [...(s.voice[me.id].phrases ?? [])] } } : {}),
       // Their proof for a drafted note (lib/outreachStory.ts): their seats' industries and sizes, their Evidence Bank results.

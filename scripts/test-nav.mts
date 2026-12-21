@@ -252,14 +252,14 @@ async function main() {
   check("no LinkedIn or Sales Navigator in the way around or Home", !/linkedin|sales navigator/i.test(files));
   // The new look's words (the strips, the six steps, the examples): LinkedIn only as the member's own connections file, Merlin's AI only as Merlin.
   const fv = await import("../app/post/firstVisit");
-  const gs = await import("../app/post/getStarted");
+  const jy = await import("../app/post/journey");
   const ex = await import("../app/post/examples");
   const words = [
     ...Object.values(fv.STRIPS).map((x) => x.text),
-    ...gs.sixSteps({ me: { icp: null, holdersUnlocked: 0, companiesUnlocked: 0, savedViews: [], started: { note: false, network: false } } as never, seatsHeld: 0, close: true, evidence: true }).steps.flatMap((x) => [x.label, x.takes, x.gives, x.go, x.pill ?? ""]),
+    ...jy.journeyCard(jy.journeySteps({ started: { note: false, network: false }, added: 0, invited: 0 } as never)).steps.flatMap((x) => [x.label, x.takes, x.gives, x.go, x.pill ?? ""]),
     JSON.stringify([ex.EXAMPLE_DEALS, ex.EXAMPLE_CONVERSATIONS, ex.EXAMPLE_PROPOSALS, ex.EXAMPLE_CONTRACTS]),
   ].join("\n");
-  check("the new look names LinkedIn only as the member's own connections file, never Sales Navigator", !/linkedin|sales navigator/i.test(words.replace(/LinkedIn connections file/g, "")));
+  check("the new look names LinkedIn only as the member's own connections file, never Sales Navigator", !/linkedin|sales navigator/i.test(words.replace(/LinkedIn connections file|your LinkedIn connections/g, "")));
   check("the new look's words: Claude only as an agent the member connects, never Anthropic", !/anthropic/i.test(words) && !/claude/i.test(words.replace(/such as Claude/g, "")));
   check("plain words: no exclamation marks, no dashes as punctuation", !/!/.test(words) && !/ [-–—] /.test(words));
 }

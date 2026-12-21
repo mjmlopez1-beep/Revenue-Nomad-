@@ -399,7 +399,7 @@ async function main() {
   const ob = src("Onboarding.tsx");
   check("first run opens on Set it up for me in both looks, with the manual path one tap away", /<AutoSetup/.test(ob) && /setupOn\(p\.view\) \? <Setup \{\.\.\.p\} \/> : <Classic \{\.\.\.p\} \/>/.test(ob) && /onManual=/.test(ob));
   const setup = src("Setup.tsx");
-  check("the manual path's last step finishes on Home; the done screen is only for a member who must keep their sign-in link", /screen === LAST_MANUAL \? \(linkStep \? go\(7\) : void finish\(\)\)/.test(setup) && !/function Welcome\(/.test(setup));
+  check("the manual path's last step finishes on Home; the done screen is only for a member who must keep their sign-in link", /return n === "end" \? \(linkStep \? go\(7\) : void finish\(\)\) : go\(n\);/.test(setup) && !/function Welcome\(/.test(setup));
   check("who you know and the first company are no longer steps in front of Home", !/"know", "first"\] as ScreenKey\[\]/.test(setup) && /MANUAL_SCREENS/.test(setup));
   const auto = src("AutoSetup.tsx");
   check("four ways to start (best clients, LinkedIn profile, Revenue Nomad profile, by hand), and Looks right sends the plan", /Add your best fractional clients/.test(auto) && /Use your LinkedIn profile/.test(auto) && /Use your Revenue Nomad profile/.test(auto) && /Build your ideal client</.test(auto) && !/as-file|resume/i.test(auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")) && /Looks right/.test(auto) && /confirmPlan\(infos, me, pr, picks\)/.test(auto) && (auto.match(/m-btn-primary/g) ?? []).length === 6);
