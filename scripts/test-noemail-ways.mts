@@ -277,7 +277,7 @@ async function browserPass() {
         wide: document.documentElement.scrollWidth > window.innerWidth,
         small: [...document.querySelectorAll("[data-noemail] button, [data-noemail] a")].filter((b) => (b as HTMLElement).getBoundingClientRect().height < 44).length,
       }));
-      if (clay === "on") check("  the sheet leads with Find email with Clay, then Copy note and LinkedIn", sh.opts[0] === "clay" && sh.clayBtn === "Find email with Clay" && sh.opts.includes("copy") && sh.opts.includes("linkedin"), sh);
+      if (clay === "on") check("  the sheet leads with Find Melissa's email (one label, button audit #16), then Copy note and LinkedIn", sh.opts[0] === "clay" && /^Find (Melissa's|their) email$/.test(sh.clayBtn ?? "") && sh.opts.includes("copy") && sh.opts.includes("linkedin"), sh);
       else check("  the sheet: Copy note and Find Melissa on LinkedIn, no find-email it can't do", !sh.opts.includes("clay") && !sh.opts.includes("find") && sh.opts.includes("linkedin"), sh);
       check("  no sideways scroll at 390, every button 44 px or more", !sh.wide && sh.small === 0, sh);
       await ctx.close();
