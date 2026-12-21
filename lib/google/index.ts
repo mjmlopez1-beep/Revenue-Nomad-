@@ -9,7 +9,7 @@
 import { timed } from "../slow";
 import { crystalBucket } from "../radar/bucket";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { ActionError, carriedAcross, committedVersion, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, carriedAcross, committedVersion, peopleCarry, fractionalInternals as F, isAdmin, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { functionOf, siteKey } from "../tableFields";
 import {
   CLAUDE_ENTRIES_MAX, CLAUDE_FRACTIONALS_MAX, CLAUDE_NEW_DAILY, CLAUDE_SAVES_DAILY, NOT_REL, NOT_REL_MAX, NOT_REL_WORDS, NOT_SEATS_MAX, SEAT_SURE_MEETINGS, SEAT_SURE_MONTHS, companyScore, companyTouch, companyWarmth, isDecisionMaker,
@@ -685,7 +685,7 @@ function companiesMemoOf(seed: Seed, s: State): CompaniesMemo {
   let memo = companiesMemo.get(s);
   if (memo && memo.seed === seed) return memo;
   const last = companiesLast;
-  if (last && last.memo.seed === seed && googleBlind && carriedAcross(last.ver, s, googleBlind)) {
+  if (last && last.memo.seed === seed && googleBlind && carriedAcross(last.ver, s, googleBlind, { people: peopleCarry(seed, s) })) {
     memo = last.memo;
     companiesCarried++;
   } else memo = { seed, by: new Map() };
