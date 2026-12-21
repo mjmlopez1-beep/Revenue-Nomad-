@@ -461,7 +461,7 @@ if (BASE) {
     const cv = tokenC ? (await call(undefined, tokenC, ipC)).json : null;
     check(
       "a member who joins from an invite hears who invited them, and that they both get the bonus",
-      cv?.me?.onboarded === false && cv?.me?.invitedBy?.first === "Olive" && cv.me.invitedBy.both === true && invitedLine(cv.me.invitedBy.first, cv.me.invitedBy.both, 10) === "Olive invited you. You both get 10 credits when you add your first fact.",
+      cv?.me?.onboarded === false && cv?.me?.invitedBy?.first === "Olive" && cv.me.invitedBy.both === true && invitedLine(cv.me.invitedBy.first, cv.me.invitedBy.both, 10) === "Olive invited you. You both get 10 credits when you finish set-up.",
       cv?.me?.invitedBy,
     );
     check("by first name only, never an email", !!cv && !/@|Onboard/.test(JSON.stringify(cv.me?.invitedBy ?? {})));
