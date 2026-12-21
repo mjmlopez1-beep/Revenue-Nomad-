@@ -1,0 +1,57 @@
+/**
+ * The Postgres mirror (phase A, lib/db/README.md), admins only. Counts and collection names only: never a record.
+ *
+ * GET                     the mirror's state: on or off, caught up or not, rows, failures, write and diff times, the last match check
+ * POST { op: "check" }    run the match check now (after the mirror has caught up) and answer with its result
+ * POST { op: "resync" }   a full resync now, then the match check
+ *
+ * With the mirror off (RN_DB_MIRROR unset or no DATABASE_URL) it answers { on: false } and touches nothing.
+ */
+import { NextRequest, NextResponse } from "next/server";
+import { guarded } from "@/lib/apiGuard";
+import { limited } from "@/lib/rateLimit";
+import { isAdmin, memberForToken } from "@/lib/table";
+import { mirrorModule } from "@/lib/db/hook";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const COOKIE = "rn_table";
+const AS_MEMBER_COOKIE = "rn_as_member";
+const NO_STORE = { "cache-control": "no-store" };
+const fail = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: NO_STORE });
+
+async function admin(req: NextRequest): Promise<{ token: string } | Response> {
+  const token = req.cookies.get(COOKIE)?.value ?? null;
+  const me = token ? await memberForToken(token) : null;
+  if (!token || !me) return fail("You're signed out. Sign in again.", 401);
+  if (!isAdmin(me)) return fail("Only admins can see the database mirror.", 403);
+  if (req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" || req.nextUrl.searchParams.get("as") === "member")
+    return fail("You're seeing Merlin as a member. Switch back to the admin view first.", 403);
+  return { token };
+}
+
+export const GET = guarded(async (req: NextRequest) => {
+  const a = await admin(req);
+  if (a instanceof Response) return a;
+  if (limited(`dbmirror:${a.token}`, 240, 60 * 60_000)) return fail("That's 240 in an hour, which is the limit. Try again later.", 429);
+  const m = await mirrorModule();
+  return NextResponse.json(m ? m.mirrorStatus() : { on: false }, { headers: NO_STORE });
+});
+
+export const POST = guarded(async (req: NextRequest) => {
+  const a = await admin(req);
+  if (a instanceof Response) return a;
+  if (limited(`dbmirror-run:${a.token}`, 60, 60 * 60_000)) return fail("That's 60 in an hour, which is the limit. Try again later.", 429);
+  const body = (await req.json().catch(() => null)) as { op?: unknown } | null;
+  const op = body?.op;
+  if (op !== "check" && op !== "resync") return fail('Send { "op": "check" } or { "op": "resync" }.');
+  const m = await mirrorModule();
+  if (!m) return NextResponse.json({ on: false }, { headers: NO_STORE });
+  try {
+    const result = op === "check" ? await m.checkNow() : await m.resyncNow();
+    return NextResponse.json({ on: true, result, status: m.mirrorStatus() }, { headers: NO_STORE });
+  } catch (e) {
+    return NextResponse.json({ on: true, error: e instanceof Error && e.message.startsWith("The mirror") ? e.message : "The check could not run: Postgres did not answer.", status: m.mirrorStatus() }, { status: 503, headers: NO_STORE });
+  }
+});

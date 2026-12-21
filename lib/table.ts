@@ -59,6 +59,7 @@
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
 import { stateWriter } from "./stateWrite";
+import { mirrorNote } from "./db/hook";
 import { siteDiff } from "./about/stack";
 import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
@@ -1715,6 +1716,8 @@ export async function loadState(): Promise<State> {
       } else cleanupDue = true;
     }
     serve(s);
+    // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
+    if (!inWorker()) mirrorNote(s);
     // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
     persisted = s;
     stateDown = null;
@@ -2006,6 +2009,7 @@ async function flush(): Promise<void> {
         unsaved += done.length;
         warmShared();
         persist();
+        mirrorNote(next);
         // Quiet (no table or heavy read waiting): the change is on the disk before its caller hears back, as every save
         // used to be. Under load the next batch is not held up: this batch's callers hear back once the change is on
         // the disk or after DURABLE_WAIT_MS, whichever is first (persist is already writing it), so an answered change
