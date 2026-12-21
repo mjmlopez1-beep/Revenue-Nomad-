@@ -56,6 +56,9 @@ const seed = {
   engagements: [
     // One seat a company, so a full open has something on it to open.
     ...Object.keys(NAMES).map((c) => ({ id: `e_${c}`, companyId: c, verified: false, fields: { source: "Member success story", operator: `Holder ${c}`, role: "Fractional CMO", function: "Marketing", type: "Fractional", start: "2023-02", status: "Ended", end: "2023-11" } })),
+    // Fen's first move is a real opening in her function, on file (a posting the last scan listed), so it clears the first
+    // three's gates (lib/firstThree.ts) and Free has a first move to open. Fen is a CMO, so no Sales member's ranges change.
+    { id: "e_open_a", companyId: "c_a", verified: false, fields: { source: "Demand scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", status: "Open role", posting: "https://jobs.example/e_open_a" } },
   ],
   contacts: [],
 };
@@ -98,7 +101,7 @@ writeFileSync(
     values: {},
     unlocks: {},
     seen: Object.fromEntries(seed.members.map((m) => [m.id, iso(-HOUR)])),
-    profiles: Object.fromEntries(seed.members.map((m) => [m.id, sales])),
+    profiles: Object.fromEntries(seed.members.map((m) => [m.id, m.id === "mem_fen" ? { ...sales, function: "Marketing" } : sales])),
     billing: {
       members: {
         mem_rae: { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(16 * DAY) },
@@ -108,6 +111,7 @@ writeFileSync(
       payments: [],
       ended: [],
     },
+    scan: { roles: { open_a: { engagementId: "e_open_a", companyId: "c_a", firstSeen: iso(-5 * DAY), lastSeen: iso(-DAY), closedAt: null, url: "https://jobs.example/e_open_a", source: "board", postedAt: iso(-5 * DAY) } } },
     radar: {
       lastRunAt: iso(-DAY),
       lastRunDay: ago(1),

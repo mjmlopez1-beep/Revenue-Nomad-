@@ -118,7 +118,10 @@ async function toStep3(page: Page) {
   await btn(page, /Answer the questions myself|step by step/i).click({ timeout: 10_000 });
   await page.getByRole("radio", { name: /^Sales$/ }).first().click({ timeout: 10_000 });
   await btn(page, /Next: the seats/i).click({ timeout: 10_000 });
-  await btn(page, /Next: like your/i).click({ timeout: 10_000 });
+  // With no seat given, "Like your past clients" has nothing to match and is skipped (stress test, Dec 21, 2026): the seats
+  // step's own button finishes. With seats, it leads to that step, whose button finishes.
+  await btn(page, /Next: like your|Finish: open Home/i).waitFor({ timeout: 10_000 });
+  if (await btn(page, /Next: like your/i).isVisible()) await btn(page, /Next: like your/i).click({ timeout: 10_000 });
   await btn(page, /Finish: open Home/i).waitFor({ timeout: 10_000 });
 }
 
