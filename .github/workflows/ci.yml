@@ -16,6 +16,21 @@ jobs:
     timeout-minutes: 110
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      # The db-mirror suite (scripts/test-db-mirror.mts) makes and drops a database of its own on this service.
+      RN_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    # Postgres 18, as production runs (Railway's "Postgres" service). Made-up data only; the password is CI's own.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

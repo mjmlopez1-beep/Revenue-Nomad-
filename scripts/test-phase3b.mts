@@ -222,6 +222,14 @@ async function main() {
   const fin = await act(NEW, { type: "profile", function: "Marketing", icp: ICP, setupLater: false });
   const done = await T.buildView(NEW, { asMember: true });
   check("finishing set-up ends it: no Finish setting up, the draft goes, the answers apply", fin.ok && !done.me?.setupLater && !done.me?.draft && done.me?.function === "Marketing");
+  {
+    // Stress test (Dec 21, 2026): Home briefly offered Finish setting up after set-up finished. The page patches Me with
+    // the answer's Me (app/ui/shared.tsx patchView), so the wait must be said as false, never left out.
+    const { patchView } = await import("../app/ui/shared");
+    const page = { ...after, me: { ...after.me!, setupLater: true } };
+    const patched = patchView(page as never, { me: done.me } as never) as typeof after;
+    check("finished: Me says setupLater false outright, so the page's copy drops Finish setting up at once", done.me?.setupLater === false && patched.me?.setupLater === false);
+  }
   const late = await act(NEW, { type: "profile", setupLater: true });
   check("a member who finished never gets set-up back as unfinished", late.ok && !(await T.buildView(NEW, { asMember: true })).me?.setupLater);
   const settings = await act(OWN, { type: "profile", title: "Fractional CFO" });

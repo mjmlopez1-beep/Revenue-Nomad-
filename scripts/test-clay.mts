@@ -1023,7 +1023,7 @@ async function main() {
     check("their email locked on Merlin: unlock it, never Clay", !/cy-btn/.test(ne({ clayAt: { kind: "p", id: OWEN }, locked: true, personId: OWEN })));
     check("nobody Clay can look up (no target): no Clay button", !/cy-btn/.test(ne({})));
     const mn = readFileSync(new URL("../app/post/MoveNote.tsx", import.meta.url), "utf8");
-    check("the note sheet (MoveNote) gives No email on file its Clay target for someone the member knows, not only a buyer", /useClayTarget\(\{[\s\S]*?m\.way\.kind === "know" \|\| m\.way\.kind === "buyer"/.test(mn) && /clayAt=\{m\.hidden \? null : clayAt\}/.test(mn));
+    check("the note sheet (MoveNote) gives No email on file its Clay target for someone the member knows, not only a buyer", /useEmailWays\(m, facts\?\.to\?\.name \?\? null\)/.test(mn) && /useClayTarget\(\{[\s\S]*?way\.kind === "know" \|\| way\.kind === "buyer" \|\| holder/.test(readFileSync(new URL("../app/post/recipient.ts", import.meta.url), "utf8")) && /clayAt=\{clayAt\}/.test(mn)); // Dec 21: through useEmailWays (a seat holder too); a locked company gets none there
     check("Warm Paths' route notes too, in both looks", /<NoEmail first=\{ask\.note\.to\.split\(" "\)\[0\]\} clayAt=\{clayAt\} \/>/.test(readFileSync(new URL("../app/post/network/WarmPaths.tsx", import.meta.url), "utf8")) && /look="ui3" clayAt=\{clayAt\}/.test(readFileSync(new URL("../app/post/ui3/Warm.tsx", import.meta.url), "utf8")));
   }
   await statusAs({ on: true, connected: false, ready: true });

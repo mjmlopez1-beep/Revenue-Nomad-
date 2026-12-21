@@ -135,7 +135,11 @@ async function main() {
   const byId = new Map(view.companies.map((c) => [c.id, c]));
   const moves = today.moves!.list;
   const dayIds = new Set(rv!.rows.map((x) => x.id));
-  check("three moves, each a different company of Crystal Ball's day, with that company's own row", moves.length === 3 && new Set(moves.map((w) => w.id)).size === 3 && moves.every((w) => dayIds.has(w.id) && same(w.row, rv!.rows.find((x) => x.id === w.id))), moves.map((w) => w.id));
+  // Changed (first three, owner Dec 21, 2026): only moves Strong on fit or need and one more part; the rest of this day is
+  // Strong on fit alone (a month-old hire elsewhere), so fewer show, never padded. Each row keeps its own line and kinds,
+  // with its signal days read from Crystal Ball's range.
+  const rowOf = (id: string) => rv!.rows.find((x) => x.id === id);
+  check("up to three moves, each a different company of Crystal Ball's day, with that company's own row", moves.length >= 1 && moves.length <= 3 && new Set(moves.map((w) => w.id)).size === moves.length && moves.every((w) => dayIds.has(w.id) && same({ ...w.row, sigs: undefined, h: undefined }, { ...rowOf(w.id), sigs: undefined, h: undefined })), moves.map((w) => w.id));
   check("no network, no Google line, nothing done yet (the connector is off here)", moves.every((w) => !w.know) && today.moves!.google === "off" && today.moves!.month === 0, today.moves);
   check("every move comes with its record", recs.length === moves.length && recs.every((c, i) => c.id === moves[i].id), recs.map((c) => c.id));
   check("each record is the member's table's own record", recs.every((c) => same(c, byId.get(c.id))), recs.find((c) => !same(c, byId.get(c.id)))?.id);

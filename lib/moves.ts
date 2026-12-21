@@ -34,6 +34,7 @@ import { sourceLine, type WarmTie } from "./warmNote";
 import type { PathSource } from "./paths/types";
 import { companyStory, titleFit, type MemberProof, type StoryCompany } from "./outreachStory";
 import { companyHiring } from "./oppKind";
+import { RECRUITER_ROLE, isLeadOpening, openRoleSeat } from "./roleLevel";
 
 /* ---------- what the server sends ---------- */
 
@@ -300,10 +301,8 @@ const flat = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 const upperFirst = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 const stop = (v: string) => (/[.!?…]$/.test(v) ? v : `${v}.`);
 
-/** An open role nobody holds yet (app/post/model.ts isOpenRole, kept the same). */
-/** A recruiter, sourcer or talent acquisition title: a posting to hire for a company, not a fractional GTM seat. */
-export const RECRUITER_ROLE = /\b(recruit(er|ing)?|sourcer|talent acquisition|talent partner)\b/i;
-export const openRoleSeat = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status) === "Open role"));
+/** A recruiter's title, and an open role nobody holds yet: lib/roleLevel.ts, with the role's level against the member's. */
+export { RECRUITER_ROLE, openRoleSeat } from "./roleLevel";
 
 /** The company's free facts in one line. */
 export function moveFacts(c: CompanyRec): string {
@@ -372,9 +371,12 @@ function holderSeat(c: CompanyRec, me: MoveMe): EngagementRec | null {
 function openRole(c: CompanyRec, row: RadarRow, me: MoveMe): EngagementRec | null {
   // A recruiter's posting is not a fractional seat (owner audit 2026-12-03): the same rule as Companies (app/post/ui3/model.ts).
   // A talent network's listing is no company hiring (lib/oppKind.ts companyHiring).
-  const open = c.engagements.filter((e) => openRoleSeat(e) && companyHiring(e.kind) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? ""));
+  // A leader's opening only (lib/roleLevel.ts, owner Dec 21, 2026): an Account Executive or SDR posting is a supporting
+  // signal, never "the open role" a fractional VP replies to. Still listed, and where the member works.
+  const now = Date.now();
+  const open = c.engagements.filter((e) => openRoleSeat(e) && companyHiring(e.kind) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? "") && isLeadOpening(e, now, me.icp?.countries));
   const mine = me.function ? open.filter((e) => cellV(e.cells.function) === me.function) : [];
-  return mine[0] ?? (row.kinds.includes("role") ? open[0] ?? null : null);
+  return mine[0] ?? (row.kinds.includes("role") ? open.find((e) => !me.function || !cellV(e.cells.function)) ?? null : null);
 }
 
 /* ---------- the buyer ---------- */

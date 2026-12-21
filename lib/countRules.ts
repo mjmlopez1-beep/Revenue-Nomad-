@@ -30,6 +30,8 @@ import { isRecruiterPosting, openRole } from "@/app/post/ui3/model";
 import { coFitFacts, isHiringRole, isFirm, isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
 import { crystalFits, icpIsBlank, nearIcp } from "./idealClient";
 import { ownCompanyIds } from "./matchRules";
+import { isLeadOpening, roleGeoOk } from "./roleLevel";
+import { minFitOk } from "./fitFloor";
 import type { Icp } from "./tableTypes";
 import type { PathSource } from "./paths/types";
 
@@ -116,10 +118,16 @@ export function hiringNowTest(i: CoInfo, me: HiringMe): "fit" | "close" | "outsi
   if (isFirm(i.c)) return null;
   const fn = countedFn(me.function ?? null);
   const r = openRole(i, me.function ?? null);
+  // A leader's opening only (lib/roleLevel.ts, owner Dec 21, 2026): r.mine is a lead-level title in the function, still
+  // listed. A title that names a place outside the member's countries ("VP Sales, EMEA") is not hiring for them.
   if (!r || (fn && !r.mine)) return null;
+  if (!roleGeoOk(shown(r.e.cells.role), me.icp?.countries)) return null;
   if (icpIsBlank(me.icp)) return "fit";
   const facts = coFitFacts(i.c);
-  return crystalFits(me.icp, facts) ? "fit" : nearIcp(me.icp, facts) ? "close" : "outside";
+  // The first three's minimum fit (lib/firstThree.ts minFitOk): a company where too little of the ideal client is on file
+  // to say it fits is close, never counted as a fit.
+  if (crystalFits(me.icp, facts)) return minFitOk(me.icp, facts) ? "fit" : "close";
+  return nearIcp(me.icp, facts) ? "close" : "outside";
 }
 
 /**
@@ -131,6 +139,7 @@ export function hiringOf(infos: readonly CoInfo[], me: HiringMe): HiringCount {
   const fn = countedFn(me.function ?? null);
   const hidden = new Set(me.ui3Hidden ?? []);
   const own = ownCompanyIds({ clients: me.clients, yours: infos.filter((i) => i.engs.some((e) => e.yours)).map((i) => i.c.id) });
+  const nowMs = Date.now();
   let companies = 0;
   let roles = 0;
   let outside = 0;
@@ -145,7 +154,7 @@ export function hiringOf(infos: readonly CoInfo[], me: HiringMe): HiringCount {
       continue;
     }
     companies++;
-    roles += i.engs.filter((e) => isHiringRole(e) && !isRecruiterPosting(e) && (!fn || shown(e.cells.function) === fn)).length;
+    roles += i.engs.filter((e) => isHiringRole(e) && !isRecruiterPosting(e) && (!fn || (shown(e.cells.function) === fn && isLeadOpening(e, nowMs, me.icp?.countries)))).length;
   }
   return { companies, roles, fn, outside, close, icp: !icpIsBlank(me.icp) };
 }

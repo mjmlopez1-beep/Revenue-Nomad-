@@ -84,6 +84,9 @@ const engagements = [
   seat("e_tall", "c_tall", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", operator: "Pella Quist" }, { holderFrom: "public profile" }),
   seat("e_pine", "c_pine", { source: "Member success story", role: "Fractional COO", function: "Operations", operator: "Cy Introducer" }),
   ...["c_lark", "c_corv", "c_dune", "c_outr", "c_copp", "c_harb", "c_bfin"].map((c) => seat(`e_${c.slice(2)}_cro`, c, { source: "Member success story", role: "Fractional CRO", function: "Sales" })),
+  // Larkfield is hiring the members' own seat (a posting the last scan listed), so it clears the first three's gates
+  // (lib/firstThree.ts) and is one of today's moves.
+  seat("e_lark_open", "c_lark", { source: "Demand scan", role: "Fractional Head of RevOps", function: "RevOps", status: "Open role", posting: "https://jobs.example/e_lark_open" }),
 ];
 const member = (id: string, name: string, email: string) => ({ id, name, email, title: "Fractional Head of RevOps", token: `tok-${id.slice(4)}-pipe` });
 const members = [
@@ -107,6 +110,7 @@ writeFileSync(
     unlocks: {},
     seen: Object.fromEntries(members.map((m) => [m.id, iso(-HOUR)])),
     profiles: Object.fromEntries(members.map((m) => [m.id, { function: "RevOps", onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } }])),
+    scan: { roles: { lark: { engagementId: "e_lark_open", companyId: "c_lark", firstSeen: iso(-6 * 86_400_000), lastSeen: iso(-HOUR), closedAt: null, url: "https://jobs.example/e_lark_open", source: "board", postedAt: iso(-6 * 86_400_000) } } },
     radar: {
       lastRunAt: null,
       lastRunDay: null,

@@ -43,7 +43,7 @@ import { SendIcon, SendPromise, ToInput, draftKey, useApprove } from "./send/Sen
 import { useSend, whenSent } from "./send/sendStore";
 import { loadPipeline } from "./pipelineStore";
 import { clearPersonDraft, flushPersonDraft, keepPersonDraft, usePersonDraft } from "./personDraftStore";
-import { RECIPIENT_WORDS, useClayTarget, useRecipientEmail } from "./recipient";
+import { RECIPIENT_WORDS, useEmailWays, useRecipientEmail } from "./recipient";
 import { NoEmail, lockedEmailWords } from "./NoEmail";
 import { noEmailWhy } from "@/lib/warmNote";
 import { useKnown } from "./network/usePaths";
@@ -182,16 +182,13 @@ export function NoteSheet({
   // as soon as Clay answers). "No email on file" only when none of these has one.
   // Enrich with Clay for them: the person on the record, or someone from the member's own contacts ("from your contacts"),
   // who has no record on Merlin. The server refuses California, outside the US and opted out; nothing goes until a tap.
-  const clayAt = useClayTarget({
-    companyId: m.id,
-    name: m.way.kind === "know" || m.way.kind === "buyer" ? facts?.to?.name ?? null : null,
-    personId: m.way.kind === "buyer" && m.way.name ? m.way.personId : null,
-  });
-  const own = useRecipientEmail({ companyId: m.id, name: facts?.to?.name ?? null, personId: m.way.kind === "buyer" ? m.way.personId : m.way.kind === "know" ? m.way.person.record ?? null : null, clayAt });
-  // Someone the member knows: Google connected (the no-email line says it was looked at too), and their record's email on Merlin.
+  // The ways to get their email when none is on file (recipient.ts useEmailWays): the same answer the button that opened
+  // this sheet read (Home's "Find Dana's email"), so the sheet always has what that button promised.
+  const ways = useEmailWays(m, facts?.to?.name ?? null);
+  const clayAt = ways.clayAt;
+  const own = useRecipientEmail({ companyId: m.id, name: facts?.to?.name ?? null, personId: m.way.kind === "buyer" ? m.way.personId : m.way.kind === "know" ? m.way.person.record ?? null : ways.personId, clayAt });
+  // Someone the member knows: Google connected (the no-email line says it was looked at too).
   const googleOn = !!useKnown().known?.sources.google;
-  const app = useAppMaybe();
-  const knownRec = m.way.kind === "know" && m.way.person.record && !m.hidden ? app?.byId.get(m.id)?.people.find((x) => x.p.id === (m.way.kind === "know" ? m.way.person.record : null))?.p ?? null : null;
   const ownEmail = own?.email ?? null;
   const [toAddr, setToAddr] = useState(facts?.to?.email ?? ownEmail ?? "");
   // An address the member unlocked (or added, or their Clay found) while the note is open becomes its To, unless they typed one of their own.
@@ -335,15 +332,15 @@ export function NoteSheet({
               <NoEmail
                 look="sheet"
                 first={first}
-                personId={buyer?.personId ?? knownRec?.id ?? null}
-                locked={buyer?.email === "locked" || knownRec?.cells.email?.s === "locked"}
+                personId={ways.personId}
+                locked={ways.locked}
                 clay={!!buyer?.name}
-                clayAt={m.hidden ? null : clayAt}
+                clayAt={clayAt}
                 find={to?.name ? { name: to.name, company: m.hidden ? null : m.name, note: body, profile: way.kind === "know" ? way.person.profile ?? null : null } : null}
                 onUsed={() => record()}
-                addAt={buyer?.name && buyer.email === null && !m.hidden ? m.id : null}
+                addAt={ways.addAt}
                 why={way.kind === "know" ? noEmailWhy(first, way.person.src, googleOn) : null}
-                findFree={knownRec?.cells.email?.s === "empty" && !!knownRec.cells.email.find}
+                findFree={ways.findFree}
                 copy={() => void copy()}
               />
             )}

@@ -385,7 +385,9 @@ async function main() {
   check("each card has its icon: an absolute PNG on the site's public path, its size and alt text", (() => {
     const imgs = sm?.html.match(/<img [^>]*>/g) ?? [];
     const icons = imgs.filter((x) => x.includes("/email/crystal-ball/icon-"));
-    return icons.length === 4 && icons.every((x) => /src="https:\/\/post\.example\.com\/email\/crystal-ball\/icon-[a-z]+@2x\.png\?v=\d+"/.test(x) && /width="\d+" height="\d+"/.test(x) && /alt=""/.test(x));
+    // One move card now: the seat that ended, with no opening or need on file, is under the first three's floor
+    // (lib/firstThree.ts) and lists under "More in your Crystal Ball", with its own icon there (5 icons, was 4).
+    return icons.length === 5 && ["new", "role", "ended", "hired"].every((k) => icons.some((x) => x.includes(`icon-${k}@`))) && icons.every((x) => /src="https:\/\/post\.example\.com\/email\/crystal-ball\/icon-[a-z]+@2x\.png\?v=\d+"/.test(x) && /width="\d+" height="\d+"/.test(x) && /alt=""/.test(x));
   })(), sm?.html.match(/<img [^>]*>/g));
   const salLinks = (sm?.html.match(/<a href="[^"]*"/g) ?? []).filter((x) => x.includes("/api/radar/go"));
   // Changed: each card used to open the day's list. Now each card opens its own company's record from that day

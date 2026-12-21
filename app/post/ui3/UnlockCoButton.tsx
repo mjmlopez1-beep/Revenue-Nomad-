@@ -5,7 +5,8 @@
  * then, through the record's own unlock (ui.unlock: the same server path), with no question first: the toast after it carries
  * Undo. The page shows the company open in place. No offer panel, no trip down the page.
  *
- *   - Free's company of the day, Today's first move (free on Free), or the trial: the same button, "Unlock free" with what is left.
+ *   - Free's company of the day, or Today's first move (free on Free): the same button, "Unlock free" with what is left.
+ *   - The trial, which names its companies already: what opening adds ("See posting and people · 39 left today").
  *   - Short of the price: the label stays, and the tap opens the ways to get credits (ZeroCredits), never a silent no.
  *   - Today's unlock limit reached: the label stays, and the tap says the limit at that moment.
  *
@@ -13,11 +14,11 @@
  */
 import { useRef, useState } from "react";
 import { COMPANY_PRICE } from "@/lib/tableFields";
-import { cellKey, type CoInfo } from "../model";
+import { cellKey, isOpenRole, type CoInfo } from "../model";
 import { useUi, ZeroCredits } from "../ui";
 import { useToast } from "../../ui/shared";
 import { sendSignal } from "../ProOffer";
-import { companyLater, freeCompanyNow } from "../display";
+import { companyLater, freeCompanyNow, trialOpenWords } from "../display";
 import { crystalButton } from "../todayModel";
 import { Ic } from "./icons";
 import { openSay } from "./head";
@@ -42,7 +43,8 @@ export function UnlockCoButton({ i, crystal = false, className = "m-btn m-btn-pr
   const later = !fromBall && companyLater(me);
   const left = me.proOpens ? Math.max(0, me.proOpens.left) : 1;
   // The trial never pays credits for a company: its button says what is left of today's free opens, 0 included (the tap then says when more open).
-  const label = fromBall && me.crystal === "one" ? ball.label : free || me.proOpens ? `Unlock free · ${left} left today` : UNLOCK_BTN;
+  // The trial names its companies already: the button says what opening adds (trialOpenWords), never as if it showed the name.
+  const label = fromBall && me.crystal === "one" ? ball.label : me.proOpens ? trialOpenWords(left, i.engs.some(isOpenRole)) : free ? `Unlock free · ${left} left today` : UNLOCK_BTN;
   const go = async () => {
     if (busy) return;
     if (later) return toast(UNLOCK_LIMIT_SAY, false);

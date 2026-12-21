@@ -1,0 +1,546 @@
+/**
+ * Phase A of the move to Postgres (lib/db/README.md): every committed state is copied to Postgres in the background, as
+ * rows, while the JSON file stays the source of truth and nothing reads from Postgres yet.
+ *
+ *  - noteState (from lib/db/hook.ts) only records the newest state and wakes the queue: nothing on the request path.
+ *  - One loop at a time (single flight). Each pass takes the newest state, diffs it against the rows Postgres holds
+ *    (by object identity first: a committed object never changes in place, lib/cow.ts; then by id and content hash),
+ *    and writes the upserts and deletes in one transaction. Commits that land meanwhile coalesce into the next pass.
+ *  - A failed pass is retried after a backoff that doubles (RN_DB_BACKOFF_MS .. RN_DB_BACKOFF_MAX_MS), against the
+ *    newest state then. Failing for RN_DB_RESYNC_AFTER_MS: the next pass that gets through is a full resync.
+ *  - At start: a full sync. Empty tables are a backfill (copied in batches, with a progress log); otherwise each
+ *    collection's count and set hash are compared first and only the ones that differ are read back and fixed.
+ *  - The match check (every RN_DB_CHECK_MINUTES, or on demand from /api/admin/db-mirror) compares per collection the
+ *    row count, an order-independent hash of (id, hash), and each document against the hash written with it.
+ * Logs say counts and collection names only: never a record's id or contents.
+ */
+import type { PoolClient } from "pg";
+import { getPool } from "./pool";
+import { migrate } from "./migrate";
+import { mirrorTiming } from "./env";
+import {
+  KV, KV_TABLE, SET_HASH_SQL, SHARED_TABLE, TARGETS, fits, kvRows, rowsOf, setHash, storable,
+  type HashCache, type RowVal, type Target,
+} from "./collections";
+
+type State = Record<string, unknown>;
+type Rows = Map<string, string>;
+interface Snap {
+  src: unknown;
+  rows: Rows;
+}
+interface Change {
+  table: string;
+  /** The collection's name in state_rows; null in a table of its own. */
+  collection: string | null;
+  upserts: [id: string, json: string, hash: string][];
+  deletes: string[];
+}
+export interface Mismatch {
+  collection: string;
+  table: string;
+  memory: number;
+  db: number;
+  /** Documents whose content no longer matches the hash written with them. */
+  altered: number;
+  /** Same count, different rows or hashes. */
+  hashDiffers: boolean;
+}
+export interface CheckResult {
+  match: boolean;
+  at: string;
+  ms: number;
+  collections: number;
+  rows: number;
+  mismatched: Mismatch[];
+}
+
+/* ---------- the loop's state ---------- */
+let latest: State | null = null;
+/** The state Postgres holds now (the last one written whole), and its rows by logical collection. */
+let mirrored: State | null = null;
+let snap = new Map<string, Snap>();
+let cache: HashCache = new WeakMap();
+let ready = false;
+let needFull = true;
+let fullWhy: "start" | "behind" | "repair" | "asked" = "start";
+let running = false;
+let waitTimer: ReturnType<typeof setTimeout> | null = null;
+let started = false;
+let failures = 0;
+let failingSince = 0;
+let loggedFailAt = 0;
+let lastError = "";
+let backoff = 0;
+let lastCheck: CheckResult | null = null;
+type Task = { kind: "check" | "resync"; resolve: (v: CheckResult) => void; reject: (e: unknown) => void };
+const tasks: Task[] = [];
+const stats = {
+  noted: 0,
+  passes: 0,
+  writes: 0,
+  upserted: 0,
+  deleted: 0,
+  fullSyncs: 0,
+  lastWriteAt: null as string | null,
+  /** Thread time a diff took (ms), the last 200. */
+  diffMs: [] as number[],
+  /** Wall time of a pass's transaction (ms), the last 200. */
+  writeMs: [] as number[],
+};
+const ring = (xs: number[], v: number) => {
+  xs.push(Math.round(v * 100) / 100);
+  if (xs.length > 200) xs.shift();
+};
+
+const errCode = (e: unknown): string => {
+  const c = (e as { code?: unknown })?.code;
+  if (typeof c === "string" && c) return c;
+  const m = e instanceof Error ? e.message : String(e);
+  // pg's own client-side errors carry no code: say what kind, never the text of a statement or a value.
+  if (/timeout/i.test(m)) return "timeout";
+  if (/terminat|closed|ended|reset|ECONN/i.test(m)) return "connection lost";
+  return "error";
+};
+
+/** The thread is given back after about 8 ms of work (the diff and the hashing run on the server's one thread). */
+let sliceAt = performance.now();
+const breathe = () => new Promise<void>((r) => setImmediate(r));
+async function tick() {
+  if (performance.now() - sliceAt >= 8) {
+    await breathe();
+    sliceAt = performance.now();
+  }
+}
+
+/* ---------- entry points ---------- */
+
+export function noteState(s: object): void {
+  latest = s as State;
+  stats.noted++;
+  if (!started) start();
+  kick();
+}
+
+function start() {
+  started = true;
+  const t = mirrorTiming();
+  console.log("db mirror: on (RN_DB_MIRROR=1); the JSON file stays the source of truth");
+  if (t.checkMinutes > 0) {
+    const timer = setInterval(() => void queue("check").catch(() => {}), t.checkMinutes * 60_000);
+    timer.unref?.();
+  }
+}
+
+function kick() {
+  if (running || waitTimer) return;
+  running = true;
+  setImmediate(() => void run());
+}
+
+function queue(kind: Task["kind"]): Promise<CheckResult> {
+  return new Promise((resolve, reject) => {
+    tasks.push({ kind, resolve, reject });
+    kick();
+  });
+}
+
+/** Run a match check now (after the mirror has caught up). Rejects after `timeoutMs` (Postgres down, or a long backfill). */
+export function checkNow(timeoutMs = 60_000): Promise<CheckResult> {
+  return withTimeout(queue("check"), timeoutMs);
+}
+/** A full resync now, then a match check. */
+export function resyncNow(timeoutMs = 120_000): Promise<CheckResult> {
+  return withTimeout(queue("resync"), timeoutMs);
+}
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<T>((_, rej) => (timer = setTimeout(() => rej(new Error("The mirror did not answer in time (Postgres unreachable, or a backfill under way).")), ms)))]).finally(() => clearTimeout(timer));
+}
+
+export function mirrorStatus() {
+  const pct = (xs: number[], p: number) => {
+    if (!xs.length) return 0;
+    const s = [...xs].sort((a, b) => a - b);
+    return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)];
+  };
+  let rows = 0;
+  for (const v of snap.values()) rows += v.rows.size;
+  return {
+    on: true,
+    ready,
+    caughtUp: !!latest && latest === mirrored && !needFull,
+    fullSyncPending: needFull,
+    rows,
+    failures,
+    failingForMs: failingSince ? Date.now() - failingSince : 0,
+    lastError: lastError || null,
+    noted: stats.noted,
+    passes: stats.passes,
+    writes: stats.writes,
+    upserted: stats.upserted,
+    deleted: stats.deleted,
+    fullSyncs: stats.fullSyncs,
+    lastWriteAt: stats.lastWriteAt,
+    diffMs: { p50: pct(stats.diffMs, 50), p95: pct(stats.diffMs, 95), max: pct(stats.diffMs, 100), n: stats.diffMs.length },
+    writeMs: { p50: pct(stats.writeMs, 50), p95: pct(stats.writeMs, 95), max: pct(stats.writeMs, 100), n: stats.writeMs.length },
+    lastCheck,
+  };
+}
+
+/* ---------- the loop ---------- */
+
+async function run(): Promise<void> {
+  running = true;
+  waitTimer = null;
+  let current: Task | null = null;
+  try {
+    for (;;) {
+      if (!ready) {
+        const { applied } = await migrate(await getPool());
+        if (applied.length) console.log(`db mirror: schema migrations applied: ${applied.join(", ")}`);
+        ready = true;
+      }
+      if (latest && needFull) {
+        await fullSync(latest);
+        recovered();
+        continue;
+      }
+      if (latest && latest !== mirrored) {
+        await diffSync(latest);
+        recovered();
+        continue;
+      }
+      current = tasks.shift() ?? null;
+      if (!current) break;
+      const t = current;
+      if (t.kind === "resync") {
+        fullWhy = "asked";
+        await fullSync(mirrored ?? latest!);
+      }
+      const out = await check();
+      current = null;
+      recovered();
+      t.resolve(out);
+    }
+    running = false;
+  } catch (e) {
+    running = false;
+    if (current) current.reject(e);
+    failed(e);
+  }
+}
+
+function recovered() {
+  if (failures) console.log(`db mirror: Postgres answered again after ${failures} failed tr${failures === 1 ? "y" : "ies"} (${Math.round((Date.now() - failingSince) / 1000)}s); caught up`);
+  failures = 0;
+  failingSince = 0;
+  backoff = 0;
+  lastError = "";
+}
+
+function failed(e: unknown) {
+  const t = mirrorTiming();
+  failures++;
+  failingSince ||= Date.now();
+  lastError = errCode(e);
+  backoff = backoff ? Math.min(t.backoffMaxMs, backoff * 2) : Math.min(t.backoffMaxMs, t.backoffMs);
+  if (!needFull && ready && Date.now() - failingSince >= t.resyncAfterMs) {
+    needFull = true;
+    fullWhy = "behind";
+    console.error(`db mirror: behind for ${Math.round((Date.now() - failingSince) / 1000)}s; a full resync runs once Postgres answers`);
+  }
+  if (failures === 1 || Date.now() - loggedFailAt >= 60_000) {
+    loggedFailAt = Date.now();
+    console.error(`db mirror: a write failed (${lastError}), ${failures} in a row; retrying in ${Math.round(backoff)} ms. The JSON file is unaffected.`);
+  }
+  waitTimer = setTimeout(() => {
+    waitTimer = null;
+    kick();
+  }, backoff);
+  waitTimer.unref?.();
+}
+
+/* ---------- diffs ---------- */
+
+function delta(t: { table: string; collection: string | null }, prev: Rows | undefined, rows: Map<string, RowVal>): Change | null {
+  const ch: Change = { table: t.table, collection: t.collection, upserts: [], deletes: [] };
+  for (const [id, r] of rows) {
+    if (prev?.get(id) === r.hash) continue;
+    ch.upserts.push([id, r.json ?? JSON.stringify(r.v), r.hash]);
+  }
+  if (prev) for (const id of prev.keys()) if (!rows.has(id)) ch.deletes.push(id);
+  return ch.upserts.length || ch.deletes.length ? ch : null;
+}
+const hashes = (rows: Map<string, RowVal>): Rows => {
+  const out: Rows = new Map();
+  for (const [id, r] of rows) out.set(id, r.hash);
+  return out;
+};
+const where = (t: Target) => ({ table: t.table, collection: t.shared ? t.key : null });
+
+/** The newest state against the rows Postgres holds: only what changed, written in one transaction. */
+async function diffSync(s: State): Promise<void> {
+  stats.passes++;
+  const client = await (await getPool()).connect();
+  let broken = false;
+  try {
+    let t0 = performance.now();
+    let thread = 0;
+    sliceAt = t0;
+    const nextSnap = new Map(snap);
+    const changes: Change[] = [];
+    const mismatched = new Set<string>();
+    for (const t of TARGETS) {
+      const v = s[t.key];
+      if (!fits(t, v)) mismatched.add(t.key);
+      const prev = snap.get(t.key);
+      if (prev && prev.src === v) continue;
+      const rows = (fits(t, v) ? await rowsOf(t.kind, v, cache, async () => {
+        thread += performance.now() - t0;
+        await tick();
+        t0 = performance.now();
+      }) : null) ?? new Map<string, RowVal>();
+      const ch = delta(where(t), prev?.rows, rows);
+      if (ch) changes.push(ch);
+      nextSnap.set(t.key, { src: v, rows: hashes(rows) });
+    }
+    const kv = await kvRows(s, mismatched, cache);
+    const kch = delta({ table: KV_TABLE, collection: null }, snap.get(KV)?.rows, kv);
+    if (kch) changes.push(kch);
+    nextSnap.set(KV, { src: null, rows: hashes(kv) });
+    thread += performance.now() - t0;
+    ring(stats.diffMs, thread);
+    if (changes.length) {
+      const w0 = performance.now();
+      await client.query("BEGIN");
+      for (const ch of changes) await apply(client, ch);
+      await writeMeta(client, nextSnap);
+      await client.query("COMMIT");
+      ring(stats.writeMs, performance.now() - w0);
+      stats.writes++;
+      stats.lastWriteAt = new Date().toISOString();
+    }
+    snap = nextSnap;
+    mirrored = s;
+  } catch (e) {
+    broken = true;
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release(broken);
+  }
+}
+
+async function apply(client: PoolClient, ch: Change): Promise<void> {
+  const { batchRows } = mirrorTiming();
+  for (let i = 0; i < ch.deletes.length; i += 1000) {
+    const ids = ch.deletes.slice(i, i + 1000);
+    if (ch.collection) await client.query(`DELETE FROM ${SHARED_TABLE} WHERE collection = $2 AND id = ANY($1::text[])`, [ids, ch.collection]);
+    else await client.query(`DELETE FROM ${ch.table} WHERE id = ANY($1::text[])`, [ids]);
+    stats.deleted += ids.length;
+  }
+  const sql = ch.collection
+    ? `INSERT INTO ${SHARED_TABLE} (collection, id, doc, hash, doc_md5) SELECT $4, x.id, x.d, x.h, md5(x.d::text) FROM (SELECT u.id, u.doc::jsonb AS d, u.h FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, doc, h)) x
+       ON CONFLICT (collection, id) DO UPDATE SET doc = EXCLUDED.doc, hash = EXCLUDED.hash, doc_md5 = EXCLUDED.doc_md5, updated_at = now()`
+    : `INSERT INTO ${ch.table} (id, doc, hash, doc_md5) SELECT x.id, x.d, x.h, md5(x.d::text) FROM (SELECT u.id, u.doc::jsonb AS d, u.h FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, doc, h)) x
+       ON CONFLICT (id) DO UPDATE SET doc = EXCLUDED.doc, hash = EXCLUDED.hash, doc_md5 = EXCLUDED.doc_md5, updated_at = now()`;
+  let i = 0;
+  while (i < ch.upserts.length) {
+    // A statement takes up to batchRows rows and about 4 MB of documents.
+    const ids: string[] = [];
+    const docs: string[] = [];
+    const hs: string[] = [];
+    let bytes = 0;
+    while (i < ch.upserts.length && ids.length < batchRows && (bytes < 4_000_000 || !ids.length)) {
+      const [id, json, h] = ch.upserts[i++];
+      const doc = storable(json);
+      ids.push(id);
+      docs.push(doc);
+      hs.push(h);
+      bytes += doc.length;
+    }
+    await client.query(sql, ch.collection ? [ids, docs, hs, ch.collection] : [ids, docs, hs]);
+    stats.upserted += ids.length;
+  }
+}
+
+async function writeMeta(client: PoolClient, s: Map<string, Snap>) {
+  let rows = 0;
+  for (const v of s.values()) rows += v.rows.size;
+  await client.query(`INSERT INTO mirror_meta (key, value) VALUES ('mirror', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [JSON.stringify({ rows, at: new Date().toISOString() })]);
+}
+
+/* ---------- whole-state passes: the full sync and the match check ---------- */
+
+interface Logical {
+  name: string;
+  table: string;
+  collection: string | null;
+  src: unknown;
+  rows: Map<string, RowVal>;
+}
+/** Every logical collection of the state, worked out from nothing kept (a fresh cache). */
+async function allRows(s: State, c: HashCache): Promise<Logical[]> {
+  sliceAt = performance.now();
+  const out: Logical[] = [];
+  const mismatched = new Set<string>();
+  for (const t of TARGETS) {
+    const v = s[t.key];
+    if (!fits(t, v)) mismatched.add(t.key);
+    const rows = (fits(t, v) ? await rowsOf(t.kind, v, c, tick) : null) ?? new Map<string, RowVal>();
+    out.push({ name: t.key, ...where(t), src: v, rows });
+    await tick();
+  }
+  out.push({ name: KV, table: KV_TABLE, collection: null, src: null, rows: await kvRows(s, mismatched, c) });
+  return out;
+}
+
+type Agg = { n: number; x: string; bad: number };
+/** Each collection's count, set hash and altered documents, as Postgres has them (keyed like Logical.name; state_rows by collection). */
+async function dbAggs(client: PoolClient): Promise<{ own: Map<string, Agg>; shared: Map<string, Agg> }> {
+  const own = new Map<string, Agg>();
+  const agg = `count(*)::int AS n, ${SET_HASH_SQL} AS x, (count(*) FILTER (WHERE doc_md5 <> md5(doc::text)))::int AS bad`;
+  for (const t of TARGETS) {
+    if (t.shared || own.has(t.table)) continue;
+    const r = await client.query<Agg>(`SELECT ${agg} FROM ${t.table}`);
+    own.set(t.table, r.rows[0]);
+  }
+  own.set(KV_TABLE, (await client.query<Agg>(`SELECT ${agg} FROM ${KV_TABLE}`)).rows[0]);
+  const shared = new Map<string, Agg>();
+  for (const r of (await client.query<Agg & { collection: string }>(`SELECT collection, ${agg} FROM ${SHARED_TABLE} GROUP BY collection`)).rows) shared.set(r.collection, r);
+  return { own, shared };
+}
+
+/** Where memory and Postgres differ, per collection (counts and names only). */
+function compare(all: Logical[], db: { own: Map<string, Agg>; shared: Map<string, Agg> }): Mismatch[] {
+  const out: Mismatch[] = [];
+  const none: Agg = { n: 0, x: "0", bad: 0 };
+  for (const l of all) {
+    const d = (l.collection ? db.shared.get(l.collection) : db.own.get(l.table)) ?? none;
+    const x = setHash([...l.rows].map(([id, r]) => [id, r.hash] as [string, string])).toString();
+    if (d.n !== l.rows.size || d.x !== x || d.bad) out.push({ collection: l.name, table: l.table, memory: l.rows.size, db: d.n, altered: d.bad, hashDiffers: d.x !== x });
+  }
+  // Rows of a collection the state no longer has.
+  const known = new Set(all.filter((l) => l.collection).map((l) => l.collection!));
+  for (const [c, d] of db.shared) if (!known.has(c) && d.n) out.push({ collection: c, table: SHARED_TABLE, memory: 0, db: d.n, altered: d.bad, hashDiffers: true });
+  return out;
+}
+
+/**
+ * Make Postgres hold exactly `s`: compare each collection first, read back only the ones that differ, and write what is
+ * missing, changed or altered and delete what is extra, in transactions of about 5,000 rows (progress logged).
+ */
+async function fullSync(s: State): Promise<void> {
+  stats.passes++;
+  const why = fullWhy;
+  const pool = await getPool();
+  const c: HashCache = new WeakMap();
+  const all = await allRows(s, c);
+  const total = all.reduce((n, l) => n + l.rows.size, 0);
+  const client = await pool.connect();
+  let broken = false;
+  try {
+    const db = await dbAggs(client);
+    let dbRows = 0;
+    for (const a of db.own.values()) dbRows += a.n;
+    for (const a of db.shared.values()) dbRows += a.n;
+    const off = compare(all, db);
+    const offNames = new Set(off.map((m) => m.collection));
+    const backfill = dbRows === 0;
+    if (!off.length) console.log(`db mirror: Postgres already matches the state (${total} rows); nothing to copy`);
+    else console.log(`db mirror: ${backfill ? "backfill" : `full resync (${why})`}: ${total} rows in memory, ${dbRows} in Postgres, ${off.length} collection(s) to fix`);
+    const changes: Change[] = [];
+    for (const l of all) {
+      if (!offNames.has(l.name)) continue;
+      const prev: Rows = new Map();
+      const q = l.collection
+        ? await client.query<{ id: string; hash: string; ok: boolean }>(`SELECT id, hash, doc_md5 = md5(doc::text) AS ok FROM ${SHARED_TABLE} WHERE collection = $1`, [l.collection])
+        : await client.query<{ id: string; hash: string; ok: boolean }>(`SELECT id, hash, doc_md5 = md5(doc::text) AS ok FROM ${l.table}`);
+      // An altered document is written again, whatever its hash says.
+      for (const r of q.rows) prev.set(r.id, r.ok ? r.hash : "");
+      const ch = delta({ table: l.table, collection: l.collection }, prev, l.rows);
+      if (ch) changes.push(ch);
+      await tick();
+    }
+    for (const m of off) if (m.table === SHARED_TABLE && !all.some((l) => l.collection === m.collection)) changes.push({ table: SHARED_TABLE, collection: m.collection, upserts: [], deletes: (await client.query<{ id: string }>(`SELECT id FROM ${SHARED_TABLE} WHERE collection = $1`, [m.collection])).rows.map((r) => r.id) });
+    // In transactions of about 5,000 rows: a long copy keeps what it wrote if it is cut off (and starts over from the compare).
+    const toWrite = changes.reduce((n, ch) => n + ch.upserts.length + ch.deletes.length, 0);
+    let done = 0;
+    let inTx = 0;
+    let lastLog = 0;
+    const nextSnap = new Map<string, Snap>(all.map((l) => [l.name, { src: l.src, rows: hashes(l.rows) }]));
+    const w0 = performance.now();
+    await client.query("BEGIN");
+    for (const ch of changes) {
+      for (let i = 0; i < Math.max(ch.upserts.length, ch.deletes.length); i += 1000) {
+        const part: Change = { ...ch, upserts: ch.upserts.slice(i, i + 1000), deletes: ch.deletes.slice(i, i + 1000) };
+        await apply(client, part);
+        const n = part.upserts.length + part.deletes.length;
+        done += n;
+        inTx += n;
+        if (inTx >= 5000) {
+          await client.query("COMMIT");
+          await client.query("BEGIN");
+          inTx = 0;
+        }
+        if (toWrite >= 5000 && (done - lastLog >= 10_000 || done === toWrite)) {
+          lastLog = done;
+          console.log(`db mirror: ${backfill ? "backfill" : "resync"} ${done}/${toWrite} rows`);
+        }
+        await tick();
+      }
+    }
+    await writeMeta(client, nextSnap);
+    await client.query("COMMIT");
+    if (changes.length) {
+      ring(stats.writeMs, performance.now() - w0);
+      stats.writes++;
+      stats.lastWriteAt = new Date().toISOString();
+    }
+    if (off.length) console.log(`db mirror: ${backfill ? "backfill" : "full resync"} done: ${toWrite} rows written (${Math.round(performance.now() - w0)} ms)`);
+    stats.fullSyncs++;
+    snap = nextSnap;
+    cache = c;
+    mirrored = s;
+    needFull = false;
+    fullWhy = "start";
+  } catch (e) {
+    broken = true;
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release(broken);
+  }
+}
+
+/** Memory (the state Postgres should hold, worked out again from nothing kept) against Postgres. */
+async function check(): Promise<CheckResult> {
+  const t0 = performance.now();
+  const s = mirrored!;
+  const all = await allRows(s, new WeakMap());
+  const client = await (await getPool()).connect();
+  let broken = false;
+  try {
+    const off = compare(all, await dbAggs(client));
+    const rows = all.reduce((n, l) => n + l.rows.size, 0);
+    const res: CheckResult = { match: !off.length, at: new Date().toISOString(), ms: Math.round(performance.now() - t0), collections: all.length, rows, mismatched: off };
+    lastCheck = res;
+    if (res.match) console.log(`db mirror: match (${rows} rows in ${all.length} collections, ${res.ms} ms)`);
+    else {
+      console.error(`db mirror: MISMATCH in ${off.length} collection(s): ${off.map((m) => `${m.collection} (memory ${m.memory}, Postgres ${m.db}${m.altered ? `, ${m.altered} altered` : ""})`).join(", ")}`);
+      if (mirrorTiming().repair) {
+        needFull = true;
+        fullWhy = "repair";
+        console.error("db mirror: repairing with a full resync");
+        kick();
+      }
+    }
+    return res;
+  } catch (e) {
+    broken = true;
+    throw e;
+  } finally {
+    client.release(broken);
+  }
+}

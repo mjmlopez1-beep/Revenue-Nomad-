@@ -104,10 +104,8 @@ const fns = FUNCTIONS;
 /** Companies found by name for this page, at most this many lookups a run (each is one of the day's finds). */
 const FIND_MAX = 8;
 
-/** Said under the profile link when what was pasted isn't a web address at all. */
-export const LINK_SHAPE = "That doesn't look like a link. Paste the address from your browser.";
-/** A web address in shape (a host with a dot, an optional path), with or without https://. Empty is fine: the link is optional. */
-export const linkShaped = (t: string) => !t.trim() || /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t.trim());
+export { LINK_SHAPE, LINK_NOT_LINKEDIN, LINK_NOT_RN, linkShaped, linkSay } from "./profileLink";
+import { linkSay } from "./profileLink";
 
 export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true, onManual, signOut }: OnboardingProps & { onManual: () => void }) {
   const me = view.me!;
@@ -188,7 +186,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const rnHere = rnFound(rnw);
   /** The link field was left (or Set it up was asked) with a link that isn't a web address: said under it. */
   const [linkChecked, setLinkChecked] = useState(false);
-  const linkBad = !linkShaped(link);
+  const linkProblem = linkSay(way, link);
+  const linkBad = !!linkProblem;
   const [fn, setFn] = useState<string | null>(init?.fn ?? null);
   const [country, setCountry] = useState<string | null>(init ? init.country : null);
   const [picks, setPicks] = useState<AuditPicks>(init?.picks ?? {});
@@ -280,7 +279,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   };
   /** A profile link: look at what is on file under the name in it. */
   const run = async () => {
-    if (!linkShaped(link)) {
+    if (linkSay(way, link)) {
       setLinkChecked(true);
       document.querySelector<HTMLInputElement>(".as-way-form input[type=url]")?.focus();
       return;
@@ -639,12 +638,12 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                           aria-describedby="as-link-say"
                           onChange={(e) => {
                             setLink(e.target.value);
-                            if (linkShaped(e.target.value)) setLinkChecked(false);
+                            if (!linkSay(way, e.target.value)) setLinkChecked(false);
                           }}
                           onBlur={() => setLinkChecked(true)}
                         />
                         <span className={`m-small${linkChecked && linkBad ? " as-bad" : ""}`} id="as-link-say" role={linkChecked && linkBad ? "alert" : undefined}>
-                          {linkChecked && linkBad ? LINK_SHAPE : ""}
+                          {linkChecked && linkProblem ? linkProblem : ""}
                         </span>
                       </label>
                       <button type="submit" className="m-btn m-btn-primary as-go" disabled={!link.trim() || !!busy || waiting} aria-busy={!!busy || waiting}>
@@ -687,7 +686,8 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       ) : phase === "ai" ? (
         /* Fix 3 (owner, 2026-12-04): answering by hand is the main path; Claude or ChatGPT is the second choice. */
         <main className="as-ai as-step">
-          <Steps at={2} />
+          {/* Still picking a way (stress test, Dec 21, 2026): this read Step 2 of 3, then answering by hand began at Step 1 of 3. */}
+          <Steps at={1} />
           <span className="m-eyebrow forest">Build your ideal client</span>
           <h1 className="m-display as-h1 sm" tabIndex={-1} ref={headRef}>
             How do you want to build it?

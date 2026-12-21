@@ -13,7 +13,8 @@
  * Short cards (CLAUDE.md): a tab, one headline, at most one short line, then buttons. Minimal text: nothing on how it works.
  */
 import { useEffect, useMemo, useState } from "react";
-import { day1Note, day1Order, day1Rows, emailOnFile, podHead, replyLine, tieLine, tieOf, type Tie } from "@/lib/day1";
+import { day1Note, day1Order, day1Rows, day1WarmHead, emailOnFile, podHead, replyLine, tieLine, tieOf, type Tie } from "@/lib/day1";
+import { stepOf, stepWords } from "../journey";
 import type { WarmRow } from "@/lib/paths/types";
 import { useApp } from "../shell/pages";
 import { useToast } from "../../ui/shared";
@@ -29,18 +30,15 @@ import { useDialog } from "./work/parts";
 import type { CoInfo } from "../model";
 import "./day1.css";
 
-/** The seven steps, as the head counts them. */
-export const DAY1_STEPS = 7;
-
-/** "DAY 1 · STEP 3 OF 7" with the seven-part bar. */
-export function Day1Head({ n }: { n: number }) {
+/** "DAY 1 · STEP 3 OF 7" with its bar: the number and the count from the journey itself (journey.ts stepOf), never typed in. */
+export function Day1Head({ n, of }: { n: number; of: number }) {
   return (
     <div className="d1-head" data-day1-step={n}>
       <span className="d1-head-t">
-        Day 1 · Step {n} of {DAY1_STEPS}
+        Day 1 · Step {n} of {of}
       </span>
-      <span className="d1-bar" role="progressbar" aria-valuemin={0} aria-valuemax={DAY1_STEPS} aria-valuenow={n} aria-label={`Step ${n} of ${DAY1_STEPS}`}>
-        {Array.from({ length: DAY1_STEPS }, (_, k) => (
+      <span className="d1-bar" role="progressbar" aria-valuemin={0} aria-valuemax={of} aria-valuenow={n} aria-label={`Step ${n} of ${of}`}>
+        {Array.from({ length: of }, (_, k) => (
           <i key={k} className={k < n ? "on" : ""} />
         ))}
       </span>
@@ -86,11 +84,12 @@ export function Day1Warm() {
   }, [warm, t.rows, c.byId, fn, c.me.title]);
   if (!warm) return null;
   const n = rows.length;
+  const at = stepOf(c.start.journey, "explore");
   return (
     <section className="m-panel m-tabbed d1" aria-labelledby="d1-warm-h" data-day1="explore">
-      <Day1Head n={3} />
+      {at && <Day1Head n={at.n} of={at.of} />}
       <h2 className="d1-h" id="d1-warm-h">
-        {n ? `You have warm ways into ${n} ${n === 1 ? "company" : "companies"} that fit` : "Merlin is finding your warm ways in"}
+        {day1WarmHead(n, warmTotal(warm))}
       </h2>
       {n ? (
         <ul className="d1-cos">
@@ -145,7 +144,6 @@ function WarmCo({ w, role, mail, lead }: { w: WarmRow; role: string | null; mail
 
 export type Day1Step = "pipeline" | "unlock" | "draft" | "sent";
 export const isDay1Step = (k: string | null | undefined): k is Day1Step => k === "pipeline" || k === "unlock" || k === "draft" || k === "sent";
-const STEP_N: Record<Day1Step, number> = { pipeline: 4, unlock: 5, draft: 6, sent: 7 };
 
 const DONE_SEEN = (id: string) => `tp_day1_done_${id}`;
 function doneSeen(id: string): boolean {
@@ -269,9 +267,7 @@ export function Day1Company({ i, warm, role, onPipe, open }: { i: CoInfo; warm: 
       ) : null}
       {card && (
         <div className="d1-step" data-day1-card={step}>
-          <span className="d1-step-n">
-            Step {STEP_N[step]} of {DAY1_STEPS}
-          </span>
+          {stepWords(c.start.journey, step) && <span className="d1-step-n">{stepWords(c.start.journey, step)}</span>}
           <h3 className="d1-step-h">{card.h}</h3>
           {card.line && <p className="d1-step-l">{card.line}</p>}
           <button type="button" className="m-btn m-btn-primary d1-wide" disabled={busy || card.off} onClick={card.go} data-day1-go={step}>

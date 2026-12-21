@@ -209,6 +209,8 @@ run journey-fb2 npx tsx scripts/test-journey-fb2.mts
 run aftertrial npx tsx scripts/test-aftertrial.mts
 # Crystal Ball on a member's first day (scripts/test-crystal-day1.mts): filled the moment onboarding ends, open roles counted first, a new function or ideal client changes it, a seat just filled is no opening, the trial names companies. In process, on a made-up seed.
 run crystal-day1 npx tsx scripts/test-crystal-day1.mts
+# Merlin's first three (scripts/test-first-three.mts, owner 2026-12-21 after an outside stress test): an open role's level against the member's in every function (a table of titles), a role in another region or not listed lately never an opening, the minimum fit scaled to what is on file, a leadership need only on evidence and in words that state it, Strong on 1 of 5 and a far-off fractional never a best move, fewer shown rather than padded; then on a made-up world, First win's three best, Today's moves and the top of Crystal Ball one list, and set-up's hiring count by the same rules. In process.
+run first-three npx tsx scripts/test-first-three.mts
 # The persona walk's findings fixed at the root (scripts/test-persona-fixes.mts): onboarding's hiring count and Crystal Ball's
 # day-one open roles from one rule, Home's heading and card from one count with Since your last visit, the trial's Open all
 # estimate, warm paths at locked companies named as the plan describes them with one action, the contributor's seat form,
@@ -416,6 +418,8 @@ run granola npx tsx scripts/test-granola.mts
 run clay npx tsx scripts/test-clay.mts
 # Finding a person's email (scripts/test-find-email.mts): the find-email button wherever a person has no email, Clay connected or not and RN_CLAY off (it opens the connect sheet: one line, Connect Clay, Not now); California, outside the US and no HQ switched off with the reason, the seat holder's kind refused at the server too; the person card, the company record's people and seat rows, the note sheets; an email in the member's own Google contacts shown only to them (never another member's contacts or view), added only on Add it to Merlin, earning 1 credit, then locked for others; a fellow fractional who held a seat there, known from Google. In process.
 run find-email npx tsx scripts/test-find-email.mts
+# A note with no email (scripts/test-noemail-ways.mts, owner Dec 21, 2026): the button that opens the note's sheet and the sheet agree for every kind of person (on Merlin and locked, a seat holder not on Merlin with Clay connected or not, California, outside the US, a seat holder with a record the email finder can look at, a buyer with an empty email, a locked company): "Find <first>'s email" only over the email finder or Enrich with Clay, never Clay for California or outside the US (one line why), nothing sent without a tap. In process, then in Chromium at 390 on its own server (Home's button and the sheet it opens, Clay connected and not).
+run noemail env NOEMAIL_PORT="$PORT" npx tsx scripts/test-noemail-ways.mts
 # The call picker (app/post/callPick.ts, GranolaCallPicker.tsx, ProposalStart.tsx): typing who signs never searches Granola; a search waits 400 ms, is asked once, cancels the older request and drops a late answer; the picked call stays; the company preselected from the call's attendee domain (never a locked one). Pure.
 run call-picker npx tsx scripts/test-call-picker.mts
 # Smart ways in (lib/paths): the member's own LinkedIn Connections.csv (its notes, quotes, dates), matching precisely (weak matches refused), each kind of path found and ranked, the words (no locked name, the member's voice), Your hidden paths, privacy (another member, the table, the export, the connector by count only, never a person key), the daily upload limit, delete removing everything from the file, and Disconnect Google taking its ways in and leaving the import. A made-up seed and file.
@@ -549,6 +553,7 @@ run burst env BURST_PORT="$PORT" npx tsx scripts/test-load-burst.mts
 run statewrite npx tsx scripts/test-state-write.mts
 # Crystal Ball days and Google companies kept across writes they never read (scripts/test-crystal-carry.mts, lib/radar/bucket.ts): they read no part named blind, a carried answer is byte-identical to one worked out anew after a follow, a credit, a visit or a sign-in, a profile or company fact works them out again, each member's window, and the seat index equals the scan. In process, made-up world.
 run crystalcarry npx tsx scripts/test-crystal-carry.mts
+run crystalcarryprod npx tsx scripts/test-crystal-carry-prod.mts
 # One table build per member at a time, latest wins (scripts/test-latest-wins.mts, lib/viewQueue.ts shared): ten asks on one state build once, asks across five writes during a build build twice (never side by side), each caller gets its state or newer, other keys run side by side, a failure blocks nothing. In process.
 run latestwins npx tsx scripts/test-latest-wins.mts
 # Cache headers and logos (scripts/test-static-cache.mts): public/ brand, brands, integrations, fonts and vendor files kept a day and served stale for a week, nothing set on /_next or /api, a busy logo asks again with 429 and any logo failure is the tile, never a 5xx. In process.
@@ -800,6 +805,12 @@ run func env FUNC_PORT="$PORT" npx tsx scripts/test-func.mts
 run buttons env BUTTONS_PORT="$PORT" npx tsx scripts/test-buttons.mts
 # Phase 0, trust (scripts/test-honest-states.mts, owner audit 2026-12-15, items 0.4 to 0.6): a failed load never reads as an empty result (search, Home's best move, Google's Read again now, a Gmail send that retries, a save that hangs); Crystal Ball's open roles say when they were last checked; a company or seat nobody confirmed reads Unconfirmed and stays out of the counts; Find, the trial's last days and a Stripe refusal say what the plan really does. In process, on a made-up world.
 run honest-states npx tsx scripts/test-honest-states.mts
+
+# The Postgres mirror, phase A (scripts/test-db-mirror.mts, lib/db/README.md): against a real Postgres (RN_TEST_DATABASE_URL; CI's
+# postgres service). Backfill, a change that matches, deletes, a burst of 200 writes that coalesce, Postgres down mid-run with
+# every request answered and the JSON written, a full resync, flag off or no DATABASE_URL opening no connection, the match
+# check spotting hand-made drift, and p95 of POST /api/table with the mirror within 10% of without. Servers on PORT and PORT+1.
+run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

@@ -54,7 +54,7 @@ import { companyCell } from "./cells";
 import { useClosest } from "../useClosest";
 import { useAppMaybe } from "../shell/pages";
 import { LockedPair, OPEN_FOR, lockedPairOn } from "../LockedPair";
-import { stepDoneWord } from "../journey";
+import { nextAfter, stepDoneWord } from "../journey";
 import "./workbench.css";
 import { withCommas } from "@/lib/withCommas";
 
@@ -389,6 +389,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   const stripKey = ["companies", "companies-open", "companies-alert"][stage];
   // No "What this page is for" banner (owner, Dec 6, 2026): the heading and the first card say it. The strip shows only once a company is open.
   const showStrip = first && stage > 0 && stripOff !== stage && !stripGone?.(stripKey);
+  const afterOpen = app ? nextAfter(app.start.card, "unlock") : null;
 
   /* ----- saving the list with an alert ----- */
   const spelled = withIcpSpelled(eff, me.icp);
@@ -567,11 +568,13 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
           {stage === 1 && (
             <>
               <span className="wb-strip-t">
-                <strong>{app ? stepDoneWord(app.start.journey, "unlock") : ""}{openedName} is open.</strong> Its name, its website and who held the seat now show, and it stays open for you. Next, save this list with an alert so Merlin watches it.
+                <strong>{app ? stepDoneWord(app.start.journey, "unlock") : ""}{openedName} is open.</strong> Its name, its website and who held the seat now show, and it stays open for you.
               </span>
-              <button type="button" className="btn btn-pine" onClick={() => setSaveOpen(true)}>
-                Save with an alert
-              </button>
+              {afterOpen && app && (
+                <button type="button" className="btn btn-pine" onClick={() => app.start.runJourney(afterOpen.key)}>
+                  {afterOpen.go}
+                </button>
+              )}
               {opened && (
                 <button type="button" className="tp-flink wb-strip-link" onClick={() => openCompany(opened)}>
                   See the company

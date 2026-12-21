@@ -20,7 +20,7 @@ function build(i: CoInfo, row: RadarRow | null, way: OppWay, me: OppMe, name: st
 }
 
 /** Home: a move's company, by the same way in its drafted note reads. */
-export const oppOfMove = (i: CoInfo, row: RadarRow, m: Pick<Move, "way" | "name">, me: OppMe, now = Date.now()): Opportunity => build(i, row, wayOfMove(m), me, m.name ?? oppName(i), now);
+export const oppOfMove = (i: CoInfo, row: RadarRow, m: Pick<Move, "way" | "name">, me: OppMe, now = Date.now()): Opportunity => build(i, row, wayOfMove(m, me), me, m.name ?? oppName(i), now);
 
 /** Companies: a row's warm path (Warm Paths' own row for it), else an open role, else nothing yet. */
 export function wayOfWarm(warm: WarmRow | null, role: { title: string } | null): OppWay {
@@ -65,5 +65,5 @@ export const oppOfCompany = (i: CoInfo, radar: RadarRow | null, way: OppWay, me:
  * reads `other` (the company page: its best route).
  */
 export function wayForCompany(i: CoInfo, move: Pick<MoveWire, "row" | "know"> | null | undefined, me: Me, other: () => OppWay): OppWay {
-  return move ? wayOfMove(buildMove(i.c, move.row, move.know, me)) : other();
+  return move ? wayOfMove(buildMove(i.c, move.row, move.know, me), me) : other();
 }

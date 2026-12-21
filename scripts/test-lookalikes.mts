@@ -9,7 +9,7 @@
 import type { Cell, CompanyRec, EngagementRec, Me } from "../lib/tableTypes";
 import { GROUPS } from "../lib/tableFields";
 import { EMPTY_FILTERS, applyFilters, countryOf, decodeFilters, deriveAll, encodeFilters, likeCountryWords, rowsFor, setFilterSets, activeChips } from "../app/post/model";
-import { likeStep } from "../app/onboard/setupModel";
+import { likeStep, nextManual, screenN } from "../app/onboard/setupModel";
 import { defaultSeeds, likeCriteria, lookalikesFor, profileOf, profileWords, rankLike, seedMatches, traitChips, withoutTrait } from "../app/post/find/lookalikes";
 import { starterLists } from "../app/post/find/lists";
 import { ask } from "../lib/ask";
@@ -144,6 +144,9 @@ check("Ask reads 'more like my past clients' as Lookalikes", ask("Find more like
   const step = likeStep(inf, me, ["c_seed_one"], [], us.icp);
   check("set-up's lookalikes read the country set-up holds, the same rule (one function)", same(step.ranked.map((x) => x.row.i.c.id).sort(), ids(us)) && likeStep(inf, us, ["c_seed_one"]).ranked.length === 2 && likeStep(inf, me, ["c_seed_one"]).ranked.length === 3);
   check("the list says what it keeps to", /^in /.test(step.where) && likeStep(inf, me, ["c_seed_one"]).where === "" && likeCountryWords(["United States", "UK"]) === "in the US or the UK", step.where);
+  // Stress test (Dec 21, 2026): Skip on the seats step led to a lookalikes step with nothing to match.
+  const none = likeStep(inf, me, []);
+  check("no seat: the lookalikes step is passed over, never shown empty", none.empty === "noSeats" && nextManual(screenN("seats"), { likeEmpty: !!none.empty }) === "end" && nextManual(screenN("seats"), { likeEmpty: false }) === screenN("like") && nextManual(screenN("ideal"), { likeEmpty: true }) === screenN("seats") && nextManual(screenN("like"), { likeEmpty: false }) === "end");
   check("the same answers twice give the same number (Back and forward never change it)", likeStep(inf, me, ["c_seed_one"], [], us.icp).ranked.length === step.ranked.length);
 }
 

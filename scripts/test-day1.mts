@@ -110,6 +110,12 @@ Date.now = () => realNow() + skew;
 async function main() {
   const D = await import("../lib/day1.ts");
   const J = await import("../app/post/journey.ts");
+  // Production audit (Dec 21, 2026): Day 1's count came from a typed 7 and its own step numbers; "finding" beside a warm count.
+  {
+    const d1 = read("app/post/ui3/Day1.tsx");
+    check("Day 1's step and count come from the journey (stepOf), never typed in", !/DAY1_STEPS|STEP_N/.test(d1) && /const at = stepOf\(c\.start\.journey, "explore"\)/.test(d1) && /stepWords\(c\.start\.journey, step\)/.test(d1) && /Day 1 · Step \{n\} of \{of\}/.test(d1));
+    check("step 3 never says Merlin is finding warm ways in while the page counts some", D.day1WarmHead(0, 4) === "You have warm ways into 4 companies that fit" && D.day1WarmHead(2, 4) === "You have warm ways into 2 companies that fit" && D.day1WarmHead(0, 0) === "Merlin is finding your warm ways in" && /day1WarmHead\(n, warmTotal\(warm\)\)/.test(d1));
+  }
 
   /* ---------- 1. the seven steps ---------- */
   console.log("\n1. The seven steps");

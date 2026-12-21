@@ -62,6 +62,16 @@ export const screenN = (k: ScreenKey) => SCREENS.indexOf(k) + 1;
 export const MANUAL_SCREENS = ["ideal", "seats", "like"] as const;
 export const SETUP_STEPS = MANUAL_SCREENS.length;
 export const stepOfScreen = (n: number): number | null => (n >= 2 && n <= 1 + SETUP_STEPS ? n - 1 : null);
+/**
+ * The screen after this one on the manual path, or "end" past its last. The lookalikes need a seat to match on: with
+ * none (Skip on the seats step) or nothing on file at them, the step is passed over, never shown empty (stress test,
+ * Dec 21, 2026).
+ */
+export function nextManual(screen: number, a: { likeEmpty: boolean }): number | "end" {
+  const n = screen + 1;
+  if (n === screenN("like") && a.likeEmpty) return "end";
+  return n > 1 + SETUP_STEPS ? "end" : n;
+}
 /** The manual path's first and last screens. */
 export const FIRST_MANUAL = 2;
 export const LAST_MANUAL = 1 + SETUP_STEPS;
@@ -208,6 +218,17 @@ export function factsLine(i: CoInfo): string {
   const c = i.c;
   const emp = shown(c.cells.employees);
   return [shown(c.cells.industry), shown(c.cells.revenue), emp && `${emp} people`, regionOf(c) ?? countryOf(c)].filter(Boolean).join(" · ");
+}
+/**
+ * One row of "A first look", signal first (stress test, Dec 21, 2026: every row opened on the same industry, revenue and
+ * size, and the evidence was cut off behind them): the headline is what the company did, the line under it who it is in
+ * a few words (the name when the member can see it, else its industry and size).
+ */
+export function lookRow(i: CoInfo): { head: string; sub: string } {
+  const hired = i.fnState.hired.filter((f) => f !== "Other");
+  const emp = shown(i.c.cells.employees);
+  const who = i.c.hidden ? [shown(i.c.cells.industry) || companyLabel(i), emp && `${emp} people`].filter(Boolean).join(" · ") : [i.c.name, shown(i.c.cells.industry)].filter(Boolean).join(" · ");
+  return { head: hired.length ? `Hired fractional ${hired.slice(0, 2).join(" and ")}` : "A company on file that fits", sub: who };
 }
 /** "A software company" for a locked one, its name for one the member can see. Never the name of a locked company. */
 export function companyLabel(i: CoInfo): string {

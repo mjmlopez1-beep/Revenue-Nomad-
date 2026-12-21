@@ -23,12 +23,15 @@ import { foundFor, pathsOn } from "./paths";
 import { warmLayersOf } from "./paths/layers";
 import { decidesByTitle } from "./decidesTitle";
 import { opportunity, seatState, oppFn, type OppWay, type Opportunity } from "./opportunity";
+import { FIRST_THREE, rankFirstThree, type F3In } from "./firstThree";
+import { movesFor } from "./movesView";
 import { rolesInFn } from "./read/leaderStatus";
 import { isFullTimeLead } from "./leaders/types";
 import { coFitFacts, isFirm, isOpenRole, shown, type CoInfo } from "@/app/post/model";
 import { isRecruiterPosting } from "@/app/post/ui3/model";
 import {
   firstWin,
+  setupAnswers,
   fwNewSource,
   fwSourceKeys,
   type FirstWin,
@@ -106,7 +109,7 @@ export function needOf(i: CoInfo, fn: string | null, nowMs: number): FwNeed | nu
 /** The inputs, from the member's view and their network. */
 export async function firstWinInput(member: Member, nowMs = Date.now(), mv?: MemberView): Promise<{ x: FwIn; mv: MemberView; ways: Map<string, OppWay> }> {
   const v = mv ?? (await memberView(member));
-  const me = v.view.me!;
+  const me = setupAnswers(v.view.me!);
   const fn = me.function ?? null;
   const f = oppFn(fn);
   const yours = v.infos.filter((i) => i.engs.some((e) => e.yours)).map((i) => i.c.id);
@@ -235,6 +238,7 @@ export async function firstWinOf(
   member: Member,
   nowMs = Date.now(),
   mv?: MemberView,
+  token?: string | null,
 ): Promise<{
   fw: FirstWin;
   x: FwIn;
@@ -242,14 +246,34 @@ export async function firstWinOf(
   ways: Map<string, OppWay>;
 }> {
   const { x, mv: v, ways } = await firstWinInput(member, nowMs, mv);
-  const me = v.view.me!;
+  const me = setupAnswers(v.view.me!);
   const pre = firstWin(x);
   const order = new Map<string, number>();
   for (const id of pre.ids) {
     const i = v.byId.get(id);
     if (i) order.set(id, oppOf(i, ways.get(id) ?? { kind: "none" }, me, nowMs).order);
   }
-  return { fw: firstWin({ ...x, order }), x, mv: v, ways };
+  const fw = firstWin({ ...x, order });
+  return { fw: { ...fw, best: await bestOf(token ?? member.token, fw, x, v, ways, nowMs) }, x, mv: v, ways };
+}
+
+/**
+ * The three best are the first three (lib/firstThree.ts): Today's moves in their order, the very list Crystal Ball leads
+ * with (lib/movesView.ts movesFor best), so "Show my 3 best", Today's first move and the top of Crystal Ball never
+ * disagree. Before Crystal Ball has a day for the member, the same gates and order over the reveal's own companies.
+ * Fewer than three pass: fewer show.
+ */
+async function bestOf(token: string, fw: FirstWin, x: FwIn, v: MemberView, ways: Map<string, OppWay>, nowMs: number): Promise<string[]> {
+  const mvs = await movesFor(token, { nowMs }).catch(() => null);
+  if (mvs && mvs.radar.ready) return mvs.best.filter((id) => v.byId.has(id) && !x.own.has(id) && !x.hidden?.has(id)).slice(0, FIRST_THREE);
+  const me = setupAnswers(v.view.me!);
+  const cands: F3In[] = fw.ids.flatMap((id, k) => {
+    const i = v.byId.get(id);
+    if (!i) return [];
+    const way = ways.get(id) ?? { kind: "none" as const };
+    return [{ id, rec: i.c, facts: coFitFacts(i.c), row: null, way, opp: oppOf(i, way, me, nowMs), k }];
+  });
+  return rankFirstThree(cands, me.icp ?? null).list.map((c) => c.id);
 }
 
 function wireOf(
@@ -262,7 +286,7 @@ function wireOf(
   t0: number,
   x: FwIn,
 ): FirstWinWire {
-  const me = v.view.me!;
+  const me = setupAnswers(v.view.me!);
   const free = me.plan?.name === "free";
   const sources = fwSourceKeys(x.sources);
   const opened = !!fwRec?.opened;
@@ -319,12 +343,25 @@ function wireOf(
 
 const traceOn = (m: Member) => isAdmin(m) || process.env.RN_SCAN_TEST === "1";
 
+/**
+ * The member's first three, as one call: the list "Show my 3 best", Today's first move, the top of Crystal Ball and Home's
+ * three picks all show (lib/firstThree.ts gates and order). Today's moves once Crystal Ball has a day for the member, the
+ * same gates over the reveal's companies before then. Company ids (lib/table.ts), best first; fewer than three when fewer
+ * pass, none for an unknown token. Read this instead of ranking again on a new surface.
+ */
+export async function firstThreeFor(token: string | null, nowMs = Date.now()): Promise<string[]> {
+  const m = await memberForToken(token);
+  if (!m) return [];
+  const { fw } = await firstWinOf(m, nowMs, undefined, token);
+  return fw.best.slice(0, FIRST_THREE);
+}
+
 /** GET /api/firstwin: the member's reveal. Null when the token is nobody's. */
 export async function firstWinView(token: string | null, nowMs = Date.now()): Promise<FirstWinWire | null> {
   const m = await memberForToken(token);
   if (!m) return null;
   const t0 = performance.now();
-  const { fw, x, mv, ways } = await firstWinOf(m, nowMs);
+  const { fw, x, mv, ways } = await firstWinOf(m, nowMs, undefined, token);
   const s = await loadState();
   return wireOf(fw, mv, ways, s.profiles[m.id]?.firstWin, traceOn(m), nowMs, t0, x);
 }
@@ -337,13 +374,13 @@ export async function firstWinAct(token: string | null, op: "seen" | "open", now
   const m = await memberForToken(token);
   if (!m) return null;
   const t0 = performance.now();
-  const { fw, x } = await firstWinOf(m, nowMs);
+  const { fw, x } = await firstWinOf(m, nowMs, undefined, token);
   const gave = await firstWinMark(m.id, {
     seen: fwSourceKeys(x.sources),
     ...(op === "open" ? { open: fw.best } : {}),
   });
   if (gave.length) forgetView(m.id);
-  const after = await firstWinOf(m, nowMs);
+  const after = await firstWinOf(m, nowMs, undefined, token);
   // The three best stay the ones just opened (a company opened can rank differently once named).
   const s = await loadState();
   const fixed = op === "open" ? { ...after.fw, best: fw.best.filter((id) => after.mv.byId.has(id)) } : after.fw;

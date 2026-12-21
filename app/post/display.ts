@@ -121,6 +121,12 @@ export const FREE_COMPANY_TODAY = "1 free company today";
 /** The unlock button's words while a free open is left: the trial's price and its day's allowance, else the free company of the day. */
 export const unlockFreeWords = (me: Partial<Pick<Me, "proOpens">>) => (me.proOpens ? `Open company · free in your trial · ${me.proOpens.left} left today` : UNLOCK_FREE);
 
+/**
+ * The trial's open button on a company it already names (stress test, Dec 21, 2026: "Unlock" read as if it showed who the
+ * company is): it says what opening adds, the posting or the seats, with the people, and what is left of today's opens.
+ */
+export const trialOpenWords = (left: number, hasRole: boolean) => `${hasRole ? "See posting and people" : "See seats and people"} · ${left} left today`;
+
 /** A short open button where space is tight (Every way in's side panel): "Open free" in the trial, its allowance said apart (planStateWords). */
 export const OPEN_FREE_SHORT = "Open free";
 /**
