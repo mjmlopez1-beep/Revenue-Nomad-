@@ -343,6 +343,19 @@ function wireOf(
 
 const traceOn = (m: Member) => isAdmin(m) || process.env.RN_SCAN_TEST === "1";
 
+/**
+ * The member's first three, as one call: the list "Show my 3 best", Today's first move, the top of Crystal Ball and Home's
+ * three picks all show (lib/firstThree.ts gates and order). Today's moves once Crystal Ball has a day for the member, the
+ * same gates over the reveal's companies before then. Company ids (lib/table.ts), best first; fewer than three when fewer
+ * pass, none for an unknown token. Read this instead of ranking again on a new surface.
+ */
+export async function firstThreeFor(token: string | null, nowMs = Date.now()): Promise<string[]> {
+  const m = await memberForToken(token);
+  if (!m) return [];
+  const { fw } = await firstWinOf(m, nowMs, undefined, token);
+  return fw.best.slice(0, FIRST_THREE);
+}
+
 /** GET /api/firstwin: the member's reveal. Null when the token is nobody's. */
 export async function firstWinView(token: string | null, nowMs = Date.now()): Promise<FirstWinWire | null> {
   const m = await memberForToken(token);

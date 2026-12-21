@@ -202,7 +202,7 @@ async function main() {
   const name: Record<string, string> = {};
   for (const c of ["c_ae", "c_se", "c_fc", "c_vp", "c_need", "c_exp", "c_gf", "c_thin", "c_int", "c_dir"]) name[P(c)] = c;
   await t.perform(VP_TOKEN, { type: "profile", function: "Sales", icp: ICP } as never, "https://post.example.com");
-  const { firstWinView } = await import("../lib/firstWinView");
+  const { firstWinView, firstThreeFor } = await import("../lib/firstWinView");
   const { movesFor, crystalPage, rankedMoves } = await import("../lib/movesView");
   const fw = await firstWinView(VP_TOKEN);
   const mv = await movesFor(VP_TOKEN);
@@ -213,6 +213,9 @@ async function main() {
   check("First win's three best: the leadership openings, best first", best.join() === "c_vp,c_dir,c_int", best);
   check("Today's moves are the same list in the same order", moves.join() === best.join(), moves);
   check("the top of Crystal Ball is the same list", top.join() === best.join(), top);
+  const one = (await firstThreeFor(VP_TOKEN)).map((id) => name[P(id)] ?? name[id]);
+  check("firstThreeFor, the one call for any surface (Home's three picks), gives the same list", one.join() === best.join(), one);
+  check("firstThreeFor: an unknown token gets none", (await firstThreeFor("nobody-token")).length === 0);
   const banned = ["c_ae", "c_se", "c_fc", "c_exp", "c_gf", "c_thin"];
   check("never an AE, a UK&I Sales Executive, a field consultant, an unlisted role, an EMEA role or a 1 of 8 fit", !banned.some((b) => best.includes(b) || moves.includes(b)), { best, moves });
   check("each of the three is hiring now with Need Strong and Fit Strong or Some", (fw?.best ?? []).every((b) => b.opp.hiring && b.opp.parts.find((p) => p.key === "need")?.level === "Strong" && b.opp.parts.find((p) => p.key === "fit")?.level !== "None"), fw?.best.map((b) => b.opp.parts));
