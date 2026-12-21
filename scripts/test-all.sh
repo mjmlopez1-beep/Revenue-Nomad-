@@ -325,8 +325,12 @@ run predict npx tsx scripts/test-predict.mts
 run backtest npx tsx scripts/test-backtest.mts
 # Recently hired (lib/hired.ts): the filter, its counts and sort, the address and saved views, the weekly email's line, the post in Slack and the connector's params, on a made-up seed with fetch replaced.
 run hired npx tsx scripts/test-hired.mts
-# Hiring now (app/post/hiring): its place in the registry and old addresses, views, columns, fit and way in, status, sorts, and the "role posted" list alert down to the weekly email's matcher. Pure.
+# Hiring now (app/post/hiring, redesign Dec 21, 2026): its place in the registry and old addresses, the ask, the words (a locked company described), quick filters and sorts, Save as alert down to the weekly email's matcher, the Back cache, and the page's source (placeholders, Try again, the drawer's buttons, never LinkedIn). Pure.
 run hiring npx tsx scripts/test-hiring.mts
+# Hiring now's server paging (lib/hiringNow.ts, GET /api/hiring) on the made-up world: the pages joined equal today's full list for every ask (search, functions, the six sorts, the quick filters), exact counts, nothing locked in a Free member's JSON, the drawer's one-company read, and no whole-table build. In process.
+run hiring-paged npx tsx scripts/test-hiring-paged.mts
+# Hiring now in a real browser at 390 and 1280 for Free, trial and Pro (the built app): placeholders only while loading, the counts, the function sheet, quick filters and Save as alert, the drawer and its buttons, Draft outreach, no results, Back restoring the page and its scroll, the error card, never "Loading" or "couldn't".
+run hiring-browser env HIRE_PORT="$PORT" npx tsx scripts/test-hiring-browser.mts
 # About texts from company websites (lib/about): extraction, the fetch safety rules and storage, against a mock server on $PORT. Nothing leaves the machine.
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 # How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.

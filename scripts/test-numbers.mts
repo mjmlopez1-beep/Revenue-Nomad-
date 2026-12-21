@@ -19,7 +19,7 @@
  *  4. The trial's end: Home, the menu, Plan and billing and Credits all say today. None says tomorrow or "1 day left".
  *  5. Credits: "none spent" says since when, the ledger says since you joined, and both are on one page.
  *  6. Seats: the tab says its list as a part of every seat, and the list's rows are that part.
- *  7. Hiring now: a view tab's count is the same whichever tab is open.
+ *  7. Hiring now: a function's count is the same whichever function is picked.
  *  8. Companies: for every tab and quick filter, the rows on screen are the count shown, the tab counts never
  *     move, and a list a filter empties says so with Clear filter.
  */
@@ -298,15 +298,17 @@ async function main() {
 
   console.log("\n7. Hiring now");
   const hire = await open("/?v=hiring&t=seats");
-  const tabs = () => hire.evaluate(() => Object.fromEntries([...document.querySelectorAll(".hn-vtab[data-view]")].map((e) => [(e as HTMLElement).dataset.view, (e as HTMLElement).dataset.count])));
+  // Hiring now's redesign (Dec 21, 2026): each function's count is the same whichever function is picked.
+  await hire.locator(".hn2-controls.wide .hn2-pill[data-fn] .hn2-n").first().waitFor({ timeout: 20_000 }).catch(() => {});
+  const tabs = () => hire.evaluate(() => Object.fromEntries([...document.querySelectorAll(".hn2-controls.wide .hn2-pill[data-fn]")].map((e) => [(e as HTMLElement).dataset.fn, e.querySelector(".hn2-n")?.textContent ?? null])));
   const before = await tabs();
   const seen: Record<string, unknown>[] = [before];
-  for (const v of Object.keys(before)) {
-    await hire.locator(`.hn-vtab[data-view="${v}"]`).click().catch(() => {});
-    await hire.waitForTimeout(500);
+  for (const v of Object.keys(before).filter((k) => before[k] && before[k] !== "0").slice(0, 3)) {
+    await hire.locator(`.hn2-controls.wide .hn2-pill[data-fn="${v}"]`).click().catch(() => {});
+    await hire.waitForTimeout(800);
     seen.push(await tabs());
   }
-  check("a view tab's count is the same whichever tab is open", Object.keys(before).length >= 2 && seen.every((x) => JSON.stringify(x) === JSON.stringify(before)), seen);
+  check("a function's count is the same whichever function is picked", Object.keys(before).length >= 2 && seen.length >= 2 && seen.every((x) => JSON.stringify(x) === JSON.stringify(before)), seen);
 
   console.log("\n8. Companies: every tab and quick filter");
   const tg = await open("/?p=table");

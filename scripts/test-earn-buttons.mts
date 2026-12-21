@@ -42,7 +42,7 @@ check("earnMark: nothing earned, no coin, the plain name", JSON.stringify(earnMa
 check("withPlus: the words, then the plus", withPlus("Add them", { credits: 2 }) === "Add them, plus 2 credits" && withPlus("Add them", null) === "Add them");
 const cb = AC.confirmButton({ n: 3, credits: 3, later: false } as never);
 check("the add-confirm sheet's main button: Add to Merlin, its coin +3 credits", cb.words === "Add to Merlin" && cb.amt?.credits === 3, cb);
-const ban = [["app/post/ui3/CompanyPeople.tsx"], ["app/post/ui3/PersonCard.tsx"], ["app/post/clay/Clay.tsx"], ["app/post/ui3/Company.tsx"], ["app/post/NoEmail.tsx"], ["app/post/PersonBubble.tsx"], ["app/post/ui3/AddConfirm.tsx"], ["app/post/ui3/addConfirmModel.ts"], ["app/post/people/People.tsx"], ["app/post/hiring/HiringNow.tsx"], ["app/post/hiring/RoleDrawer.tsx"]].map(([f]) => f).filter((f) => /[A-Za-z]\$?\{?[^\n]*, (earn \d|\$\{EARN_WORDS)|"[^"\n]*, earn \d credit|EARN_WORDS\[/.test(src(f).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));
+const ban = [["app/post/ui3/CompanyPeople.tsx"], ["app/post/ui3/PersonCard.tsx"], ["app/post/clay/Clay.tsx"], ["app/post/ui3/Company.tsx"], ["app/post/NoEmail.tsx"], ["app/post/PersonBubble.tsx"], ["app/post/ui3/AddConfirm.tsx"], ["app/post/ui3/addConfirmModel.ts"], ["app/post/people/People.tsx"], ["app/post/hiring/HiringNow.tsx"]].map(([f]) => f).filter((f) => /[A-Za-z]\$?\{?[^\n]*, (earn \d|\$\{EARN_WORDS)|"[^"\n]*, earn \d credit|EARN_WORDS\[/.test(src(f).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));
 check("no earn button says 'earn' in its words any more", ban.length === 0, ban);
 
 const g = src("app/globals.css");
@@ -99,7 +99,9 @@ for (const [f, n] of users) {
   const got = (s.match(/\{\.\.\.(\(busy \? \{\} : )?earnMark\(|\{\.\.\.\((v\.confirm === "free" \? \{\} : |i \? )earnMark\(/g) ?? []).length;
   check(`${f}: ${n} earn button(s) carry the coin from their amount`, got === n, got);
 }
-check("Hiring now's two earn chips: a +1 credit coin, the action in words, plus 1 credit in the name", (src("app/post/hiring/HiringNow.tsx") + src("app/post/hiring/RoleDrawer.tsx")).match(/className="hn-earn" data-earn="1 credit" aria-label="[^"]+, plus 1 credit"/g)?.length === 2 && /Add it\n/.test(src("app/post/hiring/HiringNow.tsx")) && /Add who is hiring\n/.test(src("app/post/hiring/RoleDrawer.tsx")));
+// Hiring now's redesign (owner-approved mockups, Dec 21, 2026) has no earn chip: its cards are short, and adding a fact
+// lives on the company page the drawer opens.
+check("Hiring now has no earn chip and no earn word", !/hn-earn|earnMark|data-earn/.test(src("app/post/hiring/HiringNow.tsx")));
 check("People's earn chip: a +1 credit coin, Add a person", /className="ppl-earn" data-earn="1 credit" aria-label="Add a person, plus 1 credit" onClick=\{\(\) => c\.openAdd\(\{ mode: "person" \}\)\}>\s*Add a person\n/.test(src("app/post/people/People.tsx")));
 check("the coin fits +1 credit on one line", /\.tp-plus1 \{[^}]*padding: 0 7px;[^}]*white-space: nowrap;/.test(css));
 check("the add-their-email button is the earn chip in the new design", /className=\{btn\.startsWith\("m-btn"\) \? "m-give" : btn\}/.test(src("app/post/NoEmail.tsx")));

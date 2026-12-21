@@ -29,7 +29,6 @@ import { renderDigest } from "../lib/digest";
 // The drawer and the pair are client components that pull in stylesheets: read them with .css files stubbed.
 import { createRequire } from "node:module";
 (createRequire(import.meta.url).extensions as Record<string, unknown>)[".css"] = () => undefined;
-const { whoLine } = await import("../app/post/hiring/RoleDrawer");
 const { OPEN_FOR } = await import("../app/post/LockedPair");
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -82,7 +81,8 @@ console.log("1. The trial at its daily cap: one answer, one rule");
   check("no \"Opens tomorrow\" button beside \"More open tomorrow\"", !/"Opens tomorrow"|> Opens tomorrow</.test(code("app/post/company/sections/Unlock.tsx") + code("app/post/workbench/CompaniesWorkbench.tsx")));
   const tg = code("app/post/ui3/Targets.tsx");
   check("Companies: a capped row is a disabled 'More open tomorrow', before any open or price", /i\.c\.hidden && proOpensUsed\(c\.me\) \?/.test(tg) && /disabled title=\{cappedCount\(/.test(tg));
-  check("the role drawer at the cap never says '0 of 40 companies left'", /!\(opens && opens\.left <= 0\)/.test(code("app/post/hiring/RoleDrawer.tsx")));
+  // Hiring now's drawer (redesign, Dec 21, 2026): a locked company at the cap says the one sentence where Open company is.
+  check("Hiring now's drawer at the cap says the one sentence, never '0 of 40 companies left'", /row\.co\.locked && capped && <p className="hn2-d-cap">\{cappedCount\(\)\}<\/p>/.test(code("app/post/hiring/HiringNow.tsx")) && /capped=\{proOpensUsed\(me\)\}/.test(code("app/post/hiring/HiringNow.tsx")) && !/companies left/.test(code("app/post/hiring/HiringNow.tsx")));
   check("People's line at the cap is the one answer, never 'A name and title cost 1 credit'", !/A name and title cost 1 credit/.test(code("app/post/people/People.tsx")));
 }
 
@@ -100,11 +100,8 @@ console.log("\n2. Pro and the trial never read '1 credit' for what their plan op
   check("Free pays for the company only: a fact opens with it, never 1 credit of its own", planPrice(free, "company").credits === COMPANY_PRICE && COMPANY_PRICE === 3 && planPrice(free, "fact").free && planPrice(free, "fact").credits === 0 && planPrice(free, "person").credits === 0 && planPrice(free, "fact", { companyOpen: false }).credits === COMPANY_PRICE && /Opens with the company \(3 credits\)/.test(planPrice(free, "fact", { companyOpen: false }).tag));
   check("Free: email and phone 1 credit, and only once the company is open", planPrice(free, "contact").credits === 1 && planPrice(free, "contact", { companyOpen: false }).tag === "Unlock the company first");
   check("Free: a rate reads 'Rates are on Pro', nothing to buy", planPrice(free, "rate").tag === "Rates are on Pro" && planPrice(free, "rate").credits === 0 && !planPrice(free, "rate").free && planPrice(pro, "rate").free && planPrice(trial, "rate").free);
-  for (const [m, me] of [["Pro", pro], ["trial", trial]] as const) {
-    const w = [whoLine(me, true, "CEO"), whoLine(me, false, null)];
-    check(`role drawer, ${m}: who is hiring never reads "1 credit"`, w.every((x) => !/credit/i.test(x)), w);
-  }
-  check("role drawer, Free: name and title open with the company, never a credit", !/credit/i.test(whoLine(free, true, "CEO")) && /Opens with the company\./.test(whoLine(free, false, "CEO")), [whoLine(free, true, "CEO"), whoLine(free, false, "CEO")]);
+  // Hiring now's drawer (redesign, Dec 21, 2026) names who decides only by count while a company is locked, and no price.
+  check("Hiring now's drawer never prices who decides in credits", !/credit/i.test(code("app/post/hiring/HiringNow.tsx").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")));
   check("a lock waiting for its company names no price (the plan's Open button does)", !/credit/i.test(AFTER_COMPANY) && AFTER_COMPANY === "Opens after the company. Open the company first.");
   const hidden = { c: { hidden: true }, engs: [] } as never;
   const role = { id: "e1", opened: "2026-12-01", cells: { posting: { s: "locked" } } } as never;
@@ -177,10 +174,9 @@ console.log("\n5. Opening a company: one confirm, one verb");
 
 console.log("\n6. Hiring now");
 {
-  const hm = code("app/post/hiring/hiringModel.ts");
-  check("Hiring now's dates read the one rule (roleDateWords, roleAgoWords)", /roleAgoWords\(e\.posted, e\.opened, now\)/.test(hm) && /roleDateWords\(e\.posted, e\.opened, fmt\)/.test(hm));
-  check("the role drawer prices who is hiring by the plan (whoLine)", /planPrice\(me, "person"/.test(code("app/post/hiring/RoleDrawer.tsx")));
-  check("the drawer's open line on the trial: 'Free to open on your trial'", /Free to open on your trial: \$\{opens\.left\}/.test(code("app/post/hiring/RoleDrawer.tsx")));
+  // Hiring now (redesign, Dec 21, 2026): the row says the day as the mockups do ("Today", "Dec 18") from the posting day,
+  // else the day Merlin first saw it (openSince); the drawer's dates line is the one rule (roleDateWords).
+  check("Hiring now's dates read the one rule (roleDateWords in the drawer, openSince for the row)", /roleDateWords\(e\.posted, e\.opened/.test(code("lib/hiringNow.ts")) && /openSince\(e\)/.test(code("app/post/hiring/hireList.ts")));
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);
