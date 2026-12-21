@@ -284,6 +284,16 @@ async function main() {
     }
     check("5. Crystal Ball's opened strip already offers the journey's network step", /runJourney\("network"\)/.test(src("app/post/crystal/CrystalBall.tsx")) && !/save a list with an alert/i.test(src("app/post/crystal/CrystalBall.tsx")));
   }
+  /* Speed: once set-up saves the ideal client, Home's first screen is worked out in the background (lib/warmHome.ts). */
+  {
+    const W = await import("../lib/warmHome");
+    check("warm: set-up's profile with a function or an ideal client warms Home", W.warmsHome({ type: "profile", function: "Sales" }) && W.warmsHome({ type: "profile", icp: { industries: ["SaaS"] } }));
+    check("warm: Finish later, other actions and a profile with neither do not", !W.warmsHome({ type: "profile", icp: {}, setupLater: true }) && !W.warmsHome({ type: "settings" }) && !W.warmsHome({ type: "profile" }));
+    const route = src("app/api/table/route.ts");
+    check("warm: POST /api/table starts it after the save, never for an admin viewing as a member", /if \(warmsHome\(action as never\) && token && me\?\.id && !asMember\) warmHome\(token, me\.id\);/.test(route));
+    const w = src("lib/warmHome.ts");
+    check("warm: it only reads, through Home's own paths (todayView, firstWinView), one run per member at a time", /await todayView\(token\)/.test(w) && /await firstWinView\(token\)/.test(w) && !/perform\(|mutate\(|saveState/.test(w) && /r\.again = true/.test(w));
+  }
 }
 
 main()
