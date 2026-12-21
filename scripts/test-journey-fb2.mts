@@ -67,7 +67,8 @@ for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADA
 
 const J = await import("../app/post/journey");
 const step = (j: ReturnType<typeof J.journeySteps>, k: string) => [...j.steps, ...(j.extras ?? [])].find((s) => s.key === k)!;
-const base = { started: { note: false, network: false, filesOn: true, emailOn: true }, added: 0, unlocked: 0, invited: 0, holdersUnlocked: 0, companiesUnlocked: 0, plan: { tier: "pro" } } as never;
+// Past set-up and step 4 (one path of 11, owner Dec 21, 2026).
+const base = { started: { note: false, network: false, filesOn: true, emailOn: true, slack: "email" }, added: 0, unlocked: 0, invited: 0, holdersUnlocked: 0, companiesUnlocked: 0, plan: { tier: "pro" } } as never;
 const me = (o: Record<string, unknown> = {}, st: Record<string, unknown> = {}) => ({ ...(base as object), ...o, started: { ...(base as { started: object }).started, ...st } }) as never;
 
 /* ---------- 1. a step ticks only from this member's own action ---------- */
@@ -131,10 +132,11 @@ check("Pro: an email bought ticks it, and says what changed", step(J.journeyStep
   // The goal, payoff first, in one short line (owner beta 2026-12-04; short cards, owner, Dec 6, 2026: 12 words or fewer).
   check("one goal line, the owner's", J.journeyLine(7) === "7 steps to every warm way into companies that fit you.");
   check("every step says what it gets the member before the ask", j.steps.every((s) => s.gets.length > 8 && !/—/.test(s.gets)));
-  check("a step to do has no result; a done step's result has no em dash", j.steps.every((s) => s.result === null) && J.journeySteps(me({ contactsUnlocked: 2, added: 3 }), new Set(), { sent: 2, targets: 4 }).steps.filter((s) => s.done).every((s) => !!s.result && !/—/.test(s.result!)));
+  check("a step to do has no result; a done step's result has no em dash", j.steps.filter((s) => !s.done).every((s) => s.result === null) && J.journeySteps(me({ contactsUnlocked: 2, added: 3 }), new Set(), { sent: 2, targets: 4 }).steps.filter((s) => s.done).every((s) => !!s.result && !/—/.test(s.result!)));
   check("results use real counts only", /4 companies in your pipeline/.test(step(J.journeySteps(me(), new Set(), { targets: 4 }), "pipeline").result ?? "") && /You added 3 facts, your set-up included\./.test(step(J.journeySteps(me({ added: 3 })), "enrich").result ?? ""));
   const ui = read("app/post/ui3/Journey.tsx");
-  check("the panel shows the goal line, what each step gets, and Step N done with what changed", /data-journey-goal/.test(ui) && /jr-gets/.test(ui) && /Step \{s\.n\} done\. /.test(ui) && /\{s\.result\}/.test(ui));
+  // Short cards (Dec 21, 2026): the one counter replaces the goal line under the headline.
+  check("the panel shows the one counter, what each step gets, and Step N done with what changed", /<PathBar /.test(ui) && /jr-gets/.test(ui) && /Step \{s\.n\} done\. /.test(ui) && /\{s\.result\}/.test(ui));
   check("Home's ask is the same action as Connections' (linkedinRequested)", /type: "linkedinRequested"/.test(ui) && /I asked LinkedIn for my data/.test(ui));
   const css = read("app/post/ui3/journey.css");
   check("a step just done gets a short moment, and none with reduced motion", /\.jr-step\.just/.test(css) && /prefers-reduced-motion/.test(css));

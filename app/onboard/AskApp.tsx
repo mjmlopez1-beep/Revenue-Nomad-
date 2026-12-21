@@ -20,6 +20,7 @@ import { Ic } from "@/app/post/ui3/icons";
 import { radioKeys, radioTab } from "../post/radioGroup";
 import { CUSTOMER_SIZES, FUNCTIONS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_SALES_CYCLES } from "@/lib/tableFields";
 import { BEFORE_MAX } from "@/lib/tableTypes";
+import { BEFORE_FULL_SAY, tapBefore as tapBeforeOf } from "./firstView";
 import { MODEL_CHOICES, MOTION_CHOICES } from "@/lib/idealClient";
 import { ICP_PROMPT, MAX_PASTE, parseIcpAnswer, type PasteField, type PastedIcp } from "@/lib/icpPaste";
 import { NEW_CHAT } from "./connectApps";
@@ -243,11 +244,11 @@ export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealF
   const wheres = [...(here && here !== "United States" ? [here] : []), "United States", ...v.countries.filter((c) => c !== here && c !== "United States")];
   const anywhere = !v.countries.length && (!found || found.includes("countries"));
   const beforeAll = FUNCTIONS.filter((f) => f !== v.fn && f !== "Other");
+  // The shared limit (firstView.ts): a tap past it says BEFORE_FULL_SAY, never a silent no-op.
   const tapBefore = (f: string) => {
-    if (v.before.includes(f)) return (setBeforeFull(false), set({ before: v.before.filter((x) => x !== f) }));
-    if (v.before.length >= BEFORE_MAX) return setBeforeFull(true);
-    setBeforeFull(false);
-    set({ before: [...v.before, f] });
+    const t = tapBeforeOf(v.before, f);
+    setBeforeFull(t.full);
+    if (!t.full) set({ before: t.next });
   };
   return (
     <div className="as-form">
@@ -317,7 +318,7 @@ export function IdealForm({ value: v, onChange, found, full, here, fit }: IdealF
         found={found}
         note={
           <p className={`m-small${beforeFull ? " as-full" : ""}`} role={beforeFull ? "status" : undefined}>
-            {beforeFull ? `Pick up to ${BEFORE_MAX}. Take one off to add another.` : `Pick up to ${BEFORE_MAX}.`}
+            {beforeFull ? BEFORE_FULL_SAY : `Pick up to ${BEFORE_MAX}.`}
           </p>
         }
       >

@@ -159,10 +159,11 @@ async function main() {
   /* ---------- 3. onboarding and the editors ---------- */
   console.log("\nOnboarding asks and saves the answers");
   {
-    const setup = src("app/onboard/Setup.tsx");
+    // The one set-up (owner, Dec 21, 2026): the ideal client by hand or from a pasted answer (AskApp.tsx IdealForm).
+    const setup = src("app/onboard/AskApp.tsx");
     const hunt = src("app/post/Hunt.tsx");
-    check("the ideal client step asks both questions in view (SellsPicks, the compact set)", /<SellsPicks value=\{icp\} onChange=\{p\.onSell\} short /.test(setup));
-    check("and leaves them out of the closed More picks, so nothing is asked twice", /<SellFields [^>]*noModelMotion \/>/.test(setup));
+    check("the ideal client step asks both questions in view: Sells to and How they sell, from the shared choices", /<Chips label="Sells to" all=\{MODEL_CHOICES\.map/.test(setup) && /<Chips label="How they sell" all=\{MOTION_CHOICES\.map/.test(setup));
+    check("and asks each once", (setup.match(/label="Sells to"/g) ?? []).length === 1 && (setup.match(/label="How they sell"/g) ?? []).length === 1);
     check("the questions are plain words", /MODEL_Q = "Do your best clients sell to businesses or consumers\?"/.test(hunt) && /MOTION_Q = "How do they sell\?"/.test(hunt));
     check("the compact set is B2B, B2C or Either; a multi-pick of PLG and Sales, or Any (owner's words)", eq(ic.MODEL_CHOICES.filter((c) => c.short).map((c) => c.label), ["Businesses (B2B)", "Consumers (B2C)"]) && eq(ic.MOTION_CHOICES.filter((c) => c.short).map((c) => c.label), ["Product-led (PLG)", "Sales"]) && eq(ic.MOTION_CHOICES.filter((c) => c.short).map((c) => c.v), ["PLG", "Sales-led"]) && !ic.MOTION_CHOICES.some((c) => c.v === "PLG to sales") && /short \? "Either" : "Any"/.test(hunt));
     check("every pick stores a value of the record's own lists", [...ic.MODEL_CHOICES, ...ic.MOTION_CHOICES].every((c) => (ic.ICP_OPTIONS.businessModel as readonly string[]).includes(c.v) || (ic.ICP_OPTIONS.motion as readonly string[]).includes(c.v)));

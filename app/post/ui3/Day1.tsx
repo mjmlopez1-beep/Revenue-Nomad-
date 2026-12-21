@@ -373,7 +373,7 @@ export function Day1Draft({ i, to, tie, hiring, onClose, onSent }: { i: CoInfo; 
     }
   };
   // Send from Gmail needs Gmail connected and their address. Without both, Copy note is the way to send it (lime), and with no
-  // address the email finder's ways show (NoEmail: find it, add it, their LinkedIn).
+  // address the email finder's ways show (NoEmail: find it, add it, their profile).
   const canSend = sendOn && !!to.email;
   return (
     <div className="m-scrim ui3 u3 d1-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

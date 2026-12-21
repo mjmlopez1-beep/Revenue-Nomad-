@@ -1242,3 +1242,8 @@
   align-self: center;
   margin-top: 6px;
 }
+
+/* Set-up's chips are 44 by 44 on a phone (audit), every screen of the one set-up. */
+@media (max-width: 720px) {
+  .as-pick { min-height: 44px; }
+}

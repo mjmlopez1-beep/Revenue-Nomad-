@@ -222,8 +222,9 @@ async function main() {
     check("the Companies views: presets narrow only, Hiring now scoped", /chipCount\(k, total, filtered\)/.test(wb) && /hiringScoped\(me\)/.test(wb));
     const sd = rd("app/post/seatsPage/SeatsData.tsx");
     check("the Seats views: Ended and Repeat hirers narrow only", /narrow\(t\.facets\.ended/.test(sd) && /narrow\(t\.facets\.tabs\?\.repeat\)/.test(sd));
-    const su = rd("app/onboard/Setup.tsx");
-    check("set-up's ideal-client count names no total on Merlin", !/of \$\{c\.total/.test(su));
+    // The one set-up (owner, Dec 21, 2026): AutoSetup and its ideal-client screens (AskApp).
+    const su = rd("app/onboard/AutoSetup.tsx") + rd("app/onboard/AskApp.tsx");
+    check("set-up's ideal-client count names no total on Merlin", !/of \$\{c\.total/.test(su) && !/of \$\{[a-z.]*total/i.test(su));
     const items = nm.navItems({
       page: "today",
       recordType: "companies",

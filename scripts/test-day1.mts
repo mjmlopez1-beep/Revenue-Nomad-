@@ -120,12 +120,13 @@ async function main() {
   /* ---------- 1. the seven steps ---------- */
   console.log("\n1. The seven steps");
   {
-    const base = { started: { note: false, network: false, filesOn: true }, added: 0, unlocked: 0, invited: 0 } as never;
+    // Past set-up and step 4 (one path of 11, owner Dec 21, 2026): Day 1's seven are steps 5 to 11.
+    const base = { started: { note: false, network: false, filesOn: true, slack: "email" }, added: 0, unlocked: 0, invited: 0 } as never;
     const did = (o: Record<string, unknown>, st: Record<string, unknown> = {}, live = {}) => J.journeySteps({ ...(base as object), ...o, started: { ...(base as { started: object }).started, ...st } } as never, new Set(), live);
     const j0 = J.journeySteps(base);
     const step = (j: ReturnType<typeof J.journeySteps>, k: string) => j.steps.find((s) => s.key === k)!;
-    check("the order: network, invite, explore, pipeline, unlock, draft, sent", j0.steps.map((s) => s.key).join(",") === "network,invite,explore,pipeline,unlock,draft,sent" && J.JOURNEY_ORDER.join(",") === "network,invite,explore,pipeline,unlock,draft,sent", j0.steps.map((s) => s.key));
-    check("seven, numbered 1 to 7, and sharing a seat sits beside them", j0.of === 7 && j0.steps.map((s) => s.n).join("") === "1234567" && (j0.extras ?? []).map((s) => s.key).join() === "enrich");
+    check("the order: network, invite, explore, pipeline, unlock, draft, sent", J.JOURNEY_DAY1.filter((k) => k !== "slack").join(",") === "network,invite,explore,pipeline,unlock,draft,sent" && J.JOURNEY_ORDER.join(",") === "start,work,check,slack,network,invite,explore,pipeline,unlock,draft,sent", j0.steps.map((s) => s.key));
+    check("seven, numbered 5 to 11 on the one path, and sharing a seat sits beside them", j0.of === 11 && j0.steps.filter((s) => J.JOURNEY_DAY1.includes(s.key) && s.key !== "slack").map((s) => s.n).join(",") === "5,6,7,8,9,10,11" && (j0.extras ?? []).map((s) => s.key).join() === "enrich");
     check("step 3 ticks only once a warm-path company was opened", !step(j0, "explore").done && step(did({}, { explored: true }), "explore").done);
     check("step 5 ticks only from an email or phone bought, on every plan", !step(did({ unlocked: 3, companiesUnlocked: 3 }), "unlock").done && step(did({ contactsUnlocked: 1 }), "unlock").done && step(did({ plan: { tier: "pro" }, contactsUnlocked: 1 }), "unlock").done);
     check("step 6 ticks from a note drafted", !step(j0, "draft").done && step(did({}, { drafted: true }), "draft").done);
@@ -133,7 +134,7 @@ async function main() {
     check("the invite step names the credit rule", /10 credits when you invite 5 or more/.test(step(j0, "invite").gets) && J.journeyCard(j0).steps.find((s) => s.key === "invite")?.pill === "Earns 10 credits");
     check("Step 7's label is the owner's", step(j0, "sent").label === "Email sent to the decision maker");
     const all = did({ invited: 1, contactsUnlocked: 1 }, { google: true, explored: true, pipeline: true, drafted: true, sent: true });
-    check("every step done: nothing next, sharing a seat not counted", all.next === null && all.done === 7);
+    check("every step done: nothing next, sharing a seat not counted", all.next === null && all.done === 11);
     check("CLAUDE.md lists the same seven", /1\. Connect your network[\s\S]*2\. Invite fractionals from your network[\s\S]*3\. Explore a company you have a warm way into[\s\S]*4\. Move it to your target pipeline[\s\S]*5\. Unlock the decision maker's email with a Merlin credit[\s\S]*6\. Draft a note to the decision maker[\s\S]*7\. Email sent to the decision maker/.test(read("CLAUDE.md")));
     check("each step's button is routed: explore to Home's list, steps 4 to 7 to Day 1's company", /k === "explore"/.test(code("app/post/TradingPost.tsx")) && /me\.day1\?\.company/.test(code("app/post/TradingPost.tsx")) && /setCompanyIntent\(target, "day1"\)/.test(code("app/post/TradingPost.tsx")));
   }
@@ -250,7 +251,7 @@ async function main() {
     check("I sent it: step 7 ticks and the company moves to Reached out", v7.me.started?.sent === true);
     check("Send from Gmail sends with the same effect (pipeline.sent), on the member's tap", /effect: \{ type: "pipeline\.sent", companyId: i\.c\.id/.test(code("app/post/ui3/Day1.tsx")) && /data-day1-gmail/.test(read("app/post/ui3/Day1.tsx")) && /<BrandLogo brand="gmail"/.test(read("app/post/ui3/Day1.tsx")));
     const j = J.journeySteps(v7.me as never);
-    check("Alex's Day 1 is done: all seven ticked from real actions", j.done === 7 && j.next === null, j.steps.filter((s) => !s.done).map((s) => s.key));
+    check("Alex's Day 1 is done: all seven ticked from real actions", J.JOURNEY_DAY1.filter((k) => k !== "slack").every((k) => j.steps.find((s) => s.key === k)?.done), j.steps.filter((s) => !s.done).map((s) => s.key));
   }
 
   /* ---------- 5. Day 1 done ---------- */
@@ -331,7 +332,7 @@ async function main() {
     check("after the send: +10 credits and the balance now", /\+\{done\.bonus\} credits/.test(ik) && /creditsNowWords\(done\.credits\)/.test(ik) && D.creditsNowWords(35) === "You have 35 credits now.");
     check("no open How this works and no data-source lines on Day 1's screens", !/<HowThis/.test(day1) && !/<HowThis/.test(ik) && !/WARM_OPENS|data-warm-opens|Only you see|private to you/i.test(day1 + ik));
     check("each step card: the step, one headline, at most one line, one button", /d1-step-n/.test(day1) && /d1-step-h/.test(day1) && /card\.line && <p className="d1-step-l">/.test(day1));
-    const btns = ["Move to pipeline", "Unlock email · 1 credit", "Draft a note", "Open your note", "Add who decides", "Send from Gmail", "I sent it", "Copy note", "Go to Home", "Build your pod", "Not now", "Explore", "See warm ways in"];
+    const btns = ["Move to pipeline", "Open email · 1 credit", "Draft a note", "Open your note", "Add who decides", "Send from Gmail", "I sent it", "Copy note", "Go to Home", "Build your pod", "Not now", "Explore", "See warm ways in"];
     check("every button 2 to 4 words (Explore is the mock's one word)", btns.every((b) => b === "Explore" || (b.replace(" · ", " ").split(/\s+/).length >= 2 && b.replace(" · ", " ").split(/\s+/).length <= 4)), btns);
     const words = [day1, ik, read("lib/day1.ts"), read("app/post/journey.ts")].join("\n");
     check("no em dashes", !/—/.test(words));

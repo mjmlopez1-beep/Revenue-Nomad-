@@ -235,26 +235,27 @@ async function main() {
   const settings = await act(OWN, { type: "profile", title: "Fractional CFO" });
   check("a profile change in Settings never starts it", settings.ok && !(await T.buildView(OWN, { asMember: true })).me?.setupLater);
   const auto = read("app/onboard/AutoSetup.tsx");
-  const setup = read("app/onboard/Setup.tsx");
   const rootSrc = read("app/Root.tsx");
   const home = read("app/post/ui3/Home.tsx");
-  const fs = read("app/post/ui3/FinishSetup.tsx");
+  // One onboarding (owner, Dec 21, 2026): Home's Finish setting up card is gone; the path card's one step Finish set-up
+  // (Journey.tsx, mockup A3) takes its place, and the old step-by-step screens (Setup.tsx) went with it.
+  const fs = read("app/post/ui3/Journey.tsx");
+  const tp = read("app/post/TradingPost.tsx");
   const onb = read("app/onboard/Onboarding.tsx");
   check("Not now on every step of Set it up for me (not only the first screen)", /<button type="button" className="as-later" onClick=\{\(\) => void notNow\(\)\}/.test(auto) && !/phase === "start" \? \(\s*<button type="button" className="as-later"/.test(auto));
   check("Not now sends nothing but the wait (no function, no ideal client), and keeps the answers on this device", /act\(\{ type: "profile", setupLater: true \}, \{ quiet: true \}\)/.test(auto) && /localStorage\.setItem\(KEY/.test(auto) && !/const notNow = async \(\) => \{[\s\S]{0,600}writeKept\(null\)/.test(auto));
   check("finishing Set it up for me ends the wait", /\.\.\.plan\.profile\(fvId\), setupLater: false/.test(auto) && /\.\.\.plan\.profile\(null\), setupLater: false/.test(auto));
-  check("the step-by-step set-up: Not now on every step, the draft saved with the step first, nothing applied", /onClick=\{\(\) => void notNow\(\)\} disabled=\{finishing\}/.test(setup) && /await post\(\{ action: \{ type: "onboardDraft", draft \} \}\);\s*const r = await act\(\{ type: "profile", setupLater: true \}/.test(setup) && /setupLater: false,/.test(setup) && !/Finish later/.test(words(setup)));
-  check("Finish setting up on Home, only while set-up waits; it opens set-up where they left it (?setup=1)", /<FinishSetup me=\{me\} \/>/.test(home) && /if \(!me\.setupLater\) return null;/.test(fs) && /Finish setting up/.test(fs) && /searchParams\.set\("setup", "1"\)/.test(fs));
+  check("Finish set-up on Home is one step of the path, only while set-up waits; it opens set-up where they left it (?setup=1)", !/<FinishSetup /.test(home) && /const finish: JourneyStep \| null = setupDone \? null/.test(fs) && /FINISH_SETUP\.label/.test(fs) && /u\.searchParams\.set\("setup", k === "slack" \? "slack" : "1"\)/.test(tp) && /label: "Finish set-up"/.test(read("app/post/journey.ts")));
   check("the app reopens set-up for ?setup=1 only for a member who put it off, and the address goes back", /u\.searchParams\.get\("setup"\) !== "1"/.test(rootSrc) && /if \(view\.me\.setupLater\) setResumeSetup\(true\)/.test(rootSrc) && /\(resumeSetup && !!view\.me\.setupLater\)/.test(rootSrc));
-  check("back where they were: Set it up for me, or the step-by-step path at its step", /onboarded: !!me\.onboarded && !me\.setupLater/.test(onb));
+  check("back where they were: the one set-up, from the answers kept on this device or the draft on the server", /<AutoSetup \{\.\.\.p\} \/>/.test(onb) && /startFromDraft/.test(auto));
 
   /* ---------- the words ---------- */
   console.log("\nThe words");
-  const all = [warm, note, store, fs, words(auto), words(setup), read("lib/personDrafts.ts"), read("app/post/ui3/coIntel.ts")].map(words).join("\n");
+  const all = [warm, note, store, fs, words(auto), read("lib/personDrafts.ts"), read("app/post/ui3/coIntel.ts")].map(words).join("\n");
   check("no em dashes", !/—/.test(all));
   check("no AI words", !/\b(insights?|leverag\w*|seamless\w*|empower\w*|actionable|delve|unlock the power)\b/i.test(all));
   check("Merlin speaks as Merlin, never we", !/["'>][^"'<]*\b(we|we're|we'll|our)\b[^"'<]*["'<]/i.test([warm, fs].map(words).join("\n").replace(/\bweek\b/g, "")), null);
-  check("LinkedIn never named in the new words", !/LinkedIn/.test(fs) && !/LinkedIn/.test(read("lib/personDrafts.ts")));
+  check("LinkedIn never named in the new words", !/LinkedIn/.test(read("lib/personDrafts.ts")));
 }
 
 try {

@@ -26,13 +26,17 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `  (${JSON.stringify(detail)})`}`);
 };
 
-const base = { started: { note: false, network: false, filesOn: true, emailOn: true }, added: 0, unlocked: 0, invited: 0, holdersUnlocked: 0, companiesUnlocked: 0 } as never;
+// One path (owner, Dec 21, 2026): set-up's three, Connect Slack, then the owner's seven. `base` is a member past set-up and
+// step 4 (the daily picks by email), so Day 1's seven read as they did, numbered 5 to 11.
+const base = { started: { note: false, network: false, filesOn: true, emailOn: true, slack: "email" }, added: 0, unlocked: 0, invited: 0, holdersUnlocked: 0, companiesUnlocked: 0 } as never;
 const j0 = journeySteps(base);
 const step = (j: ReturnType<typeof journeySteps>, k: string) => [...j.steps, ...(j.extras ?? [])].find((s) => s.key === k)!;
 const did = (o: Record<string, unknown>, st: Record<string, unknown> = {}, live = {}) => journeySteps({ ...(base as object), ...o, started: { ...(base as { started: object }).started, ...st } } as never, new Set(), live);
-check("seven steps in CLAUDE.md's order: network, invite, explore, pipeline, unlock, draft, sent", j0.steps.map((s) => s.key).join(",") === "network,invite,explore,pipeline,unlock,draft,sent" && JOURNEY_ORDER.join(",") === j0.steps.map((s) => s.key).join(","), j0.steps.map((s) => s.key));
+check("set-up's three and Connect Slack, then the seven in CLAUDE.md's order: network, invite, explore, pipeline, unlock, draft, sent", j0.steps.map((s) => s.key).join(",") === "start,work,check,slack,network,invite,explore,pipeline,unlock,draft,sent" && JOURNEY_ORDER.join(",") === j0.steps.map((s) => s.key).join(","), j0.steps.map((s) => s.key));
 check("sharing a seat sits beside the seven", (j0.extras ?? []).map((s) => s.key).join() === "enrich");
-check("a new member starts at Connect your network, nothing done", j0.next?.key === "network" && stepOf(j0, "network")?.n === 1 && j0.done === 0 && j0.of === 7);
+check("past set-up and step 4, a member starts Day 1 at Connect your network, step 5 of 11", j0.next?.key === "network" && stepOf(j0, "network")?.n === 5 && j0.done === 4 && j0.of === 11);
+const newJ = journeySteps({ ...(base as object), started: { note: false, network: false, filesOn: true, emailOn: true } } as never);
+check("straight after Looks right, step 4 (Connect Slack) is next, 3 of 11 done", newJ.next?.key === "slack" && newJ.next.n === 4 && newJ.done === 3 && newJ.of === 11);
 check("the network step's payoff: the easiest warm ways into companies that fit, with their signals", /easiest warm ways into companies that fit you, with their signals/.test(step(j0, "network").gets));
 check("explore a company with a warm way in, move it to the pipeline, unlock its decision maker's email", /warm way into/.test(step(j0, "explore").label) && /target pipeline/.test(step(j0, "pipeline").label) && /decision maker's email/.test(step(did({ plan: { tier: "pro" } }), "unlock").label));
 check("no ideal client step and no stage eyebrows (set-up and Crystal Ball ask for the ideal client)", !j0.steps.some((s) => (s.key as string) === "icp" || "stage" in s));
@@ -43,10 +47,10 @@ check("on Pro and the trial only an email or phone bought ticks the credit step,
 check("only an email or phone bought ticks it, on Free too: a company opened is not this step", step(did({ contactsUnlocked: 1 }), "unlock").done && !step(did({ unlocked: 1, companiesUnlocked: 1 }), "unlock").done);
 
 /* ---------- one step count ---------- */
-check("stepOf and stepWords read the journey's own numbers", stepOf(j0, "pipeline")?.n === 4 && stepOf(j0, "pipeline")?.of === 7 && stepWords(j0, "pipeline") === "Step 4 of 7" && stepWords(j0, "network") === "Step 1 of 7");
-const offJ = journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true } } as never);
-check("a step left out has no number, and the rest close up", stepOf(offJ, "network") === null && stepWords(offJ, "network") === "" && stepWords(offJ, "invite") === "Step 1 of 6");
-check("Step N done only once it is", stepDoneWord(j0, "network") === "" && stepDoneWord(did({}, { google: true }), "network") === "Step 1 done. ");
+check("stepOf and stepWords read the journey's own numbers", stepOf(j0, "pipeline")?.n === 8 && stepOf(j0, "pipeline")?.of === 11 && stepWords(j0, "pipeline") === "Step 8 of 11" && stepWords(j0, "network") === "Step 5 of 11");
+const offJ = journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true, slack: "email" } } as never);
+check("a step left out has no number, and the rest close up", stepOf(offJ, "network") === null && stepWords(offJ, "network") === "" && stepWords(offJ, "invite") === "Step 5 of 10");
+check("Step N done only once it is", stepDoneWord(j0, "network") === "" && stepDoneWord(did({}, { google: true }), "network") === "Step 5 done. ");
 {
   const src = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
   const files = ["app/post/people/People.tsx", "app/post/network/WarmPaths.tsx", "app/post/seatsPage/YourSeats.tsx", "app/post/crystal/CrystalBall.tsx", "app/post/company/CompanyPage.tsx", "app/post/workbench/CompaniesWorkbench.tsx", "app/post/alerts/Alerts.tsx", "app/post/hiring/HiringNow.tsx", "app/post/settings/model.ts", "app/post/Home2.tsx", "app/post/ui3/Home.tsx", "app/post/ui3/Journey.tsx"];
@@ -74,10 +78,10 @@ check("the invite message sent from the sheet ticks invite on this device", step
 check("the next step skips what is done", did({}, { pipeline: true, google: true }).next?.key === "invite" && did({ invited: 1, added: 1 }, { pipeline: true, google: true, explored: true }).next?.key === "unlock");
 const all = did({ invited: 1, contactsUnlocked: 1 }, { pipeline: true, google: true, linkedin: true, drafted: true, explored: true, sent: true });
 check("every step done: nothing next", all.next === null && all.done === all.of);
-const off = journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true } } as never);
-check("Google off and files off: the network step is left out", !off.steps.some((s) => s.key === "network") && off.of === 6, off.steps.map((s) => s.key));
+const off = journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true, slack: "email" } } as never);
+check("Google off and files off: the network step is left out", !off.steps.some((s) => s.key === "network") && off.of === 10, off.steps.map((s) => s.key));
 check("Google off with files on: Connect your network stays", journeySteps({ ...(base as object), started: { note: false, network: false, networkOff: true, filesOn: true } } as never).steps.some((s) => s.key === "network"));
-check("steps are numbered from 1 after any are left out", off.steps.map((s) => s.n).join(",") === "1,2,3,4,5,6");
+check("steps are numbered from 1 after any are left out", off.steps.map((s) => s.n).join(",") === "1,2,3,4,5,6,7,8,9,10");
 
 /* ---------- the owner's words ---------- */
 const words = [JOURNEY_LINE, ...j0.steps.map((s) => `${s.label} ${s.why} ${s.go}`)].join("\n");
@@ -103,8 +107,9 @@ check("Home leads with the journey", home.indexOf("<JourneyPanel") > 0 && home.i
 check("the one-line step shows on Home only", /p\.page === "home" && <StripInPage \/>/.test(frame) && /<JourneyStrip \/>/.test(frame) && !/p\.page !== "home" && <StripInPage/.test(frame));
 check("the one-line step can be closed for now, the list itself has no Hide", /data-journey-close/.test(ui) && /aria-label="Close this step for now"/.test(ui) && !/Hide|Not now/.test(ui));
 check("the list folds into the one line at all but one step done", /journeyFolded\(/.test(ui));
-check("the panel says the framing line, one goal line for the whole path", /journeyLine\(j\.of\)/.test(ui) && /data-journey-goal/.test(ui));
-check("every step not done has the same button, one size and width; only the next step's is the lime primary (one primary per panel)", /className=\{`m-btn \$\{now \? "m-btn-primary" : "m-btn-secondary"\} m-btn-sm jr-go`\}/.test(ui) && /\.jr \.jr-go \{[^}]*width: 100%/.test(css) && /grid-template-columns: 36px minmax\(0, 1fr\) 232px/.test(css));
+// Short cards (owner, Dec 21, 2026): the panel's tab, one headline and the one counter (PathBar), no goal line under it.
+check("the panel draws the one counter for the whole path", /<PathBar done=\{new Set\(j\.steps/.test(ui) && /Your path to your next client/.test(ui));
+check("every step not done has the same button, one size and width; only the next step's is the lime primary (one primary per panel)", /className=\{`m-btn \$\{now && lime \? "m-btn-primary" : "m-btn-secondary"\} m-btn-sm jr-go`\}/.test(ui) && /\.jr \.jr-go \{[^}]*width: 100%/.test(css) && /grid-template-columns: 36px minmax\(0, 1fr\) 232px/.test(css));
 check("a done step says Done with a check, a step to do shows its number in a ring (never a solid block)", /jr-done/.test(ui) && /Done/.test(ui) && /\.jr-step\.now \.jr-mark \{[^}]*border-color/.test(css) && !/\.jr-step\.now \.jr-mark \{[^}]*background: var\(--m-forest\)/.test(css));
 check("the panel keeps its distance from the card under it", /\.ui3 \.jr \{[^}]*margin-bottom: 16px/.test(css));
 check("steps 4 to 7 open Day 1's company, where each step's one button is", /const day1 = me\.day1\?\.company/.test(tp) && /setCompanyIntent\(target, "day1"\)/.test(tp));

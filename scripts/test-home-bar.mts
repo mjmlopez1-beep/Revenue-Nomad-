@@ -39,9 +39,10 @@ check("each step's button fits \"Connect your network\" on one line (232px)", /g
 check("on a phone only the current step keeps its why, so the next step is close to the top", /@media \(max-width: 640px\)[\s\S]*\.jr-step:not\(\.now\) \.jr-why[\s\S]*display:\s*none/.test(jcss));
 
 /* ---------- one step count ---------- */
-const base = { started: { note: false, network: false, filesOn: true, emailOn: false }, added: 0, unlocked: 0, invited: 0, holdersUnlocked: 0, companiesUnlocked: 0 } as never;
+// A member past set-up and step 4 (one path of 11, owner Dec 21, 2026): Day 1 starts at step 5.
+const base = { started: { note: false, network: false, filesOn: true, emailOn: false, slack: "email" }, added: 0, unlocked: 0, invited: 0, holdersUnlocked: 0, companiesUnlocked: 0 } as never;
 const j = journeySteps(base);
-check("the strip and the panel share one count (Day 1's seven steps)", j.of === 7 && stepWords(j, j.next!.key) === "Step 1 of 7" && j.next!.key === "network" && stepOf(j, "network")?.n === 1 && stepOf(j, "pipeline")?.n === 4);
+check("the strip and the panel share one count (the one path of 11)", j.of === 11 && stepWords(j, j.next!.key) === "Step 5 of 11" && j.next!.key === "network" && stepOf(j, "network")?.n === 5 && stepOf(j, "pipeline")?.n === 8);
 check("the strip prints the journey's words", read("app/post/ui3/Journey.tsx").includes("stepWords(j, j.next.key)"));
 const banners: Record<string, string> = {
   "app/post/people/People.tsx": "stepDoneWord(c.start.journey",
@@ -60,7 +61,7 @@ const st = (k: string, ...a: Parameters<typeof journeySteps>) => ((j) => [...j.s
 check("Connect your network ticks from what is connected now, with no reload", !st("network", base).done && st("network", base, new Set(), { network: true }).done);
 check("a target on its way to the list ticks Pick your first target", st("pipeline", base, new Set(), { targets: 1 }).done);
 check("a seat merely linked to the member's name does not count as a seat shared", !st("enrich", base, new Set(), { seatsHeld: 2 }).done && st("enrich", { ...(base as object), added: 1 } as never).done);
-check("Step N done only once it is", stepDoneWord(j, "network") === "" && stepDoneWord(journeySteps(base, new Set(), { network: true }), "network") === "Step 1 done. ");
+check("Step N done only once it is", stepDoneWord(j, "network") === "" && stepDoneWord(journeySteps(base, new Set(), { network: true }), "network") === "Step 5 done. ");
 const tp = read("app/post/TradingPost.tsx");
 check("the app feeds the journey what is connected now (LinkedIn or a file, or Google that needs no reconnect)", /journeyNet = !!\(journeyPaths\?\.linkedin \|\| journeyPaths\?\.csv\)/.test(tp) && /network: journeyNet/.test(tp));
 check("the credit step goes to the decision maker on Day 1's company, else People, never to a company that opens free", /setCompanyIntent\(target, "day1"\)/.test(tp) && /if \(k === "unlock"\) \{\s*setRecordType\("people"\)/.test(tp) && !/k === "unlock" && !journeyPaid/.test(tp));
