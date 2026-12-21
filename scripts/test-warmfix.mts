@@ -231,10 +231,21 @@ async function main() {
   await t.buildView(JO);
   const d1 = radar.dayRowsStats().builds;
   check("one load (Home's first screen, Warm paths, the pipeline, a way in, the full table) works out the member's Crystal Ball days at most twice (the day's list and the kept days)", d1 - d0 <= 2, d1 - d0);
-  const p0 = signals.passStats().builds;
-  await firstPage(RITA, "");
-  await W.warmView(RITA);
-  check("another member in the same minute reads the same whole-table passes (none run again)", signals.passStats().builds === p0, signals.passStats().builds - p0);
+  // Passes are kept per minute: when a slow runner crosses a minute here, warm the new minute with the first member and measure again.
+  const sameMinute = async () => {
+    const m0 = Math.floor(Date.now() / 60_000);
+    const p0 = signals.passStats().builds;
+    await firstPage(RITA, "");
+    await W.warmView(RITA);
+    return { ran: signals.passStats().builds - p0, crossed: Math.floor(Date.now() / 60_000) !== m0 };
+  };
+  let again = await sameMinute();
+  if (again.ran && again.crossed) {
+    await firstPage(JO, "");
+    await W.warmView(JO);
+    again = await sameMinute();
+  }
+  check("another member in the same minute reads the same whole-table passes (none run again)", again.ran === 0, again.ran);
   check("Home's first payload stays small (under 20 KB)", JSON.stringify(f).length < 20_000, JSON.stringify(f).length);
   const tSrc = src("lib/radar/signals.ts");
   check("only the served state's passes are kept, never a draft an action is changing", /if \(!isCommittedState\(s\)\) return f\(\);/.test(tSrc) && /if \(!isCommittedState\(c\.s\)\) return dayRowsOf/.test(src("lib/radar/index.ts")));
