@@ -184,19 +184,14 @@ const IND_WORDS: [RegExp, string][] = [
 function industriesOf(v: string): string[] {
   const out: string[] = [];
   const add = (x: string) => !out.includes(x) && out.push(x);
-  for (const p of [v, ...parts(v)]) {
-    const f = fold(p).trim();
-    const exact = RN_INDUSTRIES.find((x) => fold(x) === f);
-    if (exact) add(exact);
-  }
+  const whole = RN_INDUSTRIES.find((x) => fold(x) === fold(v).trim());
+  if (whole) return [whole];
+  // In the order the answer lists them: a chip's own name, else the words for it.
   for (const p of parts(v)) {
     const f = fold(p);
-    if (RN_INDUSTRIES.some((x) => fold(x) === f.trim())) continue;
-    for (const [re, ind] of IND_WORDS)
-      if (re.test(f)) {
-        add(ind);
-        break;
-      }
+    const exact = RN_INDUSTRIES.find((x) => fold(x) === f.trim());
+    if (exact) add(exact);
+    else for (const [re, ind] of IND_WORDS) if (re.test(f)) add(ind);
   }
   return out;
 }
@@ -239,8 +234,21 @@ function rangeOf(v: string, unitMult = 1): [number, number] | null {
   return null;
 }
 
-/** The buckets a range touches, given each bucket's [low, high]. */
-const touching = (r: [number, number], buckets: readonly (readonly [string, number, number])[]) => buckets.filter(([, lo, hi]) => r[0] <= hi && r[1] >= lo).map(([b]) => b);
+/**
+ * The buckets a range really overlaps, given each bucket's [low, high]. Counts (people) are whole numbers, so 50 to 500
+ * touches 11 to 50; amounts and days are not, so 30 to 90 days does not touch 5 to 30 days. A single value is in the
+ * bucket that holds it.
+ */
+function touching(r: [number, number], buckets: readonly (readonly [string, number, number])[], whole = false): string[] {
+  const point = r[0] === r[1];
+  return buckets
+    .filter(([, lo, hi]) => {
+      if (point) return r[0] >= lo && r[0] <= hi;
+      const over = Math.min(r[1], hi) - Math.max(r[0], lo);
+      return whole ? over >= 0 : over > 0;
+    })
+    .map(([b]) => b);
+}
 
 const EMP_B: readonly (readonly [string, number, number])[] = [
   [RN_EMPLOYEES[0], 1, 10],
@@ -253,7 +261,7 @@ const EMP_B: readonly (readonly [string, number, number])[] = [
 function employeesOf(v: string): string[] {
   const f = fold(v);
   const r = rangeOf(f);
-  if (r) return touching(r, EMP_B);
+  if (r) return touching(r, EMP_B, true);
   if (/\bstartups?\b|\bearly stage\b|\bseed\b/.test(f)) return [RN_EMPLOYEES[0], RN_EMPLOYEES[1]];
   if (/\bsmall\b|\bsmb\b|\bpequen|\bpetite/.test(f)) return [RN_EMPLOYEES[1], RN_EMPLOYEES[2]];
   if (/\bmid-?\s?size|\bmid-?\s?market|\bmedian/.test(f)) return [RN_EMPLOYEES[2], RN_EMPLOYEES[3]];
@@ -276,20 +284,21 @@ function dealOf(v: string): string[] {
 }
 
 const DAY = 1;
+const MONTH = 365 / 12;
 const CYCLE_B: readonly (readonly [string, number, number])[] = [
-  [RN_SALES_CYCLES[0], 0, 4.99],
+  [RN_SALES_CYCLES[0], 0, 5],
   [RN_SALES_CYCLES[1], 5, 30],
-  [RN_SALES_CYCLES[2], 30.01, 90],
-  [RN_SALES_CYCLES[3], 90.01, 182],
-  [RN_SALES_CYCLES[4], 182.01, 365],
-  [RN_SALES_CYCLES[5], 365.01, Infinity],
+  [RN_SALES_CYCLES[2], 30, 3 * MONTH],
+  [RN_SALES_CYCLES[3], 3 * MONTH, 6 * MONTH],
+  [RN_SALES_CYCLES[4], 6 * MONTH, 365],
+  [RN_SALES_CYCLES[5], 365, Infinity],
 ];
 function cycleOf(v: string): string[] {
   const f = fold(v);
   const unit = /\b(?:years?|anos?|annees?|ans?|jahre?n?)\b/.test(f)
     ? 365
     : /\b(?:months?|meses|mois|monate?n?|mes)\b/.test(f)
-      ? 30.4
+      ? MONTH
       : /\b(?:weeks?|semanas?|semaines?|wochen?)\b/.test(f)
         ? 7
         : /\b(?:days?|dias?|jours?|tage?n?)\b/.test(f)
@@ -360,8 +369,10 @@ export function parseIcpAnswer(raw: string): PastedIcp {
   if (!text.trim()) return out;
   const got = labeled(text);
   const found = new Set<PasteField>();
-  const take = (f: PasteField, v: string | null | undefined) => {
-    if (v == null || isUnsure(v)) return;
+  const take = (f: PasteField, v0: string | null | undefined) => {
+    if (v0 == null || isUnsure(v0)) return;
+    // One field's answer is a line, not a book: a long one is cut, so no pattern below can be made slow.
+    const v = v0.slice(0, 300);
     switch (f) {
       case "fn": {
         const x = fnOf(v);
@@ -409,14 +420,15 @@ export function parseIcpAnswer(raw: string): PastedIcp {
     const x = functionOf(out.title);
     if (x) (out.fn = x), found.add("fn");
   }
-  const b = got.get("before");
+  const b = got.get("before")?.slice(0, 300);
   if (b != null && !isUnsure(b)) {
     out.before = beforeOf(b, out.fn);
     if (out.before.length) found.add("before");
   }
   // No labels for a field: the whole text, for the plain signals only.
   if (got.size < 3) {
-    const flat = text.replace(/\n/g, " ");
+    // A sentence, not a book: only the start is read for plain signals, so no pattern can be made slow.
+    const flat = text.slice(0, 2000).replace(/\n/g, " ");
     const f = fold(flat);
     if (!found.has("title")) {
       const t = /\b(fractional|interim|part-time)\s+((?:vp|head|chief|director)\b[\w\s]{0,30}?|c[a-z]o\b)(?=[,.;]|\s(?:for|at|who|with|and|in)\b|$)/i.exec(flat);
