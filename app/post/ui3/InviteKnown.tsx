@@ -185,7 +185,7 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
             {missing.length > 0 && (
               <>
                 <p className="gw-note">Add a source and Merlin looks again.</p>
-                <FindMore find={missing} />
+                <FindMore find={missing} onLeave={onClose} />
               </>
             )}
             <AddByEmail onSent={(m) => setSaid(m)} />
@@ -319,6 +319,8 @@ function AddByEmail({ typed = "", onSent }: { typed?: string; onSent: (m: string
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const go = async () => {
+    // An empty email says so at the tap, never a grey button with no reason (button audit #36).
+    if (!email.trim()) return setErr("Add their email first.");
     setBusy(true);
     setErr(null);
     const r = await sendInvite({ email: email.trim(), ...(name.trim() ? { name: name.trim() } : {}), how: "send" });
@@ -338,7 +340,7 @@ function AddByEmail({ typed = "", onSent }: { typed?: string; onSent: (m: string
           {err}
         </p>
       )}
-      <button type="submit" className="m-btn m-btn-primary gw-wide" disabled={busy || !email.trim()}>
+      <button type="submit" className="m-btn m-btn-primary gw-wide" disabled={busy}>
         {busy ? "Sending…" : "Send invite"}
       </button>
     </form>

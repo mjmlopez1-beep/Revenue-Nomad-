@@ -287,7 +287,7 @@
 .ui3 .m-fchip:hover { background: var(--m-quiet-hover, #dde2df); }
 /* A chip that is not chosen is the flat secondary (#ECEFED, evergreen words, no outline); a chosen one is solid (skin.css). */
 .ui3 .m-fchip[aria-pressed="true"] { background: var(--m-action); border-color: var(--m-action); color: var(--m-on-action); }
-.ui3 .m-fchip[disabled] { opacity: .45; cursor: default; }
+.ui3 .m-fchip[disabled], .ui3 .m-fchip[aria-disabled="true"] { opacity: .45; cursor: default; }
 /* row action: one visible primary action, everything else behind the overflow */
 .ui3 .m-rowact { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
 .ui3 .m-rowact .m-btn { height: 36px; padding: 0 16px; font-size: var(--m-fs-14); border-radius: 10px; }

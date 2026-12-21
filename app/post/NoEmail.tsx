@@ -94,7 +94,7 @@ function NoEmailLine({ first, personId, locked, clay, clayAt, also, look = "clas
       <span className="ne-a">
         {locked && personId && ui ? (
           <button type="button" className={btn} title="It's on Merlin. Merlin quotes the price and asks before it spends, and you can undo it." onClick={() => void ui.unlock({ entity: "contact", id: personId, field: "email" })}>
-            See the email · 1 credit
+            See {first?.trim() ? `${first.trim()}'s` : "their"} email · 1 credit
           </button>
         ) : null}
         {!locked && find ? <FindOnLinkedIn find={find} first={first ?? null} btn={btn} onUsed={onUsed} /> : null}

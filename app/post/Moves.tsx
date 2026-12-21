@@ -577,7 +577,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
         </p>
         {way.email === "locked" && (
           <button type="button" className="mv-link mv-add" disabled={ui.busy.has(`${way.personId}.email`)} onClick={() => void ui.unlock({ entity: "contact", id: way.personId, field: "email" })}>
-            Their email · 1 credit
+            See their email · 1 credit
           </button>
         )}
       </>

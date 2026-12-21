@@ -256,16 +256,18 @@ function Skeleton({ member, problem, look = null, where = "" }: { member?: boole
 
 /** A 429 on the first load (fast navigation): said calmly, tried again by itself (BUSY_RETRY_S), with one Try now. */
 export const BUSY_TITLE = "Merlin is busy for a moment.";
-export const BUSY_LINE = "It will try again in a few seconds.";
+export const BUSY_LINE = "Merlin will try again in a few seconds.";
+/** After a Try now that met the same limit (button audit #26): the tap is answered, never the same screen again. */
+export const BUSY_AGAIN = "Still busy. Merlin will try again in a few seconds.";
 /** Seconds before the page tries again by itself after a 429 (the server's Retry-After when it sends one, at most 30). */
 export const BUSY_RETRY_S = 5;
 
 /** Why the first load failed, in the words a member reads: the title says what happened, the server's own sentence says what to do. */
-function loadProblem(f: { text: string; status: number }, retry: () => void) {
+function loadProblem(f: { text: string; status: number; again?: boolean }, retry: () => void) {
   if (f.status === 429)
     return (
       <Problem title={BUSY_TITLE} onRetry={retry} retryLabel="Try now" reload={false}>
-        {BUSY_LINE}
+        {f.again ? BUSY_AGAIN : BUSY_LINE}
       </Problem>
     );
   const title = f.status === 503 ? "Merlin can't open right now" : "Merlin did not load";
@@ -485,7 +487,9 @@ function reuse(prev: View | null, next: View): View {
 function App({ start: drawn = null, beta = false, founding = false, landing = null, look = null, where = "" }: { start?: RootStart; beta?: boolean; founding?: boolean; landing?: React.ReactNode; look?: RootLook; where?: string }) {
   const [view, setView] = useState<View | null>(null);
   /** Why the first load failed (nothing on screen yet). */
-  const [failed, setFailed] = useState<{ text: string; status: number } | null>(null);
+  const [failed, setFailed] = useState<{ text: string; status: number; again?: boolean } | null>(null);
+  // The first load met a 429 before: a second one says "Still busy" (BUSY_AGAIN).
+  const busyOnce = useRef(false);
   /**
    * The full view failed after the first screen drew: tried again after 2, 5 and 15 seconds, then
    * the pages that wait for it say so with Try again (never "Loading all companies…" for good).
@@ -633,7 +637,10 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         } else setFullFailed(true);
         return;
       }
-      if (!loaded.current) setFailed({ text: r.error, status: r.status });
+      if (!loaded.current) {
+        setFailed({ text: r.error, status: r.status, again: r.status === 429 && busyOnce.current });
+        if (r.status === 429) busyOnce.current = true;
+      }
       else if (r.status === 503 && !toldBusy.current) {
         toldBusy.current = true;
         toast(r.error, true);

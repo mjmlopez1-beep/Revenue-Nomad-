@@ -978,17 +978,18 @@ async function main() {
   const fill = (cell: unknown, extra: Record<string, unknown> = {}) => renderToStaticMarkup(React.createElement(CL.ClayFill, { kind: "p", id: OWEN, field: "email", label: "Email", who: "Owen", cell, ...extra } as never, add));
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW) });
   const empty = fill({ s: "empty" });
-  check("connected, an empty email: '+ Add' then Enrich with Clay right beside it, in one line (cy-fill-a), with a clear label", /<span class="cy-fill-a"><span class="add-it">\+ Add<\/span><button[^>]*class="cy-btn"/.test(empty) && /aria-label="Enrich with Clay: find Owen&#x27;s work email"/.test(empty) && /title="Find their work email with your Clay \(uses your Clay credits\)"/.test(empty) && />Enrich with Clay</.test(empty), empty);
+  check("connected, an empty email: '+ Add' then Enrich with Clay right beside it, in one line (cy-fill-a), with a clear label", /<span class="cy-fill-a"><span class="add-it">\+ Add<\/span><button[^>]*class="cy-btn"/.test(empty) && /aria-label="Find Owen&#x27;s email: find Owen&#x27;s work email with your Clay"/.test(empty) && /title="Find their work email with your Clay \(uses your Clay credits\)"/.test(empty) && />Find Owen&#x27;s email</.test(empty) && !/Enrich with Clay/.test(empty), empty);
   {
     // The company page's people (owner, Dec 18, 2026): the button says what it finds, "Enrich email", with Clay's mark after
     // the words (they know it's Clay), never "Enrich with Clay". It sits in the decision maker's email card, beside "Unlock
     // email · 1 credit", as the other way to their email while it is locked; never on a phone; and the past fractionals'
     // rows carry none (Connect goes through Merlin, so no email is needed there).
     const PM = await import("../app/post/ui3/personModel.ts");
-    check("the words: Enrich email (ENRICH_EMAIL)", CL.ENRICH_EMAIL === "Enrich email");
+    // One label for finding an email, on every page (button audit #16): "Find Owen's email", Clay's mark beside it.
+    check("the words: Find Owen's email (findEmailSay), Find their email with no name", CL.findEmailSay("Owen") === "Find Owen's email" && CL.findEmailSay(null) === "Find their email");
     const f = { on: true, value: null, line: null, finding: false, code: null, run: () => {} };
     const labelled = renderToStaticMarkup(React.createElement(CL.ClayButton, { f, kind: "p", id: OWEN, field: "email", who: "Owen", label: CL.ENRICH_EMAIL } as never));
-    check("connected: the button reads Enrich email, then Clay's mark, and never Enrich with Clay", /<button[^>]*class="cy-btn cy-btn-l"[^>]*>\s*<span>Enrich email<\/span><img class="cy-icon"/.test(labelled) && !/Enrich with Clay/.test(labelled) && /aria-label="Enrich email: find Owen&#x27;s work email with your Clay"/.test(labelled), labelled);
+    check("connected: the button reads Find Owen's email, then Clay's mark, and never Enrich with Clay", /<button[^>]*class="cy-btn cy-btn-l"[^>]*>\s*<span>Find Owen&#x27;s email<\/span><img class="cy-icon"/.test(labelled) && !/Enrich/.test(labelled) && /aria-label="Find Owen&#x27;s email: find Owen&#x27;s work email with your Clay"/.test(labelled), labelled);
     const co = { id: "c1", words: "Kestrel Labs", locked: false, country: "United States", region: "Texas" };
     const cardAs = (o: Record<string, unknown> = {}) => ({ named: true, label: "Owen Hart", rec: OWEN, co, email: { k: "locked", price: 1 }, phone: { k: "locked", price: 1 }, ...o }) as never;
     const ready = { clay: { on: true, connected: true }, site: true };
@@ -1001,7 +1002,7 @@ async function main() {
     check("once their email shows (on file, or found with the member's Clay), no Enrich email", st(cardAs({ email: { k: "value", v: "owen@kestrel.example" } }), "email", ready).k === "have" && st(cardAs(), "email", { ...ready, clayValue: "found@kestrel.example" }).k === "have");
     const pcard = readFileSync(new URL("../app/post/ui3/PersonCard.tsx", import.meta.url), "utf8");
     const unlockBranch = pcard.split('else if (s.k === "unlock" && s.via === "self" && fact)')[1]?.split("else if (")[0] ?? "";
-    check("it lives in the email card: the unlock state's actions, after Unlock email, as the find-email button (ClayEnrich, Enrich email)", /Unlock \{s\.field === "email" \? "email" : "phone"\}[\s\S]*\{s\.clay \? <ClayEnrich kind=\{s\.clay\.kind\} id=\{s\.clay\.id\}/.test(unlockBranch) && /<ClayButton f=\{f\} kind=\{kind\} id=\{id\} field="email" who=\{first\} never=\{never\} label=\{ENRICH_EMAIL\} \/>/.test(pcard));
+    check("it lives in the email card: the unlock state's actions, after Unlock email, as the find-email button (ClayEnrich, Enrich email)", /See \{first \? `\$\{first\}'s` : "their"\} \{s\.field === "email" \? "email" : "phone"\}[\s\S]*\{s\.clay \? <ClayEnrich kind=\{s\.clay\.kind\} id=\{s\.clay\.id\}/.test(unlockBranch) && /<ClayButton f=\{f\} kind=\{kind\} id=\{id\} field="email" who=\{first\} never=\{never\} label=\{ENRICH_EMAIL\} \/>/.test(pcard));
     const cp = readFileSync(new URL("../app/post/ui3/CompanyPeople.tsx", import.meta.url), "utf8");
     const seatRow = cp.split("function SeatRow(")[1]?.split("\n}\n")[0] ?? "";
     check("Fractionals who held seats here: no Clay button and no email tools in a row; Connect (HolderAct) on the right", seatRow.length > 0 && !/Clay|HolderReach|cy-btn/.test(seatRow) && /<span className="cvp-acts">\s*<HolderAct i=\{i\} w=\{w\} onRecord=\{onRecord\} \/>/.test(seatRow), seatRow.slice(0, 300));
@@ -1018,7 +1019,7 @@ async function main() {
     const NE = await import("../app/post/NoEmail.tsx");
     const ne = (props: Record<string, unknown>) => renderToStaticMarkup(React.createElement(NE.NoEmail, { first: "Kira", ...props } as never));
     const withK = ne({ clayAt: { kind: "k", id: "cabc1234def5678" } });
-    check("a note to the member's own contact with no email: Enrich with Clay beside No email on file", /No email yet for Kira\./.test(withK) && /class="cy-btn"/.test(withK) && /aria-label="Enrich with Clay: find Kira&#x27;s work email"/.test(withK), withK);
+    check("a note to the member's own contact with no email: Enrich with Clay beside No email on file", /No email yet for Kira\./.test(withK) && /class="cy-btn"/.test(withK) && /aria-label="Find Kira&#x27;s email: find Kira&#x27;s work email with your Clay"/.test(withK), withK);
     check("their email locked on Merlin: unlock it, never Clay", !/cy-btn/.test(ne({ clayAt: { kind: "p", id: OWEN }, locked: true, personId: OWEN })));
     check("nobody Clay can look up (no target): no Clay button", !/cy-btn/.test(ne({})));
     const mn = readFileSync(new URL("../app/post/MoveNote.tsx", import.meta.url), "utf8");
@@ -1026,13 +1027,13 @@ async function main() {
     check("Warm Paths' route notes too, in both looks", /<NoEmail first=\{ask\.note\.to\.split\(" "\)\[0\]\} clayAt=\{clayAt\} \/>/.test(readFileSync(new URL("../app/post/network/WarmPaths.tsx", import.meta.url), "utf8")) && /look="ui3" clayAt=\{clayAt\}/.test(readFileSync(new URL("../app/post/ui3/Warm.tsx", import.meta.url), "utf8")));
   }
   await statusAs({ on: true, connected: false, ready: true });
-  check("not connected: Find email with Clay in the same place, opening the connect sheet (the tap is remembered there and runs once on the way back)", />Find email with Clay</.test(fill({ s: "empty" })) && /class="cy-btn off"[^>]*aria-haspopup="dialog"/.test(fill({ s: "empty" })) && /data-clay-connect/.test(fill({ s: "empty" })));
+  check("not connected: the same words, Find Owen's email, in the same place, opening the connect sheet (the tap is remembered there and runs once on the way back)", />Find Owen&#x27;s email</.test(fill({ s: "empty" })) && /class="cy-btn off"[^>]*aria-haspopup="dialog"/.test(fill({ s: "empty" })) && /data-clay-connect/.test(fill({ s: "empty" })));
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW) }, { [`p:${OWEN}`]: { at: iso(NOW), email: "found@kestrellabs.example" } });
   const got = fill({ s: "empty" });
   check("a value the member's Clay found: shown with where it came from, no button", got.includes("found@kestrellabs.example") && /Private to you/.test(got) && !/cy-btn/.test(got), got);
   await statusAs({ on: false, connected: false });
   const offFill = fill({ s: "empty" });
-  check("Clay off for the member (RN_CLAY off, or optin and not an admin): the slot as it is with the find-email button beside it, which only opens the connect sheet", offFill.includes(renderToStaticMarkup(add)) && />Find email with Clay</.test(offFill) && /data-clay-connect/.test(offFill) && !/Enrich with Clay/.test(offFill), offFill);
+  check("Clay off for the member (RN_CLAY off, or optin and not an admin): the slot as it is with the find-email button beside it, which only opens the connect sheet", offFill.includes(renderToStaticMarkup(add)) && />Find Owen&#x27;s email</.test(offFill) && /data-clay-connect/.test(offFill) && !/Enrich with Clay/.test(offFill), offFill);
   const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
   const card = src("app/post/ui3/PersonCard.tsx");
   check("the person card and drawer (every new-design list opens it: Crystal Ball, Companies, Warm Paths, My Network, the company's Intelligence view) use the shared Clay button (ClayButton with useClayFind)", /<ClayButton f=\{f\} kind=\{kind\}/.test(card) && /useClayFind\(kind, id, "email"/.test(card) && /export function PersonContacts/.test(card) && !/function ClayFind\b/.test(card));

@@ -135,7 +135,7 @@ async function browser() {
     /* 4. the header's HQ opens its sheet (the company opened first, as a member would: free on the plan, or its credits) */
     await go(coUrl);
     // A locked company's one button (owner 2026-12-14): "Unlock · 2 credits", or "Unlock free · N left today" on the trial.
-    const open = pg.getByRole("button", { name: /^Unlock (free|· \d+ credits?)/i }).first();
+    const open = pg.getByRole("button", { name: /^(Open|Unlock) (free|· \d+ credits?)/i }).first();
     if (await open.count()) {
       await open.click();
       await pg.waitForTimeout(1500);

@@ -496,6 +496,23 @@ export function PeoplePage() {
     </div>
   );
 
+  /* The sheets the list opens (a note, a referral, Save as alert). One block for both layouts: the phone once left it out, so Draft a note and the bulk bar did nothing there (button audit #3, #4). */
+  const sheets = (
+    <>
+      {saveOpen && <SaveViewSheet defaultName={listName} emailOn={c.view.email} existing={savedHere} onSave={saveList} onClose={() => setSaveOpen(false)} />}
+      {notes[0] &&
+        (() => {
+          const r = notes[0];
+          const rel = r.p!.cells.relationship;
+          const move = buyerNoteMove(r.i.c, { p: r.p!, e: r.e ?? null, rel: rel?.s === "value" ? rel.v : null }, live);
+          const next = () => setNotes((x) => x.slice(1));
+          const sent = () => void pipelineAct({ type: "pipeline.sent", companyId: r.i.c.id, from: "record", ...moveSent(move) });
+          return <NoteSheet key={r.key} m={move} row={{ id: r.i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onUsed={sent} onSent={() => (sent(), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
+        })()}
+      {passes[0] && <PassSheet key={passes[0].c.id} company={passes[0].c.id} from="record" infos={c.infos} onClose={() => setPasses((p) => p.slice(1))} />}
+    </>
+  );
+
   /* ----- the phone: the card list ----- */
   if (layout === "phone")
     return (
@@ -555,6 +572,7 @@ export function PeoplePage() {
             </button>
           )}
           {bubble}
+          {sheets}
         </div>
       </PageShell>
     );
@@ -869,17 +887,7 @@ export function PeoplePage() {
         </div>
 
         {bubble}
-        {saveOpen && <SaveViewSheet defaultName={listName} emailOn={c.view.email} existing={savedHere} onSave={saveList} onClose={() => setSaveOpen(false)} />}
-        {notes[0] &&
-          (() => {
-            const r = notes[0];
-            const rel = r.p!.cells.relationship;
-            const move = buyerNoteMove(r.i.c, { p: r.p!, e: r.e ?? null, rel: rel?.s === "value" ? rel.v : null }, live);
-            const next = () => setNotes((x) => x.slice(1));
-            const sent = () => void pipelineAct({ type: "pipeline.sent", companyId: r.i.c.id, from: "record", ...moveSent(move) });
-            return <NoteSheet key={r.key} m={move} row={{ id: r.i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onUsed={sent} onSent={() => (sent(), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
-          })()}
-        {passes[0] && <PassSheet key={passes[0].c.id} company={passes[0].c.id} from="record" infos={c.infos} onClose={() => setPasses((p) => p.slice(1))} />}
+        {sheets}
       </div>
     </PageShell>
   );

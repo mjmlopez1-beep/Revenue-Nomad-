@@ -434,7 +434,7 @@ export function PersonCard({ at, r, onClose }: { at: HTMLElement; r: PersonRef; 
             </span>
           </div>
         )}
-        <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} use={note ? <UseIt onClick={draftIt} /> : null} addIn={!p && card.addThem !== false ? addIn : null} />
+        <ContactBlock s={emailS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} use={note ? <UseIt onClick={draftIt} who={first} /> : null} addIn={!p && card.addThem !== false ? addIn : null} />
         <ContactBlock s={phoneS} card={card} p={p} i={i} first={first} onOpenName={() => void openName()} />
         {(card.linkedin.k === "value" || card.linkedin.k === "yours" || card.linkedin.k === "locked") && (
           <dl className="pc-dl pc-li">
@@ -698,9 +698,9 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
     const parts: ReactNode[] = [];
     if (s.field === "phone")
       parts.push(
+        // A phone calls: "Call Melissa", never "Use it" with a chat mark (button audit #33).
         <a key="use" className="m-btn m-btn-secondary m-btn-sm" href={`tel:${s.v.replace(/[^\d+]/g, "")}`} data-use-it>
-          <Ic n="chat" />
-          Use it
+          Call {first ?? "them"}
         </a>,
       );
     else if (use) parts.push(<span key="use">{use}</span>);
@@ -736,7 +736,8 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
         {s.prove ? <ProveIt id={fact.id} field={s.field} earns={s.prove === "credit"} /> : null}
         <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void ui.unlock(fact)} title="Merlin quotes the price and asks before it spends, and you can undo it.">
           <Ic n="lock" />
-          Unlock {s.field === "email" ? "email" : "phone"} · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
+          {/* One label for seeing an email (button audit #15): "See Dana's email · 1 credit", never Unlock (ui3 glossary). */}
+          See {first ? `${first}'s` : "their"} {s.field === "email" ? "email" : "phone"} · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
         </button>
         {/* The other way to their email, with the member's own Clay connected (owner, Dec 18, 2026): on their Clay credits, private to them until they add it. */}
         {s.clay ? <ClayEnrich kind={s.clay.kind} id={s.clay.id} first={first} never={null} onSite={coEdit("website")} /> : null}
@@ -746,7 +747,7 @@ export function ContactBlock({ s, card, p, i, first, onOpenName, compact = false
     act = (
       <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={onOpenName}>
         <Ic n="lock" />
-        Unlock name and title · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
+        Open name and title · <span {...spendMark(s.price ?? 1)}>{creditsWord(s.price ?? 1)}</span>
       </button>
     );
   // A locked company's email or phone: no action of its own. The head says "Opens with the company" with the lock, and
@@ -873,12 +874,12 @@ function ClayEnrich({ kind, id, first, never, onSite }: { kind: ClayKind; id: st
   );
 }
 
-/** "Use it": the note drafted to the address from the member's own contacts. */
-export function UseIt({ onClick }: { onClick: () => void }) {
+/** "Email Melissa": the note drafted to the address from the member's own contacts (button audit #33: once "Use it"). */
+export function UseIt({ onClick, who }: { onClick: () => void; who?: string | null }) {
   return (
     <button type="button" className="m-btn m-btn-secondary m-btn-sm" data-use-it onClick={onClick} title="Opens your note to this address. Nothing goes out until you send it.">
       <Ic n="send" />
-      Use it
+      Email {who || "them"}
     </button>
   );
 }
@@ -1020,7 +1021,7 @@ export function PersonContacts({ r, profile = false, compact = false }: { r: Per
           card.named && i && !i.c.hidden ? (
             <DraftBtn r={r} className="m-btn m-btn-secondary m-btn-sm">
               <Ic n="send" />
-              Use it
+              Email {first || "them"}
             </DraftBtn>
           ) : null
         }

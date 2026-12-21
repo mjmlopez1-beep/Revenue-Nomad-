@@ -242,15 +242,18 @@ export function NoteSheet({
   const invite = facts.kind === "holderInvite" && holder ? holder : null;
   const linkKept = !invite || !facts.link || body.includes(facts.link);
   // An invite to connect is recorded the first time it goes out, with the note as it reads now: it opens the conversation when they claim the seat.
-  const record = () => {
+  // The pipeline move is said, the first time (button audit #37): Copy, Gmail and another mail app each mark them contacted.
+  const MARKED = "Marked as contacted in your pipeline.";
+  const record = (quiet = false) => {
+    if (onUsed && !used && !quiet) toast(MARKED);
     setUsed(true);
     onUsed?.();
     if (invite) void ui.act({ type: "invite", engagementId: invite.seatId, note: body }, { quiet: true, silentError: true });
   };
   const copy = async () => {
     const ok = await copyText(body);
-    toast(ok ? "Note copied. Paste it wherever you reach them." : "That didn't copy. Select the note and copy it yourself.", !ok);
-    if (ok) record();
+    toast(ok ? `Note copied. Paste it wherever you reach them.${onUsed && !used ? ` ${MARKED}` : ""}` : "That didn't copy. Select the note and copy it yourself.", !ok);
+    if (ok) record(true);
   };
   const sendOnMerlin = async () => {
     if (!holder || busy || !body.trim()) return;
@@ -323,7 +326,7 @@ export function NoteSheet({
               </button>
             )}
             {gmail ? (
-              <a className={`btn${onMerlin || posting || sendable ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={record}>
+              <a className={`btn${onMerlin || posting || sendable ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => record()}>
                 <BrandLogo brand="gmail" size={16} named /> Open in Gmail
               </a>
             ) : (
@@ -337,7 +340,7 @@ export function NoteSheet({
                 clay={!!buyer?.name}
                 clayAt={m.hidden ? null : clayAt}
                 find={to?.name ? { name: to.name, company: m.hidden ? null : m.name, note: body, profile: way.kind === "know" ? way.person.profile ?? null : null } : null}
-                onUsed={record}
+                onUsed={() => record()}
                 addAt={buyer?.name && buyer.email === null && !m.hidden ? m.id : null}
                 why={way.kind === "know" ? noEmailWhy(first, way.person.src, googleOn) : null}
                 findFree={knownRec?.cells.email?.s === "empty" && !!knownRec.cells.email.find}
@@ -350,7 +353,7 @@ export function NoteSheet({
               </button>
             ) : null}
             {gmail && (
-              <a className="mn-other" href={mailtoLink(mailTo, subject, body)} onClick={record}>
+              <a className="mn-other" href={mailtoLink(mailTo, subject, body)} onClick={() => record()}>
                 Another mail app
               </a>
             )}

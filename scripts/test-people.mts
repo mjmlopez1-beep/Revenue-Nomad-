@@ -96,7 +96,7 @@ console.log("\nContact states");
 
   const c3 = PM.cardOf({ me, co: TX, p: tess, clay: { on: true } });
   const ready = PM.contactState(c3, "email", { clay: clayOn, site: true });
-  check("3. nobody has it, Clay connected: \"No email yet\" with Enrich with Clay", ready.k === "missing" && ready.clay === "ready" && PM.contactHead(ready) === "No email yet" && /Enrich with Clay finds Tess's work email/.test(PM.contactSub(ready, "Tess")), ready);
+  check("3. nobody has it, Clay connected: \"No email yet\" with Find Tess's email", ready.k === "missing" && ready.clay === "ready" && PM.contactHead(ready) === "No email yet" && /Find Tess's email looks it up with your own Clay/.test(PM.contactSub(ready, "Tess")), ready);
   const conn = PM.contactState(c3, "email", { clay: { on: true, connected: false }, site: true });
   check("3. Clay not connected: the find-email button still shows (it opens the connect sheet)", conn.k === "missing" && conn.clay === "connect" && !!conn.target && /Find Tess's work email with your own Clay/.test(PM.contactSub(conn, "Tess")), conn);
   const broken = PM.contactState(c3, "email", { clay: { on: true, connected: true, broken: true }, site: true });
@@ -114,7 +114,7 @@ console.log("\nContact states");
   const ph = PM.contactState(c3, "phone", { clay: clayOn, site: true });
   check("3. a missing phone: \"No phone yet\", never a Clay button (Clay finds emails only)", ph.k === "missing" && ph.clay === "off" && PM.contactHead(ph) === "No phone yet" && /Clay finds work emails only/.test(PM.contactSub(ph, "Tess")) && !c3.clay.phone, ph);
   const card = src("app/post/ui3/PersonCard.tsx");
-  check("the person view draws each state with its one action: Unlock, Unlock name and title, Opens with the company (words, never a button: owner 2026-12-08), the find-email button (ClayEnrich: ready, connect or never), Add the company's website or HQ, Add it, Use it and Add it to Merlin", /Unlock \{s\.field === "email" \? "email" : "phone"\} · <span \{\.\.\.spendMark\(s\.price \?\? 1\)\}>\{creditsWord\(s\.price \?\? 1\)\}<\/span>/.test(card) && /Unlock name and title/.test(card) && /data-opens-with>\s*<Ic n="lock" \/>\s*\{contactHead\(s\)\}/.test(card) && /<ClayEnrich /.test(card) && /s\.clay === "ready" \|\| s\.clay === "connect" \|\| s\.clay === "never"/.test(card) && /Add the company's website/.test(card) && /Add the company's HQ/.test(card) && /<AddToMerlin /.test(card) && /Use it/.test(card));
+  check("the person view draws each state with its one action: Unlock, Unlock name and title, Opens with the company (words, never a button: owner 2026-12-08), the find-email button (ClayEnrich: ready, connect or never), Add the company's website or HQ, Add it, Use it and Add it to Merlin", /See \{first \? `\$\{first\}'s` : "their"\} \{s\.field === "email" \? "email" : "phone"\} · <span \{\.\.\.spendMark\(s\.price \?\? 1\)\}>\{creditsWord\(s\.price \?\? 1\)\}<\/span>/.test(card) && /Open name and title/.test(card) && /data-opens-with>\s*<Ic n="lock" \/>\s*\{contactHead\(s\)\}/.test(card) && /<ClayEnrich /.test(card) && /s\.clay === "ready" \|\| s\.clay === "connect" \|\| s\.clay === "never"/.test(card) && /Add the company's website/.test(card) && /Add the company's HQ/.test(card) && /<AddToMerlin /.test(card) && /data-use-it/.test(card));
   // Owner 2026-12-08: a locked company's person cards repeated "See what opens the company" on every email and phone.
   check("a locked company's email and phone say it opens with the company in words, with the lock, in the head alone: no action, no line under it, never a button of their own", /s\.k === "unlock" && s\.via === "company" \? \(\s*<b className="pc-st-note" data-opens-with>\s*<Ic n="lock" \/>/.test(card) && /contactSub\(s, first\) && <small>/.test(card) && !/s\.via === "company"\)\s*act = /.test(card));
   const cp = src("app/post/ui3/CompanyPeople.tsx");
@@ -254,7 +254,7 @@ console.log("\nClay, email only");
 {
   const TY = await import("../lib/clay/types.ts");
   check("Clay is asked for a work email only", JSON.stringify(TY.CLAY_FIELDS) === '["email"]' && TY.clayFinds("email") && !TY.clayFinds("phone"));
-  check("the button says Enrich with Clay", TY.CLAY_WORDS.tip === "Enrich with Clay" && !/phone/i.test(TY.CLAY_WORDS.tapOnly) && !/phone/i.test(TY.CLAY_WORDS.connected));
+  check("the button says Find their email (one label, button audit #16)", TY.CLAY_WORDS.tip === "Find their email" && !/phone/i.test(TY.CLAY_WORDS.tapOnly) && !/phone/i.test(TY.CLAY_WORDS.connected));
   const en = src("lib/clay/enrich.ts");
   check("no Custom phone data point anywhere in the lookup: the Email data point only", !/type: "Custom"|dataPointName:/.test(en) && /const dataPoints = \[\{ type: "Email" \}\];/.test(en) && /if \(field !== "email"\) throw new ClayError\("no_tool"\)/.test(en));
   check("the server refuses a phone in words before anything", /if \(raw\.field === "phone"\) throw new ClayProblem\(W\.emailOnly, 400, "email_only"\)/.test(src("lib/clay/index.ts")));

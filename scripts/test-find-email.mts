@@ -136,14 +136,14 @@ async function main() {
   console.log("\nThe button without Clay connected");
   await statusAs({ on: true, connected: false, ready: true });
   const notConn = button({});
-  check("Clay on, not connected: the button shows, says Find email with Clay, and opens a sheet", />Find email with Clay</.test(notConn) && /aria-haspopup="dialog"/.test(notConn) && /data-clay-connect/.test(notConn) && !/disabled/.test(notConn), notConn);
+  check("Clay on, not connected: the button shows, says Find John's email (one label, button audit #16), and opens a sheet", />Find John&#x27;s email</.test(notConn) && /aria-haspopup="dialog"/.test(notConn) && /data-clay-connect/.test(notConn) && !/disabled/.test(notConn), notConn);
   await statusAs({ on: false, connected: false });
   const off = button({});
-  check("RN_CLAY off for Merlin: the button still shows, the same way", />Find email with Clay</.test(off) && /data-clay-connect/.test(off), off);
+  check("RN_CLAY off for Merlin: the button still shows, the same way", />Find John&#x27;s email</.test(off) && /data-clay-connect/.test(off), off);
   const offFill = fill();
-  check("a missing email slot keeps Add their email beside the button (Clay off)", /class="add-it">Add it</.test(offFill) && />Find email with Clay</.test(offFill), offFill);
+  check("a missing email slot keeps Add their email beside the button (Clay off)", /class="add-it">Add it</.test(offFill) && />Find John&#x27;s email</.test(offFill), offFill);
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW) });
-  check("connected: Enrich with Clay runs the lookup (no sheet)", />Enrich with Clay</.test(button({})) && !/data-clay-connect/.test(button({})));
+  check("connected: the same words, Find John's email, run the lookup (no sheet)", />Find John&#x27;s email</.test(button({})) && !/data-clay-connect/.test(button({})));
   await statusAs({ on: true, connected: true, broken: true });
   check("Clay stopped answering: the same button, its sheet says Reconnect", /data-clay-connect/.test(button({})));
   const body = renderToStaticMarkup(React.createElement(CL.ClayConnectBody, { kind: "p", id: "p_x", field: "email", broken: false, off: false, onClose: () => {} } as never));
@@ -159,7 +159,7 @@ async function main() {
   console.log("\nNever sent to Clay: the button switched off, with why");
   await statusAs({ on: true, connected: true, connectedAt: iso(NOW) });
   const ca = button({ never: "california" });
-  check("California: the button shows disabled, with the reason beside it, even with Clay connected", /<button[^>]*disabled=""[^>]*>/.test(ca) && />Find email with Clay</.test(ca) && text(ca).includes(PM.CLAY_NEVER_WORDS.california) && !/Enrich with Clay</.test(ca), ca);
+  check("California: the button shows disabled, with the reason beside it, even with Clay connected", /<button[^>]*disabled=""[^>]*>/.test(ca) && />Find John&#x27;s email</.test(ca) && text(ca).includes(PM.CLAY_NEVER_WORDS.california) && !/Enrich with Clay</.test(ca), ca);
   check("outside the US and no HQ on file: the same, each with its reason", text(button({ never: "abroad" })).includes(PM.CLAY_NEVER_WORDS.abroad) && text(button({ never: "no_hq" })).includes(PM.CLAY_NEVER_WORDS.no_hq));
   const me = { credits: 5 } as never;
   const caCard = PM.cardOf({ me, co: { id: "c1", words: "Bayline Robotics", locked: false, country: "United States", region: "California" }, p: { id: "p1", cells: { name: { s: "value", v: "Cara Coast", ver: 0 }, email: { s: "empty" }, phone: { s: "empty" } } } as never, clay: { on: false } });
@@ -207,7 +207,7 @@ async function main() {
   const cJ = PM.cardOf({ me: meA, co: coAcme, p: rec as never, known: annJohn as never, clay: { on: false } });
   const sJ = PM.contactState(cJ, "email", { clay: { on: false, connected: false }, site: true });
   check("on John's person view: \"In your Google contacts\", his email, only Ann sees it, Add it to Merlin earns 1 credit", sJ.k === "have" && sJ.src === "yours" && sJ.v === JOHN_EMAIL && PM.contactHead(sJ) === "In your Google contacts" && /Only you see it/.test(PM.contactSub(sJ, "John")) && sJ.add === "credit", sJ);
-  check("the view draws Use it (the drafted note to it) and Add it to Merlin on that state", /s\.k === "have" && s\.src === "yours"/.test(card) && /<AddToMerlin key="add" fact=\{fact\} value=\{s\.v\}/.test(card) && /use=\{note \? <UseIt onClick=\{draftIt\} \/> : null\}/.test(card));
+  check("the view draws Use it (the drafted note to it) and Add it to Merlin on that state", /s\.k === "have" && s\.src === "yours"/.test(card) && /<AddToMerlin key="add" fact=\{fact\} value=\{s\.v\}/.test(card) && /use=\{note \? <UseIt onClick=\{draftIt\}( who=\{first\})? \/> : null\}/.test(card));
   check("Add it to Merlin is a typed fact (perform fill), only on its tap: never added on its own", /await ui\.act\(\{ type: "fill", \.\.\.fact, value \}\);/.test(card) && (card.match(/type: "fill"/g) ?? []).length === 1);
   const creditsOf = async (tok: string) => (await T.buildView(tok)).me!.credits;
   const before = await creditsOf(ANN);

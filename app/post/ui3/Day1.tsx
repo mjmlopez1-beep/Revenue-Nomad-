@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { day1Note, day1Order, day1Rows, emailOnFile, podHead, replyLine, tieLine, tieOf, type Tie } from "@/lib/day1";
 import type { WarmRow } from "@/lib/paths/types";
 import { useApp } from "../shell/pages";
+import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
 import { usePipeline, pipelineAct } from "../pipelineStore";
 import { useApprove, useSendOn, draftKey } from "../send/Send";
@@ -162,6 +163,7 @@ function doneSeen(id: string): boolean {
 export function Day1Company({ i, warm, role, onPipe, open }: { i: CoInfo; warm: WarmRow | null; role: string | null; onPipe: () => Promise<void> | void; open?: boolean }) {
   const c = useApp();
   const ui = useUi();
+  const toast = useToast();
   const me = c.me;
   const id = i.c.id;
   const next = c.start.journey.next?.key ?? null;
@@ -253,7 +255,8 @@ export function Day1Company({ i, warm, role, onPipe, open }: { i: CoInfo; warm: 
           <h3 className="d1-co-h">{dmName}&apos;s email is unlocked</h3>
           <div className="d1-mail">
             <span>{mail.open}</span>
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void navigator.clipboard?.writeText(mail.open!).catch(() => undefined)}>
+            {/* Copy says it copied (button audit #18), as every other Copy does. */}
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void navigator.clipboard?.writeText(mail.open!).then(() => toast("Copied."), () => toast("That didn't copy. Select it and copy it yourself.", true))}>
               Copy
             </button>
           </div>
@@ -274,6 +277,12 @@ export function Day1Company({ i, warm, role, onPipe, open }: { i: CoInfo; warm: 
           <button type="button" className="m-btn m-btn-primary d1-wide" disabled={busy || card.off} onClick={card.go} data-day1-go={step}>
             {card.btn}
           </button>
+          {/* Short of credits: the way to more, at the button (button audit #17). Never a dead button with no way on. */}
+          {card.off && step === "unlock" && (
+            <button type="button" className="m-btn m-btn-ghost d1-wide" onClick={() => c.openPage("credits")} data-day1-credits>
+              Get credits
+            </button>
+          )}
         </div>
       )}
       {noteOpen && dmName && (

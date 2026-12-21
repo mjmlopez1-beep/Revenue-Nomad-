@@ -565,7 +565,7 @@ export function FreeToday({ me }: { me: Me }) {
         </ul>
         <p className="hfd-buys">{w.buys}</p>
         <div className="hfd-acts">
-          <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("credits")} title={w.tip}>
+          <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans(w.plans)} title={w.tip}>
             {w.button}
           </button>
           <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={close} aria-label="Hide this for today">

@@ -128,7 +128,8 @@ async function main() {
   const ui3 = ["app/post/ui3/CompanyPeople.tsx", "app/post/ui3/Company.tsx", "app/post/rates/RatesPage.tsx", "app/post/Charge.tsx", "app/post/Benchmarks.tsx", "app/post/company/sections/WayIn.tsx"];
   const plus = ui3.filter((f) => /[">]\s*\+1 credit|· \+1 credit|Enrich \+1/.test(src(f)));
   check("no earning button reads '+1 credit' on the company page, rates or benchmarks", plus.length === 0, plus);
-  check("spend labels unchanged: Unlock email · 1 credit", /Unlock \{s\.field === "email" \? "email" : "phone"\} · <span \{\.\.\.spendMark\(s\.price \?\? 1\)\}>\{creditsWord\(s\.price \?\? 1\)\}<\/span>/.test(card));
+  // One label for seeing an email (button audit #15): "See Dana's email · 1 credit", never Unlock.
+  check("spend labels: See Dana's email · 1 credit", /See \{first \? `\$\{first\}'s` : "their"\} \{s\.field === "email" \? "email" : "phone"\} · <span \{\.\.\.spendMark\(s\.price \?\? 1\)\}>\{creditsWord\(s\.price \?\? 1\)\}<\/span>/.test(card));
   const rules = creditRules({ earnCap: 25, proOpens: false, crystal: "none" as never });
   check("How credits work: spend, earn by adding (the member's own cap), earn by confirming, ask first", rules.length === 4 && /up to 25 credits in any 24 hours/.test(rules[1].s) && /first 3 members/.test(rules[2].s) && /asks before it spends/.test(rules[3].s), rules);
   const how = src("app/post/ui3/HowCredits.tsx");
@@ -145,7 +146,7 @@ async function main() {
   // 2026-12-13 warm note: the one act allowed is the member's own free email finder on the record ({ type: "findEmail" }); it looks, it never sends.
   check("nothing is sent from it: no fetch, no act but the free find on the record", !/fetch\(/.test(ne) && (ne.match(/\.act\(/g) ?? []).length === (ne.match(/\.act\(\{ type: "findEmail", id: personId! \}\)/g) ?? []).length);
   const mn = src("app/post/MoveNote.tsx");
-  check("the drafted note offers both, the company only where it shows, the note as it reads now", /find=\{to\?\.name \? \{ name: to\.name, company: m\.hidden \? null : m\.name, note: body(, profile: way\.kind === "know" \? way\.person\.profile \?\? null : null)? \} : null\}/.test(mn) && /onUsed=\{record\}/.test(mn) && /addAt=\{buyer\?\.name && buyer\.email === null && !m\.hidden \? m\.id : null\}/.test(mn));
+  check("the drafted note offers both, the company only where it shows, the note as it reads now", /find=\{to\?\.name \? \{ name: to\.name, company: m\.hidden \? null : m\.name, note: body(, profile: way\.kind === "know" \? way\.person\.profile \?\? null : null)? \} : null\}/.test(mn) && /onUsed=\{(record|\(\) => record\(\))\}/.test(mn) && /addAt=\{buyer\?\.name && buyer\.email === null && !m\.hidden \? m\.id : null\}/.test(mn));
   check("the person card offers it beside No email on file, a locked company never named", /<FindOnLinkedIn/.test(card) && /company: i && !i\.c\.hidden \? i\.c\.name : null/.test(card));
   check("No paid email lookup was added (an owner decision)", !/lookupEmail|emailFinder|findEmail\(/.test(ne + mn));
 

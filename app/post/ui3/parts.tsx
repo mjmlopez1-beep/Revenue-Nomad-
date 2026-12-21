@@ -200,7 +200,8 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
       ? createPortal(
           <div className="m-fitpop" style={pos} aria-hidden="true">
             <p className="m-fitpop-h">
-              <b>{practice ? FITS_IDEAL : `${fit.n} of ${of} traits match`}</b>
+              {/* No ideal client yet: the ring is a bare "–", so its tap says what fills it (button audit #39). */}
+              <b>{!of ? NO_FIT_SAY : practice ? FITS_IDEAL : `${fit.n} of ${of} traits match`}</b>
               {fit.band && of > 0 && <small>{fit.band}</small>}
             </p>
             {practice && <p className="m-fitpop-n">{count.charAt(0).toUpperCase() + count.slice(1)}</p>}
@@ -249,7 +250,8 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
       <button
         type="button"
         className="m-fitb"
-        aria-label={head}
+        aria-label={of ? head : NO_FIT_SAY}
+        title={of ? undefined : NO_FIT_SAY}
         aria-describedby={descId}
         onFocus={() => setShow((x) => x ?? "hover")}
         onBlur={() => setShow((x) => (x === "hover" ? null : x))}
@@ -267,6 +269,9 @@ export function FitRing({ fit, lg, am, inside, cap = !lg }: { fit: FitLike; lg?:
     </span>
   );
 }
+
+/** The fit ring with nothing to count yet. */
+export const NO_FIT_SAY = "Set your ideal client to see fit";
 
 /** Seven segments, `n` on. */
 export function Traits({ n, of = 7, am }: { n: number; of?: number; am?: boolean }) {

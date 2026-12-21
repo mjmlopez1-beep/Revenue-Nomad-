@@ -698,7 +698,7 @@ async function personaTrial(r, device) {
     // Owner decision 2026-12-10 (lib/paths/opens.ts): the CEO in the member's file is on Merlin's record at this company, so
     // the warm path has opened it already: no Unlock button, no credit, none of the trial's opens. The page shows it
     // open right after the import (the table is read again when the file changes, app/Root.tsx), and the server agrees.
-    const see = p.getByRole("button", { name: /^Unlock (free|· \d+ credits?)/ });
+    const see = p.getByRole("button", { name: /^(Open|Unlock) (free|· \d+ credits?)/ });
     const me0 = (await today(r.token))?.me;
     const warmOpen = !(await see.filter({ visible: true }).count()) && !/Opens with the company/.test(rec);
     if (!warmOpen) r.deadEnd("a company the member's file opens (its CEO is on Merlin's record there) still shows locked after the import");

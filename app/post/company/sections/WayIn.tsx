@@ -77,11 +77,12 @@ export function WayInBuyer({ i, b, onDraft }: { i: CoInfo; b: BuyerOnFile; onDra
             </button>
             {email?.s === "locked" && (
               <button type="button" className="btn btn-sm" disabled={emailBusy} aria-busy={emailBusy} onClick={() => void ui.unlock({ entity: "contact", id: b.p.id, field: "email" })}>
+                {/* One label for seeing an email (button audit #15): "See Gale's email · 1 credit". */}
                 {emailBusy ? (
-                  "Unlocking"
+                  "Opening"
                 ) : (
                   <>
-                    Their email · <span data-spend="1 credit">1 credit</span>
+                    See {firstOfName(name) ? `${firstOfName(name)}'s` : "their"} email · <span data-spend="1 credit">1 credit</span>
                   </>
                 )}
               </button>

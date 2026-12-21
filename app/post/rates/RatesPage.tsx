@@ -92,10 +92,13 @@ const KIND_LABEL: Record<RateKind, string> = {
 const bandName = (b: Band) => (b === "All" ? "All sizes" : b);
 const people = (n: number) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
-const toAdd = () =>
-  document
-    .getElementById("rt-add")
-    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+// Down to Add your rate, and into its first field: a second tap still answers (button audit #28).
+const toAdd = () => {
+  const box = document.getElementById("rt-add");
+  if (!box) return;
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  box.querySelector<HTMLElement>("input, select, textarea")?.focus({ preventScroll: true });
+};
 
 /** The share of a floor reached, for the progress bar under "Not enough reports yet". */
 function Need({ g, label }: { g: GroupFig; label: string }) {
@@ -988,6 +991,13 @@ function RatesPageFull() {
           onSubmit={(e) => {
             e.preventDefault();
             if (q.trim()) runAsk(q, "now", q.trim());
+            // An empty Ask says what it needs, at the field (button audit #28): the browser's own note, then the field.
+            else {
+              const box = e.currentTarget.querySelector("input");
+              box?.setCustomValidity("Type a question first.");
+              box?.reportValidity();
+              box?.focus();
+            }
           }}
         >
           <input
@@ -995,7 +1005,7 @@ function RatesPageFull() {
             type="text"
             value={q}
             maxLength={200}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => (e.target.setCustomValidity(""), setQ(e.target.value))}
             aria-label="Ask Merlin what to charge"
             placeholder="Ask Merlin. Say the client and the hours"
           />

@@ -501,6 +501,25 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
   // What the list is filtered by, as chips under the bar (FilterChips.tsx): each one changes or comes off on its own.
   const chipRow = <FilterChips f={filters} setF={(f) => setFilters({ ...f, icp: false })} facets={facets} panel={filterPanel} />;
 
+  // The sheets the list opens (Save as alert, a note, a referral). One block for both layouts: the phone once left it
+  // out, so Save as alert, the Ask bar's "alert me" and the bulk Draft and Refer did nothing there (button audit #5, #41).
+  const sheets = (
+    <>
+    {saveOpen && <SaveViewSheet defaultName={listName} emailOn={view.email} existing={savedHere} onSave={saveList} onClose={() => setSaveOpen(false)} />}
+    {notes[0] &&
+      (() => {
+        const i = notes[0];
+        const b = bestBuyer(i.c, me.function)!;
+        const move = buyerNoteMove(i.c, b, live);
+        const next = () => setNotes((n) => n.slice(1));
+        const sent = () => void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) });
+        return <NoteSheet key={i.c.id} m={move} row={{ id: i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onUsed={sent} onSent={() => (sent(), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
+      })()}
+    {passes[0] && <PassSheet key={passes[0].c.id} company={passes[0].c.id} from="record" infos={infos} onClose={() => setPasses((p) => p.slice(1))} />}
+    </>
+  );
+  const alertText = savedHere?.email || alerted ? "Alert on · new roles" : "Save as alert";
+
   /* ----- the phone: the card list, with the view and the filters ----- */
   if (layout === "phone")
     return (
@@ -521,6 +540,9 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
             </select>
           </label>
           {scoped && <span className="wb-phone-n num">{sorted.length.toLocaleString("en-US")} {sorted.length === 1 ? "row" : "rows"}</span>}
+          <button type="button" className="wb-tb wb-phone-alert m-btn m-btn-secondary m-btn-sm" onClick={() => setSaveOpen(true)}>
+            {alertText}
+          </button>
         </div>
         {first && viewKey === "icp" && hasIcp && <p className="wb-icp-line">Filtered to your ideal client, {icpSourceWords(me)}.</p>}
         <CardList type={type} rows={inView} me={me} onOpen={openRow} tab={tab} tag={possible} />
@@ -529,6 +551,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
             Show {Math.min(pageSize, sorted.length - limit)} more
           </button>
         )}
+        {sheets}
       </div>
     );
 
@@ -587,7 +610,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
         sort={sort}
         sortWords={colSort.words}
         onSort={pickSort}
-        alertText={savedHere?.email || alerted ? "Alert on · new roles" : "Save as alert"}
+        alertText={alertText}
         onAlert={() => setSaveOpen(true)}
         toolsOpen={toolsShown}
         onTools={() => setToolsOpen(!toolsShown)}
@@ -685,17 +708,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
 
       <BottomTabs type={type} counts={counts} onType={setType} status={<StatusLine me={live} run={runStatus} />} />
 
-      {saveOpen && <SaveViewSheet defaultName={listName} emailOn={view.email} existing={savedHere} onSave={saveList} onClose={() => setSaveOpen(false)} />}
-      {notes[0] &&
-        (() => {
-          const i = notes[0];
-          const b = bestBuyer(i.c, me.function)!;
-          const move = buyerNoteMove(i.c, b, live);
-          const next = () => setNotes((n) => n.slice(1));
-          const sent = () => void pipelineAct({ type: "pipeline.sent", companyId: i.c.id, from: "record", ...moveSent(move) });
-          return <NoteSheet key={i.c.id} m={move} row={{ id: i.c.id, kinds: [], lines: [] }} me={live} onClose={next} onUsed={sent} onSent={() => (sent(), next())} onClaude={next} sentLabel={notes.length > 1 ? `Mark as sent, next of ${notes.length}` : "Mark as sent"} />;
-        })()}
-      {passes[0] && <PassSheet key={passes[0].c.id} company={passes[0].c.id} from="record" infos={infos} onClose={() => setPasses((p) => p.slice(1))} />}
+      {sheets}
     </div>
   );
 }
