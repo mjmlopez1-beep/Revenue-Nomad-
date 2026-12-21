@@ -60,7 +60,7 @@ console.log("1. The source, one check per fix");
 
   const co = src("app/post/ui3/Company.tsx");
   check("#11 Company: both Write to buttons open the same note, here", count(co, /onClick=\{openDraft\} data-draft-note/) >= 2);
-  check("#11 Company: the next step names the person it writes to", /`Write to \$\{draftFirst\}`/.test(co));
+  check("#11 Company: the Way in tile's line is the main button's own move (a known person opens the note too)", /data-way-go onClick=\{best\.between > 0 \? ask : openDraft\}/.test(co) && /rpath\.kind === "cold" \|\| rpath\.kind === "know" \? openDraft : ask/.test(co));
   check("#13 Company: adding to a locked company says why, at the tap", /Open the company first\. Then you can add to it\./.test(co));
 
   const unl = src("app/post/ui3/UnlockCoButton.tsx");
@@ -72,7 +72,7 @@ console.log("1. The source, one check per fix");
   check("#15 Person card: Open name and title", /Open name and title/.test(pc));
   check("#33 Person card: the call link says Call, the email link says Email", /Call \{first \?\? "them"\}/.test(pc) && /Email \{who \|\| "them"\}/.test(pc) && /Email \{firstName \|\| "them"\}/.test(src("app/post/ui3/CompanyPeople.tsx")));
   check("#15 Way in: See Gale's email, never Their email", /See \{firstOfName\(name\) \?/.test(src("app/post/company/sections/WayIn.tsx")) && !/Their email · </.test(src("app/post/company/sections/WayIn.tsx")));
-  check("#15 No email: See their email · 1 credit", /See \{first\?\.trim\(\)/.test(src("app/post/NoEmail.tsx")) && /See their email · 1 credit/.test(src("app/post/Moves.tsx")));
+  check("#15 No email: See their email · 1 credit", /See the email · 1 credit/.test(src("app/post/NoEmail.tsx")) && /See their email · 1 credit/.test(src("app/post/Moves.tsx")));
 
   check("#16 One label for finding an email: Find Owen's email", findEmailSay("Owen") === "Find Owen's email" && findEmailSay("") === "Find their email" && findEmailSay(undefined) === "Find their email", [findEmailSay("Owen"), findEmailSay("")]);
   check("#16 Clay's own words use the same label", CLAY_WORDS.tip === "Find their email" && /Find their email/.test(CLAY_WORDS.connected), CLAY_WORDS);

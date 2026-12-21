@@ -397,7 +397,7 @@ function Intel({ i, onRecord, crystal, children }: { i: CoInfo; onRecord: () => 
     (best && best.between > 0) || (!best && warm)
       ? { kind: "intro", label: "Request an intro" }
       : best && best.src !== "direct"
-        ? { kind: "talk", label: role ? (draftFirst ? `Write to ${draftFirst}` : CO_ACT_WORDS.draft) : RECONNECT_SAY }
+        ? { kind: "talk", label: role ? "Discuss opportunity" : RECONNECT_SAY }
         : { kind: "draft", label: sentHere ? (draftFirst ? `Follow up with ${draftFirst}` : "Draft a follow-up") : draftFirst ? `Draft a note to ${draftFirst}` : "Draft a note" };
   const inLime = !tileLocked && !!row?.inPipe;
   const [referOpen, setReferOpen] = useState(false);

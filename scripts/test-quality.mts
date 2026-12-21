@@ -203,7 +203,7 @@ async function main() {
     await pg.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
     await pg.waitForSelector(".problem", { timeout: 15000 }).catch(() => null);
     const busy = await pg.evaluate(() => ({ h: document.querySelector(".problem-h")?.textContent, p: document.querySelector(".problem-p")?.textContent, btns: [...document.querySelectorAll(".problem button")].map((b) => b.textContent), shell: !!document.querySelector(".sk-col, .sk-top") }));
-    check("a 429 first: the app's shell stays, Merlin is busy for a moment, one Try now", busy.h === "Merlin is busy for a moment." && busy.p === "It will try again in a few seconds." && busy.btns.length === 1 && busy.btns[0] === "Try now" && busy.shell, busy);
+    check("a 429 first: the app's shell stays, Merlin is busy for a moment, one Try now", busy.h === "Merlin is busy for a moment." && busy.p === "Merlin will try again in a few seconds." && busy.btns.length === 1 && busy.btns[0] === "Try now" && busy.shell, busy);
     limited = false;
     const opened = await pg.waitForFunction(() => !document.querySelector(".problem") && !!document.querySelector("main h1"), null, { timeout: 25000 }).then(() => true, () => false);
     check("it tries again by itself and the app opens", opened, await pg.evaluate(() => [document.querySelector(".problem")?.textContent, document.querySelector("h1")?.textContent]));

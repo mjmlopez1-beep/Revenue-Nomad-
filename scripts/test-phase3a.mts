@@ -228,7 +228,7 @@ try {
     check("3. never on the trial, Pro, Close, or with billing off", trial === null && pro === null && close === null && off === null);
     const HMs = rd("app/post/ui3/HomeMoves.tsx");
     check("3. closed for today in this browser (the day's key, every storage call in try/catch), back tomorrow", /localStorage\.getItem\(FREE_OFF_KEY\) === today\(\)/.test(HMs) && /try \{\s*localStorage\.setItem\(FREE_OFF_KEY, today\(\)\);/.test(HMs) && /Hide for today/.test(HMs));
-    check("3. one button (the plans), and no counts but the member's", (HMs.slice(HMs.indexOf("export function FreeToday"), HMs.indexOf("/* ---------- a first's moment")).match(/m-btn-primary/g) ?? []).length === 1 && /openPlans\("credits"\)/.test(HMs));
+    check("3. one button (the plans for the card's own state, button audit #23), and no counts but the member's", (HMs.slice(HMs.indexOf("export function FreeToday"), HMs.indexOf("/* ---------- a first's moment")).match(/m-btn-primary/g) ?? []).length === 1 && /openPlans\(w\.plans\)/.test(HMs) && w?.plans === "trial" && used?.plans === "locked");
   }
 
   /* ---------- 4. an opened company keeps its place and is shown again ---------- */
