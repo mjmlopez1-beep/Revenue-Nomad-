@@ -12,19 +12,20 @@
  *   - the drawer: open at once from the row (name, role), its details after (ways in, history, who decides), the three buttons;
  *   - no results: the card with Clear filters; an error: the card with Try again, which brings the list back;
  *   - Back: open a company from the drawer, go back, and the rows, the ask and the scroll are there before the server answers.
- * Each state is screenshotted into HIRE_SHOTS (default: the scratch folder's shots-hiring).
+ * Each state is screenshotted into HIRE_SHOTS (default: the system temp folder).
  *
  *   npm run build && PORT=5641 npx tsx scripts/test-hiring-browser.mts
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { makeHiringWorld } from "./hiring-world.mts";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const PORT = Number(process.env.HIRE_PORT ?? process.env.PORT ?? 5641);
 const BASE = `http://127.0.0.1:${PORT}`;
-const SHOTS = process.env.HIRE_SHOTS || path.join(ROOT, ".hiring-shots");
+const SHOTS = process.env.HIRE_SHOTS || path.join(os.tmpdir(), "hiring-shots");
 mkdirSync(SHOTS, { recursive: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -117,7 +118,24 @@ const noBanned = async (page: any, where: string) => {
   check(`${where}: no "Loading" or "couldn't" on screen`, !hit, hit?.[0]);
 };
 
-const HIRING = "/?v=hiring&t=seats";
+// Every function (af=1, as a saved list of every function opens): the checks below count the whole list. The plain
+// address opens on the member's own function, checked on its own below.
+const HIRING = "/?v=hiring&t=seats&f=-&af=1";
+const HIRING_PLAIN = "/?v=hiring&t=seats";
+
+/* ---------- the first visit opens on the member's own function ---------- */
+{
+  const { ctx, page } = await pageFor(PRO, 1280);
+  await page.goto(`${BASE}${HIRING_PLAIN}`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("[data-hire-row], [data-hire-empty]", { timeout: 60_000 }).catch(() => {});
+  const want = (PRO as { title: string }).title.match(/Fractional (\w+) lead/)?.[1];
+  const picked = (await page.locator(".hn2-controls [data-fn][aria-pressed=true]").allInnerTexts()).map((x) => x.replace(/\s+\d[\d,]*$/, "").trim());
+  check("the plain address opens on the member's own function", !!want && JSON.stringify(picked) === JSON.stringify([want]), [picked, want]);
+  const own = await api(PRO, `/api/hiring?fn=${want}&n=0`);
+  const showing = await page.locator("[data-hire-showing]").innerText().catch(() => "");
+  check("…and lists that function's roles", showing.endsWith(` of ${own.body.total.toLocaleString("en-US")}`), [showing, own.body.total]);
+  await ctx.close();
+}
 
 for (const width of [390, 1280]) {
   const tag = width < 600 ? "390" : "1280";

@@ -27,7 +27,7 @@ import { NoteSheet } from "../MoveNote";
 import { PassSheet } from "../PeerSheets";
 import { openPlans } from "../Billing";
 import { useMedia } from "../hooks";
-import { isOpenRole } from "../model";
+import { isOpenRole, namedFn } from "../model";
 import { pipelineAct } from "../pipelineStore";
 import { useUi } from "../ui";
 import { useApp } from "../shell/pages";
@@ -156,6 +156,18 @@ function TableRow({ r, free, onOpen }: { r: HireRow; free: boolean; onOpen: () =
 }
 
 /* ---------- the function sheet (phone) ---------- */
+
+/** Save as alert's panel over the page: Escape and a tap outside close it, focus stays in it and goes back to the button. */
+function AlertScrim({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useDialog(onClose);
+  return (
+    <div className="m-scrim ui3 u3 hn2-scrim hn2-ascrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} className="hn2-abox" role="dialog" aria-modal="true" aria-label="Save as alert">
+        {children}
+      </div>
+    </div>
+  );
+}
 
 function FnSheet({ picked, counts, all, onDone, onClose }: { picked: string[]; counts: Record<string, number>; all: number; onDone: (fns: string[]) => void; onClose: () => void }) {
   const ref = useDialog(onClose);
@@ -428,11 +440,19 @@ export function HiringNow() {
   const member = me.id;
   const wide = useMedia("(min-width: 900px)");
 
+  /** The page opened on the member's own function by itself (not by their pick): an empty one gives way to every function. */
+  const byDefault = useRef(false);
   const [ask, setAskRaw] = useState<HireAsk>(() => {
     const last = lastAskOf(member);
     if (last) return last;
     const fromTable = (c.table?.filters?.fn ?? []).filter((f) => HIRE_FUNCTIONS.includes(f));
-    return fromTable.length ? { ...NO_ASK, fns: fromTable } : NO_ASK;
+    if (fromTable.length) return { ...NO_ASK, fns: fromTable };
+    // The first visit opens on the member's own function (as Hiring now always has), unless the address asks for every
+    // function (af=1, a saved list of every function).
+    const mine = namedFn(me.function);
+    if (!mine || !HIRE_FUNCTIONS.includes(mine) || c.table?.allFns) return NO_ASK;
+    byDefault.current = true;
+    return { ...NO_ASK, fns: [mine] };
   });
   const [typed, setTyped] = useState(ask.q);
   const [load, setLoad] = useState<Load>(() => {
@@ -453,6 +473,7 @@ export function HiringNow() {
   const setAsk = useCallback(
     (next: Partial<HireAsk>) =>
       setAskRaw((a) => {
+        byDefault.current = false;
         const n = cleanAsk({ ...a, ...next });
         setLastAsk(member, n);
         return askKey(n) === askKey(a) ? a : n;
@@ -476,6 +497,10 @@ export function HiringNow() {
     const n = k ? Math.min(Math.max(k.rows.length, HIRE_PAGE), AGAIN_MAX) : HIRE_PAGE;
     void fetchHiring(ask, 0, n, () => still).then((ans) => {
       if (!still) return;
+      if (ans && byDefault.current && ans.total === 0 && !ask.q && !ask.chips.length) {
+        byDefault.current = false;
+        return setAskRaw(NO_ASK);
+      }
       if (ans) setLoad({ k: "ok", ans, rows: ans.rows });
       else if (!k) setLoad({ k: "fail" });
     });
@@ -728,7 +753,7 @@ export function HiringNow() {
 
       {sheet === "fn" && ans && <FnSheet picked={ask.fns} counts={byFn} all={ans.all} onClose={() => setSheet(null)} onDone={(fns) => (setSheet(null), setAsk({ fns }))} />}
       {sheet === "alert" && (
-        <div className="m-scrim ui3 u3 hn2-scrim hn2-ascrim" onMouseDown={(e) => e.target === e.currentTarget && setSheet(null)}>
+        <AlertScrim onClose={() => setSheet(null)}>
           <AlertPanel
             key={here}
             title={alertTitle(ask.fns)}
@@ -745,7 +770,7 @@ export function HiringNow() {
             onSlack={() => c.openPage("integrations")}
             onAlerts={() => c.openPage("alerts")}
           />
-        </div>
+        </AlertScrim>
       )}
       {open && (
         <Drawer

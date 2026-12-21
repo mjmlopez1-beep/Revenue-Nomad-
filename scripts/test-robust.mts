@@ -766,6 +766,8 @@ console.log("\nThe API's routes");
     // "Don't email me again" in an invite or its reminder (lib/grow.ts stopMail): the invite id is the only key; the address goes on the never-email list as a one-way hash.
     "api/grow/stop",
     "api/health",
+    // Hiring now, 50 roles at a time, and one company's drawer (lib/hiringNow.ts): the member's cookie; nothing locked in a Free answer.
+    "api/hiring",
     // Warm paths from your history (lib/history/view.ts): the member's cookie for their own history only; empty with both switches off.
     "api/history",
     "api/integrations",

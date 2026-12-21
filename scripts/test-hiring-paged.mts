@@ -161,6 +161,15 @@ check((await H.hiringPage(null, L.NO_ASK)) === null, "no token: null");
 check((await H.hiringPage("tok-nobody", L.NO_ASK)) === null, "a token that is nobody's: null");
 check((await H.hiringCompany(null, "x")) === null, "the drawer with no token: null");
 check(H.hiringIndexBuilds() - firstBuilds <= 4, "the index is built once per shared part", H.hiringIndexBuilds() - firstBuilds);
+{
+  // HIRE_ROWS_MAX: one read carries at most that many rows, and reading on from there gives the rest.
+  const m = members[2];
+  const big = (await H.hiringPage(m.token, L.NO_ASK, 0, 5000, { nowMs: now }))!;
+  check(big.rows.length === Math.min(H.HIRE_ROWS_MAX, big.total), "one read carries at most HIRE_ROWS_MAX rows", [big.rows.length, big.total]);
+  if (big.total > H.HIRE_ROWS_MAX) check(big.next === H.HIRE_ROWS_MAX, "and says where the next read starts", big.next);
+  const none = (await H.hiringPage(m.token, L.NO_ASK, 0, 0, { nowMs: now }))!;
+  check(none.rows.length === 0 && none.total === big.total, "n=0 answers the counts with no rows");
+}
 
 // After writes: another member follows companies and a trial member opens one. The parts are built again, the index
 // derives again only the companies a write changed, and every list is still exactly the one from the whole table.

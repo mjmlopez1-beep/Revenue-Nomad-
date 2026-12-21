@@ -172,6 +172,8 @@ async function main() {
   check("the drawer's three buttons", /Draft outreach/.test(page) && /Open company/.test(page) && /Refer a peer/.test(page));
   check("the drawer reuses today's flows", /<NoteSheet/.test(page) && /buildMove\(/.test(page) && /<PassSheet/.test(page) && /c\.openCompany\(/.test(page));
   check("the drawer, the note and the refer sheet never share a React key (one role's key on each once left a second drawer)", /key=\{`drawer:\$\{open\.key\}`\}/.test(page) && /key=\{`note:\$\{note\.roleKey\}`\}/.test(page) && /key=\{`pass:\$\{pass\.roleKey\}`\}/.test(page));
+  check("the first visit opens on the member's own function, every function when the address asks (af=1) or theirs has none", /const mine = namedFn\(me\.function\)/.test(page) && /c\.table\?\.allFns/.test(page) && /byDefault\.current && ans\.total === 0/.test(page));
+  check("Save as alert's panel is a dialog: Escape closes it and focus goes back", /function AlertScrim[\s\S]{0,200}useDialog\(onClose\)/.test(page) && /role="dialog" aria-modal="true" aria-label="Save as alert"/.test(page));
   check("Save as alert reuses today's alert panel and save", /<AlertPanel/.test(page) && /alertSaveBody\(/.test(page) && /Save as alert/.test(page));
   const srv = read("lib/hiringNow.ts");
   check("ways in say In your network, never LinkedIn", /In your network/.test(srv) && !/"[^"]*LinkedIn[^"]*"/.test(srv) && !/LinkedIn/.test(said));
