@@ -819,6 +819,11 @@ run honest-states npx tsx scripts/test-honest-states.mts
 # every request answered and the JSON written, a full resync, flag off or no DATABASE_URL opening no connection, the match
 # check spotting hand-made drift, and p95 of POST /api/table with the mirror within 10% of without. Servers on PORT and PORT+1.
 run db-mirror env MIRROR_PORT="$PORT" npx tsx scripts/test-db-mirror.mts
+# A deploy's restart with the mirror on (scripts/test-db-restart.mts, 2026-12-21): writes under load then SIGTERM, every
+# answered write in the JSON file and Postgres matching it at the next start; a quiet restart matching; a company whose facts read
+# as a fractional firm (a member's Add, the worker's About save) leaving in that commit, credits earned kept, and the next start
+# matching with nothing removed on load; Postgres ahead of the file named in the start-up resync by collection and count.
+run db-restart env RESTART_PORT="$PORT" npx tsx scripts/test-db-restart.mts
 
 run load env LOAD_PORT="$PORT" LOAD_MEMBERS=20 LOAD_SECONDS=20 LOAD_BUDGET=1 node scripts/test-load.mjs
 

@@ -276,6 +276,11 @@ export interface DraftOf<T> {
   settle<V>(v: V): V;
   /** The top-level keys a change wrote or changed something under. */
   touched(): ReadonlySet<string>;
+  /**
+   * The keys of the top-level `key` (a record's keys, an array's indexes) a change wrote, or changed something under;
+   * null when the change put a new value at `key` itself, so which ones changed is not known. Before finish.
+   */
+  changedUnder(key: string): ReadonlySet<string> | null;
 }
 
 export function draftOf<T extends object>(base: T): DraftOf<T> {
@@ -298,6 +303,15 @@ export function draftOf<T extends object>(base: T): DraftOf<T> {
       return finishValue(v, walked) as V;
     },
     touched: () => root.touched as ReadonlySet<string>,
+    changedUnder(key: string) {
+      if (wroteOf(d).has(key)) return null;
+      const kid = kidsOf(d).get(key);
+      const out = new Set<string>();
+      if (!kid) return out;
+      for (const k of wroteOf(kid)) if (typeof k === "string") out.add(k);
+      for (const [k, g] of kidsOf(kid)) if (typeof k === "string" && (g.copy || (g.final && g.final !== g.base))) out.add(k);
+      return out;
+    },
   };
 }
 

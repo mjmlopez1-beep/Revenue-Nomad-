@@ -5,7 +5,8 @@
  *  - cleanSeed: drops them, with their seats and people, from the private seed (and tidies the
  *    seed's labels and places). Run by scripts/clean-intel-seed.mts, add-seat-scan.mjs and the
  *    seed builder. Their ids go in `seed.removedFirms`, so a running table can clean up after them.
- *  - purgeFirms: on load, removes from the state every firm a member or the scan added, and
+ *  - purgeFirms: on load, and in each commit for the companies whose facts it wrote (lib/table.ts firmsWritten, so a
+ *    company leaves as soon as a website, About, size or seat holder names it a firm), removes from the state every firm a member or the scan added, and
  *    whatever the state still holds about a firm the seed dropped: facts, unlocks, follows, seats
  *    and people. Every paid unlock there is given back. The count is logged.
  *  - A firm where a member holds a seat (they picked themselves as its seat holder, or claimed
@@ -221,29 +222,26 @@ export interface PurgeStats {
 }
 
 /**
- * Take every firm off the state (see the top of this file). Changes `s` in place and returns
- * what went. Safe to run on every load: once a firm is gone there is nothing left to remove.
+ * The companies on the state (added by a member or the scan) that read as a firm, with why: the rule purgeFirms applies
+ * on load, by name, website, About, size and seat holders. With `only`, just those companies are looked at (a commit
+ * checks the ones whose facts it wrote: firmsWritten in lib/table.ts). Reads `s` only.
  */
-export function purgeFirms(seed: Seed, s: State, now: string): PurgeStats {
-  const stats: PurgeStats = { companies: 0, seats: 0, people: 0, facts: 0, refunds: 0, reviewed: 0, names: [] };
-  const seedEngsAt = new Map<string, string[]>();
-  for (const e of seed.engagements) seedEngsAt.set(e.companyId, [...(seedEngsAt.get(e.companyId) ?? []), e.id]);
+export function stateFirms(s: State, only?: ReadonlySet<string>): Map<string, { name: string; reason: string }> {
+  const out = new Map<string, { name: string; reason: string }>();
+  if (only && !only.size) return out;
   const stateEngsAt = new Map<string, string[]>();
-  for (const e of s.engagements) stateEngsAt.set(e.companyId, [...(stateEngsAt.get(e.companyId) ?? []), e.id]);
-  const scanListing = new Set(s.engagements.filter((e) => e.by === "scan" && e.source === "Demand scan").map((e) => e.id));
+  const scanListing = new Set<string>();
+  for (const e of s.engagements) {
+    if (only && !only.has(e.companyId)) continue;
+    stateEngsAt.set(e.companyId, [...(stateEngsAt.get(e.companyId) ?? []), e.id]);
+    if (e.by === "scan" && e.source === "Demand scan") scanListing.add(e.id);
+  }
   const live = (id: string, f: string) => {
     const v = s.values[`${id}.${f}`];
     return v && v.status === "live" ? v.value : null;
   };
-
-  /** Candidates: company id -> its name, why, and the seed seats it had. */
-  const cands = new Map<string, { name: string; reason: string; seedEngs: string[]; inSeed: boolean }>();
-  const removedEngsAt = new Map<string, string[]>();
-  for (const e of seed.removedFirms?.engagements ?? []) removedEngsAt.set(e.companyId, [...(removedEngsAt.get(e.companyId) ?? []), e.id]);
-  for (const c of seed.removedFirms?.companies ?? []) cands.set(c.id, { name: c.name, reason: "dropped from the seed", seedEngs: removedEngsAt.get(c.id) ?? [], inSeed: false });
-  for (const [id, x] of seedFirmIds(seed)) cands.set(id, { name: seed.companies.find((c) => c.id === id)?.fields.name ?? "", reason: x.reason, seedEngs: x.engagements, inSeed: true });
   for (const c of s.companies) {
-    if (cands.has(c.id) || c.by === "review") continue;
+    if ((only && !only.has(c.id)) || c.by === "review") continue;
     const engs = stateEngsAt.get(c.id) ?? [];
     // A poster the demand scan added only for its listings stays: the listing is kept with its kind (lib/oppKind.ts) and
     // never counted as a company hiring.
@@ -257,8 +255,32 @@ export function purgeFirms(seed: Seed, s: State, now: string): PurgeStats {
           employees: live(c.id, "employees"),
           holders: engs.map((e) => live(e, "operator")).filter((x): x is string => !!x),
         });
-    if (why) cands.set(c.id, { name: c.name, reason: why, seedEngs: [], inSeed: false });
+    if (why) out.set(c.id, { name: c.name, reason: why });
   }
+  return out;
+}
+
+/**
+ * Take every firm off the state (see the top of this file). Changes `s` in place and returns
+ * what went. Safe to run on every load: once a firm is gone there is nothing left to remove.
+ * With `only` (a commit, lib/table.ts flush): the same removal, for those companies on the state alone, so a firm leaves
+ * when the fact that names it is written instead of at the next load. The seed's firms are the load's.
+ */
+export function purgeFirms(seed: Seed, s: State, now: string, opts: { only?: ReadonlySet<string> } = {}): PurgeStats {
+  const stats: PurgeStats = { companies: 0, seats: 0, people: 0, facts: 0, refunds: 0, reviewed: 0, names: [] };
+  if (opts.only && !opts.only.size) return stats;
+  const stateEngsAt = new Map<string, string[]>();
+  for (const e of s.engagements) stateEngsAt.set(e.companyId, [...(stateEngsAt.get(e.companyId) ?? []), e.id]);
+
+  /** Candidates: company id -> its name, why, and the seed seats it had. */
+  const cands = new Map<string, { name: string; reason: string; seedEngs: string[]; inSeed: boolean }>();
+  if (!opts.only) {
+    const removedEngsAt = new Map<string, string[]>();
+    for (const e of seed.removedFirms?.engagements ?? []) removedEngsAt.set(e.companyId, [...(removedEngsAt.get(e.companyId) ?? []), e.id]);
+    for (const c of seed.removedFirms?.companies ?? []) cands.set(c.id, { name: c.name, reason: "dropped from the seed", seedEngs: removedEngsAt.get(c.id) ?? [], inSeed: false });
+    for (const [id, x] of seedFirmIds(seed)) cands.set(id, { name: seed.companies.find((c) => c.id === id)?.fields.name ?? "", reason: x.reason, seedEngs: x.engagements, inSeed: true });
+  }
+  for (const [id, x] of stateFirms(s, opts.only)) if (!cands.has(id)) cands.set(id, { ...x, seedEngs: [], inSeed: false });
   if (!cands.size) return stats;
 
   const review = (s.firmReview ??= []);
