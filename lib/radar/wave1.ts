@@ -47,6 +47,7 @@ import type { WaveKind } from "./types";
 import type { SignalLeads } from "./signals";
 import { DEPT_SAY, sellerCount, sellersWords } from "../enrich/sellers";
 import { AD_TAGS, TOOL_SAY, isFunnelTool } from "../about/stack";
+import { STEP_EVERY, runSync } from "./steps";
 
 const DAY = 86_400_000;
 /** A careers page read longer ago than this says nothing about what is listed now. */
@@ -231,6 +232,11 @@ export const BUYER_SALES = "Often bought by the CRO or VP Sales.";
 
 /** Every wave finding on the table now. Pure: reads `s`, writes nothing. */
 export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): WaveFinding[] {
+  return runSync(waveFindingsSteps(c, history));
+}
+/** waveFindings in steps: it yields between companies, so a caller on the server's one thread can hand it back (lib/radar/steps.ts). */
+export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s)): Generator<void, WaveFinding[]> {
+  let step = 0;
   const { s, nowMs, g, firms } = c;
   const out: WaveFinding[] = [];
   const add = (f: WaveFinding) => {
@@ -241,7 +247,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
   const raisesOf = raisesByCompany(s);
 
   // 1-6, 10, 12, 16: the company's own careers page.
-  for (const companyId of Object.keys(s.careerRoles ?? {})) {
+  for (const companyId of Object.keys(s.careerRoles ?? {})) { if ((++step & STEP_EVERY) === 0) yield;
     const rec = careersOf(s, companyId, nowMs);
     if (!rec || !g.companies.has(companyId)) continue;
     const lead = c.leadsOf(companyId);
@@ -421,7 +427,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
 
   // 3a. Rapid hiring from the career feeds' counts (State.salesBuild and State.teamBuild): the total across functions.
   const rapidCompanies = new Set(out.filter((x) => x.kind === "rapid-hiring" && x.key.startsWith("rapid:")).map((x) => x.companyId));
-  for (const companyId of new Set([...Object.keys(s.salesBuild ?? {}), ...Object.keys(s.teamBuild ?? {})])) {
+  for (const companyId of new Set([...Object.keys(s.salesBuild ?? {}), ...Object.keys(s.teamBuild ?? {})])) { if ((++step & STEP_EVERY) === 0) yield;
     if (rapidCompanies.has(companyId)) continue;
     const hists = [s.salesBuild?.[companyId]?.hist ?? [], ...Object.values(s.teamBuild?.[companyId] ?? {}).map((x) => x.hist ?? [])].filter((h) => h.length);
     if (!hists.length) continue;
@@ -440,7 +446,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
   }
 
   // 7. A new CEO on the team page (fn Executive, lib/table.ts saveLeaders), and the arrival pairs Crystal Ball has no prior for.
-  for (const x of s.leaderArrivals ?? []) {
+  for (const x of s.leaderArrivals ?? []) { if ((++step & STEP_EVERY) === 0) yield;
     const atMs = Date.parse(x.at);
     if (!Number.isFinite(atMs) || atMs > nowMs || nowMs - atMs > LEADER_CHANGE_DAYS * DAY || !g.companies.has(x.companyId)) continue;
     const day = dayWords(x.at);
@@ -472,7 +478,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
   }
 
   // 8. A second raise in 18 months, or an amended Form D: $5M or more in all, no CFO on the team page.
-  for (const companyId of raisesOf.keys()) {
+  for (const companyId of raisesOf.keys()) { if ((++step & STEP_EVERY) === 0) yield;
     const sr = secondRaise(raisesOf, companyId, nowMs);
     if (!sr) continue;
     const fin = knowsLead(c.leadsOf(companyId), "Finance") === "none";
@@ -487,7 +493,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
   }
 
   // 9, 10, 12 (states), 11: what the company's own website says (the About text, how it sells).
-  for (const [companyId, st] of Object.entries(s.about?.companies ?? {})) {
+  for (const [companyId, st] of Object.entries(s.about?.companies ?? {})) { if ((++step & STEP_EVERY) === 0) yield;
     if (!g.companies.has(companyId)) continue;
     const v = s.values[`${companyId}.about`];
     const text = v?.status === "live" ? flat(v.value) : "";
@@ -570,7 +576,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
     }
     return byName.get(coKey(name)) || null;
   };
-  for (const [memberId, p] of Object.entries(paths)) {
+  for (const [memberId, p] of Object.entries(paths)) { if ((++step & STEP_EVERY) === 0) yield;
     for (const m of p.linkedin?.moved ?? []) {
       const atMs = Date.parse(m.at);
       if (!Number.isFinite(atMs) || atMs > nowMs || nowMs - atMs > MOVED_DAYS * DAY || !decisionTitle(m.p)) continue;
@@ -585,7 +591,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
   }
 
   // 14. A member reported a need they heard (State.needReports): Medium; High once a second member says so or a posting matches.
-  for (const [companyId, byFn] of Object.entries(s.needReports ?? {})) {
+  for (const [companyId, byFn] of Object.entries(s.needReports ?? {})) { if ((++step & STEP_EVERY) === 0) yield;
     if (!g.companies.has(companyId)) continue;
     const rec = careersOf(s, companyId, nowMs);
     for (const [fn, xs] of Object.entries(byFn)) {
@@ -609,7 +615,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
   }
 
   // 15. The VP RevOps seat, from the parts above together (revopsSeatNeed).
-  for (const co of g.companies.values()) {
+  for (const co of g.companies.values()) { if ((++step & STEP_EVERY) === 0) yield;
     if (firms.has(co.id)) continue;
     const r = revopsSeatNeed(c, co.id, raisesOf, history);
     if (!r.band) continue;
@@ -622,7 +628,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
     });
   }
   // 17. The fractional sales leader seat, from the parts above together (salesSeatNeed).
-  for (const co of g.companies.values()) {
+  for (const co of g.companies.values()) { if ((++step & STEP_EVERY) === 0) yield;
     if (firms.has(co.id)) continue;
     const r = salesSeatNeed(c, co.id, raisesOf, sellerCount, history);
     if (!r.band) continue;
@@ -634,7 +640,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
   }
 
   // 18. Sales hiring fast, from the headcount read: 3 or more people started in sales in 90 days (an estimate, Medium at most).
-  for (const [companyId, h] of Object.entries(s.deptHeadcount ?? {})) {
+  for (const [companyId, h] of Object.entries(s.deptHeadcount ?? {})) { if ((++step & STEP_EVERY) === 0) yield;
     const n = h.recentHiresByDept?.sales ?? 0;
     const atMs = Date.parse(h.readAt);
     if (n < 3 || !Number.isFinite(atMs) || atMs > nowMs || nowMs - atMs > 30 * DAY) continue;
@@ -648,7 +654,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
     });
   }
   // 19. The fractional marketing seat (marketingSeatNeed), for Marketing and each sub-need's function.
-  for (const co of g.companies.values()) {
+  for (const co of g.companies.values()) { if ((++step & STEP_EVERY) === 0) yield;
     if (firms.has(co.id)) continue;
     const r = marketingSeatNeed(c, co.id, sellerCount, history);
     if (!r.band) continue;
@@ -664,7 +670,7 @@ export function waveFindings(c: WaveCtx, history = leadershipByCompany(c.s)): Wa
 
   // 20. The network boost: someone the member knows became a CRO, VP Sales, COO or VP Operations at a company with no
   // marketing leader listed. Strong for that member alone, for Marketing (the strongest finding in the cases).
-  for (const [memberId, p] of Object.entries(paths)) {
+  for (const [memberId, p] of Object.entries(paths)) { if ((++step & STEP_EVERY) === 0) yield;
     for (const m of p.linkedin?.moved ?? []) {
       const atMs = Date.parse(m.at);
       if (!Number.isFinite(atMs) || atMs > nowMs || nowMs - atMs > M_SEQ_TO * DAY || !REVENUE_EXEC.test(m.p)) continue;

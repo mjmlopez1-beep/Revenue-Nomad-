@@ -65,6 +65,7 @@
  */
 import { timed } from "../slow";
 import { crystalBucket } from "./bucket";
+import { inTurn } from "./steps";
 import { createHmac, timingSafeEqual } from "crypto";
 import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
@@ -74,7 +75,7 @@ import { billingLive, gated, hasPro, upgradeUrl, type PlanRecord } from "../plan
 import { deliver, functionFor } from "../notify";
 import { logAlert, pushInbox } from "../inbox";
 import { radarAlert } from "./format";
-import { companyFacts, detectSignals, fundingCompanies, observedTransitions, recentFills, recordHeadcount, signalDates, standingSignals, type RawSignal } from "./signals";
+import { companyFacts, detectSignals, fundingCompanies, observedTransitions, recentFills, recordHeadcount, signalDates, standingSignals, warmPasses, type RawSignal } from "./signals";
 import { deliverable, icpMisses, inIcp, matchWhy, pickDaily, profileOf, signalsFor, icpIsEmpty, type RadarProfile, type Scored } from "./match";
 import { isOut, type RadarOutRow } from "./out";
 import { isTuned } from "./tune";
@@ -446,6 +447,24 @@ function dayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean
   }
   return hit.rows;
 }
+/**
+ * Before a member's Crystal Ball days are read on a served state: when they would be worked out (not kept for the
+ * member), the whole-table passes they read are worked out first in steps (lib/radar/signals.ts warmPasses), giving the
+ * thread back as they go. The days that follow then read the passes from the memo. Same answer; nothing held for seconds.
+ */
+async function warmDayRows(c: Ctx, m: Member, wanted: string[], opts: { standing?: boolean } = {}): Promise<void> {
+  if (!isCommittedState(c.s) || !wanted.length) return;
+  const memo = dayRowsMemoOf(c);
+  const hit = memo.by.get(`${m.id}\u0000${opts.standing ? 1 : 0}\u0000${wanted.join(",")}`);
+  if (hit && hit.b === crystalBucket(m.id, c.nowMs)) return;
+  if (!profileOf(c.seed, c.s, m.id, functionFor(c.s, m)).fn) return;
+  await warmPasses(c.seed, c.s, Math.min(...wanted.map(dayStart)), c.nowMs);
+  await inTurn();
+}
+/** The same for the companies in a member's Crystal Ball (crystalCompanyIds, crystalRowsOf): call it, then read them, at the same moment. */
+export async function warmCrystal(seed: Seed, s: State, m: Member, nowMs: number): Promise<void> {
+  await warmDayRows(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
+}
 /** Worked out anew, never from the memo: for the checks (scripts/test-crystal-carry.mts). */
 export function dayRowsFresh(seed: Seed, s: State, m: Member, nowMs: number): DayRows {
   return dayRowsOf(ctxOf(seed, s, nowMs), m, keptDays(nowMs), { standing: true });
@@ -668,7 +687,9 @@ export async function radarView(token: string | null, dayAsked?: string | null, 
   const kept = keptDays(nowMs);
   // The page's ranges read today's open roles too (and, on a member's first day, what is still true today); a day asked
   // for by its link (an email's, Slack's) lists what it listed, and the latest day Home reads is the deliveries' and events'.
-  const { p, ready, byDay, raw } = dayRows(c, m, ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list, { standing: ranged });
+  const wanted = ranged ? kept : inKeep && !list.includes(asked!) ? [...list, asked!] : list;
+  await warmDayRows(c, m, wanted, { standing: ranged });
+  const { p, ready, byDay, raw } = dayRows(c, m, wanted, { standing: ranged });
   // How recent a signal must be (types.ts sigInRange, bandByAge; owner audit 2026-12-03): every row reads the strength its
   // age allows, and the page's ranges and the latest day Home reads list only signals that happened in the last 30 days (or
   // are true today: an open role, a gap). A raise under FUNDING_SIGNAL_MIN_USD kept before that rule is no signal either.

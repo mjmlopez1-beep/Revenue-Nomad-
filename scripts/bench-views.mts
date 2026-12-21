@@ -14,6 +14,9 @@
  *     (buildView, then the packed JSON)
  *   - a 5 ms timer: the longest gap between two of its ticks is the longest the thread was held
  *
+ * --prod-writes adds what the background worker writes in production between those saves: a batch of 25 leaders read off
+ * companies' websites (lib/table.ts saveLeaders) and a job run's progress (lib/worker/runs.ts saveJobRun), every 2 s.
+ *
  * Prints p50, p95 and the slowest load of each, the longest hold, how often the shared part was built whole and from
  * the one before, and where the time went (lib/slow.ts totals). --json prints one JSON line instead.
  */
@@ -24,6 +27,7 @@ import { madeUp as madeUpSeed, MADE_UP_ADMIN } from "./madeUpSeed.mts";
 
 const args = process.argv.slice(2);
 const asJson = args.includes("--json");
+const prodWrites = args.includes("--prod-writes");
 const secAt = args.indexOf("--seconds");
 const SECONDS = Math.max(5, Number(secAt >= 0 ? args[secAt + 1] : 40) || 40);
 
@@ -40,6 +44,7 @@ for (const k of ["RN_INTEL_SEED_KEY", "RN_BILLING", "RN_SCAN", "RN_RADAR", "RESE
 globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 
 const T = await import("../lib/table");
+const { saveJobRun } = await import("../lib/worker/runs");
 const S = await import("../lib/slow");
 const { packedViewJson, packedViewJsonSliced } = (await import("../lib/viewWire")) as typeof import("../lib/viewWire");
 const { giveWay } = await import("../lib/stateCopy");
@@ -114,6 +119,12 @@ const writer = (async () => {
     });
     await T.saveAbout(outcomes as never, null, now);
     saves++;
+    if (prodWrites) {
+      const leaders = Array.from({ length: 25 }, (_, j) => ({ companyId: `c_v${(i * 7 + j * 31) % N}`, status: "found", functions: { Sales: { kind: "full-time", level: "VP", how: "team page", title: "VP Sales", seenAt: now, url: "https://viewco.example/team", page: "https://viewco.example/team" } }, pages: 2, team: true, press: false, robots: 0, shown: ["viewco.example/team"] }));
+      await T.saveLeaders(leaders as never, null, now);
+      await saveJobRun({ id: `bench-run-${k}`, job: "about", startedAt: now, status: "running", done: i, failed: 0, pages: i } as never);
+      saves += 2;
+    }
     lastSave = performance.now();
     if (++k % 2 === 0) {
       // What the scheduler and a member write between the job's saves: nothing any record reads.
@@ -154,6 +165,8 @@ const out = {
   hold: { longest: Math.round(hold), over100: holds100 },
   shared: { whole: st.builds - stats0.builds, patched: st.patches - stats0.patches },
   rssMB: { start: Math.round(mem0.rss / 1048576), afterFirstTables: Math.round(mem1.rss / 1048576), end: Math.round(process.memoryUsage().rss / 1048576) },
+  // With node --expose-gc: the heap still held after a full collection at the end (what is kept, not what is waiting to be collected).
+  heapAfterGcMB: (globalThis as { gc?: () => void }).gc ? ((globalThis as unknown as { gc: () => void }).gc(), Math.round(process.memoryUsage().heapUsed / 1048576)) : null,
   sections: Object.fromEntries(Object.entries(totals).sort((a, b) => b[1].ms - a[1].ms).slice(0, 24).map(([k, t]) => [k, { n: t.n, max: Math.round(t.max), ms: Math.round(t.ms) }])),
 };
 if (asJson) console.log(JSON.stringify(out));
@@ -167,6 +180,7 @@ else {
   console.log(`  timed inside it:           ${holdRan || "nothing timed"}`);
   console.log(`shared part:                 built whole ${out.shared.whole} times, from the one before ${out.shared.patched} times`);
   console.log(`memory (rss):                ${out.rssMB.start} MB at start, ${out.rssMB.afterFirstTables} MB after the first tables, ${out.rssMB.end} MB at the end`);
+  if (out.heapAfterGcMB !== null) console.log(`heap after a full collection: ${out.heapAfterGcMB} MB`);
   for (const [k, t] of Object.entries(out.sections)) console.log(`  ${k.padEnd(22)} x${t.n}  max ${t.max} ms  total ${t.ms} ms`);
 }
 rmSync(dir, { recursive: true, force: true });

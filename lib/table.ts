@@ -3213,7 +3213,7 @@ const FRESH_QUIET = new Set([
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
-  "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink", "peopleSeen",
+  "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink", "peopleSeen", "jobRuns", "spend",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
 const FRESH_APPEND = new Set(["companies", "engagements", "contacts", "benchRates"]);
@@ -6451,6 +6451,9 @@ const NOBODY_BLIND = new Set([
   "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "caseShare", "peers", "close", "grow", "sentLinks",
   // Pods (lib/pods): members' own groups, sharing and threads. No record reads them.
   "pods",
+  // The background jobs' run records and the month's paid calls (lib/worker/runs.ts, Data operations and the spend brakes):
+  // a running job saves them every few seconds, and each save built every table whole (2026-12-21). No record reads them.
+  "jobRuns", "spend",
 ]);
 /**
  * The website reads' status (State.about): a company's own status changes that company's record alone (when Merlin last
@@ -6467,6 +6470,48 @@ const aboutChanges = (x: AboutState | undefined, y: AboutState | undefined): str
 };
 /** Per fact or confirmation: these change the records of the company they are at. */
 const BY_RECORD = new Set(["values", "verifications"]);
+/**
+ * What the leaders job reads off each company's own website (State.leaders, by company id): a company's entry changes
+ * that company's record alone (its leaders, the people they add, when it was checked). The job saves a batch every
+ * few seconds, and each save compared the whole map as text and then built every table whole (2026-12-21).
+ */
+const BY_COMPANY_KEY = new Set(["leaders"]);
+/** Rows that name a company (a leader gone from or new on its website, a person seen on its page): a row added or taken away reaches that company's record. */
+const BY_COMPANY_ROW = new Set(["leaderDepartures", "leaderArrivals", "peopleSeen"]);
+/** The ids whose entry differs between two maps by id. */
+const keyedChanges = (x: Record<string, unknown> | undefined, y: Record<string, unknown> | undefined): string[] => {
+  const xa = x ?? {};
+  const ya = y ?? {};
+  const out: string[] = [];
+  for (const k in ya) if (xa[k] !== ya[k] && !sameJson(xa[k], ya[k])) out.push(k);
+  for (const k in xa) if (!(k in ya)) out.push(k);
+  return out;
+};
+/** The company of each row added or taken away between two lists of rows (a row kept as it was, or the same row again, is no change). */
+const rowChanges = (x: { companyId: string }[] | undefined, y: { companyId: string }[] | undefined): Set<string> | null => {
+  const xs = Array.isArray(x) ? x : [];
+  const ys = Array.isArray(y) ? y : [];
+  const ix = new Set(xs);
+  const iy = new Set(ys);
+  const out = new Set<string>();
+  const counts = new Map<string, number>();
+  for (const r of xs) if (!iy.has(r)) counts.set(JSON.stringify(r), (counts.get(JSON.stringify(r)) ?? 0) + 1);
+  for (const r of ys) {
+    if (ix.has(r)) continue;
+    const k = JSON.stringify(r);
+    const n = counts.get(k) ?? 0;
+    if (n > 0) counts.set(k, n - 1);
+    else if (typeof r?.companyId === "string") out.add(r.companyId);
+    else return null;
+  }
+  for (const [k, n] of counts)
+    if (n > 0) {
+      const id = (JSON.parse(k) as { companyId?: unknown }).companyId;
+      if (typeof id !== "string") return null;
+      out.add(id);
+    }
+  return out;
+};
 /** Only who is in them matters, together (signedIn): a timestamp moving, or a member who had signed in already, changes nothing Nobody sees. */
 const BY_WHO = new Set(["seen", "profiles", "ips"]);
 const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -6591,6 +6636,16 @@ function nobodyChanges(a: State, b: State, ga: Graph, gb: Graph, alsoBlind?: Rea
     if (key === "about") {
       // A status for a company that is not on the table changes no record.
       for (const id of aboutChanges(x as AboutState | undefined, y as AboutState | undefined)) if (gb.companies.has(id) || ga.companies.has(id)) out.add(id);
+      continue;
+    }
+    if (BY_COMPANY_KEY.has(key)) {
+      for (const id of keyedChanges(x as Record<string, unknown> | undefined, y as Record<string, unknown> | undefined)) if (gb.companies.has(id) || ga.companies.has(id)) out.add(id);
+      continue;
+    }
+    if (BY_COMPANY_ROW.has(key)) {
+      const ids = rowChanges(x as { companyId: string }[] | undefined, y as { companyId: string }[] | undefined);
+      if (!ids) return null;
+      for (const id of ids) if (gb.companies.has(id) || ga.companies.has(id)) out.add(id);
       continue;
     }
     if (BY_RECORD.has(key)) {

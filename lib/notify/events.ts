@@ -18,7 +18,7 @@ import { alertMatches, alertOf, bellOn, countryKey, slackOn, watches, type Alert
 import { followsHires, hiresLine, startWords } from "../hired";
 import { listCompanies, newHires, seatAddedTimes, type HireRow } from "../hireAlerts";
 import { baseOf, deliver, functionFor, postWatch, track } from "./index";
-import { detectSignals, fundingCompanies } from "../radar/signals";
+import { detectSignalsSliced, fundingCompanies } from "../radar/signals";
 import { fundingSource } from "../radar/sources/funding";
 import { personKey } from "../paths/match";
 import { knownLine, knownMoves } from "./known";
@@ -514,7 +514,8 @@ async function watchPass(nowMs: number, origin?: string): Promise<{ looked: bool
     const funding = wantSignals ? await fundingSource().events({ sinceMs, nowMs, companies: fundingCompanies(seed, s) }) : [];
     // The radar's own detection, read once: the alerts take a seat ended, a new leader and funding; workflows also a new open role and a recent hire.
     if (wantSignals) await breathe();
-    const found = wantSignals ? timed("watch.signals", () => detectSignals(seed, s, sinceMs, nowMs, funding)).filter((x) => !x.reopen && !x.standing) : [];
+    // In steps (lib/radar/steps.ts): the pass gives the thread back as it goes (2026-12-21: it held it 5 to 7 seconds).
+    const found = wantSignals ? (await timed("watch.signals:all", () => detectSignalsSliced(seed, s, sinceMs, nowMs, funding))).filter((x) => !x.reopen && !x.standing) : [];
     await breathe();
     const signals = found.filter((x) => x.kind === "seat" || x.kind === "arrival" || x.kind === "funding");
     // Facts that changed, by company: what they were (never the value), and who wrote them.

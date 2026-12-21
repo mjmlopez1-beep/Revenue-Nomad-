@@ -35,7 +35,7 @@ import { fractionalInternals as F, isAdmin, loadSeed, normName, loadState, membe
 import { ownTitle as profileTitle } from "./memberName";
 import { clientsFromIcp, clientsFromSeats, clientsLine, fitsIcp, levelOf, levelRank, shortName, type ClientCo, type Clients, type Level } from "./fractionalsCore";
 import { PEERS_FREE, functionOf } from "./tableFields";
-import { crystalCompanyIds } from "./radar";
+import { crystalCompanyIds, warmCrystal } from "./radar";
 import { linksOf } from "./paths/links";
 import { connectSends } from "./growCore";
 import type { FractionalRec, FractionalRecFull, FractionalsHome, FractionalsView, SeatTags } from "./tableTypes";
@@ -380,6 +380,7 @@ export async function fractionalsView(token: string | null): Promise<Fractionals
   const prof = s.profiles[me.id] ?? {};
   const fn = prof.function ?? functionOf(prof.title || me.title);
   const nowMs = Date.now();
+  await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
   const raw = recordsFor(seed, s, me, nowMs);
   // What one tap on each card's Connect does, by the send's own rules (lib/grow.ts connectReach): a card the send can't
   // resolve, or someone whose address is a member's own account, shows no Connect; no address opens the ask at once.
@@ -423,6 +424,7 @@ export async function fractionalsHome(token: string | null, nowMs = Date.now()):
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
+  await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
   const icp = T.idealIcpOf(seed, s, me.id);
   if (!icp || !(icp.industries.length || icp.employees.length || icp.revenue.length || icp.countries.length)) return { n: 0, initials: [] };
   const fresh = recordsFor(seed, s, me).filter((r) => r.onMerlin && !r.you && r.fits && r.since && nowMs - Date.parse(r.since) < WEEK);

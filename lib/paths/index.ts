@@ -21,7 +21,7 @@ import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
 import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
 import { recentWorkLine } from "../warmNote";
-import { crystalCompanyIds, crystalRowsOf } from "../radar";
+import { crystalCompanyIds, crystalRowsOf, warmCrystal } from "../radar";
 import type { RadarSentRow } from "../radar/types";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
@@ -63,6 +63,8 @@ export async function who(token: string | null): Promise<{ seed: Seed; s: State;
   if (!token) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
+  // Warm paths and a way in read the member's Crystal Ball: its whole-table passes are worked out in steps first.
+  if (m) await warmCrystal(seed, s, m, Date.now()).catch(() => undefined);
   return m ? { seed, s, m } : null;
 }
 

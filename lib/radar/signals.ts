@@ -59,7 +59,8 @@ import {
   type SeatPoint, type TransitionCounts,
 } from "./predict";
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
-import { leadershipByCompany, waveFindings, type WaveFinding, type WaveInfo } from "./wave1";
+import { leadershipByCompany, waveFindings, waveFindingsSteps, type WaveFinding, type WaveInfo } from "./wave1";
+import { STEP_EVERY, runSliced, runSync } from "./steps";
 import { isNewHolding, newsDay } from "../investors/types";
 import { peopleMovesEnabled } from "../people/moves";
 import { peopleMoveFindings } from "../people/fromState";
@@ -295,11 +296,16 @@ export function stageOf(s: State, e: EngNode | null, companyRevenue: string | nu
  * (lib/radar/predict.ts countTransitions). Firms in review are left out. Counts only leave here.
  */
 export function seatPoints(seed: Seed, s: State): SeatPoint[] {
+  return runSync(seatPointsSteps(seed, s));
+}
+function* seatPointsSteps(seed: Seed, s: State): Generator<void, SeatPoint[]> {
+  let step = 0;
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
   const firms = T.firmsInReview(seed, s);
   const out: SeatPoint[] = [];
   for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     if (firms.has(e.companyId) || !isLeaderRaw(e, s, tracks)) continue;
     const fn = named(T.fnOf(e, s));
     const start = T.live(e, s, "start");
@@ -321,8 +327,8 @@ let passBuilds = 0;
 export const passStats = () => ({ builds: passBuilds });
 /** The last passes kept, and the state they were worked out on: a later state whose records read the same takes them over. */
 let lastPass: { s: State; seed: Seed; minute: number; by: Map<string, unknown> } | null = null;
-function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => X): X {
-  if (!isCommittedState(s)) return f();
+/** The minute's passes kept for this served state (carried from the one before when its records read the same). */
+function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
   const minute = Math.floor(nowMs / 60_000);
   let m = passMemo.get(s);
   if (!m || m.seed !== seed || m.minute !== minute) {
@@ -332,12 +338,48 @@ function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => 
     passMemo.set(s, (m = { seed, minute, by: carried ?? new Map() }));
   }
   lastPass = { s, seed, minute, by: m.by };
-  if (m.by.has(key)) return m.by.get(key) as X;
-  if (m.by.size > 64) m.by.clear();
+  return m.by;
+}
+function passKept<X>(seed: Seed, s: State, nowMs: number, key: string, f: () => X): X {
+  if (!isCommittedState(s)) return f();
+  const by = passesOf(seed, s, nowMs);
+  if (by.has(key)) return by.get(key) as X;
+  if (by.size > 64) by.clear();
   passBuilds++;
   const x = f();
-  m.by.set(key, x);
+  by.set(key, x);
   return x;
+}
+/** Passes under way in steps, by the minute's kept passes and key: a second caller waits for the same one. */
+const passesUnderWay = new WeakMap<Map<string, unknown>, Map<string, Promise<unknown>>>();
+/**
+ * passKept in steps (lib/radar/steps.ts runSliced): the same pass, kept the same way, worked out while giving the
+ * thread back every slice. A draft an action is changing is never kept (and never worked out here: actions run at once).
+ */
+async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: string, steps: () => Generator<void, X>): Promise<X> {
+  if (!isCommittedState(s)) return runSync(steps());
+  const by = passesOf(seed, s, nowMs);
+  if (by.has(key)) return by.get(key) as X;
+  let under = passesUnderWay.get(by);
+  if (!under) passesUnderWay.set(by, (under = new Map()));
+  const going = under.get(key);
+  if (going) return going as Promise<X>;
+  const run = runSliced(steps()).then(
+    (x) => {
+      under.delete(key);
+      if (by.has(key)) return by.get(key) as X;
+      if (by.size > 64) by.clear();
+      passBuilds++;
+      by.set(key, x);
+      return x;
+    },
+    (e) => {
+      under.delete(key);
+      throw e;
+    },
+  );
+  under.set(key, run);
+  return run;
 }
 
 const countsMemo = new WeakMap<State, TransitionCounts>();
@@ -346,6 +388,28 @@ export function observedTransitions(seed: Seed, s: State): TransitionCounts {
   let c = countsMemo.get(s);
   if (!c) countsMemo.set(s, (c = countTransitions(seatPoints(seed, s))));
   return c;
+}
+/** observedTransitions with its pass over every seat in steps (lib/radar/steps.ts). */
+async function observedTransitionsSliced(seed: Seed, s: State): Promise<TransitionCounts> {
+  let c = countsMemo.get(s);
+  if (c) return c;
+  const points = await runSliced(seatPointsSteps(seed, s));
+  c = countsMemo.get(s);
+  if (!c) countsMemo.set(s, (c = countTransitions(points)));
+  return c;
+}
+
+/**
+ * Every whole-table pass a member's Crystal Ball days read (lib/radar/index.ts dayRowsOf), worked out in steps and kept
+ * as the sync readers keep them, so the days that follow read them from the memo instead of holding the thread for
+ * seconds (production, 2026-12-21: 7 to 15 seconds a pass). A pass already kept costs nothing; on a draft, nothing runs.
+ */
+export async function warmPasses(seed: Seed, s: State, sinceMs: number, nowMs: number): Promise<void> {
+  if (!isCommittedState(s)) return;
+  await detectSignalsSliced(seed, s, sinceMs, nowMs);
+  await standingSignalsSliced(seed, s, nowMs);
+  await passKeptSliced(seed, s, nowMs, "fills", () => recentFillsSteps(seed, s, nowMs));
+  await observedTransitionsSliced(seed, s);
 }
 
 const monthOfMs = (ms: number) => {
@@ -362,8 +426,27 @@ function seatEnded(e: EngNode, s: State, nowMs: number): boolean {
   return !!end && end.to < monthOfMs(nowMs);
 }
 
-/** The shared reading of the table a run's signals (and standing states) are made from. */
+/**
+ * The shared reading of the table a run's signals (and standing states) are made from: each pass gets its own list to
+ * push into, over one reading of the table. On the served state the reading is kept for the minute with the passes
+ * (passKept), so the signals, the standing states and the fills read one, and each company's part of a signal (its
+ * facts, hires, leaders, recent and filled seats, ownership) is worked out once, not once per signal (production's
+ * table pushes some 200,000 signals a minute; 2026-12-21 a pass held the thread 7 to 15 seconds).
+ */
 function readTable(seed: Seed, s: State, nowMs: number) {
+  const r = passKept(seed, s, nowMs, "read", () => readShared(seed, s, nowMs));
+  const out: RawSignal[] = [];
+  const push = (x: Omit<RawSignal, "co" | "hiredFns" | "atMs"> & { atMs?: number }) => r.pushInto(out, x);
+  return { ...r, out, push };
+}
+/** readTable for a pass in steps: the first wave (the reading's one long part) is worked out in steps too. */
+function* readTableSteps(seed: Seed, s: State, nowMs: number): Generator<void, TableRead> {
+  const r = readTable(seed, s, nowMs);
+  yield;
+  yield* r.waveSteps();
+  return r;
+}
+function readShared(seed: Seed, s: State, nowMs: number) {
   const g = T.graph(seed, s);
   const tracks = T.tracksOf(seed, s);
   const firms = T.firmsInReview(seed, s);
@@ -437,27 +520,49 @@ function readTable(seed: Seed, s: State, nowMs: number) {
     return l;
   };
   const holderOf = (e: EngNode | null) => (e ? T.seatHolder(s, idx, e.id, T.valueOf(e, s, "operator"))?.id ?? null : null);
-  const out: RawSignal[] = [];
-  const push = (x: Omit<RawSignal, "co" | "hiredFns" | "atMs"> & { atMs?: number }) => {
-    if (firms.has(x.companyId)) return;
-    const co = companyFacts(g, s, x.companyId);
-    if (!co) return;
-    const ft = Object.entries(s.leaders?.[x.companyId]?.functions ?? {}).filter(([, l]) => l.kind === "full-time");
+  // A company's part of every signal there, worked out once (null: a firm in review, or no company on file). Shared by
+  // the signals of one company: read them, never change them.
+  type CoPart = { co: CompanyFacts; hiredFns: string[]; activeFns: string[]; filled: { fn: string; ym: string }[]; ledFullTime: Record<string, string> | null; lead: SignalLeads; owner: string | null; recent: { fn: string; ym: string }[] };
+  const partMemo = new Map<string, CoPart | null>();
+  const partOf = (companyId: string): CoPart | null => {
+    let p = partMemo.get(companyId);
+    if (p !== undefined) return p;
+    const co = firms.has(companyId) ? null : companyFacts(g, s, companyId);
+    if (!co) p = null;
+    else {
+      const ft = Object.entries(s.leaders?.[companyId]?.functions ?? {}).filter(([, l]) => l.kind === "full-time");
+      p = {
+        co,
+        hiredFns: hiredFns(companyId),
+        activeFns: activeFns(companyId),
+        filled: filledOf(companyId),
+        ledFullTime: ft.length ? Object.fromEntries(ft.map(([fn, l]) => [fn, l.since?.slice(0, 4) ?? ""])) : null,
+        lead: leadsOf(companyId),
+        owner: ownershipOf(s, companyId, byCompany.get(companyId) ?? []),
+        recent: recentOf(companyId),
+      };
+    }
+    partMemo.set(companyId, p);
+    return p;
+  };
+  const pushInto = (out: RawSignal[], x: Omit<RawSignal, "co" | "hiredFns" | "atMs"> & { atMs?: number }) => {
+    const p = partOf(x.companyId);
+    if (!p) return;
     const e = x.engagementId ? g.engagements.get(x.engagementId) ?? null : null;
     const holderId = holderOf(e);
     out.push({
       ...x,
       atMs: x.atMs ?? Date.parse(x.at),
-      co,
-      hiredFns: hiredFns(x.companyId),
-      activeFns: activeFns(x.companyId),
-      ...((f) => (f.length ? { filled: f } : {}))(filledOf(x.companyId)),
+      co: p.co,
+      hiredFns: p.hiredFns,
+      activeFns: p.activeFns,
+      ...(p.filled.length ? { filled: p.filled } : {}),
       ...(holderId ? { holderId } : {}),
-      ...(ft.length ? { ledFullTime: Object.fromEntries(ft.map(([fn, l]) => [fn, l.since?.slice(0, 4) ?? ""])) } : {}),
-      lead: leadsOf(x.companyId),
-      stage: stageOf(s, e, co.revenue),
-      owner: ownershipOf(s, x.companyId, byCompany.get(x.companyId) ?? []),
-      recent: recentOf(x.companyId),
+      ...(p.ledFullTime ? { ledFullTime: p.ledFullTime } : {}),
+      lead: p.lead,
+      stage: stageOf(s, e, p.co.revenue),
+      owner: p.owner,
+      recent: p.recent,
     });
   };
   // When each seat came into Merlin: its own time, else the seed's build for a seat that came with the seed.
@@ -469,7 +574,14 @@ function readTable(seed: Seed, s: State, nowMs: number) {
   const history = leadershipByCompany(s);
   let wave: WaveFinding[] | null = null;
   const waveOf = () => (wave ??= waveFindings({ s, nowMs, g, leadsOf, hiredFns, firms }, history));
-  return { g, tracks, firms, history, out, push, addedOf, hiredFns, activeFns, leadsOf, filledOf, waveOf, byCompanyOf: (companyId: string) => byCompany.get(companyId) };
+  function* waveSteps(): Generator<void, WaveFinding[]> {
+    if (!wave) {
+      const found = yield* waveFindingsSteps({ s, nowMs, g, leadsOf, hiredFns, firms }, history);
+      wave ??= found;
+    }
+    return wave;
+  }
+  return { g, tracks, firms, history, pushInto, addedOf, hiredFns, activeFns, leadsOf, filledOf, waveOf, waveSteps, byCompanyOf: (companyId: string) => byCompany.get(companyId) };
 }
 type TableRead = ReturnType<typeof readTable>;
 
@@ -553,16 +665,22 @@ export function waveCtxFor(seed: Seed, s: State, nowMs: number) {
 }
 
 export function detectSignals(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = []): RawSignal[] {
-  return funding.length ? detectSignalsOf(seed, s, sinceMs, nowMs, funding) : passKept(seed, s, nowMs, `detect:${sinceMs}`, () => detectSignalsOf(seed, s, sinceMs, nowMs, funding));
+  return funding.length ? runSync(detectSteps(seed, s, sinceMs, nowMs, funding)) : passKept(seed, s, nowMs, `detect:${sinceMs}`, () => runSync(detectSteps(seed, s, sinceMs, nowMs, funding)));
 }
-function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): RawSignal[] {
-  const r = readTable(seed, s, nowMs);
+/** detectSignals in steps (lib/radar/steps.ts): the same answer, kept the same way, giving the thread back as it goes. */
+export function detectSignalsSliced(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[] = []): Promise<RawSignal[]> {
+  return funding.length ? runSliced(detectSteps(seed, s, sinceMs, nowMs, funding)) : passKeptSliced(seed, s, nowMs, `detect:${sinceMs}`, () => detectSteps(seed, s, sinceMs, nowMs, funding));
+}
+function* detectSteps(seed: Seed, s: State, sinceMs: number, nowMs: number, funding: FundingEvent[]): Generator<void, RawSignal[]> {
+  let step = 0;
+  const r = yield* readTableSteps(seed, s, nowMs);
   const { g, tracks, push, out, addedOf } = r;
   const inWindow = (ms: number) => Number.isFinite(ms) && ms > sinceMs && ms <= nowMs;
 
   // 1. Adjacent hires: leadership seats that came into the table in the window.
   const added = seatAddedTimes(seed, s);
   for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const at = added.get(T.pubId(e.id));
     if (at === undefined || !inWindow(at)) continue;
     const fn = named(T.fnOf(e, s));
@@ -577,6 +695,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
   // (predict.ts windowOpensMs), scored per member (lib/radar/match.ts keeps it only when their window opens now and
   // it reads Medium or High).
   for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const at = addedOf(e);
     if (at === undefined || !Number.isFinite(at) || at > sinceMs) continue;
     const ym = hireMonth(T.live(e, s, "start"));
@@ -592,6 +711,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 2. Open roles the scan first saw in the window.
   for (const t of tracks.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(t.firstSeen);
     if (t.closedAt || !inWindow(at) || T.isUnseen(t)) continue;
     const posted = Date.parse(t.postedAt ?? "");
@@ -613,6 +733,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 3. Seats that just ended: the end (or the status Ended) was recorded in the window.
   for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const end = s.values[`${e.id}.end`];
     const status = s.values[`${e.id}.status`];
     const endAt = end && end.status === "live" && hireMonth(end.value) ? Date.parse(end.at) : NaN;
@@ -630,6 +751,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 4. Funding, from the source (SEC filings with RN_FUNDING=1, else nothing).
   for (const f of funding) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(f.at);
     if (!inWindow(at) || !g.companies.has(f.companyId)) continue;
     // A raise under FUNDING_SIGNAL_MIN_USD is no growth signal (owner audit 2026-12-03): it stays a fact on the record.
@@ -641,6 +763,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 5. First sales hires posted, or a jump in them (the career feeds' counts).
   for (const [companyId, rec] of Object.entries(s.salesBuild ?? {})) {
+    if ((++step & STEP_EVERY) === 0) yield;
     if (!g.companies.has(companyId)) continue;
     for (const x of rec.rises ?? []) {
       const at = Date.parse(x.at);
@@ -652,6 +775,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
   // 6. A leader gone from the company's own website: listed on a read of a team page, missing from a later read of the
   // same page (both dates on file, leaderDepartureOk). An entry without the earlier sighting never shows.
   for (const x of s.leaderDepartures ?? []) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(x.at);
     if (!inWindow(at) || !g.companies.has(x.companyId) || !leaderDepartureOk(x)) continue;
     push({ key: `gone:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, kind: "departure", at: new Date(at).toISOString(), atMs: at, happened: x.at.slice(0, 10), companyId: x.companyId, engagementId: null, fn: x.fn, title: null, gone: { kind: x.kind, level: x.level, seenAt: x.seenAt!.slice(0, 10) } });
@@ -660,6 +784,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
   // 7. Tenure: an active fractional seat reached the months seats like it usually last (predict.ts TENURE_MARKS), on a
   // day of that month spread by the seat. Only when the seat was on file by then: else it is a standing state.
   for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const t = tenureSeat(e, s, tracks, nowMs);
     if (!t) continue;
     const at = addedOf(e);
@@ -674,6 +799,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
   // 8. Rehire: a fractional seat that ended REHIRE_MONTHS[0] months ago (counted from its latest possible end, a
   // year alone read as its December), while still inside REHIRE_MONTHS[1] of its earliest. On a day spread by the seat.
   for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const x = endedSeat(e, s, tracks, nowMs);
     if (!x) continue;
     const at = addedOf(e);
@@ -685,6 +811,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 9. A new leader on the company's own website, read OK both times (State.leaderArrivals, lib/table.ts saveLeaders).
   for (const x of s.leaderArrivals ?? []) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(x.at);
     // A new CEO (function Executive) is the first wave's leader-change, never an arrival.
     if (!inWindow(at) || !g.companies.has(x.companyId) || x.fn === "Executive") continue;
@@ -693,6 +820,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 10. A burst of full-time hires in a function besides sales (the career feeds' counts, State.teamBuild).
   for (const [companyId, byFn] of Object.entries(s.teamBuild ?? {})) {
+    if ((++step & STEP_EVERY) === 0) yield;
     if (!g.companies.has(companyId)) continue;
     for (const [fn, rec] of Object.entries(byFn))
       for (const x of rec.rises ?? []) {
@@ -704,6 +832,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 11. The size band rose to one the research ties a seat to (State.headcount, recordHeadcount).
   for (const [companyId, h] of Object.entries(s.headcount ?? {})) {
+    if ((++step & STEP_EVERY) === 0) yield;
     if (!g.companies.has(companyId)) continue;
     for (let i = 1; i < h.length; i++) {
       const at = Date.parse(h[i].at);
@@ -727,6 +856,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
     return undefined;
   };
   for (const f of Object.values(s.investors?.firms ?? {})) {
+    if ((++step & STEP_EVERY) === 0) yield;
     for (const c of f.companies) {
       const at = Date.parse(c.firstSeen);
       if (!inWindow(at) || !isNewHolding(c, nowMs) || !g.companies.has(c.companyId)) continue;
@@ -744,6 +874,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 12. A leadership gap confirmed by a team page read in the window (the same reading of the page: the same key).
   for (const companyId of Object.keys(s.leaders ?? {})) {
+    if ((++step & STEP_EVERY) === 0) yield;
     for (const x of gapsAt(r, s, companyId, nowMs)) {
       const at = Date.parse(x.at);
       if (!inWindow(at)) continue;
@@ -754,6 +885,7 @@ function detectSignalsOf(seed: Seed, s: State, sinceMs: number, nowMs: number, f
 
   // 13. The first wave (lib/radar/wave1.ts): each finding once, in the window Merlin first saw it.
   for (const f of r.waveOf()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     if (f.stateOnly || !inWindow(f.atMs)) continue;
     push({ key: f.key, kind: f.kind, at: new Date(f.atMs).toISOString(), atMs: f.atMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });
   }
@@ -778,10 +910,12 @@ function roleTitle(g: G, s: State, e: EngNode, fn: string): string {
 }
 
 /** Every open fractional role still open (listed in its last scan, at or above the bar), with its function, title and day. */
-function openRoles(r: TableRead, s: State, nowMs: number): { e: EngNode; fn: string; title: string; day: string }[] {
+function* openRolesSteps(r: TableRead, s: State, nowMs: number): Generator<void, { e: EngNode; fn: string; title: string; day: string }[]> {
+  let step = 0;
   const { g, tracks, addedOf } = r;
   const out: { e: EngNode; fn: string; title: string; day: string }[] = [];
   for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     // Active demand only (lib/oppKind.ts): a talent network's, firm's or staffing firm's listing with no client named is no opening there.
     // A listing through an intermediary is no opening at the poster it is filed under either.
     if (!T.hiringRole(g, e, s, tracks)) continue;
@@ -807,12 +941,14 @@ function openRoles(r: TableRead, s: State, nowMs: number): { e: EngNode; fn: str
  * in a function whose seat there was just filled (lib/radar dayRows, for rows kept before).
  */
 export function recentFills(seed: Seed, s: State, nowMs: number): Map<string, { fn: string; ym: string }[]> {
-  return passKept(seed, s, nowMs, "fills", () => recentFillsOf(seed, s, nowMs));
+  return passKept(seed, s, nowMs, "fills", () => runSync(recentFillsSteps(seed, s, nowMs)));
 }
-function recentFillsOf(seed: Seed, s: State, nowMs: number): Map<string, { fn: string; ym: string }[]> {
+function* recentFillsSteps(seed: Seed, s: State, nowMs: number): Generator<void, Map<string, { fn: string; ym: string }[]>> {
+  let step = 0;
   const r = readTable(seed, s, nowMs);
   const out = new Map<string, { fn: string; ym: string }[]>();
   for (const c of r.g.companies.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const f = r.filledOf(c.id);
     if (f.length) out.set(c.id, f);
   }
@@ -833,14 +969,20 @@ function recentFillsOf(seed: Seed, s: State, nowMs: number): Map<string, { fn: s
  * gap): never "new this week" for being true today.
  */
 export function standingSignals(seed: Seed, s: State, nowMs: number): RawSignal[] {
-  return passKept(seed, s, nowMs, "standing", () => standingSignalsOf(seed, s, nowMs));
+  return passKept(seed, s, nowMs, "standing", () => runSync(standingSteps(seed, s, nowMs)));
 }
-function standingSignalsOf(seed: Seed, s: State, nowMs: number): RawSignal[] {
-  const r = readTable(seed, s, nowMs);
+/** standingSignals in steps (lib/radar/steps.ts). */
+export function standingSignalsSliced(seed: Seed, s: State, nowMs: number): Promise<RawSignal[]> {
+  return passKeptSliced(seed, s, nowMs, "standing", () => standingSteps(seed, s, nowMs));
+}
+function* standingSteps(seed: Seed, s: State, nowMs: number): Generator<void, RawSignal[]> {
+  let step = 0;
+  const r = yield* readTableSteps(seed, s, nowMs);
   const { g, tracks, push, out, addedOf } = r;
   const at = new Date(nowMs).toISOString();
   const nowM = monthOfMs(nowMs);
   for (const e of g.engagements.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     const on = addedOf(e);
     if (on === undefined || on > nowMs) continue;
     const pub = T.pubId(e.id);
@@ -862,13 +1004,16 @@ function standingSignalsOf(seed: Seed, s: State, nowMs: number): RawSignal[] {
   // Open roles still open: the strongest signal there is (match.ts ROLE_P), true today however long ago the scan first saw
   // them, so a member who joins after the posting still sees it. Dated by the posting's own day, else the day Merlin first
   // had it. A role the scan stopped seeing, or one under the bar, is no signal.
-  for (const x of openRoles(r, s, nowMs))
+  for (const x of yield* openRolesSteps(r, s, nowMs))
     push({ key: `still:role:${T.pubId(x.e.id)}`, of: `role:${T.pubId(x.e.id)}`, sameAs: [`role:${T.pubId(x.e.id)}`], standing: true, kind: "role", at, atMs: nowMs, happened: x.day, companyId: x.e.companyId, engagementId: x.e.id, fn: x.fn, title: x.title });
-  for (const companyId of Object.keys(s.leaders ?? {}))
+  for (const companyId of Object.keys(s.leaders ?? {})) {
+    if ((++step & STEP_EVERY) === 0) yield;
     for (const x of gapsAt(r, s, companyId, nowMs)) push({ key: `still:${x.key}`, sameAs: [x.key], standing: true, kind: "gap", at, atMs: nowMs, ...gapDate(r.history, companyId, x.fn, nowMs), companyId, engagementId: null, fn: x.fn, title: null });
+  }
   // The first wave's states still true today: a finding inside its threshold window (listed: it still meets the doc's
   // High threshold, so Crystal Ball may count it as high intent), or a state read from the company's own website.
   for (const f of r.waveOf()) {
+    if ((++step & STEP_EVERY) === 0) yield;
     if (f.atMs > nowMs || nowMs > f.until) continue;
     const listed = !f.stateOnly && Object.values(f.w.per).some((x) => x.high);
     push({ key: `still:${f.key}`, sameAs: [f.key], standing: true, ...(listed ? { listed: true as const } : {}), kind: f.kind, at, atMs: nowMs, happened: f.happened, companyId: f.companyId, engagementId: null, fn: f.fn, title: f.title, w: f.w, ...(f.onlyFor ? { onlyFor: f.onlyFor } : {}), ...(f.notFor ? { notFor: f.notFor } : {}) });

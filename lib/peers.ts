@@ -36,7 +36,7 @@ import { ActionError, inviteCode, fractionalInternals as F, isAdmin, isCommitted
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
 import { fractionalRecords } from "./fractionals";
 import { directoryCount } from "@/app/post/fractionalsModel";
-import { crystalCompanyIds } from "./radar";
+import { crystalCompanyIds, warmCrystal } from "./radar";
 import { contactsOf } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
@@ -538,6 +538,7 @@ export async function peersView(token: string | null, nowMs = Date.now()): Promi
   if (!me) return null;
   // A fractional they invited joined, or they joined from an invite: the team-up or referral waits first.
   if (await settleJoinsFor(seed, s, me.id)) [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
   return viewOf(seed, s, me, nowMs);
 }
 

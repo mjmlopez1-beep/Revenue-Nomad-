@@ -46,6 +46,7 @@ export const GMAIL_PRO_LINE = P.GMAIL_PRO_LINE;
 async function crystalOf(seed: Seed, s: State, me: Member, nowMs: number): Promise<Set<string>> {
   try {
     const radar = await import("./radar");
+    await radar.warmCrystal(seed, s, me, nowMs);
     return radar.crystalCompanyIds(seed, s, me, nowMs);
   } catch {
     return new Set();

@@ -260,7 +260,7 @@ export async function watchEvents(seed: Seed, s: State, found: WatchFound, nowMs
   const who = workflowWatchers(s, seed);
   const isV2 = v2Of(s, emailsFrom(seed, s));
   if (!who.size) return [];
-  const [{ listCompanies }, { crystalCompanyIds }, kv, { knownMoves, knownLine }, { personKey }, { functionFor }] = await Promise.all([
+  const [{ listCompanies }, { crystalCompanyIds, warmCrystal }, kv, { knownMoves, knownLine }, { personKey }, { functionFor }] = await Promise.all([
     import("../hireAlerts"),
     import("../radar"),
     import("../notify/knownView"),
@@ -284,7 +284,9 @@ export async function watchEvents(seed: Seed, s: State, found: WatchFound, nowMs
     const companyTriggers = [...triggers].some((t) => t !== "known" && TRIGGERS[t].company);
     const listCos = views.length && companyTriggers && (found.signals.length || found.facts.size) ? await listCompanies(m, views).catch(() => new Map<string, Map<string, unknown>>()) : new Map<string, Map<string, unknown>>();
     // Someone you know changed jobs reads it too: a workflow can check whether it is at a company in my Crystal Ball.
-    const ball = flows.some((f) => f.scope.kind === "radar" || f.trigger === "known") ? crystalCompanyIds(seed, s, m, nowMs) : new Set<string>();
+    const wantsBall = flows.some((f) => f.scope.kind === "radar" || f.trigger === "known");
+    if (wantsBall) await warmCrystal(seed, s, m, nowMs);
+    const ball = wantsBall ? crystalCompanyIds(seed, s, m, nowMs) : new Set<string>();
     const follows = new Set(s.follows[m.id] ?? []);
     const where = (companyId: string) => {
       const pub = T.pubId(companyId);

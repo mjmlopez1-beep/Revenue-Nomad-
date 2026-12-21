@@ -1003,7 +1003,8 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
 /** The member's best opportunities now: the companies in their Crystal Ball with the highest chance of hiring, each with why. */
 export async function bestOpportunities(m: Member, n: number, nowMs: number): Promise<{ fields: G.Fields; note: string; lines: string[] }> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const { crystalRowsOf } = await import("../radar");
+  const { crystalRowsOf, warmCrystal } = await import("../radar");
+  await warmCrystal(seed, s, m, nowMs);
   const { lockedWords } = await import("../notify/knownView");
   const g = T.graph(seed, s);
   const idx = T.memberIndex(seed, s);

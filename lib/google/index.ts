@@ -21,7 +21,7 @@ import { domainName, judgeCompany, personKind, seatPattern } from "./judge";
 import { oddsFor } from "./odds";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp, warmthMultiplier } from "../radar/match";
-import { crystalCompanyIds } from "../radar";
+import { crystalCompanyIds, warmCrystal } from "../radar";
 import * as P from "../pipeline";
 import { forgetSource as forgetRouteSource } from "../paths/plan";
 import {
@@ -45,6 +45,8 @@ async function who(token: string | null): Promise<{ seed: Seed; s: State; m: Mem
   if (!token) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
+  // The member's network companies read their Crystal Ball: its whole-table passes are worked out in steps first.
+  if (m) await warmCrystal(seed, s, m, Date.now()).catch(() => undefined);
   return m ? { seed, s, m } : null;
 }
 
@@ -300,6 +302,8 @@ export async function syncMember(memberId: string, nowMs = Date.now()): Promise<
     }
     stages.set(memberId, "matching");
     await slow();
+    // The match reads the member's Crystal Ball: its whole-table passes in steps first (2026-12-21: 7 seconds at once).
+    await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
     const auto = judgedAuto(seed, s, { ...n, ...(out.cal ? { cal: out.cal } : {}), ...(out.con ? { con: out.con } : {}), ...(out.gm ? { gm: out.gm } : {}) }, m, nowMs);
     await T.mutate((d) => {
       const cur = netOf(d, memberId);
@@ -1345,6 +1349,7 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now()) {
   if (!networkOn()) throw new NetworkProblem("Your network isn't on for Merlin yet.");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const n = netOf(s, member.id);
+  if (n) await warmCrystal(seed, s, member, nowMs).catch(() => undefined);
   const list = companiesOf(seed, s, n, nowMs, member);
   const seats = seatGuessesOf(seed, s, member, list, n, nowMs);
   const byPub = new Map(list.map((c) => [c.id, c]));
