@@ -727,6 +727,8 @@ console.log("\nThe API's routes");
     "api/admin/close-account",
     // Data operations (lib/worker/runs.ts): an admin's cookie only, never as "See it as a member"; run counts and the month's spend only.
     "api/admin/data-ops",
+    // The Postgres mirror (lib/db, phase A): an admin's cookie only, never as "See it as a member"; its state, a match check or a resync, counts only.
+    "api/admin/db-mirror",
     // The investor graph (lib/investors/graph.ts): an admin's cookie only; counts back, a firm CSV import with RN_INVESTOR_GRAPH=1, never a name logged.
     "api/admin/investors",
     // The Members list (lib/adminMembers.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
