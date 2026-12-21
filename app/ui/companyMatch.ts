@@ -66,6 +66,11 @@ export function fieldOptions(a: {
   directory?: readonly { name: string; domain: string }[];
   /** The name a website nobody lists gave itself, else one read off its host. */
   siteName?: string | null;
+  /**
+   * Merlin's answer for what was typed is still on its way: no "add it" row yet, so the field never offers a company
+   * on file as new for a moment before the match lands (stress test, Dec 21, 2026).
+   */
+  waiting?: boolean;
 }): FieldOption[] {
   const q = a.text.trim();
   if (q.length < 2) return [];
@@ -87,6 +92,7 @@ export function fieldOptions(a: {
     if (++nKnown >= 3) break;
   }
   for (const c of a.directory ?? []) add({ key: `d:${c.domain}`, name: c.name, website: c.domain, sub: c.domain });
+  if (a.waiting) return out.slice(0, 7);
   if (a.host && !out.length) add({ key: `h:${a.host}`, name: a.siteName || a.host, website: a.host, sub: `${a.host} · add it` });
   if (!a.host && !out.some((o) => foldCo(o.name) === fq)) add({ key: `t:${q}`, name: q, website: null, sub: "Add it as you typed it" });
   return out.slice(0, 7);

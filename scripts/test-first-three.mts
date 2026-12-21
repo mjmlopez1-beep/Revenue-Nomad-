@@ -123,8 +123,7 @@ async function main() {
   check("a member with no country chosen takes any place", RL.roleGeoOk("Fractional VP Sales, EMEA", []));
   check("a UK member takes a UK&I role", RL.roleGeoOk("Head of Sales, UK&I", ["United Kingdom"]));
   const now = Date.parse("2026-12-21T12:00:00Z");
-  check("a closed or unseen role may be closed", RL.roleExpired({ closed: "2026-12-01", unseen: false, lastSeen: null }, now) && RL.roleExpired({ closed: null, unseen: true, lastSeen: null }, now));
-  check(`a role no scan listed for over ${RL.ROLE_STALE_DAYS} days may be closed, one seen this week is open`, RL.roleExpired({ closed: null, unseen: false, lastSeen: "2026-10-01T00:00:00Z" }, now) && !RL.roleExpired({ closed: null, unseen: false, lastSeen: "2026-12-18T00:00:00Z" }, now));
+  check("a closed or unseen role may be closed, a listed one is open", RL.roleExpired({ closed: "2026-12-01", unseen: false }, now) && RL.roleExpired({ closed: null, unseen: true }, now) && !RL.roleExpired({ closed: null, unseen: false }, now));
 
   /* ---------- 3. minimum fit ---------- */
   console.log("\nThe minimum fit");

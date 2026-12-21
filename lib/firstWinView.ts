@@ -31,6 +31,7 @@ import { coFitFacts, isFirm, isOpenRole, shown, type CoInfo } from "@/app/post/m
 import { isRecruiterPosting } from "@/app/post/ui3/model";
 import {
   firstWin,
+  setupAnswers,
   fwNewSource,
   fwSourceKeys,
   type FirstWin,
@@ -108,7 +109,7 @@ export function needOf(i: CoInfo, fn: string | null, nowMs: number): FwNeed | nu
 /** The inputs, from the member's view and their network. */
 export async function firstWinInput(member: Member, nowMs = Date.now(), mv?: MemberView): Promise<{ x: FwIn; mv: MemberView; ways: Map<string, OppWay> }> {
   const v = mv ?? (await memberView(member));
-  const me = v.view.me!;
+  const me = setupAnswers(v.view.me!);
   const fn = me.function ?? null;
   const f = oppFn(fn);
   const yours = v.infos.filter((i) => i.engs.some((e) => e.yours)).map((i) => i.c.id);
@@ -245,7 +246,7 @@ export async function firstWinOf(
   ways: Map<string, OppWay>;
 }> {
   const { x, mv: v, ways } = await firstWinInput(member, nowMs, mv);
-  const me = v.view.me!;
+  const me = setupAnswers(v.view.me!);
   const pre = firstWin(x);
   const order = new Map<string, number>();
   for (const id of pre.ids) {
@@ -265,7 +266,7 @@ export async function firstWinOf(
 async function bestOf(token: string, fw: FirstWin, x: FwIn, v: MemberView, ways: Map<string, OppWay>, nowMs: number): Promise<string[]> {
   const mvs = await movesFor(token, { nowMs }).catch(() => null);
   if (mvs && mvs.radar.ready) return mvs.best.filter((id) => v.byId.has(id) && !x.own.has(id) && !x.hidden?.has(id)).slice(0, FIRST_THREE);
-  const me = v.view.me!;
+  const me = setupAnswers(v.view.me!);
   const cands: F3In[] = fw.ids.flatMap((id, k) => {
     const i = v.byId.get(id);
     if (!i) return [];
@@ -285,7 +286,7 @@ function wireOf(
   t0: number,
   x: FwIn,
 ): FirstWinWire {
-  const me = v.view.me!;
+  const me = setupAnswers(v.view.me!);
   const free = me.plan?.name === "free";
   const sources = fwSourceKeys(x.sources);
   const opened = !!fwRec?.opened;

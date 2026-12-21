@@ -15,8 +15,9 @@
  *             of 5" is never the best move)
  * Fewer than three pass: fewer show. Nothing pads the list with weaker ones.
  *
- * Order: a leadership opening, then a leadership need, then the rest; inside each, a dated signal (Timing), a warm way
- * in, the member's own experience (Why you), the count of Strong parts, then the fit, then Crystal Ball's own order.
+ * Order: a leadership opening, then a leadership need, then the rest; inside each, a dated signal (Timing), someone
+ * the member knows before another path before none, Crystal Ball's band, the warmer way in, the member's own experience (Why you), the count of Strong parts, then the fit, then
+ * Crystal Ball's own order.
  * A fractional who held a seat in a function far from the member's (lib/opportunity.ts holderUnrelated) ranks as no path.
  *
  * Pure: no I/O, relative imports only.
@@ -36,7 +37,7 @@ export interface F3In<X = unknown> {
   id: string;
   rec: Pick<CompanyRec, "id" | "engagements"> & { cells: CompanyRec["cells"] };
   facts: Parameters<typeof practiceFit>[1];
-  row: Pick<RadarRow, "kinds"> | null;
+  row: (Pick<RadarRow, "kinds"> & Partial<Pick<RadarRow, "band">>) | null;
   way: OppWay;
   opp: Opportunity;
   /** The candidate's place in Crystal Ball's own order (lower first). */
@@ -79,6 +80,11 @@ export function f3Gate(x: F3In, icp: Icp | null | undefined): F3Verdict {
 
 const KIND_RANK: Record<NonNullable<F3Verdict["kind"]>, number> = { lead: 3, need: 2, signal: 1 };
 /** How warm the way in is, for the order: who they know, then a path, then nothing. A far-off fractional is nothing. */
+/** Someone the member knows, then any other path on file, then none (the moves' own tiers, lib/moves.ts wayRank). */
+const wayTier = (w: OppWay): number => { const n = wayScore(w); return n >= 3 ? 2 : n >= 1 ? 1 : 0; };
+/** Crystal Ball's own likelihood: inside one kind, timing and tier of way in, a High company leads a Medium one. */
+const BAND_RANK: Record<string, number> = { High: 3, Medium: 2, Low: 1 };
+
 function wayScore(w: OppWay): number {
   switch (w.kind) {
     case "know":
@@ -98,7 +104,7 @@ function wayScore(w: OppWay): number {
 /** The order key, more is better. */
 export function f3Order(x: F3In, icp: Icp | null | undefined, kind: F3Verdict["kind"]): number[] {
   const p = practiceFit(icp, x.facts);
-  return [kind ? KIND_RANK[kind] : 0, lv(x.opp, "timing"), wayScore(x.way), lv(x.opp, "why"), x.opp.strong, p.matched, -x.k];
+  return [kind ? KIND_RANK[kind] : 0, lv(x.opp, "timing"), wayTier(x.way), BAND_RANK[x.row?.band ?? ""] ?? 0, wayScore(x.way), lv(x.opp, "why"), x.opp.strong, p.matched, -x.k];
 }
 
 /**

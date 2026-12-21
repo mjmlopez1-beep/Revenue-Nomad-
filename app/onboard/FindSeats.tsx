@@ -308,7 +308,9 @@ export function FindSeats({
     addTyped();
   };
   // "Use “Hone”" only when no company on file is called exactly that.
-  const exact = !!typed && results.some((c) => c.name.trim().toLowerCase() === typed.toLowerCase());
+  const exact = !!typed && (results.some((c) => c.name.trim().toLowerCase() === typed.toLowerCase()) || fileHits.some((m) => m.exact));
+  // Merlin's answer for this name is still on its way: "Use" waits, so a company on file is never offered as new first.
+  const asking = fq.length >= 3 && !onFile[fq];
   const rest = where === "seats" ? "Fill in the rest below." : "Fill in the rest on Your seats.";
   return (
     <>
@@ -386,7 +388,7 @@ export function FindSeats({
                 </li>
               );
             })}
-            {exact ? null : (
+            {exact || asking ? null : (
               <li role="option" aria-selected={false} className="ob-result" onMouseDown={(e) => e.preventDefault()} onClick={addTyped}>
                 <span className="ob-result-id">
                   <span className="ob-result-name">Use &ldquo;{typed}&rdquo;</span>

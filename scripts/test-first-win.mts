@@ -27,6 +27,9 @@ import {
   FW_SHOW,
   FW_TAB,
   FW_WORKING,
+  FW_WORKING_FIT,
+  fwWorking,
+  setupAnswers,
   type FwCo,
   type FwIn,
   type FwSources,
@@ -327,7 +330,18 @@ check("20,000 companies worked out in under 600 ms", ms < 600, ms);
 check("20,000 companies: still distinct", big.headline === new Set(big.rows.flatMap((r) => r.ids)).size);
 
 /* ---------- copy rules ---------- */
-const words: string[] = [FW_HOW, FW_NONE_HEAD, FW_SHOW, FW_TAB, FW_WORKING];
+const words: string[] = [FW_HOW, FW_NONE_HEAD, FW_SHOW, FW_TAB, FW_WORKING, FW_WORKING_FIT];
+// Stress test (Dec 21, 2026): Home asked for a function the member had picked in set-up before Not now.
+{
+  const icp = { industries: ["SaaS"], employees: [], revenue: [], countries: [] };
+  const later = setupAnswers({ function: null, icp: null, setupLater: true, draft: { function: "Sales", icp } });
+  check("set-up put off: the function and ideal client already answered are read, so Home never asks again", later.function === "Sales" && later.icp === icp && fwStep(base({ fn: later.function, icp: later.icp }))?.key !== "fn", later);
+  const own = setupAnswers({ function: "Marketing", icp: null, setupLater: true, draft: { function: "Sales", icp: null } });
+  check("the profile's own function wins over the draft's", own.function === "Marketing");
+  check("mid set-up (no Not now): nothing from the draft is assumed", setupAnswers({ function: null, icp: null, draft: { function: "Sales", icp } }).function === null);
+}
+// Stress test (Dec 21, 2026): "Merlin is reading your network" showed with no network connected.
+check("working: the network is named only when one is connected", fwWorking(true) === FW_WORKING && fwWorking(false) === FW_WORKING_FIT && !/network/i.test(fwWorking(false)));
 for (const f of [fw, few, none, fit, blank, after])
   words.push(f.head, f.line ?? "", ...f.rows.map((r) => r.text), f.step?.head ?? "", f.step?.payoff ?? "", f.step?.go ?? "");
 for (const k of ["fn", "icp", "seats", "linkedin", "google", "invite"] as const) words.push(pay(k) ?? "");
@@ -373,7 +387,7 @@ check(
 );
 check(
   "the card: working, rows filling in, Show my 3 best, How this works",
-  /FW_WORKING/.test(src("app/post/ui3/FirstWin.tsx")) &&
+  /fwWorking\(!!\(st\?\.google \|\| st\?\.linkedin \|\| st\?\.network\)\)/.test(src("app/post/ui3/FirstWin.tsx")) &&
     /fw-row\$\{i < landed/.test(src("app/post/ui3/FirstWin.tsx")) &&
     /<HowThis>/.test(src("app/post/ui3/FirstWin.tsx")),
 );

@@ -58,7 +58,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   const open = hiringFirst(rv.rows.filter((r) => !st.hidden.has(r.id)));
   let rows = open.filter((r) => !r.live).slice(0, MOVE_CANDIDATES);
   // Pro and the trial: what arrived during the day, a new move after the first three (Free gets it in tomorrow's list).
-  const liveRows = st.crystal === "all" ? open.filter((r) => r.live).slice(0, MOVE_CANDIDATES) : [];
+  let liveRows = st.crystal === "all" ? open.filter((r) => r.live).slice(0, MOVE_CANDIDATES) : [];
   // The first three (lib/firstThree.ts, owner Dec 21, 2026) read the latest day and then what Crystal Ball holds in its
   // own range (the list its page and onboarding show), so a leader's opening posted last week is not lost to an Account
   // Executive posting that arrived today. A day whose moves are all done stays done.
@@ -66,7 +66,15 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
     const ranged = await radarView(token, null, new Date(nowMs).toISOString(), "auto").catch(() => null);
     const have = new Set([...rows, ...liveRows].map((r) => r.id));
     const more = hiringFirst((ranged?.rows ?? []).filter((r) => !st.hidden.has(r.id) && !have.has(r.id))).slice(0, MOVE_CANDIDATES);
-    rows = [...rows, ...more];
+    // A day's row carries no signal days; the range's row of the same company does, so its Timing reads the same as on
+    // Crystal Ball's page and the evidence card.
+    const dated = new Map((ranged?.rows ?? []).map((r) => [r.id, r] as const));
+    const withDays = (r: RadarRow): RadarRow => {
+      const d = dated.get(r.id);
+      return d && !r.sigs ? { ...r, ...(d.sigs ? { sigs: d.sigs } : {}), ...(d.h && !r.h ? { h: d.h } : {}) } : r;
+    };
+    rows = [...rows.map(withDays), ...more];
+    liveRows = liveRows.map(withDays);
   }
   const patch = await viewPatch(token, [...rows, ...liveRows].map((r) => r.id), { max: rows.length + liveRows.length });
   if (!patch) return null;
@@ -155,7 +163,8 @@ export function rankedMoves(cands: MoveCandidate[], me: Me, nowMs: number, max =
     const wire = { id: c.rec.id, row: c.row, ...(c.know && !c.rec.hidden ? { know: c.know } : {}) } as MoveWire;
     ins.push({ id: c.rec.id, rec: c.rec, facts, row: c.row, way, opp, k, x: { move, wire } });
   });
-  return rankFirstThree(ins, me.icp ?? null, max).list.map((e) => e.x!);
+  const r = rankFirstThree(ins, me.icp ?? null, max);
+  return r.list.map((e) => e.x!);
 }
 
 /**

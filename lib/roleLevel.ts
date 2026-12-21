@@ -8,8 +8,8 @@
  *   support   an individual contributor or first-line hire in the function: AE, SDR, BDR, rep, executive, consultant,
  *             manager, specialist, analyst, engineer and the like. A supporting signal that the function is growing,
  *             never an "open role in your ideal client" or a flagship opportunity on its own
- *   expired   the posting may be closed: closed, not seen in the latest scan (EngagementRec.unseen), or not listed by any
- *             scan for ROLE_STALE_DAYS
+ *   expired   the posting may be closed: closed, or not seen in the latest scan (EngagementRec.unseen), the scan's own
+ *             staleness rules
  *
  * The level reads the title the same way for every function (sales, marketing, RevOps, customer success, finance,
  * technology, people, operations, product): ROLE_LEVEL_TABLE in scripts/test-first-three.mts holds the patterns checked.
@@ -34,9 +34,6 @@ export const RECRUITER_ROLE = /\b(recruit(er|ing)?|sourcer|talent acquisition|ta
 /** An open role nobody holds yet (app/post/model.ts isOpenRole, kept the same). */
 export const openRoleSeat = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status) === "Open role"));
 
-/** A role no scan has listed for this long is treated as possibly closed. */
-export const ROLE_STALE_DAYS = 45;
-const DAY = 86_400_000;
 
 /** Individual contributor and first-line titles, in every function. Checked before the arrangement words, so "Fractional Account Executive" is support. */
 const SUPPORT =
@@ -115,15 +112,17 @@ export function roleGeoOk(title: string | null | undefined, countries: readonly 
 
 /* ---------- an open role as the member reads it ---------- */
 
-/** The posting may be closed: closed, not seen in the latest scan, or not listed by any scan for ROLE_STALE_DAYS. */
-export function roleExpired(e: Pick<EngagementRec, "closed" | "unseen" | "lastSeen">, nowMs: number): boolean {
-  if (e.closed || e.unseen) return true;
-  const seen = e.lastSeen ? Date.parse(e.lastSeen) : NaN;
-  return Number.isFinite(seen) && nowMs - seen > ROLE_STALE_DAYS * DAY;
+/**
+ * The posting may be closed, by the scan's own staleness rules: its posting came down (closed), or a clean scan of its
+ * board ran since it was last seen and did not list it (EngagementRec.unseen, "Not seen in the last scan"). `nowMs` is
+ * kept for a rule by age, should one be added.
+ */
+export function roleExpired(e: Pick<EngagementRec, "closed" | "unseen">, _nowMs: number): boolean {
+  return !!e.closed || !!e.unseen;
 }
 
 /** The role's class for a member: expired first, then its level (null when the title says neither). */
-export function roleClass(e: Pick<EngagementRec, "cells" | "closed" | "unseen" | "lastSeen">, nowMs: number): RoleClass | null {
+export function roleClass(e: Pick<EngagementRec, "cells" | "closed" | "unseen">, nowMs: number): RoleClass | null {
   if (roleExpired(e, nowMs)) return "expired";
   return roleLevel(cellV(e.cells.role), cellV(e.cells.type));
 }
@@ -133,6 +132,6 @@ export function roleClass(e: Pick<EngagementRec, "cells" | "closed" | "unseen" |
  * client's countries). The one test behind every "open role in your function" for a leader: the need on a company's
  * evidence, Today's moves, First win and the hiring counts.
  */
-export function isLeadOpening(e: Pick<EngagementRec, "cells" | "closed" | "unseen" | "lastSeen">, nowMs: number, countries?: readonly string[] | null): boolean {
+export function isLeadOpening(e: Pick<EngagementRec, "cells" | "closed" | "unseen">, nowMs: number, countries?: readonly string[] | null): boolean {
   return roleClass(e, nowMs) === "lead" && roleGeoOk(cellV(e.cells.role), countries);
 }
