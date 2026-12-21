@@ -10,13 +10,17 @@ let mod: MirrorModule | null = null;
 let loading: Promise<MirrorModule | null> | null = null;
 /** The newest state handed over before the module finished loading. */
 let pending: object | null = null;
+/** The state loaded from the JSON file, when it was handed over before the module finished loading. */
+let loadedPending: object | null = null;
 
 function load(): Promise<MirrorModule | null> {
   loading ??= import("./mirror").then(
     (m) => {
       mod = m;
-      if (pending) m.noteState(pending);
+      if (loadedPending) m.noteLoaded(loadedPending);
+      if (pending && pending !== loadedPending) m.noteState(pending);
       pending = null;
+      loadedPending = null;
       return m;
     },
     (e) => {
@@ -27,7 +31,23 @@ function load(): Promise<MirrorModule | null> {
   return loading;
 }
 
-/** A state now served (the one loaded, or one committed). The mirror catches up with the newest one in the background. */
+/**
+ * The state as loaded from the JSON file: the mirror's start-up sync compares Postgres with this one, never with a
+ * change committed after it (lib/db/mirror.ts noteLoaded), then catches up with the newest.
+ */
+export function mirrorLoaded(state: object): void {
+  try {
+    if (!mirrorOn()) return;
+    if (mod) return mod.noteLoaded(state);
+    loadedPending = state;
+    pending = state;
+    void load();
+  } catch {
+    /* the mirror never fails a request */
+  }
+}
+
+/** A state committed. The mirror catches up with the newest one in the background. */
 export function mirrorNote(state: object): void {
   try {
     if (!mirrorOn()) return;

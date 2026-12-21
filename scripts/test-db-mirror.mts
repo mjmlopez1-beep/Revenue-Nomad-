@@ -346,6 +346,27 @@ async function partOne() {
   await db.query("TRUNCATE ledger");
   r = await mirror.resyncNow();
   check("full resync on demand: match", r.match && (await count("SELECT count(*) AS n FROM ledger")) === (s.ledger as unknown[]).length, r.mismatched);
+
+  // A restart where a change commits between the load and the start-up sync (2026-12-21: the alerts' watch pass wrote
+  // State.alertWatch, a new key, before the compare ran): the start-up line compares the file as loaded, so it says
+  // Postgres already matches, and the change follows as a diff. A second copy of the module is a fresh process's mirror.
+  const fresh = (await import(`../lib/db/mirror.ts?restart=${process.pid}`)) as typeof mirror;
+  const logged: string[] = [];
+  const log0 = console.log;
+  console.log = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
+  const sAfter: S = { ...s, alertWatch: { at: at(800), members: {} } };
+  try {
+    fresh.noteLoaded(s);
+    fresh.noteState(sAfter);
+    await until(() => fresh.mirrorStatus().caughtUp, 20_000, 25);
+  } finally {
+    console.log = log0;
+  }
+  const startLine = logged.find((l) => /db mirror: (Postgres already matches|full resync|backfill)/.test(l)) ?? "";
+  check("restart with a change right after the load: the start-up compare is of the file, and it matches", /Postgres already matches/.test(startLine), startLine);
+  check("that change follows as a diff: the new key is in Postgres", fresh.mirrorStatus().caughtUp && (await count("SELECT count(*) AS n FROM state_kv WHERE id = 'alertWatch'")) === 1, fresh.mirrorStatus());
+  r = await fresh.checkNow();
+  check("and the restarted mirror matches the newest state", r.match, r.mismatched);
   await db.end();
   const { closePool } = await import("../lib/db/pool.ts");
   await closePool();
