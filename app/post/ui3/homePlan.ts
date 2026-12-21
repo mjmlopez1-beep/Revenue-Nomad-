@@ -49,7 +49,7 @@ export function homePlan({ next, picks, afterTrial }: HomePlanIn): HomePlan {
   const shut: HomePlan["shut"] = early
     ? ([
         { what: "Your map", after: "network" },
-        { what: "Warm Paths", after: "network" },
+        { what: "Warm Paths", after: "pipeline" },
         { what: "Your first move", after: "pipeline" },
         { what: "Today's moves", after: "pipeline" },
       ] as HomePlan["shut"]).filter((x) => at(x.after) >= at(next))

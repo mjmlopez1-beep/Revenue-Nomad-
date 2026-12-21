@@ -110,13 +110,14 @@ check(
 );
 const picksSrc = src("app/post/ui3/Picks.tsx");
 check("the picks hold one lime, Connect your network, and only on the ask", count(picksSrc, "m-btn-primary") === 1 && /askAt === p\.id/.test(picksSrc) && /Connect your network/.test(picksSrc));
+check("Your map opens on the first screen once the network step is done, and leaves the waiting list", !homePlan({ next: "network", picks: 3 }).mapOn && homePlan({ next: "invite", picks: 3 }).mapOn && homePlan({ next: "invite", picks: 3 }).shut.map((x) => x.what).join(",") === "Warm Paths,Your first move,Today's moves");
 const jr = src("app/post/ui3/Journey.tsx");
 check("the path card's next step is lime only in step mode, and list mode holds no buttons", /now && lime \? "m-btn-primary"/.test(jr) && /!lime && !s\.done/.test(jr));
 const home = src("app/post/ui3/Home.tsx");
 const early = home.slice(home.indexOf("if (plan.early)"), home.indexOf("return (", home.indexOf("if (plan.early)") + 40));
 check(
-  "Home's first screen draws the picks, the path in the plan's mode and the waiting list, and none of the old cards",
-  /<Picks /.test(early) && /mode=\{plan\.pathMode\}/.test(early) && /data-home-shut/.test(early) && !/<FirstMove|<GrowTile|h-cols|<TrialStarted|<FreeToday|<Day1Warm|<TrialSummaryCard/.test(early),
+  "Home's first screen draws the picks, the path in the plan's mode, Your map only once the network step is done, the waiting list, and none of the old cards",
+  /<Picks /.test(early) && /mode=\{plan\.pathMode\}/.test(early) && /data-home-shut/.test(early) && /\{plan\.mapOn \? <GrowTile \/> : null\}/.test(early) && !/<FirstMove|h-cols|<TrialStarted|<FreeToday|<Day1Warm/.test(early),
 );
 check("Your market's button is never a second lime on Home", /<MarketCard f=\{funnel\} lime=\{false\}/.test(home));
 check("the picks come from Today's moves in the first three's order, never padded", /scored\.filter\(\(x\) => !x\.opp\.skip/.test(home) && /\.slice\(0, freePlan \? 1 : 3\)/.test(home));

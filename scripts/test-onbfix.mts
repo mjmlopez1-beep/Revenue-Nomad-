@@ -14,7 +14,7 @@
  * No server and no network: lib/table.ts runs in process on a made-up seed in a temporary data folder,
  * removed at the end. Every person and company is made up.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -284,7 +284,8 @@ async function main() {
     }
     check("5. Crystal Ball's opened strip already offers the journey's network step", /runJourney\("network"\)/.test(src("app/post/crystal/CrystalBall.tsx")) && !/save a list with an alert/i.test(src("app/post/crystal/CrystalBall.tsx")));
   }
-  check("4. skipping the seats with nothing for lookalikes to match says it opens Home", /!linkStep && nextManual\(screen, \{ likeEmpty: !!like\.empty \}\) === "end" \? "Skip and open Home" : "Skip this step"/.test(src("app/onboard/Setup.tsx")));
+  // One onboarding (Dec 21, 2026): the by-hand route has no seats step to skip; its Next goes straight to the review.
+  check("4. by hand, no seats step to skip: Next: check and save goes to the review", !existsSync("app/onboard/Setup.tsx") && /Next: check and save/.test(src("app/onboard/AutoSetup.tsx")) && /onClick=\{toReview\}/.test(src("app/onboard/AutoSetup.tsx")));
   /* Speed: once set-up saves the ideal client, Home's first screen is worked out in the background (lib/warmHome.ts). */
   {
     const W = await import("../lib/warmHome");
