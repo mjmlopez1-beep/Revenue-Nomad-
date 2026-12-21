@@ -27,7 +27,7 @@
  * every count against its list.
  */
 import { crystalFits, icpIsBlank, type FitFacts } from "./idealClient";
-import type { Icp } from "./tableTypes";
+import type { Icp, OnboardDraft } from "./tableTypes";
 
 export type FwRowKey = "hired" | "need" | "know" | "decide" | "peers";
 export const FW_ROWS: readonly FwRowKey[] = ["hired", "need", "know", "decide", "peers"];
@@ -130,6 +130,10 @@ export interface FirstWin {
 
 export const FW_TAB = "Your first win";
 export const FW_WORKING = "Merlin is reading your network";
+/** While the count runs with no network connected (a file, Google or LinkedIn): nothing of theirs is being read. */
+export const FW_WORKING_FIT = "Merlin is finding companies that fit you";
+/** The working line: the network named only when one is connected. */
+export const fwWorking = (network: boolean): string => (network ? FW_WORKING : FW_WORKING_FIT);
 export const FW_NONE_HEAD = "Merlin needs one more thing.";
 export const FW_SHOW = "Show my 3 best";
 export const FW_HOW =
@@ -168,6 +172,16 @@ export function fwRowText(key: FwRowKey, count: number, fn: string | null, peopl
     case "peers":
       return `${n(count)} ${cos(count)} you can reach through a fractional on Merlin`;
   }
+}
+
+/**
+ * The function and ideal client the reveal reads: the profile's, else (set-up put off with Not now) the answers the
+ * member already gave in set-up, so Home never asks again for a function they picked (stress test, Dec 21, 2026).
+ */
+export function setupAnswers<M extends { function?: string | null; icp?: Icp | null; setupLater?: boolean; draft?: Pick<OnboardDraft, "function" | "icp"> | null }>(me: M): M {
+  const d = me.setupLater ? me.draft : null;
+  if (!d) return me;
+  return { ...me, function: me.function || d.function || me.function, icp: icpIsBlank(me.icp) && !icpIsBlank(d.icp) ? d.icp : me.icp };
 }
 
 /** The one step most likely to add more, in the order set-up asks for them. */

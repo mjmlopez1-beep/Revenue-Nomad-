@@ -1,4 +1,5 @@
 import { closeHiddenOn, soonList } from "@/lib/soon";
+import { warmHome, warmsHome } from "@/lib/warmHome";
 import { publicBenchmark } from "@/lib/table";
 /** The landing page's live benchmark (aggregates only), when a function reaches the floor; nothing when it fails. */
 const publicBenchLive = async () => {
@@ -1005,6 +1006,8 @@ export const POST = guarded(async (req: NextRequest) => {
     // A seat claimed ties the member to their own record: their practice email goes on it (lib/practiceEmail.ts).
     if (action.type === "claimSeat" || action.type === "foundSeats") await practiceAtSignIn(me.id, false);
     // Set-up done: read the member's clients' websites now, so their ideal client learns how those clients sell.
+    // Set-up saved the ideal client: Home's first screen is worked out now, in the background, ready for Finish (lib/warmHome.ts).
+    if (warmsHome(action as never) && token && me?.id && !asMember) warmHome(token, me.id);
     if (action.type === "profile") void memberClientIds(token).then((ids) => (ids.length ? import("@/lib/worker/dispatch").then((m) => m.startJob("about", { companyIds: [...ids] })) : null)).catch(() => {});
     if (patchless(action)) return sendJson(req, { ...out, version: viewVersion() });
     // What changed, as the member now sees it (viewPatch). Without it the answer still stands, and the page loads the table again.

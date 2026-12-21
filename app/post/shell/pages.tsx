@@ -52,7 +52,7 @@ import type { CoInfo, Facets, Filters, HireCtx, RecordType, Row, SeatInfo, SortK
 import type { Layout } from "../hooks";
 import type { AddOpts } from "../ui";
 import type { Ui2Page } from "../place";
-import type { SixSteps } from "../getStarted";
+import type { SixKey } from "../getStarted";
 import type { HomeProps } from "../Home";
 import { MyCredits } from "../Credits";
 import { MessagesPage } from "../Messages";
@@ -174,14 +174,12 @@ export interface ShellState {
   setWayCo: (id: string | null) => void;
 }
 
-/** Getting started and first visits (getStarted.ts sixSteps, firstVisit.ts). */
+/** Getting started and first visits (journey.ts, firstVisit.ts). */
 export interface StartCtx {
-  /** The six steps as they stand (step 6 hidden until Evidence ships), derived from what the member has. */
-  six: SixSteps;
   /** Getting started as every page draws it: the journey (journey.ts journeyCard), one list and one count. */
   card: import("../journey").StartCard;
-  /** Run a step's action (the same as its button on Home and the rail card): a journey step, or one of the old six's. */
-  run: (key: SixSteps["steps"][number]["key"] | import("../journey").JourneyKey) => void;
+  /** Run a step's action (the same as its button on Home and the rail card): a journey step, or an older key (the ideal client). */
+  run: (key: SixKey | import("../journey").JourneyKey) => void;
   /** The activation journey (app/post/journey.ts): Home leads with it, every page carries its next step. */
   journey: import("../journey").Journey;
   runJourney: (key: import("../journey").JourneyKey) => void;

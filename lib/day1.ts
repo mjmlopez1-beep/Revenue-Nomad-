@@ -72,6 +72,16 @@ export interface Day1Facts {
   emailReady: boolean;
 }
 /**
+ * Day 1's step 3 headline: the warm ways in that open for the member, else the count on the same page (Warm Paths' own,
+ * locked ones included), and only with none at all that Merlin is still finding them (production audit, Dec 21, 2026:
+ * it said "finding" beside a warm count above zero).
+ */
+export function day1WarmHead(shown: number, total: number): string {
+  const k = shown || total;
+  return k ? `You have warm ways into ${k} ${k === 1 ? "company" : "companies"} that fit` : "Merlin is finding your warm ways in";
+}
+
+/**
  * The warm ways in Day 1 shows, in the warm list's own order, but only companies that open for the member, and the first
  * one is a company where the decision maker's email is on file ("Email ready"), when there is one.
  */

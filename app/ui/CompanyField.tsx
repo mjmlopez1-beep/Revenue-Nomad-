@@ -93,8 +93,10 @@ export function CompanyField({
     return () => clearTimeout(t);
   }, [host, siteName]);
 
-  // A part of a name: the companies on Merlin it could be, asked once per text after a short pause.
+  // A part of a name: the companies on Merlin it could be, asked once per text after a short pause. A website asks too:
+  // the company on file at that website.
   const nameQ = !host ? text.trim().toLowerCase() : "";
+  const fileQ = host ?? nameQ;
   /** The companies on file for a partial name: asked once, shared by the suggestions and by leaving the field. */
   const askFile = (q: string): Promise<OnFile[]> => {
     const had = fileRef.current[q];
@@ -113,15 +115,17 @@ export function CompanyField({
     return p;
   };
   useEffect(() => {
-    if (nameQ.length < 3 || fileRef.current[nameQ]) return;
-    const t = setTimeout(() => void askFile(nameQ), 250);
+    if (fileQ.length < 3 || fileRef.current[fileQ]) return;
+    const t = setTimeout(() => void askFile(fileQ), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nameQ]);
+  }, [fileQ]);
 
+  // Still asking Merlin (the companies on file, or a website's own name): the "add it" row waits for the answer.
+  const waiting = (fileQ.length >= 3 && !Array.isArray(onFile[fileQ])) || (!!host && siteName[host] === undefined && !suggestCompanies(host).length);
   const options = useMemo<Option[]>(
-    () => fieldOptions({ text, host, onFile: nameQ ? onFile[nameQ] : null, known, directory: suggestCompanies(text.trim()), siteName: host ? siteName[host] || nameFromHost(host) : null }),
-    [text, known, host, siteName, nameQ, onFile],
+    () => fieldOptions({ text, host, onFile: fileQ ? onFile[fileQ] : null, known, directory: suggestCompanies(text.trim()), siteName: host ? siteName[host] || nameFromHost(host) : null, waiting }),
+    [text, known, host, siteName, fileQ, onFile, waiting],
   );
 
   useEffect(() => (setAt(0), setAsk(false)), [text]);
@@ -144,7 +148,12 @@ export function CompanyField({
     // The typed name is a company on file the member can see, or its website: that company, never a second one.
     const exact = options.find((o) => fold(o.name) === fold(q) || (host && o.website === host));
     if (exact) return pick(exact);
-    if (host) return pick({ name: siteName[host] || nameFromHost(host), website: host });
+    if (host) {
+      // The company on file at that website, once Merlin answers, never a second one.
+      const at = namedOnFile(await askFile(host))[0];
+      if (at) return pick({ id: at.id, name: at.name!, website: at.website ?? host });
+      return pick({ name: siteName[host] || nameFromHost(host), website: host });
+    }
     const nq = q.toLowerCase();
     if (nq.length >= 3) {
       const on = settleOnFile(namedOnFile(await askFile(nq)));
@@ -227,6 +236,7 @@ export function CompanyField({
             e.preventDefault();
             // Merlin's answer for this name is still on its way: wait for it, so Enter never adds a second copy of a company on file.
             if (nameQ.length >= 3 && !Array.isArray(fileRef.current[nameQ])) void enterLate();
+            else if (host && !Array.isArray(fileRef.current[host])) void settle();
             else if (options[at]) pick(options[at]);
             else void settle();
           } else if (e.key === "Escape") setOpen(false);

@@ -66,7 +66,7 @@
 import { timed } from "../slow";
 import { crystalBucket } from "./bucket";
 import { createHmac, timingSafeEqual } from "crypto";
-import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
@@ -425,7 +425,7 @@ function dayRowsMemoOf(c: Ctx): DayRowsMemo {
   let memo = dayRowsMemo.get(c.s);
   if (memo && memo.seed === c.seed) return memo;
   const last = dayRowsLast;
-  if (last && last.memo.seed === c.seed && radarBlind && carriedAcross(last.ver, c.s, radarBlind)) {
+  if (last && last.memo.seed === c.seed && radarBlind && carriedAcross(last.ver, c.s, radarBlind, { people: peopleCarry(c.seed, c.s) })) {
     memo = last.memo;
     dayRowsCarried++;
   } else memo = { seed: c.seed, by: new Map() };

@@ -66,6 +66,20 @@ async function main() {
   const SM = await import("../app/onboard/setupModel");
   const HM = await import("../app/post/ui3/homeMovesModel");
   const J = await import("../app/post/journey");
+  const PL = await import("../app/onboard/profileLink");
+  check("set-up's step count never goes back: choosing how to build is still step 1, before the step-by-step's Step 1 of 3", /<Steps at=\{1\} \/>\s*<span className="m-eyebrow forest">Build your ideal client<\/span>\s*<h1[^>]*>\s*How do you want to build it\?/.test(code("app/onboard/AutoSetup.tsx")));
+  {
+    // Stress test (Dec 21, 2026): "A first look" rows opened on the same facts and cut the evidence off behind them.
+    const v = (x: string) => ({ s: "value", v: x });
+    const row = SM.lookRow({ c: { id: "c1", name: "", hidden: true, cells: { industry: v("Fintech"), employees: v("51–200"), revenue: v("$5M–$20M") } }, fnState: { hired: ["Marketing", "Finance"] } } as never);
+    check("A first look: the evidence leads, the company's few facts under it, no revenue", row.head === "Hired fractional Marketing and Finance" && row.sub === "Fintech · 51–200 people", row);
+    check("A first look draws lookRow's headline and line", /<strong>\{look\.head\}<\/strong>/.test(code("app/onboard/Setup.tsx")));
+  }
+  // Stress test (Dec 21, 2026): a website that is not LinkedIn, pasted in the LinkedIn step, advanced to an empty form.
+  check("profile link: another site in the LinkedIn step is named as not LinkedIn, and stops there", PL.linkSay("linkedin", "acme.com/about") === PL.LINK_NOT_LINKEDIN && PL.linkSay("linkedin", "https://www.linkedin.com/company/acme") === PL.LINK_NOT_LINKEDIN && PL.linkSay("linkedin", "not a link") === PL.LINK_SHAPE);
+  check("profile link: a LinkedIn profile, any form, passes", [ "linkedin.com/in/sam-rivera", "https://www.linkedin.com/in/sam-rivera/", "uk.linkedin.com/in/sam" ].every((l) => PL.linkSay("linkedin", l) === null) && PL.linkSay("linkedin", "") === null);
+  check("profile link: the Revenue Nomad step takes only a revenuenomad.com link", PL.linkSay("rn", "revenuenomad.com/operators/sam") === null && PL.linkSay("rn", "linkedin.com/in/sam") === PL.LINK_NOT_RN);
+  check("profile link: Find my clients checks the link for its way in first", /if \(linkSay\(way, link\)\) \{/.test(code("app/onboard/AutoSetup.tsx")));
   const TF = await import("../lib/tableFields");
   const TOK = "tok-ona-ob";
   const act = (a: Record<string, unknown>) =>
@@ -85,6 +99,8 @@ async function main() {
   const whole = await T.companyMatches(TOK, "quill analytics");
   const settled = CM.settleOnFile(whole);
   check("1. the whole name, any case, settles on the company on file", whole[0]?.exact === true && !!settled && "pick" in settled && settled.pick.id === quill[0].id, settled);
+  const bySite = await T.companyMatches(TOK, "www.Quill.example");
+  check("1. a website typed finds the company on file at that website, as the exact match", bySite.length === 1 && bySite[0].id === quill[0].id && bySite[0].exact === true, bySite);
   const logist = await T.companyMatches(TOK, "logist");
   check("1. a word inside a name is suggested, but never settled on silently", logist.length === 1 && logist[0].starts === false && CM.settleOnFile(logist) === null, logist);
   const twins = await T.companyMatches(TOK, "twinpeak");
@@ -134,6 +150,12 @@ async function main() {
     check('1. "sale" with only locked companies on file: Enter takes Salesforce, never "A company on Merlin"', o[0]?.name === "Salesforce" && o.every((x) => !/company on Merlin|^An? .* company$/.test(x.name)) && o[o.length - 1].name === "sale", o);
     const mixed = CM.fieldOptions({ text: "sale", host: null, onFile: [locked[0], { ...locked[1], id: "c9", name: "Salebright", website: "salebright.example" }], known: [{ name: "Wholesale Works", domain: null }, { name: "Hidden Sale", domain: null, hidden: true }], directory: dir });
     check("1. named matches come first: on Merlin by name, the member's own, then well-known ones, then the words typed", mixed.map((x) => x.name).join("|") === "Salebright|Wholesale Works|Salesforce|sale", mixed.map((x) => x.name));
+    // Stress test (Dec 21, 2026): the field briefly offered to add a company as new before its match on file landed.
+    const wait = CM.fieldOptions({ text: "Quill Analytics", host: null, onFile: null, known: [], directory: [], waiting: true });
+    const wsite = CM.fieldOptions({ text: "www.quill.example", host: "quill.example", onFile: null, known: [], directory: [], siteName: "quill.example", waiting: true });
+    check("1. while Merlin's answer is on its way, no \"add it\" row, by name or by website", wait.length === 0 && wsite.length === 0, [wait, wsite]);
+    check("1. Find your seats: \"Use\" waits for Merlin's answer too", /\{exact \|\| asking \? null/.test(code("app/onboard/FindSeats.tsx")) && /const asking = fq\.length >= 3 && !onFile\[fq\]/.test(code("app/onboard/FindSeats.tsx")));
+    check("1. the field waits on a website's match too, and settles on the company on file there", /const waiting = \(fileQ\.length >= 3/.test(field) && /namedOnFile\(await askFile\(host\)\)\[0\]/.test(field));
     check("1. no suggestion is a company the member cannot identify", CM.namedOnFile(locked).length === 0 && mixed.every((x) => x.name.length > 0));
     check("1. a brand-new name is offered as typed, first (never refused)", CM.fieldOptions({ text: "Zzyzx Fabrication", host: null, onFile: [], known: [], directory: [] })[0]?.sub === "Add it as you typed it");
     check("1. a website is taken in any form", CM.fieldOptions({ text: "www.zzyzx.example", host: "zzyzx.example", siteName: "Zzyzx", onFile: null, known: [], directory: [] })[0]?.website === "zzyzx.example");
@@ -246,6 +268,33 @@ async function main() {
   check('6. sent: the privacy-safe words, and they say "code"', /CODE_SENT = "If that email is on Merlin, a 6-digit code is on its way\./.test(signIn));
   check("6. after the code, the panel says Signing you in until the app is on screen (no flash of the public page)", /if \(!leaving\.current\) close\.current\(\)/.test(signIn) && /Signing you in\. Your Merlin opens in a moment\./.test(signIn));
   check("6. the code box takes the phone's one-time code", /autoComplete="one-time-code"/.test(signIn) && /inputMode="numeric"/.test(signIn));
+
+  /* Audit item 5 (2026-12-21): after the first company opens, the strip on the company page and the Companies table
+   * offered "save a list with an alert", a step the Day 1 journey no longer has. Both now offer the journey's next step. */
+  {
+    const jy = await import("../app/post/journey");
+    const card = jy.journeyCard(jy.journeySteps({ started: { note: false, network: false }, added: 0, invited: 0 } as never));
+    const after = jy.nextAfter(card, "unlock");
+    check("5. after a company opens, the next step offered is the journey's first open step, never unlock itself", !!after && after.key !== "unlock" && after.key === card.steps.find((x) => !x.done && x.key !== "unlock")!.key);
+    const allDone = { ...card, steps: card.steps.map((x) => ({ ...x, done: true })) };
+    check("5. with every step done, nothing is offered", jy.nextAfter(allDone, "unlock") === null);
+    for (const f of ["app/post/company/CompanyPage.tsx", "app/post/workbench/CompaniesWorkbench.tsx"]) {
+      const t = src(f);
+      check(`5. ${f}: no "save a list with an alert" next step; its button runs the journey's next step`, !/save (a|this) list with an alert/i.test(t) && !/>\s*Save (a list )?with an alert\s*</.test(t) && /nextAfter\(app\.start\.card, "unlock"\)/.test(t) && /runJourney\(afterOpen\.key\)/.test(t));
+    }
+    check("5. Crystal Ball's opened strip already offers the journey's network step", /runJourney\("network"\)/.test(src("app/post/crystal/CrystalBall.tsx")) && !/save a list with an alert/i.test(src("app/post/crystal/CrystalBall.tsx")));
+  }
+  check("4. skipping the seats with nothing for lookalikes to match says it opens Home", /!linkStep && nextManual\(screen, \{ likeEmpty: !!like\.empty \}\) === "end" \? "Skip and open Home" : "Skip this step"/.test(src("app/onboard/Setup.tsx")));
+  /* Speed: once set-up saves the ideal client, Home's first screen is worked out in the background (lib/warmHome.ts). */
+  {
+    const W = await import("../lib/warmHome");
+    check("warm: set-up's profile with a function or an ideal client warms Home", W.warmsHome({ type: "profile", function: "Sales" }) && W.warmsHome({ type: "profile", icp: { industries: ["SaaS"] } }));
+    check("warm: Finish later, other actions and a profile with neither do not", !W.warmsHome({ type: "profile", icp: {}, setupLater: true }) && !W.warmsHome({ type: "settings" }) && !W.warmsHome({ type: "profile" }));
+    const route = src("app/api/table/route.ts");
+    check("warm: POST /api/table starts it after the save, never for an admin viewing as a member", /if \(warmsHome\(action as never\) && token && me\?\.id && !asMember\) warmHome\(token, me\.id\);/.test(route));
+    const w = src("lib/warmHome.ts");
+    check("warm: it only reads, through Home's own paths (todayView, firstWinView), one run per member at a time", /await todayView\(token\)/.test(w) && /await firstWinView\(token\)/.test(w) && !/perform\(|mutate\(|saveState/.test(w) && /r\.again = true/.test(w));
+  }
 }
 
 main()

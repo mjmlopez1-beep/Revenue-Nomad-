@@ -50,7 +50,7 @@ import { localCountry, type OnboardingProps } from "./Classic";
 import { realTitle, titlesFor } from "./suggest";
 import { BEFORE_FULL_SAY, BEFORE_MAX, beforeOrder, firstView, goalFor, newerAnswers, tapBefore, andList } from "./firstView";
 import {
-  FIRST_MANUAL, LAST_MANUAL, doneHead, SETUP_EARN_LINE, SETUP_EARN_SHORT, MANUAL_SCREENS, PROFILE_SCREEN, SETUP_STEPS, companyLabel, factsLine, idealCounts, idealLine, ledgerLines, likeStep, resumeScreen, screenN, screenOf, stepOfScreen, sellFromSeats, suggestIcp, timeLeftWords,
+  FIRST_MANUAL, LAST_MANUAL, doneHead, SETUP_EARN_LINE, SETUP_EARN_SHORT, MANUAL_SCREENS, PROFILE_SCREEN, SETUP_STEPS, companyLabel, factsLine, idealCounts, idealLine, ledgerLines, likeStep, lookRow, nextManual, resumeScreen, screenN, screenOf, stepOfScreen, sellFromSeats, suggestIcp, timeLeftWords,
   type ScreenKey,
 } from "./setupModel";
 import { SeatsScreen, LikeScreen } from "./SetupSeats";
@@ -455,7 +455,10 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
   });
 
   /** The last manual step finishes: Home opens. Only a member who must keep their sign-in link sees the done screen first. */
-  const toNext = () => (screen === LAST_MANUAL ? (linkStep ? go(7) : void finish()) : go(screen + 1));
+  const toNext = () => {
+    const n = nextManual(screen, { likeEmpty: !!like.empty });
+    return n === "end" ? (linkStep ? go(7) : void finish()) : go(n);
+  };
   const canNext = key !== "ideal" || !!fn;
   const nav = (
     <div className="su-foot">
@@ -478,12 +481,13 @@ export default function Setup({ view, act, onDone, onSkip, viewReady = true, onH
       )}
       {(key === "ideal" || key === "seats" || key === "like") && !has[key] ? (
         <button type="button" className="su-skip" onClick={toNext} disabled={!canNext || finishing}>
-          Skip this step
+          {/* The last step left (lookalikes skipped with no seat to match): skipping it opens Home, so it says so. */}
+          {!linkStep && nextManual(screen, { likeEmpty: !!like.empty }) === "end" ? "Skip and open Home" : "Skip this step"}
         </button>
       ) : null}
       {key === "done" ? null : (
         <button type="button" className="su-next" onClick={() => (key === "first" || key === "know" ? go(7) : toNext())} disabled={!canNext || finishing} aria-busy={finishing}>
-          {finishing ? "Opening Home" : key === "like" && linkStep ? "Next: your sign-in link" : key === "know" ? "Back to your steps" : NEXT[key]}
+          {finishing ? "Opening Home" : (key === "like" || (key === "seats" && nextManual(screen, { likeEmpty: !!like.empty }) === "end")) && linkStep ? "Next: your sign-in link" : key === "know" ? "Back to your steps" : key === "seats" && nextManual(screen, { likeEmpty: !!like.empty }) === "end" ? NEXT.like : NEXT[key]}
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M9 6l6 6-6 6" />
           </svg>
@@ -950,15 +954,15 @@ function FirstLook({ counts }: { counts: ReturnType<typeof idealCounts> | null }
       {rows.map((r) => {
         const i = r.i;
         const hot = counts!.hiringIds.has(i.c.id);
-        const hired = i.fnState.hired.filter((f) => f !== "Other");
+        const look = lookRow(i);
         return (
           <div key={r.key} className="su-look-row">
             <span className="su-tile-q" aria-hidden>
               {i.c.hidden ? "?" : i.c.name.slice(0, 1)}
             </span>
             <span className="su-look-t">
-              <strong>{i.c.hidden ? factsLine(i) || companyLabel(i) : `${i.c.name}${factsLine(i) ? ` · ${factsLine(i)}` : ""}`}</strong>
-              <span>{hired.length ? `Hired fractional ${hired.slice(0, 2).join(" and ")}` : "On file"}</span>
+              <strong>{look.head}</strong>
+              <span>{look.sub}</span>
             </span>
             <span className={`su-sig${hot ? " hot" : ""}`}>{hot ? "Hiring now" : "Fractional friendly"}</span>
           </div>

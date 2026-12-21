@@ -1,0 +1,36 @@
+/**
+ * Schema migrations, run once when the mirror starts. Each one runs once (schema_migrations records it), all inside one
+ * transaction under an advisory lock, so two processes starting together never apply one twice. Every statement is
+ * idempotent too (IF NOT EXISTS), so a half-made schema from an interrupted start is finished, never broken.
+ * Add a migration at the end of MIGRATIONS; never edit one that has shipped.
+ */
+import type { Pool } from "pg";
+import { schemaV1 } from "./collections";
+
+export const MIGRATIONS: { version: number; name: string; sql: () => string[] }[] = [{ version: 1, name: "phase A: mirror tables", sql: schemaV1 }];
+
+export async function migrate(pool: Pool): Promise<{ applied: number[] }> {
+  const client = await pool.connect();
+  let broken = false;
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('merlin-schema-migrations'))");
+    await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (version int PRIMARY KEY, name text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`);
+    const done = new Set((await client.query<{ version: number }>("SELECT version FROM schema_migrations")).rows.map((r) => r.version));
+    const applied: number[] = [];
+    for (const m of MIGRATIONS) {
+      if (done.has(m.version)) continue;
+      for (const stmt of m.sql()) await client.query(stmt);
+      await client.query("INSERT INTO schema_migrations (version, name) VALUES ($1, $2)", [m.version, m.name]);
+      applied.push(m.version);
+    }
+    await client.query("COMMIT");
+    return { applied };
+  } catch (e) {
+    broken = true;
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release(broken);
+  }
+}

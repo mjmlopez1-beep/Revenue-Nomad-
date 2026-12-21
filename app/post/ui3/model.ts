@@ -18,6 +18,7 @@ import { roleAgoWords } from "@/lib/roleDates";
 import { initials } from "@/lib/initials";
 import { routeLabel } from "@/lib/paths/rank";
 import { companyHiring } from "@/lib/oppKind";
+import { roleClass } from "@/lib/roleLevel";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
 import { ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountFull, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
 import type { Warmth } from "@/lib/google/types";
@@ -273,6 +274,7 @@ export interface OpenRole {
   fresh: boolean;
   /** The posted rate, only when the posting gave one and the member sees it. */
   rate: string | null;
+  /** A leadership opening in the member's function, still listed (lib/roleLevel.ts): an AE or SDR posting is never "mine". */
   mine: boolean;
 }
 const isOpen = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
@@ -298,13 +300,15 @@ function openRoleNow(i: CoInfo, myFn: string | null): OpenRole | null {
   // A talent network's listing, or one through an intermediary for an unnamed client, is no company hiring (lib/oppKind.ts companyHiring).
   const open = i.engs.filter((e) => isOpen(e) && companyHiring(e.kind) && !isRecruiterPosting(e) && !isFullTimeJob(e));
   if (!open.length) return null;
-  const mineFirst = [...open].sort((a, b) => Number(shown(b.cells.function) === fn) - Number(shown(a.cells.function) === fn) || String(openSince(b) ?? "").localeCompare(String(openSince(a) ?? "")));
+  const now = Date.now();
+  const lead = (e: EngagementRec) => !!fn && shown(e.cells.function) === fn && roleClass(e, now) === "lead";
+  const mineFirst = [...open].sort((a, b) => Number(lead(b)) - Number(lead(a)) || Number(shown(b.cells.function) === fn) - Number(shown(a.cells.function) === fn) || String(openSince(b) ?? "").localeCompare(String(openSince(a) ?? "")));
   const e = mineFirst[0];
   const f = shown(e.cells.function);
   const role = shown(e.cells.role);
   const since = openSince(e);
   const rate = e.cells.rate && e.cells.rate.s === "value" ? e.cells.rate.v : null;
-  return { e, title: role ?? (f ? `Fractional ${f} role` : "An open fractional role"), ago: agoWords(since), dated: roleAgoWords(e.posted, e.opened), fresh: freshIso(since), rate, mine: !!fn && f === fn };
+  return { e, title: role ?? (f ? `Fractional ${f} role` : "An open fractional role"), ago: agoWords(since), dated: roleAgoWords(e.posted, e.opened), fresh: freshIso(since), rate, mine: lead(e) };
 }
 
 /** A relationship band, only where the app derives one (Warmth from mail, calendar or messages). */

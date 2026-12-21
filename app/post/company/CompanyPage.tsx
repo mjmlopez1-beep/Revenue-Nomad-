@@ -51,7 +51,7 @@ import { ownClick } from "../shell/Rail";
 import type { Crumb } from "../shell/Header";
 import { useUi3Header } from "../ui3/head";
 import { useAppMaybe } from "../shell/pages";
-import { stepDoneWord } from "../journey";
+import { nextAfter, stepDoneWord } from "../journey";
 import { LeadsLine } from "./sections/Leads";
 import { FundingSection } from "./sections/Funding";
 import { UnlockAll, UnlockCompany } from "./sections/Unlock";
@@ -297,6 +297,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const line = summaryLine(i);
   const name = c.hidden ? "Locked company" : c.name;
   const stripShown = first && !stripOff;
+  const afterOpen = app ? nextAfter(app.start.card, "unlock") : null;
   const opened = wasLocked && !c.hidden;
 
   const crumbsEl = (
@@ -602,13 +603,13 @@ export function CompanyRecord(props: CompanyRecordProps) {
           <section className={`ws-strip co-strip${opened ? " co-strip-done" : ""}`} aria-label="About this page">
             <span className="ws-strip-t">
               <>
-                  <strong>{app ? stepDoneWord(app.start.journey, "unlock") : ""}{c.name} is open.</strong> Its name, its website and who held each seat now show, and it stays open for you. Next, save a list with an alert so Merlin watches companies like this one.
+                  <strong>{app ? stepDoneWord(app.start.journey, "unlock") : ""}{c.name} is open.</strong> Its name, its website and who held each seat now show, and it stays open for you.
                 </>
             </span>
-            {opened && app && (
+            {opened && afterOpen && app && (
               <span className="ws-strip-acts">
-                <button type="button" className="btn btn-sm btn-pine" onClick={() => (onClose(), setTimeout(() => app.table.askSave(), 50))}>
-                  Save a list with an alert
+                <button type="button" className="btn btn-sm btn-pine" onClick={() => (onClose(), setTimeout(() => app.start.runJourney(afterOpen.key), 50))}>
+                  {afterOpen.go}
                 </button>
               </span>
             )}

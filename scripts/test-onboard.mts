@@ -495,7 +495,7 @@ if (BASE) {
   const RT = readFileSync("app/Root.tsx", "utf8");
   const shapeOk = ["", "example.com/in/ada-qa", "https://www.example.com/in/ada-qa/", "http://profile.example.org/u/ada?x=1"].every((t) => /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t.trim()) || !t.trim());
   const shapeBad = ["Ada Lovelace", "my profile", "ada@example.com", "linkedin"].every((t) => !/^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(t.trim()));
-  check("the profile link's shape: a web address passes, words and an email don't", shapeOk && shapeBad && AS.includes("(?:[a-z0-9-]+\\.)+[a-z]{2,}(?::\\d+)?(?:[/?#]\\S*)?$/i"));
+  check("the profile link's shape: a web address passes, words and an email don't", shapeOk && shapeBad && readFileSync("app/onboard/profileLink.ts", "utf8").includes("(?:[a-z0-9-]+\\.)+[a-z]{2,}(?::\\d+)?(?:[/?#]\\S*)?$/i") && /from "\.\/profileLink"/.test(AS));
   // Owner, 2026-12-03: no resume or file. Four ways in: best clients, LinkedIn profile, Revenue Nomad profile, by hand.
   check("the start offers four ways in and no file", /Add your best fractional clients/.test(AS) && /Your LinkedIn profile link/.test(AS) && /Your Revenue Nomad profile link/.test(AS) && /Build your ideal client</.test(AS) && !/type="file"|Choose your resume/.test(AS));
   // Phase 3b: Not now on every screen, nothing answered, set-up kept waiting (Me.setupLater) for Finish setting up.

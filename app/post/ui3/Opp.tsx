@@ -57,7 +57,7 @@ export function OppStrip({ opp, sm, onOpen, href }: { opp: Opportunity; sm?: boo
       className={`opp-strip${sm ? " sm" : ""}`}
       href={href ?? "#evidence"}
       data-opp-strip={opp.strong}
-      aria-label={`See the evidence. ${opp.summary}${opp.weaker ? `, ${opp.weaker}` : ""}`}
+      aria-label={`See the evidence. ${opp.summary}.${opp.weaker ? ` ${opp.weaker}.` : ""}`}
       onClick={(e) => {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
@@ -90,7 +90,6 @@ export function SkipCard({ skip, watching, busy, onWatch, onOpen }: { skip: OppS
         {onOpen ? (
           <button type="button" className="m-btn m-btn-ghost" onClick={onOpen}>
             See the evidence
-            <Ic n="arrow" />
           </button>
         ) : null}
       </div>

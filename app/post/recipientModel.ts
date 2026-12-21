@@ -100,17 +100,70 @@ export interface ClayTarget {
  * neither is known, or with a first name only (Clay looks people up by full name). The server checks everything again,
  * California, outside the US and opted out first, and nothing goes to Clay until the member taps.
  */
-export function clayTargetOf(x: Pick<RecipientIn, "companyId" | "name" | "people" | "personId" | "known">): ClayTarget | null {
+export function clayTargetOf(x: Pick<RecipientIn, "companyId" | "name" | "people" | "personId" | "known"> & { /** A fractional who held a seat there and is not on Merlin: the seat's public id, Clay's "s" lookup, when nothing better is known. */ seatId?: string | null }): ClayTarget | null {
   if (x.personId) return { kind: "p", id: x.personId, at: x.companyId ?? null };
+  const seat = (): ClayTarget | null => (x.seatId ? { kind: "s", id: x.seatId, at: x.companyId ?? null } : null);
   const nk = nameKey(x.name);
-  if (!nk || !nk.includes(" ")) return null;
+  if (!nk || !nk.includes(" ")) return seat();
   const recName = (p: PersonRec) => (p.cells.name?.s === "value" ? p.cells.name.v : null);
   const recs = (x.people ?? []).filter(({ p }) => nameKey(recName(p)) === nk);
   if (recs.length === 1) return { kind: "p", id: recs[0].p.id, at: x.companyId ?? null };
   const same = (x.known ?? []).filter((k) => !k.away && nameKey(k.name) === nk);
   const here = x.companyId ? same.filter((k) => k.company === x.companyId) : [];
   const k = here.length === 1 ? here[0] : same.length === 1 ? same[0] : null;
-  if (!k) return null;
+  if (!k) return seat();
   if (k.record) return { kind: "p", id: k.record, at: k.company };
-  return k.company ? { kind: "k", id: clayContactId(k.key), at: k.company } : null;
+  return k.company ? { kind: "k", id: clayContactId(k.key), at: k.company } : seat();
 }
+
+/**
+ * The ways a note's sheet offers to get a missing email (NoEmail's sheet look), worked out once so the button that opens
+ * the sheet and the sheet itself always agree (owner, Dec 21: "Find Melissa's email" opened a sheet with no way to find it).
+ *
+ *   personId  their record at the company the member sees (the move's own, else the one by their full name there)
+ *   locked    that record's email is on Merlin, locked for the member (1 credit to see)
+ *   findFree  that record's email is empty and the email finder can look (free, private to the member; the server only
+ *             offers it for people not in California, in the US and not opted out)
+ *   clayAt    who Enrich with Clay looks up (their record, the member's own contact, or the seat they held)
+ *   addAt     their record's email is empty: the member may add it (the company's public id, for what it earns)
+ */
+export interface EmailWays {
+  personId: string | null;
+  locked: boolean;
+  findFree: boolean;
+  clayAt: ClayTarget | null;
+  addAt: string | null;
+}
+export const NO_WAYS: EmailWays = { personId: null, locked: false, findFree: false, clayAt: null, addAt: null };
+
+export function emailWaysOf(x: {
+  companyId: string;
+  /** The company is locked to the member: nothing here is offered (its people open with it). */
+  hidden: boolean;
+  /** The move's person: a buyer's record id, someone they know's record id, else null. */
+  personId: string | null;
+  /** The move says their email is on Merlin and locked (a buyer's "locked"). */
+  lockedByMove?: boolean;
+  /** The move says their email is not on file (a named buyer's null): adding it is offered even before their record is read. */
+  emptyByMove?: boolean;
+  /** The company's records as the member sees them. */
+  people: readonly { p: PersonRec }[] | null;
+  clayAt: ClayTarget | null;
+}): EmailWays {
+  if (x.hidden) return NO_WAYS;
+  const byId = (id: string | null) => (id ? (x.people ?? []).find(({ p }) => p.id === id)?.p ?? null : null);
+  const rec = byId(x.personId) ?? (x.clayAt?.kind === "p" ? byId(x.clayAt.id) : null);
+  const cell = rec?.cells.email;
+  const locked = !!x.lockedByMove || cell?.s === "locked";
+  const empty = cell?.s === "empty";
+  return {
+    personId: rec?.id ?? x.personId ?? null,
+    locked,
+    findFree: !locked && empty && !!cell?.find,
+    clayAt: locked ? null : x.clayAt,
+    addAt: !locked && (rec ? empty : !!x.emptyByMove && !!x.personId) ? x.companyId : null,
+  };
+}
+
+/** The sheet can actually look for the email: the email finder, or the member's connected Clay for someone Merlin may send. */
+export const findsEmail = (w: EmailWays, clayConnected: boolean): boolean => !w.locked && (w.findFree || (clayConnected && !!w.clayAt && !w.clayAt.never));
