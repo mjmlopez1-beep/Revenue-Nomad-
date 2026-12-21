@@ -29,7 +29,7 @@ interface Snap {
   src: unknown;
   rows: Rows;
 }
-interface Change {
+export interface Change {
   table: string;
   /** The collection's name in state_rows; null in a table of its own. */
   collection: string | null;
@@ -427,6 +427,29 @@ function compare(all: Logical[], db: { own: Map<string, Agg>; shared: Map<string
   return out;
 }
 
+/** The collections that differ, for the log: names and counts only, never an id or a value. */
+export function offList(off: Mismatch[]): string {
+  return off
+    .map((m) => `${m.collection} (memory ${m.memory}, Postgres ${m.db}${m.altered ? `, ${m.altered} altered` : ""}${m.memory === m.db && m.hashDiffers ? ", same count, rows differ" : ""})`)
+    .join(", ");
+}
+/**
+ * What a full resync wrote, per collection, for the log: rows written (new or changed) and rows removed (Postgres held
+ * them and the state does not: on a start, rows removed on load, or changes that never reached the JSON file). Counts
+ * and collection names only.
+ */
+export function writtenList(changes: Change[], all: { name: string; table: string; collection: string | null }[]): string {
+  const out: string[] = [];
+  for (const ch of changes) {
+    const name = all.find((x) => x.table === ch.table && x.collection === ch.collection)?.name ?? ch.collection ?? ch.table;
+    const parts: string[] = [];
+    if (ch.upserts.length) parts.push(`${ch.upserts.length} written`);
+    if (ch.deletes.length) parts.push(`${ch.deletes.length} removed`);
+    if (parts.length) out.push(`${name} ${parts.join(", ")}`);
+  }
+  return out.join("; ") || "nothing";
+}
+
 /**
  * Make Postgres hold exactly `s`: compare each collection first, read back only the ones that differ, and write what is
  * missing, changed or altered and delete what is extra, in transactions of about 5,000 rows (progress logged).
@@ -449,7 +472,7 @@ async function fullSync(s: State): Promise<void> {
     const offNames = new Set(off.map((m) => m.collection));
     const backfill = dbRows === 0;
     if (!off.length) console.log(`db mirror: Postgres already matches the state (${total} rows); nothing to copy`);
-    else console.log(`db mirror: ${backfill ? "backfill" : `full resync (${why})`}: ${total} rows in memory, ${dbRows} in Postgres, ${off.length} collection(s) to fix`);
+    else console.log(`db mirror: ${backfill ? "backfill" : `full resync (${why})`}: ${total} rows in memory, ${dbRows} in Postgres, ${off.length} collection(s) to fix${backfill ? "" : `: ${offList(off)}`}`);
     const changes: Change[] = [];
     for (const l of all) {
       if (!offNames.has(l.name)) continue;
@@ -498,7 +521,7 @@ async function fullSync(s: State): Promise<void> {
       stats.writes++;
       stats.lastWriteAt = new Date().toISOString();
     }
-    if (off.length) console.log(`db mirror: ${backfill ? "backfill" : "full resync"} done: ${toWrite} rows written (${Math.round(performance.now() - w0)} ms)`);
+    if (off.length) console.log(`db mirror: ${backfill ? "backfill" : "full resync"} done: ${toWrite} rows written (${Math.round(performance.now() - w0)} ms)${backfill ? "" : `: ${writtenList(changes, all)}`}`);
     stats.fullSyncs++;
     snap = nextSnap;
     cache = c;
@@ -528,7 +551,7 @@ async function check(): Promise<CheckResult> {
     lastCheck = res;
     if (res.match) console.log(`db mirror: match (${rows} rows in ${all.length} collections, ${res.ms} ms)`);
     else {
-      console.error(`db mirror: MISMATCH in ${off.length} collection(s): ${off.map((m) => `${m.collection} (memory ${m.memory}, Postgres ${m.db}${m.altered ? `, ${m.altered} altered` : ""})`).join(", ")}`);
+      console.error(`db mirror: MISMATCH in ${off.length} collection(s): ${offList(off)}`);
       if (mirrorTiming().repair) {
         needFull = true;
         fullWhy = "repair";

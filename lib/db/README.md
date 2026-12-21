@@ -30,6 +30,11 @@ The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next b
     `RN_DB_RESYNC_AFTER_MS`: a full resync once Postgres answers.
   - Start: a full sync. Empty tables mean a backfill (batches of about 5,000 rows a transaction, progress logged by count).
     Otherwise each collection's count and set hash are compared and only the collections that differ are read back and fixed.
+    The line names each collection that differs with both counts, and the done line what it wrote and removed per collection
+    (counts only). Rows removed at a start are rows Postgres held and the loaded state does not: on 2026-12-21 that was a
+    company a member added whose About reads as a fractional firm, which every load removes (`Fractional firms removed on
+    load`, lib/firmRemoval.ts) while the running process kept it, so `companies 1 removed; values 4 removed`. A collection
+    removed at a start with no such load line is a write that never reached the JSON file.
 - Match check: per collection, the row count, an order-independent set hash (XOR of `md5(id || ' ' || hash)`), and
   documents whose content no longer matches the `doc_md5` written with them. It logs `db mirror: match (...)` or
   `db mirror: MISMATCH in N collection(s): ...` (names and counts only). It runs on a timer and from
