@@ -69,7 +69,7 @@ export const PRICE_SAY = {
   /** P7 Start. */
   start: (n: number = STARTER) => `You start with ${n} credits. They never expire.`,
   /** P8 Invite. */
-  invite: `Invite a fractional. You each get ${REFERRAL_BONUS} credits when they add their first fact.`,
+  invite: `Invite a fractional. You each get ${REFERRAL_BONUS} credits when they finish set-up.`,
   /** P9 Prices. */
   prices: `Pro is $${PRICES.month} a month or $${PRICES.year} a year. ${TOPUP_CREDITS} more credits are $${PRICES.topup}.`,
   /** P10 Undo. */

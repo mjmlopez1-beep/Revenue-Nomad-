@@ -161,7 +161,7 @@ export function faqItems(starter: number, intro = false, scanRoleFree = SCAN_ROL
     ],
     [
       "How do invites work?",
-      `Invite a fractional you trust with your invite link. You each get ${REFERRAL_BONUS} credits when they add their first fact to a company that's already on Merlin, or claim their seat through your Invite to connect link. A rate shared only for the benchmarks doesn't count, and there is no bonus when you both join from the same internet connection.`,
+      `Invite a fractional you trust with your invite link. You each get ${REFERRAL_BONUS} credits when they finish set-up, once for each person you invite. There is no bonus when you both join from the same internet connection.`,
     ],
     [
       "What is Fractionals?",

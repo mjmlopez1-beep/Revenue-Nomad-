@@ -370,7 +370,7 @@ export function favorWords(o: FavorIn) {
   const mine = !o.reason ? null : o.reason.k === "seat" ? `We both held seats at ${o.reason.co}.` : o.reason.k === "client" ? `We both work with ${o.reason.ind} companies.` : null;
   const hi = o.first ? `Hi ${firstOf(o.first)},` : "Hi,";
   const iWork = o.reason?.k === "type" ? `I work with ${o.reason.clients} and want` : clients ? `I work with ${clients} and want` : "I want";
-  const note = [hi, `I added you as a referral partner on Merlin. ${iWork} to be able to send you work ${o.reason?.k === "type" || clients ? `when one of them ${needs}` : `when one of my clients ${needs}`}.`, mine, `Join with my link and add your first fact, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
+  const note = [hi, `I added you as a referral partner on Merlin. ${iWork} to be able to send you work ${o.reason?.k === "type" || clients ? `when one of them ${needs}` : `when one of my clients ${needs}`}.`, mine, `Join with my link and finish set-up, and we both get ${o.bonus} credits. The link is open for ${INVITE_OPEN_DAYS} days.`]
     .filter(Boolean)
     .join(" ");
   return { subject, head, lead, reason, story, foot, note, from: `${who} via Merlin` };

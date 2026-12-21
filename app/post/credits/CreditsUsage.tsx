@@ -817,7 +817,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
             ? shareInvite(invite)
             : copy(
                 invite,
-                `Invite link copied. You both get ${REFERRAL_BONUS} credits when they add their first fact.`,
+                `Invite link copied. You both get ${REFERRAL_BONUS} credits when they finish set-up.`,
               ));
       case "lead":
         return () => c.openPage("fractionals");
@@ -943,7 +943,7 @@ export function CreditsUsage({ page }: { page: "credits" | "billing" }) {
     [
       `+${REFERRAL_BONUS}`,
       "plus",
-      `Someone you invited adds their first fact to a company already on Merlin. They get ${REFERRAL_BONUS} too.`,
+      `Someone you invited finishes set-up. They get ${REFERRAL_BONUS} too.`,
     ],
   ];
   const rulesCard = (

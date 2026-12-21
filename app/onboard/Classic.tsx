@@ -685,7 +685,7 @@ function StepYou({
   /** How many of them Revenue Nomad's own seat scan found (source "Seat scan"): no member put the name there. */
   scanned: number;
   credits: number;
-  /** "Ivy invited you." and "You both get 10 credits when you add your first fact." (invitedParts), for a member who joined from an invite. */
+  /** "Ivy invited you." and "You both get 10 credits when you finish set-up." (invitedParts), for a member who joined from an invite. */
   invited: [string, string] | null;
   fn: string | null;
   setFn: (f: string) => void;
@@ -714,7 +714,7 @@ function StepYou({
           <IconCoin size={13} />
         </span>
         <span>
-          {/* Joined from an invite: who sent it, and the credits it brings once they add a first fact. */}
+          {/* Joined from an invite: who sent it, and the credits it brings once they finish set-up. */}
           {invited ? (
             <>
               <strong>{invited[0]}</strong> {invited[1]}{" "}

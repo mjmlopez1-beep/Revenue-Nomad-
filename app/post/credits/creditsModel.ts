@@ -456,9 +456,9 @@ export function waysToEarn(
       title: "Invite a fractional you would vouch for",
       reward: `+${REFERRAL_BONUS} each`,
       earns: true,
-      what: `You both get ${REFERRAL_BONUS} credits when they add their first fact to a company or a seat. Up to ${REFERRAL_LIMIT} invite bonuses every 30 days.`,
+      what: `You both get ${REFERRAL_BONUS} credits when they finish set-up. Up to ${REFERRAL_LIMIT} invite bonuses every 30 days.`,
       status: me.invited
-        ? `${me.invited} joined from your link${me.invitesPaid ? `, ${me.invitesPaid} added a first fact` : ""}`
+        ? `${me.invited} joined from your link${me.invitesPaid ? `, ${me.invitesPaid} finished set-up` : ""}`
         : "Nobody invited yet",
       go: "Copy invite link",
     },

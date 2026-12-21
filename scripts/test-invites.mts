@@ -129,14 +129,14 @@ async function main() {
 
   /* ---------- 1. the words ---------- */
   console.log("\nThe words");
-  check("one friend, with the bonus", fmt.joinedLine([{ first: "Sam", both: true }], 10) === "Sam joined Merlin from your invite. You both get 10 credits when Sam adds a first fact.");
+  check("one friend, with the bonus", fmt.joinedLine([{ first: "Sam", both: true }], 10) === "Sam joined Merlin from your invite. You both get 10 credits when Sam finishes set-up.");
   check("past the limit, no bonus is promised", fmt.joinedLine([{ first: "Sam", both: false }], 10) === "Sam joined Merlin from your invite.");
-  check("two friends", fmt.joinedLine([{ first: "Sam", both: true }, { first: "Ana", both: true }], 10) === "Sam and Ana joined Merlin from your invite. Each time one of them adds a first fact, you both get 10 credits.");
+  check("two friends", fmt.joinedLine([{ first: "Sam", both: true }, { first: "Ana", both: true }], 10) === "Sam and Ana joined Merlin from your invite. Each time one of them finishes set-up, you both get 10 credits.");
   check("five friends, three named", fmt.joinedLine(["Sam", "Ana", "Raj", "Lou", "Kim"].map((first) => ({ first, both: false })), 10) === "Sam, Ana, Raj and 2 others joined Merlin from your invite.");
-  check("the invitee's line", fmt.invitedLine("Ivy", true, 10) === "Ivy invited you. You both get 10 credits when you add your first fact." && fmt.invitedLine("Lim", false, 10) === "Lim invited you. You get 10 credits when you add your first fact.");
-  check("its first sentence is apart, for bold", JSON.stringify(fmt.invitedParts("Ivy", true, 10)) === JSON.stringify(["Ivy invited you.", "You both get 10 credits when you add your first fact."]));
+  check("the invitee's line", fmt.invitedLine("Ivy", true, 10) === "Ivy invited you. You both get 10 credits when you finish set-up." && fmt.invitedLine("Lim", false, 10) === "Lim invited you. You get 10 credits when you finish set-up.");
+  check("its first sentence is apart, for bold", JSON.stringify(fmt.invitedParts("Ivy", true, 10)) === JSON.stringify(["Ivy invited you.", "You both get 10 credits when you finish set-up."]));
   const one = fmt.alertFor([{ kind: "message", at: ago(0), conversationId: "", from: "Sam", company: "", holder: false, snippet: "", about: "joined", bonus: 10 }], "https://post.example.com");
-  check("the alert: who joined, the bonus, and a link to Merlin (no conversation)", one?.headline === "Sam joined Merlin from your invite" && one.lines.join() === "You both get 10 credits when Sam adds a first fact." && one.url === "https://post.example.com/", one);
+  check("the alert: who joined, the bonus, and a link to Merlin (no conversation)", one?.headline === "Sam joined Merlin from your invite" && one.lines.join() === "You both get 10 credits when Sam finishes set-up." && one.url === "https://post.example.com/", one);
   const mixed = fmt.alertFor(
     [
       { kind: "message", at: ago(0), conversationId: "cv1", from: "Hana", company: "Acme", holder: true, snippet: "Hi there", about: undefined },
@@ -145,7 +145,7 @@ async function main() {
     ],
     "https://post.example.com",
   );
-  check("in a batch with a message, the message leads and the friends who joined take one last line", mixed?.headline === "1 new message on Merlin" && mixed.lines.length === 2 && mixed.lines[1] === "Sam and Ana joined Merlin from your invite. Each time one of them adds a first fact, you both get 10 credits." && mixed.count === 3, mixed);
+  check("in a batch with a message, the message leads and the friends who joined take one last line", mixed?.headline === "1 new message on Merlin" && mixed.lines.length === 2 && mixed.lines[1] === "Sam and Ana joined Merlin from your invite. Each time one of them finishes set-up, you both get 10 credits." && mixed.count === 3, mixed);
   const twoJoins = fmt.alertFor(
     [
       { kind: "message", at: ago(0), conversationId: "", from: "Sam", company: "", holder: false, snippet: "", about: "joined" },
@@ -155,7 +155,7 @@ async function main() {
   );
   check("two friends in one batch", twoJoins?.headline === "2 fractionals joined Merlin from your invite" && twoJoins.lines.join() === "Sam and Ana joined Merlin from your invite.", twoJoins);
   const mail = joinedMod.joinedEmail({ first: "Sam", both: true, bonus: 10, link: "https://post.example.com/?k=oX" });
-  check("the email: subject, the bonus and the one-time link", mail.subject === "Sam joined Merlin from your invite" && mail.text.includes("You both get 10 credits when Sam adds a first fact.") && mail.text.includes("https://post.example.com/?k=oX") && mail.html.includes("Open Merlin"));
+  check("the email: subject, the bonus and the one-time link", mail.subject === "Sam joined Merlin from your invite" && mail.text.includes("You both get 10 credits when Sam finishes set-up.") && mail.text.includes("https://post.example.com/?k=oX") && mail.html.includes("Open Merlin"));
   check("the words follow the voice: no colons or em dashes in running copy", ![fmt.joinedLine([{ first: "Sam", both: true }], 10), fmt.invitedLine("Ivy", true, 10), mail.subject].some((x) => /—|[a-z]: /i.test(x)));
 
   /* ---------- 2. a friend joins through ?ref= ---------- */
@@ -179,7 +179,7 @@ async function main() {
   await settle();
   check("after it the inviter is told: who, and that they both get the bonus", news?.inviterId === "mem_ivy" && news.first === "Sam" && news.both === true, news);
   const samPosts = toIvy();
-  check("Slack gets one post: Sam joined Merlin from your invite, with the bonus line", samPosts.length === 1 && slackText(samPosts[0]).includes("Sam joined Merlin from your invite") && slackText(samPosts[0]).includes(`You both get ${REFERRAL_BONUS} credits when Sam adds a first fact.`), samPosts.map(slackText));
+  check("Slack gets one post: Sam joined Merlin from your invite, with the bonus line", samPosts.length === 1 && slackText(samPosts[0]).includes("Sam joined Merlin from your invite") && slackText(samPosts[0]).includes(`You both get ${REFERRAL_BONUS} credits when Sam finishes set-up.`), samPosts.map(slackText));
   check("with email off, no email", mails.length === 0);
   const ivyView = await t.buildView(IVY);
   check("the app shows the inviter the line: first name only", ivyView.me?.joined?.length === 1 && ivyView.me.joined[0].first === "Sam" && ivyView.me.joined[0].id === pub(sam.id) && ivyView.me.joined[0].both === true, ivyView.me?.joined);
@@ -222,7 +222,7 @@ async function main() {
   await settle();
   const eveMail = mails.filter((m) => m.subject === "Eve joined Merlin from your invite");
   check("the inviter gets one email", eveMail.length === 1 && eveMail[0].to === "ivy.inviter@example.com", mails.map((m) => m.subject));
-  check("with the bonus line and a link that signs them in once", eveMail[0]?.text.includes(`You both get ${REFERRAL_BONUS} credits when Eve adds a first fact.`) && /https:\/\/post\.example\.com\/\?k=o[A-Za-z0-9_-]{32}/.test(eveMail[0]?.text ?? ""), eveMail[0]?.text);
+  check("with the bonus line and a link that signs them in once", eveMail[0]?.text.includes(`You both get ${REFERRAL_BONUS} credits when Eve finishes set-up.`) && /https:\/\/post\.example\.com\/\?k=o[A-Za-z0-9_-]{32}/.test(eveMail[0]?.text ?? ""), eveMail[0]?.text);
   check("never the invitee's email address", !eveMail.some((m) => (m.text + m.html).includes("eve.emailer")));
   check("Slack gets it too", toIvy().some((p) => slackText(p).includes("Eve joined Merlin from your invite")));
   await t.perform(IVY, { type: "settings", messageEmail: false }, "https://post.example.com");
@@ -268,7 +268,7 @@ async function main() {
   const dee = await t.joinMember("Dee Newcomer", "dee.newcomer@example.com", ivyCode, "10.40.7.1");
   const deeView = await t.buildView(dee.token);
   check("a new invitee is told who invited them, and that they both get the bonus", deeView.me?.invitedBy?.first === "Ivy" && deeView.me.invitedBy.both === true && deeView.me.onboarded === false, deeView.me?.invitedBy);
-  check("onboarding's line reads", fmt.invitedLine(deeView.me!.invitedBy!.first, deeView.me!.invitedBy!.both, REFERRAL_BONUS) === "Ivy invited you. You both get 10 credits when you add your first fact.");
+  check("onboarding's line reads", fmt.invitedLine(deeView.me!.invitedBy!.first, deeView.me!.invitedBy!.both, REFERRAL_BONUS) === "Ivy invited you. You both get 10 credits when you finish set-up.");
   check("it names the inviter by first name, never their email", !JSON.stringify(deeView.me?.invitedBy).includes("ivy.inviter") && !JSON.stringify(deeView.me?.invitedBy).includes("Inviter"));
   // A client of hers new to Merlin is not it: the bonus waits for a fact on a company that was on file before she joined.
   const own = await t.perform(dee.token, { type: "add", company: "Deeclient Works", companyFields: { hq: "Austin, TX" } }, "https://post.example.com");
@@ -296,10 +296,12 @@ async function main() {
     /^Confirmed/.test(conf.message) && deePaid.me!.credits === c0 + 4 && !deePaid.me!.pending && deePaid.me!.invitePending === true && !deePaid.ledger.some((l) => l.pending),
     { message: conf.message, credits: deePaid.me?.credits, pending: deePaid.me?.pending },
   );
-  // Her first fact on a company already on Merlin (typed by its exact name): that one pays it.
+  // A first fact no longer pays it (owner 2026-12-21): finishing set-up does.
   const fill = await t.perform(dee.token, { type: "add", company: "Invitewell Labs", companyFields: { hq: "Denver, CO" } }, "https://post.example.com");
+  check("a first fact on a company already on file pays no invite bonus", !/invite bonus/.test(fill.message) && (await t.buildView(dee.token)).me?.invitePending === true, fill.message);
+  const fin = await t.perform(dee.token, { type: "profile", function: "Sales", setupLater: false }, "https://post.example.com");
   const deeAfter = await t.buildView(dee.token);
-  check("once their first fact on a company already on file pays the bonus, the mention is gone", /invite bonus/.test(fill.message) && !deeAfter.me?.invitedBy && deeAfter.me?.invitePending === false, fill.message);
+  check("once she finishes set-up the bonus is paid and the mention is gone", /credits for finishing set-up/.test(fin.message) && !deeAfter.me?.invitedBy && deeAfter.me?.invitePending === false, fin.message);
   const ivyHad = await t.buildView(IVY);
   check("a member who joined on their own is told nothing", !(await t.buildView(self.token)).me?.invitedBy && !ivyHad.me?.joined?.some((j) => j.first === "Ivy"));
   const ivyLine = (await t.buildView(IVY)).me?.joined ?? [];
@@ -319,7 +321,7 @@ try {
   const { readFileSync } = await import("node:fs");
   const F = await import("../lib/tableFields");
   const rd = (f: string) => readFileSync(path.join(import.meta.dirname, "..", f), "utf8");
-  check("sim 5: the invite offer says 'Earn 10 credits when they contribute'", F.INVITE_EARN === "Earn 10 credits when they contribute" && /once they add their first fact to a company already on Merlin or claim their seat\. Joining alone earns nothing/.test(F.INVITE_EARN_RULE));
+  check("the invite offer says 'Earn 10 credits when they finish set-up' (owner 2026-12-21)", F.INVITE_EARN === "Earn 10 credits when they finish set-up" && F.INVITE_EARN_RULE.startsWith("You both get 10 credits when they finish set-up.") && F.INVITE_PAY_RULE === "You both get 10 credits when you finish set-up.");
   // Owner audit 2026-12-03: Fractionals' credit rules moved behind one How credits work link; the button keeps the rule on hover.
   check("sim 5: the new design's invite button carries the rule on hover and How credits work says it, never a bare +10", /title=\{INVITE_EARN_RULE\}>\s*<WIc n="plus" \/> Invite a fractional\s*<\/button>/.test(rd("app/post/ui3/work/community/CommunityPage.tsx")) && /How credits work/.test(rd("app/post/ui3/work/community/CommunityPage.tsx")) && !/\+10 credits/.test(rd("app/post/ui3/work/community/CommunityPage.tsx")));
   check("sim 5: Get credits' invite says it too; no invite line says the credits come on joining", /label: `Invite a fractional\. \$\{INVITE_EARN\}`/.test(rd("app/post/ui.tsx")) && !/credits when they join, and/.test(rd("app/post/AddModal.tsx")) && !/who joins with your link/.test(rd("app/post/AddModal.tsx")) && /not when they join/.test(rd("app/post/Fractionals.tsx")));

@@ -473,6 +473,8 @@ async function main() {
   check("the first inviter's conversation comes back, and their record", !!act.conversationId && act.id === (await dirOf("mem_robin")).records.find((r) => r.name === "Sam Brennick")?.id, act);
   const convs = (await t.exportState()).conversations ?? [];
   check("a conversation with each member who invited them", convs.some((c) => c.a === "mem_robin" && c.b === samJoin.id) && convs.some((c) => c.a === "mem_mo" && c.b === samJoin.id));
+  check("no invite bonus on the claim itself: it waits for set-up (owner 2026-12-21)", (await ledgerOf(samJoin.id)).every((l) => l.reason !== "referral") && (await balance("mem_robin")) === robin0 && (await balance("mem_mo")) === mo0 && /finish set-up/.test(act.message), act.message);
+  await t.perform(samJoin.token, { type: "profile", function: "Marketing", setupLater: false }, BASE);
   const samLedger = await ledgerOf(samJoin.id);
   check("the new member's bonus, once", samLedger.filter((l) => l.reason === "referral").reduce((n, l) => n + l.delta, 0) === 10, samLedger);
   check("each inviter's bonus", (await balance("mem_robin")) === robin0 + 10 && (await balance("mem_mo")) === mo0 + 10, { robin: [robin0, await balance("mem_robin")], mo: [mo0, await balance("mem_mo")] });
@@ -485,6 +487,8 @@ async function main() {
   const caraJoin = await t.joinMember("Cara Manyinvites", "cara.many@example.net", t.inviteCode("mem_inv1"), "10.8.8.8");
   const invBefore = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((n) => balance(`mem_inv${n}`)));
   await t.activateByToken(caraJoin.token, caraTok, { origin: BASE, ref: t.inviteCode("mem_inv1"), skip: [], show: true });
+  await t.perform(caraJoin.token, { type: "profile", function: "Marketing", setupLater: false }, BASE);
+  await t.perform(caraJoin.token, { type: "profile", function: "Marketing", setupLater: false }, BASE);
   const invAfter = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((n) => balance(`mem_inv${n}`)));
   const paid = invAfter.filter((x, i) => x === invBefore[i] + 10).length;
   check(`the invite bonus goes to at most ${core.ACTIVATE_INVITERS_PAID} inviters for one activation`, paid === core.ACTIVATE_INVITERS_PAID && invAfter[0] === invBefore[0] + 10, { invBefore, invAfter });

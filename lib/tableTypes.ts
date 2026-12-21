@@ -487,20 +487,20 @@ export interface Me {
   inviteCode: string;
   /** Members who joined from my invite link. */
   invited: number;
-  /** Invites that paid out (the invitee added a first fact). */
+  /** Invites that paid out (the invitee finished set-up). */
   invitesPaid: number;
-  /** I joined from an invite and the bonus is still waiting for my first fact. */
+  /** I joined from an invite and the bonus is still waiting for me to finish set-up. */
   invitePending: boolean;
   /**
-   * The invite loop, for the invitee: who invited them, while their invite bonus waits for their
-   * first fact (onboarding's first step says so). `both`: the inviter gets REFERRAL_BONUS too (they
+   * The invite loop, for the invitee: who invited them, while their invite bonus waits for them to
+   * finish set-up (onboarding's first step says so). `both`: the inviter gets REFERRAL_BONUS too (they
    * are under REFERRAL_LIMIT), else only the invitee does. Left out otherwise.
    */
   invitedBy?: { first: string; both: boolean };
   /**
    * The invite loop, for the inviter: fractionals who joined from their invite and that the app
    * hasn't shown them yet (newest last, the last 30 days). `id` is the invitee's public id, for
-   * the joinedSeen action. `both`: they both get REFERRAL_BONUS when the invitee adds a first fact
+   * the joinedSeen action. `both`: they both get REFERRAL_BONUS when the invitee finishes set-up
    * (the invitee's bonus is still waiting and the inviter is under REFERRAL_LIMIT). A first name
    * only, never an email.
    */

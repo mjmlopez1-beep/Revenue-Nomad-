@@ -115,7 +115,7 @@ export function JourneyInvite() {
       <p className="jri-reward">
         <Ic n="spark" />
         <span>
-          When a fractional joins with your link and adds their first fact, you both get <b>{REFERRAL_BONUS} credits</b>.
+          When a fractional joins with your link and finishes set-up, you both get <b>{REFERRAL_BONUS} credits</b>.
         </span>
       </p>
       {!c.me.openAll && !c.me.proOpens && (

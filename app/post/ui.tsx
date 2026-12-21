@@ -1930,7 +1930,7 @@ export function RateWho({ value, onChange, disabled }: { value: RateChoice | nul
       </span>
       {option("record")}
       {option("bench")}
-      {value === "bench" && ui.me.invitePending && <p className="ys-who-note">Your invite bonus comes with your first fact on a record, so it isn&apos;t paid for this one.</p>}
+      {value === "bench" && ui.me.invitePending && <p className="ys-who-note">Your invite bonus comes when you finish set-up, not with this one.</p>}
     </div>
   );
 }

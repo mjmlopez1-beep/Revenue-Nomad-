@@ -84,7 +84,7 @@ import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { atsSources, discover, fetchFeed, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, type CareerRec, type RawRole } from "./read/careers";
 import {
-  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
+  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
@@ -515,6 +515,11 @@ interface Profile {
   draft?: OnboardDraft;
   /** When they said Not now to set-up, until they finish it (Me.setupLater). */
   setupLater?: string;
+  /**
+   * Members who invited them to claim a seat (the activate action) when they joined by no invite code: each is paid the
+   * invite bonus, once, when this member finishes set-up (payInviteOnSetup). Gone once paid.
+   */
+  invitePay?: string[];
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS) and "Are you looking for a new client?". */
   clientCount?: string;
   looking?: boolean;
@@ -3734,13 +3739,17 @@ function inviteesPaid(s: State, inviter: string, nowMs: number): number {
  * The invite bonus, once per invitee: REFERRAL_BONUS to a member who joined through a fellow
  * member's invite code (referredBy), and the same to that inviter for up to REFERRAL_LIMIT
  * different invitees in 30 days. Both within the daily earning cap, the rest held (grant). It is
- * due when the invitee adds a first fact to a record, or claims their seat through the inviter's
- * claim link (connectInvite). `due`: it was due now (paid or held). `paid`: what the invitee got at
- * once. `inviter`: the inviter's first name when they got theirs too.
+ * due when the invitee finishes set-up ("Looks right", the profile action; owner 2026-12-21: "You
+ * both get 10 credits when you finish set-up"), on every plan, Free and the trial alike. Never on
+ * a first fact or a claim any more, never twice (referralPaid), never a member and themselves.
+ * `due`: it was due now (paid or held). `paid`: what the invitee got at once. `inviter`: the
+ * inviter's first name when they got theirs too.
  */
 function referralBonus(s: State, seed: Seed, inviteeId: string, now: string): { due: boolean; paid: number; inviter: string | null } {
   const joined = s.members.find((m) => m.id === inviteeId);
   if (!joined?.referredBy || s.referralPaid.includes(inviteeId)) return { due: false, paid: 0, inviter: null };
+  // Never to a member and themselves: their own code, or a second account on the inviter's own network.
+  if (joined.referredBy === inviteeId || (joined.ipHash && networksOf(s, joined.referredBy).has(joined.ipHash))) return { due: false, paid: 0, inviter: null };
   s.referralPaid.push(inviteeId);
   const inviter = joined.referredBy;
   let inviterFirst: string | null = null;
@@ -3750,6 +3759,45 @@ function referralBonus(s: State, seed: Seed, inviteeId: string, now: string): { 
     if (who) inviterFirst = firstName(who.name);
   }
   return { due: true, paid: grant(s, inviteeId, REFERRAL_BONUS, "referral", `${inviter}.referral`, now), inviter: inviterFirst };
+}
+
+/**
+ * The invite bonus at the end of set-up ("Looks right", owner 2026-12-21): the member who invited them (referredBy) and
+ * they each get REFERRAL_BONUS once (referralBonus). A member who joined by no code but claimed seats others invited them
+ * to (Profile.invitePay, from activate) gets it once, and each of those inviters too: at most ACTIVATE_INVITERS_PAID, each
+ * within their own REFERRAL_LIMIT, none on the member's own network. Once per pair: referralPaid holds the invitee and
+ * the ledger's ref holds the pair, so a second "Looks right", a replay or a second claim pays nothing. Returns what the
+ * member got now, and whether an inviter got theirs.
+ */
+function payInviteOnSetup(s: State, seed: Seed, memberId: string, now: string): { paid: number; inviter: string | null } {
+  const joined = s.members.find((m) => m.id === memberId);
+  if (!joined || s.referralPaid.includes(memberId)) return { paid: 0, inviter: null };
+  const prof = s.profiles[memberId];
+  const list = [...new Set(prof?.invitePay ?? [])].filter((id) => id !== memberId && id !== joined.referredBy);
+  if (prof) delete prof.invitePay;
+  let paid = 0;
+  let inviter: string | null = null;
+  let n = 0;
+  if (joined.referredBy) {
+    const r = referralBonus(s, seed, memberId, now);
+    if (!r.due) return { paid: 0, inviter: null };
+    paid = r.paid;
+    inviter = r.inviter;
+    if (r.inviter) n++;
+  } else if (list.length) {
+    s.referralPaid.push(memberId);
+    paid = grant(s, memberId, REFERRAL_BONUS, "referral", `${list[0]}.referral`, now);
+  } else return { paid: 0, inviter: null };
+  const paidRefs = new Set(peek(s.ledger).filter((l) => l.reason === "referral").map((l) => `${l.memberId}|${l.ref}`));
+  for (const by of list) {
+    if (n >= ACTIVATE_INVITERS_PAID) break;
+    if (joined.ipHash && networksOf(s, by).has(joined.ipHash)) continue;
+    if (inviteesPaid(s, by, Date.parse(now)) >= REFERRAL_LIMIT || paidRefs.has(`${by}|${memberId}.referral`)) continue;
+    grant(s, by, REFERRAL_BONUS, "referral", `${memberId}.referral`, now);
+    n++;
+    inviter ??= firstName((s.members.find((m) => m.id === by) ?? seed.members.find((m) => m.id === by))?.name ?? "") || null;
+  }
+  return { paid, inviter };
 }
 
 /** The member whose invite code this is (?ref= on a link), or null. */
@@ -3817,10 +3865,6 @@ interface Connected {
   conversationId: string | null;
   /** The inviter's first name. */
   inviter: string;
-  /** The invite bonus was due: the invitee gets REFERRAL_BONUS (now, or held under the daily cap). */
-  bonus: boolean;
-  /** The inviter got it too (under REFERRAL_LIMIT). */
-  inviterBonus: boolean;
 }
 
 /**
@@ -3828,16 +3872,14 @@ interface Connected {
  * (or an admin approved that claim, or the seat was already theirs and they signed in through the
  * link). Once per invite, and only for an invite that stands: the inviter sent it (a SeatInvite)
  * or paid to see who held the seat (a link from the connector has no record), and the name they
- * saw was not taken off the seat after they sent it. Never between a member and themselves. At once:
- *  - the invite bonus for both (referralBonus), the claim counting as the invitee's first fact:
- *    when `bonus` is on and the invitee joined through this inviter's invite code. Once per
- *    invitee, REFERRAL_LIMIT for the inviter, the daily cap for both.
+ * saw was not taken off the seat after they sent it. Never between a member and themselves. The
+ * invite bonus is not paid here: it waits for the invitee to finish set-up (referralBonus). At once:
  *  - a conversation between them about the seat, its first message from the inviter (their note,
  *    connectText), unless they have one about this seat already, and none while either blocked the
  *    other. It counts as unread for both until each opens it (lib/messageState.ts).
  * Null when the invite doesn't stand.
  */
-function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: string, inviterId: string, now: string, bonus = true): Connected | null {
+function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: string, inviterId: string, now: string): Connected | null {
   if (!inviterId || inviterId === invitee.id) return null;
   const idx = memberIndex(seed, s);
   const inviter = idx.byId.get(inviterId);
@@ -3858,8 +3900,7 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
   }
   inv.claimedBy = invitee.id;
   inv.claimedAt = now;
-  const joined = s.members.find((m) => m.id === invitee.id);
-  const paid = bonus && joined?.referredBy === inviterId ? referralBonus(s, seed, invitee.id, now) : null;
+  // The invite bonus is paid when the invitee finishes set-up (referralBonus), never on the claim itself.
   s.conversations ??= [];
   const blocked = (s.blocks?.[inviterId] ?? []).includes(invitee.id) || (s.blocks?.[invitee.id] ?? []).includes(inviterId);
   let conv = s.conversations.find((c) => c.about.engagementId === engId && ((c.a === inviterId && c.b === invitee.id) || (c.a === invitee.id && c.b === inviterId)));
@@ -3891,15 +3932,14 @@ function connectInvite(s: State, seed: Seed, g: Graph, invitee: Member, engId: s
     s.conversations.push(conv);
   }
   if (conv) inv.conversationId = conv.id;
-  return { conversationId: conv?.id ?? null, inviter: firstName(inviter.name), bonus: !!paid?.due, inviterBonus: !!paid?.inviter };
+  return { conversationId: conv?.id ?? null, inviter: firstName(inviter.name) };
 }
 
 /** What the claim's answer adds when it came through an invite: the conversation, and the bonus. */
 function connectedNote(c: Connected | null): string {
   if (!c) return "";
   const thread = c.conversationId ? ` ${c.inviter} invited you to connect as referral partners, and your conversation is open in Messages.` : "";
-  const bonus = c.bonus ? (c.inviterBonus ? ` You and ${c.inviter} each get ${REFERRAL_BONUS} credits.` : ` You get ${REFERRAL_BONUS} credits for joining through ${c.inviter}'s invite.`) : "";
-  return `${thread}${bonus}`;
+  return thread;
 }
 
 /* ---------- limits beside the daily earning cap ---------- */
@@ -9785,8 +9825,6 @@ export async function perform(
     let claimKept = false;
     /** This change is the member saying they took an open role ("I took this role"). */
     let claimed = false;
-    /** The inviter's first name, when this change paid them their invite bonus too. */
-    let inviterPaid: string | null = null;
     /** Cells a fill changed besides its own (a filled open role's status). */
     const alsoChanged: { entity: Entity; node: Node; field: string }[] = [];
     /** A fill saved for no credit because it was a "How they sell" answer past the ones that earn today. */
@@ -9806,21 +9844,6 @@ export async function perform(
     };
     /** Facts this action saved that wait for a seat to be confirmed. */
     let pendingNow = 0;
-    /** The member joined at (seed members: never, so every company was there before them). */
-    const joinedAt = s.members.find((m) => m.id === me.id)?.at ?? "";
-    /**
-     * The invite bonus waits for a first fact on a company that was on Merlin before the invitee
-     * joined, and not on a seat they made themselves: a client they add with their own seat is not it.
-     */
-    let referralOk = false;
-    const noteReferral = (ref: string) => {
-      if (referralOk) return;
-      const rec = refRecord(ref);
-      const co = refCompany(s, g, ref);
-      if (!co || s.engagements.some((e) => e.id === rec && e.by === me.id)) return;
-      const made = s.companies.find((c) => c.id === co);
-      if (!made || (!!joinedAt && made.at < joinedAt)) referralOk = true;
-    };
     /**
      * Pay a fill, within the rolling 24 hour cap. Records a 0 entry when it earns nothing (so a
      * later reversal knows). Two limits sit beside the cap, and a fill past either hard limit is
@@ -9848,19 +9871,7 @@ export async function perform(
       }
       const d = earns && EARN_CAP - earning(s, me.id, nowMs).earned > 0 ? 1 : 0;
       s.ledger.push({ memberId: me.id, delta: d, reason: "fill", ref, at: now });
-      if (!ref.startsWith("bench.")) noteReferral(ref);
       return d;
-    };
-    /**
-     * The invite bonus, to both once the invitee adds a first fact to a record (a benchmark-only
-     * rate is not on a record, so the bonus waits). It counts toward the cap; any excess is held.
-     * The inviter is paid for REFERRAL_LIMIT different invitees per 30 days.
-     */
-    const payReferral = () => {
-      if (a?.type === "benchRate" || !referralOk) return 0;
-      const r = referralBonus(s, seed, me.id, now);
-      if (r.inviter) inviterPaid = r.inviter;
-      return r.paid;
     };
     /**
      * What a seat can't say at once (FIRST-4, DESK-10). An open role nobody holds has no start,
@@ -10018,7 +10029,7 @@ export async function perform(
         alsoChanged.push({ entity, node, field: "status" });
       }
       if (cur && !overStarter) return 0; // editing your own value, or correcting your seat, earns nothing extra
-      if (entity === "engagement" && key === "rate" && movePrivateRate(node.id, k)) return noteReferral(k), 0; // already paid as a benchmark-only rate
+      if (entity === "engagement" && key === "rate" && movePrivateRate(node.id, k)) return 0; // already paid as a benchmark-only rate
       const waited = pendingNow;
       const d = awardFill(k);
       // No credit because it waits for the seat to be confirmed is not the daily cap.
@@ -10037,7 +10048,6 @@ export async function perform(
     const credits = (n: number) => (n ? ` You earned ${n} credit${n > 1 ? "s" : ""}.` : "") + pendingNote();
     /** "+4 when confirmed": what waits for the member's seat at a company new to Merlin. */
     const pendingNote = () => (pendingNow ? ` +${pendingNow} when confirmed. ${setupWait ? SETUP_PENDING_WHY : PENDING_WHY}` : "") + (pendingBlind ? ` ${BLIND_PENDING}` : "");
-    const bonusNote = (n: number) => (n ? ` Your invite bonus added ${n} more.${inviterPaid ? ` ${inviterPaid} got ${REFERRAL_BONUS} too.` : ""}` : "");
     /** Said when a claim on an open role was saved and the role stays open (claimKept). */
     const claimNote = () =>
       claimKept ? " Others still see the role as open until your claim is confirmed." : "";
@@ -10140,12 +10150,11 @@ export async function perform(
           const wasMine = !!valueOf(node, s, f.key);
           const earned = setValue(node, a.entity, f.key, a.value, f.key === "operator" ? pickedMember(a.memberId) : null);
           // (A private rate moved onto the record is a first fact on a record too, though it was paid before.)
-          const bonus = earned || capped || movedRate ? payReferral() : 0;
           const cells = [changed(a.entity, node, f.key)];
           if (a.entity === "engagement" && f.key === "role" && !hadFunction && valueOf(node, s, "function")) cells.push(changed(a.entity, node, "function"));
           for (const c of alsoChanged) cells.push(changed(c.entity, c.node, c.field));
           return {
-            message: `${claimed ? "Claimed. It's on Your seats." : `${wasMine ? "Updated" : "Added"} ${say(a.entity, f.key)}.`}${credits(earned)}${bonusNote(bonus)}${capNote()}${claimNote()}`,
+            message: `${claimed ? "Claimed. It's on Your seats." : `${wasMine ? "Updated" : "Added"} ${say(a.entity, f.key)}.`}${credits(earned)}${capNote()}${claimNote()}`,
             id: outId(a.entity, node.id),
             capped,
             cells,
@@ -10834,7 +10843,6 @@ export async function perform(
             earned += put.earned;
             if (put.merged) onFile.push(put.typed);
           }
-          const bonus = earned || capped || movedRate ? payReferral() : 0;
           const savedSome = !!(earned || capped || movedRate || people.length);
           // Nothing new went in: say so plainly (the old wording said a seat was added).
           const nothing = !isNew && !engNew && !savedSome && !claimedScan;
@@ -10848,7 +10856,7 @@ export async function perform(
                 ? seatOnFile
                   ? `That seat is already on file. ${NOTHING_NEW}`
                   : `${NOTHING_NEW} Add a seat you held there and the company opens for you.`
-                : `Saved.${credits(earned)}${bonusNote(bonus)}${capNote(earned > 0)}`) + (revealed === "cap" ? ` ${revealCapWords(revealCap(s, me.id, nowMs))}` : ""),
+                : `Saved.${credits(earned)}${capNote(earned > 0)}`) + (revealed === "cap" ? ` ${revealCapWords(revealCap(s, me.id, nowMs))}` : ""),
               capped,
             };
           const where = isNew
@@ -10870,7 +10878,7 @@ export async function perform(
             : "";
           return {
             // Waiting only on the other holder, at a company already on file: PENDING_WHY ("a company new to Merlin") would give the wrong reason.
-            message: `${where}.${otherHolder ? ` ${HELD_BY_OTHER}` : ""}${otherHolder && !coWaits ? credits(earned).replace(` ${PENDING_WHY}`, "") : credits(earned)}${bonusNote(bonus)}${skipped}${merged}${leftOut}${capNote(earned > 0)}${claimNote()}`,
+            message: `${where}.${otherHolder ? ` ${HELD_BY_OTHER}` : ""}${otherHolder && !coWaits ? credits(earned).replace(` ${PENDING_WHY}`, "") : credits(earned)}${skipped}${merged}${leftOut}${capNote(earned > 0)}${claimNote()}`,
             id: eid ? pubId(eid) : pubId(company.id),
             capped,
           };
@@ -10893,14 +10901,13 @@ export async function perform(
           // Someone already on file here under this name gets what's new, not a second record (putPerson).
           const put = putPerson(c.id, e?.id ?? null, clean);
           const earned = put.earned;
-          const bonus = earned || capped ? payReferral() : 0;
           const keptNote = put.kept ? (put.kept === 1 ? " 1 detail was already there, so Merlin left it as it was." : ` ${put.kept} details were already there, so Merlin left them as they were.`) : "";
           return {
             message: put.merged
               ? earned || capped
-                ? `${put.typed} was already on file at ${c.name}, so Merlin added what you know to that record. It counts as a confirmation too.${credits(earned)}${bonusNote(bonus)}${keptNote}${capNote(earned > 0)}`
+                ? `${put.typed} was already on file at ${c.name}, so Merlin added what you know to that record. It counts as a confirmation too.${credits(earned)}${keptNote}${capNote(earned > 0)}`
                 : `${put.typed} is already on file at ${c.name}. ${NOTHING_NEW} It counts as a confirmation of their name.`
-              : `Added ${put.typed} at ${c.name}.${credits(earned)}${bonusNote(bonus)}${capNote(earned > 0)}`,
+              : `Added ${put.typed} at ${c.name}.${credits(earned)}${capNote(earned > 0)}`,
             id: pubId(put.node.id),
             capped,
           };
@@ -11156,6 +11163,11 @@ export async function perform(
           s.profiles[me.id] = p;
           // The reverse trial starts when onboarding is done (lib/billing), once.
           startTrialIn(s, me.id, nowMs);
+          // Set-up finished ("Looks right", not Not now): the invite bonus to both, once per pair (payInviteOnSetup).
+          if (!p.setupLater) {
+            const r = payInviteOnSetup(s, seed, me.id, now);
+            if (r.paid || r.inviter) return { message: `Saved. You got ${REFERRAL_BONUS} credits for finishing set-up${r.inviter ? `, and so did ${r.inviter}` : ""}.` };
+          }
           return { message: "Saved." };
         }
         case "onboardDraft": {
@@ -11753,11 +11765,10 @@ export async function perform(
           s.benchRates.push({ id, by: me.id, engagementId, fn, kind: r.kind, amount: r.amount, revenue: revenue && RN_REVENUE.includes(revenue) ? revenue : null, at: now });
           const earned = awardFill(`bench.${id}`);
           if (!earned) capped = true;
-          const bonus = payReferral();
           // A new account's rate can't help a group reach its floor (see benchTrust), so say when it starts to.
           // A rate from an account that does not count yet is in no figure (see benchPoints), so say when it will be.
           const young = trusted(me.id) ? "" : " Your rate counts in the benchmarks once two members confirm a fact you added.";
-          return { message: `Added to the benchmarks. Your rate is never shown with your name or the seat.${credits(earned)}${bonusNote(bonus)}${capNote()}${young}`, id, capped };
+          return { message: `Added to the benchmarks. Your rate is never shown with your name or the seat.${credits(earned)}${capNote()}${young}`, id, capped };
         }
         case "benchRateRemove": {
           const i = s.benchRates.findIndex((b) => b.id === String(a.id) && b.by === me.id);
@@ -12550,36 +12561,25 @@ export async function perform(
             activating = false;
           }
           if (!claimed && !waits) throw new ActionError("None of these seats can be yours now. Another member holds them.");
-          // The invite bonus: only someone who joined Merlin now (a joined account, not paid an invite bonus before).
+          // The invite bonus: only someone who joined Merlin now (a joined account, not paid an invite bonus before). It is paid
+          // when they finish set-up (payInviteOnSetup): with no invite code, the members who invited them to these seats wait for it.
           const joined = s.members.find((m) => m.id === me.id);
           const fresh = !!joined && !s.referralPaid.includes(me.id);
           let mine = 0;
-          const paidInviters = new Set<string>();
-          if (fresh && claimed) {
-            if (joined!.referredBy) {
-              const r = referralBonus(s, seed, me.id, now);
-              mine = r.paid;
-              if (r.inviter) paidInviters.add(joined!.referredBy);
-              else paidInviters.add(`skip:${joined!.referredBy}`);
-            } else if (inviters.length) {
-              s.referralPaid.push(me.id);
-              mine = grant(s, me.id, REFERRAL_BONUS, "referral", `${inviters[0].by}.referral`, now);
-            }
-            for (const inv of inviters) {
-              if (paidInviters.has(inv.by) || paidInviters.has(`skip:${inv.by}`)) continue;
-              if ([...paidInviters].filter((x) => !x.startsWith("skip:")).length >= ACTIVATE_INVITERS_PAID) break;
-              if (joined!.ipHash && networksOf(s, inv.by).has(joined!.ipHash)) continue;
-              if (inviteesPaid(s, inv.by, nowMs) >= REFERRAL_LIMIT) continue;
-              grant(s, inv.by, REFERRAL_BONUS, "referral", `${me.id}.referral`, now);
-              paidInviters.add(inv.by);
-            }
+          let bonusWaits = false;
+          if (fresh && claimed && (joined!.referredBy || inviters.length)) {
+            const p0 = (s.profiles[me.id] ??= {});
+            p0.invitePay = [...new Set([...(p0.invitePay ?? []), ...inviters.map((i) => i.by)])].slice(0, 50);
+            const prof0 = s.profiles[me.id];
+            if (prof0?.onboarded && !prof0.setupLater) mine = payInviteOnSetup(s, seed, me.id, now).paid;
+            else bonusWaits = true;
           }
           // A conversation with each of them (connectInvite: once, its first message their note), no bonus there: it is paid above.
           let first: string | null = null;
           const firsts: string[] = [];
           const opened: string[] = [];
           for (const inv of inviters) {
-            const c = connectInvite(s, seed, g, me, inv.engId, inv.by, now, false);
+            const c = connectInvite(s, seed, g, me, inv.engId, inv.by, now);
             if (c?.conversationId && !first) first = c.conversationId;
             if (c?.conversationId) opened.push(c.conversationId);
             if (c) firsts.push(c.inviter);
@@ -12592,7 +12592,7 @@ export async function perform(
           s.profiles[me.id] = prof;
           personIdxs.delete(g);
           const who = firsts.length ? ` You're connected with ${firsts.length === 1 ? firsts[0] : `${firsts.slice(0, -1).join(", ")} and ${firsts[firsts.length - 1]}`} in Messages.` : "";
-          const bonus = mine ? ` You got ${REFERRAL_BONUS} credits for joining${paidInviters.size ? ", and so did whoever invited you" : ""}.` : "";
+          const bonus = mine ? ` You got ${REFERRAL_BONUS} credits for joining, and so did whoever invited you.` : bonusWaits ? ` ${INVITE_PAY_RULE}` : "";
           return {
             message:
               `${claimed ? `${claimed === 1 ? "Your seat is" : `Your ${claimed} seats are`} on your profile now.` : ""}${waits ? ` ${waits === 1 ? "One seat waits" : `${waits} seats wait`} for an admin, because the name on file isn't yours.` : ""}${who}${bonus}`.trim(),
@@ -13731,7 +13731,7 @@ export async function claimByToken(memberToken: string | null, token: unknown, o
         ? await mutate((d, sd) => {
             const who = memberByToken(sd, memberToken, d);
             const inviter = memberByInviteCode(sd, d, code);
-            return who && inviter ? connectInvite(d, sd, graph(sd, d), who, id, inviter.id, new Date().toISOString(), false) : null;
+            return who && inviter ? connectInvite(d, sd, graph(sd, d), who, id, inviter.id, new Date().toISOString()) : null;
           })
         : null;
       if (link?.conversationId) {

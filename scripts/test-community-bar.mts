@@ -9,7 +9,7 @@
  *  3. Messages with no conversation: no row of nine zero filters, no search, one primary on a wide screen, and the
  *     page's purpose said once (the band), never again in a second box.
  *  4. Warm Paths before any import says who is missing (your own contacts) and offers Connect your network.
- *  5. The invite says what pays (their first fact), and the person invited sees who invited them on the first visit.
+ *  5. The invite says what pays (finishing set-up), and the person invited sees who invited them on the first visit.
  *  6. The words: Open, not Unlock, in the new design's card panel; the referral's credits from PASS_CREDIT, on one line.
  *
  *   npx tsx scripts/test-community-bar.mts
@@ -49,7 +49,7 @@ check("3. Messages with no conversation: no filters or search; New message only 
 check("3. Messages in the new design: the band says what it is for, no second box", /const inUi3 = !!useUi3Header\(\);/.test(ms) && /const strip = inUi3 \? null : \(/.test(ms));
 check("4. Warm Paths' empty state says who is missing and offers Connect your network, never Import contacts", /Your own contacts aren't here yet\./.test(warm) && /Merlin doesn't know who you know yet\./.test(warm) && (warm.match(/Connect your network\n/g) ?? []).length === 1 && !/Import contacts/.test(warm));
 const msg = inviteMessage("Sales", "https://merlin.example/?ref=abc");
-check("5. the invite promises the credits for their first fact, never for joining alone", /add your first fact, and we both get 10 extra credits/.test(msg) && !/Join with my link and we both get/.test(msg), msg);
+check("5. the invite promises the credits when they finish set-up, never for joining alone", /finish set-up, and we both get 10 extra credits/.test(msg) && !/Join with my link and we both get/.test(msg), msg);
 check("5. the invite sheet says the credit rule once (InvitePanel's own line)", !/<p className="w-help">[^<]*You both get/.test(cm));
 for (const f of ["app/landing/skin/SkinLanding.tsx"])
   check(`5. ${path.basename(f)}: who invited them reads the link's own ?ref= first (Root saves it only after)`, /let ref: string \| null = new URLSearchParams\(window\.location\.search\)\.get\("ref"\);/.test(src(f)));

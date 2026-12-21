@@ -2857,7 +2857,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       return { kind: "fill" as const, title: "Fill in your seats", line: earn > 0 ? `${plural(seatStats.missing, "fact")} to add, earn up to ${plural(earn, "credit")}.` : `${plural(seatStats.missing, "fact")} to add on your seats.`, go: () => openSeats() };
     }
     if (seatStats.n === 0) return { kind: "find" as const, title: "Find your seats", line: "Claim a seat you held and earn up to ~12 credits a seat.", go: () => openSeatSearch() };
-    return { kind: "invite" as const, title: "Invite a fractional", line: `You both get ${REFERRAL_BONUS} credits when they add a first fact.`, go: () => invite() };
+    return { kind: "invite" as const, title: "Invite a fractional", line: `You both get ${REFERRAL_BONUS} credits when they finish set-up.`, go: () => invite() };
   })();
   const firstViewHref = placeUrl(me, { ...defaultsFor(me), q: "", c: null, p: "table", all: false });
   /** "Find companies": the table on the member's first view (their defaults). */
