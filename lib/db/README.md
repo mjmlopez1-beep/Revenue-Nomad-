@@ -33,8 +33,10 @@ The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next b
     The line names each collection that differs with both counts, and the done line what it wrote and removed per collection
     (counts only). Rows removed at a start are rows Postgres held and the loaded state does not: on 2026-12-21 that was a
     company a member added whose About reads as a fractional firm, which every load removes (`Fractional firms removed on
-    load`, lib/firmRemoval.ts) while the running process kept it, so `companies 1 removed; values 4 removed`. A collection
-    removed at a start with no such load line is a write that never reached the JSON file.
+    load`, lib/firmRemoval.ts) while the running process kept it, so `companies 1 removed; values 4 removed`. Since then
+    such a company leaves in the commit that writes the fact naming it (lib/table.ts firmsWritten, the load's own rule
+    and removal), so a start no longer finds one. A collection removed at a start with no `Fractional firms removed on
+    load` line is a write that never reached the JSON file.
 - Match check: per collection, the row count, an order-independent set hash (XOR of `md5(id || ' ' || hash)`), and
   documents whose content no longer matches the `doc_md5` written with them. It logs `db mirror: match (...)` or
   `db mirror: MISMATCH in N collection(s): ...` (names and counts only). It runs on a timer and from

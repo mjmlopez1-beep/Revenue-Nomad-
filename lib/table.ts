@@ -92,7 +92,7 @@ import {
 import { normalizeHq, type Geo } from "./geo";
 import { STANDARD_FIELDS, readsAsSoftware, refineIndustry, toStandard } from "./industryMap";
 import { siteDisagrees, verifiedSite } from "./siteCheck";
-import { companyFirm, memberHoldsSeat, purgeFirms, seedFirmIds, type FirmReview, type RemovedFirms } from "./firmRemoval";
+import { companyFirm, memberHoldsSeat, purgeFirms, seedFirmIds, stateFirms, type FirmReview, type PurgeStats, type RemovedFirms } from "./firmRemoval";
 import type {
   Action, ActionResult, AdminStats, BenchRate, BenchmarkRow, Benchmarks, PublicBench, Cell, RateStat, CompanyRec, EngagementRec, Friendly, LedgerRow, Me, OnboardDraft, PartnersView, PersonRec,
   ScanSummary, View,
@@ -2040,14 +2040,14 @@ async function flush(): Promise<void> {
       const cow = cowOn();
       // A draft that copies what changes (cow), else a whole copy. The committed state is never changed in place and only
       // this loop replaces it, so it can be copied over several turns.
-      type Run = { root: State; finish: () => State; settle: <V>(v: V) => V; touched: () => ReadonlySet<string> | null };
+      type Run = { root: State; finish: () => State; settle: <V>(v: V) => V; touched: () => ReadonlySet<string> | null; changed: (key: string) => ReadonlySet<string> | null };
       const fresh = async (): Promise<Run> => {
         if (cow) {
           const d = timed("state.clone", () => draftOf(committed));
-          return { root: d.root, finish: d.finish, settle: d.settle, touched: d.touched };
+          return { root: d.root, finish: d.finish, settle: d.settle, touched: d.touched, changed: d.changedUnder };
         }
         const c = await timed("state.clone", () => cloneSliced(committed, slice));
-        return { root: c, finish: () => c, settle: (v) => v, touched: () => null };
+        return { root: c, finish: () => c, settle: (v) => v, touched: () => null, changed: () => null };
       };
       /** Run jobs on a fresh draft; a job that throws is rejected and the rest re-run without it. */
       const replay = async (jobs: Job[]) => {
@@ -2100,6 +2100,14 @@ async function flush(): Promise<void> {
         for (const j of batch) j.reject(e);
         continue;
       }
+      // A company whose facts now read as a fractional firm leaves in this same commit, by the load's own rule and
+      // removal (firmsWritten), so the file, Postgres and the next load agree.
+      try {
+        const p = timed("state.firms", () => firmsWritten(run, seed));
+        if (p) console.log(`Fractional firms removed as their facts were written: ${p.companies} companies, ${p.seats} seats, ${p.people} people, ${p.facts} facts, ${p.refunds} unlocks refunded, ${p.reviewed} kept for admin review.`);
+      } catch (e) {
+        console.error(`Fractional firm check skipped on a save (${e instanceof Error ? e.name : "error"})`);
+      }
       const next = run.finish();
       const outs = done.map((d) => run.settle(d.out));
       taken = null;
@@ -2145,6 +2153,51 @@ async function flush(): Promise<void> {
     flushing = false;
     if (queue.length) void flush();
   }
+}
+
+/** The facts that can make a company read as a fractional firm (lib/firmRemoval.ts stateFirms): the company's, and a seat's holder. */
+const FIRM_FIELDS = new Set(["website", "about", "employees", "operator"]);
+/**
+ * Before a commit: the companies on the state whose firm facts it wrote (website, About, size, a seat holder, the company
+ * itself or a seat there) that now read as a fractional firm, taken off the draft by the load's own removal
+ * (purgeFirms with `only`: the company, its seats, people and facts, every paid unlock there given back; credits earned
+ * for adding its facts stay, as on load). Null when nothing went. Without a copy-on-write draft (RN_COW=0) every company
+ * on the state is looked at. A change from the worker arrives as a change here (lib/worker/remote.ts), so it is checked
+ * in the web process's commit like any other.
+ */
+function firmsWritten(run: { root: State; touched: () => ReadonlySet<string> | null; changed: (key: string) => ReadonlySet<string> | null }, seed: Seed): PurgeStats | null {
+  const t = run.touched();
+  if (t && !t.has("values") && !t.has("companies") && !t.has("engagements")) return null;
+  const view = readOf(run.root);
+  let ids: Set<string> | undefined;
+  const vals = run.changed("values");
+  const cos = run.changed("companies");
+  const engs = run.changed("engagements");
+  if (t && vals && cos && engs) {
+    ids = new Set();
+    const seats = new Set<string>();
+    for (const k of vals) {
+      const i = k.lastIndexOf(".");
+      const f = k.slice(i + 1);
+      if (i < 0 || !FIRM_FIELDS.has(f)) continue;
+      if (f === "operator") seats.add(k.slice(0, i));
+      else ids.add(k.slice(0, i));
+    }
+    for (const k of cos) {
+      const c = view.companies[Number(k)];
+      if (c) ids.add(c.id);
+    }
+    for (const k of engs) {
+      const e = view.engagements[Number(k)];
+      if (e) ids.add(e.companyId);
+    }
+    if (seats.size) for (const e of view.engagements) if (seats.has(e.id)) ids.add(e.companyId);
+    if (!ids.size) return null;
+  }
+  const firms = stateFirms(view, ids);
+  if (!firms.size) return null;
+  const p = purgeFirms(seed, run.root, new Date().toISOString(), { only: new Set(firms.keys()) });
+  return p.companies || p.seats || p.people || p.facts || p.refunds || p.reviewed ? p : null;
 }
 
 /* ---------- the state on the disk ---------- */

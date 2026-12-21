@@ -11,8 +11,10 @@
  *       SIGTERM as Railway sends it at a deploy: every answered write is in the JSON file, and the next start finds
  *       Postgres already matching (no row Postgres holds is missing from the file);
  *     - a quiet restart: matching again;
- *     - a company a member added whose About reads as a fractional firm: the next load removes it (lib/firmRemoval.ts),
- *       and the start-up resync says which collections it fixed (companies, values), with the counts, and nothing else.
+ *     - a company whose facts read as a fractional firm (a member's Add with a firm's website; the worker's About save) leaves
+ *       in the commit that writes them (lib/firmRemoval.ts, the load's rule), credits earned stay, and the next start has
+ *       nothing to remove and Postgres already matching;
+ *     - Postgres ahead of the file: the start-up resync names the collections and what it removed, by count.
  * Without RN_TEST_DATABASE_URL it skips, except in CI (CI=true), where it fails. Prints counts only; every name is made up.
  */
 import { spawn, type ChildProcess } from "node:child_process";
@@ -134,7 +136,7 @@ async function servers() {
   const base = `http://127.0.0.1:${PORT}`;
   const baseEnv: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|STRIPE_|GOOGLE_|CLAY_|RESEND_|ANTHROPIC_|NODE_OPTIONS|DATABASE_URL)/.test(k)) baseEnv[k] = v;
-  const env = {
+  const env: Record<string, string> = {
     ...baseEnv,
     ...W.env(base),
     RN_DATA_DIR: dir,
@@ -180,6 +182,8 @@ async function servers() {
     return j?.caughtUp === true;
   };
   env.RN_ADMIN_EMAILS = members[5].email;
+  // The worker's calls reach this web process as they do in production (scripts/start.mjs gives both the key); no worker runs here.
+  Object.assign(env, { RN_WORKER: "1", RN_ROLE: "web", RN_WORKER_SECRET: `restart-test-key-${process.pid}-abcdef` });
 
   // First start: the backfill.
   let s = await start();
@@ -255,33 +259,70 @@ async function servers() {
   check("quiet restart: Postgres already matches", /Postgres already matches/.test(lines), lines);
 
   // A company a member adds under a plain name with the website of a known fractional firm (lib/firms.ts FIRM_DOMAINS): the
-  // Add checks the name only, so it is kept while the process runs, and the next load removes it (as production's was, by
-  // the About the about job filled in).
+  // Add checks the name only. The commit that writes the website takes it off again, by the load's own rule and removal.
   await until(caughtUp, 30_000, 200);
-  const add = await post(
-    "/api/table",
-    { action: { type: "add", company: "Brightwater Quillworks", website: "https://exechq.com" } },
-    WRITER,
-  );
-  check("a member adds a company under a plain name, with a firm's website", add.status === 200, add);
-  check("the mirror holds it", await until(caughtUp, 30_000, 200));
-  check("the JSON file holds it", await until(() => (onDisk().companies ?? []).some((c) => c.name === "Brightwater Quillworks"), 10_000, 200));
+  const logged = () => (s.log().match(/Fractional firms removed as their facts were written: 1 companies/g) ?? []).length;
+  const add = await post("/api/table", { action: { type: "add", company: "Brightwater Quillworks", website: "https://exechq.com" } }, WRITER);
+  check("a member adds a company under a plain name, with a firm's website: answered", add.status === 200, add);
+  check("the same commit removes it, logged by count", await until(() => logged() === 1, 10_000, 100), s.log().slice(-600));
+  check("the JSON file never holds it", await until(() => !(onDisk().companies ?? []).some((c) => c.name === "Brightwater Quillworks"), 10_000, 200));
+  check("the mirror catches up", await until(caughtUp, 30_000, 200));
+  const pgc = new pg.Client({ connectionString: dbUrl });
+  await pgc.connect();
+  check("Postgres never holds it", Number((await pgc.query(`SELECT count(*) AS n FROM companies WHERE doc->>'name' = 'Brightwater Quillworks'`)).rows[0].n) === 0);
+
+  // The worker's way: its about job's save reaches the web process as a change (lib/worker/remote.ts, POST
+  // /api/internal/worker), and the removal happens in that web commit.
+  const add2 = await post("/api/table", { action: { type: "add", company: "Copperline Ledgerworks", website: "https://copperline-ledgerworks.example" } }, WRITER, 7);
+  check("a member adds a plain company: answered", add2.status === 200, add2);
+  check("the JSON file holds it", await until(() => (onDisk().companies ?? []).some((c) => c.name === "Copperline Ledgerworks"), 10_000, 200));
+  const file = onDisk() as { companies?: { id: string; name: string }[]; ledger?: { memberId: string; delta: number; reason: string }[] };
+  const coId = file.companies!.find((c) => c.name === "Copperline Ledgerworks")!.id;
+  const credits = (f: typeof file) => (f.ledger ?? []).filter((l) => l.memberId === WRITER.id).reduce((n, l) => n + l.delta, 0);
+  const before2 = credits(file);
+  const op = await fetch(`${base}/api/internal/worker`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-merlin-worker": env.RN_WORKER_SECRET },
+    body: JSON.stringify({ kind: "op", id: `about-${process.pid}`, name: "saveAbout", args: [[{ companyId: coId, s: "filled", text: "We provide fractional CMOs and interim executives to growing companies." }], null] }),
+  });
+  const opj = (await op.json().catch(() => null)) as { ok?: boolean } | null;
+  check("the worker's About save is applied by the web process", op.status === 200 && opj?.ok === true, { status: op.status, opj });
+  check("that commit removes the company, logged by count", await until(() => logged() === 2, 10_000, 100), s.log().slice(-600));
+  const after2 = onDisk() as typeof file;
+  check("the JSON file no longer holds it", !(after2.companies ?? []).some((c) => c.name === "Copperline Ledgerworks"));
+  check("credits: what the member earned stays (as on load, only paid unlocks there are given back)", credits(after2) === before2, { before: before2, after: credits(after2) });
+  check("the mirror catches up", await until(caughtUp, 30_000, 200));
+  check("no company name, id or website in the log's removal and mirror lines", !/Brightwater|Quillworks|Copperline|exechq/.test(s.log().split("\n").filter((l) => /db mirror|Fractional firms/.test(l)).join("\n")));
+
+  // The next start: nothing left for the load to remove, and Postgres already matching.
   await stop(s, "SIGTERM");
+  s = await start();
+  lines = (await startLine(s)).join("\n");
+  check("restart after the runtime removals: no firm removed on load", !/Fractional firms removed on load/.test(s.log()), lines);
+  check("restart after the runtime removals: Postgres already matches, no resync", /Postgres already matches/.test(lines) && !/full resync/.test(lines), lines);
+
+  // Postgres ahead of the file (as a write that never reached the file would leave it): the start-up resync names the
+  // collections and what it removed, by count.
+  await until(caughtUp, 30_000, 200);
+  await stop(s, "SIGTERM");
+  const doc = JSON.stringify({ id: "c_stray_restart", name: "Stray Row", by: "m_x", at: "2026-12-21T00:00:00.000Z" });
+  await pgc.query(`INSERT INTO companies (id, doc, hash, doc_md5) VALUES ('c_stray_restart', $1::jsonb, 'h', md5($1::jsonb::text))`, [doc]);
+  const fact = JSON.stringify({ value: "https://stray.example", by: "m_x", at: "2026-12-21T00:00:00.000Z", status: "live" });
+  await pgc.query(`INSERT INTO facts (id, doc, hash, doc_md5) VALUES ('c_stray_restart.website', $1::jsonb, 'h', md5($1::jsonb::text))`, [fact]);
   s = await start();
   lines = (await startLine(s)).join("\n");
   console.log(`  start-up lines: ${lines.replace(/\n/g, " | ")}`);
-  check("the next load removes the firm (lib/firmRemoval.ts)", /Fractional firms removed on load: 1 companies/.test(lines), lines);
   const m = /full resync \(start\): (\d+) rows in memory, (\d+) in Postgres, (\d+) collection\(s\) to fix: (.*)/.exec(lines);
-  check("the start-up resync names the 2 collections, with counts", !!m && m[3] === "2" && /companies \(memory (\d+), Postgres (\d+)\)/.test(m[4]) && /values \(memory \d+, Postgres \d+\)/.test(m[4]), lines);
   const cm = m && /companies \(memory (\d+), Postgres (\d+)\)/.exec(m[4]);
-  check("companies: Postgres one ahead of memory", !!cm && Number(cm[2]) - Number(cm[1]) === 1, cm?.[0]);
+  check("Postgres ahead: the start-up resync names the 2 collections, with counts", !!m && m[3] === "2" && !!cm && Number(cm[2]) - Number(cm[1]) === 1 && /values \(memory \d+, Postgres \d+\)/.test(m[4]), lines);
   const done = /full resync done: (\d+) rows written \(\d+ ms\): (.*)/.exec(lines);
-  check("the done line says what it removed, per collection", !!done && /companies 1 removed/.test(done[2]) && /values \d+ removed/.test(done[2]) && !/written/.test(done[2]), done?.[0]);
-  check("no company name, id or website in the mirror's lines", !/Brightwater|Quillworks|exechq/.test(s.log().split("\n").filter((l) => l.includes("db mirror")).join("\n")));
+  check("the done line says what it removed, per collection", !!done && done[2] === "companies 1 removed; values 1 removed", done?.[0]);
+  check("no id in the mirror's lines", !/c_stray_restart|stray\.example/.test(s.log()));
   await until(caughtUp, 30_000, 200);
   await stop(s, "SIGTERM");
   s = await start();
   lines = (await startLine(s)).join("\n");
-  check("and the restart after: Postgres already matches (the load removes it again, the same way)", /Postgres already matches/.test(lines), lines);
+  check("and the restart after: Postgres already matches", /Postgres already matches/.test(lines), lines);
   await stop(s, "SIGTERM");
+  await pgc.end();
 }
