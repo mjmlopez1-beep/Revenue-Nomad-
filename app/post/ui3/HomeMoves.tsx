@@ -326,7 +326,6 @@ export function FirstMove({ lead, loading, failed = null, first, done, onWire, w
         ) : opp && onEvidence ? (
           <button type="button" className="m-btn m-btn-ghost" data-see-evidence onClick={() => onEvidence(m.id)}>
             See the evidence
-            <Ic n="arrow" />
           </button>
         ) : drafts || (m.hidden && (opensFree || capped)) ? (
           <button type="button" className="m-btn m-btn-ghost" onClick={() => c.openCompany(m.id)}>

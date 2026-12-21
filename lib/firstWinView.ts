@@ -23,6 +23,8 @@ import { foundFor, pathsOn } from "./paths";
 import { warmLayersOf } from "./paths/layers";
 import { decidesByTitle } from "./decidesTitle";
 import { opportunity, seatState, oppFn, type OppWay, type Opportunity } from "./opportunity";
+import { FIRST_THREE, rankFirstThree, type F3In } from "./firstThree";
+import { movesFor } from "./movesView";
 import { rolesInFn } from "./read/leaderStatus";
 import { isFullTimeLead } from "./leaders/types";
 import { coFitFacts, isFirm, isOpenRole, shown, type CoInfo } from "@/app/post/model";
@@ -235,6 +237,7 @@ export async function firstWinOf(
   member: Member,
   nowMs = Date.now(),
   mv?: MemberView,
+  token?: string | null,
 ): Promise<{
   fw: FirstWin;
   x: FwIn;
@@ -249,7 +252,27 @@ export async function firstWinOf(
     const i = v.byId.get(id);
     if (i) order.set(id, oppOf(i, ways.get(id) ?? { kind: "none" }, me, nowMs).order);
   }
-  return { fw: firstWin({ ...x, order }), x, mv: v, ways };
+  const fw = firstWin({ ...x, order });
+  return { fw: { ...fw, best: await bestOf(token ?? member.token, fw, x, v, ways, nowMs) }, x, mv: v, ways };
+}
+
+/**
+ * The three best are the first three (lib/firstThree.ts): Today's moves in their order, the very list Crystal Ball leads
+ * with (lib/movesView.ts movesFor best), so "Show my 3 best", Today's first move and the top of Crystal Ball never
+ * disagree. Before Crystal Ball has a day for the member, the same gates and order over the reveal's own companies.
+ * Fewer than three pass: fewer show.
+ */
+async function bestOf(token: string, fw: FirstWin, x: FwIn, v: MemberView, ways: Map<string, OppWay>, nowMs: number): Promise<string[]> {
+  const mvs = await movesFor(token, { nowMs }).catch(() => null);
+  if (mvs && mvs.radar.ready) return mvs.best.filter((id) => v.byId.has(id) && !x.own.has(id) && !x.hidden?.has(id)).slice(0, FIRST_THREE);
+  const me = v.view.me!;
+  const cands: F3In[] = fw.ids.flatMap((id, k) => {
+    const i = v.byId.get(id);
+    if (!i) return [];
+    const way = ways.get(id) ?? { kind: "none" as const };
+    return [{ id, rec: i.c, facts: coFitFacts(i.c), row: null, way, opp: oppOf(i, way, me, nowMs), k }];
+  });
+  return rankFirstThree(cands, me.icp ?? null).list.map((c) => c.id);
 }
 
 function wireOf(
@@ -324,7 +347,7 @@ export async function firstWinView(token: string | null, nowMs = Date.now()): Pr
   const m = await memberForToken(token);
   if (!m) return null;
   const t0 = performance.now();
-  const { fw, x, mv, ways } = await firstWinOf(m, nowMs);
+  const { fw, x, mv, ways } = await firstWinOf(m, nowMs, undefined, token);
   const s = await loadState();
   return wireOf(fw, mv, ways, s.profiles[m.id]?.firstWin, traceOn(m), nowMs, t0, x);
 }
@@ -337,13 +360,13 @@ export async function firstWinAct(token: string | null, op: "seen" | "open", now
   const m = await memberForToken(token);
   if (!m) return null;
   const t0 = performance.now();
-  const { fw, x } = await firstWinOf(m, nowMs);
+  const { fw, x } = await firstWinOf(m, nowMs, undefined, token);
   const gave = await firstWinMark(m.id, {
     seen: fwSourceKeys(x.sources),
     ...(op === "open" ? { open: fw.best } : {}),
   });
   if (gave.length) forgetView(m.id);
-  const after = await firstWinOf(m, nowMs);
+  const after = await firstWinOf(m, nowMs, undefined, token);
   // The three best stay the ones just opened (a company opened can rank differently once named).
   const s = await loadState();
   const fixed = op === "open" ? { ...after.fw, best: fw.best.filter((id) => after.mv.byId.has(id)) } : after.fw;

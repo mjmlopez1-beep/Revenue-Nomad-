@@ -89,7 +89,7 @@ const mixed = opportunity(
   }),
 );
 check("mixed: Some on every part", JSON.stringify(lv(mixed)) === JSON.stringify({ fit: "Some", need: "Some", timing: "Some", way: "Some", why: "Some" }), lv(mixed));
-check("mixed: the weaker parts are named, in order", mixed.summary === "Strong on 0 of 5" && mixed.weaker === "weaker: fit, need, timing, way in, why you", mixed.weaker);
+check("mixed: the weaker parts are named, in order", mixed.summary === "Strong on 0 of 5" && mixed.weaker === "Weaker on fit, need, timing, way in and why you", mixed.weaker);
 check("Fit, Some: what is not on file is named", why(mixed, "fit") === "2 of 3 parts match. Not on file: revenue.", why(mixed, "fit"));
 check("Need, Some: the softer signal in its own words", why(mixed, "need") === "Fractional CMO hired 2 months ago.", why(mixed, "need"));
 check("Timing, Some: older than 30 days, within 90", why(mixed, "timing") === "The newest signal is from 2 months ago.", why(mixed, "timing"));
