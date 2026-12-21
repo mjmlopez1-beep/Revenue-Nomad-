@@ -147,6 +147,12 @@ export interface StoryIn {
   tie?: StoryTie | null;
   /** "talk": to who decides; "intro": ask the recipient to introduce the member; "role": a reply that goes with an application. */
   mode?: "talk" | "intro" | "role";
+  /**
+   * The function the note is about, when it is not the member's own: an open role in another function the member picked
+   * on Hiring now (owner, Dec 21, 2026). The bridge, the subject and the ask speak in it. The member's own lines stay
+   * theirs: who they are (me.as) and their proof (their own seats and results, chosen as without it).
+   */
+  about?: string | null;
   nowMs?: number;
 }
 
@@ -604,7 +610,7 @@ const stageBridge = (fn: string | null) => `If ${fn ?? "this"} is on your list f
 /** The ask: shaped like how they already buy, with one next step. */
 function askLine(i: StoryIn, t: Trigger | null): { text: string; cites: string[] } {
   const co = i.company;
-  const fn = fnOk(i.me.fn);
+  const fn = fnOk(i.about) ?? fnOk(i.me.fn);
   if (i.mode === "intro") {
     const where = co.name ? ` at ${co.name}` : "";
     return { text: `Would you be open to introducing me to whoever leads ${fn ?? "this"}${where}? I can send a short note you can forward.`, cites: ["ask"] };
@@ -660,10 +666,13 @@ export const STORY_MAX_WORDS = 110;
  */
 export function storyNote(i: StoryIn): StoryResult {
   const nowMs = i.nowMs ?? Date.now();
-  const fn = fnOk(i.me.fn);
+  // The note's function (the role's, when the member drafts to one in another function), and the member's own: the proof
+  // is always the member's, picked by their own function, so no line claims a seat they never held.
+  const myFn = fnOk(i.me.fn);
+  const fn = fnOk(i.about) ?? myFn;
   const ts = rankTriggers(i.company.triggers);
-  const matched = rankProof(i.company, i.me.proof, fn);
-  const fp = matched.length ? null : functionProof(i.me.proof, fn);
+  const matched = rankProof(i.company, i.me.proof, myFn);
+  const fp = matched.length ? null : functionProof(i.me.proof, fn) ?? (fn !== myFn ? functionProof(i.me.proof, myFn) : null);
   const ps = fp ? [fp] : matched;
   const facts = factsOf(i, ts, ps);
   const gate = gateOf(i);
@@ -789,9 +798,9 @@ export type FollowResult = { ok: true; lines: StoryLine[]; subject: string; fact
  */
 export function followUpStory(i: StoryIn, sent: { day: string | null }): FollowResult {
   const nowMs = i.nowMs ?? Date.now();
-  const fn = fnOk(i.me.fn);
+  const fn = fnOk(i.about) ?? fnOk(i.me.fn);
   const ts = rankTriggers(i.company.triggers);
-  const ps = rankProof(i.company, i.me.proof, fn);
+  const ps = rankProof(i.company, i.me.proof, fnOk(i.me.fn));
   const facts = factsOf(i, ts, ps);
   const gate = gateOf(i);
   if (gate) return { ok: false, gate, facts };

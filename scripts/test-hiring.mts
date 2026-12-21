@@ -160,6 +160,62 @@ async function main() {
   check("the drawer's details kept per member and company", C.keptCompany("mem_jordan", "c_nw")?.id === "c_nw" && C.keptCompany("mem_other", "c_nw") === null);
   check("the read addresses", C.hireUrl(L.NO_ASK) === "/api/hiring" && C.hireUrl(a, 50, 0) === `/api/hiring?${L.askQuery(a)}&from=50&n=0`);
 
+  /* ----- Draft outreach: a note for the role's function (owner, Dec 21, 2026) ----- */
+  {
+    const MV = await import("../lib/moves");
+    const MN = await import("../lib/moveNote");
+    // Made up: Harbor Point Labs posts a Fractional CFO role and a Fractional CMO role; the member (Jordan Avery) is Marketing.
+    const rec = (roles: EngagementRec[]) =>
+      ({
+        id: "c_hp",
+        name: "Harbor Point Labs",
+        hidden: false,
+        region: "US West",
+        funding: null,
+        people: [],
+        cells: { name: v("Harbor Point Labs"), website: v("harborpoint.example"), industry: v("SaaS"), employees: v("51-200"), revenue: v("$5M-$20M"), hq: v("US West") },
+        engagements: roles,
+      }) as never;
+    const fin = role("e_cfo", "Finance", { posted: dayAgo(5) }, { role: v("Fractional CFO"), posting: v("https://harborpoint.example/jobs/cfo") });
+    const mkt = role("e_cmo", "Marketing", { posted: dayAgo(5) }, { role: v("Fractional CMO"), posting: v("https://harborpoint.example/jobs/cmo") });
+    const me = { name: "Jordan Avery", title: "Fractional CMO", function: "Marketing", proof: { cases: [], seats: [{ fn: "Marketing", industry: "Fintech", size: "11-50", revenue: null }, { fn: "Marketing", industry: "Retail", size: "201-500", revenue: null }] } };
+    const row = { id: "c_hp", kinds: ["role" as const], lines: [] as string[] };
+    // As the drawer drafts (HiringNow.tsx noteMove): buildMove, the role the member picked as the way in, then roleMoveFor.
+    const hiringMove = (r: EngagementRec) => {
+      const co = rec([r]);
+      const built = MV.buildMove(co, row, undefined, me);
+      const mv = built.open ? built : { ...built, open: MV.roleWay(r), hiring: true, ...(built.way.kind === "none" ? { way: MV.roleWay(r) } : {}), do: "reply" as const, title: "Reply to the open role" };
+      return { plain: mv, hn: MV.roleMoveFor(mv, co, r, me, row) };
+    };
+    const noteOf = (m: ReturnType<typeof MV.buildMove>) => {
+      const f = MN.noteFacts(m, row, me);
+      return f ? { f, d: MN.draftNote(f, null) } : null;
+    };
+    const x = hiringMove(fin);
+    const cross = noteOf(x.hn);
+    const text = cross ? `${cross.d.subject}\n${cross.d.body}` : "";
+    check("a cross-function draft from Hiring now: the move carries the role's function", x.hn.noteFn === "Finance" && x.plain.noteFn === undefined, { hn: x.hn.noteFn, plain: x.plain.noteFn });
+    check("a cross-function draft from Hiring now names the role and speaks in its function", !!cross && !cross.d.gate && /fractional CFO role/.test(text) && /cash planning and the monthly close/.test(text), text);
+    check("a cross-function draft keeps who the member is: their own title, never a Finance seat", /a fractional CMO|Marketing/.test(text) && !/Finance seat|fractional Finance|CFO seat/i.test(text), text);
+    check("a cross-function draft never speaks in the member's function where the role's belongs", !/pipeline targets and what the team ships each week/.test(text) && !/Marketing at Harbor Point Labs/.test(cross?.d.subject ?? ""), text);
+    check("a cross-function draft cites only facts on file", !!cross && (cross.d.facts ?? []).every((f) => !/Finance seat/i.test(f.says)), cross?.d.facts);
+    check("a cross-function draft: no em dash, no bare It or This opening a line", !/\u2014/.test(text) && !/(^|\n)(It|This) /.test(text), text);
+    const y = hiringMove(mkt);
+    check("a same-function draft from Hiring now is the move as it was", y.hn === y.plain && y.hn.noteFn === undefined);
+    const same = noteOf(y.hn);
+    const sameBefore = noteOf(y.plain);
+    check("a same-function draft is unchanged", !!same && JSON.stringify(same.d) === JSON.stringify(sameBefore?.d) && same.f.forFn === undefined, same?.d);
+    // Home (and Crystal Ball, the company page, the connector) build moves with buildMove alone: no noteFn, so the note
+    // speaks in the member's function exactly as before.
+    const home = MV.buildMove(rec([fin]), { id: "c_hp", kinds: ["role"], lines: [] }, undefined, me);
+    const homeNote = noteOf(home);
+    check("Home's moves never carry a note function", home.noteFn === undefined && (!homeNote || homeNote.f.forFn === undefined));
+    check("Home's note is the one written in the member's function", !homeNote || (!/cash planning/.test(homeNote.d.body) && JSON.stringify(homeNote.d) === JSON.stringify(MN.draftNote({ ...homeNote.f, forFn: undefined }, null))), homeNote?.d);
+    const src = [read("app/post/ui3/homeMovesModel.ts"), read("app/post/ui3/HomeMoves.tsx"), read("app/post/ui3/CompanyPeople.tsx"), read("lib/mcp/tools.ts"), read("lib/mcp/jobs.ts")].join("\n");
+    check("with nobody on file, the role the member picked is the way in, so Draft outreach always opens a note", /\.\.\.\(built\.way\.kind === "none" \? \{ way: roleWay\(role\) \} : \{\}\)/.test(read("app/post/hiring/HiringNow.tsx")));
+    check("only Hiring now drafts for a role's function", /roleMoveFor\(out, co, role, live, row\)/.test(read("app/post/hiring/HiringNow.tsx")) && !/roleMoveFor|noteFn/.test(src));
+  }
+
   /* ----- the page's source ----- */
   const page = read("app/post/hiring/HiringNow.tsx");
   const bones = read("app/post/hiring/HireBones.tsx");

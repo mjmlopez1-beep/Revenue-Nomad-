@@ -76,6 +76,11 @@ export interface NoteFacts {
    * outreach note is written from these and nothing else, or not drafted at all (the gate).
    */
   story?: { company: StoryCompany; proof: MemberProof | null; tie?: StoryTie | null } | null;
+  /**
+   * The function the note is written for when it is not the member's own (Move.noteFn): the open role they picked on
+   * Hiring now. The note speaks about that role's function; who the member is and their proof stay their own.
+   */
+  forFn?: string | null;
 }
 
 /** "SaaS", "software", "manufacturing": the industry as a note says it before "company". Null when it reads badly there. */
@@ -270,7 +275,7 @@ function noteFactsBase(m: Move, row: RadarRow, me: MoveMe, origin = "", nowMs = 
                 : null;
   if (!kind) return null;
   const meFacts = { first: firstOf(me.name), name: flat(me.name), as: myWords(me.title, me.function), fn: me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null, clients: clientKinds(me.icp) };
-  const base = { kind, company: m.name, since: null as string | null, saw: sawClause(row, m.name), me: meFacts, seat: null as string | null, role: null as string | null, link: null as string | null };
+  const base = { kind, company: m.name, since: null as string | null, saw: sawClause(row, m.name), me: meFacts, seat: null as string | null, role: null as string | null, link: null as string | null, ...(m.noteFn ? { forFn: m.noteFn } : {}) };
   // Someone in the member's own network: the warm facts on file (lib/warmNote.ts), whatever the note's situation.
   const warm = m.way.kind === "know" ? warmFactsOf(m, base.saw) : null;
   if (m.way.kind === "know" && m.way.person.notMet) {
@@ -362,7 +367,7 @@ function storyTemplate(f: NoteFacts): Template {
 export function storyInOf(f: NoteFacts, st: NonNullable<NoteFacts["story"]>): StoryIn {
   const intro = f.kind === "intro" || f.kind === "knowHolder" || f.kind === "role" || (f.kind === "firstTouch" && !!f.wantIntro);
   const to = f.to ? { name: f.to.name, title: null } : f.kind === "roleCold" ? { name: null, title: null, role: hiringManager(f.role) } : null;
-  return { company: st.company, me: { first: f.me.first, name: f.me.name, as: f.me.as, fn: f.me.fn, proof: st.proof }, to, tie: st.tie ?? null, mode: intro ? "intro" : f.kind === "roleCold" ? "role" : "talk" };
+  return { company: st.company, me: { first: f.me.first, name: f.me.name, as: f.me.as, fn: f.me.fn, proof: st.proof }, to, tie: st.tie ?? null, mode: intro ? "intro" : f.kind === "roleCold" ? "role" : "talk", ...(f.forFn ? { about: f.forFn } : {}) };
 }
 
 const same = (x: string): Tone => ({ casual: x, neutral: x, formal: x });

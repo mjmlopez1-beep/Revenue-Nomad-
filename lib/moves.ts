@@ -267,6 +267,11 @@ export interface Move {
   recent?: string | null;
   /** The company's story facts from the member's own record (lib/outreachStory.ts companyStory): what every note is written from. */
   story?: StoryCompany | null;
+  /**
+   * The function the note is written for, when it is not the member's own: the open role they picked on Hiring now
+   * (roleMoveFor). Left out, the note speaks in the member's function, as on Home, Crystal Ball and the company page.
+   */
+  noteFn?: string | null;
 }
 
 /** Free facts a note to the buyer may use to say why now ("When a SaaS company is past $5M and has a fractional CMO…"). */
@@ -623,6 +628,21 @@ export function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
     posting: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null,
     public: e.source === "Demand scan" || p?.s === "value" || p?.s === "locked",
   };
+}
+
+/**
+ * A move drafted to the one open role the member picked on Hiring now (owner, Dec 21, 2026): the note is written for the
+ * role's function, not the member's. A Marketing member drafting to a Finance role gets a note about the Finance role.
+ * Only when the two differ: in the member's own function the move is returned as it is. The story is the company's in
+ * the role's function (its open role, a Finance leader gone, ...), without the read: the read's offer ("I help with ...")
+ * would say the member does that function's work. Who the member is and their proof stay their own (lib/outreachStory.ts
+ * storyNote), so the note never claims a seat they did not hold.
+ */
+export function roleMoveFor(m: Move, c: CompanyRec, role: EngagementRec, me: MoveMe, row?: RadarRow | null, nowMs = Date.now()): Move {
+  const ok = (f: string | null | undefined) => (f && f !== "Other" && f !== "Executive" ? f : null);
+  const fn = ok(cellV(role.cells.function));
+  if (!fn || fn === ok(me.function) || c.hidden) return m;
+  return { ...m, noteFn: fn, story: companyStory(c, row ?? { id: c.id, kinds: ["role"], lines: [] }, fn, nowMs) };
 }
 
 /**
