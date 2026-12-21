@@ -1401,6 +1401,26 @@ export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>
  * otherwise (a fact on anything else, a person with no company). Remembered for the same commits as touchedBy, for
  * carriedAcross with `people`.
  */
+/**
+ * carriedAcross's `people` for work that reads people on file only through people moves (lib/people/fromState.ts:
+ * Crystal Ball days, Google companies; their checks count every read). Off, it reads none, so any commit of people is
+ * carried. On, the moves read only the people at a company where some member holds or held a seat (workedWith), so a
+ * commit is carried when none of its people is at one. Every member's seat companies are worked out once per state.
+ */
+const seatCompaniesKept = new WeakMap<State, Set<string>>();
+export function peopleCarry(seed: Seed, s: State): true | ((at: ReadonlySet<string>) => boolean) {
+  if (!peopleMovesEnabled()) return true;
+  return (at) => {
+    let all = seatCompaniesKept.get(s);
+    if (!all) {
+      all = new Set<string>();
+      for (const m of memberIndex(seed, s).all) for (const id of memberSeatCompanyIds(seed, s, m.id)) all.add(id);
+      seatCompaniesKept.set(s, all);
+    }
+    for (const id of at) if (all.has(id)) return false;
+    return true;
+  };
+}
 const peopleAtBy = new Map<number, ReadonlySet<string> | null>();
 /** For the checks: the companies of the people commit `v` changed (peopleAtBy), undefined when it touched no one. */
 export const peopleAtOf = (v: number): ReadonlySet<string> | null | undefined => peopleAtBy.get(v);

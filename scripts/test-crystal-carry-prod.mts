@@ -173,5 +173,70 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
   check("and with the mover gone the move is gone too", !k2[0].includes("people-move"));
 }
 
+/* ---------- 3. Google companies: what they read of people, with production's flags ---------- */
+{
+  const G = await import("../lib/google/index");
+  const B = members[2];
+  const person = (i: number) => ({ key: `madeup${i}@perfco${i}.example`, email: `madeup${i}@perfco${i}.example`, name: `Made Up ${i}`, meetings: 1 + (i % 4), emails: i % 7, last: "2026-11-02", first: "2025-04-01", src: ["cal"] });
+  const companies: Record<string, unknown> = {};
+  for (let i = 20; i < 60; i++) companies[W.companies[i].id] = { domain: `perfco${i}.example`, people: [person(i)], meetings: 1 + (i % 4), last: "2026-11-02", first: "2025-04-01", months: ["2026-10", "2026-11"] };
+  await mutate((s) => void (s.network = { ...obj(s, "network"), [B]: { cal: { at: iso(NOW), companies, unmatched: 0, real: 3 } } }));
+  const s = await T.loadState();
+  const net = (x: unknown) => (x as { network: Record<string, never> }).network[B];
+  const where = () => (new Error().stack ?? "").split("\n").slice(3, 40).join(" < ");
+  const building = (at: string) => /graphSteps|leaderPeople|personIndex/.test(at);
+  const firstValue = Map.prototype.values;
+  const isPeople = (m: Map<unknown, unknown>) => {
+    if (!m.size) return false;
+    const v = firstValue.call(m).next().value as Record<string, unknown> | undefined;
+    return !!v && typeof v === "object" && "seedFields" in v && "engagementId" in v && "companyId" in v;
+  };
+  const stacks: string[] = [];
+  const M = Map.prototype as unknown as Record<string | symbol, (...a: unknown[]) => unknown>;
+  const orig = new Map<string | symbol, (...a: unknown[]) => unknown>();
+  const names = ["get", "has", "values", "keys", "entries", "forEach", Symbol.iterator] as const;
+  const pids = new Set<string>([...arr(s as never, "contacts").map((p) => String(p.id)), ...((seed as unknown as { contacts?: { id: string }[] }).contacts ?? []).map((p) => p.id)]);
+  const personReads: string[] = [];
+  let valueScans = 0;
+  const note = (k: unknown) => {
+    if (typeof k !== "string") return;
+    const dot = k.lastIndexOf(".");
+    if (dot > 0 && pids.has(k.slice(0, dot))) personReads.push(where());
+  };
+  const vals = new Proxy(s.values as object, {
+    get: (t2, k, r) => (note(k), Reflect.get(t2, k, r)),
+    has: (t2, k) => (note(k), Reflect.has(t2, k)),
+    ownKeys: (t2) => (valueScans++, Reflect.ownKeys(t2)),
+  });
+  const spy = new Proxy(s as object, { get: (t2, k, r) => (k === "values" ? vals : Reflect.get(t2, k, r)) });
+  for (const k of names) {
+    const f = M[k];
+    orig.set(k, f);
+    M[k] = function (this: Map<unknown, unknown>, ...a: unknown[]) {
+      if (isPeople(this)) stacks.push(where());
+      return f.apply(this, a);
+    };
+  }
+  let list0: unknown[] = [];
+  try {
+    list0 = G.companiesFresh(seed, spy as never, net(s), NOW, memberOf(s, B));
+  } finally {
+    for (const k of names) M[k] = orig.get(k)!;
+  }
+  const outside = stacks.filter((x) => !building(x) && !/people\/fromState/.test(x));
+  const personOutside = personReads.filter((x) => !building(x) && !/people\/fromState/.test(x));
+  check("a made-up network gives a Google company list", list0.length > 0, list0.length);
+  check("Google companies read people on file past the graph's build only by the people moves", outside.length === 0, { outside: outside.slice(0, 2) });
+  check("nor any fact on a person, and never every fact", personOutside.length === 0 && valueScans === 0, { personOutside: personOutside.slice(0, 2), valueScans });
+  G.companiesOf(seed, s, net(s), NOW, memberOf(s, B));
+  const c0 = G.companiesStats().carried;
+  const at = pub.slice(20, 23);
+  for (let i = 0; i < 2; i++) await T.perform(tokenOf.get(W.WRITER.id)!, { type: "addPerson", companyId: at[i], engagementId: null, person: { name: `Made Googleperson${String.fromCharCode(97 + i)}`, title: "VP Sales" } } as never, "http://127.0.0.1:1");
+  const s2 = await T.loadState();
+  const kept = JSON.stringify(G.companiesOf(seed, s2, net(s2), NOW, memberOf(s2, B)));
+  check("Google companies carried across people added", G.companiesStats().carried > c0);
+  check("byte-identical to the list worked out anew", kept === JSON.stringify(G.companiesFresh(seed, { ...s2 } as never, net(s2), NOW, memberOf(s2, B))));
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

@@ -65,9 +65,8 @@
  */
 import { timed } from "../slow";
 import { crystalBucket } from "./bucket";
-import { peopleMovesEnabled } from "../people/moves";
 import { createHmac, timingSafeEqual } from "crypto";
-import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, memberSeatCompanyIds, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { siteKey } from "../tableFields";
 import { emailEnabled } from "../email";
@@ -422,27 +421,11 @@ let dayRowsBuilds = 0;
 let dayRowsCarried = 0;
 /** For the checks (scripts/test-warmfix.mts, test-crystal-carry.mts): how many times a member's Crystal Ball days were worked out, not read from the memo, and how many memos were carried across a commit. */
 export const dayRowsStats = () => ({ builds: dayRowsBuilds, carried: dayRowsCarried });
-/**
- * With people moves on, the days read people on file through them alone (lib/people/fromState.ts): only the people at a
- * company where some member holds or held a seat (workedWith), so a person added or changed anywhere else changes no
- * member's moves. Every member's seat companies, once per state.
- */
-const seatCompaniesKept = new WeakMap<State, Set<string>>();
-function seatCompanyIn(seed: Seed, s: State, at: ReadonlySet<string>): boolean {
-  let all = seatCompaniesKept.get(s);
-  if (!all) {
-    all = new Set<string>();
-    for (const m of T.memberIndex(seed, s).all) for (const id of memberSeatCompanyIds(seed, s, m.id)) all.add(id);
-    seatCompaniesKept.set(s, all);
-  }
-  for (const id of at) if (all.has(id)) return true;
-  return false;
-}
 function dayRowsMemoOf(c: Ctx): DayRowsMemo {
   let memo = dayRowsMemo.get(c.s);
   if (memo && memo.seed === c.seed) return memo;
   const last = dayRowsLast;
-  if (last && last.memo.seed === c.seed && radarBlind && carriedAcross(last.ver, c.s, radarBlind, { people: peopleMovesEnabled() ? (at) => !seatCompanyIn(c.seed, c.s, at) : true })) {
+  if (last && last.memo.seed === c.seed && radarBlind && carriedAcross(last.ver, c.s, radarBlind, { people: peopleCarry(c.seed, c.s) })) {
     memo = last.memo;
     dayRowsCarried++;
   } else memo = { seed: c.seed, by: new Map() };
