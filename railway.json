@@ -7,6 +7,6 @@
   "deploy": {
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 120,
-    "drainingSeconds": 15
+    "drainingSeconds": 30
   }
 }
