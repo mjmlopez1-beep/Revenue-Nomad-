@@ -110,8 +110,8 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
     c.refresh?.();
   };
   /** LinkedIn only: the note goes to the clipboard, their profile opens, and the invite is kept as the member's own. */
-  const viaLinkedIn = async (id: string, profile: string | null) => {
-    const win = profile ? window.open(profile, "_blank", "noopener") : null;
+  // The profile opens from the link itself (a real <a target="_blank">, button audit #9): Merlin's tab never moves.
+  const viaLinkedIn = async (id: string) => {
     const n = await loadGrowNote({ kc: id });
     if ("error" in n) return setErr(n.error);
     const r = await sendInvite({ kc: id, how: "linkedin" });
@@ -122,7 +122,6 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
     } catch {
       setSaid(`Send this link on LinkedIn: ${n.link}`);
     }
-    if (!win && profile) window.location.href = profile;
   };
   // Day 1 goes on: the warm ways in Merlin found (step 3).
   const toWarm = () => {
@@ -244,9 +243,15 @@ export function InviteKnown({ onClose, preload, ticked }: { onClose: () => void;
                         <span>{personLine(p.title, p.why[0])}</span>
                       </span>
                       {p.reach === "linkedin" && (
-                        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void viaLinkedIn(p.id, p.linkedin)} data-invite-linkedin>
-                          Invite on LinkedIn
-                        </button>
+                        p.linkedin ? (
+                          <a className="m-btn m-btn-secondary m-btn-sm" href={p.linkedin} target="_blank" rel="noopener noreferrer" onClick={() => void viaLinkedIn(p.id)} data-invite-linkedin>
+                            Invite on LinkedIn
+                          </a>
+                        ) : (
+                          <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void viaLinkedIn(p.id)} data-invite-linkedin>
+                            Invite on LinkedIn
+                          </button>
+                        )
                       )}
                     </div>
                   )}

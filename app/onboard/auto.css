@@ -1051,3 +1051,194 @@
 .as-way-ic .brand-logo {
   flex: 0 0 auto;
 }
+
+/* ---------- Build your ideal client (AskApp.tsx: C1 to C3, A1b) and step 4 (SlackStep.tsx) ---------- */
+.as-ways.as-build {
+  margin-top: var(--m-sp-1);
+}
+.as-card {
+  position: relative;
+  background: var(--m-panel);
+  border: 1px solid var(--m-line);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: var(--m-sh-1);
+}
+.as-num {
+  display: flex;
+  gap: 12px;
+}
+.as-num-k {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 99px;
+  background: var(--m-forest-wash);
+  color: var(--m-forest-ink, var(--m-forest));
+  display: grid;
+  place-items: center;
+  font: 700 14px/1 var(--m-f-text);
+}
+.as-num-k.ok {
+  background: var(--m-forest-3, var(--m-forest));
+  color: #fff;
+}
+.as-num-k svg {
+  width: 15px;
+  height: 15px;
+}
+.as-num-b {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.as-num-b .as-h2 {
+  margin: 2px 0 0;
+}
+.as-prompt {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--m-panel-2, var(--m-bg-2));
+  border: 1px solid var(--m-line);
+  font: 500 14px/1.5 var(--m-f-text);
+  color: var(--m-ink-2);
+}
+.as-wide {
+  width: 100%;
+  min-height: 52px;
+  justify-content: center;
+  font-size: var(--m-fs-16);
+}
+.as-copied {
+  background: var(--m-forest-wash) !important;
+  color: var(--m-forest-ink, var(--m-forest)) !important;
+}
+.as-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.as-two .m-btn {
+  min-height: 48px;
+  padding: 0 10px;
+  justify-content: center;
+  gap: 8px;
+}
+.as-paste {
+  width: 100%;
+  min-height: 170px;
+  resize: vertical;
+  padding: 12px 14px;
+  font: 500 15px/1.55 var(--m-f-text);
+}
+.as-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.as-fit {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--m-forest-wash);
+}
+.as-fit .m-bignum {
+  font-size: 40px;
+  color: var(--m-ink);
+}
+.as-fit b {
+  font: 700 16px/1.3 var(--m-f-text);
+  color: var(--m-ink);
+}
+.as-fld {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.as-fld-h {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.as-fld-h .as-h2 {
+  margin: 0;
+}
+.as-fld .as-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.as-fld .as-pick svg {
+  width: 15px;
+  height: 15px;
+}
+.as-fld .as-link {
+  align-self: flex-start;
+}
+.as-from {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 99px;
+  background: var(--m-forest-wash);
+  color: var(--m-forest-ink, var(--m-forest));
+  font: 600 12px/1 var(--m-f-text);
+}
+.as-from.unsure {
+  background: var(--m-gold-wash, #fff4dc);
+  color: var(--m-gold-ink, #7a3f12);
+}
+.as-slack-card {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.as-slack-card > .m-btn {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
+.as-slack-ic {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--m-line-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.as-slack-ic.ok {
+  background: var(--m-forest-wash);
+  border-color: transparent;
+  color: var(--m-forest);
+}
+.as-slack-ic.ok svg {
+  width: 26px;
+  height: 26px;
+}
+.as-slack-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.as-slack-t b {
+  font: 700 18px/1.25 var(--m-f-display);
+}
+.as-slack-t span {
+  font: 500 15px/1.4 var(--m-f-text);
+  color: var(--m-ink-2);
+}
+.as-slack-email {
+  align-self: center;
+  margin-top: 6px;
+}

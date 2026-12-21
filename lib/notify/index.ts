@@ -13,6 +13,7 @@ import { publicBase } from "../links";
 import { ActionError, alertKindOpen, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type State } from "../table";
 import { functionOf } from "../tableFields";
 import { alertFor, bodyFor, testAlert, type Alert } from "./format";
+import { welcomeAlert, type WelcomePick } from "./welcome";
 import { logAlert } from "../inbox";
 import { integrationsAllowed } from "./plan";
 import { exchangeCode, slackAppConfigured, takeState, type SlackHook } from "./slackApp";
@@ -174,6 +175,18 @@ async function saveTested(
   });
 }
 
+/** Today's top pick for the welcome: the first of the member's moves (lib/movesView.ts), as their plan shows it. Null when none. */
+async function topPick(token: string | null): Promise<WelcomePick | null> {
+  try {
+    const a = await import("../movesView").then((m) => m.movesFor(token));
+    const mv = a?.moves[0];
+    return mv ? { id: mv.id, name: mv.hidden ? null : mv.name, hidden: mv.hidden, facts: mv.facts, signal: mv.signal ?? null, why: mv.why } : null;
+  } catch (e) {
+    console.error("Slack welcome: no pick", e instanceof Error ? e.message : "error");
+    return null;
+  }
+}
+
 /** `confirm`: a shared channel was picked. It waits for the member's yes on Merlin, and nothing was posted. */
 export type SlackAppOutcome = "connected" | "confirm" | "denied" | "failed";
 
@@ -192,6 +205,8 @@ export async function finishSlackApp(
   q: { state: string | null; code: string | null; error: string | null },
   cookieState: string | null,
   origin: string,
+  /** From set-up's step 4: the first post is the welcome with today's top pick (lib/notify/welcome.ts), not the hello. */
+  welcome = false,
 ): Promise<SlackAppOutcome> {
   if (!slackAppConfigured()) return "failed";
   const who = await takeState(q.state, cookieState, token);
@@ -222,8 +237,9 @@ export async function finishSlackApp(
     return kept ? "confirm" : "failed";
   }
   const s = await loadState();
+  const first = welcome ? welcomeAlert(baseOf(s), await topPick(token)) : helloTo(baseOf(s), hook.channel);
   try {
-    await saveTested(token, "slack", dest, helloTo(baseOf(s), hook.channel), { channel: hook.channel ?? undefined, team: hook.team ?? undefined, viaApp: true });
+    await saveTested(token, "slack", dest, first, { channel: hook.channel ?? undefined, team: hook.team ?? undefined, viaApp: true });
   } catch (e) {
     if (e instanceof ActionError) return "failed";
     throw e;

@@ -22,6 +22,8 @@ import { integrationsAllowed } from "./plan";
 export const CALLBACK_PATH = "/api/integrations/slack/callback";
 export const STATE_COOKIE = "rn_slack_state";
 export const STATE_COOKIE_PATH = "/api/integrations/slack";
+/** "setup" while Add to Slack was started from set-up's step 4: the callback sends the member back there. Holds no secret. */
+export const FROM_COOKIE = "rn_slack_from";
 export const STATE_TTL_MS = 10 * 60 * 1000;
 const STATES_MAX = 5000;
 const EXCHANGE_TIMEOUT_MS = 10_000;

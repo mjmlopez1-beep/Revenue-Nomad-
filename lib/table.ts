@@ -555,6 +555,8 @@ interface Profile {
     /** Day 3's pod card: Not now, and when its email went (once). */
     podNo?: string;
     podMailed?: string;
+    /** Set-up's step 4 (Connect Slack): "Not on Slack? Get them by email", when they chose it (ISO). */
+    slackEmail?: string;
   };
   /**
    * First win (PMF F1, lib/firstWin.ts): the reveal's sources when last seen (so it reruns on a new one), when the member
@@ -4199,8 +4201,12 @@ function startedOf(s: State, memberId: string, email?: string | null): NonNullab
   // Day 1 (lib/day1.ts): step 3, a warm-path company opened; step 7, a note out to a company in their pipeline.
   const explored = !!marks?.explore;
   const sent = (s.pipeline?.[memberId]?.entries ?? []).some((e) => !!e.dates?.sent);
+  // Step 4 (Connect Slack): Slack connected (lib/notify), else the daily email chosen in its place, with Crystal Ball's email on.
+  const slackDest = s.integrations?.members[memberId]?.slack;
+  const slackLive = !!slackDest && !slackDest.broken;
+  const slack: "slack" | "email" | null = slackLive ? "slack" : marks?.slackEmail && radarPrefs(s.profiles[memberId]).email !== "off" ? "email" : null;
   return {
-    note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}), ...(explored ? { explored } : {}), ...(sent ? { sent } : {}),
+    note, network, pipeline, google, linkedin, drafted, emailFound, invite, ...(emailsFound ? { emailsFound } : {}), ...(explored ? { explored } : {}), ...(sent ? { sent } : {}), ...(slack ? { slack } : {}),
     ...(networkOn() ? {} : { networkOff: true }), ...(process.env.RN_PATHS !== "off" ? { filesOn: true } : {}), ...(clayOn(email) ? { emailOn: true } : {}),
   };
 }
@@ -12471,6 +12477,14 @@ export async function perform(
           if (a.what === "draft") {
             j.draft ??= now;
             return { message: "" };
+          }
+          // Set-up's step 4: "Not on Slack? Get them by email". The daily email turns on (Crystal Ball's own email, within its
+          // caps: lib/radar), and the step counts as done.
+          if (a.what === "slackEmail") {
+            j.slackEmail ??= now;
+            delete prof.radarOff;
+            if (prof.radarEmail === "off") delete prof.radarEmail;
+            return { message: "Your daily picks come by email each morning." };
           }
           // Day 3's pod card: Not now. It doesn't come back.
           if (a.what === "podNo") {

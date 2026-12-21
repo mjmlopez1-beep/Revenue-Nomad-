@@ -419,6 +419,8 @@ export interface Me {
     explored?: boolean;
     /** Day 1's step 7: a note out to a company in their pipeline (a deal at Sent: Send from Gmail, or I sent it). */
     sent?: boolean;
+    /** Step 4 (Connect Slack): their daily picks post to Slack, or come by email in its place. */
+    slack?: "slack" | "email";
   };
   /**
    * Day 1 (lib/day1.ts), the member's own: the company they explored first (public id), their snapshot from when Day 1
@@ -1688,6 +1690,7 @@ export type Action =
   | { type: "journeyMark"; what: "podNo" }
   /** Day 1's step 6: the note to the decision maker drafted (the sheet opened with it). */
   | { type: "journeyMark"; what: "draft" }
+  | { type: "journeyMark"; what: "slackEmail" }
   /**
    * Your three moves today (lib/moves.ts): the member did the move at this company (it leaves the
    * list for DONE_DAYS and counts for the month), snoozed it (hidden for SNOOZE_DAYS), or took

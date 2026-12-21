@@ -3455,6 +3455,17 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
    * on across pages: Home lists the warm ways in (step 3), and the company the member explored first holds steps 4 to 7.
    */
   const runJourney = useStable((k: JourneyKey) => {
+    // Steps 1 to 3 (Finish set-up) and step 4 (Connect Slack) are set-up's own screens, on the same counter: set-up opens
+    // again where the member left it (Root, ?setup=1), or on step 4 (?setup=slack).
+    if (k === "start" || k === "work" || k === "check" || k === "slack") {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set("setup", k === "slack" ? "slack" : "1");
+        return window.location.assign(u.pathname + u.search + u.hash);
+      } catch {
+        return window.location.assign(k === "slack" ? "/?setup=slack" : "/?setup=1");
+      }
+    }
     // Connect your network: the picker of where it is (Google, the LinkedIn file, a contacts file), started in place. The old look: Settings, Connections.
     if (k === "network") return ui3 ? setNetworkOpen(true) : openSettings(openShellPage, "conn", me.started?.networkOff ? "linkedin" : "google");
     // Invite fractionals from your network: the list Merlin found in it, the best ticked. No network yet: the one-person invite.
