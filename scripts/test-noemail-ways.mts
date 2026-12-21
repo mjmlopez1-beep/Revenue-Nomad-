@@ -248,7 +248,11 @@ async function browserPass() {
     JSON.stringify({
       ledger: [], values: {}, unlocks: { "c_kes.identity": ["mem_ana"], "e_kes_hr.operator": ["mem_ana"] }, companies: [],
       seen: { mem_ana: iso(-3_600_000) },
-      profiles: { mem_ana: { function: "Sales", onboarded: true, icp: { industries: ["SaaS"], employees: ["51–200"], revenue: ["$5M–$20M"], countries: ["United States"] } } }, // Fit: Strong (inside every limit)
+      // Ana is past the unified onboarding's early steps (app/post/ui3/homePlan.ts): Slack by email, her network (a LinkedIn
+      // file with nobody at Kestrel, so Melissa's seat stays the way in), an invite and a warm path explored. Her next step is
+      // Move it to your target pipeline (step 8), where Home's first move opens; before it Home shows only the path.
+      profiles: { mem_ana: { function: "Sales", onboarded: true, icp: { industries: ["SaaS"], employees: ["51–200"], revenue: ["$5M–$20M"], countries: ["United States"] }, journey: { slackEmail: iso(-2 * 86_400_000), invite: iso(-2 * 86_400_000), explore: iso(-86_400_000), exploreCo: "c_kes" } } }, // Fit: Strong (inside every limit)
+      paths: { mem_ana: { linkedin: { at: iso(-2 * 86_400_000), skipped: 0, rows: [] } } },
       radar: { lastRunAt: null, lastRunDay: null, members: { mem_ana: { sent: {}, days: { [today]: [{ k: "t:mem_ana:c_kes", c: "c_kes", kind: "adjacent", l: "Hired a fractional Head of HR last year", b: "High", w: "People first, sales next" }] } } }, stats: { runs: 0, sent: 0, emails: 0, slack: 0, instant: 0 } },
     }),
   );
