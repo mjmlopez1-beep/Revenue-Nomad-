@@ -72,12 +72,14 @@ export function findEmailWords(first: string, reach: "locked" | "none"): { label
     : { label: `Find ${who === "them" ? "their" : `${who}'s`} email`, why: `No email yet for ${who}. Your note is drafted.` };
 }
 
-/** The one action that creates value when no company fits yet: the first Getting started step not done of these three. */
-export function emptyAction(steps: readonly { key: string; done: boolean }[]): { key: "seat" | "icp" | "alert"; label: string; line: string } {
-  const done = (k: string) => !!steps.find((x) => x.key === k)?.done;
-  if (!done("seat")) return { key: "seat", label: "Add a seat you held", line: "Each seat you add is a way in, and earns credits." };
-  if (!done("icp")) return { key: "icp", label: "Set your ideal client", line: "Say who you sell to and Merlin looks again with it." };
-  return { key: "alert", label: "Save a list with an alert", line: "Merlin tells you the day a company on it starts hiring." };
+/**
+ * The one action when no move clears the floor yet: the Day 1 journey's next step (journey.ts), the same step Home's
+ * journey panel and First win point at, so Home never offers two different next steps (production audit, Dec 21, 2026:
+ * this card ran on the old six-step checklist). Null when every step is done: the card then says only its headline.
+ */
+export function emptyAction<K extends string>(next: { key: K; go: string; gives?: string; gets?: string } | null): { key: K; label: string; line: string } | null {
+  if (!next) return null;
+  return { key: next.key, label: next.go, line: next.gives ?? next.gets ?? "" };
 }
 
 

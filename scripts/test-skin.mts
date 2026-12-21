@@ -428,11 +428,12 @@ async function main() {
   check("the empty states: Warm Paths' crystal ball, Pipeline's small steps (never lit); aria-hidden", gold(steps) === 0 && /aria-hidden="true"/.test(steps) && /<BallArt size=\{160\} \/>/.test(warmSrc) && !/TerraceDoor/.test(warmSrc) && /className="wp-g-door wp-g-ball" aria-hidden="true"/.test(warmSrc) && /<TerraceSteps \/>/.test(pp) && /<span className="pl3-first-art" aria-hidden="true">/.test(pp) && skcss.includes(`${terr} .u3p .wp-g-door { display: block;`) && /pl3-first-art \{ display: block;/.test(skcss));
   check("terraces: empty-state art under 220px tall (Figma principles), no motion", skcss.includes(`${terr} .u3p .wp-g-door.wp-g-ball { width: 160px; }`) && /viewBox="0 0 96 64"/.test(steps) && !/@keyframes|animation/.test(skcss.slice(skcss.indexOf("03 · Terraces in daylight"))));
   // Getting started's step 3 on Home (both looks): "Map your warm paths", straight to the contact import.
-  const GS = await import("../app/post/getStarted");
-  const six = GS.sixSteps({ me: { icp: null, holdersUnlocked: 0, companiesUnlocked: 0, savedViews: [], started: { note: false, network: false } } as never, seatsHeld: 0 });
+  // The old six-step list is gone (2026-12-21): Getting started is the Day 1 journey (app/post/journey.ts).
+  const JY = await import("../app/post/journey");
+  const six = JY.journeyCard(JY.journeySteps({ started: { note: false, network: false }, added: 0, invited: 0 } as never));
   const tpSrc = read("app/post/TradingPost.tsx");
   // Changed 2026-12-04 (owner): any prompt to bring in who the member knows is "Connect your network".
-  check("Getting started: the button says \"Connect your network\" (not \"Bring them in\")", six.steps.find((x) => x.key === "network")?.go === "Connect your network" && !/Bring them in/.test(read("app/post/getStarted.ts")));
+  check("Getting started: the button says \"Connect your network\" (not \"Bring them in\")", six.steps.find((x) => x.key === "network")?.go === "Connect your network" && !/Bring them in/.test(read("app/post/getStarted.ts") + read("app/post/journey.ts")));
   // Changed 2026-12-04 (owner): the journey's one network step ("Connect your network") opens the picker of where it is in the new design.
   check("Getting started: in the new design it opens the contact import (Settings / Connections, at Google or the LinkedIn file)", /if \(k === "network"\) \{[^}]*if \(ui3\) return openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc) && /<JourneyPanel( first=\{[^\n]*\})? \/>/.test(read("app/post/ui3/Home.tsx")) && /if \(k === "network"\) return ui3 \? setNetworkOpen\(true\) : openSettings\(openShellPage, "conn", me\.started\?\.networkOff \? "linkedin" : "google"\);/.test(tpSrc));
   check("the work pages load with the same loader", /export const Skel = [^\n]*<Wait /.test(read("app/post/ui3/work/parts.tsx")));

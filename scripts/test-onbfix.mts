@@ -268,6 +268,22 @@ async function main() {
   check('6. sent: the privacy-safe words, and they say "code"', /CODE_SENT = "If that email is on Merlin, a 6-digit code is on its way\./.test(signIn));
   check("6. after the code, the panel says Signing you in until the app is on screen (no flash of the public page)", /if \(!leaving\.current\) close\.current\(\)/.test(signIn) && /Signing you in\. Your Merlin opens in a moment\./.test(signIn));
   check("6. the code box takes the phone's one-time code", /autoComplete="one-time-code"/.test(signIn) && /inputMode="numeric"/.test(signIn));
+
+  /* Audit item 5 (2026-12-21): after the first company opens, the strip on the company page and the Companies table
+   * offered "save a list with an alert", a step the Day 1 journey no longer has. Both now offer the journey's next step. */
+  {
+    const jy = await import("../app/post/journey");
+    const card = jy.journeyCard(jy.journeySteps({ started: { note: false, network: false }, added: 0, invited: 0 } as never));
+    const after = jy.nextAfter(card, "unlock");
+    check("5. after a company opens, the next step offered is the journey's first open step, never unlock itself", !!after && after.key !== "unlock" && after.key === card.steps.find((x) => !x.done && x.key !== "unlock")!.key);
+    const allDone = { ...card, steps: card.steps.map((x) => ({ ...x, done: true })) };
+    check("5. with every step done, nothing is offered", jy.nextAfter(allDone, "unlock") === null);
+    for (const f of ["app/post/company/CompanyPage.tsx", "app/post/workbench/CompaniesWorkbench.tsx"]) {
+      const t = src(f);
+      check(`5. ${f}: no "save a list with an alert" next step; its button runs the journey's next step`, !/save (a|this) list with an alert/i.test(t) && !/>\s*Save (a list )?with an alert\s*</.test(t) && /nextAfter\(app\.start\.card, "unlock"\)/.test(t) && /runJourney\(afterOpen\.key\)/.test(t));
+    }
+    check("5. Crystal Ball's opened strip already offers the journey's network step", /runJourney\("network"\)/.test(src("app/post/crystal/CrystalBall.tsx")) && !/save a list with an alert/i.test(src("app/post/crystal/CrystalBall.tsx")));
+  }
 }
 
 main()

@@ -229,9 +229,11 @@ const HR = { id: "r", o: opportunity(base({ row: { kinds: ["role"], sigs: [{ kin
 const HS = { id: "s", o: opportunity(base({ name: "Inspire", engs: [role("2026-12-01"), seat({ fn: "Sales", status: "Active", yours: true })] })) };
 // An open role in another function is not hiring now.
 const HX = opportunity(base({ engs: [seat({ fn: "Finance", status: "Open role", role: "Fractional CFO", posted: "2026-12-01", source: "Demand scan" })] }));
-check("hiring now: an open role in the member's function", HW.o.hiring && HR.o.hiring && !NH.o.hiring && !HX.hiring, [HW.o.hiring, HR.o.hiring, NH.o.hiring, HX.hiring]);
+// Changed (first three, owner Dec 21, 2026): hiring now is a leader's opening (lib/roleLevel.ts). A role signal with no
+// posting on file can't be told from an Account Executive role, so it is not hiring now on its own.
+check("hiring now: a leader's open role in the member's function; a role signal alone is not", HW.o.hiring && !HR.o.hiring && !NH.o.hiring && !HX.hiring, [HW.o.hiring, HR.o.hiring, NH.o.hiring, HX.hiring]);
 check("hiring now ranks above a company with more Strong parts", NH.o.strong > HW.o.strong && oppRank([NH, HW], (x) => x.o).map((x) => x.id).join("") === "hn", [NH.o.strong, HW.o.strong, NH.o.order, HW.o.order]);
-check("hiring now from the open role signal alone ranks first too", oppRank([NH, HR], (x) => x.o).map((x) => x.id).join("") === "rn", [NH.o.order, HR.o.order]);
+check("a role signal alone does not jump a company Strong almost everywhere", oppRank([NH, HR], (x) => x.o).map((x) => x.id).join("") === "nr", [NH.o.order, HR.o.order]);
 check("a skip sinks even when hiring now: skips go last", !!HS.o.skip && HS.o.hiring && oppRank([HS, NH, HW], (x) => x.o).map((x) => x.id).join("") === "hns", oppRank([HS, NH, HW], (x) => x.o).map((x) => x.id));
 check("among companies hiring now, the Strong count still decides", oppRank([HW, A], (x) => x.o).map((x) => x.id).join("") === "ah" && A.o.hiring);
 

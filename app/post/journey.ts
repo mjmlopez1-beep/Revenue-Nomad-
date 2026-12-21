@@ -326,6 +326,14 @@ export function journeyCard(j: Journey): StartCard {
   const next = j.next ? steps.find((s) => s.key === j.next!.key) ?? null : null;
   return { steps, done: j.done, of: j.of, next, minutes: steps.filter((s) => !s.done).reduce((n, s) => n + JOURNEY_MIN[s.key], 0), extras: (j.extras ?? []).map(card) };
 }
+/**
+ * The step to offer right after a member finishes `justDone`: the journey's first step still open, never the one they
+ * just finished (the live journey can trail a click by a render). Null once the path is done, so a page offers nothing
+ * rather than an older next step of its own.
+ */
+export function nextAfter(c: Pick<StartCard, "steps">, justDone: JourneyKey): StartStep | null {
+  return c.steps.find((s) => !s.done && s.key !== justDone) ?? null;
+}
 /** "2 of 6 done": the one count, everywhere Getting started is counted. */
 export const journeyCount = (j: Pick<Journey, "done" | "of">) => `${j.done} of ${j.of} done`;
 /** Home's first-visit line: "4 steps left to get set up. About 10 minutes." */
